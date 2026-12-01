@@ -41,7 +41,7 @@
         "highlight.js": "11.12.0",
       },
       "peerDependencies": {
-        "@traq-flavored-markdown/core": "0.2.0",
+        "@traq-flavored-markdown/core": "0.3.0",
         "highlight.js": "11.12.0",
       },
       "optionalPeers": [
@@ -58,7 +58,7 @@
         "sass": "1.106.1",
       },
       "peerDependencies": {
-        "@traq-flavored-markdown/core": "0.2.0",
+        "@traq-flavored-markdown/core": "0.3.0",
         "katex": "0.19.1",
       },
       "optionalPeers": [
@@ -73,7 +73,7 @@
         "sass": "1.106.1",
       },
       "peerDependencies": {
-        "@traq-flavored-markdown/core": "0.2.0",
+        "@traq-flavored-markdown/core": "0.3.0",
       },
     },
     "packages/sdk": {
@@ -88,17 +88,17 @@
         "sass": "1.106.1",
       },
       "peerDependencies": {
-        "@traq-flavored-markdown/commonmark-plugin": "0.2.0",
-        "@traq-flavored-markdown/core": "0.2.0",
-        "@traq-flavored-markdown/extensions-plugin": "0.2.0",
-        "@traq-flavored-markdown/traq-plugin": "0.2.0",
+        "@traq-flavored-markdown/commonmark-plugin": "0.3.0",
+        "@traq-flavored-markdown/core": "0.3.0",
+        "@traq-flavored-markdown/extensions-plugin": "0.3.0",
+        "@traq-flavored-markdown/traq-plugin": "0.3.0",
       },
     },
     "packages/vue-editor": {
       "name": "@traq-flavored-markdown/vue-editor",
       "version": "0.3.0",
       "devDependencies": {
-        "@tiptap/core": "3.32.0",
+        "@tiptap/core": "3.35.0",
         "@tiptap/pm": "3.32.0",
         "@tiptap/vue-3": "3.32.0",
         "@traq-flavored-markdown/commonmark-plugin": "workspace:*",
@@ -116,14 +116,14 @@
         "vue-tsc": "3.3.13",
       },
       "peerDependencies": {
-        "@tiptap/core": "3.32.0",
+        "@tiptap/core": "3.35.0",
         "@tiptap/pm": "3.32.0",
         "@tiptap/vue-3": "3.32.0",
-        "@traq-flavored-markdown/commonmark-plugin": "0.2.0",
-        "@traq-flavored-markdown/core": "0.2.0",
-        "@traq-flavored-markdown/extensions-plugin": "0.2.0",
-        "@traq-flavored-markdown/sdk": "0.2.0",
-        "@traq-flavored-markdown/traq-plugin": "0.2.0",
+        "@traq-flavored-markdown/commonmark-plugin": "0.3.0",
+        "@traq-flavored-markdown/core": "0.3.0",
+        "@traq-flavored-markdown/extensions-plugin": "0.3.0",
+        "@traq-flavored-markdown/sdk": "0.3.0",
+        "@traq-flavored-markdown/traq-plugin": "0.3.0",
         "@vueuse/core": "15.0.0",
         "vue": "^3.5.44",
       },
@@ -352,7 +352,7 @@
 
     "@stylistic/eslint-plugin": ["@stylistic/eslint-plugin@5.10.0", "", { "dependencies": { "@eslint-community/eslint-utils": "^4.9.1", "@typescript-eslint/types": "^8.56.0", "eslint-visitor-keys": "^4.2.1", "espree": "^10.4.0", "estraverse": "^5.3.0", "picomatch": "^4.0.3" }, "peerDependencies": { "eslint": "^9.0.0 || ^10.0.0" } }, "sha512-nPK52ZHvot8Ju/0A4ucSX1dcPV2/1clx0kLcH5wDmrE4naKso7TUC/voUyU1O9OTKTrR6MYip6LP0ogEMQ9jPQ=="],
 
-    "@tiptap/core": ["@tiptap/core@3.32.0", "", { "peerDependencies": { "@tiptap/pm": "3.32.0" } }, "sha512-Ghh2h02GKSqzytQGcLV4espYOG4EHxjj0MsrUB2Vnr47xmlZYRf6r7k2J09H+JpBdaGrWwrTkyBEi5i3c3yy2Q=="],
+    "@tiptap/core": ["@tiptap/core@3.35.0", "", { "peerDependencies": { "@tiptap/pm": "3.35.0" } }, "sha512-jrtRrAfgL7bXd2ecy0T7G4b6ozwzW9h67B3iQsDmgu7PWytkqbrUPFrki6LjyysrxZEK4jqgRMNCvfe2Yx2fKg=="],
 
     "@tiptap/extension-bubble-menu": ["@tiptap/extension-bubble-menu@3.32.0", "", { "dependencies": { "@floating-ui/dom": "^1.0.0" }, "peerDependencies": { "@tiptap/core": "3.32.0", "@tiptap/pm": "3.32.0" } }, "sha512-X3ll8i9Z8QNvt7+tcqlwopJG+68ugO13Av0Ox4Ico+jXcTnFdDuKQJBSI9sLuMR5vTQOeTHhKYXhjF88aahMSA=="],
 
@@ -1217,6 +1217,12 @@
     "@eslint-community/eslint-utils/eslint-visitor-keys": ["eslint-visitor-keys@3.4.3", "", {}, "sha512-wpc+LXeiyiisxPlEkUzU6svyS1frIO3Mgxj1fdy7Pm8Ygzguax2N3Fa/D/ag1WqbOprdI+uY6wMUl8/a2G+iag=="],
 
     "@eslint/config-array/minimatch": ["minimatch@10.2.6", "", { "dependencies": { "brace-expansion": "^5.0.8" } }, "sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A=="],
+
+    "@tiptap/extension-bubble-menu/@tiptap/core": ["@tiptap/core@3.32.0", "", { "peerDependencies": { "@tiptap/pm": "3.32.0" } }, "sha512-Ghh2h02GKSqzytQGcLV4espYOG4EHxjj0MsrUB2Vnr47xmlZYRf6r7k2J09H+JpBdaGrWwrTkyBEi5i3c3yy2Q=="],
+
+    "@tiptap/extension-floating-menu/@tiptap/core": ["@tiptap/core@3.32.0", "", { "peerDependencies": { "@tiptap/pm": "3.32.0" } }, "sha512-Ghh2h02GKSqzytQGcLV4espYOG4EHxjj0MsrUB2Vnr47xmlZYRf6r7k2J09H+JpBdaGrWwrTkyBEi5i3c3yy2Q=="],
+
+    "@tiptap/vue-3/@tiptap/core": ["@tiptap/core@3.32.0", "", { "peerDependencies": { "@tiptap/pm": "3.32.0" } }, "sha512-Ghh2h02GKSqzytQGcLV4espYOG4EHxjj0MsrUB2Vnr47xmlZYRf6r7k2J09H+JpBdaGrWwrTkyBEi5i3c3yy2Q=="],
 
     "@types/node/undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
