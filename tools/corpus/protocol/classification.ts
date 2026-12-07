@@ -3,7 +3,7 @@ export const classificationVersion = '1'
 
 export const classificationGroups = {
   image: '画像',
-  link: '自動リンク',
+  link: 'リンク',
   reference: '参照と入れ子リンク',
   stamp: '色スタンプ',
   math: '数式',
@@ -13,12 +13,18 @@ export const classificationGroups = {
   error: '処理失敗・出力種別'
 } as const
 
+export const classificationDecisionLabels = {
+  accepted: '採用済み',
+  cosmetic: '表記差',
+  review: '未判断'
+} as const
+
 type Rule = {
   id: string
   group: keyof typeof classificationGroups
   title: string
   description: string
-  decision: 'accepted' | 'review'
+  decision: keyof typeof classificationDecisionLabels
   reason: string
 }
 
@@ -270,6 +276,182 @@ export const classificationRules = [
       'インライン出力の通常テキストにある半角空白・改行だけが変わる。コード・リンク・スタンプ・属性値は保持して照合する。',
     decision: 'review',
     reason: 'ブロックを1行にまとめる際の空白や、本文の空白への影響を確認する。'
+  },
+  {
+    id: 'text.markdown_code',
+    group: 'text',
+    title: 'プレーンテキストのコード記号',
+    description:
+      'バッククォートで囲まれたコードが、コードの内容を表示する形に変わる。',
+    decision: 'review',
+    reason: '通知やプレビューでのコードの見え方を確認する。'
+  },
+  {
+    id: 'text.markdown_emphasis',
+    group: 'text',
+    title: 'プレーンテキストの装飾記号',
+    description: '強調・取り消し線・マークの記号が外れ、本文が残る。',
+    decision: 'review',
+    reason: '通知やプレビューでの装飾の伝わり方を確認する。'
+  },
+  {
+    id: 'text.markdown_blocks',
+    group: 'text',
+    title: 'プレーンテキストの引用・箇条書き',
+    description: '引用の行頭記号が外れるか、箇条書きの記号が • に変わる。',
+    decision: 'review',
+    reason: '通知やプレビューで引用やリストの範囲が伝わるかを確認する。'
+  },
+  {
+    id: 'text.markdown_escapes',
+    group: 'text',
+    title: 'プレーンテキストのエスケープ',
+    description:
+      'バックスラッシュで保護した記号や文字参照が表示用の文字に変わる。',
+    decision: 'review',
+    reason: '記号や文字参照が原文の意図どおりに表示されるかを確認する。'
+  },
+  {
+    id: 'reference.inline_label',
+    group: 'reference',
+    title: 'インラインの引用・添付リンクのラベル',
+    description:
+      '同じ引用・添付リンクの固定ラベルが Markdown で指定したラベルに戻る。',
+    decision: 'review',
+    reason: '引用・添付のラベルと周辺の表示を確認する。'
+  },
+  {
+    id: 'link.explicit_scheme',
+    group: 'link',
+    title: '許可外スキームの明示リンク',
+    description:
+      'javascript: または file: を宛先とする明示リンクが、ラベルだけの表示に変わる。',
+    decision: 'review',
+    reason: 'リンクの宛先が表示されなくなる場合の影響を確認する。'
+  },
+  {
+    id: 'text.unicode_whitespace',
+    group: 'text',
+    title: 'プレーンテキストの全角空白など',
+    description:
+      '全角空白やノーブレークスペースなど、非 ASCII の空白を含む連続した空白が半角空白にまとまる。',
+    decision: 'review',
+    reason: '文字間隔や改行禁止が意図どおりに扱われるかを確認する。'
+  },
+  {
+    id: 'text.markdown_heading',
+    group: 'text',
+    title: 'プレーンテキストの見出し記号',
+    description:
+      '原文の行頭にある Markdown の見出し記号が外れ、見出しの本文が残る。',
+    decision: 'review',
+    reason: '通知やプレビューで見出しの区切りが伝わるかを確認する。'
+  },
+  {
+    id: 'text.markdown_fence',
+    group: 'text',
+    title: 'プレーンテキストのコードブロック',
+    description:
+      'コードブロックの囲みと開始行の言語指定が外れ、コード本文が残る。',
+    decision: 'review',
+    reason: '通知やプレビューでのコードの見え方を確認する。'
+  },
+  {
+    id: 'reference.plain_text_destination',
+    group: 'reference',
+    title: 'プレーンテキストの引用・添付リンクの宛先',
+    description:
+      '明示リンクの宛先にあった引用・添付の固定ラベルが、原文で指定した URL に戻る。',
+    decision: 'review',
+    reason: '通知やプレビューに表示される URL の扱いを確認する。'
+  },
+  {
+    id: 'link.text_encoding',
+    group: 'link',
+    title: 'プレーンテキストの URL のパーセント表記',
+    description:
+      '自動リンクに含まれるパーセントエンコードが表示用の文字に変わる。',
+    decision: 'review',
+    reason: 'エンコードのまま表示される部分と、文字に戻る部分を確認する。'
+  },
+  {
+    id: 'link.text_angle',
+    group: 'link',
+    title: 'プレーンテキストの山括弧付き URL',
+    description: '明示的なスキームを持つ自動リンクの山括弧が外れる。',
+    decision: 'review',
+    reason: '通知やプレビューで URL と周辺の本文の区切りを確認する。'
+  },
+  {
+    id: 'link.invalid_utf8_label',
+    group: 'link',
+    title: 'URLラベルの不正UTF-8',
+    description:
+      '同じ URL のパーセント表記を表示用にデコードした際、置換文字 � の並びが変わる。',
+    decision: 'review',
+    reason: 'リンク先を保ったまま、読み取れないバイトの表示方法が変わる。'
+  },
+  {
+    id: 'link.zero_width_boundary',
+    group: 'link',
+    title: 'ゼロ幅空白とURLの境界',
+    description:
+      'ゼロ幅空白の手前までが自動リンクになり、後続部分が通常の本文に戻る。',
+    decision: 'review',
+    reason: '見た目とクリック先の対応が変わるため、宛先を確認する。'
+  },
+  {
+    id: 'link.unsupported_anchor',
+    group: 'link',
+    title: '許可外スキームのリンク要素',
+    description:
+      '旧出力でリンクだった許可外スキームの宛先が、ラベルだけの表示に変わる。',
+    decision: 'review',
+    reason: 'クリックできる範囲と表示内容への影響を確認する。'
+  },
+  {
+    id: 'stamp.hex_recognition',
+    group: 'stamp',
+    title: '16進色スタンプの桁数',
+    description:
+      '桁数によって、通常スタンプと色スタンプの扱いや色の桁数が変わる。',
+    decision: 'review',
+    reason: '短縮色や透過色への対応と、桁数が不正な指定の表示を確認する。'
+  },
+  {
+    id: 'image.empty_destination',
+    group: 'image',
+    title: '宛先が空の画像',
+    description:
+      '空の画像要素が、! と原文で指定した代替テキストの表示に変わる。',
+    decision: 'review',
+    reason: '画像をまだ指定していない箇所の表示を確認する。'
+  },
+  {
+    id: 'link.percent_label_case',
+    group: 'link',
+    title: 'URLラベルの %HH の大文字・小文字',
+    description:
+      'リンク先が同一で、表示用の URL にあるパーセント表記の英字の大小だけが異なる。',
+    decision: 'cosmetic',
+    reason: 'リンク先とパーセント表記が示すバイトが一致する。'
+  },
+  {
+    id: 'stamp.color_notation',
+    group: 'stamp',
+    title: '同じ色を示す色スタンプの表記',
+    description:
+      '適用される色が同じで、16進色の大文字・小文字や HSL のカンマ周囲の空白だけが異なる。',
+    decision: 'cosmetic',
+    reason: '表示される色は同一で、ツールチップなどに出る色指定の表記が異なる。'
+  },
+  {
+    id: 'math.diagnostic_title',
+    group: 'math',
+    title: 'KaTeXの診断ツールチップ',
+    description: 'KaTeX エラー要素の診断 title の文字列や HTML 表記が変わる。',
+    decision: 'cosmetic',
+    reason: '診断メッセージはホバー時のツールチップに表示される。'
   }
 ] as const satisfies readonly Rule[]
 

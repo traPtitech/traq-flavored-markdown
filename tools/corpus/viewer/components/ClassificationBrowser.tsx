@@ -1,5 +1,6 @@
 import {
   type ClassificationSelection,
+  classificationDecisionLabels,
   classificationGroups,
   classificationRules
 } from '../../protocol/classification.ts'
@@ -90,7 +91,7 @@ export function ClassificationSummary({
             <span
               className={`classification-badge ${rule.decision === 'review' ? 'review-badge' : ''}`}
             >
-              {rule.decision === 'accepted' ? '採用済み' : '未判断'}
+              {classificationDecisionLabels[rule.decision]}
             </span>{' '}
             {rule.reason}
           </p>

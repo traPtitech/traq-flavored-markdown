@@ -1,4 +1,4 @@
-import { escapeAttribute } from 'entities'
+import { escapeAttribute, escapeText } from 'entities'
 import { diffStringsRaw } from 'jest-diff'
 import { type DefaultTreeAdapterTypes, parseFragment } from 'parse5'
 
@@ -14,89 +14,27 @@ import {
 } from '../protocol/filters.ts'
 import { type HtmlEdit, applyHtmlEdits } from './edits.ts'
 import { differenceFilterMask, normalizeLinkedImages } from './filter.ts'
-import { normalizeHtmlSerialization } from './html.ts'
+import {
+  literalElements,
+  normalizeHtmlSerialization,
+  rewriteElements
+} from './html.ts'
 import { normalizeKatexErrors } from './katex.ts'
 import { normalizeLinkPolicy } from './link-policy.ts'
+import { resourceLabel } from './link-policy/destinations.ts'
 import { normalizeNestedLinks } from './nested-links.ts'
+import { classifyPlainTextMarkdown } from './plain-text-markdown.ts'
+import {
+  normalizeColorStampNotation,
+  normalizeUrlLabelEscapeCase,
+  projectEmptyImages,
+  projectHexStampRecognition,
+  projectInvalidUrlLabels,
+  projectZeroWidthUrlBoundaries,
+  stripUnsupportedAnchors
+} from './rendered-markdown.ts'
 
 const withoutWhitespace = (value: string) => value.replace(/[ \t\r\n\f]/g, '')
-
-const literalElements = new Set([
-  'code',
-  'pre',
-  'script',
-  'style',
-  'textarea',
-  'title',
-  'template',
-  'svg',
-  'math'
-])
-
-/** Only inspect authored, explicitly closed elements; never execute outputs. */
-function rewriteElements(
-  source: string,
-  rewrite: (
-    node: DefaultTreeAdapterTypes.Element,
-    opening: string,
-    body: string
-  ) => string | undefined
-) {
-  let invalid = false
-
-  const fragment = parseFragment(source, {
-    sourceCodeLocationInfo: true,
-
-    onParseError: () => {
-      invalid = true
-    }
-  })
-
-  if (invalid) return undefined
-
-  const pending: DefaultTreeAdapterTypes.Node[] = [...fragment.childNodes]
-  const edits: HtmlEdit[] = []
-
-  while (pending.length) {
-    const node = pending.pop()!
-
-    if ('tagName' in node) {
-      if (literalElements.has(node.tagName)) continue
-
-      const location = node.sourceCodeLocation
-
-      if (location?.startTag && (location.endTag || node.tagName === 'br')) {
-        const opening = source.slice(
-          location.startTag.startOffset,
-          location.startTag.endOffset
-        )
-
-        const body = location.endTag
-          ? source.slice(
-              location.startTag.endOffset,
-              location.endTag.startOffset
-            )
-          : ''
-
-        const value = rewrite(node, opening, body)
-
-        if (value !== undefined) {
-          edits.push({
-            start: location.startOffset,
-            end: location.endOffset,
-            value
-          })
-
-          continue
-        }
-      }
-    }
-
-    if ('childNodes' in node) pending.push(...node.childNodes)
-  }
-
-  return applyHtmlEdits(source, edits)
-}
 
 function colorSpelling(source: string, hsl: boolean) {
   return rewriteElements(source, (node, opening, body) => {
@@ -190,6 +128,49 @@ function inlineImages(source: string) {
   })
 }
 
+const explicitLinks =
+  /(?<![\\!])\[((?:\\[^\r\n]|[^[\]`*~=!<>\r\n\\])+)\]\(((?:[^\s()<>]|\([^()\r\n]*\))+)\)/g
+
+function inlineResourceLabels(
+  source: string,
+  before: string,
+  after: string,
+  origin?: string
+) {
+  if (!origin || !before.includes('[[') || !source.includes(origin)) {
+    return undefined
+  }
+
+  const labels = new Map<string, Set<string>>()
+
+  for (const [, label, href] of source.matchAll(explicitLinks)) {
+    if (!resourceLabel(href, origin)) continue
+
+    const candidates = labels.get(href) ?? new Set<string>()
+    candidates.add(label)
+    labels.set(href, candidates)
+  }
+
+  if (!labels.size) return undefined
+
+  return rewriteElements(before, (node, opening, body) => {
+    if (node.tagName !== 'a') return undefined
+
+    const href = node.attrs.find(attribute => attribute.name === 'href')?.value
+    if (!href) return undefined
+
+    const fallback = resourceLabel(href, origin)
+    if (!fallback || body !== '[[' + fallback + ']]') return undefined
+
+    const candidates = labels.get(href)
+    if (candidates?.size !== 1) return undefined
+
+    const [label] = candidates
+    const replacement = opening + escapeText(label) + '</a>'
+    return after.includes(replacement) ? replacement : undefined
+  })
+}
+
 function rewritePlainText(
   source: string,
   transform: (value: string) => string
@@ -228,6 +209,71 @@ function rewritePlainText(
   }
 
   return applyHtmlEdits(source, edits)
+}
+
+function stripDisallowedLinkDestinations(
+  source: string,
+  before: string,
+  allowCodeLabels: boolean
+) {
+  if (!/\]\((?:javascript|file):/i.test(source)) return undefined
+
+  const replacements = new Map<string, string>()
+
+  for (const [, label, destination] of source.matchAll(explicitLinks)) {
+    if (!/^(?:javascript|file):/i.test(destination)) continue
+
+    const text = escapeText(
+      label.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/g, '$1')
+    )
+
+    const notation = '[' + text + '](' + escapeText(destination) + ')'
+    replacements.set(notation, text)
+  }
+
+  const codeLabels = new Map<string, string>()
+  if (allowCodeLabels) {
+    const links =
+      /(?<![!\\])\[`([^`\r\n]+)`\]\(((?:javascript|file):[^\s()<>]*)\)/gi
+
+    for (const [, label, destination] of source.matchAll(links)) {
+      const code = '<code>' + escapeText(label) + '</code>'
+      codeLabels.set('[' + code + '](' + escapeText(destination) + ')', code)
+    }
+  }
+
+  if (!replacements.size && !codeLabels.size) return undefined
+
+  const text = replacements.size
+    ? rewritePlainText(before, value => {
+        for (const [notation, text] of replacements) {
+          value = value.replaceAll(notation, text)
+        }
+
+        return value
+      })
+    : before
+
+  if (text === undefined || !codeLabels.size) return text
+
+  return rewriteElements(
+    text,
+    node => {
+      if (node.tagName !== 'code' || node.attrs.length) return undefined
+
+      const start = node.sourceCodeLocation!.startOffset - 1
+      if (start < 0 || text[start] !== '[') return undefined
+
+      for (const [notation, code] of codeLabels) {
+        if (text.startsWith(notation, start)) {
+          return { start, end: start + notation.length, value: code }
+        }
+      }
+
+      return undefined
+    },
+    { visitInlineCode: true }
+  )
 }
 
 const combinations = [...filterCombinations].sort(
@@ -290,16 +336,24 @@ export function classifyDifference(
   if (row.before.kind === 'html') {
     if (/message-emoji/.test(before + after)) {
       apply(
-        'stamp.hex_case',
-        colorSpelling(before, false),
-        colorSpelling(after, false)
+        'stamp.color_notation',
+        normalizeColorStampNotation(before),
+        normalizeColorStampNotation(after)
       )
 
-      apply(
-        'stamp.hsl_spaces',
-        colorSpelling(before, true),
-        colorSpelling(after, true)
-      )
+      if (before !== after) {
+        apply(
+          'stamp.hex_case',
+          colorSpelling(before, false),
+          colorSpelling(after, false)
+        )
+
+        apply(
+          'stamp.hsl_spaces',
+          colorSpelling(before, true),
+          colorSpelling(after, true)
+        )
+      }
     }
 
     if (withoutWhitespace(before) !== withoutWhitespace(after)) {
@@ -313,6 +367,12 @@ export function classifyDifference(
 
       if (inline) {
         apply('image.inline', inlineImages(before), inlineImages(after))
+
+        apply(
+          'reference.inline_label',
+          inlineResourceLabels(row.source, before, after, origin),
+          after
+        )
 
         if ((row.source.match(/^\s*\d+[.)]\s+/gm)?.length ?? 0) >= 2) {
           apply(
@@ -341,17 +401,16 @@ export function classifyDifference(
         }
       }
 
-      const left = normalizeKatexErrors(before),
-        right = normalizeKatexErrors(after)
+      const leftTitle = normalizeKatexErrors(before, 'title')
+      const rightTitle = normalizeKatexErrors(after, 'title')
 
-      if (left && right) {
-        if (left.errors === right.errors && left.errors > 0) {
-          apply('math.diagnostic', left.value, right.value)
-        } else if (left.errors !== right.errors) {
-          tags.add(
-            left.errors < right.errors ? 'math.regression' : 'math.recovery'
-          )
-        }
+      if (
+        leftTitle &&
+        rightTitle &&
+        leftTitle.errors > 0 &&
+        leftTitle.errors === rightTitle.errors
+      ) {
+        apply('math.diagnostic_title', leftTitle.value, rightTitle.value)
       }
 
       apply(
@@ -359,6 +418,77 @@ export function classifyDifference(
         normalizeHtmlSerialization(before),
         normalizeHtmlSerialization(after)
       )
+
+      if (leftTitle && rightTitle) {
+        if (leftTitle.errors !== rightTitle.errors) {
+          tags.add(
+            leftTitle.errors < rightTitle.errors
+              ? 'math.regression'
+              : 'math.recovery'
+          )
+        } else if (leftTitle.errors > 0 && before !== after) {
+          apply(
+            'math.diagnostic',
+            normalizeKatexErrors(before)?.value,
+            normalizeKatexErrors(after)?.value
+          )
+        }
+      }
+
+      apply(
+        'link.percent_label_case',
+        normalizeUrlLabelEscapeCase(row.source, before),
+        normalizeUrlLabelEscapeCase(row.source, after)
+      )
+
+      if (!inline && before !== after) {
+        apply(
+          'image.empty_destination',
+          projectEmptyImages(row.source, before),
+          after
+        )
+
+        apply(
+          'stamp.hex_recognition',
+          projectHexStampRecognition(row.source, before, after),
+          after
+        )
+
+        apply(
+          'link.invalid_utf8_label',
+          projectInvalidUrlLabels(row.source, before, after),
+          after
+        )
+
+        apply(
+          'link.zero_width_boundary',
+          projectZeroWidthUrlBoundaries(row.source, before, after),
+          after
+        )
+
+        apply(
+          'link.unsupported_anchor',
+          stripUnsupportedAnchors(row.source, before),
+          after
+        )
+      }
+
+      if (before !== after) {
+        const stripped = stripDisallowedLinkDestinations(
+          row.source,
+          before,
+          !inline
+        )
+
+        if (
+          stripped === after ||
+          (!inline &&
+            stripped !== undefined &&
+            withoutWhitespace(stripped) === withoutWhitespace(after))
+        ) {
+          apply('link.explicit_scheme', stripped, after)
+        }
+      }
 
       if (before !== after) {
         for (const [tag, names] of [
@@ -383,6 +513,14 @@ export function classifyDifference(
       }
     }
   } else {
+    const markdown = classifyPlainTextMarkdown(
+      row.source,
+      before,
+      after,
+      origin
+    )
+    if (markdown) return markdown
+
     const links = normalizeLinkPolicy(currentRow(), origin)
     if (links) apply('link.policy', links.before, links.after)
   }
