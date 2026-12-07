@@ -10,7 +10,7 @@ export default defineConfig({
     trace: 'retain-on-failure'
   },
   webServer: {
-    command: 'bunx vite --config browser-tests/vite.config.ts',
+    command: 'bun run vite --config browser-tests/vite.config.ts',
     url: 'http://127.0.0.1:4181/examples/tasks/',
     timeout: 60000
   },
