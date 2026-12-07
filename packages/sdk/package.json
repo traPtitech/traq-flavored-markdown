@@ -88,7 +88,7 @@
     "@traq-flavored-markdown/extensions-plugin": "workspace:*",
     "@traq-flavored-markdown/traq-plugin": "workspace:*",
     "markdown-it": "15.0.3",
-    "sass": "1.106.1"
+    "sass": "1.108.2"
   },
   "peerDependencies": {
     "@traq-flavored-markdown/commonmark-plugin": "0.3.0",
