@@ -42,8 +42,8 @@
   },
   "peerDependencies": {
     "@tiptap/core": "3.35.1",
-    "@tiptap/pm": "3.32.0",
-    "@tiptap/vue-3": "3.32.0",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/vue-3": "3.35.1",
     "@traq-flavored-markdown/commonmark-plugin": "0.3.0",
     "@traq-flavored-markdown/core": "0.3.0",
     "@traq-flavored-markdown/extensions-plugin": "0.3.0",
@@ -54,8 +54,8 @@
   },
   "devDependencies": {
     "@tiptap/core": "3.35.1",
-    "@tiptap/pm": "3.32.0",
-    "@tiptap/vue-3": "3.32.0",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/vue-3": "3.35.1",
     "@traq-flavored-markdown/commonmark-plugin": "workspace:*",
     "@traq-flavored-markdown/core": "workspace:*",
     "@traq-flavored-markdown/extensions-plugin": "workspace:*",
