@@ -16,6 +16,11 @@ updates:
         patterns:
           - '*eslint*'
           - '*prettier*'
+      tiptap:
+        patterns:
+          - '@tiptap/core'
+          - '@tiptap/pm'
+          - '@tiptap/vue-3'
       patches:
         update-types:
           - patch
