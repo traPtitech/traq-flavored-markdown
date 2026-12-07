@@ -242,6 +242,9 @@ jobs:
       - run: bun ci
 
       - run: bun run --parallel --no-exit-on-error test:browser test:vue:browser
+        env:
+          # Firefox requires HOME to belong to the container user.
+          HOME: /root
 
   rust:
     name: Rust
