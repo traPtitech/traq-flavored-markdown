@@ -18,8 +18,6 @@ minimumReleaseAgeExcludes = [
   "argparse",
   "eslint",
   "markdown-it",
-  "sass",
-  "vite-plugin-singlefile",
-  "vite"
+  "vite-plugin-singlefile"
 ]
 saveTextLockfile = true
