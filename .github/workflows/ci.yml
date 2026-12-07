@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   install:
     name: Validate Bun lockfile
@@ -84,15 +88,9 @@ jobs:
       - run: bun run test:corpus
 
   typescript:
-    name: TypeScript (${{ matrix.os }})
+    name: TypeScript (windows-2025)
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-24.04
-          - windows-2025
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -127,14 +125,126 @@ jobs:
 
       - run: bun run check:go-consumer
 
-      - run: bunx playwright install --with-deps chromium firefox webkit
-        if: runner.os == 'Linux'
+  generated:
+    name: Validate generated bindings
+    runs-on: ubuntu-24.04
+    outputs:
+      playwright-version: ${{ steps.playwright.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - run: bun run test:browser
-        if: runner.os == 'Linux'
+      - uses: ./.github/actions/setup-toolchains
+        id: toolchains
+        with:
+          go: 'true'
+          rust: 'true'
 
-      - run: bun run test:vue:browser
-        if: runner.os == 'Linux'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          add-rust-environment-hash-key: false
+          key: ${{ steps.toolchains.outputs.rust-cachekey }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}
+          cache-workspace-crates: true
+
+      - id: playwright
+        run: |
+          version=$(node -p 'require("./package.json").devDependencies["@playwright/test"]')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - run: bun ci
+
+      - run: bun run check:architecture
+
+      - run: bun run scripts/build.ts --check-generated
+
+      - run: bun run build:corpus
+
+      - name: Archive Linux build outputs
+        run: |
+          tar -czf "$RUNNER_TEMP/linux-build.tar.gz" \
+            packages/*/dist packages/plugins/*/dist tools/corpus/dist \
+            target/node-contracts/contracts.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-build.tar.gz
+          path: ${{ runner.temp }}/linux-build.tar.gz
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+
+  typescript-linux:
+    name: TypeScript (ubuntu-24.04)
+    needs: generated
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          go: 'true'
+
+      - &download-linux-build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-build.tar.gz
+          path: ${{ runner.temp }}
+
+      - &extract-linux-build
+        name: Restore Linux build outputs
+        run: tar -xzf "$RUNNER_TEMP/linux-build.tar.gz"
+
+      - &use-built-wasm
+        name: Use the verified Wasm build for Go tests
+        run: cp packages/sdk/dist/parser.wasm packages/sdk/go/parser.wasm
+
+      - run: bun ci
+
+      - run: bun run typecheck
+
+      - run: bun run test:typescript
+
+      - run: bun run test:corpus
+
+      - run: bun run check:package
+        timeout-minutes: 5
+
+      - run: bun run check:go-consumer
+
+  browser:
+    name: Browser tests
+    needs: generated
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.generated.outputs.playwright-version }}-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-toolchains
+        id: toolchains
+        with:
+          bun: 'false'
+
+      - name: Install Bun in the Playwright image
+        env:
+          BUN_VERSION: ${{ steps.toolchains.outputs.bun-version }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/bun" --no-save --no-package-lock \
+            --ignore-scripts --no-audit --no-fund "@oven/bun-linux-x64@$BUN_VERSION"
+          echo "$RUNNER_TEMP/bun/node_modules/@oven/bun-linux-x64/bin" >> "$GITHUB_PATH"
+
+      - *download-linux-build
+
+      - *extract-linux-build
+
+      - run: bun ci
+
+      - run: bun run --parallel --no-exit-on-error test:browser test:vue:browser
+        env:
+          # Firefox requires HOME to belong to the container user.
+          HOME: /root
 
   rust:
     name: Rust
@@ -155,6 +265,7 @@ jobs:
 
   go:
     name: Go workspace and Wasm
+    needs: generated
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,29 +273,15 @@ jobs:
       - uses: ./.github/actions/setup-toolchains
         with:
           go: 'true'
-          rust: 'true'
+
+      - *download-linux-build
+
+      - *extract-linux-build
+
+      - *use-built-wasm
 
       - run: bun ci
-
-      - run: bun run build
 
       - run: bun run test:go
 
       - run: bun run test:corpus:go
-
-  generated:
-    name: Validate generated bindings
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/setup-toolchains
-        with:
-          go: 'true'
-          rust: 'true'
-
-      - run: bun ci
-
-      - run: cargo fetch --locked
-
-      - run: bun run scripts/build.ts --check-generated
