@@ -17,7 +17,7 @@
   "dependencies": {
     "entities": "9.0.0",
     "jest-diff": "30.5.2",
-    "parse5": "8.0.1",
+    "parse5": "8.1.1",
     "punycode": "2.3.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
