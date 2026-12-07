@@ -26,7 +26,7 @@ export async function checkIsolatedPackages(
     ])
   )
 
-  for (const item of packages) {
+  const check = async (item: (typeof packages)[number]) => {
     await withTempDirectory('markdown-isolated-', async directory => {
       await Bun.write(
         path.join(directory, 'package.json'),
@@ -76,5 +76,23 @@ export async function checkIsolatedPackages(
         `[check:package] Isolated ${item.name}: ${entries.length} entries passed`
       )
     })
+  }
+
+  const pending = packages.toReversed()
+  const results = await Promise.allSettled(
+    Array.from({ length: Math.min(pending.length, 3) }, async () => {
+      for (let item = pending.pop(); item; item = pending.pop()) {
+        await check(item)
+      }
+    })
+  )
+
+  const failures = results.flatMap(result =>
+    result.status === 'rejected' ? [result.reason] : []
+  )
+
+  if (failures.length === 1) throw failures[0]
+  if (failures.length > 1) {
+    throw new AggregateError(failures, 'Isolated package checks failed')
   }
 }
