@@ -87,15 +87,17 @@ test('structural, color and diagnostic rules inspect changed outputs and protect
   const color = (value: string) =>
     `<i class="emoji message-emoji" title=":0x${value}:" style="background-color: #${value};">:0x${value}:</i>`
 
-  expect(classifyDifference(row(color('FF0000'), color('ff0000')))).toEqual({
-    tags: ['stamp.hex_case'],
+  const notation = classifyDifference(row(color('FF0000'), color('ff0000')))
+  expect(notation).toEqual({
+    tags: ['stamp.color_notation'],
     complete: true
   })
+  expect(needsReview(notation)).toBe(false)
 
   expect(
     classifyDifference(row(color('FF0000') + ' old', color('FF0000') + ' new'))
       .tags
-  ).not.toContain('stamp.hex_case')
+  ).not.toContain('stamp.color_notation')
 
   expect(classifyDifference(fixtureKatexError).tags).toContain(
     'math.diagnostic'
@@ -209,6 +211,413 @@ test('inline image and list-number changes have separate mechanical rules', () =
   )
 
   expect(domain).toEqual({ tags: ['link.domain'], complete: true })
+})
+
+test('plain-text Markdown classification requires matching source projections', () => {
+  const origin = 'https://chat.example'
+  const url = origin + '/messages/f31ccb08-ee3b-46e2-a2fb-13cb33d85f21'
+
+  const classify = (source: string, before: string, after: string) =>
+    classifyDifference(
+      {
+        ...row(before, after, source),
+        profile: 'plainText',
+        before: { kind: 'text', value: before },
+        after: { kind: 'text', value: after }
+      },
+      origin
+    )
+
+  const source = [
+    url,
+    '- **label** and `~literal~`',
+    '> escaped \\# &amp; ~~removed~~'
+  ].join('\n')
+  const before = source.replace(url, '[引用メッセージ]').replaceAll('\n', ' ')
+
+  const result = classify(
+    source,
+    before,
+    '[引用メッセージ] • label and ~literal~ escaped # & removed'
+  )
+  expect(result.complete).toBe(true)
+  expect(needsReview(result)).toBe(true)
+  expect(result.tags).toEqual([
+    'text.markdown_blocks',
+    'text.markdown_emphasis',
+    'text.markdown_code',
+    'text.markdown_escapes'
+  ])
+
+  expect(classify('`**x**`', '`**x**`', '**x**')).toEqual({
+    tags: ['text.markdown_code'],
+    complete: true
+  })
+  expect(classify('`**x**`', '`**x**`', 'x').complete).toBe(false)
+  expect(classify('`foo`', '`bar`', 'bar').complete).toBe(false)
+  expect(classify('**old**', '**old**', 'new').complete).toBe(false)
+  expect(classify('&notit;', '&notit;', '¬it;').complete).toBe(false)
+})
+
+test('plain-text classification composes headings, literal code, references and URL labels', () => {
+  const origin = 'https://chat.example'
+  const id = 'f31ccb08-ee3b-46e2-a2fb-13cb33d85f21'
+  const reference = '!{"type":"user","raw":"@test","id":"' + id + '"}'
+  const resource = origin + '/messages/' + id
+  const encoded = 'https://example.test/%E6%97%A5/%2F/%25'
+  const urlLabel = 'https://example.test/日/%2F/%25'
+
+  const classify = (source: string, before: string, after: string) =>
+    classifyDifference(
+      {
+        ...row(before, after, source),
+        profile: 'plainText',
+        before: { kind: 'text', value: before },
+        after: { kind: 'text', value: after }
+      },
+      origin
+    )
+
+  const source = [
+    reference,
+    '## Heading　text',
+    '[details](' + resource + ')',
+    '<' + encoded + '>',
+    '```text',
+    '**literal** ' + encoded,
+    '```'
+  ].join('\n')
+
+  const before = source
+    .replace(reference, '@test')
+    .replace(resource, '[引用メッセージ]')
+    .replaceAll('\n', ' ')
+  const after =
+    '@test Heading text [details](' +
+    resource +
+    ') ' +
+    urlLabel +
+    ' **literal** ' +
+    encoded
+
+  expect(classify(source, before, after)).toEqual({
+    tags: [
+      'text.markdown_heading',
+      'reference.plain_text_destination',
+      'link.text_angle',
+      'link.text_encoding',
+      'text.markdown_fence',
+      'text.unicode_whitespace'
+    ],
+    complete: true
+  })
+  expect(
+    classify(source, before, after.replace('**literal**', 'literal')).complete
+  ).toBe(false)
+  expect(
+    classify(source, before, after.replace(resource, origin + '/different'))
+      .complete
+  ).toBe(false)
+  expect(classify('a　b', 'a　b', 'a b')).toEqual({
+    tags: ['text.unicode_whitespace'],
+    complete: true
+  })
+  expect(classify('a　b', 'a　b', 'ab').complete).toBe(false)
+
+  const literalLink = '[**name**](' + encoded + ')'
+  expect(classify(literalLink, literalLink, '[name](' + encoded + ')')).toEqual(
+    {
+      tags: ['text.markdown_emphasis'],
+      complete: true
+    }
+  )
+})
+
+test('inline resource label classification preserves destinations and residual text', () => {
+  const origin = 'https://chat.example'
+  const url = origin + '/messages/f31ccb08-ee3b-46e2-a2fb-13cb33d85f21'
+  const anchor = (label: string, href = url) =>
+    '<a href="' + href + '" target="_blank">' + label + '</a>'
+
+  const classify = (
+    before: string,
+    after: string,
+    source = '[notes](' + url + ')'
+  ) =>
+    classifyDifference(
+      { ...row(before, after, source), profile: 'inline' },
+      origin
+    )
+
+  const before = anchor('[[引用メッセージ]]')
+  const after = anchor('notes')
+
+  expect(classify(before, after)).toEqual({
+    tags: ['reference.inline_label'],
+    complete: true
+  })
+  expect(classify(before + '[[引用メッセージ]]', after + 'more')).toEqual({
+    tags: ['reference.inline_label'],
+    complete: false
+  })
+  expect(
+    classify(before, anchor('notes', url + '?changed')).tags
+  ).not.toContain('reference.inline_label')
+  expect(classify(before, after, '`' + url + '`').tags).not.toContain(
+    'reference.inline_label'
+  )
+})
+
+test('disallowed explicit destinations are classified when the source label is preserved', () => {
+  const source = '[a\\_b](javascript:example(%22arg%22))'
+  const before = '[a_b](javascript:example(%22arg%22))'
+
+  expect(
+    classifyDifference(row('<p>' + before + '</p>', '<p>a_b</p>', source))
+  ).toEqual({
+    tags: ['link.explicit_scheme'],
+    complete: true
+  })
+  expect(
+    classifyDifference(row(before, 'another label', source)).complete
+  ).toBe(false)
+  expect(
+    classifyDifference(
+      row('<code>' + before + '</code>', '<code>a_b</code>', source)
+    ).complete
+  ).toBe(false)
+  expect(
+    classifyDifference(
+      row('[a_b](https://example.test)', 'a_b', '[a_b](https://example.test)')
+    ).complete
+  ).toBe(false)
+
+  const code = '<code>schema.yml</code>'
+  const path = 'file:///tmp/schema.yml'
+  const notation = '[' + code + '](' + path + ')'
+  const authored = '[`schema.yml`](' + path + ')'
+
+  expect(
+    classifyDifference(
+      row('<p>' + notation + '</p>', '<p>' + code + '</p>', authored)
+    )
+  ).toEqual({
+    tags: ['link.explicit_scheme'],
+    complete: true
+  })
+  expect(
+    classifyDifference(
+      row('<pre>' + notation + '</pre>', '<pre>' + code + '</pre>', authored)
+    ).complete
+  ).toBe(false)
+})
+
+const externalAnchor = (href: string, body: string) =>
+  '<a href="' +
+  href +
+  '" target="_blank" rel="nofollow noopener noreferrer">' +
+  body +
+  '</a>'
+
+test('spelling-only URL escape changes skip review while preserving actual link and content changes', () => {
+  const href = 'https://example.test/a%2fb'
+  const before = externalAnchor(href, 'https://example.test/a%2Fb')
+  const after = externalAnchor(href, href)
+
+  const notation = classifyDifference(row(before, after, href))
+  expect(notation).toEqual({
+    tags: ['link.percent_label_case'],
+    complete: true
+  })
+  expect(needsReview(notation)).toBe(false)
+
+  const mixed = classifyDifference(
+    row(before + '<code>Old</code>', after + '<code>old</code>', href)
+  )
+  expect(mixed.tags).toContain('link.percent_label_case')
+  expect(mixed.tags).toContain('text.case')
+  expect(needsReview(mixed)).toBe(true)
+
+  const changedDestination = externalAnchor(
+    'https://example.test/other%2fb',
+    href
+  )
+  expect(
+    needsReview(classifyDifference(row(before, changedDestination, href)))
+  ).toBe(true)
+  expect(
+    classifyDifference(row('<code>%2F</code>', '<code>%2f</code>', '`%2f`'))
+      .tags
+  ).not.toContain('link.percent_label_case')
+})
+
+test('color stamp spelling is cosmetic only when the label and CSS describe the same color', () => {
+  const stamp = (label: string, css = label) =>
+    '<i class="emoji message-emoji " title=":' +
+    label +
+    ':" style="background-color: ' +
+    css +
+    ';">:' +
+    label +
+    ':</i>'
+
+  const compact = stamp('hsl(12,50%,40%)')
+  const spaced = stamp('hsl(12, 50%, 40%)')
+  const notation = classifyDifference(row(compact, spaced))
+  expect(notation).toEqual({
+    tags: ['stamp.color_notation'],
+    complete: true
+  })
+  expect(needsReview(notation)).toBe(false)
+
+  const changedColor = stamp('hsl(12, 50%, 40%)', 'hsl(12, 70%, 40%)')
+  expect(needsReview(classifyDifference(row(compact, changedColor)))).toBe(true)
+
+  const inconsistent = classifyDifference(
+    row(stamp('0xABCDEF', '#123456'), stamp('0xabcdef', '#123456'))
+  )
+  expect(inconsistent.tags).toContain('stamp.hex_case')
+  expect(needsReview(inconsistent)).toBe(true)
+})
+
+test('KaTeX diagnostic tooltip changes skip review when the displayed error is unchanged', () => {
+  const before =
+    '<span title="old diagnostic" class="katex-error">&lt;failed&gt; &amp; x</span>'
+  const after =
+    '<span class="katex-error" title="new diagnostic">&#60;failed&#62; &amp; x</span>'
+
+  const tooltip = classifyDifference(row(before, after))
+  expect(tooltip).toEqual({
+    tags: ['math.diagnostic_title', 'html.serialization'],
+    complete: true
+  })
+  expect(needsReview(tooltip)).toBe(false)
+
+  const changedBody = classifyDifference(
+    row(before, after.replace('failed', 'changed'))
+  )
+  expect(changedBody.tags).toContain('math.diagnostic_title')
+  expect(changedBody.tags).toContain('math.diagnostic')
+  expect(needsReview(changedBody)).toBe(true)
+
+  const changedStyle = classifyDifference(
+    row(before, after.replace('<span ', '<span style="display:none" '))
+  )
+  expect(changedStyle.complete).toBe(false)
+  expect(needsReview(changedStyle)).toBe(true)
+
+  const newError = classifyDifference(row(before, after + after))
+  expect(newError.tags).toContain('math.regression')
+  expect(needsReview(newError)).toBe(true)
+})
+
+test('normal HTML attributes lossy URL labels to the same authored destination', () => {
+  const source = 'https://example.test/%E3%81%'
+  const href = source + '25'
+  const before = externalAnchor(href, 'https://example.test/��%')
+  const after = externalAnchor(href, 'https://example.test/�%')
+
+  expect(classifyDifference(row(before, after, source))).toEqual({
+    tags: ['link.invalid_utf8_label'],
+    complete: true
+  })
+  expect(
+    classifyDifference(row(before, after, '[unclosed\n（' + source + ' text'))
+      .complete
+  ).toBe(true)
+  expect(
+    classifyDifference(
+      row(
+        before,
+        externalAnchor(href + '00', 'https://example.test/�%'),
+        source
+      )
+    ).tags
+  ).not.toContain('link.invalid_utf8_label')
+  expect(
+    classifyDifference(row(before, after.replace('/�%', '/changed'), source))
+      .complete
+  ).toBe(false)
+})
+
+test('normal HTML checks the authored URL when a zero-width space moves the boundary', () => {
+  const zeroWidthPrefix = 'https://www.google'
+  const zeroWidthSuffix = '\u200b.com'
+  const authored = zeroWidthPrefix + zeroWidthSuffix
+  const old = externalAnchor('https://www.xn--google-gf0c.com', authored)
+  const next =
+    externalAnchor(zeroWidthPrefix, zeroWidthPrefix) + zeroWidthSuffix
+
+  expect(classifyDifference(row(old, next, authored))).toEqual({
+    tags: ['link.zero_width_boundary'],
+    complete: true
+  })
+  expect(
+    classifyDifference(
+      row(
+        old,
+        next.replace('href="' + zeroWidthPrefix, 'href="https://other.test'),
+        authored
+      )
+    ).complete
+  ).toBe(false)
+})
+
+test('normal HTML independently classifies empty images and unavailable destinations', () => {
+  const origin = 'blob:https://example.test/image'
+  const before =
+    '<img src="" alt=""> ' + externalAnchor(origin, '<em>label</em>')
+  const after = '!placeholder <em>label</em>'
+  const source = '![placeholder]() [*label*](' + origin + ')'
+
+  expect(classifyDifference(row(before, after, source))).toEqual({
+    tags: ['image.empty_destination', 'link.unsupported_anchor'],
+    complete: true
+  })
+  expect(
+    classifyDifference(row(before, after.replace('label', 'changed'), source))
+      .complete
+  ).toBe(false)
+  expect(
+    classifyDifference(
+      row(
+        '<pre><img src="" alt=""></pre>',
+        '<pre>!placeholder</pre>',
+        '![placeholder]()'
+      )
+    ).complete
+  ).toBe(false)
+})
+
+test('normal HTML verifies hex stamp recognition against the authored color', () => {
+  const stamp = (label: string, style: string) =>
+    '<i class="emoji message-emoji " title="' +
+    label +
+    '" style="' +
+    style +
+    ';">' +
+    label +
+    '</i>'
+
+  const image = 'background-image: url(/api/v3/files/stamp)'
+  const short = stamp(':0xabc:', image)
+  const expanded = stamp(':0xaabbcc:', 'background-color: #aabbcc')
+  const truncated = stamp(':0xaabbcc:', 'background-color: #aabbcc')
+  const rejected = stamp(':0xaabbccd:', image)
+
+  expect(classifyDifference(row(short, expanded, ':0xabc:'))).toEqual({
+    tags: ['stamp.hex_recognition'],
+    complete: true
+  })
+  expect(classifyDifference(row(truncated, rejected, ':0xaabbccd:'))).toEqual({
+    tags: ['stamp.hex_recognition'],
+    complete: true
+  })
+  expect(
+    classifyDifference(
+      row(short, stamp(':0xbbccdd:', 'background-color: #bbccdd'), ':0xabc:')
+    ).tags
+  ).not.toContain('stamp.hex_recognition')
 })
 
 test('category counts and review filtering compose with search, authors, pagination and cached queries without decoding excluded rows', async () => {

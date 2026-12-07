@@ -21,8 +21,11 @@ const literalContexts = new Set([
   'template'
 ])
 
-/** Erase only diagnostic text from explicitly closed KaTeX error wrappers. */
-export function normalizeKatexErrors(source: string) {
+/** Project diagnostic differences inside explicitly closed KaTeX error wrappers. */
+export function normalizeKatexErrors(
+  source: string,
+  scope: 'body-and-title' | 'title' = 'body-and-title'
+) {
   if (!source.includes('katex-error')) return { value: source, errors: 0 }
 
   let invalid = false
@@ -39,6 +42,7 @@ export function normalizeKatexErrors(source: string) {
 
   const pending: DefaultTreeAdapterTypes.Node[] = [...fragment.childNodes]
   const edits: HtmlEdit[] = []
+  let errors = 0
 
   while (pending.length) {
     const node = pending.pop()!
@@ -61,6 +65,22 @@ export function normalizeKatexErrors(source: string) {
           node.childNodes.some(child => !('value' in child))
         ) {
           return undefined
+        }
+
+        errors++
+
+        if (scope === 'title') {
+          const title = location.attrs?.title
+
+          if (title) {
+            edits.push({
+              start: title.startOffset,
+              end: title.endOffset,
+              value: 'title=""'
+            })
+          }
+
+          continue
         }
 
         // Retain layout and other attributes. Only title and error text vary freely.
@@ -98,5 +118,5 @@ export function normalizeKatexErrors(source: string) {
   }
 
   const value = applyHtmlEdits(source, edits)
-  return value === undefined ? undefined : { value, errors: edits.length }
+  return value === undefined ? undefined : { value, errors }
 }

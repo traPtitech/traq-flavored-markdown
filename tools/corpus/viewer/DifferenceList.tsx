@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import {
   type Classification,
+  classificationDecisionLabels,
   classificationRules,
   needsReview
 } from '../protocol/classification.ts'
@@ -75,8 +76,7 @@ function DifferenceEntry({
               key={rule.id}
               className={`classification-badge ${rule.decision === 'review' ? 'review-badge' : ''}`}
             >
-              {rule.title} ·{' '}
-              {rule.decision === 'accepted' ? '採用済み' : '未判断'}
+              {rule.title} · {classificationDecisionLabels[rule.decision]}
             </span>
           ))}
           {!classification.complete && (

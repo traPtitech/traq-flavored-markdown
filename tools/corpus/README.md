@@ -94,8 +94,14 @@ exclusions and review-only setting, independently of the selected category.
 Classification runs mechanically on saved source and before/after outcomes when
 generating the report. It does not execute the current renderer or use message
 IDs or run-specific lookup tables. Rules cover image fallbacks, automatic link
-recognition and boundaries, nested links, color spelling, KaTeX diagnostics,
-block wrappers, inline list numbering, text spacing and processing failures.
+recognition and boundaries, explicit link destinations, nested links, inline
+resource labels, color spelling, KaTeX diagnostics, block wrappers, inline list
+numbering, plain-text Markdown notation, text spacing and processing failures.
+Plain-text rules also compare the authored Markdown with both saved outcomes to
+verify combinations of heading and code-block markers, URL label changes, and
+whitespace collapse, including Unicode whitespace.
+Standard HTML rules verify source-backed URL boundaries, labels with invalid
+UTF-8, unavailable link schemes, empty image destinations, and hex stamp lengths.
 Rules and decisions live in `protocol/classification.ts`; normalization and
 coverage checks live in `report/classify.ts`. Add synthetic before/after cases
 when adding a rule, then regenerate the report for the saved run.
@@ -103,10 +109,11 @@ when adding a rule, then regenerate the report for the saved run.
 Classification and coverage are independent: a row can have recognized changes
 and still contain an unexplained residual. **未説明の差分あり** selects all such
 rows; **分類なし** selects the subset with no recognized changes. **要確認のみ**
-retains any row with a residual or an undecided rule, including rows that also
-contain accepted changes. Decisions belong to rules, not entire messages. New
-rules are undecided unless an existing accepted policy supports them. The UI
-displays decisions from the rule registry; it does not save ad hoc browser edits.
+retains any row with a residual or an undecided rule. A rule can mark a difference
+as **表記差** when the report verifies a URL label spelling, an equivalent color
+value, or a KaTeX diagnostic tooltip change. Rows explained entirely by accepted
+changes and spelling differences are available through the classification tree.
+Decisions belong to rules, and the browser displays them from the rule registry.
 
 Completeness requires equality after recognized transformations or an existing
 exact output-filter proof. Transformations apply only when they reduce the
@@ -161,6 +168,9 @@ layout tags and other attributes are retained; attribute quoting/order inside
 these wrappers is normalized. Error-like text in code, scripts, templates, or
 ordinary text is left intact. One-sided math failures, error count changes,
 inline/block changes, and different surrounding content remain visible.
+Classification checks the diagnostic title separately from the displayed error
+body. Title changes use the spelling-difference decision. Changes to the
+displayed formula or error structure stay eligible for review.
 
 The link-policy normalizer ignores the accepted changes from disabling bare domain
 linkification, enabling bare HTTP(S)/FTP URLs and email addresses, completing
