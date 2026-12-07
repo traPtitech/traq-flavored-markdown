@@ -13,6 +13,9 @@ inputs:
     default: 'false'
 
 outputs:
+  bun-version:
+    description: Declared Bun version
+    value: ${{ steps.versions.outputs.bun }}
   npm:
     description: Declared npm version for publishing
     value: ${{ steps.versions.outputs.npm }}
