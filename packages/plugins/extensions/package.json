@@ -55,7 +55,7 @@
     "@traq-flavored-markdown/core": "workspace:*",
     "@types/katex": "0.16.8",
     "katex": "0.19.1",
-    "sass": "1.106.1"
+    "sass": "1.108.2"
   },
   "peerDependenciesMeta": {
     "katex": {
