@@ -11,6 +11,96 @@ const voidElements = new Set(
   )
 )
 
+export const literalElements = new Set([
+  'code',
+  'pre',
+  'script',
+  'style',
+  'textarea',
+  'title',
+  'template',
+  'svg',
+  'math'
+])
+
+/** Only inspect authored, explicitly closed elements; never execute outputs. */
+export function rewriteElements(
+  source: string,
+  rewrite: (
+    node: DefaultTreeAdapterTypes.Element,
+    opening: string,
+    body: string
+  ) => string | HtmlEdit | undefined,
+  { visitInlineCode = false } = {}
+) {
+  let invalid = false
+
+  const fragment = parseFragment(source, {
+    sourceCodeLocationInfo: true,
+
+    onParseError: () => {
+      invalid = true
+    }
+  })
+
+  if (invalid) return undefined
+
+  const pending: DefaultTreeAdapterTypes.Node[] = [...fragment.childNodes]
+  const edits: HtmlEdit[] = []
+
+  while (pending.length) {
+    const node = pending.pop()!
+
+    if ('tagName' in node) {
+      if (
+        literalElements.has(node.tagName) &&
+        !(visitInlineCode && node.tagName === 'code')
+      ) {
+        continue
+      }
+
+      const location = node.sourceCodeLocation
+
+      if (
+        location?.startTag &&
+        (location.endTag || voidElements.has(node.tagName))
+      ) {
+        const opening = source.slice(
+          location.startTag.startOffset,
+          location.startTag.endOffset
+        )
+
+        const body = location.endTag
+          ? source.slice(
+              location.startTag.endOffset,
+              location.endTag.startOffset
+            )
+          : ''
+
+        const replacement = rewrite(node, opening, body)
+
+        if (replacement !== undefined) {
+          edits.push(
+            typeof replacement === 'string'
+              ? {
+                  start: location.startOffset,
+                  end: location.endOffset,
+                  value: replacement
+                }
+              : replacement
+          )
+
+          continue
+        }
+      }
+    }
+
+    if ('childNodes' in node) pending.push(...node.childNodes)
+  }
+
+  return applyHtmlEdits(source, edits)
+}
+
 function normalizeHref(name: string, value: string) {
   if (name !== 'href' || !/^\/\/[^/\\\s?#]/.test(value)) return value
 

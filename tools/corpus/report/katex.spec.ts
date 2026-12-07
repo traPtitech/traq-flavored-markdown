@@ -96,3 +96,25 @@ test('KaTeX-only exclusion retains success/error transitions, counts, layout and
     })
   ).toBe(0n)
 })
+
+test('the title projection preserves displayed error text and all other attributes', () => {
+  const old =
+    '<p>prefix</p><span class="katex-error" style="white-space: pre" title="old">&lt;bad&gt;\n  x</span>'
+  expect(normalizeKatexErrors(old, 'title')).toEqual({
+    value:
+      '<p>prefix</p><span class="katex-error" style="white-space: pre" title="">&lt;bad&gt;\n  x</span>',
+    errors: 1
+  })
+
+  const withoutTitle = '<span class="katex-error">visible text</span>'
+  expect(normalizeKatexErrors(withoutTitle, 'title')).toEqual({
+    value: withoutTitle,
+    errors: 1
+  })
+
+  const literal = '<code>' + old + '</code>'
+  expect(normalizeKatexErrors(literal, 'title')).toEqual({
+    value: literal,
+    errors: 0
+  })
+})
