@@ -149,6 +149,12 @@ jobs:
           git diff --exit-code HEAD --
           echo "Resuming $RELEASE_TAG at $RESUME_COMMIT."
 
+      - name: Configure Git identity for publishing
+        if: env.PUBLISH == 'true'
+        run: |
+          git config --local user.name 'github-actions[bot]'
+          git config --local user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
       - name: Commit release metadata
         if: env.PUBLISH == 'true' && env.RESUME_COMMIT == ''
         env:
@@ -174,8 +180,6 @@ jobs:
 
           if git diff --cached --quiet; then exit 0; fi
 
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m "chore(release): $RELEASE_VERSION"
           git push "$repository_url" "HEAD:refs/heads/$DEFAULT_BRANCH"
 
