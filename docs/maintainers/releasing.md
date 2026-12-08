@@ -119,9 +119,17 @@ Actions bot to bypass any branch rule that would reject that push.
 
 ## Recover from a partial publication
 
-A partial publication is recoverable from the exact release commit. Published
-npm versions and Git tags are immutable. Check out that commit, verify the
-artifacts with `bun run check`, and inspect the remote state before resuming:
+Run `Release npm and Go packages` on the default branch and enter the full SHA
+of the existing `chore(release): <version>` commit in `resume_commit`.
+The workflow uses the version from that commit. Its parent must have passed
+default-branch push CI, and rebuilding from that parent must reproduce the
+release commit's tree. The workflow resumes publication from the existing
+release commit. Leave `dry_run` enabled to validate and pack the release, then
+turn it off to publish.
+
+To inspect or recover a release locally, check out the exact release commit,
+verify the artifacts with `bun run check`, and inspect the remote state before
+resuming:
 
 ```sh
 bun run release -- v0.1.8 --inspect
@@ -132,11 +140,12 @@ bun run release -- v0.1.8 --resume
 and publishes only missing packages and tags. A remote tag pointing to a
 different commit fails before any publishing begins. A local tag left by a
 failed push is reused only when it already points to the release commit.
-`--publish` performs the npm portion alone, as used by the normal workflow.
+`--publish` performs the npm portion alone.
 The CLI prints or performs the computed plan; it never moves an existing tag.
 
-After resuming, run `bun run scripts/checks/go-consumer.ts v0.1.8 --remote`
-and create the GitHub Release if that final workflow step did not complete.
+The workflow verifies a remote Go consumer and creates the GitHub Release.
+For a local recovery, run `bun run scripts/checks/go-consumer.ts v0.1.8 --remote`
+and create the GitHub Release if needed.
 If the published content needs correction, prepare a new version.
 
 For npm's current settings, see its

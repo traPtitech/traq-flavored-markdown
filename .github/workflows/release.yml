@@ -12,6 +12,9 @@ on:
           - patch
           - minor
           - major
+      resume_commit:
+        description: Full SHA of an existing release metadata commit to resume
+        type: string
       dry_run:
         description: Validate without committing, tagging, or publishing
         required: true
@@ -38,7 +41,7 @@ jobs:
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       PUBLISH: ${{ inputs.dry_run == false }}
-      RELEASE_SOURCE_SHA: ${{ github.sha }}
+      RESUME_COMMIT: ${{ inputs.resume_commit }}
 
     steps:
       - name: Require default branch workflow
@@ -53,6 +56,43 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Resolve release source
+        run: |
+          source_sha="$GITHUB_SHA"
+
+          if [[ -n "$RESUME_COMMIT" ]]; then
+            if [[ ! "$RESUME_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "Enter the full SHA of the release metadata commit."
+              exit 1
+            fi
+
+            parents="$(git rev-list --parents -n 1 "$RESUME_COMMIT")"
+            read -r commit source_sha extra_parents <<< "$parents"
+
+            if [[ "$commit" != "$RESUME_COMMIT" || -z "$source_sha" || -n "$extra_parents" ]] ||
+              ! git merge-base --is-ancestor "$RESUME_COMMIT" "$GITHUB_SHA"; then
+              echo "The release metadata commit must have one parent and be on $DEFAULT_BRANCH."
+              exit 1
+            fi
+
+            version="$(git show "$RESUME_COMMIT:package.json" | jq -er '.version | strings')"
+
+            if [[ ! "$version" =~ ^[0-9A-Za-z.-]+$ ||
+              "$(git show -s --format=%s "$RESUME_COMMIT")" != "chore(release): $version" ]]; then
+              echo "The resume commit must be a chore(release) commit for its package version."
+              exit 1
+            fi
+
+            {
+              echo "RELEASE_VERSION=$version"
+              echo "RELEASE_TAG=v$version"
+            } >> "$GITHUB_ENV"
+
+            git checkout --detach "$source_sha"
+          fi
+
+          echo "RELEASE_SOURCE_SHA=$source_sha" >> "$GITHUB_ENV"
+
       - uses: ./.github/actions/setup-toolchains
         id: toolchains
         with:
@@ -65,6 +105,7 @@ jobs:
         run: bun run scripts/release/verify-source.ts
 
       - name: Calculate release version
+        if: env.RESUME_COMMIT == ''
         env:
           RELEASE_TYPE: ${{ inputs.release_type }}
         run: bun run scripts/release/next-version.ts
@@ -86,8 +127,30 @@ jobs:
       - name: Build release artifacts
         run: bun run build
 
+      - name: Stage release metadata
+        if: env.PUBLISH == 'true' || env.RESUME_COMMIT != ''
+        run: |
+          release_files="$(bun run scripts/release.ts "$RELEASE_TAG" --files)"
+          mapfile -t paths <<< "$release_files"
+          git add -- "${paths[@]}"
+
+      - name: Verify and check out the existing release commit
+        if: env.RESUME_COMMIT != ''
+        run: |
+          expected_tree="$(git rev-parse "$RESUME_COMMIT^{tree}")"
+
+          if [[ "$(git write-tree)" != "$expected_tree" ]]; then
+            echo "Rebuilt metadata differs from $RESUME_COMMIT."
+            git diff --cached --stat "$RESUME_COMMIT"
+            exit 1
+          fi
+
+          git checkout --detach "$RESUME_COMMIT"
+          git diff --exit-code HEAD --
+          echo "Resuming $RELEASE_TAG at $RESUME_COMMIT."
+
       - name: Commit release metadata
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && env.RESUME_COMMIT == ''
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -109,8 +172,6 @@ jobs:
             fi
           done
 
-          mapfile -t release_files < <(bun run scripts/release.ts "$RELEASE_TAG" --files)
-          git add -- "${release_files[@]}"
           if git diff --cached --quiet; then exit 0; fi
 
           git config user.name 'github-actions[bot]'
@@ -118,15 +179,11 @@ jobs:
           git commit -m "chore(release): $RELEASE_VERSION"
           git push "$repository_url" "HEAD:refs/heads/$DEFAULT_BRANCH"
 
-      - name: Release packages in dependency order
-        run: |
-          if [ "$PUBLISH" = true ]; then
-            bun run release -- "$RELEASE_TAG" --publish
-          else
-            bun run release -- "$RELEASE_TAG" --dry-run
-          fi
+      - name: Pack npm packages for a dry run
+        if: env.PUBLISH != 'true'
+        run: bun run release -- "$RELEASE_TAG" --dry-run
 
-      - name: Tag npm release and all Go modules at the same commit
+      - name: Publish missing npm packages and tags
         if: env.PUBLISH == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
