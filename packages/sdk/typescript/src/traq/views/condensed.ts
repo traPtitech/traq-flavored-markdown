@@ -1,8 +1,8 @@
-import { definitions } from '@traq-flavored-markdown/commonmark-plugin/nodes'
 import { attributes, escapeHtml } from '@traq-flavored-markdown/core/html'
 import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
-import { definitions as extensionDefinitions } from '@traq-flavored-markdown/extensions-plugin/nodes'
-import { definitions as traqDefinitions } from '@traq-flavored-markdown/traq-plugin/nodes'
+import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import { definitions as extensionDefinitions } from '@traq-flavored-markdown/plugin-extensions/nodes'
+import { definitions as traqDefinitions } from '@traq-flavored-markdown/plugin-traq/nodes'
 
 import type { ResolvedOptions } from '../profile/options.js'
 

@@ -21,7 +21,7 @@ export function typescriptFiles(manifest: {
         "import { DocumentSchema, type MutableNode as AstMutableNode, type MutableDocument as AstMutableDocument, type ReadonlyNode as AstReadonlyNode, type ReadonlyDocument as AstReadonlyDocument, type DeepReadonly } from '@traq-flavored-markdown/core';",
         owners.map(
           group =>
-            `import * as ${group} from '@traq-flavored-markdown/${nodeGroup(group).typescriptNodes}';`
+            `import * as ${group} from '@traq-flavored-markdown/${nodeGroup(group).owner}/nodes';`
         )
       ),
       `export type NodeVariant = ${owners.map(group => `${group}.NodeVariant`).join(' | ')};`,

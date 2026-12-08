@@ -25,7 +25,7 @@ module is `github.com/traPtitech/traq-flavored-markdown/packages/plugins/traq/go
 its payloads and node factories are generated from these Rust contracts. The
 shared AST and Wasm runtime remain in the core Go module.
 
-Import `@traq-flavored-markdown/traq-plugin/index.css` for standalone spoilers,
+Import `@traq-flavored-markdown/plugin-traq/index.css` for standalone spoilers,
 references, stamps, and animation styles. CSS custom properties control colors
 and stamp sizes. `/nodes` exports `schema`; pass it to
 `createRenderer(preset, { schema })` when rendering raw documents.

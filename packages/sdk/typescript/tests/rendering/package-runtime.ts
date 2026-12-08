@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises'
 
 import * as rendering from '@traq-flavored-markdown/sdk/renderer'
-import { plugin } from '@traq-flavored-markdown/commonmark-plugin/renderer'
 import {
   PresetBuilder,
   createRenderer
 } from '@traq-flavored-markdown/core/renderer'
+import { plugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import { createRuntime, presets } from '@traq-flavored-markdown/sdk'
 import { withDefaultAdapters } from '@traq-flavored-markdown/sdk/adapters'
 

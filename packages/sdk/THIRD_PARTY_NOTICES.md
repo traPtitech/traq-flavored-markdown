@@ -1,7 +1,7 @@
 # Algorithm sources
 
 The delimiter pairing in the core package’s `crates/parser/src/engine/inline/delimiters.rs` and emphasis handling
-in the commonmark-plugin package’s `crates/syntax/src/inlines/emphasis.rs` are adapted from
+in the plugin-commonmark package’s `crates/syntax/src/inlines/emphasis.rs` are adapted from
 markdown-it 14.3.0 (`lib/rules_inline/balance_pairs.mjs`, `emphasis.mjs`).
 The spoiler scanner follows @traptitech/markdown-it-spoiler 1.1.6.
 The inline math scanner follows @traptitech/markdown-it-katex 3.6.0.
@@ -37,7 +37,7 @@ SOFTWARE.
 
 ## Entity values
 
-The commonmark-plugin package's `crates/syntax/src/inlines/entities_table.rs`
+The plugin-commonmark package's `crates/syntax/src/inlines/entities_table.rs`
 freezes the 2,125 semicolon-terminated names with values decoded by the
 frontend's `entities` 7.0.1. This also preserves multi-codepoint entities.
 

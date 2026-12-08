@@ -1,9 +1,4 @@
 import * as rendering from '@traq-flavored-markdown/sdk/renderer'
-import {
-  isKnownNode,
-  names
-} from '@traq-flavored-markdown/commonmark-plugin/nodes'
-import { plugin } from '@traq-flavored-markdown/commonmark-plugin/renderer'
 import type { ReadonlyDocument } from '@traq-flavored-markdown/core'
 import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/definitions'
 import {
@@ -12,8 +7,13 @@ import {
   RenderPlugin,
   createRenderer
 } from '@traq-flavored-markdown/core/renderer'
+import {
+  isKnownNode,
+  names
+} from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import { plugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import type { ReferenceResolver } from '@traq-flavored-markdown/plugin-traq/renderer'
 import { createRuntime, presets } from '@traq-flavored-markdown/sdk'
-import type { ReferenceResolver } from '@traq-flavored-markdown/traq-plugin/renderer'
 
 const runtime = await createRuntime(new Uint8Array())
 const parser = runtime.createParser(presets.traq.v1)

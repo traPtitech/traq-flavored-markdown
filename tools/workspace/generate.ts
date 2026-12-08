@@ -6,6 +6,7 @@ import {
   applyOutputManifest
 } from '../contracts/io/output-manifest.ts'
 import { type ContractPackage, nodeGroups } from '../contracts/model/groups.ts'
+import { nativePackageNames } from './descriptor.ts'
 import {
   planCoreContracts,
   planPluginContracts
@@ -61,7 +62,7 @@ export async function main() {
     (input !== undefined && owner !== 'sdk')
   ) {
     throw new Error(
-      'usage: bun scripts/generate-bindings.ts [core|commonmark-plugin|extensions-plugin|traq-plugin|sdk] [contracts-dir]'
+      `usage: bun scripts/generate-bindings.ts [${nativePackageNames.join('|')}] [contracts-dir]`
     )
   }
 

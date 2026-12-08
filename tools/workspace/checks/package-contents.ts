@@ -196,8 +196,8 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
           '--no-audit',
           '--no-fund',
           '--registry=https://registry.npmjs.org',
-          `highlight.js@${manifests['commonmark-plugin'].peerDependencies!['highlight.js']}`,
-          `katex@${manifests['extensions-plugin'].peerDependencies!['katex']}`
+          `highlight.js@${manifests['plugin-commonmark'].peerDependencies!['highlight.js']}`,
+          `katex@${manifests['plugin-extensions'].peerDependencies!['katex']}`
         ],
         temporaryDirectory
       )

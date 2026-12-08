@@ -1,7 +1,3 @@
-import {
-  definitions,
-  names
-} from '@traq-flavored-markdown/commonmark-plugin/nodes'
 import type {
   DocumentContext,
   DocumentSchema,
@@ -9,7 +5,11 @@ import type {
   ReadonlyNode
 } from '@traq-flavored-markdown/core'
 import { validateLink as defaultLinkPolicy } from '@traq-flavored-markdown/core/html'
-import { names as traq } from '@traq-flavored-markdown/traq-plugin/nodes'
+import {
+  definitions,
+  names
+} from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import { names as traq } from '@traq-flavored-markdown/plugin-traq/nodes'
 
 import { schema } from '../../generated/nodes.js'
 import { resourceCardFromUrl } from './cards.js'

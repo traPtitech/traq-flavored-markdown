@@ -1,15 +1,15 @@
-import type { HighlightResult } from '@traq-flavored-markdown/commonmark-plugin/renderer'
 import type { DocumentSchema } from '@traq-flavored-markdown/core'
 import {
   validateLink as defaultLinkPolicy,
   validateImage as defaultStampPolicy
 } from '@traq-flavored-markdown/core/html'
 import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
-import { names } from '@traq-flavored-markdown/traq-plugin/nodes'
+import type { HighlightResult } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import { names } from '@traq-flavored-markdown/plugin-traq/nodes'
 import type {
   ReferenceResolver,
   StampResolver
-} from '@traq-flavored-markdown/traq-plugin/renderer'
+} from '@traq-flavored-markdown/plugin-traq/renderer'
 
 import { schema } from '../../generated/nodes.js'
 import { resourceLabels } from '../messages/labels.js'

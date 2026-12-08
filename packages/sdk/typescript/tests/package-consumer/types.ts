@@ -1,5 +1,9 @@
 import { DocumentContext } from '@traq-flavored-markdown/core'
 import type { ReadonlyNode as UnknownNode } from '@traq-flavored-markdown/core'
+import {
+  type Reference,
+  names
+} from '@traq-flavored-markdown/plugin-traq/nodes'
 import { type Extraction } from '@traq-flavored-markdown/sdk'
 import {
   type ParsedDocument,
@@ -15,10 +19,6 @@ import {
 } from '@traq-flavored-markdown/sdk/browser'
 import { analyzeForEditing } from '@traq-flavored-markdown/sdk/editor'
 import { createHtmlRenderer as composeHtml } from '@traq-flavored-markdown/sdk/renderer'
-import {
-  type Reference,
-  names
-} from '@traq-flavored-markdown/traq-plugin/nodes'
 
 const runtime = await createRuntime(new Uint8Array())
 const parser = runtime.createParser(presets.traq.v1)

@@ -1,6 +1,6 @@
-import { names as common } from '@traq-flavored-markdown/commonmark-plugin/nodes'
 import type { DeepReadonly, ReadonlyNode } from '@traq-flavored-markdown/core'
-import { names as extensions } from '@traq-flavored-markdown/extensions-plugin/nodes'
+import { names as common } from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import { names as extensions } from '@traq-flavored-markdown/plugin-extensions/nodes'
 
 import type { NodeVariant } from '../generated/nodes.js'
 import type { SyntaxMarker } from '../generated/processing.js'

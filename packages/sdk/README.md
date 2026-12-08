@@ -201,9 +201,9 @@ third-party renderer plugins through `plugins`; `configurePlugins` can replace
 built-in handlers by returning updated plugin values:
 
 ```ts
-import { definitions } from '@traq-flavored-markdown/commonmark-plugin/nodes'
 import { PluginDeclaration } from '@traq-flavored-markdown/core/definitions'
 import { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
+import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { createHtmlRenderer } from '@traq-flavored-markdown/sdk/renderer'
 
 const annotation = new RenderPlugin(new PluginDeclaration('app')).withHandler(
@@ -303,7 +303,7 @@ including `--tfm-link-color`, `--tfm-code-background-color`, and
 `--tfm-spoiler-background-color`. Plugin `index.css` exports provide standalone
 markup behavior; SDK `index.css` scopes those rules to `.markdown-body` and
 `.markdown-inline-body`. For standalone stamps or references outside these roots,
-import `@traq-flavored-markdown/traq-plugin/index.css`. Sass consumers can compose
+import `@traq-flavored-markdown/plugin-traq/index.css`. Sass consumers can compose
 `styles/mixins` using its `styles` mixin within their own root.
 Sass consumers can load `styles/index` with the Node package importer
 (`sass --pkg-importer=node`) so plugin styles resolve through their package exports.

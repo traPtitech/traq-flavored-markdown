@@ -7,9 +7,9 @@ import { type Manifest, parseRelease, validateWorkspace } from './release.ts'
 
 const names = {
   core: '@traq-flavored-markdown/core',
-  commonmark: '@traq-flavored-markdown/commonmark-plugin',
-  extensions: '@traq-flavored-markdown/extensions-plugin',
-  traq: '@traq-flavored-markdown/traq-plugin',
+  commonmark: '@traq-flavored-markdown/plugin-commonmark',
+  extensions: '@traq-flavored-markdown/plugin-extensions',
+  traq: '@traq-flavored-markdown/plugin-traq',
   sdk: '@traq-flavored-markdown/sdk'
 }
 
@@ -27,9 +27,9 @@ const workspace = () => ({
   root: { name: 'traq-flavored-markdown', version: '0.1.0', private: true },
   packages: {
     core: manifest(names.core),
-    'commonmark-plugin': manifest(names.commonmark, { [names.core]: '0.1.0' }),
-    'extensions-plugin': manifest(names.extensions, { [names.core]: '0.1.0' }),
-    'traq-plugin': manifest(names.traq, {
+    'plugin-commonmark': manifest(names.commonmark, { [names.core]: '0.1.0' }),
+    'plugin-extensions': manifest(names.extensions, { [names.core]: '0.1.0' }),
+    'plugin-traq': manifest(names.traq, {
       [names.core]: '0.1.0',
       [names.commonmark]: '0.1.0'
     }),
@@ -82,7 +82,7 @@ test('workspace validation rejects version and peer mismatches', () => {
 
   const peerMismatch = workspace()
 
-  peerMismatch.packages['traq-plugin'].peerDependencies![names.commonmark] =
+  peerMismatch.packages['plugin-traq'].peerDependencies![names.commonmark] =
     '0.1.1'
 
   expect(() => validateWorkspace(peerMismatch, '0.1.0')).toThrow(
@@ -96,7 +96,7 @@ test('workspace validation rejects version and peer mismatches', () => {
   expect(() => validateWorkspace(missingPeer, '0.1.0')).toThrow('package graph')
 
   const extraPeer = workspace()
-  extraPeer.packages['commonmark-plugin'].peerDependencies![names.sdk] = '0.1.0'
+  extraPeer.packages['plugin-commonmark'].peerDependencies![names.sdk] = '0.1.0'
 
   expect(() => validateWorkspace(extraPeer, '0.1.0')).toThrow(
     'Circular package dependency'

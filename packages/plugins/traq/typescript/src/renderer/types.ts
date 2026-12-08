@@ -1,7 +1,7 @@
 import type {
   Reference,
   StampKind
-} from '@traq-flavored-markdown/traq-plugin/nodes'
+} from '@traq-flavored-markdown/plugin-traq/nodes'
 
 export interface ResolvedReference {
   href?: string

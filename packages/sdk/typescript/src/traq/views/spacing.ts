@@ -1,5 +1,5 @@
-import { definitions } from '@traq-flavored-markdown/commonmark-plugin/nodes'
 import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
+import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 /** Give empty quotes a visible line without adding synthetic syntax nodes. */
 export function configureSpacing(common: RenderPlugin, xhtmlOut: boolean) {

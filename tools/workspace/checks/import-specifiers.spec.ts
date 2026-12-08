@@ -6,12 +6,12 @@ import { validateTypescriptDependency } from './typescript-dependencies.ts'
 test('public imports must satisfy both ownership and direct runtime declarations', () => {
   const check = (specifier: string, peers: Record<string, string> = {}) =>
     validateTypescriptDependency({
-      owner: 'commonmark-plugin',
+      owner: 'plugin-commonmark',
       root: '/workspace/commonmark',
       file: '/workspace/commonmark/typescript/src/index.ts',
       specifier,
       manifest: {
-        name: '@traq-flavored-markdown/commonmark-plugin',
+        name: '@traq-flavored-markdown/plugin-commonmark',
         peerDependencies: peers
       },
       owners: new Map([

@@ -10,27 +10,27 @@
       "path": "packages/core/typescript/src/generated/limits.ts"
     },
     {
-      "owner": "commonmark-plugin",
+      "owner": "plugin-commonmark",
       "path": "packages/plugins/commonmark/go/generated_nodes.go"
     },
     {
-      "owner": "commonmark-plugin",
+      "owner": "plugin-commonmark",
       "path": "packages/plugins/commonmark/typescript/src/generated/nodes.ts"
     },
     {
-      "owner": "extensions-plugin",
+      "owner": "plugin-extensions",
       "path": "packages/plugins/extensions/go/generated_nodes.go"
     },
     {
-      "owner": "extensions-plugin",
+      "owner": "plugin-extensions",
       "path": "packages/plugins/extensions/typescript/src/generated/nodes.ts"
     },
     {
-      "owner": "traq-plugin",
+      "owner": "plugin-traq",
       "path": "packages/plugins/traq/go/generated_nodes.go"
     },
     {
-      "owner": "traq-plugin",
+      "owner": "plugin-traq",
       "path": "packages/plugins/traq/typescript/src/generated/nodes.ts"
     },
     {

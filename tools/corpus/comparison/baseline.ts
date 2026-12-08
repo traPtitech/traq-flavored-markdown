@@ -67,11 +67,11 @@ export async function prepareBaseline({
     throw new Error('S-UI lockfile does not identify its Markdown renderer')
   }
 
-  const katex = await packageVersion('katex', packageRoot('extensions-plugin'))
+  const katex = await packageVersion('katex', packageRoot('plugin-extensions'))
 
   const highlight = await packageVersion(
     'highlight.js',
-    packageRoot('commonmark-plugin')
+    packageRoot('plugin-commonmark')
   )
 
   const workerFiles = traq

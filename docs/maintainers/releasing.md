@@ -11,9 +11,9 @@ shared version:
 | npm package                                 | Package directory             |
 | ------------------------------------------- | ----------------------------- |
 | `@traq-flavored-markdown/core`              | `packages/core`               |
-| `@traq-flavored-markdown/commonmark-plugin` | `packages/plugins/commonmark` |
-| `@traq-flavored-markdown/extensions-plugin` | `packages/plugins/extensions` |
-| `@traq-flavored-markdown/traq-plugin`       | `packages/plugins/traq`       |
+| `@traq-flavored-markdown/plugin-commonmark` | `packages/plugins/commonmark` |
+| `@traq-flavored-markdown/plugin-extensions` | `packages/plugins/extensions` |
+| `@traq-flavored-markdown/plugin-traq`       | `packages/plugins/traq`       |
 | `@traq-flavored-markdown/sdk`               | `packages/sdk`                |
 | `@traq-flavored-markdown/vue-editor`        | `packages/vue-editor`         |
 
@@ -102,6 +102,10 @@ committing, tagging, publishing, or creating a GitHub Release.
 
 ## Trusted publishing
 
+For a new npm name, including a renamed package, first publish under that name
+using an npm maintainer account with permission to publish to the scope.
+See [publishing scoped public packages](https://docs.npmjs.com/creating-and-publishing-scoped-public-packages/).
+
 Configure a GitHub Actions trusted publisher in the npm settings of each
 existing package:
 
@@ -112,10 +116,13 @@ existing package:
 - Allowed action: enable direct `npm publish`; otherwise a new configuration only
   permits staged publishing
 
-No npm token or GitHub Actions secret is required for publishing. The workflow
-uses its short-lived OIDC identity. Its `GITHUB_TOKEN` also needs permission to
-push the generated release commit to the default branch; allow the GitHub
-Actions bot to bypass any branch rule that would reject that push.
+Set up the trusted publisher when a workflow release is ready. Complete its
+first successful publish within two days to validate the configuration.
+
+The workflow publishes using its short-lived OIDC identity. Its `GITHUB_TOKEN`
+needs permission to push the generated release commit to the default branch.
+Allow the GitHub Actions bot to bypass any branch rule that would reject that
+push.
 
 ## Recover from a partial publication
 

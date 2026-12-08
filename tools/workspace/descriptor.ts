@@ -1,29 +1,29 @@
 /** Ownership is architectural policy; manifest order and publication peers are not. */
 export const owners = {
   core: { directory: 'packages/core', allows: [] },
-  'commonmark-plugin': {
+  'plugin-commonmark': {
     directory: 'packages/plugins/commonmark',
     allows: ['core']
   },
-  'extensions-plugin': {
+  'plugin-extensions': {
     directory: 'packages/plugins/extensions',
-    allows: ['core', 'commonmark-plugin']
+    allows: ['core', 'plugin-commonmark']
   },
-  'traq-plugin': {
+  'plugin-traq': {
     directory: 'packages/plugins/traq',
-    allows: ['core', 'commonmark-plugin', 'extensions-plugin']
+    allows: ['core', 'plugin-commonmark', 'plugin-extensions']
   },
   sdk: {
     directory: 'packages/sdk',
-    allows: ['core', 'commonmark-plugin', 'extensions-plugin', 'traq-plugin']
+    allows: ['core', 'plugin-commonmark', 'plugin-extensions', 'plugin-traq']
   },
   'vue-editor': {
     directory: 'packages/vue-editor',
     allows: [
       'core',
-      'commonmark-plugin',
-      'extensions-plugin',
-      'traq-plugin',
+      'plugin-commonmark',
+      'plugin-extensions',
+      'plugin-traq',
       'sdk'
     ]
   }

@@ -1,9 +1,9 @@
-import { definitions } from '@traq-flavored-markdown/commonmark-plugin/nodes'
 import type {
   DocumentContext,
   ReadonlyNode,
   Span
 } from '@traq-flavored-markdown/core'
+import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 /** Plain label projection defined by CommonMark, independent of HTML serialization. */
 export function imageLabelText(

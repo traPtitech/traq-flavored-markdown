@@ -9,11 +9,11 @@ import {
   definitions,
   names,
   schema
-} from '@traq-flavored-markdown/traq-plugin/nodes'
+} from '@traq-flavored-markdown/plugin-traq/nodes'
 import type {
   Reference,
   Stamp
-} from '@traq-flavored-markdown/traq-plugin/nodes'
+} from '@traq-flavored-markdown/plugin-traq/nodes'
 import { expect, test } from 'bun:test'
 
 import { plugin } from '../src/renderer/index.js'

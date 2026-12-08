@@ -1,11 +1,11 @@
 import {
   definitions as commonDefinitions,
   names as commonNames
-} from '@traq-flavored-markdown/commonmark-plugin/nodes'
+} from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import {
   definitions,
   names
-} from '@traq-flavored-markdown/extensions-plugin/nodes'
+} from '@traq-flavored-markdown/plugin-extensions/nodes'
 import { createHtmlRenderer } from '@traq-flavored-markdown/sdk/renderer'
 import { expect, test } from 'bun:test'
 

@@ -1,9 +1,9 @@
-import * as common from '@traq-flavored-markdown/commonmark-plugin/renderer'
+import * as common from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import * as traq from '@traq-flavored-markdown/sdk/renderer'
-import { names } from '@traq-flavored-markdown/commonmark-plugin/nodes'
 import type { ReadonlyNode } from '@traq-flavored-markdown/core/renderer'
-import { math } from '@traq-flavored-markdown/extensions-plugin/math'
-import { names as extensionNames } from '@traq-flavored-markdown/extensions-plugin/nodes'
+import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import { math } from '@traq-flavored-markdown/plugin-extensions/math'
+import { names as extensionNames } from '@traq-flavored-markdown/plugin-extensions/nodes'
 import { expect, test } from 'bun:test'
 
 import { commonParser, parser } from './setup.js'

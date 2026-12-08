@@ -1,4 +1,4 @@
-import { names } from '@traq-flavored-markdown/commonmark-plugin/nodes'
+import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 

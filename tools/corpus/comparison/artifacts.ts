@@ -23,9 +23,9 @@ export async function candidateArtifacts(
   const roots = (
     [
       'core',
-      'commonmark-plugin',
-      'extensions-plugin',
-      'traq-plugin',
+      'plugin-commonmark',
+      'plugin-extensions',
+      'plugin-traq',
       'sdk'
     ] as const
   ).map(owner => path.join(packageRoot(owner), 'dist'))

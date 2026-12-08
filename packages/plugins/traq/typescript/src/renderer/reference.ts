@@ -1,6 +1,6 @@
 import { attributes, escapeHtml } from '@traq-flavored-markdown/core/html'
 import type { ReadonlyNode } from '@traq-flavored-markdown/core/renderer'
-import type { Reference } from '@traq-flavored-markdown/traq-plugin/nodes'
+import type { Reference } from '@traq-flavored-markdown/plugin-traq/nodes'
 
 import type { HtmlRendererOptions } from './types.js'
 

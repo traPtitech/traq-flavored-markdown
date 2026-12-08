@@ -2,7 +2,7 @@ import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/d
 import { validateLink as defaultPolicy } from '@traq-flavored-markdown/core/html'
 import { escapeHtml } from '@traq-flavored-markdown/core/html'
 import { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
-import { definitions } from '@traq-flavored-markdown/traq-plugin/nodes'
+import { definitions } from '@traq-flavored-markdown/plugin-traq/nodes'
 
 import { renderReference } from './reference.js'
 import { stampRenderer } from './stamp.js'

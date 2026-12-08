@@ -1,5 +1,5 @@
-@use 'pkg:@traq-flavored-markdown/traq-plugin/styles/mixins' as traq;
-@use 'pkg:@traq-flavored-markdown/extensions-plugin/styles/mixins' as extensions;
+@use 'pkg:@traq-flavored-markdown/plugin-traq/styles/mixins' as traq;
+@use 'pkg:@traq-flavored-markdown/plugin-extensions/styles/mixins' as extensions;
 @forward './markdown';
 
 :where(.markdown-body, .markdown-inline-body) {

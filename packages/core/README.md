@@ -61,8 +61,8 @@ not bypass a known parent's child constraints. Extend a schema with typed
 application contracts before using custom nodes inside constrained parents:
 
 ```ts
-import { schema } from '@traq-flavored-markdown/commonmark-plugin/nodes'
 import { defineNode } from '@traq-flavored-markdown/core'
+import { schema } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 const mention = defineNode<{ kind: 'app.mention'; data: { id: string } }>(
   'app.mention',
