@@ -13,7 +13,7 @@ import {
   definitions,
   names,
   schema
-} from '@traq-flavored-markdown/extensions-plugin/nodes'
+} from '@traq-flavored-markdown/plugin-extensions/nodes'
 import { expect, test } from 'bun:test'
 
 import { plugin } from '../src/renderer/index.js'

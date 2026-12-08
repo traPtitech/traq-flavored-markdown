@@ -20,9 +20,9 @@ test('dependency order and ownership follow the manifest graph', async () => {
 
   expect(graph.order).toEqual([
     'core',
-    'commonmark-plugin',
-    'extensions-plugin',
-    'traq-plugin',
+    'plugin-commonmark',
+    'plugin-extensions',
+    'plugin-traq',
     'sdk',
     'vue-editor'
   ])
@@ -46,13 +46,13 @@ test('peer graph catches cycles, undeclared transitive peers, and runtime coupli
   expect(() => npmPackageGraph(missing)).toThrow('package graph')
   const runtime = copy()
 
-  runtime['commonmark-plugin'].dependencies = {
+  runtime['plugin-commonmark'].dependencies = {
     '@traq-flavored-markdown/core': '0.1.7'
   }
 
   expect(() => npmPackageGraph(runtime)).toThrow('must be peer dependencies')
 
-  runtime['commonmark-plugin'].dependencies = {
+  runtime['plugin-commonmark'].dependencies = {
     '@traq-flavored-markdown/missing': '0.1.7'
   }
 
@@ -61,10 +61,10 @@ test('peer graph catches cycles, undeclared transitive peers, and runtime coupli
   cycle.core.peerDependencies = { '@traq-flavored-markdown/sdk': '0.1.7' }
   expect(() => npmPackageGraph(cycle)).toThrow('Circular package dependency')
   const upward = copy()
-  delete upward['commonmark-plugin'].peerDependencies
+  delete upward['plugin-commonmark'].peerDependencies
 
   upward.core.peerDependencies = {
-    '@traq-flavored-markdown/commonmark-plugin': '0.1.7'
+    '@traq-flavored-markdown/plugin-commonmark': '0.1.7'
   }
 
   expect(() => npmPackageGraph(upward)).toThrow('upward npm dependency')

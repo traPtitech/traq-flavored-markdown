@@ -1,10 +1,10 @@
-import { plugin as common } from '@traq-flavored-markdown/commonmark-plugin/renderer'
 import type { DocumentContext } from '@traq-flavored-markdown/core'
 import { PresetBuilder } from '@traq-flavored-markdown/core/renderer'
 import type { ReadonlyDocument } from '@traq-flavored-markdown/core/renderer'
 import { createRenderer } from '@traq-flavored-markdown/core/renderer'
-import { plugin as extensions } from '@traq-flavored-markdown/extensions-plugin/renderer'
-import { plugin as traq } from '@traq-flavored-markdown/traq-plugin/renderer'
+import { plugin as common } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import { plugin as extensions } from '@traq-flavored-markdown/plugin-extensions/renderer'
+import { plugin as traq } from '@traq-flavored-markdown/plugin-traq/renderer'
 
 import { analyzeMessage, messageContext } from '../traq/messages/analysis.js'
 import { normalizeTraqOrigin } from '../traq/messages/cards.js'

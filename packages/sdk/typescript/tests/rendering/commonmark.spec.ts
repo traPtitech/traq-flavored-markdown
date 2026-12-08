@@ -1,7 +1,7 @@
 import {
   createHtmlRenderer,
   createSpecHtmlRenderer
-} from '@traq-flavored-markdown/commonmark-plugin/renderer'
+} from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 import MarkdownIt from 'markdown-it'

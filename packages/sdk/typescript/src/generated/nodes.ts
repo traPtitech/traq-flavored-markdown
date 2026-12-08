@@ -1,7 +1,7 @@
 // Generated from Rust contracts. Do not edit.
-import * as commonmark from '@traq-flavored-markdown/commonmark-plugin/nodes'
-import * as extensions from '@traq-flavored-markdown/extensions-plugin/nodes'
-import * as traq from '@traq-flavored-markdown/traq-plugin/nodes'
+import * as commonmark from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import * as extensions from '@traq-flavored-markdown/plugin-extensions/nodes'
+import * as traq from '@traq-flavored-markdown/plugin-traq/nodes'
 import {
   type MutableDocument as AstMutableDocument,
   type MutableNode as AstMutableNode,

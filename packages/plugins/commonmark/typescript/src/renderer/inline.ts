@@ -1,6 +1,6 @@
-import { definitions } from '@traq-flavored-markdown/commonmark-plugin/nodes'
 import { attributes, escapeHtml } from '@traq-flavored-markdown/core/html'
 import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
+import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 import { imageLabelText } from '../semantics.js'
 import type { HtmlRendererOptions } from './options.js'

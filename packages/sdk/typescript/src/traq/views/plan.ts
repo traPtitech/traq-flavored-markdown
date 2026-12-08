@@ -1,6 +1,6 @@
-import { names } from '@traq-flavored-markdown/commonmark-plugin/nodes'
 import type { ReadonlyNode } from '@traq-flavored-markdown/core'
-import { names as traq } from '@traq-flavored-markdown/traq-plugin/nodes'
+import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import { names as traq } from '@traq-flavored-markdown/plugin-traq/nodes'
 
 import type { MessageAnalysis } from '../messages/analysis.js'
 import { resourceLabels } from '../messages/labels.js'

@@ -40,9 +40,9 @@ configuration files. Builds emit the contents of `src` directly into `dist`.
 ```text
 SDK
  ├─ core
- ├─ commonmark-plugin ──> core
- ├─ extensions-plugin ──> core and CommonMark syntax where needed
- └─ traq-plugin ────────> core and commonmark-plugin
+ ├─ plugin-commonmark ──> core
+ ├─ plugin-extensions ──> core and CommonMark syntax where needed
+ └─ plugin-traq ────────> core and plugin-commonmark
 ```
 
 Core never depends on plugins or traQ. Plugins may depend on core; traQ syntax

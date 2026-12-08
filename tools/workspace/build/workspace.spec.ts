@@ -13,10 +13,10 @@ import { workspaceTasks } from './workspace.ts'
 test('selective builds generate only artifacts reachable from the requested package', async () => {
   const graph = dependencyGraph<PackageName>([
     ['core', []],
-    ['commonmark-plugin', ['core']],
-    ['extensions-plugin', ['core', 'commonmark-plugin']],
-    ['traq-plugin', ['core', 'commonmark-plugin', 'extensions-plugin']],
-    ['sdk', ['core', 'commonmark-plugin', 'extensions-plugin', 'traq-plugin']]
+    ['plugin-commonmark', ['core']],
+    ['plugin-extensions', ['core', 'plugin-commonmark']],
+    ['plugin-traq', ['core', 'plugin-commonmark', 'plugin-extensions']],
+    ['sdk', ['core', 'plugin-commonmark', 'plugin-extensions', 'plugin-traq']]
   ])
 
   const calls: string[] = []
@@ -50,16 +50,16 @@ test('selective builds generate only artifacts reachable from the requested pack
   await runTasks(tasks, ['build:core'])
   expect(calls).toEqual(['contracts:core', 'prepare:core', 'typescript:core'])
   calls.length = 0
-  await runTasks(tasks, ['build:extensions-plugin'])
-  expect(calls).not.toContain('contracts:traq-plugin')
+  await runTasks(tasks, ['build:plugin-extensions'])
+  expect(calls).not.toContain('contracts:plugin-traq')
   expect(calls).not.toContain('contracts:sdk')
   expect(calls.filter(call => call === 'contracts:core')).toHaveLength(1)
 
   expect(calls.indexOf('typescript:core')).toBeLessThan(
-    calls.indexOf('typescript:commonmark-plugin')
+    calls.indexOf('typescript:plugin-commonmark')
   )
 
-  expect(calls.at(-1)).toBe('typescript:extensions-plugin')
+  expect(calls.at(-1)).toBe('typescript:plugin-extensions')
   calls.length = 0
   await runTasks(tasks, ['build:sdk'])
   expect(calls.filter(call => call === 'prepare:sdk')).toHaveLength(1)

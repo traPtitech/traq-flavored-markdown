@@ -2,27 +2,24 @@
 export const nodeGroups = {
   commonmark: {
     wirePrefixes: ['commonmark'],
-    owner: 'commonmark-plugin',
+    owner: 'plugin-commonmark',
     crate: 'markdown-commonmark-contracts',
-    typescriptNodes: 'commonmark-plugin/nodes',
     typescriptGeneratedPath: 'typescript/src/generated/nodes.ts',
     goPackage: 'plugins/commonmark/go',
     goGeneratedPath: 'go/generated_nodes.go'
   },
   extensions: {
     wirePrefixes: ['extensions'],
-    owner: 'extensions-plugin',
+    owner: 'plugin-extensions',
     crate: 'markdown-extensions-contracts',
-    typescriptNodes: 'extensions-plugin/nodes',
     typescriptGeneratedPath: 'typescript/src/generated/nodes.ts',
     goPackage: 'plugins/extensions/go',
     goGeneratedPath: 'go/generated_nodes.go'
   },
   traq: {
     wirePrefixes: ['traq'],
-    owner: 'traq-plugin',
+    owner: 'plugin-traq',
     crate: 'markdown-traq-contracts',
-    typescriptNodes: 'traq-plugin/nodes',
     typescriptGeneratedPath: 'typescript/src/generated/nodes.ts',
     goPackage: 'plugins/traq/go',
     goGeneratedPath: 'go/generated_nodes.go'

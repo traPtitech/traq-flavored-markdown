@@ -1,5 +1,5 @@
-import { createHighlighter } from '@traq-flavored-markdown/commonmark-plugin/highlight'
-import { math } from '@traq-flavored-markdown/extensions-plugin/math'
+import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
+import { math } from '@traq-flavored-markdown/plugin-extensions/math'
 
 import type { HtmlRendererOptions } from '../traq/profile/options.js'
 

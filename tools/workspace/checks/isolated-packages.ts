@@ -4,8 +4,8 @@ import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 
 const optionalEntries = new Set([
-  '@traq-flavored-markdown/commonmark-plugin/highlight',
-  '@traq-flavored-markdown/extensions-plugin/math',
+  '@traq-flavored-markdown/plugin-commonmark/highlight',
+  '@traq-flavored-markdown/plugin-extensions/math',
   '@traq-flavored-markdown/sdk/adapters'
 ])
 

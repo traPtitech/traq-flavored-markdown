@@ -2,10 +2,10 @@ import { deepStrictEqual } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { argv } from 'node:process'
 
+import { names } from '@traq-flavored-markdown/plugin-traq/nodes'
 import { createRuntime, presets } from '@traq-flavored-markdown/sdk'
 import { analyzeForEditing } from '@traq-flavored-markdown/sdk/editor'
 import { createHtmlRenderer } from '@traq-flavored-markdown/sdk/renderer'
-import { names } from '@traq-flavored-markdown/traq-plugin/nodes'
 
 const check = (condition: unknown, message: string) => {
   if (!condition) throw new Error(message)

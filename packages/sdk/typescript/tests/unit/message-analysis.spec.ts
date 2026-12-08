@@ -1,4 +1,3 @@
-import { names } from '@traq-flavored-markdown/commonmark-plugin/nodes'
 import type { MutableNode } from '@traq-flavored-markdown/core'
 import { defineNode } from '@traq-flavored-markdown/core'
 import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/definitions'
@@ -7,6 +6,7 @@ import type {
   ReadonlyDocument,
   ReadonlyNode
 } from '@traq-flavored-markdown/core/renderer'
+import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import {
   createHtmlRenderer,
   messageRenderers

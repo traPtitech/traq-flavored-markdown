@@ -92,9 +92,9 @@ Use the following commands when working on contracts or generated bindings:
 ```sh
 bun run generate:bindings
 bun run scripts/generate-bindings.ts core
-bun run scripts/generate-bindings.ts commonmark-plugin
-bun run scripts/generate-bindings.ts extensions-plugin
-bun run scripts/generate-bindings.ts traq-plugin
+bun run scripts/generate-bindings.ts plugin-commonmark
+bun run scripts/generate-bindings.ts plugin-extensions
+bun run scripts/generate-bindings.ts plugin-traq
 bun run scripts/generate-bindings.ts sdk
 bun run check:generated
 bun run build:corpus

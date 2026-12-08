@@ -56,7 +56,7 @@ A custom `highlight` callback returns `{ kind: 'content', html }` for HTML to
 place inside `<code>`, `{ kind: 'block', html }` for a complete `<pre>` block, or
 `undefined` to use escaped source.
 An empty `html` string is an explicit result. The optional
-`@traq-flavored-markdown/commonmark-plugin/highlight` adapter exposes
+`@traq-flavored-markdown/plugin-commonmark/highlight` adapter exposes
 `createHighlighter({ preClass, caption, autoLanguages })`; importing node
 contracts does not load that adapter. `highlight.js` is an optional peer dependency:
 install it only when using `/highlight`. The generic URL helpers are exported from

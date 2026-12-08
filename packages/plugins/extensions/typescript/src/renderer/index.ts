@@ -5,8 +5,8 @@ import type {
   RenderContext
 } from '@traq-flavored-markdown/core/renderer'
 import { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
-import { definitions } from '@traq-flavored-markdown/extensions-plugin/nodes'
-import { names } from '@traq-flavored-markdown/extensions-plugin/nodes'
+import { definitions } from '@traq-flavored-markdown/plugin-extensions/nodes'
+import { names } from '@traq-flavored-markdown/plugin-extensions/nodes'
 
 export interface HtmlRendererOptions {
   /** Return trusted HTML; absent adapters preserve escaped source. */

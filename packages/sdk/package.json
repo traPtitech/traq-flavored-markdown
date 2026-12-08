@@ -83,18 +83,18 @@
     "build:styles": "sass --pkg-importer=node --no-source-map styles/index.scss dist/index.css"
   },
   "devDependencies": {
-    "@traq-flavored-markdown/commonmark-plugin": "workspace:*",
     "@traq-flavored-markdown/core": "workspace:*",
-    "@traq-flavored-markdown/extensions-plugin": "workspace:*",
-    "@traq-flavored-markdown/traq-plugin": "workspace:*",
+    "@traq-flavored-markdown/plugin-commonmark": "workspace:*",
+    "@traq-flavored-markdown/plugin-extensions": "workspace:*",
+    "@traq-flavored-markdown/plugin-traq": "workspace:*",
     "markdown-it": "15.0.3",
     "sass": "1.108.2"
   },
   "peerDependencies": {
-    "@traq-flavored-markdown/commonmark-plugin": "0.3.1",
     "@traq-flavored-markdown/core": "0.3.1",
-    "@traq-flavored-markdown/extensions-plugin": "0.3.1",
-    "@traq-flavored-markdown/traq-plugin": "0.3.1"
+    "@traq-flavored-markdown/plugin-commonmark": "0.3.1",
+    "@traq-flavored-markdown/plugin-extensions": "0.3.1",
+    "@traq-flavored-markdown/plugin-traq": "0.3.1"
   },
   "engines": {
     "node": ">=24"
