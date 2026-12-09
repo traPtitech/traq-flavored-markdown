@@ -2,9 +2,11 @@ import type { EditorProps } from '@tiptap/pm/view'
 
 import type { MarkdownLineBreakOptions } from '../../types.js'
 import { syncInputSelection } from './selection.js'
+import { createVerticalNavigation } from './verticalNavigation.js'
 
 type Options = {
   isIOS: boolean
+  isSingleLine: () => boolean
   isComposing: () => boolean
   isCompositionKeyEvent: (event: KeyboardEvent) => boolean
   handleKeyAction: (event: KeyboardEvent) => boolean
@@ -20,13 +22,24 @@ export const createInputEventHandlers = (
   options: Options
 ): Pick<EditorProps, 'handleKeyDown' | 'handleDOMEvents'> => {
   const iOSFlag = options.isIOS
+  const verticalNavigation = createVerticalNavigation()
   let pendingIOSEnter: KeyboardEvent | undefined
 
   return {
-    handleKeyDown: (_view, event) => {
-      if (options.isCompositionKeyEvent(event)) return false
+    handleKeyDown: (view, event) => {
+      if (options.isCompositionKeyEvent(event) || options.isComposing()) {
+        verticalNavigation.reset()
+        return false
+      }
 
-      if (options.handleKeyAction(event)) return true
+      if (options.handleKeyAction(event)) {
+        verticalNavigation.reset()
+        return true
+      }
+
+      if (!options.isSingleLine() && verticalNavigation.move(view, event)) {
+        return true
+      }
 
       if (event.key === 'Enter') {
         options.insertLineBreak({
@@ -43,6 +56,11 @@ export const createInputEventHandlers = (
     handleDOMEvents: {
       blur: () => {
         pendingIOSEnter = undefined
+        verticalNavigation.reset()
+        return false
+      },
+      mousedown: () => {
+        verticalNavigation.reset()
         return false
       },
 
@@ -71,6 +89,7 @@ export const createInputEventHandlers = (
 
       compositionstart: () => {
         pendingIOSEnter = undefined
+        verticalNavigation.reset()
         options.startComposition()
         options.hideSuggestions()
 
@@ -101,6 +120,7 @@ export const createInputEventHandlers = (
         options.onBeforeInput(event)
 
         if (event.defaultPrevented) return true
+        if (verticalNavigation.insertText(view, event)) return true
 
         if (
           event.inputType === 'insertParagraph' ||
