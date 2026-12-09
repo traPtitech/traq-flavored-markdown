@@ -16,8 +16,8 @@ import {
 } from '../protocol/comparison.ts'
 import { buildReport } from '../report/build.ts'
 import { candidateArtifacts } from './artifacts.ts'
-import { writeAuthorIndex } from './authors.ts'
 import { prepareBaseline } from './baseline.ts'
+import { writeMessageIndexes } from './message-indexes.ts'
 import { completeRun } from './run-files.ts'
 
 export type ComparisonOptions = {
@@ -55,7 +55,7 @@ export async function executeRun(plan: ComparisonPlan, workers: RunWorkers) {
     await workers.plainText(plan)
   }
 
-  await writeAuthorIndex(plan)
+  await writeMessageIndexes(plan)
 
   if ((await sha256(plan.corpus)) !== plan.corpusSha256) {
     throw new Error('Corpus changed during comparison')

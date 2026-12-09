@@ -6,7 +6,7 @@ import {
   classificationRules,
   needsReview
 } from '../protocol/classification.ts'
-import type { DifferenceRow } from '../protocol/report.ts'
+import type { ReportRow } from '../protocol/report.ts'
 import DiffTable from './DiffTable.tsx'
 import type { OutputView } from './state.ts'
 
@@ -15,7 +15,7 @@ export function DifferenceList({
   classifications,
   outputView
 }: {
-  rows: DifferenceRow[]
+  rows: ReportRow[]
   classifications: Classification[]
   outputView: OutputView
 }) {
@@ -40,7 +40,7 @@ function DifferenceEntry({
   outputView,
   initialOpen
 }: {
-  row: DifferenceRow
+  row: ReportRow
   classification: Classification
   outputView: OutputView
   initialOpen: boolean

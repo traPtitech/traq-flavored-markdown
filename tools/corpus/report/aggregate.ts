@@ -1,10 +1,10 @@
 import type { AuthorKind } from '../protocol/authors.ts'
 import { encodeClassification } from '../protocol/classification.ts'
 import {
-  type DifferenceRow,
   type ProfileId,
   type ReportMetadata,
   type ReportPayload,
+  type ReportRow,
   byProfile,
   differenceFilters,
   encodeFilterMasks,
@@ -16,7 +16,7 @@ import { classifyDifference } from './classify.ts'
 import { differenceFilterMask } from './filter.ts'
 
 export async function aggregateDifferences(
-  rows: AsyncIterable<DifferenceRow>,
+  rows: AsyncIterable<ReportRow>,
   size = pageSize,
   authorAt: (index: number) => AuthorKind = () => 'u',
   origin?: string
@@ -28,7 +28,7 @@ export async function aggregateDifferences(
   const filterMasks = byProfile<bigint[]>(() => []),
     authorKinds = byProfile<AuthorKind[]>(() => []),
     payload: ReportPayload = byProfile<string[]>(() => []),
-    pending = byProfile<DifferenceRow[]>(() => []),
+    pending = byProfile<ReportRow[]>(() => []),
     counts = byProfile(() => 0)
 
   const classifications = byProfile<string[]>(() => [])

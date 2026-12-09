@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { createJsonlSink } from '../infrastructure/jsonl.ts'
+import { isMessageId } from '../protocol/message-id.ts'
 import { type Fetch, createApiClient } from './client.ts'
 import { createMessageGateway } from './gateway.ts'
 import { type SampleProgress, sampleMessages } from './sampling.ts'
@@ -136,9 +137,14 @@ export async function collect({
         }
       }
     )) {
+      if (!isMessageId(message.id)) {
+        throw new Error('Invalid message ID (body omitted)')
+      }
+
       await sink.write({
         id: anonymous(message.id),
         channel: anonymous(message.channel),
+        messageId: message.id,
         source: message.source,
         ...(message.isBot === undefined ? {} : { isBot: message.isBot }),
         syntaxVersion: 1

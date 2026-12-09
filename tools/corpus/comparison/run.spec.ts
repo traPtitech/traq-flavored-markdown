@@ -188,6 +188,36 @@ test('legacy completed runs remain readable and unknown authors remain visible',
     expect(report.metadata.counts.render).toBe(1)
   }))
 
+test('verified message IDs survive portable report generation', async () =>
+  withRun(async plan => {
+    const messageId = '0bbeab4f-75e7-4dc4-8edd-c768689710e2'
+    await Bun.write(
+      plan.corpus,
+      JSON.stringify({ source: 'synthetic', messageId }) + '\n'
+    )
+    plan = { ...plan, corpusSha256: await sha256(plan.corpus) }
+    await writeJson(path.join(plan.output, 'run.json'), plan)
+    await executeRun(plan, { frontend, plainText })
+    await rm(plan.corpus)
+
+    const report = await buildReport(plan.output, template)
+    const payload = JSON.parse(
+      report.html.match(/id="payload">([^<]*)<\/script>/)![1]
+    )
+
+    const repository = new ReportRepository(
+      parseReport(report.metadata, payload)
+    )
+    expect((await repository.loadChunk('render', 0))[0].messageId).toBe(
+      messageId
+    )
+
+    await Bun.write(path.join(plan.output, 'message-ids.json'), '{}')
+    await expect(buildReport(plan.output, template)).rejects.toThrow(
+      'digest mismatch: message-ids.json'
+    )
+  }))
+
 test('frontend-only runs skip the Go worker and produce a portable two-profile report', async () =>
   withRun(async fullPlan => {
     const { plainText: _unused, ...before } = fullPlan.provenance.before
