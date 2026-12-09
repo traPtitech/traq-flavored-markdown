@@ -151,6 +151,7 @@ export default function useReferenceEditor<R>(
 
   const inputEvents = createInputEventHandlers({
     isIOS: isIOS(),
+    isSingleLine: () => props.singleLine,
     isComposing,
     isCompositionKeyEvent,
     handleKeyAction,

@@ -1,6 +1,8 @@
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
+import { restoreVerticalCaret } from '../input/verticalCaret.js'
+
 /** Markdown の境界でも、原文に対応する見える位置へカーソルを置く。 */
 export const restoreMarkdownSourceCaret = (view: EditorView) => {
   if (
@@ -13,7 +15,7 @@ export const restoreMarkdownSourceCaret = (view: EditorView) => {
 
   const selection = view.dom.ownerDocument.getSelection()
 
-  if (!selection || !selection.isCollapsed) return
+  if (!selection || !selection.isCollapsed || restoreVerticalCaret(view)) return
 
   const position = view.state.selection.head
   let point = view.domAtPos(position, 1)
