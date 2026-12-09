@@ -13,6 +13,8 @@ test('corpus collection respects bounds, credentials, and no-overwrite behavior'
     const calls: string[] = [],
       logs: unknown[] = []
 
+    const messageId = '0bbeab4f-75e7-4dc4-8edd-c768689710e2'
+
     const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url =
         typeof input === 'string'
@@ -49,8 +51,12 @@ test('corpus collection respects bounds, credentials, and no-overwrite behavior'
       expect(url.searchParams.get('limit')).toBe('2')
 
       return Response.json([
-        { id: 'a', userId: 'author', content: '**private text**' },
-        { id: 'b', userId: 'person', content: '`code`' }
+        { id: messageId, userId: 'author', content: '**private text**' },
+        {
+          id: '18ac59fe-b6de-4efe-a7e1-76eb128f08f2',
+          userId: 'person',
+          content: '`code`'
+        }
       ])
     }
 
@@ -63,8 +69,8 @@ test('corpus collection respects bounds, credentials, and no-overwrite behavior'
       delayMs: 0,
       fetchImpl,
 
-      progress: x => {
-        logs.push(x)
+      progress: value => {
+        logs.push(value)
       }
     })
 
@@ -79,7 +85,8 @@ test('corpus collection respects bounds, credentials, and no-overwrite behavior'
       .map(line => JSON.parse(line))
 
     expect(saved[0].source).toBe('**private text**')
-    expect(saved[0].id).not.toBe('a')
+    expect(saved[0].id).not.toBe(messageId)
+    expect(saved[0].messageId).toBe(messageId)
     expect(saved[0].userId).toBeUndefined()
     expect(saved[0].isBot).toBe(true)
     expect(saved[1].isBot).toBe(false)

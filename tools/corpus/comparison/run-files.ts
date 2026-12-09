@@ -13,7 +13,11 @@ import {
   parseWorkerResults,
   profilesFor
 } from '../protocol/comparison.ts'
-import { authorIndexFile } from './authors.ts'
+import {
+  authorIndexFile,
+  messageIdIndexFile,
+  readMessageIds
+} from './message-indexes.ts'
 
 export const resultFiles = [
   'frontend-results.json',
@@ -31,6 +35,8 @@ export const runFiles = [
   ...differenceFiles,
   'embedding-differences.jsonl'
 ] as const
+
+const indexFiles = [authorIndexFile, messageIdIndexFile] as const
 
 export const resultFilesFor = (plan: ComparisonPlan) =>
   plan.provenance.before.plainText ? resultFiles : resultFiles.slice(0, 1)
@@ -114,8 +120,14 @@ export async function completeRun(plan: ComparisonPlan): Promise<CompletedRun> {
     throw new Error('Author index message counts mismatch')
   }
 
+  const names = [...runFilesFor(plan), authorIndexFile]
+  if (await Bun.file(path.join(plan.output, messageIdIndexFile)).exists()) {
+    await readMessageIds(plan, results.render.messages)
+    names.push(messageIdIndexFile)
+  }
+
   const files = await Promise.all(
-    [...runFilesFor(plan), authorIndexFile].map(async file => ({
+    names.map(async file => ({
       path: file,
       sha256: await sha256(path.join(plan.output, file))
     }))
@@ -139,7 +151,7 @@ export async function readCompletedRun(directory: string) {
   )
 
   const names = manifest.files.map(file => file.path)
-  const allowedFiles = new Set<string>([...runFiles, authorIndexFile])
+  const allowedFiles = new Set<string>([...runFiles, ...indexFiles])
   // Check the static path allowlist before opening any manifest-named file.
   if (
     !names.includes('run.json') ||
@@ -159,10 +171,10 @@ export async function readCompletedRun(directory: string) {
     await Bun.file(path.join(directory, 'run.json')).json()
   )
 
-  // Legacy runs without author metadata remain portable and verifiable.
-  const expected = names.includes(authorIndexFile)
-    ? [...runFilesFor(plan), authorIndexFile]
-    : runFilesFor(plan)
+  const expected = [
+    ...runFilesFor(plan),
+    ...indexFiles.filter(file => names.includes(file))
+  ]
   if (
     names.length !== expected.length ||
     !expected.every(file => names.includes(file))

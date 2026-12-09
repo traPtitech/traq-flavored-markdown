@@ -4,8 +4,12 @@ import { type Page, expect, test } from '@playwright/test'
 
 import type * as RepositoryModule from './data/repository.ts'
 import { encodeClassification } from '../protocol/classification.ts'
-import { type DifferenceRow, byProfile } from '../protocol/comparison.ts'
-import { type ReportData, encodeFilterMasks } from '../protocol/report.ts'
+import { byProfile } from '../protocol/comparison.ts'
+import {
+  type ReportData,
+  type ReportRow,
+  encodeFilterMasks
+} from '../protocol/report.ts'
 import { reportDocument } from '../report/aggregate.ts'
 import { classifyDifference } from '../report/classify.ts'
 import { differenceFilterMask } from '../report/filter.ts'
@@ -27,10 +31,10 @@ const malicious =
   '<script>globalThis.previewExecuted = true</script><img src="https://external.test/image" onerror="globalThis.previewExecuted = true" alt="placeholder"><a href="https://external.test/link" onclick="globalThis.previewExecuted = true">inert link</a><iframe src="https://external.test/frame"></iframe><svg onload="globalThis.previewExecuted = true"><image href="https://external.test/svg-image" /></svg><div class="toolbar" style="background-image:url(https://external.test/css)">isolated class</div>'
 
 function reportFixture(
-  extraRows: DifferenceRow[] = [],
+  extraRows: ReportRow[] = [],
   origin?: string
 ): ReportData {
-  const rows: DifferenceRow[] = [
+  const rows: ReportRow[] = [
     {
       runId: 'synthetic-run',
       index: 0,
@@ -131,6 +135,37 @@ async function openReport(page: Page, data = reportFixture()) {
 
   await page.goto(route)
 }
+
+test('each comparison column opens its original message in a separate tab', async ({
+  context,
+  page
+}) => {
+  const messageId = '0bbeab4f-75e7-4dc4-8edd-c768689710e2'
+  await openReport(
+    page,
+    reportFixture([{ ...fixtureLinkedImage, index: 6, messageId }])
+  )
+
+  await expect(page.locator('#rows .message-link')).toHaveCount(0)
+  await page.locator('[data-category="image"]').click()
+
+  for (const [side, host] of [
+    ['before', 'q.trap.jp'],
+    ['after', '5350-prod.traq-preview.trapti.tech']
+  ]) {
+    const url = `https://${host}/messages/${messageId}`
+    await context.route(url, route => route.fulfill({ body: 'test message' }))
+    const link = page.getByRole('link', { name: `${side} のメッセージを開く` })
+    await expect(link).toHaveAttribute('href', url)
+
+    const [tab] = await Promise.all([page.waitForEvent('popup'), link.click()])
+    await expect(tab).toHaveURL(url)
+    await tab.close()
+  }
+
+  await page.getByLabel('表示形式').selectOption('raw')
+  await expect(page.locator('#rows .message-link')).toHaveCount(2)
+})
 
 test('whitespace, case and BOT exclusions are visible alongside classifications', async ({
   page

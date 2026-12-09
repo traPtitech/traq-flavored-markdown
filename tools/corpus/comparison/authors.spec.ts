@@ -6,7 +6,7 @@ import { expect, test } from 'bun:test'
 
 import { parseAuthorIndex, sourceAuthorKind } from '../protocol/authors.ts'
 import { fixtureDigest, fixturePlan } from '../testing/fixtures.ts'
-import { writeAuthorIndex } from './authors.ts'
+import { writeMessageIndexes } from './message-indexes.ts'
 import { validateAuthors } from './run-files.ts'
 
 test('account metadata rejects coercion and distinguishes unknown from human', () => {
@@ -64,7 +64,7 @@ test('author index follows nonempty source rows and comparison bounds, independe
           .join('\r\n')
     )
 
-    const result = await writeAuthorIndex(
+    const result = await writeMessageIndexes(
       fixturePlan({ corpus, output: directory, max: 3, warmups: 2 })
     )
 

@@ -8,11 +8,11 @@ import {
 } from '../../protocol/classification.ts'
 import { filterQueryMask } from '../../protocol/filters.ts'
 import {
-  type DifferenceRow,
   type ProfileId,
   type ReportMetadata,
+  type ReportRow,
   filterMaskAt,
-  parseDifferenceRow
+  parseReportRow
 } from '../../protocol/report.ts'
 import { type ReportData, parseReport } from '../../protocol/report.ts'
 import {
@@ -50,7 +50,7 @@ async function decompress(encoded: string): Promise<unknown> {
 
 export class ReportRepository {
   readonly metadata: ReportMetadata
-  private readonly chunks = new Map<string, Promise<DifferenceRow[]>>()
+  private readonly chunks = new Map<string, Promise<ReportRow[]>>()
 
   private readonly filters = new Map<
     string,
@@ -97,7 +97,7 @@ export class ReportRepository {
     const task = this.decode(encoded).then(value => {
       if (!Array.isArray(value)) throw new Error('Invalid report chunk')
 
-      const rows = value.map(parseDifferenceRow)
+      const rows = value.map(parseReportRow)
 
       const expected = Math.min(
         this.metadata.pageSize,
@@ -245,7 +245,7 @@ export class ReportRepository {
     )
 
     const page = normalizePage(query.page, totalPages)
-    const rows: DifferenceRow[] = []
+    const rows: ReportRow[] = []
     const classifications: Classification[] = []
 
     if (totalHits) {

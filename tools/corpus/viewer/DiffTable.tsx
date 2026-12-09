@@ -1,15 +1,22 @@
-import React, { useEffect, useRef } from 'react'
+import React, { type ReactNode, useEffect, useRef } from 'react'
 
 import type { Outcome } from '../protocol/comparison.ts'
-import type { DifferenceRow } from '../protocol/report.ts'
+import type { ReportRow } from '../protocol/report.ts'
 import { outputDiff } from './data/diff.ts'
 import { createInertPreviewFragment } from './preview/html.ts'
 import type { OutputView } from './state.ts'
 
 type DiffTableProps = {
-  rows: DifferenceRow[]
+  rows: ReportRow[]
   outputView: OutputView
 }
+
+const messageOrigins = {
+  before: 'https://q.trap.jp',
+  after: 'https://5350-prod.traq-preview.trapti.tech'
+}
+
+const outputSides = ['before', 'after'] as const
 
 export default function DiffTable({ rows, outputView }: DiffTableProps) {
   return (
@@ -33,10 +40,11 @@ export default function DiffTable({ rows, outputView }: DiffTableProps) {
             {outputView === 'raw' ? (
               <RawDiffCells row={row} />
             ) : (
-              <>
-                <RenderCell outcome={row.before} />
-                <RenderCell outcome={row.after} />
-              </>
+              outputSides.map(side => (
+                <OutputCell key={side} side={side} messageId={row.messageId}>
+                  <RenderedOutput outcome={row[side]} />
+                </OutputCell>
+              ))
             )}
           </tr>
         ))}
@@ -45,7 +53,7 @@ export default function DiffTable({ rows, outputView }: DiffTableProps) {
   )
 }
 
-function SourceCell({ row }: { row: DifferenceRow }) {
+function SourceCell({ row }: { row: ReportRow }) {
   const [expanded, setExpanded] = React.useState(false)
 
   return (
@@ -61,20 +69,43 @@ function SourceCell({ row }: { row: DifferenceRow }) {
   )
 }
 
-function RenderCell({ outcome }: { outcome: Outcome }) {
+function OutputCell({
+  side,
+  messageId,
+  children
+}: {
+  side: (typeof outputSides)[number]
+  messageId: string | undefined
+  children: ReactNode
+}) {
   return (
     <td>
-      {outcome.kind === 'html' ? (
-        <HtmlPreview html={outcome.value} />
-      ) : (
-        <pre
-          className={`cell-content plain-text${outcome.kind === 'error' ? ' output-error' : ''}`}
+      {messageId && (
+        <a
+          className="message-link"
+          href={`${messageOrigins[side]}/messages/${messageId}`}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`${side} のメッセージを開く`}
         >
-          {outcome.kind === 'error' && <strong>実行エラー: </strong>}
-          {outcome.value}
-        </pre>
+          メッセージを開く ↗
+        </a>
       )}
+      {children}
     </td>
+  )
+}
+
+function RenderedOutput({ outcome }: { outcome: Outcome }) {
+  if (outcome.kind === 'html') return <HtmlPreview html={outcome.value} />
+
+  return (
+    <pre
+      className={`cell-content plain-text${outcome.kind === 'error' ? ' output-error' : ''}`}
+    >
+      {outcome.kind === 'error' && <strong>実行エラー: </strong>}
+      {outcome.value}
+    </pre>
   )
 }
 
@@ -88,18 +119,19 @@ function HtmlPreview({ html }: { html: string }) {
   return <div className="cell-content markdown-body" ref={ref} />
 }
 
-function RawDiffCells({ row }: { row: DifferenceRow }) {
+function RawDiffCells({ row }: { row: ReportRow }) {
   const { parts, coarse } = outputDiff(row.before.value, row.after.value)
 
   const title = coarse
     ? '長い出力のため、共通の先頭・末尾を除いた変更範囲をまとめて強調しています。文字列は省略していません。'
     : undefined
 
-  const renderSide = (isAfter: boolean) => {
-    const outcome = isAfter ? row.after : row.before
+  return outputSides.map(side => {
+    const outcome = row[side]
+    const otherSideOp = side === 'after' ? -1 : 1
 
     return (
-      <>
+      <OutputCell key={side} side={side} messageId={row.messageId}>
         {(outcome.kind === 'error' || row.before.kind !== row.after.kind) && (
           <strong
             className={outcome.kind === 'error' ? 'output-error' : undefined}
@@ -112,7 +144,7 @@ function RawDiffCells({ row }: { row: DifferenceRow }) {
             const op = part[0]
             const value = part[1]
             if (!value) return null
-            if (op === (isAfter ? -1 : 1)) return null
+            if (op === otherSideOp) return null
 
             if (op === 0) return <span key={i}>{value}</span>
 
@@ -126,14 +158,7 @@ function RawDiffCells({ row }: { row: DifferenceRow }) {
             )
           })}
         </pre>
-      </>
+      </OutputCell>
     )
-  }
-
-  return (
-    <>
-      <td>{renderSide(false)}</td>
-      <td>{renderSide(true)}</td>
-    </>
-  )
+  })
 }

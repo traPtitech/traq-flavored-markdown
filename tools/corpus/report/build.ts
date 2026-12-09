@@ -1,6 +1,10 @@
 import path from 'node:path'
 
-import { authorIndexFile } from '../comparison/authors.ts'
+import {
+  authorIndexFile,
+  messageIdIndexFile,
+  readMessageIds
+} from '../comparison/message-indexes.ts'
 import {
   differenceFilesFor,
   readCompletedRun,
@@ -29,6 +33,12 @@ export async function buildReport(directory: string, template: string) {
     kinds = authors.kinds
   }
 
+  const messageIds = manifest.files.some(
+    file => file.path === messageIdIndexFile
+  )
+    ? await readMessageIds(plan, results.render.messages)
+    : undefined
+
   const aggregated = await aggregateDifferences(
     (async function* () {
       for (const file of differenceFilesFor(plan)) {
@@ -47,7 +57,8 @@ export async function buildReport(directory: string, template: string) {
             throw new Error('Difference index exceeds message count')
           }
 
-          yield row
+          const messageId = messageIds?.[row.index]
+          yield messageId ? { ...row, messageId } : row
         }
       }
     })(),

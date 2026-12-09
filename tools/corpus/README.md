@@ -4,8 +4,8 @@ Run commands from the repository root after `bun install` and `bun run build`.
 Use the repository's declared Bun, Rust, and Go toolchains.
 
 ```sh
-bun run corpus:collect -- --env-file /absolute/path/to/credentials.env --out .private/corpora/sample --max-messages 100000
-bun run corpus:compare -- --corpus .private/corpora/sample/messages.jsonl --traq /path/to/traQ --sui /path/to/traQ_S-UI --origin https://q.trap.jp
+bun run corpus:collect -- --env-file /absolute/path/to/credentials.env --out .private/corpora/sample
+bun run corpus:compare -- --corpus .private/corpora/sample/messages.jsonl
 bun run corpus:report -- --data .private/corpora/comparisons/<run-id>
 bun run test:corpus
 bun run --cwd tools/corpus test:go
@@ -14,6 +14,8 @@ bun run --cwd tools/corpus test:go
 The root commands delegate to this private workspace. While developing it, use
 `bun run --cwd tools/corpus build`, `test`, or `typecheck`. Relative CLI paths
 always resolve from the repository root, including through `--cwd`.
+The comparison looks for sibling `traQ` and `traQ_S-UI` checkouts by default.
+Use `--traq` and `--sui` to point it at other locations.
 `examples/dummy.jsonl` is a synthetic input; it contains no production messages.
 
 ## Collection
@@ -29,8 +31,9 @@ deduplicated across that window and across channels. Existing `messages.jsonl`
 and manifest files are never overwritten. The manifest records `running`,
 `complete`, or `failed`, including failures during output cleanup.
 
-Each UTF-8 JSONL row requires a string `source`. Collection also writes
-pseudonymous `id` and `channel` fields, `isBot` when the account is known, and a sampling manifest.
+Each UTF-8 JSONL row requires a string `source`. Collection also writes the
+original message UUID as `messageId`, pseudonymous `id` and `channel` fields,
+and `isBot` when the account is known. A separate manifest records sampling.
 The collector snapshots `GET /users?include-suspended=true` once and joins each
 message's `userId` to the API's `bot` flag. It persists no user IDs or names.
 An absent account, or an inaccessible user list, leaves `isBot` absent (unknown);
@@ -41,19 +44,24 @@ Corpora containing only `source` are also accepted. Empty JSONL lines and CRLF
 delimiters are handled identically in TypeScript and Go. Missing or null sources
 are errors.
 
+Reports from production traQ corpora use `messageId` for links to the original
+messages. For older corpora with pseudonymous IDs only, collect again from
+production and run a new comparison to get links.
+
 ## Comparison runs
 
 By default, the comparison covers standard HTML, condensed HTML, and display plain
 text. It defaults to 1,000,000 messages, 200 requested warmups, and local
 `origin/master` refs in both application checkouts. Fetch these refs before
 running if necessary. `--max`, `--warmups`, `--traq-ref`, `--sui-ref`,
-`--origin`, and `--out` customize a run.
+and `--out` customize a run. `--origin` defaults to `https://q.trap.jp` and
+controls which links the report treats as internal when classifying differences.
 
 Use `--frontend-only` to compare only standard and condensed HTML (the report's
 normal-rendering and inline profiles):
 
 ```sh
-bun run corpus:compare -- --corpus .private/corpora/sample/messages.jsonl --sui /path/to/traQ_S-UI --frontend-only
+bun run corpus:compare -- --corpus .private/corpora/sample/messages.jsonl --frontend-only
 ```
 
 This mode needs no traQ checkout or Go toolchain; `--traq` and `--traq-ref` are
@@ -245,15 +253,17 @@ The directory contains:
 - `frontend-results.json` and `plain-text-results.json`: per-profile counts and timing.
 - `run.json` and `complete.json`: provenance and completion.
 - `authors.json`: verified account categories in new runs, without identifiers.
+- `message-ids.json`: verified message UUIDs, present when the corpus has `messageId` fields.
 - `differences.html`: the searchable, paginated, self-contained offline report.
 - `classification-summary.json`: machine-readable classification and review counts
   written when regenerating the report.
 
 The report embeds compressed data, JavaScript, and CSS. Use a recent browser with
-`DecompressionStream`. External images become placeholders and links are inert;
-message resources are not fetched. A successful comparison may contain behavior
-differences and parser failures: review the per-profile outcome counts as well
-as individual rows.
+`DecompressionStream`. External images in rendered messages become placeholders,
+and links within rendered messages are inert. If a difference has an original
+message UUID, the before and after columns also offer direct links to the message
+on `q.trap.jp` and `5350-prod.traq-preview.trapti.tech`, respectively. Review the
+per-profile outcome counts alongside individual differences for parser failures.
 
 ## Ownership and verification
 

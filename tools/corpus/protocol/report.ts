@@ -4,6 +4,7 @@ import {
   validClassifications
 } from './classification.ts'
 import {
+  type DifferenceRow,
   byProfile,
   frontendProfileIds,
   parseDifferenceRow,
@@ -13,6 +14,7 @@ import {
   runSummarySchema
 } from './comparison.ts'
 import { validFilterMasks } from './filters.ts'
+import { isMessageId } from './message-id.ts'
 import {
   type Infer,
   array,
@@ -41,6 +43,19 @@ export type {
 } from './comparison.ts'
 
 export const pageSize = 50
+
+export type ReportRow = DifferenceRow & { messageId?: string }
+
+export function parseReportRow(value: unknown): ReportRow {
+  if (value && typeof value === 'object' && Object.hasOwn(value, 'messageId')) {
+    const { messageId, ...difference } = value as Record<string, unknown>
+    if (!isMessageId(messageId)) throw new Error('Invalid report message ID')
+
+    return { ...parseDifferenceRow(difference), messageId }
+  }
+
+  return parseDifferenceRow(value)
+}
 
 export const metadataSchema = object('ReportMetadata', {
   messages: count,

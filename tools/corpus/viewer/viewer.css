@@ -189,6 +189,13 @@ input {
   font-size: 11px;
 }
 
+.comparison .message-link {
+  display: inline-block;
+  margin-bottom: 7px;
+  color: #204f72;
+  font-size: 12px;
+}
+
 .comparison :is(.source, .plain-text, .raw-html) {
   margin: 0;
   font:

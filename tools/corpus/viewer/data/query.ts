@@ -3,7 +3,7 @@ import type {
   ClassificationSelection
 } from '../../protocol/classification.ts'
 import type { FilterQuery } from '../../protocol/filters.ts'
-import type { DifferenceRow, ProfileId } from '../../protocol/report.ts'
+import type { ProfileId, ReportRow } from '../../protocol/report.ts'
 
 export type Query = FilterQuery & {
   profile: ProfileId
@@ -20,7 +20,7 @@ export type ClassificationCounts = Record<
 >
 
 export type QueryResult = {
-  rows: DifferenceRow[]
+  rows: ReportRow[]
   totalHits: number
   totalPages: number
   page: number
