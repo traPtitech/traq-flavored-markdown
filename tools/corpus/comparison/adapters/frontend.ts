@@ -41,7 +41,7 @@ export async function frontendAdapters({
     Bun.pathToFileURL(path.join(candidateDirectory, 'index.js')).href
   )
 
-  const { messageRenderers }: typeof CandidateRenderer = await import(
+  const { createMessageRenderer }: typeof CandidateRenderer = await import(
     Bun.pathToFileURL(path.join(candidateDirectory, 'renderer/index.js')).href
   )
 
@@ -80,7 +80,7 @@ export async function frontendAdapters({
   try {
     const parser = runtime.createParser(presets.traq.v1)
 
-    const views = messageRenderers({
+    const views = createMessageRenderer({
       origin,
       ...withDefaultAdapters({
         images: { validate: () => false },

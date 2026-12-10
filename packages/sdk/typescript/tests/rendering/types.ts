@@ -21,13 +21,19 @@ const view = createRenderer(rendering.createHtmlPreset())
 const directView = rendering.createHtmlRenderer()
 const result: string = view.render(parser.parse('text'))
 
-const messageView = rendering.messageRenderers({
+const messageOptions: rendering.MessageRendererOptions = {
   origin: 'https://q.example.test'
-})
+}
 
-const messageHtml: string = messageView.standard.render(
+const messageView: rendering.MessageRenderer =
+  rendering.createMessageRenderer(messageOptions)
+
+const standardView: rendering.MessageViewRenderer = messageView.standard
+const renderedStandard: rendering.RenderedMessage = standardView.render(
   parser.parse('text')
-).html
+)
+
+const messageHtml: string = renderedStandard.html
 
 const condensedHtml: string = messageView.condensed.render(
   parser.parse('text')
@@ -89,8 +95,13 @@ void [
 // @ts-expect-error html returns a renderer; use createHtmlPreset for composition.
 createRenderer(rendering.createHtmlRenderer())
 
-const bothViews = messageView.render(parser.parse('text'))
-const prepared = messageView.prepare(parser.parse('text'))
+const bothViews: rendering.RenderedMessageViews = messageView.render(
+  parser.parse('text')
+)
+
+const prepared: rendering.PreparedMessage = messageView.prepare(
+  parser.parse('text')
+)
 void [bothViews.standard.html, prepared.condensed().html]
 // @ts-expect-error Each message renderer exposes only render.
 messageView.condensed.renderInline(parser.parse('text'))

@@ -9,7 +9,7 @@ import type {
 import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import {
   createHtmlRenderer,
-  messageRenderers
+  createMessageRenderer
 } from '@traq-flavored-markdown/sdk/renderer'
 import { expect, test } from 'bun:test'
 
@@ -24,7 +24,7 @@ import { messageRenderPlan } from '../../src/traq/views/plan.js'
 const origin = 'https://q.example.test'
 const id = '00000000-0000-0000-0000-000000000001'
 const file = `${origin}/files/${id}`
-const views = messageRenderers({ origin })
+const views = createMessageRenderer({ origin })
 
 test('empty quote presentation still honors a node-bound child replacement', () => {
   const quote = {
@@ -120,7 +120,7 @@ test('message preparation includes custom inline roles before validating builtin
     ]
   }
 
-  const rendered = messageRenderers({
+  const rendered = createMessageRenderer({
     origin,
     plugins: [plugin],
     schema: schema.extend([annotation])
@@ -229,7 +229,7 @@ test('rejected links remain visible and do not produce cards', () => {
 
   const original = structuredClone(document)
 
-  const rejected = messageRenderers({
+  const rejected = createMessageRenderer({
     origin,
     links: { validate: () => false }
   })

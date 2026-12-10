@@ -168,11 +168,11 @@ implementation through the same runtime.
 
 ```ts
 import '@traq-flavored-markdown/sdk/index.css'
-import { messageRenderers } from '@traq-flavored-markdown/sdk/renderer'
+import { createMessageRenderer } from '@traq-flavored-markdown/sdk/renderer'
 
 const parser = runtime.createParser(presets.traq.v1)
 const extractor = runtime.createExtractor({ origin: 'https://q.example.test' })
-const view = messageRenderers({ origin: 'https://q.example.test' })
+const view = createMessageRenderer({ origin: 'https://q.example.test' })
 const document = parser.parse('**hello** !!secret!!')
 
 const extraction = extractor.extract(document)
@@ -182,7 +182,7 @@ const condensed = prepared.condensed()
 const html = rendered.html
 ```
 
-`messageRenderers` builds `standard` and `condensed` views. `prepare(document)`
+`createMessageRenderer` builds a renderer with `standard` and `condensed` views. `prepare(document)`
 reuses a validated owner, analyzes semantic links once, then derives presentation
 plans for both views. `prepared.analysis` exposes the shared semantic result.
 `view.render(document)` returns both results; individual

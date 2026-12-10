@@ -1,7 +1,7 @@
 import { withDefaultAdapters } from '@traq-flavored-markdown/sdk/adapters'
 import {
+  createMessageRenderer,
   endsWithResourceCard,
-  messageRenderers,
   resourceCardFromUrl
 } from '@traq-flavored-markdown/sdk/renderer'
 import { expect, test } from 'bun:test'
@@ -17,7 +17,7 @@ const origin = 'https://q.example.test',
 const file = origin + '/files/' + fileId,
   quote = origin + '/messages/' + messageId
 
-const view = messageRenderers({ origin, ...withDefaultAdapters() })
+const view = createMessageRenderer({ origin, ...withDefaultAdapters() })
 
 test('message renderers keep telephone links and preserve rejected link labels', () => {
   for (const renderer of [view.standard, view.condensed]) {
@@ -181,7 +181,7 @@ test('card extraction respects Markdown context and preserves external URL candi
   }
 
   expect(
-    messageRenderers({ origin: origin + '///' }).standard.render(
+    createMessageRenderer({ origin: origin + '///' }).standard.render(
       parser.parse(file)
     ).cards
   ).toEqual([{ type: 'file', id: fileId }])

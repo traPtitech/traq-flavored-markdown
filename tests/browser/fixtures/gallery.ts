@@ -3,7 +3,7 @@ import { schema } from '../../../packages/sdk/dist/generated/nodes.js'
 import { withDefaultAdapters } from '../../../packages/sdk/dist/adapters/index.js'
 import {
   createHtmlRenderer,
-  messageRenderers
+  createMessageRenderer
 } from '../../../packages/sdk/dist/renderer/index.js'
 import '../../../packages/sdk/dist/index.css'
 import '../../../packages/plugins/extensions/node_modules/katex/dist/katex.min.css'
@@ -54,7 +54,7 @@ for (const [id, source] of Object.entries(samples)) {
   append(id, renderer.render(parser.parse(source)))
 }
 
-const messages = messageRenderers({
+const messages = createMessageRenderer({
   origin: 'https://q.example.test',
   ...withDefaultAdapters()
 })

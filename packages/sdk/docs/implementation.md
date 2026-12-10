@@ -102,7 +102,7 @@ TypeScript separates [message analysis](../typescript/src/traq/messages/analysis
 [reference embedding](../typescript/src/traq/messages/reference-embedding.ts),
 [display policy](../typescript/src/traq/profile/options.ts), and
 [renderer assembly](../typescript/src/renderer/index.ts). The renderer entrypoint has no highlighting or math dependencies;
-`adapters/withDefaultAdapters` explicitly injects those optional integrations. `messageRenderers.prepare`
+`adapters/withDefaultAdapters` explicitly injects those optional integrations. `createMessageRenderer`'s `prepare`
 shares one context and analysis between standard and condensed views. Semantic analysis retains links and resource targets. Each view independently
 turns those facts into a render plan with node selections, omissions, replacement
 child text, and separators.

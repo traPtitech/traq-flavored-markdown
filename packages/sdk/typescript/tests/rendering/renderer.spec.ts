@@ -141,7 +141,7 @@ test('SDK html creates a renderer and accepts third-party plugins', () => {
 
   expect(
     traq
-      .messageRenderers({
+      .createMessageRenderer({
         origin: 'https://q.example.test',
         plugins: [annotation]
       })

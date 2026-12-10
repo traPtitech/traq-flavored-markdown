@@ -116,7 +116,7 @@ test('empty quote visibility belongs to traQ presentation without synthetic AST 
     '<blockquote>\n<br>\n</blockquote>\n'
   )
 
-  const view = traq.messageRenderers({ origin: 'https://q.example.test' })
+  const view = traq.createMessageRenderer({ origin: 'https://q.example.test' })
 
   expect(view.standard.render(document).html).toBe(
     '<blockquote>\n<br>\n</blockquote>\n'
@@ -347,7 +347,7 @@ test('image alt links never create message cards and rendering leaves the AST in
     )
 
     const snapshot = document.toMutable()
-    const views = traq.messageRenderers({ origin })
+    const views = traq.createMessageRenderer({ origin })
 
     for (const view of [views.standard, views.condensed]) {
       expect(view.render(document).cards).toEqual([])
@@ -378,7 +378,7 @@ test('additional blank lines retain source ranges and trailing-card presentation
   expect(document.source.slice(blanks[0].span)).toBe('\n')
   const origin = 'https://q.example.test'
   const file = origin + '/files/00000000-0000-0000-0000-000000000001'
-  const view = traq.messageRenderers({ origin })
+  const view = traq.createMessageRenderer({ origin })
 
   expect(view.standard.render(parser.parse('a\n' + file + '\n\n\n')).html).toBe(
     '<p>a</p>\n'

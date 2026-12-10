@@ -59,7 +59,7 @@ try {
     check(output.includes(text), text)
   }
 
-  const messages = rendering.messageRenderers({
+  const messages = rendering.createMessageRenderer({
     origin: 'https://q.example.test'
   })
 

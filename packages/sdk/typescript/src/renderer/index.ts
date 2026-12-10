@@ -16,6 +16,12 @@ import type {
 import { configureCondensed } from '../traq/views/condensed.js'
 import { messageRenderPlan } from '../traq/views/plan.js'
 import { configureSpacing } from '../traq/views/spacing.js'
+import type {
+  MessageRenderer,
+  MessageRendererOptions,
+  PreparedMessage,
+  RenderedMessage
+} from './types.js'
 
 export {
   analyzeMessage,
@@ -28,6 +34,14 @@ export type {
   HtmlPlugins,
   HtmlRendererOptions
 } from '../traq/profile/options.js'
+export type {
+  MessageRenderer,
+  MessageRendererOptions,
+  MessageViewRenderer,
+  PreparedMessage,
+  RenderedMessage,
+  RenderedMessageViews
+} from './types.js'
 
 function buildPreset(
   { plugins = [], configurePlugins, ...options }: ResolvedOptions,
@@ -79,11 +93,11 @@ export function createHtmlRenderer(options?: HtmlRendererOptions) {
   return createRenderer(buildPreset(resolved), { schema: resolved.schema })
 }
 
-/** Build standard and condensed message renderers from the same options. */
-export function messageRenderers({
+/** Create a message renderer with standard and condensed views from the same options. */
+export function createMessageRenderer({
   origin,
   ...options
-}: HtmlRendererOptions & { origin: string }) {
+}: MessageRendererOptions): MessageRenderer {
   const parsedOrigin = new URL(origin)
   if (parsedOrigin.protocol !== 'http:' && parsedOrigin.protocol !== 'https:') {
     throw new TypeError('Expected an HTTP(S) origin')
@@ -100,7 +114,9 @@ export function messageRenderers({
     schema: resolvedOptions.schema
   })
 
-  function prepare(document: ReadonlyDocument | DocumentContext) {
+  function prepare(
+    document: ReadonlyDocument | DocumentContext
+  ): PreparedMessage {
     const standard = standardView.createSession(document)
     const context = messageContext(standard.context)
     const condensed = condensedView.createSession(context)
@@ -113,7 +129,7 @@ export function messageRenderers({
 
     const plan = messageRenderPlan(analysis, resolvedOptions.labels)
 
-    const render = (compact: boolean) => ({
+    const render = (compact: boolean): RenderedMessage => ({
       rawText: context.source.text,
       html: (compact ? condensed : standard).render({
         roots: plan.roots,
