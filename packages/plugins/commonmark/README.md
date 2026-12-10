@@ -40,17 +40,16 @@ and `https` URLs. A rejected link keeps its rendered label without an anchor.
 Hosts can override
 these defaults with `validateLink` and `validateImage`.
 
-Images retain their enclosing link whether the image is displayed or rejected.
-For `[![alt](image-url)](page-url)`, an allowed image renders inside the link to
-`page-url`. A rejected image renders its formatted label prefixed with `!` inside that same
-link, without a nested anchor or a request for `image-url`. The link policy checks
-`page-url`; `image-url` does not need to pass the link policy when it is only
-replaced with text. Direct and reference images follow the same rules.
-A rejected standalone image becomes a link to its image URL prefixed with `!`
-when that nonempty URL passes the link policy; otherwise only the formatted
-label and `!` remain. Emphasis, strong emphasis, code, and other inline formatting
-are retained in fallback labels; descendant links render only their labels.
-Displayed images still use plain text in their `alt` attribute.
+For `[![alt](image-url)](page-url)`, the outer URL determines the link target
+and must pass the link policy. The link contains the image when the image policy
+allows it, or its formatted label when the image policy rejects it.
+
+A rejected image renders its formatted label. A rejected standalone image with a
+nonempty URL links to that URL when it passes the link policy. Image links
+with an empty label use `imageLinkLabel`, which defaults to `Image`.
+Direct and reference images follow the same rules. Fallback labels retain inline
+formatting and display descendant link labels as text. Displayed images use
+plain text in their `alt` attribute.
 
 A custom `highlight` callback returns `{ kind: 'content', html }` for HTML to
 place inside `<code>`, `{ kind: 'block', html }` for a complete `<pre>` block, or

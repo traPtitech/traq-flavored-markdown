@@ -101,7 +101,7 @@ test('rejected images use the link policy and escape their labels and attributes
       linkAttributes: { target: '_blank', rel: 'noopener' }
     }).render(document)
   ).toBe(
-    '!<a href="https://example.test/a.png?a=1&amp;b=2" target="_blank" rel="noopener" title="a&quot;b">&lt;image&gt;&amp;</a>'
+    '<a href="https://example.test/a.png?a=1&amp;b=2" target="_blank" rel="noopener" title="a&quot;b">&lt;image&gt;&amp;</a>'
   )
 
   expect(
@@ -109,7 +109,7 @@ test('rejected images use the link policy and escape their labels and attributes
       validateImage: () => false,
       validateLink: () => false
     }).render(document)
-  ).toBe('!&lt;image&gt;&amp;')
+  ).toBe('&lt;image&gt;&amp;')
 })
 
 test('a rejected image inside a link keeps the enclosing destination even when its own URL is rejected', () => {
@@ -151,7 +151,7 @@ test('a rejected image inside a link keeps the enclosing destination even when i
       validateImage: () => false,
       validateLink: url => url === destination
     }).render(document)
-  ).toBe(`<a href="${destination}">!badge</a>`)
+  ).toBe(`<a href="${destination}">badge</a>`)
 })
 
 test('list layout uses visible children and applies item replacement through renderChildren', () => {

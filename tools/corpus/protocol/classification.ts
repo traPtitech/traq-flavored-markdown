@@ -422,8 +422,7 @@ export const classificationRules = [
     id: 'image.empty_destination',
     group: 'image',
     title: '宛先が空の画像',
-    description:
-      '空の画像要素が、! と原文で指定した代替テキストの表示に変わる。',
+    description: '空の画像要素が、原文で指定した代替テキストに置き換わる。',
     decision: 'review',
     reason: '画像をまだ指定していない箇所の表示を確認する。'
   },

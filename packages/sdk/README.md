@@ -22,15 +22,14 @@ standard traQ renderer supplies a line break without inserting an AST node.
 Links and both direct and reference images use CommonMark parsing. URL encoding
 belongs to parsing; URL scheme and image domain restrictions belong to each
 renderer. The standard traQ view displays HTTPS images from its allowed domains.
-An image inside a link preserves the outer destination: an allowed image renders
-inside that link, and a rejected image keeps its formatted label prefixed with `!` inside it.
-No nested image-URL link is created, and the image URL need not pass the link
-policy when it is only replaced with text. The outer destination must still pass
-the link policy. A rejected standalone image becomes a link to its image URL when
-the link policy allows its nonempty URL, prefixed with `!`; otherwise only its
-formatted label and `!` remain. Descendant links and references retain their
-labels without creating nested anchors. Displayed images use plain-text `alt`
-attributes. Rejected ordinary links also keep their formatted labels.
+An image inside a link uses the outer destination, which must pass the link
+policy. The image policy determines whether the link contains the image or
+its formatted label. A rejected standalone image with a nonempty URL links to
+that URL when it passes the link policy. Image links with an empty label use
+`画像` by default. Applications can override the text with `labels.image`.
+Fallback labels retain inline formatting and display descendant link and
+reference labels as text. Displayed images use plain-text `alt` attributes.
+Rejected ordinary links keep their formatted labels.
 These rules apply to both direct and reference images. Applications can
 supply `images.validate` and `links.validate` independently. Explicit `undefined`
 options use the same display defaults as omitted options.

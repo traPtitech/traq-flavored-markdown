@@ -34,7 +34,11 @@ function buildPreset(
   condensed = false
 ) {
   const commonPlugin = configureSpacing(
-    common({ ...options, ...options.links.standard }),
+    common({
+      ...options,
+      ...options.links.standard,
+      imageLinkLabel: options.labels.image
+    }),
     options.xhtmlOut
   )
 

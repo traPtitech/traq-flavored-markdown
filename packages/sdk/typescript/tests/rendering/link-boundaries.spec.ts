@@ -170,7 +170,7 @@ test('fallback image labels retain formatting and resolved references without ne
   ).toContain('alt="bold code"')
 })
 
-test('rejected destinations and empty images retain readable formatted labels', () => {
+test('rejected destinations retain readable formatted labels', () => {
   const view = createHtmlRenderer({ images: { validate: () => false } })
 
   for (const destination of [
@@ -183,11 +183,49 @@ test('rejected destinations and empty images retain readable formatted labels', 
     )
   }
 
-  expect(view.render(parser.parseInline('![**Uploading**]()'))).toBe(
-    '!<strong>Uploading</strong>'
-  )
-
   expect(
     view.render(parser.parseInline('![image](blob:https://example.test/id)'))
-  ).toBe('!image')
+  ).toBe('image')
+})
+
+test('images without a usable destination render their formatted labels in message views', () => {
+  const views = messageRenderers({ origin: 'https://q.example.test' })
+
+  for (const [source, label] of [
+    ['![]()', ''],
+    ['![**Uploading**]()', '<strong>Uploading</strong>'],
+    ['![](blob:https://example.test/id)', '']
+  ]) {
+    const document = parser.parse(source)
+
+    expect(views.standard.render(document).html).toBe(`<p>${label}</p>\n`)
+    expect(views.condensed.render(document).html).toBe(label)
+  }
+})
+
+test('image links without alt text receive a label in both message views', () => {
+  const views = messageRenderers({ origin: 'https://q.example.test' })
+  const image = 'https://unlisted.test/image.png'
+  const page = 'https://example.test/page'
+  const attributes = ' target="_blank" rel="nofollow noopener noreferrer"'
+
+  for (const source of [`![](${image})`, `![ ](${image})`]) {
+    const rendered = views.render(parser.parse(source))
+
+    expect(rendered.standard.html).toBe(
+      `<p><a href="${image}"${attributes}>画像</a></p>\n`
+    )
+    expect(rendered.condensed.html).toBe(
+      `<a href="${image}" data-is-image>画像</a>`
+    )
+  }
+
+  const rendered = views.render(parser.parse(`[![](${image})](${page})`))
+
+  expect(rendered.standard.html).toBe(
+    `<p><a href="${page}"${attributes}>画像</a></p>\n`
+  )
+  expect(rendered.condensed.html).toBe(
+    `<a href="${page}"${attributes}>画像</a>`
+  )
 })

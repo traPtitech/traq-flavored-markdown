@@ -161,7 +161,7 @@ test('direct and reference images share parsing and renderer-specific image poli
           .createHtmlRenderer({ images: { validate: () => false } })
           .render(document)
       ).toBe(
-        `<p>!<a href="${url}" target="_blank" rel="nofollow noopener noreferrer">alt</a></p>\n`
+        `<p><a href="${url}" target="_blank" rel="nofollow noopener noreferrer">alt</a></p>\n`
       )
 
       expect(traq.createHtmlRenderer().render(document).includes('<img')).toBe(
@@ -249,7 +249,7 @@ test('omitted and undefined display options keep the same URL and raw HTML polic
       .createHtmlRenderer(undefinedOptions)
       .render(parser.parseInline('![x](http://trap.jp/a.png)'))
   ).toBe(
-    '!<a href="http://trap.jp/a.png" target="_blank" rel="nofollow noopener noreferrer">x</a>'
+    '<a href="http://trap.jp/a.png" target="_blank" rel="nofollow noopener noreferrer">x</a>'
   )
 
   expect(
@@ -257,7 +257,7 @@ test('omitted and undefined display options keep the same URL and raw HTML polic
       .createHtmlRenderer(undefinedOptions)
       .render(parser.parseInline('![x](https://unlisted.test/a.png)'))
   ).toBe(
-    '!<a href="https://unlisted.test/a.png" target="_blank" rel="nofollow noopener noreferrer">x</a>'
+    '<a href="https://unlisted.test/a.png" target="_blank" rel="nofollow noopener noreferrer">x</a>'
   )
 })
 
@@ -272,7 +272,7 @@ test('rejected images remain safe links without creating nested anchors', () => 
       )
     )
   ).toBe(
-    `!<a href="https://example.test/a.png"${attributes} title="title"><strong>bold</strong> <code>code</code> &quot;</a>`
+    `<a href="https://example.test/a.png"${attributes} title="title"><strong>bold</strong> <code>code</code> &quot;</a>`
   )
 
   expect(
@@ -281,14 +281,14 @@ test('rejected images remain safe links without creating nested anchors', () => 
         '[![alt](https://example.test/a.png)](https://example.test/page)'
       )
     )
-  ).toBe(`<a href="https://example.test/page"${attributes}>!alt</a>`)
+  ).toBe(`<a href="https://example.test/page"${attributes}>alt</a>`)
 
   expect(
     view.render(
       parser.parseInline('![<https://inner.test>](https://outer.test/a.png)')
     )
   ).toBe(
-    `!<a href="https://outer.test/a.png"${attributes}>https://inner.test</a>`
+    `<a href="https://outer.test/a.png"${attributes}>https://inner.test</a>`
   )
 
   for (const destination of [
@@ -329,7 +329,7 @@ test('linked direct and reference images retain the outer link across display po
             links: { validate }
           })
           .render(document)
-      ).toBe(outerLink('!<strong>badge</strong>'))
+      ).toBe(outerLink('<strong>badge</strong>'))
     }
   }
 })

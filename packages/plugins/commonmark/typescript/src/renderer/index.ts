@@ -23,6 +23,7 @@ export { names as nodes }
 export function plugin({
   validateLink = allowAll,
   validateImage = allowAll,
+  imageLinkLabel = 'Image',
   breaks = false,
   rawHtml = 'passthrough',
   xhtmlOut = true,
@@ -35,6 +36,7 @@ export function plugin({
   result = registerInlineHandlers(result, {
     validateLink,
     validateImage,
+    imageLinkLabel,
     breaks,
     rawHtml,
     xhtmlOut,

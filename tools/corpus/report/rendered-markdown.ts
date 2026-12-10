@@ -75,7 +75,11 @@ export function stripUnsupportedAnchors(source: string, before: string) {
   })
 }
 
-export function projectEmptyImages(source: string, before: string) {
+export function projectEmptyImages(
+  source: string,
+  before: string,
+  prefix: '' | '!'
+) {
   if (!before.includes('<img') || !source.includes(']()')) return undefined
 
   const labels = new Set(
@@ -92,7 +96,7 @@ export function projectEmptyImages(source: string, before: string) {
     node.attrs.length === 2 &&
     attribute(node, 'src') === '' &&
     attribute(node, 'alt') === ''
-      ? '!' + escapeText(label)
+      ? prefix + escapeText(label)
       : undefined
   )
 }

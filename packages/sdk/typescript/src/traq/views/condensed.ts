@@ -8,8 +8,10 @@ import type { ResolvedOptions } from '../profile/options.js'
 
 function configureCommonCondensed(
   common: RenderPlugin,
-  options: Pick<ResolvedOptions, 'links'>
+  options: Pick<ResolvedOptions, 'labels' | 'links'>
 ) {
+  const defaultImageLabel = escapeHtml(options.labels.image)
+
   for (const definition of [definitions.Softbreak, definitions.Hardbreak]) {
     common = common.withReplacedHandler(definition, () => ' ')
   }
@@ -63,14 +65,17 @@ function configureCommonCondensed(
 
   common = common.withReplacedHandler(definitions.Image, (n, ctx) => {
     if (
-      ctx.insideLink ||
       !n.data.destination ||
-      !options.links.condensedImage.validateLink(n.data.destination)
+      (!ctx.insideLink &&
+        !options.links.condensedImage.validateLink(n.data.destination))
     ) {
       return ctx.renderChildren()
     }
 
     const label = ctx.renderChildren('', { insideLink: true })
+    const content = label.trim() ? label : defaultImageLabel
+
+    if (ctx.insideLink) return content
 
     return (
       '<a' +
@@ -82,7 +87,7 @@ function configureCommonCondensed(
           : [['title', n.data.title] as [string, string]])
       ]) +
       ' data-is-image>' +
-      label +
+      content +
       '</a>'
     )
   })
@@ -125,7 +130,7 @@ export function configureCondensed(
   common: RenderPlugin,
   extensions: RenderPlugin,
   traq: RenderPlugin,
-  options: Pick<ResolvedOptions, 'links'>
+  options: Pick<ResolvedOptions, 'labels' | 'links'>
 ) {
   return {
     common: configureCommonCondensed(common, options),

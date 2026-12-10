@@ -567,17 +567,27 @@ test('normal HTML independently classifies empty images and unavailable destinat
   const origin = 'blob:https://example.test/image'
   const before =
     '<img src="" alt=""> ' + externalAnchor(origin, '<em>label</em>')
-  const after = '!placeholder <em>label</em>'
   const source = '![placeholder]() [*label*](' + origin + ')'
 
-  expect(classifyDifference(row(before, after, source))).toEqual({
-    tags: ['image.empty_destination', 'link.unsupported_anchor'],
-    complete: true
-  })
+  for (const after of [
+    '!placeholder <em>label</em>',
+    'placeholder <em>label</em>'
+  ]) {
+    expect(classifyDifference(row(before, after, source))).toEqual({
+      tags: ['image.empty_destination', 'link.unsupported_anchor'],
+      complete: true
+    })
+
+    expect(
+      classifyDifference(row(before, after.replace('label', 'changed'), source))
+        .complete
+    ).toBe(false)
+  }
+
   expect(
-    classifyDifference(row(before, after.replace('label', 'changed'), source))
-      .complete
-  ).toBe(false)
+    classifyDifference(row('<p><img src="" alt=""></p>', '<p></p>', '![]()'))
+  ).toEqual({ tags: ['image.empty_destination'], complete: true })
+
   expect(
     classifyDifference(
       row(

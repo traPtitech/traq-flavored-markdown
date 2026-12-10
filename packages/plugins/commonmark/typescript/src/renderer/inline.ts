@@ -14,6 +14,7 @@ type InlineOptions = Required<
     HtmlRendererOptions,
     | 'validateLink'
     | 'validateImage'
+    | 'imageLinkLabel'
     | 'breaks'
     | 'rawHtml'
     | 'xhtmlOut'
@@ -26,6 +27,7 @@ export function registerInlineHandlers(
   {
     validateLink,
     validateImage,
+    imageLinkLabel,
     breaks,
     rawHtml,
     xhtmlOut,
@@ -33,6 +35,7 @@ export function registerInlineHandlers(
   }: InlineOptions
 ) {
   const linkAttrs = attributes(Object.entries(linkAttributes))
+  const defaultImageLabel = escapeHtml(imageLinkLabel)
 
   const link = (destination: string, title: string | null, content: string) =>
     '<a' +
@@ -81,27 +84,23 @@ export function registerInlineHandlers(
   })
 
   result = result.withHandler(definitions.Image, (n, ctx) => {
-    const label = imageLabelText(n.children, ctx.sourceSlice, ctx.matches)
-
     if (!validateImage(n.data.destination)) {
-      // The enclosing link owns the destination; no image URL is emitted.
       if (
-        ctx.insideLink ||
         !n.data.destination ||
-        !validateLink(n.data.destination)
+        (!ctx.insideLink && !validateLink(n.data.destination))
       ) {
-        return '!' + ctx.renderChildren()
+        return ctx.renderChildren()
       }
 
-      return (
-        '!' +
-        link(
-          n.data.destination,
-          n.data.title,
-          ctx.renderChildren('', { insideLink: true })
-        )
-      )
+      const label = ctx.renderChildren('', { insideLink: true })
+      const content = label.trim() ? label : defaultImageLabel
+
+      return ctx.insideLink
+        ? content
+        : link(n.data.destination, n.data.title, content)
     }
+
+    const label = imageLabelText(n.children, ctx.sourceSlice, ctx.matches)
 
     return (
       '<img' +

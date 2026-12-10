@@ -442,11 +442,15 @@ export function classifyDifference(
       )
 
       if (!inline && before !== after) {
-        apply(
-          'image.empty_destination',
-          projectEmptyImages(row.source, before),
-          after
-        )
+        const original = before
+
+        for (const prefix of ['!', ''] as const) {
+          apply(
+            'image.empty_destination',
+            projectEmptyImages(row.source, original, prefix),
+            after
+          )
+        }
 
         apply(
           'stamp.hex_recognition',

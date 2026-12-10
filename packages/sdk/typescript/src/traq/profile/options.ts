@@ -24,7 +24,7 @@ export interface HtmlPlugins {
 export interface HtmlRendererOptions {
   /** Application node contracts, independent of HTML handlers. */
   schema?: DocumentSchema
-  labels?: Partial<{ file: string; message: string }>
+  labels?: Partial<Record<keyof typeof resourceLabels, string>>
 
   links?: {
     validate?(destination: string): boolean
@@ -100,7 +100,8 @@ export function resolveOptions(options: HtmlRendererOptions = {}) {
     schema: options.schema ?? schema.withUnknownNodes(),
     labels: {
       file: options.labels?.file ?? resourceLabels.file,
-      message: options.labels?.message ?? resourceLabels.message
+      message: options.labels?.message ?? resourceLabels.message,
+      image: options.labels?.image ?? resourceLabels.image
     },
     plugins: options.plugins ?? [],
     configurePlugins: options.configurePlugins,

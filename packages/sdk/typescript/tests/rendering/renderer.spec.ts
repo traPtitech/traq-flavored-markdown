@@ -351,7 +351,7 @@ test('default link policy allows communication and location schemes while retain
     )
 
     expect(view.render(commonmark.parseInline('![x](tel:+819012345678)'))).toBe(
-      '!<a href="tel:+819012345678">x</a>'
+      '<a href="tel:+819012345678">x</a>'
     )
   } finally {
     commonmark.dispose()

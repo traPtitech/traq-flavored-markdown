@@ -7,6 +7,7 @@ export type HighlightResult =
 export interface HtmlRendererOptions {
   validateLink?(destination: string): boolean
   validateImage?(destination: string): boolean
+  imageLinkLabel?: string
   breaks?: boolean
   rawHtml?: 'passthrough' | 'escape'
   xhtmlOut?: boolean
