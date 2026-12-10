@@ -169,12 +169,16 @@ export function planLineBreak(
   })
 }
 
+export interface IndentOptions {
+  readonly direction?: 'indent' | 'outdent'
+  readonly width?: number
+}
+
 /** Indent or outdent source lines; all offsets refer to the unmodified source. */
 export function planIndent(
   source: string,
   selection: EditorRange,
-  direction: 'indent' | 'outdent' = 'indent',
-  width = 2
+  { direction = 'indent', width = 2 }: IndentOptions = {}
 ): EditPlan {
   checkedSelection(source, selection)
 

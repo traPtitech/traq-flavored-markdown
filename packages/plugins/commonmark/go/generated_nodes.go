@@ -1,4 +1,5 @@
 // Code generated from Rust contracts. DO NOT EDIT.
+
 package commonmark
 
 import (
@@ -8,6 +9,7 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
 
+// Blockquote represents the Blockquote contract.
 type Blockquote struct {
 }
 
@@ -28,6 +30,7 @@ func (value *Blockquote) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// CodeBlock represents the CodeBlock contract.
 type CodeBlock struct {
 	Fenced  bool   `json:"fenced"`
 	Info    string `json:"info"`
@@ -75,6 +78,7 @@ func (value *CodeBlock) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Emphasis represents the Emphasis contract.
 type Emphasis struct {
 }
 
@@ -95,6 +99,7 @@ func (value *Emphasis) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Hardbreak represents the Hardbreak contract.
 type Hardbreak struct {
 }
 
@@ -115,6 +120,7 @@ func (value *Hardbreak) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Heading represents the Heading contract.
 type Heading struct {
 	Level uint8 `json:"level"`
 }
@@ -154,17 +160,18 @@ func (value *Heading) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-type HtmlBlock struct {
+// HTMLBlock represents the HtmlBlock contract.
+type HTMLBlock struct {
 	Literal string `json:"literal"`
 }
 
-func (value *HtmlBlock) UnmarshalJSON(raw []byte) error {
+func (value *HTMLBlock) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire HtmlBlock
+	type wire HTMLBlock
 	var decoded wire
 
 	if err := contract.Fields(object, "literal"); err != nil {
@@ -179,21 +186,22 @@ func (value *HtmlBlock) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "literal")
 	}
 
-	*value = HtmlBlock(decoded)
+	*value = HTMLBlock(decoded)
 	return nil
 }
 
-type HtmlInline struct {
+// HTMLInline represents the HtmlInline contract.
+type HTMLInline struct {
 	Literal string `json:"literal"`
 }
 
-func (value *HtmlInline) UnmarshalJSON(raw []byte) error {
+func (value *HTMLInline) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire HtmlInline
+	type wire HTMLInline
 	var decoded wire
 
 	if err := contract.Fields(object, "literal"); err != nil {
@@ -208,10 +216,11 @@ func (value *HtmlInline) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "literal")
 	}
 
-	*value = HtmlInline(decoded)
+	*value = HTMLInline(decoded)
 	return nil
 }
 
+// Image represents the Image contract.
 type Image struct {
 	Destination string  `json:"destination"`
 	LabelSource string  `json:"labelSource"`
@@ -261,6 +270,7 @@ func (value *Image) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// InlineCode represents the InlineCode contract.
 type InlineCode struct {
 	Literal string `json:"literal"`
 }
@@ -290,6 +300,7 @@ func (value *InlineCode) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Link represents the Link contract.
 type Link struct {
 	Destination string   `json:"destination"`
 	Form        LinkForm `json:"form"`
@@ -339,6 +350,7 @@ func (value *Link) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// LinkForm represents the LinkForm contract.
 type LinkForm string
 
 const (
@@ -369,6 +381,7 @@ func (value LinkForm) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
+// List represents the List contract.
 type List struct {
 	Kind  ListKind `json:"kind"`
 	Tight bool     `json:"tight"`
@@ -407,6 +420,7 @@ func (value *List) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// BulletMarker represents the BulletMarker contract.
 type BulletMarker string
 
 const (
@@ -437,6 +451,7 @@ func (value BulletMarker) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
+// ListKind represents the ListKind contract.
 type ListKind struct {
 	Ordered *ListKindOrdered
 	Bullet  *ListKindBullet
@@ -565,6 +580,7 @@ func (value ListKind) MarshalJSON() ([]byte, error) {
 	return raw, nil
 }
 
+// OrderedDelimiter represents the OrderedDelimiter contract.
 type OrderedDelimiter string
 
 const (
@@ -594,6 +610,7 @@ func (value OrderedDelimiter) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
+// ListItem represents the ListItem contract.
 type ListItem struct {
 }
 
@@ -614,6 +631,7 @@ func (value *ListItem) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Paragraph represents the Paragraph contract.
 type Paragraph struct {
 }
 
@@ -634,6 +652,7 @@ func (value *Paragraph) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Softbreak represents the Softbreak contract.
 type Softbreak struct {
 }
 
@@ -654,6 +673,7 @@ func (value *Softbreak) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Strong represents the Strong contract.
 type Strong struct {
 }
 
@@ -674,6 +694,7 @@ func (value *Strong) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Text represents the Text contract.
 type Text struct {
 	Value string `json:"value"`
 }
@@ -703,6 +724,7 @@ func (value *Text) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// ThematicBreak represents the ThematicBreak contract.
 type ThematicBreak struct {
 	Marker string `json:"marker"`
 }
@@ -736,6 +758,8 @@ const BlockquoteName = "commonmark.blockquote"
 
 func (*Blockquote) NodePayload() {}
 
+func (*Blockquote) NodeKind() string { return BlockquoteName }
+
 func (*Blockquote) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "block", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"block"}, Nonempty: false}}
 }
@@ -743,6 +767,8 @@ func (*Blockquote) NodeStructure() ast.NodeStructure {
 const CodeBlockName = "commonmark.code_block"
 
 func (*CodeBlock) NodePayload() {}
+
+func (*CodeBlock) NodeKind() string { return CodeBlockName }
 
 func (*CodeBlock) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "block", Children: ast.ChildStructure{Kind: "leaf"}}
@@ -752,6 +778,8 @@ const EmphasisName = "commonmark.emphasis"
 
 func (*Emphasis) NodePayload() {}
 
+func (*Emphasis) NodeKind() string { return EmphasisName }
+
 func (*Emphasis) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"inline"}, Nonempty: false}}
 }
@@ -759,6 +787,8 @@ func (*Emphasis) NodeStructure() ast.NodeStructure {
 const HardbreakName = "commonmark.hardbreak"
 
 func (*Hardbreak) NodePayload() {}
+
+func (*Hardbreak) NodeKind() string { return HardbreakName }
 
 func (*Hardbreak) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "leaf"}}
@@ -768,29 +798,37 @@ const HeadingName = "commonmark.heading"
 
 func (*Heading) NodePayload() {}
 
+func (*Heading) NodeKind() string { return HeadingName }
+
 func (*Heading) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "block", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"inline"}, Nonempty: false}}
 }
 
-const HtmlBlockName = "commonmark.html_block"
+const HTMLBlockName = "commonmark.html_block"
 
-func (*HtmlBlock) NodePayload() {}
+func (*HTMLBlock) NodePayload() {}
 
-func (*HtmlBlock) NodeStructure() ast.NodeStructure {
+func (*HTMLBlock) NodeKind() string { return HTMLBlockName }
+
+func (*HTMLBlock) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "block", Children: ast.ChildStructure{Kind: "leaf"}}
 }
 
-const HtmlInlineName = "commonmark.html_inline"
+const HTMLInlineName = "commonmark.html_inline"
 
-func (*HtmlInline) NodePayload() {}
+func (*HTMLInline) NodePayload() {}
 
-func (*HtmlInline) NodeStructure() ast.NodeStructure {
+func (*HTMLInline) NodeKind() string { return HTMLInlineName }
+
+func (*HTMLInline) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "leaf"}}
 }
 
 const ImageName = "commonmark.image"
 
 func (*Image) NodePayload() {}
+
+func (*Image) NodeKind() string { return ImageName }
 
 func (*Image) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"inline"}, Nonempty: false}}
@@ -800,6 +838,8 @@ const InlineCodeName = "commonmark.inline_code"
 
 func (*InlineCode) NodePayload() {}
 
+func (*InlineCode) NodeKind() string { return InlineCodeName }
+
 func (*InlineCode) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "leaf"}}
 }
@@ -807,6 +847,8 @@ func (*InlineCode) NodeStructure() ast.NodeStructure {
 const LinkName = "commonmark.link"
 
 func (*Link) NodePayload() {}
+
+func (*Link) NodeKind() string { return LinkName }
 
 func (*Link) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"inline"}, Nonempty: false}}
@@ -816,6 +858,8 @@ const ListName = "commonmark.list"
 
 func (*List) NodePayload() {}
 
+func (*List) NodeKind() string { return ListName }
+
 func (*List) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "block", Children: ast.ChildStructure{Kind: "types", Types: []string{"commonmark.list_item"}, Nonempty: true}}
 }
@@ -823,6 +867,8 @@ func (*List) NodeStructure() ast.NodeStructure {
 const ListItemName = "commonmark.list_item"
 
 func (*ListItem) NodePayload() {}
+
+func (*ListItem) NodeKind() string { return ListItemName }
 
 func (*ListItem) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "structural", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"block"}, Nonempty: false}}
@@ -832,6 +878,8 @@ const ParagraphName = "commonmark.paragraph"
 
 func (*Paragraph) NodePayload() {}
 
+func (*Paragraph) NodeKind() string { return ParagraphName }
+
 func (*Paragraph) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "block", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"inline"}, Nonempty: false}}
 }
@@ -839,6 +887,8 @@ func (*Paragraph) NodeStructure() ast.NodeStructure {
 const SoftbreakName = "commonmark.softbreak"
 
 func (*Softbreak) NodePayload() {}
+
+func (*Softbreak) NodeKind() string { return SoftbreakName }
 
 func (*Softbreak) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "leaf"}}
@@ -848,6 +898,8 @@ const StrongName = "commonmark.strong"
 
 func (*Strong) NodePayload() {}
 
+func (*Strong) NodeKind() string { return StrongName }
+
 func (*Strong) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"inline"}, Nonempty: false}}
 }
@@ -856,6 +908,8 @@ const TextName = "commonmark.text"
 
 func (*Text) NodePayload() {}
 
+func (*Text) NodeKind() string { return TextName }
+
 func (*Text) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "leaf"}}
 }
@@ -863,6 +917,8 @@ func (*Text) NodeStructure() ast.NodeStructure {
 const ThematicBreakName = "commonmark.thematic_break"
 
 func (*ThematicBreak) NodePayload() {}
+
+func (*ThematicBreak) NodeKind() string { return ThematicBreakName }
 
 func (*ThematicBreak) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "block", Children: ast.ChildStructure{Kind: "leaf"}}
@@ -880,10 +936,10 @@ func NewPayload(kind string) ast.Payload {
 		return &Hardbreak{}
 	case HeadingName:
 		return &Heading{}
-	case HtmlBlockName:
-		return &HtmlBlock{}
-	case HtmlInlineName:
-		return &HtmlInline{}
+	case HTMLBlockName:
+		return &HTMLBlock{}
+	case HTMLInlineName:
+		return &HTMLInline{}
 	case ImageName:
 		return &Image{}
 	case InlineCodeName:

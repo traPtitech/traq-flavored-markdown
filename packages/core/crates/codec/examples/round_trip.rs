@@ -88,7 +88,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let json = codec.encode(&document)?;
     let decoded = codec.decode(&json)?;
 
-    assert_eq!(*decoded, document);
+    assert_eq!(decoded, document);
     println!("{}", String::from_utf8(json)?);
 
     Ok(())

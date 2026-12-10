@@ -199,7 +199,7 @@ fn snapshots_duplicate_rejection_and_removal_are_atomic() {
     let mut plugin = plugin(Arc::new(AtomicUsize::new(0)));
     let mut builder = ExtractionPresetBuilder::new();
 
-    let registration = builder.register(&plugin).unwrap();
+    let registration = builder.add(&plugin).unwrap();
     let old = Extractor::new(&builder.clone().build().unwrap());
 
     assert!(builder.add(&plugin).is_err());

@@ -12,12 +12,18 @@ import { type Source, block, lines, sections, sourceFile } from './source.ts'
 
 type Definitions = ContractModule['definitions']
 
-const typeName = goIdentifier
+const typeName = fieldName
+function declarationName(name: string, context: GoContext) {
+  const goName = typeName(name)
+  return context.privateNames.has(name)
+    ? goName[0].toLowerCase() + goName.slice(1)
+    : goName
+}
 
 function goType(shape: ContractShape, context: GoContext): string {
   switch (shape.kind) {
     case 'reference':
-      return typeName(shape.name)
+      return declarationName(shape.name, context)
 
     case 'string':
     case 'enum':
@@ -50,8 +56,14 @@ function goType(shape: ContractShape, context: GoContext): string {
 const optional = (field: ContractField) =>
   !field.required && !Object.hasOwn(field, 'default')
 
-const fieldType = (field: ContractField, context: GoContext) =>
-  (optional(field) ? '*' : '') + goType(field.shape, context)
+function fieldType(field: ContractField, context: GoContext) {
+  if (!optional(field)) return goType(field.shape, context)
+  if (field.shape.kind !== 'nullable') return '*' + goType(field.shape, context)
+  if (context.collapseNullable) return goType(field.shape, context)
+
+  useImports(context, 'contract')
+  return `contract.NullableField[${goType(field.shape.inner, context)}]`
+}
 
 function excludesEmptyString(
   shape: ContractShape,
@@ -88,7 +100,16 @@ const fields = (value: readonly ContractField[], context: GoContext) => {
   return lines(
     value.map(
       field =>
-        `${fieldName(field.name)} ${fieldType(field, context)} \`json:${q(field.name + (canOmit(field, context) ? ',omitempty' : ''))}\``
+        `${fieldName(field.name)} ${fieldType(field, context)} \`json:${q(
+          field.name +
+            (optional(field) &&
+            field.shape.kind === 'nullable' &&
+            !context.collapseNullable
+              ? ',omitzero'
+              : canOmit(field, context)
+                ? ',omitempty'
+                : '')
+        )}\``
     )
   )
 }
@@ -236,15 +257,22 @@ function decodeFields(
           `return fmt.Errorf("field %q: %w", ${q(field.name)}, err)`
         )
 
-      const decode = optional(field)
-        ? sections(
-            lines(
-              `var present ${goType(field.shape, context)}`,
-              decodeValue('present')
-            ),
-            `${member} = &present`
-          )
-        : decodeValue(member)
+      const decode =
+        !optional(field) ||
+        (field.shape.kind === 'nullable' && context.collapseNullable)
+          ? decodeValue(member)
+          : field.shape.kind === 'nullable'
+            ? sections(
+                decodeValue(member + '.Value'),
+                member + '.Present = true'
+              )
+            : sections(
+                lines(
+                  `var present ${goType(field.shape, context)}`,
+                  decodeValue('present')
+                ),
+                `${member} = &present`
+              )
 
       const missing = field.required
         ? `return fmt.Errorf("missing required field %q", ${q(field.name)})`
@@ -324,7 +352,8 @@ function unionDeclaration(
 ) {
   useImports(context, 'json', 'fmt', 'contract')
 
-  if (!shape.discriminator) {
+  const discriminator = shape.discriminator
+  if (!discriminator) {
     throw new Error('Go unions require a string type tag: ' + name)
   }
 
@@ -333,7 +362,7 @@ function unionDeclaration(
       throw new Error('Go unions require tagged object variants: ' + name)
     }
 
-    const tag = variant.fields.find(field => field.name === shape.discriminator)
+    const tag = variant.fields.find(field => field.name === discriminator)
     if (!tag || tag.shape.kind !== 'literal') {
       throw new Error('Go unions require a string type tag: ' + name)
     }
@@ -360,7 +389,7 @@ function unionDeclaration(
     ),
     lines(
       'var tag string',
-      checked(`contract.Decode(object[${q(shape.discriminator)}], &tag)`)
+      checked(`contract.Decode(object[${q(discriminator)}], &tag)`)
     ),
     block(
       'switch tag {',
@@ -371,7 +400,7 @@ function unionDeclaration(
             sections(
               `var decoded ${name}${variant.member}`,
               decodeFields(variant.fields, context, 'decoded', false, [
-                shape.discriminator!
+                discriminator
               ]),
               lines(
                 `*value = ${name}{${variant.member}: &decoded}`,
@@ -431,16 +460,25 @@ const importPaths = {
   contract:
     'github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract',
   ast: 'github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast',
+  traq: 'github.com/traPtitech/traq-flavored-markdown/packages/plugins/traq/go',
   binding:
     'github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding'
 } as const
 
 type GoImport = keyof typeof importPaths
 
+type GoOptions = {
+  privateNames?: ReadonlySet<string>
+  externalNames?: ReadonlySet<string>
+  collapseNullable?: boolean
+}
+
 type GoContext = {
   definitions: Definitions
   imports: Set<GoImport>
   names: GoNames
+  privateNames: ReadonlySet<string>
+  collapseNullable: boolean
 }
 
 const useImports = (context: GoContext, ...imports: GoImport[]) => {
@@ -465,10 +503,8 @@ export function goFile(packageName: string, fragment: GoFragment) {
   )
 
   return sourceFile(
-    lines(
-      '// Code generated from Rust contracts. DO NOT EDIT.',
-      'package ' + packageName
-    ),
+    '// Code generated from Rust contracts. DO NOT EDIT.',
+    'package ' + packageName,
     imports.length > 0 &&
       block('import (', lines(imports.map(([, path]) => q(path))), ')'),
     fragment.source
@@ -476,8 +512,13 @@ export function goFile(packageName: string, fragment: GoFragment) {
 }
 
 function emitGoDefinition(definition: ContractDefinition, context: GoContext) {
-  const name = typeName(definition.name)
-  const value = definition.shape
+  const name = declarationName(definition.name, context)
+  const description = definition.description?.trim().replace(/\s+/g, ' ')
+  const doc = `// ${name} ${description ?? 'represents the ' + definition.name + ' contract.'}`
+  return lines(doc, emitGoType(name, definition.shape, context))
+}
+
+function emitGoType(name: string, value: ContractShape, context: GoContext) {
   if (value.kind === 'object') {
     const names = new GoNames(name)
     names.add('UnmarshalJSON')
@@ -532,7 +573,8 @@ function emitGoDefinition(definition: ContractDefinition, context: GoContext) {
 function emitFragment(
   module: ContractModule,
   emit: (context: GoContext) => string,
-  extraNames: readonly string[] = []
+  extraNames: readonly string[] = [],
+  { privateNames = new Set(), collapseNullable = false }: GoOptions = {}
 ): GoFragment {
   const names = new GoNames('declarations')
 
@@ -545,7 +587,9 @@ function emitFragment(
   const context: GoContext = {
     definitions: module.definitions,
     imports: new Set(),
-    names
+    names,
+    privateNames,
+    collapseNullable
   }
 
   return { source: emit(context), imports: context.imports }
@@ -553,33 +597,42 @@ function emitFragment(
 
 export function emitGoDeclarations(
   module: ContractModule,
-  extraNames: readonly string[] = []
+  extraNames: readonly string[] = [],
+  options?: GoOptions
 ) {
   return emitFragment(
     module,
     context =>
       sourceFile(
-        [...module.definitions.values()].map(definition =>
-          emitGoDefinition(definition, context)
-        )
+        [...module.definitions.values()]
+          .filter(definition => !options?.externalNames?.has(definition.name))
+          .map(definition => emitGoDefinition(definition, context))
       ),
-    extraNames
+    extraNames,
+    options
   )
+}
+
+function rootDefinition(module: ContractModule, index = 0): ContractDefinition {
+  const root = module.roots[index]
+  const definition =
+    root === undefined ? undefined : module.definitions.get(root)
+  if (!definition) throw new Error('Missing normalized contract root: ' + index)
+  return definition
 }
 
 export function goContract(schema: RawSchema, root = schema) {
   const module = normalizeContracts([schema], {}, root)
 
+  const definition = rootDefinition(module)
   return emitFragment(module, context =>
-    sourceFile(
-      emitGoDefinition(module.definitions.get(schema.title!)!, context)
-    )
+    sourceFile(emitGoDefinition(definition, context))
   )
 }
 
 export function goPayload(wireName: string, schema: RawSchema) {
   const module = normalizeContracts([schema])
-  const definition = module.definitions.get(schema.title!)!
+  const definition = rootDefinition(module)
   if (definition.shape.kind !== 'object') {
     throw new Error('Payload must be object')
   }
@@ -600,22 +653,27 @@ export function goNodes(
   structures: Readonly<Record<string, NodeStructure | undefined>> = {}
 ) {
   const module = normalizeContracts(entries.map(([, schema]) => schema))
+  const nodes = entries.map(([key], index) => ({
+    key,
+    name: typeName(rootDefinition(module, index).name),
+    structure: structures[key]
+  }))
 
   return goFile(
     packageName,
     mergeGo(
       emitGoDeclarations(module, [
         'NewPayload',
-        ...entries.map(([, schema]) => typeName(schema.title!) + 'Name')
+        ...nodes.map(({ name }) => name + 'Name')
       ]),
       goFragment(
         sections(
-          entries.map(([key, schema]) =>
+          nodes.map(({ key, name, structure }) =>
             sections(
-              `const ${typeName(schema.title!)}Name = ${q(key)}`,
-              `func (*${typeName(schema.title!)}) NodePayload() {}`,
-              structures[key] &&
-                goStructure(typeName(schema.title!), structures[key]!)
+              `const ${name}Name = ${q(key)}`,
+              `func (*${name}) NodePayload() {}`,
+              `func (*${name}) NodeKind() string { return ${name}Name }`,
+              structure && goStructure(name, structure)
             )
           ),
           goFunction(
@@ -623,10 +681,7 @@ export function goNodes(
             block(
               'switch kind {',
               lines(
-                entries.map(
-                  ([, schema]) =>
-                    `case ${typeName(schema.title!)}Name: return &${typeName(schema.title!)}{}`
-                )
+                nodes.map(({ name }) => `case ${name}Name: return &${name}{}`)
               )
             ),
             'return nil'

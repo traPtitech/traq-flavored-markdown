@@ -1,17 +1,17 @@
-import { attributes, escapeHtml } from '@traq-flavored-markdown/core/html'
+import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
 import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 import { imageLabelText } from '../semantics.js'
-import type { HtmlRendererOptions } from './options.js'
+import type { CommonMarkHtmlOptions } from './options.js'
 
 function titleAttribute(title: string | null) {
-  return title === null ? '' : attributes([['title', title]])
+  return title === null ? '' : renderAttributes([['title', title]])
 }
 
 type InlineOptions = Required<
   Pick<
-    HtmlRendererOptions,
+    CommonMarkHtmlOptions,
     | 'validateLink'
     | 'validateImage'
     | 'imageLinkLabel'
@@ -34,12 +34,12 @@ export function registerInlineHandlers(
     linkAttributes
   }: InlineOptions
 ) {
-  const linkAttrs = attributes(Object.entries(linkAttributes))
+  const linkAttrs = renderAttributes(Object.entries(linkAttributes))
   const defaultImageLabel = escapeHtml(imageLinkLabel)
 
   const link = (destination: string, title: string | null, content: string) =>
     '<a' +
-    attributes([['href', destination]]) +
+    renderAttributes([['href', destination]]) +
     linkAttrs +
     titleAttribute(title) +
     '>' +
@@ -104,7 +104,7 @@ export function registerInlineHandlers(
 
     return (
       '<img' +
-      attributes([
+      renderAttributes([
         ['src', n.data.destination],
         ['alt', label]
       ]) +

@@ -33,7 +33,7 @@ test('fused processing returns the same AST, extraction and text as independent 
         : processor.process(source)
 
       expect(result).toEqual({
-        document,
+        context: document,
         extraction: extractor.extract(document),
         plainText: renderer.render(document)
       })
@@ -47,7 +47,7 @@ test('fused processing returns the same AST, extraction and text as independent 
     expect(processor.process('a\n\nb').plainText).toBe('a b')
     processor.dispose()
     expect(() => processor.process(source)).toThrow(/disposed/)
-    expect(preserved.process(source).document.source.text).toBe(source)
+    expect(preserved.process(source).context.source.text).toBe(source)
   } finally {
     runtime.dispose()
   }

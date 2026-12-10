@@ -19,6 +19,8 @@ export type BlockMath = {
 
 export type Cell = Record<string, never>
 
+export type HeaderRow = Record<string, never>
+
 export type InlineMath = {
   tex: string
 }
@@ -35,8 +37,6 @@ export type Table = {
 
 export type Alignment = 'left' | 'center' | 'right'
 
-export type HeaderRow = Record<string, never>
-
 export const contractValues = Object.freeze({
   Alignment: Object.freeze(['left', 'center', 'right'] as const)
 })
@@ -48,18 +48,22 @@ export const arrayLimits = Object.freeze({
 export type NodeVariant =
   | { kind: 'extensions.block_math'; data: BlockMath }
   | { kind: 'extensions.cell'; data: Cell }
+  | { kind: 'extensions.header_row'; data: HeaderRow }
   | { kind: 'extensions.inline_math'; data: InlineMath }
   | { kind: 'extensions.mark'; data: Mark }
   | { kind: 'extensions.row'; data: Row }
   | { kind: 'extensions.strikethrough'; data: Strikethrough }
   | { kind: 'extensions.table'; data: Table }
-  | { kind: 'extensions.table_header_row'; data: HeaderRow }
 
 function validateBlockMath(value: unknown): boolean {
   return ((value: unknown) => fields(value, { tex: string }, {}))(value)
 }
 
 function validateCell(value: unknown): boolean {
+  return ((value: unknown) => fields(value, {}, {}))(value)
+}
+
+function validateHeaderRow(value: unknown): boolean {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
@@ -97,30 +101,26 @@ function validateAlignment(value: unknown): boolean {
   return oneOf('left', 'center', 'right')(value)
 }
 
-function validateHeaderRow(value: unknown): boolean {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
-
 export const names = Object.freeze({
   BlockMath: 'extensions.block_math',
   Cell: 'extensions.cell',
+  HeaderRow: 'extensions.header_row',
   InlineMath: 'extensions.inline_math',
   Mark: 'extensions.mark',
   Row: 'extensions.row',
   Strikethrough: 'extensions.strikethrough',
-  Table: 'extensions.table',
-  HeaderRow: 'extensions.table_header_row'
+  Table: 'extensions.table'
 } as const)
 
 const validators = new Map<string, (data: unknown) => boolean>([
   ['extensions.block_math', validateBlockMath],
   ['extensions.cell', validateCell],
+  ['extensions.header_row', validateHeaderRow],
   ['extensions.inline_math', validateInlineMath],
   ['extensions.mark', validateMark],
   ['extensions.row', validateRow],
   ['extensions.strikethrough', validateStrikethrough],
-  ['extensions.table', validateTable],
-  ['extensions.table_header_row', validateHeaderRow]
+  ['extensions.table', validateTable]
 ])
 
 export const definitions = Object.freeze({
@@ -135,6 +135,14 @@ export const definitions = Object.freeze({
     {
       role: 'structural',
       children: { kind: 'roles', roles: ['inline'], nonempty: false }
+    }
+  ),
+  HeaderRow: defineNode<Extract<NodeVariant, { kind: typeof names.HeaderRow }>>(
+    names.HeaderRow,
+    validators.get(names.HeaderRow)!,
+    {
+      role: 'structural',
+      children: { kind: 'types', types: ['extensions.cell'], nonempty: true }
     }
   ),
   InlineMath: defineNode<
@@ -172,24 +180,17 @@ export const definitions = Object.freeze({
       role: 'block',
       children: {
         kind: 'sequence',
-        prefix: ['extensions.table_header_row'],
+        prefix: ['extensions.header_row'],
         rest: 'extensions.row',
         arityField: 'alignments'
       }
-    }
-  ),
-  HeaderRow: defineNode<Extract<NodeVariant, { kind: typeof names.HeaderRow }>>(
-    names.HeaderRow,
-    validators.get(names.HeaderRow)!,
-    {
-      role: 'structural',
-      children: { kind: 'types', types: ['extensions.cell'], nonempty: true }
     }
   )
 })
 
 export const schema = new DocumentSchema<NodeVariant>(
-  Object.values(definitions)
+  Object.values(definitions),
+  { aliases: { 'extensions.table_header_row': names.HeaderRow } }
 )
 
 // Check this payload only; children can still contain unknown nodes.

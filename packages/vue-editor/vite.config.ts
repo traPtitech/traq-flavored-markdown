@@ -16,7 +16,7 @@ export default defineConfig({
         prosemirror: path.join(root, 'typescript/src/prosemirror.ts')
       },
       formats: ['es'],
-      cssFileName: 'style'
+      cssFileName: 'index'
     },
     rolldownOptions: {
       external: id => !id.startsWith('.') && !path.isAbsolute(id)

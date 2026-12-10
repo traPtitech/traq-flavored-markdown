@@ -103,21 +103,21 @@ test('schemas own their contracts and editing requires an explicit independent d
 
   const schema = new DocumentSchema([text])
 
-  const document = schema.document({
+  const document = schema.createDocument({
     source: '',
     children: [
       { kind: 'text', data: { value: 'original' }, span: { start: 0, end: 0 } }
     ]
   })
 
-  expect(schema.document(document)).toBe(document)
-  expect(schema.withUnknownNodes().document(document)).toBe(document)
+  expect(schema.createDocument(document)).toBe(document)
+  expect(schema.withUnknownNodes().createDocument(document)).toBe(document)
   expect(validations).toBe(1)
   const draft = document.toMutable()
   draft.children[0]!.data.value = 'changed'
   expect(document.document.children[0]!.data.value).toBe('original')
 
-  expect(schema.document(draft).document.children[0]!.data.value).toBe(
+  expect(schema.createDocument(draft).document.children[0]!.data.value).toBe(
     'changed'
   )
 
@@ -137,10 +137,10 @@ test('unknown node policy and typed renderer requirements are explicit', () => {
     children: [{ kind: 'extension', data: {}, span: { start: 0, end: 9 } }]
   }
 
-  expect(() => schema.document(unknown)).toThrow(/Unknown node/)
+  expect(() => schema.createDocument(unknown)).toThrow(/Unknown node/)
 
   expect(
-    schema.withUnknownNodes().document(unknown).document.children[0]!.kind
+    schema.withUnknownNodes().createDocument(unknown).document.children[0]!.kind
   ).toBe('extension')
 
   let calls = 0
@@ -167,16 +167,22 @@ test('unknown node policy and typed renderer requirements are explicit', () => {
     data: number
   }>('text', data => typeof data === 'number')
 
-  const unrelated = new DocumentSchema([sameKindWithDifferentPayload]).document(
-    {
-      source: '',
-      children: [{ kind: 'text', data: 42, span: { start: 0, end: 0 } }]
-    }
-  )
+  const unrelated = new DocumentSchema([
+    sameKindWithDifferentPayload
+  ]).createDocument({
+    source: '',
+    children: [{ kind: 'text', data: 42, span: { start: 0, end: 0 } }]
+  })
 
   expect(() => renderer.render(unrelated)).toThrow(/requires a document schema/)
   expect(calls).toBe(0)
-  expect(renderer.render(schema.document(input))).toBe('value')
+  expect(renderer.render(schema.createDocument(input))).toBe('value')
+
+  const replacement = plugin.withReplacedHandler('text', node =>
+    String(node.data)
+  )
+  const untyped = createRenderer(new PresetBuilder().add(replacement).build())
+  expect(untyped.render(input)).toBe('value')
 })
 
 test('cached narrowing accepts only the owned snapshot, never the mutable source node', () => {
@@ -191,7 +197,7 @@ test('cached narrowing accepts only the owned snapshot, never the mutable source
     span: { start: 0, end: 0 }
   }
 
-  const context = new DocumentSchema([text]).document({
+  const context = new DocumentSchema([text]).createDocument({
     source: '',
     children: [input]
   })
@@ -201,4 +207,54 @@ test('cached narrowing accepts only the owned snapshot, never the mutable source
   const snapshot = context.node(input)
   expect(context.matches(snapshot, text)).toBe(true)
   expect(snapshot.data).toBe('before')
+})
+
+test('canonicalizing a legacy kind retains checked contracts and node references', () => {
+  const text = defineNode(
+    'text',
+    (value): value is string => typeof value === 'string'
+  )
+  const custom = defineNode('custom', () => true)
+  const selected = new DocumentSchema([custom]).withUnknownNodes()
+  const canonical = new DocumentSchema([text], {
+    aliases: { 'old-text': 'text' }
+  }).withUnknownNodes()
+  const raw = {
+    kind: 'custom',
+    data: {},
+    span: { start: 0, end: 1 },
+    children: [{ kind: 'old-text', data: 'a', span: { start: 0, end: 1 } }]
+  }
+
+  const original = selected.createDocument({ source: 'a', children: [raw] })
+  const oldText = original.document.children[0]!.children![0]!
+  const normalized = original.withSchema(canonical)
+  const newText = normalized.document.children[0]!.children![0]!
+
+  expect(oldText.kind).toBe('old-text')
+  expect(newText.kind).toBe('text')
+  expect(normalized.node(raw)).toBe(normalized.document.children[0]!)
+  expect(normalized.node(oldText)).toBe(newText)
+  expect(original.node(newText)).toBe(oldText)
+  expect(normalized.location(oldText).ancestors[0]).toBe(normalized.node(raw))
+  expect(normalized.hasDefinition(custom)).toBe(true)
+  expect(normalized.matches(newText, text)).toBe(true)
+  expect(normalized.withSchema(canonical)).toBe(normalized)
+  expect(() => normalized.node({ ...oldText })).toThrow(/does not belong/)
+})
+
+test('legacy aliases cannot reinterpret an already defined kind', () => {
+  const legacy = defineNode('old-text', () => true)
+  const current = defineNode('text', () => true)
+  const original = new DocumentSchema([legacy]).createDocument({
+    source: 'a',
+    children: [{ kind: 'old-text', data: {}, span: { start: 0, end: 1 } }]
+  })
+  const normalized = new DocumentSchema([current], {
+    aliases: { 'old-text': 'text' }
+  })
+  expect(() => original.withSchema(normalized)).toThrow(
+    /Conflicting node alias/
+  )
+  expect(original.document.children[0]!.kind).toBe('old-text')
 })

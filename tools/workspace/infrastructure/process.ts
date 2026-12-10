@@ -1,3 +1,5 @@
+import { hasErrorCode } from './errors.ts'
+
 export type ProcessOptions = {
   env?: NodeJS.ProcessEnv
   timeoutMs?: number
@@ -84,7 +86,7 @@ async function executeProcess(
             try {
               process.kill(-child.pid, 'SIGKILL')
             } catch (error) {
-              if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+              if (!hasErrorCode(error, 'ESRCH')) throw error
             }
           }
         } finally {

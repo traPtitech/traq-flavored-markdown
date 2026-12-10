@@ -17,7 +17,7 @@ export const markdownIndent = (
       from: Math.max(0, toEditorOffset(state.selection.from)),
       to: Math.min(source.length, toEditorOffset(state.selection.to))
     },
-    direction
+    { direction }
   )
 
   return createMarkdownTransaction(

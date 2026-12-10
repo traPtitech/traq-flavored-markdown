@@ -1,10 +1,10 @@
 use markdown_definitions::PluginDeclaration as Declaration;
 use markdown_parser::GrammarBuilder;
-use markdown_parser::Limits;
 use markdown_parser::Node;
 use markdown_parser::NodeData;
 use markdown_parser::NodeRole;
 use markdown_parser::ParseError;
+use markdown_parser::ParseLimits;
 use markdown_parser::Parser;
 use markdown_parser::Span;
 use markdown_parser::SyntaxPlugin;
@@ -179,13 +179,13 @@ fn unsuccessful_rules_still_consume_the_work_budget() {
         Ok(None)
     }));
 
-    let parser = parser(&plugin).with_limits(Limits {
+    let parser = parser(&plugin).with_limits(ParseLimits {
         work: 5,
-        ..Limits::default()
+        ..ParseLimits::default()
     });
 
     assert!(matches!(parser.parse_inline("x"),
-        Err(ParseError::ResourceLimit { resource }) if resource.as_str() == "work"));
+        Err(ParseError::ResourceLimit { resource, .. }) if resource.as_str() == "work"));
 }
 
 #[test]
@@ -194,8 +194,8 @@ fn rule_dispatch_and_accepted_cursor_moves_charge_work_automatically() {
     rejected.add(InlineRule::new(b"x", |_, _| Ok(None)));
 
     assert!(
-        matches!(parser(&rejected).with_limits(Limits { work: 1, ..Limits::default() }).parse_inline("x"),
-        Err(ParseError::ResourceLimit { resource }) if resource.as_str() == "work")
+        matches!(parser(&rejected).with_limits(ParseLimits { work: 1, ..ParseLimits::default() }).parse_inline("x"),
+        Err(ParseError::ResourceLimit { resource, .. }) if resource.as_str() == "work")
     );
 
     let mut accepted = plugin();
@@ -208,8 +208,8 @@ fn rule_dispatch_and_accepted_cursor_moves_charge_work_automatically() {
     }));
 
     assert!(
-        matches!(parser(&accepted).with_limits(Limits { work: 9, ..Limits::default() }).parse_inline("abcdefgh"),
-        Err(ParseError::ResourceLimit { resource }) if resource.as_str() == "work")
+        matches!(parser(&accepted).with_limits(ParseLimits { work: 9, ..ParseLimits::default() }).parse_inline("abcdefgh"),
+        Err(ParseError::ResourceLimit { resource, .. }) if resource.as_str() == "work")
     );
 }
 
@@ -217,17 +217,17 @@ fn rule_dispatch_and_accepted_cursor_moves_charge_work_automatically() {
 fn parser_charges_plugin_owned_payload_bytes() {
     let plugin = plugin();
 
-    let parser = parser(&plugin).with_limits(Limits {
+    let parser = parser(&plugin).with_limits(ParseLimits {
         document: ValidationLimits {
             payload_bytes: 2,
             ..ValidationLimits::default()
         },
-        ..Limits::default()
+        ..ParseLimits::default()
     });
 
     assert!(matches!(
         parser.parse_inline("abc"),
-        Err(ParseError::ResourceLimit { resource }) if resource.as_str() == "payload_bytes"
+        Err(ParseError::ResourceLimit { resource, .. }) if resource.as_str() == "payload_bytes"
     ));
 }
 
@@ -305,14 +305,14 @@ fn accepted_block_matches_share_parse_scoped_state_with_inline_rules() {
     let with_definition = parser.parse("x\ndef:found").unwrap();
 
     assert_eq!(
-        with_definition.children[0].children[0].payload::<Text>(),
+        with_definition.children()[0].children[0].payload::<Text>(),
         Some(&Text("found".into()))
     );
 
     let without_definition = parser.parse("x").unwrap();
 
     assert_eq!(
-        without_definition.children[0].children[0].payload::<Text>(),
+        without_definition.children()[0].children[0].payload::<Text>(),
         Some(&Text("missing".into()))
     );
 }
@@ -361,14 +361,14 @@ fn accepted_block_commits_obey_the_work_budget() {
     }));
 
     let result = parser(&plugin)
-        .with_limits(Limits {
+        .with_limits(ParseLimits {
             work: 5,
-            ..Limits::default()
+            ..ParseLimits::default()
         })
         .parse("x");
 
     assert!(
-        matches!(result, Err(ParseError::ResourceLimit { resource }) if resource.as_str() == "work")
+        matches!(result, Err(ParseError::ResourceLimit { resource, .. }) if resource.as_str() == "work")
     );
 }
 
@@ -426,14 +426,14 @@ fn final_validation_stops_at_the_remaining_work_budget() {
     }));
 
     let result = parser(&plugin)
-        .with_limits(Limits {
+        .with_limits(ParseLimits {
             work: 20,
-            ..Limits::default()
+            ..ParseLimits::default()
         })
         .parse_inline("x");
 
     assert!(
-        matches!(result, Err(ParseError::ResourceLimit { resource }) if resource.as_str() == "work")
+        matches!(result, Err(ParseError::ResourceLimit { resource, .. }) if resource.as_str() == "work")
     );
 
     assert!(CHECKS.load(Ordering::Relaxed) <= 20);
@@ -441,9 +441,9 @@ fn final_validation_stops_at_the_remaining_work_budget() {
 
     assert!(
         parser(&plugin)
-            .with_limits(Limits {
+            .with_limits(ParseLimits {
                 work: 100,
-                ..Limits::default()
+                ..ParseLimits::default()
             })
             .parse_inline("x")
             .is_ok()

@@ -1,12 +1,15 @@
 import * as common from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import * as traq from '@traq-flavored-markdown/sdk/renderer'
 import type { ReadonlyNode } from '@traq-flavored-markdown/core/renderer'
+import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
 import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { math } from '@traq-flavored-markdown/plugin-extensions/math'
+import { createMathRenderer } from '@traq-flavored-markdown/plugin-extensions/math'
 import { names as extensionNames } from '@traq-flavored-markdown/plugin-extensions/nodes'
 import { expect, test } from 'bun:test'
 
 import { commonParser, parser } from './setup.js'
+
+const math = createMathRenderer()
 
 test('scheme URLs, email addresses and angle links are linked while bare domains remain text', () => {
   const view = traq.createHtmlRenderer()
@@ -383,4 +386,13 @@ test('additional blank lines retain source ranges and trailing-card presentation
   expect(view.standard.render(parser.parse('a\n' + file + '\n\n\n')).html).toBe(
     '<p>a</p>\n'
   )
+})
+
+test('highlighting preserves complete captions and omits absent classes', () => {
+  const highlight = createHighlighter({ autoLanguages: [] })
+
+  expect(highlight('<x>', 'unknown:line:column')).toEqual({
+    kind: 'block',
+    html: '<pre><cite>line:column</cite><code>&lt;x&gt;</code></pre>'
+  })
 })

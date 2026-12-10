@@ -71,13 +71,13 @@ fn lists_store_one_semantic_kind_and_validate_item_shape() {
 
     assert!(
         list(3, vec![item(), item()])
-            .validate(ValidationLimits::default())
+            .validate_with_limits(ValidationLimits::default())
             .is_ok()
     );
 
     assert!(
         list(999_999_999, vec![item()])
-            .validate(ValidationLimits::default())
+            .validate_with_limits(ValidationLimits::default())
             .is_ok()
     );
 
@@ -88,7 +88,7 @@ fn lists_store_one_semantic_kind_and_validate_item_shape() {
     ] {
         assert_eq!(
             document
-                .validate(ValidationLimits::default())
+                .validate_with_limits(ValidationLimits::default())
                 .map_err(|error| error.kind),
             Err(ValidationErrorKind::InvalidNode)
         );

@@ -1,0 +1,93 @@
+package markdown
+
+import (
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
+)
+
+// Document owns a validated AST. Use ToMutable to create a draft for editing.
+type Document ast.Document
+
+// Node is a read-only node in a validated document.
+type Node ast.Node
+
+// Kind returns the canonical wire kind.
+func (n Node) Kind() string { return ast.Node(n).Kind() }
+
+// Span returns the node's source byte range.
+func (n Node) Span() Span { return ast.Node(n).Span() }
+
+// Children returns the child nodes.
+func (n Node) Children() []Node { return sdkNodes(ast.Node(n).Children()) }
+
+// PayloadJSON returns an independent copy of the wire payload.
+func (n Node) PayloadJSON() []byte { return ast.Node(n).PayloadJSON() }
+
+// DecodePayload decodes a detached value of the node's registered payload type.
+func (n Node) DecodePayload(output Payload) error {
+	return binding.DocumentError(ast.Node(n).DecodePayload(output))
+}
+
+func sdkNodes(nodes []ast.Node) []Node {
+	if nodes == nil {
+		return nil
+	}
+
+	result := make([]Node, len(nodes))
+	for i, node := range nodes {
+		result[i] = Node(node)
+	}
+
+	return result
+}
+
+// Source returns the original Markdown.
+func (d *Document) Source() string { return (*ast.Document)(d).Source() }
+
+// Children returns the top-level nodes.
+func (d *Document) Children() []Node { return sdkNodes((*ast.Document)(d).Children()) }
+
+// JSON returns an independent copy of the wire document.
+func (d *Document) JSON() []byte { return (*ast.Document)(d).JSON() }
+
+// JSONText returns the immutable wire document.
+func (d *Document) JSONText() string { return (*ast.Document)(d).JSONText() }
+
+// IsValid reports whether the document owns a checked tree.
+func (d *Document) IsValid() bool { return (*ast.Document)(d).IsValid() }
+
+// MarshalJSON encodes the validated document.
+func (d *Document) MarshalJSON() ([]byte, error) {
+	raw, err := (*ast.Document)(d).MarshalJSON()
+	return raw, binding.DocumentError(err)
+}
+
+// ToMutable returns a detached editable copy.
+func (d *Document) ToMutable() (*MutableDocument, error) {
+	draft, err := (*ast.Document)(d).ToMutable()
+	return draft, binding.DocumentError(err)
+}
+
+// SourceText indexes UTF-8 offsets in the authored Markdown.
+type SourceText ast.SourceText
+
+// NewSourceText validates the authored UTF-8 source and prepares byte edits.
+func NewSourceText(source string) (SourceText, error) {
+	text, err := ast.NewSourceText(source)
+	return SourceText(text), binding.DocumentError(err)
+}
+
+// String returns the original Markdown.
+func (s SourceText) String() string { return ast.SourceText(s).String() }
+
+// Slice returns the text within a UTF-8 byte range.
+func (s SourceText) Slice(span Span) (string, error) {
+	text, err := ast.SourceText(s).Slice(span)
+	return text, binding.DocumentError(err)
+}
+
+// Replace applies ordered, disjoint edits to the original source.
+func (s SourceText) Replace(edits []SourceEdit) (string, error) {
+	text, err := ast.SourceText(s).Replace(edits)
+	return text, binding.DocumentError(err)
+}

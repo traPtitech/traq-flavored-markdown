@@ -34,14 +34,19 @@ impl Buffers {
             .map_err(Error::document)
     }
 
-    pub fn reply_document(&mut self, result: &Result<markdown_ast::Document, Error>) {
-        let result = result.as_ref().map_err(Clone::clone).and_then(|document| {
-            crate::nodes::codec()
-                .serialization_view(document, Default::default())
-                .map_err(Error::encoding)
-        });
+    pub fn reply_document(&mut self, result: Result<markdown_ast::Document, Error>) {
+        match result {
+            Ok(document) => {
+                let view = crate::nodes::codec()
+                    .serialization_view(&document, Default::default())
+                    .map_err(Error::encoding);
 
-        self.reply(&result);
+                self.reply(&view);
+            }
+            Err(error) => {
+                self.reply::<()>(&Err(error));
+            }
+        }
     }
 
     pub fn source(&self) -> Result<&str, Error> {
@@ -196,7 +201,7 @@ mod tests {
         let parser = traq_markdown_grammar::presets::traq::v1::parser();
         let result = parser.parse("\u{feff}é\r\n\0😀").map_err(Error::from);
         let mut io = Buffers::default();
-        io.reply_document(&result);
+        io.reply_document(result);
         let reply: serde_json::Value = serde_json::from_slice(&io.output).unwrap();
 
         assert_eq!(reply["ok"]["source"], "\u{feff}é\r\n\0😀");

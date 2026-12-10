@@ -9,7 +9,6 @@ import type { SourceRange } from '../../types.js'
 
 type FormatBase = SourceRange & {
   readonly classSuffix: string
-  readonly style?: 'strong' | 'emphasis' | 'strike' | 'highlight' | 'spoiler'
   readonly syntax: readonly SourceRange[]
   readonly content: SourceRange
   readonly contentRanges?: readonly SourceRange[]
@@ -18,7 +17,14 @@ type FormatBase = SourceRange & {
 export type MarkdownFormat = FormatBase &
   (
     | {
-        readonly kind: 'text-style' | 'literal' | 'source-only'
+        readonly kind: 'text-style'
+        readonly style?:
+          'strong' | 'emphasis' | 'strike' | 'highlight' | 'spoiler'
+        readonly replacement?: never
+        readonly container?: never
+      }
+    | {
+        readonly kind: 'literal' | 'source-only'
         readonly replacement?: never
         readonly container?: never
       }
@@ -55,7 +61,10 @@ const toFormat = (
   analysis: MarkdownSourceAnalysis
 ): MarkdownFormat => {
   const { source, document } = analysis
-  const { from, to, syntax } = node
+  const {
+    range: { from, to },
+    markers: syntax
+  } = node
   const first = node.content[0]
   const last = node.content.at(-1)
   const content = { from: first?.from ?? from, to: last?.to ?? from }
@@ -82,8 +91,8 @@ const toFormat = (
         ...base,
         kind: 'text-style',
         classSuffix:
-          node.native.kind === names.Heading
-            ? `h${node.native.data.level}`
+          node.node.kind === names.Heading
+            ? `h${node.node.data.level}`
             : 'heading'
       }
 
@@ -117,8 +126,8 @@ const toFormat = (
           type: node.kind === 'image' ? 'markdown' : 'stamp',
           text: source.slice(from, to),
           document,
-          node: node.native,
-          renderKey: JSON.stringify(node.native)
+          node: node.node,
+          renderKey: JSON.stringify(node.node)
         }
       }
 

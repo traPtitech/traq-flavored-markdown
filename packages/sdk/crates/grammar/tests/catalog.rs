@@ -89,7 +89,7 @@ fn stored_grammar_names_select_independent_parsers_without_fallback() {
 fn named_grammars_share_native_compilations_and_sdk_names() {
     use traq_markdown_grammar::bindings;
 
-    assert_eq!(bindings::preset_exports(), bundled().exports.presets);
+    assert_eq!(bindings::preset_exports(), bundled().exports().presets);
 
     assert_eq!(
         serde_json::to_value(bindings::preset_exports()).unwrap(),

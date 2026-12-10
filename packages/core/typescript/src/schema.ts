@@ -1,4 +1,4 @@
-import type { DeepReadonly, NodeVariant, ReadonlyDocument } from './ast.js'
+import type { DeepReadonly, DocumentInput, NodeVariant } from './ast.js'
 import { DocumentContext } from './document.js'
 import type { DocumentLimits } from './document.js'
 import { DocumentValidationError } from './errors.js'
@@ -9,9 +9,13 @@ import type { NodeDefinition, NodeStructure } from './nodes.js'
 export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
   readonly #definitions: ReadonlyMap<string, NodeDefinition>
   readonly #structures: ReadonlyMap<string, NodeStructure>
+  readonly #aliases: ReadonlyMap<string, string>
   #unknown: 'preserve' | 'reject' = 'reject'
 
-  constructor(definitions: Iterable<NodeDefinition<Variant>> = []) {
+  constructor(
+    definitions: Iterable<NodeDefinition<Variant>> = [],
+    { aliases = {} }: { aliases?: Readonly<Record<string, string>> } = {}
+  ) {
     const contracts = new Map<string, NodeDefinition>()
     const structures = new Map<string, NodeStructure>()
 
@@ -31,9 +35,26 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
       structures.set(definition.kind, definition.structure)
     }
 
+    this.#aliases = new Map(Object.entries(aliases))
+
+    for (const [alias, canonical] of this.#aliases) {
+      if (contracts.has(alias) || !contracts.has(canonical)) {
+        throw new DocumentValidationError('Invalid node alias: ' + alias)
+      }
+    }
+
     this.#definitions = contracts
     this.#structures = structures
     Object.freeze(this)
+  }
+
+  /** Resolve a serialized legacy name to its canonical node kind. */
+  canonicalKind(kind: string): string {
+    return this.#aliases.get(kind) ?? kind
+  }
+
+  get hasAliases(): boolean {
+    return this.#aliases.size > 0
   }
 
   has(kind: string): boolean {
@@ -55,25 +76,54 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
   extend<Additional extends NodeVariant>(
     definitions: Iterable<NodeDefinition<Additional>>
   ): DocumentSchema<Variant | Additional> {
-    const extended = new DocumentSchema<Variant | Additional>([
-      ...this.#definitions.values(),
-      ...definitions
-    ] as NodeDefinition<Variant | Additional>[])
+    const extended = new DocumentSchema<Variant | Additional>(
+      [...this.#definitions.values(), ...definitions] as NodeDefinition<
+        Variant | Additional
+      >[],
+      { aliases: Object.fromEntries(this.#aliases) }
+    )
 
+    extended.#unknown = this.#unknown
+    return extended
+  }
+
+  /** Import wire aliases for kinds already defined by this schema. */
+  withAliasesFrom(other: DocumentSchema): DocumentSchema<Variant> {
+    const aliases = new Map(this.#aliases)
+
+    for (const [alias, canonical] of other.#aliases) {
+      if (!this.has(canonical)) continue
+
+      const previous = aliases.get(alias)
+      if (previous !== undefined && previous !== canonical) {
+        throw new DocumentValidationError('Conflicting node alias: ' + alias)
+      }
+
+      aliases.set(alias, canonical)
+    }
+
+    if (aliases.size === this.#aliases.size) return this
+
+    const extended = new DocumentSchema<Variant>(
+      this.#definitions.values() as Iterable<NodeDefinition<Variant>>,
+      { aliases: Object.fromEntries(aliases) }
+    )
     extended.#unknown = this.#unknown
     return extended
   }
 
   /** Preserve opaque application nodes while still checking every known contract. */
   withUnknownNodes(): DocumentSchema<NodeVariant> {
-    const open = new DocumentSchema(this.#definitions.values())
+    const open = new DocumentSchema(this.#definitions.values(), {
+      aliases: Object.fromEntries(this.#aliases)
+    })
     open.#unknown = 'preserve'
     return open
   }
 
   /** Validate and own external input, or reuse an already owned document. */
-  document(
-    input: ReadonlyDocument | DocumentContext,
+  createDocument(
+    input: DocumentInput,
     options: { limits?: Readonly<DocumentLimits> | undefined } = {}
   ): DocumentContext<Variant> {
     if (input instanceof DocumentContext && options.limits === undefined) {
@@ -91,6 +141,10 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
     if (this === other) return true
     if (other.#unknown === 'reject') return false
 
+    for (const [alias, canonical] of other.#aliases) {
+      if (this.#aliases.get(alias) !== canonical) return false
+    }
+
     for (const [kind, definition] of other.#definitions) {
       if (this.#definitions.get(kind) !== definition) return false
     }
@@ -99,6 +153,22 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
   }
 
   assertCompatible(other: DocumentSchema): void {
+    for (const [alias, canonical] of this.#aliases) {
+      const previous = other.#aliases.get(alias)
+      if (
+        other.has(alias) ||
+        (previous !== undefined && previous !== canonical)
+      ) {
+        throw new DocumentValidationError('Conflicting node alias: ' + alias)
+      }
+    }
+
+    for (const alias of other.#aliases.keys()) {
+      if (this.has(alias)) {
+        throw new DocumentValidationError('Conflicting node alias: ' + alias)
+      }
+    }
+
     for (const [kind, definition] of this.#definitions) {
       const previous = other.#definitions.get(kind)
       if (

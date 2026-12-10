@@ -1,5 +1,6 @@
 import path from 'node:path'
 
+import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { readGoPackageGraph } from '../package-graph.ts'
@@ -19,7 +20,9 @@ async function go(directory: string, args: string[], remote: boolean) {
 export async function checkGoConsumer(version: string, remote = false) {
   goVersion(version)
   const { published } = await readGoPackageGraph()
-  const sdk = published.find(module => module.owner === 'sdk')!.path
+  const module = published.find(module => module.owner === 'sdk')
+  if (!module) throw new Error('Missing published SDK Go module')
+  const sdk = module.path
 
   await withTempDirectory('markdown-go-consumer-', async directory => {
     const replacements = remote
@@ -44,17 +47,17 @@ import (
   "context"
   "testing"
 
-  markdown "${sdk}"
+  "${sdk}"
 )
 
 func TestBundledRuntime(t *testing.T) {
   ctx := context.Background()
   runtime, err := markdown.NewBundledRuntime(ctx)
   if err != nil { t.Fatal(err) }
-  defer runtime.Close(ctx)
+  defer runtime.Close()
   parser, err := runtime.NewParser(ctx, markdown.GrammarTraqV1)
   if err != nil { t.Fatal(err) }
-  defer parser.Close(ctx)
+  defer parser.Close()
   document, err := parser.Parse(ctx, "**outside workspace**")
   if err != nil { t.Fatal(err) }
   if document == nil || len(document.Children()) == 0 { t.Fatal("empty document") }
@@ -98,7 +101,7 @@ export async function main() {
 
   const releaseVersion =
     version ??
-    `v${(await Bun.file(path.join(repositoryRoot, 'package.json')).json()).version}`
+    `v${(await readPackageManifest(path.join(repositoryRoot, 'package.json'))).version}`
 
   await checkGoConsumer(releaseVersion, flag === '--remote')
 }

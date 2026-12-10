@@ -7,7 +7,7 @@ publish.workspace = true
 
 [dependencies]
 markdown-parser.workspace = true
-markdown-commonmark = { path = "../../../commonmark/crates/syntax" }
+markdown-commonmark-syntax = { path = "../../../commonmark/crates/syntax" }
 markdown-commonmark-contracts.workspace = true
 markdown-extensions-contracts = { path = "../contracts" }
 markdown-definitions.workspace = true

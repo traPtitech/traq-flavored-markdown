@@ -1,6 +1,8 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
+import { hasErrorCode } from '../../workspace/infrastructure/errors.ts'
+import { isRecord, readJson } from '../../workspace/infrastructure/json.ts'
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import {
   type PackageName,
@@ -86,23 +88,24 @@ export class OutputManifest {
 
 export async function readOutputIndex(root: string): Promise<OutputIndex> {
   try {
-    const index = JSON.parse(
-      await readFile(path.join(root, outputIndex), 'utf8')
-    ) as OutputIndex
-    if (index.version !== 1 || !Array.isArray(index.outputs)) {
+    const index = await readJson(path.join(root, outputIndex))
+    if (
+      !isRecord(index) ||
+      index.version !== 1 ||
+      !Array.isArray(index.outputs)
+    ) {
       throw new Error('Invalid generated output index')
     }
 
     const paths = new Set<string>()
-
-    for (const output of index.outputs) {
-      if (
-        !output ||
-        !packageNames.includes(output.owner) ||
-        typeof output.path !== 'string'
-      ) {
+    const entries: unknown[] = index.outputs
+    const outputs = entries.map(output => {
+      if (!isRecord(output) || typeof output.path !== 'string') {
         throw new Error('Invalid generated output owner or path')
       }
+
+      const owner = packageNames.find(name => name === output.owner)
+      if (!owner) throw new Error('Invalid generated output owner or path')
 
       const normalized = outputPath(output.path)
       if (normalized !== output.path || paths.has(normalized.toLowerCase())) {
@@ -110,11 +113,12 @@ export async function readOutputIndex(root: string): Promise<OutputIndex> {
       }
 
       paths.add(normalized.toLowerCase())
-    }
+      return { owner, path: normalized }
+    })
 
-    return index
+    return { version: 1, outputs }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+    if (hasErrorCode(error, 'ENOENT')) {
       return { version: 1, outputs: [] }
     }
 
@@ -203,7 +207,7 @@ export async function applyOutputManifest(
       try {
         await rename(destination(staging, output.path), target)
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error
+        if (!hasErrorCode(error, 'EXDEV')) throw error
 
         await Bun.write(target, Bun.file(destination(staging, output.path)))
       }

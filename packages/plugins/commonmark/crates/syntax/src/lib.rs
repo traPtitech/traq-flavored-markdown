@@ -20,7 +20,7 @@ impl Syntax {
         let inline = inlines::rules();
         let block = blocks::rules();
 
-        let mut plugin = SyntaxPlugin::new(&markdown_commonmark_contracts::declarations().plugin);
+        let mut plugin = SyntaxPlugin::new(&markdown_commonmark_contracts::declarations().core);
         plugin.block_policy(blocks::CommonmarkBlocks);
         plugin.text(|value| markdown_commonmark_contracts::Text { value });
 

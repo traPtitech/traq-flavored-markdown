@@ -3,11 +3,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 
-	markdown "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
 func main() {
@@ -20,10 +21,9 @@ func main() {
 	}
 }
 
-func run(path string) error {
+func run(path string) (err error) {
 	ctx := context.Background()
 	var runtime *markdown.Runtime
-	var err error
 
 	if path == "" {
 		runtime, err = markdown.NewBundledRuntime(ctx)
@@ -41,14 +41,14 @@ func run(path string) error {
 		return err
 	}
 
-	defer runtime.Close(ctx)
+	defer func() { err = errors.Join(err, runtime.Close()) }()
 
 	parser, err := runtime.NewParser(ctx, markdown.GrammarTraqV1)
 	if err != nil {
 		return err
 	}
 
-	defer parser.Close(ctx)
+	defer func() { err = errors.Join(err, parser.Close()) }()
 
 	document, err := parser.Parse(ctx, "**hello** :stamp: $x$")
 	if err != nil {
@@ -70,7 +70,7 @@ func run(path string) error {
 		return err
 	}
 
-	defer extractor.Close(ctx)
+	defer func() { err = errors.Join(err, extractor.Close()) }()
 
 	result, err := extractor.Extract(ctx, document)
 	if err != nil {
@@ -89,7 +89,7 @@ func run(path string) error {
 		return err
 	}
 
-	defer renderer.Close(ctx)
+	defer func() { err = errors.Join(err, renderer.Close()) }()
 
 	text, err := renderer.Render(ctx, document)
 	if err != nil {

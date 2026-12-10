@@ -43,6 +43,7 @@ impl From<MessageAnalysis> for Extraction {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Extractor {
     message: traq::message::Extractor,
     references: markdown_extractor::Extractor<References>,

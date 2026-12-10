@@ -10,20 +10,37 @@ use serde::{
 
 use std::{any::TypeId, collections::HashMap};
 
-pub(crate) struct Entry {
-    pub name: String,
-    pub borrow: fn(&AnyPayload) -> &dyn erased_serde::Serialize,
+#[derive(Debug, Clone)]
+struct Entry {
+    name: String,
+    borrow: fn(&AnyPayload) -> Option<&dyn erased_serde::Serialize>,
     decode: fn(Fields<'_>) -> serde_json::Result<AnyPayload>,
 }
 
 /// Reusable mapping between native payload types and generated wire keys.
-#[derive(Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Codec {
-    pub(crate) entries: HashMap<TypeId, Entry>,
+    entries: HashMap<TypeId, Entry>,
     names: HashMap<String, TypeId>,
 }
 
 impl Codec {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn has_payload(&self, id: TypeId) -> bool {
+        self.entries.contains_key(&id)
+    }
+
+    pub(crate) fn payload_for_encoding<'a>(
+        &self,
+        payload: &'a AnyPayload,
+    ) -> Option<(&str, &'a dyn erased_serde::Serialize)> {
+        let entry = self.entries.get(&payload.payload_type_id())?;
+        Some((&entry.name, (entry.borrow)(payload)?))
+    }
+
     /// Registration is atomic; duplicate types and names are rejected.
     pub fn register<T: NodeData + WireTypeKey + Serialize + DeserializeOwned>(
         &mut self,
@@ -50,7 +67,7 @@ impl Codec {
             id,
             Entry {
                 name,
-                borrow: |kind| kind.downcast_ref::<T>().expect("registered type invariant"),
+                borrow: |kind| kind.downcast_ref::<T>().map(|value| value as _),
                 decode: |fields| {
                     T::deserialize(MapDeserializer::new(fields.0.into_iter())).map(AnyPayload::new)
                 },
@@ -60,12 +77,37 @@ impl Codec {
         Ok(())
     }
 
-    pub fn encode<'a>(&'a self, document: impl markdown_ast::DocumentInput<'a>) -> Result<Vec<u8>> {
+    pub fn register_alias<T: NodeData>(&mut self, alias: &str) -> Result<()> {
+        let id = TypeId::of::<T>();
+        let payload_type = std::any::type_name::<T>();
+        if !self.entries.contains_key(&id) {
+            return Err(Error::new(ErrorKind::UnregisteredPayload { payload_type }));
+        }
+
+        if alias.is_empty() || alias.chars().any(char::is_control) {
+            return Err(Error::new(ErrorKind::InvalidContractKey {
+                key: alias.into(),
+                payload_type,
+            }));
+        }
+
+        if self.names.contains_key(alias) {
+            return Err(Error::new(ErrorKind::DuplicateContract {
+                key: alias.into(),
+                payload_type,
+            }));
+        }
+
+        self.names.insert(alias.into(), id);
+        Ok(())
+    }
+
+    pub fn encode<'a>(&self, document: impl markdown_ast::DocumentInput<'a>) -> Result<Vec<u8>> {
         self.encode_with_limits(document, CodecLimits::default())
     }
 
     pub fn encode_with_limits<'a>(
-        &'a self,
+        &self,
         document: impl markdown_ast::DocumentInput<'a>,
         limits: CodecLimits,
     ) -> Result<Vec<u8>> {
@@ -75,15 +117,15 @@ impl Codec {
     }
 
     pub fn serialization_view<'a>(
-        &'a self,
+        &self,
         document: impl markdown_ast::DocumentInput<'a>,
         limits: markdown_ast::ValidationLimits,
-    ) -> Result<crate::SerializableDocument<'a>> {
+    ) -> Result<crate::SerializableDocument<'_, 'a>> {
         crate::SerializableDocument::new(self, document, limits)
     }
 
     pub fn encode_to_writer<'a>(
-        &'a self,
+        &self,
         document: impl markdown_ast::DocumentInput<'a>,
         writer: impl std::io::Write,
         limits: CodecLimits,
@@ -98,14 +140,45 @@ impl Codec {
 
     pub fn decode_with_limits(&self, json: &[u8], limits: CodecLimits) -> Result<Document> {
         crate::receive::decode(json, limits, &|name, mut fields| {
-            let id = self
+            let entry = self
                 .names
                 .get(name)
+                .and_then(|id| self.entries.get(id))
                 .ok_or_else(|| Error::new(ErrorKind::UnknownContract { name: name.into() }))?;
 
             let raw = fields.take("data")?;
             fields.end()?;
-            Ok((self.entries[id].decode)(Deserialize::deserialize(raw)?)?)
+            Ok((entry.decode)(Deserialize::deserialize(raw)?)?)
         })
+    }
+}
+
+impl PartialEq for Codec {
+    fn eq(&self, other: &Self) -> bool {
+        self.names == other.names
+            && self.entries.iter().all(|(id, entry)| {
+                other
+                    .entries
+                    .get(id)
+                    .is_some_and(|other| entry.name == other.name)
+            })
+    }
+}
+
+impl Eq for Codec {}
+
+impl std::hash::Hash for Codec {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let mut names: Vec<_> = self.names.iter().collect();
+        names.sort_unstable();
+        names.hash(state);
+
+        let mut canonical: Vec<_> = self
+            .entries
+            .iter()
+            .map(|(id, entry)| (id, &entry.name))
+            .collect();
+        canonical.sort_unstable();
+        canonical.hash(state);
     }
 }

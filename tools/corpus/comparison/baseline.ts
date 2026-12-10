@@ -2,6 +2,11 @@ import { mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
 
 import {
+  isRecord,
+  parseJson,
+  readJson
+} from '../../workspace/infrastructure/json.ts'
+import {
   captureProcess,
   runProcess
 } from '../../workspace/infrastructure/process.ts'
@@ -17,10 +22,8 @@ import { applicationGoModule } from '../infrastructure/go-module.ts'
 const installTimeoutMs = 10 * 60 * 1000
 
 async function packageVersion(name: string, parent: string) {
-  const metadata: unknown = JSON.parse(
-    await Bun.file(
-      Bun.resolveSync(`${name}/package.json`, path.resolve(parent))
-    ).text()
+  const metadata = await readJson(
+    Bun.resolveSync(`${name}/package.json`, path.resolve(parent))
   )
   if (
     !metadata ||
@@ -42,27 +45,29 @@ export type Baseline = {
 /** Baselines are immutable, content-addressed caches; run output never lives here. */
 export async function prepareBaseline({
   sui,
-  traq,
   suiRevision,
-  traqRevision,
+  plainText,
   cache
 }: {
   sui: GitRepo
-  traq?: GitRepo
   suiRevision: string
-  traqRevision?: string
+  plainText?: { repo: GitRepo; revision: string }
   cache: string
 }): Promise<Baseline> {
-  if (Boolean(traq) !== Boolean(traqRevision)) {
-    throw new Error(
-      'Plain-text baseline requires both a repository and revision'
-    )
+  if (plainText?.revision === '') {
+    throw new Error('Plain-text baseline requires a revision')
   }
 
-  const lock = JSON.parse(await sui.show(suiRevision, 'package-lock.json'))
+  const lock = parseJson(
+    await sui.show(suiRevision, 'package-lock.json'),
+    'S-UI package-lock.json'
+  )
+  const packages = isRecord(lock) ? lock.packages : undefined
+  const renderer = isRecord(packages)
+    ? packages['node_modules/@traptitech/traq-markdown-it']
+    : undefined
+  const rendererVersion = isRecord(renderer) ? renderer.version : undefined
 
-  const rendererVersion: unknown =
-    lock.packages?.['node_modules/@traptitech/traq-markdown-it']?.version
   if (typeof rendererVersion !== 'string' || !rendererVersion) {
     throw new Error('S-UI lockfile does not identify its Markdown renderer')
   }
@@ -74,7 +79,7 @@ export async function prepareBaseline({
     packageRoot('plugin-commonmark')
   )
 
-  const workerFiles = traq
+  const workerFiles = plainText
     ? [
         ...new Bun.Glob('comparison/{go,go-app}/**/*.{go,json,mod}').scanSync({
           cwd: corpusRoot,
@@ -87,11 +92,13 @@ export async function prepareBaseline({
     .update(
       JSON.stringify({
         suiRevision,
-        traqRevision,
+        traqRevision: plainText?.revision,
         rendererVersion,
         katex,
         highlight,
-        worker: traq ? await fingerprintFiles(corpusRoot, workerFiles) : null,
+        worker: plainText
+          ? await fingerprintFiles(corpusRoot, workerFiles)
+          : null,
         repositoryRoot
       })
     )
@@ -140,7 +147,8 @@ export async function prepareBaseline({
       )
     }
 
-    if (traq && traqRevision) {
+    if (plainText) {
+      const { repo: traq, revision: traqRevision } = plainText
       const goRoot = path.join(staging, 'plain-text')
       await mkdir(path.join(goRoot, 'go-before'), { recursive: true })
 
@@ -204,7 +212,7 @@ export async function prepareBaseline({
     await writeJson(path.join(staging, 'baseline.json'), {
       key,
       suiRevision,
-      traqRevision,
+      traqRevision: plainText?.revision,
       dependencies
     })
 

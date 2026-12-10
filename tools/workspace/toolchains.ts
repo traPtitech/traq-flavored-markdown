@@ -2,6 +2,13 @@ import { appendFile, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import {
+  jsonObject,
+  jsonString,
+  parseJson,
+  readJson
+} from './infrastructure/json.ts'
+
 export function parseToolchains(
   packageManager: string,
   rust: string,
@@ -21,7 +28,7 @@ export function parseToolchains(
       rust
     )?.[1]
 
-    const entries: unknown = value ? JSON.parse(value) : []
+    const entries = value ? parseJson(value, `Rust ${name}`) : []
     if (
       !Array.isArray(entries) ||
       entries.some(entry => typeof entry !== 'string')
@@ -47,17 +54,20 @@ export async function readToolchains(root: string) {
   const read = (name: string) => readFile(path.join(root, name), 'utf8')
 
   const [manifest, rust, node, versions] = await Promise.all([
-    read('package.json'),
+    readJson(path.join(root, 'package.json')),
     read('rust-toolchain.toml'),
     read('.node-version'),
-    read('.github/toolchains.json')
+    readJson(path.join(root, '.github/toolchains.json'))
   ])
 
   return parseToolchains(
-    JSON.parse(manifest).packageManager,
+    jsonString(
+      jsonObject(manifest, 'package.json').packageManager,
+      'package.json.packageManager'
+    ),
     rust,
     node,
-    JSON.parse(versions)
+    jsonObject(versions, '.github/toolchains.json')
   )
 }
 

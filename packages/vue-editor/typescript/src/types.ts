@@ -42,12 +42,12 @@ export type PastePlan =
 
 export type PreparePaste = (event: ClipboardEvent) => PastePlan | undefined
 
-export interface SuggestionAccessibility {
+export type SuggestionAccessibility = {
   popupRole: 'listbox' | 'grid' | 'tree'
-  expanded: boolean
-  activeId?: string
   announcement?: string
-}
+} & (
+  { expanded: false; activeId?: never } | { expanded: true; activeId?: string }
+)
 
 export interface SuggestionController {
   update(): void
@@ -93,7 +93,7 @@ export interface ReferenceInputAdapter<R> {
 }
 
 export interface ReferenceInputHandle {
-  readonly element?: HTMLElement
+  readonly element?: HTMLElement | undefined
   focus(position?: 'end'): void
   insertText(text: string, options?: { focus?: boolean }): void
   insertLineBreak(options?: MarkdownLineBreakOptions): void

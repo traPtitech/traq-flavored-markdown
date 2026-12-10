@@ -84,8 +84,8 @@ fn tokenize(
         let found = match_block(&input, budget)?;
 
         if source.captures_syntax() {
-            budget.spend(found.syntax.len())?;
-            budget.detached_syntax.extend(found.syntax);
+            budget.spend(found.detached_markers.len())?;
+            budget.detached_syntax.extend(found.detached_markers);
         }
 
         for commit in found.commits {
@@ -99,7 +99,7 @@ fn tokenize(
         position = found.end;
 
         if found.following == Following::Policy
-            && let Some(policy) = &grammar.data.block_policy
+            && let Some(policy) = grammar.block_policy()
         {
             let next = policy.after_match(&input, position, &mut metadata)?;
             if next < position || next > LineIndex::new(lines.len()) {
@@ -117,7 +117,7 @@ fn match_block(
     input: &BlockInput<'_>,
     budget: &mut Budget,
 ) -> Result<super::BlockMatch, ParseError> {
-    for entry in &input.grammar.data.block {
+    for entry in input.grammar.block_rules() {
         budget.spend(1)?;
 
         let position = input

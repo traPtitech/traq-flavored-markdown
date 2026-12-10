@@ -8,6 +8,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"sync"
 )
 
 //go:embed protocol_schema.json
@@ -17,7 +18,7 @@ type schema struct {
 	Kind         string
 	Name         string
 	MinLength    *int
-	Pattern      string
+	pattern      *regexp.Regexp
 	Integer      bool
 	Minimum      *float64
 	Properties   map[string]*schema
@@ -34,13 +35,23 @@ func (s *schema) UnmarshalJSON(data []byte) error {
 
 	var raw struct {
 		*plain
-		Values json.RawMessage
+		Values  json.RawMessage
+		Pattern string
 	}
 
 	raw.plain = (*plain)(s)
 
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
+	}
+
+	if raw.Pattern != "" {
+		pattern, err := regexp.Compile(raw.Pattern)
+		if err != nil {
+			return fmt.Errorf("invalid protocol pattern %q: %w", raw.Pattern, err)
+		}
+
+		s.pattern = pattern
 	}
 
 	if s.Kind == "enum" {
@@ -54,18 +65,23 @@ func (s *schema) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-var schemas = func() map[string]*schema {
+var loadSchemas = sync.OnceValues(func() (map[string]*schema, error) {
 	var values map[string]*schema
 
 	if err := json.Unmarshal(schemaBytes, &values); err != nil {
-		panic(err)
+		return nil, fmt.Errorf("load comparison protocol: %w", err)
 	}
 
-	return values
-}()
+	return values, nil
+})
 
 // Validate consumes the same protocol description as the TypeScript loader.
 func Validate(name string, data []byte) error {
+	schemas, err := loadSchemas()
+	if err != nil {
+		return err
+	}
+
 	definition, exists := schemas[name]
 	if !exists {
 		return fmt.Errorf("unknown protocol: %s", name)
@@ -93,7 +109,7 @@ func (s *schema) validate(value any, location string) error {
 	switch s.Kind {
 	case "string":
 		text, ok := value.(string)
-		if !ok || (s.MinLength != nil && len(text) < *s.MinLength) || (s.Pattern != "" && !regexp.MustCompile(s.Pattern).MatchString(text)) {
+		if !ok || (s.MinLength != nil && len(text) < *s.MinLength) || (s.pattern != nil && !s.pattern.MatchString(text)) {
 			return fail()
 		}
 

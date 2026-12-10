@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 // A tiny real Wasm module isolates transport faults from parser behavior. It
 // configures correctly, then either traps or returns a truncated JSON response.
-func faultyModule(trap bool) []byte {
+func faultyModule(trap, spinOnNonzero bool) []byte {
 	module := []byte{0, 97, 115, 109, 1, 0, 0, 0}
 
 	leb := func(value int) []byte {
@@ -62,6 +63,11 @@ func faultyModule(trap bool) []byte {
 		parse = []byte{0, 0x00, 0x0b}
 	}
 
+	if spinOnNonzero {
+		// An optional loop lets the first call hit an execution deadline.
+		parse = []byte{0, 0x20, 0, 0x04, 0x40, 0x03, 0x40, 0x0c, 0, 0x0b, 0x0b, 0x41, byte(len(reply)), 0x0b}
+	}
+
 	code := []byte{4}
 
 	for _, body := range [][]byte{{0, 0x41, 0x80, 0x08, 0x0b}, {0, 0x41, 0, 0x0b}, {0, 0x41, byte(len(reply)), 0x0b}, parse} {
@@ -88,7 +94,7 @@ func transportArtifact() Artifact {
 func TestTransportFailureClosesInstance(t *testing.T) {
 	for _, trap := range []bool{false, true} {
 		ctx := context.Background()
-		runtime, err := NewRuntime(ctx, faultyModule(trap), transportArtifact())
+		runtime, err := NewRuntime(ctx, faultyModule(trap, false), transportArtifact())
 
 		if err != nil {
 			t.Fatal(err)
@@ -114,17 +120,95 @@ func TestTransportFailureClosesInstance(t *testing.T) {
 			t.Fatalf("instance survived transport failure: %v", err)
 		}
 
-		runtime.Close(ctx)
+		runtime.Close()
 	}
 }
 
 func TestRuntimeChecksEveryGeneratedSignature(t *testing.T) {
 	artifact := transportArtifact()
 	artifact.Exports["parse"] = Signature{Results: []string{"i32"}}
-	_, err := NewRuntime(context.Background(), faultyModule(false), artifact)
+	_, err := NewRuntime(context.Background(), faultyModule(false, false), artifact)
 	var typed *Error
 
 	if !errors.As(err, &typed) || typed.Code != "contract_mismatch" {
 		t.Fatal(err)
+	}
+}
+
+func TestCanceledExecutionRecreatesTheConfiguredInstance(t *testing.T) {
+	ctx := context.Background()
+	runtime, err := NewRuntime(ctx, faultyModule(false, true), transportArtifact())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer runtime.Close()
+	instance, err := runtime.NewInstance(ctx, Operation{Export: "configure", Configuration: true}, "preset")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	before := instance.module
+	parse := Operation{Export: "parse", Params: []string{"i32"}}
+	deadline, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+
+	_, err = instance.Call(deadline, parse, "slow", 1)
+	var detail *Error
+	if !errors.Is(err, context.DeadlineExceeded) || !errors.As(err, &detail) || detail.Code != ErrorCodeDeadlineExceeded || !before.IsClosed() {
+		t.Fatalf("expected an interrupted execution, got %v", err)
+	}
+
+	if _, err := instance.Call(ctx, parse, "fast", 0); err != nil {
+		t.Fatalf("session could not recover: %v", err)
+	}
+}
+
+func TestMalformedSuccessClosesTheInstanceBeforeAnotherCall(t *testing.T) {
+	ctx := context.Background()
+	runtime, err := NewRuntime(ctx, faultyModule(false, true), transportArtifact())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer runtime.Close()
+	instance, err := runtime.NewInstance(ctx, Operation{Export: "configure", Configuration: true}, "preset")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	parse := Operation{Export: "parse", Params: []string{"i32"}}
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	failureResult := make(chan error, 1)
+	nextResult := make(chan error, 1)
+
+	go func() {
+		_, err := CallDecoded(ctx, instance, parse, "invalid", func([]byte) (string, error) {
+			close(entered)
+			<-release
+			return "", errors.New("invalid success")
+		}, 0)
+		failureResult <- err
+	}()
+
+	<-entered
+	go func() {
+		_, err := instance.Call(ctx, parse, "later", 0)
+		nextResult <- err
+	}()
+
+	close(release)
+	for _, check := range []struct {
+		err  error
+		code ErrorCode
+	}{
+		{<-failureResult, ErrorCodeTransportError},
+		{<-nextResult, ErrorCodeDisposed},
+	} {
+		var detail *Error
+		if !errors.As(check.err, &detail) || detail.Code != check.code {
+			t.Fatalf("expected %s, got %v", check.code, check.err)
+		}
 	}
 }

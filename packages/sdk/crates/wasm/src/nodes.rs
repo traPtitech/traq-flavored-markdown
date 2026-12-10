@@ -17,6 +17,11 @@ pub(crate) fn codec() -> &'static Codec {
         }
 
         selected_node_catalogs!(register);
+        codec
+            .register_alias::<markdown_extensions_contracts::HeaderRow>(
+                "extensions.table_header_row",
+            )
+            .expect("legacy table header contract");
 
         codec
     });

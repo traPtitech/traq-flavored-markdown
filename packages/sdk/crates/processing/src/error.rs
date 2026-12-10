@@ -1,8 +1,10 @@
 use markdown_ast::{Span, ValidationError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Error {
     Validation(ValidationError),
+    Source(markdown_ast::SourceError),
     Rendering(markdown_renderer::Error),
     Extraction(markdown_extractor::Error),
     ResourceLimit {
@@ -19,6 +21,7 @@ pub enum Error {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ErrorCategory {
     InvalidDocument,
     ResourceLimit,
@@ -45,15 +48,16 @@ impl Error {
                 ErrorCategory::ResourceLimit
             }
 
-            Self::InvalidEdit { .. }
+            Self::Source(_)
+            | Self::InvalidEdit { .. }
             | Self::OverlappingEdits { .. }
             | Self::Rendering(Render::InvalidPayload { .. } | Render::UnsupportedNode { .. })
             | Self::Extraction(Extract::InvalidPayload { .. }) => ErrorCategory::InvalidDocument,
 
             Self::Rendering(Render::Registration(_) | Render::Handler { .. })
-            | Self::Extraction(Extract::Registration(_) | Extract::Handler { .. }) => {
-                ErrorCategory::Internal
-            }
+            | Self::Extraction(Extract::Registration(_) | Extract::Handler { .. })
+            | Self::Rendering(_)
+            | Self::Extraction(_) => ErrorCategory::Internal,
         }
     }
 
@@ -84,7 +88,7 @@ impl Error {
             Self::Rendering(error) => error.code(),
             Self::Extraction(error) => error.code(),
             Self::ResourceLimit { .. } => "resource_limit",
-            Self::InvalidEdit { .. } => "invalid_edit",
+            Self::InvalidEdit { .. } | Self::Source(_) => "invalid_edit",
             Self::OverlappingEdits { .. } => "overlapping_edits",
         }
     }
@@ -108,6 +112,8 @@ impl From<markdown_ast::SourceError> for Error {
             markdown_ast::SourceError::ResourceLimit { resource, limit } => {
                 Self::ResourceLimit { resource, limit }
             }
+
+            error => Self::Source(error),
         }
     }
 }
@@ -128,6 +134,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Validation(_) => f.write_str("processing requires a valid document"),
+            Self::Source(_) => f.write_str("source editing failed"),
             Self::Rendering(_) => f.write_str("plain-text rendering failed"),
             Self::Extraction(_) => f.write_str("message extraction failed"),
             Self::ResourceLimit { resource, limit } => write!(f, "{resource} limit: {limit}"),
@@ -149,6 +156,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Validation(error) => Some(error),
+            Self::Source(error) => Some(error),
             Self::Rendering(error) => Some(error),
             Self::Extraction(error) => Some(error),
             _ => None,
@@ -196,13 +204,13 @@ mod tests {
         assert_eq!(error.category(), ErrorCategory::InvalidDocument);
         assert_eq!(error.code(), "invalid_node");
 
-        let report = format!("{error}: {source}: {cause}");
+        let report = format!("{error}: {source}: {cause}: {}", cause.source().unwrap());
 
         assert!(report.contains("plain-text rendering failed"));
         assert!(report.contains("rendering requires a valid document"));
         assert_eq!(report.matches("expected level from 1 to 6").count(), 1);
         assert_eq!(report.matches("got 0").count(), 1);
-        assert!(cause.source().is_none());
+        assert!(cause.source().unwrap().is::<PayloadError>());
     }
 
     #[test]

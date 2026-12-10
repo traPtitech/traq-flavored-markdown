@@ -213,19 +213,19 @@ test('image links without alt text receive a label in both message views', () =>
     const rendered = views.render(parser.parse(source))
 
     expect(rendered.standard.html).toBe(
-      `<p><a href="${image}"${attributes}>画像</a></p>\n`
+      `<p><a href="${image}"${attributes}>[[画像]]</a></p>\n`
     )
     expect(rendered.condensed.html).toBe(
-      `<a href="${image}" data-is-image>画像</a>`
+      `<a href="${image}" data-is-image>[[画像]]</a>`
     )
   }
 
   const rendered = views.render(parser.parse(`[![](${image})](${page})`))
 
   expect(rendered.standard.html).toBe(
-    `<p><a href="${page}"${attributes}>画像</a></p>\n`
+    `<p><a href="${page}"${attributes}>[[画像]]</a></p>\n`
   )
   expect(rendered.condensed.html).toBe(
-    `<a href="${page}"${attributes}>画像</a>`
+    `<a href="${page}"${attributes}>[[画像]]</a>`
   )
 })

@@ -1,18 +1,20 @@
 use crate::PluginDeclaration;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_REGISTRATION_ID: AtomicU64 = AtomicU64::new(0);
 
 /// The identity of one registration in a builder. Editing an implementation
 /// snapshot does not change this handle. Cloned builders preserve their handles.
 #[derive(Debug, Clone)]
 pub struct RegistrationHandle {
-    identity: Arc<()>,
+    identity: u64,
     plugin: PluginDeclaration,
 }
 
 impl RegistrationHandle {
     pub fn new(plugin: &PluginDeclaration) -> Self {
         Self {
-            identity: Arc::new(()),
+            identity: NEXT_REGISTRATION_ID.fetch_add(1, Ordering::Relaxed),
             plugin: plugin.clone(),
         }
     }
@@ -24,13 +26,14 @@ impl RegistrationHandle {
 
 impl PartialEq for RegistrationHandle {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.identity, &other.identity)
+        self.identity == other.identity
     }
 }
 
 impl Eq for RegistrationHandle {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RegistrationErrorKind {
     DuplicatePlugin,
     MissingPlugin,

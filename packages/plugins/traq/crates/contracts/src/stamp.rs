@@ -87,7 +87,8 @@ animations! {
 #[serde(rename_all = "kebab-case")]
 pub enum StampSize {
     #[default]
-    None,
+    #[serde(rename = "none")]
+    Normal,
     ExLarge,
     Large,
     Small,

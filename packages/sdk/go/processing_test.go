@@ -28,7 +28,7 @@ func TestASTConsumers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	defer runtime.Close(ctx)
+	defer runtime.Close()
 
 	parser, err := runtime.NewParser(ctx, GrammarTraqV1)
 
@@ -208,7 +208,7 @@ func TestASTConsumers(t *testing.T) {
 			t.Fatalf("%+v %q", r, text)
 		}
 
-		p.Close(ctx)
+		p.Close()
 	}
 
 	invalid, err := parse("text").ToMutable()
@@ -279,8 +279,8 @@ func TestASTConsumers(t *testing.T) {
 	}
 
 	wg.Wait()
-	extractor.Close(ctx)
-	extractor.Close(ctx)
+	extractor.Close()
+	extractor.Close()
 
 	if _, err := extractor.Extract(ctx, document); err == nil {
 		t.Fatal("closed extractor accepted document")
@@ -290,8 +290,8 @@ func TestASTConsumers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	renderer.Close(ctx)
-	renderer.Close(ctx)
+	renderer.Close()
+	renderer.Close()
 
 	if _, err := renderer.Render(ctx, document); err == nil {
 		t.Fatal("closed renderer accepted document")
@@ -301,7 +301,7 @@ func TestASTConsumers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runtime.Close(ctx)
+	runtime.Close()
 
 	if _, err := plain.Render(ctx, document); err == nil {
 		t.Fatal("runtime left renderer open")

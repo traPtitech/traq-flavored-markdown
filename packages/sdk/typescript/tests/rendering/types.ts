@@ -11,7 +11,7 @@ import {
   isKnownNode,
   names
 } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { plugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import { createHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import type { ReferenceResolver } from '@traq-flavored-markdown/plugin-traq/renderer'
 import { createRuntime, presets } from '@traq-flavored-markdown/sdk'
 
@@ -20,6 +20,21 @@ const parser = runtime.createParser(presets.traq.v1)
 const view = createRenderer(rendering.createHtmlPreset())
 const directView = rendering.createHtmlRenderer()
 const result: string = view.render(parser.parse('text'))
+
+rendering.createHtmlRenderer({
+  labels: { image: undefined },
+  links: { validate: undefined },
+  images: { validate: undefined, domains: ['example.test'] },
+  presentation: { rawHtml: undefined },
+  code: undefined
+})
+
+rendering.createHtmlRenderer({
+  images: { validate: () => true, domains: undefined }
+})
+
+// @ts-expect-error Image options accept one validation policy at a time.
+rendering.createHtmlRenderer({ images: { validate: () => true, domains: [] } })
 
 const messageOptions: rendering.MessageRendererOptions = {
   origin: 'https://q.example.test'
@@ -42,14 +57,17 @@ const condensedHtml: string = messageView.condensed.render(
 const openDocument = {} as ReadonlyDocument
 const openResult: string = view.render(openDocument)
 
-const custom = plugin().withReplacedHandler(names.Link, (node, context) => {
-  if (isKnownNode(node) && node.kind === names.Link) {
-    const destination: string = node.data.destination
-    return context.escape(destination) + context.renderChildren()
-  }
+const custom = createHtmlPlugin().withReplacedHandler(
+  names.Link,
+  (node, context) => {
+    if (isKnownNode(node) && node.kind === names.Link) {
+      const destination: string = node.data.destination
+      return context.escape(destination) + context.renderChildren()
+    }
 
-  return context.fallback(node)
-})
+    return context.fallback(node)
+  }
+)
 
 const builder = new PresetBuilder().add(custom)
 const declaration = Declaration.group('custom').plugin('annotation')
@@ -102,7 +120,7 @@ const bothViews: rendering.RenderedMessageViews = messageView.render(
 const prepared: rendering.PreparedMessage = messageView.prepare(
   parser.parse('text')
 )
-void [bothViews.standard.html, prepared.condensed().html]
+void [bothViews.standard.html, prepared.renderCondensed().html]
 // @ts-expect-error Each message renderer exposes only render.
 messageView.condensed.renderInline(parser.parse('text'))
 

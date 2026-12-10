@@ -7,9 +7,10 @@ publish.workspace = true
 
 [dependencies]
 markdown-parser.workspace = true
-markdown-commonmark.workspace = true
+markdown-commonmark-syntax.workspace = true
 markdown-traq-contracts = { path = "../contracts" }
 markdown-definitions.workspace = true
+serde = "=1.0.229"
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 regex = "=1.13.2"
 

@@ -47,14 +47,14 @@ fn third_party_syntax_can_extend_a_published_preset() {
 
     assert!(
         document
-            .children
+            .children()
             .iter()
             .any(|node| node.payload::<ExternalNode>().is_some())
     );
 
     let nested = parser.parse("before ^ after").unwrap();
 
-    assert!(nested.children.iter().any(|paragraph| {
+    assert!(nested.children().iter().any(|paragraph| {
         paragraph
             .children
             .iter()
@@ -78,18 +78,18 @@ fn removing_an_extension_does_not_change_an_existing_parser() {
     let customized = Parser::new(&builder.build().unwrap());
     let plain = customized.parse_inline("$x$").unwrap();
 
-    assert_eq!(plain.children[0].payload::<Text>().unwrap().value, "$x$");
+    assert_eq!(plain.children()[0].payload::<Text>().unwrap().value, "$x$");
     let math = original.parse_inline("$x$").unwrap();
 
-    assert_eq!(math.children[0].payload::<InlineMath>().unwrap().tex, "x");
+    assert_eq!(math.children()[0].payload::<InlineMath>().unwrap().tex, "x");
 }
 
 #[test]
 fn commonmark_html_is_opted_out_in_traq() {
     let commonmark = presets::commonmark::parser().parse_inline("<b>").unwrap();
 
-    assert!(commonmark.children[0].payload::<HtmlInline>().is_some());
+    assert!(commonmark.children()[0].payload::<HtmlInline>().is_some());
     let traq = presets::traq::v1::parser().parse_inline("<b>").unwrap();
 
-    assert_eq!(traq.children[0].payload::<Text>().unwrap().value, "<b>");
+    assert_eq!(traq.children()[0].payload::<Text>().unwrap().value, "<b>");
 }

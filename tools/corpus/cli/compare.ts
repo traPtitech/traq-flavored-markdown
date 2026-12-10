@@ -34,12 +34,12 @@ printJson(
     corpus: v.corpus,
     output: v.out,
     suiDirectory: v.sui,
-    traqDirectory: v.traq,
     suiRef: v['sui-ref'],
-    traqRef: v['traq-ref'],
     origin: v.origin,
     max: v.max,
     warmups: v.warmups,
-    frontendOnly: v['frontend-only']
+    ...(v['frontend-only']
+      ? { frontendOnly: true }
+      : { traqDirectory: v.traq, traqRef: v['traq-ref'] })
   })
 )

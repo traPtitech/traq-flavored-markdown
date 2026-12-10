@@ -38,14 +38,43 @@ pub struct Composition {
     pub order: Vec<RuleId>,
 }
 
-fn invalid(reason: &str) -> BuildError {
-    BuildError::InvalidDefinition {
-        reason: reason.into(),
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CompositionError {
+    InvalidDefinition { reason: &'static str },
+    Registration(BuildError),
+}
+
+impl From<BuildError> for CompositionError {
+    fn from(error: BuildError) -> Self {
+        Self::Registration(error)
     }
 }
 
+impl std::fmt::Display for CompositionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidDefinition { reason } => write!(f, "invalid grammar definition: {reason}"),
+            Self::Registration(_) => f.write_str("grammar registration failed"),
+        }
+    }
+}
+
+impl std::error::Error for CompositionError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::InvalidDefinition { .. } => None,
+            Self::Registration(error) => Some(error),
+        }
+    }
+}
+
+fn invalid(reason: &'static str) -> CompositionError {
+    CompositionError::InvalidDefinition { reason }
+}
+
 impl Catalog {
-    pub fn build(&self, spec: &Composition) -> Result<Grammar, BuildError> {
+    pub fn build(&self, spec: &Composition) -> Result<Grammar, CompositionError> {
         // Bound configuration work independently of message parsing.
         if spec.groups.len() > 256 || spec.plugins.len() > 256 || spec.order.len() > 4096 {
             return Err(invalid("composition limit exceeded"));
@@ -55,13 +84,13 @@ impl Catalog {
         let mut builder = self.compose_plugins(spec, &groups)?;
 
         self.apply_rule_order(spec, &mut builder)?;
-        builder.build()
+        Ok(builder.build()?)
     }
 
     fn compose_groups(
         &self,
         spec: &Composition,
-    ) -> Result<Vec<crate::grammar::PluginGroup>, BuildError> {
+    ) -> Result<Vec<crate::grammar::PluginGroup>, CompositionError> {
         let mut groups: Vec<crate::grammar::PluginGroup> = vec![];
         let mut depths = vec![];
 
@@ -93,7 +122,7 @@ impl Catalog {
         &self,
         spec: &Composition,
         groups: &[crate::grammar::PluginGroup],
-    ) -> Result<GrammarBuilder, BuildError> {
+    ) -> Result<GrammarBuilder, CompositionError> {
         let mut builder = GrammarBuilder::new();
 
         for plugin in &spec.plugins {
@@ -107,7 +136,7 @@ impl Catalog {
         &self,
         spec: &PluginSpec,
         groups: &[crate::grammar::PluginGroup],
-    ) -> Result<SyntaxPlugin, BuildError> {
+    ) -> Result<SyntaxPlugin, CompositionError> {
         let name = &spec.name;
 
         let declaration = match spec.group {
@@ -127,8 +156,7 @@ impl Catalog {
 
         for &index in &spec.rules {
             plugin.add(
-                self.rules
-                    .get(index.0)
+                self.registered_rule(index)
                     .ok_or_else(|| invalid("unknown rule"))?
                     .clone(),
             );
@@ -136,8 +164,7 @@ impl Catalog {
 
         if let Some(index) = spec.text_provider {
             let source = self
-                .plugins
-                .get(index.0)
+                .registered_plugin(index)
                 .ok_or_else(|| invalid("unknown text provider"))?;
 
             plugin.inherit_text_from(source)?;
@@ -145,8 +172,7 @@ impl Catalog {
 
         if let Some(index) = spec.block_policy {
             let source = self
-                .plugins
-                .get(index.0)
+                .registered_plugin(index)
                 .ok_or_else(|| invalid("unknown block policy"))?;
 
             plugin.inherit_block_policy_from(source)?;
@@ -159,7 +185,7 @@ impl Catalog {
         &self,
         spec: &Composition,
         builder: &mut GrammarBuilder,
-    ) -> Result<(), BuildError> {
+    ) -> Result<(), CompositionError> {
         if spec.order.len() != builder.rules().count() {
             return Err(invalid("incomplete rule order"));
         }
@@ -173,8 +199,7 @@ impl Catalog {
             }
 
             let rule = self
-                .rules
-                .get(index.0)
+                .registered_rule(index)
                 .ok_or_else(|| invalid("unknown ordered rule"))?;
 
             let entry = builder

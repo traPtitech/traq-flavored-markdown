@@ -101,9 +101,10 @@ describe('arbitrary reference payloads', () => {
 
           accessibility: () => ({
             popupRole: 'listbox',
-            expanded: active.value,
-            activeId: 'task-option',
-            announcement: 'Task 28'
+            announcement: 'Task 28',
+            ...(active.value
+              ? { expanded: true, activeId: 'task-option' }
+              : { expanded: false })
           })
         }
       }

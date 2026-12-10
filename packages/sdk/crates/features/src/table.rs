@@ -48,7 +48,7 @@ feature_definitions! {
     Html => (
         "commonmark", "html",
         markdown_commonmark_contracts::Feature::Html.contract(),
-        markdown_commonmark::html::plugin
+        markdown_commonmark_syntax::html::plugin
     ),
     Math => (
         "extensions", "math",

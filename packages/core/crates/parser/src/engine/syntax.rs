@@ -6,20 +6,39 @@ use crate::{AnyPayload, Document, Node, ParseError, Span};
 pub enum MarkerKind {
     Open,
     Close,
-    Prefix,
     Info,
     Separator,
     Definition,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SyntaxMarker {
-    pub kind: MarkerKind,
-    pub spans: Vec<Span>,
-    /// Columns removed by a container prefix, measured in the parser view.
-    pub columns: Option<usize>,
-    /// Prefix spelling, restoring whole tabs while retaining partial tabs as spaces.
-    pub text: Option<String>,
+pub enum SyntaxMarker {
+    Marker {
+        kind: MarkerKind,
+        spans: Vec<Span>,
+    },
+    Prefix {
+        spans: Vec<Span>,
+        /// Columns removed by a container prefix, measured in the parser view.
+        columns: usize,
+        /// Prefix spelling, restoring whole tabs while retaining partial tabs as spaces.
+        text: String,
+    },
+}
+
+impl SyntaxMarker {
+    pub fn spans(&self) -> &[Span] {
+        match self {
+            Self::Marker { spans, .. } | Self::Prefix { spans, .. } => spans,
+        }
+    }
+
+    fn text_bytes(&self) -> usize {
+        match self {
+            Self::Prefix { text, .. } => text.len(),
+            Self::Marker { .. } => 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -49,18 +68,23 @@ pub struct ParsedSyntax {
     pub syntax: SyntaxTree,
 }
 
-pub(crate) struct CaptureSyntax;
+pub(crate) enum ParsedNodes {
+    Plain(Vec<Node>),
+    Captured(CapturedNodes),
+}
 
-pub(crate) struct ParsedNodes {
+#[derive(Default)]
+pub(crate) struct CapturedNodes {
     nodes: Vec<Node>,
-    syntax: Option<Vec<NodeSyntax>>,
+    syntax: Vec<NodeSyntax>,
 }
 
 impl ParsedNodes {
     pub fn new(capture: bool) -> Self {
-        Self {
-            nodes: vec![],
-            syntax: capture.then(Vec::new),
+        if capture {
+            Self::Captured(CapturedNodes::default())
+        } else {
+            Self::Plain(vec![])
         }
     }
 
@@ -92,13 +116,12 @@ impl ParsedNodes {
                 .collect()
         }
 
-        let syntax = if capture {
-            Some(unknown(&nodes, budget, 0)?)
+        if capture {
+            let syntax = unknown(&nodes, budget, 0)?;
+            Ok(Self::Captured(CapturedNodes { nodes, syntax }))
         } else {
-            None
-        };
-
-        Ok(Self { nodes, syntax })
+            Ok(Self::Plain(nodes))
+        }
     }
 
     pub fn push(
@@ -108,26 +131,29 @@ impl ParsedNodes {
         children: Self,
         source: Option<SourceSyntax>,
     ) -> Result<(), ParseError> {
-        if self.syntax.is_some() != children.syntax.is_some() {
-            return Err(ParseError::InternalError);
-        }
+        match (self, children) {
+            (Self::Plain(nodes), Self::Plain(children)) => {
+                nodes.push(Node::new(span, payload, children));
+            }
 
-        self.nodes.push(Node::new(span, payload, children.nodes));
+            (Self::Captured(parent), Self::Captured(children)) => {
+                parent.nodes.push(Node::new(span, payload, children.nodes));
+                parent.syntax.push(NodeSyntax {
+                    source,
+                    children: children.syntax,
+                });
+            }
 
-        if let Some(syntax) = &mut self.syntax {
-            syntax.push(NodeSyntax {
-                source,
-                children: children.syntax.ok_or(ParseError::InternalError)?,
-            });
+            _ => return Err(ParseError::InternalError),
         }
 
         Ok(())
     }
 
     pub fn into_parts(self, capture: bool) -> Result<(Vec<Node>, Vec<NodeSyntax>), ParseError> {
-        match (capture, self.syntax) {
-            (true, Some(syntax)) => Ok((self.nodes, syntax)),
-            (false, None) => Ok((self.nodes, vec![])),
+        match (capture, self) {
+            (true, Self::Captured(parsed)) => Ok((parsed.nodes, parsed.syntax)),
+            (false, Self::Plain(nodes)) => Ok((nodes, vec![])),
             _ => Err(ParseError::InternalError),
         }
     }
@@ -139,7 +165,7 @@ impl SyntaxTree {
         document: &Document,
         budget: &mut Budget,
     ) -> Result<(), ParseError> {
-        let source = document.source.as_str();
+        let source = document.source();
 
         let check = |span: Span, phase| {
             source.get(span.start..span.end).map(|_| ()).ok_or_else(|| {
@@ -147,7 +173,7 @@ impl SyntaxTree {
             })
         };
 
-        if self.children.len() != document.children.len() {
+        if self.children.len() != document.children().len() {
             return Err(ParseError::invalid_rule(
                 ParsePhase::Block,
                 None,
@@ -156,7 +182,7 @@ impl SyntaxTree {
             ));
         }
 
-        let mut pending: Vec<_> = self.children.iter().zip(&document.children).collect();
+        let mut pending: Vec<_> = self.children.iter().zip(document.children()).collect();
 
         while let Some((node, ast)) = pending.pop() {
             let phase = if ast.role() == crate::NodeRole::Inline {
@@ -184,10 +210,10 @@ impl SyntaxTree {
                 }
 
                 for marker in &facts.markers {
-                    budget.spend(marker.spans.len())?;
-                    budget.spend(marker.text.as_ref().map_or(0, String::len))?;
+                    budget.spend(marker.spans().len())?;
+                    budget.spend(marker.text_bytes())?;
 
-                    for &span in &marker.spans {
+                    for &span in marker.spans() {
                         check(span, phase)?;
                     }
                 }
@@ -199,10 +225,10 @@ impl SyntaxTree {
         budget.spend(self.detached.len())?;
 
         for marker in &self.detached {
-            budget.spend(marker.spans.len())?;
-            budget.spend(marker.text.as_ref().map_or(0, String::len))?;
+            budget.spend(marker.spans().len())?;
+            budget.spend(marker.text_bytes())?;
 
-            for &span in &marker.spans {
+            for &span in marker.spans() {
                 check(span, ParsePhase::Block)?;
             }
         }
@@ -214,7 +240,7 @@ impl SyntaxTree {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Limits, MutableDocument, NodeData};
+    use crate::{MutableDocument, NodeData, ParseLimits};
 
     #[derive(Debug, Clone, PartialEq)]
     struct Opaque;
@@ -252,9 +278,9 @@ mod tests {
     #[test]
     fn capture_counts_nodes_instead_of_empty_child_collections_for_nesting() {
         let span = Span { start: 0, end: 0 };
-        let mut budget = Budget::new(Limits {
+        let mut budget = Budget::new(ParseLimits {
             nesting: 0,
-            ..Limits::default()
+            ..ParseLimits::default()
         });
 
         let leaf =
@@ -295,7 +321,7 @@ mod tests {
             };
 
             assert!(
-                tree.validate(&document, &mut Budget::new(Limits::default()))
+                tree.validate(&document, &mut Budget::new(ParseLimits::default()))
                     .is_err()
             );
         }

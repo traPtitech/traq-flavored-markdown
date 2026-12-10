@@ -7,7 +7,7 @@ chooses which plugins form the traQ presets.
 | Crate                           | Purpose                         |
 | ------------------------------- | ------------------------------- |
 | `markdown-commonmark-contracts` | Typed CommonMark nodes          |
-| `markdown-commonmark`           | CommonMark syntax               |
+| `markdown-commonmark-syntax`    | CommonMark syntax               |
 | `markdown-commonmark-text`      | CommonMark plain-text rendering |
 
 The crates can be used independently. Contract and syntax crates live together,
@@ -21,7 +21,7 @@ This package depends on core and does not know about traP syntax, traQ presets,
 or application policy. Those responsibilities belong to the traQ plugin and SDK.
 
 The TypeScript package exports generated node types and HTML renderers.
-`plugin(options)` creates immutable CommonMark handlers. `createHtmlRenderer(options)` returns
+`createHtmlPlugin(options)` creates immutable CommonMark handlers. `createHtmlRenderer(options)` returns
 a renderer that escapes raw HTML and applies the safe link and image policies
 below. `createSpecHtmlRenderer(options)` returns a renderer for the CommonMark 0.31.2 HTML
 specified by the 652 examples, including raw HTML, XHTML-style void tags, and
@@ -29,7 +29,7 @@ links with arbitrary valid schemes. **Do not render untrusted Markdown with
 `createSpecHtmlRenderer()`**: specification HTML can contain executable markup and URLs.
 Use `createHtmlPreset(options)` or `createSpecHtmlPreset(options)` when composing handlers
 with the core `createRenderer()` function. A composed renderer such as the SDK passes
-its display policy explicitly to `plugin(options)`. The Go
+its display policy explicitly to `createHtmlPlugin(options)`. The Go
 module is `github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go`;
 its payloads and node factories are generated from these Rust contracts. The
 shared AST and Wasm runtime remain in the core Go module.

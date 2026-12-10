@@ -116,3 +116,23 @@ test('Rust processing options and nested results generate without host changes',
 
   expect(() => processingFiles(schemas)).toThrow(/Conflicting contract/)
 })
+
+test('Go processing retains external enum contracts when generating optional fields', () => {
+  const files = processingFiles({
+    ExtractorOptions: {
+      title: 'ExtractorOptions',
+      type: 'object',
+      additionalProperties: false,
+      properties: { kind: { $ref: '#/$defs/ReferenceKind', default: 'user' } },
+      $defs: {
+        ReferenceKind: { type: 'string', enum: ['user', 'group', 'channel'] }
+      }
+    }
+  })
+
+  const go = files.get('go/generated_processing.go')!
+  expect(go).toContain('type ReferenceKind = traq.ReferenceKind')
+  expect(go).toContain('Kind ReferenceKind')
+  expect(go).toContain('kind,omitempty')
+  expect(go).not.toContain('type ReferenceKind string')
+})

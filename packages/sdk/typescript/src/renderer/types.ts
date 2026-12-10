@@ -1,5 +1,7 @@
-import type { DocumentContext } from '@traq-flavored-markdown/core'
-import type { ReadonlyDocument } from '@traq-flavored-markdown/core/renderer'
+import type {
+  DocumentContext,
+  DocumentInput
+} from '@traq-flavored-markdown/core'
 
 import type { MessageAnalysis } from '../traq/messages/analysis.js'
 import type { ResourceCard } from '../traq/messages/cards.js'
@@ -21,19 +23,19 @@ export interface RenderedMessageViews {
 }
 
 export interface MessageViewRenderer {
-  render(document: ReadonlyDocument | DocumentContext): RenderedMessage
+  render(document: DocumentInput): RenderedMessage
 }
 
 export interface PreparedMessage {
   readonly context: DocumentContext
   readonly analysis: MessageAnalysis
-  standard(): RenderedMessage
-  condensed(): RenderedMessage
+  renderStandard(): RenderedMessage
+  renderCondensed(): RenderedMessage
 }
 
 export interface MessageRenderer {
-  prepare(document: ReadonlyDocument | DocumentContext): PreparedMessage
-  render(document: ReadonlyDocument | DocumentContext): RenderedMessageViews
+  prepare(document: DocumentInput): PreparedMessage
+  render(document: DocumentInput): RenderedMessageViews
   readonly standard: MessageViewRenderer
   readonly condensed: MessageViewRenderer
 }

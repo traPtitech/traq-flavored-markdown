@@ -3,7 +3,7 @@ import { validateImage as defaultImagePolicy } from '@traq-flavored-markdown/cor
 import { escapeHtml } from '@traq-flavored-markdown/core/html'
 import type { Stamp as MutableStamp } from '@traq-flavored-markdown/plugin-traq/nodes'
 
-import type { HtmlRendererOptions } from './types.js'
+import type { TraqHtmlOptions } from './types.js'
 
 type Stamp = DeepReadonly<MutableStamp>
 
@@ -26,8 +26,9 @@ function renderWithStyle(
   title: string,
   style: string
 ) {
-  const sizeClass = stamp.effects.size === 'none' ? '' : stamp.effects.size
-  const html = `<i class="emoji message-emoji ${sizeClass}" title=":${escapeHtml(title)}:" style="${escapeHtml(style)};">:${escapeHtml(name)}:</i>`
+  const sizeClass =
+    stamp.effects.size === 'none' ? '' : ' ' + stamp.effects.size
+  const html = `<i class="emoji message-emoji${sizeClass}" title=":${escapeHtml(title)}:" style="${escapeHtml(style)};">:${escapeHtml(name)}:</i>`
   return wrapWithEffects(html, stamp.effects)
 }
 
@@ -40,9 +41,13 @@ function renderImage(
 ) {
   if (!validateImage(url)) return escapeHtml(stamp.literal)
 
-  const safeUrl = url.replace(
-    /[\s"'()\\]/g,
-    character => '%' + character.charCodeAt(0).toString(16).toUpperCase()
+  const safeUrl = url.replace(/[\s"'()\\]/g, character =>
+    encodeURIComponent(character).replace(
+      /['()]/g,
+      delimiter =>
+        '%' +
+        delimiter.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()
+    )
   )
 
   return renderWithStyle(
@@ -56,7 +61,7 @@ function renderImage(
 export function stampRenderer({
   resolveStamp,
   validateStampImage = defaultImagePolicy
-}: HtmlRendererOptions = {}) {
+}: TraqHtmlOptions = {}) {
   return (stamp: Stamp): string => {
     const { kind } = stamp
 

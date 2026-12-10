@@ -5,6 +5,11 @@ const number = (value: number) =>
   value.toLocaleString('ja-JP', { maximumFractionDigits: 2 })
 
 export function ReportHeader({ metadata }: { metadata: ReportMetadata }) {
+  const results = profilesFor(metadata.run).flatMap(profile => {
+    const result = metadata.results[profile]
+    return result ? [{ profile, result }] : []
+  })
+
   return (
     <header className="top">
       <div>
@@ -18,20 +23,18 @@ export function ReportHeader({ metadata }: { metadata: ReportMetadata }) {
       <details className="speed">
         <summary>速度比較（参考）</summary>
         <div id="speed">
-          <SpeedTable metadata={metadata} />
+          <SpeedTable results={results} />
           <p>
             同一入力でウォームアップ後に計測（指定上限{' '}
             {number(metadata.run.warmups)} 件）。before / after
             の実行順は交互。収集・ファイル出力・画面表示の時間は含みません。各モードを順に実行した際の参考値です。
           </p>
-          {profilesFor(metadata.run).map(profile => (
+          {results.map(({ profile, result }) => (
             <p key={profile}>
               {profileLabels[profile]} ウォームアップ実施:{' '}
-              {number(metadata.results[profile]!.actualWarmups)} 件。初期化:
-              before{' '}
-              {number(metadata.results[profile]!.initialization.beforeMs)} ms /
-              after {number(metadata.results[profile]!.initialization.afterMs)}{' '}
-              ms。
+              {number(result.actualWarmups)} 件。初期化: before{' '}
+              {number(result.initialization.beforeMs)} ms / after{' '}
+              {number(result.initialization.afterMs)} ms。
             </p>
           ))}
           <p>
@@ -46,7 +49,16 @@ export function ReportHeader({ metadata }: { metadata: ReportMetadata }) {
   )
 }
 
-function SpeedTable({ metadata }: { metadata: ReportMetadata }) {
+function SpeedTable({
+  results
+}: {
+  results: readonly {
+    profile: ReturnType<typeof profilesFor>[number]
+    result: NonNullable<
+      ReportMetadata['results'][keyof ReportMetadata['results']]
+    >
+  }[]
+}) {
   return (
     <table>
       <thead>
@@ -59,29 +71,25 @@ function SpeedTable({ metadata }: { metadata: ReportMetadata }) {
         </tr>
       </thead>
       <tbody>
-        {profilesFor(metadata.run).map(profile => {
-          const data = metadata.results[profile]!
-
-          return (
-            <tr key={profile}>
-              <td>{profileLabels[profile]}</td>
-              <td>
-                {number(data.before.meanUs)} / {number(data.after.meanUs)}
-              </td>
-              <td>
-                {number(data.before.p50Us)} / {number(data.after.p50Us)}
-              </td>
-              <td>
-                {number(data.before.p95Us)} / {number(data.after.p95Us)}
-              </td>
-              <td>
-                {data.before.meanUs > 0
-                  ? `${number(data.after.meanUs / data.before.meanUs)} 倍`
-                  : '—'}
-              </td>
-            </tr>
-          )
-        })}
+        {results.map(({ profile, result: data }) => (
+          <tr key={profile}>
+            <td>{profileLabels[profile]}</td>
+            <td>
+              {number(data.before.meanUs)} / {number(data.after.meanUs)}
+            </td>
+            <td>
+              {number(data.before.p50Us)} / {number(data.after.p50Us)}
+            </td>
+            <td>
+              {number(data.before.p95Us)} / {number(data.after.p95Us)}
+            </td>
+            <td>
+              {data.before.meanUs > 0
+                ? `${number(data.after.meanUs / data.before.meanUs)} 倍`
+                : '—'}
+            </td>
+          </tr>
+        ))}
       </tbody>
     </table>
   )

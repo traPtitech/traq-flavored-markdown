@@ -37,7 +37,7 @@ export function schemaTypes() {
     () => true
   )
 
-  const document = new DocumentSchema([text]).document({
+  const document = new DocumentSchema([text]).createDocument({
     source: '',
     children: []
   })
@@ -69,7 +69,7 @@ export function schemaTypes() {
   // @ts-expect-error Open schemas must widen their node union through withUnknownNodes.
   new DocumentSchema([text], { unknown: 'preserve' })
 
-  const open = new DocumentSchema([text]).withUnknownNodes().document({
+  const open = new DocumentSchema([text]).withUnknownNodes().createDocument({
     source: '',
     children: []
   })

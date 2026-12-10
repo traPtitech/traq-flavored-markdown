@@ -33,10 +33,9 @@ const workspace = () => ({
       [names.core]: '0.1.0',
       [names.commonmark]: '0.1.0'
     }),
-    'vue-editor': manifest(
-      '@traq-flavored-markdown/vue-editor',
-      Object.fromEntries(Object.values(names).map(name => [name, '0.1.0']))
-    ),
+    'vue-editor': manifest('@traq-flavored-markdown/vue-editor', {
+      [names.sdk]: '0.1.0'
+    }),
     sdk: manifest(names.sdk, {
       [names.core]: '0.1.0',
       [names.commonmark]: '0.1.0',
@@ -90,10 +89,6 @@ test('workspace validation rejects version and peer mismatches', () => {
   )
 
   expect(() => validateWorkspace(peerMismatch)).not.toThrow()
-
-  const missingPeer = workspace()
-  delete missingPeer.packages.sdk.peerDependencies![names.core]
-  expect(() => validateWorkspace(missingPeer, '0.1.0')).toThrow('package graph')
 
   const extraPeer = workspace()
   extraPeer.packages['plugin-commonmark'].peerDependencies![names.sdk] = '0.1.0'

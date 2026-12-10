@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 )
 
@@ -19,22 +20,58 @@ type Document struct {
 // Node is a read-only view into an owned document. Payload decoding produces a
 // detached value so callers cannot mutate the document through nested payloads.
 type Node struct {
-	kind     string
-	span     Span
-	data     json.RawMessage
-	children []Node
+	kind        string
+	span        Span
+	data        json.RawMessage
+	payloadType reflect.Type
+	children    []Node
 }
 
-func (n Node) Kind() string                       { return n.kind }
-func (n Node) Span() Span                         { return n.span }
-func (n Node) Children() []Node                   { return slices.Clone(n.children) }
-func (n Node) PayloadJSON() []byte                { return bytes.Clone(n.data) }
-func (n Node) DecodePayload(output Payload) error { return json.Unmarshal(n.PayloadJSON(), output) }
+// Kind returns the canonical wire kind.
+func (n Node) Kind() string { return n.kind }
 
-func (d *Document) Source() string   { return d.source }
-func (d *Document) Children() []Node { return slices.Clone(d.children) }
-func (d *Document) JSON() []byte     { return []byte(d.json) }
-func (d *Document) IsValid() bool    { return d != nil && d.json != "" }
+// Span returns the node's source byte range.
+func (n Node) Span() Span { return n.span }
+
+// Children returns a copy of the child list.
+func (n Node) Children() []Node { return slices.Clone(n.children) }
+
+// PayloadJSON returns a copy of the wire payload.
+func (n Node) PayloadJSON() []byte { return bytes.Clone(n.data) }
+
+// DecodePayload decodes a detached value of the node's registered payload type.
+func (n Node) DecodePayload(output Payload) error {
+	if n.payloadType == nil || reflect.TypeOf(output) != n.payloadType {
+		return invalid("$.data", "payload type does not match "+n.kind)
+	}
+
+	return json.Unmarshal(n.PayloadJSON(), output)
+}
+
+func (d *Document) Source() string {
+	if d == nil {
+		return ""
+	}
+
+	return d.source
+}
+
+func (d *Document) Children() []Node {
+	if d == nil {
+		return nil
+	}
+
+	return slices.Clone(d.children)
+}
+
+func (d *Document) JSON() []byte {
+	if d == nil {
+		return nil
+	}
+
+	return []byte(d.json)
+}
+func (d *Document) IsValid() bool { return d != nil && d.json != "" }
 
 func (d *Document) MarshalJSON() ([]byte, error) {
 	if !d.IsValid() {
@@ -64,7 +101,13 @@ func DecodeDocument(raw []byte, factory func(string) Payload) (*Document, error)
 }
 
 // JSONText shares the immutable wire snapshot with repeated transport calls.
-func (d *Document) JSONText() string { return d.json }
+func (d *Document) JSONText() string {
+	if d == nil {
+		return ""
+	}
+
+	return d.json
+}
 
 func mutableNodes(nodes []Node, factory func(string) Payload, path string) ([]MutableNode, error) {
 	result := make([]MutableNode, len(nodes))

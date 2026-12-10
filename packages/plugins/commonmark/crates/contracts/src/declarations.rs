@@ -3,17 +3,17 @@ use std::sync::LazyLock;
 
 /// Shared plugin declarations. Node types supply their own generated metadata.
 pub struct PluginDeclarations {
-    pub plugin: PluginDeclaration,
+    pub core: PluginDeclaration,
     pub html: PluginDeclaration,
 }
 
 pub fn declarations() -> &'static PluginDeclarations {
     static PRESET: LazyLock<PluginDeclarations> = LazyLock::new(|| {
-        let commonmark = PluginDeclaration::group("CommonMark");
+        let commonmark = PluginDeclaration::group("commonmark");
 
         PluginDeclarations {
-            plugin: commonmark.plugin("Core"),
-            html: commonmark.plugin("Html"),
+            core: commonmark.plugin("core"),
+            html: commonmark.plugin("html"),
         }
     });
 

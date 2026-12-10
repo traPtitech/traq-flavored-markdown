@@ -1,5 +1,3 @@
-import './style.css'
-
 export { default as ReferenceInput } from './ReferenceInput.vue'
 export type {
   InputPart,

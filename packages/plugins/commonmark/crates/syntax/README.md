@@ -1,4 +1,4 @@
-# markdown-commonmark
+# markdown-commonmark-syntax
 
 The CommonMark block and inline syntax implementation. It depends on parser
 core and CommonMark node contracts, not on traQ grammar or distribution code.
@@ -15,7 +15,7 @@ or spoilers does not require changing the CommonMark implementation.
 Run the standalone composition example with:
 
 ```sh
-cargo run -p markdown-commonmark --example compose
+cargo run -p markdown-commonmark-syntax --example compose
 ```
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for notices covering

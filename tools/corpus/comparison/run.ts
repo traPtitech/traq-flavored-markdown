@@ -24,14 +24,14 @@ export type ComparisonOptions = {
   corpus: string
   output?: string
   suiDirectory: string
-  traqDirectory: string
   suiRef: string
-  traqRef: string
   origin: string
   max: number
   warmups?: number
-  frontendOnly?: boolean
-}
+} & (
+  | { frontendOnly: true; traqDirectory?: never; traqRef?: never }
+  | { frontendOnly?: false; traqDirectory: string; traqRef: string }
+)
 
 export type RunWorkers = {
   frontend(plan: ComparisonPlan): Promise<void>
@@ -96,22 +96,25 @@ export async function runComparison(options: ComparisonOptions) {
 
   const sui = new GitRepo(resolveRepositoryPath(options.suiDirectory))
 
-  const traq = options.frontendOnly
-    ? undefined
-    : new GitRepo(resolveRepositoryPath(options.traqDirectory))
+  const plainTextBaseline = async () => {
+    if (options.frontendOnly) return undefined
+
+    const repo = new GitRepo(resolveRepositoryPath(options.traqDirectory))
+    return { repo, revision: await repo.revParse(options.traqRef) }
+  }
 
   const candidate = new GitRepo(repositoryRoot)
 
   const [
     suiRevision,
-    traqRevision,
+    plainText,
     candidateRevision,
     dirty,
     goVersion,
     corpusSha256
   ] = await Promise.all([
     sui.revParse(options.suiRef),
-    traq?.revParse(options.traqRef),
+    plainTextBaseline(),
     candidate.revParse('HEAD'),
     candidate.exec(['status', '--porcelain']),
     options.frontendOnly
@@ -126,9 +129,8 @@ export async function runComparison(options: ComparisonOptions) {
 
   const baseline = await prepareBaseline({
     sui,
-    traq,
     suiRevision,
-    traqRevision,
+    plainText,
     cache: path.join(repositoryRoot, '.private', 'corpus-cache')
   })
 
@@ -149,11 +151,11 @@ export async function runComparison(options: ComparisonOptions) {
         before: {
           render: { label: 'traQ_S-UI', revision: suiRevision, dirty: false },
           inline: { label: 'traQ_S-UI', revision: suiRevision, dirty: false },
-          ...(traqRevision
+          ...(plainText
             ? {
                 plainText: {
                   label: 'traQ',
-                  revision: traqRevision,
+                  revision: plainText.revision,
                   dirty: false
                 }
               }

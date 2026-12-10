@@ -280,7 +280,7 @@ func TestStampKind(t *testing.T) {
  }
  var stamp StampData
  if err := json.Unmarshal([]byte("{\\"kind\\":{\\"type\\":\\"hex_color\\",\\"name\\":\\"x\\",\\"rgb\\":0}}"), &stamp); err != nil { t.Fatal(err) }
- if stamp.Kind.HexColor == nil || stamp.Kind.HexColor.Rgb != 0 { t.Fatalf("unexpected variant: %#v", stamp.Kind) }
+ if stamp.Kind.HexColor == nil || stamp.Kind.HexColor.RGB != 0 { t.Fatalf("unexpected variant: %#v", stamp.Kind) }
  raw, err := json.Marshal(stamp)
  if err != nil { t.Fatal(err) }
  if string(raw) != "{\\"kind\\":{\\"type\\":\\"hex_color\\",\\"name\\":\\"x\\",\\"rgb\\":0}}" { t.Fatalf("wrong round trip: %s", raw) }
@@ -349,14 +349,21 @@ import ("bytes"; "encoding/json"; "testing")
 func TestRequest(t *testing.T) {
  var value Request
  if err := json.Unmarshal([]byte("{\\"percentage\\":12.5}"), &value); err != nil { t.Fatal(err) }
- if value.Count != 2 || value.Percentage != 12.5 || value.Nullable != nil || !value.Enabled || value.Label != "fallback" || value.Whitespace != WhitespaceCollapse || value.EmptyChoice != EmptyChoiceFallback || value.Inline != "collapse" || value.Literal != "fixed" { t.Fatalf("wrong defaults: %#v", value) }
+ if value.Count != 2 || value.Percentage != 12.5 || value.Nullable.Present || !value.Enabled || value.Label != "fallback" || value.Whitespace != WhitespaceCollapse || value.EmptyChoice != EmptyChoiceFallback || value.Inline != "collapse" || value.Literal != "fixed" { t.Fatalf("wrong defaults: %#v", value) }
  if err := json.Unmarshal([]byte("{\\"percentage\\":0,\\"count\\":0,\\"nullable\\":null,\\"enabled\\":false,\\"label\\":\\"\\",\\"emptyChoice\\":\\"\\",\\"whitespace\\":\\"preserve\\"}"), &value); err != nil { t.Fatal(err) }
- if value.Count != 0 || value.Nullable == nil || *value.Nullable != nil || value.Enabled || value.Label != "" || value.EmptyChoice != EmptyChoiceEmpty || value.Whitespace != WhitespacePreserve { t.Fatalf("lost zero or null: %#v", value) }
+ if value.Count != 0 || !value.Nullable.Present || value.Nullable.Value != nil || value.Enabled || value.Label != "" || value.EmptyChoice != EmptyChoiceEmpty || value.Whitespace != WhitespacePreserve { t.Fatalf("lost zero or null: %#v", value) }
  raw, err := json.Marshal(value); if err != nil { t.Fatal(err) }
  if !bytes.Contains(raw, []byte("\\"count\\":0")) { t.Fatalf("lost explicit zero: %s", raw) }
  var roundTrip Request
  if err := json.Unmarshal(raw, &roundTrip); err != nil { t.Fatal(err) }
  if roundTrip.Count != 0 || roundTrip.Enabled || roundTrip.Label != "" || roundTrip.EmptyChoice != EmptyChoiceEmpty || roundTrip.Whitespace != WhitespacePreserve { t.Fatalf("lost explicit zero values: %s", raw) }
+ if !roundTrip.Nullable.Present || roundTrip.Nullable.Value != nil { t.Fatalf("lost explicit null: %s", raw) }
+ provided := "provided"
+ value.Nullable.Present = false
+ value.Nullable.Value = &provided
+ raw, err = json.Marshal(value); if err != nil { t.Fatal(err) }
+ if err := json.Unmarshal(raw, &roundTrip); err != nil { t.Fatal(err) }
+ if !roundTrip.Nullable.Present || roundTrip.Nullable.Value == nil || *roundTrip.Nullable.Value != provided { t.Fatalf("lost present value: %s", raw) }
  raw, err = json.Marshal(Request{Percentage:12.5}); if err != nil { t.Fatal(err) }
  if bytes.Contains(raw, []byte("\\"whitespace\\"")) || bytes.Contains(raw, []byte("\\"inline\\"")) || bytes.Contains(raw, []byte("\\"literal\\"")) { t.Fatalf("serialized invalid enum or literal zero: %s", raw) }
  if err := json.Unmarshal(raw, &roundTrip); err != nil { t.Fatal(err) }

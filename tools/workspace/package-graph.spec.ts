@@ -29,6 +29,8 @@ test('dependency order and ownership follow the manifest graph', async () => {
 
   expect(graph.allows('sdk', 'core')).toBe(true)
   expect(graph.allows('core', 'sdk')).toBe(false)
+  expect(graph.dependencies.get('vue-editor')).toEqual(new Set(['sdk']))
+  expect(graph.allows('vue-editor', 'core')).toBe(true)
   const go = await readGoPackageGraph()
 
   expect(go.published.map(module => module.owner)).toEqual(
@@ -38,12 +40,9 @@ test('dependency order and ownership follow the manifest graph', async () => {
   expect(() => validateGoOwnership(go)).not.toThrow()
 })
 
-test('peer graph catches cycles, undeclared transitive peers, and runtime coupling', async () => {
+test('peer graph catches cycles and runtime coupling', async () => {
   const { manifests } = await readNpmPackageGraph()
   const copy = () => structuredClone(manifests)
-  const missing = copy()
-  delete missing.sdk.peerDependencies!['@traq-flavored-markdown/core']
-  expect(() => npmPackageGraph(missing)).toThrow('package graph')
   const runtime = copy()
 
   runtime['plugin-commonmark'].dependencies = {

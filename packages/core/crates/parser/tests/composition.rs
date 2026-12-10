@@ -44,7 +44,7 @@ fn mutation_and_rejected_changes_preserve_existing_snapshots() {
     plugin.add(&rule);
 
     let mut builder = GrammarBuilder::new();
-    let registration = builder.register(&plugin).unwrap();
+    let registration = builder.add(&plugin).unwrap();
 
     let original = builder.clone().build().unwrap();
     let mut duplicate = SyntaxPlugin::new(&Declaration::new("duplicate"));
@@ -69,6 +69,10 @@ fn mutation_and_rejected_changes_preserve_existing_snapshots() {
     }));
 
     assert_eq!(builder.registration(&plugin), Some(registration.clone()));
+    assert!(matches!(
+        builder.add(&plugin),
+        Err(BuildError::Duplicate { .. })
+    ));
     let mut removable = builder.clone();
     removable.remove(&registration).unwrap();
 
@@ -79,7 +83,7 @@ fn mutation_and_rejected_changes_preserve_existing_snapshots() {
     drop(original);
 
     assert_eq!(
-        parser.parse_inline("y").unwrap().children[0].payload::<Text>(),
+        parser.parse_inline("y").unwrap().children()[0].payload::<Text>(),
         Some(&Text("y".into()))
     );
 }
@@ -120,13 +124,9 @@ fn shared_name_checks_keep_parser_diagnostics_and_rule_error_priority() {
 
         let mut builder = GrammarBuilder::new();
 
-        builder
-            .add(&plugin())
-            .unwrap()
-            .add(&first)
-            .unwrap()
-            .add(&second)
-            .unwrap();
+        builder.add(&plugin()).unwrap();
+        builder.add(&first).unwrap();
+        builder.add(&second).unwrap();
 
         let expected = if rule_collision {
             BuildError::DuplicateName {
@@ -171,14 +171,15 @@ fn text_and_block_context_capabilities_can_be_composed_independently() {
     let mut blocks = SyntaxPlugin::new(&Declaration::new("blocks-only"));
     blocks.inherit_block_policy_from(&source).unwrap();
     let mut builder = GrammarBuilder::new();
-    builder.add(&text).unwrap().add(&blocks).unwrap();
+    builder.add(&text).unwrap();
+    builder.add(&blocks).unwrap();
 
     let document = Parser::new(&builder.build().unwrap())
         .parse_inline("text")
         .unwrap();
 
     assert_eq!(
-        document.children[0].payload::<Text>(),
+        document.children()[0].payload::<Text>(),
         Some(&Text("text".into()))
     );
 

@@ -31,7 +31,7 @@ let mut builder = GrammarBuilder::new();
 builder.add(&plugin)?;
 let parser = Parser::new(&builder.build()?);
 let document = parser.parse_inline("hello")?;
-assert_eq!(document.children[0].payload::<Text>(), Some(&Text("hello".into())));
+assert_eq!(document.children()[0].payload::<Text>(), Some(&Text("hello".into())));
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
@@ -41,12 +41,12 @@ change. A grammar needs one plain-text provider. Every external plugin node
 implements `NodeData::structure` and `NodeData::payload_bytes` so existing block and
 inline containers can validate it and its owned payload is budgeted. Nodes do
 not need serde or codec registration. Completed ASTs are validated against data,
-span, sibling order, depth, node count, and payload size. `Limits::document`
+span, sibling order, depth, node count, and payload size. `ParseLimits::document`
 uses the same `ValidationLimits` as codecs and AST consumers. Its defaults are
 65,536 source bytes, 8 MiB of payload, 16,384 nodes, and depth 64;
-`Limits::work` is specific to parsing. A parser configured with
+`ParseLimits::work` is specific to parsing. A parser configured with
 `Parser::with_limits` can pass its document to consumers through
-`DocumentView::with_limits` using the same `Limits::document` value.
+`Document::as_view`, which reuses the checked limits.
 
 Inline and text rules exchange `ViewOffset` and `ViewRange`; block rules receive
 `LineIndex` values and typed view ranges for their lines. `SourceView::span_for`
@@ -78,9 +78,9 @@ Their `text` retains prefix spelling with whole tabs restored and partial tabs
 represented as spaces, so consumers can construct continuation prefixes.
 Accepted definitions without AST nodes appear in `SyntaxTree::detached`.
 Rules construct facts with `SourceView::syntax` or `prefix_syntax`, then attach
-them with `InlineMatch::with_syntax`, `DraftNode::with_syntax`, or
-`BlockMatch::with_syntax` for detached markers. Constructors return `None` during
-ordinary parsing. `captures_syntax()` lets rules avoid optional preparation.
+them with `InlineMatch::leaf_with_syntax`, `DraftNode::with_syntax`, or
+`BlockMatch::with_detached_markers` for detached markers from `SourceView::syntax_markers`.
+During ordinary parsing these helpers return no source facts. `captures_syntax()` lets rules avoid optional preparation.
 Delimiter pairing and bracket resolution record their accepted markers directly;
 no second parser or source heuristic reconstructs those decisions. Captured
 facts are checked against the original UTF-8 source and charged to the parse
@@ -90,7 +90,8 @@ work budget. Ordinary `parse` and `parse_inline` do not build the syntax tree.
 with `plugin(&plugin)` and validated preset compositions with `preset(&builder)`.
 Its numeric handles are internal binding references, not persistent IDs. Normal
 applications should use the preset instances from their distribution package.
-The parser has no serde or schema dependency. Distribution bindings own their
+The parser’s optional `serde` and `contracts` features serialize parser phases
+and export their schema. Distribution bindings own their
 configuration and error DTOs; AST JSON belongs to `markdown-codec`.
 
 The public TypeScript and Go SDKs use this core through the Wasm distribution

@@ -5,7 +5,7 @@ These crates implement CommonMark contracts, syntax, and plain-text rendering.
 | Directory                  | Package                         | Purpose                                        |
 | -------------------------- | ------------------------------- | ---------------------------------------------- |
 | `contracts`                | `markdown-commonmark-contracts` | CommonMark nodes, validation, and declarations |
-| [syntax](syntax/README.md) | `markdown-commonmark`           | CommonMark parsing rules and HTML syntax       |
+| [syntax](syntax/README.md) | `markdown-commonmark-syntax`    | CommonMark parsing rules and HTML syntax       |
 | [text](text/README.md)     | `markdown-commonmark-text`      | CommonMark plain-text rendering                |
 
 Optional math, table, mark, strikethrough, and linkify implementations belong to

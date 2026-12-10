@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-func strict(raw []byte, output any) error {
-	if err := exactFields(raw, reflect.TypeOf(output).Elem()); err != nil {
+func strict[T any](raw []byte, output *T) error {
+	if err := exactFields(raw, reflect.TypeFor[T]()); err != nil {
 		return err
 	}
 

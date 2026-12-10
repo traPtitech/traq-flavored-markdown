@@ -33,7 +33,9 @@ export function typescriptFiles(manifest: {
       ),
       `export const names = Object.freeze({${owners.map(group => `...${group}.names`).join(',')}});`,
       `export const definitions = Object.freeze({${owners.map(group => `...${group}.definitions`).join(',')}});`,
-      'export const schema = new DocumentSchema<NodeVariant>(Object.values(definitions));',
+      'extensions.header_row' in manifest.nodes
+        ? 'export const schema = new DocumentSchema<NodeVariant>(Object.values(definitions), { aliases: { "extensions.table_header_row": names.HeaderRow } });'
+        : 'export const schema = new DocumentSchema<NodeVariant>(Object.values(definitions));',
       block(
         'export function isKnownNode<T extends {kind: string; data:unknown}>(node:T):node is T & DeepReadonly<NodeVariant> {',
         'return schema.isKnownNode(node);'

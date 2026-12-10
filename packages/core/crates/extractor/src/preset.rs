@@ -4,6 +4,7 @@ use std::{any::TypeId, collections::HashMap, sync::Arc};
 
 /// Immutable, reusable handlers. No parser or runtime resources are retained.
 pub struct ExtractionPreset<R> {
+    builder: Arc<ExtractionPresetBuilder<R>>,
     pub(crate) handlers: Arc<HashMap<TypeId, Handler<R>>>,
 }
 
@@ -17,12 +18,7 @@ impl<R> ExtractionPresetBuilder<R> {
     }
 
     /// Check the whole plugin before changing the builder.
-    pub fn add(&mut self, plugin: &ExtractionPlugin<R>) -> Result<&mut Self> {
-        self.register(plugin)?;
-        Ok(self)
-    }
-
-    pub fn register(&mut self, plugin: &ExtractionPlugin<R>) -> Result<RegistrationHandle> {
+    pub fn add(&mut self, plugin: &ExtractionPlugin<R>) -> Result<RegistrationHandle> {
         self.registry.add(&plugin.handlers).map_err(Into::into)
     }
 
@@ -39,6 +35,7 @@ impl<R> ExtractionPresetBuilder<R> {
     pub fn build(self) -> Result<ExtractionPreset<R>> {
         Ok(ExtractionPreset {
             handlers: self.registry.build()?,
+            builder: Arc::new(self),
         })
     }
 }
@@ -47,6 +44,7 @@ impl<R> Clone for ExtractionPreset<R> {
     fn clone(&self) -> Self {
         Self {
             handlers: self.handlers.clone(),
+            builder: self.builder.clone(),
         }
     }
 }
@@ -64,5 +62,42 @@ impl<R> Default for ExtractionPresetBuilder<R> {
         Self {
             registry: HandlerRegistry::default(),
         }
+    }
+}
+
+impl<R> ExtractionPreset<R> {
+    pub fn to_builder(&self) -> ExtractionPresetBuilder<R> {
+        self.builder.as_ref().clone()
+    }
+}
+
+impl<R> std::fmt::Debug for ExtractionPresetBuilder<R> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExtractionPresetBuilder")
+            .field("registry", &self.registry)
+            .finish()
+    }
+}
+
+impl<R> std::fmt::Debug for ExtractionPreset<R> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExtractionPreset")
+            .field("registry", &self.builder.registry)
+            .finish()
+    }
+}
+
+// Clones share an immutable implementation with opaque callbacks.
+impl<R> PartialEq for ExtractionPreset<R> {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.handlers, &other.handlers)
+    }
+}
+
+impl<R> Eq for ExtractionPreset<R> {}
+
+impl<R> std::hash::Hash for ExtractionPreset<R> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        Arc::as_ptr(&self.handlers).hash(state);
     }
 }

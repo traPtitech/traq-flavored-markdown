@@ -85,8 +85,7 @@ pub(super) fn parse(
         )?;
 
         if let Some(syntax) = &mut syntax {
-            let markers = source.syntax(
-                &[],
+            let markers = source.syntax_markers(
                 &[(
                     markdown_parser::syntax::MarkerKind::Open,
                     lines[item_start].start + marker.marker.start
@@ -95,7 +94,7 @@ pub(super) fn parse(
                 budget,
             )?;
 
-            syntax.markers.extend(markers.unwrap().markers);
+            syntax.markers.extend(markers);
         }
 
         budget.token()?;

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"reflect"
+
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
 
@@ -146,8 +148,13 @@ func (s *decoder) decodeNodes(raw json.RawMessage, parent Span, depth int, path 
 			return decodedNodes{}, err
 		}
 
-		nodes.nodes[i] = Node{kind: *wire.Kind, span: span, data: wire.Data, children: children.nodes}
-		nodes.shapes[i] = shapeOf(*wire.Kind, payload, len(children.nodes))
+		kind := *wire.Kind
+		if named, ok := payload.(interface{ NodeKind() string }); ok {
+			kind = named.NodeKind()
+		}
+
+		nodes.nodes[i] = Node{kind: kind, span: span, data: wire.Data, payloadType: reflect.TypeOf(payload), children: children.nodes}
+		nodes.shapes[i] = shapeOf(kind, payload, len(children.nodes))
 	}
 
 	return nodes, nil

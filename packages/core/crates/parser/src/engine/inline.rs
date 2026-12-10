@@ -1,5 +1,5 @@
 mod rules;
-pub use rules::{InlineRule, TextRule};
+pub use rules::{InlineDefinition, InlineRule, TextDefinition, TextRule};
 mod apply;
 mod brackets;
 mod delimiters;

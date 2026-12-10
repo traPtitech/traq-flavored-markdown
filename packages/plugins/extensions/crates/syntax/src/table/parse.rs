@@ -1,5 +1,5 @@
 use super::{Alignment, Cell, HeaderRow, Row, Table, cells};
-use markdown_commonmark::blocks::Interrupt;
+use markdown_commonmark_syntax::blocks::Interrupt;
 use markdown_parser::rules::block::LineIndex;
 
 use markdown_parser::ParseError;

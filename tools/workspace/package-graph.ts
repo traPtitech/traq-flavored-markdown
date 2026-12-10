@@ -1,6 +1,13 @@
 import path from 'node:path'
 
 import { allowsOwner, nativePackageNames } from './descriptor.ts'
+import {
+  jsonArray,
+  jsonObject,
+  jsonString,
+  parseJson
+} from './infrastructure/json.ts'
+import { readPackageManifest } from './infrastructure/npm-manifest.ts'
 import { captureProcess } from './infrastructure/process.ts'
 import {
   type PackageName,
@@ -115,25 +122,12 @@ export function npmPackageGraph(
   )
 
   for (const owner of packageNames) {
-    const declared = graph.dependencies.get(owner)!
+    const declared = graph.dependencies.get(owner) ?? []
 
     for (const dependency of declared) {
       if (dependency === owner || !allowsOwner(owner, dependency)) {
         throw new Error(`${owner}: upward npm dependency ${dependency}`)
       }
-    }
-
-    if (
-      packageNames.some(
-        dependency =>
-          dependency !== owner &&
-          graph.allows(owner, dependency) &&
-          !declared.has(dependency)
-      )
-    ) {
-      throw new Error(
-        `${owner} peer dependencies do not match the package graph`
-      )
     }
 
     for (const name of Object.keys(manifests[owner].dependencies ?? {})) {
@@ -146,25 +140,28 @@ export function npmPackageGraph(
   return graph
 }
 
-export async function readNpmPackageGraph(root = repositoryRoot) {
-  const manifests = Object.fromEntries(
+export async function readPackageManifests(root = repositoryRoot) {
+  return Object.fromEntries(
     await Promise.all(
       packageNames.map(
         async name =>
           [
             name,
-            (await Bun.file(
+            await readPackageManifest(
               path.join(
                 root,
                 path.relative(repositoryRoot, packageRoot(name)),
                 'package.json'
               )
-            ).json()) as NpmManifest
+            )
           ] as const
       )
     )
-  ) as Record<PackageName, NpmManifest>
+  ) as Record<PackageName, Awaited<ReturnType<typeof readPackageManifest>>>
+}
 
+export async function readNpmPackageGraph(root = repositoryRoot) {
+  const manifests = await readPackageManifests(root)
   return { manifests, graph: npmPackageGraph(manifests) }
 }
 
@@ -214,11 +211,34 @@ async function readGoMod(root: string, directory: string): Promise<GoMod> {
     ['mod', 'edit', '-json'],
     path.join(root, directory),
     {
-      env: { ...Bun.env, GOWORK: 'off' }
+      env: { ...process.env, GOWORK: 'off' }
     }
   )
 
-  return JSON.parse(stdout) as GoMod
+  const location = directory + ': go mod edit -json'
+  const value = jsonObject(parseJson(stdout, location), location)
+  const module = jsonObject(value.Module, location + '.Module')
+  const require =
+    value.Require === null || value.Require === undefined
+      ? null
+      : jsonArray(value.Require, location + '.Require')
+
+  return {
+    Module: { Path: jsonString(module.Path, location + '.Module.Path') },
+    Require:
+      require?.map((item, index) => {
+        const at = location + '.Require[' + index + ']'
+        const requirement = jsonObject(item, at)
+        return {
+          Path: jsonString(requirement.Path, at + '.Path'),
+          Version: jsonString(requirement.Version, at + '.Version')
+        }
+      }) ?? null,
+    Replace:
+      value.Replace === null || value.Replace === undefined
+        ? null
+        : jsonArray(value.Replace, location + '.Replace')
+  }
 }
 
 export async function readGoPackageGraph(
@@ -251,7 +271,7 @@ export async function readGoPackageGraph(
     })
   }
 
-  const core = modules.get(goDirectory('core'))!
+  const core = requireGoModule(modules, goDirectory('core'))
   const suffix = '/' + core.directory
   if (!core.path.endsWith(suffix)) {
     throw new Error(`${core.directory}: unexpected Go module path`)
@@ -312,21 +332,30 @@ export async function readGoPackageGraph(
   )
 
   const published = graph.order
-    .map(directory => modules.get(directory)!)
+    .map(directory => requireGoModule(modules, directory))
     .filter(module => module.published)
 
   return {
     modules,
     graph,
     published,
-    example: modules.get('packages/sdk/examples/go')!
+    example: requireGoModule(modules, 'packages/sdk/examples/go')
   }
+}
+
+export function requireGoModule(
+  modules: ReadonlyMap<string, GoModule>,
+  directory: string
+): GoModule {
+  const module = modules.get(directory)
+  if (!module) throw new Error('Unknown Go module: ' + directory)
+  return module
 }
 
 export function validateGoOwnership(go: GoPackageGraph) {
   for (const module of go.modules.values()) {
     for (const directory of go.graph.dependencies.get(module.directory) ?? []) {
-      const dependency = go.modules.get(directory)!
+      const dependency = requireGoModule(go.modules, directory)
       if (!allowsOwner(module.owner, dependency.owner)) {
         throw new Error(
           `${module.directory}: upward Go dependency ${dependency.directory}`

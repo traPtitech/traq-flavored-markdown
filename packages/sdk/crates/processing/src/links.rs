@@ -24,6 +24,7 @@ pub enum Target {
 /// Classifies absolute traQ resource URLs using an exact configured prefix.
 /// This is a lexical classifier, not a URL resolver: relative URLs are never
 /// joined to a base URL. An empty origin explicitly disables classification.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TraqUrlClassifier {
     origin: Option<String>,
 }

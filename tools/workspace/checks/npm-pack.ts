@@ -1,3 +1,5 @@
+import { isRecord, parseJson } from '../infrastructure/json.ts'
+
 type PackedPackage = {
   name: string
   filename: string
@@ -6,21 +8,30 @@ type PackedPackage = {
 
 /** npm 11 returns an array; npm 12 keys pack results by package name. */
 export function readNpmPack(output: string, name: string): PackedPackage {
-  const parsed = JSON.parse(output) as
-    PackedPackage[] | Record<string, PackedPackage>
+  const invalidPackage = 'npm pack did not return a valid package for ' + name
+  const parsed = parseJson(output, 'npm pack')
+  const items: unknown[] = Array.isArray(parsed) ? parsed : []
 
-  const packed = Array.isArray(parsed)
-    ? parsed.find(result => result?.name === name)
-    : parsed?.[name]
+  const packed = isRecord(parsed)
+    ? parsed[name]
+    : items.find(result => isRecord(result) && result.name === name)
   if (
-    !packed ||
+    !isRecord(packed) ||
     packed.name !== name ||
     typeof packed.filename !== 'string' ||
-    !Array.isArray(packed.files) ||
-    packed.files.some(file => typeof file?.path !== 'string')
+    !Array.isArray(packed.files)
   ) {
-    throw new Error(`npm pack did not return a valid package for ${name}`)
+    throw new Error(invalidPackage)
   }
 
-  return packed
+  const rows: unknown[] = packed.files
+  const files = rows.map(file => {
+    if (!isRecord(file) || typeof file.path !== 'string') {
+      throw new Error(invalidPackage + ': a file path is missing')
+    }
+
+    return { path: file.path }
+  })
+
+  return { name, filename: packed.filename, files }
 }

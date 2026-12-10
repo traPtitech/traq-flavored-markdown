@@ -3,8 +3,8 @@ import type { DocumentSchema } from '../schema.js'
 import { escapeHtml } from './html.js'
 import { configuration } from './preset.js'
 import type {
+  DocumentInput,
   HtmlPreset,
-  ReadonlyDocument,
   ReadonlyNode,
   RenderContext,
   RenderPlan,
@@ -14,6 +14,7 @@ import type {
 export type {
   ReadonlyNode,
   ReadonlyDocument,
+  DocumentInput,
   HtmlPreset,
   Renderer,
   RenderContext,
@@ -37,9 +38,9 @@ export function createRenderer(
     fallback: renderFallback
   } = configuration(preset)
 
-  function createSession(document: ReadonlyDocument | DocumentContext) {
+  function createSession(document: DocumentInput) {
     const context = schema
-      ? schema.document(document)
+      ? schema.createDocument(document)
       : document instanceof DocumentContext
         ? document
         : new DocumentContext(document)
@@ -106,6 +107,8 @@ export function createRenderer(
           matches: (node, definition) => context.matches(node, definition),
 
           parent: (definition, distance = 1) => {
+            if (!Number.isInteger(distance) || distance < 1) return undefined
+
             const parent = ancestors.at(-distance)
 
             return parent && context.matches(parent, definition)
@@ -162,7 +165,7 @@ export function createRenderer(
   return Object.freeze({
     createSession,
 
-    render: (document: ReadonlyDocument | DocumentContext, plan?: RenderPlan) =>
+    render: (document: DocumentInput, plan?: RenderPlan) =>
       createSession(document).render(plan)
   })
 }

@@ -54,7 +54,7 @@ fn whole_document_validation_counts_descendants_and_observes_edits() {
     };
 
     assert_eq!(
-        doc.validate(limits)
+        doc.validate_with_limits(limits)
             .map(|view| view.node_count())
             .map_err(|error| error.kind),
         Ok(3)
@@ -72,7 +72,7 @@ fn whole_document_validation_counts_descendants_and_observes_edits() {
         (ValidationLimits { depth: 1, ..limits }, Error::Depth),
     ] {
         assert_eq!(
-            doc.validate(limits)
+            doc.validate_with_limits(limits)
                 .map(|view| view.node_count())
                 .map_err(|error| error.kind),
             Err(error)
@@ -82,7 +82,7 @@ fn whole_document_validation_counts_descendants_and_observes_edits() {
     doc.children[0].children[1].payload_mut::<Data>().unwrap().0 = false;
 
     assert_eq!(
-        doc.validate(limits)
+        doc.validate_with_limits(limits)
             .map(|view| view.node_count())
             .map_err(|error| error.kind),
         Err(Error::InvalidNode)
@@ -94,7 +94,7 @@ fn whole_document_validation_counts_descendants_and_observes_edits() {
         doc.children[0].children[1].span = Span { start, end };
 
         assert_eq!(
-            doc.validate(limits)
+            doc.validate_with_limits(limits)
                 .map(|view| view.node_count())
                 .map_err(|error| error.kind),
             Err(Error::InvalidSpan)
@@ -105,7 +105,7 @@ fn whole_document_validation_counts_descendants_and_observes_edits() {
     doc.children[0].children[1] = leaf(3, 4);
 
     assert_eq!(
-        doc.validate(limits)
+        doc.validate_with_limits(limits)
             .map(|view| view.node_count())
             .map_err(|error| error.kind),
         Err(Error::InvalidSpan)
@@ -127,7 +127,7 @@ fn empty_trees_allow_zero_limits_and_deep_trees_do_not_recurse() {
     };
 
     assert_eq!(
-        doc.validate(limits)
+        doc.validate_with_limits(limits)
             .map(|view| view.node_count())
             .map_err(|error| error.kind),
         Ok(0)
@@ -136,14 +136,14 @@ fn empty_trees_allow_zero_limits_and_deep_trees_do_not_recurse() {
     doc.children.push(leaf(0, 0));
 
     assert_eq!(
-        doc.validate(limits)
+        doc.validate_with_limits(limits)
             .map(|view| view.node_count())
             .map_err(|error| error.kind),
         Err(Error::Nodes)
     );
 
     assert_eq!(
-        doc.validate(ValidationLimits { nodes: 1, ..limits })
+        doc.validate_with_limits(ValidationLimits { nodes: 1, ..limits })
             .map(|view| view.node_count())
             .map_err(|error| error.kind),
         Err(Error::Depth)
@@ -158,13 +158,13 @@ fn empty_trees_allow_zero_limits_and_deep_trees_do_not_recurse() {
     }
 
     assert_eq!(
-        doc.validate(ValidationLimits::default())
+        doc.validate_with_limits(ValidationLimits::default())
             .map_err(|error| error.kind),
         Err(Error::Depth)
     );
 
     assert_eq!(
-        doc.validate(ValidationLimits {
+        doc.validate_with_limits(ValidationLimits {
             depth: 128,
             nodes: 128,
             source_bytes: 0,
@@ -185,7 +185,7 @@ fn siblings_must_follow_source_order_without_overlapping() {
     let limits = ValidationLimits::default();
 
     assert_eq!(
-        doc.validate(limits)
+        doc.validate_with_limits(limits)
             .map(|view| view.node_count())
             .map_err(|error| error.kind),
         Ok(3)
@@ -194,7 +194,7 @@ fn siblings_must_follow_source_order_without_overlapping() {
     doc.children[1].span = Span { start: 1, end: 4 };
 
     assert_eq!(
-        doc.validate(limits)
+        doc.validate_with_limits(limits)
             .map(|view| view.node_count())
             .map_err(|error| error.kind),
         Err(Error::InvalidSpan)
@@ -203,7 +203,7 @@ fn siblings_must_follow_source_order_without_overlapping() {
     doc.children[1].span = Span { start: 5, end: 6 };
 
     assert_eq!(
-        doc.validate(limits)
+        doc.validate_with_limits(limits)
             .map(|view| view.node_count())
             .map_err(|error| error.kind),
         Err(Error::InvalidSpan)
@@ -216,7 +216,7 @@ fn siblings_must_follow_source_order_without_overlapping() {
     )];
 
     assert_eq!(
-        doc.validate(limits)
+        doc.validate_with_limits(limits)
             .map(|view| view.node_count())
             .map_err(|error| error.kind),
         Err(Error::InvalidSpan)
@@ -292,14 +292,14 @@ fn payload_limit_counts_native_node_data_before_consumption() {
     };
 
     assert_eq!(
-        doc.validate(limits)
+        doc.validate_with_limits(limits)
             .map(|view| view.node_count())
             .map_err(|error| error.kind),
         Err(Error::PayloadBytes)
     );
 
     assert_eq!(
-        doc.validate(ValidationLimits {
+        doc.validate_with_limits(ValidationLimits {
             payload_bytes: 6,
             ..limits
         })

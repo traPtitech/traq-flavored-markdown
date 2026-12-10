@@ -1,4 +1,5 @@
 import type { DeepReadonly, ReadonlyNode as Node, NodeVariant } from './ast.js'
+import { object } from './validation.js'
 
 export type { NodeVariant } from './ast.js'
 
@@ -186,19 +187,20 @@ export function validateStructure(
       const data = node.data
 
       const arity =
-        typeof data === 'object' && data !== null && !Array.isArray(data)
-          ? (data as Record<string, unknown>)[rule.arityField ?? '']
+        rule.arityField !== undefined && object(data)
+          ? data[rule.arityField]
           : undefined
 
+      const width = Array.isArray(arity) ? arity.length : 0
+
       valid =
-        (rule.arityField === undefined ||
-          (Array.isArray(arity) && arity.length > 0)) &&
+        (rule.arityField === undefined || width > 0) &&
         children.length >= rule.prefix.length &&
         children.every(
           (child, index) =>
             child.kind === (rule.prefix[index] ?? rule.rest) &&
             (rule.arityField === undefined ||
-              (child.children?.length ?? 0) === (arity as unknown[]).length)
+              (child.children?.length ?? 0) === width)
         )
 
       break

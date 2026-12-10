@@ -1,4 +1,5 @@
 // Code generated from Rust contracts. DO NOT EDIT.
+
 package extensions
 
 import (
@@ -8,6 +9,7 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
 
+// BlockMath represents the BlockMath contract.
 type BlockMath struct {
 	Tex string `json:"tex"`
 }
@@ -37,6 +39,7 @@ func (value *BlockMath) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Cell represents the Cell contract.
 type Cell struct {
 }
 
@@ -57,6 +60,28 @@ func (value *Cell) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// HeaderRow represents the HeaderRow contract.
+type HeaderRow struct {
+}
+
+func (value *HeaderRow) UnmarshalJSON(raw []byte) error {
+	object, err := contract.Object(raw)
+	if err != nil {
+		return err
+	}
+
+	type wire HeaderRow
+	var decoded wire
+
+	if err := contract.Fields(object); err != nil {
+		return err
+	}
+
+	*value = HeaderRow(decoded)
+	return nil
+}
+
+// InlineMath represents the InlineMath contract.
 type InlineMath struct {
 	Tex string `json:"tex"`
 }
@@ -86,6 +111,7 @@ func (value *InlineMath) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Mark represents the Mark contract.
 type Mark struct {
 }
 
@@ -106,6 +132,7 @@ func (value *Mark) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Row represents the Row contract.
 type Row struct {
 }
 
@@ -126,6 +153,7 @@ func (value *Row) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Strikethrough represents the Strikethrough contract.
 type Strikethrough struct {
 }
 
@@ -146,6 +174,7 @@ func (value *Strikethrough) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Table represents the Table contract.
 type Table struct {
 	Alignments []*Alignment `json:"alignments"`
 }
@@ -187,6 +216,7 @@ func (value *Table) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Alignment represents the Alignment contract.
 type Alignment string
 
 const (
@@ -217,29 +247,11 @@ func (value Alignment) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
-type HeaderRow struct {
-}
-
-func (value *HeaderRow) UnmarshalJSON(raw []byte) error {
-	object, err := contract.Object(raw)
-	if err != nil {
-		return err
-	}
-
-	type wire HeaderRow
-	var decoded wire
-
-	if err := contract.Fields(object); err != nil {
-		return err
-	}
-
-	*value = HeaderRow(decoded)
-	return nil
-}
-
 const BlockMathName = "extensions.block_math"
 
 func (*BlockMath) NodePayload() {}
+
+func (*BlockMath) NodeKind() string { return BlockMathName }
 
 func (*BlockMath) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "block", Children: ast.ChildStructure{Kind: "leaf"}}
@@ -249,13 +261,27 @@ const CellName = "extensions.cell"
 
 func (*Cell) NodePayload() {}
 
+func (*Cell) NodeKind() string { return CellName }
+
 func (*Cell) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "structural", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"inline"}, Nonempty: false}}
+}
+
+const HeaderRowName = "extensions.header_row"
+
+func (*HeaderRow) NodePayload() {}
+
+func (*HeaderRow) NodeKind() string { return HeaderRowName }
+
+func (*HeaderRow) NodeStructure() ast.NodeStructure {
+	return ast.NodeStructure{Role: "structural", Children: ast.ChildStructure{Kind: "types", Types: []string{"extensions.cell"}, Nonempty: true}}
 }
 
 const InlineMathName = "extensions.inline_math"
 
 func (*InlineMath) NodePayload() {}
+
+func (*InlineMath) NodeKind() string { return InlineMathName }
 
 func (*InlineMath) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "leaf"}}
@@ -265,6 +291,8 @@ const MarkName = "extensions.mark"
 
 func (*Mark) NodePayload() {}
 
+func (*Mark) NodeKind() string { return MarkName }
+
 func (*Mark) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"inline"}, Nonempty: false}}
 }
@@ -272,6 +300,8 @@ func (*Mark) NodeStructure() ast.NodeStructure {
 const RowName = "extensions.row"
 
 func (*Row) NodePayload() {}
+
+func (*Row) NodeKind() string { return RowName }
 
 func (*Row) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "structural", Children: ast.ChildStructure{Kind: "types", Types: []string{"extensions.cell"}, Nonempty: true}}
@@ -281,6 +311,8 @@ const StrikethroughName = "extensions.strikethrough"
 
 func (*Strikethrough) NodePayload() {}
 
+func (*Strikethrough) NodeKind() string { return StrikethroughName }
+
 func (*Strikethrough) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"inline"}, Nonempty: false}}
 }
@@ -289,19 +321,13 @@ const TableName = "extensions.table"
 
 func (*Table) NodePayload() {}
 
+func (*Table) NodeKind() string { return TableName }
+
 func (*Table) NodeStructure() ast.NodeStructure {
-	return ast.NodeStructure{Role: "block", Children: ast.ChildStructure{Kind: "sequence", Prefix: []string{"extensions.table_header_row"}, Rest: "extensions.row", HasArity: true}}
+	return ast.NodeStructure{Role: "block", Children: ast.ChildStructure{Kind: "sequence", Prefix: []string{"extensions.header_row"}, Rest: "extensions.row", HasArity: true}}
 }
 
 func (value *Table) ChildArity() int { return len(value.Alignments) }
-
-const HeaderRowName = "extensions.table_header_row"
-
-func (*HeaderRow) NodePayload() {}
-
-func (*HeaderRow) NodeStructure() ast.NodeStructure {
-	return ast.NodeStructure{Role: "structural", Children: ast.ChildStructure{Kind: "types", Types: []string{"extensions.cell"}, Nonempty: true}}
-}
 
 func NewPayload(kind string) ast.Payload {
 	switch kind {
@@ -309,6 +335,8 @@ func NewPayload(kind string) ast.Payload {
 		return &BlockMath{}
 	case CellName:
 		return &Cell{}
+	case HeaderRowName:
+		return &HeaderRow{}
 	case InlineMathName:
 		return &InlineMath{}
 	case MarkName:
@@ -319,8 +347,6 @@ func NewPayload(kind string) ast.Payload {
 		return &Strikethrough{}
 	case TableName:
 		return &Table{}
-	case HeaderRowName:
-		return &HeaderRow{}
 	}
 
 	return nil

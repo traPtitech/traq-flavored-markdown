@@ -1,4 +1,5 @@
 // Code generated from Rust contracts. DO NOT EDIT.
+
 package traq
 
 import (
@@ -9,6 +10,7 @@ import (
 	"unicode/utf8"
 )
 
+// BlankLine A source blank line preserved for document layout.
 type BlankLine struct {
 }
 
@@ -29,6 +31,7 @@ func (value *BlankLine) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Embedding represents the Embedding contract.
 type Embedding struct {
 	ID      ReferenceIdentity `json:"id"`
 	Label   string            `json:"label"`
@@ -85,6 +88,7 @@ func (value *Embedding) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// EmbeddingKind represents the EmbeddingKind contract.
 type EmbeddingKind string
 
 const (
@@ -114,6 +118,7 @@ func (value EmbeddingKind) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
+// ReferenceIdentity Lossless authored ID with its semantic identity parsed once on construction. Invalid UUIDs remain accepted syntax and serialize exactly as authored.
 type ReferenceIdentity string
 
 func (value *ReferenceIdentity) UnmarshalJSON(raw []byte) error {
@@ -144,6 +149,7 @@ func (value ReferenceIdentity) MarshalJSON() ([]byte, error) {
 	return raw, nil
 }
 
+// Reference represents the Reference contract.
 type Reference struct {
 	ID    ReferenceIdentity `json:"id"`
 	Label string            `json:"label"`
@@ -191,6 +197,7 @@ func (value *Reference) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// ReferenceKind represents the ReferenceKind contract.
 type ReferenceKind string
 
 const (
@@ -221,6 +228,7 @@ func (value ReferenceKind) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
+// Spoiler represents the Spoiler contract.
 type Spoiler struct {
 }
 
@@ -241,6 +249,7 @@ func (value *Spoiler) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// Stamp represents the Stamp contract.
 type Stamp struct {
 	Effects StampEffects `json:"effects"`
 	Kind    StampKind    `json:"kind"`
@@ -288,6 +297,7 @@ func (value *Stamp) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// StampAnimation represents the StampAnimation contract.
 type StampAnimation string
 
 const (
@@ -337,6 +347,7 @@ func (value StampAnimation) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
+// StampEffects represents the StampEffects contract.
 type StampEffects struct {
 	Animations []StampAnimation `json:"animations"`
 	Size       StampSize        `json:"size"`
@@ -385,12 +396,13 @@ func (value *StampEffects) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// StampKind Syntax and display data are parsed once, before any host renders the stamp.
 type StampKind struct {
 	Normal       *StampKindNormal
 	User         *StampKindUser
 	HexColor     *StampKindHexColor
-	HexRgbaColor *StampKindHexRgbaColor
-	HslColor     *StampKindHslColor
+	HexRGBAColor *StampKindHexRGBAColor
+	HSLColor     *StampKindHSLColor
 }
 
 type StampKindNormal struct {
@@ -402,14 +414,14 @@ type StampKindUser struct {
 }
 
 type StampKindHexColor struct {
-	Rgb uint32 `json:"rgb"`
+	RGB uint32 `json:"rgb"`
 }
 
-type StampKindHexRgbaColor struct {
-	Rgba uint32 `json:"rgba"`
+type StampKindHexRGBAColor struct {
+	RGBA uint32 `json:"rgba"`
 }
 
-type StampKindHslColor struct {
+type StampKindHSLColor struct {
 	Hue        uint16  `json:"hue"`
 	Lightness  float64 `json:"lightness"`
 	Saturation float64 `json:"saturation"`
@@ -481,7 +493,7 @@ func (value *StampKind) UnmarshalJSON(raw []byte) error {
 				}
 
 				return nil
-			})(raw, &decoded.Rgb); err != nil {
+			})(raw, &decoded.RGB); err != nil {
 				return fmt.Errorf("field %q: %w", "rgb", err)
 			}
 		} else {
@@ -492,7 +504,7 @@ func (value *StampKind) UnmarshalJSON(raw []byte) error {
 		return nil
 
 	case "hex_rgba_color":
-		var decoded StampKindHexRgbaColor
+		var decoded StampKindHexRGBAColor
 
 		if err := contract.Fields(object, "type", "rgba"); err != nil {
 			return err
@@ -509,18 +521,18 @@ func (value *StampKind) UnmarshalJSON(raw []byte) error {
 				}
 
 				return nil
-			})(raw, &decoded.Rgba); err != nil {
+			})(raw, &decoded.RGBA); err != nil {
 				return fmt.Errorf("field %q: %w", "rgba", err)
 			}
 		} else {
 			return fmt.Errorf("missing required field %q", "rgba")
 		}
 
-		*value = StampKind{HexRgbaColor: &decoded}
+		*value = StampKind{HexRGBAColor: &decoded}
 		return nil
 
 	case "hsl_color":
-		var decoded StampKindHslColor
+		var decoded StampKindHSLColor
 
 		if err := contract.Fields(object, "type", "hue", "lightness", "saturation"); err != nil {
 			return err
@@ -580,7 +592,7 @@ func (value *StampKind) UnmarshalJSON(raw []byte) error {
 			return fmt.Errorf("missing required field %q", "saturation")
 		}
 
-		*value = StampKind{HslColor: &decoded}
+		*value = StampKind{HSLColor: &decoded}
 		return nil
 	}
 
@@ -602,11 +614,11 @@ func (value StampKind) MarshalJSON() ([]byte, error) {
 		count++
 	}
 
-	if value.HexRgbaColor != nil {
+	if value.HexRGBAColor != nil {
 		count++
 	}
 
-	if value.HslColor != nil {
+	if value.HSLColor != nil {
 		count++
 	}
 
@@ -638,18 +650,18 @@ func (value StampKind) MarshalJSON() ([]byte, error) {
 		}{Type: "hex_color", StampKindHexColor: value.HexColor})
 	}
 
-	if value.HexRgbaColor != nil {
+	if value.HexRGBAColor != nil {
 		raw, err = json.Marshal(struct {
 			Type string `json:"type"`
-			*StampKindHexRgbaColor
-		}{Type: "hex_rgba_color", StampKindHexRgbaColor: value.HexRgbaColor})
+			*StampKindHexRGBAColor
+		}{Type: "hex_rgba_color", StampKindHexRGBAColor: value.HexRGBAColor})
 	}
 
-	if value.HslColor != nil {
+	if value.HSLColor != nil {
 		raw, err = json.Marshal(struct {
 			Type string `json:"type"`
-			*StampKindHslColor
-		}{Type: "hsl_color", StampKindHslColor: value.HslColor})
+			*StampKindHSLColor
+		}{Type: "hsl_color", StampKindHSLColor: value.HSLColor})
 	}
 
 	if err != nil {
@@ -664,6 +676,7 @@ func (value StampKind) MarshalJSON() ([]byte, error) {
 	return raw, nil
 }
 
+// StampSize represents the StampSize contract.
 type StampSize string
 
 const (
@@ -699,6 +712,8 @@ const BlankLineName = "traq.blank_line"
 
 func (*BlankLine) NodePayload() {}
 
+func (*BlankLine) NodeKind() string { return BlankLineName }
+
 func (*BlankLine) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "block", Children: ast.ChildStructure{Kind: "leaf"}}
 }
@@ -706,6 +721,8 @@ func (*BlankLine) NodeStructure() ast.NodeStructure {
 const EmbeddingName = "traq.embedding"
 
 func (*Embedding) NodePayload() {}
+
+func (*Embedding) NodeKind() string { return EmbeddingName }
 
 func (*Embedding) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "leaf"}}
@@ -715,6 +732,8 @@ const ReferenceName = "traq.reference"
 
 func (*Reference) NodePayload() {}
 
+func (*Reference) NodeKind() string { return ReferenceName }
+
 func (*Reference) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "leaf"}}
 }
@@ -723,6 +742,8 @@ const SpoilerName = "traq.spoiler"
 
 func (*Spoiler) NodePayload() {}
 
+func (*Spoiler) NodeKind() string { return SpoilerName }
+
 func (*Spoiler) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"inline"}, Nonempty: false}}
 }
@@ -730,6 +751,8 @@ func (*Spoiler) NodeStructure() ast.NodeStructure {
 const StampName = "traq.stamp"
 
 func (*Stamp) NodePayload() {}
+
+func (*Stamp) NodeKind() string { return StampName }
 
 func (*Stamp) NodeStructure() ast.NodeStructure {
 	return ast.NodeStructure{Role: "inline", Children: ast.ChildStructure{Kind: "leaf"}}

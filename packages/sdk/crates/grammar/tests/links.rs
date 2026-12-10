@@ -12,7 +12,7 @@ fn direct_and_reference_images_share_the_same_node_contract() {
         "![alt][image]\n\n[image]: https://example.com/a.png",
     ] {
         let document = parser.parse(source).unwrap();
-        let paragraph = &document.children[0];
+        let paragraph = &document.children()[0];
 
         assert_eq!(paragraph.children.len(), 1, "{source}");
         let image = paragraph.children[0].payload::<Image>().unwrap();
@@ -42,11 +42,11 @@ fn links_cannot_contain_other_links() {
         "[outer [inner](/inner)](/outer)",
     ] {
         let document = parser.parse_inline(source).unwrap();
-        assert_no_nested_links(&document.children, false);
+        assert_no_nested_links(document.children(), false);
 
         assert!(
             document
-                .children
+                .children()
                 .iter()
                 .any(|node| node.payload::<Link>().is_some())
         );
@@ -57,7 +57,7 @@ fn links_cannot_contain_other_links() {
 fn images_remain_valid_inside_links_and_can_contain_autolink_labels() {
     let parser = presets::traq::v1::parser();
     let document = parser.parse_inline("[![alt](/image)](/page)").unwrap();
-    let link = &document.children[0];
+    let link = &document.children()[0];
 
     assert_eq!(link.payload::<Link>().unwrap().destination, "/page");
     assert!(link.children[0].payload::<Image>().is_some());
@@ -66,7 +66,7 @@ fn images_remain_valid_inside_links_and_can_contain_autolink_labels() {
         .parse_inline("![<https://example.com>](/image)")
         .unwrap();
 
-    let image = &document.children[0];
+    let image = &document.children()[0];
 
     assert!(image.payload::<Image>().is_some());
 
@@ -93,7 +93,9 @@ fn destination_syntax_is_independent_of_rendering_policy() {
             format!("[x][r]\n\n[r]: {destination}"),
         ] {
             let document = parser.parse(&source).unwrap();
-            let link = document.children[0].children[0].payload::<Link>().unwrap();
+            let link = document.children()[0].children[0]
+                .payload::<Link>()
+                .unwrap();
 
             assert_eq!(link.destination, destination, "{source}");
         }
@@ -103,7 +105,10 @@ fn destination_syntax_is_independent_of_rendering_policy() {
             .unwrap();
 
         assert_eq!(
-            document.children[0].payload::<Image>().unwrap().destination,
+            document.children()[0]
+                .payload::<Image>()
+                .unwrap()
+                .destination,
             destination
         );
     }
@@ -120,10 +125,13 @@ fn destinations_are_encoded_without_losing_source_notation() {
     ] {
         let document = parser.parse_inline(source).unwrap();
 
-        assert_eq!(document.source, source);
+        assert_eq!(document.source(), source);
 
         assert_eq!(
-            document.children[0].payload::<Link>().unwrap().destination,
+            document.children()[0]
+                .payload::<Link>()
+                .unwrap()
+                .destination,
             "https://example.com/%E6%97%A5%E6%9C%AC"
         );
     }
@@ -136,7 +144,7 @@ fn scheme_less_angle_links_are_a_traq_extension() {
 
     assert!(
         commonmark
-            .children
+            .children()
             .iter()
             .all(|node| node.payload::<Link>().is_none())
     );
@@ -144,7 +152,7 @@ fn scheme_less_angle_links_are_a_traq_extension() {
     let traq = presets::traq::v1::parser().parse_inline(source).unwrap();
 
     let links: Vec<_> = traq
-        .children
+        .children()
         .iter()
         .filter_map(|node| node.payload::<Link>())
         .collect();
@@ -167,7 +175,7 @@ fn bare_scheme_urls_are_an_opt_in_traq_extension() {
 
     assert!(
         commonmark
-            .children
+            .children()
             .iter()
             .all(|node| node.payload::<Link>().is_none())
     );
@@ -175,7 +183,7 @@ fn bare_scheme_urls_are_an_opt_in_traq_extension() {
     let traq = presets::traq::v1::parser().parse_inline(source).unwrap();
 
     let links: Vec<_> = traq
-        .children
+        .children()
         .iter()
         .filter_map(|node| node.payload::<Link>())
         .collect();
@@ -195,10 +203,13 @@ fn malformed_unicode_hosts_do_not_panic_or_lose_ports() {
         let source = format!("[x]({destination})");
         let document = parser.parse_inline(&source).unwrap();
 
-        assert_eq!(document.source, source);
+        assert_eq!(document.source(), source);
 
         assert_eq!(
-            document.children[0].payload::<Link>().unwrap().destination,
+            document.children()[0]
+                .payload::<Link>()
+                .unwrap()
+                .destination,
             encoded
         );
     }

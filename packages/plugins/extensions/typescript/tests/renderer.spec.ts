@@ -16,7 +16,8 @@ import {
 } from '@traq-flavored-markdown/plugin-extensions/nodes'
 import { expect, test } from 'bun:test'
 
-import { plugin } from '../src/renderer/index.js'
+import { createHtmlPlugin } from '../src/renderer/index.js'
+import { createMathRenderer } from '../src/renderer/math.js'
 
 function document(): ReadonlyDocument {
   const cell = (start: number): ReadonlyNode => ({
@@ -72,7 +73,7 @@ test('table nodes share dispatch, ancestry, column alignment and node-bound plan
     }
   )
 
-  const extensions = plugin().withReplacedHandler(
+  const extensions = createHtmlPlugin().withReplacedHandler(
     definitions.Row,
     (_node, ctx) => '<tr class="custom">' + ctx.renderChildren() + '</tr>\n'
   )
@@ -112,14 +113,14 @@ test('custom math adapters are optional and missing adapters preserve escaped so
   }
 
   expect(
-    createRenderer(new PresetBuilder().add(plugin()).build(), {
+    createRenderer(new PresetBuilder().add(createHtmlPlugin()).build(), {
       schema
     }).render(input)
   ).toBe('$&lt;x&gt;$')
 
   const seen: unknown[][] = []
 
-  const custom = plugin({
+  const custom = createHtmlPlugin({
     math: (tex, displayMode) => {
       seen.push([tex, displayMode])
       return '<math />'
@@ -133,4 +134,16 @@ test('custom math adapters are optional and missing adapters preserve escaped so
   ).toBe('<math />')
 
   expect(seen).toEqual([['<x>', false]])
+})
+
+test('KaTeX global definitions stay within the expression being rendered', () => {
+  const macros = { '\\sample': 'x' }
+  const render = createMathRenderer({ macros })
+  const initial = render('\\sample', false)
+  const redefined = render('\\gdef\\sample{y}\\sample', false)
+
+  expect(redefined).not.toBe(initial)
+  expect(redefined).toContain('>y<')
+  expect(render('\\sample', false)).toBe(initial)
+  expect(macros).toEqual({ '\\sample': 'x' })
 })

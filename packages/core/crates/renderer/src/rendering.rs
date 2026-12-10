@@ -2,7 +2,7 @@ use crate::{Error, RenderPreset, Result};
 use markdown_ast::Node;
 use std::cell::Cell;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RenderLimits {
     pub output_bytes: usize,
     /// Includes writes into temporary captures as well as final output.
@@ -18,6 +18,7 @@ impl Default for RenderLimits {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Renderer {
     preset: RenderPreset,
     limits: RenderLimits,

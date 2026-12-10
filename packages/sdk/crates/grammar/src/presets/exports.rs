@@ -9,7 +9,7 @@ pub(crate) fn catalog() -> Catalog {
 
         assert!(
             catalog
-                .exports
+                .exports_mut()
                 .plugins
                 .entry(feature.export.group.into())
                 .or_default()
@@ -23,6 +23,6 @@ pub(crate) fn catalog() -> Catalog {
         catalog.preset(&(preset.builder)()).expect("valid preset");
     }
 
-    catalog.exports.presets = crate::bindings::preset_exports();
+    catalog.exports_mut().presets = crate::bindings::preset_exports();
     catalog
 }

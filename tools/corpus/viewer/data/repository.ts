@@ -119,7 +119,8 @@ export class ReportRepository {
     this.chunks.set(key, task)
 
     if (this.chunks.size > 10) {
-      this.chunks.delete(this.chunks.keys().next().value!)
+      const oldest = this.chunks.keys().next()
+      if (!oldest.done) this.chunks.delete(oldest.value)
     }
 
     try {
@@ -196,7 +197,7 @@ export class ReportRepository {
             continue
           }
 
-          if (search && !rows![index].source.toLowerCase().includes(search)) {
+          if (rows && !rows[index]?.source.toLowerCase().includes(search)) {
             continue
           }
 
@@ -232,7 +233,8 @@ export class ReportRepository {
       this.filters.set(key, cached)
 
       if (this.filters.size > 4) {
-        this.filters.delete(this.filters.keys().next().value!)
+        const oldest = this.filters.keys().next()
+        if (!oldest.done) this.filters.delete(oldest.value)
       }
     }
 

@@ -57,10 +57,7 @@ export const restoreMarkdownSourceCaret = (view: EditorView) => {
 
     if (position !== start && position !== end) return
 
-    const offset = Array.prototype.indexOf.call(
-      hidden.parentNode.childNodes,
-      hidden
-    ) as number
+    const offset = Array.from(hidden.parentNode.childNodes).indexOf(hidden)
 
     point = {
       node: hidden.parentNode,

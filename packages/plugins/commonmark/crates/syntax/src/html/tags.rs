@@ -18,15 +18,16 @@ pub(super) fn inline_end(source: &str) -> Option<usize> {
             r"(?s)^(?:{}|<!---?>|<!--.*?-->|<\?.*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[.*?\]\]>)",
             open_close()
         ))
-        .unwrap()
+        .expect("valid regular expression")
     });
 
     INLINE.find(source).map(|matched| matched.end())
 }
 
 pub(super) fn complete_tag(line: &str) -> bool {
-    static TAG: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(&format!(r"^{}[ \t]*$", open_close())).unwrap());
+    static TAG: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(r"^{}[ \t]*$", open_close())).expect("valid regular expression")
+    });
 
     TAG.is_match(line)
 }

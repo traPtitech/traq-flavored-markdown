@@ -1,5 +1,12 @@
 import path from 'node:path'
 
+import {
+  jsonArray,
+  jsonObject,
+  jsonString,
+  optionalField,
+  parseJson
+} from './infrastructure/json.ts'
 import { captureProcess } from './infrastructure/process.ts'
 import {
   type GoModule,
@@ -98,8 +105,43 @@ async function go(cwd: string, args: string[], workspaceOff = false) {
   })
 }
 
-const readWork = async (root: string) =>
-  JSON.parse(await go(root, ['work', 'edit', '-json'])) as GoWork
+async function readWork(root: string): Promise<GoWork> {
+  const location = 'go work edit -json'
+  const work = jsonObject(
+    parseJson(await go(root, ['work', 'edit', '-json']), location),
+    location
+  )
+  const endpoint = (value: unknown, field: string) => {
+    const info = jsonObject(value, field)
+    const version = optionalField(info.Version, field + '.Version', jsonString)
+    return {
+      Path: jsonString(info.Path, field + '.Path'),
+      ...(version === undefined ? {} : { Version: version })
+    }
+  }
+
+  return {
+    Use:
+      work.Use === null || work.Use === undefined
+        ? null
+        : jsonArray(work.Use, 'go.work Use').map(value => ({
+            DiskPath: jsonString(
+              jsonObject(value, 'go.work use').DiskPath,
+              'go.work use DiskPath'
+            )
+          })),
+    Replace:
+      work.Replace === null || work.Replace === undefined
+        ? null
+        : jsonArray(work.Replace, 'go.work Replace').map(value => {
+            const replacement = jsonObject(value, 'go.work replacement')
+            return {
+              Old: endpoint(replacement.Old, 'go.work replacement Old'),
+              New: endpoint(replacement.New, 'go.work replacement New')
+            }
+          })
+  }
+}
 
 export async function runGoRelease(args: string[], root = repositoryRoot) {
   const [version, mode, ...rest] = args

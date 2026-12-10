@@ -3,8 +3,8 @@ mod catalog;
 mod composition;
 mod exports;
 mod ids;
-pub use catalog::{Catalog, CatalogDescription, PresetSpec, RulePhase, RuleSpec};
-pub use composition::{Composition, GroupSpec, PluginSpec};
+pub use catalog::{Catalog, CatalogDescription, PresetSpec, RuleSpec};
+pub use composition::{Composition, CompositionError, GroupSpec, PluginSpec};
 pub use exports::{CatalogExports, ExportEntry, ExportTree};
 pub use ids::{GroupId, PluginId, PresetId, RuleId};
 
@@ -34,15 +34,24 @@ pub fn grammars() -> &'static std::collections::BTreeMap<String, crate::Grammar>
 }
 
 /// Resolve the exact stored identifier; unknown versions never use a fallback.
-pub fn grammar(version: &str) -> Result<crate::Grammar, crate::grammar::BuildError> {
+pub fn grammar(version: &str) -> Result<crate::Grammar, UnknownPreset> {
     grammars()
         .get(version)
         .cloned()
-        .ok_or_else(|| crate::grammar::BuildError::InvalidDefinition {
-            reason: format!("unknown grammar version: {version}"),
-        })
+        .ok_or_else(|| UnknownPreset(version.to_owned()))
 }
 
-pub fn parser(version: &str) -> Result<crate::Parser, crate::grammar::BuildError> {
+pub fn parser(version: &str) -> Result<crate::Parser, UnknownPreset> {
     grammar(version).map(|grammar| crate::Parser::new(&grammar))
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownPreset(pub String);
+
+impl std::fmt::Display for UnknownPreset {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "unknown grammar version: {}", self.0)
+    }
+}
+
+impl std::error::Error for UnknownPreset {}

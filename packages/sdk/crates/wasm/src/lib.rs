@@ -26,7 +26,7 @@ pub extern "C" fn parse(mode: u32) -> u32 {
             grammar::parse(&grammar, source, mode.try_into()?)
         });
 
-        io.reply_document(&result);
+        io.reply_document(result);
         io.output.len() as u32
     })
 }

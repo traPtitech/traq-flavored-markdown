@@ -54,7 +54,7 @@ output and work limits. Handlers write through `Output`; ordinary wrappers call
 `context.children(nodes, output)` without allocating a subtree string. Use
 `capture_children` only when transforming rendered children.
 
-`builder.register(&plugin)` returns a `RegistrationHandle`. Removal uses that
+`builder.add(&plugin)` returns a `RegistrationHandle`. Removal uses that
 handle, so editing the plugin never changes which registration is removed.
 
 Use `render(&Document)` or `render(DocumentView)` to reuse a shared immutable tree

@@ -1,4 +1,4 @@
-use markdown_commonmark::blocks::Interrupt;
+use markdown_commonmark_syntax::blocks::Interrupt;
 mod cells;
 mod parse;
 

@@ -1,5 +1,7 @@
 import path from 'node:path'
 
+import { jsonObject } from '../infrastructure/json.ts'
+import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 
@@ -50,12 +52,12 @@ export async function checkIsolatedPackages(
         directory
       )
 
-      const manifest = await Bun.file(
+      const manifest = await readPackageManifest(
         path.join(item.root, 'package.json')
-      ).json()
+      )
 
       const entries = Object.entries(
-        manifest.exports as Record<string, unknown>
+        jsonObject(manifest.exports, item.name + '.exports')
       )
         .filter(
           ([, value]) => value && typeof value === 'object' && 'import' in value

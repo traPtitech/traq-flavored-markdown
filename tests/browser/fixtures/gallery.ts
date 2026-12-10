@@ -65,13 +65,13 @@ const prepared = messages.prepare(
   )
 )
 
-append('standard', prepared.standard().html)
-append('condensed', prepared.condensed().html, 'markdown-inline-body')
+append('standard', prepared.renderStandard().html)
+append('condensed', prepared.renderCondensed().html, 'markdown-inline-body')
 
 append(
   'cards',
   prepared
-    .standard()
+    .renderStandard()
     .cards.map(card => card.type)
     .join(', '),
   ''
@@ -88,7 +88,7 @@ document.querySelector('#edit')!.addEventListener('click', () => {
   if (text.kind !== 'commonmark.text') throw new Error('Expected text fixture')
 
   text.data.value = 'modified'
-  editedView.innerHTML = renderer.render(schema.document(draft))
+  editedView.innerHTML = renderer.render(schema.createDocument(draft))
   originalView.innerHTML = renderer.render(original)
 })
 

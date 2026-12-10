@@ -1,11 +1,13 @@
 package markdown
 
 import (
+	"bytes"
 	"encoding/json"
-	"fmt"
+	"slices"
+	"strings"
 	"unicode/utf8"
 
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 )
 
 // EmbedReferences resolves Rust's ordered AST-derived candidates, preserving all other source bytes.
@@ -13,10 +15,20 @@ func EmbedReferences(
 	source string,
 	plan ReferenceEmbeddingPlan,
 	resolve func(ReferenceKind, string) (string, bool),
-) (string, error) {
-	text, err := ast.NewSourceText(source)
+) (result string, err error) {
+	defer func() { err = binding.WithOperation(err, "embedReferences") }()
+
+	text, err := NewSourceText(source)
 	if err != nil {
 		return "", err
+	}
+
+	if len(plan.Candidates) == 0 {
+		return source, nil
+	}
+
+	if resolve == nil {
+		return "", &Error{Code: ErrorCodeInvalidRequest, Message: "embedding resolver is required"}
 	}
 
 	candidates := append([]ReferenceEmbeddingCandidate(nil), plan.Candidates...)
@@ -24,22 +36,22 @@ func EmbedReferences(
 	// Validate every candidate before invoking caller code, including candidates
 	// that will be skipped after an overlapping earlier replacement is resolved.
 	for _, candidate := range candidates {
-		raw, err := text.Slice(ast.Span{Start: candidate.Start, End: candidate.End})
+		raw, err := text.Slice(Span{Start: candidate.Start, End: candidate.End})
 		if err != nil || candidate.End <= candidate.Start || raw != candidate.Raw {
-			return "", fmt.Errorf("embedding plan does not match source")
+			return "", &Error{Code: ErrorCodeInvalidRequest, Message: "embedding plan does not match source"}
 		}
 
 		if !utf8.ValidString(candidate.Name) {
-			return "", fmt.Errorf("embedding candidate is not valid UTF-8")
+			return "", &Error{Code: ErrorCodeInvalidUTF8, Message: "embedding candidate is not valid UTF-8"}
 		}
 
 		if candidate.Kind != ReferenceKindUser && candidate.Kind != ReferenceKindGroup && candidate.Kind != ReferenceKindChannel {
-			return "", fmt.Errorf("invalid embedding lookup kind")
+			return "", &Error{Code: ErrorCodeInvalidRequest, Message: "invalid embedding lookup kind"}
 		}
 	}
 
 	position := uint32(0)
-	edits := make([]ast.SourceEdit, 0, len(candidates))
+	edits := make([]SourceEdit, 0, len(candidates))
 
 	for _, candidate := range candidates {
 		if candidate.Start < position {
@@ -52,23 +64,64 @@ func EmbedReferences(
 		}
 
 		if !utf8.ValidString(id) {
-			return "", fmt.Errorf("resolved identifier is not valid UTF-8")
+			return "", &Error{Code: ErrorCodeInvalidUTF8, Message: "resolved identifier is not valid UTF-8"}
 		}
 
 		value := struct {
-			Type ReferenceKind `json:"type"`
-			Raw  string        `json:"raw"`
-			ID   string        `json:"id"`
-		}{candidate.Kind, candidate.Raw, id}
+			Type string `json:"type"`
+			Raw  string `json:"raw"`
+			ID   string `json:"id"`
+		}{string(candidate.Kind), candidate.Raw, id}
 
-		encoded, err := json.Marshal(value)
-		if err != nil {
+		var encoded bytes.Buffer
+		encoder := json.NewEncoder(&encoded)
+		encoder.SetEscapeHTML(false)
+		if err := encoder.Encode(value); err != nil {
 			return "", err
 		}
 
-		edits = append(edits, ast.SourceEdit{Span: ast.Span{Start: candidate.Start, End: candidate.End}, Text: "!" + string(encoded)})
+		edits = append(edits, SourceEdit{Span: Span{Start: candidate.Start, End: candidate.End}, Text: "!" + javascriptJSON(encoded.Bytes())})
 		position = candidate.End
 	}
 
 	return text.Replace(edits)
+}
+
+// MentionsUser reports whether the extraction mentions a user or one of their groups.
+func MentionsUser(references References, userID string, groupIDs []string) bool {
+	return slices.Contains(references.Mentions, userID) || slices.ContainsFunc(references.GroupMentions, func(id string) bool {
+		return slices.Contains(groupIDs, id)
+	})
+}
+
+// Go escapes JavaScript line separators even with HTML escaping disabled.
+func javascriptJSON(raw []byte) string {
+	raw = bytes.TrimSuffix(raw, []byte{'\n'})
+
+	if !bytes.Contains(raw, []byte("\\u2028")) && !bytes.Contains(raw, []byte("\\u2029")) {
+		return string(raw)
+	}
+
+	var output strings.Builder
+	for len(raw) > 0 {
+		if raw[0] != '\\' || len(raw) == 1 {
+			output.WriteByte(raw[0])
+			raw = raw[1:]
+			continue
+		}
+
+		switch {
+		case bytes.HasPrefix(raw, []byte("\\u2028")):
+			output.WriteRune('\u2028')
+			raw = raw[6:]
+		case bytes.HasPrefix(raw, []byte("\\u2029")):
+			output.WriteRune('\u2029')
+			raw = raw[6:]
+		default:
+			output.Write(raw[:2])
+			raw = raw[2:]
+		}
+	}
+
+	return output.String()
 }

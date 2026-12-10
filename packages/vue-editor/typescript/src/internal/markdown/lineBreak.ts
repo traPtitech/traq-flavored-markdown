@@ -7,7 +7,7 @@ import { editorTextBetween } from '../input/text.js'
 import { analyzeEditorProbe } from './analysis.js'
 import { markdownListMetadata } from './listInput.js'
 import { createMarkdownTransaction } from './operations.js'
-import { getMarkdownServices } from './services.js'
+import { requireMarkdownServices } from './services.js'
 
 export type { MarkdownLineBreakOptions } from '../../types.js'
 
@@ -30,7 +30,7 @@ export const markdownLineBreak = (
         analyzeEditorProbe(
           state.doc,
           source,
-          getMarkdownServices(state)!.analyze
+          requireMarkdownServices(state).analyze
         )
     }
   )

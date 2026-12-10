@@ -12,6 +12,7 @@ pub struct Message {
     pub citations: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Extractor {
     links: TraqUrlClassifier,
 }
@@ -48,9 +49,9 @@ impl Extractor {
             }
         } else if let Some(embedding) = node.payload::<Embedding>() {
             if let Some(id) = embedding.id.canonical() {
-                let label = labels::for_embedding(embedding.target);
+                let label = labels::for_embedding(embedding.kind);
 
-                match embedding.target {
+                match embedding.kind {
                     EmbeddingKind::File => message.attachments.push(id.to_string()),
                     EmbeddingKind::Message => message.citations.push(id.to_string()),
                 }

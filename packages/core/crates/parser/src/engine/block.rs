@@ -2,7 +2,7 @@ mod input;
 mod lines;
 pub use lines::{LineIndex, Lines};
 mod rule;
-pub use rule::BlockRule;
+pub use rule::{BlockDefinition, BlockRule};
 mod draft;
 mod scan;
 
@@ -10,9 +10,9 @@ use super::{Budget, Grammar, ParseError, ParseState, source::SourceView};
 pub use draft::{DraftContent, DraftNode, ResolvedBlock, ResolvedContent};
 pub(crate) use scan::parse;
 
-pub struct BlockBatch {
-    pub nodes: Vec<ResolvedBlock>,
-    pub metadata: ParseState,
+pub(super) struct BlockBatch {
+    pub(super) nodes: Vec<ResolvedBlock>,
+    pub(super) metadata: ParseState,
 }
 
 type Commit = Box<dyn FnOnce(&mut ParseState, &mut Budget) -> Result<(), ParseError>>;
@@ -22,7 +22,7 @@ pub struct BlockMatch {
     pub nodes: Vec<DraftNode>,
     pub(crate) commits: Vec<Commit>,
     pub following: Following,
-    pub syntax: Vec<crate::syntax::SyntaxMarker>,
+    pub(crate) detached_markers: Vec<crate::syntax::SyntaxMarker>,
 }
 
 impl BlockMatch {
@@ -32,7 +32,7 @@ impl BlockMatch {
             nodes: vec![node],
             commits: vec![],
             following: Following::Policy,
-            syntax: vec![],
+            detached_markers: vec![],
         }
     }
 
@@ -42,16 +42,13 @@ impl BlockMatch {
             nodes: vec![],
             commits: vec![],
             following: Following::Preserve,
-            syntax: vec![],
+            detached_markers: vec![],
         }
     }
 
     #[must_use]
-    pub fn with_syntax(mut self, syntax: Option<crate::syntax::SourceSyntax>) -> Self {
-        if let Some(syntax) = syntax {
-            self.syntax = syntax.markers;
-        }
-
+    pub fn with_detached_markers(mut self, markers: Vec<crate::syntax::SyntaxMarker>) -> Self {
+        self.detached_markers = markers;
         self
     }
 
@@ -126,7 +123,7 @@ impl BlockInput<'_> {
             context: &context,
         };
 
-        self.grammar.data.block.iter().any(|entry| {
+        self.grammar.block_rules().iter().any(|entry| {
             entry
                 .data
                 .implementation

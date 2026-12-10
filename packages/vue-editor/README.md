@@ -12,7 +12,7 @@ import {
   ReferenceInput,
   type ReferenceInputAdapter
 } from '@traq-flavored-markdown/vue-editor'
-import '@traq-flavored-markdown/vue-editor/style.css'
+import '@traq-flavored-markdown/vue-editor/index.css'
 import { ref } from 'vue'
 
 type Task = { number: number; title: string }
@@ -122,7 +122,7 @@ inserts plain text. A host may provide validated structured `read`/`write` hooks
 and an optional `fromText` conversion. Server identity, schema validation and
 cross-application clipboard compatibility belong to that host codec.
 
-Import `/style.css`. Theme through CSS custom properties such as
+Import `/index.css`. Theme through CSS custom properties such as
 `--tfm-editor-placeholder-color`, `--tfm-editor-placeholder-opacity`, `--tfm-editor-accent`, `--tfm-editor-reference-background`, `--tfm-editor-focus`, `--tfm-editor-muted`, `--tfm-editor-spoiler-background`, `--tfm-editor-border`, `--tfm-editor-mark-color`, `--tfm-editor-mark-background`, `--tfm-editor-code-background`.
 The previous `--reference-input-*`, `--input-placeholder-*`, and `--markdown-*`
 variables remain fallbacks for existing themes.

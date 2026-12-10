@@ -139,7 +139,7 @@ impl State<'_> {
             end: position.end,
         };
 
-        if !span.valid_child_of(parent, previous_end, self.source) {
+        if !span.is_valid_child_of(parent, previous_end, self.source) {
             return Err(CodecError::new(ErrorKind::InvalidSpan {
                 parent,
                 previous_end,

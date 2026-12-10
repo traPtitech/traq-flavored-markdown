@@ -2,6 +2,7 @@ use markdown_ast::ValidationError;
 use markdown_definitions::RegistrationError;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Error {
     Validation(ValidationError),
     Registration(RegistrationError),
@@ -10,6 +11,20 @@ pub enum Error {
 }
 
 impl Error {
+    pub fn resource(&self) -> Option<&'static str> {
+        match self {
+            Self::Validation(error) => error.resource(),
+            _ => None,
+        }
+    }
+
+    pub fn validation(&self) -> Option<&ValidationError> {
+        match self {
+            Self::Validation(error) => Some(error),
+            _ => None,
+        }
+    }
+
     pub fn code(&self) -> &'static str {
         match self {
             Self::Validation(error) => error.code(),

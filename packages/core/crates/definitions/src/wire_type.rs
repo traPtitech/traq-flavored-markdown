@@ -8,16 +8,6 @@ pub trait WireTypeKey {
     fn wire_key() -> String;
 }
 
-/// Implement stable wire kinds from a plugin-owned node catalog.
-#[macro_export]
-macro_rules! implement_wire_kinds {
-    ($group:literal; $($payload:ty => $kind:literal),+ $(,)?) => {
-        $(impl $crate::WireTypeKey for $payload {
-            fn wire_key() -> String { $kind.into() }
-        })+
-    };
-}
-
 macro_rules! primitives {
     ($($ty:ty => $key:literal),* $(,)?) => { $(
         impl WireTypeKey for $ty {

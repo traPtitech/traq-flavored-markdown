@@ -1,7 +1,7 @@
 use markdown_commonmark_contracts::{CodeBlock, Heading, Image, InlineCode, ListItem, Strong};
 use markdown_parser::{
     Node, NodeData, Span,
-    syntax::{MarkerKind, NodeSyntax, SourceSyntax},
+    syntax::{MarkerKind, NodeSyntax, SourceSyntax, SyntaxMarker},
 };
 use traq_markdown_grammar::presets;
 
@@ -48,14 +48,14 @@ fn source_capture_preserves_the_ast_and_exact_marker_pairing() {
         let parsed = parser.parse_with_syntax(source).unwrap();
 
         assert_eq!(
-            parsed.document.children,
-            parser.parse(source).unwrap().children
+            parsed.document.children(),
+            parser.parse(source).unwrap().children()
         );
     }
 
     let source = "> 😀 **a\r\n> b**";
     let parsed = parser.parse_with_syntax(source).unwrap();
-    let facts = find::<Strong>(&parsed.document.children, &parsed.syntax.children);
+    let facts = find::<Strong>(parsed.document.children(), &parsed.syntax.children);
 
     assert_eq!(slices(source, &facts.content), ["a\r\n", "b"]);
 
@@ -63,7 +63,10 @@ fn source_capture_preserves_the_ast_and_exact_marker_pairing() {
         facts
             .markers
             .iter()
-            .map(|marker| marker.kind)
+            .map(|marker| match marker {
+                SyntaxMarker::Marker { kind, .. } => *kind,
+                SyntaxMarker::Prefix { .. } => panic!("unexpected prefix"),
+            })
             .collect::<Vec<_>>(),
         [MarkerKind::Open, MarkerKind::Close]
     );
@@ -72,19 +75,19 @@ fn source_capture_preserves_the_ast_and_exact_marker_pairing() {
         facts
             .markers
             .iter()
-            .flat_map(|marker| slices(source, &marker.spans))
+            .flat_map(|marker| slices(source, marker.spans()))
             .collect::<Vec<_>>(),
         ["**", "**"]
     );
 
     let source = "`` a ` b ``";
     let parsed = parser.parse_inline_with_syntax(source).unwrap();
-    let facts = find::<InlineCode>(&parsed.document.children, &parsed.syntax.children);
+    let facts = find::<InlineCode>(parsed.document.children(), &parsed.syntax.children);
 
     assert_eq!(slices(source, &facts.content), [" a ` b "]);
 
     assert_eq!(
-        parsed.document.children[0]
+        parsed.document.children()[0]
             .payload::<InlineCode>()
             .unwrap()
             .literal,
@@ -102,15 +105,18 @@ fn block_syntax_retains_closed_unclosed_and_indented_code_sources() {
         ("    x\n    y", vec!["x\n", "y"], false),
     ] {
         let parsed = parser.parse_with_syntax(source).unwrap();
-        let facts = find::<CodeBlock>(&parsed.document.children, &parsed.syntax.children);
+        let facts = find::<CodeBlock>(parsed.document.children(), &parsed.syntax.children);
 
         assert_eq!(slices(source, &facts.content), content);
 
         assert_eq!(
-            facts
-                .markers
-                .iter()
-                .any(|marker| marker.kind == MarkerKind::Close),
+            facts.markers.iter().any(|marker| matches!(
+                marker,
+                SyntaxMarker::Marker {
+                    kind: MarkerKind::Close,
+                    ..
+                }
+            )),
             close
         );
     }
@@ -120,10 +126,10 @@ fn block_syntax_retains_closed_unclosed_and_indented_code_sources() {
         ("title\n---", "title", "---"),
     ] {
         let parsed = parser.parse_with_syntax(source).unwrap();
-        let facts = find::<Heading>(&parsed.document.children, &parsed.syntax.children);
+        let facts = find::<Heading>(parsed.document.children(), &parsed.syntax.children);
 
         assert_eq!(slices(source, &facts.content), [content]);
-        assert_eq!(slices(source, &facts.markers[0].spans), [marker]);
+        assert_eq!(slices(source, facts.markers[0].spans()), [marker]);
     }
 }
 
@@ -132,31 +138,40 @@ fn reference_definitions_and_partial_tab_prefixes_keep_their_source_facts() {
     let parser = presets::traq::v1::parser();
     let source = "![alt][asset]\n\n[asset]: https://example.com/image.png";
     let parsed = parser.parse_with_syntax(source).unwrap();
-    let image = find::<Image>(&parsed.document.children, &parsed.syntax.children);
+    let image = find::<Image>(parsed.document.children(), &parsed.syntax.children);
 
     assert_eq!(slices(source, &image.content), ["alt"]);
     assert_eq!(parsed.syntax.detached.len(), 1);
-    assert_eq!(parsed.syntax.detached[0].kind, MarkerKind::Definition);
+    assert!(matches!(
+        parsed.syntax.detached[0],
+        SyntaxMarker::Marker {
+            kind: MarkerKind::Definition,
+            ..
+        }
+    ));
 
     assert_eq!(
-        slices(source, &parsed.syntax.detached[0].spans),
+        slices(source, parsed.syntax.detached[0].spans()),
         ["[asset]: https://example.com/image.png"]
     );
 
     let source = "- a\n\t**b**";
     let parsed = parser.parse_with_syntax(source).unwrap();
-    let item = find::<ListItem>(&parsed.document.children, &parsed.syntax.children);
+    let item = find::<ListItem>(parsed.document.children(), &parsed.syntax.children);
 
     let prefixes: Vec<_> = item
         .markers
         .iter()
-        .filter(|marker| marker.kind == MarkerKind::Prefix)
+        .filter_map(|marker| match marker {
+            SyntaxMarker::Prefix { spans, columns, .. } => Some((spans, *columns)),
+            SyntaxMarker::Marker { .. } => None,
+        })
         .collect();
 
     assert_eq!(prefixes.len(), 2);
-    assert_eq!(slices(source, &prefixes[1].spans), ["\t"]);
-    assert_eq!(prefixes[1].columns, Some(2));
-    let strong = find::<Strong>(&parsed.document.children, &parsed.syntax.children);
+    assert_eq!(slices(source, prefixes[1].0), ["\t"]);
+    assert_eq!(prefixes[1].1, 2);
+    let strong = find::<Strong>(parsed.document.children(), &parsed.syntax.children);
 
     assert_eq!(slices(source, &strong.content), ["b"]);
 }
@@ -202,7 +217,7 @@ fn invalid_external_source_facts_fail_without_changing_normal_parsing() {
 
 #[test]
 fn repeated_origin_scans_in_nested_emphasis_obey_the_work_limit() {
-    use markdown_parser::{Limits, ParseError, ParseResource};
+    use markdown_parser::{ParseError, ParseLimits, ParseResource};
 
     let source = format!(
         "{}{}{}",
@@ -217,9 +232,9 @@ fn repeated_origin_scans_in_nested_emphasis_obey_the_work_limit() {
             .is_ok()
     );
 
-    let parser = presets::traq::v1::parser().with_limits(Limits {
+    let parser = presets::traq::v1::parser().with_limits(ParseLimits {
         work: 75_000,
-        ..Limits::default()
+        ..ParseLimits::default()
     });
 
     assert!(parser.parse_inline(&source).is_ok());
@@ -227,7 +242,8 @@ fn repeated_origin_scans_in_nested_emphasis_obey_the_work_limit() {
     assert!(matches!(
         parser.parse_inline_with_syntax(&source),
         Err(ParseError::ResourceLimit {
-            resource: ParseResource::Work
+            resource: ParseResource::Work,
+            ..
         })
     ));
 }

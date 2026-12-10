@@ -1,5 +1,6 @@
 {
   "extends": "../../tsconfig.browser.json",
+  "compilerOptions": { "types": ["vite/client"] },
   "include": ["viewer/**/*.ts", "viewer/**/*.tsx"],
   "exclude": [
     "viewer/**/*.spec.ts",

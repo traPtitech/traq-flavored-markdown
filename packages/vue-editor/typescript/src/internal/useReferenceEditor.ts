@@ -39,8 +39,8 @@ interface ReferenceEditorOptions<R> {
     singleLine: boolean
     readonly: boolean
     markdown: boolean
-    documentKey?: string | number
-    preparePaste?: PreparePaste
+    documentKey?: string | number | undefined
+    preparePaste?: PreparePaste | undefined
   }
 
   attributes: (suggestions: SuggestionController) => Record<string, string>
@@ -65,8 +65,8 @@ export default function useReferenceEditor<R>(
     const previous = inputLifecycleKey.getState(current.state)
 
     if (
-      Object.entries(runtime).every(
-        ([key, value]) => previous?.[key as keyof InputRuntimeState] === value
+      (['composing', 'focused', 'markdown'] as const).every(
+        key => !(key in runtime) || previous?.[key] === runtime[key]
       )
     ) {
       return
@@ -169,9 +169,9 @@ export default function useReferenceEditor<R>(
     extensions: inputExtensions({
       label,
       singleLine: props.singleLine,
-      editText: adapter.editText,
+      ...(adapter.editText ? { editText: adapter.editText } : {}),
       isComposing,
-      markdown: adapter.markdown,
+      ...(adapter.markdown ? { markdown: adapter.markdown } : {}),
       normalize: adapter.references.normalize
     }),
 

@@ -103,10 +103,7 @@ fn reference_target(
         end += close + 1;
     }
 
-    let (target, title) = input
-        .state::<references::ReferenceMap>()?
-        .0
-        .get(&references::key(label))?;
+    let (target, title) = input.state::<references::ReferenceMap>()?.get(label)?;
 
     Some(ParsedDestination {
         end,
@@ -194,7 +191,7 @@ fn valid_scheme(value: &str) -> bool {
 
 fn email(value: &str) -> bool {
     static EMAIL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$").unwrap()
+        regex::Regex::new(r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$").expect("valid regular expression")
     });
 
     EMAIL.is_match(value)

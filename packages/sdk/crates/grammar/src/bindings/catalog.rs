@@ -10,7 +10,7 @@ use serde::Serialize;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RuleSpec {
     pub name: Option<String>,
-    pub phase: RulePhase,
+    pub phase: markdown_parser::ParsePhase,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -22,44 +22,56 @@ pub struct PresetSpec {
 
 #[derive(Default)]
 pub struct Catalog {
-    pub(super) groups: Vec<PluginGroup>,
-    pub(super) plugins: Vec<SyntaxPlugin>,
-    pub(super) rules: Vec<Contribution>,
-    pub(super) presets: Vec<PresetSpec>,
-    pub exports: CatalogExports,
+    groups: Vec<(PluginGroup, GroupSpec)>,
+    plugins: Vec<(SyntaxPlugin, PluginSpec)>,
+    rules: Vec<Contribution>,
+    presets: Vec<PresetSpec>,
+    exports: CatalogExports,
 }
 
 impl Catalog {
+    pub fn exports(&self) -> &CatalogExports {
+        &self.exports
+    }
+
+    pub(crate) fn exports_mut(&mut self) -> &mut CatalogExports {
+        &mut self.exports
+    }
+
     fn group(&mut self, group: &PluginGroup) -> GroupId {
-        if let Some(index) = self.groups.iter().position(|g| g == group) {
+        if let Some(index) = self.groups.iter().position(|(g, _)| g == group) {
             return GroupId(index);
         }
 
-        if let Some(parent) = group.parent() {
-            self.group(parent);
-        }
+        let parent = group.parent().map(|parent| self.group(parent));
+        let spec = GroupSpec {
+            parent,
+            name: group.name().to_owned(),
+        };
 
-        self.groups.push(group.clone());
+        self.groups.push((group.clone(), spec));
         GroupId(self.groups.len() - 1)
     }
 
     pub fn plugin(&mut self, plugin: &SyntaxPlugin) -> PluginId {
-        if let Some(index) = self.plugins.iter().position(|p| p.same(plugin)) {
+        if let Some(index) = self.plugins.iter().position(|(p, _)| p.same(plugin)) {
             return PluginId(index);
         }
 
-        if let Some(group) = plugin.namespace() {
-            self.group(group);
-        }
+        let group = plugin.namespace().map(|group| self.group(group));
+        let rules = plugin.rules().iter().map(|rule| self.rule(rule)).collect();
 
-        for rule in plugin.rules() {
-            if !self.rules.iter().any(|r| r.same(rule)) {
-                self.rules.push(rule.clone());
-            }
-        }
+        let id = PluginId(self.plugins.len());
+        let spec = PluginSpec {
+            group,
+            name: plugin.name().to_owned(),
+            rules,
+            text_provider: plugin.has_text_provider().then_some(id),
+            block_policy: plugin.has_block_policy().then_some(id),
+        };
 
-        self.plugins.push(plugin.clone());
-        PluginId(self.plugins.len() - 1)
+        self.plugins.push((plugin.clone(), spec));
+        id
     }
 
     pub fn preset(
@@ -73,7 +85,7 @@ impl Catalog {
         let description = definition.describe();
         let plugins = definition.plugins().map(|p| self.plugin(p)).collect();
 
-        let order = definition.rules().map(|r| self.rule_index(r)).collect();
+        let order = definition.rules().map(|r| self.rule(r)).collect();
 
         self.presets.push(PresetSpec {
             plugins,
@@ -84,73 +96,45 @@ impl Catalog {
         Ok(PresetId(self.presets.len() - 1))
     }
 
-    fn rule_index(&self, rule: &Contribution) -> RuleId {
-        RuleId(
-            self.rules
-                .iter()
-                .position(|r| r.same(rule))
-                .expect("registered rule"),
-        )
+    fn rule(&mut self, rule: &Contribution) -> RuleId {
+        if let Some(index) = self
+            .rules
+            .iter()
+            .position(|registered| registered.same(rule))
+        {
+            return RuleId(index);
+        }
+
+        let id = RuleId(self.rules.len());
+        self.rules.push(rule.clone());
+        id
     }
 
     pub fn preset_composition(&self, index: PresetId) -> Option<Composition> {
         let preset = self.presets.get(index.0)?;
+        let plugins = preset
+            .plugins
+            .iter()
+            .map(|id| self.plugins.get(id.0).map(|(_, spec)| spec.clone()))
+            .collect::<Option<Vec<_>>>()?;
 
         Some(Composition {
             groups: self.group_specs(),
-            plugins: preset
-                .plugins
-                .iter()
-                .map(|&i| self.plugin_spec(&self.plugins[i.0]))
-                .collect(),
+            plugins,
             order: preset.order.clone(),
         })
     }
 
-    fn group_specs(&self) -> Vec<GroupSpec> {
-        self.groups
-            .iter()
-            .map(|g| GroupSpec {
-                parent: g.parent().map(|p| {
-                    GroupId(
-                        self.groups
-                            .iter()
-                            .position(|g| g == p)
-                            .expect("registered parent"),
-                    )
-                }),
-                name: g.name().to_owned(),
-            })
-            .collect()
+    pub(super) fn registered_plugin(&self, id: PluginId) -> Option<&SyntaxPlugin> {
+        self.plugins.get(id.0).map(|(plugin, _)| plugin)
     }
 
-    fn plugin_spec(&self, plugin: &SyntaxPlugin) -> PluginSpec {
-        let provider_index = || {
-            PluginId(
-                self.plugins
-                    .iter()
-                    .position(|p| p.same(plugin))
-                    .expect("registered plugin"),
-            )
-        };
+    pub(super) fn registered_rule(&self, id: RuleId) -> Option<&Contribution> {
+        self.rules.get(id.0)
+    }
 
-        PluginSpec {
-            group: plugin.namespace().map(|g| {
-                GroupId(
-                    self.groups
-                        .iter()
-                        .position(|p| p == g)
-                        .expect("registered namespace"),
-                )
-            }),
-
-            name: plugin.name().to_owned(),
-
-            rules: plugin.rules().iter().map(|r| self.rule_index(r)).collect(),
-
-            text_provider: plugin.has_text_provider().then(provider_index),
-            block_policy: plugin.has_block_policy().then(provider_index),
-        }
+    fn group_specs(&self) -> Vec<GroupSpec> {
+        self.groups.iter().map(|(_, spec)| spec.clone()).collect()
     }
 
     pub fn describe(&self) -> CatalogDescription {
@@ -159,18 +143,14 @@ impl Catalog {
             .iter()
             .map(|r| RuleSpec {
                 name: r.name().map(str::to_owned),
-                phase: match r {
-                    Contribution::Block(_) => RulePhase::Block,
-                    Contribution::Inline(_) => RulePhase::Inline,
-                    Contribution::Text(_) => RulePhase::Text,
-                },
+                phase: r.phase(),
             })
             .collect::<Vec<_>>();
 
         let plugins = self
             .plugins
             .iter()
-            .map(|p| self.plugin_spec(p))
+            .map(|(_, spec)| spec.clone())
             .collect::<Vec<_>>();
 
         CatalogDescription {
@@ -181,14 +161,6 @@ impl Catalog {
             exports: self.exports.clone(),
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RulePhase {
-    Block,
-    Inline,
-    Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

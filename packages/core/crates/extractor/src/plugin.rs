@@ -30,19 +30,34 @@ impl<R> ExtractionPlugin<R> {
         handler: impl Fn(&T, AnalysisContext<'_>, &mut R) -> Result<()> + Send + Sync + 'static,
     ) -> Result<()> {
         self.handlers
-            .on::<T>(Arc::new(move |context, result| {
-                handler(
-                    context
-                        .visit
-                        .node
-                        .payload::<T>()
-                        .ok_or(Error::InvalidPayload {
-                            expected: std::any::type_name::<T>(),
-                        })?,
-                    context,
-                    result,
-                )
-            }))
+            .on::<T>(Self::handler(handler))
             .map_err(Into::into)
+    }
+
+    pub fn replace<T: NodeData>(
+        &mut self,
+        handler: impl Fn(&T, AnalysisContext<'_>, &mut R) -> Result<()> + Send + Sync + 'static,
+    ) -> Result<()> {
+        self.handlers
+            .replace::<T>(Self::handler(handler))
+            .map_err(Into::into)
+    }
+
+    fn handler<T: NodeData>(
+        handler: impl Fn(&T, AnalysisContext<'_>, &mut R) -> Result<()> + Send + Sync + 'static,
+    ) -> Handler<R> {
+        Arc::new(move |context, result| {
+            handler(
+                context
+                    .visit
+                    .node
+                    .payload::<T>()
+                    .ok_or(Error::InvalidPayload {
+                        expected: std::any::type_name::<T>(),
+                    })?,
+                context,
+                result,
+            )
+        })
     }
 }

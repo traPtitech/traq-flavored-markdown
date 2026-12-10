@@ -4,12 +4,13 @@ import (
 	"context"
 	before "corpuscomparison/go-before"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"time"
 
-	markdown "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 	worker "github.com/traPtitech/traq-flavored-markdown/tools/corpus/comparison/go"
 )
 
@@ -20,7 +21,7 @@ func main() {
 	}
 }
 
-func compare() error {
+func compare() (err error) {
 	planPath := flag.String("plan", "", "comparison plan JSON")
 	flag.Parse()
 	data, err := os.ReadFile(*planPath)
@@ -52,16 +53,20 @@ func compare() error {
 		return err
 	}
 
-	defer runtime.Close(ctx)
+	defer func() { err = errors.Join(err, runtime.Close()) }()
 	parser, err := runtime.NewParser(ctx, markdown.GrammarTraqV1)
 	if err != nil {
 		return err
 	}
 
+	defer func() { err = errors.Join(err, parser.Close()) }()
+
 	renderer, err := runtime.NewPlainTextRenderer(ctx, markdown.PlainTextOptions{Origin: plan.Origin})
 	if err != nil {
 		return err
 	}
+
+	defer func() { err = errors.Join(err, renderer.Close()) }()
 
 	initialization := worker.Initialization{BeforeMS: beforeMS, AfterMS: float64(time.Since(started).Nanoseconds()) / 1e6}
 	baseline := func(source string) (string, error) { return before.Parse(source).NotificationText(), nil }

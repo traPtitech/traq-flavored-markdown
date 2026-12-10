@@ -95,29 +95,25 @@ fn mark_pairs(
             continue;
         };
 
-        let combined = ds[i].pairing.policy.combined.is_some()
-            && i > 0
-            && end + 1 < ds.len()
-            && ds[i - 1].end == Some(end + 1)
-            && ds[i - 1].key == ds[i].key
-            && ds[i - 1].token + 1 == ds[i].token
-            && ds[end].token + 1 == ds[end + 1].token;
+        let policy = ds[i].pairing.policy;
+        let combined = policy.combined.filter(|_| {
+            i > 0
+                && end + 1 < ds.len()
+                && ds[i - 1].end == Some(end + 1)
+                && ds[i - 1].key == ds[i].key
+                && ds[i - 1].token + 1 == ds[i].token
+                && ds[end].token + 1 == ds[end + 1].token
+        });
 
         let open_token = ds[i].token;
         let close_token = ds[end].token;
 
-        let policy = ds[i].pairing.policy;
-
-        let make = if combined {
-            policy.combined.expect("combined pair was checked")
-        } else {
-            policy.single
-        };
+        let make = combined.unwrap_or(policy.single);
 
         tokens[open_token].kind = TokenKind::Open(make);
         tokens[close_token].kind = TokenKind::Close;
 
-        if combined {
+        if combined.is_some() {
             tokens[open_token].start = tokens[ds[i - 1].token].start;
             tokens[close_token].end = tokens[ds[end + 1].token].end;
             tokens[ds[i - 1].token].kind = TokenKind::Empty;

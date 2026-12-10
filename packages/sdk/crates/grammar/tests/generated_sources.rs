@@ -23,7 +23,7 @@ fn validate_children(source: &str, nodes: &[Node], syntax: &[NodeSyntax]) {
             validate_spans(source, facts.content.iter().copied());
 
             for marker in &facts.markers {
-                validate_spans(source, marker.spans.iter().copied());
+                validate_spans(source, marker.spans().iter().copied());
             }
         }
 
@@ -35,7 +35,7 @@ fn validate_syntax(source: &str, nodes: &[Node], syntax: &SyntaxTree) {
     validate_children(source, nodes, &syntax.children);
 
     for marker in &syntax.detached {
-        validate_spans(source, marker.spans.iter().copied());
+        validate_spans(source, marker.spans().iter().copied());
     }
 }
 
@@ -71,14 +71,22 @@ fn composed_sources_preserve_ast_shape_and_utf8_boundaries() {
                 let document = parser.parse(&source).unwrap();
                 let captured = parser.parse_with_syntax(&source).unwrap();
 
-                assert_eq!(document.children, captured.document.children, "{source:?}");
-                validate_syntax(&source, &document.children, &captured.syntax);
+                assert_eq!(
+                    document.children(),
+                    captured.document.children(),
+                    "{source:?}"
+                );
+                validate_syntax(&source, document.children(), &captured.syntax);
 
                 let inline = parser.parse_inline(&source).unwrap();
                 let captured = parser.parse_inline_with_syntax(&source).unwrap();
 
-                assert_eq!(inline.children, captured.document.children, "{source:?}");
-                validate_syntax(&source, &inline.children, &captured.syntax);
+                assert_eq!(
+                    inline.children(),
+                    captured.document.children(),
+                    "{source:?}"
+                );
+                validate_syntax(&source, inline.children(), &captured.syntax);
             }
         }
     }

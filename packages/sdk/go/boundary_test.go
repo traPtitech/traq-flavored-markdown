@@ -69,7 +69,7 @@ func TestValidatedSnapshotsAcrossConsumers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	defer runtime.Close(ctx)
+	defer runtime.Close()
 	parser, err := runtime.NewParser(ctx, GrammarTraqV1)
 
 	if err != nil {
@@ -198,5 +198,70 @@ func TestEmbeddingResolverCannotChangeValidatedPlan(t *testing.T) {
 
 	if err != nil || strings.Join(seen, ",") != "a,b" || !strings.Contains(output, `"id":"b"`) {
 		t.Fatalf("plan changed after validation: %q %+v %v", output, seen, err)
+	}
+}
+
+func TestSDKSourceErrors(t *testing.T) {
+	source, err := NewSourceText("é")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, sliceErr := source.Slice(Span{Start: 1, End: 2})
+	_, replaceErr := source.Replace([]SourceEdit{{Span: Span{End: 2}, Text: "\xff"}})
+	for _, check := range []struct {
+		err  error
+		code ErrorCode
+	}{{sliceErr, ErrorCodeInvalidDocument}, {replaceErr, ErrorCodeInvalidUTF8}} {
+		var detail *Error
+		var validation *ValidationError
+		if !errors.As(check.err, &detail) || detail.Code != check.code || !errors.As(check.err, &validation) {
+			t.Errorf("expected SDK error %s with AST details, got %v", check.code, check.err)
+		}
+	}
+}
+
+func TestZeroAndNilResources(t *testing.T) {
+	ctx := context.Background()
+	var nilRuntime *Runtime
+	var nilParser *Parser
+	var nilExtractor *Extractor
+	var nilProcessor *Processor
+	var nilRenderer *PlainTextRenderer
+
+	for _, resource := range []interface{ Close() error }{
+		nilRuntime, &Runtime{}, nilParser, &Parser{}, nilExtractor, &Extractor{},
+		nilProcessor, &Processor{}, nilRenderer, &PlainTextRenderer{},
+	} {
+		if err := resource.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	document, err := NewDocument(&MutableDocument{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, constructErr := nilRuntime.NewParser(ctx, GrammarTraqV1)
+	_, parseErr := nilParser.Parse(ctx, "")
+	_, extractErr := nilExtractor.Extract(ctx, document)
+	_, processErr := nilProcessor.Process(ctx, "")
+	_, renderErr := nilRenderer.Render(ctx, document)
+	for _, err := range []error{constructErr, parseErr, extractErr, processErr, renderErr} {
+		var detail *Error
+		if !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed {
+			t.Errorf("expected a disposed error, got %v", err)
+		}
+	}
+}
+
+func TestGrammarPresetIDs(t *testing.T) {
+	if !IsGrammarPresetID(string(GrammarTraqV1)) || !IsGrammarPresetID(string(GrammarCommonMark)) {
+		t.Fatal("a generated preset is missing from the catalog")
+	}
+
+	if IsGrammarPresetID("") || IsGrammarPresetID("traq.unknown") {
+		t.Fatal("an unknown preset matched")
 	}
 }

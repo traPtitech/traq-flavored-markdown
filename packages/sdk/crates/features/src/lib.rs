@@ -50,23 +50,23 @@ pub fn grammar_features(
 }
 
 #[cfg(feature = "syntax")]
-pub fn commonmark_syntax() -> &'static markdown_commonmark::Syntax {
-    static SYNTAX: LazyLock<markdown_commonmark::Syntax> =
-        LazyLock::new(markdown_commonmark::Syntax::default);
+pub fn commonmark_syntax() -> &'static markdown_commonmark_syntax::Syntax {
+    static SYNTAX: LazyLock<markdown_commonmark_syntax::Syntax> =
+        LazyLock::new(markdown_commonmark_syntax::Syntax::default);
 
     &SYNTAX
 }
 
 #[cfg(feature = "text")]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct TextOptions {
     pub explicit_links: markdown_commonmark_text::ExplicitLinkStyle,
     pub math: markdown_extensions_text::math::Style,
 }
 
 #[cfg(feature = "text")]
-impl Default for TextOptions {
-    fn default() -> Self {
+impl TextOptions {
+    pub fn traq() -> Self {
         Self {
             explicit_links: markdown_commonmark_text::ExplicitLinkStyle::LabelAndDestination,
             math: markdown_extensions_text::math::Style::DelimitedTex,
@@ -161,9 +161,7 @@ mod tests {
         let mut builder = markdown_renderer::RenderPresetBuilder::new();
 
         for feature in TextProfile::Traq.features() {
-            builder
-                .add(&feature.plugin(TextOptions::default()))
-                .unwrap();
+            builder.add(&feature.plugin(TextOptions::traq())).unwrap();
         }
 
         builder.build().unwrap();

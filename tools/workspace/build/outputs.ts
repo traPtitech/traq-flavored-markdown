@@ -1,6 +1,8 @@
 import { rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 
+import { hasErrorCode } from '../infrastructure/errors.ts'
+
 /** Full builds replace dist; TypeScript-only builds retain Wasm, CSS and metadata. */
 export async function cleanBuildOutput(
   root: string,
@@ -21,7 +23,7 @@ export async function cleanBuildOutput(
       throw new Error('Package dist is not a directory')
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+    if (hasErrorCode(error, 'ENOENT')) return
 
     throw error
   }

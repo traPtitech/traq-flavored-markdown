@@ -1,4 +1,4 @@
-import { attributes, escapeHtml } from '@traq-flavored-markdown/core/html'
+import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
 import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { definitions as extensionDefinitions } from '@traq-flavored-markdown/plugin-extensions/nodes'
@@ -77,18 +77,15 @@ function configureCommonCondensed(
 
     if (ctx.insideLink) return content
 
+    const attributes: [string, string][] = [
+      ['href', n.data.destination],
+      ...Object.entries(options.links.condensedImage.linkAttributes)
+    ]
+
+    if (n.data.title !== null) attributes.push(['title', n.data.title])
+
     return (
-      '<a' +
-      attributes([
-        ['href', n.data.destination],
-        ...Object.entries(options.links.condensedImage.linkAttributes),
-        ...(n.data.title === null
-          ? []
-          : [['title', n.data.title] as [string, string]])
-      ]) +
-      ' data-is-image>' +
-      content +
-      '</a>'
+      '<a' + renderAttributes(attributes) + ' data-is-image>' + content + '</a>'
     )
   })
 

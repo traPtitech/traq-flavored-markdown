@@ -16,7 +16,7 @@ pub enum ReferenceKind {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Reference {
     #[serde(rename = "type")]
-    pub target: ReferenceKind,
+    pub kind: ReferenceKind,
     pub id: crate::ReferenceIdentity,
     pub label: String,
 }

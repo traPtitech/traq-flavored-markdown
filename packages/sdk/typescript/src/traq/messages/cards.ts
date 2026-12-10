@@ -10,23 +10,25 @@ function pathAtOrigin(value: string, origin: string) {
   if (!base || !value.startsWith(base)) return
 
   const rest = value.slice(base.length)
-  if (rest && !['/', '?', '#'].includes(rest[0])) return
+  const first = rest[0]
+  if (first !== undefined && !['/', '?', '#'].includes(first)) return
 
   return rest
 }
 
 function resourceAtPath(rest: string): TraqLink | undefined {
-  const path = rest.split(/[?#]/, 1)[0]
+  const [path = ''] = rest.split(/[?#]/, 1)
 
   const match =
     /^\/(files|messages)\/([\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12})$/.exec(
       path
     )
-  if (!match || match[0] !== path) return
+  const [full, type, id] = match ?? []
+  if (full !== path || !type || !id) return
 
   return {
-    type: match[1] === 'files' ? 'file' : 'message',
-    id: match[2].toLowerCase()
+    type: type === 'files' ? 'file' : 'message',
+    id: id.toLowerCase()
   }
 }
 
@@ -42,7 +44,7 @@ export function classifyTraqLink(
 }
 
 /** Classify cards using the same lexical origin policy as traQ links. */
-export function resourceCardFromUrl(
+export function parseResourceCardUrl(
   value: string,
   origin: string
 ): ResourceCard | undefined {

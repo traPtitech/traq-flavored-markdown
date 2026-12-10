@@ -1,4 +1,4 @@
-use markdown_commonmark::{Syntax, html};
+use markdown_commonmark_syntax::{Syntax, html};
 use markdown_parser::GrammarBuilder;
 use markdown_parser::Parser;
 
@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Only CommonMark and the generic parser are linked; no traQ distribution.
     let document = parser.parse("# hello\n\n<b>world</b>")?;
 
-    println!("{} top-level nodes", document.children.len());
+    println!("{} top-level nodes", document.children().len());
 
     Ok(())
 }

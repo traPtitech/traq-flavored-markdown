@@ -55,7 +55,7 @@ UTF-8 string bytes, populated collection storage, boxed values, and their nested
 dynamic fields. `PayloadFields::dynamic_payload_bytes` supplies that field
 accounting. Spare capacity and allocator overhead are excluded; this budget
 does not bound retained allocator memory. `NodeData::validate_payload` checks a
-node and its direct children. Use `document.validate(limits)` for a complete tree check:
+node and its direct children. Use `document.validate_with_limits(limits)` for a complete tree check:
 it validates source and payload size, node count, depth, UTF-8 spans,
 containment, source-ordered non-overlapping siblings, and every node's data. The
 default limits are 65,536 source bytes, 8 MiB of payload bytes, 16,384 nodes,
@@ -75,7 +75,7 @@ consumes the owner to begin another edit and discards those facts.
 Consumer methods have one `DocumentInput` entry point. Passing `&Document` or
 `DocumentView` reuses the proof. Passing `&MutableDocument` explicitly crosses
 the validation boundary, with default limits, before handlers run. To select
-custom limits for a draft, call `validate(limits)` and pass the returned view.
+custom limits for a draft, call `validate_with_limits(limits)` and pass the returned view.
 Consumers still enforce codec registrations, handler support, and output limits.
 
 `Node`, `MutableDocument`, and `Document` implement `Clone`, `PartialEq`,

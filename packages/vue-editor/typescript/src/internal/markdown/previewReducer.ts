@@ -10,14 +10,13 @@ import { buildMarkdownDecorations, mergeSyntaxRanges } from './decorations.js'
 import { markdownSourceRangesAt, retainMarkdownSource } from './editing.js'
 import { markdownFormats } from './formats.js'
 import { type PreviewState, markdownPreviewMetadata } from './previewState.js'
-import { getMarkdownServices } from './services.js'
+import { requireMarkdownServices } from './services.js'
 
 export const markdownPreviewState: StateField<PreviewState> = {
   init: () => ({
     enabled: false,
     focused: false,
     composing: false,
-    compositionDecorations: undefined,
     decorations: DecorationSet.empty,
     decorationCache: new Map(),
     syntax: [],
@@ -46,7 +45,7 @@ export const markdownPreviewState: StateField<PreviewState> = {
       next.formats = markdownFormats(
         analyzeEditorDocument(
           transaction.doc,
-          getMarkdownServices(newState)!.analyze
+          requireMarkdownServices(newState).analyze
         )
       )
 
@@ -78,22 +77,33 @@ export const markdownPreviewState: StateField<PreviewState> = {
       )
     }
 
-    // 変換対象の DOM を作り直さず、開始時の装飾を文字の増減に追従させる。
-    next.compositionDecorations =
-      next.enabled && next.composing
-        ? (
-            previous.compositionDecorations ??
-            buildMarkdownDecorations(oldState, {
-              ...previous,
-              revealed: next.revealed
-            }).decorations
-          ).map(transaction.mapping, transaction.doc)
-        : undefined
+    if (next.composing) {
+      if (!next.enabled) {
+        return {
+          ...next,
+          enabled: false,
+          composing: true,
+          compositionDecorations: undefined
+        }
+      }
 
-    if (!next.composing) {
-      Object.assign(next, buildMarkdownDecorations(newState, next, previous))
+      // 変換対象の DOM を作り直さず、開始時の装飾を文字の増減に追従させる。
+      const compositionDecorations = (
+        previous.compositionDecorations ??
+        buildMarkdownDecorations(oldState, {
+          ...previous,
+          revealed: next.revealed
+        }).decorations
+      ).map(transaction.mapping, transaction.doc)
+
+      return { ...next, enabled: true, composing: true, compositionDecorations }
     }
 
-    return next
+    return {
+      ...next,
+      ...buildMarkdownDecorations(newState, next, previous),
+      composing: false,
+      compositionDecorations: undefined
+    }
   }
 }

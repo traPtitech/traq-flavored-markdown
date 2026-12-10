@@ -134,6 +134,7 @@ test('transport faults close one instance and preserve structured operation cont
     '{}',
     '{"ok":{},"error":{}}',
     '{"ok":{}}',
+    '{"error":{"code":"resource_limit","message":"bad"}}',
     '{"error":{"code":"made_up","message":"bad"}}'
   ]) {
     const runtime = await createRuntime(moduleBytes(reply))
@@ -228,6 +229,33 @@ test('valid domain errors and host request errors leave the processor reusable',
   expect(thrown(() => parser.parse('x')).code).toBe('disposed')
 })
 
+test('internal errors with resource diagnostics preserve the Wasm instance', async () => {
+  const detail = {
+    code: 'internal_error',
+    message: 'nodes limit exceeded',
+    resource: 'nodes',
+    path: '$.children[0]'
+  }
+
+  const runtime = await createRuntime(
+    moduleBytes(JSON.stringify({ error: detail }))
+  )
+  const parser = runtime.createParser('commonmark')
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const error = thrown(() => parser.parse('x'))
+    expect(error).toMatchObject({
+      code: detail.code,
+      resource: detail.resource,
+      path: detail.path,
+      operation: 'parse',
+      cause: detail
+    })
+  }
+
+  runtime.dispose()
+})
+
 test('successful values and contract mismatches are checked before reaching callers', async () => {
   const runtime = await createRuntime(
     moduleBytes('{"ok":{"source":"x","children":[]}}')
@@ -314,9 +342,8 @@ test('fused processing rejects malformed members before exposing a result', asyn
 
   const processed = runtime.createProcessor('commonmark').process('x')
 
-  expect({ ...processed, document: processed.document.document }).toEqual(
-    result
-  )
+  const { context, ...output } = processed
+  expect({ ...output, document: context.document }).toEqual(result)
 
   runtime.dispose()
 

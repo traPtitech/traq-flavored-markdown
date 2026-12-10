@@ -1,5 +1,5 @@
 use super::{
-    GrammarBuilder, SyntaxPlugin,
+    Contribution, GrammarBuilder, SyntaxPlugin,
     block::BlockRule,
     inline::{InlineRule, TextRule},
 };
@@ -7,20 +7,86 @@ use super::{
 /// Immutable compiled grammar. Its composition can be edited through a new builder.
 #[derive(Clone)]
 pub struct Grammar {
-    pub(crate) data: std::sync::Arc<Compilation>,
+    data: std::sync::Arc<Compilation>,
 }
 
-pub(crate) struct Compilation {
-    pub(crate) definition: GrammarBuilder,
-    pub(crate) inline: Vec<InlineRule>,
-    pub(crate) block: Vec<BlockRule>,
-    pub(crate) text: Vec<TextRule>,
-    pub(crate) block_policy: Option<std::sync::Arc<dyn super::block::BlockPolicy>>,
-    pub(crate) make_text: super::plugin::TextFactory,
-    pub(crate) dispatch: [Vec<usize>; 256],
+struct Compilation {
+    definition: GrammarBuilder,
+    inline: Vec<InlineRule>,
+    block: Vec<BlockRule>,
+    text: Vec<TextRule>,
+    block_policy: Option<std::sync::Arc<dyn super::block::BlockPolicy>>,
+    make_text: super::plugin::TextFactory,
+    dispatch: [Vec<usize>; 256],
 }
 
 impl Grammar {
+    pub(super) fn compile(
+        definition: GrammarBuilder,
+        make_text: super::plugin::TextFactory,
+        block_policy: Option<std::sync::Arc<dyn super::block::BlockPolicy>>,
+    ) -> Self {
+        let mut inline = Vec::new();
+        let mut block = Vec::new();
+        let mut text = Vec::new();
+
+        for rule in definition.rules() {
+            match rule {
+                Contribution::Inline(rule) => inline.push(rule.clone()),
+                Contribution::Block(rule) => block.push(rule.clone()),
+                Contribution::Text(rule) => text.push(rule.clone()),
+            }
+        }
+
+        let mut dispatch = std::array::from_fn(|_| Vec::new());
+
+        for (index, rule) in inline.iter().enumerate() {
+            let markers = rule.data.implementation.markers;
+
+            for (byte, candidates) in dispatch.iter_mut().enumerate() {
+                if markers.is_empty() || markers.contains(&(byte as u8)) {
+                    candidates.push(index);
+                }
+            }
+        }
+
+        Self {
+            data: std::sync::Arc::new(Compilation {
+                definition,
+                inline,
+                block,
+                text,
+                block_policy,
+                make_text,
+                dispatch,
+            }),
+        }
+    }
+
+    pub(super) fn inline_rules(&self) -> &[InlineRule] {
+        &self.data.inline
+    }
+
+    pub(super) fn block_rules(&self) -> &[BlockRule] {
+        &self.data.block
+    }
+
+    pub(super) fn text_rules(&self) -> &[TextRule] {
+        &self.data.text
+    }
+
+    pub(super) fn text_factory(&self) -> &super::plugin::TextFactory {
+        &self.data.make_text
+    }
+
+    pub(super) fn block_policy(&self) -> Option<&dyn super::block::BlockPolicy> {
+        self.data.block_policy.as_deref()
+    }
+
+    pub(super) fn inline_candidates(&self, byte: u8) -> &[usize] {
+        &self.data.dispatch[byte as usize]
+    }
+
     pub fn to_builder(&self) -> GrammarBuilder {
         self.data.definition.clone()
     }
@@ -35,11 +101,29 @@ impl Grammar {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BuildError {
     Duplicate { element: String },
     Missing { element: String },
     DuplicateName { scope: String, name: String },
-    InvalidDefinition { reason: String },
+}
+
+impl BuildError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Duplicate { .. } => "duplicate_registration",
+            Self::Missing { .. } => "missing_registration",
+            Self::DuplicateName { .. } => "duplicate_name",
+        }
+    }
+}
+
+impl std::fmt::Debug for Grammar {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Grammar")
+            .field("composition", &self.describe())
+            .finish()
+    }
 }
 
 impl std::fmt::Display for BuildError {
@@ -51,10 +135,23 @@ impl std::fmt::Display for BuildError {
             Self::DuplicateName { scope, name } => {
                 write!(f, "duplicate name {name:?} in {scope}")
             }
-
-            Self::InvalidDefinition { reason } => write!(f, "invalid grammar definition: {reason}"),
         }
     }
 }
 
 impl std::error::Error for BuildError {}
+
+// Compiled callbacks are opaque. Cloned grammars share the same compilation.
+impl PartialEq for Grammar {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.data, &other.data)
+    }
+}
+
+impl Eq for Grammar {}
+
+impl std::hash::Hash for Grammar {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        std::sync::Arc::as_ptr(&self.data).hash(state);
+    }
+}

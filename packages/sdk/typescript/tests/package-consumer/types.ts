@@ -14,6 +14,11 @@ import {
   presets
 } from '@traq-flavored-markdown/sdk'
 import {
+  type ParsedDocument as BrowserDocument,
+  type ProcessorOptions as BrowserProcessorOptions,
+  type EmbeddedKind,
+  type SyntaxTree,
+  schema as browserSchema,
   isGrammarPresetId as isBrowserPreset,
   loadRuntime
 } from '@traq-flavored-markdown/sdk/browser'
@@ -63,7 +68,7 @@ const processed = runtime
   .createProcessor(presets.traq.v1, { whitespace: 'preserve' })
   .process('text')
 
-const processedDocument: ReadonlyDocument = processed.document.document
+const processedDocument: ReadonlyDocument = processed.context.document
 const snapshot = new DocumentContext(processedDocument)
 runtime.createPlainTextRenderer().render(snapshot.document)
 
@@ -81,7 +86,15 @@ if (isKnownNode(snapshotNode) && snapshotNode.kind === names.Stamp) {
 runtime.createExtractor({})
 const mentions: string[] = output.references.mentions
 const browserRuntime = await loadRuntime()
-browserRuntime.createParser(presets.traq.v1)
+const browserParser = browserRuntime.createParser(presets.traq.v1)
+const browserDocument: BrowserDocument = browserParser.parse('text')
+const browserSyntax: SyntaxTree = browserParser.parseWithSyntax('text').syntax
+const browserOptions: BrowserProcessorOptions = { whitespace: 'preserve' }
+const embeddedKind: EmbeddedKind | undefined =
+  output.references.embeddings[0]?.type
+browserSchema.createDocument(browserDocument)
+browserRuntime.createProcessor(presets.traq.v1, browserOptions)
+void [browserSyntax, embeddedKind]
 
 if (isBrowserPreset(storedGrammarVersion)) {
   browserRuntime.createParser(storedGrammarVersion)

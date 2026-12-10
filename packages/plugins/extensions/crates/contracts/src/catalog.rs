@@ -10,7 +10,7 @@ macro_rules! feature_catalog {
             ],
             Table => &$crate::declarations().table; [
                 $crate::Table => "extensions.table",
-                $crate::HeaderRow => "extensions.table_header_row",
+                $crate::HeaderRow => "extensions.header_row",
                 $crate::Row => "extensions.row",
                 $crate::Cell => "extensions.cell",
             ],

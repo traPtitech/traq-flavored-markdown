@@ -5,7 +5,7 @@ import {
   PresetBuilder,
   createRenderer
 } from '@traq-flavored-markdown/core/renderer'
-import { plugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import { createHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import { createRuntime, presets } from '@traq-flavored-markdown/sdk'
 import { withDefaultAdapters } from '@traq-flavored-markdown/sdk/adapters'
 
@@ -77,7 +77,9 @@ try {
     'Packed standard renderer did not extract the file card'
   )
 
-  const custom = createRenderer(new PresetBuilder().add(plugin()).build())
+  const custom = createRenderer(
+    new PresetBuilder().add(createHtmlPlugin()).build()
+  )
 
   check(
     custom.render(parser.parseInline('**shared declaration**')) ===

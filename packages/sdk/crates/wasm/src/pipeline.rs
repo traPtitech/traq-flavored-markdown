@@ -19,7 +19,7 @@ thread_local! { static PIPELINE: RefCell<Option<Pipeline>> = const { RefCell::ne
 
 #[derive(Serialize)]
 struct ProcessedDocument<'a> {
-    document: markdown_codec::SerializableDocument<'a>,
+    document: markdown_codec::SerializableDocument<'a, 'a>,
     #[serde(flatten)]
     processing: ProcessingResult,
 }
@@ -56,7 +56,7 @@ pub extern "C" fn process(mode: u32) -> u32 {
 
                 let processing = pipeline
                     .processor
-                    .process(document.as_view())
+                    .process(&document)
                     .map_err(Error::processing)?;
 
                 Ok::<_, Error>((document, processing))

@@ -65,3 +65,33 @@ impl<'a, R, E: From<Error>> Collector<'a> for Extraction<'_, R, E> {
         Ok(())
     }
 }
+
+impl<R> std::fmt::Debug for Extractor<R> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Extractor")
+            .field("preset", &self.preset)
+            .finish()
+    }
+}
+
+impl<R> Clone for Extractor<R> {
+    fn clone(&self) -> Self {
+        Self {
+            preset: self.preset.clone(),
+        }
+    }
+}
+
+impl<R> PartialEq for Extractor<R> {
+    fn eq(&self, other: &Self) -> bool {
+        self.preset == other.preset
+    }
+}
+
+impl<R> Eq for Extractor<R> {}
+
+impl<R> std::hash::Hash for Extractor<R> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.preset.hash(state);
+    }
+}

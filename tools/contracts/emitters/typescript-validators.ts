@@ -157,7 +157,9 @@ export function emitTypeScriptValidators(
       ),
       '})'
     ),
-    'export const schema = new DocumentSchema<NodeVariant>(Object.values(definitions))',
+    entries.some(([kind]) => kind === 'extensions.header_row')
+      ? 'export const schema = new DocumentSchema<NodeVariant>(Object.values(definitions), { aliases: { "extensions.table_header_row": names.HeaderRow } })'
+      : 'export const schema = new DocumentSchema<NodeVariant>(Object.values(definitions))',
     lines(
       '// Check this payload only; children can still contain unknown nodes.',
       block(

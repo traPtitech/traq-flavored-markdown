@@ -4,15 +4,15 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { toDocumentPosition } from '../input/coordinates.js'
 import { markdownSourceActive, markdownSourceVisible } from './editing.js'
 import { type MarkdownFormat, isMarkdownSourceOnly } from './formats.js'
-import type { PreviewState } from './previewState.js'
-import { getMarkdownServices } from './services.js'
+import type { PreviewDecorations } from './previewState.js'
+import { requireMarkdownServices } from './services.js'
 import { renderMarkdownWidget } from './widget.js'
 
 export const buildMarkdownDecorations = (
   state: EditorState,
-  preview: PreviewState,
-  previous?: PreviewState
-): Pick<PreviewState, 'decorations' | 'decorationCache' | 'anchor'> => {
+  preview: PreviewDecorations,
+  previous?: PreviewDecorations
+): Pick<PreviewDecorations, 'decorations' | 'decorationCache' | 'anchor'> => {
   if (!preview.enabled) {
     return {
       decorations: DecorationSet.empty,
@@ -26,10 +26,10 @@ export const buildMarkdownDecorations = (
   let result = reusable ? previous.decorations : DecorationSet.empty
   const added: Decoration[] = []
   const removed: Decoration[] = []
-  const decorationCache: PreviewState['decorationCache'] = new Map()
+  const decorationCache: PreviewDecorations['decorationCache'] = new Map()
   const syntax = preview.syntax
   const previousAnchor = reusable ? previous.anchor : undefined
-  let anchor: PreviewState['anchor']
+  let anchor: PreviewDecorations['anchor']
 
   const replacements = preview.formats.filter(
     format => format.kind === 'rendered-inline'
@@ -80,6 +80,7 @@ export const buildMarkdownDecorations = (
 
   for (const format of preview.formats) {
     const active =
+      format.kind === 'text-style' &&
       format.style === 'spoiler' &&
       markdownSourceActive(preview, state.selection, format)
 
@@ -203,7 +204,7 @@ export const buildMarkdownDecorations = (
         Decoration.widget(
           toDocumentPosition(format.content.from),
           () =>
-            renderMarkdownWidget(format, getMarkdownServices(state)!.render),
+            renderMarkdownWidget(format, requireMarkdownServices(state).render),
           {
             key: `${className}:${format.from}:${JSON.stringify([format.replacement.type, format.replacement.text, format.replacement.renderKey])}`,
             // 原文を開く際にも、先頭のカーソル用要素を同じ DOM に残す。

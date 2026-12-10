@@ -4,6 +4,13 @@ import { $ } from 'bun'
 
 import { crateRestrictions } from '../descriptor.ts'
 import {
+  jsonArray,
+  jsonObject,
+  jsonString,
+  parseJson
+} from '../infrastructure/json.ts'
+import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
+import {
   packageOwner,
   readGoPackageGraph,
   readNpmPackageGraph,
@@ -18,34 +25,41 @@ import {
 
 await readNpmPackageGraph()
 
-type CargoMetadata = {
-  packages: {
-    name: string
-    manifest_path: string
-    dependencies: { name: string; kind: string | null; path: string | null }[]
-  }[]
-}
-
-const metadata = (
+const location = 'cargo metadata'
+const output = (
   await $`cargo metadata --locked --no-deps --format-version 1`.quiet()
-).json() as CargoMetadata
+).text()
+const metadata = jsonObject(parseJson(output, location), location)
+const packages = jsonArray(metadata.packages, location + '.packages')
 
 const modules: WorkspaceModule[] = []
 
-for (const crate of metadata.packages) {
-  const source = packageOwner(path.dirname(crate.manifest_path))
+for (const value of packages) {
+  const crate = jsonObject(value, 'cargo package')
+  const name = jsonString(crate.name, 'cargo package name')
+  const manifest = jsonString(crate.manifest_path, name + '.manifest_path')
+  const source = packageOwner(path.dirname(manifest))
   if (!source) continue
 
-  if (!Object.hasOwn(crateRestrictions, crate.name)) {
-    throw new Error(crate.name + ': missing capability policy')
+  if (!Object.hasOwn(crateRestrictions, name)) {
+    throw new Error(name + ': missing capability policy')
   }
 
   modules.push({
-    name: crate.name,
+    name,
     owner: source,
-    dependencies: crate.dependencies
-      .filter(dependency => !dependency.kind || dependency.kind === 'normal')
-      .map(dependency => dependency.name)
+    dependencies: jsonArray(crate.dependencies, name + '.dependencies').flatMap(
+      value => {
+        const dependency = jsonObject(value, name + ' dependency')
+        const kind =
+          dependency.kind === null
+            ? null
+            : jsonString(dependency.kind, name + ' dependency kind')
+        return kind === null || kind === 'normal'
+          ? [jsonString(dependency.name, name + ' dependency name')]
+          : []
+      }
+    )
   })
 }
 
@@ -72,7 +86,7 @@ for (const name of Object.keys(crateRestrictions)) {
 const go = await readGoPackageGraph()
 validateGoOwnership(go)
 
-const pkg = await Bun.file(path.join(sdkRoot, 'package.json')).json()
+const pkg = await readPackageManifest(path.join(sdkRoot, 'package.json'))
 if (Object.keys(pkg.dependencies ?? {}).length !== 0) {
   throw new Error('Runtime dependencies are not allowed')
 }

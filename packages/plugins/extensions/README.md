@@ -15,10 +15,10 @@ formula. Indented and fenced code blocks retain their usual interpretation.
 | `markdown-extensions-text`      | Plain-text handlers             |
 
 The TypeScript package `@traq-flavored-markdown/plugin-extensions` exports
-`/nodes`, `/renderer`, and `/math`. `plugin({ math })` registers typed HTML
-handlers. Without a math adapter it preserves escaped source. `/math` supplies
-the optional KaTeX adapter; node-only and custom-renderer consumers do not need
-to install or load it. `katex` is an optional peer dependency.
+`/nodes`, `/renderer`, and `/math`. `createHtmlPlugin({ math })` registers typed HTML
+handlers. With no math adapter supplied, the handlers preserve escaped source.
+`createMathRenderer(options)` from `/math` creates the optional KaTeX adapter.
+`katex` is an optional peer dependency.
 
 Import `@traq-flavored-markdown/plugin-extensions/index.css` for the base markup
 styles. KaTeX users also import `katex/dist/katex.min.css`. Generated `/nodes`

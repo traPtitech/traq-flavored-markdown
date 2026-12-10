@@ -19,7 +19,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     for source in ["**hello** :stamp:", "another message"] {
         let document = parser.parse(source)?;
-        print_text(&document.children);
+        print_text(document.children());
     }
 
     let mut builder = presets::traq::v1::builder();
@@ -32,6 +32,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let customized = Parser::new(&builder.build()?);
     let document = customized.parse_inline("$literal without math$")?;
-    print_text(&document.children);
+    print_text(document.children());
     Ok(())
 }

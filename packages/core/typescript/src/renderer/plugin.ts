@@ -83,7 +83,11 @@ export class RenderPlugin {
     const handlers = new Map(state.handlers)
     handlers.set(kind, (node, context) => handler(node as NodeFor<D>, context))
     const requiredContracts = new Map(state.requiredContracts)
-    if (typeof definition !== 'string') requiredContracts.set(kind, definition)
+    if (typeof definition === 'string') {
+      requiredContracts.delete(kind)
+    } else {
+      requiredContracts.set(kind, definition)
+    }
 
     const next = new RenderPlugin(state.declaration)
 

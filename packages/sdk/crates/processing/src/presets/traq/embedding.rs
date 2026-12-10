@@ -8,12 +8,28 @@ use serde::Serialize;
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReferenceEmbeddingCandidate {
-    /// UTF-8 byte offsets into the original source, not rendered text.
-    pub start: u32,
-    pub end: u32,
+    /// UTF-8 byte range in the original source.
+    #[serde(flatten, serialize_with = "serialize_span")]
+    #[cfg_attr(feature = "contracts", schemars(with = "WireSpan"))]
+    pub span: Span,
     pub raw: String,
     pub name: String,
     pub kind: ReferenceKind,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
+struct WireSpan {
+    start: u32,
+    end: u32,
+}
+
+fn serialize_span<S: serde::Serializer>(span: &Span, serializer: S) -> Result<S::Ok, S::Error> {
+    use serde::ser::Error as _;
+
+    let start = u32::try_from(span.start).map_err(S::Error::custom)?;
+    let end = u32::try_from(span.end).map_err(S::Error::custom)?;
+    WireSpan { start, end }.serialize(serializer)
 }
 
 #[derive(Debug, Default, PartialEq, Serialize)]
@@ -102,7 +118,9 @@ pub(crate) fn finish(
     edits: Vec<(Span, &str)>,
 ) -> crate::Result<ReferenceEmbeddingPlan> {
     result.unembedded_text = crate::edits::apply(source, edits)?;
-    result.candidates.sort_by_key(|candidate| candidate.start);
+    result
+        .candidates
+        .sort_by_key(|candidate| candidate.span.start);
     exclude_url_candidates(source, &mut result.candidates);
     Ok(result)
 }
@@ -119,12 +137,12 @@ fn exclude_url_candidates(source: &str, candidates: &mut Vec<ReferenceEmbeddingC
     let mut urls = Vec::new();
 
     for token in source.split_inclusive(char::is_whitespace) {
-        let value = token
-            .trim_end_matches(char::is_whitespace)
+        let trimmed_end = token.trim_end_matches(char::is_whitespace);
+        let value = trimmed_end
             .trim_start_matches(['(', '[', '{', '<', '>', '\'', '"', '*', '_', '~', '!', '=']);
 
         if let Some(start) = url_start(value) {
-            let base = offset + token.find(value).unwrap();
+            let base = offset + trimmed_end.len() - value.len();
 
             let end = value[start..]
                 .find(['<', '>'])
@@ -139,7 +157,7 @@ fn exclude_url_candidates(source: &str, candidates: &mut Vec<ReferenceEmbeddingC
     let mut urls = urls.into_iter().peekable();
 
     candidates.retain(|candidate| {
-        let position = candidate.start as usize;
+        let position = candidate.span.start;
 
         while urls.peek().is_some_and(|range| range.end <= position) {
             urls.next();
@@ -167,7 +185,9 @@ fn url_start(value: &str) -> Option<usize> {
     let value = value.strip_prefix("//").unwrap_or(value);
     let end = value.find(['/', '?', '#'])?;
     let authority = &value[..end];
-    let host = authority.split(':').next().unwrap();
+    let host = authority
+        .split_once(':')
+        .map_or(authority, |(host, _)| host);
 
     (host.contains('.')
         && host.split('.').all(|part| {
@@ -292,8 +312,7 @@ fn push(
     result: &mut Vec<ReferenceEmbeddingCandidate>,
 ) {
     result.push(ReferenceEmbeddingCandidate {
-        start: start as u32,
-        end: end as u32,
+        span: Span { start, end },
         raw: source[start..end].into(),
         name: source[name_start..end].to_lowercase(),
         kind,

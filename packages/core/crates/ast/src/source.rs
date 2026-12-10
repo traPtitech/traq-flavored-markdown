@@ -11,6 +11,7 @@ pub struct SourceEdit<'a> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SourceError {
     InvalidSpan {
         span: Span,

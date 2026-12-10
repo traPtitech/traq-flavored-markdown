@@ -12,7 +12,7 @@ use traq_markdown_processing::presets::traq;
 
 let renderer = Renderer::new(&traq::plain_text::preset("https://q.example.test")?);
 let extractor = Extractor::new(&traq::references::preset()?);
-let validated = markdown_ast::DocumentView::new(&document)?;
+let validated = document.as_view();
 let text = renderer.render(validated)?;
 let references = extractor.extract(validated)?;
 ```

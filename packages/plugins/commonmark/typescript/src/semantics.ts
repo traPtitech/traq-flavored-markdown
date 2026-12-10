@@ -35,5 +35,5 @@ export function imageLabelText(
 
 /** The parser already decoded Markdown escapes and entities in semantic info. */
 export function codeLanguage(info: string): string {
-  return info.trim().split(/\s+/)[0]
+  return info.trim().split(/\s+/, 1)[0] ?? ''
 }

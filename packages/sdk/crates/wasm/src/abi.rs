@@ -138,7 +138,7 @@ impl Error {
         let code = match error.category() {
             traq_markdown_processing::ErrorCategory::InvalidDocument => ErrorCode::InvalidDocument,
             traq_markdown_processing::ErrorCategory::ResourceLimit => ErrorCode::ResourceLimit,
-            traq_markdown_processing::ErrorCategory::Internal => ErrorCode::InternalError,
+            _ => ErrorCode::InternalError,
         };
 
         let mut reply = Self::new(code, describe_error(&error));
@@ -159,7 +159,7 @@ impl Error {
         let mut error = if let Some(resource) = validation.resource() {
             Self::limit(resource)
         } else {
-            Self::new(ErrorCode::InvalidDocument, validation)
+            Self::new(ErrorCode::InvalidDocument, describe_error(validation))
         };
 
         error.path = Some(wire_path(&validation.path));
@@ -198,26 +198,7 @@ fn wire_path(indices: &[usize]) -> Box<str> {
         .into_boxed_str()
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
-#[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
-#[serde(rename_all = "snake_case")]
-pub enum ParsePhase {
-    Block,
-    Inline,
-    Text,
-}
-
-impl From<markdown_parser::ParsePhase> for ParsePhase {
-    fn from(phase: markdown_parser::ParsePhase) -> Self {
-        use markdown_parser::ParsePhase as Native;
-
-        match phase {
-            Native::Block => Self::Block,
-            Native::Inline => Self::Inline,
-            Native::Text => Self::Text,
-        }
-    }
-}
+use markdown_parser::ParsePhase;
 
 fn wire_span(span: markdown_ast::Span) -> Option<ErrorSpan> {
     Some(ErrorSpan {
@@ -231,11 +212,7 @@ impl From<traq_markdown_grammar::ParseError> for Error {
         use traq_markdown_grammar::ParseError;
 
         match error {
-            ParseError::ResourceLimit { resource } => Self::limit(resource.as_str()),
-
-            ParseError::InternalError => {
-                Self::new(ErrorCode::InternalError, "parser invariant failed")
-            }
+            ParseError::ResourceLimit { resource, .. } => Self::limit(resource.as_str()),
 
             ParseError::InvalidRuleOutput {
                 phase,
@@ -244,7 +221,7 @@ impl From<traq_markdown_grammar::ParseError> for Error {
                 reason,
             } => {
                 let mut reply = Self::new(ErrorCode::InternalError, reason);
-                reply.phase = Some(phase.into());
+                reply.phase = Some(phase);
                 reply.rule = rule.map(String::into_boxed_str);
                 reply.offset = position.try_into().ok();
                 reply
@@ -255,6 +232,7 @@ impl From<traq_markdown_grammar::ParseError> for Error {
                 reply.code = ErrorCode::InternalError;
                 reply
             }
+            error => Self::new(ErrorCode::InternalError, error),
         }
     }
 }

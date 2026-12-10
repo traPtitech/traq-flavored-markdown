@@ -48,7 +48,7 @@ test('rendering returns HTML and exposes no parser or token adapter', () => {
 
 test('replacement preserves defaults and earlier presets', () => {
   const document = parser.parse('**bold** [link](https://example.com)')
-  const plugin = common.plugin()
+  const plugin = common.createHtmlPlugin()
   const builder = new html.PresetBuilder()
   const registration = builder.register(plugin)
   const before = html.createRenderer(builder.build())
@@ -86,7 +86,10 @@ test('renderer declarations customize Rust-produced nodes', () => {
   )
 
   const view = html.createRenderer(
-    new html.PresetBuilder().add(common.plugin()).add(presentation).build()
+    new html.PresetBuilder()
+      .add(common.createHtmlPlugin())
+      .add(presentation)
+      .build()
   )
 
   expect(view.render(parser.parse('$x$'))).toBe('<p>$x$</p>\n')
@@ -187,7 +190,7 @@ test('composition validates selected names without changing earlier presets', ()
 })
 
 test('custom HTML handlers receive escaped text helpers and rendered children', () => {
-  const plugin = common.plugin({ rawHtml: 'escape' })
+  const plugin = common.createHtmlPlugin({ rawHtml: 'escape' })
 
   const customized = plugin.withReplacedHandler(
     common.nodes.Strong,
@@ -219,15 +222,15 @@ test('custom HTML handlers receive escaped text helpers and rendered children', 
 
 test('fallback replacement keeps other extensions and does not require a store', () => {
   const extension = trap
-    .plugin()
+    .createHtmlPlugin()
     .withReplacedHandler(trapNodes.names.Stamp, (node, ctx) =>
       ctx.fallback(node)
     )
 
   const view = html.createRenderer(
     new html.PresetBuilder()
-      .add(common.plugin())
-      .add(extensions.plugin())
+      .add(common.createHtmlPlugin())
+      .add(extensions.createHtmlPlugin())
       .add(extension)
       .build()
   )
@@ -367,7 +370,7 @@ test('direct HTML rendering escapes attributes, image text, and fence info', () 
   )
 
   expect(() =>
-    common.plugin({ linkAttributes: { 'x onclick': 'bad' } })
+    common.createHtmlPlugin({ linkAttributes: { 'x onclick': 'bad' } })
   ).toThrow(/Invalid HTML attribute/)
 
   expect(

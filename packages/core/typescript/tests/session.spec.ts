@@ -470,3 +470,26 @@ test('a schema captures a changing external declaration before consumers run', (
   expect(reads).toBe(1)
   expect(handlers).toBe(0)
 })
+
+test('parent distances are positive integers counted from the immediate parent', () => {
+  const ancestor = defineNode('ancestor', () => true)
+  const plugin = new RenderPlugin(new PluginDeclaration('parent-distance'))
+    .withHandler(ancestor, (_node, ctx) => ctx.renderChildren())
+    .withHandler('child', (_node, ctx) => {
+      expect(ctx.parent(ancestor, 1)).toBe(ctx.ancestors[1])
+      expect(ctx.parent(ancestor, 2)).toBe(ctx.ancestors[0])
+      for (const distance of [0, -1, 1.5, NaN, Infinity, 3]) {
+        expect(ctx.parent(ancestor, distance)).toBeUndefined()
+      }
+
+      return 'child'
+    })
+  const child = { kind: 'child', data: {}, span: { start: 0, end: 1 } }
+  const inner = { ...child, kind: 'ancestor', children: [child] }
+  const outer = { ...inner, children: [inner] }
+  const renderer = createRenderer(new PresetBuilder().add(plugin).build(), {
+    schema: new DocumentSchema([ancestor]).withUnknownNodes()
+  })
+
+  expect(renderer.render({ source: 'x', children: [outer] })).toBe('child')
+})

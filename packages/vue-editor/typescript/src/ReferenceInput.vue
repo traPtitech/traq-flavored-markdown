@@ -5,7 +5,10 @@
     :dir="dir"
     @mousedown.left.self.prevent="focus()"
   >
-    <EditorContent :editor="editor" class="reference-input-content" />
+    <EditorContent
+      v-bind="editor ? { editor } : {}"
+      class="reference-input-content"
+    />
     <slot name="suggestions" :popup-id="popupId" :suggestions="suggestions" />
     <span class="reference-input-announcement" aria-live="polite">{{
       accessibility?.announcement ?? ''
@@ -117,3 +120,5 @@ defineExpose(
   }) satisfies ReferenceInputHandle
 )
 </script>
+
+<style src="./style.css"></style>

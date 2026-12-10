@@ -49,7 +49,7 @@ func (s SourceText) Replace(edits []SourceEdit) (string, error) {
 		}
 
 		if !utf8.ValidString(edit.Text) {
-			return "", invalid("$.edits", "replacement is not valid UTF-8")
+			return "", invalidUTF8("$.edits", "replacement is not valid UTF-8")
 		}
 
 		output.WriteString(s.text[position:edit.Span.Start])
@@ -68,7 +68,7 @@ func ValidateSource(source string) error {
 	}
 
 	if !utf8.ValidString(source) {
-		return invalid("$.source", "invalid UTF-8")
+		return invalidUTF8("$.source", "invalid UTF-8")
 	}
 
 	return nil

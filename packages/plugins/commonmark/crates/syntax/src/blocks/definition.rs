@@ -27,16 +27,19 @@ pub(super) fn parse(
 
     let Some(DefinitionMatch {
         mut end,
-        value: references::ParsedDefinition {
-            key, target, title, ..
-        },
+        value:
+            references::ParsedDefinition {
+                label,
+                target,
+                title,
+                ..
+            },
     }) = find_definition(input, budget)?
     else {
         return Ok(None);
     };
 
-    let syntax = input.source.syntax(
-        &[],
+    let markers = input.source.syntax_markers(
         &[(
             markdown_parser::syntax::MarkerKind::Definition,
             lines[input.start].start..lines[end - 1].end,
@@ -48,17 +51,17 @@ pub(super) fn parse(
         end += 1;
     }
 
-    Ok(Some(BlockMatch::ignore(end).with_syntax(syntax).on_accept(
-        move |state, _| {
-            state
-                .get_or_default::<references::ReferenceMap>()
-                .0
-                .entry(key)
-                .or_insert((target, title));
+    Ok(Some(
+        BlockMatch::ignore(end)
+            .with_detached_markers(markers)
+            .on_accept(move |state, _| {
+                state
+                    .get_or_default::<references::ReferenceMap>()
+                    .insert(&label, target, title);
 
-            Ok(())
-        },
-    )))
+                Ok(())
+            }),
+    ))
 }
 
 fn find_definition(

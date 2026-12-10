@@ -12,6 +12,7 @@ crate-type = ["cdylib"]
 [features]
 contracts = [
     "dep:schemars",
+    "markdown-parser/contracts",
     "dep:markdown-contract-export",
     "markdown-commonmark-contracts/contracts",
     "markdown-extensions-contracts/contracts",

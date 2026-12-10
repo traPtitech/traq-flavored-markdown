@@ -15,7 +15,7 @@ pub enum EmbeddingKind {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Embedding {
     #[serde(rename = "type")]
-    pub target: EmbeddingKind,
+    pub kind: EmbeddingKind,
     pub id: crate::ReferenceIdentity,
     pub label: String,
     /// Original JSON notation, available to renderers that display it as text.

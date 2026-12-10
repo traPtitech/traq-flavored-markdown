@@ -45,7 +45,7 @@ fn tables_have_one_header_and_columns_are_defined_once() {
 
     assert!(
         table(vec![header(), body()])
-            .validate(ValidationLimits::default())
+            .validate_with_limits(ValidationLimits::default())
             .is_ok()
     );
 
@@ -64,7 +64,7 @@ fn tables_have_one_header_and_columns_are_defined_once() {
     ] {
         assert_eq!(
             table(rows)
-                .validate(ValidationLimits::default())
+                .validate_with_limits(ValidationLimits::default())
                 .map_err(|error| error.kind),
             Err(ValidationErrorKind::InvalidNode)
         );
@@ -78,7 +78,11 @@ fn tables_have_one_header_and_columns_are_defined_once() {
         .alignments
         .clear();
 
-    assert!(empty_columns.validate(ValidationLimits::default()).is_err());
+    assert!(
+        empty_columns
+            .validate_with_limits(ValidationLimits::default())
+            .is_err()
+    );
 }
 
 #[test]

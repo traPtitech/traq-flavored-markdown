@@ -30,7 +30,8 @@ export function validateModules(
 
   for (const module of modules) {
     for (const name of graph.dependencies.get(module.name) ?? []) {
-      const destination = byName.get(name)!
+      const destination = byName.get(name)
+      if (!destination) throw new Error(`Unknown workspace dependency: ${name}`)
       if (!allowsOwner(module.owner, destination.owner)) {
         throw new Error(`${module.name}: disallowed owner dependency ${name}`)
       }

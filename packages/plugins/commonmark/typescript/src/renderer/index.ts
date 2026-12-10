@@ -10,27 +10,27 @@ import { names, schema } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 import { registerBlockHandlers } from './block.js'
 import { registerInlineHandlers } from './inline.js'
-import type { HtmlRendererOptions } from './options.js'
+import type { CommonMarkHtmlOptions } from './options.js'
 
-export type { HighlightResult, HtmlRendererOptions } from './options.js'
+export type { HighlightResult, CommonMarkHtmlOptions } from './options.js'
 
 const declaration = Declaration.group('commonmark').plugin('core')
 const allowAll = () => true
 
 export { names as nodes }
 
-/** CommonMark specification handlers; raw HTML and links pass through by default. */
-export function plugin({
-  validateLink = allowAll,
-  validateImage = allowAll,
+/** Compose CommonMark handlers with safe display defaults. */
+export function createHtmlPlugin({
+  validateLink = defaultPolicy,
+  validateImage = defaultImagePolicy,
   imageLinkLabel = 'Image',
   breaks = false,
-  rawHtml = 'passthrough',
-  xhtmlOut = true,
+  rawHtml = 'escape',
+  xhtmlOut = false,
   highlight,
   isBlockSpacing = () => false,
   linkAttributes = {}
-}: HtmlRendererOptions = {}) {
+}: CommonMarkHtmlOptions = {}) {
   let result = new RenderPlugin(declaration)
 
   result = registerInlineHandlers(result, {
@@ -44,7 +44,7 @@ export function plugin({
   })
 
   result = registerBlockHandlers(result, {
-    highlight,
+    ...(highlight ? { highlight } : {}),
     rawHtml,
     xhtmlOut,
     isBlockSpacing
@@ -54,40 +54,38 @@ export function plugin({
 }
 
 /** Compose a standalone HTML preset with safe display defaults. */
-export function createHtmlPreset({
-  validateLink = defaultPolicy,
-  validateImage = defaultImagePolicy,
-  rawHtml = 'escape',
-  xhtmlOut = false,
-  ...options
-}: HtmlRendererOptions = {}) {
-  return new PresetBuilder()
-    .add(
-      plugin({
-        ...options,
-        validateLink,
-        validateImage,
-        rawHtml,
-        xhtmlOut
-      })
-    )
-    .build()
+export function createHtmlPreset(options?: CommonMarkHtmlOptions) {
+  return new PresetBuilder().add(createHtmlPlugin(options)).build()
 }
 
 /** Render CommonMark with safe display defaults. */
-export function createHtmlRenderer(options?: HtmlRendererOptions) {
+export function createHtmlRenderer(options?: CommonMarkHtmlOptions) {
   return createRenderer(createHtmlPreset(options), {
     schema: schema.withUnknownNodes()
   })
 }
 
 /** Compose CommonMark specification handlers without display restrictions. */
-export function createSpecHtmlPreset(options?: HtmlRendererOptions) {
-  return new PresetBuilder().add(plugin(options)).build()
+export function createSpecHtmlPreset(options?: CommonMarkHtmlOptions) {
+  const {
+    validateLink = allowAll,
+    validateImage = allowAll,
+    rawHtml = 'passthrough',
+    xhtmlOut = true,
+    ...rest
+  } = options ?? {}
+
+  return createHtmlPreset({
+    ...rest,
+    validateLink,
+    validateImage,
+    rawHtml,
+    xhtmlOut
+  })
 }
 
 /** Render CommonMark specification HTML. Unsafe for untrusted input. */
-export function createSpecHtmlRenderer(options?: HtmlRendererOptions) {
+export function createSpecHtmlRenderer(options?: CommonMarkHtmlOptions) {
   return createRenderer(createSpecHtmlPreset(options), {
     schema: schema.withUnknownNodes()
   })

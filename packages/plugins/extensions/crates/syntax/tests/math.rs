@@ -3,7 +3,7 @@ use markdown_extensions_syntax::math::{self, BlockMath};
 use markdown_parser::{GrammarBuilder, Parser};
 
 fn parser() -> Parser {
-    let commonmark = markdown_commonmark::Syntax::new();
+    let commonmark = markdown_commonmark_syntax::Syntax::new();
     let mut builder = GrammarBuilder::new();
     builder.add(&commonmark.plugin).unwrap();
     builder.add(math::plugin()).unwrap();
@@ -28,9 +28,9 @@ fn trailing_whitespace_closes_a_single_line_formula_before_following_text() {
 
             let document = parser.parse(&source).unwrap();
 
-            assert_eq!(document.children.len(), 3, "{source:?}");
-            assert!(document.children[0].payload::<Paragraph>().is_some());
-            let math = &document.children[1];
+            assert_eq!(document.children().len(), 3, "{source:?}");
+            assert!(document.children()[0].payload::<Paragraph>().is_some());
+            let math = &document.children()[1];
 
             assert_eq!(math.payload::<BlockMath>().unwrap().tex, "x^2 + y^2");
 
@@ -39,7 +39,7 @@ fn trailing_whitespace_closes_a_single_line_formula_before_following_text() {
                 format!("{}$$x^2 + y^2$${suffix}\n", " ".repeat(indent))
             );
 
-            assert!(document.children[2].payload::<Paragraph>().is_some());
+            assert!(document.children()[2].payload::<Paragraph>().is_some());
         }
     }
 }
@@ -52,14 +52,14 @@ fn indented_multiline_formulas_preserve_body_text_and_stop_at_the_closing_line()
         let source = format!("{}$$a +\n  b\t$$ \t\n続く説明", " ".repeat(indent));
         let document = parser.parse(&source).unwrap();
 
-        assert_eq!(document.children.len(), 2, "{source:?}");
+        assert_eq!(document.children().len(), 2, "{source:?}");
 
         assert_eq!(
-            document.children[0].payload::<BlockMath>().unwrap().tex,
+            document.children()[0].payload::<BlockMath>().unwrap().tex,
             "a +\n  b\t"
         );
 
-        assert!(document.children[1].payload::<Paragraph>().is_some());
+        assert!(document.children()[1].payload::<Paragraph>().is_some());
     }
 }
 
@@ -72,7 +72,7 @@ fn math_indentation_is_relative_to_list_and_quote_containers() {
         ">    $$x$$ \t\n> 説明",
     ] {
         let document = parser.parse(source).unwrap();
-        let container = &document.children[0];
+        let container = &document.children()[0];
 
         let math = if source.starts_with('-') {
             &container.children[0].children[1]
@@ -92,25 +92,25 @@ fn code_blocks_keep_precedence_over_math_with_four_columns_of_indentation() {
         let source = format!("{prefix}$$x$$");
         let document = parser.parse(&source).unwrap();
 
-        assert_eq!(document.children.len(), 1);
+        assert_eq!(document.children().len(), 1);
 
         assert!(
-            document.children[0].payload::<CodeBlock>().is_some(),
+            document.children()[0].payload::<CodeBlock>().is_some(),
             "{source:?}"
         );
 
         let source = format!("文章\n{prefix}$$x$$");
         let document = parser.parse(&source).unwrap();
 
-        assert_eq!(document.children.len(), 1);
+        assert_eq!(document.children().len(), 1);
 
         assert!(
-            document.children[0].payload::<Paragraph>().is_some(),
+            document.children()[0].payload::<Paragraph>().is_some(),
             "{source:?}"
         );
     }
 
     let document = parser.parse("```\n   $$x$$\n```").unwrap();
 
-    assert!(document.children[0].payload::<CodeBlock>().is_some());
+    assert!(document.children()[0].payload::<CodeBlock>().is_some());
 }

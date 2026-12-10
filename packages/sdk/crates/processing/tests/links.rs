@@ -107,7 +107,7 @@ fn bare_urls_are_not_reference_embedding_candidates_even_across_formatting() {
     assert!(
         plan.candidates
             .iter()
-            .all(|candidate| candidate.start >= 22)
+            .all(|candidate| candidate.span.start >= 22)
     );
 }
 

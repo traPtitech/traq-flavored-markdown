@@ -1,14 +1,9 @@
-import type {
-  DeepReadonly,
-  ReadonlyDocument,
-  ReadonlyNode,
-  Span
-} from '../ast.js'
+import type { DeepReadonly, DocumentInput, ReadonlyNode, Span } from '../ast.js'
 import type { DocumentContext } from '../document.js'
 import type { NodeVariant } from '../nodes.js'
 import type { NodeDefinition } from '../nodes.js'
 
-export type { ReadonlyNode, ReadonlyDocument } from '../ast.js'
+export type { DocumentInput, ReadonlyNode, ReadonlyDocument } from '../ast.js'
 
 export interface RenderedChild {
   readonly node: ReadonlyNode
@@ -82,10 +77,7 @@ export interface RenderSession {
 }
 
 export interface Renderer {
-  createSession(document: ReadonlyDocument | DocumentContext): RenderSession
+  createSession(document: DocumentInput): RenderSession
 
-  render(
-    document: ReadonlyDocument | DocumentContext,
-    plan?: RenderPlan
-  ): string
+  render(document: DocumentInput, plan?: RenderPlan): string
 }

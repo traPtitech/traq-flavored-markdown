@@ -49,7 +49,7 @@ fn rendering_depends_on_the_supplied_ast_not_a_grammar_version() {
         };
 
         assert_eq!(renderer.render(&document).unwrap(), expected);
-        assert_eq!(document.source, "!!secret!!");
+        assert_eq!(document.source(), "!!secret!!");
     }
 }
 

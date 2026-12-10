@@ -27,15 +27,26 @@ export interface EditorNode {
   readonly markers: readonly EditorMarker[]
 }
 
-export interface EditorContainer {
+type EditorContainerBase = {
   readonly node: ReadonlyNode<NodeVariant>
-  readonly kind: 'quote' | 'list'
   readonly prefix?: EditorMarker
-  /** The authored list symbol, distinct from indentation and continuation prefixes. */
-  readonly marker?: EditorMarker
   readonly continuation: string
-  readonly list?: Readonly<{ marker: string; leading: string; spacing: string }>
 }
+
+export type EditorContainer = EditorContainerBase &
+  (
+    | { readonly kind: 'quote'; readonly marker?: never; readonly list?: never }
+    | {
+        readonly kind: 'list'
+        /** The authored list symbol, distinct from indentation and continuation prefixes. */
+        readonly marker?: EditorMarker
+        readonly list?: Readonly<{
+          marker: string
+          leading: string
+          spacing: string
+        }>
+      }
+  )
 
 export interface EditorLine extends EditorRange {
   readonly contentFrom: number
@@ -140,7 +151,10 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
     while (lo + 1 < hi) {
       const middle = (lo + hi) >>> 1
 
-      if (lines[middle].from <= position) {
+      const line = lines[middle]
+      if (!line) throw new Error('Invalid editor line index')
+
+      if (line.from <= position) {
         lo = middle
       } else {
         hi = middle
@@ -153,6 +167,7 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
   const endOf = (entry: EditorNode) => {
     const end = entry.range.to
     const last = lines[lineAt(end)]
+    if (!last) return end
     // Legacy AST envelopes may end after the next outer-container prefix.
     let useful = entry.range.from
 
@@ -174,15 +189,17 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
     const literal = kind === common.CodeBlock || kind === extensions.BlockMath
     if (!isQuote && !isList && !literal) continue
 
-    const prefixes = entry.markers.filter(
-      m => m.kind === 'prefix' && m.ranges.length > 0
-    )
+    const byLine = new Map<number, EditorMarker>()
+    let first: EditorMarker | undefined
 
-    const byLine = new Map(
-      prefixes.map(prefix => [lineAt(prefix.ranges[0].from), prefix])
-    )
+    for (const marker of entry.markers) {
+      const start = marker.ranges[0]
+      if (marker.kind !== 'prefix' || !start) continue
 
-    const first = prefixes[0]
+      first ??= marker
+      byLine.set(lineAt(start.from), marker)
+    }
+
     const text = first?.text ?? ''
     const opening = entry.markers.find(m => m.kind === 'open')
 
@@ -223,12 +240,9 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
         ) &&
       /^[ \t\r\n]*$/.test(source.text.slice(end))
 
-    for (
-      let index = lineAt(entry.range.from);
-      index < lines.length && (lines[index].from < end || openAtEof);
-      index++
-    ) {
+    for (let index = lineAt(entry.range.from); index < lines.length; index++) {
       const line = lines[index]
+      if (!line || (line.from >= end && !openAtEof)) break
 
       if (literal) {
         line.literal = true
@@ -237,16 +251,22 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
 
       const prefix = byLine.get(index)
 
-      line.containers.push(
-        Object.freeze({
-          node: entry.node,
-          kind: isQuote ? 'quote' : 'list',
-          prefix,
-          continuation,
-          ...(isList && opening ? { marker: opening } : {}),
-          ...(list ? { list } : {})
-        })
-      )
+      const base = {
+        node: entry.node,
+        ...(prefix ? { prefix } : {}),
+        continuation
+      }
+
+      const container: EditorContainer = isQuote
+        ? { ...base, kind: 'quote' }
+        : {
+            ...base,
+            kind: 'list',
+            ...(opening ? { marker: opening } : {}),
+            ...(list ? { list } : {})
+          }
+
+      line.containers.push(Object.freeze(container))
 
       if (prefix) {
         for (const part of prefix.ranges) {
@@ -284,6 +304,7 @@ export type {
 
 export { describeSource, isLiteralSource } from './source.js'
 export type { SourceAnalysis, SourceNode } from './source.js'
+export type { IndentOptions } from './operations.js'
 export { planLineBreak, planIndent } from './operations.js'
 export type {
   TextEdit,

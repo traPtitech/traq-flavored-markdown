@@ -1,15 +1,15 @@
-import { attributes, escapeHtml } from '@traq-flavored-markdown/core/html'
+import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
 import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 import { codeLanguage } from '../semantics.js'
-import type { HtmlRendererOptions } from './options.js'
+import type { CommonMarkHtmlOptions } from './options.js'
 
 type BlockOptions = Required<
-  Pick<HtmlRendererOptions, 'rawHtml' | 'xhtmlOut' | 'isBlockSpacing'>
+  Pick<CommonMarkHtmlOptions, 'rawHtml' | 'xhtmlOut' | 'isBlockSpacing'>
 > &
-  Pick<HtmlRendererOptions, 'highlight'>
+  Pick<CommonMarkHtmlOptions, 'highlight'>
 
 export function registerBlockHandlers(
   result: RenderPlugin,
@@ -47,7 +47,7 @@ export function registerBlockHandlers(
 
     const attrs =
       kind.type === 'ordered' && kind.start !== 1
-        ? attributes([['start', String(kind.start)]])
+        ? renderAttributes([['start', String(kind.start)]])
         : ''
 
     return '<' + tag + attrs + '>\n' + ctx.renderChildren() + '</' + tag + '>\n'
@@ -58,7 +58,8 @@ export function registerBlockHandlers(
 
     const content = ctx.renderChildren(children => {
       const lead =
-        children.length && !(tight && children[0].node.kind === names.Paragraph)
+        children.length &&
+        !(tight && children[0]?.node.kind === names.Paragraph)
           ? '\n'
           : ''
 
@@ -70,7 +71,7 @@ export function registerBlockHandlers(
             const separator =
               tight &&
               index > 0 &&
-              children[index - 1].node.kind === names.Paragraph &&
+              children[index - 1]?.node.kind === names.Paragraph &&
               node.kind !== names.CodeBlock &&
               !isBlockSpacing(node)
                 ? '\n'
@@ -103,7 +104,7 @@ export function registerBlockHandlers(
     if (highlighted?.kind === 'block') return highlighted.html + '\n'
 
     const attrs = language
-      ? attributes([['class', 'language-' + language]])
+      ? renderAttributes([['class', 'language-' + language]])
       : ''
 
     const content = highlighted?.html ?? escapeHtml(n.data.literal)

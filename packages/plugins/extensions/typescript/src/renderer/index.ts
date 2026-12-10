@@ -1,5 +1,5 @@
 import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/definitions'
-import { attributes } from '@traq-flavored-markdown/core/html'
+import { renderAttributes } from '@traq-flavored-markdown/core/html'
 import type {
   ReadonlyNode,
   RenderContext
@@ -8,7 +8,7 @@ import { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-extensions/nodes'
 import { names } from '@traq-flavored-markdown/plugin-extensions/nodes'
 
-export interface HtmlRendererOptions {
+export interface ExtensionsHtmlOptions {
   /** Return trusted HTML; absent adapters preserve escaped source. */
   math?(tex: string, displayMode: boolean): string
 }
@@ -35,7 +35,7 @@ function table(node: ReadonlyNode, ctx: RenderContext) {
 
 const declaration = Declaration.group('extensions').plugin('presentation')
 
-export function plugin({ math }: HtmlRendererOptions = {}) {
+export function createHtmlPlugin({ math }: ExtensionsHtmlOptions = {}) {
   let result = new RenderPlugin(declaration)
 
   result = result.withHandler(
@@ -67,7 +67,7 @@ export function plugin({ math }: HtmlRendererOptions = {}) {
     const alignment = table.data.alignments[ctx.index]
 
     const attrs = alignment
-      ? attributes([['style', 'text-align:' + alignment]])
+      ? renderAttributes([['style', 'text-align:' + alignment]])
       : ''
 
     return '<' + tag + attrs + '>' + ctx.renderChildren() + '</' + tag + '>\n'

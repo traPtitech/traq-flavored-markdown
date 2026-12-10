@@ -8,6 +8,7 @@ import {
   readOutputIndex
 } from '../../contracts/io/output-manifest.ts'
 import { generateBindings } from '../generate.ts'
+import { hasErrorCode } from '../infrastructure/errors.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { type PackageName, repositoryRoot } from '../paths.ts'
 
@@ -33,7 +34,7 @@ const hasDirectory = async (directory: string) => {
   try {
     return (await stat(directory)).isDirectory()
   } catch (error) {
-    if ((error as { code?: string }).code === 'ENOENT') return false
+    if (hasErrorCode(error, 'ENOENT')) return false
 
     throw error
   }
@@ -55,7 +56,7 @@ const snapshot = async (
 
       snapshotFiles.set(relative, hash.digest('hex'))
     } catch (error) {
-      if ((error as { code?: string }).code !== 'ENOENT') throw error
+      if (!hasErrorCode(error, 'ENOENT')) throw error
     }
   }
 

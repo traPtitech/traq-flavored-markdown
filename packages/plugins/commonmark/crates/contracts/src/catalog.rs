@@ -4,7 +4,7 @@ macro_rules! feature_catalog {
     ($consumer:path $(, $argument:ident)*) => {
         $consumer! { $($argument;)*
             "commonmark";
-            Core => &$crate::declarations().plugin; [
+            Core => &$crate::declarations().core; [
                 $crate::Paragraph => "commonmark.paragraph",
                 $crate::Heading => "commonmark.heading",
                 $crate::Blockquote => "commonmark.blockquote",

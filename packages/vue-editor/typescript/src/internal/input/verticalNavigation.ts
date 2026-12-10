@@ -191,6 +191,12 @@ export const createVerticalNavigation = () => {
       (saved?.x !== undefined &&
         carets.find(caret => caret.side === saved.side)) ||
       originCaret(view, carets)
+
+    if (!origin) {
+      reset()
+      return false
+    }
+
     const left = view.dom.getBoundingClientRect().left
     const x = saved?.x ?? origin.x - left
     const target = destinationCaret(reader, origin, x + left, direction)

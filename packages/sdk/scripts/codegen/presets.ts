@@ -57,11 +57,12 @@ export function presetFiles(tree: PresetTree): Map<string, string> {
     [
       'go/generated_presets.go',
       sourceFile(
+        '// Code generated from Rust preset exports. DO NOT EDIT.',
+        'package markdown',
         lines(
-          '// Code generated from Rust preset exports. DO NOT EDIT.',
-          'package markdown'
+          '// GrammarPresetID identifies a supported grammar preset.',
+          'type GrammarPresetID string'
         ),
-        'type GrammarPresetID string',
         block(
           'const (',
           paths.map(
@@ -69,6 +70,19 @@ export function presetFiles(tree: PresetTree): Map<string, string> {
               `Grammar${path.map(goName).join('')} GrammarPresetID = ${q(path.join('.'))}`
           ),
           ')'
+        ),
+        lines(
+          '// IsGrammarPresetID reports whether value names a built-in grammar.',
+          block(
+            'func IsGrammarPresetID(value string) bool {',
+            lines(
+              block(
+                'switch GrammarPresetID(value) {',
+                `case ${paths.map(path => 'Grammar' + path.map(goName).join('')).join(', ')}: return true`
+              ),
+              'return false'
+            )
+          )
         )
       )
     ]
