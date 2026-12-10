@@ -1,12 +1,24 @@
 // Code generated from Rust contracts. DO NOT EDIT.
+
 package markdown
 
 import (
 	"encoding/json"
 	"fmt"
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
+	"github.com/traPtitech/traq-flavored-markdown/packages/plugins/traq/go"
 )
 
+// ReferenceKind classifies a traQ reference.
+type ReferenceKind = traq.ReferenceKind
+
+const (
+	ReferenceKindUser    = traq.ReferenceKindUser
+	ReferenceKindGroup   = traq.ReferenceKindGroup
+	ReferenceKindChannel = traq.ReferenceKindChannel
+)
+
+// Extraction represents the Extraction contract.
 type Extraction struct {
 	Attachments        []string               `json:"attachments"`
 	Citations          []string               `json:"citations"`
@@ -84,6 +96,7 @@ func (value *Extraction) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// EmbeddedInfo represents the EmbeddedInfo contract.
 type EmbeddedInfo struct {
 	ID   string       `json:"id"`
 	Raw  string       `json:"raw"`
@@ -131,6 +144,7 @@ func (value *EmbeddedInfo) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// EmbeddedKind represents the EmbeddedKind contract.
 type EmbeddedKind string
 
 const (
@@ -163,6 +177,7 @@ func (value EmbeddedKind) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
+// ReferenceEmbeddingCandidate represents the ReferenceEmbeddingCandidate contract.
 type ReferenceEmbeddingCandidate struct {
 	End   uint32        `json:"end"`
 	Kind  ReferenceKind `json:"kind"`
@@ -248,6 +263,7 @@ func (value *ReferenceEmbeddingCandidate) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// ReferenceEmbeddingPlan represents the ReferenceEmbeddingPlan contract.
 type ReferenceEmbeddingPlan struct {
 	Candidates     []ReferenceEmbeddingCandidate `json:"candidates"`
 	UnembeddedText string                        `json:"unembeddedText"`
@@ -292,36 +308,7 @@ func (value *ReferenceEmbeddingPlan) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-type ReferenceKind string
-
-const (
-	ReferenceKindUser    ReferenceKind = "user"
-	ReferenceKindGroup   ReferenceKind = "group"
-	ReferenceKindChannel ReferenceKind = "channel"
-)
-
-func (value *ReferenceKind) UnmarshalJSON(raw []byte) error {
-	var decoded string
-	if err := contract.Decode(raw, &decoded); err != nil {
-		return err
-	}
-
-	if err := contract.Enum(decoded, "user", "group", "channel"); err != nil {
-		return err
-	}
-
-	*value = ReferenceKind(decoded)
-	return nil
-}
-
-func (value ReferenceKind) MarshalJSON() ([]byte, error) {
-	if err := contract.Enum(string(value), "user", "group", "channel"); err != nil {
-		return nil, err
-	}
-
-	return json.Marshal(string(value))
-}
-
+// References represents the References contract.
 type References struct {
 	ChannelLinks  []string       `json:"channelLinks"`
 	Embeddings    []EmbeddedInfo `json:"embeddings"`
@@ -402,6 +389,7 @@ func (value *References) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// ExtractorOptions represents the ExtractorOptions contract.
 type ExtractorOptions struct {
 	Origin string `json:"origin,omitempty"`
 }
@@ -433,6 +421,7 @@ func (value *ExtractorOptions) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// PlainTextOptions represents the PlainTextOptions contract.
 type PlainTextOptions struct {
 	Origin     string           `json:"origin,omitempty"`
 	Whitespace WhitespacePolicy `json:"whitespace,omitempty"`
@@ -475,6 +464,7 @@ func (value *PlainTextOptions) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// WhitespacePolicy represents the WhitespacePolicy contract.
 type WhitespacePolicy string
 
 const (
@@ -504,84 +494,7 @@ func (value WhitespacePolicy) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
-type ProcessingResult struct {
-	Extraction Extraction `json:"extraction"`
-	PlainText  string     `json:"plainText"`
-}
-
-func (value *ProcessingResult) UnmarshalJSON(raw []byte) error {
-	object, err := contract.Object(raw)
-	if err != nil {
-		return err
-	}
-
-	type wire ProcessingResult
-	var decoded wire
-
-	if err := contract.Fields(object, "extraction", "plainText"); err != nil {
-		return err
-	}
-
-	if raw, present := object["extraction"]; present {
-		if err := (contract.Decode[Extraction])(raw, &decoded.Extraction); err != nil {
-			return fmt.Errorf("field %q: %w", "extraction", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "extraction")
-	}
-
-	if raw, present := object["plainText"]; present {
-		if err := (contract.Decode[string])(raw, &decoded.PlainText); err != nil {
-			return fmt.Errorf("field %q: %w", "plainText", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "plainText")
-	}
-
-	*value = ProcessingResult(decoded)
-	return nil
-}
-
-type ProcessorConfiguration struct {
-	Options ProcessorOptions `json:"options"`
-	Preset  string           `json:"preset"`
-}
-
-func (value *ProcessorConfiguration) UnmarshalJSON(raw []byte) error {
-	object, err := contract.Object(raw)
-	if err != nil {
-		return err
-	}
-
-	type wire ProcessorConfiguration
-	var decoded wire
-
-	if err := contract.Fields(object, "options", "preset"); err != nil {
-		return err
-	}
-
-	if raw, present := object["options"]; present {
-		if err := (contract.Decode[ProcessorOptions])(raw, &decoded.Options); err != nil {
-			return fmt.Errorf("field %q: %w", "options", err)
-		}
-	} else {
-		if err := (contract.Decode[ProcessorOptions])(json.RawMessage("{\"origin\":\"\",\"whitespace\":\"collapse\"}"), &decoded.Options); err != nil {
-			return err
-		}
-	}
-
-	if raw, present := object["preset"]; present {
-		if err := (contract.Decode[string])(raw, &decoded.Preset); err != nil {
-			return fmt.Errorf("field %q: %w", "preset", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "preset")
-	}
-
-	*value = ProcessorConfiguration(decoded)
-	return nil
-}
-
+// ProcessorOptions represents the ProcessorOptions contract.
 type ProcessorOptions struct {
 	Origin     string           `json:"origin,omitempty"`
 	Whitespace WhitespacePolicy `json:"whitespace,omitempty"`
@@ -624,273 +537,43 @@ func (value *ProcessorOptions) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-type SyntaxRecords struct {
-	Detached []SyntaxMarker  `json:"detached"`
-	Nodes    []*SourceSyntax `json:"nodes"`
+// processorConfiguration represents the ProcessorConfiguration contract.
+type processorConfiguration struct {
+	Options ProcessorOptions `json:"options"`
+	Preset  string           `json:"preset"`
 }
 
-func (value *SyntaxRecords) UnmarshalJSON(raw []byte) error {
+func (value *processorConfiguration) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire SyntaxRecords
+	type wire processorConfiguration
 	var decoded wire
 
-	if err := contract.Fields(object, "detached", "nodes"); err != nil {
+	if err := contract.Fields(object, "options", "preset"); err != nil {
 		return err
 	}
 
-	if raw, present := object["detached"]; present {
-		if err := (func(raw json.RawMessage, value *[]SyntaxMarker) error {
-			if err := contract.Array(raw, value, contract.Decode[SyntaxMarker]); err != nil {
-				return err
-			}
-
-			return nil
-		})(raw, &decoded.Detached); err != nil {
-			return fmt.Errorf("field %q: %w", "detached", err)
+	if raw, present := object["options"]; present {
+		if err := (contract.Decode[ProcessorOptions])(raw, &decoded.Options); err != nil {
+			return fmt.Errorf("field %q: %w", "options", err)
 		}
 	} else {
-		return fmt.Errorf("missing required field %q", "detached")
+		if err := (contract.Decode[ProcessorOptions])(json.RawMessage("{\"origin\":\"\",\"whitespace\":\"collapse\"}"), &decoded.Options); err != nil {
+			return err
+		}
 	}
 
-	if raw, present := object["nodes"]; present {
-		if err := (func(raw json.RawMessage, value *[]*SourceSyntax) error {
-			if err := contract.Array(raw, value, func(raw json.RawMessage, value **SourceSyntax) error {
-				return contract.Nullable(raw, value, contract.Decode[SourceSyntax])
-			}); err != nil {
-				return err
-			}
-
-			return nil
-		})(raw, &decoded.Nodes); err != nil {
-			return fmt.Errorf("field %q: %w", "nodes", err)
+	if raw, present := object["preset"]; present {
+		if err := (contract.Decode[string])(raw, &decoded.Preset); err != nil {
+			return fmt.Errorf("field %q: %w", "preset", err)
 		}
 	} else {
-		return fmt.Errorf("missing required field %q", "nodes")
+		return fmt.Errorf("missing required field %q", "preset")
 	}
 
-	*value = SyntaxRecords(decoded)
-	return nil
-}
-
-type SourceSyntax struct {
-	Content []SyntaxSpan   `json:"content"`
-	Markers []SyntaxMarker `json:"markers"`
-}
-
-func (value *SourceSyntax) UnmarshalJSON(raw []byte) error {
-	object, err := contract.Object(raw)
-	if err != nil {
-		return err
-	}
-
-	type wire SourceSyntax
-	var decoded wire
-
-	if err := contract.Fields(object, "content", "markers"); err != nil {
-		return err
-	}
-
-	if raw, present := object["content"]; present {
-		if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
-			if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
-				return err
-			}
-
-			return nil
-		})(raw, &decoded.Content); err != nil {
-			return fmt.Errorf("field %q: %w", "content", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "content")
-	}
-
-	if raw, present := object["markers"]; present {
-		if err := (func(raw json.RawMessage, value *[]SyntaxMarker) error {
-			if err := contract.Array(raw, value, contract.Decode[SyntaxMarker]); err != nil {
-				return err
-			}
-
-			return nil
-		})(raw, &decoded.Markers); err != nil {
-			return fmt.Errorf("field %q: %w", "markers", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "markers")
-	}
-
-	*value = SourceSyntax(decoded)
-	return nil
-}
-
-type SyntaxMarker struct {
-	Columns **uint32         `json:"columns,omitempty"`
-	Kind    SyntaxMarkerKind `json:"kind"`
-	Spans   []SyntaxSpan     `json:"spans"`
-	Text    **string         `json:"text,omitempty"`
-}
-
-func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
-	object, err := contract.Object(raw)
-	if err != nil {
-		return err
-	}
-
-	type wire SyntaxMarker
-	var decoded wire
-
-	if err := contract.Fields(object, "columns", "kind", "spans", "text"); err != nil {
-		return err
-	}
-
-	if raw, present := object["columns"]; present {
-		var present *uint32
-		if err := (func(raw json.RawMessage, value **uint32) error {
-			return contract.Nullable(raw, value, func(raw json.RawMessage, value *uint32) error {
-				if err := contract.Decode(raw, value); err != nil {
-					return err
-				}
-
-				if *value < 0 || *value > 4294967295 {
-					return fmt.Errorf("number outside schema range")
-				}
-
-				return nil
-			})
-		})(raw, &present); err != nil {
-			return fmt.Errorf("field %q: %w", "columns", err)
-		}
-
-		decoded.Columns = &present
-	}
-
-	if raw, present := object["kind"]; present {
-		if err := (contract.Decode[SyntaxMarkerKind])(raw, &decoded.Kind); err != nil {
-			return fmt.Errorf("field %q: %w", "kind", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "kind")
-	}
-
-	if raw, present := object["spans"]; present {
-		if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
-			if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
-				return err
-			}
-
-			return nil
-		})(raw, &decoded.Spans); err != nil {
-			return fmt.Errorf("field %q: %w", "spans", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "spans")
-	}
-
-	if raw, present := object["text"]; present {
-		var present *string
-		if err := (func(raw json.RawMessage, value **string) error {
-			return contract.Nullable(raw, value, contract.Decode[string])
-		})(raw, &present); err != nil {
-			return fmt.Errorf("field %q: %w", "text", err)
-		}
-
-		decoded.Text = &present
-	}
-
-	*value = SyntaxMarker(decoded)
-	return nil
-}
-
-type SyntaxMarkerKind string
-
-const (
-	SyntaxMarkerKindOpen       SyntaxMarkerKind = "open"
-	SyntaxMarkerKindClose      SyntaxMarkerKind = "close"
-	SyntaxMarkerKindPrefix     SyntaxMarkerKind = "prefix"
-	SyntaxMarkerKindInfo       SyntaxMarkerKind = "info"
-	SyntaxMarkerKindSeparator  SyntaxMarkerKind = "separator"
-	SyntaxMarkerKindDefinition SyntaxMarkerKind = "definition"
-)
-
-func (value *SyntaxMarkerKind) UnmarshalJSON(raw []byte) error {
-	var decoded string
-	if err := contract.Decode(raw, &decoded); err != nil {
-		return err
-	}
-
-	if err := contract.Enum(decoded, "open", "close", "prefix", "info", "separator", "definition"); err != nil {
-		return err
-	}
-
-	*value = SyntaxMarkerKind(decoded)
-	return nil
-}
-
-func (value SyntaxMarkerKind) MarshalJSON() ([]byte, error) {
-	if err := contract.Enum(string(value), "open", "close", "prefix", "info", "separator", "definition"); err != nil {
-		return nil, err
-	}
-
-	return json.Marshal(string(value))
-}
-
-type SyntaxSpan struct {
-	End   uint32 `json:"end"`
-	Start uint32 `json:"start"`
-}
-
-func (value *SyntaxSpan) UnmarshalJSON(raw []byte) error {
-	object, err := contract.Object(raw)
-	if err != nil {
-		return err
-	}
-
-	type wire SyntaxSpan
-	var decoded wire
-
-	if err := contract.Fields(object, "end", "start"); err != nil {
-		return err
-	}
-
-	if raw, present := object["end"]; present {
-		if err := (func(raw json.RawMessage, value *uint32) error {
-			if err := contract.Decode(raw, value); err != nil {
-				return err
-			}
-
-			if *value < 0 || *value > 4294967295 {
-				return fmt.Errorf("number outside schema range")
-			}
-
-			return nil
-		})(raw, &decoded.End); err != nil {
-			return fmt.Errorf("field %q: %w", "end", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "end")
-	}
-
-	if raw, present := object["start"]; present {
-		if err := (func(raw json.RawMessage, value *uint32) error {
-			if err := contract.Decode(raw, value); err != nil {
-				return err
-			}
-
-			if *value < 0 || *value > 4294967295 {
-				return fmt.Errorf("number outside schema range")
-			}
-
-			return nil
-		})(raw, &decoded.Start); err != nil {
-			return fmt.Errorf("field %q: %w", "start", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "start")
-	}
-
-	*value = SyntaxSpan(decoded)
+	*value = processorConfiguration(decoded)
 	return nil
 }

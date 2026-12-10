@@ -87,7 +87,7 @@ for (const plugin of ['commonmark', 'extensions', 'traq']) {
 
   restrictions[
     plugin === 'commonmark'
-      ? 'markdown-commonmark'
+      ? 'markdown-commonmark-syntax'
       : 'markdown-' + plugin + '-syntax'
   ] = [...without(engines, 'markdown-parser'), ...assemblies]
 }

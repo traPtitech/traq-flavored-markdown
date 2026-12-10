@@ -3,8 +3,11 @@
 #![doc = include_str!("../README.md")]
 
 mod engine;
-pub use engine::{Limits, ParseError, ParsePhase, ParseResource, Parser};
+pub use engine::{ParseError, ParseLimits, ParsePhase, ParseResource, Parser};
 pub use grammar::{BuildError, Grammar, GrammarBuilder, SyntaxPlugin};
+
+pub type Result<T> = std::result::Result<T, ParseError>;
+pub type BuildResult<T> = std::result::Result<T, BuildError>;
 
 pub use markdown_ast::{
     AnyPayload, Document, DocumentView, MutableDocument, Node, NodeData, NodeRole, Span,

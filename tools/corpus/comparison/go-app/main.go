@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	markdown "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 	worker "github.com/traPtitech/traq-flavored-markdown/tools/corpus/comparison/go"
 )
 
@@ -52,7 +52,7 @@ func compare() error {
 		return err
 	}
 
-	defer runtime.Close(ctx)
+	defer runtime.Close()
 	parser, err := runtime.NewParser(ctx, markdown.GrammarTraqV1)
 	if err != nil {
 		return err

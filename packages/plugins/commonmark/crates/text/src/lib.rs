@@ -60,7 +60,7 @@ pub fn plugin_with_options(options: Options) -> RenderPlugin {
 }
 
 fn build(options: Options) -> Result<RenderPlugin> {
-    let mut plugin = RenderPlugin::new(&markdown_commonmark_contracts::declarations().plugin);
+    let mut plugin = RenderPlugin::new(&markdown_commonmark_contracts::declarations().core);
     rules::register(&mut plugin, options)?;
     Ok(plugin)
 }

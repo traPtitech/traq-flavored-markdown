@@ -43,14 +43,19 @@ func TestCanceledConstructionAndCallsShareErrorContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, compile := NewRuntime(ctx, nil, Artifact{})
-	runtime := &Runtime{}
+	runtime, err := NewRuntime(context.Background(), faultyModule(false, false), transportArtifact())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer runtime.Close()
 	_, configure := runtime.NewInstance(ctx, Operation{Export: "configure"}, "")
 	instance := &Instance{gate: make(chan struct{}, 1)}
 	_, call := instance.Call(ctx, Operation{Export: "parse"}, "")
 
-	for operation, err := range map[string]error{"compile": compile, "configure": configure, "parse": call} {
+	for operation, err := range map[string]error{"": compile, "configure": configure, "parse": call} {
 		var detail *Error
-		if !errors.Is(err, context.Canceled) || !errors.As(err, &detail) || detail.Operation != operation {
+		if !errors.Is(err, context.Canceled) || !errors.As(err, &detail) || detail.Operation != operation || detail.Code != ErrorCodeCanceled {
 			t.Fatalf("%s: %v", operation, err)
 		}
 	}

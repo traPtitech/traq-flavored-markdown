@@ -6,10 +6,19 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 )
 
+// Extractor collects references and an embedding plan from a document.
 type Extractor struct{ instance *binding.Instance }
 
-func (p *Extractor) Close(ctx context.Context) error { return p.instance.Close(ctx) }
+// Close releases this extraction session.
+func (e *Extractor) Close() error {
+	if e == nil {
+		return nil
+	}
 
+	return e.instance.Close()
+}
+
+// NewExtractor opens a reference extraction session.
 func (r *Runtime) NewExtractor(
 	ctx context.Context,
 	options ExtractorOptions,
@@ -22,10 +31,16 @@ func (r *Runtime) NewExtractor(
 	return &Extractor{instance: instance}, nil
 }
 
-func (p *Extractor) Extract(ctx context.Context, document *Document) (*Extraction, error) {
+// Extract collects references from a validated document.
+func (e *Extractor) Extract(ctx context.Context, document *Document) (Extraction, error) {
 	if !document.IsValid() {
-		return nil, &Error{Code: "invalid_document", Message: "document is required", Operation: operationExtract.Export}
+		return Extraction{}, &Error{Code: ErrorCodeInvalidDocument, Message: "document is required", Operation: operationExtract.OperationName()}
 	}
 
-	return callDecoded(ctx, p.instance, operationExtract, document.JSONText(), decodeJSON[*Extraction])
+	var instance *binding.Instance
+	if e != nil {
+		instance = e.instance
+	}
+
+	return binding.CallDecoded(ctx, instance, operationExtract, document.JSONText(), decodeJSON[Extraction])
 }

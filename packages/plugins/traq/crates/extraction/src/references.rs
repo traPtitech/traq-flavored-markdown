@@ -65,7 +65,7 @@ impl References {
         if !reference.id.is_empty() {
             self.embeddings.push(EmbeddedInfo {
                 raw: reference.label.clone(),
-                kind: match reference.target {
+                kind: match reference.kind {
                     ReferenceKind::User => EmbeddedKind::User,
                     ReferenceKind::Group => EmbeddedKind::Group,
                     ReferenceKind::Channel => EmbeddedKind::Channel,
@@ -75,7 +75,7 @@ impl References {
         }
 
         if let Some(id) = reference.id.canonical() {
-            let ids = match reference.target {
+            let ids = match reference.kind {
                 ReferenceKind::User => &mut self.mentions,
                 ReferenceKind::Group => &mut self.group_mentions,
                 ReferenceKind::Channel => &mut self.channel_links,
@@ -90,7 +90,7 @@ impl References {
         if !embedding.id.is_empty() {
             self.embeddings.push(EmbeddedInfo {
                 raw: embedding.label.clone(),
-                kind: match embedding.target {
+                kind: match embedding.kind {
                     EmbeddingKind::File => EmbeddedKind::File,
                     EmbeddingKind::Message => EmbeddedKind::Message,
                 },

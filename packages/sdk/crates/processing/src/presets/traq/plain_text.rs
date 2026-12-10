@@ -10,7 +10,7 @@ use traq_markdown_features::{TextFeature, TextOptions, TextProfile};
 /// Build editable plain-text rules. An empty origin leaves URLs as text.
 /// Block separators are retained; single-line formatting belongs to the caller.
 pub fn builder(origin: &str) -> Result<RenderPresetBuilder> {
-    let options = TextOptions::default();
+    let options = TextOptions::traq();
     let mut builder = RenderPresetBuilder::new();
 
     for feature in TextProfile::Traq.features() {
@@ -37,7 +37,7 @@ pub fn builder(origin: &str) -> Result<RenderPresetBuilder> {
                         return output.push(&embedding.literal);
                     }
 
-                    output.push(labels::for_embedding(embedding.target))
+                    output.push(labels::for_embedding(embedding.kind))
                 })?;
             }
 

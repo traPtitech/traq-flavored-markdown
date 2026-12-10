@@ -1,5 +1,5 @@
 use super::path::path_end;
-use markdown_commonmark::inlines::url::{encode, label};
+use markdown_commonmark_syntax::inlines::url::{encode, label};
 use markdown_parser::{ParseError, rules::Budget};
 use regex::Regex;
 use std::sync::LazyLock;

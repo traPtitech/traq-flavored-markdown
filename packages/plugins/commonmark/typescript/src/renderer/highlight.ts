@@ -1,4 +1,4 @@
-import { attributes, escapeHtml } from '@traq-flavored-markdown/core/html'
+import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
 import hljs from 'highlight.js'
 
 import defaultSubset from './languages.js'
@@ -19,36 +19,40 @@ export const createHighlighter =
     autoLanguages = defaultSubset
   }: HighlighterOptions = {}) =>
   (code: string, lang: string) => {
-    const pre = '<pre' + attributes([['class', preClass]]) + '>'
-    let langName
-    let citeTag = ''
+    const preAttributes = preClass
+      ? renderAttributes([['class', preClass]])
+      : ''
+    const separator = caption ? lang.indexOf(':') : -1
+    const langName = separator === -1 ? lang : lang.slice(0, separator)
+    const langCaption = separator === -1 ? '' : lang.slice(separator + 1)
+    const cite = langCaption
+      ? '<cite>' + escapeHtml(langCaption) + '</cite>'
+      : ''
 
-    if (caption) {
-      const [_langName, langCaption] = lang.split(':')
-      langName = _langName ?? ''
+    const result = hljs.getLanguage(langName)
+      ? hljs.highlight(code, { language: langName })
+      : noHighlightRe.test(langName)
+        ? { value: escapeHtml(code), language: undefined }
+        : hljs.highlightAuto(
+            code,
+            autoLanguages ? [...autoLanguages] : undefined
+          )
 
-      if (langCaption) {
-        citeTag = `<cite>${escapeHtml(langCaption)}</cite>`
-      }
-    } else {
-      langName = lang
+    const codeAttributes = result.language
+      ? renderAttributes([['class', 'lang-' + result.language]])
+      : ''
+
+    return {
+      kind: 'block' as const,
+      html:
+        '<pre' +
+        preAttributes +
+        '>' +
+        cite +
+        '<code' +
+        codeAttributes +
+        '>' +
+        result.value +
+        '</code></pre>'
     }
-
-    let codeHtml: string
-
-    if (hljs.getLanguage(langName)) {
-      const result = hljs.highlight(code, { language: langName })
-      codeHtml = `<code class="lang-${result.language}">${result.value}</code>`
-    } else if (noHighlightRe.test(langName)) {
-      codeHtml = `<code>${escapeHtml(code)}</code>`
-    } else {
-      const result = hljs.highlightAuto(
-        code,
-        autoLanguages ? [...autoLanguages] : undefined
-      )
-
-      codeHtml = `<code class="lang-${result.language}">${result.value}</code>`
-    }
-
-    return { kind: 'block' as const, html: `${pre}${citeTag}${codeHtml}</pre>` }
   }

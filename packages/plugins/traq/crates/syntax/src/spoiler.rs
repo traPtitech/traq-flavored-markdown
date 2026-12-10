@@ -1,4 +1,4 @@
-use markdown_commonmark::inlines::emphasis::paired_rule;
+use markdown_commonmark_syntax::inlines::emphasis::paired_rule;
 use markdown_parser::AnyPayload;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::inline::InlineRule;

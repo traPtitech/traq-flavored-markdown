@@ -1,4 +1,4 @@
-//! traQ V1 opts into scheme-less angle autolinks, without bare linkification.
+//! traQ V1 links URLs and email addresses and accepts scheme-less angle autolinks.
 use std::sync::LazyLock;
 
 pub fn syntax() -> &'static markdown_extensions_syntax::linkify::Syntax {

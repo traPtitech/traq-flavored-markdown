@@ -168,3 +168,17 @@ func Enum(value string, choices ...string) error {
 
 	return fmt.Errorf("invalid enum value %q", value)
 }
+
+// NullableField distinguishes an omitted object member from an explicit null.
+type NullableField[T any] struct {
+	Present bool
+	Value   *T
+}
+
+// IsZero allows encoding/json's omitzero tag to omit an absent member.
+func (f NullableField[T]) IsZero() bool { return !f.Present && f.Value == nil }
+
+// MarshalJSON serializes present values, including an explicit null.
+func (f NullableField[T]) MarshalJSON() ([]byte, error) {
+	return json.Marshal(f.Value)
+}

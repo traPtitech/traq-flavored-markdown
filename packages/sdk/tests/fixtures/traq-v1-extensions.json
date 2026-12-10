@@ -494,7 +494,7 @@
               },
               "children": [
                 {
-                  "kind": "extensions.table_header_row",
+                  "kind": "extensions.header_row",
                   "span": {
                     "end": 17,
                     "start": 0

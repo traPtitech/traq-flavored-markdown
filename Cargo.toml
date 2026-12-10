@@ -40,7 +40,7 @@ markdown-definitions = { path = "packages/core/crates/definitions" }
 markdown-extractor = { path = "packages/core/crates/extractor" }
 markdown-parser = { path = "packages/core/crates/parser" }
 markdown-renderer = { path = "packages/core/crates/renderer" }
-markdown-commonmark = { path = "packages/plugins/commonmark/crates/syntax" }
+markdown-commonmark-syntax = { path = "packages/plugins/commonmark/crates/syntax" }
 markdown-commonmark-contracts = { path = "packages/plugins/commonmark/crates/contracts" }
 markdown-commonmark-text = { path = "packages/plugins/commonmark/crates/text" }
 markdown-extensions-contracts = { path = "packages/plugins/extensions/crates/contracts" }

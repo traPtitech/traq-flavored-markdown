@@ -7,7 +7,7 @@ import '@traq-flavored-markdown/sdk/index.css'
 import wasmUrl from '@traq-flavored-markdown/sdk/parser.wasm?url'
 import { createHtmlRenderer } from '@traq-flavored-markdown/sdk/renderer'
 import type { MarkdownServices } from '@traq-flavored-markdown/vue-editor'
-import '@traq-flavored-markdown/vue-editor/style.css'
+import '@traq-flavored-markdown/vue-editor/index.css'
 import { createApp } from 'vue'
 
 import App from './App.vue'

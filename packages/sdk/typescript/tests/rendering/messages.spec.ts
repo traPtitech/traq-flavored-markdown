@@ -1,9 +1,9 @@
-import { withDefaultAdapters } from '@traq-flavored-markdown/sdk/adapters'
 import {
-  createMessageRenderer,
   endsWithResourceCard,
-  resourceCardFromUrl
-} from '@traq-flavored-markdown/sdk/renderer'
+  parseResourceCardUrl
+} from '@traq-flavored-markdown/sdk'
+import { withDefaultAdapters } from '@traq-flavored-markdown/sdk/adapters'
+import { createMessageRenderer } from '@traq-flavored-markdown/sdk/renderer'
 import { expect, test } from 'bun:test'
 
 import linkFixtures from '../../../tests/fixtures/traq-links.json' with { type: 'json' }
@@ -17,7 +17,7 @@ const origin = 'https://q.example.test',
 const file = origin + '/files/' + fileId,
   quote = origin + '/messages/' + messageId
 
-const view = createMessageRenderer({ origin, ...withDefaultAdapters() })
+const view = createMessageRenderer(withDefaultAdapters({ origin }))
 
 test('message renderers keep telephone links and preserve rejected link labels', () => {
   for (const renderer of [view.standard, view.condensed]) {
@@ -44,13 +44,13 @@ test('URL meaning follows the shared Rust contract', () => {
 
   const uppercase = origin + '/files/ABCDEF00-0000-0000-0000-000000000001'
 
-  expect(resourceCardFromUrl(uppercase, origin)).toEqual({
+  expect(parseResourceCardUrl(uppercase, origin)).toEqual({
     type: 'file',
     id: 'abcdef00-0000-0000-0000-000000000001'
   })
 
-  expect(resourceCardFromUrl(file + '/extra', origin)).toBeUndefined()
-  expect(resourceCardFromUrl(file + '/', origin)).toBeUndefined()
+  expect(parseResourceCardUrl(file + '/extra', origin)).toBeUndefined()
+  expect(parseResourceCardUrl(file + '/', origin)).toBeUndefined()
 
   expect(view.standard.render(parser.parse(file + '/extra')).html).toContain(
     file + '/extra'
@@ -151,30 +151,34 @@ test('card extraction respects Markdown context and preserves external URL candi
     expect(view.standard.render(parser.parse(source)).cards).toEqual([])
   }
 
-  expect(resourceCardFromUrl(origin + '/channels/test', origin)).toBeUndefined()
-
   expect(
-    resourceCardFromUrl(origin + '/channels/test', origin + '/')
+    parseResourceCardUrl(origin + '/channels/test', origin)
   ).toBeUndefined()
 
-  expect(resourceCardFromUrl(origin + '/files/invalid', origin)).toBeUndefined()
-  expect(resourceCardFromUrl('javascript:alert(1)', origin)).toBeUndefined()
-  expect(resourceCardFromUrl('/files/' + fileId, origin)).toBeUndefined()
+  expect(
+    parseResourceCardUrl(origin + '/channels/test', origin + '/')
+  ).toBeUndefined()
 
-  expect(resourceCardFromUrl(file + '?download=1', origin)).toEqual({
+  expect(
+    parseResourceCardUrl(origin + '/files/invalid', origin)
+  ).toBeUndefined()
+  expect(parseResourceCardUrl('javascript:alert(1)', origin)).toBeUndefined()
+  expect(parseResourceCardUrl('/files/' + fileId, origin)).toBeUndefined()
+
+  expect(parseResourceCardUrl(file + '?download=1', origin)).toEqual({
     type: 'file',
     id: fileId
   })
 
   expect(
-    resourceCardFromUrl('https://other.test/files/' + fileId, origin)
+    parseResourceCardUrl('https://other.test/files/' + fileId, origin)
   ).toEqual({ type: 'url', url: 'https://other.test/files/' + fileId })
 
   for (const value of [
     'https://Q.EXAMPLE.TEST/files/' + fileId,
     'https://q.example.test:443/files/' + fileId
   ]) {
-    expect(resourceCardFromUrl(value, origin)).toEqual({
+    expect(parseResourceCardUrl(value, origin)).toEqual({
       type: 'url',
       url: value
     })

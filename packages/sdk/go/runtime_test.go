@@ -24,7 +24,7 @@ func TestRuntimeOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	defer runtime.Close(ctx)
+	defer runtime.Close()
 
 	traqParser, err := runtime.NewParser(ctx, GrammarTraqV1)
 
@@ -61,11 +61,11 @@ func TestRuntimeOwnership(t *testing.T) {
 	cancel()
 
 	if parser, err := runtime.NewParser(canceled, GrammarTraqV1); err == nil {
-		parser.Close(ctx)
+		parser.Close()
 		t.Fatal("accepted canceled creation")
 	}
 
-	if err := traqParser.Close(ctx); err != nil {
+	if err := traqParser.Close(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -87,7 +87,7 @@ func TestRuntimeOwnership(t *testing.T) {
 				return
 			}
 
-			defer p.Close(ctx)
+			defer p.Close()
 
 			if _, err := p.Parse(ctx, "**parallel**"); err != nil {
 				t.Error(err)
@@ -97,11 +97,11 @@ func TestRuntimeOwnership(t *testing.T) {
 
 	wg.Wait()
 
-	if err := runtime.Close(ctx); err != nil {
+	if err := runtime.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := runtime.Close(ctx); err != nil {
+	if err := runtime.Close(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -113,7 +113,7 @@ func TestRuntimeOwnership(t *testing.T) {
 		t.Fatal("closed Runtime created a parser")
 	}
 
-	if err := common.Close(ctx); err != nil {
+	if err := common.Close(); err != nil {
 		t.Fatal(err)
 	}
 }

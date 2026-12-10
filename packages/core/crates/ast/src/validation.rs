@@ -1,7 +1,7 @@
 use crate::{MutableDocument, Node, PayloadError, Span};
 
 /// Shared source and tree limits for parsers, codecs, and AST consumers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ValidationLimits {
     pub source_bytes: usize,
     pub payload_bytes: usize,
@@ -21,6 +21,7 @@ impl Default for ValidationLimits {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ValidationErrorKind {
     SourceBytes,
     PayloadBytes,
@@ -95,15 +96,15 @@ impl std::fmt::Display for ValidationError {
             write!(f, " at children{:?}", self.path)?;
         }
 
-        if let Some(payload) = &self.payload {
-            write!(f, ": {payload}")?;
-        }
-
         Ok(())
     }
 }
 
-impl std::error::Error for ValidationError {}
+impl std::error::Error for ValidationError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.payload.as_ref().map(|error| error as _)
+    }
+}
 
 /// Facts collected during validation. Tightening limits later does not invoke
 /// payload validation or walk the tree again.
@@ -173,6 +174,14 @@ impl<'a> DocumentView<'a> {
         self.document
     }
 
+    pub fn source(self) -> &'a str {
+        &self.document.source
+    }
+
+    pub fn children(self) -> &'a [Node] {
+        &self.document.children
+    }
+
     pub fn stats(self) -> ValidationStats {
         self.stats
     }
@@ -223,6 +232,38 @@ impl Document {
         &self.document
     }
 
+    pub fn source(&self) -> &str {
+        self.as_view().source()
+    }
+
+    pub fn children(&self) -> &[Node] {
+        self.as_view().children()
+    }
+
+    pub fn stats(&self) -> ValidationStats {
+        self.stats
+    }
+
+    pub fn node_count(&self) -> usize {
+        self.as_view().node_count()
+    }
+
+    pub fn check_limits(&self, limits: ValidationLimits) -> Result<(), ValidationError> {
+        self.as_view().check_limits(limits)
+    }
+
+    pub fn walk(&self) -> crate::Walk<'_> {
+        self.as_view().walk()
+    }
+
+    pub fn try_visit<'a, S, E>(
+        &'a self,
+        initial: S,
+        visitor: impl FnMut(crate::Visit<'a>, &S) -> Result<S, E>,
+    ) -> Result<(), E> {
+        self.as_view().try_visit(initial, visitor)
+    }
+
     pub fn into_mutable(self) -> MutableDocument {
         self.document
     }
@@ -230,7 +271,14 @@ impl Document {
 
 impl MutableDocument {
     /// Validate an immutable borrow without taking ownership.
-    pub fn validate(&self, limits: ValidationLimits) -> Result<DocumentView<'_>, ValidationError> {
+    pub fn validate(&self) -> Result<DocumentView<'_>, ValidationError> {
+        DocumentView::new(self)
+    }
+
+    pub fn validate_with_limits(
+        &self,
+        limits: ValidationLimits,
+    ) -> Result<DocumentView<'_>, ValidationError> {
         DocumentView::with_limits(self, limits)
     }
 
@@ -241,22 +289,6 @@ impl MutableDocument {
 
     pub fn finish_with_limits(self, limits: ValidationLimits) -> Result<Document, ValidationError> {
         Document::with_limits(self, limits)
-    }
-}
-
-impl std::ops::Deref for Document {
-    type Target = MutableDocument;
-
-    fn deref(&self) -> &Self::Target {
-        &self.document
-    }
-}
-
-impl std::ops::Deref for DocumentView<'_> {
-    type Target = MutableDocument;
-
-    fn deref(&self) -> &Self::Target {
-        self.document
     }
 }
 
@@ -322,7 +354,7 @@ fn validate(
 
         if !node
             .span
-            .valid_child_of(*parent, previous_end, &document.source)
+            .is_valid_child_of(*parent, previous_end, &document.source)
         {
             return Err(failure(ValidationErrorKind::InvalidSpan));
         }

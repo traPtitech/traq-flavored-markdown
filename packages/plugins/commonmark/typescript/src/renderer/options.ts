@@ -4,7 +4,7 @@ import type { ReadonlyNode } from '@traq-flavored-markdown/core/renderer'
 export type HighlightResult =
   { kind: 'content'; html: string } | { kind: 'block'; html: string }
 
-export interface HtmlRendererOptions {
+export interface CommonMarkHtmlOptions {
   validateLink?(destination: string): boolean
   validateImage?(destination: string): boolean
   imageLinkLabel?: string

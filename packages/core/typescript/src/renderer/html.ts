@@ -8,7 +8,7 @@ const escapes: Record<string, string> = {
 export const escapeHtml = (text: string) =>
   text.replace(/[&<>"]/g, c => escapes[c] ?? c)
 
-export function attributes(values: Iterable<readonly [string, string]>) {
+export function renderAttributes(values: Iterable<readonly [string, string]>) {
   return Array.from(values, ([name, value]) => {
     if (!/^[a-zA-Z_:][a-zA-Z0-9_.:-]*$/.test(name)) {
       throw new TypeError('Invalid HTML attribute name: ' + name)

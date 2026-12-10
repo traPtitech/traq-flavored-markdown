@@ -44,10 +44,10 @@ test('source descriptions preserve disjoint content and original node identities
   ).toEqual(['a\r\n', 'b'])
 
   expect(
-    strong.syntax.map(range => source.slice(range.from, range.to))
+    strong.markers.map(range => source.slice(range.from, range.to))
   ).toEqual(['**', '**'])
 
-  expect(editing.nodes.some(entry => entry.node === strong.native)).toBe(true)
+  expect(editing.nodes.some(entry => entry.node === strong.node)).toBe(true)
   expect(description.document).toBe(editing.document)
   expect(describeSource(editing)).toBe(description)
   expect(Object.isFrozen(description)).toBe(true)
@@ -62,7 +62,7 @@ test('source descriptions retain delimiters without deciding which source an edi
   const syntax = (kind: string) =>
     nodes
       .find(node => node.kind === kind)!
-      .syntax.map(range => source.slice(range.from, range.to))
+      .markers.map(range => source.slice(range.from, range.to))
 
   expect(syntax('math')).toEqual(['$', '$'])
   expect(syntax('stamp')).toEqual([])
@@ -80,13 +80,13 @@ test.each([
   '| a | b |\n| - | - |\n| c | d |'
 ])('source descriptions keep every range within its node: %s', source => {
   for (const node of describeSource(analyze(source)).nodes) {
-    expect(node.from).toBeGreaterThanOrEqual(0)
-    expect(node.to).toBeLessThanOrEqual(source.length)
+    expect(node.range.from).toBeGreaterThanOrEqual(0)
+    expect(node.range.to).toBeLessThanOrEqual(source.length)
 
-    for (const range of [...node.content, ...node.syntax]) {
-      expect(range.from).toBeGreaterThanOrEqual(node.from)
+    for (const range of [...node.content, ...node.markers]) {
+      expect(range.from).toBeGreaterThanOrEqual(node.range.from)
       expect(range.to).toBeGreaterThanOrEqual(range.from)
-      expect(range.to).toBeLessThanOrEqual(node.to)
+      expect(range.to).toBeLessThanOrEqual(node.range.to)
     }
   }
 })
@@ -190,11 +190,13 @@ test('multiline indentation uses original coordinates and preserves selection en
   expect(apply(source, plan)).toBe('  😀\r\n  b\r\nc')
   expect(plan.selection).toEqual({ from: 2, to: 11 })
   expect(plan.changes.map(change => change.from)).toEqual([0, 4])
-  const undo = planIndent(apply(source, plan), plan.selection, 'outdent')
+  const undo = planIndent(apply(source, plan), plan.selection, {
+    direction: 'outdent'
+  })
   expect(apply(apply(source, plan), undo)).toBe(source)
   expect(undo.selection).toEqual({ from: 0, to: 7 })
   expect(Object.isFrozen(plan.changes[0])).toBe(true)
-  const tab = planIndent('\tx', { from: 1, to: 1 }, 'outdent')
+  const tab = planIndent('\tx', { from: 1, to: 1 }, { direction: 'outdent' })
   expect(apply('\tx', tab)).toBe('x')
   expect(tab.selection).toEqual({ from: 0, to: 0 })
 })
@@ -213,7 +215,7 @@ test('edit plans reject invalid ranges and UTF-16 boundaries', () => {
     )
   }
 
-  expect(() => planIndent('x', { from: 0, to: 0 }, 'indent', 0)).toThrow(
+  expect(() => planIndent('x', { from: 0, to: 0 }, { width: 0 })).toThrow(
     RangeError
   )
 })

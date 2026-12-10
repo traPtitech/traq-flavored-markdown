@@ -1,7 +1,7 @@
 import type {
   DocumentContext,
+  DocumentInput,
   DocumentSchema,
-  ReadonlyDocument,
   ReadonlyNode
 } from '@traq-flavored-markdown/core'
 import { validateLink as defaultLinkPolicy } from '@traq-flavored-markdown/core/html'
@@ -12,16 +12,16 @@ import {
 import { names as traq } from '@traq-flavored-markdown/plugin-traq/nodes'
 
 import { schema } from '../../generated/nodes.js'
-import { resourceCardFromUrl } from './cards.js'
+import { parseResourceCardUrl } from './cards.js'
 import type { ResourceCard } from './cards.js'
 
-const messageSchema = schema.withUnknownNodes()
+export const messageSchema = schema.withUnknownNodes()
 
 export function messageContext(
-  document: ReadonlyDocument | DocumentContext,
+  document: DocumentInput,
   selectedSchema: DocumentSchema = messageSchema
 ) {
-  return selectedSchema.document(document).withSchema(messageSchema)
+  return selectedSchema.createDocument(document).withSchema(messageSchema)
 }
 
 export interface MessageLink {
@@ -50,7 +50,7 @@ export function isStandaloneLink(
 
 /** Analyze each visible link once without making rendering choices. */
 export function analyzeMessage(
-  input: ReadonlyDocument | DocumentContext,
+  input: DocumentInput,
   origin: string,
   validateLink: (value: string) => boolean = defaultLinkPolicy
 ): MessageAnalysis {
@@ -67,7 +67,7 @@ export function analyzeMessage(
       context.matches(node, definitions.Link) &&
       validateLink(node.data.destination)
     ) {
-      const value = resourceCardFromUrl(node.data.destination, origin)
+      const value = parseResourceCardUrl(node.data.destination, origin)
       if (!value) continue
 
       const card = Object.freeze(value)
@@ -105,7 +105,7 @@ export function analyzeMessage(
 
 /** Uses the same semantic analysis as prepared message views. */
 export function endsWithResourceCard(
-  input: ReadonlyDocument | DocumentContext,
+  input: DocumentInput,
   origin: string,
   validateLink: (value: string) => boolean = defaultLinkPolicy
 ): boolean {

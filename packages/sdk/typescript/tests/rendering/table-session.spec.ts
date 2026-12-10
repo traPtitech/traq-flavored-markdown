@@ -1,3 +1,5 @@
+import { DocumentContext, DocumentSchema } from '@traq-flavored-markdown/core'
+import type { MutableNode } from '@traq-flavored-markdown/core'
 import {
   definitions as commonDefinitions,
   names as commonNames
@@ -6,7 +8,14 @@ import {
   definitions,
   names
 } from '@traq-flavored-markdown/plugin-extensions/nodes'
-import { createHtmlRenderer } from '@traq-flavored-markdown/sdk/renderer'
+import {
+  type NodeVariant,
+  definitions as sdkDefinitions
+} from '@traq-flavored-markdown/sdk/nodes'
+import {
+  createHtmlRenderer,
+  createMessageRenderer
+} from '@traq-flavored-markdown/sdk/renderer'
 import { expect, test } from 'bun:test'
 
 import { parser } from './setup.js'
@@ -48,4 +57,21 @@ test('table rows and cells participate in ancestry, handler replacement and rend
   ).toContain('<th>&lt;replacement&gt;</th>')
 
   expect(cell.children![0].kind).toBe(commonNames.Text)
+})
+
+test('both message views use the canonical table when a custom schema omits aliases', () => {
+  const document = parser.parse('| head |\n| - |\n| body |').toMutable()
+  const legacy = document.children[0]!.children![0] as MutableNode
+  legacy.kind = 'extensions.table_header_row'
+  const input = new DocumentContext(document)
+  const oldHeader = input.document.children[0]!.children![0]!
+
+  const view = createMessageRenderer({
+    origin: 'https://q.example.test',
+    schema: new DocumentSchema<NodeVariant>(Object.values(sdkDefinitions))
+  })
+  const prepared = view.prepare(input)
+  expect(prepared.context.node(oldHeader).kind).toBe(names.HeaderRow)
+  expect(prepared.renderStandard().html).toContain('<th>head</th>')
+  expect(prepared.renderCondensed().html).toContain('head')
 })

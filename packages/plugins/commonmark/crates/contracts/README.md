@@ -9,7 +9,7 @@ stable wire keys. `node_catalog!` exposes the payload list for contract export.
 A distribution registers the types it ships, for example
 `codec.register::<Heading>()?`.
 
-`declarations().plugin` and `declarations().html` return the shared parser and renderer
+`declarations().core` and `declarations().html` return the shared parser and renderer
 declarations. Each is created once under the CommonMark group, so consumers of
 the same contract use the same declaration instance. The declarations describe
 identity and display names only; they do not select grammar rules or rendering

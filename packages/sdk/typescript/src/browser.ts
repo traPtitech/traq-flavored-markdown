@@ -1,23 +1,7 @@
 import { type Runtime, createRuntime } from './index.js'
 import { MarkdownError } from './runtime/errors.js'
 
-export {
-  embedReferences,
-  isGrammarPresetId,
-  mentionsUser,
-  presets,
-  MarkdownError
-} from './index.js'
-export type {
-  GrammarPresetId,
-  MarkdownErrorCode,
-  Parser,
-  ParsedSyntax,
-  Extractor,
-  PlainTextRenderer,
-  Processor,
-  ProcessedDocument
-} from './index.js'
+export * from './index.js'
 
 export type BrowserRuntime = Pick<
   Runtime,

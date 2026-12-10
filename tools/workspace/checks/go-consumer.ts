@@ -44,17 +44,17 @@ import (
   "context"
   "testing"
 
-  markdown "${sdk}"
+  "${sdk}"
 )
 
 func TestBundledRuntime(t *testing.T) {
   ctx := context.Background()
   runtime, err := markdown.NewBundledRuntime(ctx)
   if err != nil { t.Fatal(err) }
-  defer runtime.Close(ctx)
+  defer runtime.Close()
   parser, err := runtime.NewParser(ctx, markdown.GrammarTraqV1)
   if err != nil { t.Fatal(err) }
-  defer parser.Close(ctx)
+  defer parser.Close()
   document, err := parser.Parse(ctx, "**outside workspace**")
   if err != nil { t.Fatal(err) }
   if document == nil || len(document.Children()) == 0 { t.Fatal("empty document") }

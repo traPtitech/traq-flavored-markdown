@@ -32,7 +32,8 @@ export const definitions = Object.freeze({
 })
 
 export const schema = new DocumentSchema<NodeVariant>(
-  Object.values(definitions)
+  Object.values(definitions),
+  { aliases: { 'extensions.table_header_row': names.HeaderRow } }
 )
 
 export function isKnownNode<T extends { kind: string; data: unknown }>(

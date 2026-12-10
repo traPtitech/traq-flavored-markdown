@@ -284,6 +284,7 @@ export type {
 
 export { describeSource, isLiteralSource } from './source.js'
 export type { SourceAnalysis, SourceNode } from './source.js'
+export type { IndentOptions } from './operations.js'
 export { planLineBreak, planIndent } from './operations.js'
 export type {
   TextEdit,

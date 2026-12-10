@@ -117,3 +117,5 @@ defineExpose(
   }) satisfies ReferenceInputHandle
 )
 </script>
+
+<style src="./style.css"></style>

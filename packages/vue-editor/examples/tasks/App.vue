@@ -90,7 +90,7 @@ const normalize = (parts: readonly InputPart<Task>[]) => {
 
   return parts.map(part => {
     const literal = literals.some(
-      node => node.from <= position && position < node.to
+      node => node.range.from <= position && position < node.range.to
     )
 
     position += part.type === 'text' ? part.text.length : 1
@@ -114,7 +114,7 @@ const adapter: ReferenceInputAdapter<Task> = {
 
       return parts.flatMap((part, index) => {
         const literal = literals.some(
-          node => node.from <= offset && offset < node.to
+          node => node.range.from <= offset && offset < node.range.to
         )
 
         offset += part.type === 'text' ? part.text.length : 1
@@ -155,7 +155,9 @@ const adapter: ReferenceInputAdapter<Task> = {
           .analyze(text)
           .nodes.some(
             node =>
-              isLiteralSource(node) && node.from <= cursor && cursor < node.to
+              isLiteralSource(node) &&
+              node.range.from <= cursor &&
+              cursor < node.range.to
           )
         if (!match || literal) return hide()
 

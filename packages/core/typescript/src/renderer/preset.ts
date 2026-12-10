@@ -46,10 +46,10 @@ function validateNames(plugins: Implementation[]) {
     groups.add(value)
   }
 
-  for (const { declaration } of plugins) group(declaration.namespace)
+  for (const { declaration } of plugins) group(declaration.parent)
 
   for (const { declaration } of plugins) {
-    add(declaration.namespace, declaration.name)
+    add(declaration.parent, declaration.name)
   }
 }
 

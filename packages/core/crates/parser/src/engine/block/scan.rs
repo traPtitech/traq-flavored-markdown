@@ -84,8 +84,8 @@ fn tokenize(
         let found = match_block(&input, budget)?;
 
         if source.captures_syntax() {
-            budget.spend(found.syntax.len())?;
-            budget.detached_syntax.extend(found.syntax);
+            budget.spend(found.detached_markers.len())?;
+            budget.detached_syntax.extend(found.detached_markers);
         }
 
         for commit in found.commits {

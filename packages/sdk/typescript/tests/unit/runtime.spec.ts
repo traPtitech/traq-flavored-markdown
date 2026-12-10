@@ -314,9 +314,8 @@ test('fused processing rejects malformed members before exposing a result', asyn
 
   const processed = runtime.createProcessor('commonmark').process('x')
 
-  expect({ ...processed, document: processed.document.document }).toEqual(
-    result
-  )
+  const { context, ...output } = processed
+  expect({ ...output, document: context.document }).toEqual(result)
 
   runtime.dispose()
 

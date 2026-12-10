@@ -1,7 +1,7 @@
-use markdown_commonmark::Syntax;
 use markdown_commonmark_contracts::{CodeBlock, List, Paragraph, Text};
+use markdown_commonmark_syntax::Syntax;
 use markdown_parser::rules::block::{BlockMatch, BlockRule};
-use markdown_parser::{GrammarBuilder, Limits, ParseError, ParseResource, Parser};
+use markdown_parser::{GrammarBuilder, ParseError, ParseLimits, ParseResource, Parser};
 
 fn parser() -> Parser {
     let syntax = Syntax::default();
@@ -15,6 +15,7 @@ fn assert_work_limit(result: Result<markdown_parser::Document, ParseError>) {
         result,
         Err(ParseError::ResourceLimit {
             resource: ParseResource::Work,
+            ..
         })
     ));
 }
@@ -31,9 +32,9 @@ fn blank_line_lookahead_spends_work_before_accepting_a_continuation() {
 
         assert_work_limit(
             parser()
-                .with_limits(Limits {
+                .with_limits(ParseLimits {
                     work,
-                    ..Limits::default()
+                    ..ParseLimits::default()
                 })
                 .parse(&source),
         );
@@ -64,9 +65,9 @@ fn rejected_blank_line_lookahead_still_spends_work() {
 
         assert_work_limit(
             Parser::new(&grammar)
-                .with_limits(Limits {
+                .with_limits(ParseLimits {
                     work: source.len() + 100,
-                    ..Limits::default()
+                    ..ParseLimits::default()
                 })
                 .parse(&source),
         );
@@ -79,15 +80,15 @@ fn large_code_block_blank_run_fits_a_linear_work_budget() {
     let source = format!("    a\n{blanks}    b\n");
 
     let document = parser()
-        .with_limits(Limits {
+        .with_limits(ParseLimits {
             work: source.len() * 8,
-            ..Limits::default()
+            ..ParseLimits::default()
         })
         .parse(&source)
         .unwrap();
 
-    assert_eq!(document.children.len(), 1);
-    let code = document.children[0].payload::<CodeBlock>().unwrap();
+    assert_eq!(document.children().len(), 1);
+    let code = document.children()[0].payload::<CodeBlock>().unwrap();
 
     assert_eq!(code.literal, format!("a\n{blanks}b\n"));
 }
@@ -97,15 +98,15 @@ fn large_list_blank_run_keeps_both_paragraphs_with_linear_work() {
     let source = format!("- a\n{}  b\n", "\n".repeat(8_000));
 
     let document = parser()
-        .with_limits(Limits {
+        .with_limits(ParseLimits {
             work: source.len() * 16,
-            ..Limits::default()
+            ..ParseLimits::default()
         })
         .parse(&source)
         .unwrap();
 
-    assert_eq!(document.children.len(), 1);
-    let list = &document.children[0];
+    assert_eq!(document.children().len(), 1);
+    let list = &document.children()[0];
 
     assert!(!list.payload::<List>().unwrap().tight);
     let paragraphs = &list.children[0].children;
@@ -126,7 +127,7 @@ fn large_list_blank_run_keeps_both_paragraphs_with_linear_work() {
 fn long_lazy_quote_continuations_do_not_turn_into_setext_headings() {
     let source = format!("> a\n{}===\n", "a\n".repeat(4_000));
     let document = parser().parse(&source).unwrap();
-    let paragraph = &document.children[0].children[0];
+    let paragraph = &document.children()[0].children[0];
 
     assert!(paragraph.payload::<Paragraph>().is_some());
 

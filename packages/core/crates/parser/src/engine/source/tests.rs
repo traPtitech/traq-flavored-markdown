@@ -175,12 +175,12 @@ fn contiguous_views_share_mapping_and_partial_tabs_remain_literal_spaces() {
 
 #[test]
 fn cursor_rejects_invalid_boundaries_and_charges_utf8_bytes_without_moving_on_error() {
-    use crate::engine::{Budget, Limits, ParseError};
+    use crate::engine::{Budget, ParseError, ParseLimits};
     let source = SourceView::new("αx!");
 
-    let mut budget = Budget::new(Limits {
+    let mut budget = Budget::new(ParseLimits {
         work: 3,
-        ..Limits::default()
+        ..ParseLimits::default()
     });
 
     let mut cursor = source
@@ -193,7 +193,7 @@ fn cursor_rejects_invalid_boundaries_and_charges_utf8_bytes_without_moving_on_er
     assert_eq!(cursor.next_char().unwrap(), Some('x'));
 
     assert!(
-        matches!(cursor.next_char(), Err(ParseError::ResourceLimit { resource }) if resource.as_str() == "work")
+        matches!(cursor.next_char(), Err(ParseError::ResourceLimit { resource, .. }) if resource.as_str() == "work")
     );
 
     assert_eq!(cursor.position().get(), 3);
@@ -511,7 +511,7 @@ fn unicode_normalization_and_multiple_tabs_keep_origins_across_nested_views() {
 
     assert_eq!(reexpanded.text(), "😀   α\n  �z");
 
-    for view in [&selected, &reexpanded, &reexpanded.clone().restore_tabs()] {
+    for view in [&selected, &reexpanded, &reexpanded.restore_tabs()] {
         assert_eq!(
             source_spans(view, 0..view.text().len()),
             [
@@ -553,7 +553,7 @@ fn source_spans_preserve_view_order_and_empty_selections_have_no_origin() {
 
 #[test]
 fn syntax_mapping_charges_every_visited_origin_before_coalescing() {
-    use crate::{Limits, ParseError, ParseResource, engine::Budget, syntax::MarkerKind};
+    use crate::{ParseError, ParseLimits, ParseResource, engine::Budget, syntax::MarkerKind};
 
     let mut source = SourceView::new("\0\0x");
     source.set_context(crate::engine::syntax::CaptureSyntax);
@@ -565,9 +565,9 @@ fn syntax_mapping_charges_every_visited_origin_before_coalescing() {
     );
 
     for mode in ["content", "marker", "prefix"] {
-        let mut budget = Budget::new(Limits {
+        let mut budget = Budget::new(ParseLimits {
             work: 6,
-            ..Limits::default()
+            ..ParseLimits::default()
         });
 
         let mut capture = || match mode {
@@ -592,7 +592,8 @@ fn syntax_mapping_charges_every_visited_origin_before_coalescing() {
         assert_eq!(
             capture(),
             Err(ParseError::ResourceLimit {
-                resource: ParseResource::Work
+                resource: ParseResource::Work,
+                limit: 6,
             })
         );
     }
@@ -600,14 +601,14 @@ fn syntax_mapping_charges_every_visited_origin_before_coalescing() {
 
 #[test]
 fn syntax_mapping_spends_no_work_when_capture_is_disabled() {
-    use crate::{Limits, engine::Budget, syntax::MarkerKind};
+    use crate::{ParseLimits, engine::Budget, syntax::MarkerKind};
 
     let source = SourceView::new("\0\0x");
     let range = source.range(0..source.text().len()).unwrap();
 
-    let mut budget = Budget::new(Limits {
+    let mut budget = Budget::new(ParseLimits {
         work: 0,
-        ..Limits::default()
+        ..ParseLimits::default()
     });
 
     assert_eq!(

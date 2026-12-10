@@ -1,4 +1,5 @@
 // Code generated from Rust contracts. DO NOT EDIT.
+
 package markdown
 
 import (
@@ -9,25 +10,26 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
 
-type WireError struct {
-	Code        ErrorCode    `json:"code"`
-	Message     string       `json:"message"`
-	Offset      **uint32     `json:"offset,omitempty"`
-	Path        **string     `json:"path,omitempty"`
-	PayloadType **string     `json:"payloadType,omitempty"`
-	Phase       **ParsePhase `json:"phase,omitempty"`
-	Resource    **string     `json:"resource,omitempty"`
-	Rule        **string     `json:"rule,omitempty"`
-	Span        **ErrorSpan  `json:"span,omitempty"`
+// wireError represents the WireError contract.
+type wireError struct {
+	Code        errorCode   `json:"code"`
+	Message     string      `json:"message"`
+	Offset      *uint32     `json:"offset,omitempty"`
+	Path        *string     `json:"path,omitempty"`
+	PayloadType *string     `json:"payloadType,omitempty"`
+	Phase       *parsePhase `json:"phase,omitempty"`
+	Resource    *string     `json:"resource,omitempty"`
+	Rule        *string     `json:"rule,omitempty"`
+	Span        *errorSpan  `json:"span,omitempty"`
 }
 
-func (value *WireError) UnmarshalJSON(raw []byte) error {
+func (value *wireError) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire WireError
+	type wire wireError
 	var decoded wire
 
 	if err := contract.Fields(object, "code", "message", "offset", "path", "payloadType", "phase", "resource", "rule", "span"); err != nil {
@@ -35,7 +37,7 @@ func (value *WireError) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["code"]; present {
-		if err := (contract.Decode[ErrorCode])(raw, &decoded.Code); err != nil {
+		if err := (contract.Decode[errorCode])(raw, &decoded.Code); err != nil {
 			return fmt.Errorf("field %q: %w", "code", err)
 		}
 	} else {
@@ -51,7 +53,6 @@ func (value *WireError) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["offset"]; present {
-		var present *uint32
 		if err := (func(raw json.RawMessage, value **uint32) error {
 			return contract.Nullable(raw, value, func(raw json.RawMessage, value *uint32) error {
 				if err := contract.Decode(raw, value); err != nil {
@@ -64,97 +65,78 @@ func (value *WireError) UnmarshalJSON(raw []byte) error {
 
 				return nil
 			})
-		})(raw, &present); err != nil {
+		})(raw, &decoded.Offset); err != nil {
 			return fmt.Errorf("field %q: %w", "offset", err)
 		}
-
-		decoded.Offset = &present
 	}
 
 	if raw, present := object["path"]; present {
-		var present *string
 		if err := (func(raw json.RawMessage, value **string) error {
 			return contract.Nullable(raw, value, contract.Decode[string])
-		})(raw, &present); err != nil {
+		})(raw, &decoded.Path); err != nil {
 			return fmt.Errorf("field %q: %w", "path", err)
 		}
-
-		decoded.Path = &present
 	}
 
 	if raw, present := object["payloadType"]; present {
-		var present *string
 		if err := (func(raw json.RawMessage, value **string) error {
 			return contract.Nullable(raw, value, contract.Decode[string])
-		})(raw, &present); err != nil {
+		})(raw, &decoded.PayloadType); err != nil {
 			return fmt.Errorf("field %q: %w", "payloadType", err)
 		}
-
-		decoded.PayloadType = &present
 	}
 
 	if raw, present := object["phase"]; present {
-		var present *ParsePhase
-		if err := (func(raw json.RawMessage, value **ParsePhase) error {
-			return contract.Nullable(raw, value, contract.Decode[ParsePhase])
-		})(raw, &present); err != nil {
+		if err := (func(raw json.RawMessage, value **parsePhase) error {
+			return contract.Nullable(raw, value, contract.Decode[parsePhase])
+		})(raw, &decoded.Phase); err != nil {
 			return fmt.Errorf("field %q: %w", "phase", err)
 		}
-
-		decoded.Phase = &present
 	}
 
 	if raw, present := object["resource"]; present {
-		var present *string
 		if err := (func(raw json.RawMessage, value **string) error {
 			return contract.Nullable(raw, value, contract.Decode[string])
-		})(raw, &present); err != nil {
+		})(raw, &decoded.Resource); err != nil {
 			return fmt.Errorf("field %q: %w", "resource", err)
 		}
-
-		decoded.Resource = &present
 	}
 
 	if raw, present := object["rule"]; present {
-		var present *string
 		if err := (func(raw json.RawMessage, value **string) error {
 			return contract.Nullable(raw, value, contract.Decode[string])
-		})(raw, &present); err != nil {
+		})(raw, &decoded.Rule); err != nil {
 			return fmt.Errorf("field %q: %w", "rule", err)
 		}
-
-		decoded.Rule = &present
 	}
 
 	if raw, present := object["span"]; present {
-		var present *ErrorSpan
-		if err := (func(raw json.RawMessage, value **ErrorSpan) error {
-			return contract.Nullable(raw, value, contract.Decode[ErrorSpan])
-		})(raw, &present); err != nil {
+		if err := (func(raw json.RawMessage, value **errorSpan) error {
+			return contract.Nullable(raw, value, contract.Decode[errorSpan])
+		})(raw, &decoded.Span); err != nil {
 			return fmt.Errorf("field %q: %w", "span", err)
 		}
-
-		decoded.Span = &present
 	}
 
-	*value = WireError(decoded)
+	*value = wireError(decoded)
 	return nil
 }
 
-type ErrorCode string
+// errorCode represents the ErrorCode contract.
+type errorCode string
 
 const (
-	ErrorCodeInvalidUtf8     ErrorCode = "invalid_utf8"
-	ErrorCodeInvalidRequest  ErrorCode = "invalid_request"
-	ErrorCodeInvalidDocument ErrorCode = "invalid_document"
-	ErrorCodeUnknownPreset   ErrorCode = "unknown_preset"
-	ErrorCodeInvalidMode     ErrorCode = "invalid_mode"
-	ErrorCodeNotConfigured   ErrorCode = "not_configured"
-	ErrorCodeResourceLimit   ErrorCode = "resource_limit"
-	ErrorCodeInternalError   ErrorCode = "internal_error"
+	errorCodeInvalidUTF8     errorCode = "invalid_utf8"
+	errorCodeInvalidRequest  errorCode = "invalid_request"
+	errorCodeInvalidDocument errorCode = "invalid_document"
+	errorCodeUnknownPreset   errorCode = "unknown_preset"
+	errorCodeInvalidMode     errorCode = "invalid_mode"
+	errorCodeNotConfigured   errorCode = "not_configured"
+	errorCodeResourceLimit   errorCode = "resource_limit"
+	errorCodeInternalError   errorCode = "internal_error"
 )
 
-func (value *ErrorCode) UnmarshalJSON(raw []byte) error {
+func (value *errorCode) UnmarshalJSON(raw []byte) error {
 	var decoded string
 	if err := contract.Decode(raw, &decoded); err != nil {
 		return err
@@ -164,11 +146,11 @@ func (value *ErrorCode) UnmarshalJSON(raw []byte) error {
 		return err
 	}
 
-	*value = ErrorCode(decoded)
+	*value = errorCode(decoded)
 	return nil
 }
 
-func (value ErrorCode) MarshalJSON() ([]byte, error) {
+func (value errorCode) MarshalJSON() ([]byte, error) {
 	if err := contract.Enum(string(value), "invalid_utf8", "invalid_request", "invalid_document", "unknown_preset", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
 		return nil, err
 	}
@@ -176,18 +158,19 @@ func (value ErrorCode) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
-type ErrorSpan struct {
+// errorSpan represents the ErrorSpan contract.
+type errorSpan struct {
 	End   uint32 `json:"end"`
 	Start uint32 `json:"start"`
 }
 
-func (value *ErrorSpan) UnmarshalJSON(raw []byte) error {
+func (value *errorSpan) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire ErrorSpan
+	type wire errorSpan
 	var decoded wire
 
 	if err := contract.Fields(object, "end", "start"); err != nil {
@@ -230,19 +213,20 @@ func (value *ErrorSpan) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "start")
 	}
 
-	*value = ErrorSpan(decoded)
+	*value = errorSpan(decoded)
 	return nil
 }
 
-type ParsePhase string
+// parsePhase represents the ParsePhase contract.
+type parsePhase string
 
 const (
-	ParsePhaseBlock  ParsePhase = "block"
-	ParsePhaseInline ParsePhase = "inline"
-	ParsePhaseText   ParsePhase = "text"
+	parsePhaseBlock  parsePhase = "block"
+	parsePhaseInline parsePhase = "inline"
+	parsePhaseText   parsePhase = "text"
 )
 
-func (value *ParsePhase) UnmarshalJSON(raw []byte) error {
+func (value *parsePhase) UnmarshalJSON(raw []byte) error {
 	var decoded string
 	if err := contract.Decode(raw, &decoded); err != nil {
 		return err
@@ -252,11 +236,11 @@ func (value *ParsePhase) UnmarshalJSON(raw []byte) error {
 		return err
 	}
 
-	*value = ParsePhase(decoded)
+	*value = parsePhase(decoded)
 	return nil
 }
 
-func (value ParsePhase) MarshalJSON() ([]byte, error) {
+func (value parsePhase) MarshalJSON() ([]byte, error) {
 	if err := contract.Enum(string(value), "block", "inline", "text"); err != nil {
 		return nil, err
 	}
@@ -264,40 +248,61 @@ func (value ParsePhase) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
+// ErrorCode identifies a native or host-side Markdown failure.
+type ErrorCode = binding.ErrorCode
+
+// ParsePhase identifies the parser stage that raised an error.
+type ParsePhase = binding.ParsePhase
+
+const (
+	ErrorCodeInvalidUTF8      = ErrorCode("invalid_utf8")
+	ErrorCodeInvalidRequest   = ErrorCode("invalid_request")
+	ErrorCodeInvalidDocument  = ErrorCode("invalid_document")
+	ErrorCodeUnknownPreset    = ErrorCode("unknown_preset")
+	ErrorCodeInvalidMode      = ErrorCode("invalid_mode")
+	ErrorCodeNotConfigured    = ErrorCode("not_configured")
+	ErrorCodeResourceLimit    = ErrorCode("resource_limit")
+	ErrorCodeInternalError    = ErrorCode("internal_error")
+	ErrorCodeDisposed         = binding.ErrorCodeDisposed
+	ErrorCodeTransportError   = binding.ErrorCodeTransportError
+	ErrorCodeContractMismatch = binding.ErrorCodeContractMismatch
+	ErrorCodeCanceled         = binding.ErrorCodeCanceled
+	ErrorCodeDeadlineExceeded = binding.ErrorCodeDeadlineExceeded
+	ParsePhaseBlock           = ParsePhase("block")
+	ParsePhaseInline          = ParsePhase("inline")
+	ParsePhaseText            = ParsePhase("text")
+)
+
 func decodeWireError(raw json.RawMessage) (*binding.Error, error) {
-	var value WireError
+	var value wireError
 	if err := json.Unmarshal(raw, &value); err != nil {
 		return nil, err
 	}
 
-	result := &binding.Error{Code: string(value.Code), Message: value.Message}
+	result := &binding.Error{Code: ErrorCode(value.Code), Message: value.Message, Offset: value.Offset}
 
-	if value.Offset != nil {
-		result.Offset = *value.Offset
+	if value.Resource != nil {
+		result.Resource = *value.Resource
 	}
 
-	if value.Resource != nil && *value.Resource != nil {
-		result.Resource = **value.Resource
+	if value.Path != nil {
+		result.Path = *value.Path
 	}
 
-	if value.Path != nil && *value.Path != nil {
-		result.Path = **value.Path
+	if value.Rule != nil {
+		result.Rule = *value.Rule
 	}
 
-	if value.Phase != nil && *value.Phase != nil {
-		result.Phase = string(**value.Phase)
+	if value.PayloadType != nil {
+		result.PayloadType = *value.PayloadType
 	}
 
-	if value.Rule != nil && *value.Rule != nil {
-		result.Rule = **value.Rule
+	if value.Phase != nil {
+		result.Phase = ParsePhase(*value.Phase)
 	}
 
-	if value.PayloadType != nil && *value.PayloadType != nil {
-		result.PayloadType = **value.PayloadType
-	}
-
-	if value.Span != nil && *value.Span != nil {
-		result.Span = &ast.Span{Start: (*value.Span).Start, End: (*value.Span).End}
+	if value.Span != nil {
+		result.Span = &ast.Span{Start: value.Span.Start, End: value.Span.End}
 	}
 
 	return result, nil

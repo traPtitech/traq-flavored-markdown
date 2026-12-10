@@ -1,16 +1,39 @@
 use markdown_ast::{ValidationError, ValidationLimits};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 pub enum ParsePhase {
     Block,
     Inline,
     Text,
 }
 
+impl ParsePhase {
+    pub const ALL: [Self; 3] = [Self::Block, Self::Inline, Self::Text];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Block => "block",
+            Self::Inline => "inline",
+            Self::Text => "text",
+        }
+    }
+}
+
+impl std::fmt::Display for ParsePhase {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ParseError {
     ResourceLimit {
         resource: ParseResource,
+        limit: usize,
     },
     /// A plugin broke its parser-output contract. Position is an original
     /// source byte offset, so diagnostics remain useful for normalized views.
@@ -26,8 +49,34 @@ pub enum ParseError {
 }
 
 impl ParseError {
-    pub(crate) fn limit(resource: ParseResource) -> Self {
-        Self::ResourceLimit { resource }
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::ResourceLimit { .. } => "resource_limit",
+            Self::InvalidRuleOutput { .. } | Self::InternalError => "internal_error",
+            Self::InvalidDocument(error) => error.code(),
+        }
+    }
+
+    pub fn resource(&self) -> Option<&'static str> {
+        match self {
+            Self::ResourceLimit { resource, .. } => Some(resource.as_str()),
+            Self::InvalidDocument(error) => error.resource(),
+            _ => None,
+        }
+    }
+
+    pub fn validation(&self) -> Option<&ValidationError> {
+        match self {
+            Self::InvalidDocument(error) => Some(error),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn limit(resource: ParseResource, limits: ParseLimits) -> Self {
+        Self::ResourceLimit {
+            resource,
+            limit: resource.limit(limits),
+        }
     }
 
     pub(crate) fn invalid_rule(
@@ -61,7 +110,9 @@ impl ParseError {
 impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::ResourceLimit { resource } => write!(f, "{} limit exceeded", resource.as_str()),
+            Self::ResourceLimit { resource, limit } => {
+                write!(f, "{} limit: {limit}", resource.as_str())
+            }
 
             Self::InvalidRuleOutput {
                 phase,
@@ -69,11 +120,7 @@ impl std::fmt::Display for ParseError {
                 position,
                 reason,
             } => {
-                let phase = match phase {
-                    ParsePhase::Block => "block",
-                    ParsePhase::Inline => "inline",
-                    ParsePhase::Text => "text",
-                };
+                let phase = phase.as_str();
 
                 write!(f, "invalid {phase} rule output")?;
 
@@ -146,8 +193,8 @@ mod error_tests {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct Limits {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ParseLimits {
     /// Source and tree limits shared with codecs and AST consumers.
     pub document: ValidationLimits,
     /// Parser-specific work budget, including failed rule attempts.
@@ -158,7 +205,7 @@ pub struct Limits {
     pub nesting: usize,
 }
 
-impl Default for Limits {
+impl Default for ParseLimits {
     fn default() -> Self {
         Self {
             document: ValidationLimits::default(),
@@ -171,7 +218,7 @@ impl Default for Limits {
 
 /// Work spent by an unsuccessful rule is still charged to this parse.
 pub struct Budget {
-    pub(crate) limits: Limits,
+    pub(crate) limits: ParseLimits,
     tokens: usize,
     nodes: usize,
     work: usize,
@@ -179,7 +226,7 @@ pub struct Budget {
 }
 
 impl Budget {
-    pub(crate) fn new(limits: Limits) -> Self {
+    pub(crate) fn new(limits: ParseLimits) -> Self {
         Self {
             limits,
             tokens: 0,
@@ -193,10 +240,10 @@ impl Budget {
         self.work = self
             .work
             .checked_add(work)
-            .ok_or_else(|| ParseError::limit(ParseResource::Work))?;
+            .ok_or_else(|| ParseError::limit(ParseResource::Work, self.limits))?;
 
         if self.work > self.limits.work {
-            return Err(ParseError::limit(ParseResource::Work));
+            return Err(ParseError::limit(ParseResource::Work, self.limits));
         }
 
         Ok(())
@@ -210,10 +257,10 @@ impl Budget {
         self.tokens = self
             .tokens
             .checked_add(1)
-            .ok_or_else(|| ParseError::limit(ParseResource::Tokens))?;
+            .ok_or_else(|| ParseError::limit(ParseResource::Tokens, self.limits))?;
 
         if self.tokens > self.limits.tokens {
-            return Err(ParseError::limit(ParseResource::Tokens));
+            return Err(ParseError::limit(ParseResource::Tokens, self.limits));
         }
 
         Ok(())
@@ -224,10 +271,10 @@ impl Budget {
         self.nodes = self
             .nodes
             .checked_add(1)
-            .ok_or_else(|| ParseError::limit(ParseResource::Nodes))?;
+            .ok_or_else(|| ParseError::limit(ParseResource::Nodes, self.limits))?;
 
         if self.nodes > self.limits.document.nodes {
-            return Err(ParseError::limit(ParseResource::Nodes));
+            return Err(ParseError::limit(ParseResource::Nodes, self.limits));
         }
 
         Ok(())
@@ -235,7 +282,7 @@ impl Budget {
 
     pub fn nesting(&self, depth: usize) -> Result<(), ParseError> {
         if depth > self.limits.nesting {
-            return Err(ParseError::limit(ParseResource::Nesting));
+            return Err(ParseError::limit(ParseResource::Nesting, self.limits));
         }
 
         Ok(())
@@ -244,6 +291,7 @@ impl Budget {
 
 /// A native parser budget, independent of transport error names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ParseResource {
     SourceBytes,
     PayloadBytes,
@@ -255,6 +303,18 @@ pub enum ParseResource {
 }
 
 impl ParseResource {
+    fn limit(self, limits: ParseLimits) -> usize {
+        match self {
+            Self::SourceBytes => limits.document.source_bytes,
+            Self::PayloadBytes => limits.document.payload_bytes,
+            Self::Nodes => limits.document.nodes,
+            Self::Depth => limits.document.depth,
+            Self::Work => limits.work,
+            Self::Tokens => limits.tokens,
+            Self::Nesting => limits.nesting,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::SourceBytes => "source_bytes",

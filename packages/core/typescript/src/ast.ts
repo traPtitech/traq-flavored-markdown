@@ -1,3 +1,5 @@
+import type { DocumentContext } from './document.js'
+
 /** A half-open UTF-8 byte range in the original source. */
 export interface Span {
   start: number
@@ -53,6 +55,9 @@ export interface ReadonlyDocument<
   readonly children: readonly ReadonlyNode<Kind>[]
 }
 
+export type DocumentInput = ReadonlyDocument | DocumentContext
+
+export type { Location } from './document/snapshot.js'
 export { SourceText } from './source.js'
 export type { SourceEdit } from './source.js'
 export { DocumentContext, documentLimits } from './document.js'

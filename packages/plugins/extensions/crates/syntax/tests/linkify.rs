@@ -3,7 +3,7 @@ use markdown_parser::GrammarBuilder;
 use markdown_parser::Parser;
 
 fn parser() -> Parser {
-    let commonmark = markdown_commonmark::Syntax::new();
+    let commonmark = markdown_commonmark_syntax::Syntax::new();
     let linkify = markdown_extensions_syntax::linkify::Syntax::new();
     let mut builder = GrammarBuilder::new();
     builder.add(&commonmark.plugin).unwrap();
@@ -24,10 +24,10 @@ fn scheme_less_domains_and_mentions_remain_text() {
     ] {
         let document = parser.parse_inline(source).unwrap();
 
-        assert_eq!(document.children.len(), 1, "{source}");
+        assert_eq!(document.children().len(), 1, "{source}");
 
         assert_eq!(
-            document.children[0].payload::<Text>().unwrap().value,
+            document.children()[0].payload::<Text>().unwrap().value,
             source
         );
     }
@@ -63,8 +63,8 @@ fn scheme_relative_urls_complete_https_and_keep_the_label_and_range() {
     ] {
         let document = parser.parse_inline(source).unwrap();
 
-        assert_eq!(document.children.len(), 1, "{source}");
-        let node = &document.children[0];
+        assert_eq!(document.children().len(), 1, "{source}");
+        let node = &document.children()[0];
         let link = node.payload::<Link>().unwrap();
 
         assert_eq!(link.destination, destination, "{source}");
@@ -102,7 +102,7 @@ fn scheme_relative_urls_respect_markdown_and_token_boundaries() {
         }
 
         let mut links = Vec::new();
-        collect(&document.children, &mut links);
+        collect(document.children(), &mut links);
 
         assert_eq!(links.len(), 1, "{source}");
         assert_eq!(links[0].destination, destination, "{source}");
@@ -132,7 +132,7 @@ fn scheme_relative_urls_respect_markdown_and_token_boundaries() {
 
         assert!(
             document
-                .children
+                .children()
                 .iter()
                 .all(|node| node.payload::<Link>().is_none()),
             "{source}"
@@ -144,16 +144,16 @@ fn scheme_relative_urls_respect_markdown_and_token_boundaries() {
 fn repeated_slashes_and_comment_like_tokens_remain_text_with_linear_work() {
     for source in ["/".repeat(4_000), "//TODO".repeat(1_000)] {
         let document = parser()
-            .with_limits(markdown_parser::Limits {
+            .with_limits(markdown_parser::ParseLimits {
                 work: source.len() * 32,
-                ..markdown_parser::Limits::default()
+                ..markdown_parser::ParseLimits::default()
             })
             .parse_inline(&source)
             .unwrap();
 
         assert!(
             document
-                .children
+                .children()
                 .iter()
                 .all(|node| node.payload::<Link>().is_none())
         );
@@ -172,8 +172,8 @@ fn bare_emails_link_to_mailto_without_a_tld_allowlist() {
     ] {
         let document = parser.parse_inline(value).unwrap();
 
-        assert_eq!(document.children.len(), 1, "{value}");
-        let node = &document.children[0];
+        assert_eq!(document.children().len(), 1, "{value}");
+        let node = &document.children()[0];
         let link = node.payload::<Link>().unwrap();
 
         assert_eq!(link.destination, format!("mailto:{value}"));
@@ -187,7 +187,10 @@ fn bare_emails_link_to_mailto_without_a_tld_allowlist() {
     let document = parser.parse_inline("mailto:info@trap.jp").unwrap();
 
     assert_eq!(
-        document.children[0].payload::<Link>().unwrap().destination,
+        document.children()[0]
+            .payload::<Link>()
+            .unwrap()
+            .destination,
         "mailto:info@trap.jp"
     );
 }
@@ -215,7 +218,7 @@ fn email_boundaries_keep_mentions_code_and_explicit_links_intact() {
 
         assert!(
             document
-                .children
+                .children()
                 .iter()
                 .all(|node| node.payload::<Link>().is_none()),
             "{source}"
@@ -237,20 +240,27 @@ fn email_boundaries_keep_mentions_code_and_explicit_links_intact() {
                 .sum()
         }
 
-        assert_eq!(count(&document.children), 1, "{source}");
+        assert_eq!(count(document.children()), 1, "{source}");
     }
 
     let source = "https://example.com/@alice?contact=info@trap.jp";
     let document = parser.parse_inline(source).unwrap();
 
-    assert_eq!(document.children.len(), 1);
+    assert_eq!(document.children().len(), 1);
 
     assert_eq!(
-        document.children[0].payload::<Link>().unwrap().destination,
+        document.children()[0]
+            .payload::<Link>()
+            .unwrap()
+            .destination,
         source
     );
 
-    assert!(document.children[0].children[0].payload::<Text>().is_some());
+    assert!(
+        document.children()[0].children[0]
+            .payload::<Text>()
+            .is_some()
+    );
 }
 
 #[test]
@@ -292,8 +302,8 @@ fn scheme_urls_are_linkified_with_their_original_source_ranges() {
     ] {
         let document = parser.parse_inline(source).unwrap();
 
-        assert_eq!(document.children.len(), 1, "{source}");
-        let node = &document.children[0];
+        assert_eq!(document.children().len(), 1, "{source}");
+        let node = &document.children()[0];
         let link = node.payload::<Link>().unwrap();
 
         assert_eq!(link.destination, destination, "{source}");
@@ -341,7 +351,7 @@ fn bare_url_boundaries_preserve_punctuation_and_markdown_context() {
         }
 
         let mut found = Vec::new();
-        links(&document.children, &mut found);
+        links(document.children(), &mut found);
 
         assert_eq!(found.len(), 1, "{source}");
         assert_eq!(found[0].destination, destination, "{source}");
@@ -363,7 +373,7 @@ fn bare_url_boundaries_preserve_punctuation_and_markdown_context() {
             parser
                 .parse_inline(source)
                 .unwrap()
-                .children
+                .children()
                 .iter()
                 .all(|node| node.payload::<Link>().is_none()),
             "{source}"
@@ -439,7 +449,7 @@ fn bare_url_paths_balance_parentheses_and_preserve_terminal_identifiers() {
         let document = parser.parse_inline(source).unwrap();
 
         let links: Vec<_> = document
-            .children
+            .children()
             .iter()
             .filter_map(|node| node.payload::<Link>())
             .collect();
@@ -477,7 +487,7 @@ fn parenthesized_url_ranges_leave_the_surrounding_text_outside_the_link() {
     ] {
         let document = parser.parse_inline(source).unwrap();
 
-        let [before, link, after] = document.children.as_slice() else {
+        let [before, link, after] = document.children() else {
             panic!("expected text, link, text: {source}");
         };
 
@@ -518,9 +528,9 @@ fn angle_domains_complete_only_the_destination_without_a_tld_allowlist() {
         let source = format!("<{value}>");
         let document = parser.parse_inline(&source).unwrap();
 
-        assert_eq!(document.source, source);
-        assert_eq!(document.children.len(), 1, "{source}");
-        let node = &document.children[0];
+        assert_eq!(document.source(), source);
+        assert_eq!(document.children().len(), 1, "{source}");
+        let node = &document.children()[0];
         let link = node.payload::<Link>().unwrap();
 
         assert_eq!(link.destination, expected, "{source}");
@@ -548,7 +558,7 @@ fn commonmark_autolinks_keep_their_schemes_and_email_rules() {
         ("a@b", "mailto:a@b"),
     ] {
         let document = parser.parse_inline(&format!("<{value}>")).unwrap();
-        let node = &document.children[0];
+        let node = &document.children()[0];
 
         assert_eq!(node.payload::<Link>().unwrap().destination, expected);
         assert_eq!(node.children[0].payload::<Text>().unwrap().value, value);
@@ -563,15 +573,15 @@ fn a_long_url_containing_scheme_tokens_stays_one_link_with_linear_work() {
     );
 
     let document = parser()
-        .with_limits(markdown_parser::Limits {
+        .with_limits(markdown_parser::ParseLimits {
             work: source.len() * 32,
-            ..markdown_parser::Limits::default()
+            ..markdown_parser::ParseLimits::default()
         })
         .parse_inline(&source)
         .unwrap();
 
     let links: Vec<_> = document
-        .children
+        .children()
         .iter()
         .filter_map(|node| node.payload::<Link>())
         .collect();
@@ -586,15 +596,15 @@ fn adjacent_parenthesized_urls_require_only_linear_work() {
         let source = format!("({raw})").repeat(1_000);
 
         let document = parser()
-            .with_limits(markdown_parser::Limits {
+            .with_limits(markdown_parser::ParseLimits {
                 work: source.len() * 32,
-                ..markdown_parser::Limits::default()
+                ..markdown_parser::ParseLimits::default()
             })
             .parse_inline(&source)
             .unwrap();
 
         let links: Vec<_> = document
-            .children
+            .children()
             .iter()
             .filter_map(|node| node.payload::<Link>())
             .collect();
@@ -613,17 +623,20 @@ fn deep_url_parentheses_are_iterative_and_unclosed_lookahead_spends_work() {
     );
 
     let document = parser()
-        .with_limits(markdown_parser::Limits {
+        .with_limits(markdown_parser::ParseLimits {
             work: balanced.len() * 32,
-            ..markdown_parser::Limits::default()
+            ..markdown_parser::ParseLimits::default()
         })
         .parse_inline(&balanced)
         .unwrap();
 
-    assert_eq!(document.children.len(), 1);
+    assert_eq!(document.children().len(), 1);
 
     assert_eq!(
-        document.children[0].payload::<Link>().unwrap().destination,
+        document.children()[0]
+            .payload::<Link>()
+            .unwrap()
+            .destination,
         balanced
     );
 
@@ -631,9 +644,9 @@ fn deep_url_parentheses_are_iterative_and_unclosed_lookahead_spends_work() {
 
     for source in [&unclosed, &format!("[({unclosed}]")] {
         let error = parser()
-            .with_limits(markdown_parser::Limits {
+            .with_limits(markdown_parser::ParseLimits {
                 work: source.len() * 32,
-                ..markdown_parser::Limits::default()
+                ..markdown_parser::ParseLimits::default()
             })
             .parse_inline(source)
             .unwrap_err();
@@ -669,7 +682,7 @@ fn malformed_domains_and_opaque_or_escaped_contexts_do_not_create_links() {
 
         assert!(
             document
-                .children
+                .children()
                 .iter()
                 .all(|node| node.payload::<Link>().is_none()),
             "{source}"
@@ -682,7 +695,7 @@ fn malformed_domains_and_opaque_or_escaped_contexts_do_not_create_links() {
         parser
             .parse_inline(&source)
             .unwrap()
-            .children
+            .children()
             .iter()
             .all(|node| node.payload::<Link>().is_none())
     );

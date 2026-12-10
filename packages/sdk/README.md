@@ -26,7 +26,7 @@ An image inside a link uses the outer destination, which must pass the link
 policy. The image policy determines whether the link contains the image or
 its formatted label. A rejected standalone image with a nonempty URL links to
 that URL when it passes the link policy. Image links with an empty label use
-`画像` by default. Applications can override the text with `labels.image`.
+`[[画像]]` by default. Applications can override the text with `labels.image`.
 Fallback labels retain inline formatting and display descendant link and
 reference labels as text. Displayed images use plain-text `alt` attributes.
 Rejected ordinary links keep their formatted labels.
@@ -94,15 +94,15 @@ the bytes directly in hosts that do not use the browser entrypoint.
 ### Go
 
 ```go
-import markdown "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+import "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 
 runtime, err := markdown.NewBundledRuntime(ctx)
 if err != nil { return err }
-defer runtime.Close(ctx)
+defer runtime.Close()
 
 parser, err := runtime.NewParser(ctx, markdown.GrammarTraqV1)
 if err != nil { return err }
-defer parser.Close(ctx)
+defer parser.Close()
 
 document, err := parser.Parse(ctx, "**hello** :stamp:")
 if err != nil { return err }
@@ -110,16 +110,17 @@ if err != nil { return err }
 
 The Go module embeds the matching Wasm, so `NewBundledRuntime` works without a
 separate artifact or npm package. Use `NewRuntime(ctx, wasmBytes)` when loading a
-matching Wasm artifact yourself. The Go modules are tagged at the same
-version as the npm packages; install the SDK with
-`go get github.com/traPtitech/traq-flavored-markdown/packages/sdk/go@v0.1.4`
-for the first Go release, then use the matching version for later releases.
+matching Wasm artifact yourself. The Go modules and npm packages share the
+release version. Use the SDK's module path and the desired release tag when
+adding it to your Go project.
 
 `Parse` and `ParseInline` return an immutable `markdown.Document`. Read nodes with
 `Children`, `Kind`, `Span`, and `DecodePayload`; concrete payload types are
 generated from Rust contracts. Calls to one parser are serialized. For
-parallel parsing, create multiple parsers from the same runtime. Closing a
-runtime closes all of its parsers, extractors, and renderers.
+parallel parsing, create multiple parsers from the same runtime. Cancellation
+during Wasm execution interrupts the call and the next request recreates its
+session from the original configuration. The runtime closes all sessions,
+including processors.
 
 Pass the document to `Extract` and `Render` to reuse its validated snapshot.
 Call `ToMutable` to edit a detached draft, then `NewDocument` to validate and own
@@ -149,7 +150,7 @@ const processor = runtime.createProcessor(presets.traq.v1, {
   origin: 'https://q.example.test',
   whitespace: 'collapse'
 })
-const { document, extraction, plainText } =
+const { context, extraction, plainText } =
   processor.process('**hello** :stamp:')
 processor.dispose()
 ```
@@ -158,7 +159,7 @@ processor.dispose()
 validated native document in one Wasm call. Go exposes the same path through
 `NewProcessor`, `Process`, and `ProcessInline`. Independent parsers, extractors,
 and plain-text renderers remain available for callers that only need one result.
-The `whitespace` policy defaults to `collapse`; `preserve` keeps rendered spacing.
+In TypeScript, `context` is the parsed document context. The `whitespace` policy defaults to `collapse`; `preserve` keeps rendered spacing.
 
 TypeScript parsing produces a `ParsedDocument` (`DocumentContext<NodeVariant>`)
 that can be passed directly to other consumers;
@@ -177,8 +178,8 @@ const document = parser.parse('**hello** !!secret!!')
 
 const extraction = extractor.extract(document)
 const prepared = view.prepare(document)
-const rendered = prepared.standard()
-const condensed = prepared.condensed()
+const rendered = prepared.renderStandard()
+const condensed = prepared.renderCondensed()
 const html = rendered.html
 ```
 
@@ -291,8 +292,8 @@ wire details are also retained in `cause`.
 `runtime.createPlainTextRenderer()` exposes native display plain text, independently of
 host HTML. `createExtractor()` and `createPlainTextRenderer()` accept omitted options;
 their `origin` defaults to an empty string. Card presentation uses the
-`ResourceCard` type, `resourceCardFromUrl()`, and `endsWithResourceCard()` from
-the renderer entrypoint. Reference embedding is a separate source-editing API.
+`ResourceCard` type, `parseResourceCardUrl()`, and `endsWithResourceCard()` from
+the SDK root.
 
 The stylesheet shares stamp sizes through `--tfm-stamp-normal-size`,
 `--tfm-stamp-small-size`, `--tfm-stamp-large-size`, and
@@ -343,8 +344,8 @@ Repeated analysis of the same parsed snapshot reuses the result.
 
 `describeSource(editing)` provides the built-in grammar's semantic source regions
 for styles, links, literals, headings, images, stamps, tables, and line containers.
-Each region retains its `native` node and separate `content` and `syntax` range
-arrays. In particular, multiline content across quote/list prefixes remains
+Each region retains its `node`, an envelope `range`, and separate `content`
+and `markers` range arrays. In particular, multiline content across quote/list prefixes remains
 disjoint. This view omits a block's final line ending from its display envelope;
 the original facts remain available in `editing.nodes`. It selects no DOM tags,
 CSS classes, or visibility rules. Custom node kinds can be handled directly

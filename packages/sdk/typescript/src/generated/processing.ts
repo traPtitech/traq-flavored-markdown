@@ -28,9 +28,6 @@ export type ReferenceEmbeddingCandidate = {
   kind: ReferenceKind
   name: string
   raw: string
-  /**
-   * UTF-8 byte offsets into the original source, not rendered text.
-   */
   start: number
 }
 

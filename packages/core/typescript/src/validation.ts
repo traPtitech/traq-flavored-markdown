@@ -23,13 +23,15 @@ export const uint = (value: unknown): value is number =>
   value >= 0 &&
   value <= 0xffffffff
 
-export const nullable = (check: Check) => (value: unknown) =>
-  value === null || check(value)
+export const nullable =
+  <C extends Check>(check: C) =>
+  (value: unknown): value is Checked<C> | null =>
+    value === null || check(value)
 
 export const oneOf =
-  (...values: unknown[]) =>
-  (value: unknown) =>
-    values.includes(value)
+  <const T>(...values: T[]) =>
+  (value: unknown): value is T =>
+    (values as readonly unknown[]).includes(value)
 
 export const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)

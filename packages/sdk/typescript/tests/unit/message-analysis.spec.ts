@@ -284,8 +284,8 @@ test('both message views share an owned preparation and reject invalid trees bef
 
   const prepared = views.prepare(document)
   ;(node.data as { value: string }).value = 'after'
-  expect(prepared.standard().html).toBe('before')
-  expect(prepared.condensed().html).toBe('before')
+  expect(prepared.renderStandard().html).toBe('before')
+  expect(prepared.renderCondensed().html).toBe('before')
 
   expect(views.render(document)).toEqual({
     standard: views.standard.render(document),

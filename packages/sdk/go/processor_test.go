@@ -16,7 +16,7 @@ func TestFusedProcessing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	defer runtime.Close(ctx)
+	defer runtime.Close()
 	origin := "https://q.example.test"
 	source := "**hello**\n\n" + origin + "/files/00000000-0000-0000-0000-000000000001"
 	parser, err := runtime.NewParser(ctx, GrammarTraqV1)
@@ -74,7 +74,7 @@ func TestFusedProcessing(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if !bytes.Equal(result.Document.JSON(), document.JSON()) || !reflect.DeepEqual(result.Extraction, *extraction) || result.PlainText != text {
+		if !bytes.Equal(result.Document.JSON(), document.JSON()) || !reflect.DeepEqual(result.Extraction, extraction) || result.PlainText != text {
 			t.Fatalf("fused result differs: %+v", result)
 		}
 	}
@@ -91,7 +91,7 @@ func TestFusedProcessing(t *testing.T) {
 		t.Fatalf("whitespace policy: %+v, %v", result, err)
 	}
 
-	processor.Close(ctx)
+	processor.Close()
 
 	if _, err := processor.Process(ctx, source); err == nil {
 		t.Fatal("disposed processor accepted a call")

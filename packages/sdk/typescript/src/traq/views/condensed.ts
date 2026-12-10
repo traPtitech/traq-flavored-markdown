@@ -1,4 +1,4 @@
-import { attributes, escapeHtml } from '@traq-flavored-markdown/core/html'
+import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
 import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { definitions as extensionDefinitions } from '@traq-flavored-markdown/plugin-extensions/nodes'
@@ -79,7 +79,7 @@ function configureCommonCondensed(
 
     return (
       '<a' +
-      attributes([
+      renderAttributes([
         ['href', n.data.destination],
         ...Object.entries(options.links.condensedImage.linkAttributes),
         ...(n.data.title === null

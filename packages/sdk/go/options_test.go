@@ -15,7 +15,7 @@ func TestOptionsUseDefaultWhitespace(t *testing.T) {
 	}{
 		{"processor", ProcessorOptions{}, &ProcessorOptions{}},
 		{"renderer", PlainTextOptions{Origin: origin}, &PlainTextOptions{}},
-		{"configuration", ProcessorConfiguration{Preset: "traq.v1"}, &ProcessorConfiguration{}},
+		{"configuration", processorConfiguration{Preset: "traq.v1"}, &processorConfiguration{}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			raw, err := json.Marshal(test.options)
@@ -41,7 +41,7 @@ func TestOptionsUseDefaultWhitespace(t *testing.T) {
 					t.Fatalf("lost renderer origin: %s", raw)
 				}
 
-			case *ProcessorConfiguration:
+			case *processorConfiguration:
 				whitespace = value.Options.Whitespace
 
 				if value.Preset != "traq.v1" {

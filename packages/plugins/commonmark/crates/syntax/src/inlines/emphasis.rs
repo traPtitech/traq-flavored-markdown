@@ -57,7 +57,7 @@ fn flanking(prev: char, next: char, marker: u8) -> (bool, bool) {
 /// Zero-width delimiters cannot be configured.
 ///
 /// ```compile_fail,E0308
-/// use markdown_commonmark::inlines::emphasis::paired_rule;
+/// use markdown_commonmark_syntax::inlines::emphasis::paired_rule;
 /// let rule = paired_rule(b"~", "custom", 0, || unreachable!());
 /// ```
 pub fn paired_rule(

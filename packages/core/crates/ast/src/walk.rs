@@ -24,7 +24,7 @@ impl<'a> DocumentView<'a> {
     pub fn walk(self) -> Walk<'a> {
         Walk {
             stack: vec![Frame {
-                nodes: &self.document().children,
+                nodes: self.children(),
                 parent: None,
                 index: 0,
             }],

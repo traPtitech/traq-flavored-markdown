@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 )
@@ -15,10 +16,16 @@ type ProcessedDocument struct {
 	PlainText  string     `json:"plainText"`
 }
 
+// Processor parses Markdown and produces reference and text output in one call.
 type Processor struct{ instance *binding.Instance }
 
+// NewProcessor opens a processing session for preset.
 func (r *Runtime) NewProcessor(ctx context.Context, preset GrammarPresetID, options ProcessorOptions) (*Processor, error) {
-	config := ProcessorConfiguration{Preset: string(preset), Options: options}
+	if !utf8.ValidString(string(preset)) {
+		return nil, binding.WithOperation(&Error{Code: ErrorCodeInvalidUTF8, Message: "preset is not valid UTF-8"}, operationConfigureProcessor.OperationName())
+	}
+
+	config := processorConfiguration{Preset: string(preset), Options: options}
 	instance, err := r.configure(ctx, operationConfigureProcessor, config, options.Origin)
 	if err != nil {
 		return nil, err
@@ -27,14 +34,32 @@ func (r *Runtime) NewProcessor(ctx context.Context, preset GrammarPresetID, opti
 	return &Processor{instance}, nil
 }
 
-func (p *Processor) Close(ctx context.Context) error { return p.instance.Close(ctx) }
+// Close releases this processing session.
+func (p *Processor) Close() error {
+	if p == nil {
+		return nil
+	}
 
-func (p *Processor) Process(ctx context.Context, source string) (*ProcessedDocument, error) {
-	return callDecoded(ctx, p.instance, operationProcess, source, decodeProcessed, 0)
+	return p.instance.Close()
 }
 
+// Process parses and processes a Markdown document.
+func (p *Processor) Process(ctx context.Context, source string) (*ProcessedDocument, error) {
+	return p.process(ctx, source, 0)
+}
+
+// ProcessInline parses and processes Markdown without block syntax.
 func (p *Processor) ProcessInline(ctx context.Context, source string) (*ProcessedDocument, error) {
-	return callDecoded(ctx, p.instance, operationProcess, source, decodeProcessed, 1)
+	return p.process(ctx, source, 1)
+}
+
+func (p *Processor) process(ctx context.Context, source string, mode uint64) (*ProcessedDocument, error) {
+	var instance *binding.Instance
+	if p != nil {
+		instance = p.instance
+	}
+
+	return binding.CallDecoded(ctx, instance, operationProcess, source, decodeProcessed, mode)
 }
 
 func decodeProcessed(raw []byte) (*ProcessedDocument, error) {

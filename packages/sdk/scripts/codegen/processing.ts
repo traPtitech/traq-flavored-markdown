@@ -1,8 +1,12 @@
+import { enumName } from '../../../../tools/contracts/emitters/go-names.ts'
 import {
   emitGoDeclarations,
-  goFile
+  goFile,
+  goFragment,
+  mergeGo
 } from '../../../../tools/contracts/emitters/go.ts'
 import {
+  block,
   lines,
   sections,
   sourceFile
@@ -21,6 +25,38 @@ export function processingFiles(
 ) {
   const contracts = normalizeContracts(Object.values(schemas), directions)
 
+  const goRoots = [
+    'Extraction',
+    'ExtractorOptions',
+    'PlainTextOptions',
+    'ProcessorOptions',
+    'ProcessorConfiguration'
+  ]
+  const goContracts = normalizeContracts(
+    goRoots.flatMap(name => (schemas[name] ? [schemas[name]] : [])),
+    directions
+  )
+  const referenceKind = goContracts.definitions.get('ReferenceKind')?.shape
+  const referenceAliases =
+    referenceKind?.kind === 'enum'
+      ? goFragment(
+          sections(
+            lines(
+              '// ReferenceKind classifies a traQ reference.',
+              'type ReferenceKind = traq.ReferenceKind'
+            ),
+            block(
+              'const (',
+              referenceKind.values.map(
+                value =>
+                  `ReferenceKind${enumName(value)} = traq.ReferenceKind${enumName(value)}`
+              ),
+              ')'
+            )
+          ),
+          ['traq']
+        )
+      : goFragment('')
   return new Map([
     [
       'typescript/src/generated/processing.ts',
@@ -41,7 +77,18 @@ export function processingFiles(
     ],
     [
       'go/generated_processing.go',
-      goFile('markdown', emitGoDeclarations(contracts))
+      goFile(
+        'markdown',
+        mergeGo(
+          referenceAliases,
+          emitGoDeclarations(goContracts, [], {
+            privateNames: new Set(['ProcessorConfiguration']),
+            externalNames: new Set(
+              referenceKind?.kind === 'enum' ? ['ReferenceKind'] : []
+            )
+          })
+        )
+      )
     ]
   ])
 }

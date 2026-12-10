@@ -89,7 +89,7 @@ impl<H: Clone> HandlerRegistry<H> {
     /// Reject conflicts before registering any part of a snapshot.
     pub fn add(&mut self, plugin: &Handlers<H>) -> Result<RegistrationHandle, RegistrationError> {
         for (_, existing) in &self.plugins {
-            if Arc::ptr_eq(&existing.entries, &plugin.entries) {
+            if existing.declaration == plugin.declaration {
                 return Err(RegistrationError::new(
                     ErrorKind::DuplicatePlugin,
                     &plugin.declaration,
@@ -128,7 +128,7 @@ impl<H: Clone> HandlerRegistry<H> {
         Ok(())
     }
 
-    pub fn build(self) -> Result<Arc<HashMap<TypeId, H>>, RegistrationError> {
+    pub fn build(&self) -> Result<Arc<HashMap<TypeId, H>>, RegistrationError> {
         validate_names(self.plugins.iter().map(|(_, plugin)| &plugin.declaration)).map_err(
             |error| RegistrationError {
                 kind: ErrorKind::DuplicateName,
@@ -149,5 +149,18 @@ impl<H: Clone> HandlerRegistry<H> {
                 })
                 .collect(),
         ))
+    }
+}
+
+impl<H> std::fmt::Debug for HandlerRegistry<H> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let plugins: Vec<_> = self
+            .plugins
+            .iter()
+            .map(|(_, plugin)| plugin.declaration.name())
+            .collect();
+        f.debug_struct("HandlerRegistry")
+            .field("plugins", &plugins)
+            .finish()
     }
 }

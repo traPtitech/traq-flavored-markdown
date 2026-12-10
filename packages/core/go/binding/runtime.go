@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
-	"sync/atomic"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/tetratelabs/wazero"
@@ -15,11 +15,21 @@ import (
 )
 
 type Operation struct {
+	Name          string
 	Export        string
 	Input         string
 	Params        []string
 	Result        string
 	Configuration bool
+}
+
+// OperationName returns the SDK name used for diagnostics.
+func (o Operation) OperationName() string {
+	if o.Name != "" {
+		return o.Name
+	}
+
+	return o.Export
 }
 
 type Signature struct {
@@ -30,6 +40,7 @@ type Signature struct {
 type Artifact struct {
 	ContractID  string
 	InputBytes  int
+	SourceBytes int
 	OutputBytes int
 	MemoryPages uint32
 	Exports     map[string]Signature
@@ -40,18 +51,22 @@ type Runtime struct {
 	runtime  wazero.Runtime
 	compiled wazero.CompiledModule
 	artifact Artifact
-	closed   atomic.Bool
+	mu       sync.RWMutex
+	closed   bool
 }
 
-// Instance serializes calls. A trap or malformed reply permanently closes it.
+// Instance serializes execution and validation. Canceled executions can be retried.
 type Instance struct {
-	artifact Artifact
-	module   api.Module
-	gate     chan struct{}
+	runtime   *Runtime
+	configure Operation
+	config    string
+	module    api.Module
+	gate      chan struct{}
+	closed    bool
 }
 
 func NewRuntime(ctx context.Context, wasm []byte, artifact Artifact) (result *Runtime, err error) {
-	defer func() { err = WithOperation(err, "compile") }()
+	defer func() { err = WithOperation(err, "") }()
 
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -65,7 +80,11 @@ func NewRuntime(ctx context.Context, wasm []byte, artifact Artifact) (result *Ru
 	compiled, err := rt.CompileModule(ctx, wasm)
 	if err != nil {
 		rt.Close(context.Background())
-		return nil, causedFailure("transport_error", err)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+
+		return nil, err
 	}
 
 	if err := validateExports(compiled, artifact.Exports); err != nil {
@@ -105,12 +124,35 @@ func matches(actual []api.ValueType, expected []string) bool {
 	return true
 }
 
-func (r *Runtime) Close(ctx context.Context) error { r.closed.Store(true); return r.runtime.Close(ctx) }
+// Close waits for active calls and releases all modules and compiled code.
+func (r *Runtime) Close() error {
+	if r == nil || r.runtime == nil {
+		return nil
+	}
 
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.closed {
+		return nil
+	}
+
+	r.closed = true
+	return r.runtime.Close(context.Background())
+}
+
+// NewInstance creates and configures an execution session.
 func (r *Runtime) NewInstance(ctx context.Context, operation Operation, config string) (result *Instance, err error) {
-	defer func() { err = WithOperation(err, operation.Export) }()
+	defer func() { err = WithOperation(err, operation.OperationName()) }()
 
-	if r.closed.Load() {
+	if r == nil || r.runtime == nil {
+		return nil, failure("disposed", "Wasm runtime is closed")
+	}
+
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	if r.closed {
 		return nil, failure("disposed", "Wasm runtime is closed")
 	}
 
@@ -122,46 +164,132 @@ func (r *Runtime) NewInstance(ctx context.Context, operation Operation, config s
 		return nil, failure("invalid_request", "instance requires a configuration operation")
 	}
 
-	module, err := r.runtime.InstantiateModule(ctx, r.compiled, wazero.NewModuleConfig().WithName(""))
-	if err != nil {
-		return nil, causedFailure("transport_error", err)
-	}
-
-	p := &Instance{artifact: r.artifact, module: module, gate: make(chan struct{}, 1)}
-	if _, err := p.call(ctx, operation, config); err != nil {
-		p.Close(context.Background())
+	instance := &Instance{runtime: r, configure: operation, config: config, gate: make(chan struct{}, 1)}
+	if err := instance.open(ctx); err != nil {
 		return nil, err
 	}
 
-	return p, nil
+	return instance, nil
 }
 
-func (p *Instance) Close(ctx context.Context) error { return p.module.Close(ctx) }
+func (i *Instance) open(ctx context.Context) error {
+	r := i.runtime
+	module, err := r.runtime.InstantiateModule(ctx, r.compiled, wazero.NewModuleConfig().WithName(""))
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 
-func (p *Instance) Call(ctx context.Context, operation Operation, input string, args ...uint64) (result json.RawMessage, err error) {
-	defer func() { err = WithOperation(err, operation.Export) }()
+		return err
+	}
+
+	i.module = module
+
+	if _, err := i.call(ctx, i.configure, i.config); err != nil {
+		i.closeModule()
+		return err
+	}
+
+	return nil
+}
+
+// Close waits for the current call and releases this session.
+func (i *Instance) Close() error {
+	if i == nil || i.gate == nil {
+		return nil
+	}
+
+	i.gate <- struct{}{}
+	defer func() { <-i.gate }()
+
+	if i.runtime != nil {
+		i.runtime.mu.RLock()
+		defer i.runtime.mu.RUnlock()
+	}
+
+	i.closed = true
+	return i.closeModule()
+}
+
+func (i *Instance) closeModule() error {
+	if i.module == nil {
+		return nil
+	}
+
+	module := i.module
+	i.module = nil
+	return module.Close(context.Background())
+}
+
+// Call executes an operation and returns its validated reply envelope's success value.
+func (i *Instance) Call(ctx context.Context, operation Operation, input string, args ...uint64) (json.RawMessage, error) {
+	return CallDecoded(ctx, i, operation, input, func(raw []byte) (json.RawMessage, error) {
+		return raw, nil
+	}, args...)
+}
+
+// CallDecoded validates the success value before another request can enter the session.
+func CallDecoded[T any](ctx context.Context, i *Instance, operation Operation, input string, decode func([]byte) (T, error), args ...uint64) (result T, err error) {
+	defer func() { err = WithOperation(err, operation.OperationName()) }()
+
+	if i == nil || i.gate == nil {
+		return result, failure("disposed", "Wasm instance is closed")
+	}
 
 	select {
-	case p.gate <- struct{}{}:
-		defer func() { <-p.gate }()
+	case i.gate <- struct{}{}:
+		defer func() { <-i.gate }()
 
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return result, ctx.Err()
 	}
 
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return result, err
 	}
 
-	return p.call(ctx, operation, input, args...)
+	if i.closed || i.runtime == nil {
+		return result, failure("disposed", "Wasm instance is closed")
+	}
+
+	r := i.runtime
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	if r.closed {
+		return result, failure("disposed", "Wasm runtime is closed")
+	}
+
+	// Wazero interrupts a canceled execution by closing the module. Keep the
+	// configuration so the next request can start with fresh Wasm state.
+	if i.module == nil {
+		if err := i.open(ctx); err != nil {
+			return result, i.poison(err)
+		}
+	}
+
+	raw, err := i.call(ctx, operation, input, args...)
+	if err != nil {
+		return result, err
+	}
+
+	result, err = decode(raw)
+	if err != nil {
+		var zero T
+		return zero, i.poison(causedFailure("transport_error", err))
+	}
+
+	return result, nil
 }
 
-func (p *Instance) poison(err error) error {
-	p.module.Close(context.Background())
+func (i *Instance) poison(err error) error {
+	i.closeModule()
 
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
+
+	i.closed = true
 
 	var typed *Error
 	if errors.As(err, &typed) {
@@ -171,8 +299,8 @@ func (p *Instance) poison(err error) error {
 	return causedFailure("transport_error", err)
 }
 
-func (p *Instance) call(ctx context.Context, operation Operation, input string, args ...uint64) (json.RawMessage, error) {
-	if p.module.IsClosed() {
+func (i *Instance) call(ctx context.Context, operation Operation, input string, args ...uint64) (json.RawMessage, error) {
+	if i.module.IsClosed() {
 		return nil, failure("disposed", "Wasm instance is closed")
 	}
 
@@ -180,7 +308,8 @@ func (p *Instance) call(ctx context.Context, operation Operation, input string, 
 		return nil, failure("invalid_request", "wrong operation argument count")
 	}
 
-	signature, ok := p.artifact.Exports[operation.Export]
+	artifact := i.runtime.artifact
+	signature, ok := artifact.Exports[operation.Export]
 	if !ok || len(signature.Params) != len(args) {
 		return nil, failure("invalid_request", "unsupported operation")
 	}
@@ -191,57 +320,62 @@ func (p *Instance) call(ctx context.Context, operation Operation, input string, 
 		}
 	}
 
-	if len(input) > p.artifact.InputBytes {
-		return nil, resource("input_bytes")
+	limit, resourceName := artifact.InputBytes, "input_bytes"
+	if operation.Input == "text" && !operation.Configuration && artifact.SourceBytes > 0 && artifact.SourceBytes <= limit {
+		limit, resourceName = artifact.SourceBytes, "source_bytes"
+	}
+
+	if len(input) > limit {
+		return nil, resource(resourceName)
 	}
 
 	if !utf8.ValidString(input) {
 		return nil, failure("invalid_utf8", "input is not valid UTF-8")
 	}
 
-	pointer, err := p.invoke(ctx, "input_ptr", uint64(len(input)))
+	pointer, err := i.invoke(ctx, "input_ptr", uint64(len(input)))
 	if err != nil {
-		return nil, p.poison(err)
+		return nil, i.poison(err)
 	}
 
 	if pointer == 0 {
-		return nil, p.poison(failure("transport_error", "Wasm rejected bounded input allocation"))
+		return nil, i.poison(failure("transport_error", "Wasm rejected bounded input allocation"))
 	}
 
-	if !p.module.Memory().Write(pointer, []byte(input)) {
-		return nil, p.poison(failure("transport_error", "invalid Wasm input range"))
+	if !i.module.Memory().Write(pointer, []byte(input)) {
+		return nil, i.poison(failure("transport_error", "invalid Wasm input range"))
 	}
 
-	length, err := p.invoke(ctx, operation.Export, args...)
+	length, err := i.invoke(ctx, operation.Export, args...)
 	if err != nil {
-		return nil, p.poison(err)
+		return nil, i.poison(err)
 	}
 
-	if length == 0 || uint64(length) > uint64(p.artifact.OutputBytes) {
-		return nil, p.poison(failure("transport_error", "invalid Wasm output length"))
+	if length == 0 || uint64(length) > uint64(artifact.OutputBytes) {
+		return nil, i.poison(failure("transport_error", "invalid Wasm output length"))
 	}
 
-	pointer, err = p.invoke(ctx, "output_ptr")
+	pointer, err = i.invoke(ctx, "output_ptr")
 	if err != nil {
-		return nil, p.poison(err)
+		return nil, i.poison(err)
 	}
 
-	output, ok := p.module.Memory().Read(pointer, length)
+	output, ok := i.module.Memory().Read(pointer, length)
 	if !ok {
-		return nil, p.poison(failure("transport_error", "invalid Wasm output range"))
+		return nil, i.poison(failure("transport_error", "invalid Wasm output range"))
 	}
 
-	result, err := decodeReply(output, operation, p.artifact.ContractID, p.artifact.DecodeError)
+	result, err := decodeReply(output, operation, artifact.ContractID, artifact.DecodeError)
 	var typed *Error
 	if err != nil && (!errors.As(err, &typed) || typed.Code == "transport_error" || typed.Code == "contract_mismatch") {
-		return nil, p.poison(err)
+		return nil, i.poison(err)
 	}
 
 	return result, err
 }
 
-func (p *Instance) invoke(ctx context.Context, name string, args ...uint64) (uint32, error) {
-	function := p.module.ExportedFunction(name)
+func (i *Instance) invoke(ctx context.Context, name string, args ...uint64) (uint32, error) {
+	function := i.module.ExportedFunction(name)
 	if function == nil {
 		return 0, failure("transport_error", "missing Wasm export: "+name)
 	}

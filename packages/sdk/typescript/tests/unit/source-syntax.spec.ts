@@ -5,7 +5,7 @@ import { schema } from '../../src/generated/nodes.js'
 import { bindSyntax } from '../../src/runtime/syntax.js'
 
 function document() {
-  return schema.document({
+  return schema.createDocument({
     source: '😀 **x**',
     children: [
       {
@@ -109,7 +109,7 @@ test('flat records bind deeply nested ASTs without a recursive wire schema', () 
     }
   }
 
-  const context = schema.document({ source: 'x', children: [root] })
+  const context = schema.createDocument({ source: 'x', children: [root] })
 
   const parsed = bindSyntax(context, {
     nodes: Array(62).fill(null),

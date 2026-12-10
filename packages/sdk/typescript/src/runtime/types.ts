@@ -1,6 +1,6 @@
 import type {
   DocumentContext,
-  ReadonlyDocument
+  DocumentInput
 } from '@traq-flavored-markdown/core'
 
 import type { NodeVariant } from '../generated/nodes.js'
@@ -18,7 +18,7 @@ export type { ParsedSyntax } from './syntax.js'
 
 /** An immutable, validated result that all document consumers can reuse. */
 export type ParsedDocument = DocumentContext<NodeVariant>
-export type DocumentInput = ReadonlyDocument | DocumentContext
+export type { DocumentInput } from '@traq-flavored-markdown/core'
 
 export interface Parser {
   parse(source: string): ParsedDocument
@@ -38,8 +38,8 @@ export interface PlainTextRenderer {
   dispose(): void
 }
 
-export interface ProcessedDocument extends ProcessingResult {
-  document: ParsedDocument
+export interface ProcessedDocument extends Omit<ProcessingResult, 'document'> {
+  readonly context: ParsedDocument
 }
 
 export interface Processor {

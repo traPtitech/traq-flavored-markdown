@@ -13,18 +13,21 @@ struct RegisteredPlugin {
     implementation: SyntaxPlugin,
 }
 
+impl std::fmt::Debug for GrammarBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GrammarBuilder")
+            .field("composition", &self.describe())
+            .finish()
+    }
+}
+
 impl GrammarBuilder {
     pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn add(&mut self, plugin: &SyntaxPlugin) -> Result<&mut Self, BuildError> {
-        self.register(plugin)?;
-        Ok(self)
-    }
-
-    pub fn register(&mut self, plugin: &SyntaxPlugin) -> Result<RegistrationHandle, BuildError> {
-        if self.plugins().any(|p| p.same(plugin)) {
+    pub fn add(&mut self, plugin: &SyntaxPlugin) -> Result<RegistrationHandle, BuildError> {
+        if self.plugins().any(|p| p.declaration == plugin.declaration) {
             return Err(BuildError::Duplicate {
                 element: plugin.description(),
             });
@@ -186,11 +189,12 @@ impl GrammarBuilder {
             }
         }
 
-        for phase in ["block", "inline", "text"] {
+        for phase in super::ParsePhase::ALL {
             for (plugin, rule) in &self.rules {
                 if rule.phase() == phase {
                     lines.push(format!(
-                        "{phase}: {}/{}",
+                        "{}: {}/{}",
+                        phase.as_str(),
                         plugin.description(),
                         rule.description()
                     ));

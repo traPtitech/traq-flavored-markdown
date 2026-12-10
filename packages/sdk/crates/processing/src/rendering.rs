@@ -3,7 +3,7 @@
 use markdown_renderer::Renderer;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Default, Clone, Copy, Deserialize, Serialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum WhitespacePolicy {
@@ -22,6 +22,7 @@ pub struct PlainTextOptions {
     pub whitespace: WhitespacePolicy,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PlainTextRenderer {
     renderer: Renderer,
     whitespace: WhitespacePolicy,

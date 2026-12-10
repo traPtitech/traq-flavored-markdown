@@ -32,7 +32,7 @@ pub struct Span {
 
 impl Span {
     /// Check containment, source order, and UTF-8 boundaries for one child.
-    pub fn valid_child_of(self, parent: Span, previous_end: usize, source: &str) -> bool {
+    pub fn is_valid_child_of(self, parent: Span, previous_end: usize, source: &str) -> bool {
         self.start <= self.end
             && self.start >= parent.start
             && self.start >= previous_end

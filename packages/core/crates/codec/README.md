@@ -40,8 +40,8 @@ Default limits are 8 MiB of JSON, 65,536 source bytes, 8 MiB of payload,
 limits too. The tree limits come from `markdown_ast::ValidationLimits`;
 `CodecLimits` adds the JSON byte limit. `encode_with_limits` and
 `decode_with_limits` accept the same explicit limits when a producer uses a
-larger tree budget. Pass `CodecLimits::document` to
-`DocumentView::with_limits` before rendering or extraction. Grammar selection
+larger tree budget. Pass checked documents directly to a renderer or extractor.
+Use `Document::check_limits` to apply a tighter tree budget. Grammar selection
 and parser or renderer lifecycle management are outside this crate.
 
 `encode_to_writer(document, writer, limits)` streams JSON into a caller-owned

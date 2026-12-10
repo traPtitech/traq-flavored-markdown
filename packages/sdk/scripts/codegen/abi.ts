@@ -1,3 +1,4 @@
+import { enumName } from '../../../../tools/contracts/emitters/go-names.ts'
 import {
   emitGoDeclarations,
   goFile,
@@ -27,6 +28,11 @@ export function abiFiles(manifest: ArtifactManifest) {
   const codes = contracts.definitions.get('ErrorCode')?.shape
   if (codes?.kind !== 'enum') {
     throw new Error('ABI must define ErrorCode as a string enum')
+  }
+
+  const phases = contracts.definitions.get('ParsePhase')?.shape
+  if (phases?.kind !== 'enum') {
+    throw new Error('ABI must define ParsePhase as a string enum')
   }
 
   const files = new Map<string, string>()
@@ -68,10 +74,8 @@ export function abiFiles(manifest: ArtifactManifest) {
   files.set(
     'go/generated_artifact.go',
     sourceFile(
-      lines(
-        '// Code generated from the Rust ABI contract. DO NOT EDIT.',
-        'package markdown'
-      ),
+      '// Code generated from the Rust ABI contract. DO NOT EDIT.',
+      'package markdown',
       lines(
         'import "github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"',
         'import "github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"'
@@ -85,7 +89,7 @@ export function abiFiles(manifest: ArtifactManifest) {
         `var documentLimits = ast.Limits{SourceBytes:${manifest.limits.document.sourceBytes},PayloadBytes:${manifest.limits.document.payloadBytes},Nodes:${manifest.limits.document.nodes},Depth:${manifest.limits.document.depth}}`,
         Object.entries(manifest.abi.operations).map(
           ([name, operation]) =>
-            `var operation${name[0].toUpperCase() + name.slice(1)} = binding.Operation{Export:${JSON.stringify(operation.export)}, Input:${JSON.stringify(operation.input)}, Params:${strings(operation.params)}, Result:${JSON.stringify(operation.result)}, Configuration:${operation.configuration}}`
+            `var operation${name[0].toUpperCase() + name.slice(1)} = binding.Operation{Name:${JSON.stringify(name)}, Export:${JSON.stringify(operation.export)}, Input:${JSON.stringify(operation.input)}, Params:${strings(operation.params)}, Result:${JSON.stringify(operation.result)}, Configuration:${operation.configuration}}`
         )
       ),
       block(
@@ -103,7 +107,11 @@ export function abiFiles(manifest: ArtifactManifest) {
     goFile(
       'markdown',
       mergeGo(
-        emitGoDeclarations(contracts),
+        emitGoDeclarations(contracts, [], {
+          privateNames: new Set(contracts.definitions.keys()),
+          collapseNullable: true
+        }),
+        goFragment(errorAliases(codes.values, phases.values), ['binding']),
         goFragment(wireErrorDecoder(), ['json', 'binding', 'ast'])
       )
     )
@@ -112,46 +120,64 @@ export function abiFiles(manifest: ArtifactManifest) {
   return files
 }
 
+function errorAliases(codes: string[], phases: string[]) {
+  return sections(
+    lines(
+      '// ErrorCode identifies a native or host-side Markdown failure.',
+      'type ErrorCode = binding.ErrorCode'
+    ),
+    lines(
+      '// ParsePhase identifies the parser stage that raised an error.',
+      'type ParsePhase = binding.ParsePhase'
+    ),
+    block(
+      'const (',
+      [
+        ...codes.map(
+          code =>
+            `ErrorCode${enumName(code)} = ErrorCode(${JSON.stringify(code)})`
+        ),
+        ...[
+          'Disposed',
+          'TransportError',
+          'ContractMismatch',
+          'Canceled',
+          'DeadlineExceeded'
+        ].map(name => `ErrorCode${name} = binding.ErrorCode${name}`),
+        ...phases.map(
+          phase =>
+            `ParsePhase${enumName(phase)} = ParsePhase(${JSON.stringify(phase)})`
+        )
+      ],
+      ')'
+    )
+  )
+}
+
 function wireErrorDecoder() {
-  const optionalFields = [
-    ['Offset', 'value.Offset != nil', '*value.Offset'],
-    [
-      'Resource',
-      'value.Resource != nil && *value.Resource != nil',
-      '**value.Resource'
-    ],
-    ['Path', 'value.Path != nil && *value.Path != nil', '**value.Path'],
-    [
-      'Phase',
-      'value.Phase != nil && *value.Phase != nil',
-      'string(**value.Phase)'
-    ],
-    ['Rule', 'value.Rule != nil && *value.Rule != nil', '**value.Rule'],
-    [
-      'PayloadType',
-      'value.PayloadType != nil && *value.PayloadType != nil',
-      '**value.PayloadType'
-    ],
-    [
-      'Span',
-      'value.Span != nil && *value.Span != nil',
-      '&ast.Span{Start:(*value.Span).Start, End:(*value.Span).End}'
-    ]
-  ] as const
+  const strings = ['Resource', 'Path', 'Rule', 'PayloadType'] as const
 
   return block(
     'func decodeWireError(raw json.RawMessage) (*binding.Error, error) {',
     sections(
       lines(
-        'var value WireError',
+        'var value wireError',
         block(
           'if err := json.Unmarshal(raw, &value); err != nil {',
           'return nil, err'
         )
       ),
-      'result := &binding.Error{Code:string(value.Code), Message:value.Message}',
-      optionalFields.map(([name, condition, value]) =>
-        block(`if ${condition} {`, `result.${name} = ${value}`)
+      'result := &binding.Error{Code:ErrorCode(value.Code), Message:value.Message, Offset:value.Offset}',
+      strings.map(name =>
+        block(`if value.${name} != nil {`, `result.${name} = *value.${name}`)
+      ),
+      block(
+        'if value.Phase != nil {',
+        'result.Phase = ParsePhase(*value.Phase)'
+      ),
+      block(
+        'if value.Span != nil {',
+        'result.Span = &ast.Span{Start:value.Span.Start, End:value.Span.End}'
       ),
       'return result, nil'
     )

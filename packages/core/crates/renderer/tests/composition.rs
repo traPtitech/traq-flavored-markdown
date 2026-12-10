@@ -82,8 +82,8 @@ fn parser_and_renderer_use_one_declaration_and_borrow_the_same_ast() {
         "rendered"
     );
 
-    assert_eq!(document.children[0].payload::<Text>(), Some(&Text));
-    assert_eq!(document.source, "hello");
+    assert_eq!(document.children()[0].payload::<Text>(), Some(&Text));
+    assert_eq!(document.source(), "hello");
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn snapshots_are_isolated_and_failed_registration_is_atomic() {
 
     let registered = plugin.clone();
     let mut builder = RenderPresetBuilder::new();
-    let registration = builder.register(&plugin).unwrap();
+    let registration = builder.add(&plugin).unwrap();
 
     let renderer = Renderer::new(&builder.clone().build().unwrap());
 
@@ -234,14 +234,16 @@ fn display_name_validation_uses_shared_group_identity() {
     let left = RenderPlugin::new(&group.group("left").plugin("same"));
     let right = RenderPlugin::new(&group.group("right").plugin("same"));
     let mut builder = RenderPresetBuilder::new();
-    builder.add(&left).unwrap().add(&right).unwrap();
+    builder.add(&left).unwrap();
+    builder.add(&right).unwrap();
 
     assert!(builder.build().is_ok());
 
     let first = RenderPlugin::new(&group.plugin("same"));
     let second = RenderPlugin::new(&group.plugin("same"));
     let mut builder = RenderPresetBuilder::new();
-    builder.add(&first).unwrap().add(&second).unwrap();
+    builder.add(&first).unwrap();
+    builder.add(&second).unwrap();
 
     assert!(matches!(
         builder.build().map_err(|error| error.code()),
@@ -251,7 +253,8 @@ fn display_name_validation_uses_shared_group_identity() {
     let unrelated = Declaration::group("generic");
     let other = RenderPlugin::new(&unrelated.plugin("other"));
     let mut builder = RenderPresetBuilder::new();
-    builder.add(&first).unwrap().add(&other).unwrap();
+    builder.add(&first).unwrap();
+    builder.add(&other).unwrap();
 
     assert!(matches!(
         builder.build().map_err(|error| error.code()),

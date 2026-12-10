@@ -31,7 +31,7 @@ fn extractor_consumes_ast_and_preserves_message_metadata() {
     assert!(result.message_text.contains("**@alice**"));
     assert!(result.message_text.contains("!![引用メッセージ]!!"));
     assert_eq!(extractor.extract(&document).unwrap(), result);
-    assert_eq!(document.source, source);
+    assert_eq!(document.source(), source);
 }
 
 #[test]
@@ -109,9 +109,11 @@ fn source_edit_consumers_require_a_canonical_ast() {
     let mut reordered = original.clone().into_mutable();
     reordered.children.reverse();
     let mut duplicated = original.clone().into_mutable();
-    duplicated.children.extend(original.children.clone());
+    duplicated
+        .children
+        .extend(original.children().iter().cloned());
     let mut crossing = original.clone().into_mutable();
-    crossing.children.last_mut().unwrap().span.start = original.children[0].span.end - 1;
+    crossing.children.last_mut().unwrap().span.start = original.children()[0].span.end - 1;
 
     for document in [reordered, duplicated, crossing] {
         assert_eq!(
@@ -267,8 +269,8 @@ fn aggregate_analysis_matches_the_standalone_policies() {
 
 #[test]
 fn custom_parser_limits_flow_through_validated_consumers() {
-    use markdown_ast::{DocumentView, ValidationError, ValidationLimits};
-    use traq_markdown_grammar::Limits;
+    use markdown_ast::{ValidationError, ValidationLimits};
+    use traq_markdown_grammar::ParseLimits;
     use traq_markdown_processing::presets::traq::{embedding, message};
     use traq_markdown_processing::rendering::{PlainTextOptions, PlainTextRenderer};
 
@@ -279,22 +281,24 @@ fn custom_parser_limits_flow_through_validated_consumers() {
         ..ValidationLimits::default()
     };
 
-    let parser = bindings::parser("traq.v1").unwrap().with_limits(Limits {
-        document: document_limits,
-        ..Limits::default()
-    });
+    let parser = bindings::parser("traq.v1")
+        .unwrap()
+        .with_limits(ParseLimits {
+            document: document_limits,
+            ..ParseLimits::default()
+        });
 
     let document = parser.parse(&source).unwrap();
 
     assert!(matches!(
-        DocumentView::new(&document),
+        document.check_limits(ValidationLimits::default()),
         Err(ValidationError {
             kind: markdown_ast::ValidationErrorKind::SourceBytes,
             ..
         })
     ));
 
-    let validated = DocumentView::with_limits(&document, document_limits).unwrap();
+    let validated = document.as_view();
 
     let renderer = PlainTextRenderer::new(PlainTextOptions::default()).unwrap();
     let extractor = Extractor::new(ExtractorOptions::default()).unwrap();
@@ -325,7 +329,7 @@ fn native_reference_payload_is_bounded_before_extraction() {
         children: vec![Node::leaf(
             Span { start: 0, end: 0 },
             Reference {
-                target: ReferenceKind::User,
+                kind: ReferenceKind::User,
                 id: String::new().into(),
                 label: "x".repeat(ValidationLimits::default().payload_bytes + 1),
             },

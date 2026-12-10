@@ -31,6 +31,7 @@ impl PartialEq for RegistrationHandle {
 impl Eq for RegistrationHandle {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RegistrationErrorKind {
     DuplicatePlugin,
     MissingPlugin,

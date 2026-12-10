@@ -35,15 +35,15 @@ export class PluginDeclaration {
   declare private readonly identity: void
 
   readonly name: string
-  readonly namespace: PluginGroup | null
+  readonly parent: PluginGroup | null
 
-  constructor(name: string, namespace: PluginGroup | null = null) {
-    if (namespace !== null && !(namespace instanceof PluginGroup)) {
+  constructor(name: string, parent: PluginGroup | null = null) {
+    if (parent !== null && !(parent instanceof PluginGroup)) {
       throw new TypeError('Expected PluginGroup')
     }
 
     this.name = label(name)
-    this.namespace = namespace
+    this.parent = parent
 
     Object.freeze(this)
   }

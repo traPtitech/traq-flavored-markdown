@@ -1,33 +1,41 @@
 import { escapeHtml } from '@traq-flavored-markdown/core/html'
 import katex from 'katex'
 
-export function math(
-  tex: string,
-  displayMode: boolean,
-  options: { maxSize?: number; macros?: Record<string, string> } = {}
-) {
-  try {
-    const html = katex.renderToString(tex, {
-      displayMode,
-      output: 'html',
-      maxSize: 100,
-      ...options,
-      strict: code => (code === 'unicodeTextInMathMode' ? 'ignore' : 'warn')
-    })
+export interface MathRendererOptions {
+  maxSize?: number
+  macros?: Record<string, string>
+}
 
-    return displayMode ? `<p class="katex-block is-scroll">${html}</p>\n` : html
-  } catch (error) {
-    if (!(error instanceof katex.ParseError)) throw error
+export function createMathRenderer(options: MathRendererOptions = {}) {
+  return (tex: string, displayMode: boolean): string => {
+    try {
+      const html = katex.renderToString(tex, {
+        displayMode,
+        output: 'html',
+        maxSize: 100,
+        ...options,
+        // A global macro definition in one expression must stay in that render.
+        macros:
+          options.macros === undefined ? undefined : { ...options.macros },
+        strict: code => (code === 'unicodeTextInMathMode' ? 'ignore' : 'warn')
+      })
 
-    const tag = displayMode ? 'p' : 'span'
+      return displayMode
+        ? `<p class="katex-block is-scroll">${html}</p>\n`
+        : html
+    } catch (error) {
+      if (!(error instanceof katex.ParseError)) throw error
 
-    const classes = displayMode
-      ? 'katex-block katex-error is-scroll'
-      : 'katex-error'
+      const tag = displayMode ? 'p' : 'span'
 
-    return (
-      `<${tag} class="${classes}" title="${escapeHtml(String(error))}">${escapeHtml(tex)}</${tag}>` +
-      (displayMode ? '\n' : '')
-    )
+      const classes = displayMode
+        ? 'katex-block katex-error is-scroll'
+        : 'katex-error'
+
+      return (
+        `<${tag} class="${classes}" title="${escapeHtml(String(error))}">${escapeHtml(tex)}</${tag}>` +
+        (displayMode ? '\n' : '')
+      )
+    }
   }
 }

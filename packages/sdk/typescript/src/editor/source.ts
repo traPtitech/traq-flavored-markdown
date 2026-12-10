@@ -3,10 +3,11 @@ import { names } from '../generated/nodes.js'
 import type { ParsedDocument } from '../runtime/types.js'
 import type { EditorAnalysis, EditorLine, EditorRange } from './index.js'
 
-type SourceNodeBase = EditorRange & {
+type SourceNodeBase = {
+  readonly range: EditorRange
   readonly content: readonly EditorRange[]
-  readonly syntax: readonly EditorRange[]
-  readonly native: ReadonlyNode
+  readonly markers: readonly EditorRange[]
+  readonly node: ReadonlyNode
 }
 
 export type SourceNode = SourceNodeBase &
@@ -108,7 +109,7 @@ export const describeSource = (editing: EditorAnalysis): SourceAnalysis => {
         }))
       : [{ from: empty, to: empty }]
 
-    const base = { ...range, content, syntax, native }
+    const base = { range, content, markers: syntax, node: native }
     const style = styles.get(native.kind)
 
     if (style) {
@@ -162,7 +163,7 @@ export const describeSource = (editing: EditorAnalysis): SourceAnalysis => {
   }
 
   // Inner styles precede their enclosing styles, in source order.
-  nodes.sort((a, b) => a.to - b.to || b.from - a.from)
+  nodes.sort((a, b) => a.range.to - b.range.to || b.range.from - a.range.from)
   const lines = editing.lines
 
   for (const line of lines) {
@@ -171,11 +172,10 @@ export const describeSource = (editing: EditorAnalysis): SourceAnalysis => {
 
     nodes.push({
       kind: 'container',
-      from: line.from,
-      to: line.to,
-      native: first.node,
+      range: { from: line.from, to: line.to },
+      node: first.node,
       content: [{ from: line.contentFrom, to: line.to }],
-      syntax: line.containers
+      markers: line.containers
         .filter(part => part.kind === 'quote')
         .flatMap(part => part.prefix?.ranges ?? []),
       container: { quoteDepth: line.quoteDepth, indent: line.indent }
@@ -190,11 +190,10 @@ export const describeSource = (editing: EditorAnalysis): SourceAnalysis => {
       if (part.kind === 'list' && markers.length) {
         nodes.push({
           kind: 'list-marker',
-          from: line.from,
-          to: line.to,
+          range: { from: line.from, to: line.to },
           content: markers,
-          syntax: markers,
-          native: part.node
+          markers,
+          node: part.node
         })
       }
     }
@@ -211,7 +210,10 @@ export const describeSource = (editing: EditorAnalysis): SourceAnalysis => {
           content: Object.freeze(
             node.content.map(range => Object.freeze(range))
           ),
-          syntax: Object.freeze(node.syntax.map(range => Object.freeze(range))),
+          range: Object.freeze(node.range),
+          markers: Object.freeze(
+            node.markers.map(range => Object.freeze(range))
+          ),
           ...(node.kind === 'container'
             ? { container: Object.freeze(node.container) }
             : {})

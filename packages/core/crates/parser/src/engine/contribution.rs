@@ -1,4 +1,5 @@
 use super::{
+    ParsePhase,
     block::BlockRule,
     inline::{InlineRule, TextRule},
 };
@@ -55,11 +56,11 @@ impl Contribution {
         }
     }
 
-    pub fn phase(&self) -> &'static str {
+    pub fn phase(&self) -> ParsePhase {
         match self {
-            Self::Inline(_) => "inline",
-            Self::Block(_) => "block",
-            Self::Text(_) => "text",
+            Self::Inline(_) => ParsePhase::Inline,
+            Self::Block(_) => ParsePhase::Block,
+            Self::Text(_) => ParsePhase::Text,
         }
     }
 

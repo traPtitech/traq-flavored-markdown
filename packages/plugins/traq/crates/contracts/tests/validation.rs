@@ -15,7 +15,7 @@ fn references_embeddings_and_blank_lines_are_leaves() {
         Node::new(
             span(),
             Reference {
-                target: ReferenceKind::User,
+                kind: ReferenceKind::User,
                 id: "id".into(),
                 label: "label".into(),
             },
@@ -29,7 +29,7 @@ fn references_embeddings_and_blank_lines_are_leaves() {
         Node::new(
             span(),
             Embedding {
-                target: EmbeddingKind::File,
+                kind: EmbeddingKind::File,
                 id: "id".into(),
                 label: "label".into(),
                 literal: "{}".into(),

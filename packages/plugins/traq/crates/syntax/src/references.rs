@@ -102,7 +102,7 @@ fn reference_data(text: &str) -> Option<markdown_parser::AnyPayload> {
 
     if let Some(kind) = embedding_kind(target) {
         return Some(markdown_parser::AnyPayload::new(Embedding {
-            target: kind,
+            kind,
             id: id.into(),
             label: value
                 .get("raw")
@@ -117,7 +117,7 @@ fn reference_data(text: &str) -> Option<markdown_parser::AnyPayload> {
     let target = reference_kind(target)?;
 
     Some(markdown_parser::AnyPayload::new(Reference {
-        target,
+        kind: target,
         id: id.into(),
         label: label.into(),
     }))

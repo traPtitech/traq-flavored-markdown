@@ -139,7 +139,7 @@ impl SyntaxTree {
         document: &Document,
         budget: &mut Budget,
     ) -> Result<(), ParseError> {
-        let source = document.source.as_str();
+        let source = document.source();
 
         let check = |span: Span, phase| {
             source.get(span.start..span.end).map(|_| ()).ok_or_else(|| {
@@ -147,7 +147,7 @@ impl SyntaxTree {
             })
         };
 
-        if self.children.len() != document.children.len() {
+        if self.children.len() != document.children().len() {
             return Err(ParseError::invalid_rule(
                 ParsePhase::Block,
                 None,
@@ -156,7 +156,7 @@ impl SyntaxTree {
             ));
         }
 
-        let mut pending: Vec<_> = self.children.iter().zip(&document.children).collect();
+        let mut pending: Vec<_> = self.children.iter().zip(document.children()).collect();
 
         while let Some((node, ast)) = pending.pop() {
             let phase = if ast.role() == crate::NodeRole::Inline {
@@ -214,7 +214,7 @@ impl SyntaxTree {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Limits, MutableDocument, NodeData};
+    use crate::{MutableDocument, NodeData, ParseLimits};
 
     #[derive(Debug, Clone, PartialEq)]
     struct Opaque;
@@ -252,9 +252,9 @@ mod tests {
     #[test]
     fn capture_counts_nodes_instead_of_empty_child_collections_for_nesting() {
         let span = Span { start: 0, end: 0 };
-        let mut budget = Budget::new(Limits {
+        let mut budget = Budget::new(ParseLimits {
             nesting: 0,
-            ..Limits::default()
+            ..ParseLimits::default()
         });
 
         let leaf =
@@ -295,7 +295,7 @@ mod tests {
             };
 
             assert!(
-                tree.validate(&document, &mut Budget::new(Limits::default()))
+                tree.validate(&document, &mut Budget::new(ParseLimits::default()))
                     .is_err()
             );
         }

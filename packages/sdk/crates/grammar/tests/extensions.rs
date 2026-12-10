@@ -148,9 +148,8 @@ fn block_bodies_resolve_nested_and_later_references() {
     let (plugin, block) = note();
     let mut builder = presets::commonmark::builder();
 
+    builder.add(&plugin).unwrap();
     builder
-        .add(&plugin)
-        .unwrap()
         .before(&block, &presets::commonmark::syntax().block.paragraph)
         .unwrap();
 
@@ -166,10 +165,10 @@ fn block_bodies_resolve_nested_and_later_references() {
     ] {
         let doc = parser.parse(source).unwrap();
 
-        assert!(count(&doc.children) > 0);
+        assert!(count(doc.children()) > 0);
 
         if source.contains("[one]") {
-            assert!(has_link(&doc.children))
+            assert!(has_link(doc.children()))
         }
     }
 }
@@ -180,21 +179,20 @@ fn removal_covers_every_phase_and_presets_do_not_leak() {
     let source = "before\n:::note A\n~note~ NOTE\n:::\n";
     let mut builder = presets::commonmark::builder();
 
+    builder.add(&plugin).unwrap();
     builder
-        .add(&plugin)
-        .unwrap()
         .before(&block, &presets::commonmark::syntax().block.paragraph)
         .unwrap();
 
     let enabled = builder.build().unwrap();
     let mut builder = presets::commonmark::builder();
-    let registration = builder.register(&plugin).unwrap();
+    let registration = builder.add(&plugin).unwrap();
     builder.remove(&registration).unwrap();
     let disabled = builder.build().unwrap();
 
     for _ in 0..3 {
         assert_eq!(
-            count(&Parser::new(&enabled).parse(source).unwrap().children),
+            count(Parser::new(&enabled).parse(source).unwrap().children()),
             3
         );
 

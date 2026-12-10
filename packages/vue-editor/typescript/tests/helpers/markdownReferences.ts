@@ -21,7 +21,7 @@ export const normalize = (
 
   return parts.map(part => {
     const literal = literals.some(
-      node => node.from <= offset && offset < node.to
+      node => node.range.from <= offset && offset < node.range.to
     )
 
     offset += part.type === 'text' ? part.text.length : 1

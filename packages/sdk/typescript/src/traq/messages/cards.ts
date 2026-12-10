@@ -42,7 +42,7 @@ export function classifyTraqLink(
 }
 
 /** Classify cards using the same lexical origin policy as traQ links. */
-export function resourceCardFromUrl(
+export function parseResourceCardUrl(
   value: string,
   origin: string
 ): ResourceCard | undefined {

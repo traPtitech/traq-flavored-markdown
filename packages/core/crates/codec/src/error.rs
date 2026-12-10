@@ -10,6 +10,7 @@ pub struct Error {
 }
 
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum ErrorKind {
     Json(serde_json::Error),
     Validation(Box<ValidationError>),

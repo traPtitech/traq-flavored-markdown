@@ -1,12 +1,15 @@
-import type { DocumentContext } from '@traq-flavored-markdown/core'
+import type { DocumentInput } from '@traq-flavored-markdown/core'
 import { PresetBuilder } from '@traq-flavored-markdown/core/renderer'
-import type { ReadonlyDocument } from '@traq-flavored-markdown/core/renderer'
 import { createRenderer } from '@traq-flavored-markdown/core/renderer'
-import { plugin as common } from '@traq-flavored-markdown/plugin-commonmark/renderer'
-import { plugin as extensions } from '@traq-flavored-markdown/plugin-extensions/renderer'
-import { plugin as traq } from '@traq-flavored-markdown/plugin-traq/renderer'
+import { createHtmlPlugin as createCommonMarkHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import { createHtmlPlugin as createExtensionsHtmlPlugin } from '@traq-flavored-markdown/plugin-extensions/renderer'
+import { createHtmlPlugin as createTraqHtmlPlugin } from '@traq-flavored-markdown/plugin-traq/renderer'
 
-import { analyzeMessage, messageContext } from '../traq/messages/analysis.js'
+import {
+  analyzeMessage,
+  messageContext,
+  messageSchema
+} from '../traq/messages/analysis.js'
 import { normalizeTraqOrigin } from '../traq/messages/cards.js'
 import { resolveOptions } from '../traq/profile/options.js'
 import type {
@@ -23,12 +26,7 @@ import type {
   RenderedMessage
 } from './types.js'
 
-export {
-  analyzeMessage,
-  endsWithResourceCard
-} from '../traq/messages/analysis.js'
 export type { MessageAnalysis, MessageLink } from '../traq/messages/analysis.js'
-export { resourceCardFromUrl } from '../traq/messages/cards.js'
 export type { ResourceCard } from '../traq/messages/cards.js'
 export type {
   HtmlPlugins,
@@ -48,7 +46,7 @@ function buildPreset(
   condensed = false
 ) {
   const commonPlugin = configureSpacing(
-    common({
+    createCommonMarkHtmlPlugin({
       ...options,
       ...options.links.standard,
       imageLinkLabel: options.labels.image
@@ -56,11 +54,14 @@ function buildPreset(
     options.xhtmlOut
   )
 
-  const extensionsPlugin = extensions({
+  const extensionsPlugin = createExtensionsHtmlPlugin({
     math: condensed ? options.condensedMath : options.math
   })
 
-  const traqPlugin = traq({ ...options, ...options.links.reference })
+  const traqPlugin = createTraqHtmlPlugin({
+    ...options,
+    ...options.links.reference
+  })
 
   const defaults = condensed
     ? configureCondensed(commonPlugin, extensionsPlugin, traqPlugin, options)
@@ -105,20 +106,19 @@ export function createMessageRenderer({
 
   const cardOrigin = normalizeTraqOrigin(origin)
   const resolvedOptions = resolveOptions(options)
+  const schema = resolvedOptions.schema.withAliasesFrom(messageSchema)
 
   const standardView = createRenderer(buildPreset(resolvedOptions), {
-    schema: resolvedOptions.schema
+    schema
   })
 
   const condensedView = createRenderer(buildPreset(resolvedOptions, true), {
-    schema: resolvedOptions.schema
+    schema
   })
 
-  function prepare(
-    document: ReadonlyDocument | DocumentContext
-  ): PreparedMessage {
-    const standard = standardView.createSession(document)
-    const context = messageContext(standard.context)
+  function prepare(document: DocumentInput): PreparedMessage {
+    const context = messageContext(document, schema)
+    const standard = standardView.createSession(context)
     const condensed = condensedView.createSession(context)
 
     const analysis = analyzeMessage(
@@ -143,26 +143,27 @@ export function createMessageRenderer({
     return Object.freeze({
       context,
       analysis,
-      standard: () => render(false),
-      condensed: () => render(true)
+      renderStandard: () => render(false),
+      renderCondensed: () => render(true)
     })
   }
 
   return Object.freeze({
     prepare,
 
-    render(document: ReadonlyDocument | DocumentContext) {
+    render(document: DocumentInput) {
       const message = prepare(document)
-      return { standard: message.standard(), condensed: message.condensed() }
+      return {
+        standard: message.renderStandard(),
+        condensed: message.renderCondensed()
+      }
     },
 
     standard: Object.freeze({
-      render: (document: ReadonlyDocument | DocumentContext) =>
-        prepare(document).standard()
+      render: (document: DocumentInput) => prepare(document).renderStandard()
     }),
     condensed: Object.freeze({
-      render: (document: ReadonlyDocument | DocumentContext) =>
-        prepare(document).condensed()
+      render: (document: DocumentInput) => prepare(document).renderCondensed()
     })
   })
 }

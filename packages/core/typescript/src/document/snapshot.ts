@@ -85,9 +85,11 @@ function payloadFailure(cause: unknown): never {
 
 export function snapshotDocument(
   document: Document,
-  limits: Readonly<DocumentLimits>
+  limits: Readonly<DocumentLimits>,
+  canonicalKind: (kind: string) => string
 ) {
   const snapshots = new WeakMap<Node, Node>()
+  const origins = new WeakMap<Node, Node>()
   const locations = new Map<Node, Location>()
 
   plainRecord(limits, '$.limits', [
@@ -196,10 +198,10 @@ export function snapshotDocument(
       ) as Node
 
       plainRecord(node, path, ['kind', 'span', 'data', 'children'])
-      const kind = documentField(node, 'kind', path)
+      const wireKind = documentField(node, 'kind', path)
       const originalSpan = documentField(node, 'span', path)
       if (
-        typeof kind !== 'string' ||
+        typeof wireKind !== 'string' ||
         !Object.hasOwn(node, 'data') ||
         !originalSpan
       ) {
@@ -244,7 +246,7 @@ export function snapshotDocument(
       let data: unknown
 
       try {
-        payloads.string(kind, path + '.kind')
+        payloads.string(wireKind, path + '.kind')
 
         data = payloads.snapshot(
           documentField(node, 'data', path),
@@ -254,8 +256,13 @@ export function snapshotDocument(
         payloadFailure(cause)
       }
 
-      const snapshot: MutableNode = { kind, span: Object.freeze(span), data }
-      snapshots.set(node, snapshot)
+      const snapshot: MutableNode = {
+        kind: canonicalKind(wireKind),
+        span: Object.freeze(span),
+        data
+      }
+      origins.set(node, snapshot)
+      origins.set(snapshot, snapshot)
       snapshots.set(snapshot, snapshot)
       locations.set(snapshot, Object.freeze({ ancestors, index, path }))
 
@@ -284,5 +291,11 @@ export function snapshotDocument(
     children: copy(children, 0, sourceText.byteLength, Object.freeze([]), '$')
   })
 
-  return { document: ownedDocument, source: sourceText, snapshots, locations }
+  return {
+    document: ownedDocument,
+    source: sourceText,
+    snapshots,
+    origins,
+    locations
+  }
 }

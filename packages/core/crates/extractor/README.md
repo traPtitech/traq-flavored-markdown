@@ -45,7 +45,7 @@ result type does not need `Clone`, `Send`, or `Sync`.
 
 Plugins are snapshot-based. Adding, removing, or editing a plugin never changes
 an existing builder, preset, or extractor. Duplicate handlers are rejected.
-`register` returns a stable registration handle; `remove` consumes its identity
+`add` returns a stable registration handle; `remove` consumes its identity
 independently of later edits to the original plugin.
 
 `extract` reuses a checked document or validates an editable draft before

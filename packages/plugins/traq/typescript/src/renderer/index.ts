@@ -6,10 +6,10 @@ import { definitions } from '@traq-flavored-markdown/plugin-traq/nodes'
 
 import { renderReference } from './reference.js'
 import { stampRenderer } from './stamp.js'
-import type { HtmlRendererOptions } from './types.js'
+import type { TraqHtmlOptions } from './types.js'
 
 export type {
-  HtmlRendererOptions,
+  TraqHtmlOptions,
   ReferenceResolver,
   ResolvedReference,
   StampResolver,
@@ -19,14 +19,14 @@ export type {
 
 const declaration = Declaration.group('traq').plugin('presentation')
 
-export function plugin({
+export function createHtmlPlugin({
   resolveReference,
   resolveStamp,
   validateStampImage,
   xhtmlOut = false,
   validateLink = defaultPolicy,
   linkAttributes = {}
-}: HtmlRendererOptions = {}) {
+}: TraqHtmlOptions = {}) {
   let result = new RenderPlugin(declaration)
 
   result = result.withHandler(definitions.Reference, (node, ctx) =>

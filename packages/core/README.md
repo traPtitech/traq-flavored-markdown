@@ -37,7 +37,7 @@ of render handlers. It validates payloads and child structure even when no HTML
 handler renders a node. Generated plugin `/nodes` entrypoints export `schema`,
 `definitions`, `names`, and the discriminated `NodeVariant` union.
 
-`schema.document(rawDocument)` validates and snapshots the complete tree. The
+`schema.createDocument(rawDocument)` validates and snapshots the complete tree. The
 result owns deeply frozen source data, spans, children, and payloads. It preserves
 the schema's node union for traversal and accepts reuse by independent consumers.
 `context.toMutable()` makes an independent draft; validate that draft again after

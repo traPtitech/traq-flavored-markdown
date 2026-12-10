@@ -92,10 +92,13 @@ fn commonmark_precedence() -> Vec<Precedence> {
 
     vec![
         Precedence::Inline(
-            markdown_commonmark::html::inline_rule(),
+            markdown_commonmark_syntax::html::inline_rule(),
             &base.inline.entity,
         ),
-        Precedence::Block(markdown_commonmark::html::block_rule(), &base.block.heading),
+        Precedence::Block(
+            markdown_commonmark_syntax::html::block_rule(),
+            &base.block.heading,
+        ),
     ]
 }
 

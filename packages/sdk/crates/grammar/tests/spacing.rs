@@ -11,13 +11,13 @@ fn source_blank_lines_keep_original_spans() {
     let document = presets::traq::v1::parser().parse(source).unwrap();
 
     let spans: Vec<_> = document
-        .children
+        .children()
         .iter()
         .filter(|node| node.payload::<BlankLine>().is_some())
         .map(|node| node.span)
         .collect();
 
-    assert_eq!(document.source, source);
+    assert_eq!(document.source(), source);
 
     assert_eq!(
         spans,
@@ -28,15 +28,15 @@ fn source_blank_lines_keep_original_spans() {
         ]
     );
 
-    assert!(document.children[2].payload::<Paragraph>().is_some());
-    assert!(document.children[4].payload::<Paragraph>().is_some());
+    assert!(document.children()[2].payload::<Paragraph>().is_some());
+    assert!(document.children()[4].payload::<Paragraph>().is_some());
 }
 
 #[test]
 fn blank_spacing_stays_inside_quotes_and_list_items() {
     let parser = presets::traq::v1::parser();
     let quote = parser.parse("> one\n>\n>\n> two").unwrap();
-    let quote = &quote.children[0];
+    let quote = &quote.children()[0];
 
     assert!(quote.payload::<Blockquote>().is_some());
     assert_eq!(quote.children.len(), 3);
@@ -44,7 +44,7 @@ fn blank_spacing_stays_inside_quotes_and_list_items() {
     assert_eq!(quote.children[1].span, Span { start: 9, end: 12 });
 
     let list = parser.parse("- one\n\n\n# next").unwrap();
-    let list = &list.children[0];
+    let list = &list.children()[0];
 
     assert!(list.payload::<List>().unwrap().tight);
     let item = &list.children[0];
@@ -62,8 +62,8 @@ fn empty_quotes_have_no_synthetic_blank_line() {
     for source in [">", "> ", ">\t"] {
         let document = parser.parse(source).unwrap();
 
-        assert_eq!(document.children.len(), 1, "{source:?}");
-        let quote = &document.children[0];
+        assert_eq!(document.children().len(), 1, "{source:?}");
+        let quote = &document.children()[0];
 
         assert!(quote.payload::<Blockquote>().is_some());
 
@@ -79,7 +79,7 @@ fn empty_quotes_have_no_synthetic_blank_line() {
     }
 
     let document = parser.parse(">\n").unwrap();
-    let blank = &document.children[0].children[0];
+    let blank = &document.children()[0].children[0];
 
     assert!(blank.payload::<BlankLine>().is_some());
     assert_eq!(blank.span, Span { start: 1, end: 2 });
@@ -100,11 +100,11 @@ fn spacing_is_an_independent_grammar_extension() {
     let parser = Parser::new(&builder.build().unwrap());
     let document = parser.parse("one\n\n\nthree\n").unwrap();
 
-    assert_eq!(document.children.len(), 2);
+    assert_eq!(document.children().len(), 2);
 
     assert!(
         document
-            .children
+            .children()
             .iter()
             .all(|node| node.payload::<Paragraph>().is_some())
     );

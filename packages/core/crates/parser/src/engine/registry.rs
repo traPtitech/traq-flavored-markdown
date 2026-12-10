@@ -35,11 +35,29 @@ impl Grammar {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BuildError {
     Duplicate { element: String },
     Missing { element: String },
     DuplicateName { scope: String, name: String },
-    InvalidDefinition { reason: String },
+}
+
+impl BuildError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Duplicate { .. } => "duplicate_registration",
+            Self::Missing { .. } => "missing_registration",
+            Self::DuplicateName { .. } => "duplicate_name",
+        }
+    }
+}
+
+impl std::fmt::Debug for Grammar {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Grammar")
+            .field("composition", &self.describe())
+            .finish()
+    }
 }
 
 impl std::fmt::Display for BuildError {
@@ -51,10 +69,23 @@ impl std::fmt::Display for BuildError {
             Self::DuplicateName { scope, name } => {
                 write!(f, "duplicate name {name:?} in {scope}")
             }
-
-            Self::InvalidDefinition { reason } => write!(f, "invalid grammar definition: {reason}"),
         }
     }
 }
 
 impl std::error::Error for BuildError {}
+
+// Compiled callbacks are opaque. Cloned grammars share the same compilation.
+impl PartialEq for Grammar {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.data, &other.data)
+    }
+}
+
+impl Eq for Grammar {}
+
+impl std::hash::Hash for Grammar {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        std::sync::Arc::as_ptr(&self.data).hash(state);
+    }
+}

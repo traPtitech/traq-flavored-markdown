@@ -48,7 +48,7 @@ const inputSchema = schema.withUnknownNodes()
 const documentRequests = new WeakMap<DocumentContext, string>()
 
 function encodeDocument(input: unknown): string {
-  const context = inputSchema.document(input as DocumentInput)
+  const context = inputSchema.createDocument(input as DocumentInput)
   const cached = documentRequests.get(context)
   if (cached !== undefined) return cached
 
@@ -87,12 +87,12 @@ const resultCodecs: { [K in keyof Results]: (value: unknown) => Results[K] } = {
 
   document(value) {
     if (!isDocument(value)) malformed()
-    return schema.document(value)
+    return schema.createDocument(value)
   },
 
   syntax(value) {
     if (!fields(value, { document: isDocument, syntax: object })) malformed()
-    return bindSyntax(schema.document(value.document), value.syntax)
+    return bindSyntax(schema.createDocument(value.document), value.syntax)
   },
 
   extraction(value) {
@@ -112,8 +112,9 @@ const resultCodecs: { [K in keyof Results]: (value: unknown) => Results[K] } = {
     }
 
     return Object.freeze({
-      ...value,
-      document: schema.document(value.document)
+      context: schema.createDocument(value.document),
+      extraction: value.extraction,
+      plainText: value.plainText
     })
   },
 

@@ -123,19 +123,6 @@ export function npmPackageGraph(
       }
     }
 
-    if (
-      packageNames.some(
-        dependency =>
-          dependency !== owner &&
-          graph.allows(owner, dependency) &&
-          !declared.has(dependency)
-      )
-    ) {
-      throw new Error(
-        `${owner} peer dependencies do not match the package graph`
-      )
-    }
-
     for (const name of Object.keys(manifests[owner].dependencies ?? {})) {
       if (names.has(name) || name.startsWith('@traq-flavored-markdown/')) {
         throw new Error(`${owner}: internal packages must be peer dependencies`)

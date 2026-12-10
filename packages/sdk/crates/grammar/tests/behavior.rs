@@ -1,7 +1,7 @@
 use markdown_commonmark_contracts::Link;
-use markdown_parser::Limits;
 use markdown_parser::Node;
 use markdown_parser::ParseError;
+use markdown_parser::ParseLimits;
 use markdown_parser::ValidationLimits;
 use markdown_traq_contracts::{Stamp, StampKind};
 use traq_markdown_grammar::presets;
@@ -33,10 +33,10 @@ fn stamp_parser_distinguishes_complete_colors_from_named_stamps() {
     ] {
         let document = parser.parse_inline(source).unwrap();
 
-        assert_eq!(document.children.len(), 1, "{source}");
+        assert_eq!(document.children().len(), 1, "{source}");
 
         assert_eq!(
-            document.children[0].payload::<Stamp>().unwrap().kind,
+            document.children()[0].payload::<Stamp>().unwrap().kind,
             expected
         );
     }
@@ -45,7 +45,7 @@ fn stamp_parser_distinguishes_complete_colors_from_named_stamps() {
 
     assert!(
         document
-            .children
+            .children()
             .iter()
             .all(|node| node.payload::<Stamp>().is_none())
     );
@@ -60,10 +60,10 @@ fn parser_and_dispatch_can_be_shared_without_leaking_references() {
             scope.spawn(|| {
                 for _ in 0..10 {
                     assert!(has_link(
-                        &parser.parse("[a][r]\n\n[r]: /here").unwrap().children
+                        parser.parse("[a][r]\n\n[r]: /here").unwrap().children()
                     ));
 
-                    assert!(!has_link(&parser.parse("[a][r]").unwrap().children));
+                    assert!(!has_link(parser.parse("[a][r]").unwrap().children()));
                 }
             });
         }
@@ -75,41 +75,41 @@ fn limits_cover_multibyte_input_and_nested_results() {
     for (source, limits, resource) in [
         (
             "日本",
-            Limits {
+            ParseLimits {
                 document: ValidationLimits {
                     source_bytes: 5,
                     ..ValidationLimits::default()
                 },
-                ..Limits::default()
+                ..ParseLimits::default()
             },
             "source_bytes",
         ),
         (
             "**a *b***",
-            Limits {
+            ParseLimits {
                 document: ValidationLimits {
                     depth: 2,
                     ..ValidationLimits::default()
                 },
-                ..Limits::default()
+                ..ParseLimits::default()
             },
             "depth",
         ),
         (
             "*a* *b*",
-            Limits {
+            ParseLimits {
                 document: ValidationLimits {
                     nodes: 2,
                     ..ValidationLimits::default()
                 },
-                ..Limits::default()
+                ..ParseLimits::default()
             },
             "nodes",
         ),
     ] {
         assert!(
             matches!(presets::traq::v1::parser().with_limits(limits).parse(source),
-            Err(ParseError::ResourceLimit { resource: actual }) if actual.as_str() == resource)
+            Err(ParseError::ResourceLimit { resource: actual, .. }) if actual.as_str() == resource)
         );
     }
 }
@@ -122,7 +122,7 @@ fn syntax_and_rendering_policy_are_separate() {
         let document = parser.parse_inline(source).unwrap();
 
         let destinations: Vec<_> = document
-            .children
+            .children()
             .iter()
             .filter_map(|node| node.payload::<Link>())
             .map(|link| link.destination.as_str())
@@ -137,39 +137,39 @@ fn intermediate_tokens_syntax_nesting_and_final_tree_limits_are_independent() {
     for (source, limits, resource) in [
         (
             "**a**",
-            Limits {
+            ParseLimits {
                 tokens: 1,
-                ..Limits::default()
+                ..ParseLimits::default()
             },
             "tokens",
         ),
         (
             "[a](/url)",
-            Limits {
+            ParseLimits {
                 nesting: 0,
-                ..Limits::default()
+                ..ParseLimits::default()
             },
             "nesting",
         ),
         (
             "*a*",
-            Limits {
+            ParseLimits {
                 document: ValidationLimits {
                     depth: 1,
                     ..ValidationLimits::default()
                 },
-                ..Limits::default()
+                ..ParseLimits::default()
             },
             "depth",
         ),
         (
             "a *b*",
-            Limits {
+            ParseLimits {
                 document: ValidationLimits {
                     nodes: 1,
                     ..ValidationLimits::default()
                 },
-                ..Limits::default()
+                ..ParseLimits::default()
             },
             "nodes",
         ),
@@ -179,20 +179,20 @@ fn intermediate_tokens_syntax_nesting_and_final_tree_limits_are_independent() {
             .parse_inline(source);
 
         assert!(
-            matches!(result, Err(ParseError::ResourceLimit { resource: actual }) if actual.as_str() == resource),
+            matches!(result, Err(ParseError::ResourceLimit { resource: actual, .. }) if actual.as_str() == resource),
             "{source}: {resource}"
         );
     }
 
     assert!(
         presets::traq::v1::parser()
-            .with_limits(Limits {
+            .with_limits(ParseLimits {
                 nesting: 0,
                 document: ValidationLimits {
                     nodes: 1,
                     ..ValidationLimits::default()
                 },
-                ..Limits::default()
+                ..ParseLimits::default()
             })
             .parse_inline("ordinary text")
             .is_ok()

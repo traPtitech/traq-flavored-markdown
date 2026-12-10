@@ -5,7 +5,7 @@ use crate::{
     rendering::{PlainTextOptions, PlainTextRenderer, WhitespacePolicy},
 };
 
-use markdown_ast::DocumentView;
+use markdown_ast::DocumentInput;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Deserialize, Serialize)]
@@ -26,6 +26,7 @@ pub struct ProcessingResult {
     pub plain_text: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Processor {
     extractor: Extractor,
     renderer: PlainTextRenderer,
@@ -44,7 +45,9 @@ impl Processor {
         })
     }
 
-    pub fn process(&self, document: DocumentView<'_>) -> Result<ProcessingResult> {
+    pub fn process<'a>(&self, document: impl DocumentInput<'a>) -> Result<ProcessingResult> {
+        let document = document.into_view()?;
+
         Ok(ProcessingResult {
             extraction: self.extractor.extract(document)?,
             plain_text: self.renderer.render(document)?,

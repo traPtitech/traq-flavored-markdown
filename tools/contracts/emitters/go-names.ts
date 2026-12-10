@@ -39,8 +39,14 @@ const initialisms: Readonly<Record<string, string>> = {
   urls: 'URLs',
   html: 'HTML',
   json: 'JSON',
-  utf8: 'UTF8'
+  utf8: 'UTF8',
+  rgb: 'RGB',
+  rgba: 'RGBA',
+  hsl: 'HSL'
 }
+
+const capitalize = (part: string) =>
+  initialisms[part.toLowerCase()] ?? part[0].toUpperCase() + part.slice(1)
 
 export const fieldName = (name: string) =>
   goIdentifier(
@@ -48,11 +54,7 @@ export const fieldName = (name: string) =>
       .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
       .split('_')
       .filter(Boolean)
-      .map(
-        part =>
-          initialisms[part.toLowerCase()] ??
-          part[0].toUpperCase() + part.slice(1)
-      )
+      .map(capitalize)
       .join('')
   )
 
@@ -67,6 +69,6 @@ export const enumName = (value: string) =>
     value
       .split(/[^A-Za-z0-9]+/)
       .filter(Boolean)
-      .map(part => part[0].toUpperCase() + part.slice(1))
+      .map(capitalize)
       .join('')) ||
   'Empty'

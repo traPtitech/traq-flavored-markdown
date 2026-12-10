@@ -66,6 +66,8 @@ pub(super) fn build(
             }
 
             TokenKind::Close => {
+                budget.node()?;
+
                 let (make, start, open_end, previous) =
                     stack.pop().ok_or(ParseError::InternalError)?;
 

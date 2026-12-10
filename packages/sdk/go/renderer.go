@@ -9,6 +9,7 @@ import (
 // PlainTextRenderer renders an AST using the traQ PlainText policy owned by Rust.
 type PlainTextRenderer struct{ instance *binding.Instance }
 
+// NewPlainTextRenderer opens a plain-text rendering session.
 func (r *Runtime) NewPlainTextRenderer(ctx context.Context, options PlainTextOptions) (*PlainTextRenderer, error) {
 	instance, err := r.configure(ctx, operationConfigureRenderer, options, options.Origin)
 	if err != nil {
@@ -18,14 +19,25 @@ func (r *Runtime) NewPlainTextRenderer(ctx context.Context, options PlainTextOpt
 	return &PlainTextRenderer{instance: instance}, nil
 }
 
+// Render converts a validated document to plain text.
 func (r *PlainTextRenderer) Render(ctx context.Context, document *Document) (string, error) {
 	if !document.IsValid() {
-		return "", &Error{Code: "invalid_document", Message: "document is required", Operation: operationRender.Export}
+		return "", &Error{Code: ErrorCodeInvalidDocument, Message: "document is required", Operation: operationRender.OperationName()}
 	}
 
-	return callDecoded(ctx, r.instance, operationRender, document.JSONText(), decodeJSON[string])
+	var instance *binding.Instance
+	if r != nil {
+		instance = r.instance
+	}
+
+	return binding.CallDecoded(ctx, instance, operationRender, document.JSONText(), decodeJSON[string])
 }
 
-func (r *PlainTextRenderer) Close(ctx context.Context) error {
-	return r.instance.Close(ctx)
+// Close releases this rendering session.
+func (r *PlainTextRenderer) Close() error {
+	if r == nil {
+		return nil
+	}
+
+	return r.instance.Close()
 }

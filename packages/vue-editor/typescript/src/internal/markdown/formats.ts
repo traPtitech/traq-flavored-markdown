@@ -55,7 +55,10 @@ const toFormat = (
   analysis: MarkdownSourceAnalysis
 ): MarkdownFormat => {
   const { source, document } = analysis
-  const { from, to, syntax } = node
+  const {
+    range: { from, to },
+    markers: syntax
+  } = node
   const first = node.content[0]
   const last = node.content.at(-1)
   const content = { from: first?.from ?? from, to: last?.to ?? from }
@@ -82,8 +85,8 @@ const toFormat = (
         ...base,
         kind: 'text-style',
         classSuffix:
-          node.native.kind === names.Heading
-            ? `h${node.native.data.level}`
+          node.node.kind === names.Heading
+            ? `h${node.node.data.level}`
             : 'heading'
       }
 
@@ -117,8 +120,8 @@ const toFormat = (
           type: node.kind === 'image' ? 'markdown' : 'stamp',
           text: source.slice(from, to),
           document,
-          node: node.native,
-          renderKey: JSON.stringify(node.native)
+          node: node.node,
+          renderKey: JSON.stringify(node.node)
         }
       }
 

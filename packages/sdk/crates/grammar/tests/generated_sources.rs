@@ -71,14 +71,22 @@ fn composed_sources_preserve_ast_shape_and_utf8_boundaries() {
                 let document = parser.parse(&source).unwrap();
                 let captured = parser.parse_with_syntax(&source).unwrap();
 
-                assert_eq!(document.children, captured.document.children, "{source:?}");
-                validate_syntax(&source, &document.children, &captured.syntax);
+                assert_eq!(
+                    document.children(),
+                    captured.document.children(),
+                    "{source:?}"
+                );
+                validate_syntax(&source, document.children(), &captured.syntax);
 
                 let inline = parser.parse_inline(&source).unwrap();
                 let captured = parser.parse_inline_with_syntax(&source).unwrap();
 
-                assert_eq!(inline.children, captured.document.children, "{source:?}");
-                validate_syntax(&source, &inline.children, &captured.syntax);
+                assert_eq!(
+                    inline.children(),
+                    captured.document.children(),
+                    "{source:?}"
+                );
+                validate_syntax(&source, inline.children(), &captured.syntax);
             }
         }
     }

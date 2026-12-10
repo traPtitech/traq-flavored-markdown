@@ -5,14 +5,14 @@ use std::io::Write;
 
 /// A checked serialization view borrowing its native document and contract registry.
 /// Construct it through Codec::serialization_view; no JSON tree is allocated.
-pub struct SerializableDocument<'a> {
+pub struct SerializableDocument<'codec, 'a> {
     document: &'a MutableDocument,
-    codec: &'a Codec,
+    codec: &'codec Codec,
 }
 
-impl<'a> SerializableDocument<'a> {
+impl<'codec, 'a> SerializableDocument<'codec, 'a> {
     pub(crate) fn new(
-        codec: &'a Codec,
+        codec: &'codec Codec,
         document: impl DocumentInput<'a>,
         limits: ValidationLimits,
     ) -> CodecResult<Self> {
@@ -88,12 +88,12 @@ impl<W: Write> Write for LimitedOutput<W> {
     }
 }
 
-impl Serialize for SerializableDocument<'_> {
+impl Serialize for SerializableDocument<'_, '_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]
         struct Frame<'a> {
             source: &'a str,
-            children: Children<'a>,
+            children: Children<'a, 'a>,
         }
 
         Frame {
@@ -107,12 +107,12 @@ impl Serialize for SerializableDocument<'_> {
     }
 }
 
-struct NodeOutput<'a> {
+struct NodeOutput<'codec, 'a> {
     node: &'a Node,
-    codec: &'a Codec,
+    codec: &'codec Codec,
 }
 
-impl Serialize for NodeOutput<'_> {
+impl Serialize for NodeOutput<'_, '_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let entry = self
             .codec
@@ -132,7 +132,7 @@ impl Serialize for NodeOutput<'_> {
             span: Span,
             data: &'a dyn erased_serde::Serialize,
             #[serde(skip_serializing_if = "Children::is_empty")]
-            children: Children<'a>,
+            children: Children<'a, 'a>,
         }
 
         Frame {
@@ -151,18 +151,18 @@ impl Serialize for NodeOutput<'_> {
     }
 }
 
-struct Children<'a> {
+struct Children<'codec, 'a> {
     nodes: &'a [Node],
-    codec: &'a Codec,
+    codec: &'codec Codec,
 }
 
-impl Children<'_> {
+impl Children<'_, '_> {
     fn is_empty(&self) -> bool {
         self.nodes.is_empty()
     }
 }
 
-impl Serialize for Children<'_> {
+impl Serialize for Children<'_, '_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_seq(self.nodes.iter().map(|node| NodeOutput {
             node,

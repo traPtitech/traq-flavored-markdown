@@ -10,7 +10,7 @@ use serde::Serialize;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RuleSpec {
     pub name: Option<String>,
-    pub phase: RulePhase,
+    pub phase: markdown_parser::ParsePhase,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -26,10 +26,18 @@ pub struct Catalog {
     pub(super) plugins: Vec<SyntaxPlugin>,
     pub(super) rules: Vec<Contribution>,
     pub(super) presets: Vec<PresetSpec>,
-    pub exports: CatalogExports,
+    exports: CatalogExports,
 }
 
 impl Catalog {
+    pub fn exports(&self) -> &CatalogExports {
+        &self.exports
+    }
+
+    pub(crate) fn exports_mut(&mut self) -> &mut CatalogExports {
+        &mut self.exports
+    }
+
     fn group(&mut self, group: &PluginGroup) -> GroupId {
         if let Some(index) = self.groups.iter().position(|g| g == group) {
             return GroupId(index);
@@ -159,11 +167,7 @@ impl Catalog {
             .iter()
             .map(|r| RuleSpec {
                 name: r.name().map(str::to_owned),
-                phase: match r {
-                    Contribution::Block(_) => RulePhase::Block,
-                    Contribution::Inline(_) => RulePhase::Inline,
-                    Contribution::Text(_) => RulePhase::Text,
-                },
+                phase: r.phase(),
             })
             .collect::<Vec<_>>();
 
@@ -181,14 +185,6 @@ impl Catalog {
             exports: self.exports.clone(),
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RulePhase {
-    Block,
-    Inline,
-    Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

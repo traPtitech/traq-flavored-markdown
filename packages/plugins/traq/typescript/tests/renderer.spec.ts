@@ -16,11 +16,13 @@ import type {
 } from '@traq-flavored-markdown/plugin-traq/nodes'
 import { expect, test } from 'bun:test'
 
-import { plugin } from '../src/renderer/index.js'
-import type { HtmlRendererOptions } from '../src/renderer/types.js'
+import { createHtmlPlugin } from '../src/renderer/index.js'
+import type { TraqHtmlOptions } from '../src/renderer/types.js'
 
-const view = (options: HtmlRendererOptions = {}) =>
-  createRenderer(new PresetBuilder().add(plugin(options)).build(), { schema })
+const view = (options: TraqHtmlOptions = {}) =>
+  createRenderer(new PresetBuilder().add(createHtmlPlugin(options)).build(), {
+    schema
+  })
 
 const leaf = (kind: string, data: unknown, source = '') => ({
   source,
@@ -164,7 +166,7 @@ test('standalone spoiler handlers dispatch validated children and apply overlays
   ).withHandler(text, (node, ctx) => ctx.sourceSlice(node.span))
 
   const renderer = createRenderer(
-    new PresetBuilder().add(plugin()).add(textPlugin).build(),
+    new PresetBuilder().add(createHtmlPlugin()).add(textPlugin).build(),
     { schema: schema.extend([text]) }
   )
 
@@ -185,4 +187,16 @@ test('standalone spoiler handlers dispatch validated children and apply overlays
       childText: new Map([[spoiler, '<replacement>']])
     })
   ).toBe('<span class="spoiler">&lt;replacement&gt;</span>')
+})
+
+test('stamp image URLs encode control bytes and render clean class names', () => {
+  const renderer = view({
+    resolveStamp: () => ({ url: 'https://images.test/a\tb\nc.png' })
+  })
+
+  const output = renderer.render(
+    leaf(names.Stamp, stamp({ type: 'normal', name: 'wave' }))
+  )
+  expect(output).toContain('url(https://images.test/a%09b%0Ac.png)')
+  expect(output).toContain('class="emoji message-emoji"')
 })

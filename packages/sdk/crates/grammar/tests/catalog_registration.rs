@@ -69,7 +69,7 @@ fn registration_is_atomic_and_does_not_invoke_the_text_provider() {
     assert_eq!(calls.load(Ordering::Relaxed), 1);
 
     assert_eq!(
-        doc.children[0].payload::<Text>(),
+        doc.children()[0].payload::<Text>(),
         Some(&Text("hello".into()))
     );
 

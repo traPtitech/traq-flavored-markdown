@@ -214,7 +214,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "markdown-commonmark"
+name = "markdown-commonmark-contracts"
+version = "0.1.0"
+dependencies = [
+ "markdown-ast",
+ "markdown-contract-export",
+ "markdown-definitions",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "markdown-commonmark-syntax"
 version = "0.1.0"
 dependencies = [
  "fluent-uri",
@@ -225,18 +237,6 @@ dependencies = [
  "regex",
  "serde_json",
  "unicode-general-category",
-]
-
-[[package]]
-name = "markdown-commonmark-contracts"
-version = "0.1.0"
-dependencies = [
- "markdown-ast",
- "markdown-contract-export",
- "markdown-definitions",
- "schemars",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -292,8 +292,8 @@ dependencies = [
 name = "markdown-extensions-syntax"
 version = "0.1.0"
 dependencies = [
- "markdown-commonmark",
  "markdown-commonmark-contracts",
+ "markdown-commonmark-syntax",
  "markdown-definitions",
  "markdown-extensions-contracts",
  "markdown-parser",
@@ -323,6 +323,8 @@ version = "0.1.0"
 dependencies = [
  "markdown-ast",
  "markdown-definitions",
+ "schemars",
+ "serde",
 ]
 
 [[package]]
@@ -362,7 +364,7 @@ dependencies = [
 name = "markdown-traq-syntax"
 version = "0.1.0"
 dependencies = [
- "markdown-commonmark",
+ "markdown-commonmark-syntax",
  "markdown-definitions",
  "markdown-parser",
  "markdown-traq-contracts",
@@ -640,8 +642,8 @@ dependencies = [
 name = "traq-markdown-features"
 version = "0.1.0"
 dependencies = [
- "markdown-commonmark",
  "markdown-commonmark-contracts",
+ "markdown-commonmark-syntax",
  "markdown-commonmark-text",
  "markdown-definitions",
  "markdown-extensions-contracts",
@@ -659,8 +661,8 @@ name = "traq-markdown-grammar"
 version = "0.1.0"
 dependencies = [
  "markdown-ast",
- "markdown-commonmark",
  "markdown-commonmark-contracts",
+ "markdown-commonmark-syntax",
  "markdown-definitions",
  "markdown-extensions-contracts",
  "markdown-extensions-syntax",

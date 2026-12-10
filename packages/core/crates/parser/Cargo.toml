@@ -6,7 +6,13 @@ license.workspace = true
 publish.workspace = true
 description = "Typed Markdown parsing mechanics, independent of syntax presets."
 
+[features]
+serde = ["dep:serde"]
+contracts = ["serde", "dep:schemars"]
+
 [dependencies]
+serde = { version = "=1.0.229", features = ["derive"], optional = true }
+schemars = { version = "=1.2.3", optional = true }
 markdown-ast = { path = "../ast" }
 markdown-definitions = { path = "../definitions" }
 

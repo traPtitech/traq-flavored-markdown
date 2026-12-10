@@ -29,14 +29,14 @@ func parserFor(t *testing.T, preset GrammarPresetID) *Parser {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { r.Close(context.Background()) })
+	t.Cleanup(func() { r.Close() })
 	p, err := r.NewParser(context.Background(), preset)
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { p.Close(context.Background()) })
+	t.Cleanup(func() { p.Close() })
 	return p
 }
 
@@ -167,10 +167,10 @@ func TestHexStampPayloadsPreserveShortRGBAndFullRGBA(t *testing.T) {
 		}
 
 		if example.alpha {
-			if stamp.Kind.HexRgbaColor == nil || stamp.Kind.HexRgbaColor.Rgba != example.value {
+			if stamp.Kind.HexRGBAColor == nil || stamp.Kind.HexRGBAColor.RGBA != example.value {
 				t.Fatalf("%s: incorrect RGBA payload: %#v", example.source, stamp.Kind)
 			}
-		} else if stamp.Kind.HexColor == nil || stamp.Kind.HexColor.Rgb != example.value {
+		} else if stamp.Kind.HexColor == nil || stamp.Kind.HexColor.RGB != example.value {
 			t.Fatalf("%s: incorrect RGB payload: %#v", example.source, stamp.Kind)
 		}
 
@@ -241,11 +241,11 @@ func TestLifecycleAndBounds(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := p.Close(ctx); err != nil {
+	if err := p.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := p.Close(ctx); err != nil {
+	if err := p.Close(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -302,10 +302,35 @@ func TestInitialization(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	defer r.Close(context.Background())
+	defer r.Close()
 
 	if _, err := r.NewParser(context.Background(), GrammarPresetID("invalid")); err == nil {
 		t.Fatal("accepted invalid preset")
+	}
+}
+
+func TestParserBoundsAndPayloadIdentity(t *testing.T) {
+	ctx := context.Background()
+	p := parserFor(t, GrammarTraqV1)
+	_, err := p.Parse(ctx, strings.Repeat("x", documentLimits.SourceBytes+1))
+	var detail *Error
+	if !errors.As(err, &detail) || detail.Code != ErrorCodeResourceLimit || detail.Resource != "source_bytes" {
+		t.Fatalf("expected a source byte limit, got %v", err)
+	}
+
+	document, err := p.ParseInline(ctx, "**text**")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	node := document.Children()[0]
+	if err := node.DecodePayload(&commonmark.Strong{}); err != nil {
+		t.Fatal(err)
+	}
+
+	var payloadError *Error
+	if err := node.DecodePayload(&commonmark.Emphasis{}); !errors.As(err, &payloadError) || payloadError.Code != ErrorCodeInvalidDocument {
+		t.Fatalf("expected an error for a different node kind with an identical payload shape, got %v", err)
 	}
 }
 
@@ -327,7 +352,7 @@ func TestContractMismatch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	defer r.Close(context.Background())
+	defer r.Close()
 
 	if _, err := r.NewParser(context.Background(), GrammarTraqV1); err == nil ||
 		!strings.Contains(err.Error(), "does not match") {

@@ -1,7 +1,7 @@
 use crate::{Grammar, GrammarBuilder, Parser, syntax::commonmark};
 use std::sync::LazyLock;
 
-pub fn syntax() -> &'static commonmark::Syntax {
+pub fn commonmark_syntax() -> &'static commonmark::Syntax {
     traq_markdown_features::commonmark_syntax()
 }
 

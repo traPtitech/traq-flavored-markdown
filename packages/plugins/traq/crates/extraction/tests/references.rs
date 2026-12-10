@@ -44,7 +44,7 @@ fn normalized_references_preserve_order_duplicates_and_categories() {
                     end: position + 1,
                 },
                 Reference {
-                    target,
+                    kind: target,
                     id: id.clone().into(),
                     label: "label".into(),
                 },

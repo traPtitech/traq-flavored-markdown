@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	markdown "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
 func main() {
@@ -41,14 +41,14 @@ func run(path string) error {
 		return err
 	}
 
-	defer runtime.Close(ctx)
+	defer runtime.Close()
 
 	parser, err := runtime.NewParser(ctx, markdown.GrammarTraqV1)
 	if err != nil {
 		return err
 	}
 
-	defer parser.Close(ctx)
+	defer parser.Close()
 
 	document, err := parser.Parse(ctx, "**hello** :stamp: $x$")
 	if err != nil {
@@ -70,7 +70,7 @@ func run(path string) error {
 		return err
 	}
 
-	defer extractor.Close(ctx)
+	defer extractor.Close()
 
 	result, err := extractor.Extract(ctx, document)
 	if err != nil {
@@ -89,7 +89,7 @@ func run(path string) error {
 		return err
 	}
 
-	defer renderer.Close(ctx)
+	defer renderer.Close()
 
 	text, err := renderer.Render(ctx, document)
 	if err != nil {

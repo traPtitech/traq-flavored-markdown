@@ -11,7 +11,7 @@ import {
   isKnownNode,
   names
 } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { plugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import { createHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import type { ReferenceResolver } from '@traq-flavored-markdown/plugin-traq/renderer'
 import { createRuntime, presets } from '@traq-flavored-markdown/sdk'
 
@@ -42,14 +42,17 @@ const condensedHtml: string = messageView.condensed.render(
 const openDocument = {} as ReadonlyDocument
 const openResult: string = view.render(openDocument)
 
-const custom = plugin().withReplacedHandler(names.Link, (node, context) => {
-  if (isKnownNode(node) && node.kind === names.Link) {
-    const destination: string = node.data.destination
-    return context.escape(destination) + context.renderChildren()
-  }
+const custom = createHtmlPlugin().withReplacedHandler(
+  names.Link,
+  (node, context) => {
+    if (isKnownNode(node) && node.kind === names.Link) {
+      const destination: string = node.data.destination
+      return context.escape(destination) + context.renderChildren()
+    }
 
-  return context.fallback(node)
-})
+    return context.fallback(node)
+  }
+)
 
 const builder = new PresetBuilder().add(custom)
 const declaration = Declaration.group('custom').plugin('annotation')
@@ -102,7 +105,7 @@ const bothViews: rendering.RenderedMessageViews = messageView.render(
 const prepared: rendering.PreparedMessage = messageView.prepare(
   parser.parse('text')
 )
-void [bothViews.standard.html, prepared.condensed().html]
+void [bothViews.standard.html, prepared.renderCondensed().html]
 // @ts-expect-error Each message renderer exposes only render.
 messageView.condensed.renderInline(parser.parse('text'))
 

@@ -45,7 +45,7 @@ impl SourceView {
         markers: &[(super::syntax::MarkerKind, ViewRange)],
         budget: &mut Budget,
     ) -> Result<Option<super::syntax::SourceSyntax>, ParseError> {
-        use super::syntax::{SourceSyntax, SyntaxMarker};
+        use super::syntax::SourceSyntax;
 
         if !self.captures_syntax() {
             return Ok(None);
@@ -59,11 +59,28 @@ impl SourceView {
                 .extend(self.mapped_source_spans(range.clone(), Some(budget))?);
         }
 
+        facts.markers = self.syntax_markers(markers, budget)?;
+        Ok(Some(facts))
+    }
+
+    /// Capture detached markers for source recognized without an AST node.
+    pub fn syntax_markers(
+        &self,
+        markers: &[(super::syntax::MarkerKind, ViewRange)],
+        budget: &mut Budget,
+    ) -> Result<Vec<super::syntax::SyntaxMarker>, ParseError> {
+        use super::syntax::SyntaxMarker;
+
+        let mut result = Vec::new();
+        if !self.captures_syntax() {
+            return Ok(result);
+        }
+
         for (kind, range) in markers {
             let spans = self.mapped_source_spans(range.clone(), Some(budget))?;
 
             if !spans.is_empty() {
-                facts.markers.push(SyntaxMarker {
+                result.push(SyntaxMarker {
                     kind: *kind,
                     spans,
                     columns: None,
@@ -72,7 +89,7 @@ impl SourceView {
             }
         }
 
-        Ok(Some(facts))
+        Ok(result)
     }
 
     /// Prefixes retain their consumed column count even when a tab was only
@@ -336,9 +353,9 @@ impl SourceView {
     }
 
     #[must_use]
-    pub fn restore_tabs(self) -> Self {
+    pub fn restore_tabs(&self) -> Self {
         if self.tabs_in(&(0..self.text().len())).next().is_none() {
-            return self;
+            return self.clone();
         }
 
         let mut text = String::new();
@@ -365,7 +382,7 @@ impl SourceView {
         text.push_str(&self.text()[pos..]);
         offsets.extend_from_slice(&self.offsets()[pos + 1..]);
 
-        Self::mapped(self.context, text, offsets, vec![], origins)
+        Self::mapped(self.context.clone(), text, offsets, vec![], origins)
     }
 
     pub(crate) fn new(source: &str) -> Self {
