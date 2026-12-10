@@ -78,7 +78,7 @@ Their `text` retains prefix spelling with whole tabs restored and partial tabs
 represented as spaces, so consumers can construct continuation prefixes.
 Accepted definitions without AST nodes appear in `SyntaxTree::detached`.
 Rules construct facts with `SourceView::syntax` or `prefix_syntax`, then attach
-them with `InlineMatch::with_syntax`, `DraftNode::with_syntax`, or
+them with `InlineMatch::leaf_with_syntax`, `DraftNode::with_syntax`, or
 `BlockMatch::with_syntax` for detached markers. Constructors return `None` during
 ordinary parsing. `captures_syntax()` lets rules avoid optional preparation.
 Delimiter pairing and bracket resolution record their accepted markers directly;
