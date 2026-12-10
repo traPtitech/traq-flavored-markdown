@@ -11,12 +11,13 @@ export type Schema =
       allowUnknown?: boolean
     }
   | { kind: 'array'; items: Schema }
-  | {
+  | ({
       kind: 'record'
       values: Schema
-      keys?: readonly string[]
-      optionalKeys?: readonly string[]
-    }
+    } & (
+      | { keys?: never; optionalKeys?: never }
+      | { keys: readonly string[]; optionalKeys?: readonly string[] }
+    ))
 
 type OptionalRecord<K extends string, O extends string, T> = [O] extends [never]
   ? Record<K, T>
@@ -184,13 +185,12 @@ export function validate(
           fail()
         }
       } else {
+        const keys = schema.keys
         if (
-          schema.keys &&
-          (!schema.keys.every(key => Object.hasOwn(fields, key)) ||
+          keys &&
+          (!keys.every(key => Object.hasOwn(fields, key)) ||
             Object.keys(fields).some(
-              key =>
-                !schema.keys!.includes(key) &&
-                !schema.optionalKeys?.includes(key)
+              key => !keys.includes(key) && !schema.optionalKeys?.includes(key)
             ))
         ) {
           fail()

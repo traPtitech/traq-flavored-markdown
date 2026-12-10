@@ -99,23 +99,28 @@ export function snapshotDocument(
     'depth'
   ])
 
-  const bound = Object.fromEntries(
-    ['sourceBytes', 'payloadBytes', 'nodes', 'depth'].map(name => {
-      const value = documentField(limits, name, '$.limits')
-      if (
-        typeof value !== 'number' ||
-        !Number.isSafeInteger(value) ||
-        value < 0
-      ) {
-        throw new DocumentValidationError(
-          'Document limits must be finite nonnegative integers',
-          { path: '$.limits.' + name }
-        )
-      }
+  const limit = (name: keyof DocumentLimits) => {
+    const value = documentField(limits, name, '$.limits')
+    if (
+      typeof value !== 'number' ||
+      !Number.isSafeInteger(value) ||
+      value < 0
+    ) {
+      throw new DocumentValidationError(
+        'Document limits must be finite nonnegative integers',
+        { path: '$.limits.' + name }
+      )
+    }
 
-      return [name, value]
-    })
-  ) as unknown as DocumentLimits
+    return value
+  }
+
+  const bound: DocumentLimits = {
+    sourceBytes: limit('sourceBytes'),
+    payloadBytes: limit('payloadBytes'),
+    nodes: limit('nodes'),
+    depth: limit('depth')
+  }
 
   plainRecord(document, '$', ['source', 'children'])
   const source = documentField(document, 'source')
@@ -210,23 +215,24 @@ export function snapshotDocument(
 
       plainRecord(originalSpan, path + '.span', ['start', 'end'])
 
-      const span = {
-        start: documentField(originalSpan, 'start', path + '.span') as number,
-        end: documentField(originalSpan, 'end', path + '.span') as number
-      }
+      const spanStart = documentField(originalSpan, 'start', path + '.span')
+      const spanEnd = documentField(originalSpan, 'end', path + '.span')
+
       if (
-        typeof span.start !== 'number' ||
-        typeof span.end !== 'number' ||
-        span.start < previousEnd ||
-        span.end < span.start ||
-        span.end > end ||
-        !sourceText.isBoundary(span.start) ||
-        !sourceText.isBoundary(span.end)
+        typeof spanStart !== 'number' ||
+        typeof spanEnd !== 'number' ||
+        spanStart < previousEnd ||
+        spanEnd < spanStart ||
+        spanEnd > end ||
+        !sourceText.isBoundary(spanStart) ||
+        !sourceText.isBoundary(spanEnd)
       ) {
         throw new DocumentValidationError('Invalid document span', {
           path: path + '.span'
         })
       }
+
+      const span = { start: spanStart, end: spanEnd }
 
       if (visited.has(node)) {
         throw new DocumentValidationError('Document nodes must form a tree', {

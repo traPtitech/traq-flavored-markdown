@@ -9,7 +9,6 @@ import type { SourceRange } from '../../types.js'
 
 type FormatBase = SourceRange & {
   readonly classSuffix: string
-  readonly style?: 'strong' | 'emphasis' | 'strike' | 'highlight' | 'spoiler'
   readonly syntax: readonly SourceRange[]
   readonly content: SourceRange
   readonly contentRanges?: readonly SourceRange[]
@@ -18,7 +17,14 @@ type FormatBase = SourceRange & {
 export type MarkdownFormat = FormatBase &
   (
     | {
-        readonly kind: 'text-style' | 'literal' | 'source-only'
+        readonly kind: 'text-style'
+        readonly style?:
+          'strong' | 'emphasis' | 'strike' | 'highlight' | 'spoiler'
+        readonly replacement?: never
+        readonly container?: never
+      }
+    | {
+        readonly kind: 'literal' | 'source-only'
         readonly replacement?: never
         readonly container?: never
       }

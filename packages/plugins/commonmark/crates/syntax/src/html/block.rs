@@ -39,14 +39,16 @@ pub(super) fn start(line: &str) -> Option<HtmlBlockKind> {
         return None;
     }
 
-    static RAW: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)^<(?:script|pre|style|textarea)(?:[ \t]|>|$)").unwrap());
+    static RAW: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^<(?:script|pre|style|textarea)(?:[ \t]|>|$)")
+            .expect("valid regular expression")
+    });
 
     static BLOCK: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?i)^</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|",
             r"h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[ \t]|/?>|$)"
-        )).unwrap()
+        )).expect("valid HTML block pattern")
     });
 
     if RAW.is_match(text) {
@@ -71,8 +73,10 @@ pub(super) fn start(line: &str) -> Option<HtmlBlockKind> {
 fn closes(kind: HtmlBlockKind, line: &str) -> bool {
     match kind {
         HtmlBlockKind::RawText => {
-            static END: LazyLock<Regex> =
-                LazyLock::new(|| Regex::new(r"(?i)</(?:script|pre|style|textarea)>").unwrap());
+            static END: LazyLock<Regex> = LazyLock::new(|| {
+                Regex::new(r"(?i)</(?:script|pre|style|textarea)>")
+                    .expect("valid regular expression")
+            });
 
             END.is_match(line)
         }

@@ -77,18 +77,15 @@ function configureCommonCondensed(
 
     if (ctx.insideLink) return content
 
+    const attributes: [string, string][] = [
+      ['href', n.data.destination],
+      ...Object.entries(options.links.condensedImage.linkAttributes)
+    ]
+
+    if (n.data.title !== null) attributes.push(['title', n.data.title])
+
     return (
-      '<a' +
-      renderAttributes([
-        ['href', n.data.destination],
-        ...Object.entries(options.links.condensedImage.linkAttributes),
-        ...(n.data.title === null
-          ? []
-          : [['title', n.data.title] as [string, string]])
-      ]) +
-      ' data-is-image>' +
-      content +
-      '</a>'
+      '<a' + renderAttributes(attributes) + ' data-is-image>' + content + '</a>'
     )
   })
 

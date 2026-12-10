@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import path from 'path'
 
+import { jsonObject, jsonString, readJson } from '../infrastructure/json.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { readNpmPackageGraph } from '../package-graph.ts'
@@ -48,7 +49,7 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
     const archive = path.join(temporaryDirectory, packed.filename)
     archives.push(archive)
     const files = new Set(packed.files.map(file => file.path))
-    const manifest = await Bun.file(path.join(cwd, 'package.json')).json()
+    const manifest = manifests[repo]
 
     const exported = (value: unknown): string[] =>
       typeof value === 'string'
@@ -196,8 +197,8 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
           '--no-audit',
           '--no-fund',
           '--registry=https://registry.npmjs.org',
-          `highlight.js@${manifests['plugin-commonmark'].peerDependencies!['highlight.js']}`,
-          `katex@${manifests['plugin-extensions'].peerDependencies!['katex']}`
+          `highlight.js@${jsonString(manifests['plugin-commonmark'].peerDependencies?.['highlight.js'], 'plugin-commonmark peer highlight.js')}`,
+          `katex@${jsonString(manifests['plugin-extensions'].peerDependencies?.['katex'], 'plugin-extensions peer katex')}`
         ],
         temporaryDirectory
       )
@@ -214,6 +215,7 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
         tsc,
         '--noEmit',
         '--strict',
+        ...(name === 'renderer' ? ['--exactOptionalPropertyTypes'] : []),
         '--target',
         'ES2022',
         '--module',
@@ -236,16 +238,16 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
       )
     )
 
-    const contract = await Bun.file(
-      path.join(sdkRoot, 'dist', 'contract.json')
-    ).json()
+    const file = path.join(sdkRoot, 'dist', 'contract.json')
+    const contract = jsonObject(await readJson(file), file)
+    const digest = jsonString(contract.sha256, file + '.sha256')
 
     await Bun.stdout.write(
-      await capture(bun, [name + '.ts', contract.sha256], temporaryDirectory)
+      await capture(bun, [name + '.ts', digest], temporaryDirectory)
     )
 
     await Bun.stdout.write(
-      await capture('node', [name + '.ts', contract.sha256], temporaryDirectory)
+      await capture('node', [name + '.ts', digest], temporaryDirectory)
     )
   }
 

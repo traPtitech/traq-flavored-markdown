@@ -21,8 +21,8 @@ pub(super) fn build(
     for token in tokens {
         budget.spend(1)?;
 
-        let kind = match token.kind {
-            TokenKind::Empty => continue,
+        match token.kind {
+            TokenKind::Empty => {}
 
             TokenKind::Text(value) | TokenKind::Decoded(value) | TokenKind::Marker(value) => {
                 if !value.is_empty() {
@@ -33,17 +33,11 @@ pub(super) fn build(
                         text = Some((token.start, token.end, value));
                     }
                 }
-
-                continue;
             }
 
-            kind => kind,
-        };
-
-        flush(&mut text, &mut children, source, make_text, budget)?;
-
-        match kind {
             TokenKind::Atom(kind, nested, syntax) => {
+                flush(&mut text, &mut children, source, make_text, budget)?;
+
                 budget.node()?;
 
                 let syntax = match syntax {
@@ -55,6 +49,8 @@ pub(super) fn build(
             }
 
             TokenKind::Open(make) => {
+                flush(&mut text, &mut children, source, make_text, budget)?;
+
                 budget.nesting(stack.len() + 1)?;
 
                 stack.push((
@@ -66,6 +62,8 @@ pub(super) fn build(
             }
 
             TokenKind::Close => {
+                flush(&mut text, &mut children, source, make_text, budget)?;
+
                 budget.node()?;
 
                 let (make, start, open_end, previous) =
@@ -84,8 +82,6 @@ pub(super) fn build(
 
                 children.push(source.span(start, token.end), make(), nested, syntax)?;
             }
-
-            _ => unreachable!("text and empty tokens handled above"),
         }
     }
 

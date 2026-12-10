@@ -15,7 +15,7 @@ pub(super) fn validate<'a>(
     for plugin in plugins.clone() {
         let mut names = HashSet::new();
 
-        for rule in plugin.definition.rules.iter() {
+        for rule in plugin.rules() {
             if let Some(name) = rule.name()
                 && !names.insert((rule.phase(), name))
             {
@@ -27,6 +27,6 @@ pub(super) fn validate<'a>(
         }
     }
 
-    markdown_definitions::validate_names(plugins.map(|plugin| &plugin.declaration))
+    markdown_definitions::validate_names(plugins.map(SyntaxPlugin::declaration))
         .map_err(|error| duplicate(error.scope, &error.name))
 }

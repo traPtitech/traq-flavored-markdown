@@ -23,7 +23,7 @@ impl<'codec, 'a> SerializableDocument<'codec, 'a> {
             path.truncate(visit.depth - 1);
             path.push(visit.index);
 
-            if !codec.entries.contains_key(&visit.node.payload_type_id()) {
+            if !codec.has_payload(visit.node.payload_type_id()) {
                 return Err(Error::new(ErrorKind::UnregisteredPayload {
                     payload_type: visit.node.payload_type_name(),
                 })
@@ -114,10 +114,9 @@ struct NodeOutput<'codec, 'a> {
 
 impl Serialize for NodeOutput<'_, '_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let entry = self
+        let (name, data) = self
             .codec
-            .entries
-            .get(&self.node.payload.payload_type_id())
+            .payload_for_encoding(&self.node.payload)
             .ok_or_else(|| serde::ser::Error::custom("unregistered node type"))?;
 
         #[derive(Serialize)]
@@ -136,12 +135,12 @@ impl Serialize for NodeOutput<'_, '_> {
         }
 
         Frame {
-            kind: &entry.name,
+            kind: name,
             span: Span {
                 start: self.node.span.start,
                 end: self.node.span.end,
             },
-            data: (entry.borrow)(&self.node.payload),
+            data,
             children: Children {
                 nodes: &self.node.children,
                 codec: self.codec,

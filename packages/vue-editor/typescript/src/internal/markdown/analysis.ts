@@ -34,9 +34,7 @@ const documentAnalysis = (doc: Node, analyze: Analyzer) => {
 export const analyzeEditorDocument = (doc: Node, analyze: Analyzer) => {
   const cached = documentAnalysis(doc, analyze)
 
-  return (cached.analysis ??= analyze(
-    cached.editorText
-  ) as ProjectedInputAnalysis)
+  return (cached.analysis ??= analyze(cached.editorText))
 }
 
 export const analyzeEditorProbe = (
@@ -49,5 +47,5 @@ export const analyzeEditorProbe = (
   if (source === cached.editorText) return analyzeEditorDocument(doc, analyze)
   if (source === cached.probe?.source) return cached.probe
 
-  return (cached.probe = analyze(source) as ProjectedInputAnalysis)
+  return (cached.probe = analyze(source))
 }

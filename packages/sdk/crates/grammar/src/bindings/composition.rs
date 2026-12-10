@@ -156,8 +156,7 @@ impl Catalog {
 
         for &index in &spec.rules {
             plugin.add(
-                self.rules
-                    .get(index.0)
+                self.registered_rule(index)
                     .ok_or_else(|| invalid("unknown rule"))?
                     .clone(),
             );
@@ -165,8 +164,7 @@ impl Catalog {
 
         if let Some(index) = spec.text_provider {
             let source = self
-                .plugins
-                .get(index.0)
+                .registered_plugin(index)
                 .ok_or_else(|| invalid("unknown text provider"))?;
 
             plugin.inherit_text_from(source)?;
@@ -174,8 +172,7 @@ impl Catalog {
 
         if let Some(index) = spec.block_policy {
             let source = self
-                .plugins
-                .get(index.0)
+                .registered_plugin(index)
                 .ok_or_else(|| invalid("unknown block policy"))?;
 
             plugin.inherit_block_policy_from(source)?;
@@ -202,8 +199,7 @@ impl Catalog {
             }
 
             let rule = self
-                .rules
-                .get(index.0)
+                .registered_rule(index)
                 .ok_or_else(|| invalid("unknown ordered rule"))?;
 
             let entry = builder

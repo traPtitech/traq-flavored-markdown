@@ -34,6 +34,8 @@ export function messageRenderPlan(
 
     while (end >= 0) {
       const node = paragraph.children[end]
+      if (!node) break
+
       const previous = paragraph.children[end - 1]
 
       if (node.kind === names.Softbreak) {
@@ -49,12 +51,12 @@ export function messageRenderPlan(
     }
 
     if (removed) {
-      for (let i = end + 1; i < paragraph.children.length; i++) {
-        omittedNodes.add(paragraph.children[i])
+      for (const node of paragraph.children.slice(end + 1)) {
+        omittedNodes.add(node)
       }
 
-      for (let i = last + 1; i < children.length; i++) {
-        omittedNodes.add(children[i])
+      for (const node of children.slice(last + 1)) {
+        omittedNodes.add(node)
       }
     }
   }

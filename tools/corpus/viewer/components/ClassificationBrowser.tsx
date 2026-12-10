@@ -1,10 +1,23 @@
 import {
+  type ClassificationId,
   type ClassificationSelection,
   classificationDecisionLabels,
   classificationGroups,
   classificationRules
 } from '../../protocol/classification.ts'
 import type { ClassificationCounts } from '../data/query.ts'
+
+const titles: Readonly<
+  Record<Exclude<ClassificationSelection, ClassificationId>, string>
+> = {
+  ...classificationGroups,
+  all: 'すべての差分',
+  residual: '未説明の差分あり',
+  unclassified: '分類なし'
+}
+const hasTitle = (
+  selection: ClassificationSelection
+): selection is keyof typeof titles => Object.hasOwn(titles, selection)
 
 export function ClassificationTree({
   selection,
@@ -65,14 +78,10 @@ export function ClassificationSummary({
 }) {
   const rule = classificationRules.find(rule => rule.id === selection)
 
-  const title =
-    rule?.title ??
-    classificationGroups[selection as keyof typeof classificationGroups] ??
-    {
-      all: 'すべての差分',
-      residual: '未説明の差分あり',
-      unclassified: '分類なし'
-    }[selection as 'all']
+  const title = hasTitle(selection) ? titles[selection] : rule?.title
+  if (title === undefined) {
+    throw new Error('Unknown classification: ' + selection)
+  }
 
   const count = counts[selection]
 

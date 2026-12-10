@@ -5,8 +5,7 @@ import { transactionMetadata } from '../input/metadata.js'
 import type { MarkdownEditingState } from './editing.js'
 import type { MarkdownFormat } from './formats.js'
 
-export type PreviewState = MarkdownEditingState & {
-  compositionDecorations: DecorationSet | undefined
+export type PreviewDecorations = MarkdownEditingState & {
   decorations: DecorationSet
 
   decorationCache: Map<
@@ -14,9 +13,17 @@ export type PreviewState = MarkdownEditingState & {
     { visible: boolean; active: boolean; decorations: Decoration[] }
   >
 
-  anchor?: { position: number; side: number; decoration: Decoration }
+  anchor?:
+    { position: number; side: number; decoration: Decoration } | undefined
   syntax: MarkdownFormat['content'][]
 }
+
+export type PreviewState = PreviewDecorations &
+  (
+    | { enabled: true; composing: true; compositionDecorations: DecorationSet }
+    | { enabled: false; composing: true; compositionDecorations?: undefined }
+    | { composing: false; compositionDecorations?: undefined }
+  )
 
 export const markdownPreviewKey = new PluginKey<PreviewState>('markdownPreview')
 

@@ -194,14 +194,23 @@ const adapter: ReferenceInputAdapter<Task> = {
         return true
       },
 
-      accessibility: () => ({
-        popupRole: 'listbox',
-        expanded: candidates.value.length > 0,
-        activeId: candidates.value[selected.value]
-          ? `${current.popupId}-${candidates.value[selected.value].number}`
-          : undefined,
-        announcement: candidates.value[selected.value]?.title
-      })
+      accessibility() {
+        if (!candidates.value.length) {
+          return { popupRole: 'listbox', expanded: false }
+        }
+
+        const task = candidates.value[selected.value]
+        return {
+          popupRole: 'listbox',
+          expanded: true,
+          ...(task
+            ? {
+                activeId: current.popupId + '-' + task.number,
+                announcement: task.title
+              }
+            : {})
+        }
+      }
     }
   }
 }

@@ -18,7 +18,7 @@ pub(super) fn process(
 ) -> Result<Vec<Token>, ParseError> {
     let mut joined = join_text_tokens(tokens);
 
-    for entry in &grammar.data.text {
+    for entry in grammar.text_rules() {
         joined = process_rule(joined, source, entry, budget)?;
     }
 

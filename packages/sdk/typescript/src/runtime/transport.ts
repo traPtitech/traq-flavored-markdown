@@ -78,12 +78,18 @@ export function createTransport(
 
       if (cause instanceof DocumentValidationError) {
         throw new MarkdownError(
-          {
-            code: cause.code,
-            message: cause.message,
-            path: cause.path,
-            resource: cause.resource
-          },
+          cause.resource
+            ? {
+                code: 'resource_limit',
+                message: cause.message,
+                path: cause.path,
+                resource: cause.resource
+              }
+            : {
+                code: 'invalid_document',
+                message: cause.message,
+                path: cause.path
+              },
           operation,
           cause
         )

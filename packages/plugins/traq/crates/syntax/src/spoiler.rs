@@ -7,9 +7,12 @@ use std::num::NonZeroUsize;
 
 pub fn inline_rule() -> &'static InlineRule {
     static RULE: std::sync::LazyLock<InlineRule> = std::sync::LazyLock::new(|| {
-        paired_rule(b"!", "spoiler", NonZeroUsize::new(2).unwrap(), || {
-            AnyPayload::new(Spoiler {})
-        })
+        paired_rule(
+            b"!",
+            "spoiler",
+            const { NonZeroUsize::new(2).unwrap() },
+            || AnyPayload::new(Spoiler {}),
+        )
     });
 
     &RULE

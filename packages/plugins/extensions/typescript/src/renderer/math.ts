@@ -8,15 +8,16 @@ export interface MathRendererOptions {
 
 export function createMathRenderer(options: MathRendererOptions = {}) {
   return (tex: string, displayMode: boolean): string => {
+    const { macros, ...limits } = options
+
     try {
       const html = katex.renderToString(tex, {
         displayMode,
         output: 'html',
         maxSize: 100,
-        ...options,
+        ...limits,
         // A global macro definition in one expression must stay in that render.
-        macros:
-          options.macros === undefined ? undefined : { ...options.macros },
+        ...(macros ? { macros: { ...macros } } : {}),
         strict: code => (code === 'unicodeTextInMathMode' ? 'ignore' : 'warn')
       })
 

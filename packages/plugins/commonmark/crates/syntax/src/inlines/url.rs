@@ -31,7 +31,8 @@ fn escaped_byte(value: &str, offset: usize) -> Option<u8> {
     digits
         .bytes()
         .all(|byte| byte.is_ascii_hexdigit())
-        .then(|| u8::from_str_radix(digits, 16).unwrap())
+        .then_some(digits)
+        .and_then(|digits| u8::from_str_radix(digits, 16).ok())
 }
 
 /// Syntactic URL encoding; whether a destination may be followed belongs to the host.

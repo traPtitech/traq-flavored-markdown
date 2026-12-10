@@ -1,3 +1,11 @@
+import {
+  isRecord,
+  jsonArray,
+  jsonObject,
+  jsonString,
+  optionalField
+} from '../../workspace/infrastructure/json.ts'
+
 // Accept only the schema forms emitted for the supported payload types.
 // Context-specific checks prevent silently discarding combined constraints.
 export type RawSchema = {
@@ -16,7 +24,7 @@ export type RawSchema = {
   minimum?: number | string
   maximum?: number | string
   items?: RawSchema
-  properties?: Record<string, RawSchema | unknown>
+  properties?: Record<string, unknown>
   required?: string[]
   additionalProperties?: boolean
   [key: string]: unknown
@@ -87,7 +95,7 @@ export type Shape =
 
 const metadata = ['$schema', '$defs', 'title', 'description', 'default']
 
-function keys(schema: RawSchema, allowed: string[]) {
+function keys(schema: Record<string, unknown>, allowed: string[]) {
   for (const key of Object.keys(schema)) {
     if (!metadata.includes(key) && !allowed.includes(key)) {
       throw new Error('Unsupported schema keyword: ' + key)
@@ -96,18 +104,20 @@ function keys(schema: RawSchema, allowed: string[]) {
 }
 
 export function shape(
-  schema: RawSchema,
-  root: RawSchema = schema,
+  input: unknown,
+  root: unknown = input,
   references = new Set<string>()
 ): Shape {
-  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
-    throw new Error('Expected an object schema')
-  }
+  if (!isRecord(input)) throw new Error('Expected an object schema')
+  const schema = input
 
-  if (schema.$ref) {
+  if (schema.$ref !== undefined) {
     keys(schema, ['$ref'])
 
-    if (!schema.$ref.startsWith('#/$defs/')) {
+    if (
+      typeof schema.$ref !== 'string' ||
+      !schema.$ref.startsWith('#/$defs/')
+    ) {
       throw new Error('Only local schema references are supported')
     }
 
@@ -115,7 +125,8 @@ export function shape(
       throw new Error('Recursive payload schemas are unsupported')
     }
 
-    const target = root.$defs?.[schema.$ref.slice(8)]
+    const defs = isRecord(root) && isRecord(root.$defs) ? root.$defs : undefined
+    const target = defs?.[schema.$ref.slice(8)]
     if (!target) throw new Error('Unresolved schema reference: ' + schema.$ref)
 
     return {
@@ -124,32 +135,34 @@ export function shape(
     }
   }
 
-  if (schema.oneOf) {
+  if (schema.oneOf !== undefined) {
     keys(schema, ['oneOf'])
 
-    if (schema.oneOf.length < 2) {
+    const variants = jsonArray(schema.oneOf, 'schema.oneOf')
+    if (variants.length < 2) {
       throw new Error('Unions must have at least two variants')
     }
 
     return {
       kind: 'union',
-      variants: schema.oneOf.map(variant => shape(variant, root, references))
+      variants: variants.map(variant => shape(variant, root, references))
     }
   }
 
-  if (schema.anyOf || Array.isArray(schema.type)) {
-    if (schema.anyOf) keys(schema, ['anyOf'])
+  if (schema.anyOf !== undefined || Array.isArray(schema.type)) {
+    if (schema.anyOf !== undefined) keys(schema, ['anyOf'])
 
-    const variants: RawSchema[] =
-      schema.anyOf ??
-      (Array.isArray(schema.type)
-        ? schema.type.map((type: string) =>
+    const variants =
+      schema.anyOf !== undefined
+        ? jsonArray(schema.anyOf, 'schema.anyOf').map(value =>
+            jsonObject(value, 'schema.anyOf variant')
+          )
+        : jsonArray(schema.type, 'schema.type').map(type =>
             type === 'null' ? { type } : { ...schema, type }
           )
-        : [])
 
-    const real = variants.filter(s => s.type !== 'null')
-    if (variants.length !== 2 || real.length !== 1) {
+    const real = variants.filter(variant => variant.type !== 'null')
+    if (variants.length !== 2 || real.length !== 1 || !real[0]) {
       throw new Error('Only nullable unions are supported')
     }
 
@@ -171,18 +184,19 @@ export function shape(
     return { kind: 'literal', value: schema.const }
   }
 
-  if (schema.enum) {
+  if (schema.enum !== undefined) {
     keys(schema, ['type', 'enum'])
 
+    const values = jsonArray(schema.enum, 'schema.enum')
     if (
       schema.type !== 'string' ||
-      !schema.enum.length ||
-      !schema.enum.every((s: unknown) => typeof s === 'string')
+      !values.length ||
+      !values.every(value => typeof value === 'string')
     ) {
       throw new Error('Only nonempty string enums are supported')
     }
 
-    return { kind: 'enum', values: schema.enum as string[] }
+    return { kind: 'enum', values }
   }
 
   if (schema.type === 'string') {
@@ -315,21 +329,37 @@ export function shape(
       throw new Error('Payload objects must reject unknown fields')
     }
 
-    const required = schema.required ?? []
-    const properties = (schema.properties ?? {}) as Record<string, RawSchema>
-    if (!required.every((name: string) => Object.hasOwn(properties, name))) {
+    const required =
+      optionalField(schema.required, 'schema.required', jsonArray) ?? []
+    const properties =
+      optionalField(schema.properties, 'schema.properties', jsonObject) ?? {}
+    if (
+      !required.every(
+        name => typeof name === 'string' && Object.hasOwn(properties, name)
+      )
+    ) {
       throw new Error('Required field lacks a property schema')
     }
 
     return {
       kind: 'object',
-      fields: Object.entries(properties).map(([name, s]) => ({
-        name,
-        required: required.includes(name),
-        description: s.description,
-        ...(Object.hasOwn(s, 'default') ? { default: s.default } : {}),
-        shape: shape(s as RawSchema, root, references)
-      }))
+      fields: Object.entries(properties).map(([name, value]) => {
+        const property = jsonObject(value, 'schema property ' + name)
+        const description = optionalField(
+          property.description,
+          name + ' description',
+          jsonString
+        )
+        return {
+          name,
+          required: required.includes(name),
+          description,
+          ...(Object.hasOwn(property, 'default')
+            ? { default: property.default }
+            : {}),
+          shape: shape(property, root, references)
+        }
+      })
     }
   }
 

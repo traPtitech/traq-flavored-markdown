@@ -21,6 +21,21 @@ const view = createRenderer(rendering.createHtmlPreset())
 const directView = rendering.createHtmlRenderer()
 const result: string = view.render(parser.parse('text'))
 
+rendering.createHtmlRenderer({
+  labels: { image: undefined },
+  links: { validate: undefined },
+  images: { validate: undefined, domains: ['example.test'] },
+  presentation: { rawHtml: undefined },
+  code: undefined
+})
+
+rendering.createHtmlRenderer({
+  images: { validate: () => true, domains: undefined }
+})
+
+// @ts-expect-error Image options accept one validation policy at a time.
+rendering.createHtmlRenderer({ images: { validate: () => true, domains: [] } })
+
 const messageOptions: rendering.MessageRendererOptions = {
   origin: 'https://q.example.test'
 }

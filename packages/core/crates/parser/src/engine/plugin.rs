@@ -10,18 +10,18 @@ use std::sync::Arc;
 pub(crate) type TextFactory = Arc<dyn Fn(String) -> AnyPayload + Send + Sync>;
 
 #[derive(Clone, Default)]
-pub(crate) struct Definition {
-    pub rules: Vec<Contribution>,
-    pub text: Option<TextFactory>,
-    pub block_policy: Option<Arc<dyn super::block::BlockPolicy>>,
+struct Definition {
+    rules: Vec<Contribution>,
+    text: Option<TextFactory>,
+    block_policy: Option<Arc<dyn super::block::BlockPolicy>>,
 }
 
 /// Parser implementation of a shared declaration. Editing a shared copy creates
 /// a new implementation snapshot, without changing the shared declaration.
 #[derive(Clone)]
 pub struct SyntaxPlugin {
-    pub(crate) definition: Arc<Definition>,
-    pub(super) declaration: markdown_definitions::PluginDeclaration,
+    definition: Arc<Definition>,
+    declaration: markdown_definitions::PluginDeclaration,
 }
 
 impl SyntaxPlugin {
@@ -40,6 +40,18 @@ impl SyntaxPlugin {
         let mut plugin = Self::new(declaration);
         plugin.add(rule);
         plugin
+    }
+
+    pub(super) fn declaration(&self) -> &markdown_definitions::PluginDeclaration {
+        &self.declaration
+    }
+
+    pub(super) fn text_factory(&self) -> Option<&TextFactory> {
+        self.definition.text.as_ref()
+    }
+
+    pub(super) fn sequence_policy(&self) -> Option<&Arc<dyn super::block::BlockPolicy>> {
+        self.definition.block_policy.as_ref()
     }
 
     pub fn name(&self) -> &str {

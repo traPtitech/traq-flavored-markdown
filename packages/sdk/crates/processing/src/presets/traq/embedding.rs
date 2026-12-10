@@ -137,12 +137,12 @@ fn exclude_url_candidates(source: &str, candidates: &mut Vec<ReferenceEmbeddingC
     let mut urls = Vec::new();
 
     for token in source.split_inclusive(char::is_whitespace) {
-        let value = token
-            .trim_end_matches(char::is_whitespace)
+        let trimmed_end = token.trim_end_matches(char::is_whitespace);
+        let value = trimmed_end
             .trim_start_matches(['(', '[', '{', '<', '>', '\'', '"', '*', '_', '~', '!', '=']);
 
         if let Some(start) = url_start(value) {
-            let base = offset + token.find(value).unwrap();
+            let base = offset + trimmed_end.len() - value.len();
 
             let end = value[start..]
                 .find(['<', '>'])
@@ -185,7 +185,9 @@ fn url_start(value: &str) -> Option<usize> {
     let value = value.strip_prefix("//").unwrap_or(value);
     let end = value.find(['/', '?', '#'])?;
     let authority = &value[..end];
-    let host = authority.split(':').next().unwrap();
+    let host = authority
+        .split_once(':')
+        .map_or(authority, |(host, _)| host);
 
     (host.contains('.')
         && host.split('.').all(|part| {

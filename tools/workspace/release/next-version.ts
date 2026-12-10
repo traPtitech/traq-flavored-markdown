@@ -1,6 +1,7 @@
 import { appendFile } from 'node:fs/promises'
 import path from 'node:path'
 
+import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { repositoryRoot } from '../paths.ts'
 import { incrementVersion } from './version.ts'
 
@@ -9,9 +10,9 @@ if (!component || Bun.argv.length > 3) {
   throw new Error('usage: next-version.ts <major|minor|patch>')
 }
 
-const manifest = await Bun.file(
+const manifest = await readPackageManifest(
   path.join(repositoryRoot, 'package.json')
-).json()
+)
 
 const version = incrementVersion(manifest.version, component)
 

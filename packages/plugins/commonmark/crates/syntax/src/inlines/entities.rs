@@ -5,7 +5,7 @@ pub fn unescape(source: &str) -> String {
     let mut value = String::new();
     let mut i = 0;
 
-    while i < source.len() {
+    while let Some(ch) = source[i..].chars().next() {
         let bytes = source.as_bytes();
 
         if bytes[i] == b'\\' && bytes.get(i + 1).is_some_and(u8::is_ascii_punctuation) {
@@ -22,7 +22,6 @@ pub fn unescape(source: &str) -> String {
             continue;
         }
 
-        let ch = source[i..].chars().next().unwrap();
         value.push(ch);
         i += ch.len_utf8();
     }

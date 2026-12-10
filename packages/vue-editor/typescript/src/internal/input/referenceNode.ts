@@ -9,6 +9,7 @@ import {
 import { shallowRef, watchEffect } from 'vue'
 
 import { compositionSafeShortcuts, isComposingInput } from './composition.js'
+import { readReferenceAttrs } from './referenceAttrs.js'
 import { syncInputSelection } from './selection.js'
 
 const reopenReference =
@@ -30,7 +31,7 @@ const reopenReference =
         ? selection.from - node.nodeSize
         : selection.from
 
-      const text = label(node.attrs['reference'])
+      const text = label(readReferenceAttrs<R>(node).reference)
 
       // 再編集に戻す操作は、直前の補完確定とは独立して Undo できるようにする。
       const tr = closeHistory(state.tr).insertText(
@@ -67,10 +68,10 @@ export const referenceNode = <R>(
     renderHTML: ({ node }) => [
       'span',
       { class: 'reference-token', contenteditable: 'false' },
-      label(node.attrs['reference'])
+      label(readReferenceAttrs<R>(node).reference)
     ],
 
-    renderText: ({ node }) => label(node.attrs['reference']),
+    renderText: ({ node }) => label(readReferenceAttrs<R>(node).reference),
 
     addNodeView:
       () =>
@@ -82,7 +83,9 @@ export const referenceNode = <R>(
 
         const stop = watchEffect(
           () => {
-            dom.textContent = label(current.value.attrs['reference'])
+            dom.textContent = label(
+              readReferenceAttrs<R>(current.value).reference
+            )
           },
           { flush: 'sync' }
         )

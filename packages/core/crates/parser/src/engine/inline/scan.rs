@@ -92,7 +92,7 @@ pub(crate) fn parse(
 ) -> Result<crate::engine::syntax::ParsedNodes, ParseError> {
     let mut state = State {
         source,
-        make_text: &grammar.data.make_text,
+        make_text: grammar.text_factory(),
         budget,
         position: 0,
         tokens: vec![],
@@ -103,7 +103,7 @@ pub(crate) fn parse(
     while state.position < source.text().len() {
         state.budget.spend(1)?;
         let (key, result) = find_match(&mut state, grammar, parse_state)?;
-        let rule = key.map(|key| &grammar.data.inline[key]);
+        let rule = key.map(|key| &grammar.inline_rules()[key]);
         let position = source.source_offset(source.offset(state.position)?)?.get();
 
         validate_match(source, state.position, &result).map_err(|reason| {
@@ -135,12 +135,11 @@ fn find_match(
     grammar: &Grammar,
     parse_state: &ParseState,
 ) -> Result<(Option<usize>, InlineMatch), ParseError> {
-    let candidates =
-        &grammar.data.dispatch[state.source.text().as_bytes()[state.position] as usize];
+    let candidates = grammar.inline_candidates(state.source.text().as_bytes()[state.position]);
 
     for &key in candidates {
         state.budget.spend(1)?;
-        let rule = &grammar.data.inline[key];
+        let rule = &grammar.inline_rules()[key];
 
         let input = InlineInput {
             source: state.source,
@@ -173,7 +172,7 @@ fn find_match(
         + state.source.text()[state.position..]
             .chars()
             .next()
-            .expect("position is within source")
+            .ok_or(ParseError::InternalError)?
             .len_utf8();
 
     Ok((None, InlineMatch::literal(state.source.offset(end)?)))

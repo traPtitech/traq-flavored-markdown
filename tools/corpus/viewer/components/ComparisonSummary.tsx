@@ -22,27 +22,24 @@ export function ComparisonSummary({
           </tr>
         </thead>
         <tbody>
-          {profileIds
-            .filter(profile => results[profile])
-            .map(profile => {
-              const result = results[profile]!
+          {profileIds.flatMap(profile => {
+            const result = results[profile]
+            if (!result) return []
 
-              return (
-                <tr key={profile} data-profile={profile}>
-                  <th>{profileLabels[profile]}</th>
-                  <td>{result.differences.toLocaleString('ja-JP')}</td>
-                  <td
-                    className={result.beforeErrors ? 'has-errors' : undefined}
-                  >
-                    {result.beforeErrors.toLocaleString('ja-JP')}
-                  </td>
-                  <td className={result.afterErrors ? 'has-errors' : undefined}>
-                    {result.afterErrors.toLocaleString('ja-JP')}
-                  </td>
-                  <td>{result.embeddingDifferences.toLocaleString('ja-JP')}</td>
-                </tr>
-              )
-            })}
+            return (
+              <tr key={profile} data-profile={profile}>
+                <th>{profileLabels[profile]}</th>
+                <td>{result.differences.toLocaleString('ja-JP')}</td>
+                <td className={result.beforeErrors ? 'has-errors' : undefined}>
+                  {result.beforeErrors.toLocaleString('ja-JP')}
+                </td>
+                <td className={result.afterErrors ? 'has-errors' : undefined}>
+                  {result.afterErrors.toLocaleString('ja-JP')}
+                </td>
+                <td>{result.embeddingDifferences.toLocaleString('ja-JP')}</td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </section>

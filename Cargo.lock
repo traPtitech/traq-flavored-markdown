@@ -369,6 +369,7 @@ dependencies = [
  "markdown-parser",
  "markdown-traq-contracts",
  "regex",
+ "serde",
  "serde_json",
 ]
 

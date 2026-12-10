@@ -74,9 +74,7 @@ pub(super) fn path_end(text: &str, start: usize) -> usize {
     // Keep terminal underscores and hyphens, which commonly belong to URL
     // identifiers. Other prose/formatting punctuation follows GFM trimming;
     // interior tildes remain URL text. Explicit links bypass this scan.
-    while end > start {
-        let last = text[..end].chars().next_back().unwrap();
-
+    while let Some(last) = text[start..end].chars().next_back() {
         if last == ';' {
             // Inspect only the final alphanumeric run, so a long run of
             // semicolons cannot repeatedly scan the entire path.

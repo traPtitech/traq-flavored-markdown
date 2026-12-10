@@ -42,3 +42,11 @@ func TestSharedProtocolCases(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidSchemaPatternIsRejectedDuringLoading(t *testing.T) {
+	var definition schema
+	raw := []byte(`{"kind":"object","properties":{"name":{"kind":"string","pattern":"["}}}`)
+	if err := json.Unmarshal(raw, &definition); err == nil {
+		t.Fatal("accepted invalid nested pattern")
+	}
+}

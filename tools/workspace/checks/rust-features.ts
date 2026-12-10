@@ -1,6 +1,13 @@
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
+import {
+  jsonArray,
+  jsonObject,
+  jsonString,
+  parseJson
+} from '../infrastructure/json.ts'
+
 export type CargoMetadata = {
   workspace_members: string[]
   packages: {
@@ -9,6 +16,43 @@ export type CargoMetadata = {
     features: Record<string, string[]>
     targets: { kind: string[] }[]
   }[]
+}
+
+const strings = (value: unknown, location: string) =>
+  jsonArray(value, location).map(item => jsonString(item, location))
+
+function parseCargoMetadata(output: string): CargoMetadata {
+  const metadata = jsonObject(
+    parseJson(output, 'cargo metadata'),
+    'cargo metadata'
+  )
+  return {
+    workspace_members: strings(
+      metadata.workspace_members,
+      'cargo workspace_members'
+    ),
+    packages: jsonArray(metadata.packages, 'cargo packages').map(item => {
+      const crate = jsonObject(item, 'cargo package')
+      const name = jsonString(crate.name, 'cargo package name')
+      const features = jsonObject(crate.features, name + '.features')
+      return {
+        name,
+        id: jsonString(crate.id, name + '.id'),
+        features: Object.fromEntries(
+          Object.entries(features).map(([key, value]) => [
+            key,
+            strings(value, name + ' feature ' + key)
+          ])
+        ),
+        targets: jsonArray(crate.targets, name + '.targets').map(item => ({
+          kind: strings(
+            jsonObject(item, name + ' target').kind,
+            name + ' target kind'
+          )
+        }))
+      }
+    })
+  }
 }
 
 export function rustFeatureChecks(metadata: CargoMetadata): string[][] {
@@ -75,7 +119,7 @@ if (import.meta.main) {
     throw new Error(metadata.stderr || 'cargo metadata failed')
   }
 
-  const checks = rustFeatureChecks(JSON.parse(metadata.stdout) as CargoMetadata)
+  const checks = rustFeatureChecks(parseCargoMetadata(metadata.stdout))
 
   for (const args of checks) {
     console.log('cargo ' + args.join(' '))

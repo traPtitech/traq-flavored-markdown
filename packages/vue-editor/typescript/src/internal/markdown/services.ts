@@ -12,3 +12,12 @@ export const markdownServicesPlugin = (services: MarkdownServices) =>
   })
 
 export const getMarkdownServices = (state: EditorState) => key.getState(state)
+
+export function requireMarkdownServices(state: EditorState): MarkdownServices {
+  const services = getMarkdownServices(state)
+  if (!services) {
+    throw new Error('Markdown services are required')
+  }
+
+  return services
+}

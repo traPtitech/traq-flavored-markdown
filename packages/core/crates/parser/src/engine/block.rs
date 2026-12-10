@@ -123,7 +123,7 @@ impl BlockInput<'_> {
             context: &context,
         };
 
-        self.grammar.data.block.iter().any(|entry| {
+        self.grammar.block_rules().iter().any(|entry| {
             entry
                 .data
                 .implementation

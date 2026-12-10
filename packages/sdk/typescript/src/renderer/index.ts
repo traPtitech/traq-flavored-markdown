@@ -54,9 +54,8 @@ function buildPreset(
     options.xhtmlOut
   )
 
-  const extensionsPlugin = createExtensionsHtmlPlugin({
-    math: condensed ? options.condensedMath : options.math
-  })
+  const math = condensed ? options.condensedMath : options.math
+  const extensionsPlugin = createExtensionsHtmlPlugin(math ? { math } : {})
 
   const traqPlugin = createTraqHtmlPlugin({
     ...options,

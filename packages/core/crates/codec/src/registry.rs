@@ -11,22 +11,34 @@ use serde::{
 use std::{any::TypeId, collections::HashMap};
 
 #[derive(Debug, Clone)]
-pub(crate) struct Entry {
-    pub name: String,
-    pub borrow: fn(&AnyPayload) -> &dyn erased_serde::Serialize,
+struct Entry {
+    name: String,
+    borrow: fn(&AnyPayload) -> Option<&dyn erased_serde::Serialize>,
     decode: fn(Fields<'_>) -> serde_json::Result<AnyPayload>,
 }
 
 /// Reusable mapping between native payload types and generated wire keys.
 #[derive(Debug, Default, Clone)]
 pub struct Codec {
-    pub(crate) entries: HashMap<TypeId, Entry>,
+    entries: HashMap<TypeId, Entry>,
     names: HashMap<String, TypeId>,
 }
 
 impl Codec {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub(crate) fn has_payload(&self, id: TypeId) -> bool {
+        self.entries.contains_key(&id)
+    }
+
+    pub(crate) fn payload_for_encoding<'a>(
+        &self,
+        payload: &'a AnyPayload,
+    ) -> Option<(&str, &'a dyn erased_serde::Serialize)> {
+        let entry = self.entries.get(&payload.payload_type_id())?;
+        Some((&entry.name, (entry.borrow)(payload)?))
     }
 
     /// Registration is atomic; duplicate types and names are rejected.
@@ -55,7 +67,7 @@ impl Codec {
             id,
             Entry {
                 name,
-                borrow: |kind| kind.downcast_ref::<T>().expect("registered type invariant"),
+                borrow: |kind| kind.downcast_ref::<T>().map(|value| value as _),
                 decode: |fields| {
                     T::deserialize(MapDeserializer::new(fields.0.into_iter())).map(AnyPayload::new)
                 },
@@ -128,14 +140,15 @@ impl Codec {
 
     pub fn decode_with_limits(&self, json: &[u8], limits: CodecLimits) -> Result<Document> {
         crate::receive::decode(json, limits, &|name, mut fields| {
-            let id = self
+            let entry = self
                 .names
                 .get(name)
+                .and_then(|id| self.entries.get(id))
                 .ok_or_else(|| Error::new(ErrorKind::UnknownContract { name: name.into() }))?;
 
             let raw = fields.take("data")?;
             fields.end()?;
-            Ok((self.entries[id].decode)(Deserialize::deserialize(raw)?)?)
+            Ok((entry.decode)(Deserialize::deserialize(raw)?)?)
         })
     }
 }

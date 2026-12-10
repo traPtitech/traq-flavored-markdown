@@ -13,9 +13,15 @@ mod tests;
 
 #[derive(Clone)]
 pub struct SourceView {
-    context: Vec<Arc<dyn Any + Send + Sync>>,
+    options: SourceOptions,
     backing: Arc<MappedSource>,
     range: Range<usize>,
+}
+
+#[derive(Clone, Default)]
+struct SourceOptions {
+    captures_syntax: bool,
+    context: Option<Arc<Vec<Arc<dyn Any + Send + Sync>>>>,
 }
 
 struct MappedSource {
@@ -34,7 +40,11 @@ struct MappedSource {
 impl SourceView {
     /// Whether this parse requested optional source facts.
     pub fn captures_syntax(&self) -> bool {
-        self.context::<super::syntax::CaptureSyntax>().is_some()
+        self.options.captures_syntax
+    }
+
+    pub(super) fn capture_syntax(&mut self) {
+        self.options.captures_syntax = true;
     }
 
     /// Map rule-owned content and markers only when parsing with syntax capture.
@@ -80,12 +90,7 @@ impl SourceView {
             let spans = self.mapped_source_spans(range.clone(), Some(budget))?;
 
             if !spans.is_empty() {
-                result.push(SyntaxMarker {
-                    kind: *kind,
-                    spans,
-                    columns: None,
-                    text: None,
-                });
+                result.push(SyntaxMarker::Marker { kind: *kind, spans });
             }
         }
 
@@ -107,11 +112,10 @@ impl SourceView {
                 let spans = self.mapped_source_spans(prefix.clone(), Some(budget))?;
 
                 if !spans.is_empty() {
-                    syntax.markers.push(super::syntax::SyntaxMarker {
-                        kind: super::syntax::MarkerKind::Prefix,
+                    syntax.markers.push(super::syntax::SyntaxMarker::Prefix {
                         spans,
-                        columns: Some(prefix.end - prefix.start),
-                        text: Some(self.literal(prefix.clone())?.into_owned()),
+                        columns: prefix.end - prefix.start,
+                        text: self.literal(prefix.clone())?.into_owned(),
                     });
                 }
             }
@@ -159,7 +163,7 @@ impl SourceView {
     }
 
     fn mapped(
-        context: Vec<Arc<dyn Any + Send + Sync>>,
+        options: SourceOptions,
         text: String,
         offsets: Vec<usize>,
         tabs: Vec<Range<usize>>,
@@ -168,7 +172,7 @@ impl SourceView {
         let range = 0..text.len();
 
         Self {
-            context,
+            options,
             backing: Arc::new(MappedSource {
                 text,
                 offsets,
@@ -238,22 +242,27 @@ impl SourceView {
     }
 
     pub fn work_len(&self) -> usize {
-        // Child views copy context handles, not the extension-owned values.
+        // Account for extension state and syntax capture as part of view work.
         self.text().len()
             + self.tabs_in(&(0..self.text().len())).count() * 2
             + self.backing.origins.segment_count(self.range.clone())
-            + self.context.len()
+            + self
+                .options
+                .context
+                .as_ref()
+                .map_or(0, |context| context.len())
+            + usize::from(self.captures_syntax())
     }
 
     fn select(&self, ranges: &[ViewRange]) -> Self {
-        if let Some(first) = ranges.first()
+        if let [first, ..] = ranges
+            && let Some(last) = ranges.last()
             && ranges.windows(2).all(|pair| pair[0].end == pair[1].start)
         {
             return Self {
-                context: self.context.clone(),
+                options: self.options.clone(),
                 backing: self.backing.clone(),
-                range: self.range.start + first.start.get()
-                    ..self.range.start + ranges.last().unwrap().end.get(),
+                range: self.range.start + first.start.get()..self.range.start + last.end.get(),
             };
         }
 
@@ -271,13 +280,13 @@ impl SourceView {
                     .map(|tab| start + tab.start - range.start..start + tab.end - range.start),
             );
 
-            *offsets.last_mut().unwrap() = self.offsets()[range.start];
+            offsets.pop();
+            offsets.extend_from_slice(&self.offsets()[range.start..=range.end]);
             self.copy_origins(range.clone(), start, &mut origins);
             text.push_str(&self.text()[range.clone()]);
-            offsets.extend_from_slice(&self.offsets()[range.start + 1..=range.end]);
         }
 
-        Self::mapped(self.context.clone(), text, offsets, tabs, origins)
+        Self::mapped(self.options.clone(), text, offsets, tabs, origins)
     }
 
     fn tabs_in(&self, range: &Range<usize>) -> impl Iterator<Item = Range<usize>> + '_ {
@@ -327,7 +336,7 @@ impl SourceView {
 
         self.copy_origins(copied_from..self.text().len(), copied_to, &mut origins);
 
-        Self::mapped(self.context.clone(), text, offsets, tabs, origins)
+        Self::mapped(self.options.clone(), text, offsets, tabs, origins)
     }
 
     pub fn literal(&self, range: ViewRange) -> Result<Cow<'_, str>, ParseError> {
@@ -382,7 +391,7 @@ impl SourceView {
         text.push_str(&self.text()[pos..]);
         offsets.extend_from_slice(&self.offsets()[pos + 1..]);
 
-        Self::mapped(self.context.clone(), text, offsets, vec![], origins)
+        Self::mapped(self.options.clone(), text, offsets, vec![], origins)
     }
 
     pub(crate) fn new(source: &str) -> Self {
@@ -436,7 +445,7 @@ impl SourceView {
             }
         }
 
-        Self::mapped(vec![], text, offsets, vec![], origins)
+        Self::mapped(SourceOptions::default(), text, offsets, vec![], origins)
     }
 
     pub(crate) fn span(&self, start: usize, end: usize) -> Span {

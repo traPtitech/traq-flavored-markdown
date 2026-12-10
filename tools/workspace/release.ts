@@ -1,13 +1,9 @@
 import path from 'node:path'
 
+import { readPackageManifest } from './infrastructure/npm-manifest.ts'
 import { captureProcess, runProcess } from './infrastructure/process.ts'
-import { npmPackageGraph } from './package-graph.ts'
-import {
-  type PackageName,
-  packageNames,
-  packageRoot,
-  repositoryRoot
-} from './paths.ts'
+import { npmPackageGraph, readPackageManifests } from './package-graph.ts'
+import { type PackageName, packageNames, repositoryRoot } from './paths.ts'
 import { runGoRelease } from './release-go.ts'
 import {
   type ReleasePorts,
@@ -144,22 +140,8 @@ export const validateWorkspace = (workspace: Workspace, version?: string) => {
 }
 
 const readWorkspace = async (): Promise<Workspace> => ({
-  root: (await Bun.file(
-    path.join(repositoryRoot, 'package.json')
-  ).json()) as Manifest,
-  packages: Object.fromEntries(
-    await Promise.all(
-      packageNames.map(
-        async name =>
-          [
-            name,
-            (await Bun.file(
-              path.join(packageRoot(name), 'package.json')
-            ).json()) as Manifest
-          ] as const
-      )
-    )
-  ) as Record<PackageName, Manifest>
+  root: await readPackageManifest(path.join(repositoryRoot, 'package.json')),
+  packages: await readPackageManifests()
 })
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'

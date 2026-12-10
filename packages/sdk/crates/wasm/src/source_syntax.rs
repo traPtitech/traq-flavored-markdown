@@ -74,21 +74,38 @@ fn spans(values: Vec<markdown_parser::Span>) -> Result<Vec<SyntaxSpan>, Error> {
 }
 
 fn marker(value: native::SyntaxMarker) -> Result<SyntaxMarker, Error> {
-    let kind = match value.kind {
-        native::MarkerKind::Open => SyntaxMarkerKind::Open,
-        native::MarkerKind::Close => SyntaxMarkerKind::Close,
-        native::MarkerKind::Prefix => SyntaxMarkerKind::Prefix,
-        native::MarkerKind::Info => SyntaxMarkerKind::Info,
-        native::MarkerKind::Separator => SyntaxMarkerKind::Separator,
-        native::MarkerKind::Definition => SyntaxMarkerKind::Definition,
-    };
+    match value {
+        native::SyntaxMarker::Marker {
+            kind,
+            spans: ranges,
+        } => {
+            let kind = match kind {
+                native::MarkerKind::Open => SyntaxMarkerKind::Open,
+                native::MarkerKind::Close => SyntaxMarkerKind::Close,
+                native::MarkerKind::Info => SyntaxMarkerKind::Info,
+                native::MarkerKind::Separator => SyntaxMarkerKind::Separator,
+                native::MarkerKind::Definition => SyntaxMarkerKind::Definition,
+            };
 
-    Ok(SyntaxMarker {
-        kind,
-        spans: spans(value.spans)?,
-        columns: value.columns.map(integer).transpose()?,
-        text: value.text,
-    })
+            Ok(SyntaxMarker {
+                kind,
+                spans: spans(ranges)?,
+                columns: None,
+                text: None,
+            })
+        }
+
+        native::SyntaxMarker::Prefix {
+            spans: ranges,
+            columns,
+            text,
+        } => Ok(SyntaxMarker {
+            kind: SyntaxMarkerKind::Prefix,
+            spans: spans(ranges)?,
+            columns: Some(integer(columns)?),
+            text: Some(text),
+        }),
+    }
 }
 
 fn facts(value: Option<native::SourceSyntax>) -> Result<Option<SourceSyntax>, Error> {

@@ -79,17 +79,15 @@ func NewRuntime(ctx context.Context, wasm []byte, artifact Artifact) (result *Ru
 	rt := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithMemoryLimitPages(artifact.MemoryPages).WithCloseOnContextDone(true))
 	compiled, err := rt.CompileModule(ctx, wasm)
 	if err != nil {
-		rt.Close(context.Background())
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			err = ctx.Err()
 		}
 
-		return nil, err
+		return nil, withCloseError(err, rt.Close(context.Background()))
 	}
 
 	if err := validateExports(compiled, artifact.Exports); err != nil {
-		rt.Close(context.Background())
-		return nil, err
+		return nil, withCloseError(err, rt.Close(context.Background()))
 	}
 
 	return &Runtime{runtime: rt, compiled: compiled, artifact: artifact}, nil
@@ -186,8 +184,7 @@ func (i *Instance) open(ctx context.Context) error {
 	i.module = module
 
 	if _, err := i.call(ctx, i.configure, i.config); err != nil {
-		i.closeModule()
-		return err
+		return withCloseError(err, i.closeModule())
 	}
 
 	return nil
@@ -282,8 +279,16 @@ func CallDecoded[T any](ctx context.Context, i *Instance, operation Operation, i
 	return result, nil
 }
 
+func withCloseError(err, closeErr error) error {
+	if closeErr == nil {
+		return err
+	}
+
+	return errors.Join(err, closeErr)
+}
+
 func (i *Instance) poison(err error) error {
-	i.closeModule()
+	err = withCloseError(err, i.closeModule())
 
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err

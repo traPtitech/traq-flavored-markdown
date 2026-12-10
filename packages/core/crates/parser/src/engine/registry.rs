@@ -1,5 +1,5 @@
 use super::{
-    GrammarBuilder, SyntaxPlugin,
+    Contribution, GrammarBuilder, SyntaxPlugin,
     block::BlockRule,
     inline::{InlineRule, TextRule},
 };
@@ -7,20 +7,86 @@ use super::{
 /// Immutable compiled grammar. Its composition can be edited through a new builder.
 #[derive(Clone)]
 pub struct Grammar {
-    pub(crate) data: std::sync::Arc<Compilation>,
+    data: std::sync::Arc<Compilation>,
 }
 
-pub(crate) struct Compilation {
-    pub(crate) definition: GrammarBuilder,
-    pub(crate) inline: Vec<InlineRule>,
-    pub(crate) block: Vec<BlockRule>,
-    pub(crate) text: Vec<TextRule>,
-    pub(crate) block_policy: Option<std::sync::Arc<dyn super::block::BlockPolicy>>,
-    pub(crate) make_text: super::plugin::TextFactory,
-    pub(crate) dispatch: [Vec<usize>; 256],
+struct Compilation {
+    definition: GrammarBuilder,
+    inline: Vec<InlineRule>,
+    block: Vec<BlockRule>,
+    text: Vec<TextRule>,
+    block_policy: Option<std::sync::Arc<dyn super::block::BlockPolicy>>,
+    make_text: super::plugin::TextFactory,
+    dispatch: [Vec<usize>; 256],
 }
 
 impl Grammar {
+    pub(super) fn compile(
+        definition: GrammarBuilder,
+        make_text: super::plugin::TextFactory,
+        block_policy: Option<std::sync::Arc<dyn super::block::BlockPolicy>>,
+    ) -> Self {
+        let mut inline = Vec::new();
+        let mut block = Vec::new();
+        let mut text = Vec::new();
+
+        for rule in definition.rules() {
+            match rule {
+                Contribution::Inline(rule) => inline.push(rule.clone()),
+                Contribution::Block(rule) => block.push(rule.clone()),
+                Contribution::Text(rule) => text.push(rule.clone()),
+            }
+        }
+
+        let mut dispatch = std::array::from_fn(|_| Vec::new());
+
+        for (index, rule) in inline.iter().enumerate() {
+            let markers = rule.data.implementation.markers;
+
+            for (byte, candidates) in dispatch.iter_mut().enumerate() {
+                if markers.is_empty() || markers.contains(&(byte as u8)) {
+                    candidates.push(index);
+                }
+            }
+        }
+
+        Self {
+            data: std::sync::Arc::new(Compilation {
+                definition,
+                inline,
+                block,
+                text,
+                block_policy,
+                make_text,
+                dispatch,
+            }),
+        }
+    }
+
+    pub(super) fn inline_rules(&self) -> &[InlineRule] {
+        &self.data.inline
+    }
+
+    pub(super) fn block_rules(&self) -> &[BlockRule] {
+        &self.data.block
+    }
+
+    pub(super) fn text_rules(&self) -> &[TextRule] {
+        &self.data.text
+    }
+
+    pub(super) fn text_factory(&self) -> &super::plugin::TextFactory {
+        &self.data.make_text
+    }
+
+    pub(super) fn block_policy(&self) -> Option<&dyn super::block::BlockPolicy> {
+        self.data.block_policy.as_deref()
+    }
+
+    pub(super) fn inline_candidates(&self, byte: u8) -> &[usize] {
+        &self.data.dispatch[byte as usize]
+    }
+
     pub fn to_builder(&self) -> GrammarBuilder {
         self.data.definition.clone()
     }

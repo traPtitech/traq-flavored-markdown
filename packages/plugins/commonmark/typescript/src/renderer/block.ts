@@ -58,7 +58,8 @@ export function registerBlockHandlers(
 
     const content = ctx.renderChildren(children => {
       const lead =
-        children.length && !(tight && children[0].node.kind === names.Paragraph)
+        children.length &&
+        !(tight && children[0]?.node.kind === names.Paragraph)
           ? '\n'
           : ''
 
@@ -70,7 +71,7 @@ export function registerBlockHandlers(
             const separator =
               tight &&
               index > 0 &&
-              children[index - 1].node.kind === names.Paragraph &&
+              children[index - 1]?.node.kind === names.Paragraph &&
               node.kind !== names.CodeBlock &&
               !isBlockSpacing(node)
                 ? '\n'

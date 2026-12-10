@@ -66,7 +66,7 @@ fn context_is_inherited_across_views_without_changing_parent_or_siblings() {
         Some(&OtherExtension(42))
     );
 
-    assert_eq!(child.context.len(), 2);
+    assert_eq!(child.options.context.as_ref().unwrap().len(), 2);
     assert_eq!(nested.text(), "ab\n");
 
     assert_eq!(
@@ -214,7 +214,7 @@ fn benchmark_shared_views() {
         source.copy_origins(range.clone(), 0, &mut origins);
 
         SourceView::mapped(
-            vec![],
+            super::SourceOptions::default(),
             source.text()[range.clone()].to_owned(),
             source.offsets()[range.start..=range.end].to_vec(),
             vec![],
@@ -556,7 +556,7 @@ fn syntax_mapping_charges_every_visited_origin_before_coalescing() {
     use crate::{ParseError, ParseLimits, ParseResource, engine::Budget, syntax::MarkerKind};
 
     let mut source = SourceView::new("\0\0x");
-    source.set_context(crate::engine::syntax::CaptureSyntax);
+    source.capture_syntax();
     let range = source.range(0..source.text().len()).unwrap();
 
     assert_eq!(
@@ -583,7 +583,7 @@ fn syntax_mapping_charges_every_visited_origin_before_coalescing() {
             let spans = if mode == "content" {
                 &facts.content
             } else {
-                &facts.markers[0].spans
+                facts.markers[0].spans()
             };
 
             assert_eq!(spans, &[crate::Span { start: 0, end: 3 }]);

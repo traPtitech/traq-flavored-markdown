@@ -5,6 +5,7 @@ import type { InputPart } from '../../types.js'
 import type { ReferenceCodec } from '../../types.js'
 import { editInput } from './editOperation.js'
 import { inputHistory } from './history.js'
+import { readReferenceAttrs } from './referenceAttrs.js'
 
 export const partsToInlineContent = <R>(
   parts: readonly InputPart<R>[]
@@ -53,8 +54,7 @@ export const contentToParts = <R = unknown>(
     } else if (node.type.name === 'reference') {
       parts.push({
         type: 'reference',
-        reference: node.attrs['reference'],
-        originalSource: node.attrs['source'] ?? undefined
+        ...readReferenceAttrs<R>(node)
       })
     }
   })

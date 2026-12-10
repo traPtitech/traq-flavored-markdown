@@ -1,7 +1,7 @@
 use markdown_commonmark_contracts::{CodeBlock, Heading, Image, InlineCode, ListItem, Strong};
 use markdown_parser::{
     Node, NodeData, Span,
-    syntax::{MarkerKind, NodeSyntax, SourceSyntax},
+    syntax::{MarkerKind, NodeSyntax, SourceSyntax, SyntaxMarker},
 };
 use traq_markdown_grammar::presets;
 
@@ -63,7 +63,10 @@ fn source_capture_preserves_the_ast_and_exact_marker_pairing() {
         facts
             .markers
             .iter()
-            .map(|marker| marker.kind)
+            .map(|marker| match marker {
+                SyntaxMarker::Marker { kind, .. } => *kind,
+                SyntaxMarker::Prefix { .. } => panic!("unexpected prefix"),
+            })
             .collect::<Vec<_>>(),
         [MarkerKind::Open, MarkerKind::Close]
     );
@@ -72,7 +75,7 @@ fn source_capture_preserves_the_ast_and_exact_marker_pairing() {
         facts
             .markers
             .iter()
-            .flat_map(|marker| slices(source, &marker.spans))
+            .flat_map(|marker| slices(source, marker.spans()))
             .collect::<Vec<_>>(),
         ["**", "**"]
     );
@@ -107,10 +110,13 @@ fn block_syntax_retains_closed_unclosed_and_indented_code_sources() {
         assert_eq!(slices(source, &facts.content), content);
 
         assert_eq!(
-            facts
-                .markers
-                .iter()
-                .any(|marker| marker.kind == MarkerKind::Close),
+            facts.markers.iter().any(|marker| matches!(
+                marker,
+                SyntaxMarker::Marker {
+                    kind: MarkerKind::Close,
+                    ..
+                }
+            )),
             close
         );
     }
@@ -123,7 +129,7 @@ fn block_syntax_retains_closed_unclosed_and_indented_code_sources() {
         let facts = find::<Heading>(parsed.document.children(), &parsed.syntax.children);
 
         assert_eq!(slices(source, &facts.content), [content]);
-        assert_eq!(slices(source, &facts.markers[0].spans), [marker]);
+        assert_eq!(slices(source, facts.markers[0].spans()), [marker]);
     }
 }
 
@@ -136,10 +142,16 @@ fn reference_definitions_and_partial_tab_prefixes_keep_their_source_facts() {
 
     assert_eq!(slices(source, &image.content), ["alt"]);
     assert_eq!(parsed.syntax.detached.len(), 1);
-    assert_eq!(parsed.syntax.detached[0].kind, MarkerKind::Definition);
+    assert!(matches!(
+        parsed.syntax.detached[0],
+        SyntaxMarker::Marker {
+            kind: MarkerKind::Definition,
+            ..
+        }
+    ));
 
     assert_eq!(
-        slices(source, &parsed.syntax.detached[0].spans),
+        slices(source, parsed.syntax.detached[0].spans()),
         ["[asset]: https://example.com/image.png"]
     );
 
@@ -150,12 +162,15 @@ fn reference_definitions_and_partial_tab_prefixes_keep_their_source_facts() {
     let prefixes: Vec<_> = item
         .markers
         .iter()
-        .filter(|marker| marker.kind == MarkerKind::Prefix)
+        .filter_map(|marker| match marker {
+            SyntaxMarker::Prefix { spans, columns, .. } => Some((spans, *columns)),
+            SyntaxMarker::Marker { .. } => None,
+        })
         .collect();
 
     assert_eq!(prefixes.len(), 2);
-    assert_eq!(slices(source, &prefixes[1].spans), ["\t"]);
-    assert_eq!(prefixes[1].columns, Some(2));
+    assert_eq!(slices(source, prefixes[1].0), ["\t"]);
+    assert_eq!(prefixes[1].1, 2);
     let strong = find::<Strong>(parsed.document.children(), &parsed.syntax.children);
 
     assert_eq!(slices(source, &strong.content), ["b"]);

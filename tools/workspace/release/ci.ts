@@ -1,16 +1,9 @@
+import { isRecord } from '../infrastructure/json.ts'
+
 export type ReleaseSource = {
   repository: string
   branch: string
   revision: string
-}
-
-type WorkflowRun = {
-  head_sha: string
-  head_branch: string
-  event: string
-  status: string
-  conclusion: string | null
-  html_url: string
 }
 
 /** Query the latest run without a success filter so failed reruns stay visible. */
@@ -41,16 +34,20 @@ export async function verifyReleaseSource(
     throw new Error(`Cannot verify release CI: HTTP ${response.status}`)
   }
 
-  const result = (await response.json()) as { workflow_runs?: WorkflowRun[] }
-  const run = result.workflow_runs?.[0]
+  const result: unknown = await response.json()
+  const run: unknown =
+    isRecord(result) && Array.isArray(result.workflow_runs)
+      ? result.workflow_runs[0]
+      : undefined
 
   if (
-    !run ||
+    !isRecord(run) ||
     run.head_sha !== source.revision ||
     run.head_branch !== source.branch ||
     run.event !== 'push' ||
     run.status !== 'completed' ||
-    run.conclusion !== 'success'
+    run.conclusion !== 'success' ||
+    typeof run.html_url !== 'string'
   ) {
     throw new Error(
       `Release source ${source.revision} requires successful CI on ${source.branch}`

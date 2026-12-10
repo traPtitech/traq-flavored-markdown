@@ -6,7 +6,7 @@ import "github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 import "github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 
 const contractID = "f2a459ddb995bae4dfe74d6c3aa27ccaad92347fbe586ae0ee1451290d9f00b2"
-const sourceFingerprint = "5da91507ddb52ebc"
+const sourceFingerprint = "94613cce300e8076"
 const inputBytes = 1048576
 const outputBytes = 1048576
 const memoryPages = 512

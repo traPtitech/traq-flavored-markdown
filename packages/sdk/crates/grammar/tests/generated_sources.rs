@@ -23,7 +23,7 @@ fn validate_children(source: &str, nodes: &[Node], syntax: &[NodeSyntax]) {
             validate_spans(source, facts.content.iter().copied());
 
             for marker in &facts.markers {
-                validate_spans(source, marker.spans.iter().copied());
+                validate_spans(source, marker.spans().iter().copied());
             }
         }
 
@@ -35,7 +35,7 @@ fn validate_syntax(source: &str, nodes: &[Node], syntax: &SyntaxTree) {
     validate_children(source, nodes, &syntax.children);
 
     for marker in &syntax.detached {
-        validate_spans(source, marker.spans.iter().copied());
+        validate_spans(source, marker.spans().iter().copied());
     }
 }
 

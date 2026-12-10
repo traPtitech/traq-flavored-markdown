@@ -3,21 +3,36 @@ import type { ErrorCode, ParsePhase, WireError } from '../generated/abi.js'
 export type MarkdownErrorCode =
   ErrorCode | 'disposed' | 'transport_error' | 'contract_mismatch'
 
+type ErrorDetail<C extends MarkdownErrorCode> = Omit<
+  WireError,
+  'code' | 'resource'
+> &
+  (
+    | { code: 'resource_limit'; resource: string }
+    | { code: Exclude<C, 'resource_limit'>; resource?: string | null }
+  )
+
+export type WireFailure = ErrorDetail<ErrorCode>
+
+export function hasValidErrorDetail(value: WireError): value is WireFailure {
+  return value.code !== 'resource_limit' || typeof value.resource === 'string'
+}
+
 /** A request error leaves its instance usable; transport errors dispose it. */
 export class MarkdownError extends Error {
-  readonly #detail: Omit<WireError, 'code'> & { code: MarkdownErrorCode }
+  readonly #detail: ErrorDetail<MarkdownErrorCode>
   readonly code: MarkdownErrorCode
-  readonly operation?: string
-  readonly resource?: string
-  readonly path?: string
-  readonly offset?: number
-  readonly span?: Readonly<{ start: number; end: number }>
-  readonly phase?: ParsePhase
-  readonly rule?: string
-  readonly payloadType?: string
+  readonly operation?: string | undefined
+  readonly resource?: string | undefined
+  readonly path?: string | undefined
+  readonly offset?: number | undefined
+  readonly span?: Readonly<{ start: number; end: number }> | undefined
+  readonly phase?: ParsePhase | undefined
+  readonly rule?: string | undefined
+  readonly payloadType?: string | undefined
 
   constructor(
-    detail: Omit<WireError, 'code'> & { code: MarkdownErrorCode },
+    detail: ErrorDetail<MarkdownErrorCode>,
     operation?: string,
     cause?: unknown
   ) {
@@ -32,7 +47,10 @@ export class MarkdownError extends Error {
     this.phase = detail.phase ?? undefined
     this.rule = detail.rule ?? undefined
     this.payloadType = detail.payloadType ?? undefined
-    this.#detail = Object.freeze({ ...detail, span: this.span })
+    this.#detail = Object.freeze({
+      ...detail,
+      ...(this.span ? { span: this.span } : {})
+    })
   }
 
   withOperation(operation: string): MarkdownError {

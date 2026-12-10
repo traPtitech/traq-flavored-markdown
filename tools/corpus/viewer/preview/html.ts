@@ -21,6 +21,8 @@ export function createInertPreviewFragment(
   html: string,
   document: Document = globalThis.document
 ) {
+  const { Node, Element, HTMLElement, SVGElement } =
+    document.defaultView ?? globalThis
   const template = document.createElement('template')
   template.innerHTML = html
 
@@ -29,9 +31,9 @@ export function createInertPreviewFragment(
       return document.createTextNode(node.textContent ?? '')
     }
 
-    if (node.nodeType !== Node.ELEMENT_NODE) return document.createTextNode('')
+    if (!(node instanceof Element)) return document.createTextNode('')
 
-    const element = node as Element
+    const element = node
 
     if (element.localName === 'img') {
       const span = document.createElement('span')
@@ -66,24 +68,27 @@ export function createInertPreviewFragment(
       'y1',
       'y2'
     ]) {
-      if (element.hasAttribute(attr)) {
-        value.setAttribute(attr, element.getAttribute(attr)!)
-      }
+      const text = element.getAttribute(attr)
+      if (text !== null) value.setAttribute(attr, text)
     }
 
     for (const name of element.classList) value.classList.add(`preview-${name}`)
 
-    for (const key of styleNames) {
-      const text = (element as HTMLElement).style?.getPropertyValue(key)
-
-      if (text && !/url|var\(|attr\(/i.test(text)) {
-        ;(value as HTMLElement).style?.setProperty(key, text)
+    if (
+      (element instanceof HTMLElement || element instanceof SVGElement) &&
+      (value instanceof HTMLElement || value instanceof SVGElement)
+    ) {
+      for (const key of styleNames) {
+        const text = element.style.getPropertyValue(key)
+        if (text && !/url|var\(|attr\(/i.test(text)) {
+          value.style.setProperty(key, text)
+        }
       }
     }
 
     if (element.localName === 'a') {
-      ;(value as HTMLElement).classList.add('r-link')
-      ;(value as HTMLElement).title = element.getAttribute('href') || 'リンク'
+      value.classList.add('r-link')
+      value.setAttribute('title', element.getAttribute('href') || 'リンク')
     }
 
     for (const child of Array.from(element.childNodes)) {

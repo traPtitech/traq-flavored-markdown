@@ -23,45 +23,58 @@ export interface HtmlPlugins {
 
 export interface HtmlRendererOptions {
   /** Application node contracts, independent of HTML handlers. */
-  schema?: DocumentSchema
-  labels?: Partial<Record<keyof typeof resourceLabels, string>>
+  schema?: DocumentSchema | undefined
+  labels?:
+    Partial<Record<keyof typeof resourceLabels, string | undefined>> | undefined
 
-  links?: {
-    validate?(destination: string): boolean
-    attributes?: Readonly<Record<string, string>>
-  }
+  links?:
+    | {
+        validate?: ((destination: string) => boolean) | undefined
+        attributes?: Readonly<Record<string, string>> | undefined
+      }
+    | undefined
 
-  images?: {
-    validate?(destination: string): boolean
-    domains?: readonly string[]
-  }
+  images?:
+    | { validate(destination: string): boolean; domains?: undefined }
+    | { validate?: undefined; domains?: readonly string[] | undefined }
+    | undefined
 
-  code?: {
-    highlight?(code: string, language: string): HighlightResult | undefined
-  }
+  code?:
+    | {
+        highlight?:
+          | ((code: string, language: string) => HighlightResult | undefined)
+          | undefined
+      }
+    | undefined
 
-  math?: {
-    render?(tex: string, displayMode: boolean): string
-    renderCondensed?(tex: string): string
-  }
+  math?:
+    | {
+        render?: ((tex: string, displayMode: boolean) => string) | undefined
+        renderCondensed?: ((tex: string) => string) | undefined
+      }
+    | undefined
 
-  references?: { resolve?: ReferenceResolver }
+  references?: { resolve?: ReferenceResolver | undefined } | undefined
 
-  stamps?: {
-    resolve?: StampResolver
-    validateUrl?(destination: string): boolean
-  }
+  stamps?:
+    | {
+        resolve?: StampResolver | undefined
+        validateUrl?: ((destination: string) => boolean) | undefined
+      }
+    | undefined
 
-  presentation?: {
-    breaks?: boolean
-    rawHtml?: 'passthrough' | 'escape'
-    xhtmlOut?: boolean
-  }
+  presentation?:
+    | {
+        breaks?: boolean | undefined
+        rawHtml?: 'passthrough' | 'escape' | undefined
+        xhtmlOut?: boolean | undefined
+      }
+    | undefined
 
   /** Additional handlers for nodes outside the built-in plugins. */
-  plugins?: readonly RenderPlugin[]
+  plugins?: readonly RenderPlugin[] | undefined
   /** Return customized built-in handlers for the preset. */
-  configurePlugins?: (plugins: HtmlPlugins) => HtmlPlugins
+  configurePlugins?: ((plugins: HtmlPlugins) => HtmlPlugins) | undefined
 }
 
 function validateImage(value: string, domains: ReadonlySet<string>) {
@@ -94,6 +107,9 @@ function resolveLinkPolicies(options: HtmlRendererOptions['links']) {
 /** Resolve display policy once; explicit undefined has the same meaning as omission. */
 export function resolveOptions(options: HtmlRendererOptions = {}) {
   const customMath = options.math?.render
+  const highlight = options.code?.highlight
+  const resolveReference = options.references?.resolve
+  const resolveStamp = options.stamps?.resolve
   const domains = new Set(options.images?.domains ?? imageDomains)
 
   return {
@@ -108,14 +124,14 @@ export function resolveOptions(options: HtmlRendererOptions = {}) {
     breaks: options.presentation?.breaks ?? true,
     rawHtml: options.presentation?.rawHtml ?? 'escape',
     xhtmlOut: options.presentation?.xhtmlOut ?? false,
-    highlight: options.code?.highlight,
+    ...(highlight ? { highlight } : {}),
     links: resolveLinkPolicies(options.links),
     validateImage:
       options.images?.validate ??
       ((value: string) => validateImage(value, domains)),
     validateStampImage: options.stamps?.validateUrl ?? defaultStampPolicy,
-    resolveReference: options.references?.resolve,
-    resolveStamp: options.stamps?.resolve,
+    ...(resolveReference ? { resolveReference } : {}),
+    ...(resolveStamp ? { resolveStamp } : {}),
     isBlockSpacing: (node: { kind: string }) => node.kind === names.BlankLine,
     math: customMath,
     condensedMath:

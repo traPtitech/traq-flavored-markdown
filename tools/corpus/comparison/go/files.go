@@ -12,13 +12,13 @@ import (
 	"path/filepath"
 )
 
-func digestFile(file string) (string, error) {
+func digestFile(file string) (_ string, err error) {
 	handle, err := os.Open(file)
 	if err != nil {
 		return "", err
 	}
 
-	defer handle.Close()
+	defer func() { err = errors.Join(err, handle.Close()) }()
 	hash := sha256.New()
 	if _, err := io.Copy(hash, handle); err != nil {
 		return "", err

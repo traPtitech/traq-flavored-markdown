@@ -93,7 +93,11 @@ func distinctFields(decoder *json.Decoder) error {
 				return err
 			}
 
-			name := key.(string)
+			name, ok := key.(string)
+			if !ok {
+				return fmt.Errorf("expected JSON object field name")
+			}
+
 			if seen[name] {
 				return fmt.Errorf("duplicate JSON field: %s", name)
 			}

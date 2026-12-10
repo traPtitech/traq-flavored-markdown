@@ -5,11 +5,15 @@ import type {
 import { fields, object, string } from '@traq-flavored-markdown/core/validation'
 
 import type { operations } from '../generated/abi.js'
-import { type WireError, isWireError } from '../generated/abi.js'
+import { isWireError } from '../generated/abi.js'
 import { contractId, inputBytes } from '../generated/artifact.js'
 import { schema } from '../generated/nodes.js'
 import { type Extraction, isExtraction } from '../generated/processing.js'
-import { MarkdownError } from './errors.js'
+import {
+  MarkdownError,
+  type WireFailure,
+  hasValidErrorDetail
+} from './errors.js'
 import { encodeRequest } from './json.js'
 import { bindSyntax } from './syntax.js'
 import type {
@@ -33,8 +37,12 @@ type Results = {
 export type OperationResult<N extends OperationName> =
   Results[(typeof operations)[N]['result']]
 
-export type OperationInput<N extends OperationName> =
-  (typeof operations)[N]['input'] extends 'text' ? string : unknown
+export type OperationInput<N extends OperationName> = N extends
+  'extract' | 'render'
+  ? DocumentInput
+  : (typeof operations)[N]['input'] extends 'text'
+    ? string
+    : unknown
 
 export type OperationParams<N extends OperationName> =
   (typeof operations)[N]['params'] extends readonly ['i32'] ? [number] : []
@@ -47,8 +55,8 @@ type OperationCodec<N extends OperationName> = {
 const inputSchema = schema.withUnknownNodes()
 const documentRequests = new WeakMap<DocumentContext, string>()
 
-function encodeDocument(input: unknown): string {
-  const context = inputSchema.createDocument(input as DocumentInput)
+function encodeDocument(input: DocumentInput): string {
+  const context = inputSchema.createDocument(input)
   const cached = documentRequests.get(context)
   if (cached !== undefined) return cached
 
@@ -140,13 +148,15 @@ export const operationCodecs: { [N in OperationName]: OperationCodec<N> } = {
 export function decodeReply<N extends OperationName>(
   operation: N,
   reply: unknown
-): { ok: OperationResult<N> } | { error: WireError } {
+): { ok: OperationResult<N> } | { error: WireFailure } {
   if (!object(reply) || Object.keys(reply).length !== 1) {
     throw new Error('Malformed Wasm reply envelope')
   }
 
   if (Object.hasOwn(reply, 'error')) {
-    if (!isWireError(reply.error)) throw new Error('Malformed Wasm error')
+    if (!isWireError(reply.error) || !hasValidErrorDetail(reply.error)) {
+      throw new Error('Malformed Wasm error')
+    }
     return { error: reply.error }
   }
 

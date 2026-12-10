@@ -27,9 +27,13 @@ pub(super) fn parse(
 
     let Some(DefinitionMatch {
         mut end,
-        value: references::ParsedDefinition {
-            key, target, title, ..
-        },
+        value:
+            references::ParsedDefinition {
+                label,
+                target,
+                title,
+                ..
+            },
     }) = find_definition(input, budget)?
     else {
         return Ok(None);
@@ -53,9 +57,7 @@ pub(super) fn parse(
             .on_accept(move |state, _| {
                 state
                     .get_or_default::<references::ReferenceMap>()
-                    .0
-                    .entry(key)
-                    .or_insert((target, title));
+                    .insert(&label, target, title);
 
                 Ok(())
             }),

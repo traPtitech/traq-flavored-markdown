@@ -188,9 +188,9 @@ export const enterMarkdownSource = (
       )
       .scrollIntoView(),
 
-    revealed: reveal
-      ? markdownSourceRangesAt(preview.formats, position)
-      : undefined
+    ...(reveal
+      ? { revealed: markdownSourceRangesAt(preview.formats, position) }
+      : {})
   }
 }
 

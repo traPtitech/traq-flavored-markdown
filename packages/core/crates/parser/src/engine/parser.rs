@@ -61,7 +61,7 @@ impl Parser {
         let mut view = SourceView::new(source);
 
         if capture {
-            view.set_context(crate::engine::syntax::CaptureSyntax);
+            view.capture_syntax();
         }
 
         let mut budget = Budget::new(self.limits);

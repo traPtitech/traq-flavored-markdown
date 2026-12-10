@@ -9,9 +9,17 @@ import unusedImports from 'eslint-plugin-unused-imports'
 import vuePlugin from 'eslint-plugin-vue'
 import globals from 'globals'
 
-const recommendedTypescriptRules = tseslint.configs[
-  'flat/recommended'
-] as unknown as object[]
+const recommendedTypescriptRules: unknown = tseslint.configs['flat/recommended']
+if (
+  !Array.isArray(recommendedTypescriptRules) ||
+  !recommendedTypescriptRules.every(
+    config => typeof config === 'object' && config !== null
+  )
+) {
+  throw new TypeError(
+    'TypeScript ESLint flat/recommended must contain config objects'
+  )
+}
 
 export default [
   {

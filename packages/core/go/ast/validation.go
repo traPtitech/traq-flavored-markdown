@@ -2,6 +2,7 @@ package ast
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 )
@@ -49,9 +50,11 @@ func NewDocument(document *MutableDocument, factory func(string) Payload) (*Docu
 			}
 
 			if err := validStrings(reflect.ValueOf(node.Data), make(map[uintptr]bool), 0, &state.payloadBytes); err != nil {
-				if typed, ok := err.(*ValidationError); ok {
-					typed.Path = at + ".data"
-					return typed
+				var typed *ValidationError
+				if errors.As(err, &typed) {
+					withPath := *typed
+					withPath.Path = at + ".data"
+					return &withPath
 				}
 
 				return invalid(at+".data", err.Error())

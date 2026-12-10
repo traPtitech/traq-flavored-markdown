@@ -4,9 +4,19 @@ use markdown_parser::rules::Budget;
 use std::collections::HashMap;
 
 #[derive(Default)]
-pub(crate) struct ReferenceMap(pub(crate) HashMap<String, (String, Option<String>)>);
+pub(crate) struct ReferenceMap(HashMap<String, (String, Option<String>)>);
 
-pub(crate) fn key(value: &str) -> String {
+impl ReferenceMap {
+    pub(crate) fn get(&self, label: &str) -> Option<&(String, Option<String>)> {
+        self.0.get(&key(label))
+    }
+
+    pub(crate) fn insert(&mut self, label: &str, target: String, title: Option<String>) {
+        self.0.entry(key(label)).or_insert((target, title));
+    }
+}
+
+fn key(value: &str) -> String {
     value
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -41,7 +51,7 @@ pub(crate) fn label_end(source: &str) -> Option<usize> {
 
 pub(crate) struct ParsedDefinition {
     pub end: usize,
-    pub key: String,
+    pub label: String,
     pub target: String,
     pub title: Option<String>,
 }
@@ -62,8 +72,8 @@ pub(crate) fn definition(
         return Ok(None);
     }
 
-    let key = key(&source[1..end]);
-    if key.is_empty() {
+    let label = &source[1..end];
+    if label.trim().is_empty() {
         return Ok(None);
     }
 
@@ -95,7 +105,7 @@ pub(crate) fn definition(
         {
             return Ok(Some(ParsedDefinition {
                 end: leading + end,
-                key,
+                label: label.into(),
                 target: parsed.target,
                 title: Some(
                     title
@@ -116,7 +126,7 @@ pub(crate) fn definition(
 
     Ok(plain_end.map(|end| ParsedDefinition {
         end: leading + end,
-        key,
+        label: label.into(),
         target: parsed.target,
         title: None,
     }))

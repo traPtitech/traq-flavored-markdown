@@ -51,7 +51,10 @@ export function createHtmlPlugin({
     escapeHtml(node.data.literal)
   )
 
-  const stamp = stampRenderer({ resolveStamp, validateStampImage })
+  const stamp = stampRenderer({
+    ...(resolveStamp ? { resolveStamp } : {}),
+    ...(validateStampImage ? { validateStampImage } : {})
+  })
 
   result = result.withHandler(definitions.Stamp, node => stamp(node.data))
 

@@ -4,7 +4,7 @@ use markdown_definitions::RegistrationHandle;
 #[derive(Clone, Default)]
 pub struct GrammarBuilder {
     registrations: Vec<RegisteredPlugin>,
-    pub(crate) rules: Vec<(SyntaxPlugin, Contribution)>,
+    rules: Vec<(SyntaxPlugin, Contribution)>,
 }
 
 #[derive(Clone)]
@@ -27,7 +27,10 @@ impl GrammarBuilder {
     }
 
     pub fn add(&mut self, plugin: &SyntaxPlugin) -> Result<RegistrationHandle, BuildError> {
-        if self.plugins().any(|p| p.declaration == plugin.declaration) {
+        if self
+            .plugins()
+            .any(|p| p.declaration() == plugin.declaration())
+        {
             return Err(BuildError::Duplicate {
                 element: plugin.description(),
             });
@@ -35,7 +38,7 @@ impl GrammarBuilder {
 
         let mut pending = self.rules.iter().map(|(_, r)| r).collect::<Vec<_>>();
 
-        for rule in plugin.definition.rules.iter() {
+        for rule in plugin.rules() {
             if pending.iter().any(|r| r.same(rule)) {
                 return Err(BuildError::Duplicate {
                     element: rule.description(),
@@ -45,7 +48,7 @@ impl GrammarBuilder {
             pending.push(rule);
         }
 
-        let handle = RegistrationHandle::new(&plugin.declaration);
+        let handle = RegistrationHandle::new(plugin.declaration());
 
         self.registrations.push(RegisteredPlugin {
             handle: handle.clone(),
@@ -54,8 +57,7 @@ impl GrammarBuilder {
 
         self.rules.extend(
             plugin
-                .definition
-                .rules
+                .rules()
                 .iter()
                 .cloned()
                 .map(|rule| (plugin.clone(), rule)),
@@ -67,7 +69,7 @@ impl GrammarBuilder {
     pub fn registration(&self, plugin: &SyntaxPlugin) -> Option<RegistrationHandle> {
         self.registrations
             .iter()
-            .find(|existing| existing.implementation.declaration == plugin.declaration)
+            .find(|existing| existing.implementation.declaration() == plugin.declaration())
             .map(|entry| entry.handle.clone())
     }
 
@@ -208,7 +210,7 @@ impl GrammarBuilder {
     pub(crate) fn validate(&self) -> Result<super::plugin::TextFactory, BuildError> {
         super::names::validate(self.plugins())?;
 
-        let mut providers = self.plugins().filter_map(|p| p.definition.text.as_ref());
+        let mut providers = self.plugins().filter_map(|p| p.text_factory());
 
         let make_text = providers
             .next()
@@ -242,46 +244,9 @@ impl GrammarBuilder {
 
         let block_policy = self
             .plugins()
-            .find_map(|plugin| plugin.definition.block_policy.as_ref())
+            .find_map(|plugin| plugin.sequence_policy())
             .cloned();
 
-        let mut grammar = super::registry::Compilation {
-            block_policy,
-            definition: self,
-            inline: vec![],
-            block: vec![],
-            text: vec![],
-            make_text,
-            dispatch: std::array::from_fn(|_| vec![]),
-        };
-
-        compile_rules(&mut grammar);
-        compile_dispatch(&mut grammar);
-
-        Ok(Grammar {
-            data: std::sync::Arc::new(grammar),
-        })
-    }
-}
-
-fn compile_rules(grammar: &mut super::registry::Compilation) {
-    for (_, rule) in &grammar.definition.rules {
-        match rule {
-            Contribution::Inline(rule) => grammar.inline.push(rule.clone()),
-            Contribution::Block(rule) => grammar.block.push(rule.clone()),
-            Contribution::Text(rule) => grammar.text.push(rule.clone()),
-        }
-    }
-}
-
-fn compile_dispatch(grammar: &mut super::registry::Compilation) {
-    for (index, rule) in grammar.inline.iter().enumerate() {
-        let markers = rule.data.implementation.markers;
-
-        for (byte, candidates) in grammar.dispatch.iter_mut().enumerate() {
-            if markers.is_empty() || markers.contains(&(byte as u8)) {
-                candidates.push(index);
-            }
-        }
+        Ok(Grammar::compile(self, make_text, block_policy))
     }
 }

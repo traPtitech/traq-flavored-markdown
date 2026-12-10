@@ -74,7 +74,7 @@ pub(super) fn bare_urls(text: &str, budget: &mut Budget) -> Result<Vec<Match>, P
     let mut matches = vec![];
 
     for candidate in bare_pattern().captures_iter(text) {
-        if candidate.get(0).unwrap().start() < occupied {
+        if candidate.get_match().start() < occupied {
             continue;
         }
 
@@ -139,8 +139,9 @@ fn bare_match(text: &str, candidate: regex::Captures<'_>, offset: usize) -> Opti
 
     let end = offset + matched.end();
 
-    static TERMINATOR: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^(?:[\p{P}\p{Z}\p{C}<>｜]|$)").unwrap());
+    static TERMINATOR: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(?:[\p{P}\p{Z}\p{C}<>｜]|$)").expect("valid regular expression")
+    });
 
     let prose_after_port =
         port.is_some() && text[end..].chars().next().is_some_and(|ch| !ch.is_ascii());
