@@ -44,9 +44,7 @@ export function normalizeKatexErrors(
   const edits: HtmlEdit[] = []
   let errors = 0
 
-  while (pending.length) {
-    const node = pending.pop()!
-
+  for (let node = pending.pop(); node; node = pending.pop()) {
     if ('tagName' in node) {
       if (literalContexts.has(node.tagName)) continue
 

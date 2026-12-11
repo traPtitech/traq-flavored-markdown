@@ -3,12 +3,10 @@ import path from 'node:path'
 
 import { parseDifferenceRow, parseSource } from '../protocol/comparison.ts'
 
-export { parseSource }
-
 export const parseDifferenceLine = (line: string) =>
   parseDifferenceRow(JSON.parse(line))
 
-export const encodeRecord = (value: unknown) => JSON.stringify(value) + '\n'
+const encodeRecord = (value: unknown) => JSON.stringify(value) + '\n'
 
 /** JSONL delimiters are LF; U+2028 and U+2029 can occur inside JSON strings. */
 export async function* readLines(file: string) {

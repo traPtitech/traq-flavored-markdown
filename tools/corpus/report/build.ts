@@ -14,8 +14,7 @@ import {
 import { parseDifferenceLine, readLines } from '../infrastructure/jsonl.ts'
 import { type AuthorKind, parseAuthorIndex } from '../protocol/authors.ts'
 import { classificationVersion } from '../protocol/classification.ts'
-import type { ReportMetadata } from '../protocol/report.ts'
-import { pageSize } from '../protocol/report.ts'
+import { type ReportMetadata, pageSize } from '../protocol/report.ts'
 import { aggregateDifferences, reportDocument } from './aggregate.ts'
 
 /** Assemble a report only from a complete run whose exact file bytes were verified. */

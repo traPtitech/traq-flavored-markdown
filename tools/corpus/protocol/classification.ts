@@ -474,6 +474,13 @@ if (classificationRules.length > 63) {
 const allowedBits = (1n << BigInt(classificationRules.length)) - 1n
 const rulesById = new Map(classificationRules.map(rule => [rule.id, rule]))
 
+function ruleFor(id: ClassificationId) {
+  const rule = rulesById.get(id)
+  if (!rule) throw new Error('Unknown classification: ' + id)
+
+  return rule
+}
+
 export const classificationKeys = [
   'all',
   'residual',
@@ -486,7 +493,7 @@ export function classificationMemberships(value: Classification) {
   const ids = new Set<string>([
     'all',
     ...value.tags,
-    ...value.tags.map(tag => rulesById.get(tag)!.group)
+    ...value.tags.map(tag => ruleFor(tag).group)
   ])
 
   if (!value.complete) ids.add('residual')
@@ -555,7 +562,7 @@ export function validClassifications(encoded: string, count: number) {
 export function needsReview(value: Classification) {
   return (
     !value.complete ||
-    value.tags.some(tag => rulesById.get(tag)!.decision === 'review')
+    value.tags.some(tag => ruleFor(tag).decision === 'review')
   )
 }
 
@@ -568,6 +575,6 @@ export function matchesClassification(
   if (selection === 'unclassified') return value.tags.length === 0
 
   return value.tags.some(
-    tag => tag === selection || rulesById.get(tag)!.group === selection
+    tag => tag === selection || ruleFor(tag).group === selection
   )
 }

@@ -22,7 +22,7 @@ interface LinkHtmlContext {
   expectedLinks?: ReadonlyMap<string, number>
 }
 
-export interface LinkHtmlResult {
+interface LinkHtmlResult {
   value: string
   forced: ReadonlyMap<string, number>
   angleText: ReadonlyMap<string, number>
@@ -73,9 +73,7 @@ export function normalizeLinkHtml(
   const linked = new Map<string, number>()
   const urls = new Map<string, string>()
 
-  while (pending.length) {
-    const node = pending.pop()!
-
+  for (let node = pending.pop(); node; node = pending.pop()) {
     if ('tagName' in node) {
       if (
         literalContexts.has(node.tagName) ||
@@ -90,15 +88,16 @@ export function normalizeLinkHtml(
 
       if (node.tagName === 'a') {
         const location = node.sourceCodeLocation
+        const startTag = location?.startTag
+        const endTag = location?.endTag
         if (
-          !location?.startTag ||
-          !location.endTag ||
+          !location ||
+          !startTag ||
+          !endTag ||
           errors.some(
             offset =>
-              (offset >= location.startTag!.startOffset &&
-                offset < location.startTag!.endOffset) ||
-              (offset >= location.endTag!.startOffset &&
-                offset < location.endTag!.endOffset)
+              (offset >= startTag.startOffset && offset < startTag.endOffset) ||
+              (offset >= endTag.startOffset && offset < endTag.endOffset)
           )
         ) {
           continue
@@ -135,18 +134,18 @@ export function normalizeLinkHtml(
             .map(child => ('value' in child ? child.value : ''))
             .join('')
 
-          const prefix = value.slice(0, location.startTag.startOffset)
+          const prefix = value.slice(0, startTag.startOffset)
           const rawOpening = prefix.toLowerCase().lastIndexOf('&lt;a')
 
           const literalHtml =
             rawOpening > prefix.toLowerCase().lastIndexOf('&lt;/a') &&
             /^&lt;a\b/i.test(prefix.slice(rawOpening)) &&
-            /&lt;\/a\s*&gt;/i.test(value.slice(location.endTag.endOffset))
+            /&lt;\/a\s*&gt;/i.test(value.slice(endTag.endOffset))
 
           const literalAttribute =
             prefix.lastIndexOf('&lt;') > prefix.lastIndexOf('&gt;') &&
             /&lt;[a-z][a-z0-9:-]*\s[^<>]*$/i.test(prefix) &&
-            value.slice(location.endTag.endOffset).includes('&gt;')
+            value.slice(endTag.endOffset).includes('&gt;')
           if (literalAttribute && side === 'after') continue
 
           let form: SourceForm | 'literal' =
@@ -226,10 +225,7 @@ export function normalizeLinkHtml(
                 side === 'before'
               ))
           ) {
-            replacement = value.slice(
-              location.startTag.endOffset,
-              location.endTag.startOffset
-            )
+            replacement = value.slice(startTag.endOffset, endTag.startOffset)
 
             if (
               side === 'before' &&
@@ -282,8 +278,8 @@ export function normalizeLinkHtml(
                         : 'link.url'
             )
 
-            let start = location.startTag.startOffset
-            let end = location.endTag.endOffset
+            let start = startTag.startOffset
+            let end = endTag.endOffset
 
             if (side === 'before' && form === 'angle') {
               const opening = /(?:&lt;|&#0*60;|&#x0*3c;)$/i.exec(

@@ -5,13 +5,17 @@ export function ReportFooter({ metadata }: { metadata: ReportMetadata }) {
   return (
     <footer id="footer">
       生成 {new Date(metadata.generated).toLocaleString('ja-JP')}
-      {profilesFor(metadata.run).map(profile => (
-        <span key={profile}>
-          {' · '}
-          {profileLabels[profile]} before{' '}
-          {metadata.run.provenance.before[profile]!.revision.slice(0, 10)}
-        </span>
-      ))}
+      {profilesFor(metadata.run).map(profile => {
+        const before = metadata.run.provenance.before[profile]
+        if (!before) return null
+
+        return (
+          <span key={profile}>
+            {' · '}
+            {profileLabels[profile]} before {before.revision.slice(0, 10)}
+          </span>
+        )
+      })}
       {' · after: '}
       {metadata.run.provenance.after.label}{' '}
       {metadata.run.provenance.after.revision.slice(0, 10)}

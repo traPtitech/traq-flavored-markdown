@@ -190,8 +190,7 @@ function rewritePlainText(
   const pending: DefaultTreeAdapterTypes.Node[] = [...fragment.childNodes]
   const edits: HtmlEdit[] = []
 
-  while (pending.length) {
-    const node = pending.pop()!
+  for (let node = pending.pop(); node; node = pending.pop()) {
     if (
       'tagName' in node &&
       (literalElements.has(node.tagName) || ['a', 'i'].includes(node.tagName))
@@ -261,7 +260,10 @@ function stripDisallowedLinkDestinations(
     node => {
       if (node.tagName !== 'code' || node.attrs.length) return undefined
 
-      const start = node.sourceCodeLocation!.startOffset - 1
+      const location = node.sourceCodeLocation
+      if (!location) return undefined
+
+      const start = location.startOffset - 1
       if (start < 0 || text[start] !== '[') return undefined
 
       for (const [notation, code] of codeLabels) {

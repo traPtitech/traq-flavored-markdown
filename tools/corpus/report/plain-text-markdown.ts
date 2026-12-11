@@ -204,7 +204,7 @@ function verifyProjection(
   for (const match of value.matchAll(pattern)) {
     projected.push(
       value.slice(offset, match.index),
-      projectToken(match[0], match.groups!, tags, origin)
+      projectToken(match[0], match.groups ?? {}, tags, origin)
     )
 
     offset = match.index + match[0].length

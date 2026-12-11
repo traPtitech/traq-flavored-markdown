@@ -19,6 +19,7 @@ import {
   type Infer,
   array,
   count,
+  isRecord,
   keyedRecord,
   object,
   parse,
@@ -33,22 +34,17 @@ export {
   filterMaskWidth
 } from './filters.ts'
 
-export { byProfile, profileIds, profilesFor, parseDifferenceRow }
+export { byProfile, profileIds, profilesFor }
 
-export type {
-  DifferenceRow,
-  ProfileId,
-  OutputKind,
-  Timing
-} from './comparison.ts'
+export type { DifferenceRow, ProfileId } from './comparison.ts'
 
 export const pageSize = 50
 
 export type ReportRow = DifferenceRow & { messageId?: string }
 
 export function parseReportRow(value: unknown): ReportRow {
-  if (value && typeof value === 'object' && Object.hasOwn(value, 'messageId')) {
-    const { messageId, ...difference } = value as Record<string, unknown>
+  if (isRecord(value) && Object.hasOwn(value, 'messageId')) {
+    const { messageId, ...difference } = value
     if (!isMessageId(messageId)) throw new Error('Invalid report message ID')
 
     return { ...parseDifferenceRow(difference), messageId }
@@ -57,7 +53,7 @@ export function parseReportRow(value: unknown): ReportRow {
   return parseDifferenceRow(value)
 }
 
-export const metadataSchema = object('ReportMetadata', {
+const metadataSchema = object('ReportMetadata', {
   messages: count,
   counts: keyedRecord(count, profileIds),
   filters: keyedRecord(string, profileIds),

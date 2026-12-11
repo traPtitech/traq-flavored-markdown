@@ -1,4 +1,4 @@
-import path from 'path'
+import path from 'node:path'
 
 import { expect, test } from 'bun:test'
 
@@ -36,7 +36,9 @@ test('corpus arguments validate numeric bounds and explicit boolean values', () 
     'requires a value'
   )
 
-  expect(() => parseArgs({ options, args: ['--unknown'] })).toThrow(
-    'Unknown argument'
-  )
+  for (const name of ['unknown', 'constructor', 'toString', '__proto__']) {
+    expect(() => parseArgs({ options, args: ['--' + name] })).toThrow(
+      'Unknown argument'
+    )
+  }
 })

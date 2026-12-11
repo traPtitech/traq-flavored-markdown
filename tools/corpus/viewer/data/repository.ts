@@ -9,12 +9,13 @@ import {
 import { filterQueryMask } from '../../protocol/filters.ts'
 import {
   type ProfileId,
+  type ReportData,
   type ReportMetadata,
   type ReportRow,
   filterMaskAt,
+  parseReport,
   parseReportRow
 } from '../../protocol/report.ts'
-import { type ReportData, parseReport } from '../../protocol/report.ts'
 import {
   type ClassificationCounts,
   type Progress,

@@ -9,9 +9,9 @@ import {
   differenceFilters,
   encodeFilterMasks,
   pageSize,
+  parseReport,
   profileIds
 } from '../protocol/report.ts'
-import { parseReport } from '../protocol/report.ts'
 import { classifyDifference } from './classify.ts'
 import { differenceFilterMask } from './filter.ts'
 

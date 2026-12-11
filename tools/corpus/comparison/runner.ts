@@ -10,16 +10,16 @@ import {
   outcomesEqual
 } from '../protocol/comparison.ts'
 
-export type AdapterOutput = {
+type AdapterOutput = {
   outcome: Exclude<Outcome, { kind: 'error' }>
   embeddings?: unknown
 }
 
-export type Adapter = (source: string) => AdapterOutput | Promise<AdapterOutput>
+type Adapter = (source: string) => AdapterOutput | Promise<AdapterOutput>
 export type Profile = { id: ProfileId; before: Adapter; after: Adapter }
 type Measured = { outcome: Outcome; embeddings?: unknown; ms: number }
 
-export type EmbeddingDifference = {
+type EmbeddingDifference = {
   runId: string
   index: number
   profile: ProfileId
@@ -110,19 +110,22 @@ export async function compareSources({
     throw new Error('Invalid measurement bounds')
   }
 
-  const stats = new Map(
-    profiles.map(profile => [
-      profile.id,
-      {
+  const measurements = profiles.map(profile => {
+    const before: number[] = []
+    const after: number[] = []
+
+    return {
+      profile,
+      stats: {
         differences: 0,
         embeddingDifferences: 0,
         beforeErrors: 0,
         afterErrors: 0,
-        before: [] as number[],
-        after: [] as number[]
+        before,
+        after
       }
-    ])
-  )
+    }
+  })
 
   let actualWarmups = 0
 
@@ -143,7 +146,7 @@ export async function compareSources({
   for await (const { source } of input()) {
     if (messages >= max) break
 
-    for (const profile of profiles) {
+    for (const { profile, stats: current } of measurements) {
       let before: Measured, after: Measured
 
       if (messages % 2 === 0) {
@@ -154,7 +157,6 @@ export async function compareSources({
         before = await measure(profile.before, source, now)
       }
 
-      const current = stats.get(profile.id)!
       current.before.push(before.ms)
       current.after.push(after.ms)
       current.beforeErrors += Number(isFailure(before.outcome))
@@ -197,8 +199,8 @@ export async function compareSources({
   }
 
   const results: Partial<Record<ProfileId, Measurement>> = Object.fromEntries(
-    [...stats].map(([profile, value]) => [
-      profile,
+    measurements.map(({ profile, stats: value }) => [
+      profile.id,
       {
         ...value,
         before: summarize(value.before),

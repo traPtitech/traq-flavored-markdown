@@ -25,19 +25,14 @@ async function packageVersion(name: string, parent: string) {
   const metadata = await readJson(
     Bun.resolveSync(`${name}/package.json`, path.resolve(parent))
   )
-  if (
-    !metadata ||
-    typeof metadata !== 'object' ||
-    !('version' in metadata) ||
-    typeof metadata.version !== 'string'
-  ) {
+  if (!isRecord(metadata) || typeof metadata.version !== 'string') {
     throw new Error('Missing installed version for ' + name)
   }
 
   return metadata.version
 }
 
-export type Baseline = {
+type Baseline = {
   directory: string
   dependencies: Record<string, { before: string; after: string }>
 }

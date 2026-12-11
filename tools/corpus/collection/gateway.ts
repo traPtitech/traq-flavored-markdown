@@ -1,7 +1,7 @@
 import type { ApiClient } from './client.ts'
 
 export type Channel = { id: string }
-export type Message = { id: string; content: string; isBot?: boolean }
+type Message = { id: string; content: string; isBot?: boolean }
 export type MessagePage = { limit: number; offset: number; until: string }
 
 export type MessageGateway = {

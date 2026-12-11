@@ -1,6 +1,6 @@
 import type { Channel, MessageGateway } from './gateway.ts'
 
-export type SampleOptions = {
+type SampleOptions = {
   maxMessages: number
   maxChannels: number
   channelOffset: number

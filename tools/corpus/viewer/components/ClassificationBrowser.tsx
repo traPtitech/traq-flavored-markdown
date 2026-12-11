@@ -15,6 +15,9 @@ const titles: Readonly<
   residual: '未説明の差分あり',
   unclassified: '分類なし'
 }
+const isGroup = (id: string): id is keyof typeof classificationGroups =>
+  Object.hasOwn(classificationGroups, id)
+
 const hasTitle = (
   selection: ClassificationSelection
 ): selection is keyof typeof titles => Object.hasOwn(titles, selection)
@@ -50,14 +53,16 @@ export function ClassificationTree({
       {item('all', 'すべて')}
       {item('residual', '未説明の差分あり')}
       {item('unclassified', '分類なし')}
-      {Object.entries(classificationGroups).map(([id, title]) => (
-        <div className="category-group" key={id}>
-          {item(id as keyof typeof classificationGroups, title)}
-          {classificationRules
-            .filter(rule => rule.group === id)
-            .map(rule => item(rule.id, rule.title, true))}
-        </div>
-      ))}
+      {Object.keys(classificationGroups)
+        .filter(isGroup)
+        .map(id => (
+          <div className="category-group" key={id}>
+            {item(id, classificationGroups[id])}
+            {classificationRules
+              .filter(rule => rule.group === id)
+              .map(rule => item(rule.id, rule.title, true))}
+          </div>
+        ))}
       <p className="classification-caption">
         件数は現在の検索・除外条件に合うメッセージ数。分類間の重複があります。
       </p>

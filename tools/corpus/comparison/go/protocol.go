@@ -14,9 +14,10 @@ import (
 //go:embed protocol_schema.json
 var schemaBytes []byte
 
+const maxSafeInteger = 1<<53 - 1
+
 type schema struct {
 	Kind         string
-	Name         string
 	MinLength    *int
 	pattern      *regexp.Regexp
 	Integer      bool
@@ -39,7 +40,8 @@ func (s *schema) UnmarshalJSON(data []byte) error {
 		Pattern string
 	}
 
-	raw.plain = (*plain)(s)
+	next := schema{}
+	raw.plain = (*plain)(&next)
 
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
@@ -51,17 +53,22 @@ func (s *schema) UnmarshalJSON(data []byte) error {
 			return fmt.Errorf("invalid protocol pattern %q: %w", raw.Pattern, err)
 		}
 
-		s.pattern = pattern
+		next.pattern = pattern
 	}
 
-	if s.Kind == "enum" {
-		return json.Unmarshal(raw.Values, &s.Enum)
+	switch next.Kind {
+	case "enum":
+		if err := json.Unmarshal(raw.Values, &next.Enum); err != nil {
+			return err
+		}
+
+	case "record":
+		if err := json.Unmarshal(raw.Values, &next.Value); err != nil {
+			return err
+		}
 	}
 
-	if s.Kind == "record" {
-		return json.Unmarshal(raw.Values, &s.Value)
-	}
-
+	*s = next
 	return nil
 }
 
@@ -75,8 +82,8 @@ var loadSchemas = sync.OnceValues(func() (map[string]*schema, error) {
 	return values, nil
 })
 
-// Validate consumes the same protocol description as the TypeScript loader.
-func Validate(name string, data []byte) error {
+// validate consumes the same protocol description as the TypeScript loader.
+func validate(name string, data []byte) error {
 	schemas, err := loadSchemas()
 	if err != nil {
 		return err
@@ -87,17 +94,16 @@ func Validate(name string, data []byte) error {
 		return fmt.Errorf("unknown protocol: %s", name)
 	}
 
+	if !json.Valid(data) {
+		return fmt.Errorf("invalid %s JSON", name)
+	}
+
 	var value any
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 
 	if err := decoder.Decode(&value); err != nil {
-		return fmt.Errorf("invalid %s JSON", name)
-	}
-
-	// Unmarshal rejects trailing JSON, just as JSON.parse does in TypeScript.
-	if !json.Valid(data) {
-		return fmt.Errorf("invalid %s JSON", name)
+		return fmt.Errorf("invalid %s JSON: %w", name, err)
 	}
 
 	return definition.validate(value, name)
@@ -125,15 +131,13 @@ func (s *schema) validate(value any, location string) error {
 		}
 
 		parsed, err := number.Float64()
-		if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || (s.Integer && (math.Trunc(parsed) != parsed || math.Abs(parsed) > 9007199254740991)) || (s.Minimum != nil && parsed < *s.Minimum) {
+		if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || (s.Integer && (math.Trunc(parsed) != parsed || math.Abs(parsed) > maxSafeInteger)) || (s.Minimum != nil && parsed < *s.Minimum) {
 			return fail()
 		}
 
 	case "enum":
-		for _, candidate := range s.Enum {
-			if value == candidate {
-				return nil
-			}
+		if text, ok := value.(string); ok && slices.Contains(s.Enum, text) {
+			return nil
 		}
 
 		return fail()
@@ -196,7 +200,7 @@ func (s *schema) validate(value any, location string) error {
 }
 
 func decode[T any](name string, data []byte, output *T) error {
-	if err := Validate(name, data); err != nil {
+	if err := validate(name, data); err != nil {
 		return err
 	}
 

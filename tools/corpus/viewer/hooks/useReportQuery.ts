@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Progress, Query, QueryResult } from '../data/query.ts'
 import type { ReportRepository } from '../data/repository.ts'
 
-export type QueryState =
+type QueryState =
   | { status: 'loading'; progress?: Progress }
   | { status: 'ready'; result: QueryResult }
   | { status: 'failed'; message: string }
