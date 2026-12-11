@@ -3,9 +3,11 @@ import {
   validateImage as defaultImagePolicy,
   validateLink as defaultPolicy
 } from '@traq-flavored-markdown/core/html'
-import { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
-import { PresetBuilder } from '@traq-flavored-markdown/core/renderer'
-import { createRenderer } from '@traq-flavored-markdown/core/renderer'
+import {
+  PresetBuilder,
+  RenderPlugin,
+  createRenderer
+} from '@traq-flavored-markdown/core/renderer'
 import { names, schema } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 import { registerBlockHandlers } from './block.js'

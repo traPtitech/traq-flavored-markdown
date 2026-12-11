@@ -3,23 +3,20 @@ import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 import { imageLabelText } from '../semantics.js'
-import type { CommonMarkHtmlOptions } from './options.js'
+import type { ResolvedOptions } from './options.js'
 
 function titleAttribute(title: string | null) {
   return title === null ? '' : renderAttributes([['title', title]])
 }
 
-type InlineOptions = Required<
-  Pick<
-    CommonMarkHtmlOptions,
-    | 'validateLink'
-    | 'validateImage'
-    | 'imageLinkLabel'
-    | 'breaks'
-    | 'rawHtml'
-    | 'xhtmlOut'
-    | 'linkAttributes'
-  >
+type InlineOptions = ResolvedOptions<
+  | 'validateLink'
+  | 'validateImage'
+  | 'imageLinkLabel'
+  | 'breaks'
+  | 'rawHtml'
+  | 'xhtmlOut'
+  | 'linkAttributes'
 >
 
 export function registerInlineHandlers(

@@ -1,6 +1,8 @@
 import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/definitions'
-import { validateLink as defaultPolicy } from '@traq-flavored-markdown/core/html'
-import { escapeHtml } from '@traq-flavored-markdown/core/html'
+import {
+  validateLink as defaultPolicy,
+  escapeHtml
+} from '@traq-flavored-markdown/core/html'
 import { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-traq/nodes'
 

@@ -5,11 +5,11 @@ import type {
 } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 
-import { isSyntaxRecords } from '../generated/processing.js'
-import type {
-  SourceSyntax,
-  SyntaxMarker,
-  SyntaxSpan
+import {
+  type SourceSyntax,
+  type SyntaxMarker,
+  type SyntaxSpan,
+  isSyntaxRecords
 } from '../generated/processing.js'
 import type { ParsedDocument } from './types.js'
 
@@ -51,6 +51,13 @@ export function bindSyntax(
   const marker = (input: SyntaxMarker): DeepReadonly<SyntaxMarker> => {
     const columns = input.columns ?? undefined
     const text = input.text ?? undefined
+
+    if (
+      input.kind === 'prefix' &&
+      (columns === undefined || text === undefined)
+    ) {
+      return fail()
+    }
 
     if (columns !== undefined && columns > source.byteLength * 4 + 4) {
       return fail()
@@ -111,7 +118,7 @@ export function bindSyntax(
     syntax,
 
     syntaxFor(node: ReadonlyNode) {
-      return owned.get(document.node(node))!
+      return owned.get(document.node(node)) ?? fail()
     }
   })
 }

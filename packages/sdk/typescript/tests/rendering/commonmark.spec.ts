@@ -45,10 +45,10 @@ test('CommonMark fixture inputs match markdown-it with the same escaped-HTML pol
   expected.validateLink = () => true
 
   expected.renderer.rules.html_inline = (tokens, index) =>
-    expected.utils.escapeHtml(tokens[index].content)
+    expected.utils.escapeHtml(tokens[index]!.content)
 
   expected.renderer.rules.html_block = (tokens, index) =>
-    '<p>' + expected.utils.escapeHtml(tokens[index].content) + '</p>\n'
+    '<p>' + expected.utils.escapeHtml(tokens[index]!.content) + '</p>\n'
 
   try {
     for (const entry of fixtures) {

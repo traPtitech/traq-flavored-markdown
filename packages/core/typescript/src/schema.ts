@@ -1,9 +1,13 @@
 import type { DeepReadonly, DocumentInput, NodeVariant } from './ast.js'
-import { DocumentContext } from './document.js'
-import type { DocumentLimits } from './document.js'
+import { DocumentContext, type DocumentLimits } from './document.js'
 import { DocumentValidationError } from './errors.js'
-import { defineNode, isOwnedDefinition, validateStructure } from './nodes.js'
-import type { NodeDefinition, NodeStructure } from './nodes.js'
+import {
+  type NodeDefinition,
+  type NodeStructure,
+  defineNode,
+  isOwnedDefinition,
+  validateStructure
+} from './nodes.js'
 
 /** Immutable node contracts, selected independently from render handlers. */
 export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {

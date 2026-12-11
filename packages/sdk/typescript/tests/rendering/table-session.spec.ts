@@ -23,9 +23,9 @@ import { parser } from './setup.js'
 test('table rows and cells participate in ancestry, handler replacement and render plans', () => {
   const document = parser.parse('| head |\n| - |\n| body |')
   const table = document.document.children[0]
-  const header = table.children![0]
-  const body = table.children![1]
-  const cell = header.children![0]
+  const [header, body] = table?.children ?? []
+  const cell = header?.children?.[0]
+  if (!header || !body || !cell) throw new Error('Incomplete table fixture')
   const ancestry: string[][] = []
 
   const view = createHtmlRenderer({
@@ -56,7 +56,7 @@ test('table rows and cells participate in ancestry, handler replacement and rend
     view.render(document, { childText: new Map([[cell, '<replacement>']]) })
   ).toContain('<th>&lt;replacement&gt;</th>')
 
-  expect(cell.children![0].kind).toBe(commonNames.Text)
+  expect(cell.children?.[0]?.kind).toBe(commonNames.Text)
 })
 
 test('both message views use the canonical table when a custom schema omits aliases', () => {

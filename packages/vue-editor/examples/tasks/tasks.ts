@@ -6,11 +6,11 @@ import type {
 // No traQ entity type, UUID, Pinia store or route is needed.
 export type Task = { number: number; title: string }
 
-export const tasks: Task[] = [
+export const tasks = [
   { number: 17, title: 'Write the release notes' },
   { number: 28, title: 'Review the new API' },
   { number: 42, title: 'Fix the keyboard shortcut' }
-]
+] as const satisfies readonly Task[]
 
 export const taskCodec: ReferenceCodec<Task> = {
   parse(source) {

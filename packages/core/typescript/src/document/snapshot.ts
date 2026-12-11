@@ -89,7 +89,7 @@ export function snapshotDocument(
   canonicalKind: (kind: string) => string
 ) {
   const snapshots = new WeakMap<Node, Node>()
-  const origins = new WeakMap<Node, Node>()
+  const origins = new WeakMap<object, Node>()
   const locations = new Map<Node, Location>()
 
   plainRecord(limits, '$.limits', [
@@ -165,10 +165,10 @@ export function snapshotDocument(
   })
 
   let count = 0
-  const visited = new Set<Node>()
+  const visited = new WeakSet<object>()
 
   const copy = (
-    nodes: readonly Node[],
+    nodes: readonly unknown[],
     start: number,
     end: number,
     ancestors: readonly Node[],
@@ -196,11 +196,7 @@ export function snapshotDocument(
     for (let index = 0; index < length; index++) {
       const path = `${parentPath}.children[${index}]`
 
-      const node = documentField(
-        nodes,
-        String(index),
-        parentPath + '.children'
-      ) as Node
+      const node = documentField(nodes, String(index), parentPath + '.children')
 
       plainRecord(node, path, ['kind', 'span', 'data', 'children'])
       const wireKind = documentField(node, 'kind', path)

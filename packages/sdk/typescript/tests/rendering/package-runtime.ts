@@ -73,7 +73,7 @@ try {
   )
 
   check(
-    messages.standard.render(message).cards[0].type === 'file',
+    messages.standard.render(message).cards[0]?.type === 'file',
     'Packed standard renderer did not extract the file card'
   )
 

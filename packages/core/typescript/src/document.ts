@@ -8,8 +8,7 @@ import { type Location, snapshotDocument } from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
 import { documentLimits } from './generated/limits.js'
 import type { NodeDefinition } from './nodes.js'
-import { opaqueDocumentSchema } from './schema.js'
-import type { DocumentSchema } from './schema.js'
+import { type DocumentSchema, opaqueDocumentSchema } from './schema.js'
 import type { SourceText } from './source.js'
 
 export { documentLimits } from './generated/limits.js'
@@ -33,7 +32,7 @@ export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
   readonly document: Document<Variant>
   readonly source: SourceText
   #snapshots: WeakMap<Node, Node>
-  #origins: WeakMap<Node, Node>
+  #origins: WeakMap<object, Node>
   #locations: Map<Node, Location>
   #validated = new Set<DocumentSchema>()
   #validating = false
@@ -82,7 +81,10 @@ export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
   }
 
   location(value: Node): Location<Variant> {
-    return this.#locations.get(this.node(value))! as Location<Variant>
+    const location = this.#locations.get(this.node(value))
+    if (!location) throw new DocumentValidationError('Missing node location')
+
+    return location as Location<Variant>
   }
 
   hasDefinition(definition: NodeDefinition): boolean {
@@ -160,7 +162,9 @@ export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
 
     // A render plan can refer to any snapshot from this document's lineage.
     for (const node of this.#locations.keys()) {
-      const origin = this.#origins.get(node)!
+      const origin = this.#origins.get(node)
+      if (!origin) throw new DocumentValidationError('Missing node origin')
+
       const replacement = context.node(node)
       this.#origins.set(replacement, origin)
       context.#snapshots.set(origin, replacement)
@@ -182,12 +186,20 @@ export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
     const pending = [...nodes].reverse()
 
     while (pending.length) {
-      const node = this.node(pending.pop()!)
+      const next = pending.pop()
+      if (next === undefined) {
+        throw new TypeError('Node does not belong to this document')
+      }
+
+      const node = this.node(next)
       yield node
 
       if (node.children && descend(node)) {
         for (let i = node.children.length - 1; i >= 0; i--) {
-          pending.push(node.children[i]!)
+          const child = node.children[i]
+          if (!child) throw new DocumentValidationError('Missing child node')
+
+          pending.push(child)
         }
       }
     }

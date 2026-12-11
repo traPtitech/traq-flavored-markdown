@@ -39,7 +39,7 @@ const props = withDefaults(
     readonly?: boolean
     markdown?: boolean
     preparePaste?: PreparePaste
-    documentKey?: string | number
+    documentKey?: string | number | undefined
     testId?: string
   }>(),
   {

@@ -1,12 +1,14 @@
 import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/definitions'
 import { renderAttributes } from '@traq-flavored-markdown/core/html'
-import type {
-  ReadonlyNode,
-  RenderContext
+import {
+  type ReadonlyNode,
+  type RenderContext,
+  RenderPlugin
 } from '@traq-flavored-markdown/core/renderer'
-import { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
-import { definitions } from '@traq-flavored-markdown/plugin-extensions/nodes'
-import { names } from '@traq-flavored-markdown/plugin-extensions/nodes'
+import {
+  definitions,
+  names
+} from '@traq-flavored-markdown/plugin-extensions/nodes'
 
 export interface ExtensionsHtmlOptions {
   /** Return trusted HTML; absent adapters preserve escaped source. */

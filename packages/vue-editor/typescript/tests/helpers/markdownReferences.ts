@@ -40,7 +40,7 @@ export const markdownReferenceCodec: ReferenceCodec<TestReference> = {
   serialize: serializeInput,
   normalize: (parts, analysis) =>
     normalize(parts, analysis).flatMap((part, index) =>
-      parts[index].type === 'reference' && part.type === 'text'
+      parts[index]?.type === 'reference' && part.type === 'text'
         ? [{ index, text: part.text }]
         : []
     )

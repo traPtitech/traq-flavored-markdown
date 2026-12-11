@@ -31,7 +31,7 @@ export const nullable =
 export const oneOf =
   <const T>(...values: T[]) =>
   (value: unknown): value is T =>
-    (values as readonly unknown[]).includes(value)
+    values.some(candidate => candidate === value)
 
 export const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)

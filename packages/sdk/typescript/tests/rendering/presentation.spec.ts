@@ -150,7 +150,7 @@ test('hex color stamps render complete RGB and RGBA values without resolving ima
     const document = parser.parseInline(literal)
     expect(document.document.children).toHaveLength(1)
 
-    expect(document.document.children[0].data).toMatchObject({
+    expect(document.document.children[0]?.data).toMatchObject({
       literal,
       kind: { type: kind, [kind === 'hex_color' ? 'rgb' : 'rgba']: value }
     })
@@ -252,7 +252,7 @@ test('reference rendering rejects script links and escapes labels', () => {
 test('table handlers reject forged alignment metadata', () => {
   const view = rendering.createHtmlRenderer()
   const document = parser.parse('| a |\n| - |\n| b |').toMutable()
-  const table = document.children[0]
+  const table = document.children[0]!
   table.data = { alignments: ['left;position:fixed'] } as never
   expect(() => view.render(document)).toThrow(/Invalid node payload/)
 })

@@ -1,6 +1,8 @@
 import type { DocumentInput } from '@traq-flavored-markdown/core'
-import { PresetBuilder } from '@traq-flavored-markdown/core/renderer'
-import { createRenderer } from '@traq-flavored-markdown/core/renderer'
+import {
+  PresetBuilder,
+  createRenderer
+} from '@traq-flavored-markdown/core/renderer'
 import { createHtmlPlugin as createCommonMarkHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import { createHtmlPlugin as createExtensionsHtmlPlugin } from '@traq-flavored-markdown/plugin-extensions/renderer'
 import { createHtmlPlugin as createTraqHtmlPlugin } from '@traq-flavored-markdown/plugin-traq/renderer'
@@ -11,10 +13,10 @@ import {
   messageSchema
 } from '../traq/messages/analysis.js'
 import { normalizeTraqOrigin } from '../traq/messages/cards.js'
-import { resolveOptions } from '../traq/profile/options.js'
-import type {
-  HtmlRendererOptions,
-  ResolvedOptions
+import {
+  type HtmlRendererOptions,
+  type ResolvedOptions,
+  resolveOptions
 } from '../traq/profile/options.js'
 import { configureCondensed } from '../traq/views/condensed.js'
 import { messageRenderPlan } from '../traq/views/plan.js'

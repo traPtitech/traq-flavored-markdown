@@ -56,8 +56,9 @@ function document(): ReadonlyDocument {
 test('table nodes share dispatch, ancestry, column alignment and node-bound plans', () => {
   const input = document()
   const table = input.children[0]
-  const [header, body] = table.children!
-  const cell = header.children![0]
+  const [header, body] = table?.children ?? []
+  const cell = header?.children?.[0]
+  if (!table || !body || !cell) throw new Error('Incomplete table fixture')
   const ancestry: string[][] = []
 
   const textDefinition = defineNode('text', () => true, {

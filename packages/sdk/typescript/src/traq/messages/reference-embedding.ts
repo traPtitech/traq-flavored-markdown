@@ -1,5 +1,4 @@
-import { SourceText } from '@traq-flavored-markdown/core'
-import type { SourceEdit } from '@traq-flavored-markdown/core'
+import { type SourceEdit, SourceText } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 
 import type {

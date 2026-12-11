@@ -1,14 +1,14 @@
 import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
 import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
-import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import {
+  definitions,
+  names
+} from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 import { codeLanguage } from '../semantics.js'
-import type { CommonMarkHtmlOptions } from './options.js'
+import type { CommonMarkHtmlOptions, ResolvedOptions } from './options.js'
 
-type BlockOptions = Required<
-  Pick<CommonMarkHtmlOptions, 'rawHtml' | 'xhtmlOut' | 'isBlockSpacing'>
-> &
+type BlockOptions = ResolvedOptions<'rawHtml' | 'xhtmlOut' | 'isBlockSpacing'> &
   Pick<CommonMarkHtmlOptions, 'highlight'>
 
 export function registerBlockHandlers(
