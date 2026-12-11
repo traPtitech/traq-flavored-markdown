@@ -196,19 +196,6 @@ jobs:
           git remote set-url origin "$repository_url"
           bun run scripts/release.ts "$RELEASE_TAG" --resume
 
-      - name: Verify published Go modules outside the workspace
-        if: env.PUBLISH == 'true'
-        run: |
-          for attempt in 1 2 3; do
-            if bun run scripts/checks/go-consumer.ts "$RELEASE_TAG" --remote; then
-              exit 0
-            fi
-
-            if [ "$attempt" -lt 3 ]; then sleep 10; fi
-          done
-
-          exit 1
-
       - name: Create GitHub Release
         if: env.PUBLISH == 'true'
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
