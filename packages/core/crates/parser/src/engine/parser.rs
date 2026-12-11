@@ -111,7 +111,7 @@ impl Parser {
 
         let syntax = crate::syntax::SyntaxTree {
             children: syntax,
-            detached: std::mem::take(&mut budget.detached_syntax),
+            detached: budget.take_detached_syntax(),
         };
 
         if capture {

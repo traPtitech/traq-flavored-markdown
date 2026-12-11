@@ -41,7 +41,7 @@ impl Grammar {
         let mut dispatch = std::array::from_fn(|_| Vec::new());
 
         for (index, rule) in inline.iter().enumerate() {
-            let markers = rule.data.implementation.markers;
+            let markers = rule.markers();
 
             for (byte, candidates) in dispatch.iter_mut().enumerate() {
                 if markers.is_empty() || markers.contains(&(byte as u8)) {

@@ -17,7 +17,7 @@ pub extern "C" fn configure_extractor() -> u32 {
         })();
 
         io.reply(&result);
-        io.output.len() as u32
+        io.output_len()
     })
 }
 
@@ -35,6 +35,6 @@ pub extern "C" fn extract() -> u32 {
         });
 
         io.reply(&result);
-        io.output.len() as u32
+        io.output_len()
     })
 }

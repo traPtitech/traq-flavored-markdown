@@ -7,7 +7,7 @@ use super::{
 use markdown_ast::{AnyPayload, NodeData};
 use std::sync::Arc;
 
-pub(crate) type TextFactory = Arc<dyn Fn(String) -> AnyPayload + Send + Sync>;
+pub(super) type TextFactory = Arc<dyn Fn(String) -> AnyPayload + Send + Sync>;
 
 #[derive(Clone, Default)]
 struct Definition {
@@ -178,7 +178,7 @@ impl SyntaxPlugin {
         Arc::ptr_eq(&self.definition, &other.definition)
     }
 
-    pub(crate) fn description(&self) -> String {
+    pub(super) fn description(&self) -> String {
         self.namespace().map_or_else(
             || self.name().into(),
             |g| format!("{}/{}", group_description(g), self.name()),
@@ -186,7 +186,7 @@ impl SyntaxPlugin {
     }
 }
 
-pub(crate) fn group_description(group: &PluginGroup) -> String {
+fn group_description(group: &PluginGroup) -> String {
     let mut names = vec![group.name()];
     let mut parent = group.parent();
 

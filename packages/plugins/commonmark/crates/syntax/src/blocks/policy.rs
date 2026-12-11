@@ -14,14 +14,12 @@ pub enum Interrupt {
 }
 
 #[derive(Default)]
-pub(crate) struct BlockSpacing {
+pub(super) struct BlockSpacing {
     pub loose: bool,
     last_nonblank: Option<LineIndex>,
 }
 
-pub(crate) struct CommonmarkBlocks;
-
-impl BlockPolicy for CommonmarkBlocks {
+impl BlockPolicy for super::CommonmarkBlocks {
     fn after_match(
         &self,
         input: &BlockInput<'_>,

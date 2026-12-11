@@ -3,21 +3,24 @@ use std::sync::Arc;
 /// A typed, shareable rule. Labels describe rules; they never identify them.
 #[derive(Clone)]
 pub struct Rule<T: Clone> {
-    pub(crate) data: Arc<RuleData<T>>,
+    implementation: Arc<T>,
     label: Option<String>,
 }
 
-#[derive(Clone)]
-pub(crate) struct RuleData<T: Clone> {
-    pub implementation: T,
-}
-
 impl<T: Clone> Rule<T> {
-    pub(crate) fn from(implementation: T) -> Self {
+    pub(super) fn from(implementation: T) -> Self {
         Self {
-            data: Arc::new(RuleData { implementation }),
+            implementation: Arc::new(implementation),
             label: None,
         }
+    }
+
+    pub(super) fn implementation(&self) -> &T {
+        &self.implementation
+    }
+
+    pub(super) fn implementation_mut(&mut self) -> &mut T {
+        Arc::make_mut(&mut self.implementation)
     }
 
     #[must_use]
@@ -30,11 +33,11 @@ impl<T: Clone> Rule<T> {
         self.label.as_deref()
     }
 
-    pub(crate) fn same(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.data, &other.data)
+    pub(super) fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.implementation, &other.implementation)
     }
 
-    pub(crate) fn description(&self) -> String {
+    pub(super) fn description(&self) -> String {
         self.name().unwrap_or("<anonymous rule>").into()
     }
 }

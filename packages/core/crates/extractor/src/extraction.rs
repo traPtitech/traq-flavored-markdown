@@ -56,8 +56,7 @@ impl<'a, R, E: From<Error>> Collector<'a> for Extraction<'_, R, E> {
         if let Some(handler) = self
             .extractor
             .preset
-            .handlers
-            .get(&context.visit.node.payload_type_id())
+            .handler(context.visit.node.payload_type_id())
         {
             handler(context, &mut self.result)?;
         }

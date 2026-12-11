@@ -29,7 +29,7 @@ pub fn unescape(source: &str) -> String {
     value
 }
 
-pub(crate) fn decode_entity(
+pub(super) fn decode_entity(
     source: &str,
     decimal_limit: usize,
     hex_limit: usize,

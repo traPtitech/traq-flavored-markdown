@@ -43,11 +43,7 @@ impl Renderer {
         let document = document.into_view()?;
 
         for visit in document.walk() {
-            if !self
-                .preset
-                .handlers
-                .contains_key(&visit.node.payload_type_id())
-            {
+            if self.preset.handler(visit.node.payload_type_id()).is_none() {
                 return Err(Error::UnsupportedNode {
                     payload_type: visit.node.payload_type_name(),
                 });
@@ -80,14 +76,13 @@ impl Context<'_> {
     }
 
     pub fn node(&self, node: &Node, output: &mut Output<'_>) -> Result<()> {
-        let handler = self
-            .renderer
-            .preset
-            .handlers
-            .get(&node.payload_type_id())
-            .ok_or(Error::UnsupportedNode {
-                payload_type: node.payload_type_name(),
-            })?;
+        let handler =
+            self.renderer
+                .preset
+                .handler(node.payload_type_id())
+                .ok_or(Error::UnsupportedNode {
+                    payload_type: node.payload_type_name(),
+                })?;
 
         handler(node, self, output)
     }

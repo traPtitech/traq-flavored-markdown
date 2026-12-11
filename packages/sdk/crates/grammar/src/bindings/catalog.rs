@@ -34,7 +34,7 @@ impl Catalog {
         &self.exports
     }
 
-    pub(crate) fn exports_mut(&mut self) -> &mut CatalogExports {
+    pub(super) fn exports_mut(&mut self) -> &mut CatalogExports {
         &mut self.exports
     }
 

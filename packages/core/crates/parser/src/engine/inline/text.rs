@@ -82,8 +82,18 @@ fn process_rule(
 
         let position = source.source_offset(input.range.start)?.get();
 
-        let matches = (entry.data.implementation.parse)(&input, budget)
+        let matches = entry
+            .parse(&input, budget)
             .map_err(|error| error.at_rule(ParsePhase::Text, entry.name(), position))?;
+
+        if matches.is_empty() {
+            if token.start < token.end {
+                result.push(token);
+            }
+
+            special = false;
+            continue;
+        }
 
         let mut begin = token.start;
 
@@ -149,4 +159,39 @@ fn process_rule(
     }
 
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unmatched_text_drops_zero_width_tokens() {
+        let source = SourceView::new("a");
+        let mut budget = Budget::new(Default::default());
+        let rule = TextRule::new(|_, _| Ok(vec![]));
+
+        let tokens = vec![
+            Token {
+                start: 0,
+                end: 1,
+                kind: TokenKind::Text("a".into()),
+            },
+            Token {
+                start: 1,
+                end: 1,
+                kind: TokenKind::Text(String::new()),
+            },
+        ];
+
+        let result = process_rule(tokens, &source, &rule, &mut budget).unwrap();
+        assert!(matches!(
+            result.as_slice(),
+            [Token {
+                start: 0,
+                end: 1,
+                kind: TokenKind::Text(value),
+            }] if value == "a"
+        ));
+    }
 }

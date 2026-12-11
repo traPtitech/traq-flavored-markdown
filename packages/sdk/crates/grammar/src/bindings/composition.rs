@@ -91,18 +91,17 @@ impl Catalog {
         &self,
         spec: &Composition,
     ) -> Result<Vec<crate::grammar::PluginGroup>, CompositionError> {
-        let mut groups: Vec<crate::grammar::PluginGroup> = vec![];
-        let mut depths = vec![];
+        let mut groups: Vec<(crate::grammar::PluginGroup, usize)> = vec![];
 
-        for (index, group) in spec.groups.iter().enumerate() {
+        for group in &spec.groups {
             let name = &group.name;
 
             let (value, depth) = if let Some(parent) = group.parent {
-                if parent.0 >= index {
-                    return Err(invalid("namespace parent must precede child"));
-                }
+                let (group, depth) = groups
+                    .get(parent.0)
+                    .ok_or_else(|| invalid("namespace parent must precede child"))?;
 
-                (groups[parent.0].group(name), depths[parent.0] + 1)
+                (group.group(name), depth + 1)
             } else {
                 (Declaration::group(name), 1)
             };
@@ -111,11 +110,10 @@ impl Catalog {
                 return Err(invalid("namespace depth limit exceeded"));
             }
 
-            groups.push(value);
-            depths.push(depth);
+            groups.push((value, depth));
         }
 
-        Ok(groups)
+        Ok(groups.into_iter().map(|(group, _)| group).collect())
     }
 
     fn compose_plugins(

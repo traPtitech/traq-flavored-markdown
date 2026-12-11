@@ -73,7 +73,7 @@ impl Contribution {
         }
     }
 
-    pub(crate) fn description(&self) -> String {
+    pub(super) fn description(&self) -> String {
         match self {
             Self::Inline(r) => r.description(),
             Self::Block(r) => r.description(),

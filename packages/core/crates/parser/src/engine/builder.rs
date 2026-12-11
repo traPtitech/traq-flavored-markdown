@@ -207,7 +207,7 @@ impl GrammarBuilder {
         lines.join("\n")
     }
 
-    pub(crate) fn validate(&self) -> Result<super::plugin::TextFactory, BuildError> {
+    fn validate(&self) -> Result<super::plugin::TextFactory, BuildError> {
         super::names::validate(self.plugins())?;
 
         let mut providers = self.plugins().filter_map(|p| p.text_factory());

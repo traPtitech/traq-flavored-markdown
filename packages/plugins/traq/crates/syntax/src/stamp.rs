@@ -53,11 +53,15 @@ fn parse_stamp(literal: &str) -> Option<Stamp> {
 
         (
             StampKind::HslColor {
-                hue: captures["hue"].bytes().fold(0u16, |value, digit| {
-                    (value * 10 + u16::from(digit - b'0')) % 360
-                }),
-                saturation: percentage(&captures["saturation"]),
-                lightness: percentage(&captures["lightness"]),
+                hue: captures
+                    .name("hue")?
+                    .as_str()
+                    .bytes()
+                    .fold(0u16, |value, digit| {
+                        (value * 10 + u16::from(digit - b'0')) % 360
+                    }),
+                saturation: percentage(captures.name("saturation")?.as_str()),
+                lightness: percentage(captures.name("lightness")?.as_str()),
             },
             &inner[end..],
         )

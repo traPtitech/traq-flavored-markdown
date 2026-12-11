@@ -46,7 +46,13 @@ impl Sub for LineIndex {
 
 /// Line indexing is distinct from byte indexing into a source view.
 #[derive(Clone, Copy)]
-pub struct Lines<'a>(pub(crate) &'a [ViewRange]);
+pub struct Lines<'a>(&'a [ViewRange]);
+
+impl<'a> Lines<'a> {
+    pub(super) const fn new(ranges: &'a [ViewRange]) -> Self {
+        Self(ranges)
+    }
+}
 
 impl<'a> Lines<'a> {
     pub fn len(self) -> usize {

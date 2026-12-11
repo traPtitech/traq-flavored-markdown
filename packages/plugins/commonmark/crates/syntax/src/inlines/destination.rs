@@ -4,7 +4,7 @@ use markdown_parser::rules::Budget;
 use markdown_parser::source::Cursor;
 use markdown_parser::source::ViewOffset;
 
-pub(crate) struct ParsedDestination {
+pub(super) struct ParsedDestination {
     pub end: usize,
     pub target: String,
     pub title: Option<String>,
@@ -15,7 +15,7 @@ pub(crate) struct ParsedTarget {
     pub target: String,
 }
 
-pub(crate) fn destination(
+pub(super) fn destination(
     source: &str,
     pos: usize,
     budget: &mut Budget,

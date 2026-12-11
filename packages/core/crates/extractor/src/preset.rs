@@ -4,8 +4,12 @@ use std::{any::TypeId, collections::HashMap, sync::Arc};
 
 /// Immutable, reusable handlers. No parser or runtime resources are retained.
 pub struct ExtractionPreset<R> {
-    builder: Arc<ExtractionPresetBuilder<R>>,
-    pub(crate) handlers: Arc<HashMap<TypeId, Handler<R>>>,
+    inner: Arc<PresetInner<R>>,
+}
+
+struct PresetInner<R> {
+    builder: ExtractionPresetBuilder<R>,
+    handlers: HashMap<TypeId, Handler<R>>,
 }
 
 pub struct ExtractionPresetBuilder<R> {
@@ -19,11 +23,11 @@ impl<R> ExtractionPresetBuilder<R> {
 
     /// Check the whole plugin before changing the builder.
     pub fn add(&mut self, plugin: &ExtractionPlugin<R>) -> Result<RegistrationHandle> {
-        self.registry.add(&plugin.handlers).map_err(Into::into)
+        self.registry.add(plugin.handlers()).map_err(Into::into)
     }
 
     pub fn registration(&self, plugin: &ExtractionPlugin<R>) -> Option<RegistrationHandle> {
-        self.registry.registration(&plugin.handlers)
+        self.registry.registration(plugin.handlers())
     }
 
     /// Remove the registration independently of later implementation edits.
@@ -33,9 +37,13 @@ impl<R> ExtractionPresetBuilder<R> {
     }
 
     pub fn build(self) -> Result<ExtractionPreset<R>> {
+        let handlers = self.registry.build_owned()?;
+
         Ok(ExtractionPreset {
-            handlers: self.registry.build()?,
-            builder: Arc::new(self),
+            inner: Arc::new(PresetInner {
+                builder: self,
+                handlers,
+            }),
         })
     }
 }
@@ -43,8 +51,7 @@ impl<R> ExtractionPresetBuilder<R> {
 impl<R> Clone for ExtractionPreset<R> {
     fn clone(&self) -> Self {
         Self {
-            handlers: self.handlers.clone(),
-            builder: self.builder.clone(),
+            inner: self.inner.clone(),
         }
     }
 }
@@ -66,8 +73,12 @@ impl<R> Default for ExtractionPresetBuilder<R> {
 }
 
 impl<R> ExtractionPreset<R> {
+    pub(super) fn handler(&self, id: TypeId) -> Option<&Handler<R>> {
+        self.inner.handlers.get(&id)
+    }
+
     pub fn to_builder(&self) -> ExtractionPresetBuilder<R> {
-        self.builder.as_ref().clone()
+        self.inner.builder.clone()
     }
 }
 
@@ -82,7 +93,7 @@ impl<R> std::fmt::Debug for ExtractionPresetBuilder<R> {
 impl<R> std::fmt::Debug for ExtractionPreset<R> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ExtractionPreset")
-            .field("registry", &self.builder.registry)
+            .field("registry", &self.inner.builder.registry)
             .finish()
     }
 }
@@ -90,7 +101,7 @@ impl<R> std::fmt::Debug for ExtractionPreset<R> {
 // Clones share an immutable implementation with opaque callbacks.
 impl<R> PartialEq for ExtractionPreset<R> {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.handlers, &other.handlers)
+        Arc::ptr_eq(&self.inner, &other.inner)
     }
 }
 
@@ -98,6 +109,6 @@ impl<R> Eq for ExtractionPreset<R> {}
 
 impl<R> std::hash::Hash for ExtractionPreset<R> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        Arc::as_ptr(&self.handlers).hash(state);
+        Arc::as_ptr(&self.inner).hash(state);
     }
 }

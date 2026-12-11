@@ -72,14 +72,14 @@ impl ParseError {
         }
     }
 
-    pub(crate) fn limit(resource: ParseResource, limits: ParseLimits) -> Self {
+    pub(super) fn limit(resource: ParseResource, limits: ParseLimits) -> Self {
         Self::ResourceLimit {
             resource,
             limit: resource.limit(limits),
         }
     }
 
-    pub(crate) fn invalid_rule(
+    pub(super) fn invalid_rule(
         phase: ParsePhase,
         rule: Option<&str>,
         position: usize,
@@ -93,7 +93,7 @@ impl ParseError {
         }
     }
 
-    pub(crate) fn at_rule(self, phase: ParsePhase, rule: Option<&str>, position: usize) -> Self {
+    pub(super) fn at_rule(self, phase: ParsePhase, rule: Option<&str>, position: usize) -> Self {
         match self {
             Self::InternalError => Self::invalid_rule(
                 phase,
@@ -218,15 +218,15 @@ impl Default for ParseLimits {
 
 /// Work spent by an unsuccessful rule is still charged to this parse.
 pub struct Budget {
-    pub(crate) limits: ParseLimits,
+    limits: ParseLimits,
     tokens: usize,
     nodes: usize,
     work: usize,
-    pub(crate) detached_syntax: Vec<crate::syntax::SyntaxMarker>,
+    detached_syntax: Vec<crate::syntax::SyntaxMarker>,
 }
 
 impl Budget {
-    pub(crate) fn new(limits: ParseLimits) -> Self {
+    pub(super) fn new(limits: ParseLimits) -> Self {
         Self {
             limits,
             tokens: 0,
@@ -234,6 +234,19 @@ impl Budget {
             work: 0,
             detached_syntax: vec![],
         }
+    }
+
+    pub(super) fn push_detached_syntax(
+        &mut self,
+        markers: Vec<crate::syntax::SyntaxMarker>,
+    ) -> Result<(), ParseError> {
+        self.spend(markers.len())?;
+        self.detached_syntax.extend(markers);
+        Ok(())
+    }
+
+    pub(super) fn take_detached_syntax(&mut self) -> Vec<crate::syntax::SyntaxMarker> {
+        std::mem::take(&mut self.detached_syntax)
     }
 
     pub fn spend(&mut self, work: usize) -> Result<(), ParseError> {
@@ -249,7 +262,7 @@ impl Budget {
         Ok(())
     }
 
-    pub(crate) fn remaining_work(&self) -> usize {
+    pub(super) fn remaining_work(&self) -> usize {
         self.limits.work.saturating_sub(self.work)
     }
 

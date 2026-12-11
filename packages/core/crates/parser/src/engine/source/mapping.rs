@@ -55,11 +55,11 @@ impl SourceMap {
 
     /// Transformations of a tab always originate in one source character,
     /// including when that tab was previously expanded and restored.
-    pub fn character_span(&self, range: Range<usize>) -> Span {
+    pub fn character_span(&self, range: Range<usize>) -> Option<Span> {
         let mut segments = self.selected(range);
-        let segment = segments.next().expect("a character has a source origin");
-        debug_assert!(segments.next().is_none());
-        segment.source
+        let span = segments.next().map(|segment| segment.source);
+        debug_assert!(span.is_some() && segments.next().is_none());
+        span
     }
 
     pub fn spans(

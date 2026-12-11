@@ -7,8 +7,8 @@ type ParseRule =
 
 #[derive(Clone)]
 pub struct InlineDefinition {
-    pub(crate) markers: &'static [u8],
-    pub(crate) parse: Arc<ParseRule>,
+    markers: &'static [u8],
+    parse: Arc<ParseRule>,
 }
 
 pub type InlineRule = Rule<InlineDefinition>;
@@ -26,6 +26,18 @@ impl InlineRule {
             parse: Arc::new(parse),
         })
     }
+
+    pub(in crate::engine) fn markers(&self) -> &'static [u8] {
+        self.implementation().markers
+    }
+
+    pub(super) fn parse(
+        &self,
+        input: &InlineInput<'_>,
+        budget: &mut Budget,
+    ) -> Result<Option<InlineMatch>, ParseError> {
+        (self.implementation().parse)(input, budget)
+    }
 }
 
 type TextParser =
@@ -33,7 +45,7 @@ type TextParser =
 
 #[derive(Clone)]
 pub struct TextDefinition {
-    pub(crate) parse: Arc<TextParser>,
+    parse: Arc<TextParser>,
 }
 
 pub type TextRule = Rule<TextDefinition>;
@@ -49,5 +61,13 @@ impl TextRule {
         Self::from(TextDefinition {
             parse: Arc::new(parse),
         })
+    }
+
+    pub(super) fn parse(
+        &self,
+        input: &TextInput<'_>,
+        budget: &mut Budget,
+    ) -> Result<Vec<TextMatch>, ParseError> {
+        (self.implementation().parse)(input, budget)
     }
 }

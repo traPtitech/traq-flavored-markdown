@@ -115,7 +115,7 @@ impl SourceView {
                     syntax.markers.push(super::syntax::SyntaxMarker::Prefix {
                         spans,
                         columns: prefix.end - prefix.start,
-                        text: self.literal(prefix.clone())?.into_owned(),
+                        text: self.literal(prefix)?.into_owned(),
                     });
                 }
             }
@@ -126,7 +126,7 @@ impl SourceView {
 
     pub fn offset(&self, position: usize) -> Result<ViewOffset, ParseError> {
         if self.text().is_char_boundary(position) {
-            Ok(ViewOffset(position))
+            Ok(ViewOffset::new(position))
         } else {
             Err(ParseError::InternalError)
         }
@@ -143,7 +143,7 @@ impl SourceView {
 
     pub fn source_offset(&self, position: ViewOffset) -> Result<SourceOffset, ParseError> {
         self.offset(position.get())?;
-        Ok(SourceOffset(self.offsets()[position.get()]))
+        Ok(SourceOffset::new(self.offsets()[position.get()]))
     }
 
     pub fn cursor<'a, 'b>(
@@ -152,6 +152,16 @@ impl SourceView {
         budget: &'b mut crate::engine::Budget,
     ) -> Result<Cursor<'a, 'b>, ParseError> {
         Cursor::new(self.text(), position, budget)
+    }
+
+    pub(super) fn line_ranges(&self) -> impl Iterator<Item = ViewRange> + '_ {
+        let mut position = 0;
+
+        self.text().split_inclusive('\n').map(move |line| {
+            let start = position;
+            position += line.len();
+            ViewOffset::new(start)..ViewOffset::new(position)
+        })
     }
 
     pub fn text(&self) -> &str {
@@ -231,6 +241,10 @@ impl SourceView {
         self.backing
             .origins
             .character_span(self.range.start + range.start..self.range.start + range.end)
+            .unwrap_or_else(|| Span {
+                start: self.offsets()[range.start],
+                end: self.offsets()[range.end],
+            })
     }
 
     pub fn join(&self, ranges: &[ViewRange]) -> Result<Self, ParseError> {
@@ -345,7 +359,7 @@ impl SourceView {
         let mut tabs = self.tabs_in(&range).peekable();
 
         if tabs.peek().is_none() {
-            return Ok(Cow::Borrowed(&self.text()[range.clone()]));
+            return Ok(Cow::Borrowed(&self.text()[range]));
         }
 
         let mut text = String::new();
@@ -394,7 +408,7 @@ impl SourceView {
         Self::mapped(self.options.clone(), text, offsets, vec![], origins)
     }
 
-    pub(crate) fn new(source: &str) -> Self {
+    pub(super) fn new(source: &str) -> Self {
         let mut text = String::with_capacity(source.len());
         let mut offsets = vec![0];
         let mut origins = SourceMap::default();
@@ -448,7 +462,7 @@ impl SourceView {
         Self::mapped(SourceOptions::default(), text, offsets, vec![], origins)
     }
 
-    pub(crate) fn span(&self, start: usize, end: usize) -> Span {
+    pub(super) fn span(&self, start: usize, end: usize) -> Span {
         debug_assert!(
             start <= end
                 && self.text().is_char_boundary(start)

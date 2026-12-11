@@ -96,7 +96,7 @@ impl State<'_> {
         let span = self.span(&mut fields, parent, previous_end)?;
 
         let kind: String = Deserialize::deserialize(fields.take("kind")?)?;
-        let raw_children = fields.0.remove("children");
+        let raw_children = fields.remove("children");
 
         let kind =
             (self.decode_kind)(&kind, fields).map_err(|error| error.at(&self.path, Some(span)))?;

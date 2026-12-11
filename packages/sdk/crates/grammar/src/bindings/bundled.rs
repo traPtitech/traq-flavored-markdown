@@ -1,7 +1,7 @@
-use crate::bindings::Catalog;
+use super::{Catalog, PRESETS, preset_exports};
 
 /// Export members are SDK API names. Display labels never resolve these members.
-pub(crate) fn catalog() -> Catalog {
+pub(super) fn catalog() -> Catalog {
     let mut catalog = Catalog::default();
 
     for feature in traq_markdown_features::all() {
@@ -19,10 +19,10 @@ pub(crate) fn catalog() -> Catalog {
         );
     }
 
-    for preset in crate::bindings::PRESETS {
-        catalog.preset(&(preset.builder)()).expect("valid preset");
+    for preset in PRESETS {
+        catalog.preset(&preset.builder()).expect("valid preset");
     }
 
-    catalog.exports_mut().presets = crate::bindings::preset_exports();
+    catalog.exports_mut().presets = preset_exports();
     catalog
 }

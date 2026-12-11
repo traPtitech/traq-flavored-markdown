@@ -2,28 +2,47 @@ use crate::{Grammar, GrammarBuilder, presets};
 
 /// One list owns both SDK names and native implementations. Builders are used
 /// only by the editable Catalog API; normal configuration uses the cached grammar.
-pub(crate) struct Preset {
-    path: &'static [&'static str],
-    pub grammar: fn() -> &'static Grammar,
-    pub builder: fn() -> GrammarBuilder,
+pub(super) struct Preset {
+    group: &'static [&'static str],
+    leaf: &'static str,
+    grammar: fn() -> &'static Grammar,
+    builder: fn() -> GrammarBuilder,
 }
 
-pub(crate) const PRESETS: &[Preset] = &[
+pub(super) const PRESETS: &[Preset] = &[
     Preset {
-        path: &["commonmark"],
+        group: &[],
+        leaf: "commonmark",
         grammar: presets::commonmark::grammar,
         builder: presets::commonmark::builder,
     },
     Preset {
-        path: &["traq", "v1"],
+        group: &["traq"],
+        leaf: "v1",
         grammar: presets::traq::v1::grammar,
         builder: presets::traq::v1::builder,
     },
 ];
 
 impl Preset {
-    pub fn name(&self) -> String {
-        self.path.join(".")
+    pub(super) fn grammar(&self) -> &'static Grammar {
+        (self.grammar)()
+    }
+
+    pub(super) fn builder(&self) -> GrammarBuilder {
+        (self.builder)()
+    }
+
+    pub(super) fn name(&self) -> String {
+        let mut name = String::new();
+
+        for part in self.group {
+            name.push_str(part);
+            name.push('.');
+        }
+
+        name.push_str(self.leaf);
+        name
     }
 }
 
@@ -33,10 +52,9 @@ pub fn preset_exports() -> super::ExportTree<super::PresetId> {
     let mut exports = super::ExportTree::new();
 
     for (index, preset) in PRESETS.iter().enumerate() {
-        let (leaf, path) = preset.path.split_last().expect("preset export path");
         let mut group = &mut exports;
 
-        for part in path {
+        for part in preset.group {
             let entry = group
                 .entry((*part).into())
                 .or_insert_with(|| super::ExportEntry::Group(super::ExportTree::new()));
@@ -51,7 +69,7 @@ pub fn preset_exports() -> super::ExportTree<super::PresetId> {
         assert!(
             group
                 .insert(
-                    (*leaf).into(),
+                    preset.leaf.into(),
                     super::ExportEntry::Id(super::PresetId(index))
                 )
                 .is_none(),
