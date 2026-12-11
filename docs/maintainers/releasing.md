@@ -36,8 +36,8 @@ tags point to the same release commit. The workflow synchronizes npm manifests,
 `bun.lock`, Go requirements and sums, and `go.work` in its isolated runner. The
 SDK Go module includes its matching Wasm as `parser.wasm`. After validating
 release metadata and building the artifacts, the workflow commits release
-metadata, publishes npm packages, pushes all tags, and
-verifies a Go consumer with `GOWORK=off` before creating the GitHub Release.
+metadata, publishes npm packages, pushes all tags, and creates the GitHub
+Release.
 The first synchronized Go release is v0.1.4; earlier npm tags have no Go module
 tags. Go v2 and later require `/v2` module paths, so the workflow rejects a
 version beyond v1 until those paths are migrated.
@@ -89,8 +89,7 @@ and bundled Go Wasm. It commits the synchronized manifests,
 `bun.lock`, `go.work`, Go sums, and tracked Go Wasm to the default branch with
 the message `chore(release): <version>`. It publishes the npm workspaces in
 dependency order derived from their manifests, then publishes
-the npm release tag and five Go module tags for that commit. A fresh consumer fetches the tagged Go SDK
-without `go.work` or local replacements and runs the bundled Wasm. The workflow
+the npm release tag and five Go module tags for that commit. The workflow
 then creates a GitHub Release with generated notes. These increment options
 produce stable npm releases using the `latest` dist-tag. The global
 `package-publish` concurrency group serializes queued releases.
@@ -150,9 +149,10 @@ failed push is reused only when it already points to the release commit.
 `--publish` performs the npm portion alone.
 The CLI prints or performs the computed plan; it never moves an existing tag.
 
-The workflow verifies a remote Go consumer and creates the GitHub Release.
-For a local recovery, run `bun run scripts/checks/go-consumer.ts v0.1.8 --remote`
-and create the GitHub Release if needed.
+The workflow creates the GitHub Release after publication. For a local
+recovery, create the GitHub Release if needed. To verify that a fresh Go
+consumer can fetch and use the published SDK, run
+`bun run scripts/checks/go-consumer.ts v0.1.8 --remote`.
 If the published content needs correction, prepare a new version.
 
 For npm's current settings, see its
