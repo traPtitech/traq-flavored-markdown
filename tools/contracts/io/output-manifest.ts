@@ -12,7 +12,7 @@ import {
 
 export const outputIndex = '.generated-outputs.json'
 
-export type Output = Readonly<{
+type Output = Readonly<{
   owner: PackageName
   path: string
   source: string

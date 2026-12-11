@@ -30,21 +30,21 @@ export type RawSchema = {
   [key: string]: unknown
 }
 
-export type NullableShape = { kind: 'nullable'; inner: Shape; name?: string }
-export type EnumShape = { kind: 'enum'; values: string[]; name?: string }
-export type LiteralShape = { kind: 'literal'; value: string; name?: string }
-export type UnionShape = { kind: 'union'; variants: Shape[]; name?: string }
+type NullableShape = { kind: 'nullable'; inner: Shape; name?: string }
+type EnumShape = { kind: 'enum'; values: string[]; name?: string }
+type LiteralShape = { kind: 'literal'; value: string; name?: string }
+type UnionShape = { kind: 'union'; variants: Shape[]; name?: string }
 
-export type StringShape = {
+type StringShape = {
   kind: 'string'
   name?: string
   minLength?: number
   maxLength?: number
 }
 
-export type BooleanShape = { kind: 'boolean'; name?: string }
+type BooleanShape = { kind: 'boolean'; name?: string }
 
-export type NumberShape = {
+type NumberShape = {
   kind: 'number'
   min: number
   max: number
@@ -59,7 +59,7 @@ export type IntegerShape = {
   name?: string
 }
 
-export type ArrayShape = {
+type ArrayShape = {
   kind: 'array'
   items: Shape
   name?: string
@@ -71,11 +71,11 @@ export type FieldShape = {
   name: string
   required: boolean
   shape: Shape
-  description?: string
+  description?: string | undefined
   default?: unknown
 }
 
-export type ObjectShape = {
+type ObjectShape = {
   kind: 'object'
   fields: FieldShape[]
   name?: string

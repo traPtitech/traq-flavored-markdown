@@ -16,12 +16,6 @@ import { emitTypeScriptDeclarations } from '../../../../tools/contracts/emitters
 import { normalizeContracts } from '../../../../tools/contracts/model/ir.ts'
 import type { ArtifactManifest } from '../../../../tools/contracts/model/manifest.ts'
 
-export type {
-  Abi,
-  Operation,
-  ArtifactManifest
-} from '../../../../tools/contracts/model/manifest.ts'
-
 export function abiFiles(manifest: ArtifactManifest) {
   const error = { ...manifest.abi.error, title: 'WireError' }
   const contracts = normalizeContracts([error], { WireError: 'response' })

@@ -16,17 +16,20 @@ import { parseVersion } from './release/version.ts'
 const registry = 'https://registry.npmjs.org'
 const packageName = (name: PackageName) => `@traq-flavored-markdown/${name}`
 
-type Mode =
-  | 'prepare'
-  | 'check'
-  | 'dry-run'
-  | 'publish'
-  | 'plan'
-  | 'files'
-  | 'inspect'
-  | 'resume'
+const modes = [
+  'prepare',
+  'check',
+  'dry-run',
+  'publish',
+  'plan',
+  'files',
+  'inspect',
+  'resume'
+] as const
 
-export type Release = {
+type Mode = (typeof modes)[number]
+
+type Release = {
   version: string
   tag: 'latest' | 'next'
   mode: Mode
@@ -40,13 +43,12 @@ export type Manifest = {
   peerDependencies?: Record<string, string>
 }
 
-export type Workspace = {
+type Workspace = {
   root: Manifest
   packages: Record<PackageName, Manifest>
 }
 
-const usage =
-  'usage: bun tools/workspace/release.ts v<version> [--prepare|--check|--dry-run|--plan|--files|--inspect|--publish|--resume]'
+const usage = `usage: bun tools/workspace/release.ts v<version> [${modes.map(mode => '--' + mode).join('|')}]`
 
 const validVersion = (version: string) => {
   try {
@@ -69,23 +71,11 @@ export const parseRelease = (args: string[]): Release => {
     throw new Error(usage)
   }
 
-  const mode = (options[0]?.slice(2) ?? 'dry-run') as Mode
-  if (
-    (options[0] && !options[0].startsWith('--')) ||
-    ![
-      'prepare',
-      'check',
-      'dry-run',
-      'publish',
-      'plan',
-      'files',
-      'inspect',
-      'resume'
-    ].includes(mode)
-  ) {
-    throw new Error(usage)
-  }
-
+  const [option] = options
+  const mode =
+    option === undefined
+      ? 'dry-run'
+      : modes.find(mode => option === '--' + mode)
   if (!mode) throw new Error(usage)
 
   return { version, tag: version.includes('-') ? 'next' : 'latest', mode }

@@ -1,6 +1,6 @@
 import { hasErrorCode } from './errors.ts'
 
-export type ProcessOptions = {
+type ProcessOptions = {
   env?: NodeJS.ProcessEnv
   timeoutMs?: number
   log?: (message: string) => void

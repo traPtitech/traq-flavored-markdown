@@ -66,7 +66,7 @@ function expression(contract: ContractShape): string {
   }
 }
 
-export function emitTypeScriptDefinition(definition: ContractDefinition) {
+function emitTypeScriptDefinition(definition: ContractDefinition) {
   return lines(
     description(definition.description),
     `export type ${definition.name} = ${expression(definition.shape)};`

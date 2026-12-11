@@ -30,7 +30,10 @@ export const owners = {
 } as const
 
 export type PackageName = keyof typeof owners
-export const packageNames = Object.keys(owners) as PackageName[]
+export const isPackageName = (name: string): name is PackageName =>
+  Object.hasOwn(owners, name)
+
+export const packageNames = Object.keys(owners).filter(isPackageName)
 
 export const nativePackageNames = packageNames.filter(
   name => name !== 'vue-editor'
@@ -39,7 +42,7 @@ export const nativePackageNames = packageNames.filter(
 export function allowsOwner(source: PackageName, destination: PackageName) {
   return (
     source === destination ||
-    (owners[source].allows as readonly PackageName[]).includes(destination)
+    owners[source].allows.some(owner => owner === destination)
   )
 }
 

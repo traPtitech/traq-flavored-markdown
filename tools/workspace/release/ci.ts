@@ -1,6 +1,6 @@
 import { isRecord } from '../infrastructure/json.ts'
 
-export type ReleaseSource = {
+type ReleaseSource = {
   repository: string
   branch: string
   revision: string

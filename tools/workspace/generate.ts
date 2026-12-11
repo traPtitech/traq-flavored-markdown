@@ -6,20 +6,23 @@ import {
   applyOutputManifest
 } from '../contracts/io/output-manifest.ts'
 import { type ContractPackage, nodeGroups } from '../contracts/model/groups.ts'
-import { nativePackageNames } from './descriptor.ts'
+import { isPackageName, nativePackageNames } from './descriptor.ts'
 import {
   planCoreContracts,
   planPluginContracts
 } from './generation/contracts.ts'
 import { readNpmPackageGraph } from './package-graph.ts'
-import { type PackageName, packageNames, repositoryRoot } from './paths.ts'
+import { type PackageName, repositoryRoot } from './paths.ts'
 
-const contractPackages = new Set<string>(
+const contractPackages: ReadonlySet<string> = new Set(
   Object.values(nodeGroups).map(group => group.owner)
 )
 
+const isContractPackage = (name: string): name is ContractPackage =>
+  contractPackages.has(name)
+
 /** Each target owns a complete output set; orchestration never belongs to the compiler. */
-export async function planBindings(packageName?: PackageName, input?: string) {
+async function planBindings(packageName?: PackageName, input?: string) {
   if (packageName === 'core') return planCoreContracts()
 
   if (packageName === 'vue-editor') return new OutputManifest()
@@ -28,8 +31,8 @@ export async function planBindings(packageName?: PackageName, input?: string) {
     return planSdkBindings(input ? path.resolve(input) : undefined)
   }
 
-  if (packageName && contractPackages.has(packageName)) {
-    return planPluginContracts(packageName as ContractPackage)
+  if (packageName && isContractPackage(packageName)) {
+    return planPluginContracts(packageName)
   }
 
   if (packageName) throw new Error('Unknown generation target: ' + packageName)
@@ -58,7 +61,7 @@ export async function main() {
   const [owner, input, ...rest] = Bun.argv.slice(2)
   if (
     rest.length ||
-    (owner !== undefined && !packageNames.includes(owner as PackageName)) ||
+    (owner !== undefined && !isPackageName(owner)) ||
     (input !== undefined && owner !== 'sdk')
   ) {
     throw new Error(
@@ -66,7 +69,7 @@ export async function main() {
     )
   }
 
-  await generateBindings(owner as PackageName | undefined, input)
+  await generateBindings(owner, input)
 }
 
 if (import.meta.main) await main()

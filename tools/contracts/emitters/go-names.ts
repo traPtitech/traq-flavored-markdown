@@ -46,7 +46,8 @@ const initialisms: Readonly<Record<string, string>> = {
 }
 
 const capitalize = (part: string) =>
-  initialisms[part.toLowerCase()] ?? part[0].toUpperCase() + part.slice(1)
+  initialisms[part.toLowerCase()] ??
+  part.charAt(0).toUpperCase() + part.slice(1)
 
 export const fieldName = (name: string) =>
   goIdentifier(

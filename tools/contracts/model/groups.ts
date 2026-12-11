@@ -26,15 +26,18 @@ export const nodeGroups = {
   }
 } as const
 
-export type NodeGroup = keyof typeof nodeGroups
+type NodeGroup = keyof typeof nodeGroups
 export type ContractPackage = (typeof nodeGroups)[NodeGroup]['owner']
 
+const isNodeGroup = (name: string): name is NodeGroup =>
+  Object.hasOwn(nodeGroups, name)
+
 export function nodeGroup(name: string) {
-  if (!Object.hasOwn(nodeGroups, name)) {
+  if (!isNodeGroup(name)) {
     throw new Error('Unknown node contract group: ' + name)
   }
 
-  return nodeGroups[name as NodeGroup]
+  return nodeGroups[name]
 }
 
 export function assertNodeGroup(

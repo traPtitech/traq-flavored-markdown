@@ -69,7 +69,7 @@ export const suites = {
 
 export type SuiteName = keyof typeof suites
 
-export type SuitePatterns = {
+type SuitePatterns = {
   include: readonly string[]
   exclude?: readonly string[]
 }

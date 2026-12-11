@@ -17,7 +17,7 @@ async function go(directory: string, args: string[], remote: boolean) {
   })
 }
 
-export async function checkGoConsumer(version: string, remote = false) {
+async function checkGoConsumer(version: string, remote = false) {
   goVersion(version)
   const { published } = await readGoPackageGraph()
   const module = published.find(module => module.owner === 'sdk')

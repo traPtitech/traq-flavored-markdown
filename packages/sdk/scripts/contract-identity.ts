@@ -69,7 +69,7 @@ function wireShape(value: Shape): unknown {
 
 const wireSchema = (schema: RawSchema) => wireShape(shape(schema))
 
-export interface IdentityContract {
+interface IdentityContract {
   abi: {
     error?: RawSchema
     operations?: Record<string, Partial<Operation>>
@@ -93,6 +93,13 @@ export function semanticContractId(manifest: IdentityContract) {
     manifest.directions ?? {}
   )
 
+  const operationSchema = (name: string) => {
+    const schema = processing[name]
+    if (!schema) throw new Error('Missing operation schema: ' + name)
+
+    return wireSchema(schema)
+  }
+
   const contract = {
     abi: {
       ...manifest.abi,
@@ -112,14 +119,12 @@ export function semanticContractId(manifest: IdentityContract) {
                       ...(requestSchema === undefined
                         ? {}
                         : {
-                            requestSchema: wireSchema(processing[requestSchema])
+                            requestSchema: operationSchema(requestSchema)
                           }),
                       ...(responseSchema === undefined
                         ? {}
                         : {
-                            responseSchema: wireSchema(
-                              processing[responseSchema]
-                            )
+                            responseSchema: operationSchema(responseSchema)
                           })
                     }
                   ]

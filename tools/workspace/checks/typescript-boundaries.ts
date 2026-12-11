@@ -1,4 +1,4 @@
-import path from 'path'
+import path from 'node:path'
 
 import { readNpmPackageGraph } from '../package-graph.ts'
 import { packageRoot } from '../paths.ts'

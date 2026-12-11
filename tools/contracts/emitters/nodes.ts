@@ -1,6 +1,5 @@
 import { normalizeContracts } from '../model/ir.ts'
-import type { RawSchema } from '../model/schema.ts'
-import { quoted as q } from '../model/schema.ts'
+import { type RawSchema, quoted as q } from '../model/schema.ts'
 import type { NodeStructure } from '../model/structure.ts'
 import { block, lines, sections, sourceFile } from './source.ts'
 import { emitTypeScriptValidators } from './typescript-validators.ts'

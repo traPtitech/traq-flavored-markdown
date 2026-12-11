@@ -1,4 +1,4 @@
-import path from 'path'
+import path from 'node:path'
 
 import { readManifest } from '../../../tools/contracts/io/io.ts'
 import {
@@ -20,7 +20,7 @@ import { presetFiles } from './codegen/presets.ts'
 import { processingFiles } from './codegen/processing.ts'
 import { exportNodeContracts } from './node-contracts.ts'
 
-export function sdkOutputManifest(manifest: ArtifactManifest) {
+function sdkOutputManifest(manifest: ArtifactManifest) {
   const files = typescriptFiles(manifest)
   files.set('go/generated_nodes.go', goNodes(manifest))
 

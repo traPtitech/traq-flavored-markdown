@@ -1,4 +1,4 @@
-import path from 'path'
+import path from 'node:path'
 
 import {
   type ArtifactMetadata,
@@ -32,15 +32,10 @@ export async function readWasmMetadata(
     }
   }
 
-  const wasm = (await WebAssembly.instantiate(module, {}))
-    .exports as unknown as {
-    contract_ptr: () => number
-    contract_len: () => number
-    memory: WebAssembly.Memory
-  }
+  const wasm = (await WebAssembly.instantiate(module, {})).exports
 
   for (const [name, signature] of Object.entries(abiExports)) {
-    const exported = (wasm as unknown as Record<string, unknown>)[name]
+    const exported = wasm[name]
     if (
       typeof exported !== 'function' ||
       exported.length !== signature.params.length
@@ -49,15 +44,26 @@ export async function readWasmMetadata(
     }
   }
 
-  const pointer = wasm.contract_ptr()
-  const length = wasm.contract_len()
+  const { contract_ptr, contract_len, memory } = wasm
   if (
+    typeof contract_ptr !== 'function' ||
+    typeof contract_len !== 'function' ||
+    !(memory instanceof WebAssembly.Memory)
+  ) {
+    throw new Error('Missing Wasm contract exports')
+  }
+
+  const pointer: unknown = contract_ptr()
+  const length: unknown = contract_len()
+  if (
+    typeof pointer !== 'number' ||
+    typeof length !== 'number' ||
     !Number.isSafeInteger(pointer) ||
     !Number.isSafeInteger(length) ||
     pointer < 0 ||
     length < 1 ||
     length > 65_536 ||
-    pointer + length > wasm.memory.buffer.byteLength
+    pointer + length > memory.buffer.byteLength
   ) {
     throw new Error('Invalid Wasm contract range')
   }
@@ -65,7 +71,7 @@ export async function readWasmMetadata(
   return parseArtifactMetadata(
     JSON.parse(
       new TextDecoder('utf-8', { fatal: true }).decode(
-        new Uint8Array(wasm.memory.buffer, pointer, length)
+        new Uint8Array(memory.buffer, pointer, length)
       )
     )
   )
