@@ -2,7 +2,7 @@ package ast
 
 import "errors"
 
-// ErrInvalidUTF8 identifies source or replacement text with invalid UTF-8.
+// ErrInvalidUTF8 identifies source, replacement text, or payloads with invalid UTF-8.
 var ErrInvalidUTF8 = errors.New("invalid UTF-8")
 
 // ValidationError identifies an invalid document without requiring message parsing.

@@ -61,7 +61,7 @@ func (s SourceText) Replace(edits []SourceEdit) (string, error) {
 	return output.String(), nil
 }
 
-// ValidateSource preserves valid bytes exactly, including BOM, CRLF and NUL.
+// ValidateSource checks the source byte limit and UTF-8 encoding.
 func ValidateSource(source string) error {
 	if len(source) > maxSourceBytes {
 		return limit("$.source", "source_bytes")
@@ -74,7 +74,7 @@ func ValidateSource(source string) error {
 	return nil
 }
 
-// IsBoundary reports whether an offset is a UTF-8 byte boundary in source.
+// IsBoundary reports whether a byte offset lies on a rune boundary in valid UTF-8 source.
 func IsBoundary(source string, position uint32) bool {
 	return uint64(position) <= uint64(len(source)) && (int(position) == len(source) || utf8.RuneStart(source[position]))
 }

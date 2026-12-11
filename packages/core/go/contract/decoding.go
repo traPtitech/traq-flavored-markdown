@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -59,16 +60,7 @@ func Object(raw json.RawMessage) (map[string]json.RawMessage, error) {
 
 func Fields(object map[string]json.RawMessage, names ...string) error {
 	for name := range object {
-		found := false
-
-		for _, allowed := range names {
-			if name == allowed {
-				found = true
-				break
-			}
-		}
-
-		if !found {
+		if !slices.Contains(names, name) {
 			return fmt.Errorf("unknown field %q", name)
 		}
 	}
@@ -86,27 +78,6 @@ func Decode[T any](raw json.RawMessage, value *T) error {
 	}
 
 	return json.Unmarshal(raw, value)
-}
-
-func hex4(raw []byte) uint16 {
-	var value uint16
-
-	for _, digit := range raw {
-		value <<= 4
-
-		switch {
-		case digit >= '0' && digit <= '9':
-			value |= uint16(digit - '0')
-
-		case digit >= 'a' && digit <= 'f':
-			value |= uint16(digit - 'a' + 10)
-
-		default:
-			value |= uint16(digit - 'A' + 10)
-		}
-	}
-
-	return value
 }
 
 // Check scalar strings only: nested objects and arrays retain one decoding pass.
@@ -160,10 +131,8 @@ func Array[T any](raw json.RawMessage, value *[]T, decode func(json.RawMessage, 
 }
 
 func Enum(value string, choices ...string) error {
-	for _, choice := range choices {
-		if value == choice {
-			return nil
-		}
+	if slices.Contains(choices, value) {
+		return nil
 	}
 
 	return fmt.Errorf("invalid enum value %q", value)

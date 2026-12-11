@@ -31,7 +31,7 @@ func EmbedReferences(
 		return "", &Error{Code: ErrorCodeInvalidRequest, Message: "embedding resolver is required"}
 	}
 
-	candidates := append([]ReferenceEmbeddingCandidate(nil), plan.Candidates...)
+	candidates := slices.Clone(plan.Candidates)
 
 	// Validate every candidate before invoking caller code, including candidates
 	// that will be skipped after an overlapping earlier replacement is resolved.
@@ -71,7 +71,7 @@ func EmbedReferences(
 			Type string `json:"type"`
 			Raw  string `json:"raw"`
 			ID   string `json:"id"`
-		}{string(candidate.Kind), candidate.Raw, id}
+		}{Type: string(candidate.Kind), Raw: candidate.Raw, ID: id}
 
 		var encoded bytes.Buffer
 		encoder := json.NewEncoder(&encoded)

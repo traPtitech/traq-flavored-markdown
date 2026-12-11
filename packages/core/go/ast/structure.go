@@ -1,8 +1,6 @@
 package ast
 
-import (
-	"slices"
-)
+import "slices"
 
 // NodeStructure is generated from a native payload's structural contract.
 type NodeStructure struct {
@@ -20,6 +18,7 @@ type ChildStructure struct {
 	HasArity bool
 }
 
+// StructuredPayload supplies a node's role and child constraints for document validation.
 type StructuredPayload interface {
 	Payload
 	NodeStructure() NodeStructure

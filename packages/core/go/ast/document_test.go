@@ -3,6 +3,7 @@ package ast
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"testing"
 )
 
@@ -37,6 +38,31 @@ func TestPayloadCodecsCannotRewriteOwnedWireData(t *testing.T) {
 
 	if document.JSONText() != string(original) || string(document.Children()[0].PayloadJSON()) != "{}" {
 		t.Fatal("payload codec changed the owned wire snapshot")
+	}
+}
+
+func TestDecodePayloadRejectsTypedNil(t *testing.T) {
+	raw := []byte(`{"source":"","children":[{"kind":"custom","span":{"start":0,"end":0},"data":{}}]}`)
+	document, err := DecodeDocument(raw, func(string) Payload { return &nestedPayload{} })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = document.Children()[0].DecodePayload((*nestedPayload)(nil))
+	var detail *ValidationError
+	if !errors.As(err, &detail) || detail.Path != "$.data" {
+		t.Fatalf("expected a validation error for typed nil: %v", err)
+	}
+}
+
+func TestNewDocumentReportsInvalidPayloadUTF8(t *testing.T) {
+	document := &MutableDocument{
+		Children: []MutableNode{{Kind: "custom", Data: &nestedPayload{Values: []string{"\xff"}}}},
+	}
+	_, err := NewDocument(document, func(string) Payload { return &nestedPayload{} })
+	var detail *ValidationError
+	if !errors.Is(err, ErrInvalidUTF8) || !errors.As(err, &detail) || detail.Path != "$.children[0].data" {
+		t.Fatalf("expected an invalid UTF-8 payload error: %v", err)
 	}
 }
 
