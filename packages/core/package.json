@@ -1,6 +1,6 @@
 {
   "name": "@traq-flavored-markdown/core",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "core Markdown contracts and HTML rendering.",
   "repository": {
     "type": "git",
