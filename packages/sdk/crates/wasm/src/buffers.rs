@@ -7,7 +7,7 @@ use crate::limits::{MAX_INPUT, MAX_OUTPUT};
 #[derive(Default)]
 pub struct Buffers {
     input: Vec<u8>,
-    pub output: Vec<u8>,
+    output: Vec<u8>,
     valid: bool,
 }
 
@@ -20,6 +20,10 @@ thread_local! {
 }
 
 impl Buffers {
+    pub(crate) fn output_len(&self) -> u32 {
+        self.output.len() as u32
+    }
+
     pub fn document(&self) -> Result<markdown_ast::Document, Error> {
         let source = self.source()?;
 

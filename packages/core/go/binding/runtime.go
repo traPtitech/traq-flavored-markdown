@@ -6,12 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
+	"math"
 	"sync"
 	"unicode/utf8"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
 
 type Operation struct {
@@ -73,7 +74,7 @@ func NewRuntime(ctx context.Context, wasm []byte, artifact Artifact) (result *Ru
 	}
 
 	if artifact.ContractID == "" || artifact.InputBytes <= 0 || artifact.OutputBytes <= 0 || artifact.MemoryPages == 0 || len(artifact.Exports) == 0 {
-		return nil, failure("contract_mismatch", "incomplete artifact descriptor")
+		return nil, failure(ErrorCodeContractMismatch, "incomplete artifact descriptor")
 	}
 
 	rt := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithMemoryLimitPages(artifact.MemoryPages).WithCloseOnContextDone(true))
@@ -95,13 +96,13 @@ func NewRuntime(ctx context.Context, wasm []byte, artifact Artifact) (result *Ru
 
 func validateExports(compiled wazero.CompiledModule, signatures map[string]Signature) error {
 	if compiled.ExportedMemories()["memory"] == nil {
-		return failure("contract_mismatch", "missing Wasm memory")
+		return failure(ErrorCodeContractMismatch, "missing Wasm memory")
 	}
 
 	for name, signature := range signatures {
 		function := compiled.ExportedFunctions()[name]
 		if function == nil || !matches(function.ParamTypes(), signature.Params) || !matches(function.ResultTypes(), signature.Results) {
-			return failure("contract_mismatch", "invalid Wasm export signature: "+name)
+			return failure(ErrorCodeContractMismatch, "invalid Wasm export signature: "+name)
 		}
 	}
 
@@ -144,14 +145,14 @@ func (r *Runtime) NewInstance(ctx context.Context, operation Operation, config s
 	defer func() { err = WithOperation(err, operation.OperationName()) }()
 
 	if r == nil || r.runtime == nil {
-		return nil, failure("disposed", "Wasm runtime is closed")
+		return nil, failure(ErrorCodeDisposed, "Wasm runtime is closed")
 	}
 
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
 	if r.closed {
-		return nil, failure("disposed", "Wasm runtime is closed")
+		return nil, failure(ErrorCodeDisposed, "Wasm runtime is closed")
 	}
 
 	if err := ctx.Err(); err != nil {
@@ -230,7 +231,7 @@ func CallDecoded[T any](ctx context.Context, i *Instance, operation Operation, i
 	defer func() { err = WithOperation(err, operation.OperationName()) }()
 
 	if i == nil || i.gate == nil {
-		return result, failure("disposed", "Wasm instance is closed")
+		return result, failure(ErrorCodeDisposed, "Wasm instance is closed")
 	}
 
 	select {
@@ -246,7 +247,7 @@ func CallDecoded[T any](ctx context.Context, i *Instance, operation Operation, i
 	}
 
 	if i.closed || i.runtime == nil {
-		return result, failure("disposed", "Wasm instance is closed")
+		return result, failure(ErrorCodeDisposed, "Wasm instance is closed")
 	}
 
 	r := i.runtime
@@ -254,7 +255,7 @@ func CallDecoded[T any](ctx context.Context, i *Instance, operation Operation, i
 	defer r.mu.RUnlock()
 
 	if r.closed {
-		return result, failure("disposed", "Wasm runtime is closed")
+		return result, failure(ErrorCodeDisposed, "Wasm runtime is closed")
 	}
 
 	// Wazero interrupts a canceled execution by closing the module. Keep the
@@ -273,7 +274,7 @@ func CallDecoded[T any](ctx context.Context, i *Instance, operation Operation, i
 	result, err = decode(raw)
 	if err != nil {
 		var zero T
-		return zero, i.poison(causedFailure("transport_error", err))
+		return zero, i.poison(causedFailure(ErrorCodeTransportError, err))
 	}
 
 	return result, nil
@@ -301,12 +302,12 @@ func (i *Instance) poison(err error) error {
 		return err
 	}
 
-	return causedFailure("transport_error", err)
+	return causedFailure(ErrorCodeTransportError, err)
 }
 
 func (i *Instance) call(ctx context.Context, operation Operation, input string, args ...uint64) (json.RawMessage, error) {
 	if i.module.IsClosed() {
-		return nil, failure("disposed", "Wasm instance is closed")
+		return nil, failure(ErrorCodeDisposed, "Wasm instance is closed")
 	}
 
 	if len(args) != len(operation.Params) {
@@ -320,7 +321,7 @@ func (i *Instance) call(ctx context.Context, operation Operation, input string, 
 	}
 
 	for _, arg := range args {
-		if arg > uint64(^uint32(0)) {
+		if arg > math.MaxUint32 {
 			return nil, failure("invalid_request", "operation argument is outside i32")
 		}
 	}
@@ -344,11 +345,11 @@ func (i *Instance) call(ctx context.Context, operation Operation, input string, 
 	}
 
 	if pointer == 0 {
-		return nil, i.poison(failure("transport_error", "Wasm rejected bounded input allocation"))
+		return nil, i.poison(failure(ErrorCodeTransportError, "Wasm rejected bounded input allocation"))
 	}
 
 	if !i.module.Memory().Write(pointer, []byte(input)) {
-		return nil, i.poison(failure("transport_error", "invalid Wasm input range"))
+		return nil, i.poison(failure(ErrorCodeTransportError, "invalid Wasm input range"))
 	}
 
 	length, err := i.invoke(ctx, operation.Export, args...)
@@ -357,7 +358,7 @@ func (i *Instance) call(ctx context.Context, operation Operation, input string, 
 	}
 
 	if length == 0 || uint64(length) > uint64(artifact.OutputBytes) {
-		return nil, i.poison(failure("transport_error", "invalid Wasm output length"))
+		return nil, i.poison(failure(ErrorCodeTransportError, "invalid Wasm output length"))
 	}
 
 	pointer, err = i.invoke(ctx, "output_ptr")
@@ -367,12 +368,12 @@ func (i *Instance) call(ctx context.Context, operation Operation, input string, 
 
 	output, ok := i.module.Memory().Read(pointer, length)
 	if !ok {
-		return nil, i.poison(failure("transport_error", "invalid Wasm output range"))
+		return nil, i.poison(failure(ErrorCodeTransportError, "invalid Wasm output range"))
 	}
 
 	result, err := decodeReply(output, operation, artifact.ContractID, artifact.DecodeError)
 	var typed *Error
-	if err != nil && (!errors.As(err, &typed) || typed.Code == "transport_error" || typed.Code == "contract_mismatch") {
+	if err != nil && (!errors.As(err, &typed) || typed.Code == ErrorCodeTransportError || typed.Code == ErrorCodeContractMismatch) {
 		return nil, i.poison(err)
 	}
 
@@ -382,7 +383,7 @@ func (i *Instance) call(ctx context.Context, operation Operation, input string, 
 func (i *Instance) invoke(ctx context.Context, name string, args ...uint64) (uint32, error) {
 	function := i.module.ExportedFunction(name)
 	if function == nil {
-		return 0, failure("transport_error", "missing Wasm export: "+name)
+		return 0, failure(ErrorCodeTransportError, "missing Wasm export: "+name)
 	}
 
 	values, err := function.Call(ctx, args...)
@@ -394,15 +395,15 @@ func (i *Instance) invoke(ctx context.Context, name string, args ...uint64) (uin
 		return 0, err
 	}
 
-	if len(values) != 1 || values[0] > uint64(^uint32(0)) {
-		return 0, failure("transport_error", "invalid Wasm result: "+name)
+	if len(values) != 1 || values[0] > math.MaxUint32 {
+		return 0, failure(ErrorCodeTransportError, "invalid Wasm result: "+name)
 	}
 
 	return uint32(values[0]), nil
 }
 
 func decodeReply(output []byte, operation Operation, contractID string, decodeError func(json.RawMessage) (*Error, error)) (json.RawMessage, error) {
-	malformed := func() (json.RawMessage, error) { return nil, failure("transport_error", "malformed Wasm reply") }
+	malformed := func() (json.RawMessage, error) { return nil, failure(ErrorCodeTransportError, "malformed Wasm reply") }
 
 	if contract.ValidateJSON(output) != nil {
 		return malformed()
@@ -439,7 +440,7 @@ func decodeReply(output []byte, operation Operation, contractID string, decodeEr
 		}
 
 		if received != contractID {
-			return nil, failure("contract_mismatch", "Wasm contract does not match this SDK")
+			return nil, failure(ErrorCodeContractMismatch, "Wasm contract does not match this SDK")
 		}
 	}
 

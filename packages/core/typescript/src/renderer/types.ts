@@ -1,7 +1,6 @@
 import type { DeepReadonly, DocumentInput, ReadonlyNode, Span } from '../ast.js'
 import type { DocumentContext } from '../document.js'
-import type { NodeVariant } from '../nodes.js'
-import type { NodeDefinition } from '../nodes.js'
+import type { NodeDefinition, NodeVariant } from '../nodes.js'
 
 export type { DocumentInput, ReadonlyNode, ReadonlyDocument } from '../ast.js'
 

@@ -17,30 +17,31 @@ import {
 
 export const profileIds = ['render', 'inline', 'plainText'] as const
 export const frontendProfileIds = ['render', 'inline'] as const
-export const profileSchema = enumeration('ProfileId', profileIds)
+const profileSchema = enumeration('ProfileId', profileIds)
 export type ProfileId = Infer<typeof profileSchema>
 
-export const isProfileId = (value: unknown): value is ProfileId =>
-  typeof value === 'string' && profileIds.includes(value as ProfileId)
+const isProfileId = (value: unknown): value is ProfileId =>
+  profileIds.some(profile => profile === value)
 
 export const byProfile = <T>(
   create: (profile: ProfileId) => T
-): Record<ProfileId, T> =>
-  Object.fromEntries(
-    profileIds.map(profile => [profile, create(profile)])
-  ) as Record<ProfileId, T>
+): Record<ProfileId, T> => {
+  const [render, inline, plainText] = profileIds
+
+  return {
+    [render]: create(render),
+    [inline]: create(inline),
+    [plainText]: create(plainText)
+  }
+}
 
 export const defaultWarmups = 200
 
-export const outputKindSchema = enumeration('OutputKind', [
-  'html',
-  'text',
-  'error'
-])
+const outputKindSchema = enumeration('OutputKind', ['html', 'text', 'error'])
 
-export type OutputKind = Infer<typeof outputKindSchema>
+type OutputKind = Infer<typeof outputKindSchema>
 
-export const outcomeSchema = object('Outcome', {
+const outcomeSchema = object('Outcome', {
   kind: outputKindSchema,
   value: string
 })
@@ -62,7 +63,7 @@ export const parseSource = (line: string): SourceRecord => {
   return { source }
 }
 
-export const differenceSchema = object('DifferenceRow', {
+const differenceSchema = object('DifferenceRow', {
   runId: nonempty,
   index: count,
   profile: profileSchema,
@@ -76,7 +77,7 @@ export type DifferenceRow = Infer<typeof differenceSchema>
 export const parseDifferenceRow = (value: unknown): DifferenceRow =>
   parse(differenceSchema, value)
 
-export const timingSchema = object('Timing', {
+const timingSchema = object('Timing', {
   calls: count,
   totalMs: duration,
   meanUs: duration,
@@ -87,7 +88,7 @@ export const timingSchema = object('Timing', {
 
 export type Timing = Infer<typeof timingSchema>
 
-export const initializationSchema = object('Initialization', {
+const initializationSchema = object('Initialization', {
   beforeMs: duration,
   afterMs: duration
 })
@@ -106,13 +107,13 @@ export const profileResultSchema = object('ProfileResult', {
 
 export type ProfileResult = Infer<typeof profileResultSchema>
 
-export const workerResultsSchema = object('WorkerResults', {
+const workerResultsSchema = object('WorkerResults', {
   runId: nonempty,
   corpusSha256: digest,
   results: record(profileResultSchema)
 })
 
-export type WorkerResults = Infer<typeof workerResultsSchema>
+type WorkerResults = Infer<typeof workerResultsSchema>
 
 export const parseWorkerResults = (value: unknown): WorkerResults => {
   const result = parse(workerResultsSchema, value)
@@ -124,7 +125,7 @@ export const parseWorkerResults = (value: unknown): WorkerResults => {
   return result
 }
 
-export const revisionSchema = object('Revision', {
+const revisionSchema = object('Revision', {
   label: nonempty,
   revision: nonempty,
   dirty: boolean
@@ -137,33 +138,33 @@ export const artifactSchema = object('CandidateArtifacts', {
   sourceFingerprint: nonempty
 })
 
-export const dependencySchema = object('DependencyVersions', {
+const dependencySchema = object('DependencyVersions', {
   before: nonempty,
   after: nonempty
 })
 
-export const provenanceSchema = object('ComparisonProvenance', {
+const provenanceSchema = object('ComparisonProvenance', {
   before: keyedRecord(revisionSchema, frontendProfileIds, ['plainText']),
   after: revisionSchema,
   artifacts: artifactSchema,
   dependencies: record(dependencySchema)
 })
 
-export type ComparisonProvenance = Infer<typeof provenanceSchema>
+type ComparisonProvenance = Infer<typeof provenanceSchema>
 
 export const profilesFor = (run: {
   provenance: Pick<ComparisonProvenance, 'before'>
 }) =>
   profileIds.filter(profile => Object.hasOwn(run.provenance.before, profile))
 
-export const environmentSchema = object('RunEnvironment', {
+const environmentSchema = object('RunEnvironment', {
   bun: nonempty,
   go: nonempty,
   platform: nonempty,
   arch: nonempty
 })
 
-export const planSchema = object('ComparisonPlan', {
+const planSchema = object('ComparisonPlan', {
   format: enumeration('ProtocolVersion', ['1']),
   runId: nonempty,
   corpus: nonempty,
@@ -192,14 +193,12 @@ export const runSummarySchema = object('RunSummary', {
   environment: environmentSchema
 })
 
-export type RunSummary = Infer<typeof runSummarySchema>
-
-export const manifestFileSchema = object('RunFile', {
+const manifestFileSchema = object('RunFile', {
   path: nonempty,
   sha256: digest
 })
 
-export const manifestSchema = object('CompletedRun', {
+const manifestSchema = object('CompletedRun', {
   format: enumeration('ManifestVersion', ['1']),
   runId: nonempty,
   corpusSha256: digest,

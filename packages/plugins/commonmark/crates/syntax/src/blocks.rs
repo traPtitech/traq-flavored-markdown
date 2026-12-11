@@ -1,10 +1,10 @@
 mod policy;
-pub(crate) use policy::CommonmarkBlocks;
+pub(super) struct CommonmarkBlocks;
 pub use policy::Interrupt;
 mod definition;
 mod leaf;
 mod list;
-pub(crate) mod markers;
+mod markers;
 mod paragraph;
 pub mod quote;
 

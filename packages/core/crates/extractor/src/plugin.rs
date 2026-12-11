@@ -7,7 +7,7 @@ use std::sync::Arc;
 pub(crate) type Handler<R> = Arc<dyn Fn(AnalysisContext<'_>, &mut R) -> Result<()> + Send + Sync>;
 
 pub struct ExtractionPlugin<R> {
-    pub(crate) handlers: Handlers<Handler<R>>,
+    handlers: Handlers<Handler<R>>,
 }
 
 impl<R> Clone for ExtractionPlugin<R> {
@@ -19,6 +19,10 @@ impl<R> Clone for ExtractionPlugin<R> {
 }
 
 impl<R> ExtractionPlugin<R> {
+    pub(super) fn handlers(&self) -> &Handlers<Handler<R>> {
+        &self.handlers
+    }
+
     pub fn new(declaration: &Declaration) -> Self {
         Self {
             handlers: Handlers::new(declaration),

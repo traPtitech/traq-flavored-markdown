@@ -1,4 +1,5 @@
 //! Named native grammars and SDK metadata owned by this distribution.
+mod bundled;
 mod catalog;
 mod composition;
 mod exports;
@@ -9,13 +10,13 @@ pub use exports::{CatalogExports, ExportEntry, ExportTree};
 pub use ids::{GroupId, PluginId, PresetId, RuleId};
 
 mod presets;
-pub(crate) use presets::PRESETS;
+use presets::PRESETS;
 pub use presets::preset_exports;
 
 use std::sync::LazyLock;
 
 pub fn bundled() -> &'static Catalog {
-    static CATALOG: LazyLock<Catalog> = LazyLock::new(crate::presets::exports::catalog);
+    static CATALOG: LazyLock<Catalog> = LazyLock::new(bundled::catalog);
     &CATALOG
 }
 
@@ -26,7 +27,7 @@ pub fn grammars() -> &'static std::collections::BTreeMap<String, crate::Grammar>
         LazyLock::new(|| {
             PRESETS
                 .iter()
-                .map(|preset| (preset.name(), (preset.grammar)().clone()))
+                .map(|preset| (preset.name(), preset.grammar().clone()))
                 .collect()
         });
 

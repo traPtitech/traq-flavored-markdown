@@ -4,9 +4,13 @@ use std::ops::{Add, AddAssign, Range, Sub};
 /// Coordinates in original UTF-8 source and a normalized parser view cannot be
 /// substituted for one another. Conversion is performed by SourceView.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct SourceOffset(pub(crate) usize);
+pub struct SourceOffset(usize);
 
 impl SourceOffset {
+    pub(super) const fn new(position: usize) -> Self {
+        Self(position)
+    }
+
     pub fn get(self) -> usize {
         self.0
     }
@@ -22,9 +26,13 @@ impl SourceOffset {
 /// }
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct ViewOffset(pub(crate) usize);
+pub struct ViewOffset(usize);
 
 impl ViewOffset {
+    pub(super) const fn new(position: usize) -> Self {
+        Self(position)
+    }
+
     pub fn get(self) -> usize {
         self.0
     }

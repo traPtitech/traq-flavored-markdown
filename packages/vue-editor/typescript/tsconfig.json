@@ -1,6 +1,8 @@
 {
   "extends": "../../../tsconfig.browser.json",
   "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "preserve",

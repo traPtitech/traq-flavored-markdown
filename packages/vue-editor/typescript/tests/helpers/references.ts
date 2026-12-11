@@ -11,7 +11,10 @@ export const parseInput = (source: string): InputPart<TestReference>[] => {
   let from = 0
 
   for (const match of source.matchAll(/\[\[item:([^\]]+)\]\]/g)) {
-    const reference: unknown = JSON.parse(decodeURIComponent(match[1]))
+    const encoded = match[1]
+    if (!encoded) continue
+
+    const reference: unknown = JSON.parse(decodeURIComponent(encoded))
     if (
       !reference ||
       typeof reference !== 'object' ||

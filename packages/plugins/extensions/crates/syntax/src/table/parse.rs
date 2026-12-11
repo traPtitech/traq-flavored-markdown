@@ -6,7 +6,6 @@ use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
 use markdown_parser::rules::block::BlockInput;
 use markdown_parser::rules::block::BlockMatch;
-use markdown_parser::rules::block::DraftContent;
 use markdown_parser::rules::block::DraftNode;
 
 pub(super) fn parse(
@@ -33,22 +32,21 @@ pub(super) fn parse(
         end += 1;
     }
 
-    let mut matched = input.matched(
-        end,
+    let node = DraftNode::nodes(
+        input.span_until(end)?,
         markdown_parser::AnyPayload::new(Table { alignments: align }),
-        DraftContent::Nodes(children),
-    )?;
-
-    matched.nodes[0].syntax = input.source.syntax(
+        children,
+    )
+    .with_syntax(input.source.syntax(
         &[],
         &[(
             markdown_parser::syntax::MarkerKind::Separator,
             input.lines[first + 1].clone(),
         )],
         budget,
-    )?;
+    )?);
 
-    Ok(Some(matched))
+    Ok(Some(BlockMatch::node(end, node)))
 }
 
 fn row(

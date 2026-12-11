@@ -1,8 +1,9 @@
 import { repositoryRoot } from '../paths.ts'
 import { type SuiteName, discoverTests, suiteFor, suites } from './suites.ts'
 
+const isSuite = (name: string): name is SuiteName => Object.hasOwn(suites, name)
 const selected = Bun.argv.slice(2)
-if (selected.some(name => !Object.hasOwn(suites, name))) {
+if (!selected.every(isSuite)) {
   throw new Error('Expected test suite: ' + Object.keys(suites).join(', '))
 }
 
@@ -13,9 +14,9 @@ if (!files.length) throw new Error('No TypeScript tests discovered')
 // cannot silently fall out of the selected resource graph.
 const classified = files.map(file => ({ file, suite: suiteFor(file) }))
 
-for (const suite of (selected.length
+for (const suite of selected.length
   ? selected
-  : Object.keys(suites)) as SuiteName[]) {
+  : Object.keys(suites).filter(isSuite)) {
   const tests = classified
     .filter(test => test.suite === suite)
     .map(({ file }) => './' + file.replaceAll('\\', '/'))

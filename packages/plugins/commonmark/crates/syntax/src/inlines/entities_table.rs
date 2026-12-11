@@ -1,6 +1,6 @@
 // Generated from entities (BSD-2-Clause) and html-escape entity names (MIT).
 // See THIRD_PARTY_NOTICES.md. Keep the table sorted for binary search.
-pub(crate) static NAMED: &[(&str, &str)] = &[
+pub(super) static NAMED: &[(&str, &str)] = &[
     ("AElig", "\u{c6}"),
     ("AMP", "\u{26}"),
     ("Aacute", "\u{c1}"),

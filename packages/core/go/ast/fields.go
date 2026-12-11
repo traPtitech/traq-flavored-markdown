@@ -38,7 +38,7 @@ func exactFields(raw []byte, shape reflect.Type) error {
 
 	for i := 0; i < shape.NumField(); i++ {
 		field := shape.Field(i)
-		name := strings.Split(field.Tag.Get("json"), ",")[0]
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 
 		if name != "-" {
 			allowed[name] = field.Type

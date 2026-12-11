@@ -17,7 +17,7 @@ const fieldName = (name: string) =>
     .replace(/Ms$/, 'MS')
     .replace(/Us$/, 'US')
 
-export function goProtocolTypes() {
+function goProtocolTypes() {
   const definitions = new Map<string, string>()
 
   const typeName = (schema: Schema): string => {

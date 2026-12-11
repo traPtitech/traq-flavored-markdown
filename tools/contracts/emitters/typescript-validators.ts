@@ -3,8 +3,7 @@ import {
   type ContractShape,
   normalizeContracts
 } from '../model/ir.ts'
-import type { RawSchema } from '../model/schema.ts'
-import { quoted as q, typeName } from '../model/schema.ts'
+import { type RawSchema, quoted as q, typeName } from '../model/schema.ts'
 import type { NodeStructure } from '../model/structure.ts'
 import { block, lines, sections, sourceFile } from './source.ts'
 

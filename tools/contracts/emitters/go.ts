@@ -16,7 +16,7 @@ const typeName = fieldName
 function declarationName(name: string, context: GoContext) {
   const goName = typeName(name)
   return context.privateNames.has(name)
-    ? goName[0].toLowerCase() + goName.slice(1)
+    ? goName.charAt(0).toLowerCase() + goName.slice(1)
     : goName
 }
 
@@ -451,7 +451,7 @@ function unionDeclaration(
   )
 }
 
-export type GoFragment = { source: string; imports: ReadonlySet<GoImport> }
+type GoFragment = { source: string; imports: ReadonlySet<GoImport> }
 
 const importPaths = {
   json: 'encoding/json',

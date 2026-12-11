@@ -12,8 +12,7 @@ import {
 import { names as traq } from '@traq-flavored-markdown/plugin-traq/nodes'
 
 import { schema } from '../../generated/nodes.js'
-import { parseResourceCardUrl } from './cards.js'
-import type { ResourceCard } from './cards.js'
+import { type ResourceCard, parseResourceCardUrl } from './cards.js'
 
 export const messageSchema = schema.withUnknownNodes()
 
@@ -37,7 +36,7 @@ export interface MessageAnalysis {
   readonly endsWithResourceCard: boolean
 }
 
-export function isStandaloneLink(
+function isStandaloneLink(
   node: ReadonlyNode,
   previous: ReadonlyNode | undefined,
   links: ReadonlyMap<ReadonlyNode, MessageLink>

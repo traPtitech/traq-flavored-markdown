@@ -2,8 +2,7 @@ import { useEditor } from '@tiptap/vue-3'
 import { useResizeObserver } from '@vueuse/core'
 import { type Ref, computed, nextTick, watch } from 'vue'
 
-import type { SuggestionController } from '../types.js'
-import type { ReferenceInputAdapter } from '../types.js'
+import type { ReferenceInputAdapter, SuggestionController } from '../types.js'
 import {
   type ReferenceInputHandle,
   contentToParts,
@@ -21,7 +20,8 @@ import { createInputEventHandlers } from './input/events.js'
 import {
   type InputRuntimeState,
   inputLifecycleKey,
-  inputLifecycleMetadata
+  inputLifecycleMetadata,
+  inputRuntimeFields
 } from './input/lifecycle.js'
 import { isIOS } from './input/platform.js'
 import useInputComposition from './input/useComposition.js'
@@ -65,8 +65,8 @@ export default function useReferenceEditor<R>(
     const previous = inputLifecycleKey.getState(current.state)
 
     if (
-      (['composing', 'focused', 'markdown'] as const).every(
-        key => !(key in runtime) || previous?.[key] === runtime[key]
+      inputRuntimeFields.every(
+        key => !Object.hasOwn(runtime, key) || previous?.[key] === runtime[key]
       )
     ) {
       return

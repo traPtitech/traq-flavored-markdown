@@ -1,35 +1,23 @@
 use super::{
-    BlockBatch, BlockInput, DraftContent, DraftNode, Following, LineIndex, Lines, ResolvedBlock,
+    BlockInput, DraftContent, DraftNode, Following, LineIndex, Lines, ResolvedBlock,
     ResolvedContent,
 };
 
 use crate::{
     ParseError,
-    engine::{
-        Budget, Grammar, ParsePhase, ParseState, inline,
-        source::{SourceView, ViewOffset, ViewRange},
-    },
+    engine::{Budget, Grammar, ParsePhase, ParseState, inline, source::SourceView},
 };
 
 fn blank(text: &str) -> bool {
     text.bytes().all(|b| b == b' ' || b == b'\t')
 }
 
-fn lines(text: &str) -> Vec<ViewRange> {
-    let mut position = 0;
-
-    text.split_inclusive('\n')
-        .map(|line| {
-            let range = position..position + line.len();
-            position = range.end;
-            range
-        })
-        .filter(|range| text[range.clone()].ends_with('\n') || !blank(&text[range.clone()]))
-        .map(|range| ViewOffset(range.start)..ViewOffset(range.end))
-        .collect()
+struct BlockBatch {
+    nodes: Vec<ResolvedBlock>,
+    metadata: ParseState,
 }
 
-pub(crate) fn parse(
+pub(in crate::engine) fn parse(
     source: &SourceView,
     grammar: &Grammar,
     budget: &mut Budget,
@@ -67,7 +55,15 @@ fn tokenize(
     budget.nesting(depth)?;
     budget.spend(source.work_len())?;
 
-    let lines = lines(source.text());
+    let mut lines: Vec<_> = source.line_ranges().collect();
+
+    if lines.last().is_some_and(|line| {
+        let text = &source[line.clone()];
+        !text.ends_with('\n') && blank(text)
+    }) {
+        lines.pop();
+    }
+
     let (mut position, mut nodes) = (LineIndex::new(0), vec![]);
     let mut metadata = ParseState::default();
 
@@ -76,7 +72,7 @@ fn tokenize(
 
         let input = BlockInput {
             source,
-            lines: Lines(&lines),
+            lines: Lines::new(&lines),
             start: position,
             grammar,
         };
@@ -84,15 +80,14 @@ fn tokenize(
         let found = match_block(&input, budget)?;
 
         if source.captures_syntax() {
-            budget.spend(found.detached_markers.len())?;
-            budget.detached_syntax.extend(found.detached_markers);
+            budget.push_detached_syntax(found.detached_markers)?;
         }
 
         for commit in found.commits {
             commit(state, budget)?;
         }
 
-        for node in found.nodes {
+        if let Some(node) = found.node {
             nodes.push(resolve_blocks(node, grammar, budget, state, depth)?);
         }
 
@@ -124,7 +119,8 @@ fn match_block(
             .source
             .span_for(input.lines[input.start].start..input.lines[input.start].start)?
             .start;
-        if let Some(found) = (entry.data.implementation.parse)(input, budget)
+        if let Some(found) = entry
+            .parse(input, budget)
             .map_err(|error| error.at_rule(ParsePhase::Block, entry.name(), position))?
         {
             validate_match(&found, input.start, input.lines.end()).map_err(|reason| {

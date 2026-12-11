@@ -119,3 +119,24 @@ func distinctFields(decoder *json.Decoder) error {
 	_, err = decoder.Token()
 	return err
 }
+
+func hex4(raw []byte) uint16 {
+	var value uint16
+
+	for _, digit := range raw {
+		value <<= 4
+
+		switch {
+		case digit >= '0' && digit <= '9':
+			value |= uint16(digit - '0')
+
+		case digit >= 'a' && digit <= 'f':
+			value |= uint16(digit - 'a' + 10)
+
+		default:
+			value |= uint16(digit - 'A' + 10)
+		}
+	}
+
+	return value
+}

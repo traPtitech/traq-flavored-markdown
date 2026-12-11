@@ -10,8 +10,7 @@ import {
   frontendProfileIds,
   parseComparisonPlan,
   parseCompletedRun,
-  parseWorkerResults,
-  profilesFor
+  parseWorkerResults
 } from '../protocol/comparison.ts'
 import {
   authorIndexFile,
@@ -19,17 +18,17 @@ import {
   readMessageIds
 } from './message-indexes.ts'
 
-export const resultFiles = [
+const resultFiles = [
   'frontend-results.json',
   'plain-text-results.json'
 ] as const
 
-export const differenceFiles = [
+const differenceFiles = [
   'frontend-differences.jsonl',
   'plain-text-differences.jsonl'
 ] as const
 
-export const runFiles = [
+const runFiles = [
   'run.json',
   ...resultFiles,
   ...differenceFiles,
@@ -38,7 +37,7 @@ export const runFiles = [
 
 const indexFiles = [authorIndexFile, messageIdIndexFile] as const
 
-export const resultFilesFor = (plan: ComparisonPlan) =>
+const resultFilesFor = (plan: ComparisonPlan) =>
   plan.provenance.before.plainText ? resultFiles : resultFiles.slice(0, 1)
 
 export const differenceFilesFor = (plan: ComparisonPlan) =>
@@ -73,16 +72,18 @@ export async function readResults(
     }
 
     const expected =
-      file === 'frontend-results.json' ? frontendProfileIds : ['plainText']
-    if (
-      Object.keys(worker.results).length !== expected.length ||
-      expected.some(profile => !worker.results[profile])
-    ) {
+      file === 'frontend-results.json'
+        ? frontendProfileIds
+        : (['plainText'] as const)
+    if (Object.keys(worker.results).length !== expected.length) {
       throw new Error('Worker results have unexpected profiles: ' + file)
     }
 
-    for (const [key, result] of Object.entries(worker.results)) {
-      const profile = key as ProfileId
+    for (const profile of expected) {
+      const result = worker.results[profile]
+      if (!result) {
+        throw new Error('Worker results have unexpected profiles: ' + file)
+      }
       if (results[profile]) {
         throw new Error('Duplicate profile result: ' + profile)
       }
@@ -91,16 +92,12 @@ export async function readResults(
     }
   }
 
-  const selected = profilesFor(plan)
-  if (
-    Object.keys(results).length !== selected.length ||
-    selected.some(profile => !results[profile])
-  ) {
+  const { render, inline, plainText } = results
+  if (!render || !inline || (plan.provenance.before.plainText && !plainText)) {
     throw new Error('Comparison run has incomplete profile results')
   }
 
-  return results as Record<'render' | 'inline', ProfileResult> &
-    Partial<Record<'plainText', ProfileResult>>
+  return { render, inline, ...(plainText ? { plainText } : {}) }
 }
 
 export async function completeRun(plan: ComparisonPlan): Promise<CompletedRun> {

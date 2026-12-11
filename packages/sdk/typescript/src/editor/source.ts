@@ -1,5 +1,4 @@
-import type { ReadonlyNode } from '../generated/nodes.js'
-import { names } from '../generated/nodes.js'
+import { type ReadonlyNode, names } from '../generated/nodes.js'
 import type { ParsedDocument } from '../runtime/types.js'
 import type { EditorAnalysis, EditorLine, EditorRange } from './index.js'
 

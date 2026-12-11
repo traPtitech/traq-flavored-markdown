@@ -4,13 +4,17 @@ import type { ReadonlyNode } from '@traq-flavored-markdown/core/renderer'
 export type HighlightResult =
   { kind: 'content'; html: string } | { kind: 'block'; html: string }
 
+export type ResolvedOptions<K extends keyof CommonMarkHtmlOptions> = {
+  [P in K]-?: Exclude<CommonMarkHtmlOptions[P], undefined>
+}
+
 export interface CommonMarkHtmlOptions {
-  validateLink?(destination: string): boolean
-  validateImage?(destination: string): boolean
+  validateLink?: ((destination: string) => boolean) | undefined
+  validateImage?: ((destination: string) => boolean) | undefined
   imageLinkLabel?: string
-  breaks?: boolean
-  rawHtml?: 'passthrough' | 'escape'
-  xhtmlOut?: boolean
+  breaks?: boolean | undefined
+  rawHtml?: 'passthrough' | 'escape' | undefined
+  xhtmlOut?: boolean | undefined
 
   /** Return highlighted HTML, or nothing to use escaped code. */
   highlight?(code: string, language: string): HighlightResult | undefined

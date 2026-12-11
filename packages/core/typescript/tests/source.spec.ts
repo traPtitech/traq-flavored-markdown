@@ -124,6 +124,31 @@ test('document contexts own snapshots without freezing or trusting mutable calle
   expect(() => context.node({ ...node })).toThrow(/does not belong/)
 })
 
+test('walking rejects malformed roots after yielding earlier nodes', () => {
+  const first: MutableNode = {
+    kind: 'custom',
+    span: { start: 0, end: 1 },
+    data: {}
+  }
+  const last: MutableNode = {
+    kind: 'custom',
+    span: { start: 1, end: 2 },
+    data: {}
+  }
+  const context = new DocumentContext({ source: 'ab', children: [first, last] })
+  const sparse = new Array<MutableNode>(3)
+  sparse[0] = first
+  sparse[2] = last
+
+  for (const roots of [[first, null, last], [first, undefined, last], sparse]) {
+    const walk = context.walk(roots as MutableNode[])
+    expect(walk.next().value).toBe(context.node(first))
+    expect(() => walk.next()).toThrow(
+      new TypeError('Node does not belong to this document')
+    )
+  }
+})
+
 test('document context validates the whole tree before a consumer can traverse it', () => {
   const node: MutableNode = {
     kind: 'custom',

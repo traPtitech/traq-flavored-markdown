@@ -22,7 +22,10 @@ import {
   isGrammarPresetId as isBrowserPreset,
   loadRuntime
 } from '@traq-flavored-markdown/sdk/browser'
-import { analyzeForEditing } from '@traq-flavored-markdown/sdk/editor'
+import {
+  type EditorPrefix,
+  analyzeForEditing
+} from '@traq-flavored-markdown/sdk/editor'
 import { createHtmlRenderer as composeHtml } from '@traq-flavored-markdown/sdk/renderer'
 
 const runtime = await createRuntime(new Uint8Array())
@@ -30,7 +33,12 @@ const parser = runtime.createParser(presets.traq.v1)
 const document: ParsedDocument = parser.parse('text')
 const captured = parser.parseWithSyntax('**text**')
 const editing = analyzeForEditing(captured)
+const prefix: EditorPrefix | undefined = editing.lines[0]?.containers[0]?.prefix
+void prefix
+
 const selected = editing.nodes[0]
+if (!selected) throw new Error('Expected an editor node')
+
 const sourceFacts = captured.syntaxFor(selected.node)
 // @ts-expect-error source facts belong to the immutable parsed snapshot.
 sourceFacts.children.push(sourceFacts)
@@ -78,7 +86,11 @@ const customHtml: string = composeHtml({ math: { render: tex => tex } }).render(
 
 const snapshotNode = snapshot.document.children[0]
 
-if (isKnownNode(snapshotNode) && snapshotNode.kind === names.Stamp) {
+if (
+  snapshotNode &&
+  isKnownNode(snapshotNode) &&
+  snapshotNode.kind === names.Stamp
+) {
   // @ts-expect-error generated guards preserve snapshot payload ownership
   snapshotNode.data.effects.animations.push('rotate')
 }

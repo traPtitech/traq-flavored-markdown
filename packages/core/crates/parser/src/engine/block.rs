@@ -8,28 +8,23 @@ mod scan;
 
 use super::{Budget, Grammar, ParseError, ParseState, source::SourceView};
 pub use draft::{DraftContent, DraftNode, ResolvedBlock, ResolvedContent};
-pub(crate) use scan::parse;
-
-pub(super) struct BlockBatch {
-    pub(super) nodes: Vec<ResolvedBlock>,
-    pub(super) metadata: ParseState,
-}
+pub(super) use scan::parse;
 
 type Commit = Box<dyn FnOnce(&mut ParseState, &mut Budget) -> Result<(), ParseError>>;
 
 pub struct BlockMatch {
     pub end: LineIndex,
-    pub nodes: Vec<DraftNode>,
-    pub(crate) commits: Vec<Commit>,
+    pub node: Option<DraftNode>,
+    commits: Vec<Commit>,
     pub following: Following,
-    pub(crate) detached_markers: Vec<crate::syntax::SyntaxMarker>,
+    detached_markers: Vec<crate::syntax::SyntaxMarker>,
 }
 
 impl BlockMatch {
     pub fn node(end: LineIndex, node: DraftNode) -> Self {
         Self {
             end,
-            nodes: vec![node],
+            node: Some(node),
             commits: vec![],
             following: Following::Policy,
             detached_markers: vec![],
@@ -39,7 +34,7 @@ impl BlockMatch {
     pub fn ignore(end: LineIndex) -> Self {
         Self {
             end,
-            nodes: vec![],
+            node: None,
             commits: vec![],
             following: Following::Preserve,
             detached_markers: vec![],
@@ -96,7 +91,7 @@ pub struct BlockInput<'a> {
     pub source: &'a SourceView,
     pub lines: Lines<'a>,
     pub start: LineIndex,
-    pub(crate) grammar: &'a Grammar,
+    grammar: &'a Grammar,
 }
 
 impl BlockInput<'_> {
@@ -123,13 +118,9 @@ impl BlockInput<'_> {
             context: &context,
         };
 
-        self.grammar.block_rules().iter().any(|entry| {
-            entry
-                .data
-                .implementation
-                .interrupt
-                .as_ref()
-                .is_some_and(|rule| rule(&probe))
-        })
+        self.grammar
+            .block_rules()
+            .iter()
+            .any(|rule| rule.can_interrupt(&probe))
     }
 }

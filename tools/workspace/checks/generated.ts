@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import path from 'path'
+import path from 'node:path'
 
 import {
   outputIndex,

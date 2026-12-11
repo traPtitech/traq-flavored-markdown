@@ -45,12 +45,12 @@ func (p *Processor) Close() error {
 
 // Process parses and processes a Markdown document.
 func (p *Processor) Process(ctx context.Context, source string) (*ProcessedDocument, error) {
-	return p.process(ctx, source, 0)
+	return p.process(ctx, source, parseDocumentMode)
 }
 
 // ProcessInline parses and processes Markdown without block syntax.
 func (p *Processor) ProcessInline(ctx context.Context, source string) (*ProcessedDocument, error) {
-	return p.process(ctx, source, 1)
+	return p.process(ctx, source, parseInlineMode)
 }
 
 func (p *Processor) process(ctx context.Context, source string, mode uint64) (*ProcessedDocument, error) {

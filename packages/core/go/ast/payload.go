@@ -6,6 +6,8 @@ import (
 	"unicode/utf8"
 )
 
+const maxPayloadDepth = 128
+
 func nilValue(v reflect.Value) bool {
 	switch v.Kind() {
 	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice:
@@ -20,7 +22,7 @@ func validStrings(v reflect.Value, seen map[uintptr]bool, depth int, payloadByte
 		return nil
 	}
 
-	if depth > 128 {
+	if depth > maxPayloadDepth {
 		return limit("", "payload_depth")
 	}
 
@@ -39,7 +41,7 @@ func validStrings(v reflect.Value, seen map[uintptr]bool, depth int, payloadByte
 		*payloadBytes += v.Len()
 
 		if !utf8.ValidString(v.String()) {
-			return fmt.Errorf("invalid UTF-8 string")
+			return invalidUTF8("", "invalid UTF-8 string")
 		}
 
 	case reflect.Interface:

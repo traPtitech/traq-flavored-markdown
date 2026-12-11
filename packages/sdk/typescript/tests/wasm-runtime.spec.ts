@@ -25,7 +25,7 @@ test('failed requests do not poison later calls; resources remain bounded', asyn
   for (const [source, code] of [
     ['\ud800', 'invalid_utf8'],
     ['x'.repeat(65537), 'resource_limit']
-  ]) {
+  ] as const) {
     const error = captureError(() => core.parse(source))
 
     if (code === 'invalid_utf8') {
@@ -44,7 +44,9 @@ test('failed requests do not poison later calls; resources remain bounded', asyn
     code: 'invalid_request'
   })
 
-  expect(core.parseInline('**x**').document.children[0].kind).toBe(names.Strong)
+  expect(core.parseInline('**x**').document.children[0]?.kind).toBe(
+    names.Strong
+  )
   expect(core.parse('\ufefftext🦀').document.source).toBe('\ufefftext🦀')
 
   const hostile = [
@@ -132,17 +134,20 @@ test('artifact pairing, preset selection, disposal and isolated results', async 
 
   try {
     const first = traq.parseInline(':stamp:')
-    expect(first.document.children[0].kind).toBe(names.Stamp)
-    expect(isKnownNode(first.document.children[0])).toBeTruthy()
+    const stamp = first.document.children[0]
+    if (!stamp) throw new Error('Expected a stamp node')
+
+    expect(stamp.kind).toBe(names.Stamp)
+    expect(isKnownNode(stamp)).toBeTruthy()
 
     expect(
       isKnownNode({
-        ...first.document.children[0],
+        ...stamp,
         kind: 'future::ReadonlyNode'
       })
     ).toBeFalsy()
 
-    expect(common.parseInline(':stamp:').document.children[0].kind).toBe(
+    expect(common.parseInline(':stamp:').document.children[0]?.kind).toBe(
       names.Text
     )
 
@@ -154,7 +159,7 @@ test('artifact pairing, preset selection, disposal and isolated results', async 
     expect(common.parse('still open').document.source).toBe('still open')
     replacement = runtime.createParser(presets.traq.v1)
 
-    expect(replacement.parseInline(':stamp:').document.children[0].kind).toBe(
+    expect(replacement.parseInline(':stamp:').document.children[0]?.kind).toBe(
       names.Stamp
     )
   } finally {
@@ -241,7 +246,7 @@ test('Go and TypeScript fixtures retain the Rust AST for blocks and inlines', as
         for (const [mode, method] of [
           ['block', 'parse'],
           ['inline', 'parseInline']
-        ]) {
+        ] as const) {
           const expected = fixture.expected[mode as 'block' | 'inline']
 
           const source =

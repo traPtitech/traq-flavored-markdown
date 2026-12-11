@@ -45,7 +45,7 @@ test('scheme URLs, email addresses and angle links are linked while bare domains
       'contact@midorimu.si',
       'mailto:contact@midorimu.si'
     ]
-  ]) {
+  ] as const) {
     const html = view.render(parser.parseInline(source))
     expect(html, source).toContain(`href="${destination}"`)
     expect(html, source).toEndWith(`>${label}</a>`)
@@ -98,8 +98,8 @@ test('indented math after a list remains a display formula in its own block', ()
 
 test('empty quote visibility belongs to traQ presentation without synthetic AST children', () => {
   const document = parser.parse('>')
-  expect(document.document.children[0].kind).toBe(names.Blockquote)
-  expect(document.document.children[0].children ?? []).toEqual([])
+  expect(document.document.children[0]?.kind).toBe(names.Blockquote)
+  expect(document.document.children[0]?.children ?? []).toEqual([])
 
   expect(common.createHtmlRenderer().render(document)).toBe(
     '<blockquote>\n</blockquote>\n'
@@ -149,8 +149,8 @@ test('direct and reference images share parsing and renderer-specific image poli
       `![alt][image]\n\n[image]: ${url}`
     ]) {
       const document = parser.parse(source)
-      const image = document.document.children[0].children![0]
-      expect(image.kind).toBe(names.Image)
+      const image = document.document.children[0]?.children?.[0]
+      expect(image?.kind).toBe(names.Image)
       const expectedImage = `<img src="${url}" alt="alt">`
 
       expect(
@@ -190,7 +190,7 @@ test('traQ uses CommonMark link nesting and keeps URL policy out of parsing', ()
   }
 
   expect(
-    parser.parseInline('[x](javascript:alert)').document.children[0].kind
+    parser.parseInline('[x](javascript:alert)').document.children[0]?.kind
   ).toBe(names.Link)
 
   const nested = parser.parseInline(
@@ -208,7 +208,7 @@ test('traQ uses CommonMark link nesting and keeps URL policy out of parsing', ()
   }
 
   visit(nested.document.children)
-  expect(nested.document.children[0].kind).toBe(names.Text)
+  expect(nested.document.children[0]?.kind).toBe(names.Text)
 })
 
 test('omitted and undefined display options keep the same URL and raw HTML policies', () => {
@@ -229,7 +229,7 @@ test('omitted and undefined display options keep the same URL and raw HTML polic
   for (const [view, baseline] of [
     [common.createHtmlRenderer(commonUndefined), common.createHtmlRenderer()],
     [traq.createHtmlRenderer(undefinedOptions), traq.createHtmlRenderer()]
-  ]) {
+  ] as const) {
     for (const source of [
       '[x](javascript:alert)',
       '<javascript:alert>',
@@ -378,7 +378,7 @@ test('additional blank lines retain source ranges and trailing-card presentation
 
   visit(document.document.children)
   expect(blanks).toHaveLength(1)
-  expect(document.source.slice(blanks[0].span)).toBe('\n')
+  expect(document.source.slice(blanks[0]!.span)).toBe('\n')
   const origin = 'https://q.example.test'
   const file = origin + '/files/00000000-0000-0000-0000-000000000001'
   const view = traq.createMessageRenderer({ origin })

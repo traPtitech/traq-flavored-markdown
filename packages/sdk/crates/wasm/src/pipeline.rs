@@ -40,7 +40,7 @@ pub extern "C" fn configure_processor() -> u32 {
         })();
 
         io.reply(&result);
-        io.output.len() as u32
+        io.output_len()
     })
 }
 
@@ -81,6 +81,6 @@ pub extern "C" fn process(mode: u32) -> u32 {
             }
         }
 
-        io.output.len() as u32
+        io.output_len()
     })
 }

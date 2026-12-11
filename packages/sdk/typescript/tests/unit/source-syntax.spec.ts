@@ -41,13 +41,13 @@ test('source facts are immutable and belong to exactly one document snapshot', (
   const context = document()
   const input = records()
   const parsed = bindSyntax(context, input)
-  const node = context.document.children[0].children![0]
+  const node = context.document.children[0]!.children![0]!
   expect(parsed.syntaxFor(node).source!.content).toEqual([{ start: 7, end: 8 }])
-  input.nodes[1]!.content[0].end = 9
-  expect(parsed.syntaxFor(node).source!.content[0].end).toBe(8)
+  input.nodes[1]!.content[0]!.end = 9
+  expect(parsed.syntaxFor(node).source!.content[0]?.end).toBe(8)
   expect(Object.isFrozen(parsed.syntaxFor(node).source!.content)).toBe(true)
 
-  expect(() => parsed.syntaxFor(document().document.children[0])).toThrow(
+  expect(() => parsed.syntaxFor(document().document.children[0]!)).toThrow(
     /does not belong/
   )
 })
@@ -56,6 +56,7 @@ test('malformed records and source boundaries are rejected before binding', () =
   for (const input of [
     { nodes: [], detached: [] },
     { nodes: [null, null, null], detached: [] },
+    { nodes: [null, null], detached: [{ kind: 'prefix', spans: [] }] },
     {
       nodes: [null, { content: [{ start: 1, end: 4 }], markers: [] }],
       detached: []
@@ -67,7 +68,10 @@ test('malformed records and source boundaries are rejected before binding', () =
     {
       nodes: [
         null,
-        { content: [], markers: [{ kind: 'prefix', spans: [], columns: 1000 }] }
+        {
+          content: [],
+          markers: [{ kind: 'prefix', spans: [], columns: 1000, text: '' }]
+        }
       ],
       detached: []
     },
@@ -76,7 +80,7 @@ test('malformed records and source boundaries are rejected before binding', () =
         null,
         {
           content: [],
-          markers: [{ kind: 'prefix', spans: [], text: '\ud800' }]
+          markers: [{ kind: 'prefix', spans: [], columns: 1, text: '\ud800' }]
         }
       ],
       detached: []

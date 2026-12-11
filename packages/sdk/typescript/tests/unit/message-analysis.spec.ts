@@ -269,7 +269,7 @@ test('condensed labels come from an overlay while explicit links retain markup',
   const analysis = messageRenderPlan(analyzeMessage(context, origin))
 
   analysis.childText.set(
-    context.node(document.children[0].children![0]),
+    context.node(document.children[0]!.children![0]!),
     '<img src=x>'
   )
 

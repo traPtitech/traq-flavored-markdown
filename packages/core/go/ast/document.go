@@ -45,6 +45,10 @@ func (n Node) DecodePayload(output Payload) error {
 		return invalid("$.data", "payload type does not match "+n.kind)
 	}
 
+	if nilValue(reflect.ValueOf(output)) {
+		return invalid("$.data", "payload output is nil")
+	}
+
 	return json.Unmarshal(n.PayloadJSON(), output)
 }
 

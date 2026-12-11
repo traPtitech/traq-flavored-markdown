@@ -242,7 +242,7 @@ test('traQ condensed flattens full-document block structure and break nodes', ()
     ['> quote\n> next', '> quote next'],
     ['| a | b |\n| - | - |\n| c | d |', '| a | b | | c | d |'],
     ['```\na\nb\n```', '<code>a\nb\n</code>']
-  ]) {
+  ] as const) {
     expect(view.condensed.render(parser.parse(source)).html).toBe(expected)
   }
 
@@ -261,7 +261,7 @@ test('condensed numbers ordered list items from the list start', () => {
       '1. outer\n   1. inner\n   1. next\n1. last',
       '1. outer 1. inner 2. next 2. last'
     ]
-  ]) {
+  ] as const) {
     expect(view.condensed.render(parser.parse(source)).html).toBe(expected)
   }
 })
@@ -323,7 +323,7 @@ test('trailing resource URLs are omitted after inline text and both Markdown bre
       ['\n', '<p>本文</p>\n', '本文'],
       ['  \n', '<p>本文<br>\n</p>\n', '本文 '],
       ['\\\n', '<p>本文<br>\n</p>\n', '本文 ']
-    ]) {
+    ] as const) {
       const document = parser.parse('本文' + separator + url)
       const original = document.toMutable()
       const result = view.render(document)

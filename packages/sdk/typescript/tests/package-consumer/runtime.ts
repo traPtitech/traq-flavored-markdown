@@ -62,7 +62,7 @@ try {
   )
 
   check(
-    parser.parseInline(':stamp:').document.children[0].kind === names.Stamp,
+    parser.parseInline(':stamp:').document.children[0]?.kind === names.Stamp,
     'Packed parser did not load the traQ preset'
   )
 

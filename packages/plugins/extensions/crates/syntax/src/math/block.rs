@@ -2,8 +2,8 @@ use super::BlockMath;
 use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
 use markdown_parser::rules::block::BlockInput;
-use markdown_parser::rules::block::BlockMatch;
 use markdown_parser::rules::block::LineIndex;
+use markdown_parser::rules::block::{BlockMatch, DraftNode};
 
 pub(super) fn opening(line: &str) -> Option<usize> {
     let text = line.trim_start_matches(' ');
@@ -52,9 +52,13 @@ pub(super) fn parse(
         multiline_tex(input, rest, offset, &mut body, &mut markers)?
     };
 
-    let mut matched = input.leaf(end, markdown_parser::AnyPayload::new(BlockMath { tex }))?;
-    matched.nodes[0].syntax = source.syntax(&body, &markers, budget)?;
-    Ok(Some(matched))
+    let node = DraftNode::leaf(
+        input.span_until(end)?,
+        markdown_parser::AnyPayload::new(BlockMath { tex }),
+    )
+    .with_syntax(source.syntax(&body, &markers, budget)?);
+
+    Ok(Some(BlockMatch::node(end, node)))
 }
 
 fn multiline_tex(

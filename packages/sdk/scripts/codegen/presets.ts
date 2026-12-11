@@ -5,15 +5,11 @@ import {
 } from '../../../../tools/contracts/emitters/source.ts'
 import type { PresetTree } from '../../../../tools/contracts/model/manifest.ts'
 
-export type { PresetTree } from '../../../../tools/contracts/model/manifest.ts'
-
 const q = JSON.stringify
 
 function leaves(tree: PresetTree, path: string[] = []): string[][] {
   return Object.entries(tree).flatMap(([key, value]) =>
-    typeof value === 'number'
-      ? [[...path, key]]
-      : leaves(value as PresetTree, [...path, key])
+    typeof value === 'number' ? [[...path, key]] : leaves(value, [...path, key])
   )
 }
 
@@ -33,10 +29,12 @@ function frozen(tree: PresetTree, path: string[] = []): string {
 export function presetFiles(tree: PresetTree): Map<string, string> {
   const paths = leaves(tree)
 
+  const goNames: Readonly<Record<string, string | undefined>> = {
+    traq: 'Traq',
+    commonmark: 'CommonMark'
+  }
   const goName = (part: string) =>
-    (({ traq: 'Traq', commonmark: 'CommonMark' }) as Record<string, string>)[
-      part
-    ] ?? part[0].toUpperCase() + part.slice(1)
+    goNames[part] ?? part.charAt(0).toUpperCase() + part.slice(1)
 
   return new Map([
     [

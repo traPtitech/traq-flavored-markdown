@@ -36,7 +36,7 @@ impl Extractor {
         collector.finish(&document.document().source)
     }
 
-    pub(crate) fn observe<'a>(
+    fn observe<'a>(
         &self,
         node: &'a Node,
         source: &str,

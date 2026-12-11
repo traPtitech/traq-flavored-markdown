@@ -48,9 +48,7 @@ export function rewriteElements(
   const pending: DefaultTreeAdapterTypes.Node[] = [...fragment.childNodes]
   const edits: HtmlEdit[] = []
 
-  while (pending.length) {
-    const node = pending.pop()!
-
+  for (let node = pending.pop(); node; node = pending.pop()) {
     if ('tagName' in node) {
       if (
         literalElements.has(node.tagName) &&
@@ -132,8 +130,7 @@ export function normalizeHtmlSerialization(source: string): string | undefined {
   const edits: HtmlEdit[] = []
   const pending: DefaultTreeAdapterTypes.Node[] = [...fragment.childNodes]
 
-  while (pending.length) {
-    const node = pending.pop()!
+  for (let node = pending.pop(); node; node = pending.pop()) {
     const location = node.sourceCodeLocation
 
     if ('tagName' in node) {

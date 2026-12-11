@@ -28,7 +28,7 @@ export const markdownListInputKey = new PluginKey<
 export const markdownListMetadata =
   transactionMetadata<MarkdownListCompletion | null>(markdownListInputKey)
 
-export const changeMarkdownListCompletion = (
+const changeMarkdownListCompletion = (
   state: EditorState,
   action: 'continue' | 'nest'
 ) => {

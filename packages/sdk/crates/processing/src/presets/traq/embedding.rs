@@ -88,7 +88,7 @@ impl<'a> markdown_extractor::Collector<'a> for Collector<'a> {
     }
 }
 
-pub(crate) fn observe<'a>(
+fn observe<'a>(
     node: &'a Node,
     source: &str,
     allow_embedding: bool,
@@ -112,7 +112,7 @@ pub(crate) fn observe<'a>(
     allow_embedding && node.payload::<Link>().is_none() && node.payload::<Image>().is_none()
 }
 
-pub(crate) fn finish(
+fn finish(
     source: &str,
     mut result: ReferenceEmbeddingPlan,
     edits: Vec<(Span, &str)>,

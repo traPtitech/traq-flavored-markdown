@@ -313,13 +313,13 @@ test('CommonMark owns link policy and rejects malformed known payloads', () => {
   const document = parser
     .parseInline('[label](https://example.com)')
     .toMutable()
-  ;(document.children[0].data as { destination: string }).destination =
+  ;(document.children[0]!.data as { destination: string }).destination =
     'javascript:alert(1)'
 
   expect(common.createHtmlRenderer().render(document)).toBe('label')
   const heading = parser.parse('# title').toMutable()
-  expect(heading.children[0].kind).toBe(commonNodes.names.Heading)
-  Object.assign(heading.children[0].data, { level: '1 onclick="alert(1)"' })
+  expect(heading.children[0]?.kind).toBe(commonNodes.names.Heading)
+  Object.assign(heading.children[0]!.data, { level: '1 onclick="alert(1)"' })
 
   expect(() => common.createHtmlRenderer().render(heading)).toThrow(
     /Invalid node payload/

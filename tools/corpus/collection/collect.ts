@@ -8,13 +8,13 @@ import { createMessageGateway } from './gateway.ts'
 import { type SampleProgress, sampleMessages } from './sampling.ts'
 import { observeSource } from './statistics.ts'
 
-export type CollectionProgress = {
+type CollectionProgress = {
   channels: number
   messages: number
   requests: number
 }
 
-export type CollectionManifest = SampleProgress & {
+type CollectionManifest = SampleProgress & {
   format: 1
   status: 'running' | 'complete' | 'failed'
   fetchedAt: string

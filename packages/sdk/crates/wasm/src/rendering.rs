@@ -17,7 +17,7 @@ pub extern "C" fn configure_renderer() -> u32 {
         })();
 
         io.reply(&result);
-        io.output.len() as u32
+        io.output_len()
     })
 }
 
@@ -35,6 +35,6 @@ pub extern "C" fn render() -> u32 {
         });
 
         io.reply(&result);
-        io.output.len() as u32
+        io.output_len()
     })
 }

@@ -27,12 +27,11 @@ export class SourceText {
   }
 
   isBoundary(offset: number): boolean {
-    return (
-      Number.isSafeInteger(offset) &&
-      offset >= 0 &&
-      offset <= this.byteLength &&
-      (offset === this.byteLength || (this.#bytes[offset]! & 0xc0) !== 0x80)
-    )
+    if (!Number.isSafeInteger(offset) || offset < 0) return false
+    if (offset === this.byteLength) return true
+
+    const byte = this.#bytes[offset]
+    return byte !== undefined && (byte & 0xc0) !== 0x80
   }
 
   assertSpan(span: Span): void {
@@ -62,7 +61,12 @@ export class SourceText {
       throw new TypeError('Invalid source UTF-8 offset')
     }
 
-    return this.offsets().bytes[byteOffset]!
+    const result = this.offsets().bytes[byteOffset]
+    if (result === undefined || result < 0) {
+      throw new TypeError('Invalid source UTF-8 offset')
+    }
+
+    return result
   }
 
   /** Convert a JavaScript offset, rejecting positions inside surrogate pairs. */
@@ -94,8 +98,9 @@ export class SourceText {
     utf16[0] = 0
 
     for (const character of this.text) {
-      const code = character.codePointAt(0)!
-      byte += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4
+      const code = character.charCodeAt(0)
+      byte +=
+        character.length === 2 ? 4 : code < 0x80 ? 1 : code < 0x800 ? 2 : 3
       unit += character.length
       bytes[byte] = unit
       utf16[unit] = byte

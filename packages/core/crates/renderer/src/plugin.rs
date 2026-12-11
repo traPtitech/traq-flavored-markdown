@@ -10,10 +10,14 @@ pub(crate) type Handler =
 /// An implementation snapshot referring to a shared declaration.
 #[derive(Clone)]
 pub struct RenderPlugin {
-    pub(crate) handlers: Handlers<Handler>,
+    handlers: Handlers<Handler>,
 }
 
 impl RenderPlugin {
+    pub(super) fn handlers(&self) -> &Handlers<Handler> {
+        &self.handlers
+    }
+
     pub fn new(declaration: &Declaration) -> Self {
         Self {
             handlers: Handlers::new(declaration),

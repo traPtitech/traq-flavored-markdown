@@ -1,8 +1,7 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model'
 
-import type { InputPart } from '../../types.js'
-import type { ReferenceCodec } from '../../types.js'
+import type { InputPart, ReferenceCodec } from '../../types.js'
 import { editInput } from './editOperation.js'
 import { inputHistory } from './history.js'
 import { readReferenceAttrs } from './referenceAttrs.js'

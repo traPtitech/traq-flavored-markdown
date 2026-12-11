@@ -17,7 +17,7 @@ fn literal_checks_ranges_against_its_own_view() {
 
     for (start, end) in [(0, 1), (0, 9), (3, 2)] {
         let range = start..end;
-        let range = super::ViewOffset(range.start)..super::ViewOffset(range.end);
+        let range = super::ViewOffset::new(range.start)..super::ViewOffset::new(range.end);
         assert!(source.literal(range).is_err());
     }
 
@@ -403,7 +403,9 @@ fn normalized_characters_map_to_their_whole_original_spelling() {
     ] {
         assert!(
             source
-                .source_spans(super::ViewOffset(range.start)..super::ViewOffset(range.end))
+                .source_spans(
+                    super::ViewOffset::new(range.start)..super::ViewOffset::new(range.end)
+                )
                 .is_err()
         );
     }

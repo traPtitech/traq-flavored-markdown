@@ -1,4 +1,4 @@
-import path from 'path'
+import path from 'node:path'
 
 import { defineNode } from '@traq-flavored-markdown/core'
 import { file } from 'bun'
@@ -27,7 +27,12 @@ function example(s: Shape): unknown {
   if (s.kind === 'literal') return s.value
   if (s.kind === 'nullable') return null
   if (s.kind === 'array') return [example(s.items)]
-  if (s.kind === 'union') return example(s.variants[0])
+  if (s.kind === 'union') {
+    const [variant] = s.variants
+    if (!variant) throw new Error('Empty example union')
+
+    return example(variant)
+  }
   if (s.kind !== 'object') throw new Error('Unsupported example shape')
 
   return Object.fromEntries(s.fields.map(f => [f.name, example(f.shape)]))

@@ -1,4 +1,4 @@
-import path from 'path'
+import path from 'node:path'
 
 import { goNodes as contractGoNodes } from '../../contracts/emitters/go.ts'
 import { nodeFiles } from '../../contracts/emitters/nodes.ts'

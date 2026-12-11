@@ -59,10 +59,7 @@ export default [
     },
     languageOptions: {
       ecmaVersion: 'latest',
-      sourceType: 'module',
-      parserOptions: {
-        parser: '@typescript-eslint/parser'
-      }
+      sourceType: 'module'
     },
     rules: {
       'no-console': 'warn',
@@ -90,7 +87,7 @@ export default [
       ],
       'unused-imports/no-unused-imports': 'error',
       '@typescript-eslint/no-empty-function': 'error',
-      '@typescript-eslint/no-empty-interface': 'error'
+      '@typescript-eslint/no-empty-object-type': 'error'
     }
   },
   {
@@ -150,14 +147,6 @@ export default [
       'react/jsx-curly-brace-presence': [
         'error',
         { props: 'never', children: 'never' }
-      ],
-      '@typescript-eslint/no-unused-vars': [
-        'error',
-        {
-          varsIgnorePattern: '^_',
-          argsIgnorePattern: '^_',
-          caughtErrorsIgnorePattern: '^_'
-        }
       ]
     }
   }

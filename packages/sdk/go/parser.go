@@ -69,13 +69,18 @@ func (r *Runtime) NewParser(ctx context.Context, preset GrammarPresetID) (*Parse
 
 // Parse parses source as a Markdown document.
 func (p *Parser) Parse(ctx context.Context, source string) (*Document, error) {
-	return p.parse(ctx, source, 0)
+	return p.parse(ctx, source, parseDocumentMode)
 }
 
 // ParseInline parses source without block syntax.
 func (p *Parser) ParseInline(ctx context.Context, source string) (*Document, error) {
-	return p.parse(ctx, source, 1)
+	return p.parse(ctx, source, parseInlineMode)
 }
+
+const (
+	parseDocumentMode uint64 = iota
+	parseInlineMode
+)
 
 func (p *Parser) parse(ctx context.Context, source string, mode uint64) (*Document, error) {
 	var instance *binding.Instance

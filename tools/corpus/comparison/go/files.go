@@ -20,7 +20,7 @@ func digestFile(file string) (_ string, err error) {
 
 	defer func() { err = errors.Join(err, handle.Close()) }()
 	hash := sha256.New()
-	if _, err := io.Copy(hash, handle); err != nil {
+	if _, err = io.Copy(hash, handle); err != nil {
 		return "", err
 	}
 
@@ -53,7 +53,7 @@ func RunFiles(plan ComparisonPlan, before, after Adapter, initialization Initial
 	writer := bufio.NewWriterSize(output, 1<<20)
 	encoder := json.NewEncoder(writer)
 	encoder.SetEscapeHTML(false)
-	result, err = Compare(func() (io.ReadCloser, error) { return os.Open(plan.Corpus) }, Options{RunID: plan.RunID, Max: plan.Max, Warmups: plan.Warmups, Before: before, After: after}, func(row DifferenceRow) error { return encoder.Encode(row) })
+	result, err = compare(func() (io.ReadCloser, error) { return os.Open(plan.Corpus) }, options{RunID: plan.RunID, Max: plan.Max, Warmups: plan.Warmups, Before: before, After: after}, func(row DifferenceRow) error { return encoder.Encode(row) })
 	if err != nil {
 		return result, err
 	}
@@ -76,7 +76,7 @@ func RunFiles(plan ComparisonPlan, before, after Adapter, initialization Initial
 		return result, err
 	}
 
-	if err = Validate("results", data); err != nil {
+	if err = validate("results", data); err != nil {
 		return result, err
 	}
 

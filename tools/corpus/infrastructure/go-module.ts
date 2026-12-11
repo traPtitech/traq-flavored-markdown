@@ -3,7 +3,7 @@ import path from 'node:path'
 import { readGoPackageGraph } from '../../workspace/package-graph.ts'
 import { corpusRoot, repositoryRoot } from '../../workspace/paths.ts'
 
-export const workerModule =
+const workerModule =
   'github.com/traPtitech/traq-flavored-markdown/tools/corpus/comparison/go'
 
 /** Only the application adapter depends on the SDK and the selected legacy parser. */

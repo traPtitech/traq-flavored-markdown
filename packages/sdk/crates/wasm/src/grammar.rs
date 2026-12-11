@@ -6,8 +6,8 @@ use traq_markdown_grammar::bindings;
 
 thread_local! { static GRAMMAR: RefCell<Option<Grammar>> = const { RefCell::new(None) }; }
 
-pub fn get() -> Option<Grammar> {
-    GRAMMAR.with_borrow(Clone::clone)
+pub(super) fn with_grammar<T>(f: impl FnOnce(&Grammar) -> Result<T, Error>) -> Result<T, Error> {
+    GRAMMAR.with_borrow(|grammar| f(grammar.as_ref().ok_or_else(Error::not_configured)?))
 }
 
 pub fn parse(
@@ -38,6 +38,6 @@ pub extern "C" fn configure() -> u32 {
         })();
 
         io.reply(&result);
-        io.output.len() as u32
+        io.output_len()
     })
 }

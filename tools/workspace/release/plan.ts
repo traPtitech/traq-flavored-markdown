@@ -9,7 +9,7 @@ import { readGoPackageGraph, readNpmPackageGraph } from '../package-graph.ts'
 import { type PackageName, packageRoot, repositoryRoot } from '../paths.ts'
 import { type Version, goVersion } from './version.ts'
 
-export type ReleasePlan = {
+type ReleasePlan = {
   sourceRevision: string
   version: Version
   packages: { owner: PackageName; name: string; directory: string }[]
@@ -85,10 +85,10 @@ export async function loadReleasePlan(
   )
 }
 
-export type ReleaseAction =
+type ReleaseAction =
   { kind: 'npm'; name: string } | { kind: 'tag'; name: string }
 
-export type ReleaseState = {
+type ReleaseState = {
   revision: string
   completed: ReleaseAction[]
   pending: ReleaseAction[]

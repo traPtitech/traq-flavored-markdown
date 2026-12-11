@@ -24,7 +24,7 @@ test('bare URLs balance parentheses and trim terminal tildes while preserving id
       ''
     ],
     ['https://example.test/__name__', 'https://example.test/__name__', '']
-  ]) {
+  ] as const) {
     const html = view.render(parser.parseInline(source))
     expect(html, source).toContain(`href="${destination}"`)
     expect(html, source).toContain(formatting)
@@ -118,7 +118,7 @@ test('bare URL boundaries preserve surrounding prose and explicit links retain t
       '<em>' + link('https://example.test/a_') + '</em>'
     ],
     ['_https://example.test/a_', '_' + link('https://example.test/a_')]
-  ]) {
+  ] as const) {
     expect(view.render(parser.parseInline(source)), source).toBe(expected)
   }
 })
@@ -195,7 +195,7 @@ test('images without a usable destination render their formatted labels in messa
     ['![]()', ''],
     ['![**Uploading**]()', '<strong>Uploading</strong>'],
     ['![](blob:https://example.test/id)', '']
-  ]) {
+  ] as const) {
     const document = parser.parse(source)
 
     expect(views.standard.render(document).html).toBe(`<p>${label}</p>\n`)

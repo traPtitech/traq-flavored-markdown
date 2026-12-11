@@ -16,7 +16,7 @@ import {
   repositoryRoot
 } from './paths.ts'
 
-export type DependencyGraph<Name extends string> = {
+type DependencyGraph<Name extends string> = {
   order: Name[]
   dependencies: ReadonlyMap<Name, ReadonlySet<Name>>
   allows(source: Name, destination: Name): boolean
@@ -179,7 +179,7 @@ export function packageOwner(directory: string): PackageName | undefined {
   }
 }
 
-export type GoMod = {
+type GoMod = {
   Module: { Path: string }
   Require: { Path: string; Version: string }[] | null
   Replace: unknown[] | null

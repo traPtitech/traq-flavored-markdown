@@ -1,7 +1,10 @@
 import type { NodeDefinition } from '../nodes.js'
 import type { PluginGroup } from './definitions.js'
-import type { Implementation, RenderPlugin } from './plugin.js'
-import { implementation } from './plugin.js'
+import {
+  type Implementation,
+  type RenderPlugin,
+  implementation
+} from './plugin.js'
 import type { Fallback, Handler, HtmlPreset } from './types.js'
 
 const presets = new WeakMap<

@@ -68,24 +68,26 @@ pub struct ParsedSyntax {
     pub syntax: SyntaxTree,
 }
 
-pub(crate) enum ParsedNodes {
+pub(super) struct ParsedNodes(ParsedNodesKind);
+
+enum ParsedNodesKind {
     Plain(Vec<Node>),
     Captured(CapturedNodes),
 }
 
 #[derive(Default)]
-pub(crate) struct CapturedNodes {
+struct CapturedNodes {
     nodes: Vec<Node>,
     syntax: Vec<NodeSyntax>,
 }
 
 impl ParsedNodes {
     pub fn new(capture: bool) -> Self {
-        if capture {
-            Self::Captured(CapturedNodes::default())
+        Self(if capture {
+            ParsedNodesKind::Captured(CapturedNodes::default())
         } else {
-            Self::Plain(vec![])
-        }
+            ParsedNodesKind::Plain(vec![])
+        })
     }
 
     pub fn from_nodes(
@@ -118,9 +120,12 @@ impl ParsedNodes {
 
         if capture {
             let syntax = unknown(&nodes, budget, 0)?;
-            Ok(Self::Captured(CapturedNodes { nodes, syntax }))
+            Ok(Self(ParsedNodesKind::Captured(CapturedNodes {
+                nodes,
+                syntax,
+            })))
         } else {
-            Ok(Self::Plain(nodes))
+            Ok(Self(ParsedNodesKind::Plain(nodes)))
         }
     }
 
@@ -131,12 +136,12 @@ impl ParsedNodes {
         children: Self,
         source: Option<SourceSyntax>,
     ) -> Result<(), ParseError> {
-        match (self, children) {
-            (Self::Plain(nodes), Self::Plain(children)) => {
+        match (&mut self.0, children.0) {
+            (ParsedNodesKind::Plain(nodes), ParsedNodesKind::Plain(children)) => {
                 nodes.push(Node::new(span, payload, children));
             }
 
-            (Self::Captured(parent), Self::Captured(children)) => {
+            (ParsedNodesKind::Captured(parent), ParsedNodesKind::Captured(children)) => {
                 parent.nodes.push(Node::new(span, payload, children.nodes));
                 parent.syntax.push(NodeSyntax {
                     source,
@@ -151,16 +156,16 @@ impl ParsedNodes {
     }
 
     pub fn into_parts(self, capture: bool) -> Result<(Vec<Node>, Vec<NodeSyntax>), ParseError> {
-        match (capture, self) {
-            (true, Self::Captured(parsed)) => Ok((parsed.nodes, parsed.syntax)),
-            (false, Self::Plain(nodes)) => Ok((nodes, vec![])),
+        match (capture, self.0) {
+            (true, ParsedNodesKind::Captured(parsed)) => Ok((parsed.nodes, parsed.syntax)),
+            (false, ParsedNodesKind::Plain(nodes)) => Ok((nodes, vec![])),
             _ => Err(ParseError::InternalError),
         }
     }
 }
 
 impl SyntaxTree {
-    pub(crate) fn validate(
+    pub(super) fn validate(
         &self,
         document: &Document,
         budget: &mut Budget,

@@ -8,7 +8,7 @@ type FilterDefinition = {
 }
 
 /** Bit positions are persisted; append definitions without changing existing meanings. */
-export const filterDefinitions = [
+const filterDefinitions = [
   {
     id: 'whitespace',
     bit: 0,
@@ -69,7 +69,12 @@ const byId = new Map<FilterId, (typeof filterDefinitions)[number]>(
   filterDefinitions.map(definition => [definition.id, definition])
 )
 
-export const filterSelectionBit = (id: FilterId) => 1 << byId.get(id)!.bit
+export const filterSelectionBit = (id: FilterId) => {
+  const definition = byId.get(id)
+  if (!definition) throw new Error('Unknown filter: ' + id)
+
+  return 1 << definition.bit
+}
 
 export const filterResultBit = (selection: number) =>
   selection ? 1n << BigInt(selection - 1) : 0n

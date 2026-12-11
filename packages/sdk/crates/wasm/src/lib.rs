@@ -22,12 +22,11 @@ use buffers::IO;
 pub extern "C" fn parse(mode: u32) -> u32 {
     IO.with_borrow_mut(|io| {
         let result = io.source().and_then(|source| {
-            let grammar = grammar::get().ok_or_else(Error::not_configured)?;
-            grammar::parse(&grammar, source, mode.try_into()?)
+            grammar::with_grammar(|grammar| grammar::parse(grammar, source, mode.try_into()?))
         });
 
         io.reply_document(result);
-        io.output.len() as u32
+        io.output_len()
     })
 }
 
@@ -35,9 +34,8 @@ pub extern "C" fn parse(mode: u32) -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn parse_with_syntax(mode: u32) -> u32 {
     IO.with_borrow_mut(|io| {
-        let result = (|| {
-            let grammar = grammar::get().ok_or_else(Error::not_configured)?;
-            let parser = traq_markdown_grammar::Parser::new(&grammar);
+        let result = grammar::with_grammar(|grammar| {
+            let parser = traq_markdown_grammar::Parser::new(grammar);
 
             let parsed = match ParseMode::try_from(mode)? {
                 ParseMode::Document => parser.parse_with_syntax(io.source()?),
@@ -49,7 +47,7 @@ pub extern "C" fn parse_with_syntax(mode: u32) -> u32 {
                 parsed.document,
                 source_syntax::SyntaxRecords::try_from(parsed.syntax)?,
             ))
-        })();
+        });
 
         match result {
             Ok((document, syntax)) => {
@@ -66,6 +64,6 @@ pub extern "C" fn parse_with_syntax(mode: u32) -> u32 {
             }
         }
 
-        io.output.len() as u32
+        io.output_len()
     })
 }

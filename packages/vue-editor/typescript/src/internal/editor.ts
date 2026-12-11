@@ -11,7 +11,7 @@ import { markdownExtension } from './markdown/extension.js'
 import { markdownServicesPlugin } from './markdown/services.js'
 
 export type { ReferenceInputHandle } from '../types.js'
-export { partsToContent, contentToParts } from './input/document.js'
+export { contentToParts } from './input/document.js'
 
 export const inputExtensions = <R>({
   label,

@@ -30,7 +30,9 @@ export function parseArgs<const Options extends Record<string, Option>>({
     }
 
     const [name, ...inline] = argument.slice(2).split('=')
-    if (!name || !options[name]) throw new Error(`Unknown argument: --${name}`)
+    if (!name || !Object.hasOwn(options, name)) {
+      throw new Error(`Unknown argument: --${name}`)
+    }
 
     const option = options[name]
 
@@ -97,7 +99,14 @@ export function parseEnv(source: string) {
       }
 
       parsed = parsed.slice(1, -1)
-      if (quote === '"') parsed = JSON.parse('"' + parsed + '"')
+      if (quote === '"') {
+        const decoded: unknown = JSON.parse('"' + parsed + '"')
+        if (typeof decoded !== 'string') {
+          throw new Error(`Invalid environment entry on line ${index + 1}`)
+        }
+
+        parsed = decoded
+      }
     } else {
       parsed = parsed.replace(/\s+#.*$/, '').trim()
     }

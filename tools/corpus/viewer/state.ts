@@ -4,7 +4,7 @@ import { type Query, normalizePage } from './data/query.ts'
 
 export type OutputView = 'rendered' | 'raw'
 
-export type ViewerState = {
+type ViewerState = {
   query: Query
   searchDraft: string
   outputView: OutputView
@@ -28,7 +28,7 @@ export const initialViewerState: ViewerState = {
   outputView: 'rendered'
 }
 
-export type ViewerAction =
+type ViewerAction =
   | { type: 'profile'; profile: ProfileId }
   | { type: 'draft'; text: string }
   | { type: 'search' }

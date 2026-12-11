@@ -1,8 +1,9 @@
-import os from 'os'
-import path from 'path'
+import os from 'node:os'
+import path from 'node:path'
 
 import { $ } from 'bun'
 
+import { isRecord } from '../../../tools/workspace/infrastructure/json.ts'
 import {
   cargoTargetDirectory,
   repositoryRoot
@@ -11,7 +12,7 @@ import { semanticContractId } from './contract-identity.ts'
 
 export { semanticContractId } from './contract-identity.ts'
 
-export const sdkTargetDirectory = cargoTargetDirectory
+const sdkTargetDirectory = cargoTargetDirectory
 
 export const nodeContractsDirectory = () =>
   path.join(sdkTargetDirectory(), 'node-contracts')
@@ -39,11 +40,12 @@ async function wasmRustFlags() {
     path.join(repositoryRoot, '.cargo', 'config.toml')
   )
 
-  const config = (
-    (await configFile.exists()) ? Bun.TOML.parse(await configFile.text()) : {}
-  ) as { target?: Record<string, { rustflags?: unknown }> }
-
-  const targetFlags = config.target?.['wasm32-unknown-unknown']?.rustflags ?? []
+  const config: unknown = (await configFile.exists())
+    ? Bun.TOML.parse(await configFile.text())
+    : {}
+  const targets = isRecord(config) ? config.target : undefined
+  const wasm = isRecord(targets) ? targets['wasm32-unknown-unknown'] : undefined
+  const targetFlags = (isRecord(wasm) ? wasm.rustflags : undefined) ?? []
   if (
     !Array.isArray(targetFlags) ||
     !targetFlags.every(flag => typeof flag === 'string')

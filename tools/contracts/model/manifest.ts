@@ -1,49 +1,51 @@
+import { isRecord } from '../../workspace/infrastructure/json.ts'
 import type { Direction } from './ir.ts'
 import { type RawSchema, type Shape, shape } from './schema.ts'
 import type { NodeRole, NodeStructure } from './structure.ts'
 
-export type NodeContract = {
+type NodeContract = {
   group: string
   schema: RawSchema
   structure: NodeStructure
 }
 
-export type NodeManifest = { nodes: Record<string, NodeContract> }
+type NodeManifest = { nodes: Record<string, NodeContract> }
 export type PresetTree = { [name: string]: number | PresetTree }
 
-export type DocumentLimits = {
+type DocumentLimits = {
   sourceBytes: number
   payloadBytes: number
   nodes: number
   depth: number
 }
 
-export type ArtifactLimits = {
+type ArtifactLimits = {
   inputBytes: number
   outputBytes: number
   memoryBytes: number
   document: DocumentLimits
 }
 
-export type Provenance = { sourceFingerprint: string }
-export type WasmType = 'i32'
+type Provenance = { sourceFingerprint: string }
+type WasmType = 'i32'
 
-export type OperationResult =
+type OperationResult =
   'configuration' | 'document' | 'extraction' | 'text' | 'processing' | 'syntax'
 
-export type Signature = { params: WasmType[]; results: WasmType[] }
+type Signature = { params: WasmType[]; results: WasmType[] }
 
 export type Operation = {
   export: string
   input: 'text' | 'json'
   params: WasmType[]
-  result: OperationResult
-  configuration: boolean
   requestSchema?: string
   responseSchema?: string
-}
+} & (
+  | { result: 'configuration'; configuration: true }
+  | { result: Exclude<OperationResult, 'configuration'>; configuration: false }
+)
 
-export type Abi = {
+type Abi = {
   version: number
   operations: Record<string, Operation>
   exports: Record<string, Signature>
@@ -69,8 +71,8 @@ function invalid(path: string): never {
 }
 
 function record(value: unknown, path: string): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid(path)
-  return value as Record<string, unknown>
+  if (!isRecord(value)) invalid(path)
+  return value
 }
 
 function string(value: unknown, path: string): string {
@@ -152,8 +154,7 @@ function schema(value: unknown, path: string): RawSchema {
 const nodeRoles = ['block', 'inline', 'structural', 'opaque'] as const
 
 function role(value: unknown, path: string): NodeRole {
-  if (!nodeRoles.some(role => role === value)) invalid(path)
-  return value as NodeRole
+  return nodeRoles.find(role => role === value) ?? invalid(path)
 }
 
 function structure(value: unknown, path: string): NodeStructure {
@@ -269,15 +270,22 @@ export function parseArtifactManifest(value: unknown): ArtifactManifest {
           invalid(path + '.input')
         }
 
+        const result = operationResult(operation.result, path + '.result')
+        const configuration = boolean(
+          operation.configuration,
+          path + '.configuration'
+        )
+        if (configuration !== (result === 'configuration')) {
+          invalid(path + '.configuration')
+        }
+
         return {
           export: string(operation.export, path + '.export'),
           input: operation.input,
           params: wasmTypes(operation.params, path + '.params'),
-          result: operationResult(operation.result, path + '.result'),
-          configuration: boolean(
-            operation.configuration,
-            path + '.configuration'
-          ),
+          ...(result === 'configuration'
+            ? { result, configuration: true as const }
+            : { result, configuration: false as const }),
           ...(operation.requestSchema === undefined
             ? {}
             : {
@@ -322,10 +330,6 @@ export function parseArtifactManifest(value: unknown): ArtifactManifest {
       signature.results[0] !== 'i32'
     ) {
       invalid(`$.abi.operations.${name}.export`)
-    }
-
-    if (operation.configuration !== (operation.result === 'configuration')) {
-      invalid(`$.abi.operations.${name}.configuration`)
     }
   }
 
@@ -411,7 +415,7 @@ export function validateOperationSchemas(
   }
 }
 
-export function parseDocumentLimits(
+function parseDocumentLimits(
   value: unknown,
   path = '$.limits'
 ): DocumentLimits {

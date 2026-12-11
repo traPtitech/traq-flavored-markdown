@@ -137,6 +137,10 @@ impl<H: Clone> HandlerRegistry<H> {
     }
 
     pub fn build(&self) -> Result<Arc<HashMap<TypeId, H>>, RegistrationError> {
+        self.build_owned().map(Arc::new)
+    }
+
+    pub fn build_owned(&self) -> Result<HashMap<TypeId, H>, RegistrationError> {
         validate_names(self.plugins.iter().map(|(_, plugin)| &plugin.declaration)).map_err(
             |error| RegistrationError {
                 kind: ErrorKind::DuplicateName,
@@ -146,17 +150,16 @@ impl<H: Clone> HandlerRegistry<H> {
             },
         )?;
 
-        Ok(Arc::new(
-            self.plugins
-                .iter()
-                .flat_map(|(_, plugin)| {
-                    plugin
-                        .entries
-                        .iter()
-                        .map(|(id, entry)| (*id, entry.handler.clone()))
-                })
-                .collect(),
-        ))
+        Ok(self
+            .plugins
+            .iter()
+            .flat_map(|(_, plugin)| {
+                plugin
+                    .entries
+                    .iter()
+                    .map(|(id, entry)| (*id, entry.handler.clone()))
+            })
+            .collect())
     }
 }
 

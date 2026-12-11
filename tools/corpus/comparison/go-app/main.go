@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	before "corpuscomparison/go-before"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -10,21 +9,28 @@ import (
 	"os"
 	"time"
 
+	before "corpuscomparison/go-before"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 	worker "github.com/traPtitech/traq-flavored-markdown/tools/corpus/comparison/go"
 )
 
 func main() {
-	if err := compare(); err != nil {
+	planPath := flag.String("plan", "", "comparison plan JSON")
+	flag.Parse()
+
+	if *planPath == "" {
+		fmt.Fprintln(os.Stderr, "-plan is required")
+		os.Exit(1)
+	}
+
+	if err := compare(*planPath); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func compare() (err error) {
-	planPath := flag.String("plan", "", "comparison plan JSON")
-	flag.Parse()
-	data, err := os.ReadFile(*planPath)
+func compare(planPath string) (err error) {
+	data, err := os.ReadFile(planPath)
 	if err != nil {
 		return err
 	}

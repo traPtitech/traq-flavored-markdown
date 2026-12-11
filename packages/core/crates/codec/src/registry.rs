@@ -3,10 +3,7 @@ use crate::{CodecLimits, Error, ErrorKind, Result, fields::Fields};
 use markdown_ast::{AnyPayload, Document, NodeData};
 use markdown_definitions::WireTypeKey;
 
-use serde::{
-    Deserialize, Serialize,
-    de::{DeserializeOwned, value::MapDeserializer},
-};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use std::{any::TypeId, collections::HashMap};
 
@@ -68,9 +65,7 @@ impl Codec {
             Entry {
                 name,
                 borrow: |kind| kind.downcast_ref::<T>().map(|value| value as _),
-                decode: |fields| {
-                    T::deserialize(MapDeserializer::new(fields.0.into_iter())).map(AnyPayload::new)
-                },
+                decode: |fields| fields.deserialize_into::<T>().map(AnyPayload::new),
             },
         );
 

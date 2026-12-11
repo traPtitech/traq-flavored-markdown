@@ -10,6 +10,41 @@ import (
 	"testing"
 )
 
+func TestCompareRequiresDifferenceSink(t *testing.T) {
+	adapter := func(source string) (string, error) { return source, nil }
+	input := func() (io.ReadCloser, error) {
+		t.Fatal("opened input without a difference sink")
+		return nil, nil
+	}
+
+	if _, err := compare(input, options{RunID: "test", Max: 1, Before: adapter, After: adapter}, nil); err == nil {
+		t.Fatal("accepted a nil difference sink")
+	}
+}
+
+func TestSchemaUnmarshalReplacesPreviousState(t *testing.T) {
+	var definition schema
+	if err := json.Unmarshal([]byte(`{"kind":"string","pattern":"^a$"}`), &definition); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := json.Unmarshal([]byte(`{"kind":"number","pattern":"["}`), &definition); err == nil {
+		t.Fatal("accepted an invalid regular expression")
+	}
+
+	if definition.Kind != "string" || definition.validate("b", "test") == nil {
+		t.Fatal("a failed decode changed the previous schema")
+	}
+
+	if err := json.Unmarshal([]byte(`{"kind":"string"}`), &definition); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := definition.validate("b", "test"); err != nil {
+		t.Fatalf("retained the previous pattern: %v", err)
+	}
+}
+
 func TestSharedMeasurement(t *testing.T) {
 	data, err := os.ReadFile("../../testing/measurement.json")
 
@@ -42,7 +77,7 @@ func TestSharedMeasurement(t *testing.T) {
 
 	order, differences := []string{}, []DifferenceRow{}
 
-	result, err := Compare(func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(source.String())), nil }, Options{RunID: "shared-fixture", Max: fixture.Max, Warmups: fixture.Warmups,
+	result, err := compare(func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(source.String())), nil }, options{RunID: "shared-fixture", Max: fixture.Max, Warmups: fixture.Warmups,
 		Before: func(source string) (string, error) {
 			order = append(order, "before:"+source)
 			return fixture.Before[source], nil

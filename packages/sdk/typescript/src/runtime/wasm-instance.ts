@@ -9,14 +9,13 @@ import {
 } from '../generated/artifact.js'
 import { MarkdownError } from './errors.js'
 
-type Wasm = WebAssembly.Exports & { memory: WebAssembly.Memory }
-type ExportFunction = (...args: number[]) => number
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const encoder = new TextEncoder()
 
 /** Checked ABI calls and bounded memory access for one independently owned instance. */
 export class WasmInstance {
-  readonly #wasm: Wasm
+  readonly #memory: WebAssembly.Memory
+  readonly #functions = new Map<string, (...args: number[]) => unknown>()
 
   constructor(module: WebAssembly.Module) {
     const exports = new WebAssembly.Instance(module, {}).exports
@@ -24,14 +23,16 @@ export class WasmInstance {
       throw new Error('Missing Wasm memory')
     }
 
+    this.#memory = exports.memory
+
     for (const [name, signature] of Object.entries(abiExports)) {
       const fn = exports[name]
       if (typeof fn !== 'function' || fn.length !== signature.params.length) {
         throw new Error('Invalid Wasm export: ' + name)
       }
-    }
 
-    this.#wasm = exports as Wasm
+      this.#functions.set(name, (...args) => fn(...args))
+    }
 
     const contract = this.#readJSON(
       this.#invoke('contract_ptr'),
@@ -60,7 +61,15 @@ export class WasmInstance {
   }
 
   #invoke(name: string, ...params: number[]): number {
-    return (this.#wasm[name] as ExportFunction)(...params)
+    const fn = this.#functions.get(name)
+    if (!fn) throw new Error('Missing Wasm export: ' + name)
+
+    const result = fn(...params)
+    if (typeof result !== 'number') {
+      throw new Error('Invalid Wasm result: ' + name)
+    }
+
+    return result
   }
 
   #memorySlice(pointer: number, length: number): Uint8Array {
@@ -69,12 +78,12 @@ export class WasmInstance {
       pointer < 0 ||
       !Number.isInteger(length) ||
       length < 0 ||
-      pointer + length > this.#wasm.memory.buffer.byteLength
+      pointer + length > this.#memory.buffer.byteLength
     ) {
       throw new Error('Wasm memory range is invalid')
     }
 
-    return new Uint8Array(this.#wasm.memory.buffer, pointer, length)
+    return new Uint8Array(this.#memory.buffer, pointer, length)
   }
 
   #readJSON(pointer: number, length: number): unknown {
@@ -82,9 +91,7 @@ export class WasmInstance {
       throw new Error('Wasm output length is invalid')
     }
 
-    return JSON.parse(
-      decoder.decode(this.#memorySlice(pointer, length))
-    ) as unknown
+    return JSON.parse(decoder.decode(this.#memorySlice(pointer, length)))
   }
 }
 

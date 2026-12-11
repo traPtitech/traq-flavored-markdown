@@ -9,8 +9,8 @@ type ProbeRule = dyn Fn(&BlockProbe<'_>) -> bool + Send + Sync;
 
 #[derive(Clone)]
 pub struct BlockDefinition {
-    pub(crate) parse: Arc<ParseRule>,
-    pub(crate) interrupt: Option<Arc<ProbeRule>>,
+    parse: Arc<ParseRule>,
+    interrupt: Option<Arc<ProbeRule>>,
 }
 
 pub type BlockRule = Rule<BlockDefinition>;
@@ -34,7 +34,42 @@ impl BlockRule {
     where
         F: Fn(&BlockProbe<'_>) -> bool + Send + Sync + 'static,
     {
-        Arc::make_mut(&mut self.data).implementation.interrupt = Some(Arc::new(probe));
+        self.implementation_mut().interrupt = Some(Arc::new(probe));
         self
+    }
+
+    pub(super) fn parse(
+        &self,
+        input: &BlockInput<'_>,
+        budget: &mut Budget,
+    ) -> Result<Option<BlockMatch>, ParseError> {
+        (self.implementation().parse)(input, budget)
+    }
+
+    pub(super) fn can_interrupt(&self, probe: &BlockProbe<'_>) -> bool {
+        self.implementation()
+            .interrupt
+            .as_ref()
+            .is_some_and(|interrupt| interrupt(probe))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changing_the_probe_preserves_the_shared_rule_snapshot() {
+        let original = BlockRule::new(|_, _| Ok(None));
+        let modified = original.clone().interrupts(|_| true);
+        let probe = BlockProbe {
+            line: "x",
+            next: None,
+            context: &(),
+        };
+
+        assert!(!original.can_interrupt(&probe));
+        assert!(modified.can_interrupt(&probe));
+        assert!(!original.same(&modified));
     }
 }

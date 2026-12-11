@@ -51,7 +51,10 @@ function boundary(value: string) {
   let quotedUntil = 0
 
   for (let position = end; position < value.length;) {
-    const ch = String.fromCodePoint(value.codePointAt(position)!)
+    const code = value.codePointAt(position)
+    if (code === undefined) break
+
+    const ch = String.fromCodePoint(code)
 
     if (ch === '(') pairs.push({ close: ')', open: position })
     else if (ch === ')') {
@@ -202,8 +205,7 @@ export function normalizeUrlFormatting(
     const pending: DefaultTreeAdapterTypes.Node[] = [...fragment.childNodes]
     const edits: HtmlEdit[] = []
 
-    while (pending.length) {
-      const node = pending.pop()!
+    for (let node = pending.pop(); node; node = pending.pop()) {
       if (
         'tagName' in node &&
         (protectedTags.has(node.tagName) ||

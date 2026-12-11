@@ -4,7 +4,7 @@ pub mod blocks;
 mod context;
 pub mod html;
 pub mod inlines;
-pub(crate) mod references;
+mod references;
 
 use markdown_parser::grammar::SyntaxPlugin;
 

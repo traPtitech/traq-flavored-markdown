@@ -21,7 +21,7 @@ export type ContractShape =
 export type ContractDefinition = {
   name: string
   direction: Direction
-  description?: string
+  description?: string | undefined
   shape: ContractShape
 }
 

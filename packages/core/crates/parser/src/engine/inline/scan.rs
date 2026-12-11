@@ -16,7 +16,7 @@ pub struct InlineInput<'a> {
     pub bracket: Option<BracketInfo>,
     pub inside_brackets: bool,
     pub trailing_text: &'a str,
-    pub(crate) state: &'a ParseState,
+    state: &'a ParseState,
 }
 
 impl InlineInput<'_> {
@@ -84,7 +84,7 @@ impl State<'_, '_> {
     }
 }
 
-pub(crate) fn parse(
+pub(in crate::engine) fn parse(
     source: &SourceView,
     grammar: &Grammar,
     budget: &mut Budget,
@@ -161,7 +161,8 @@ fn find_match(
             .source
             .source_offset(state.source.offset(state.position)?)?
             .get();
-        if let Some(result) = (rule.data.implementation.parse)(&input, state.budget)
+        if let Some(result) = rule
+            .parse(&input, state.budget)
             .map_err(|error| error.at_rule(ParsePhase::Inline, rule.name(), position))?
         {
             return Ok((Some(key), result));

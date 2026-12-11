@@ -2,16 +2,17 @@ package worker
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
-	"sort"
+	"slices"
 	"time"
 )
 
 type Adapter func(source string) (string, error)
-type Input func() (io.ReadCloser, error)
+type inputSource func() (io.ReadCloser, error)
 
-type Options struct {
+type options struct {
 	RunID   string
 	Max     int
 	Warmups int
@@ -21,8 +22,8 @@ type Options struct {
 }
 
 func summarize(values []float64) Timing {
-	sorted := append([]float64(nil), values...)
-	sort.Float64s(sorted)
+	sorted := slices.Clone(values)
+	slices.Sort(sorted)
 	var total float64
 
 	for _, value := range sorted {
@@ -56,16 +57,14 @@ func measure(adapter Adapter, source string, now func() time.Time) (outcome Outc
 	return Outcome{Kind: "text", Value: value}, 0
 }
 
-func sources(input Input, visit func(SourceRecord) (bool, error)) (err error) {
+func sources(input inputSource, visit func(SourceRecord) (bool, error)) (err error) {
 	reader, err := input()
 	if err != nil {
 		return err
 	}
 
 	defer func() {
-		if closeErr := reader.Close(); err == nil {
-			err = closeErr
-		}
+		err = errors.Join(err, reader.Close())
 	}()
 
 	scanner := bufio.NewScanner(reader)
@@ -90,24 +89,28 @@ func sources(input Input, visit func(SourceRecord) (bool, error)) (err error) {
 	return scanner.Err()
 }
 
-// Compare measures Go adapters in-process; corpus parsing and sinks are excluded.
-func Compare(input Input, options Options, difference func(DifferenceRow) error) (ProfileResult, error) {
+// compare measures Go adapters in-process; corpus parsing and sinks are excluded.
+func compare(input inputSource, opts options, difference func(DifferenceRow) error) (ProfileResult, error) {
 	result := ProfileResult{}
 
-	if options.RunID == "" || options.Max <= 0 || options.Warmups < 0 || options.Before == nil || options.After == nil {
+	if opts.RunID == "" || opts.Max <= 0 || opts.Warmups < 0 || opts.Before == nil || opts.After == nil {
 		return result, fmt.Errorf("invalid comparison options")
 	}
 
-	if options.Now == nil {
-		options.Now = time.Now
+	if difference == nil {
+		return result, fmt.Errorf("difference sink is required")
 	}
 
-	if options.Warmups > 0 {
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+
+	if opts.Warmups > 0 {
 		err := sources(input, func(source SourceRecord) (bool, error) {
-			measure(options.Before, source.Source, options.Now)
-			measure(options.After, source.Source, options.Now)
+			measure(opts.Before, source.Source, opts.Now)
+			measure(opts.After, source.Source, opts.Now)
 			result.ActualWarmups++
-			return result.ActualWarmups < options.Warmups, nil
+			return result.ActualWarmups < opts.Warmups, nil
 		})
 		if err != nil {
 			return result, err
@@ -117,7 +120,7 @@ func Compare(input Input, options Options, difference func(DifferenceRow) error)
 	beforeTimes, afterTimes := []float64{}, []float64{}
 
 	err := sources(input, func(source SourceRecord) (bool, error) {
-		if result.Messages >= options.Max {
+		if result.Messages >= opts.Max {
 			return false, nil
 		}
 
@@ -125,11 +128,11 @@ func Compare(input Input, options Options, difference func(DifferenceRow) error)
 		var beforeMS, afterMS float64
 
 		if result.Messages%2 == 0 {
-			before, beforeMS = measure(options.Before, source.Source, options.Now)
-			after, afterMS = measure(options.After, source.Source, options.Now)
+			before, beforeMS = measure(opts.Before, source.Source, opts.Now)
+			after, afterMS = measure(opts.After, source.Source, opts.Now)
 		} else {
-			after, afterMS = measure(options.After, source.Source, options.Now)
-			before, beforeMS = measure(options.Before, source.Source, options.Now)
+			after, afterMS = measure(opts.After, source.Source, opts.Now)
+			before, beforeMS = measure(opts.Before, source.Source, opts.Now)
 		}
 
 		beforeTimes = append(beforeTimes, beforeMS)
@@ -146,13 +149,13 @@ func Compare(input Input, options Options, difference func(DifferenceRow) error)
 		if before != after {
 			result.Differences++
 
-			if err := difference(DifferenceRow{RunID: options.RunID, Index: result.Messages, Profile: "plainText", Source: source.Source, Before: before, After: after}); err != nil {
+			if err := difference(DifferenceRow{RunID: opts.RunID, Index: result.Messages, Profile: "plainText", Source: source.Source, Before: before, After: after}); err != nil {
 				return false, err
 			}
 		}
 
 		result.Messages++
-		return result.Messages < options.Max, nil
+		return result.Messages < opts.Max, nil
 	})
 
 	result.Before, result.After = summarize(beforeTimes), summarize(afterTimes)

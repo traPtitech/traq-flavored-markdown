@@ -111,12 +111,27 @@ export function keyedRecord(
     : ({ kind: 'record', values, keys } as const)
 }
 
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+
+const patterns = new Map<string, RegExp>()
+
+function matchesPattern(pattern: string, value: string): boolean {
+  let compiled = patterns.get(pattern)
+  if (!compiled) {
+    compiled = new RegExp(pattern)
+    patterns.set(pattern, compiled)
+  }
+
+  return compiled.test(value)
+}
+
 export function validate(
   schema: Schema,
   value: unknown,
   location = schema.kind === 'object' ? schema.name : 'value'
 ): void {
-  const fail = (): never => {
+  function fail(): never {
     throw new Error(`Invalid ${location}`)
   }
 
@@ -125,7 +140,7 @@ export function validate(
       if (
         typeof value !== 'string' ||
         (schema.minLength !== undefined && value.length < schema.minLength) ||
-        (schema.pattern && !new RegExp(schema.pattern).test(value))
+        (schema.pattern && !matchesPattern(schema.pattern, value))
       ) {
         fail()
       }
@@ -159,7 +174,7 @@ export function validate(
         fail()
       }
 
-      ;(value as unknown[]).forEach((item, index) =>
+      value.forEach((item, index) =>
         validate(schema.items, item, `${location}[${index}]`)
       )
 
@@ -167,9 +182,9 @@ export function validate(
 
     case 'record':
     case 'object': {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) fail()
+      if (!isRecord(value)) fail()
 
-      const fields = value as Record<string, unknown>
+      const fields = value
 
       if (schema.kind === 'object') {
         for (const [key, field] of Object.entries(schema.properties)) {

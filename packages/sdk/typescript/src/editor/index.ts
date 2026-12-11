@@ -13,12 +13,19 @@ export interface EditorRange {
   readonly to: number
 }
 
-export interface EditorMarker {
-  readonly kind: SyntaxMarker['kind']
+export type EditorPrefix = {
+  readonly kind: 'prefix'
   readonly ranges: readonly EditorRange[]
-  readonly columns?: number
-  readonly text?: string
+  readonly columns: number
+  readonly text: string
 }
+
+export type EditorMarker =
+  | EditorPrefix
+  | {
+      readonly kind: Exclude<SyntaxMarker['kind'], 'prefix'>
+      readonly ranges: readonly EditorRange[]
+    }
 
 export interface EditorNode {
   readonly node: ReadonlyNode<NodeVariant>
@@ -29,7 +36,7 @@ export interface EditorNode {
 
 type EditorContainerBase = {
   readonly node: ReadonlyNode<NodeVariant>
-  readonly prefix?: EditorMarker
+  readonly prefix?: EditorPrefix
   readonly continuation: string
 }
 
@@ -79,17 +86,20 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
       to: source.utf16Offset(span.end)
     })
 
-  const marker = (value: DeepReadonly<SyntaxMarker>): EditorMarker =>
-    Object.freeze({
-      kind: value.kind,
-      ranges: Object.freeze(value.spans.map(range)),
-      ...(value.columns === undefined || value.columns === null
-        ? {}
-        : { columns: value.columns }),
-      ...(value.text === undefined || value.text === null
-        ? {}
-        : { text: value.text })
-    })
+  const marker = (value: DeepReadonly<SyntaxMarker>): EditorMarker => {
+    const ranges = Object.freeze(value.spans.map(range))
+
+    if (value.kind === 'prefix') {
+      const { columns, text } = value
+      if (typeof columns !== 'number' || typeof text !== 'string') {
+        throw new TypeError('Invalid prefix marker')
+      }
+
+      return Object.freeze({ kind: value.kind, ranges, columns, text })
+    }
+
+    return Object.freeze({ kind: value.kind, ranges })
+  }
 
   const nodes: EditorNode[] = []
 
@@ -189,8 +199,8 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
     const literal = kind === common.CodeBlock || kind === extensions.BlockMath
     if (!isQuote && !isList && !literal) continue
 
-    const byLine = new Map<number, EditorMarker>()
-    let first: EditorMarker | undefined
+    const byLine = new Map<number, EditorPrefix>()
+    let first: EditorPrefix | undefined
 
     for (const marker of entry.markers) {
       const start = marker.ranges[0]
@@ -200,7 +210,7 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
       byLine.set(lineAt(start.from), marker)
     }
 
-    const text = first?.text ?? ''
+    const { text, columns } = first ?? { text: '', columns: 0 }
     const opening = entry.markers.find(m => m.kind === 'open')
 
     const symbol =
@@ -219,8 +229,7 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
             spacing: text.slice(leadingLength + symbol.length) || ' '
           })
 
-    const width =
-      (first?.columns ?? 0) + (list && text.endsWith(symbol) ? 1 : 0)
+    const width = columns + (list && text.endsWith(symbol) ? 1 : 0)
 
     const continuation = isQuote ? text || '> ' : ' '.repeat(width)
     const end = endOf(entry)
@@ -276,7 +285,7 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
 
       if (isQuote) line.quoteDepth++
 
-      line.indent += Math.max(0, width - (prefix?.columns ?? 0))
+      line.indent += prefix ? Math.max(0, width - prefix.columns) : width
     }
   }
 

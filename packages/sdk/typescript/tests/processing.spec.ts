@@ -154,7 +154,7 @@ test('processing rejects malformed sibling spans without poisoning the extractor
     duplicated.children.push(...duplicated.children)
     const crossing = document.toMutable()
     const last = crossing.children.at(-1)!
-    last.span.start = crossing.children[0].span.end - 1
+    last.span.start = crossing.children[0]!.span.end - 1
 
     for (const candidate of [reordered, duplicated, crossing]) {
       expect(() => extractor.extract(candidate)).toThrow(/span/)
@@ -196,7 +196,7 @@ test('processing consumes the supplied AST and returns metadata without renderin
   // @ts-expect-error This verifies that extract rejects source text at runtime.
   expect(() => extractor.extract(source)).toThrow()
   const invalid = document.toMutable()
-  invalid.children[0].span.end = source.length + 1
+  invalid.children[0]!.span.end = source.length + 1
   expect(() => extractor.extract(invalid)).toThrow()
   expect(extractor.extract(document)).toEqual(output)
 })

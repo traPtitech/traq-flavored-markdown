@@ -20,6 +20,7 @@ func NewDocument(document *MutableDocument, factory func(string) Payload) (*Docu
 
 	state := decoder{source: document.Source, factory: factory}
 	seen := make(map[*MutableNode]bool)
+	payloadPointers := make(map[uintptr]bool)
 	var walk func([]MutableNode, Span, int, string) error
 
 	walk = func(nodes []MutableNode, parent Span, depth int, path string) error {
@@ -49,7 +50,7 @@ func NewDocument(document *MutableDocument, factory func(string) Payload) (*Docu
 				return invalid(at+".data", "data is required")
 			}
 
-			if err := validStrings(reflect.ValueOf(node.Data), make(map[uintptr]bool), 0, &state.payloadBytes); err != nil {
+			if err := validStrings(reflect.ValueOf(node.Data), payloadPointers, 0, &state.payloadBytes); err != nil {
 				var typed *ValidationError
 				if errors.As(err, &typed) {
 					withPath := *typed
@@ -83,5 +84,5 @@ func NewDocument(document *MutableDocument, factory func(string) Payload) (*Docu
 		return nil, invalid("$", err.Error())
 	}
 
-	return DecodeDocument(raw, factory)
+	return decodeOwnedDocument(raw, factory)
 }

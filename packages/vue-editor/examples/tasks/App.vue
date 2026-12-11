@@ -159,10 +159,11 @@ const adapter: ReferenceInputAdapter<Task> = {
               node.range.from <= cursor &&
               cursor < node.range.to
           )
-        if (!match || literal) return hide()
+        const query = match?.[1]
+        if (!match || query === undefined || literal) return hide()
 
         target = { from: cursor - match[0].length, to: cursor }
-        const word = match[1].toLowerCase()
+        const word = query.toLowerCase()
 
         candidates.value = tasks.filter(task =>
           `${task.number} ${task.title}`.toLowerCase().includes(word)
@@ -186,7 +187,10 @@ const adapter: ReferenceInputAdapter<Task> = {
             (selected.value + candidates.value.length - 1) %
             candidates.value.length
         } else if (event.key === 'Enter' || event.key === 'Tab') {
-          confirm(candidates.value[selected.value])
+          const task = candidates.value[selected.value]
+          if (!task) return false
+
+          confirm(task)
         } else {
           return false
         }

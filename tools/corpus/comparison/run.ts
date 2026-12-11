@@ -20,7 +20,7 @@ import { prepareBaseline } from './baseline.ts'
 import { writeMessageIndexes } from './message-indexes.ts'
 import { completeRun } from './run-files.ts'
 
-export type ComparisonOptions = {
+type ComparisonOptions = {
   corpus: string
   output?: string
   suiDirectory: string
@@ -33,7 +33,7 @@ export type ComparisonOptions = {
   | { frontendOnly?: false; traqDirectory: string; traqRef: string }
 )
 
-export type RunWorkers = {
+type RunWorkers = {
   frontend(plan: ComparisonPlan): Promise<void>
   plainText?(plan: ComparisonPlan): Promise<void>
   verifyCandidate?(plan: ComparisonPlan): Promise<void>

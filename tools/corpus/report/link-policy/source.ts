@@ -12,17 +12,13 @@ import {
 const { toASCII } = punycode
 export type SourceForm = 'bare' | 'angle' | undefined
 
-export type SourceForms = (
+type SourceForms = (
   label: string,
   literalHtml?: boolean,
   stamp?: string
 ) => SourceForm
 
-export type RetainedLink = (
-  label: string,
-  href: string,
-  notation: string
-) => boolean
+type RetainedLink = (label: string, href: string, notation: string) => boolean
 
 const escapePattern = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises'
-import path from 'path'
+import path from 'node:path'
 
 import { sdkRoot } from '../../../tools/workspace/paths.ts'
 import { assertNoHostPaths, buildWasm } from './node-contracts.ts'

@@ -4,8 +4,7 @@ import type {
 } from '@traq-flavored-markdown/core'
 import { fields, object, string } from '@traq-flavored-markdown/core/validation'
 
-import type { operations } from '../generated/abi.js'
-import { isWireError } from '../generated/abi.js'
+import { isWireError, type operations } from '../generated/abi.js'
 import { contractId, inputBytes } from '../generated/artifact.js'
 import { schema } from '../generated/nodes.js'
 import { type Extraction, isExtraction } from '../generated/processing.js'

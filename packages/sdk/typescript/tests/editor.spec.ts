@@ -31,7 +31,10 @@ test('editing ranges retain original Unicode, CRLF and accepted delimiters', () 
   ).toEqual(['**', '**'])
 
   expect(analyzeForEditing(parsed)).toBe(analysis)
-  expect(Object.isFrozen(analysis.lines[0].containers)).toBe(true)
+  const [first] = analysis.lines
+  if (!first) throw new Error('Expected the first editor line')
+
+  expect(Object.isFrozen(first.containers)).toBe(true)
 })
 
 test('reference images render directly from the same document and keep detached definitions', () => {
@@ -48,8 +51,10 @@ test('reference images render directly from the same document and keep detached 
       .render({ roots: [image.node] })
   ).toContain('src="https://example.com/image.png"')
 
-  expect(analysis.detached[0].kind).toBe('definition')
+  expect(analysis.detached[0]?.kind).toBe('definition')
   const foreign = parser.parse('x').document.children[0]
+  if (!foreign) throw new Error('Expected a foreign node')
+
   expect(() => parsed.syntaxFor(foreign)).toThrow(/does not belong/)
 })
 
@@ -58,18 +63,19 @@ test('line contexts preserve containers, lazy continuation, literal blocks and p
   const analysis = analyzeForEditing(parser.parseWithSyntax(source))
 
   expect(
-    analysis.lines[0].containers.map(part => part.continuation).join('')
+    analysis.lines[0]?.containers.map(part => part.continuation).join('')
   ).toBe('>   ')
 
-  expect(analysis.lines[0].containers[1].list).toEqual({
+  expect(analysis.lines[0]?.containers[1]?.list).toEqual({
     marker: '-',
     leading: '',
     spacing: ' '
   })
 
-  expect(
-    source.slice(analysis.lines[1].contentFrom, analysis.lines[1].to)
-  ).toBe('b')
+  const lazyLine = analysis.lines[1]
+  if (!lazyLine) throw new Error('Expected the lazy continuation line')
+
+  expect(source.slice(lazyLine.contentFrom, lazyLine.to)).toBe('b')
 
   expect(analysis.lines.map(line => line.literal)).toEqual([
     false,
@@ -89,22 +95,22 @@ test('line contexts preserve containers, lazy continuation, literal blocks and p
 
   const partial = analyzeForEditing(parser.parseWithSyntax('- a\n\t**b**'))
 
-  expect(partial.lines[1].containers[0].prefix).toMatchObject({
+  expect(partial.lines[1]?.containers[0]?.prefix).toMatchObject({
     columns: 2,
     text: '  '
   })
 
   expect(
-    analyzeForEditing(parser.parseWithSyntax('- - x')).lines[0].containers
+    analyzeForEditing(parser.parseWithSyntax('- - x')).lines[0]?.containers
   ).toHaveLength(2)
 
   expect(
-    analyzeForEditing(parser.parseWithSyntax('-')).lines[0].containers[0]
-      .continuation
+    analyzeForEditing(parser.parseWithSyntax('-')).lines[0]?.containers[0]
+      ?.continuation
   ).toBe('  ')
 
   const siblings = analyzeForEditing(parser.parseWithSyntax('> - a\n> - b'))
-  expect(siblings.lines[1].containers).toHaveLength(2)
+  expect(siblings.lines[1]?.containers).toHaveLength(2)
 })
 
 test('inline syntax capture and ordinary parsing remain independent', () => {
@@ -115,7 +121,7 @@ test('inline syntax capture and ordinary parsing remain independent', () => {
   )
 
   expect(
-    parsed.syntax.children[0].source!.markers.map(marker => marker.kind)
+    parsed.syntax.children[0]?.source?.markers.map(marker => marker.kind)
   ).toEqual(['open', 'close'])
 
   const analysis = analyzeForEditing(

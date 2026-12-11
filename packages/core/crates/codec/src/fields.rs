@@ -1,13 +1,13 @@
 //! Borrow raw field values at the input boundary; never construct a JSON tree.
 use serde::{
     Deserialize, Deserializer,
-    de::{Error, MapAccess, Visitor},
+    de::{DeserializeOwned, Error, MapAccess, Visitor, value::MapDeserializer},
 };
 
 use serde_json::value::RawValue;
 use std::{collections::BTreeMap, fmt};
 
-pub(crate) struct Fields<'a>(pub BTreeMap<String, &'a RawValue>);
+pub(crate) struct Fields<'a>(BTreeMap<String, &'a RawValue>);
 
 impl<'de> Deserialize<'de> for Fields<'de> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -41,9 +41,16 @@ impl<'de> Deserialize<'de> for Fields<'de> {
 
 impl<'a> Fields<'a> {
     pub fn take(&mut self, name: &str) -> crate::Result<&'a RawValue> {
-        self.0
-            .remove(name)
+        self.remove(name)
             .ok_or_else(|| crate::Error::new(crate::ErrorKind::MissingField { name: name.into() }))
+    }
+
+    pub fn remove(&mut self, name: &str) -> Option<&'a RawValue> {
+        self.0.remove(name)
+    }
+
+    pub fn deserialize_into<T: DeserializeOwned>(self) -> serde_json::Result<T> {
+        T::deserialize(MapDeserializer::new(self.0.into_iter()))
     }
 
     pub fn end(self) -> crate::Result<()> {

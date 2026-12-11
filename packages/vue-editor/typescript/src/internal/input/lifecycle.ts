@@ -3,11 +3,12 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 
 import { transactionMetadata } from './metadata.js'
 
-export type InputRuntimeState = {
-  composing: boolean
-  focused: boolean
-  markdown: boolean
-}
+export const inputRuntimeFields = ['composing', 'focused', 'markdown'] as const
+
+export type InputRuntimeState = Record<
+  (typeof inputRuntimeFields)[number],
+  boolean
+>
 
 export const inputLifecycleKey = new PluginKey<InputRuntimeState>(
   'inputLifecycle'
