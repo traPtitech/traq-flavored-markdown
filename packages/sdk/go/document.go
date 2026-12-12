@@ -5,6 +5,44 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 )
 
+type MutableDocument = ast.MutableDocument
+type MutableNode = ast.MutableNode
+type Span = ast.Span
+type Payload = ast.Payload
+type ValidationError = ast.ValidationError
+type SourceEdit = ast.SourceEdit
+
+// PayloadFactory constructs the caller's typed payload for a wire node kind.
+type PayloadFactory func(kind string) Payload
+
+// CombinePayloadFactories finds a node kind in the caller's selected plugins.
+func CombinePayloadFactories(factories ...PayloadFactory) PayloadFactory {
+	selected := append([]PayloadFactory(nil), factories...)
+	return func(kind string) Payload {
+		for _, factory := range selected {
+			if factory != nil {
+				if payload := factory(kind); payload != nil {
+					return payload
+				}
+			}
+		}
+
+		return nil
+	}
+}
+
+// DecodeDocument validates and owns a JSON document using the selected payloads.
+func DecodeDocument(raw []byte, payloads PayloadFactory) (*Document, error) {
+	document, err := ast.DecodeDocument(raw, payloads)
+	return (*Document)(document), binding.DocumentError(err)
+}
+
+// NewDocument validates and snapshots a draft using the selected payloads.
+func NewDocument(document *MutableDocument, payloads PayloadFactory) (*Document, error) {
+	result, err := ast.NewDocument(document, payloads)
+	return (*Document)(result), binding.DocumentError(err)
+}
+
 // Document owns a validated AST. Use ToMutable to create a draft for editing.
 type Document ast.Document
 

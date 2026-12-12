@@ -1,0 +1,57 @@
+{
+  "name": "@traq-flavored-markdown/runtime-traq",
+  "version": "0.4.3",
+  "type": "module",
+  "description": "Bundled WebAssembly runtime for traQ Markdown.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/traPtitech/traq-flavored-markdown.git",
+    "directory": "packages/runtimes/traq"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./processing": {
+      "types": "./dist/processing.d.ts",
+      "import": "./dist/processing.js"
+    },
+    "./parser.wasm": "./dist/parser.wasm",
+    "./contract.json": "./dist/contract.json"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "build": "bun run scripts/build.ts",
+    "build:ts": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.build.json",
+    "example:go": "go -C examples/go run 00_parse.go && go -C examples/go run 01_process.go && go -C examples/go run 03_grammar.go && go -C examples/go run 04_syntax.go",
+    "example:rust": "cargo run -p traq-markdown-example --bin 00_parse && cargo run -p traq-markdown-example --bin 01_process && cargo run -p traq-markdown-example --bin 03_grammar && cargo run -p traq-markdown-example --bin 04_syntax",
+    "example:ts": "bun run examples/typescript/00_parse.ts && bun run examples/typescript/01_process.ts && bun run examples/typescript/02_render.ts && bun run examples/typescript/03_grammar.ts && bun run examples/typescript/04_syntax.ts && bun run examples/typescript/05_edit.ts",
+    "examples": "bun run example:rust && bun run example:go && bun run example:ts",
+    "typecheck": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.build.json --noEmit && bun run ../../../scripts/tsc.ts -p examples/typescript/tsconfig.json"
+  },
+  "peerDependencies": {
+    "@traq-flavored-markdown/core": "0.4.3",
+    "@traq-flavored-markdown/sdk": "0.4.3"
+  },
+  "devDependencies": {
+    "@traq-flavored-markdown/core": "workspace:*",
+    "@traq-flavored-markdown/sdk": "workspace:*"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "source": "$x$ **日**",
+  "children": [
+    {
+      "kind": "commonmark.text",
+      "span": { "start": 0, "end": 4 },
+      "data": { "value": "$x$ " }
+    },
+    {
+      "kind": "commonmark.strong",
+      "span": { "start": 4, "end": 11 },
+      "data": {},
+      "children": [
+        {
+          "kind": "commonmark.text",
+          "span": { "start": 6, "end": 9 },
+          "data": { "value": "日" }
+        }
+      ]
+    }
+  ],
+  "markers": [
+    { "kind": "open", "spans": [{ "start": 4, "end": 6 }] },
+    { "kind": "close", "spans": [{ "start": 9, "end": 11 }] }
+  ]
+}

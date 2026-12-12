@@ -10,7 +10,6 @@ type NodeContract = {
 }
 
 type NodeManifest = { nodes: Record<string, NodeContract> }
-export type PresetTree = { [name: string]: number | PresetTree }
 
 type DocumentLimits = {
   sourceBytes: number
@@ -52,11 +51,23 @@ type Abi = {
   error: RawSchema
 }
 
+export type ParserManifest = {
+  abi: Abi
+  limits: ArtifactLimits
+  schemas: Record<string, RawSchema>
+  directions: Record<string, Direction>
+  grammarCatalog: RawSchema
+}
+
+type ProtocolManifest = Pick<ParserManifest, 'abi' | 'schemas' | 'directions'>
+
 export type ArtifactMetadata = {
   contractId: string
+  protocolId?: string
+  extensions?: Record<string, string>
+  catalog?: Record<string, unknown>
   provenance: Provenance
   limits: ArtifactLimits
-  presets: PresetTree
 }
 
 export type ArtifactManifest = ArtifactMetadata &
@@ -64,6 +75,7 @@ export type ArtifactManifest = ArtifactMetadata &
     abi: Abi
     processing: Record<string, RawSchema>
     directions: Record<string, Direction>
+    grammarCatalog?: { schema: RawSchema; value: Record<string, unknown> }
   }
 
 function invalid(path: string): never {
@@ -223,43 +235,48 @@ export function parseNodeManifest(value: unknown): NodeManifest {
   }
 }
 
-function presets(value: unknown, path: string): PresetTree {
-  return entries(value, path, (entry, path): number | PresetTree =>
-    typeof entry === 'number' ? integer(entry, path) : presets(entry, path)
-  )
+function parseArtifactLimits(value: unknown): ArtifactLimits {
+  const limits = record(value, '$.limits')
+
+  return {
+    inputBytes: positive(limits.inputBytes, '$.limits.inputBytes'),
+    outputBytes: positive(limits.outputBytes, '$.limits.outputBytes'),
+    memoryBytes: positive(limits.memoryBytes, '$.limits.memoryBytes'),
+    document: parseDocumentLimits(limits.document, '$.limits.document')
+  }
 }
 
 export function parseArtifactMetadata(value: unknown): ArtifactMetadata {
-  const input = record(value, '$'),
-    limits = record(input.limits, '$.limits')
-
+  const input = record(value, '$')
   const provenance = record(input.provenance, '$.provenance')
 
   return {
     contractId: string(input.contractId, '$.contractId'),
+    ...(input.protocolId !== undefined
+      ? { protocolId: string(input.protocolId, '$.protocolId') }
+      : {}),
+    ...(input.extensions !== undefined
+      ? { extensions: entries(input.extensions, '$.extensions', string) }
+      : {}),
+    ...(input.catalog !== undefined
+      ? { catalog: record(input.catalog, '$.catalog') }
+      : {}),
     provenance: {
       sourceFingerprint: string(
         provenance.sourceFingerprint,
         '$.provenance.sourceFingerprint'
       )
     },
-    presets: presets(input.presets, '$.presets'),
-    limits: {
-      inputBytes: positive(limits.inputBytes, '$.limits.inputBytes'),
-      outputBytes: positive(limits.outputBytes, '$.limits.outputBytes'),
-      memoryBytes: positive(limits.memoryBytes, '$.limits.memoryBytes'),
-      document: parseDocumentLimits(limits.document, '$.limits.document')
-    }
+    limits: parseArtifactLimits(input.limits)
   }
 }
 
-export function parseArtifactManifest(value: unknown): ArtifactManifest {
-  const input = record(value, '$'),
-    abi = record(input.abi, '$.abi')
-
-  const result: ArtifactManifest = {
-    ...parseArtifactMetadata(input),
-    ...parseNodeManifest(input),
+function parseProtocol(
+  input: Record<string, unknown>,
+  schemaField: 'processing' | 'schemas'
+): ProtocolManifest {
+  const abi = record(input.abi, '$.abi')
+  const result: ProtocolManifest = {
     abi: {
       version: positive(abi.version, '$.abi.version'),
       error: schema(abi.error, '$.abi.error'),
@@ -313,7 +330,7 @@ export function parseArtifactManifest(value: unknown): ArtifactManifest {
         }
       })
     },
-    processing: entries(input.processing, '$.processing', schema),
+    schemas: entries(input[schemaField], '$.' + schemaField, schema),
     directions: entries(input.directions, '$.directions', (value, path) => {
       if (value !== 'request' && value !== 'response') invalid(path)
       return value
@@ -335,12 +352,53 @@ export function parseArtifactManifest(value: unknown): ArtifactManifest {
 
   validateOperationSchemas(
     result.abi.operations,
-    result.processing,
-    result.directions
+    result.schemas,
+    result.directions,
+    schemaField
   )
 
-  if (result.limits.memoryBytes % 65536 !== 0) invalid('$.limits.memoryBytes')
   return result
+}
+
+function requireWholeMemoryPages(limits: ArtifactLimits) {
+  if (limits.memoryBytes % 65536 !== 0) invalid('$.limits.memoryBytes')
+}
+
+export function parseParserManifest(value: unknown): ParserManifest {
+  const input = record(value, '$')
+  const limits = parseArtifactLimits(input.limits)
+  requireWholeMemoryPages(limits)
+
+  return {
+    ...parseProtocol(input, 'schemas'),
+    limits,
+    grammarCatalog: schema(input.grammarCatalog, '$.grammarCatalog')
+  }
+}
+
+export function parseArtifactManifest(value: unknown): ArtifactManifest {
+  const input = record(value, '$')
+  const metadata = parseArtifactMetadata(input)
+  requireWholeMemoryPages(metadata.limits)
+  const { abi, schemas, directions } = parseProtocol(input, 'processing')
+  const catalog =
+    input.grammarCatalog === undefined
+      ? undefined
+      : record(input.grammarCatalog, '$.grammarCatalog')
+
+  return {
+    ...metadata,
+    ...parseNodeManifest(input),
+    ...(catalog && {
+      grammarCatalog: {
+        schema: schema(catalog.schema, '$.grammarCatalog.schema'),
+        value: record(catalog.value, '$.grammarCatalog.value')
+      }
+    }),
+    abi,
+    processing: schemas,
+    directions
+  }
 }
 
 /** Every exported processing type must describe an operation or a reachable helper. */
@@ -349,7 +407,8 @@ export function validateOperationSchemas(
     Record<string, Pick<Operation, 'requestSchema' | 'responseSchema'>>
   >,
   processing: Readonly<Record<string, RawSchema>>,
-  directions: Readonly<Record<string, Direction>>
+  directions: Readonly<Record<string, Direction>>,
+  schemaField = 'processing'
 ): void {
   for (const name of new Set([
     ...Object.keys(processing),
@@ -410,7 +469,7 @@ export function validateOperationSchemas(
 
   for (const name of Object.keys(processing)) {
     if (!reached.has(name)) {
-      invalid(`$.processing.${name}: unreachable operation schema`)
+      invalid(`$.${schemaField}.${name}: unreachable operation schema`)
     }
   }
 }

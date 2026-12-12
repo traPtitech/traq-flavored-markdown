@@ -1,7 +1,6 @@
+import { embedReferences } from '@traq-flavored-markdown/runtime-traq/processing'
+import type { ReferenceEmbeddingCandidate } from '@traq-flavored-markdown/runtime-traq/processing'
 import { expect, test } from 'bun:test'
-
-import type { ReferenceEmbeddingCandidate } from '../../src/generated/processing.js'
-import { embedReferences } from '../../src/traq/messages/reference-embedding.js'
 
 const candidate: ReferenceEmbeddingCandidate = {
   start: 8,

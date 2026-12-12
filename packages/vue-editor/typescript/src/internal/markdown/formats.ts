@@ -3,7 +3,6 @@ import type {
   SourceAnalysis as MarkdownSourceAnalysis,
   SourceNode as MarkdownSourceNode
 } from '@traq-flavored-markdown/sdk/editor'
-import { names } from '@traq-flavored-markdown/sdk/nodes'
 
 import type { SourceRange } from '../../types.js'
 
@@ -90,10 +89,7 @@ const toFormat = (
       return {
         ...base,
         kind: 'text-style',
-        classSuffix:
-          node.node.kind === names.Heading
-            ? `h${node.node.data.level}`
-            : 'heading'
+        classSuffix: `h${node.level}`
       }
 
     case 'link':

@@ -229,14 +229,11 @@ dependencies = [
 name = "markdown-commonmark-syntax"
 version = "0.1.0"
 dependencies = [
- "fluent-uri",
- "idna",
  "markdown-commonmark-contracts",
  "markdown-parser",
- "percent-encoding",
+ "markdown-syntax",
  "regex",
  "serde_json",
- "unicode-general-category",
 ]
 
 [[package]]
@@ -292,11 +289,10 @@ dependencies = [
 name = "markdown-extensions-syntax"
 version = "0.1.0"
 dependencies = [
- "markdown-commonmark-contracts",
- "markdown-commonmark-syntax",
  "markdown-definitions",
  "markdown-extensions-contracts",
  "markdown-parser",
+ "markdown-syntax",
  "regex",
 ]
 
@@ -337,6 +333,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-runtime-grammar"
+version = "0.1.0"
+dependencies = [
+ "markdown-definitions",
+ "markdown-parser",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "markdown-runtime-protocol"
+version = "0.1.0"
+dependencies = [
+ "markdown-ast",
+ "markdown-codec",
+ "markdown-contract-export",
+ "markdown-parser",
+ "markdown-runtime-grammar",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "markdown-syntax"
+version = "0.1.0"
+dependencies = [
+ "fluent-uri",
+ "idna",
+ "markdown-parser",
+ "percent-encoding",
+ "unicode-general-category",
+]
+
+[[package]]
 name = "markdown-traq-contracts"
 version = "0.1.0"
 dependencies = [
@@ -364,9 +395,9 @@ dependencies = [
 name = "markdown-traq-syntax"
 version = "0.1.0"
 dependencies = [
- "markdown-commonmark-syntax",
  "markdown-definitions",
  "markdown-parser",
+ "markdown-syntax",
  "markdown-traq-contracts",
  "regex",
  "serde",
@@ -652,9 +683,11 @@ dependencies = [
  "markdown-extensions-text",
  "markdown-parser",
  "markdown-renderer",
+ "markdown-runtime-grammar",
  "markdown-traq-contracts",
  "markdown-traq-syntax",
  "markdown-traq-text",
+ "serde_json",
 ]
 
 [[package]]
@@ -668,9 +701,9 @@ dependencies = [
  "markdown-extensions-contracts",
  "markdown-extensions-syntax",
  "markdown-parser",
+ "markdown-runtime-grammar",
  "markdown-traq-contracts",
  "markdown-traq-syntax",
- "serde",
  "serde_json",
  "traq-markdown-features",
 ]
@@ -705,8 +738,8 @@ dependencies = [
  "markdown-contract-export",
  "markdown-definitions",
  "markdown-extensions-contracts",
- "markdown-parser",
  "markdown-renderer",
+ "markdown-runtime-protocol",
  "markdown-traq-contracts",
  "schemars",
  "serde",

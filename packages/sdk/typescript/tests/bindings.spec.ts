@@ -4,16 +4,15 @@ import { defineNode } from '@traq-flavored-markdown/core'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
-import { goPayload } from '../../../../tools/contracts/emitters/go.js'
-import { emitTypeScriptValidators } from '../../../../tools/contracts/emitters/typescript-validators.js'
-import { type Shape, shape } from '../../../../tools/contracts/model/schema.js'
 import {
   definitions,
   isKnownNode,
   schema as sdkSchema
-} from '../../dist/generated/nodes.js'
-import { isGrammarPresetId, presets } from '../../dist/generated/presets.js'
-import { nodeContractsDirectory } from '../../scripts/node-contracts.js'
+} from '../../../../tests/support/traq-markdown.ts'
+import { goPayload } from '../../../../tools/contracts/emitters/go.js'
+import { emitTypeScriptValidators } from '../../../../tools/contracts/emitters/typescript-validators.js'
+import { type Shape, shape } from '../../../../tools/contracts/model/schema.js'
+import { nodeContractsDirectory } from '../../../runtimes/traq/scripts/node-contracts.js'
 
 const manifest = JSON.parse(
   await file(path.join(nodeContractsDirectory(), 'contracts.json')).text()
@@ -82,15 +81,6 @@ test('schema extensions cannot change the SDK type guard or public definitions',
   expect(isKnownNode(candidate)).toBe(false)
   expect(Object.isFrozen(definitions)).toBe(true)
   expect(Object.values(definitions).every(Object.isFrozen)).toBe(true)
-})
-
-test('published grammar preset values are immutable at runtime', () => {
-  expect(Object.isFrozen(presets)).toBe(true)
-  expect(Object.isFrozen(presets.traq)).toBe(true)
-  expect(presets.traq.v1).toBe('traq.v1')
-  expect(isGrammarPresetId(presets.commonmark)).toBe(true)
-  expect(isGrammarPresetId(presets.traq.v1)).toBe(true)
-  expect(isGrammarPresetId('traq.unknown')).toBe(false)
 })
 
 test('unsupported schema constraints fail generation instead of weakening validation', () => {

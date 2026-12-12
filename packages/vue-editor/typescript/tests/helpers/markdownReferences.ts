@@ -1,4 +1,4 @@
-import { isLiteralSource } from '@traq-flavored-markdown/sdk/editor'
+import { isLiteralSource } from '@traq-flavored-markdown/profile-traq/editor'
 
 import { partsToProjectedText } from '../../src/projection.js'
 import type { InputPart, ReferenceCodec } from '../../src/types.js'

@@ -1,6 +1,85 @@
 import { expect, test } from 'bun:test'
 
-import { semanticContractId } from './node-contracts.ts'
+import type { ParserManifest } from '../../../tools/contracts/model/manifest.ts'
+import {
+  extensionProtocolId,
+  parserProtocolId,
+  semanticContractId
+} from './contract-identity.ts'
+
+test('the parser and extension fingerprints track their own operation schemas', () => {
+  const parser: Omit<ParserManifest, 'grammarCatalog'> = {
+    abi: {
+      version: 1,
+      error: { type: 'string' },
+      operations: {
+        configureGrammar: {
+          export: 'configure_grammar',
+          input: 'json',
+          result: 'configuration',
+          configuration: true,
+          params: [],
+          requestSchema: 'Grammar'
+        }
+      },
+      exports: { configure_grammar: { params: [], results: ['i32'] } }
+    },
+    limits: {
+      inputBytes: 1024,
+      outputBytes: 1024,
+      memoryBytes: 65536,
+      document: { sourceBytes: 512, payloadBytes: 512, nodes: 32, depth: 8 }
+    },
+    schemas: { Grammar: { type: 'string' } },
+    directions: { Grammar: 'request' }
+  }
+
+  const reference = {
+    abi: {
+      ...parser.abi,
+      operations: {
+        ...parser.abi.operations,
+        extract: { requestSchema: 'Extractor' }
+      }
+    },
+    nodes: { text: { schema: { type: 'string' } } },
+    grammarCatalog: { value: { plugins: ['text'] } },
+    processing: { Grammar: { type: 'string' }, Extractor: { type: 'string' } },
+    directions: { Grammar: 'request', Extractor: 'request' } as const
+  }
+
+  const custom = {
+    ...reference,
+    nodes: { number: { schema: { type: 'number' } } },
+    grammarCatalog: { value: { plugins: ['number'] } },
+    processing: { ...reference.processing, Extractor: { type: 'boolean' } }
+  }
+
+  const baseline = parserProtocolId(parser)
+  const extraction = new Set(['extract'])
+
+  expect(extensionProtocolId(custom, extraction)).not.toBe(
+    extensionProtocolId(reference, extraction)
+  )
+  expect(semanticContractId(custom)).not.toBe(semanticContractId(reference))
+
+  expect(
+    parserProtocolId({
+      ...parser,
+      schemas: { Grammar: { type: 'boolean' } }
+    })
+  ).not.toBe(baseline)
+
+  expect(
+    extensionProtocolId(
+      {
+        ...reference,
+        processing: { ...reference.processing, Grammar: { type: 'boolean' } }
+      },
+      extraction
+    )
+  ).toBe(extensionProtocolId(reference, extraction))
+})
 
 test('contract identity is independent of order and provenance but includes semantic changes', () => {
   const first = {
@@ -51,6 +130,7 @@ test('wire identity ignores schema documentation and unordered declarations', ()
   second.nodes.text.schema.required.reverse()
   second.nodes.text.schema.properties.flags.enum.reverse()
   expect(semanticContractId(first)).toBe(semanticContractId(second))
+
   second.nodes.text.schema.properties.description.type = 'boolean'
   expect(semanticContractId(first)).not.toBe(semanticContractId(second))
 })
@@ -94,6 +174,7 @@ test('wire identity retains defaults, structural constraints, bounds and ABI par
   ]) {
     const changed = structuredClone(first)
     change(changed)
+
     expect(semanticContractId(first)).not.toBe(semanticContractId(changed))
   }
 })
@@ -167,6 +248,7 @@ test('wire identity binds request and response shapes to their operations', () =
     const previous = first[field]
     first[field] = second[field]
     second[field] = previous
+
     expect(semanticContractId(swapped)).not.toBe(semanticContractId(manifest))
   }
 

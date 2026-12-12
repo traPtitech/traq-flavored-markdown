@@ -1,9 +1,9 @@
+import { expect, test } from 'bun:test'
+
 import {
   createHtmlRenderer,
   createMessageRenderer
-} from '@traq-flavored-markdown/sdk/renderer'
-import { expect, test } from 'bun:test'
-
+} from '../../../../../tests/support/traq-markdown.ts'
 import { parser } from './setup.js'
 
 test('bare URLs balance parentheses and trim terminal tildes while preserving identifier suffixes', () => {

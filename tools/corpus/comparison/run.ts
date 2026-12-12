@@ -5,7 +5,12 @@ import {
   captureProcess,
   runProcess
 } from '../../workspace/infrastructure/process.ts'
-import { corpusRoot, repositoryRoot, sdkRoot } from '../../workspace/paths.ts'
+import {
+  corpusRoot,
+  repositoryRoot,
+  runtimeTraqRoot,
+  sdkRoot
+} from '../../workspace/paths.ts'
 import { sha256, writeJson } from '../infrastructure/files.ts'
 import { GitRepo } from '../infrastructure/git.ts'
 import { resolveRepositoryPath } from '../infrastructure/paths.ts'
@@ -124,8 +129,8 @@ export async function runComparison(options: ComparisonOptions) {
   ])
 
   const candidateDirectory = path.join(sdkRoot, 'dist')
-  const wasm = path.join(candidateDirectory, 'parser.wasm')
-  const artifacts = await candidateArtifacts(wasm, candidateDirectory)
+  const wasm = path.join(runtimeTraqRoot, 'dist', 'parser.wasm')
+  const artifacts = await candidateArtifacts(wasm)
 
   const baseline = await prepareBaseline({
     sui,
@@ -199,9 +204,8 @@ export async function runComparison(options: ComparisonOptions) {
 
     verifyCandidate: async current => {
       if (
-        JSON.stringify(
-          await candidateArtifacts(current.wasm, current.candidateDirectory)
-        ) !== JSON.stringify(current.provenance.artifacts)
+        JSON.stringify(await candidateArtifacts(current.wasm)) !==
+        JSON.stringify(current.provenance.artifacts)
       ) {
         throw new Error('Candidate artifacts changed during comparison')
       }

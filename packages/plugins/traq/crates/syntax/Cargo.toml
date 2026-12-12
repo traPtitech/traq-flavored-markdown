@@ -7,7 +7,7 @@ publish.workspace = true
 
 [dependencies]
 markdown-parser.workspace = true
-markdown-commonmark-syntax.workspace = true
+markdown-syntax.workspace = true
 markdown-traq-contracts = { path = "../contracts" }
 markdown-definitions.workspace = true
 serde = "=1.0.229"

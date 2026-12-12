@@ -1,8 +1,8 @@
-use markdown_commonmark_syntax::inlines::emphasis::paired_rule;
 pub use markdown_extensions_contracts::Mark;
 use markdown_parser::AnyPayload;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::inline::InlineRule;
+use markdown_syntax::delimiters::paired_rule;
 use std::num::NonZeroUsize;
 
 pub fn inline_rule() -> &'static InlineRule {

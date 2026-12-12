@@ -1,14 +1,17 @@
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 
-import { createRuntime, presets } from '@traq-flavored-markdown/sdk'
 import {
   analyzeForEditing,
   describeSource
-} from '@traq-flavored-markdown/sdk/editor'
-import { createHtmlRenderer } from '@traq-flavored-markdown/sdk/renderer'
+} from '@traq-flavored-markdown/profile-traq/editor'
 import { afterAll, vi } from 'vitest'
 
+import {
+  createHtmlRenderer,
+  createRuntime,
+  presets
+} from '../../../../../tests/support/traq-markdown.ts'
 import { markdownFormats as formats } from '../../src/internal/markdown/formats.js'
 import type { MarkdownFormat } from '../../src/internal/markdown/formats.js'
 import { renderMarkdownWidget as widget } from '../../src/internal/markdown/widget.js'
@@ -18,7 +21,7 @@ import type { MarkdownServices } from '../../src/types.js'
 const runtime = await createRuntime(
   await readFile(
     createRequire(import.meta.url).resolve(
-      '@traq-flavored-markdown/sdk/parser.wasm'
+      '@traq-flavored-markdown/runtime-traq/parser.wasm'
     )
   )
 )

@@ -2,15 +2,20 @@ import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
 import structureFixtures from '../../../../tests/fixtures/document-structure.json' with { type: 'json' }
-import { createRuntime, presets } from '../../dist/index.js'
+import {
+  createProcessingRuntime,
+  presets
+} from '../../../../tests/support/traq-markdown.ts'
 import type { ReadonlyDocument } from '../../dist/index.js'
 
 const bytes = await file(
-  new URL('../../dist/parser.wasm', import.meta.url)
+  new URL(
+    import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
+  )
 ).bytes()
 
 test('fused processing returns the same AST, extraction and text as independent consumers', async () => {
-  const runtime = await createRuntime(bytes)
+  const runtime = await createProcessingRuntime(bytes)
 
   try {
     const origin = 'https://q.example.test'
@@ -54,7 +59,7 @@ test('fused processing returns the same AST, extraction and text as independent 
 })
 
 test('plain-text processing preserves authored RGB and RGBA stamp notation', async () => {
-  const runtime = await createRuntime(bytes)
+  const runtime = await createProcessingRuntime(bytes)
 
   try {
     const processor = runtime.createProcessor(presets.traq.v1)
@@ -69,7 +74,7 @@ test('plain-text processing preserves authored RGB and RGBA stamp notation', asy
 })
 
 test('native Wasm operations follow the shared cross-language structure contract', async () => {
-  const runtime = await createRuntime(bytes)
+  const runtime = await createProcessingRuntime(bytes)
 
   try {
     const extractor = runtime.createExtractor()
@@ -105,7 +110,7 @@ test('native Wasm operations follow the shared cross-language structure contract
 })
 
 test('native text rendering and extraction resolve omitted options and expose typed failures', async () => {
-  const runtime = await createRuntime(bytes)
+  const runtime = await createProcessingRuntime(bytes)
 
   try {
     const parser = runtime.createParser(presets.traq.v1)
@@ -130,7 +135,7 @@ test('native text rendering and extraction resolve omitted options and expose ty
 })
 
 test('processing rejects malformed sibling spans without poisoning the extractor', async () => {
-  const runtime = await createRuntime(bytes)
+  const runtime = await createProcessingRuntime(bytes)
 
   try {
     const parser = runtime.createParser(presets.traq.v1)
@@ -167,7 +172,7 @@ test('processing rejects malformed sibling spans without poisoning the extractor
 })
 
 test('processing consumes the supplied AST and returns metadata without rendering', async () => {
-  const runtime = await createRuntime(bytes)
+  const runtime = await createProcessingRuntime(bytes)
   const parser = runtime.createParser(presets.traq.v1)
 
   const extractor = runtime.createExtractor({
@@ -202,7 +207,7 @@ test('processing consumes the supplied AST and returns metadata without renderin
 })
 
 test('one extractor accepts ASTs from different grammar versions', async () => {
-  const runtime = await createRuntime(bytes)
+  const runtime = await createProcessingRuntime(bytes)
 
   const parsers = new Map(
     [presets.commonmark, presets.traq.v1].map(version => [
@@ -227,18 +232,18 @@ test('one extractor accepts ASTs from different grammar versions', async () => {
     const output = extractor.extract(parser.parse(source))
 
     expect(output.references.mentions.length).toBe(
-      version === 'commonmark' ? 0 : 1
+      version === presets.commonmark ? 0 : 1
     )
   }
 
-  // @ts-expect-error Exercise the runtime boundary for an unknown JavaScript preset.
+  // @ts-expect-error Exercise the runtime boundary for a legacy string.
   expect(() => runtime.createParser('traq.unknown')).toThrow(
-    /unknown grammar version/
+    /invalid|expected/i
   )
 })
 
 test('AST processing configuration and instances have independent lifetimes', async () => {
-  const runtime = await createRuntime(bytes)
+  const runtime = await createProcessingRuntime(bytes)
 
   try {
     const parser = runtime.createParser(presets.traq.v1)

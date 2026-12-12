@@ -4,33 +4,32 @@ import {
   type Reference,
   names
 } from '@traq-flavored-markdown/plugin-traq/nodes'
-import { type Extraction } from '@traq-flavored-markdown/sdk'
-import {
-  type ParsedDocument,
-  type ReadonlyDocument,
-  createRuntime,
-  isGrammarPresetId,
-  isKnownNode,
-  presets
+import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
+import type { NodeVariant } from '@traq-flavored-markdown/profile-traq/nodes'
+import type {
+  EmbeddedKind,
+  Extraction,
+  ProcessorOptions
+} from '@traq-flavored-markdown/runtime-traq/processing'
+import type {
+  ParsedDocument,
+  ReadonlyDocument,
+  SyntaxTree
 } from '@traq-flavored-markdown/sdk'
-import {
-  type ParsedDocument as BrowserDocument,
-  type ProcessorOptions as BrowserProcessorOptions,
-  type EmbeddedKind,
-  type SyntaxTree,
-  schema as browserSchema,
-  isGrammarPresetId as isBrowserPreset,
-  loadRuntime
-} from '@traq-flavored-markdown/sdk/browser'
-import {
-  type EditorPrefix,
-  analyzeForEditing
-} from '@traq-flavored-markdown/sdk/editor'
-import { createHtmlRenderer as composeHtml } from '@traq-flavored-markdown/sdk/renderer'
+import type { EditorPrefix } from '@traq-flavored-markdown/sdk/editor'
 
-const runtime = await createRuntime(new Uint8Array())
+import {
+  createHtmlRenderer as composeHtml,
+  createProcessingRuntime,
+  isKnownNode,
+  loadRuntime,
+  presets,
+  schema
+} from '../../../../../tests/support/markdown-host.ts'
+
+const runtime = await createProcessingRuntime(new Uint8Array())
 const parser = runtime.createParser(presets.traq.v1)
-const document: ParsedDocument = parser.parse('text')
+const document: ParsedDocument<NodeVariant> = parser.parse('text')
 const captured = parser.parseWithSyntax('**text**')
 const editing = analyzeForEditing(captured)
 const prefix: EditorPrefix | undefined = editing.lines[0]?.containers[0]?.prefix
@@ -62,11 +61,7 @@ if (isKnownNode(unknownNode) && unknownNode.kind === names.Reference) {
 
 declare const storedGrammarVersion: string
 
-if (isGrammarPresetId(storedGrammarVersion)) {
-  runtime.createParser(storedGrammarVersion)
-}
-
-// @ts-expect-error Stored strings must be checked against the generated catalog.
+// @ts-expect-error A composition is required.
 runtime.createParser(storedGrammarVersion)
 const extractor = runtime.createExtractor({ origin: '' })
 const output: Extraction = extractor.extract(document)
@@ -99,23 +94,19 @@ runtime.createExtractor({})
 const mentions: string[] = output.references.mentions
 const browserRuntime = await loadRuntime()
 const browserParser = browserRuntime.createParser(presets.traq.v1)
-const browserDocument: BrowserDocument = browserParser.parse('text')
+const browserDocument: ParsedDocument = browserParser.parse('text')
 const browserSyntax: SyntaxTree = browserParser.parseWithSyntax('text').syntax
-const browserOptions: BrowserProcessorOptions = { whitespace: 'preserve' }
+const browserOptions: ProcessorOptions = { whitespace: 'preserve' }
 const embeddedKind: EmbeddedKind | undefined =
   output.references.embeddings[0]?.type
-browserSchema.createDocument(browserDocument)
+schema.createDocument(browserDocument)
 browserRuntime.createProcessor(presets.traq.v1, browserOptions)
 void [browserSyntax, embeddedKind]
-
-if (isBrowserPreset(storedGrammarVersion)) {
-  browserRuntime.createParser(storedGrammarVersion)
-}
 
 browserRuntime.createExtractor({ origin: '' })
 browserRuntime.createPlainTextRenderer({})
 void [mentions, plainText, customHtml]
-// @ts-expect-error The SDK owns the shared browser Runtime's lifetime.
+// @ts-expect-error The runtime package owns the shared browser runtime's lifetime.
 browserRuntime.dispose()
 // @ts-expect-error Extractor has no host AST parsing API
 extractor.parse('x')

@@ -17,6 +17,10 @@
   ],
   "type": "module",
   "exports": {
+    "./syntax": {
+      "types": "./dist/syntax.d.ts",
+      "import": "./dist/syntax.js"
+    },
     "./nodes": {
       "types": "./dist/generated/nodes.d.ts",
       "import": "./dist/generated/nodes.js"

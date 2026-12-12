@@ -1,15 +1,18 @@
-import { createRuntime, presets } from '@traq-flavored-markdown/sdk'
 import {
   analyzeForEditing,
   describeSource
-} from '@traq-flavored-markdown/sdk/editor'
-import '@traq-flavored-markdown/sdk/index.css'
-import wasmUrl from '@traq-flavored-markdown/sdk/parser.wasm?url'
-import { createHtmlRenderer } from '@traq-flavored-markdown/sdk/renderer'
+} from '@traq-flavored-markdown/profile-traq/editor'
+import '@traq-flavored-markdown/profile-traq/index.css'
+import wasmUrl from '@traq-flavored-markdown/runtime-traq/parser.wasm?url'
 import type { MarkdownServices } from '@traq-flavored-markdown/vue-editor'
 import '@traq-flavored-markdown/vue-editor/index.css'
 import { createApp } from 'vue'
 
+import {
+  createHtmlRenderer,
+  createRuntime,
+  presets
+} from '../../../../tests/support/traq-markdown.ts'
 import App from './App.vue'
 
 // The host owns initialization and disposal. The component never fetches Wasm.

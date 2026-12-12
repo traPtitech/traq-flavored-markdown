@@ -10,31 +10,24 @@ by language within each package.
 | [packages/plugins/commonmark](packages/plugins/commonmark/README.md) | CommonMark grammar, contracts, and rendering                      | `@traq-flavored-markdown/plugin-commonmark` |
 | [packages/plugins/extensions](packages/plugins/extensions/README.md) | Optional tables, math, mark, strikethrough, and linkify           | `@traq-flavored-markdown/plugin-extensions` |
 | [packages/plugins/traq](packages/plugins/traq/README.md)             | traP references, stamps, spoilers and their rendering/extraction  | `@traq-flavored-markdown/plugin-traq`       |
-| [packages/sdk](packages/sdk/README.md)                               | traQ presets, presentation, Wasm and SDK distribution             | `@traq-flavored-markdown/sdk`               |
+| [packages/syntax-support](packages/syntax-support/README.md)         | Shared Rust syntax conventions                                    |                                             |
+| [packages/profiles/traq](packages/profiles/traq/README.md)           | traQ v1 grammar recipe, message rendering, and editor policy      | `@traq-flavored-markdown/profile-traq`      |
+| [packages/sdk](packages/sdk/README.md)                               | Host bindings and grammar configuration                           | `@traq-flavored-markdown/sdk`               |
+| [packages/runtimes/traq](packages/runtimes/traq/README.md)           | Bundled traQ WebAssembly and loaders                              | `@traq-flavored-markdown/runtime-traq`      |
 | [packages/vue-editor](packages/vue-editor/README.md)                 | Vue reference input with host-owned reference data and completion | `@traq-flavored-markdown/vue-editor`        |
 
 ## Install from npm
 
-Use Node 26 with npm 12.2.1. Most applications only need the SDK:
+Use Node 26 with npm 12.2.1. For the traQ profile, install the runtime, the SDK, the profile
+and the plugin packages that supply the application's AST contracts:
 
 ```sh
-npm install @traq-flavored-markdown/sdk
+npm install @traq-flavored-markdown/sdk @traq-flavored-markdown/runtime-traq @traq-flavored-markdown/profile-traq
+npm install @traq-flavored-markdown/plugin-commonmark @traq-flavored-markdown/plugin-extensions @traq-flavored-markdown/plugin-traq
 ```
 
-npm installs the SDK's peer dependencies, so that command includes the core and
-plugin packages once they are available on the public registry. Install a lower
-layer directly only when composing a custom integration:
-
-```sh
-npm install @traq-flavored-markdown/core
-npm install @traq-flavored-markdown/plugin-commonmark
-npm install @traq-flavored-markdown/plugin-extensions
-npm install @traq-flavored-markdown/plugin-traq
-```
-
-Plugins are composable syntax and AST processing components. Core has no dependency
-on a concrete plugin; the SDK selects and combines plugins for traQ. Each package keeps its
-Rust crates, TypeScript implementation and Go module together. The npm names are
+Plugins are composable syntax and AST processing components. The traQ profile
+specifies how those components are combined. The npm names are
 independent of directory names; Go module paths follow their directories.
 They can be installed and composed independently, but release with one shared version.
 
@@ -56,4 +49,5 @@ bun run check
 ```
 
 See [CONTRIBUTING](CONTRIBUTING.md) for the development, verification, and
-release guides. The SDK package contains the public API and runnable examples.
+release guides. The SDK contains the host API. The traQ runtime contains the
+[runnable examples](packages/runtimes/traq/examples/README.md).

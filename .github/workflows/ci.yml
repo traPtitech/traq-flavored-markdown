@@ -159,10 +159,7 @@ jobs:
       - run: bun run build:corpus
 
       - name: Archive Linux build outputs
-        run: |
-          tar -czf "$RUNNER_TEMP/linux-build.tar.gz" \
-            packages/*/dist packages/plugins/*/dist tools/corpus/dist \
-            target/node-contracts/contracts.json
+        run: bun tools/workspace/build/archive.ts "$RUNNER_TEMP/linux-build.tar.gz"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -196,7 +193,7 @@ jobs:
 
       - &use-built-wasm
         name: Use the verified Wasm build for Go tests
-        run: cp packages/sdk/dist/parser.wasm packages/sdk/go/parser.wasm
+        run: cp packages/runtimes/traq/dist/parser.wasm packages/runtimes/traq/go/parser.wasm
 
       - run: bun ci
 

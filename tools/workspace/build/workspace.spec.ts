@@ -14,38 +14,47 @@ test('selective builds generate only artifacts reachable from the requested pack
   const graph = dependencyGraph<PackageName>([
     ['core', []],
     ['plugin-commonmark', ['core']],
-    ['plugin-extensions', ['core', 'plugin-commonmark']],
-    ['plugin-traq', ['core', 'plugin-commonmark', 'plugin-extensions']],
-    ['sdk', ['core', 'plugin-commonmark', 'plugin-extensions', 'plugin-traq']]
+    ['plugin-extensions', ['core']],
+    ['plugin-traq', ['core']],
+    ['sdk', ['core']],
+    [
+      'profile-traq',
+      ['sdk', 'plugin-commonmark', 'plugin-extensions', 'plugin-traq']
+    ],
+    ['runtime-traq', ['sdk']]
   ])
 
   const calls: string[] = []
 
-  const tasks = workspaceTasks(graph, {
-    contracts: async name => {
-      calls.push(`contracts:${name}`)
-    },
+  const tasks = workspaceTasks(
+    graph,
+    {
+      contracts: async name => {
+        calls.push(`contracts:${name}`)
+      },
 
-    prepare: async name => {
-      calls.push(`prepare:${name}`)
-    },
+      prepare: async name => {
+        calls.push(`prepare:${name}`)
+      },
 
-    typescript: async name => {
-      calls.push(`typescript:${name}`)
-    },
+      typescript: async name => {
+        calls.push(`typescript:${name}`)
+      },
 
-    styles: async () => {
-      calls.push('styles:sdk')
-    },
+      styles: async name => {
+        calls.push(`styles:${name}`)
+      },
 
-    wasm: async () => {
-      calls.push('wasm:sdk')
-    },
+      wasm: async () => {
+        calls.push('wasm:runtime-traq')
+      },
 
-    metadata: async () => {
-      calls.push('metadata:sdk')
-    }
-  })
+      metadata: async () => {
+        calls.push('metadata:runtime-traq')
+      }
+    },
+    new Set(['profile-traq'])
+  )
 
   await runTasks(tasks, ['build:core'])
   expect(calls).toEqual(['contracts:core', 'prepare:core', 'typescript:core'])
@@ -55,29 +64,37 @@ test('selective builds generate only artifacts reachable from the requested pack
   expect(calls).not.toContain('contracts:sdk')
   expect(calls.filter(call => call === 'contracts:core')).toHaveLength(1)
 
-  expect(calls.indexOf('typescript:core')).toBeLessThan(
-    calls.indexOf('typescript:plugin-commonmark')
-  )
+  expect(calls).not.toContain('typescript:plugin-commonmark')
 
   expect(calls.at(-1)).toBe('typescript:plugin-extensions')
   calls.length = 0
   await runTasks(tasks, ['build:sdk'])
   expect(calls.filter(call => call === 'prepare:sdk')).toHaveLength(1)
 
-  expect(calls.indexOf('wasm:sdk')).toBeGreaterThan(
+  expect(calls).not.toContain('contracts:runtime-traq')
+  expect(calls).not.toContain('wasm:runtime-traq')
+  expect(calls).not.toContain('styles:profile-traq')
+  calls.length = 0
+  await runTasks(tasks, ['build:profile-traq'])
+
+  expect(calls).toContain('styles:profile-traq')
+  expect(calls).not.toContain('wasm:runtime-traq')
+  calls.length = 0
+  await runTasks(tasks, ['build:runtime-traq'])
+  expect(calls.indexOf('wasm:runtime-traq')).toBeGreaterThan(
     calls.indexOf('typescript:core')
   )
 
-  expect(calls.indexOf('metadata:sdk')).toBeGreaterThan(
-    calls.indexOf('wasm:sdk')
+  expect(calls.indexOf('metadata:runtime-traq')).toBeGreaterThan(
+    calls.indexOf('wasm:runtime-traq')
   )
 
-  expect(calls).toContain('styles:sdk')
+  expect(calls).not.toContain('styles:profile-traq')
 })
 
-test('build modules load before workspace packages have been built', async () => {
+test('SDK build modules load without runtime sources or built workspace packages', async () => {
   await withTempDirectory('build-bootstrap-', async root => {
-    // Copy sources without installed workspace links or existing dist artifacts.
+    // Bootstrap the SDK without runtime scripts, workspace links or build outputs.
     for (const directory of [
       'tools/workspace',
       'tools/contracts',
@@ -99,9 +116,9 @@ test('build modules load before workspace packages have been built', async () =>
         `
           import assert from 'node:assert/strict'
           const { buildWorkspace } = await import('./tools/workspace/build/workspace.ts')
-          const { buildSdkWasm } = await import('./packages/sdk/scripts/build.ts')
+          const { planSdkBindings } = await import('./packages/sdk/scripts/generate-bindings.ts')
           assert.equal(typeof buildWorkspace, 'function')
-          assert.equal(typeof buildSdkWasm, 'function')
+          assert.equal(typeof planSdkBindings, 'function')
         `
       ],
       { cwd: root, stdout: 'pipe', stderr: 'pipe' }

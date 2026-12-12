@@ -1,4 +1,3 @@
-import * as rendering from '@traq-flavored-markdown/sdk/renderer'
 import type { ReadonlyDocument } from '@traq-flavored-markdown/core'
 import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/definitions'
 import {
@@ -13,7 +12,12 @@ import {
 } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { createHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import type { ReferenceResolver } from '@traq-flavored-markdown/plugin-traq/renderer'
-import { createRuntime, presets } from '@traq-flavored-markdown/sdk'
+
+import * as rendering from '../../../../../tests/support/traq-markdown.ts'
+import {
+  createRuntime,
+  presets
+} from '../../../../../tests/support/traq-markdown.ts'
 
 const runtime = await createRuntime(new Uint8Array())
 const parser = runtime.createParser(presets.traq.v1)

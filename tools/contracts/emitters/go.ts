@@ -1,3 +1,4 @@
+import { nodeAliases } from '../model/groups.ts'
 import {
   type ContractDefinition,
   type ContractField,
@@ -681,7 +682,16 @@ export function goNodes(
             block(
               'switch kind {',
               lines(
-                nodes.map(({ name }) => `case ${name}Name: return &${name}{}`)
+                nodes.map(({ key, name }) => {
+                  const aliases = Object.keys(nodeAliases).filter(
+                    alias => nodeAliases[alias] === key
+                  )
+                  const kinds = [
+                    name + 'Name',
+                    ...aliases.map(alias => q(alias))
+                  ].join(', ')
+                  return `case ${kinds}: return &${name}{}`
+                })
               )
             ),
             'return nil'

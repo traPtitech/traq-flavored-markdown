@@ -1,8 +1,57 @@
-import type { MutableNode } from '@traq-flavored-markdown/core'
+import {
+  DocumentSchema,
+  type MutableNode,
+  defineNode
+} from '@traq-flavored-markdown/core'
 import { expect, test } from 'bun:test'
 
-import { schema } from '../../src/generated/nodes.js'
+import { schema } from '../../../../../tests/support/traq-markdown.ts'
+import { createEditingAnalyzer, planLineBreak } from '../../src/editor/index.js'
 import { bindSyntax } from '../../src/runtime/syntax.js'
+
+test('source editing uses the application’s node roles and list syntax', () => {
+  const source = '@a item'
+  const kind = 'app.lettered_item'
+  const customSchema = new DocumentSchema([defineNode(kind, () => true)])
+  const snapshot = customSchema.createDocument({
+    source,
+    children: [{ kind, span: { start: 0, end: source.length }, data: {} }]
+  })
+  const parsed = bindSyntax(snapshot, {
+    nodes: [
+      {
+        content: [{ start: 3, end: 7 }],
+        markers: [
+          { kind: 'open', spans: [{ start: 0, end: 2 }] },
+          {
+            kind: 'prefix',
+            spans: [{ start: 0, end: 3 }],
+            columns: 3,
+            text: '@a '
+          }
+        ]
+      }
+    ],
+    detached: []
+  })
+  const analyze = createEditingAnalyzer({
+    role: node => (node.kind === kind ? 'list' : undefined),
+    quotePrefix: '| ',
+    listMarkers: () => ({ next: '@b', child: '@a' })
+  })
+
+  const cursor = source.length
+  const plan = planLineBreak(
+    source,
+    { from: cursor, to: cursor },
+    {
+      analyze: () => analyze(parsed)
+    }
+  )
+
+  expect(plan.changes).toEqual([{ from: cursor, to: cursor, text: '\n@b ' }])
+  expect(plan.completion?.child).toBe('   @a ')
+})
 
 function document() {
   return schema.createDocument({

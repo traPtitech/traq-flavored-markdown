@@ -24,6 +24,8 @@ test('dependency order and ownership follow the manifest graph', async () => {
     'plugin-extensions',
     'plugin-traq',
     'sdk',
+    'profile-traq',
+    'runtime-traq',
     'vue-editor'
   ])
 
@@ -91,7 +93,9 @@ test('Go manifest graph rejects cycles and upward dependencies', async () => {
       'packages/plugins/extensions/go',
       'packages/plugins/traq/go',
       'packages/sdk/go',
-      'packages/sdk/examples/go'
+      'packages/runtimes/traq/go',
+      'packages/profiles/traq/go',
+      'packages/runtimes/traq/examples/go'
     ]
 
     const dependencies: Record<string, string[]> = {
@@ -99,13 +103,13 @@ test('Go manifest graph rejects cycles and upward dependencies', async () => {
       'packages/plugins/commonmark/go': ['packages/core/go'],
       'packages/plugins/extensions/go': ['packages/core/go'],
       'packages/plugins/traq/go': ['packages/core/go'],
-      'packages/sdk/go': [
-        'packages/core/go',
-        'packages/plugins/commonmark/go',
-        'packages/plugins/extensions/go',
-        'packages/plugins/traq/go'
-      ],
-      'packages/sdk/examples/go': ['packages/sdk/go']
+      'packages/sdk/go': ['packages/core/go'],
+      'packages/runtimes/traq/go': ['packages/sdk/go'],
+      'packages/profiles/traq/go': ['packages/sdk/go'],
+      'packages/runtimes/traq/examples/go': [
+        'packages/sdk/go',
+        'packages/plugins/commonmark/go'
+      ]
     }
 
     const write = async () => {
@@ -113,7 +117,7 @@ test('Go manifest graph rejects cycles and upward dependencies', async () => {
         await mkdir(path.join(root, directory), { recursive: true })
 
         const name =
-          directory === 'packages/sdk/examples/go'
+          directory === 'packages/runtimes/traq/examples/go'
             ? 'traq-markdown-example'
             : modulePath(directory)
 
@@ -130,6 +134,14 @@ test('Go manifest graph rejects cycles and upward dependencies', async () => {
     const normal = await readGoPackageGraph(root)
     expect(() => validateGoOwnership(normal)).not.toThrow()
 
+    dependencies['packages/sdk/go'].push('packages/plugins/commonmark/go')
+    await write()
+
+    await expect(readGoPackageGraph(root)).rejects.toThrow(
+      'upward Go dependency'
+    )
+
+    dependencies['packages/sdk/go'].pop()
     dependencies['packages/plugins/commonmark/go'].push(
       'packages/plugins/traq/go'
     )

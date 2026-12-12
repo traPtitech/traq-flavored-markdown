@@ -12,6 +12,23 @@ const byName = new Map(
 )
 
 for (const owner of graph.order) {
+  const manifest = manifests[owner]
+
+  if (owner === 'sdk' || owner === 'vue-editor') {
+    const dependencies = Object.keys({
+      ...manifest.dependencies,
+      ...manifest.peerDependencies
+    })
+
+    if (
+      dependencies.some(dependency =>
+        /^(?:plugin-|profile-)/.test(byName.get(dependency) ?? '')
+      )
+    ) {
+      throw new Error(owner + ': applications supply the Markdown plugins')
+    }
+  }
+
   const directory = path.join(packageRoot(owner), 'typescript', 'src')
   let count = 0
 
@@ -32,7 +49,7 @@ for (const owner of graph.order) {
         root: packageRoot(owner),
         file,
         specifier,
-        manifest: manifests[owner],
+        manifest,
         owners: byName
       })
     }

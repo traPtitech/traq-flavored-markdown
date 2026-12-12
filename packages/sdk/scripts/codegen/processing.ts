@@ -1,12 +1,8 @@
-import { enumName } from '../../../../tools/contracts/emitters/go-names.ts'
 import {
   emitGoDeclarations,
-  goFile,
-  goFragment,
-  mergeGo
+  goFile
 } from '../../../../tools/contracts/emitters/go.ts'
 import {
-  block,
   lines,
   sections,
   sourceFile
@@ -21,48 +17,38 @@ import type { RawSchema } from '../../../../tools/contracts/model/schema.ts'
 
 export function processingFiles(
   schemas: Record<string, RawSchema>,
-  directions: Readonly<Record<string, Direction>> = {}
+  directions: Readonly<Record<string, Direction>> = {},
+  {
+    catalogSchema,
+    goPackage = 'markdown',
+    goRoots = Object.keys(schemas),
+    name = 'processing'
+  }: {
+    catalogSchema?: RawSchema | undefined
+    goPackage?: string
+    goRoots?: readonly string[]
+    name?: string
+  } = {}
 ) {
-  const contracts = normalizeContracts(Object.values(schemas), directions)
-
-  const goRoots = [
-    'Extraction',
-    'ExtractorOptions',
-    'PlainTextOptions',
-    'ProcessorOptions',
-    'ProcessorConfiguration'
-  ]
-  const goContracts = normalizeContracts(
-    goRoots.flatMap(name => (schemas[name] ? [schemas[name]] : [])),
+  const catalog = catalogSchema ? [catalogSchema] : []
+  const contracts = normalizeContracts(
+    [...catalog, ...Object.values(schemas)],
     directions
   )
-  const referenceKind = goContracts.definitions.get('ReferenceKind')?.shape
-  const referenceAliases =
-    referenceKind?.kind === 'enum'
-      ? goFragment(
-          sections(
-            lines(
-              '// ReferenceKind classifies a traQ reference.',
-              'type ReferenceKind = traq.ReferenceKind'
-            ),
-            block(
-              'const (',
-              referenceKind.values.map(
-                value =>
-                  `ReferenceKind${enumName(value)} = traq.ReferenceKind${enumName(value)}`
-              ),
-              ')'
-            )
-          ),
-          ['traq']
-        )
-      : goFragment('')
+
+  const goContracts = normalizeContracts(
+    [
+      ...catalog,
+      ...goRoots.flatMap(name => (schemas[name] ? [schemas[name]] : []))
+    ],
+    directions
+  )
   return new Map([
     [
-      'typescript/src/generated/processing.ts',
+      `typescript/src/generated/${name}.ts`,
       sourceFile(
         lines(
-          '// Generated from Rust processing contracts. Do not edit.',
+          '// Generated from Rust wire contracts. Do not edit.',
           sections([...emitTypeScriptDeclarations(contracts).values()])
         ),
         emitContractValidators(
@@ -76,18 +62,12 @@ export function processingFiles(
       )
     ],
     [
-      'go/generated_processing.go',
+      `go/generated_${name}.go`,
       goFile(
-        'markdown',
-        mergeGo(
-          referenceAliases,
-          emitGoDeclarations(goContracts, [], {
-            privateNames: new Set(['ProcessorConfiguration']),
-            externalNames: new Set(
-              referenceKind?.kind === 'enum' ? ['ReferenceKind'] : []
-            )
-          })
-        )
+        goPackage,
+        emitGoDeclarations(goContracts, [], {
+          externalNames: new Set(['ParsePhase'])
+        })
       )
     ]
   ])

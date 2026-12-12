@@ -1,18 +1,24 @@
-import { file } from 'bun'
-import { afterAll, expect, test } from 'bun:test'
-
-import { createRuntime, presets } from '../../dist/index.js'
 import {
   analyzeForEditing,
   describeSource,
-  isLiteralSource,
-  planIndent,
-  planLineBreak
-} from '../src/editor/index.js'
+  isLiteralSource
+} from '@traq-flavored-markdown/profile-traq/editor'
+import { file } from 'bun'
+import { afterAll, expect, test } from 'bun:test'
+
+import {
+  createRuntime,
+  presets
+} from '../../../../tests/support/traq-markdown.ts'
+import { planIndent, planLineBreak } from '../src/editor/index.js'
 import type { EditPlan } from '../src/editor/index.js'
 
 const runtime = await createRuntime(
-  await file(new URL('../../dist/parser.wasm', import.meta.url)).bytes()
+  await file(
+    new URL(
+      import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
+    )
+  ).bytes()
 )
 
 const parser = runtime.createParser(presets.traq.v1)

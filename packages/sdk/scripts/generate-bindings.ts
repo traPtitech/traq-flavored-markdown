@@ -6,36 +6,26 @@ import {
   applyOutputManifest
 } from '../../../tools/contracts/io/output-manifest.ts'
 import {
-  type ArtifactManifest,
-  parseArtifactManifest
+  type ParserManifest,
+  parseParserManifest
 } from '../../../tools/contracts/model/manifest.ts'
 import {
   packageOutputRoot,
   repositoryRoot
 } from '../../../tools/workspace/paths.ts'
 import { abiFiles } from './codegen/abi.ts'
-import { goNodes } from './codegen/nodes-go.ts'
-import { typescriptFiles } from './codegen/nodes-typescript.ts'
-import { presetFiles } from './codegen/presets.ts'
+import { grammarFiles } from './codegen/grammar.ts'
 import { processingFiles } from './codegen/processing.ts'
-import { exportNodeContracts } from './node-contracts.ts'
+import { exportParserContract } from './parser-contract.ts'
 
-function sdkOutputManifest(manifest: ArtifactManifest) {
-  const files = typescriptFiles(manifest)
-  files.set('go/generated_nodes.go', goNodes(manifest))
-
-  for (const [name, source] of presetFiles(manifest.presets)) {
-    files.set(name, source)
-  }
-
-  for (const [name, source] of processingFiles(
-    manifest.processing,
-    manifest.directions
-  )) {
-    files.set(name, source)
-  }
+function sdkOutputManifest(manifest: ParserManifest) {
+  const files = processingFiles(manifest.schemas, manifest.directions, {
+    name: 'protocol',
+    catalogSchema: manifest.grammarCatalog
+  })
 
   for (const [name, source] of abiFiles(manifest)) files.set(name, source)
+  for (const [name, source] of grammarFiles(manifest)) files.set(name, source)
 
   const plan = new OutputManifest()
 
@@ -51,12 +41,12 @@ function sdkOutputManifest(manifest: ArtifactManifest) {
 }
 
 export async function planSdkBindings(input?: string) {
-  const contracts = input ?? (await exportNodeContracts())
-  const manifest = await readManifest(contracts, parseArtifactManifest)
+  const contracts = input ?? (await exportParserContract())
+  const manifest = await readManifest(contracts, parseParserManifest)
   const plan = sdkOutputManifest(manifest)
 
   console.log(
-    `Generated ${plan.outputs.size} binding files from ${Object.keys(manifest.nodes).length} Rust payloads`
+    `Generated ${plan.outputs.size} SDK bindings from the Rust parser contract`
   )
 
   return plan

@@ -1,21 +1,20 @@
-//! Composable CommonMark and traQ syntax distribution.
-#![doc = include_str!("../README.md")]
+//! Wire grammar definitions and composition against an application-provided registry.
 #![forbid(unsafe_code)]
 
-pub mod bindings;
-pub mod presets;
+mod catalog;
+mod composition;
+mod edits;
+mod exports;
+mod ids;
+mod recipe;
 
-pub mod syntax {
-    pub use markdown_commonmark_syntax as commonmark;
-    pub use markdown_extensions_syntax as extensions;
-    pub use markdown_traq_syntax as traq;
-}
+pub use catalog::{Catalog, CatalogDescription, PresetSpec, RuleSpec};
+pub use composition::{Composition, CompositionError, GroupSpec, PluginSpec};
+pub use edits::{
+    GrammarBase, GrammarCatalog, GrammarConfiguration, GrammarConfigurationError, GrammarEdit,
+};
+pub use exports::{CatalogExports, ExportEntry, ExportTree};
+pub use ids::{GroupId, PluginId, PresetId, RuleId};
+pub use recipe::{GrammarRecipe, RulePrecedence};
 
-pub use markdown_parser::syntax::{
-    MarkerKind, NodeSyntax, ParsedSyntax, SourceSyntax, SyntaxMarker, SyntaxTree,
-};
-pub use markdown_parser::{
-    AnyPayload, BuildError, Document, DocumentView, Grammar, GrammarBuilder, MutableDocument, Node,
-    NodeRole, ParseError, ParseLimits, ParsePhase, ParseResource, Parser, Span, SyntaxPlugin,
-    ValidationLimits, grammar, rules, source,
-};
+use markdown_parser::{Grammar, GrammarBuilder, grammar, rules};

@@ -1,6 +1,6 @@
 mod policy;
 pub(super) struct CommonmarkBlocks;
-pub use policy::Interrupt;
+pub use markdown_syntax::Interrupt;
 mod definition;
 mod leaf;
 mod list;

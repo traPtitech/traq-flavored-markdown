@@ -17,6 +17,7 @@ export const packageOutputRoot = (
 ) => path.join(outputRoot, path.relative(repositoryRoot, packageRoot(name)))
 
 export const sdkRoot = packageRoot('sdk')
+export const runtimeTraqRoot = packageRoot('runtime-traq')
 export const corpusRoot = path.join(repositoryRoot, 'tools', 'corpus')
 
 export const cargoTargetDirectory = () =>

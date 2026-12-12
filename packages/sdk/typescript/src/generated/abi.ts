@@ -23,7 +23,6 @@ export type ErrorCode =
   | 'invalid_utf8'
   | 'invalid_request'
   | 'invalid_document'
-  | 'unknown_preset'
   | 'invalid_mode'
   | 'not_configured'
   | 'resource_limit'
@@ -64,7 +63,6 @@ function validateErrorCode(value: unknown): boolean {
     'invalid_utf8',
     'invalid_request',
     'invalid_document',
-    'unknown_preset',
     'invalid_mode',
     'not_configured',
     'resource_limit',
@@ -100,46 +98,17 @@ export const isWireError = (value: unknown): value is WireError =>
   validateWireError(value)
 
 export const operations = Object.freeze({
-  configure: {
-    export: 'configure',
-    input: 'text',
-    params: [],
-    result: 'configuration',
-    configuration: true
-  },
-  configureExtractor: {
-    export: 'configure_extractor',
+  configureGrammar: {
+    name: 'configureGrammar',
+    export: 'configure_grammar',
     input: 'json',
     params: [],
     result: 'configuration',
     configuration: true,
-    requestSchema: 'ExtractorOptions'
-  },
-  configureProcessor: {
-    export: 'configure_processor',
-    input: 'json',
-    params: [],
-    result: 'configuration',
-    configuration: true,
-    requestSchema: 'ProcessorConfiguration'
-  },
-  configureRenderer: {
-    export: 'configure_renderer',
-    input: 'json',
-    params: [],
-    result: 'configuration',
-    configuration: true,
-    requestSchema: 'PlainTextOptions'
-  },
-  extract: {
-    export: 'extract',
-    input: 'json',
-    params: [],
-    result: 'extraction',
-    configuration: false,
-    responseSchema: 'Extraction'
+    requestSchema: 'GrammarConfiguration'
   },
   parse: {
+    name: 'parse',
     export: 'parse',
     input: 'text',
     params: ['i32'],
@@ -147,42 +116,22 @@ export const operations = Object.freeze({
     configuration: false
   },
   parseWithSyntax: {
+    name: 'parseWithSyntax',
     export: 'parse_with_syntax',
     input: 'text',
     params: ['i32'],
     result: 'syntax',
     configuration: false,
     responseSchema: 'SyntaxRecords'
-  },
-  process: {
-    export: 'process',
-    input: 'text',
-    params: ['i32'],
-    result: 'processing',
-    configuration: false,
-    responseSchema: 'ProcessingResult'
-  },
-  render: {
-    export: 'render',
-    input: 'json',
-    params: [],
-    result: 'text',
-    configuration: false
   }
 } as const)
 
 export const abiExports = Object.freeze({
-  configure: { params: [], results: ['i32'] },
-  configure_extractor: { params: [], results: ['i32'] },
-  configure_processor: { params: [], results: ['i32'] },
-  configure_renderer: { params: [], results: ['i32'] },
+  configure_grammar: { params: [], results: ['i32'] },
   contract_len: { params: [], results: ['i32'] },
   contract_ptr: { params: [], results: ['i32'] },
-  extract: { params: [], results: ['i32'] },
   input_ptr: { params: ['i32'], results: ['i32'] },
   output_ptr: { params: [], results: ['i32'] },
   parse: { params: ['i32'], results: ['i32'] },
-  parse_with_syntax: { params: ['i32'], results: ['i32'] },
-  process: { params: ['i32'], results: ['i32'] },
-  render: { params: [], results: ['i32'] }
+  parse_with_syntax: { params: ['i32'], results: ['i32'] }
 } as const)

@@ -6,16 +6,15 @@ owns public usage examples.
 ## Ownership and generated contracts
 
 Rust owns grammar composition, parsing, typed payloads, and semantic validation.
-[The feature table](../crates/features/src/table.rs) joins each feature's shared
+[The feature table](../../profiles/traq/crates/features/src/table.rs) joins each feature's shared
 declarations, node contracts, and implementation factories. Ordered profiles select
 features and precedence independently. Grammar and plain-text assemblies use those
 profiles; optional Cargo features
 keep their parser and renderer dependencies separate. The SDK profile also owns
 the frozen TLD policy passed to the configurable link recognizer.
-[The preset catalog](../crates/grammar/src/bindings/presets.rs) names the shipped
-grammars. [The node codec](../crates/wasm/src/nodes.rs) registers the selected node
-contracts. Distribution catalogs live in the SDK; the core parser retains its
-native composition types without JSON metadata.
+[The traQ recipe](../../profiles/traq/go/v1.json) is shared by Rust, TypeScript,
+and Go. [The node codec](../../runtimes/traq/crates/wasm/src/nodes.rs) registers the selected node
+contracts. The bundled Wasm resolves recipes against its syntax registry.
 
 A document is `{ source, children }`; a node is
 `{ kind, span, data, children? }`. Spans address UTF-8 bytes in the original
@@ -23,7 +22,9 @@ source. Node identities are independent of Rust type names and package paths.
 CommonMark, optional extensions, and traQ contracts have separate owners.
 Generated TypeScript `NodeDefinition` values combine kind, payload validator, role,
 and child-structure constraints;
-the SDK publishes their union while core permits application-defined nodes.
+the SDK publishes their wire union. The TypeScript host assembles its
+`DocumentSchema` from the selected definitions and the Go host supplies the
+selected payload factories.
 
 The normalized contract model preserves request/response direction, defaults,
 named references, and tagged unions. Request schemas use Rust deserialization
@@ -43,15 +44,17 @@ accepts the SDK's closed set of built-in contracts.
 
 ## Artifact identity and transport
 
-[The ABI descriptor](../crates/wasm/src/abi.rs) defines operations, argument
-shapes, success categories, required exports, and error codes. Generated host
-descriptors are consumed by [TypeScript transport](../typescript/src/runtime/transport.ts)
-and the core Go binding. Each reply has exactly one outcome: `{ ok: value }` or
+[The parser contract exporter](../crates/protocol/src/contracts.rs) defines the
+shared operations, argument shapes, required exports, and schemas for host bindings.
+The traQ Wasm exporter uses that contract alongside the concrete node contracts,
+grammar catalog, and traQ processing schemas. During assembly it verifies that
+its parser contract matches the SDK contract. The TypeScript transport and core
+Go binding use the generated descriptors. Each reply has exactly one outcome: `{ ok: value }` or
 `{ error: { code, message, resource?, path?, offset?, span?, phase?, rule?, payloadType? } }`.
 The generated error schema validates both host decoders; rule failures retain
 their parser phase, registered rule, payload type, and source location.
 
-The semantic contract ID hashes the ABI, node and processing schemas, presets,
+The semantic contract ID hashes the ABI, node and processing schemas, the rule registry,
 and limits after projecting away documentation and generated type names.
 Each operation references its request and response schema. Identity resolves
 those references per operation, so moving a schema to a different operation
@@ -59,12 +62,14 @@ changes the ID while renaming a generated type does not. Processing helper types
 must be reachable from an operation; they do not contribute duplicate schemas.
 Source provenance identifies implementation inputs; the Wasm SHA-256
 identifies the exact artifact. These serve different purposes. Contract matching
-is a compatibility check, not a signature. The SDK build pipeline binds the ID
+is a compatibility check, not a signature. The traQ runtime build binds the ID
 into Wasm and records the artifact metadata in `dist/contract.json`.
 
 `createRuntime` and `NewRuntime` compile once. Every parser, extractor, and native
-plain-text renderer or fused processor owns an independent instance. The browser `loadRuntime`
-retains its shared runtime for the page and exposes processor factories. Go
+plain-text renderer or fused processor owns an independent instance. Browser
+`loadRuntime` compiles the bundled module once and shares a runtime per schema.
+A grammar builder sends all edits in its configuration request. Each processing
+request uses that compiled grammar in Rust. Go
 serializes calls to an instance and accepts cancellation contexts; TypeScript
 calls are synchronous after compilation.
 
@@ -97,12 +102,12 @@ Its named whitespace policy selects collapsed display text or preserved spacing.
 `TraqUrlClassifier` classifies absolute file and message URLs by a configured
 lexical prefix; an empty origin disables it. It does not resolve relative URLs.
 
-TypeScript separates [message analysis](../typescript/src/traq/messages/analysis.ts),
-[resource-card classification](../typescript/src/traq/messages/cards.ts),
-[reference embedding](../typescript/src/traq/messages/reference-embedding.ts),
-[display policy](../typescript/src/traq/profile/options.ts), and
-[renderer assembly](../typescript/src/renderer/index.ts). The renderer entrypoint has no highlighting or math dependencies;
-`adapters/withDefaultAdapters` explicitly injects those optional integrations. `createMessageRenderer`'s `prepare`
+The traQ profile separates [message analysis](../../profiles/traq/typescript/src/traq/messages/analysis.ts),
+[resource-card classification](../../profiles/traq/typescript/src/traq/messages/cards.ts),
+[reference embedding](../../profiles/traq/typescript/src/traq/messages/reference-embedding.ts),
+[display policy](../../profiles/traq/typescript/src/traq/profile/options.ts), and
+[renderer assembly](../../profiles/traq/typescript/src/renderer/index.ts).
+`adapters/createPresentationAdapters` supplies optional highlighting and math. `createMessageRenderer`'s `prepare`
 shares one context and analysis between standard and condensed views. Semantic analysis retains links and resource targets. Each view independently
 turns those facts into a render plan with node selections, omissions, replacement
 child text, and separators.

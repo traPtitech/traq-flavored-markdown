@@ -3,9 +3,13 @@ import { readFile } from 'node:fs/promises'
 import { argv } from 'node:process'
 
 import { names } from '@traq-flavored-markdown/plugin-traq/nodes'
-import { createRuntime, presets } from '@traq-flavored-markdown/sdk'
-import { analyzeForEditing } from '@traq-flavored-markdown/sdk/editor'
-import { createHtmlRenderer } from '@traq-flavored-markdown/sdk/renderer'
+import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
+
+import {
+  createHtmlRenderer,
+  createProcessingRuntime,
+  presets
+} from '../../../../../tests/support/markdown-host.ts'
 
 const check = (condition: unknown, message: string) => {
   if (!condition) throw new Error(message)
@@ -28,10 +32,12 @@ for (const dependency of ['highlight.js', 'katex']) {
 }
 
 const bytes = await readBytes(
-  new URL(import.meta.resolve('@traq-flavored-markdown/sdk/parser.wasm'))
+  new URL(
+    import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
+  )
 )
 
-const runtime = await createRuntime(bytes)
+const runtime = await createProcessingRuntime(bytes)
 const parser = runtime.createParser(presets.traq.v1)
 const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
 
@@ -63,7 +69,7 @@ try {
 
   check(
     parser.parseInline(':stamp:').document.children[0]?.kind === names.Stamp,
-    'Packed parser did not load the traQ preset'
+    'Packed parser did not parse injected traQ syntax'
   )
 
   check(

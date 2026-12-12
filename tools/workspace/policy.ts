@@ -1,5 +1,5 @@
 import {
-  type PackageName,
+  type WorkspaceOwner,
   allowsOwner,
   crateRestrictions
 } from './descriptor.ts'
@@ -7,7 +7,7 @@ import { dependencyGraph } from './package-graph.ts'
 
 export type WorkspaceModule = {
   name: string
-  owner: PackageName
+  owner: WorkspaceOwner
   dependencies: readonly string[]
 }
 

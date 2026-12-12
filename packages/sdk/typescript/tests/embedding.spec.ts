@@ -1,15 +1,19 @@
+import {
+  embedReferences,
+  mentionsUser
+} from '@traq-flavored-markdown/runtime-traq/processing'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
 import {
-  createRuntime,
-  embedReferences,
-  mentionsUser,
+  createProcessingRuntime,
   presets
-} from '../../dist/index.js'
+} from '../../../../tests/support/traq-markdown.ts'
 
 const bytes = await file(
-  new URL('../../dist/parser.wasm', import.meta.url)
+  new URL(
+    import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
+  )
 ).bytes()
 
 const fixtures = JSON.parse(
@@ -38,7 +42,7 @@ const identities = {
 }
 
 test('embedding and restoration use Rust AST ranges without reparsing source text', async () => {
-  const runtime = await createRuntime(bytes)
+  const runtime = await createProcessingRuntime(bytes)
   const parser = runtime.createParser(presets.traq.v1)
   const extractor = runtime.createExtractor({ origin: '' })
   const process = (source: string) => extractor.extract(parser.parse(source))

@@ -1,39 +1,35 @@
 import { DocumentValidationError } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 
-import { operations } from '../generated/abi.js'
+import { abiExports } from '../generated/abi.js'
 import { documentLimits, inputBytes } from '../generated/artifact.js'
 import { MarkdownError } from './errors.js'
-import {
-  type OperationInput,
-  type OperationName,
-  type OperationParams,
-  type OperationResult,
-  decodeReply,
-  operationCodecs
-} from './operation-codecs.js'
-import { WasmInstance } from './wasm-instance.js'
-
-export interface Transport {
-  call<N extends OperationName>(
-    operation: N,
-    input: OperationInput<N>,
-    ...params: OperationParams<N>
-  ): OperationResult<N>
-  dispose(): void
-}
+import { type createRequestEncoder, decodeReply } from './operation-codecs.js'
+import type {
+  WasmArguments,
+  WasmExports,
+  WasmOperation,
+  WasmRequest,
+  WasmSession
+} from './types.js'
+import { type RuntimeMetadata, WasmInstance } from './wasm-instance.js'
 
 /** Request failures preserve the instance; invalid replies and traps close it. */
 export function createTransport(
   module: WebAssembly.Module,
-  onDispose: (transport: Transport) => void
-): Transport {
+  encode: ReturnType<typeof createRequestEncoder>,
+  metadata: RuntimeMetadata,
+  extensionExports: WasmExports | undefined,
+  onDispose: (transport: WasmSession) => void
+): WasmSession {
   let wasm: WasmInstance | undefined
   let disposed = false
-  const transport: Transport = Object.freeze({ call, dispose })
+  const transport: WasmSession = Object.freeze({ call, dispose })
+  const exports: WasmExports = extensionExports ?? abiExports
 
   try {
-    wasm = new WasmInstance(module)
+    wasm = new WasmInstance(module, metadata)
+    if (extensionExports) wasm.addExports(extensionExports)
   } catch (cause) {
     dispose()
     if (cause instanceof MarkdownError) throw cause
@@ -56,11 +52,13 @@ export function createTransport(
     onDispose(transport)
   }
 
-  function call<N extends OperationName>(
-    operation: N,
-    input: OperationInput<N>,
-    ...params: OperationParams<N>
-  ): OperationResult<N> {
+  function call<Op extends WasmOperation, Result>(
+    descriptor: Op,
+    input: WasmRequest<Op['input']>,
+    decode: (value: unknown) => Result,
+    ...params: WasmArguments<Op['params']>
+  ): Result {
+    const operation = descriptor.name
     if (!wasm) {
       throw new MarkdownError(
         { code: 'disposed', message: 'Instance is disposed' },
@@ -68,11 +66,23 @@ export function createTransport(
       )
     }
 
-    const descriptor = operations[operation]
+    const signature = Object.hasOwn(exports, descriptor.export)
+      ? exports[descriptor.export]
+      : undefined
+    if (!signature || signature.params.length !== descriptor.params.length) {
+      throw new MarkdownError(
+        {
+          code: 'invalid_request',
+          message: 'Operation export is outside the session contract'
+        },
+        operation
+      )
+    }
+
     let source: string
 
     try {
-      source = operationCodecs[operation].encode(input)
+      source = encode(descriptor.input, input)
     } catch (cause) {
       if (cause instanceof MarkdownError) throw cause.withOperation(operation)
 
@@ -102,7 +112,7 @@ export function createTransport(
       )
     }
 
-    const sourceInput = descriptor.input === 'text' && !descriptor.configuration
+    const sourceInput = descriptor.input === 'text'
     const byteLimit = sourceInput ? documentLimits.sourceBytes : inputBytes
     const resource = sourceInput ? 'source_bytes' : 'input_bytes'
 
@@ -156,12 +166,12 @@ export function createTransport(
       )
     }
 
-    let reply: ReturnType<typeof decodeReply<N>>
+    let reply: ReturnType<typeof decodeReply<Result>>
 
     try {
       reply = decodeReply(
-        operation,
-        wasm.call(descriptor.export, source, byteLength, params)
+        wasm.call(descriptor.export, source, byteLength, params),
+        decode
       )
     } catch (cause) {
       dispose()

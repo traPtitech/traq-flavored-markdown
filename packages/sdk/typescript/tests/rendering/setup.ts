@@ -1,8 +1,14 @@
-import { createRuntime, presets } from '@traq-flavored-markdown/sdk'
 import { file } from 'bun'
 
+import {
+  createRuntime,
+  presets
+} from '../../../../../tests/support/traq-markdown.ts'
+
 export const wasmBytes = await file(
-  new URL(import.meta.resolve('@traq-flavored-markdown/sdk/parser.wasm'))
+  new URL(
+    import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
+  )
 ).bytes()
 
 const runtime = await createRuntime(wasmBytes)

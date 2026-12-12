@@ -8,16 +8,14 @@ import {
   definitions,
   names
 } from '@traq-flavored-markdown/plugin-extensions/nodes'
-import {
-  type NodeVariant,
-  definitions as sdkDefinitions
-} from '@traq-flavored-markdown/sdk/nodes'
-import {
-  createHtmlRenderer,
-  createMessageRenderer
-} from '@traq-flavored-markdown/sdk/renderer'
+import { type NodeVariant } from '@traq-flavored-markdown/profile-traq/nodes'
 import { expect, test } from 'bun:test'
 
+import {
+  createHtmlRenderer,
+  createMessageRenderer,
+  definitions as sdkDefinitions
+} from '../../../../../tests/support/traq-markdown.ts'
 import { parser } from './setup.js'
 
 test('table rows and cells participate in ancestry, handler replacement and render plans', () => {

@@ -1,7 +1,7 @@
 use markdown_ast::{ValidationError, ValidationLimits};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 pub enum ParsePhase {

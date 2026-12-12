@@ -2,12 +2,17 @@ import path from 'node:path'
 
 import { expect, test } from 'bun:test'
 
-import { sdkRoot } from '../../../tools/workspace/paths.ts'
-import { assertNoHostPaths } from './node-contracts.ts'
-import { assertBundledWasmMatches, readWasmMetadata } from './wasm-contract.ts'
+import { runtimeTraqRoot } from '../../../tools/workspace/paths.ts'
+import { assertNoHostPaths } from '../../runtimes/traq/scripts/node-contracts.ts'
+import {
+  assertBundledWasmMatches,
+  readWasmMetadata
+} from '../../runtimes/traq/scripts/wasm-contract.ts'
 
 test('bundled Wasm does not expose a Windows user path', async () => {
-  const wasm = await Bun.file(path.join(sdkRoot, 'go', 'parser.wasm')).bytes()
+  const wasm = await Bun.file(
+    path.join(runtimeTraqRoot, 'go', 'parser.wasm')
+  ).bytes()
   expect(() => assertNoHostPaths(wasm)).not.toThrow()
 
   expect(() =>
@@ -16,7 +21,9 @@ test('bundled Wasm does not expose a Windows user path', async () => {
 })
 
 test('bundled Wasm check accepts different bytes with the same contract and ABI', async () => {
-  const wasm = await Bun.file(path.join(sdkRoot, 'go', 'parser.wasm')).bytes()
+  const wasm = await Bun.file(
+    path.join(runtimeTraqRoot, 'go', 'parser.wasm')
+  ).bytes()
   // A custom section changes the binary hash without changing executable code.
   const withCustomSection = new Uint8Array(wasm.length + 8)
   withCustomSection.set(wasm)
@@ -30,7 +37,9 @@ test('bundled Wasm check accepts different bytes with the same contract and ABI'
 })
 
 test('bundled Wasm check rejects a stale contract ID', async () => {
-  const wasm = await Bun.file(path.join(sdkRoot, 'go', 'parser.wasm')).bytes()
+  const wasm = await Bun.file(
+    path.join(runtimeTraqRoot, 'go', 'parser.wasm')
+  ).bytes()
   const contractId = (await readWasmMetadata(wasm)).contractId
   const stale = new Uint8Array(wasm)
   const index = Buffer.from(stale).indexOf(contractId)

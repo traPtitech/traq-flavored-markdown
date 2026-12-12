@@ -1,7 +1,7 @@
 // Generated from the Rust ABI contract. Do not edit.
-export const contractId =
-  'f2a459ddb995bae4dfe74d6c3aa27ccaad92347fbe586ae0ee1451290d9f00b2'
-export const sourceFingerprint = '5858abc02d2dec17'
+export const abiVersion = 1
+export const protocolId =
+  '079579899287c69014816e2230f8697f367d04b272a6958c8248554b53f4b79b'
 export const inputBytes = 1048576
 export const outputBytes = 1048576
 

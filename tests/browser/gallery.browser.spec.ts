@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('#status')).toHaveText('Ready')
 })
 
-test('SDK styles stay within the Markdown roots', async ({ page }) => {
+test('profile styles stay within the Markdown roots', async ({ page }) => {
   await page.locator('#host-content').evaluate(element => {
     ;(element as HTMLElement).style.setProperty(
       '--tfm-mark-background-color',

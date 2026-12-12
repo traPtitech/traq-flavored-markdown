@@ -1,13 +1,21 @@
-use markdown_commonmark_contracts::{Link, LinkForm, Text};
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::inline::{InlineAction, InlineMatch, InlineRule, TextMatch, TextRule};
-use markdown_parser::{AnyPayload, Node};
+use markdown_parser::{AnyPayload, Node, Span};
 
 mod path;
 mod recognize;
 
-fn inline_rule() -> InlineRule {
-    InlineRule::new(b"<hHfF/", |input, budget| {
+#[derive(Debug, Clone, Copy)]
+pub enum LinkForm {
+    Autolink,
+    Linkify,
+}
+
+/// Provide the link payload and its label node for the selected document schema.
+pub type LinkFactory = fn(LinkForm, String, Span, String) -> (AnyPayload, Node);
+
+fn inline_rule(make_link: LinkFactory) -> InlineRule {
+    InlineRule::new(b"<hHfF/", move |input, budget| {
         if !input.tail().starts_with('<') {
             if input.inside_brackets
                 || !["http://", "https://", "ftp://", "//"]
@@ -32,17 +40,15 @@ fn inline_rule() -> InlineRule {
 
             let range = input.source.range(found.start..found.end)?;
             let span = input.source.span_for(range.clone())?;
+            let (payload, label) =
+                make_link(LinkForm::Linkify, found.destination, span, found.label);
 
             return Ok(Some(InlineMatch {
                 end: range.end,
                 action: InlineAction::Node {
                     syntax: None,
-                    payload: AnyPayload::new(Link {
-                        destination: found.destination,
-                        title: None,
-                        form: LinkForm::Linkify,
-                    }),
-                    children: vec![Node::leaf(span, Text { value: found.label })],
+                    payload,
+                    children: vec![label],
                     inhibit_brackets: false,
                 },
             }));
@@ -72,6 +78,9 @@ fn inline_rule() -> InlineRule {
             return Ok(None);
         };
 
+        let span = input.source.span_for(start..end)?;
+        let (payload, label) = make_link(LinkForm::Autolink, destination, span, value.into());
+
         Ok(Some(InlineMatch {
             end: end + 1,
             action: InlineAction::Node {
@@ -86,17 +95,8 @@ fn inline_rule() -> InlineRule {
                     ],
                     budget,
                 )?,
-                payload: AnyPayload::new(Link {
-                    destination,
-                    title: None,
-                    form: LinkForm::Autolink,
-                }),
-                children: vec![Node::leaf(
-                    input.source.span_for(start..end)?,
-                    Text {
-                        value: value.into(),
-                    },
-                )],
+                payload,
+                children: vec![label],
                 inhibit_brackets: true,
             },
         }))
@@ -104,27 +104,23 @@ fn inline_rule() -> InlineRule {
     .named("linkify")
 }
 
-fn text_rule() -> TextRule {
-    TextRule::new(|input, budget| {
+fn text_rule(make_link: LinkFactory) -> TextRule {
+    TextRule::new(move |input, budget| {
         recognize::bare_urls(input.text(), budget)?
             .into_iter()
             .filter(|found| !(input.after_decoded_text && found.start == 0))
             .map(|found| {
                 let start = input.range.start + found.start;
                 let end = input.range.start + found.end;
+                let span = input.source.span_for(start..end)?;
+                let (payload, label) =
+                    make_link(LinkForm::Linkify, found.destination, span, found.label);
 
                 Ok(TextMatch {
                     start,
                     end,
-                    payload: AnyPayload::new(Link {
-                        destination: found.destination,
-                        title: None,
-                        form: LinkForm::Linkify,
-                    }),
-                    children: vec![Node::leaf(
-                        input.source.span_for(start..end)?,
-                        Text { value: found.label },
-                    )],
+                    payload,
+                    children: vec![label],
                 })
             })
             .collect()
@@ -141,9 +137,9 @@ pub struct Syntax {
 }
 
 impl Syntax {
-    pub fn new() -> Self {
-        let inline = inline_rule();
-        let text = text_rule();
+    pub fn new(make_link: LinkFactory) -> Self {
+        let inline = inline_rule(make_link);
+        let text = text_rule(make_link);
         let mut plugin = SyntaxPlugin::new(&markdown_extensions_contracts::declarations().linkify);
         plugin.add(&inline);
         plugin.add(&text);
@@ -153,11 +149,5 @@ impl Syntax {
             inline,
             text,
         }
-    }
-}
-
-impl Default for Syntax {
-    fn default() -> Self {
-        Self::new()
     }
 }

@@ -1,7 +1,5 @@
 import { $ } from 'bun'
 
-import { buildSdkWasm } from '../../../packages/sdk/scripts/build.ts'
-import { writeWasmContract } from '../../../packages/sdk/scripts/wasm-contract.ts'
 import { checkGeneratedOwner } from '../checks/generated.ts'
 import { generateBindings } from '../generate.ts'
 import { readNpmPackageGraph } from '../package-graph.ts'
@@ -23,7 +21,7 @@ export function workspaceTasks(
     wasm: () => Promise<unknown>
     metadata: () => Promise<unknown>
   },
-  styles: ReadonlySet<PackageName> = new Set(['sdk'])
+  styles: ReadonlySet<PackageName>
 ) {
   const tasks = new Map<string, Task>()
 
@@ -56,7 +54,7 @@ export function workspaceTasks(
           dependency => `build:${dependency}`
         ),
         ...(styles.has(name) ? [`styles:${name}`] : []),
-        ...(name === 'sdk' ? ['metadata:sdk'] : [])
+        ...(name === 'runtime-traq' ? ['metadata:runtime-traq'] : [])
       ],
       run: async () => {}
     })
@@ -69,13 +67,18 @@ export function workspaceTasks(
     }
   }
 
-  tasks.set('wasm:sdk', {
-    dependencies: ['contracts:sdk', 'prepare:sdk', 'typescript:core'],
+  tasks.set('wasm:runtime-traq', {
+    dependencies: [
+      'contracts:sdk',
+      'contracts:runtime-traq',
+      'prepare:runtime-traq',
+      'typescript:core'
+    ],
     run: actions.wasm
   })
 
-  tasks.set('metadata:sdk', {
-    dependencies: ['wasm:sdk'],
+  tasks.set('metadata:runtime-traq', {
+    dependencies: ['wasm:runtime-traq'],
     run: actions.metadata
   })
 
@@ -87,7 +90,6 @@ export async function buildWorkspace({
   packages
 }: { check?: boolean; packages?: PackageName[] } = {}) {
   const { graph, manifests } = await readNpmPackageGraph()
-
   const styles = new Set(
     graph.order.filter(name => manifests[name].scripts?.['build:styles'])
   )
@@ -109,8 +111,16 @@ export async function buildWorkspace({
       },
 
       styles: name => $.cwd(packageRoot(name))`${Bun.argv[0]} run build:styles`,
-      wasm: () => buildSdkWasm({ checkGenerated: check }),
-      metadata: writeWasmContract
+      wasm: async () => {
+        const { buildTraqWasm } =
+          await import('../../../packages/runtimes/traq/scripts/build.ts')
+        return buildTraqWasm({ checkGenerated: check })
+      },
+      metadata: async () => {
+        const { writeWasmContract } =
+          await import('../../../packages/runtimes/traq/scripts/wasm-contract.ts')
+        return writeWasmContract()
+      }
     },
     styles
   )

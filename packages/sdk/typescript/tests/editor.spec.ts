@@ -1,13 +1,18 @@
 import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
-import { createRuntime, presets } from '../../dist/index.js'
-import { createHtmlRenderer } from '../../dist/renderer/index.js'
-import { analyzeForEditing } from '../src/editor/index.js'
+import {
+  createHtmlRenderer,
+  createRuntime,
+  presets
+} from '../../../../tests/support/traq-markdown.ts'
 
 const bytes = await file(
-  new URL('../../dist/parser.wasm', import.meta.url)
+  new URL(
+    import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
+  )
 ).bytes()
 
 const runtime = await createRuntime(bytes)
@@ -68,6 +73,8 @@ test('line contexts preserve containers, lazy continuation, literal blocks and p
 
   expect(analysis.lines[0]?.containers[1]?.list).toEqual({
     marker: '-',
+    next: '-',
+    child: '-',
     leading: '',
     spacing: ' '
   })

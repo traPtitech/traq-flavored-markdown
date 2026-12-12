@@ -1,5 +1,6 @@
 import {
   type Operation,
+  type ParserManifest,
   validateOperationSchemas
 } from '../../../tools/contracts/model/manifest.ts'
 import {
@@ -78,9 +79,62 @@ interface IdentityContract {
 
   nodes: Record<string, { schema: RawSchema; structure?: unknown }>
   processing?: Record<string, RawSchema>
-  presets?: unknown
+  grammarCatalog?: { value: Record<string, unknown> }
   limits?: unknown
   directions?: Readonly<Record<string, 'request' | 'response'>>
+}
+
+export function parserProtocolId(
+  manifest: Omit<ParserManifest, 'grammarCatalog'>
+) {
+  return semanticContractId({
+    abi: manifest.abi,
+    nodes: {},
+    limits: manifest.limits,
+    processing: manifest.schemas,
+    directions: manifest.directions
+  })
+}
+
+export function extensionProtocolId(
+  manifest: Pick<IdentityContract, 'abi' | 'directions' | 'processing'>,
+  names: ReadonlySet<string>
+) {
+  const operations = Object.entries(manifest.abi.operations ?? {}).filter(
+    ([name]) => names.has(name)
+  )
+  const requiredExports = new Set(
+    operations.map(([name, operation]) => operation.export ?? name)
+  )
+  const schemas = new Set(
+    operations.flatMap(([, operation]) =>
+      [operation.requestSchema, operation.responseSchema].filter(
+        name => name !== undefined
+      )
+    )
+  )
+  const exports = (manifest.abi.exports ?? {}) as Record<string, unknown>
+
+  return semanticContractId({
+    abi: {
+      version: manifest.abi.version,
+      operations: Object.fromEntries(operations),
+      exports: Object.fromEntries(
+        Object.entries(exports).filter(([name]) => requiredExports.has(name))
+      )
+    },
+    nodes: {},
+    processing: Object.fromEntries(
+      Object.entries(manifest.processing ?? {}).filter(([name]) =>
+        schemas.has(name)
+      )
+    ),
+    directions: Object.fromEntries(
+      Object.entries(manifest.directions ?? {}).filter(([name]) =>
+        schemas.has(name)
+      )
+    )
+  })
 }
 
 /** Hash only validated wire semantics; provenance and bytes have separate identities. */
@@ -140,7 +194,7 @@ export function semanticContractId(manifest: IdentityContract) {
         { schema: wireSchema(node.schema), structure: node.structure }
       ])
     ),
-    presets: manifest.presets,
+    grammarCatalog: manifest.grammarCatalog?.value,
     limits: manifest.limits
   }
 

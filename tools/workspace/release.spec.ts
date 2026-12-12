@@ -30,17 +30,19 @@ const workspace = () => ({
     'plugin-commonmark': manifest(names.commonmark, { [names.core]: '0.1.0' }),
     'plugin-extensions': manifest(names.extensions, { [names.core]: '0.1.0' }),
     'plugin-traq': manifest(names.traq, {
-      [names.core]: '0.1.0',
-      [names.commonmark]: '0.1.0'
+      [names.core]: '0.1.0'
+    }),
+    'profile-traq': manifest('@traq-flavored-markdown/profile-traq', {
+      [names.sdk]: '0.1.0'
+    }),
+    'runtime-traq': manifest('@traq-flavored-markdown/runtime-traq', {
+      [names.sdk]: '0.1.0'
     }),
     'vue-editor': manifest('@traq-flavored-markdown/vue-editor', {
       [names.sdk]: '0.1.0'
     }),
     sdk: manifest(names.sdk, {
-      [names.core]: '0.1.0',
-      [names.commonmark]: '0.1.0',
-      [names.extensions]: '0.1.0',
-      [names.traq]: '0.1.0'
+      [names.core]: '0.1.0'
     })
   }
 })
@@ -81,8 +83,7 @@ test('workspace validation rejects version and peer mismatches', () => {
 
   const peerMismatch = workspace()
 
-  peerMismatch.packages['plugin-traq'].peerDependencies![names.commonmark] =
-    '0.1.1'
+  peerMismatch.packages['profile-traq'].peerDependencies![names.sdk] = '0.1.1'
 
   expect(() => validateWorkspace(peerMismatch, '0.1.0')).toThrow(
     'peer dependencies'
@@ -94,7 +95,7 @@ test('workspace validation rejects version and peer mismatches', () => {
   extraPeer.packages['plugin-commonmark'].peerDependencies![names.sdk] = '0.1.0'
 
   expect(() => validateWorkspace(extraPeer, '0.1.0')).toThrow(
-    'Circular package dependency'
+    'upward npm dependency sdk'
   )
 })
 

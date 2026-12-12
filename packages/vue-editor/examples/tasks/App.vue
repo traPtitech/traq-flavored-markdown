@@ -41,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { isLiteralSource } from '@traq-flavored-markdown/sdk/editor'
+import { isLiteralSource } from '@traq-flavored-markdown/profile-traq/editor'
 import {
   type InputPart,
   type MarkdownServices,

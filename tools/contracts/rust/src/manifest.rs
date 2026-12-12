@@ -142,7 +142,7 @@ impl AbiContract {
         error: Value,
         operations: [(&str, Operation); N],
     ) -> crate::Result<Self> {
-        let mut contract = Self {
+        Self {
             version,
             error,
             operations: BTreeMap::new(),
@@ -176,24 +176,30 @@ impl AbiContract {
                     },
                 ),
             ]),
-        };
+        }
+        .with_operations(operations)
+    }
 
+    pub fn with_operations<'a>(
+        mut self,
+        operations: impl IntoIterator<Item = (&'a str, Operation)>,
+    ) -> crate::Result<Self> {
         for (name, operation) in operations {
             let signature = Signature {
                 params: operation.params.clone(),
                 results: vec![WasmType::I32],
             };
-            if contract
+            if self
                 .exports
                 .insert(operation.export.clone(), signature)
                 .is_some()
-                || contract.operations.insert(name.into(), operation).is_some()
+                || self.operations.insert(name.into(), operation).is_some()
             {
                 return Err(format!("duplicate ABI operation: {name}").into());
             }
         }
 
-        Ok(contract)
+        Ok(self)
     }
 }
 
@@ -204,13 +210,10 @@ pub enum Direction {
     Response,
 }
 
-pub type PresetTree = BTreeMap<String, PresetEntry>;
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum PresetEntry {
-    Id(u32),
-    Group(PresetTree),
+#[derive(Debug, Serialize)]
+pub struct GrammarCatalogContract {
+    pub schema: Value,
+    pub value: Value,
 }
 
 #[derive(Debug, Serialize)]
@@ -221,7 +224,7 @@ pub struct ArtifactContract {
     pub abi: AbiContract,
     pub directions: BTreeMap<String, Direction>,
     pub processing: BTreeMap<String, Value>,
-    pub presets: PresetTree,
+    pub grammar_catalog: GrammarCatalogContract,
     pub limits: ArtifactLimits,
     pub nodes: BTreeMap<String, NodeContract>,
 }
