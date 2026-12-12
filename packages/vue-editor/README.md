@@ -118,6 +118,14 @@ node contracts in the host and use its parser in `analyze`. The
 [SDK guide](../sdk/README.md#parse-markdown) shows how to supply the plugins.
 The [traQ profile](../profiles/traq/README.md#editing-source) provides the standard
 source analyzer and renderer for hosts that use traQ Markdown.
+
+A source analyzer can return a `rendered-inline` region for any node it wants
+to preview. By default, an arrow key reveals source when it reaches the
+preview boundary, and Backspace at the end reveals source for editing. A
+region can set `editing.revealOnArrow` to `'from-boundary'` to reveal on the
+next move toward the source, and `editing.deleteBackward` to
+`'delete-grapheme'` to delete immediately on Backspace.
+
 A host can share one parser across inputs. Unmounting one input destroys its
 editor and leaves shared services alive.
 Initialize services before mounting and dispose them after all consumers unmount.

@@ -206,7 +206,7 @@ export const buildMarkdownDecorations = (
           () =>
             renderMarkdownWidget(format, requireMarkdownServices(state).render),
           {
-            key: `${className}:${format.from}:${JSON.stringify([format.replacement.type, format.replacement.text, format.replacement.renderKey])}`,
+            key: `${className}:${format.from}:${JSON.stringify([format.replacement.text, format.replacement.renderKey])}`,
             // 原文を開く際にも、先頭のカーソル用要素を同じ DOM に残す。
             side: 2
           }

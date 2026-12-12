@@ -32,6 +32,7 @@ export interface ReferenceCodec<R> {
 }
 
 export interface MarkdownServices {
+  /** Describe source regions and optional editing policies for inline previews. */
   analyze(source: string): SourceAnalysis
   /** Return trusted HTML for a node belonging to the supplied document. */
   render(document: ParsedDocument, node: ReadonlyNode): string

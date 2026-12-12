@@ -1,5 +1,6 @@
 import type {
   EditorAnalysis,
+  InlinePreviewEditing,
   SourceAnalysis,
   SourceNode
 } from '@traq-flavored-markdown/sdk/editor'
@@ -22,6 +23,11 @@ const styles = new Map<
   [names.Mark, 'highlight'],
   [names.Spoiler, 'spoiler']
 ])
+
+const stampEditing: InlinePreviewEditing = Object.freeze({
+  revealOnArrow: 'from-boundary',
+  deleteBackward: 'delete-grapheme'
+})
 
 const descriptions = new WeakMap<EditorAnalysis<NodeVariant>, SourceAnalysis>()
 
@@ -108,16 +114,14 @@ export const describeSource = (
           nodes.push({ ...base, kind: 'rule' })
           break
         case names.Image:
-          nodes.push({
-            ...base,
-            kind: 'image'
-          })
-
+          nodes.push({ ...base, kind: 'rendered-inline' })
           break
+
         case names.Stamp:
           nodes.push({
             ...base,
-            kind: 'stamp'
+            kind: 'rendered-inline',
+            editing: stampEditing
           })
 
           break

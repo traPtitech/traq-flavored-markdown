@@ -222,14 +222,15 @@ Prefix text preserves whole authored tabs and expresses partial tabs as spaces.
 The SDK supplies no CSS classes, DOM decorations, selection state, or IME policy.
 Repeated analysis of the same parsed snapshot reuses the result.
 
-`describeSource(editing)` provides the built-in grammar's semantic source regions
-for styles, links, literals, headings, images, stamps, tables, and line containers.
+`describeSource(editing)` describes source regions for styles, links, literals,
+headings, tables, line containers, and inline previews such as images and stamps.
 Each region retains its `node`, an envelope `range`, and separate `content`
 and `markers` range arrays. In particular, multiline content across quote/list prefixes remains
 disjoint. This view omits a block's final line ending from its display envelope;
-the original facts remain available in `editing.nodes`. It selects no DOM tags,
-CSS classes, or visibility rules. Custom node kinds can be handled directly
-through `editing.nodes`.
+the original facts remain available in `editing.nodes`. The stamp preview carries
+an editing policy that reveals source on a move from the boundary and deletes its
+closing character immediately on Backspace. The consuming editor chooses the DOM
+and styling. Hosts can describe custom node kinds using `editing.nodes`.
 
 Line breaks and indentation can be planned without an editor framework:
 

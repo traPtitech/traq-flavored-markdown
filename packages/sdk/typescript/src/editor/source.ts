@@ -10,6 +10,13 @@ type SourceNodeBase = {
   readonly node: ReadonlyNode
 }
 
+export interface InlinePreviewEditing {
+  /** Reveal source on arrival by arrow key, or on the next move from the boundary. */
+  readonly revealOnArrow?: 'on-arrival' | 'from-boundary'
+  /** Reveal source first or delete the preceding grapheme when Backspace starts at the end. */
+  readonly deleteBackward?: 'reveal-source' | 'delete-grapheme'
+}
+
 /** Editor presentation roles selected by the application's source analyzer. */
 export type SourceNode = SourceNodeBase &
   (
@@ -20,10 +27,12 @@ export type SourceNode = SourceNodeBase &
           | 'math'
           | 'math-block'
           | 'table'
-          | 'image'
-          | 'stamp'
           | 'rule'
           | 'list-marker'
+      }
+    | {
+        readonly kind: 'rendered-inline'
+        readonly editing?: InlinePreviewEditing
       }
     | { readonly kind: 'heading'; readonly level: number }
     | {

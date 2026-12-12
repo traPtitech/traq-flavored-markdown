@@ -334,7 +334,11 @@ export type {
   SyntaxMarkerKind
 } from '../generated/protocol.js'
 
-export type { SourceAnalysis, SourceNode } from './source.js'
+export type {
+  InlinePreviewEditing,
+  SourceAnalysis,
+  SourceNode
+} from './source.js'
 export type { IndentOptions } from './operations.js'
 export { planLineBreak, planIndent } from './operations.js'
 export type {
