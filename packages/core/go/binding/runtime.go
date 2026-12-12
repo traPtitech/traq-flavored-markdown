@@ -46,6 +46,12 @@ type Artifact struct {
 	MemoryPages uint32
 	Exports     map[string]Signature
 	DecodeError func(json.RawMessage) (*Error, error)
+	Negotiate   func([]byte) (NegotiatedContract, error)
+}
+
+type NegotiatedContract struct {
+	ContractID string
+	Extensions map[string]Signature
 }
 
 type Runtime struct {
@@ -73,7 +79,7 @@ func NewRuntime(ctx context.Context, wasm []byte, artifact Artifact) (result *Ru
 		return nil, err
 	}
 
-	if artifact.ContractID == "" || artifact.InputBytes <= 0 || artifact.OutputBytes <= 0 || artifact.MemoryPages == 0 || len(artifact.Exports) == 0 {
+	if (artifact.ContractID == "" && artifact.Negotiate == nil) || artifact.InputBytes <= 0 || artifact.OutputBytes <= 0 || artifact.MemoryPages == 0 || len(artifact.Exports) == 0 {
 		return nil, failure(ErrorCodeContractMismatch, "incomplete artifact descriptor")
 	}
 
@@ -91,7 +97,71 @@ func NewRuntime(ctx context.Context, wasm []byte, artifact Artifact) (result *Ru
 		return nil, withCloseError(err, rt.Close(context.Background()))
 	}
 
+	if artifact.Negotiate != nil {
+		metadata, err := readMetadata(ctx, rt, compiled, artifact.OutputBytes)
+		if err != nil {
+			return nil, withCloseError(err, rt.Close(context.Background()))
+		}
+
+		selected, err := artifact.Negotiate(metadata)
+		if err != nil {
+			return nil, withCloseError(err, rt.Close(context.Background()))
+		}
+
+		if selected.ContractID == "" {
+			return nil, withCloseError(failure(ErrorCodeContractMismatch, "missing runtime contract ID"), rt.Close(context.Background()))
+		}
+
+		if err := validateExports(compiled, selected.Extensions); err != nil {
+			return nil, withCloseError(err, rt.Close(context.Background()))
+		}
+
+		exports := make(map[string]Signature, len(artifact.Exports)+len(selected.Extensions))
+		for name, signature := range artifact.Exports {
+			exports[name] = signature
+		}
+
+		for name, signature := range selected.Extensions {
+			exports[name] = signature
+		}
+
+		artifact.ContractID = selected.ContractID
+		artifact.Exports = exports
+		artifact.Negotiate = nil
+	}
+
 	return &Runtime{runtime: rt, compiled: compiled, artifact: artifact}, nil
+}
+
+func readMetadata(ctx context.Context, rt wazero.Runtime, compiled wazero.CompiledModule, limit int) (_ []byte, err error) {
+	module, err := rt.InstantiateModule(ctx, compiled, wazero.NewModuleConfig().WithName(""))
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { err = withCloseError(err, module.Close(context.Background())) }()
+
+	probe := &Instance{module: module}
+	pointer, err := probe.invoke(ctx, "contract_ptr")
+	if err != nil {
+		return nil, err
+	}
+
+	length, err := probe.invoke(ctx, "contract_len")
+	if err != nil {
+		return nil, err
+	}
+
+	if length == 0 || uint64(length) > uint64(limit) {
+		return nil, failure(ErrorCodeContractMismatch, "invalid Wasm contract length")
+	}
+
+	raw, ok := module.Memory().Read(pointer, length)
+	if !ok || contract.ValidateJSON(raw) != nil {
+		return nil, failure(ErrorCodeContractMismatch, "invalid Wasm contract")
+	}
+
+	return bytes.Clone(raw), nil
 }
 
 func validateExports(compiled wazero.CompiledModule, signatures map[string]Signature) error {
