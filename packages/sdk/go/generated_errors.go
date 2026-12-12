@@ -129,7 +129,6 @@ const (
 	errorCodeInvalidUTF8     errorCode = "invalid_utf8"
 	errorCodeInvalidRequest  errorCode = "invalid_request"
 	errorCodeInvalidDocument errorCode = "invalid_document"
-	errorCodeUnknownPreset   errorCode = "unknown_preset"
 	errorCodeInvalidMode     errorCode = "invalid_mode"
 	errorCodeNotConfigured   errorCode = "not_configured"
 	errorCodeResourceLimit   errorCode = "resource_limit"
@@ -142,7 +141,7 @@ func (value *errorCode) UnmarshalJSON(raw []byte) error {
 		return err
 	}
 
-	if err := contract.Enum(decoded, "invalid_utf8", "invalid_request", "invalid_document", "unknown_preset", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
+	if err := contract.Enum(decoded, "invalid_utf8", "invalid_request", "invalid_document", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
 		return err
 	}
 
@@ -151,7 +150,7 @@ func (value *errorCode) UnmarshalJSON(raw []byte) error {
 }
 
 func (value errorCode) MarshalJSON() ([]byte, error) {
-	if err := contract.Enum(string(value), "invalid_utf8", "invalid_request", "invalid_document", "unknown_preset", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
+	if err := contract.Enum(string(value), "invalid_utf8", "invalid_request", "invalid_document", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
 		return nil, err
 	}
 
@@ -258,7 +257,6 @@ const (
 	ErrorCodeInvalidUTF8      = ErrorCode("invalid_utf8")
 	ErrorCodeInvalidRequest   = ErrorCode("invalid_request")
 	ErrorCodeInvalidDocument  = ErrorCode("invalid_document")
-	ErrorCodeUnknownPreset    = ErrorCode("unknown_preset")
 	ErrorCodeInvalidMode      = ErrorCode("invalid_mode")
 	ErrorCodeNotConfigured    = ErrorCode("not_configured")
 	ErrorCodeResourceLimit    = ErrorCode("resource_limit")

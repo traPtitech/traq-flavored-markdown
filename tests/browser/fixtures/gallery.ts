@@ -1,15 +1,18 @@
-import { createRuntime, presets } from '../../../packages/sdk/dist/index.js'
-import { schema } from '../../../packages/sdk/dist/generated/nodes.js'
-import { withDefaultAdapters } from '../../../packages/sdk/dist/adapters/index.js'
 import {
   createHtmlRenderer,
-  createMessageRenderer
-} from '../../../packages/sdk/dist/renderer/index.js'
-import '../../../packages/sdk/dist/index.css'
+  createMessageRenderer,
+  createRuntime,
+  presets,
+  schema,
+  withDefaultAdapters
+} from '../../support/traq-markdown.ts'
+
+import '../../../packages/profiles/traq/dist/index.css'
 import '../../../packages/plugins/extensions/node_modules/katex/dist/katex.min.css'
 import '../../../packages/plugins/commonmark/node_modules/highlight.js/styles/default.css'
+import './gallery.scss'
 
-const response = await fetch('/packages/sdk/dist/parser.wasm')
+const response = await fetch('/packages/runtimes/traq/dist/parser.wasm')
 if (!response.ok) throw new Error('Wasm fixture unavailable')
 
 const runtime = await createRuntime(

@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { runProcess } from '../../workspace/infrastructure/process.ts'
-import { corpusRoot, sdkRoot } from '../../workspace/paths.ts'
+import { corpusRoot, runtimeTraqRoot, sdkRoot } from '../../workspace/paths.ts'
 import { runFrontend } from '../comparison/frontend-worker.ts'
 import { createRun, executeRun } from '../comparison/run.ts'
 import { sha256 } from '../infrastructure/files.ts'
@@ -77,7 +77,7 @@ try {
       output: path.join(directory, 'run'),
       baselineDirectory: baseline,
       candidateDirectory: path.join(sdkRoot, 'dist'),
-      wasm: path.join(sdkRoot, 'dist/parser.wasm')
+      wasm: path.join(runtimeTraqRoot, 'dist/parser.wasm')
     })
   )
 

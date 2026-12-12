@@ -4,15 +4,6 @@ use markdown_parser::rules::block::BlockInput;
 use markdown_parser::rules::block::BlockPolicy;
 use markdown_parser::rules::block::LineIndex;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Interrupt {
-    Paragraph,
-    LazyContinuation,
-    QuoteContinuation,
-    Reference,
-    BlockBody,
-}
-
 #[derive(Default)]
 pub(super) struct BlockSpacing {
     pub loose: bool,

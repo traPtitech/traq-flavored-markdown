@@ -1,45 +1,69 @@
 /** Ownership is architectural policy; manifest order and publication peers are not. */
 export const owners = {
   core: { directory: 'packages/core', allows: [] },
+  'syntax-support': { directory: 'packages/syntax-support', allows: ['core'] },
   'plugin-commonmark': {
     directory: 'packages/plugins/commonmark',
-    allows: ['core']
+    allows: ['core', 'syntax-support']
   },
   'plugin-extensions': {
     directory: 'packages/plugins/extensions',
-    allows: ['core', 'plugin-commonmark']
+    allows: ['core', 'syntax-support']
   },
   'plugin-traq': {
     directory: 'packages/plugins/traq',
-    allows: ['core', 'plugin-commonmark', 'plugin-extensions']
+    allows: ['core', 'syntax-support']
   },
-  sdk: {
-    directory: 'packages/sdk',
-    allows: ['core', 'plugin-commonmark', 'plugin-extensions', 'plugin-traq']
-  },
-  'vue-editor': {
-    directory: 'packages/vue-editor',
+  'profile-traq': {
+    directory: 'packages/profiles/traq',
     allows: [
       'core',
+      'syntax-support',
       'plugin-commonmark',
       'plugin-extensions',
       'plugin-traq',
       'sdk'
     ]
+  },
+  sdk: {
+    directory: 'packages/sdk',
+    allows: ['core']
+  },
+  'runtime-traq': {
+    directory: 'packages/runtimes/traq',
+    allows: [
+      'core',
+      'syntax-support',
+      'sdk',
+      'profile-traq',
+      'plugin-commonmark',
+      'plugin-extensions',
+      'plugin-traq'
+    ]
+  },
+  'vue-editor': {
+    directory: 'packages/vue-editor',
+    allows: ['core', 'sdk']
   }
 } as const
 
-export type PackageName = keyof typeof owners
-export const isPackageName = (name: string): name is PackageName =>
-  Object.hasOwn(owners, name)
+export type WorkspaceOwner = keyof typeof owners
+export const workspaceOwners = Object.keys(owners) as WorkspaceOwner[]
 
-export const packageNames = Object.keys(owners).filter(isPackageName)
+export type PackageName = Exclude<WorkspaceOwner, 'syntax-support'>
+export const isPackageName = (name: string): name is PackageName =>
+  name !== 'syntax-support' && Object.hasOwn(owners, name)
+
+export const packageNames = workspaceOwners.filter(isPackageName)
 
 export const nativePackageNames = packageNames.filter(
   name => name !== 'vue-editor'
 )
 
-export function allowsOwner(source: PackageName, destination: PackageName) {
+export function allowsOwner(
+  source: WorkspaceOwner,
+  destination: WorkspaceOwner
+) {
   return (
     source === destination ||
     owners[source].allows.some(owner => owner === destination)
@@ -64,6 +88,10 @@ const without = (names: readonly string[], ...allowed: string[]) =>
   names.filter(name => !allowed.includes(name))
 
 const restrictions: Record<string, readonly string[]> = {}
+restrictions['markdown-syntax'] = [
+  ...without(engines, 'markdown-parser'),
+  ...assemblies
+]
 
 for (const name of [
   'markdown-ast',
@@ -118,6 +146,14 @@ restrictions['traq-markdown-processing'] = [
 ]
 
 restrictions['traq-markdown-wasm'] = []
+restrictions['markdown-runtime-grammar'] = [
+  ...without(engines, 'markdown-parser'),
+  ...assemblies
+]
+restrictions['markdown-runtime-protocol'] = [
+  ...without(engines, 'markdown-parser', 'markdown-codec'),
+  ...assemblies
+]
 restrictions['traq-markdown-example'] = []
 
 export const crateRestrictions: Readonly<Record<string, readonly string[]>> =

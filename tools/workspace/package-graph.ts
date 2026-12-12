@@ -1,6 +1,12 @@
 import path from 'node:path'
 
-import { allowsOwner, nativePackageNames } from './descriptor.ts'
+import {
+  type WorkspaceOwner,
+  allowsOwner,
+  nativePackageNames,
+  owners,
+  workspaceOwners
+} from './descriptor.ts'
 import {
   jsonArray,
   jsonObject,
@@ -165,9 +171,12 @@ export async function readNpmPackageGraph(root = repositoryRoot) {
   return { manifests, graph: npmPackageGraph(manifests) }
 }
 
-export function packageOwner(directory: string): PackageName | undefined {
-  for (const name of packageNames) {
-    const relative = path.relative(packageRoot(name), directory)
+export function packageOwner(directory: string): WorkspaceOwner | undefined {
+  for (const name of workspaceOwners) {
+    const relative = path.relative(
+      path.join(repositoryRoot, owners[name].directory),
+      directory
+    )
     if (
       relative === '' ||
       (relative !== '..' &&
@@ -251,8 +260,8 @@ export async function readGoPackageGraph(
       published: true
     })),
     {
-      owner: 'sdk' as const,
-      directory: 'packages/sdk/examples/go',
+      owner: 'runtime-traq' as const,
+      directory: 'packages/runtimes/traq/examples/go',
       published: false
     }
   ]
@@ -339,7 +348,7 @@ export async function readGoPackageGraph(
     modules,
     graph,
     published,
-    example: requireGoModule(modules, 'packages/sdk/examples/go')
+    example: requireGoModule(modules, 'packages/runtimes/traq/examples/go')
   }
 }
 
@@ -359,6 +368,16 @@ export function validateGoOwnership(go: GoPackageGraph) {
       if (!allowsOwner(module.owner, dependency.owner)) {
         throw new Error(
           `${module.directory}: upward Go dependency ${dependency.directory}`
+        )
+      }
+
+      if (
+        module.published &&
+        module.owner === 'sdk' &&
+        /^(?:plugin-|profile-)/.test(dependency.owner)
+      ) {
+        throw new Error(
+          `${module.directory}: applications supply the Markdown plugins`
         )
       }
     }

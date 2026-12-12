@@ -1,18 +1,25 @@
-import { file } from 'bun'
-import { afterAll, expect, test } from 'bun:test'
-
-import { createRuntime, presets } from '../../dist/index.js'
 import {
   analyzeForEditing,
   describeSource,
-  isLiteralSource,
-  planIndent,
-  planLineBreak
-} from '../src/editor/index.js'
+  isLiteralSource
+} from '@traq-flavored-markdown/profile-traq/editor'
+import { names } from '@traq-flavored-markdown/profile-traq/nodes'
+import { file } from 'bun'
+import { afterAll, expect, test } from 'bun:test'
+
+import {
+  createRuntime,
+  presets
+} from '../../../../tests/support/traq-markdown.ts'
+import { planIndent, planLineBreak } from '../src/editor/index.js'
 import type { EditPlan } from '../src/editor/index.js'
 
 const runtime = await createRuntime(
-  await file(new URL('../../dist/parser.wasm', import.meta.url)).bytes()
+  await file(
+    new URL(
+      import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
+    )
+  ).bytes()
 )
 
 const parser = runtime.createParser(presets.traq.v1)
@@ -55,18 +62,29 @@ test('source descriptions preserve disjoint content and original node identities
   expect(Object.isFrozen(strong.content[0])).toBe(true)
 })
 
-test('source descriptions retain delimiters without deciding which source an editor hides', () => {
+test('source descriptions retain delimiters and supply the inline preview editing policy', () => {
   const source = '$math$ :stamp: ![alt](https://example.com/a.png)'
   const nodes = describeSource(analyze(source)).nodes
 
-  const syntax = (kind: string) =>
-    nodes
-      .find(node => node.kind === kind)!
-      .markers.map(range => source.slice(range.from, range.to))
+  const math = nodes.find(node => node.kind === 'math')
+  const stamp = nodes.find(node => node.node.kind === names.Stamp)
+  const image = nodes.find(node => node.node.kind === names.Image)
 
-  expect(syntax('math')).toEqual(['$', '$'])
-  expect(syntax('stamp')).toEqual([])
-  expect(syntax('image')).toEqual(['![', '](https://example.com/a.png)'])
+  expect(
+    math?.markers.map(range => source.slice(range.from, range.to))
+  ).toEqual(['$', '$'])
+  expect(stamp).toMatchObject({
+    kind: 'rendered-inline',
+    markers: [],
+    editing: {
+      revealOnArrow: 'from-boundary',
+      deleteBackward: 'delete-grapheme'
+    }
+  })
+  expect(image?.kind).toBe('rendered-inline')
+  expect(
+    image?.markers.map(range => source.slice(range.from, range.to))
+  ).toEqual(['![', '](https://example.com/a.png)'])
 })
 
 test.each([

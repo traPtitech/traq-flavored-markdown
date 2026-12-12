@@ -173,9 +173,10 @@ export const enterMarkdownSource = (
 
   const position = extend ? adjacent : edge(format)
 
-  // スタンプの境界に着くだけの移動では、プレビューを維持する。
   const reveal =
-    extend || format.replacement.type !== 'stamp' || head === position
+    extend ||
+    format.editing?.revealOnArrow !== 'from-boundary' ||
+    head === position
 
   return {
     transaction: state.tr
@@ -222,13 +223,11 @@ export const deleteMarkdownSource = (
       !markdownSourceVisible(preview, selection, format)
   )
 
-  // スタンプは最初の Backspace で終端の : を削除して原文へ戻す。
-  const deletesStampColon =
-    direction === 'backward' &&
+  if (
     boundary?.kind === 'rendered-inline' &&
-    boundary.replacement.type === 'stamp'
-
-  if (boundary && !deletesStampColon) {
+    (direction === 'forward' ||
+      boundary.editing?.deleteBackward !== 'delete-grapheme')
+  ) {
     return {
       transaction: transaction.scrollIntoView(),
       revealed: markdownSourceRangesAt(preview.formats, position)

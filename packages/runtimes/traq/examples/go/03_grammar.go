@@ -1,0 +1,64 @@
+//go:build ignore
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	commonmark "github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go"
+	extensions "github.com/traPtitech/traq-flavored-markdown/packages/plugins/extensions/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+	"traq-markdown-example/internal/example"
+)
+
+func main() {
+	example.Run(compareGrammars)
+}
+
+func compareGrammars(ctx context.Context, runtime *traqruntime.Runtime) error {
+	catalog, err := runtime.GetGrammarCatalog()
+	if err != nil {
+		return err
+	}
+
+	plugins := make([]string, 0, len(catalog.PluginExports))
+
+	for _, plugin := range catalog.PluginExports {
+		plugins = append(plugins, plugin.Group+"/"+plugin.Member)
+	}
+
+	fmt.Println("Plugins provided by this Wasm:", strings.Join(plugins, ", "))
+
+	standard := runtime.GrammarFromRecipe(traqprofile.V1())
+	withoutMath := runtime.GrammarFromRecipe(traqprofile.V1()).RemovePlugin(extensions.SyntaxMath)
+	commonmarkWithMath := runtime.EmptyGrammar().
+		AddPlugin(commonmark.SyntaxCore).
+		AddPlugin(extensions.SyntaxMath)
+
+	for _, variant := range []struct {
+		label string
+		draft *markdown.GrammarBuilder
+	}{
+		{"traQ v1", standard},
+		{"traQ v1 without math", withoutMath},
+		{"CommonMark with math", commonmarkWithMath},
+	} {
+		parser, err := variant.draft.Build(ctx)
+		if err != nil {
+			return err
+		}
+
+		document, err := parser.ParseInline(ctx, "$x^2$")
+		if err != nil {
+			return err
+		}
+
+		fmt.Printf("%s: %s\n", variant.label, document.Children()[0].Kind())
+	}
+
+	return nil
+}

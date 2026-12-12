@@ -26,14 +26,6 @@ export interface LineBreakOptions {
   readonly continueItem?: boolean
 }
 
-const nextMarker = (marker: string, child = false) => {
-  const ordered = /^(\d+)([.)])$/.exec(marker)
-
-  return ordered
-    ? `${child ? 1 : Math.min(999999999, Number(ordered[1]) + 1)}${ordered[2]}`
-    : marker
-}
-
 const checkedSelection = (source: string, selection: EditorRange) => {
   const boundary = (value: number) =>
     Number.isInteger(value) &&
@@ -134,13 +126,10 @@ export function planLineBreak(
         text = outer + newline + outer
       } else {
         if (!context.literal && last?.list && !options.continueItem) {
-          const { marker, leading, spacing } = last.list
+          const { next, child, leading, spacing } = last.list
 
           const prefix =
-            continuation.slice(0, -1).join('') +
-            leading +
-            nextMarker(marker) +
-            spacing
+            continuation.slice(0, -1).join('') + leading + next + spacing
 
           text += prefix
 
@@ -150,7 +139,7 @@ export function planLineBreak(
               to: from + text.length,
               text: prefix,
               continuation: continuation.join(''),
-              child: continuation.join('') + nextMarker(marker, true) + spacing
+              child: continuation.join('') + child + spacing
             }
           }
         } else {

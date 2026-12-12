@@ -25,10 +25,18 @@ const isContractPackage = (name: string): name is ContractPackage =>
 async function planBindings(packageName?: PackageName, input?: string) {
   if (packageName === 'core') return planCoreContracts()
 
-  if (packageName === 'vue-editor') return new OutputManifest()
+  if (packageName === 'vue-editor' || packageName === 'profile-traq') {
+    return new OutputManifest()
+  }
 
   if (packageName === 'sdk') {
     return planSdkBindings(input ? path.resolve(input) : undefined)
+  }
+
+  if (packageName === 'runtime-traq') {
+    const { planTraqBindings } =
+      await import('../../packages/runtimes/traq/scripts/generate-bindings.ts')
+    return planTraqBindings(input ? path.resolve(input) : undefined)
   }
 
   if (packageName && isContractPackage(packageName)) {
@@ -39,7 +47,6 @@ async function planBindings(packageName?: PackageName, input?: string) {
 
   const plan = new OutputManifest()
   const { graph } = await readNpmPackageGraph()
-
   for (const owner of graph.order) {
     plan.merge(await planBindings(owner))
   }
@@ -62,7 +69,7 @@ export async function main() {
   if (
     rest.length ||
     (owner !== undefined && !isPackageName(owner)) ||
-    (input !== undefined && owner !== 'sdk')
+    (input !== undefined && owner !== 'sdk' && owner !== 'runtime-traq')
   ) {
     throw new Error(
       `usage: bun scripts/generate-bindings.ts [${nativePackageNames.join('|')}] [contracts-dir]`

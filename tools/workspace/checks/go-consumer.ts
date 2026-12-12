@@ -20,9 +20,19 @@ async function go(directory: string, args: string[], remote: boolean) {
 async function checkGoConsumer(version: string, remote = false) {
   goVersion(version)
   const { published } = await readGoPackageGraph()
-  const module = published.find(module => module.owner === 'sdk')
-  if (!module) throw new Error('Missing published SDK Go module')
-  const sdk = module.path
+  const packagePath = (owner: string) => {
+    const module = published.find(module => module.owner === owner)
+    if (!module) throw new Error('Missing published Go module for ' + owner)
+
+    return module.path
+  }
+
+  const sdk = packagePath('sdk')
+  const commonmark = packagePath('plugin-commonmark')
+  const extensions = packagePath('plugin-extensions')
+  const traq = packagePath('plugin-traq')
+  const profile = packagePath('profile-traq')
+  const runtimePackage = packagePath('runtime-traq')
 
   await withTempDirectory('markdown-go-consumer-', async directory => {
     const replacements = remote
@@ -38,6 +48,27 @@ async function checkGoConsumer(version: string, remote = false) {
       path.join(directory, 'go.mod'),
       `module example.com/markdown-go-consumer\n\ngo 1.26.0\n\nrequire ${sdk} ${version}\n${replacements}`
     )
+    await Bun.write(
+      path.join(directory, 'consumer_test.go'),
+      `package consumer\n\nimport _ "${sdk}"\n`
+    )
+
+    await go(directory, ['mod', 'tidy'], remote)
+
+    const standalone = await go(directory, ['list', '-m', 'all'], remote)
+
+    if (
+      [commonmark, extensions, traq, profile, runtimePackage].some(plugin =>
+        standalone.includes(plugin + ' ')
+      )
+    ) {
+      throw new Error('The standalone Go SDK resolves plugin modules')
+    }
+
+    await Bun.write(
+      path.join(directory, 'go.mod'),
+      `module example.com/markdown-go-consumer\n\ngo 1.26.0\n\nrequire (\n${[sdk, commonmark, extensions, traq, profile, runtimePackage].map(module => '  ' + module + ' ' + version).join('\n')}\n)\n${replacements}`
+    )
 
     await Bun.write(
       path.join(directory, 'consumer_test.go'),
@@ -45,17 +76,23 @@ async function checkGoConsumer(version: string, remote = false) {
 
 import (
   "context"
+  traqruntime "${runtimePackage}"
   "testing"
+  traqprofile "${profile}"
 
   "${sdk}"
+  commonmark "${commonmark}"
+  extensions "${extensions}"
+  traq "${traq}"
 )
 
 func TestBundledRuntime(t *testing.T) {
   ctx := context.Background()
-  runtime, err := markdown.NewBundledRuntime(ctx)
+  payloads := markdown.CombinePayloadFactories(commonmark.NewPayload, extensions.NewPayload, traq.NewPayload)
+  runtime, err := traqruntime.NewBundledRuntime(ctx, payloads)
   if err != nil { t.Fatal(err) }
   defer runtime.Close()
-  parser, err := runtime.NewParser(ctx, markdown.GrammarTraqV1)
+  parser, err := runtime.NewParser(ctx, traqprofile.V1())
   if err != nil { t.Fatal(err) }
   defer parser.Close()
   document, err := parser.Parse(ctx, "**outside workspace**")

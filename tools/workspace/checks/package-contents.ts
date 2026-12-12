@@ -5,7 +5,12 @@ import { jsonObject, jsonString, readJson } from '../infrastructure/json.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { readNpmPackageGraph } from '../package-graph.ts'
-import { packageRoot, sdkRoot } from '../paths.ts'
+import {
+  packageRoot,
+  repositoryRoot,
+  runtimeTraqRoot,
+  sdkRoot
+} from '../paths.ts'
 import { checkIsolatedPackages } from './isolated-packages.ts'
 import { readNpmPack } from './npm-pack.ts'
 
@@ -60,39 +65,13 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
           ? Object.values(value).flatMap(exported)
           : []
 
-    for (const name of [
-      'LICENSE',
-      ...exported(manifest.exports),
-      ...(repo === 'sdk' ? ['dist/browser.js', 'dist/browser.d.ts'] : []),
-      ...(repo === 'vue-editor'
-        ? []
-        : ['dist/renderer/index.js', 'dist/renderer/index.d.ts'])
-    ]) {
+    for (const name of ['LICENSE', ...exported(manifest.exports)]) {
       if (!files.has(name)) throw Error(repo + ': missing ' + name)
     }
 
     if (repo === 'sdk') {
-      for (const directory of [
-        'traq/messages',
-        'traq/profile',
-        'traq/views',
-        'runtime',
-        'adapters'
-      ]) {
-        if (
-          ![...files].some(
-            file =>
-              file.startsWith(`dist/${directory}/`) && file.endsWith('.js')
-          ) ||
-          ![...files].some(
-            file =>
-              file.startsWith(`dist/${directory}/`) && file.endsWith('.d.ts')
-          )
-        ) {
-          throw Error(
-            `sdk: missing implementation/declarations in ${directory}`
-          )
-        }
+      for (const name of ['dist/runtime/index.js', 'dist/runtime/index.d.ts']) {
+        if (!files.has(name)) throw Error(repo + ': missing ' + name)
       }
     }
 
@@ -102,7 +81,7 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
       }
     }
 
-    if (repo !== 'sdk' && [...files].some(n => n.endsWith('.wasm'))) {
+    if (repo !== 'runtime-traq' && [...files].some(n => n.endsWith('.wasm'))) {
       throw Error('Unexpected Wasm in ' + repo)
     }
   }
@@ -148,16 +127,24 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
   // Resolve the public SCSS using only the installed package tree.
   const sass = path.join(
     path.dirname(
-      createRequire(path.join(sdkRoot, 'package.json')).resolve(
-        'sass/package.json'
-      )
+      createRequire(
+        path.join(packageRoot('profile-traq'), 'package.json')
+      ).resolve('sass/package.json')
     ),
     'sass.js'
   )
 
   await Bun.write(
     `${temporaryDirectory}/theme.scss`,
-    '@use "pkg:@traq-flavored-markdown/sdk/styles/index";\n'
+    [
+      '@use "pkg:@traq-flavored-markdown/profile-traq/styles/index";',
+      '@use "pkg:@traq-flavored-markdown/plugin-extensions/styles/mixins" as extensions;',
+      '@use "pkg:@traq-flavored-markdown/plugin-traq/styles/mixins" as traq;',
+      ':where(.markdown-body, .markdown-inline-body) {',
+      '  @include traq.styles;',
+      '  @include extensions.styles;',
+      '}'
+    ].join('\n')
   )
 
   await capture(
@@ -181,10 +168,22 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
     'bin/tsc'
   )
 
+  for (const file of [
+    'tests/support/markdown-host.ts',
+    'tests/support/traq-markdown.ts'
+  ]) {
+    await Bun.write(
+      path.join(temporaryDirectory, file),
+      Bun.file(path.join(repositoryRoot, file))
+    )
+  }
+
   for (const [source, name] of [
     ['typescript/tests/package-consumer', 'sdk'],
     ['typescript/tests/rendering', 'renderer']
   ]) {
+    const consumer = path.join('packages/sdk', source, name + '.ts')
+
     if (name === 'renderer') {
       // The runtime consumer above proves that optional adapters are absent.
       // HTML consumers opt in explicitly before importing the adapter entrypoint.
@@ -205,7 +204,7 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
     }
 
     await Bun.write(
-      `${temporaryDirectory}/${name}.ts`,
+      path.join(temporaryDirectory, consumer),
       Bun.file(path.join(sdkRoot, source, 'types.ts'))
     )
 
@@ -222,13 +221,14 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
         'NodeNext',
         '--moduleResolution',
         'NodeNext',
-        name + '.ts'
+        '--allowImportingTsExtensions',
+        consumer
       ],
       temporaryDirectory
     )
 
     await Bun.write(
-      `${temporaryDirectory}/${name}.ts`,
+      path.join(temporaryDirectory, consumer),
       Bun.file(
         path.join(
           sdkRoot,
@@ -238,16 +238,16 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
       )
     )
 
-    const file = path.join(sdkRoot, 'dist', 'contract.json')
+    const file = path.join(runtimeTraqRoot, 'dist', 'contract.json')
     const contract = jsonObject(await readJson(file), file)
     const digest = jsonString(contract.sha256, file + '.sha256')
 
     await Bun.stdout.write(
-      await capture(bun, [name + '.ts', digest], temporaryDirectory)
+      await capture(bun, [consumer, digest], temporaryDirectory)
     )
 
     await Bun.stdout.write(
-      await capture('node', [name + '.ts', digest], temporaryDirectory)
+      await capture('node', [consumer, digest], temporaryDirectory)
     )
   }
 

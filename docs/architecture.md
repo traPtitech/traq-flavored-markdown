@@ -10,18 +10,14 @@ one shared version.
 | `packages/plugins/commonmark`                            | CommonMark contracts, syntax, and rendering                                      |
 | `packages/plugins/extensions`                            | Optional math, table, mark, strikethrough, and linkify features                  |
 | `packages/plugins/traq`                                  | traQ extension contracts, syntax, rendering, and extraction                      |
-| `packages/sdk/crates/features`                           | Feature capabilities and ordered profiles                                        |
-| `packages/sdk/crates/grammar`                            | Published grammar presets and their catalog                                      |
-| `packages/sdk/crates/processing`                         | traQ plain-text, message, and extraction policies                                |
-| `packages/sdk/crates/wasm`                               | Wasm ABI and exported contracts                                                  |
+| `packages/profiles/traq`                                 | traQ feature selection, message rendering, styles, and editing policy            |
+| `packages/sdk/crates/grammar`                            | Grammar configuration against a supplied syntax registry                         |
+| `packages/sdk/crates/protocol`                           | Shared parser ABI, resource limits, wire schemas, and the SDK contract exporter  |
+| `packages/runtimes/traq`                                 | Native traQ assembly, processing, Wasm distribution, and bundled loaders         |
 | `packages/sdk/typescript/src/runtime`, `packages/sdk/go` | ABI transport, processor lifecycle, and artifact selection                       |
-| `packages/sdk/typescript/src/traq/messages`              | Message analysis, resource cards, and reference source edits                     |
-| `packages/sdk/typescript/src/traq/profile`               | traQ display policy                                                              |
-| `packages/sdk/typescript/src/traq/views`                 | Standard and condensed render plans                                              |
-| `packages/sdk/typescript/src/adapters`                   | Optional highlighting and math integration                                       |
+| `packages/sdk/typescript/src/editor`                     | Source analysis and edit plans using application-supplied syntax roles           |
 | `packages/plugins/*/styles`                              | CSS required by each plugin's markup                                             |
-| `packages/sdk/styles`                                    | traQ presentation CSS                                                            |
-| `packages/sdk/scripts`                                   | SDK artifact build and distribution-specific generation                          |
+| `packages/sdk/scripts`                                   | Host contract generation                                                         |
 | `packages/vue-editor`                                    | Vue reference input, ProseMirror integration, composition and selection handling |
 | `tools/contracts`                                        | Typed Rust contract exports, shared Go/TypeScript generators, and tests          |
 | `tools/workspace`                                        | Build graph, dependency policy, checks, release, and process infrastructure      |
@@ -35,20 +31,20 @@ one shared version.
 Keep implementation code with its owner, grouped into `crates`, `typescript`,
 and `go` where applicable. TypeScript implementations and generated contracts
 live in `typescript/src`; tests live in `typescript/tests`, beside the TypeScript
-configuration files. Builds emit the contents of `src` directly into `dist`.
+configuration files. Packages expose built JavaScript and declarations through their npm exports.
 
 ```text
-SDK
- ├─ core
- ├─ plugin-commonmark ──> core
- ├─ plugin-extensions ──> core and CommonMark syntax where needed
- └─ plugin-traq ────────> core and plugin-commonmark
+runtime-traq (hosts) ──> SDK ──> core
+runtime-traq (Rust) ──> profile-traq and plugin crates
+profile-traq (TypeScript) ──> SDK, core, and plugin packages
+vue-editor ──> SDK
+plugin syntax crates ──> shared syntax conventions and core
 ```
 
-Core never depends on plugins or traQ. Plugins may depend on core; traQ syntax
-also uses CommonMark syntax. The SDK composes the lower layers for traQ and owns
-application policy. Parsers, renderers, and extractors share a native AST without
-depending on the codec or the Wasm distribution.
+The runtime distribution composes the Rust plugins and supplies the actual
+grammar catalog in its Wasm metadata. The SDK checks the shared parser protocol
+and negotiates traQ processing independently. The application supplies its host
+node definitions or payload factories.
 
 Workspace descriptors declare owners and permitted dependency directions.
 Actual npm, Cargo, and Go graphs are read separately. Package ordering and npm
@@ -90,8 +86,9 @@ editing explicitly creates a mutable draft and then a new validated owner.
 TypeScript schemas reject unknown nodes by default; `withUnknownNodes()` opts into
 preserving opaque application nodes while continuing to check known payloads.
 Custom inline or block nodes declare their role in a schema to participate in
-known parent structures. Render handlers are selected separately. The SDK's Wasm
-codec uses a closed set of shipped wire contracts.
+known parent structures. Render handlers are selected separately. Each Wasm
+runtime registers the wire contracts for its nodes. The SDK validates parsed
+documents with the schema supplied by the application.
 
 Native node roles come from their static structure contract. Validation always
 checks that structure before payload-specific validation. A small payload derive
@@ -115,7 +112,9 @@ grammar recognizes content and markers. Wasm transfers those facts as a flat
 preorder table alongside the AST. The TypeScript boundary validates every record
 and source span, then binds immutable facts to the owned document's nodes.
 The `sdk/editor` adapter converts coordinates and derives line context from those
-facts; it owns no Markdown recognition, editor framework, or selection state.
+facts and application-supplied syntax roles. The traQ profile provides roles and
+source descriptions for its plugins. The Vue editor consumes the host's source
+analysis and HTML rendering callbacks.
 
 Go `Document` exposes read-only source, node, span, and child accessors. Payload
 decoding and `ToMutable` return detached caller-owned values; the wire snapshot is
@@ -128,12 +127,12 @@ own URL acceptance, image domains, raw HTML, spacing, and presentation adapters.
 The traQ `spacing` feature retains additional source blank lines; empty quote
 visibility belongs to presentation. It is not a legacy API compatibility layer.
 
-The SDK's fused processor parses, validates, extracts, and produces plain text
+The traQ runtime's fused processor parses, validates, extracts, and produces plain text
 using one native document and one Wasm call. The codec's serialization view writes
 that document directly into the bounded response without a JSON intermediate.
-Separate operations support callers that need only one consumer. The HTML
-entrypoint is lightweight; `sdk/adapters` explicitly supplies highlighting and
-math through `withDefaultAdapters`. These libraries are optional peer dependencies.
+Separate operations support callers that need only one consumer. The traQ profile's
+renderer assembles the HTML handlers. Its `adapters` entry point supplies
+highlighting and math through optional plugin integrations.
 
 The contract ID hashes wire semantics, including constraints, defaults, ordered
 ABI parameters, presets, and limits. Documentation and generated type display names
@@ -143,7 +142,9 @@ definitions; host limits and wire error decoders are generated from those contra
 
 ## Placement rules
 
-Code that knows traQ presets or SDK artifact metadata belongs in `packages/sdk`.
+The SDK owns the shared parser contract and exports its schemas for host binding
+generation. The traQ runtime assembles that contract with its concrete grammar
+catalog, node contracts, and processing extension.
 Shared generators belong in `tools/contracts/model`, `emitters`, and `io`; their
 tests live in `tools/contracts/tests`. `tools/workspace/generate.ts` assembles
 owner-specific targets. Contract generation, TypeScript, styles, Wasm, and artifact

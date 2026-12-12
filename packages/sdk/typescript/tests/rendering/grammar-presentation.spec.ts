@@ -1,5 +1,4 @@
 import * as common from '@traq-flavored-markdown/plugin-commonmark/renderer'
-import * as traq from '@traq-flavored-markdown/sdk/renderer'
 import type { ReadonlyNode } from '@traq-flavored-markdown/core/renderer'
 import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
 import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
@@ -7,6 +6,7 @@ import { createMathRenderer } from '@traq-flavored-markdown/plugin-extensions/ma
 import { names as extensionNames } from '@traq-flavored-markdown/plugin-extensions/nodes'
 import { expect, test } from 'bun:test'
 
+import * as traq from '../../../../../tests/support/traq-markdown.ts'
 import { commonParser, parser } from './setup.js'
 
 const math = createMathRenderer()

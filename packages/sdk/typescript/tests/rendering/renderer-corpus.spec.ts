@@ -1,8 +1,8 @@
-import * as rendering from '@traq-flavored-markdown/sdk/renderer'
 import { createRenderer } from '@traq-flavored-markdown/core/renderer'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
+import * as rendering from '../../../../../tests/support/traq-markdown.ts'
 import { parser } from './setup.js'
 
 const fixtures = JSON.parse(

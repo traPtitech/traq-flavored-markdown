@@ -14,9 +14,18 @@ import {
 import { emitContractValidators } from '../../../../tools/contracts/emitters/typescript-validators.ts'
 import { emitTypeScriptDeclarations } from '../../../../tools/contracts/emitters/typescript.ts'
 import { normalizeContracts } from '../../../../tools/contracts/model/ir.ts'
-import type { ArtifactManifest } from '../../../../tools/contracts/model/manifest.ts'
+import type { ParserManifest } from '../../../../tools/contracts/model/manifest.ts'
+import { parserProtocolId } from '../contract-identity.ts'
 
-export function abiFiles(manifest: ArtifactManifest) {
+export function abiFiles(manifest: ParserManifest) {
+  const protocolId = parserProtocolId(manifest)
+  const operations = Object.fromEntries(
+    Object.entries(manifest.abi.operations).map(([name, operation]) => [
+      name,
+      { name, ...operation }
+    ])
+  )
+  const { version, exports } = manifest.abi
   const error = { ...manifest.abi.error, title: 'WireError' }
   const contracts = normalizeContracts([error], { WireError: 'response' })
   const codes = contracts.definitions.get('ErrorCode')?.shape
@@ -43,8 +52,8 @@ export function abiFiles(manifest: ArtifactManifest) {
         '@traq-flavored-markdown/core/validation'
       ),
       'export const isWireError = (value: unknown): value is WireError => validateWireError(value)',
-      `export const operations = Object.freeze(${JSON.stringify(manifest.abi.operations)} as const)`,
-      `export const abiExports = Object.freeze(${JSON.stringify(manifest.abi.exports)} as const)`
+      `export const operations = Object.freeze(${JSON.stringify(operations)} as const)`,
+      `export const abiExports = Object.freeze(${JSON.stringify(exports)} as const)`
     )
   )
 
@@ -53,8 +62,8 @@ export function abiFiles(manifest: ArtifactManifest) {
     sourceFile(
       lines(
         '// Generated from the Rust ABI contract. Do not edit.',
-        `export const contractId = ${JSON.stringify(manifest.contractId)}`,
-        `export const sourceFingerprint = ${JSON.stringify(manifest.provenance.sourceFingerprint)}`,
+        `export const abiVersion = ${version}`,
+        `export const protocolId = ${JSON.stringify(protocolId)}`,
         `export const inputBytes = ${manifest.limits.inputBytes}`,
         `export const outputBytes = ${manifest.limits.outputBytes}`
       ),
@@ -75,20 +84,20 @@ export function abiFiles(manifest: ArtifactManifest) {
         'import "github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"'
       ),
       lines(
-        `const contractID = ${JSON.stringify(manifest.contractId)}`,
-        `const sourceFingerprint = ${JSON.stringify(manifest.provenance.sourceFingerprint)}`,
+        `const abiVersion = ${version}`,
+        `const protocolID = ${JSON.stringify(protocolId)}`,
         `const inputBytes = ${manifest.limits.inputBytes}`,
         `const outputBytes = ${manifest.limits.outputBytes}`,
         `const memoryPages = ${manifest.limits.memoryBytes / 65536}`,
         `var documentLimits = ast.Limits{SourceBytes:${manifest.limits.document.sourceBytes},PayloadBytes:${manifest.limits.document.payloadBytes},Nodes:${manifest.limits.document.nodes},Depth:${manifest.limits.document.depth}}`,
-        Object.entries(manifest.abi.operations).map(
+        Object.entries(operations).map(
           ([name, operation]) =>
             `var operation${name[0].toUpperCase() + name.slice(1)} = binding.Operation{Name:${JSON.stringify(name)}, Export:${JSON.stringify(operation.export)}, Input:${JSON.stringify(operation.input)}, Params:${strings(operation.params)}, Result:${JSON.stringify(operation.result)}, Configuration:${operation.configuration}}`
         )
       ),
       block(
         'var abiExports = map[string]binding.Signature{',
-        Object.entries(manifest.abi.exports).map(
+        Object.entries(exports).map(
           ([name, signature]) =>
             `${JSON.stringify(name)}: {Params:${strings(signature.params)}, Results:${strings(signature.results)}},`
         )

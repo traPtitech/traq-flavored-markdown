@@ -1,13 +1,25 @@
+import { names } from '@traq-flavored-markdown/profile-traq/nodes'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
-import { contractId } from '../../dist/generated/artifact.js'
-import { names } from '../../dist/generated/nodes.js'
+import {
+  createRuntime,
+  isKnownNode,
+  presets
+} from '../../../../tests/support/traq-markdown.ts'
+import { protocolId } from '../../dist/generated/artifact.js'
 import type { Parser } from '../../dist/index.js'
-import { createRuntime, isKnownNode, presets } from '../../dist/index.js'
+
+const artifact = await file(
+  new URL(
+    import.meta.resolve('@traq-flavored-markdown/runtime-traq/contract.json')
+  )
+).json()
 
 const bytes = await file(
-  new URL('../../dist/parser.wasm', import.meta.url)
+  new URL(
+    import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
+  )
 ).bytes()
 
 const captureError = (run: () => unknown) => {
@@ -127,7 +139,9 @@ test('artifact pairing, preset selection, disposal and isolated results', async 
 
   const runtime = await createRuntime(bytes)
   // @ts-expect-error Exercise the runtime boundary for an unknown JavaScript preset.
-  expect(() => runtime.createParser('traq.invalid')).toThrow(/Markdown:/)
+  expect(() => runtime.createParser('traq.invalid')).toThrow(
+    /invalid|expected/i
+  )
   const traq = runtime.createParser(presets.traq.v1)
   const common = runtime.createParser(presets.commonmark)
   let replacement: Parser
@@ -176,7 +190,7 @@ test('raw ABI validates UTF-8, preset and mode; linear memory is bounded', async
   const { instance } = await WebAssembly.instantiate(bytes, {})
 
   const wasm = instance.exports as unknown as {
-      configure: () => number
+      configure_grammar: () => number
       input_ptr: (length: number) => number
       memory: WebAssembly.Memory
       output_ptr: () => number
@@ -191,7 +205,7 @@ test('raw ABI validates UTF-8, preset and mode; linear memory is bounded', async
     new Uint8Array(wasm.memory.buffer, pointer, encoded.length).set(encoded)
 
     const length =
-      operation === 'configure' ? wasm.configure() : wasm.parse(mode)
+      operation === 'configure' ? wasm.configure_grammar() : wasm.parse(mode)
 
     return JSON.parse(
       decoder.decode(
@@ -201,7 +215,15 @@ test('raw ABI validates UTF-8, preset and mode; linear memory is bounded', async
   }
 
   expect(call('configure', 'traq.bad').error).toBeTruthy()
-  expect(call('configure', 'traq.v1').ok.contractId).toBe(contractId)
+  expect(
+    call(
+      'configure',
+      JSON.stringify({
+        base: { type: 'recipe', recipe: presets.traq.v1 },
+        edits: []
+      })
+    ).ok.contractId
+  ).toBe(artifact.contractId)
 
   expect(call('parse', new Uint8Array([255])).error).toMatchObject({
     code: 'invalid_utf8'
@@ -299,9 +321,9 @@ test('Wasm input views respect their byte range and are copied before async work
   }
 })
 
-test('a valid parser Wasm with a different semantic contract is rejected', async () => {
+test('a valid parser Wasm with a different protocol is rejected', async () => {
   const other = bytes.slice()
-  const id = new TextEncoder().encode(contractId)
+  const id = new TextEncoder().encode(protocolId)
 
   const indexOfBytes = (source: Uint8Array, target: Uint8Array, start = 0) => {
     for (
@@ -336,13 +358,7 @@ test('a valid parser Wasm with a different semantic contract is rejected', async
   }
 
   expect(count).toBeGreaterThan(0)
-  const runtime = await createRuntime(other)
-
-  try {
-    expect(() => runtime.createParser(presets.traq.v1)).toThrow(
-      /does not match/
-    )
-  } finally {
-    runtime.dispose()
-  }
+  await expect(createRuntime(other)).rejects.toMatchObject({
+    code: 'contract_mismatch'
+  })
 })

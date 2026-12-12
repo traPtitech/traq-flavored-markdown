@@ -1,13 +1,13 @@
-import {
-  endsWithResourceCard,
-  parseResourceCardUrl
-} from '@traq-flavored-markdown/sdk'
-import { withDefaultAdapters } from '@traq-flavored-markdown/sdk/adapters'
-import { createMessageRenderer } from '@traq-flavored-markdown/sdk/renderer'
+import { parseResourceCardUrl } from '@traq-flavored-markdown/profile-traq/messages'
 import { expect, test } from 'bun:test'
 
+import {
+  createMessageRenderer,
+  endsWithResourceCard,
+  withDefaultAdapters
+} from '../../../../../tests/support/traq-markdown.ts'
+import { classifyTraqLink } from '../../../../profiles/traq/typescript/src/traq/messages/cards.js'
 import linkFixtures from '../../../tests/fixtures/traq-links.json' with { type: 'json' }
-import { classifyTraqLink } from '../../src/traq/messages/cards.js'
 import { commonParser, parser } from './setup.js'
 
 const origin = 'https://q.example.test',

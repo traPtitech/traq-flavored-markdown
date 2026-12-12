@@ -1,0 +1,76 @@
+{
+  "name": "@traq-flavored-markdown/profile-traq",
+  "version": "0.4.3",
+  "type": "module",
+  "description": "The traQ Markdown grammar recipe, message rendering, and editing policy.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/traPtitech/traq-flavored-markdown.git",
+    "directory": "packages/profiles/traq"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/typescript/src/index.d.ts",
+      "import": "./dist/typescript/src/index.js"
+    },
+    "./nodes": {
+      "types": "./dist/typescript/src/nodes.d.ts",
+      "import": "./dist/typescript/src/nodes.js"
+    },
+    "./renderer": {
+      "types": "./dist/typescript/src/renderer/index.d.ts",
+      "import": "./dist/typescript/src/renderer/index.js"
+    },
+    "./editor": {
+      "types": "./dist/typescript/src/editor/index.d.ts",
+      "import": "./dist/typescript/src/editor/index.js"
+    },
+    "./messages": {
+      "types": "./dist/typescript/src/messages.d.ts",
+      "import": "./dist/typescript/src/messages.js"
+    },
+    "./adapters": {
+      "types": "./dist/typescript/src/adapters/index.d.ts",
+      "import": "./dist/typescript/src/adapters/index.js"
+    },
+    "./index.css": "./dist/index.css",
+    "./styles/*": "./styles/*.scss"
+  },
+  "sideEffects": [
+    "./dist/index.css"
+  ],
+  "files": [
+    "dist",
+    "styles",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "bun run build:ts && bun run build:styles",
+    "build:ts": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.build.json",
+    "build:styles": "sass --pkg-importer=node --no-source-map styles/index.scss dist/index.css",
+    "typecheck": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.build.json --noEmit"
+  },
+  "peerDependencies": {
+    "@traq-flavored-markdown/core": "0.4.3",
+    "@traq-flavored-markdown/plugin-commonmark": "0.4.3",
+    "@traq-flavored-markdown/plugin-extensions": "0.4.3",
+    "@traq-flavored-markdown/plugin-traq": "0.4.3",
+    "@traq-flavored-markdown/sdk": "0.4.3"
+  },
+  "devDependencies": {
+    "@traq-flavored-markdown/core": "workspace:*",
+    "@traq-flavored-markdown/plugin-commonmark": "workspace:*",
+    "@traq-flavored-markdown/plugin-extensions": "workspace:*",
+    "@traq-flavored-markdown/plugin-traq": "workspace:*",
+    "@traq-flavored-markdown/sdk": "workspace:*",
+    "sass": "1.108.2"
+  }
+}

@@ -42,7 +42,7 @@ removes temporary files and archives after the run.
 Go tests execute the built Wasm. If the artifact changes, use `-count=1` for an
 individual Go test invocation to avoid stale cache results.
 `check:go-consumer` creates a temporary module outside the repository with
-`GOWORK=off`, loads the Go SDK and its bundled Wasm, and parses a message. It
+`GOWORK=off`, loads the Go SDK and the Wasm from `runtime-traq`, and parses a message. It
 uses local replacements only in that temporary consumer; the published modules
 have no replacements. The release workflow repeats the check against the pushed
 Go tags without local replacements.
@@ -53,7 +53,7 @@ Go tags without local replacements.
 managed output paths and contents with the checkout. The full check performs
 the same check and compares the tracked Go Wasm's source fingerprint, semantic
 contract, and ABI with the newly built SDK artifact. Generated TypeScript and Go files, including
-`packages/sdk/go/parser.wasm`, are committed outputs: review their diffs, but do
+`packages/runtimes/traq/go/parser.wasm`, are committed outputs: review their diffs, but do
 not edit them by hand.
 
 ## Resource-specific suites

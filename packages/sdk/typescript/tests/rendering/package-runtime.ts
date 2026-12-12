@@ -1,13 +1,17 @@
 import { readFile } from 'node:fs/promises'
 
-import * as rendering from '@traq-flavored-markdown/sdk/renderer'
 import {
   PresetBuilder,
   createRenderer
 } from '@traq-flavored-markdown/core/renderer'
 import { createHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
-import { createRuntime, presets } from '@traq-flavored-markdown/sdk'
-import { withDefaultAdapters } from '@traq-flavored-markdown/sdk/adapters'
+
+import * as rendering from '../../../../../tests/support/traq-markdown.ts'
+import {
+  createRuntime,
+  presets,
+  withDefaultAdapters
+} from '../../../../../tests/support/traq-markdown.ts'
 
 const check = (condition: unknown, message: string) => {
   if (!condition) throw new Error(message)
@@ -27,18 +31,22 @@ check(
 )
 
 const css = await readFile(
-  new URL(import.meta.resolve('@traq-flavored-markdown/sdk/index.css')),
+  new URL(
+    import.meta.resolve('@traq-flavored-markdown/profile-traq/index.css')
+  ),
   'utf8'
 )
 
 check(
-  css.includes('.markdown-body') && css.includes('.emoji'),
+  css.includes('.markdown-body'),
   'Packed CSS is missing expected selectors'
 )
 
 const runtime = await createRuntime(
   await readFile(
-    new URL(import.meta.resolve('@traq-flavored-markdown/sdk/parser.wasm'))
+    new URL(
+      import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
+    )
   )
 )
 

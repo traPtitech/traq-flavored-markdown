@@ -10,6 +10,8 @@
   "workspaces": [
     "packages/core",
     "packages/plugins/*",
+    "packages/profiles/*",
+    "packages/runtimes/*",
     "packages/sdk",
     "packages/vue-editor",
     "tools/*"
@@ -62,6 +64,13 @@
     "@playwright/test": "1.65.1",
     "@stylistic/eslint-plugin": "5.10.0",
     "@trivago/prettier-plugin-sort-imports": "6.0.3",
+    "@traq-flavored-markdown/core": "workspace:*",
+    "@traq-flavored-markdown/plugin-commonmark": "workspace:*",
+    "@traq-flavored-markdown/plugin-extensions": "workspace:*",
+    "@traq-flavored-markdown/plugin-traq": "workspace:*",
+    "@traq-flavored-markdown/profile-traq": "workspace:*",
+    "@traq-flavored-markdown/runtime-traq": "workspace:*",
+    "@traq-flavored-markdown/sdk": "workspace:*",
     "@types/bun": "1.4.5",
     "@typescript-eslint/eslint-plugin": "8.74.0",
     "@typescript-eslint/parser": "8.74.0",
@@ -78,6 +87,7 @@
     "jiti": "2.7.0",
     "lint-staged": "17.6.3",
     "prettier": "3.10.1",
+    "sass": "1.108.2",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "vue-eslint-parser": "10.4.2"
   },

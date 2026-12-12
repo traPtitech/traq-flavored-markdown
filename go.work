@@ -5,7 +5,9 @@ use (
 	./packages/plugins/commonmark/go
 	./packages/plugins/extensions/go
 	./packages/plugins/traq/go
-	./packages/sdk/examples/go
+	./packages/profiles/traq/go
+	./packages/runtimes/traq/examples/go
+	./packages/runtimes/traq/go
 	./packages/sdk/go
 )
 
@@ -16,5 +18,9 @@ replace github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark
 replace github.com/traPtitech/traq-flavored-markdown/packages/plugins/extensions/go v0.4.3 => ./packages/plugins/extensions/go
 
 replace github.com/traPtitech/traq-flavored-markdown/packages/plugins/traq/go v0.4.3 => ./packages/plugins/traq/go
+
+replace github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go v0.4.3 => ./packages/profiles/traq/go
+
+replace github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go v0.4.3 => ./packages/runtimes/traq/go
 
 replace github.com/traPtitech/traq-flavored-markdown/packages/sdk/go v0.4.3 => ./packages/sdk/go

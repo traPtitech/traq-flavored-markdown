@@ -10,6 +10,11 @@ import (
 	"time"
 
 	before "corpuscomparison/go-before"
+	commonmark "github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go"
+	extensions "github.com/traPtitech/traq-flavored-markdown/packages/plugins/extensions/go"
+	traq "github.com/traPtitech/traq-flavored-markdown/packages/plugins/traq/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 	worker "github.com/traPtitech/traq-flavored-markdown/tools/corpus/comparison/go"
 )
@@ -54,20 +59,21 @@ func compare(planPath string) (err error) {
 
 	started = time.Now()
 	ctx := context.Background()
-	runtime, err := markdown.NewRuntime(ctx, bytes)
+	payloads := markdown.CombinePayloadFactories(commonmark.NewPayload, extensions.NewPayload, traq.NewPayload)
+	runtime, err := traqruntime.NewRuntime(ctx, bytes, payloads)
 	if err != nil {
 		return err
 	}
 
 	defer func() { err = errors.Join(err, runtime.Close()) }()
-	parser, err := runtime.NewParser(ctx, markdown.GrammarTraqV1)
+	parser, err := runtime.NewParser(ctx, traqprofile.V1())
 	if err != nil {
 		return err
 	}
 
 	defer func() { err = errors.Join(err, parser.Close()) }()
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, markdown.PlainTextOptions{Origin: plan.Origin})
+	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextOptions{Origin: plan.Origin})
 	if err != nil {
 		return err
 	}

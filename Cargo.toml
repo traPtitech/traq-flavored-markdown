@@ -7,6 +7,7 @@ members = [
   "packages/core/crates/extractor",
   "packages/core/crates/parser",
   "packages/core/crates/renderer",
+  "packages/syntax-support",
   "packages/plugins/commonmark/crates/contracts",
   "packages/plugins/extensions/crates/contracts",
   "packages/plugins/extensions/crates/syntax",
@@ -18,10 +19,12 @@ members = [
   "packages/plugins/traq/crates/syntax",
   "packages/plugins/traq/crates/text",
   "packages/sdk/crates/grammar",
-  "packages/sdk/crates/features",
-  "packages/sdk/crates/processing",
-  "packages/sdk/crates/wasm",
-  "packages/sdk/examples/rust",
+  "packages/sdk/crates/protocol",
+  "packages/runtimes/traq/crates/grammar",
+  "packages/profiles/traq/crates/features",
+  "packages/runtimes/traq/crates/processing",
+  "packages/runtimes/traq/crates/wasm",
+  "packages/runtimes/traq/examples/rust",
   "tools/contracts/rust"
 ]
 resolver = "3"
@@ -33,6 +36,8 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+markdown-runtime-grammar = { path = "packages/sdk/crates/grammar" }
+markdown-runtime-protocol = { path = "packages/sdk/crates/protocol" }
 markdown-ast = { path = "packages/core/crates/ast" }
 markdown-contract-export = { path = "tools/contracts/rust" }
 markdown-codec = { path = "packages/core/crates/codec" }
@@ -40,6 +45,7 @@ markdown-definitions = { path = "packages/core/crates/definitions" }
 markdown-extractor = { path = "packages/core/crates/extractor" }
 markdown-parser = { path = "packages/core/crates/parser" }
 markdown-renderer = { path = "packages/core/crates/renderer" }
+markdown-syntax = { path = "packages/syntax-support" }
 markdown-commonmark-syntax = { path = "packages/plugins/commonmark/crates/syntax" }
 markdown-commonmark-contracts = { path = "packages/plugins/commonmark/crates/contracts" }
 markdown-commonmark-text = { path = "packages/plugins/commonmark/crates/text" }
@@ -50,7 +56,7 @@ markdown-traq-contracts = { path = "packages/plugins/traq/crates/contracts" }
 markdown-traq-extraction = { path = "packages/plugins/traq/crates/extraction" }
 markdown-traq-syntax = { path = "packages/plugins/traq/crates/syntax" }
 markdown-traq-text = { path = "packages/plugins/traq/crates/text" }
-traq-markdown-features = { path = "packages/sdk/crates/features", default-features = false }
+traq-markdown-features = { path = "packages/profiles/traq/crates/features", default-features = false }
 
 [workspace.lints.rust]
 elided_lifetimes_in_paths = "warn"

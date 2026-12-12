@@ -1,25 +1,18 @@
 [package]
-name = "traq-markdown-grammar"
-version = "0.1.0"
+name = "markdown-runtime-grammar"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[dependencies]
-traq-markdown-features = { workspace = true, features = ["syntax"] }
-markdown-parser = { workspace = true, features = ["serde"] }
-markdown-definitions.workspace = true
-markdown-commonmark-syntax.workspace = true
-markdown-extensions-syntax.workspace = true
-markdown-traq-syntax.workspace = true
-serde_json = "=1.0.154"
-serde = { version = "=1.0.229", features = ["derive"] }
+[features]
+contracts = ["dep:schemars", "markdown-parser/contracts"]
 
-[dev-dependencies]
-markdown-ast.workspace = true
-markdown-commonmark-contracts.workspace = true
-markdown-extensions-contracts.workspace = true
-markdown-traq-contracts.workspace = true
+[dependencies]
+markdown-definitions.workspace = true
+markdown-parser = { workspace = true, features = ["serde"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+schemars = { version = "=1.2.3", optional = true }
 
 [lints]
 workspace = true

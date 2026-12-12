@@ -16,15 +16,24 @@ import {
 const repository = 'github.com/traPtitech/traq-flavored-markdown'
 const core = `${repository}/packages/core/go`
 const sdk = `${repository}/packages/sdk/go`
+const publishedDirectories = [
+  'packages/core/go',
+  'packages/plugins/commonmark/go',
+  'packages/plugins/extensions/go',
+  'packages/plugins/traq/go',
+  'packages/sdk/go',
+  'packages/profiles/traq/go',
+  'packages/runtimes/traq/go'
+]
+const workspaceDirectories = [
+  ...publishedDirectories,
+  'packages/runtimes/traq/examples/go'
+]
 
 test('Go tags use each module directory as their prefix', async () => {
-  expect(await goReleaseTags('v0.1.4')).toEqual([
-    'packages/core/go/v0.1.4',
-    'packages/plugins/commonmark/go/v0.1.4',
-    'packages/plugins/extensions/go/v0.1.4',
-    'packages/plugins/traq/go/v0.1.4',
-    'packages/sdk/go/v0.1.4'
-  ])
+  expect(await goReleaseTags('v0.1.4')).toEqual(
+    publishedDirectories.map(directory => `${directory}/v0.1.4`)
+  )
 })
 
 test('Go module validation rejects unpublished versions and replacements', async () => {
@@ -62,21 +71,10 @@ test('workspace replacements must point at the tagged local modules', async () =
   const graph = await readGoPackageGraph()
 
   const workspace = {
-    Use: [
-      'packages/core/go',
-      'packages/plugins/commonmark/go',
-      'packages/plugins/extensions/go',
-      'packages/plugins/traq/go',
-      'packages/sdk/go',
-      'packages/sdk/examples/go'
-    ].map(directory => ({ DiskPath: `./${directory}` })),
-    Replace: [
-      'packages/core/go',
-      'packages/plugins/commonmark/go',
-      'packages/plugins/extensions/go',
-      'packages/plugins/traq/go',
-      'packages/sdk/go'
-    ].map(directory => ({
+    Use: workspaceDirectories.map(directory => ({
+      DiskPath: `./${directory}`
+    })),
+    Replace: publishedDirectories.map(directory => ({
       Old: { Path: `${repository}/${directory}`, Version: 'v0.1.4' },
       New: { Path: `./${directory}` }
     }))
@@ -102,32 +100,21 @@ test('Go release preparation synchronizes all module and workspace versions', as
   )
 
   await withTempDirectory('markdown-go-release-', async root => {
-    const directories = [
-      'packages/core/go',
-      'packages/plugins/commonmark/go',
-      'packages/plugins/extensions/go',
-      'packages/plugins/traq/go',
-      'packages/sdk/go',
-      'packages/sdk/examples/go'
-    ]
-
     await copyFile(
       path.join(repositoryRoot, 'go.work'),
       path.join(root, 'go.work')
     )
 
-    for (const directory of directories) {
+    for (const directory of workspaceDirectories) {
       await mkdir(path.join(root, directory), { recursive: true })
 
-      await copyFile(
-        path.join(repositoryRoot, directory, 'go.mod'),
-        path.join(root, directory, 'go.mod')
-      )
+      for (const filename of ['go.mod', 'go.sum']) {
+        const source = path.join(repositoryRoot, directory, filename)
 
-      await copyFile(
-        path.join(repositoryRoot, directory, 'go.sum'),
-        path.join(root, directory, 'go.sum')
-      )
+        if (filename === 'go.mod' || (await Bun.file(source).exists())) {
+          await copyFile(source, path.join(root, directory, filename))
+        }
+      }
     }
 
     await runGoRelease(['v0.1.4', '--prepare'], root)

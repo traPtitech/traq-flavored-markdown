@@ -2,6 +2,8 @@ import { redo, undo } from '@tiptap/pm/history'
 import { describe, expect, it } from 'vitest'
 
 import { inputLifecycleKey } from '../../src/internal/input/lifecycle.js'
+import type { MarkdownServices } from '../../src/types.js'
+import { markdownServices } from '../helpers/markdown.js'
 import { encodeReference } from '../helpers/references.js'
 import {
   createInputEditor,
@@ -12,8 +14,12 @@ import {
 
 installInputEditorFixture()
 
-const create = (source: string, position?: number) => {
-  const editor = createInputEditor(source)
+const create = (
+  source: string,
+  position?: number,
+  markdown = markdownServices
+) => {
+  const editor = createInputEditor(source, { markdown })
 
   editor.view.dispatch(
     editor.state.tr.setMeta(inputLifecycleKey, {
@@ -327,6 +333,52 @@ describe('editing rendered Markdown as source text', () => {
 
     key(editor, 'Backspace')
     expect(source(editor)).toBe(before.slice(0, -1))
+  })
+
+  it('applies the host editing policy to an inline preview of a strong node', () => {
+    const markdown: MarkdownServices = {
+      ...markdownServices,
+      analyze(source) {
+        const analysis = markdownServices.analyze(source)
+
+        return {
+          ...analysis,
+          nodes: analysis.nodes.map(node =>
+            node.kind === 'style' && node.style === 'strong'
+              ? {
+                  ...node,
+                  kind: 'rendered-inline',
+                  editing: {
+                    revealOnArrow: 'from-boundary',
+                    deleteBackward: 'delete-grapheme'
+                  }
+                }
+              : node
+          )
+        }
+      }
+    }
+
+    const before = '**word**'
+    const editor = create(before + ' ', undefined, markdown)
+    const widget = () =>
+      editor.view.dom.querySelector('.markdown-input-rendered')
+
+    expect(widget()).not.toBeNull()
+    expect(key(editor, 'ArrowLeft').defaultPrevented).toBe(true)
+    expect(editor.state.selection.head).toBe(before.length + 1)
+    expect(widget()).not.toBeNull()
+
+    expect(key(editor, 'Backspace').defaultPrevented).toBe(true)
+    expect(source(editor)).toBe('**word* ')
+    expect(widget()).toBeNull()
+
+    expect(undo(editor.state, editor.view.dispatch)).toBe(true)
+    expect(source(editor)).toBe(before + ' ')
+    expect(widget()).not.toBeNull()
+
+    expect(key(editor, 'ArrowLeft').defaultPrevented).toBe(true)
+    expect(widget()).toBeNull()
   })
 
   it('renders a stamp when the caret is past it within a previously opened source range', () => {

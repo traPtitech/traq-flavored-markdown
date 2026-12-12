@@ -1,38 +1,101 @@
-// Package markdown selects traQ presets and pairs them with the distributed Wasm.
+// Package markdown runs composed Markdown grammars in Wasm.
 package markdown
 
 import (
 	"context"
+	"encoding/json"
 
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 )
 
 // Runtime owns the compiled Wasm module and its sessions.
-type Runtime struct{ runtime *binding.Runtime }
+type Runtime struct {
+	runtime    *binding.Runtime
+	payloads   PayloadFactory
+	catalog    json.RawMessage
+	extensions map[string]WasmExtension
+}
 
-// Parser parses Markdown using a selected grammar preset.
-type Parser struct{ instance *binding.Instance }
+// Parser parses Markdown using a compiled grammar.
+type Parser struct {
+	instance *binding.Instance
+	payloads PayloadFactory
+}
 
 // NewRuntime compiles a compatible Markdown Wasm artifact.
-func NewRuntime(ctx context.Context, wasm []byte) (*Runtime, error) {
+func NewRuntime(ctx context.Context, wasm []byte, payloads PayloadFactory, extensions ...WasmExtension) (*Runtime, error) {
+	if payloads == nil {
+		return nil, &Error{Code: ErrorCodeInvalidRequest, Message: "a payload factory is required"}
+	}
+
+	requested, err := extensionRegistry(extensions)
+	if err != nil {
+		return nil, err
+	}
+
+	result := &Runtime{payloads: payloads, extensions: make(map[string]WasmExtension)}
 	runtime, err := binding.NewRuntime(
 		ctx,
 		wasm,
 		binding.Artifact{
-			ContractID:  contractID,
 			InputBytes:  inputBytes,
 			SourceBytes: documentLimits.SourceBytes,
 			OutputBytes: outputBytes,
 			MemoryPages: memoryPages,
 			Exports:     abiExports,
 			DecodeError: decodeWireError,
+			Negotiate: func(raw []byte) (binding.NegotiatedContract, error) {
+				return result.negotiate(raw, requested)
+			},
 		},
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	return &Runtime{runtime: runtime}, nil
+	result.runtime = runtime
+	return result, nil
+}
+
+func (r *Runtime) negotiate(raw []byte, requested map[string]WasmExtension) (binding.NegotiatedContract, error) {
+	var metadata struct {
+		ContractID string
+		ProtocolID string
+		Extensions map[string]string
+		ABIVersion uint
+		Catalog    json.RawMessage
+		Limits     struct {
+			InputBytes  int
+			OutputBytes int
+			Document    ast.Limits
+		}
+	}
+
+	if json.Unmarshal(raw, &metadata) != nil ||
+		metadata.ProtocolID != protocolID ||
+		metadata.ABIVersion != abiVersion ||
+		metadata.Limits.InputBytes != inputBytes ||
+		metadata.Limits.OutputBytes != outputBytes ||
+		metadata.Limits.Document != documentLimits {
+		return binding.NegotiatedContract{}, &Error{Code: ErrorCodeContractMismatch, Message: "Wasm parser protocol does not match this SDK"}
+	}
+
+	if _, err := decodeJSON[GrammarCatalog](metadata.Catalog); err != nil {
+		return binding.NegotiatedContract{}, &Error{Code: ErrorCodeContractMismatch, Message: "invalid Wasm grammar catalog", Cause: err}
+	}
+
+	r.catalog = metadata.Catalog
+	return r.selectExtensions(metadata.ContractID, metadata.Extensions, requested)
+}
+
+// GetGrammarCatalog returns the registered syntax of this runtime.
+func (r *Runtime) GetGrammarCatalog() (GrammarCatalog, error) {
+	if r == nil || r.runtime == nil {
+		return GrammarCatalog{}, &Error{Code: ErrorCodeDisposed, Message: "Wasm runtime is closed"}
+	}
+
+	return decodeJSON[GrammarCatalog](r.catalog)
 }
 
 // Close releases the runtime and all sessions.
@@ -57,14 +120,9 @@ func (p *Parser) Close() error {
 	return p.instance.Close()
 }
 
-// NewParser opens a parser for preset.
-func (r *Runtime) NewParser(ctx context.Context, preset GrammarPresetID) (*Parser, error) {
-	instance, err := r.binding().NewInstance(ctx, operationConfigure, string(preset))
-	if err != nil {
-		return nil, err
-	}
-
-	return &Parser{instance: instance}, nil
+// NewParser compiles a caller-provided composition and opens a parser session.
+func (r *Runtime) NewParser(ctx context.Context, source GrammarSource) (*Parser, error) {
+	return r.compileGrammar(ctx, Configuration(source))
 }
 
 // Parse parses source as a Markdown document.
@@ -84,9 +142,13 @@ const (
 
 func (p *Parser) parse(ctx context.Context, source string, mode uint64) (*Document, error) {
 	var instance *binding.Instance
+	var payloads PayloadFactory
 	if p != nil {
 		instance = p.instance
+		payloads = p.payloads
 	}
 
-	return binding.CallDecoded(ctx, instance, operationParse, source, DecodeDocument, mode)
+	return binding.CallDecoded(ctx, instance, operationParse, source, func(raw []byte) (*Document, error) {
+		return DecodeDocument(raw, payloads)
+	}, mode)
 }

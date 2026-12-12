@@ -1,7 +1,7 @@
-use markdown_commonmark_syntax::inlines::emphasis::paired_rule;
 use markdown_parser::AnyPayload;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::inline::InlineRule;
+use markdown_syntax::delimiters::paired_rule;
 pub use markdown_traq_contracts::Spoiler;
 use std::num::NonZeroUsize;
 

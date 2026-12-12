@@ -12,8 +12,13 @@ export async function applicationGoModule(
   workerDirectory = path.join(corpusRoot, 'comparison/go')
 ) {
   const { published } = await readGoPackageGraph()
-  const sdk = published.find(module => module.owner === 'sdk')
-  if (!sdk) throw new Error('Missing Go SDK workspace module')
+  const candidatePackages = published.filter(
+    module =>
+      module.owner === 'sdk' ||
+      module.owner === 'profile-traq' ||
+      module.owner === 'runtime-traq' ||
+      module.owner.startsWith('plugin-')
+  )
 
   const replacement = (module: string, folder: string) =>
     `replace ${module} => ${JSON.stringify(folder.replaceAll('\\', '/'))}`
@@ -24,7 +29,9 @@ export async function applicationGoModule(
     'require (',
     ...Object.entries({
       ...requirements,
-      [sdk.path]: 'v0.0.0',
+      ...Object.fromEntries(
+        candidatePackages.map(module => [module.path, 'v0.0.0'])
+      ),
       [workerModule]: 'v0.0.0'
     }).map(([module, version]) => ` ${module} ${version}`),
     ')',

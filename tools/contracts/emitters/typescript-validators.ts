@@ -1,3 +1,4 @@
+import { nodeAliases } from '../model/groups.ts'
 import {
   type ContractModule,
   type ContractShape,
@@ -131,6 +132,11 @@ export function emitTypeScriptValidators(
   const names = Object.fromEntries(
     entries.map(([name, schema]) => [typeName(schema), name])
   )
+  const aliases = Object.fromEntries(
+    Object.entries(nodeAliases).filter(([, kind]) =>
+      Object.values(names).includes(kind)
+    )
+  )
 
   return sourceFile(
     lines(
@@ -156,8 +162,8 @@ export function emitTypeScriptValidators(
       ),
       '})'
     ),
-    entries.some(([kind]) => kind === 'extensions.header_row')
-      ? 'export const schema = new DocumentSchema<NodeVariant>(Object.values(definitions), { aliases: { "extensions.table_header_row": names.HeaderRow } })'
+    Object.keys(aliases).length
+      ? `export const schema = new DocumentSchema<NodeVariant>(Object.values(definitions), { aliases: ${q(aliases)} })`
       : 'export const schema = new DocumentSchema<NodeVariant>(Object.values(definitions))',
     lines(
       '// Check this payload only; children can still contain unknown nodes.',

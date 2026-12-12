@@ -2,47 +2,70 @@ import { object } from '@traq-flavored-markdown/core/validation'
 
 import { abiExports } from '../generated/abi.js'
 import {
-  contractId,
+  abiVersion,
   documentLimits,
   inputBytes,
-  outputBytes
+  outputBytes,
+  protocolId
 } from '../generated/artifact.js'
+import { type GrammarCatalog, isGrammarCatalog } from '../generated/protocol.js'
 import { MarkdownError } from './errors.js'
+import type { WasmExports } from './types.js'
 
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const encoder = new TextEncoder()
 
+export interface RuntimeMetadata {
+  readonly contractId: string
+  readonly catalog: GrammarCatalog
+  readonly extensions: ReadonlyMap<string, string>
+}
+
 /** Checked ABI calls and bounded memory access for one independently owned instance. */
 export class WasmInstance {
   readonly #memory: WebAssembly.Memory
+  readonly #exports: WebAssembly.Exports
   readonly #functions = new Map<string, (...args: number[]) => unknown>()
+  readonly metadata: RuntimeMetadata
 
-  constructor(module: WebAssembly.Module) {
+  constructor(module: WebAssembly.Module, metadata?: RuntimeMetadata) {
     const exports = new WebAssembly.Instance(module, {}).exports
     if (!(exports.memory instanceof WebAssembly.Memory)) {
       throw new Error('Missing Wasm memory')
     }
 
     this.#memory = exports.memory
+    this.#exports = exports
+    this.addExports(abiExports)
 
-    for (const [name, signature] of Object.entries(abiExports)) {
-      const fn = exports[name]
-      if (typeof fn !== 'function' || fn.length !== signature.params.length) {
-        throw new Error('Invalid Wasm export: ' + name)
+    this.metadata =
+      metadata ??
+      readMetadata(
+        this.#readJSON(
+          this.#invoke('contract_ptr'),
+          this.#invoke('contract_len')
+        )
+      )
+  }
+
+  addExports(exports: WasmExports) {
+    for (const [name, signature] of Object.entries(exports)) {
+      const fn = this.#exports[name]
+      if (
+        this.#functions.has(name) ||
+        typeof fn !== 'function' ||
+        fn.length !== signature.params.length ||
+        !signature.params.every(param => param === 'i32') ||
+        signature.results.length !== 1 ||
+        signature.results[0] !== 'i32'
+      ) {
+        throw new MarkdownError({
+          code: 'contract_mismatch',
+          message: 'Invalid Wasm export: ' + name
+        })
       }
 
       this.#functions.set(name, (...args) => fn(...args))
-    }
-
-    const contract = this.#readJSON(
-      this.#invoke('contract_ptr'),
-      this.#invoke('contract_len')
-    )
-    if (!matchesContract(contract)) {
-      throw new MarkdownError({
-        code: 'contract_mismatch',
-        message: 'Wasm contract does not match this SDK'
-      })
     }
   }
 
@@ -95,14 +118,24 @@ export class WasmInstance {
   }
 }
 
-function matchesContract(value: unknown): boolean {
+function readMetadata(value: unknown): RuntimeMetadata {
+  const mismatch = (): never => {
+    throw new MarkdownError({
+      code: 'contract_mismatch',
+      message: 'Wasm parser protocol does not match this SDK'
+    })
+  }
+
   if (
     !object(value) ||
-    value.contractId !== contractId ||
-    value.abiVersion !== 1 ||
-    !object(value.limits)
+    typeof value.contractId !== 'string' ||
+    value.contractId.length === 0 ||
+    value.protocolId !== protocolId ||
+    value.abiVersion !== abiVersion ||
+    !object(value.limits) ||
+    !isGrammarCatalog(value.catalog)
   ) {
-    return false
+    return mismatch()
   }
 
   const limits = value.limits
@@ -111,12 +144,32 @@ function matchesContract(value: unknown): boolean {
     limits.outputBytes !== outputBytes ||
     !object(limits.document)
   ) {
-    return false
+    return mismatch()
   }
 
   const document = limits.document
 
-  return Object.entries(documentLimits).every(
-    ([name, expected]) => document[name] === expected
-  )
+  if (
+    !Object.entries(documentLimits).every(
+      ([name, expected]) => document[name] === expected
+    )
+  ) {
+    return mismatch()
+  }
+
+  const extensions = new Map<string, string>()
+  if (value.extensions !== undefined) {
+    if (!object(value.extensions)) return mismatch()
+
+    for (const [name, id] of Object.entries(value.extensions)) {
+      if (!name || typeof id !== 'string' || !id) return mismatch()
+      extensions.set(name, id)
+    }
+  }
+
+  return {
+    contractId: value.contractId,
+    catalog: value.catalog,
+    extensions
+  }
 }

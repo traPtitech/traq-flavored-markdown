@@ -34,6 +34,22 @@
       "path": "packages/plugins/traq/typescript/src/generated/nodes.ts"
     },
     {
+      "owner": "runtime-traq",
+      "path": "packages/runtimes/traq/go/generated_abi.go"
+    },
+    {
+      "owner": "runtime-traq",
+      "path": "packages/runtimes/traq/go/generated_processing.go"
+    },
+    {
+      "owner": "runtime-traq",
+      "path": "packages/runtimes/traq/typescript/src/generated/abi.ts"
+    },
+    {
+      "owner": "runtime-traq",
+      "path": "packages/runtimes/traq/typescript/src/generated/processing.ts"
+    },
+    {
       "owner": "sdk",
       "path": "packages/sdk/go/generated_artifact.go"
     },
@@ -43,15 +59,11 @@
     },
     {
       "owner": "sdk",
-      "path": "packages/sdk/go/generated_nodes.go"
+      "path": "packages/sdk/go/generated_grammar.go"
     },
     {
       "owner": "sdk",
-      "path": "packages/sdk/go/generated_presets.go"
-    },
-    {
-      "owner": "sdk",
-      "path": "packages/sdk/go/generated_processing.go"
+      "path": "packages/sdk/go/generated_protocol.go"
     },
     {
       "owner": "sdk",
@@ -63,15 +75,11 @@
     },
     {
       "owner": "sdk",
-      "path": "packages/sdk/typescript/src/generated/nodes.ts"
+      "path": "packages/sdk/typescript/src/generated/grammar.ts"
     },
     {
       "owner": "sdk",
-      "path": "packages/sdk/typescript/src/generated/presets.ts"
-    },
-    {
-      "owner": "sdk",
-      "path": "packages/sdk/typescript/src/generated/processing.ts"
+      "path": "packages/sdk/typescript/src/generated/protocol.ts"
     }
   ]
 }

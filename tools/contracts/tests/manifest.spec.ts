@@ -3,7 +3,8 @@ import { expect, test } from 'bun:test'
 import {
   parseArtifactManifest,
   parseArtifactMetadata,
-  parseNodeManifest
+  parseNodeManifest,
+  parseParserManifest
 } from '../model/manifest.ts'
 
 test('manifest loading validates contracts before generators observe them', () => {
@@ -38,7 +39,6 @@ test('artifact metadata has one checked limits and provenance boundary', () => {
   const value = {
     contractId: 'contract',
     provenance: { sourceFingerprint: 'source' },
-    presets: { traq: { v1: 0 } },
     limits: {
       inputBytes: 100,
       outputBytes: 100,
@@ -52,11 +52,47 @@ test('artifact metadata has one checked limits and provenance boundary', () => {
   expect(() => parseArtifactMetadata(value)).toThrow('$.limits.document.depth')
 })
 
+test('the parser manifest carries shared schemas and ABI without artifact metadata', () => {
+  const source = {
+    abi: {
+      version: 1,
+      error: { type: 'string' },
+      operations: {
+        configureGrammar: {
+          export: 'configure_grammar',
+          input: 'json',
+          params: [],
+          result: 'configuration',
+          configuration: true,
+          requestSchema: 'GrammarConfiguration'
+        }
+      },
+      exports: { configure_grammar: { params: [], results: ['i32'] } }
+    },
+    limits: {
+      inputBytes: 100,
+      outputBytes: 100,
+      memoryBytes: 65536,
+      document: { sourceBytes: 10, payloadBytes: 50, nodes: 10, depth: 3 }
+    },
+    schemas: { GrammarConfiguration: { type: 'string' } },
+    directions: { GrammarConfiguration: 'request' },
+    grammarCatalog: { type: 'object', additionalProperties: false }
+  }
+
+  expect<unknown>(parseParserManifest(source)).toEqual(source)
+
+  const broken = structuredClone(source)
+  broken.abi.operations.configureGrammar.requestSchema = 'missing'
+  expect(() => parseParserManifest(broken)).toThrow(
+    '$.abi.operations.configureGrammar.requestSchema'
+  )
+})
+
 test('ABI manifests reject unsupported values and inconsistent operation references', () => {
   const source = {
     contractId: 'contract',
     provenance: { sourceFingerprint: 'source' },
-    presets: { traq: { v1: 0 } },
     nodes: {},
     processing: {},
     directions: {},
@@ -128,7 +164,6 @@ test('processing schemas resolve per operation and reject disconnected roots', (
   const source = {
     contractId: 'contract',
     provenance: { sourceFingerprint: 'source' },
-    presets: {},
     nodes: {},
     limits: {
       inputBytes: 100,

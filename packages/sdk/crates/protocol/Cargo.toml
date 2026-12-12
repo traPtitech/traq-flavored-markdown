@@ -1,0 +1,33 @@
+[package]
+name = "markdown-runtime-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+contracts = [
+    "dep:markdown-contract-export",
+    "dep:markdown-runtime-grammar",
+    "dep:schemars",
+    "dep:serde_json",
+    "markdown-parser/contracts",
+    "markdown-runtime-grammar/contracts",
+]
+
+[[bin]]
+name = "export-parser-contract"
+required-features = ["contracts"]
+
+[dependencies]
+markdown-ast.workspace = true
+markdown-codec.workspace = true
+markdown-contract-export = { workspace = true, optional = true }
+markdown-parser = { workspace = true, features = ["serde"] }
+markdown-runtime-grammar = { workspace = true, optional = true }
+schemars = { version = "=1.2.3", optional = true }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = { version = "=1.0.154", optional = true }
+
+[lints]
+workspace = true

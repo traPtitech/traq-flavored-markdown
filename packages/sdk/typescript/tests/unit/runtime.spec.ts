@@ -1,18 +1,38 @@
-import { documentLimits as coreDocumentLimits } from '@traq-flavored-markdown/core'
+import {
+  DocumentSchema,
+  documentLimits as coreDocumentLimits,
+  defineNode
+} from '@traq-flavored-markdown/core'
+import {
+  createTraqRuntime,
+  processingExtension
+} from '@traq-flavored-markdown/runtime-traq/processing'
+import {
+  MarkdownError,
+  createRuntime as createRuntimeWithSchema
+} from '@traq-flavored-markdown/sdk'
 import { expect, test } from 'bun:test'
 
+import { presets, schema } from '../../../../../tests/support/traq-markdown.ts'
 import { abiExports } from '../../src/generated/abi.js'
 import {
-  contractId,
   documentLimits,
   inputBytes,
-  outputBytes
+  outputBytes,
+  protocolId
 } from '../../src/generated/artifact.js'
-import { MarkdownError } from '../../src/runtime/errors.js'
-import { createRuntime } from '../../src/runtime/index.js'
+
+const createRuntime = (bytes: Uint8Array) => createTraqRuntime(bytes, schema)
 
 // A tiny real module makes malformed replies and traps independent of Rust builds.
-function moduleBytes(reply: string | 'trap', id = contractId): Uint8Array {
+function moduleBytes(
+  reply: string | 'trap',
+  protocol = protocolId,
+  processing = true,
+  extensions: Record<string, string> = processing
+    ? { [processingExtension.name]: processingExtension.id }
+    : {}
+): Uint8Array {
   const encoder = new TextEncoder()
 
   const leb = (value: number, signed = false): number[] => {
@@ -42,7 +62,10 @@ function moduleBytes(reply: string | 'trap', id = contractId): Uint8Array {
     binary.push(id, ...leb(bytes.length), ...bytes)
 
   section(1, [2, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f])
-  const functions = Object.entries(abiExports)
+  const functions = Object.entries({
+    ...abiExports,
+    ...(processing ? processingExtension.exports : {})
+  })
 
   section(3, [
     functions.length,
@@ -61,12 +84,15 @@ function moduleBytes(reply: string | 'trap', id = contractId): Uint8Array {
   ])
 
   const contract = JSON.stringify({
-    contractId: id,
+    contractId: 'fixture-runtime',
+    protocolId: protocol,
+    extensions,
+    catalog: { groups: [], plugins: [], rules: [], pluginExports: [] },
     abiVersion: 1,
     limits: { inputBytes, outputBytes, document: documentLimits }
   })
 
-  const configured = JSON.stringify({ ok: { contractId: id } })
+  const configured = JSON.stringify({ ok: { contractId: 'fixture-runtime' } })
   const constant = (value: number) => [0x41, ...leb(value, true)]
 
   const result = (pointer: number, content: string) => [
@@ -138,7 +164,7 @@ test('transport faults close one instance and preserve structured operation cont
     '{"error":{"code":"made_up","message":"bad"}}'
   ]) {
     const runtime = await createRuntime(moduleBytes(reply))
-    const parser = runtime.createParser('commonmark')
+    const parser = runtime.createParser(presets.commonmark)
 
     expect(thrown(() => parser.parse('x'))).toMatchObject({
       code: 'transport_error',
@@ -171,7 +197,7 @@ test('malformed syntax records reject the complete reply and close the instance'
       moduleBytes(JSON.stringify({ ok: { document, syntax } }))
     )
 
-    const parser = runtime.createParser('commonmark')
+    const parser = runtime.createParser(presets.commonmark)
 
     expect(thrown(() => parser.parseWithSyntax('x'))).toMatchObject({
       code: 'transport_error',
@@ -198,7 +224,7 @@ test('valid domain errors and host request errors leave the processor reusable',
     moduleBytes(JSON.stringify({ error: detail }))
   )
 
-  const parser = runtime.createParser('commonmark')
+  const parser = runtime.createParser(presets.commonmark)
   expect(thrown(() => parser.parse('\ud800')).code).toBe('invalid_utf8')
   // @ts-expect-error Exercise a JavaScript caller with an invalid input type.
   expect(thrown(() => parser.parse(1)).code).toBe('invalid_request')
@@ -240,7 +266,7 @@ test('internal errors with resource diagnostics preserve the Wasm instance', asy
   const runtime = await createRuntime(
     moduleBytes(JSON.stringify({ error: detail }))
   )
-  const parser = runtime.createParser('commonmark')
+  const parser = runtime.createParser(presets.commonmark)
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const error = thrown(() => parser.parse('x'))
@@ -261,19 +287,130 @@ test('successful values and contract mismatches are checked before reaching call
     moduleBytes('{"ok":{"source":"x","children":[]}}')
   )
 
-  expect(runtime.createParser('commonmark').parse('x').document).toEqual({
+  expect(runtime.createParser(presets.commonmark).parse('x').document).toEqual({
     source: 'x',
     children: []
   })
 
   runtime.dispose()
-  const stale = await createRuntime(moduleBytes('{}', 'stale'))
-
-  expect(thrown(() => stale.createParser('commonmark')).code).toBe(
-    'contract_mismatch'
+  await expect(createRuntime(moduleBytes('{}', 'stale'))).rejects.toMatchObject(
+    {
+      code: 'contract_mismatch'
+    }
   )
+})
 
-  stale.dispose()
+test('a parser-only runtime can use the application’s node contracts', async () => {
+  type Token = { kind: 'example.token'; data: { value: number } }
+  const customSchema = new DocumentSchema<Token>([
+    defineNode<Token>(
+      'example.token',
+      value =>
+        typeof value === 'object' &&
+        value !== null &&
+        'value' in value &&
+        typeof value.value === 'number'
+    )
+  ])
+  const bytes = moduleBytes(
+    JSON.stringify({
+      ok: {
+        source: 'x',
+        children: [
+          {
+            kind: 'example.token',
+            data: { value: 12 },
+            span: { start: 0, end: 1 }
+          }
+        ]
+      }
+    }),
+    protocolId,
+    false
+  )
+  const runtime = await createTraqRuntime(bytes, customSchema)
+
+  try {
+    expect(runtime.supportsProcessing).toBe(false)
+    expect(runtime.getGrammarCatalog().plugins).toEqual([])
+
+    const parser = runtime.createParser(presets.commonmark)
+    const value: number | undefined =
+      parser.parse('x').document.children[0]?.data.value
+    expect(value).toBe(12)
+    expect(thrown(() => runtime.createExtractor()).code).toBe(
+      'contract_mismatch'
+    )
+  } finally {
+    runtime.dispose()
+  }
+})
+
+test('the SDK runs a host-registered extension with its own response format', async () => {
+  const extension = {
+    name: 'example.statistics',
+    id: 'statistics-v1',
+    exports: {
+      configure_renderer: { params: [], results: ['i32'] },
+      render: { params: [], results: ['i32'] }
+    }
+  } as const
+  const configure = {
+    name: 'configureStatistics',
+    export: 'configure_renderer',
+    input: 'json',
+    params: []
+  } as const
+  const statistics = {
+    name: 'statistics',
+    export: 'render',
+    input: 'text',
+    params: []
+  } as const
+
+  const bytes = moduleBytes(
+    JSON.stringify({ ok: { headings: 3 } }),
+    protocolId,
+    true,
+    {
+      [extension.name]: extension.id
+    }
+  )
+  const runtime = await createRuntimeWithSchema(bytes, schema, {
+    extensions: [extension]
+  })
+
+  try {
+    expect(runtime.supportsExtension(extension)).toBe(true)
+    expect(runtime.supportsExtension(processingExtension)).toBe(false)
+    expect(runtime).not.toHaveProperty('createExtractor')
+    const session = runtime.openExtension(extension, configure, {})
+    const result = session.call(statistics, '# Heading', value => {
+      if (
+        typeof value !== 'object' ||
+        value === null ||
+        !('headings' in value) ||
+        typeof value.headings !== 'number'
+      ) {
+        throw new TypeError('Expected heading count')
+      }
+
+      return value.headings
+    })
+
+    expect(result).toBe(3)
+    expect(
+      thrown(() =>
+        session.call({ ...statistics, export: 'parse' }, '', value => value)
+      ).code
+    ).toBe('invalid_request')
+    runtime.dispose()
+    expect(
+      thrown(() => session.call(statistics, '', value => value)).code
+    ).toBe('disposed')
+  } finally {
+    runtime.dispose()
+  }
 })
 
 test('malformed successful documents are rejected before ownership and dispose the transport', async () => {
@@ -309,7 +446,7 @@ test('malformed successful documents are rejected before ownership and dispose t
       moduleBytes(JSON.stringify({ ok: document }))
     )
 
-    const parser = runtime.createParser('commonmark')
+    const parser = runtime.createParser(presets.commonmark)
     expect(thrown(() => parser.parse('x')).code).toBe('transport_error')
     expect(thrown(() => parser.parse('x')).code).toBe('disposed')
     runtime.dispose()
@@ -340,7 +477,7 @@ test('fused processing rejects malformed members before exposing a result', asyn
     moduleBytes(JSON.stringify({ ok: result }))
   )
 
-  const processed = runtime.createProcessor('commonmark').process('x')
+  const processed = runtime.createProcessor(presets.commonmark).process('x')
 
   const { context, ...output } = processed
   expect({ ...output, document: context.document }).toEqual(result)
@@ -356,7 +493,7 @@ test('fused processing rejects malformed members before exposing a result', asyn
       moduleBytes(JSON.stringify({ ok: invalid }))
     )
 
-    const processor = runtime.createProcessor('commonmark')
+    const processor = runtime.createProcessor(presets.commonmark)
     expect(thrown(() => processor.process('x')).code).toBe('transport_error')
     expect(thrown(() => processor.process('x')).code).toBe('disposed')
     runtime.dispose()
@@ -396,7 +533,7 @@ test('host bounds requests before transport and preserves operation details on r
     moduleBytes('{"ok":{"source":"","children":[]}}')
   )
 
-  const parser = parsing.createParser('commonmark')
+  const parser = parsing.createParser(presets.commonmark)
 
   for (const source of [
     'x'.repeat(documentLimits.sourceBytes + 1),

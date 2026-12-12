@@ -1,9 +1,9 @@
 import type { ParsedDocument, ReadonlyNode } from '@traq-flavored-markdown/sdk'
 import type {
+  InlinePreviewEditing,
   SourceAnalysis as MarkdownSourceAnalysis,
   SourceNode as MarkdownSourceNode
 } from '@traq-flavored-markdown/sdk/editor'
-import { names } from '@traq-flavored-markdown/sdk/nodes'
 
 import type { SourceRange } from '../../types.js'
 
@@ -30,9 +30,9 @@ export type MarkdownFormat = FormatBase &
       }
     | {
         readonly kind: 'rendered-inline'
+        readonly editing?: InlinePreviewEditing
 
         readonly replacement: Readonly<{
-          type: 'markdown' | 'stamp'
           text: string
           document: ParsedDocument
           node: ReadonlyNode
@@ -90,10 +90,7 @@ const toFormat = (
       return {
         ...base,
         kind: 'text-style',
-        classSuffix:
-          node.node.kind === names.Heading
-            ? `h${node.node.data.level}`
-            : 'heading'
+        classSuffix: `h${node.level}`
       }
 
     case 'link':
@@ -114,16 +111,15 @@ const toFormat = (
         classSuffix: node.kind
       }
 
-    case 'image':
-    case 'stamp':
+    case 'rendered-inline':
       return {
         ...base,
         content: { from, to },
         syntax: [{ from, to }],
         kind: 'rendered-inline',
         classSuffix: 'rendered',
+        ...(node.editing ? { editing: node.editing } : {}),
         replacement: {
-          type: node.kind === 'image' ? 'markdown' : 'stamp',
           text: source.slice(from, to),
           document,
           node: node.node,

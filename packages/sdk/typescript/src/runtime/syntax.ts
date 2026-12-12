@@ -1,5 +1,6 @@
 import type {
   DeepReadonly,
+  NodeVariant,
   ReadonlyNode,
   Span
 } from '@traq-flavored-markdown/core'
@@ -10,11 +11,11 @@ import {
   type SyntaxMarker,
   type SyntaxSpan,
   isSyntaxRecords
-} from '../generated/processing.js'
+} from '../generated/protocol.js'
 import type { ParsedDocument } from './types.js'
 
-export interface ParsedSyntax {
-  readonly document: ParsedDocument
+export interface ParsedSyntax<V extends NodeVariant = NodeVariant> {
+  readonly document: ParsedDocument<V>
   readonly syntax: DeepReadonly<SyntaxTree>
   syntaxFor(node: ReadonlyNode): DeepReadonly<NodeSyntax>
 }
@@ -30,10 +31,10 @@ export interface SyntaxTree {
 }
 
 /** Bind source facts to the owned snapshot before returning a transport result. */
-export function bindSyntax(
-  document: ParsedDocument,
+export function bindSyntax<V extends NodeVariant>(
+  document: ParsedDocument<V>,
   input: unknown
-): ParsedSyntax {
+): ParsedSyntax<V> {
   if (!isSyntaxRecords(input)) throw new TypeError('Invalid syntax response')
 
   const owned = new WeakMap<ReadonlyNode, DeepReadonly<NodeSyntax>>()

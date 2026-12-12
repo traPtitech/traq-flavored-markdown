@@ -1,9 +1,10 @@
-import type { DeepReadonly, ReadonlyNode } from '@traq-flavored-markdown/core'
-import { names as common } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { names as extensions } from '@traq-flavored-markdown/plugin-extensions/nodes'
+import type {
+  DeepReadonly,
+  NodeVariant,
+  ReadonlyNode
+} from '@traq-flavored-markdown/core'
 
-import type { NodeVariant } from '../generated/nodes.js'
-import type { SyntaxMarker } from '../generated/processing.js'
+import type { SyntaxMarker } from '../generated/protocol.js'
 import type { ParsedSyntax } from '../runtime/syntax.js'
 import type { ParsedDocument } from '../runtime/types.js'
 
@@ -27,8 +28,8 @@ export type EditorMarker =
       readonly ranges: readonly EditorRange[]
     }
 
-export interface EditorNode {
-  readonly node: ReadonlyNode<NodeVariant>
+export interface EditorNode<V extends NodeVariant = NodeVariant> {
+  readonly node: ReadonlyNode<V>
   readonly range: EditorRange
   readonly content: readonly EditorRange[]
   readonly markers: readonly EditorMarker[]
@@ -49,6 +50,8 @@ export type EditorContainer = EditorContainerBase &
         readonly marker?: EditorMarker
         readonly list?: Readonly<{
           marker: string
+          next: string
+          child: string
           leading: string
           spacing: string
         }>
@@ -63,20 +66,41 @@ export interface EditorLine extends EditorRange {
   readonly literal: boolean
 }
 
-export interface EditorAnalysis {
-  readonly document: ParsedDocument
-  readonly nodes: readonly EditorNode[]
+export interface EditorAnalysis<V extends NodeVariant = NodeVariant> {
+  readonly document: ParsedDocument<V>
+  readonly nodes: readonly EditorNode<V>[]
   readonly lines: readonly EditorLine[]
   readonly detached: readonly EditorMarker[]
 }
 
-const analyses = new WeakMap<ParsedSyntax, EditorAnalysis>()
+export interface EditingSyntax<V extends NodeVariant = NodeVariant> {
+  role(node: ReadonlyNode<V>): 'quote' | 'list' | 'literal' | undefined
+  quotePrefix: string
+  listMarkers(marker: string): { next: string; child: string }
+}
 
-/** Reuse parser decisions for editing; no Markdown is parsed in this adapter. */
-export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
-  const cached = analyses.get(parsed)
-  if (cached) return cached
+/** Project source facts using the application's container and literal roles. */
+export function createEditingAnalyzer<V extends NodeVariant>(
+  syntax: EditingSyntax<V>
+) {
+  const analyses = new WeakMap<ParsedSyntax<V>, EditorAnalysis<V>>()
 
+  return function analyzeForEditing(
+    parsed: ParsedSyntax<V>
+  ): EditorAnalysis<V> {
+    const cached = analyses.get(parsed)
+    if (cached) return cached
+
+    const result = analyze(parsed, syntax)
+    analyses.set(parsed, result)
+    return result
+  }
+}
+
+function analyze<V extends NodeVariant>(
+  parsed: ParsedSyntax<V>,
+  syntax: EditingSyntax<V>
+): EditorAnalysis<V> {
   const { document } = parsed
   const source = document.source
 
@@ -101,7 +125,7 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
     return Object.freeze({ kind: value.kind, ranges })
   }
 
-  const nodes: EditorNode[] = []
+  const nodes: EditorNode<V>[] = []
 
   for (const node of document.walk()) {
     const facts = parsed.syntaxFor(node).source
@@ -174,7 +198,7 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
     return lo
   }
 
-  const endOf = (entry: EditorNode) => {
+  const endOf = (entry: EditorNode<V>) => {
     const end = entry.range.to
     const last = lines[lineAt(end)]
     if (!last) return end
@@ -193,11 +217,12 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
   }
 
   for (const entry of nodes) {
-    const kind = entry.node.kind
-    const isQuote = kind === common.Blockquote
-    const isList = kind === common.ListItem
-    const literal = kind === common.CodeBlock || kind === extensions.BlockMath
-    if (!isQuote && !isList && !literal) continue
+    const role = syntax.role(entry.node)
+    if (!role) continue
+
+    const isQuote = role === 'quote'
+    const isList = role === 'list'
+    const literal = role === 'literal'
 
     const byLine = new Map<number, EditorPrefix>()
     let first: EditorPrefix | undefined
@@ -225,13 +250,16 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
         ? undefined
         : Object.freeze({
             marker: symbol,
+            ...syntax.listMarkers(symbol),
             leading: text.slice(0, leadingLength),
             spacing: text.slice(leadingLength + symbol.length) || ' '
           })
 
     const width = columns + (list && text.endsWith(symbol) ? 1 : 0)
 
-    const continuation = isQuote ? text || '> ' : ' '.repeat(width)
+    const continuation = isQuote
+      ? text || syntax.quotePrefix
+      : ' '.repeat(width)
     const end = endOf(entry)
 
     // An unclosed root fence includes the EOF line, even when the block line
@@ -241,12 +269,10 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
       literal &&
       opening !== undefined &&
       !entry.markers.some(m => m.kind === 'close') &&
-      !document
-        .location(entry.node)
-        .ancestors.some(
-          node =>
-            node.kind === common.Blockquote || node.kind === common.ListItem
-        ) &&
+      !document.location(entry.node).ancestors.some(node => {
+        const role = syntax.role(node)
+        return role === 'quote' || role === 'list'
+      }) &&
       /^[ \t\r\n]*$/.test(source.text.slice(end))
 
     for (let index = lineAt(entry.range.from); index < lines.length; index++) {
@@ -289,7 +315,7 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
     }
   }
 
-  const result = Object.freeze({
+  return Object.freeze({
     document,
     nodes: Object.freeze(nodes),
     lines: Object.freeze(
@@ -299,9 +325,6 @@ export function analyzeForEditing(parsed: ParsedSyntax): EditorAnalysis {
     ),
     detached: Object.freeze(parsed.syntax.detached.map(marker))
   })
-
-  analyses.set(parsed, result)
-  return result
 }
 
 export type { NodeSyntax, ParsedSyntax, SyntaxTree } from '../runtime/syntax.js'
@@ -309,10 +332,13 @@ export type {
   SourceSyntax,
   SyntaxMarker,
   SyntaxMarkerKind
-} from '../generated/processing.js'
+} from '../generated/protocol.js'
 
-export { describeSource, isLiteralSource } from './source.js'
-export type { SourceAnalysis, SourceNode } from './source.js'
+export type {
+  InlinePreviewEditing,
+  SourceAnalysis,
+  SourceNode
+} from './source.js'
 export type { IndentOptions } from './operations.js'
 export { planLineBreak, planIndent } from './operations.js'
 export type {

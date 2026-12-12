@@ -36,19 +36,19 @@ After that, commit as usual.
 
 ## Common commands
 
-| Command                               | Purpose                                                         |
-| ------------------------------------- | --------------------------------------------------------------- |
-| `bun run format`                      | Apply Prettier, rustfmt, and gofmt                              |
-| `bun run format:check`                | Check formatting without changing files                         |
-| `bun run lint:check`                  | Run ESLint without changing files                               |
-| `bun run build`                       | Generate bindings and build TypeScript, Wasm, and CSS           |
-| `bun run build:typescript`            | Build TypeScript from checked-in bindings without Cargo or Wasm |
-| `bun run test:unit`                   | Run pure TypeScript and contract unit tests                     |
-| `bun run typecheck`                   | Type-check all TypeScript packages                              |
-| `bun run test`                        | Run TypeScript, Rust, Go, corpus integration, and browser tests |
-| `bun run test:browser`                | Check rendered DOM, CSS, and corpus viewer behavior in Chromium |
-| `bun run check`                       | Run the complete local CI suite                                 |
-| `bun run --cwd packages/sdk examples` | Run all public API examples                                     |
+| Command                                         | Purpose                                                         |
+| ----------------------------------------------- | --------------------------------------------------------------- |
+| `bun run format`                                | Apply Prettier, rustfmt, and gofmt                              |
+| `bun run format:check`                          | Check formatting without changing files                         |
+| `bun run lint:check`                            | Run ESLint without changing files                               |
+| `bun run build`                                 | Generate bindings and build TypeScript, Wasm, and CSS           |
+| `bun run build:typescript`                      | Build TypeScript from checked-in bindings without Cargo or Wasm |
+| `bun run test:unit`                             | Run pure TypeScript and contract unit tests                     |
+| `bun run typecheck`                             | Type-check all TypeScript packages                              |
+| `bun run test`                                  | Run TypeScript, Rust, Go, corpus integration, and browser tests |
+| `bun run test:browser`                          | Check rendered DOM, CSS, and corpus viewer behavior in Chromium |
+| `bun run check`                                 | Run the complete local CI suite                                 |
+| `bun run --cwd packages/runtimes/traq examples` | Run all public API examples                                     |
 
 Root commands operate on every public package. Package commands, such as
 `bun run --cwd packages/sdk test`, are useful during iteration after the root
@@ -67,7 +67,7 @@ The root build pipeline:
 1. Exports Rust contracts and generates bindings for every plugin and the SDK.
 2. Compiles TypeScript packages in dependency order.
 3. Builds the traQ Wasm artifact, JavaScript, declarations, and CSS, then writes
-   `packages/sdk/dist/contract.json` with the artifact digest.
+   `packages/runtimes/traq/dist/contract.json` with the artifact digest.
 
 Generated sources are kept in each owner's `typescript/src/generated` and
 `go/generated_*.go` directories. Intermediate Rust contracts are under `target/`;
@@ -84,7 +84,7 @@ managed paths in `.generated-outputs.json`. Replacing an owner's outputs removes
 only its retired managed files; unrelated files are preserved. The generated
 check emits into an isolated directory and compares the complete output sets
 without writing to the checkout. Each package has its own contract prerequisite.
-TypeScript, styles, SDK Wasm, and artifact metadata have separate tasks, and each
+TypeScript, styles, runtime Wasm, and artifact metadata have separate tasks, and each
 dependency is visited once. Selecting `core` never generates the SDK or plugins.
 
 Use the following commands when working on contracts or generated bindings:
@@ -101,8 +101,10 @@ bun run build:corpus
 ```
 
 After changing a Rust contract, run `bun run build`, review the generated diff,
-then run `bun run check`. The SDK build runs the same dependency task graph as
-the root build, including its plugin prerequisites.
+then run `bun run check`. The SDK generator exports the shared parser contract
+to `target/parser-contract/contracts.json` through the `markdown-runtime-protocol`
+crate. The traQ runtime generator exports its assembled contract separately to
+`target/node-contracts/contracts.json`.
 
 ## Workspace layout and dependencies
 

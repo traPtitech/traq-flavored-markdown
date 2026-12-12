@@ -7,20 +7,21 @@ import type {
   ReadonlyNode
 } from '@traq-flavored-markdown/core/renderer'
 import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import { expect, test } from 'bun:test'
+
 import {
   createHtmlRenderer,
   createMessageRenderer
-} from '@traq-flavored-markdown/sdk/renderer'
-import { expect, test } from 'bun:test'
-
-import { schema } from '../../src/generated/nodes.js'
+} from '../../../../../tests/support/traq-markdown.ts'
 import {
   analyzeMessage,
   endsWithResourceCard,
-  messageContext
-} from '../../src/traq/messages/analysis.js'
-import { messageRenderPlan } from '../../src/traq/views/plan.js'
+  schema
+} from '../../../../../tests/support/traq-markdown.ts'
+import { messageRenderPlan } from '../../../../profiles/traq/typescript/src/traq/views/plan.js'
 
+const permissiveSchema = schema.withUnknownNodes()
+const messageContext = permissiveSchema.createDocument.bind(permissiveSchema)
 const origin = 'https://q.example.test'
 const id = '00000000-0000-0000-0000-000000000001'
 const file = `${origin}/files/${id}`

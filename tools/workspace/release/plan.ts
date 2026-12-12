@@ -46,7 +46,7 @@ export function releasePlan(
           `${module.directory}/go.sum`
         ]),
         ...generated,
-        'packages/sdk/go/parser.wasm'
+        'packages/runtimes/traq/go/parser.wasm'
       ])
     ].sort(),
     artifacts: packages.map(item => `${item.directory}/dist`)

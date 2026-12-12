@@ -1,8 +1,8 @@
-import * as rendering from '@traq-flavored-markdown/sdk/renderer'
 import { createRenderer } from '@traq-flavored-markdown/core/renderer'
-import { withDefaultAdapters } from '@traq-flavored-markdown/sdk/adapters'
 import { expect, test } from 'bun:test'
 
+import * as rendering from '../../../../../tests/support/traq-markdown.ts'
+import { withDefaultAdapters } from '../../../../../tests/support/traq-markdown.ts'
 import { parser } from './setup.js'
 
 test('traQ presentation combines tables, marks, spoilers, math, and highlighted code', () => {

@@ -37,7 +37,7 @@ export const suites = {
     resources: 'Built TypeScript packages, exported contracts, Sass',
     include: [
       'packages/plugins/traq/scripts/styles.spec.ts',
-      'packages/sdk/scripts/styles.spec.ts',
+      'packages/profiles/traq/scripts/styles.spec.ts',
       'packages/sdk/typescript/tests/bindings.spec.ts'
     ]
   },

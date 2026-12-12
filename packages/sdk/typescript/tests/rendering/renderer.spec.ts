@@ -4,15 +4,15 @@ import * as common from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import * as extensions from '@traq-flavored-markdown/plugin-extensions/renderer'
 import * as trapNodes from '@traq-flavored-markdown/plugin-traq/nodes'
 import * as trap from '@traq-flavored-markdown/plugin-traq/renderer'
-import * as traq from '@traq-flavored-markdown/sdk/renderer'
 import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/definitions'
 import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
 import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
 import { definitions as extensionDefinitions } from '@traq-flavored-markdown/plugin-extensions/nodes'
-import { schema as sdkSchema } from '@traq-flavored-markdown/sdk/nodes'
 import { expect, test } from 'bun:test'
 import MarkdownIt from 'markdown-it'
 
+import * as traq from '../../../../../tests/support/traq-markdown.ts'
+import { schema as sdkSchema } from '../../../../../tests/support/traq-markdown.ts'
 import { commonParser, parser } from './setup.js'
 
 const build = (plugin: RenderPlugin) =>

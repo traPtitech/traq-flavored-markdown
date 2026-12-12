@@ -1,8 +1,15 @@
 import path from 'node:path'
 
-import type * as CandidateAdapters from '../../../../packages/sdk/typescript/src/adapters/index.ts'
+import { v1 } from '@traq-flavored-markdown/profile-traq'
+import { createPresentationAdapters } from '@traq-flavored-markdown/profile-traq/adapters'
+import { createMessageRenderer } from '@traq-flavored-markdown/profile-traq/renderer'
+
 import type * as CandidateSDK from '../../../../packages/sdk/typescript/src/index.ts'
-import type * as CandidateRenderer from '../../../../packages/sdk/typescript/src/renderer/index.ts'
+import {
+  createHighlighter,
+  createMathRenderer,
+  schema
+} from '../../../../tests/support/traq-markdown.ts'
 import type { ComparisonPlan } from '../../protocol/comparison.ts'
 import type { Profile } from '../runner.ts'
 
@@ -37,16 +44,8 @@ export async function frontendAdapters({
     }
   } = await import(Bun.pathToFileURL(baselinePackage).href)
 
-  const { createRuntime, presets }: typeof CandidateSDK = await import(
+  const { createRuntime }: typeof CandidateSDK = await import(
     Bun.pathToFileURL(path.join(candidateDirectory, 'index.js')).href
-  )
-
-  const { createMessageRenderer }: typeof CandidateRenderer = await import(
-    Bun.pathToFileURL(path.join(candidateDirectory, 'renderer/index.js')).href
-  )
-
-  const { withDefaultAdapters }: typeof CandidateAdapters = await import(
-    Bun.pathToFileURL(path.join(candidateDirectory, 'adapters/index.js')).href
   )
 
   const href = (type: string, id: string) =>
@@ -75,11 +74,15 @@ export async function frontendAdapters({
   const beforeInitializationMs = performance.now() - started
   const bytes = new Uint8Array(await Bun.file(wasm).arrayBuffer())
   started = performance.now()
-  const runtime = await createRuntime(bytes)
+  const runtime = await createRuntime(bytes, schema)
 
   try {
-    const parser = runtime.createParser(presets.traq.v1)
+    const parser = runtime.createParser(v1)
 
+    const withDefaultAdapters = createPresentationAdapters({
+      createHighlighter,
+      createMathRenderer
+    })
     const views = createMessageRenderer({
       origin,
       ...withDefaultAdapters({
