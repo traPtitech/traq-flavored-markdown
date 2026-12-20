@@ -7,8 +7,7 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 )
 
-type MutableDocument = ast.MutableDocument
-type MutableNode = ast.MutableNode
+type NodeInput = ast.NodeInput
 type Span = ast.Span
 type Payload = ast.Payload
 type ValidationError = ast.ValidationError
@@ -39,13 +38,18 @@ func DecodeDocument(raw []byte, payloads PayloadFactory) (*Document, error) {
 	return (*Document)(document), binding.DocumentError(err)
 }
 
-// NewDocument validates and snapshots a draft using the selected payloads.
-func NewDocument(document *MutableDocument, payloads PayloadFactory) (*Document, error) {
-	result, err := ast.NewDocument(document, payloads)
+// NewNode describes a subtree to supply to BuildDocument.
+func NewNode(kind string, span Span, data Payload, children ...NodeInput) NodeInput {
+	return ast.NewNode(kind, span, data, children...)
+}
+
+// BuildDocument validates a new document using the selected payloads.
+func BuildDocument(source string, payloads PayloadFactory, roots ...NodeInput) (*Document, error) {
+	result, err := ast.BuildDocument(source, payloads, roots...)
 	return (*Document)(result), binding.DocumentError(err)
 }
 
-// Document owns a validated AST. Use ToMutable to create a draft for editing.
+// Document owns a validated AST.
 type Document ast.Document
 
 // Node is a read-only node in a validated document.
@@ -119,12 +123,6 @@ func (d *Document) IsValid() bool { return (*ast.Document)(d).IsValid() }
 func (d *Document) MarshalJSON() ([]byte, error) {
 	raw, err := (*ast.Document)(d).MarshalJSON()
 	return raw, binding.DocumentError(err)
-}
-
-// ToMutable returns a detached editable copy.
-func (d *Document) ToMutable() (*MutableDocument, error) {
-	draft, err := (*ast.Document)(d).ToMutable()
-	return draft, binding.DocumentError(err)
 }
 
 // SourceText indexes UTF-8 offsets in the authored Markdown.

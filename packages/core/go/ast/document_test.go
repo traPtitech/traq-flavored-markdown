@@ -28,10 +28,6 @@ func TestPayloadCodecsCannotRewriteOwnedWireData(t *testing.T) {
 
 	raw[0] = '!'
 
-	if _, err := document.ToMutable(); err != nil {
-		t.Fatal(err)
-	}
-
 	if err := document.Children()[0].DecodePayload(&mutatingPayload{}); err != nil {
 		t.Fatal(err)
 	}
@@ -55,12 +51,9 @@ func TestDecodePayloadRejectsTypedNil(t *testing.T) {
 	}
 }
 
-func TestNewDocumentReportsInvalidPayloadUTF8(t *testing.T) {
-	document := &MutableDocument{
-		Children: []MutableNode{{Kind: "custom", Data: &nestedPayload{Values: []string{"\xff"}}}},
-	}
-
-	_, err := NewDocument(document, func(string) Payload { return &nestedPayload{} })
+func TestBuildDocumentReportsInvalidPayloadUTF8(t *testing.T) {
+	input := NewNode("custom", Span{}, &nestedPayload{Values: []string{"\xff"}})
+	_, err := BuildDocument("", func(string) Payload { return &nestedPayload{} }, input)
 	var detail *ValidationError
 	if !errors.Is(err, ErrInvalidUTF8) || !errors.As(err, &detail) || detail.Path != "$.children[0].data" {
 		t.Fatalf("expected an invalid UTF-8 payload error: %v", err)
@@ -91,16 +84,6 @@ func FuzzDocumentRoundtrip(f *testing.F) {
 		if err != nil || string(copy.JSON()) != string(document.JSON()) {
 			t.Fatalf("roundtrip: %v", err)
 		}
-
-		draft, err := document.ToMutable()
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		draft.Source = "changed"
-		if document.Source() != copy.Source() {
-			t.Fatal("draft changed snapshot")
-		}
 	})
 }
 
@@ -110,16 +93,16 @@ type nestedPayload struct {
 
 func (*nestedPayload) NodePayload() {}
 
-func TestDocumentOwnsTreePayloadsAndEditingDrafts(t *testing.T) {
+func TestDocumentOwnsTreePayloads(t *testing.T) {
 	factory := func(string) Payload { return &nestedPayload{} }
-	input := &MutableDocument{Source: "x", Children: []MutableNode{{Kind: "custom", Span: Span{End: 1}, Data: &nestedPayload{Values: []string{"original"}}}}}
-	document, err := NewDocument(input, factory)
+	input := &nestedPayload{Values: []string{"original"}}
+	document, err := BuildDocument("x", factory, NewNode("custom", Span{End: 1}, input))
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	input.Children[0].Data.(*nestedPayload).Values[0] = "changed"
+	input.Values[0] = "changed"
 	view := document.Children()
 	var payload nestedPayload
 
@@ -135,13 +118,6 @@ func TestDocumentOwnsTreePayloadsAndEditingDrafts(t *testing.T) {
 	view[0] = Node{}
 	bytes := document.JSON()
 	bytes[0] = '!'
-	draft, err := document.ToMutable()
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	draft.Children[0].Data.(*nestedPayload).Values[0] = "edited"
 
 	if err := document.Children()[0].DecodePayload(&payload); err != nil {
 		t.Fatal(err)
@@ -151,21 +127,29 @@ func TestDocumentOwnsTreePayloadsAndEditingDrafts(t *testing.T) {
 		t.Fatal("snapshot changed")
 	}
 
-	edited, err := NewDocument(draft, factory)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err := edited.Children()[0].DecodePayload(&payload); err != nil || payload.Values[0] != "edited" {
-		t.Fatalf("edit: %+v %v", payload, err)
-	}
-
 	if (&Document{}).IsValid() {
 		t.Fatal("zero document must not carry validation proof")
 	}
 
 	if _, err := json.Marshal(&Document{}); err == nil {
 		t.Fatal("encoded invalid zero document")
+	}
+}
+
+func TestBuildDocumentCapturesChildrenAndValidatesTheirStructure(t *testing.T) {
+	children := []NodeInput{NewNode("text", Span{}, shapeFactory("text"))}
+	paragraph := NewNode("paragraph", Span{}, shapeFactory("paragraph"), children...)
+	children[0] = paragraph
+
+	doc, err := BuildDocument("", shapeFactory, paragraph)
+	if err != nil || doc.NodeCount() != 2 || doc.Children()[0].Children()[0].Kind() != "text" {
+		t.Fatalf("unexpected tree: %v %v", doc, err)
+	}
+
+	invalid := NewNode("paragraph", Span{}, shapeFactory("paragraph"), children...)
+	_, err = BuildDocument("", shapeFactory, invalid)
+	var detail *ValidationError
+	if !errors.As(err, &detail) || detail.Path != "$.children[0].children" {
+		t.Fatalf("expected a structural error: %v", err)
 	}
 }

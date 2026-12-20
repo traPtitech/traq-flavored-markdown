@@ -90,7 +90,7 @@ func TestZeroAndNilResources(t *testing.T) {
 		}
 	}
 
-	document, err := markdown.NewDocument(&markdown.MutableDocument{}, nil)
+	document, err := markdown.BuildDocument("", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -42,7 +42,7 @@ func decodeOwnedDocument(raw []byte, factory func(string) Payload) (*Document, e
 		return nil, err
 	}
 
-	return &Document{source: *wire.Source, records: state.records, factory: factory}, nil
+	return &Document{source: *wire.Source, records: state.records}, nil
 }
 
 func (s *decoder) push(parent int, kind string, span Span, data payloadData, path string) (Payload, error) {
@@ -78,11 +78,10 @@ func (s *decoder) close(id int, payload Payload, children []nodeShape, path stri
 }
 
 type decoder struct {
-	records      []record
-	source       string
-	factory      func(string) Payload
-	nodes        int
-	payloadBytes int
+	records []record
+	source  string
+	factory func(string) Payload
+	nodes   int
 }
 
 func (s *decoder) count(n, depth int, path string) error {

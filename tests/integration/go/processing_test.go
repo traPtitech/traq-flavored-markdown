@@ -129,40 +129,43 @@ func TestASTConsumers(t *testing.T) {
 			}
 		}
 
-		checkInvalid := func(document *markdown.MutableDocument) {
+		input := func(node markdown.Node, span markdown.Span) markdown.NodeInput {
 			t.Helper()
-			_, err := markdown.NewDocument(document, traqprofile.NewPayload)
+			payload := traqprofile.NewPayload(node.Kind())
+			if err := node.DecodePayload(payload); err != nil {
+				t.Fatal(err)
+			}
+
+			return markdown.NewNode(node.Kind(), span, payload)
+		}
+
+		checkInvalid := func(nodes []markdown.NodeInput) {
+			t.Helper()
+			_, err := markdown.BuildDocument(doc.Source(), traqprofile.NewPayload, nodes...)
 			var failure *ast.ValidationError
 
-			if !errors.As(err, &failure) || failure.Path == "" {
+			if !errors.As(err, &failure) || !strings.HasSuffix(failure.Path, ".span") {
 				t.Fatalf("expected invalid span for malformed siblings, got %v", err)
 			}
 		}
 
-		reordered, err := doc.ToMutable()
+		children := doc.Children()
+		roots := make([]markdown.NodeInput, len(children))
 
-		if err != nil {
-			t.Fatal(err)
+		for i, node := range children {
+			roots[i] = input(node, node.Span())
 		}
 
-		slices.Reverse(reordered.Children)
+		reordered := slices.Clone(roots)
+		slices.Reverse(reordered)
 		checkInvalid(reordered)
-		duplicated, err := doc.ToMutable()
+		checkInvalid(slices.Concat(roots, roots))
 
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		duplicated.Children = append(slices.Clone(duplicated.Children), duplicated.Children...)
-		checkInvalid(duplicated)
-		crossing, err := doc.ToMutable()
-
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		crossing.Children[len(crossing.Children)-1].Span.Start = crossing.Children[0].Span.End - 1
-		checkInvalid(crossing)
+		last := children[len(children)-1]
+		span := last.Span()
+		span.Start = children[0].Span().End - 1
+		roots[len(roots)-1] = input(last, span)
+		checkInvalid(roots)
 		check(doc)
 	})
 
@@ -211,15 +214,8 @@ func TestASTConsumers(t *testing.T) {
 		p.Close()
 	}
 
-	invalid, err := parse("text").ToMutable()
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	invalid.Children[0].Span.End++
-
-	if _, err := markdown.NewDocument(invalid, traqprofile.NewPayload); err == nil {
+	invalid := markdown.NewNode("commonmark.text", markdown.Span{End: 5}, traqprofile.NewPayload("commonmark.text"))
+	if _, err := markdown.BuildDocument("text", traqprofile.NewPayload, invalid); err == nil {
 		t.Fatal("accepted invalid AST")
 	}
 

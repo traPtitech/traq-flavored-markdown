@@ -39,16 +39,6 @@ func shapeOf(kind string, payload Payload, childCount int) nodeShape {
 	return nodeShape{kind: kind, role: role, children: childCount}
 }
 
-func validateStructure(node *MutableNode, path string) error {
-	children := make([]nodeShape, len(node.Children))
-
-	for i, child := range node.Children {
-		children[i] = shapeOf(child.Kind, child.Data, len(child.Children))
-	}
-
-	return validateChildStructure(node.Data, node.Span, children, path)
-}
-
 func validateChildStructure(data Payload, span Span, children []nodeShape, path string) error {
 	payload, known := data.(StructuredPayload)
 	if !known {

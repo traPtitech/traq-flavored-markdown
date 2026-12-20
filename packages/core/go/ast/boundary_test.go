@@ -120,15 +120,13 @@ func TestSourceTextChecksByteEdits(t *testing.T) {
 
 func TestSnapshotPreservesSourceAndOwnsItsBytes(t *testing.T) {
 	source := "\ufeffA\r\n\x00é😀"
-	document := &MutableDocument{Source: source, Children: []MutableNode{{Kind: "text", Span: Span{End: uint32(len(source))}, Data: &testPayload{}}}}
-	validated, err := NewDocument(document, testFactory)
+	node := NewNode("text", Span{End: uint32(len(source))}, &testPayload{})
+	validated, err := BuildDocument(source, testFactory, node)
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	document.Source = "mutated"
-	document.Children[0].Span.End = 0
 	raw := validated.JSON()
 	copy(raw, bytes.Repeat([]byte{'x'}, len(raw)))
 	received, err := DecodeDocument(validated.JSON(), testFactory)
@@ -148,15 +146,8 @@ func TestSnapshotPreservesSourceAndOwnsItsBytes(t *testing.T) {
 	}
 }
 
-func TestSnapshotRejectsCycleAndInvalidGoUTF8(t *testing.T) {
-	nodes := []MutableNode{{Kind: "text", Span: Span{End: 1}, Data: &testPayload{}}}
-	nodes[0].Children = nodes
-
-	if _, err := NewDocument(&MutableDocument{Source: "x", Children: nodes}, testFactory); err == nil {
-		t.Fatal("accepted cycle")
-	}
-
-	if _, err := NewDocument(&MutableDocument{Source: string([]byte{255})}, testFactory); err == nil {
+func TestBuildDocumentRejectsInvalidGoUTF8(t *testing.T) {
+	if _, err := BuildDocument(string([]byte{255}), testFactory); err == nil {
 		t.Fatal("accepted invalid UTF-8")
 	}
 }
