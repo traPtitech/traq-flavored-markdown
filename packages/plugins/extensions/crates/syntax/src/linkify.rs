@@ -1,7 +1,7 @@
 use markdown_commonmark_contracts::{Link, LinkDestination, LinkForm, Text};
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::inline::{InlineAction, InlineMatch, InlineRule, TextMatch, TextRule};
-use markdown_parser::{AnyPayload, MutableNode, Span};
+use markdown_parser::{AnyPayload, NodeInput, Span};
 use regex::Regex;
 
 mod path;
@@ -15,14 +15,14 @@ fn make_link(
     destination: LinkDestination,
     span: Span,
     label: String,
-) -> (AnyPayload, MutableNode) {
+) -> (AnyPayload, NodeInput) {
     (
         AnyPayload::new(Link {
             destination,
             title: None,
             form,
         }),
-        MutableNode::leaf(span, Text { value: label }),
+        NodeInput::leaf(span, Text { value: label }),
     )
 }
 

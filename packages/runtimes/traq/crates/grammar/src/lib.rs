@@ -15,7 +15,7 @@ pub use markdown_parser::syntax::{
     MarkerKind, ParsedSyntax, SourceSyntax, SyntaxMarker, SyntaxTable,
 };
 pub use markdown_parser::{
-    AnyPayload, BuildError, Document, Grammar, GrammarBuilder, MutableDocument, MutableNode, Node,
-    NodeId, NodeRole, ParseError, ParseLimits, ParsePhase, ParseResource, Parser, Span,
+    AnyPayload, BuildError, Document, DocumentBuilder, Grammar, GrammarBuilder, Node, NodeId,
+    NodeInput, NodeRole, ParseError, ParseLimits, ParsePhase, ParseResource, Parser, Span,
     SyntaxPlugin, ValidationLimits, grammar, rules, source,
 };

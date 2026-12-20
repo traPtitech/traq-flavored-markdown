@@ -1,13 +1,13 @@
 use crate::{
-    Children, MutableDocument, Node, NodeId, ValidationError, ValidationLimits, ValidationStats,
+    Children, Node, NodeId, NodeInput, ValidationError, ValidationLimits, ValidationStats,
     flat::Tree, validation::validate,
 };
 
 /// An immutable owner carrying validation across parser, codec, and consumer
-/// boundaries. Mutable access consumes the owner and discards its proof.
+/// boundaries.
 ///
 /// ```compile_fail
-/// let mut document = markdown_ast::MutableDocument { source: String::new(), children: vec![] }.finish().unwrap();
+/// let mut document = markdown_ast::DocumentBuilder::new("").finish().unwrap();
 /// document.source.push('x');
 /// ```
 #[derive(Debug, Clone, PartialEq)]
@@ -18,19 +18,16 @@ pub struct Document {
 }
 
 impl Document {
-    pub fn new(document: MutableDocument) -> Result<Self, ValidationError> {
-        Self::with_limits(document, ValidationLimits::default())
-    }
-
-    pub fn with_limits(
-        document: MutableDocument,
+    pub(crate) fn build(
+        source: String,
+        roots: Vec<NodeInput>,
         limits: ValidationLimits,
     ) -> Result<Self, ValidationError> {
-        let stats = validate(&document, limits)?;
+        let stats = validate(&source, &roots, limits)?;
 
         Ok(Self {
-            source: document.source,
-            tree: Tree::build(document.children, stats.nodes, stats.depth),
+            source,
+            tree: Tree::build(roots, stats.nodes, stats.depth),
             stats,
         })
     }
@@ -65,9 +62,5 @@ impl Document {
 
     pub fn check_limits(&self, limits: ValidationLimits) -> Result<(), ValidationError> {
         self.stats.check(limits)
-    }
-
-    pub fn into_mutable(self) -> MutableDocument {
-        self.tree.into_mutable(self.source)
     }
 }

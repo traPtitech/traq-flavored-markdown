@@ -1,7 +1,7 @@
 use markdown_definitions::PluginDeclaration as Declaration;
 use markdown_parser::GrammarBuilder;
-use markdown_parser::MutableNode;
 use markdown_parser::NodeData;
+use markdown_parser::NodeInput;
 use markdown_parser::NodeRole;
 use markdown_parser::ParseError;
 use markdown_parser::ParseLimits;
@@ -54,7 +54,7 @@ impl NodeData for Invalid {
         0
     }
 
-    fn validate_payload(&self, _: &[MutableNode]) -> Result<(), markdown_ast::PayloadError> {
+    fn validate_payload(&self, _: &[NodeInput]) -> Result<(), markdown_ast::PayloadError> {
         let valid = false;
 
         if valid {
@@ -97,7 +97,7 @@ fn invalid_plugin_results_never_return_partial_documents() {
                         syntax: None,
                         payload: Text("parent".into()).into(),
                         inhibit_brackets: false,
-                        children: vec![MutableNode::leaf(
+                        children: vec![NodeInput::leaf(
                             Span { start: 1, end: 2 },
                             Text("bad span".into()),
                         )],
@@ -409,7 +409,7 @@ fn final_validation_stops_at_the_remaining_work_budget() {
             0
         }
 
-        fn validate_payload(&self, _: &[MutableNode]) -> Result<(), markdown_ast::PayloadError> {
+        fn validate_payload(&self, _: &[NodeInput]) -> Result<(), markdown_ast::PayloadError> {
             let valid = {
                 CHECKS.fetch_add(1, Ordering::Relaxed);
                 true
@@ -433,7 +433,7 @@ fn final_validation_stops_at_the_remaining_work_budget() {
                 payload: Text("parent".into()).into(),
                 inhibit_brackets: false,
                 children: (0..30)
-                    .map(|_| MutableNode::leaf(Span { start: 0, end: 0 }, Counted))
+                    .map(|_| NodeInput::leaf(Span { start: 0, end: 0 }, Counted))
                     .collect(),
             },
         }))

@@ -1,5 +1,5 @@
 use markdown_ast::{
-    MutableDocument, MutableNode, NodeData, NodeRole, Span, ValidationErrorKind as Error,
+    DocumentBuilder, NodeData, NodeInput, NodeRole, Span, ValidationErrorKind as Error,
     ValidationLimits,
 };
 
@@ -20,7 +20,7 @@ impl NodeData for Data {
         0
     }
 
-    fn validate_payload(&self, _: &[MutableNode]) -> Result<(), markdown_ast::PayloadError> {
+    fn validate_payload(&self, _: &[NodeInput]) -> Result<(), markdown_ast::PayloadError> {
         let valid = self.0;
 
         if valid {
@@ -31,34 +31,29 @@ impl NodeData for Data {
     }
 }
 
-fn leaf(start: usize, end: usize) -> MutableNode {
-    MutableNode::leaf(Span { start, end }, Data(true))
+fn leaf(start: usize, end: usize) -> NodeInput {
+    NodeInput::leaf(Span { start, end }, Data(true))
 }
 
 #[test]
-fn whole_document_validation_counts_descendants_and_observes_edits() {
-    let mut doc = MutableDocument {
-        source: "猫x".into(),
-        children: vec![MutableNode::new(
-            Span { start: 0, end: 4 },
-            Data(true),
-            vec![leaf(0, 3), leaf(3, 4)],
-        )],
-    };
-
+fn validation_counts_descendants_and_checks_child_bounds() {
     let limits = ValidationLimits {
         source_bytes: 4,
         payload_bytes: 0,
         nodes: 3,
         depth: 2,
     };
+    let build = |end, last, limits| {
+        let mut builder = DocumentBuilder::new("猫x");
+        builder.push(NodeInput::new(
+            Span { start: 0, end },
+            Data(true),
+            vec![leaf(0, 3), last],
+        ));
+        builder.finish_with_limits(limits)
+    };
 
-    assert_eq!(
-        doc.validate_with_limits(limits)
-            .map(|view| view.nodes)
-            .map_err(|error| error.kind),
-        Ok(3)
-    );
+    assert_eq!(build(4, leaf(3, 4), limits).unwrap().node_count(), 3);
 
     for (limits, error) in [
         (
@@ -71,44 +66,25 @@ fn whole_document_validation_counts_descendants_and_observes_edits() {
         (ValidationLimits { nodes: 2, ..limits }, Error::Nodes),
         (ValidationLimits { depth: 1, ..limits }, Error::Depth),
     ] {
-        assert_eq!(
-            doc.validate_with_limits(limits)
-                .map(|view| view.nodes)
-                .map_err(|error| error.kind),
-            Err(error)
-        );
+        assert_eq!(build(4, leaf(3, 4), limits).unwrap_err().kind, error);
     }
 
-    doc.children[0].children[1].payload_mut::<Data>().unwrap().0 = false;
-
+    let invalid = NodeInput::leaf(Span { start: 3, end: 4 }, Data(false));
     assert_eq!(
-        doc.validate_with_limits(limits)
-            .map(|view| view.nodes)
-            .map_err(|error| error.kind),
-        Err(Error::InvalidNode)
+        build(4, invalid, limits).unwrap_err().kind,
+        Error::InvalidNode
     );
 
-    doc.children[0].children[1].payload_mut::<Data>().unwrap().0 = true;
-
     for (start, end) in [(1, 3), (3, 2), (0, 5), (0, usize::MAX)] {
-        doc.children[0].children[1].span = Span { start, end };
-
         assert_eq!(
-            doc.validate_with_limits(limits)
-                .map(|view| view.nodes)
-                .map_err(|error| error.kind),
-            Err(Error::InvalidSpan)
+            build(4, leaf(start, end), limits).unwrap_err().kind,
+            Error::InvalidSpan
         );
     }
 
-    doc.children[0].span = Span { start: 0, end: 3 };
-    doc.children[0].children[1] = leaf(3, 4);
-
     assert_eq!(
-        doc.validate_with_limits(limits)
-            .map(|view| view.nodes)
-            .map_err(|error| error.kind),
-        Err(Error::InvalidSpan)
+        build(3, leaf(3, 4), limits).unwrap_err().kind,
+        Error::InvalidSpan
     );
 }
 
@@ -120,139 +96,93 @@ fn empty_trees_allow_zero_limits_and_deep_trees_do_not_recurse() {
         nodes: 0,
         depth: 0,
     };
+    assert_eq!(
+        DocumentBuilder::new("")
+            .finish_with_limits(limits)
+            .unwrap()
+            .node_count(),
+        0
+    );
 
-    let mut doc = MutableDocument {
-        source: String::new(),
-        children: vec![],
+    let build = |depth, limits| {
+        let mut root = leaf(0, 0);
+
+        for _ in 1..depth {
+            root = NodeInput::new(Span { start: 0, end: 0 }, Data(true), vec![root]);
+        }
+
+        DocumentBuilder::from_nodes(String::new(), vec![root]).finish_with_limits(limits)
     };
 
+    assert_eq!(build(1, limits).unwrap_err().kind, Error::Nodes);
     assert_eq!(
-        doc.validate_with_limits(limits)
-            .map(|view| view.nodes)
-            .map_err(|error| error.kind),
-        Ok(0)
+        build(1, ValidationLimits { nodes: 1, ..limits })
+            .unwrap_err()
+            .kind,
+        Error::Depth
     );
-
-    doc.children.push(leaf(0, 0));
-
     assert_eq!(
-        doc.validate_with_limits(limits)
-            .map(|view| view.nodes)
-            .map_err(|error| error.kind),
-        Err(Error::Nodes)
+        build(128, ValidationLimits::default()).unwrap_err().kind,
+        Error::Depth
     );
-
     assert_eq!(
-        doc.validate_with_limits(ValidationLimits { nodes: 1, ..limits })
-            .map(|view| view.nodes)
-            .map_err(|error| error.kind),
-        Err(Error::Depth)
-    );
-
-    for _ in 1..128 {
-        doc.children = vec![MutableNode::new(
-            Span { start: 0, end: 0 },
-            Data(true),
-            doc.children,
-        )];
-    }
-
-    assert_eq!(
-        doc.validate_with_limits(ValidationLimits::default())
-            .map_err(|error| error.kind),
-        Err(Error::Depth)
-    );
-
-    assert_eq!(
-        doc.validate_with_limits(ValidationLimits {
-            depth: 128,
-            nodes: 128,
-            source_bytes: 0,
-            payload_bytes: 0,
-        })
-        .map(|view| view.nodes),
-        Ok(128)
+        build(
+            128,
+            ValidationLimits {
+                depth: 128,
+                nodes: 128,
+                ..limits
+            }
+        )
+        .unwrap()
+        .node_count(),
+        128
     );
 }
 
 #[test]
 fn siblings_must_follow_source_order_without_overlapping() {
-    let mut doc = MutableDocument {
-        source: "abcdef".into(),
-        children: vec![leaf(0, 2), leaf(2, 4), leaf(4, 6)],
-    };
-
-    let limits = ValidationLimits::default();
+    let build = |nodes| DocumentBuilder::from_nodes("abcdef".into(), nodes).finish();
 
     assert_eq!(
-        doc.validate_with_limits(limits)
-            .map(|view| view.nodes)
-            .map_err(|error| error.kind),
-        Ok(3)
+        build(vec![leaf(0, 2), leaf(2, 4), leaf(4, 6)])
+            .unwrap()
+            .node_count(),
+        3
     );
 
-    doc.children[1].span = Span { start: 1, end: 4 };
-
-    assert_eq!(
-        doc.validate_with_limits(limits)
-            .map(|view| view.nodes)
-            .map_err(|error| error.kind),
-        Err(Error::InvalidSpan)
-    );
-
-    doc.children[1].span = Span { start: 5, end: 6 };
-
-    assert_eq!(
-        doc.validate_with_limits(limits)
-            .map(|view| view.nodes)
-            .map_err(|error| error.kind),
-        Err(Error::InvalidSpan)
-    );
-
-    doc.children = vec![MutableNode::new(
-        Span { start: 0, end: 6 },
-        Data(true),
-        vec![leaf(1, 3), leaf(2, 4)],
-    )];
-
-    assert_eq!(
-        doc.validate_with_limits(limits)
-            .map(|view| view.nodes)
-            .map_err(|error| error.kind),
-        Err(Error::InvalidSpan)
-    );
+    for children in [
+        vec![leaf(0, 2), leaf(1, 4), leaf(4, 6)],
+        vec![leaf(0, 2), leaf(5, 6), leaf(4, 6)],
+        vec![NodeInput::new(
+            Span { start: 0, end: 6 },
+            Data(true),
+            vec![leaf(1, 3), leaf(2, 4)],
+        )],
+    ] {
+        assert_eq!(build(children).unwrap_err().kind, Error::InvalidSpan);
+    }
 }
 
 #[test]
-fn validated_borrow_can_use_the_producers_custom_limits() {
-    let doc = MutableDocument {
-        source: "x".repeat(ValidationLimits::default().source_bytes + 1),
-        children: vec![],
-    };
-
+fn builder_accepts_custom_source_limits() {
+    let source_bytes = ValidationLimits::default().source_bytes + 1;
+    let build = || DocumentBuilder::new("x".repeat(source_bytes));
     let limits = ValidationLimits {
-        source_bytes: doc.source.len(),
+        source_bytes,
         ..ValidationLimits::default()
     };
 
-    assert!(matches!(
-        doc.validate().map_err(|error| error.kind),
-        Err(Error::SourceBytes)
-    ));
-
+    assert_eq!(build().finish().unwrap_err().kind, Error::SourceBytes);
+    let document = build().finish_with_limits(limits).unwrap();
+    assert_eq!(document.stats().source_bytes, source_bytes);
     assert_eq!(
-        doc.validate_with_limits(limits).unwrap().source_bytes,
-        doc.source.len()
+        document
+            .check_limits(ValidationLimits::default())
+            .unwrap_err()
+            .kind,
+        Error::SourceBytes
     );
-
-    assert!(matches!(
-        doc.validate_with_limits(ValidationLimits {
-            source_bytes: doc.source.len() - 1,
-            ..limits
-        })
-        .map_err(|error| error.kind),
-        Err(Error::SourceBytes)
-    ));
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -275,12 +205,14 @@ impl NodeData for Owned {
 
 #[test]
 fn payload_limit_counts_native_node_data_before_consumption() {
-    let doc = MutableDocument {
-        source: String::new(),
-        children: vec![
-            MutableNode::leaf(Span { start: 0, end: 0 }, Owned("abc".into())),
-            MutableNode::leaf(Span { start: 0, end: 0 }, Owned("def".into())),
-        ],
+    let build = || {
+        DocumentBuilder::from_nodes(
+            String::new(),
+            vec![
+                NodeInput::leaf(Span { start: 0, end: 0 }, Owned("abc".into())),
+                NodeInput::leaf(Span { start: 0, end: 0 }, Owned("def".into())),
+            ],
+        )
     };
 
     let limits = ValidationLimits {
@@ -289,50 +221,57 @@ fn payload_limit_counts_native_node_data_before_consumption() {
     };
 
     assert_eq!(
-        doc.validate_with_limits(limits)
-            .map(|view| view.nodes)
+        build()
+            .finish_with_limits(limits)
+            .map(|view| view.node_count())
             .map_err(|error| error.kind),
         Err(Error::PayloadBytes)
     );
 
     assert_eq!(
-        doc.validate_with_limits(ValidationLimits {
-            payload_bytes: 6,
-            ..limits
-        })
-        .map(|view| view.nodes),
+        build()
+            .finish_with_limits(ValidationLimits {
+                payload_bytes: 6,
+                ..limits
+            })
+            .map(|view| view.node_count()),
         Ok(2)
     );
 
-    let huge = MutableDocument {
-        source: String::new(),
-        children: vec![MutableNode::leaf(
+    let huge = DocumentBuilder::from_nodes(
+        String::new(),
+        vec![NodeInput::leaf(
             Span { start: 0, end: 0 },
             Owned("x".repeat(ValidationLimits::default().payload_bytes + 1)),
         )],
-    };
+    );
 
     assert!(matches!(
-        huge.validate().map_err(|error| error.kind),
+        huge.finish().map_err(|error| error.kind),
         Err(Error::PayloadBytes)
     ));
 }
 
 #[test]
 fn diagnostics_and_scoped_walk_share_tree_coordinates() {
-    let mut document = MutableDocument {
-        source: "abcd".into(),
-        children: vec![
-            MutableNode::new(
-                Span { start: 0, end: 3 },
-                Data(true),
-                vec![leaf(0, 1), leaf(1, 3)],
-            ),
-            leaf(3, 4),
-        ],
+    let build = |valid| {
+        DocumentBuilder::from_nodes(
+            "abcd".into(),
+            vec![
+                NodeInput::new(
+                    Span { start: 0, end: 3 },
+                    Data(true),
+                    vec![
+                        leaf(0, 1),
+                        NodeInput::leaf(Span { start: 1, end: 3 }, Data(valid)),
+                    ],
+                ),
+                leaf(3, 4),
+            ],
+        )
     };
 
-    let validated = document.clone().finish().unwrap();
+    let validated = build(true).finish().unwrap();
 
     let mut locations = vec![];
     let mut seen = vec![];
@@ -351,12 +290,7 @@ fn diagnostics_and_scoped_walk_share_tree_coordinates() {
     );
     assert_eq!(seen, [(0, 0), (0, 1), (1, 1), (3, 0)]);
 
-    document.children[0].children[1]
-        .payload_mut::<Data>()
-        .unwrap()
-        .0 = false;
-
-    let error = document.validate().unwrap_err();
+    let error = build(false).finish().unwrap_err();
 
     assert_eq!(error.kind, Error::InvalidNode);
     assert_eq!(error.path, [0, 1]);
@@ -366,7 +300,7 @@ fn diagnostics_and_scoped_walk_share_tree_coordinates() {
 }
 
 #[test]
-fn checked_owner_reuses_validation_and_editing_discards_the_proof() {
+fn checked_owner_reuses_validation() {
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -391,7 +325,7 @@ fn checked_owner_reuses_validation_and_editing_discards_the_proof() {
             0
         }
 
-        fn validate_payload(&self, _: &[MutableNode]) -> Result<(), markdown_ast::PayloadError> {
+        fn validate_payload(&self, _: &[NodeInput]) -> Result<(), markdown_ast::PayloadError> {
             self.0.fetch_add(1, Ordering::Relaxed);
             Ok(())
         }
@@ -399,13 +333,13 @@ fn checked_owner_reuses_validation_and_editing_discards_the_proof() {
 
     let calls = Arc::new(AtomicUsize::new(0));
 
-    let document = MutableDocument {
-        source: "x".into(),
-        children: vec![MutableNode::leaf(
+    let document = DocumentBuilder::from_nodes(
+        "x".into(),
+        vec![NodeInput::leaf(
             Span { start: 0, end: 1 },
             Counted(calls.clone()),
         )],
-    }
+    )
     .finish()
     .unwrap();
 
@@ -414,30 +348,25 @@ fn checked_owner_reuses_validation_and_editing_discards_the_proof() {
     }
 
     assert_eq!(calls.load(Ordering::Relaxed), 1);
-    let mut draft = document.into_mutable();
-    draft.children[0].span.end = 2;
-
-    assert_eq!(draft.finish().unwrap_err().kind, Error::InvalidSpan);
-    assert_eq!(calls.load(Ordering::Relaxed), 1);
 }
 
 #[test]
-fn flat_nodes_preserve_subtrees_and_editable_round_trip() {
-    let draft = MutableDocument {
-        source: "abcd".into(),
-        children: vec![
-            MutableNode::new(
+fn flat_nodes_preserve_subtrees() {
+    let builder = DocumentBuilder::from_nodes(
+        "abcd".into(),
+        vec![
+            NodeInput::new(
                 Span { start: 0, end: 3 },
                 Data(true),
                 vec![
-                    MutableNode::new(Span { start: 0, end: 2 }, Data(true), vec![leaf(0, 2)]),
+                    NodeInput::new(Span { start: 0, end: 2 }, Data(true), vec![leaf(0, 2)]),
                     leaf(2, 3),
                 ],
             ),
             leaf(3, 4),
         ],
-    };
-    let document = draft.clone().finish().unwrap();
+    );
+    let document = builder.finish().unwrap();
     let root = document.first_child().unwrap();
     let first = root.first_child().unwrap();
     let leaf = first.first_child().unwrap();
@@ -463,18 +392,13 @@ fn flat_nodes_preserve_subtrees_and_editable_round_trip() {
         document.node(leaf.id()).unwrap().payload::<Data>(),
         Some(&Data(true))
     );
-
-    assert_eq!(document.into_mutable(), draft);
 }
 
 #[test]
 fn flat_node_ids_respect_custom_limits() {
     let count = usize::from(u16::MAX) + 2;
-    let draft = MutableDocument {
-        source: String::new(),
-        children: vec![leaf(0, 0); count],
-    };
-    let document = draft
+    let builder = DocumentBuilder::from_nodes(String::new(), vec![leaf(0, 0); count]);
+    let document = builder
         .finish_with_limits(ValidationLimits {
             nodes: count,
             ..ValidationLimits::default()

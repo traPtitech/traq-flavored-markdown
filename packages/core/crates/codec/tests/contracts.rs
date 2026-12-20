@@ -1,4 +1,4 @@
-use markdown_ast::{MutableDocument, MutableNode, NodeData, NodeRole, Span};
+use markdown_ast::{DocumentBuilder, NodeData, NodeInput, NodeRole, Span};
 use markdown_codec::Codec;
 use markdown_definitions::WireTypeKey;
 use serde::{Deserialize, Serialize};
@@ -24,7 +24,7 @@ impl NodeData for Score {
         0
     }
 
-    fn validate_payload(&self, children: &[MutableNode]) -> Result<(), markdown_ast::PayloadError> {
+    fn validate_payload(&self, children: &[NodeInput]) -> Result<(), markdown_ast::PayloadError> {
         let valid = children.is_empty();
 
         if valid {
@@ -60,13 +60,13 @@ impl NodeData for RenamedScore {
 fn shared_types_work_across_independent_registration_orders() {
     let mut producer = Codec::default();
 
-    let doc = MutableDocument {
-        source: "猫".into(),
-        children: vec![MutableNode::leaf(
+    let doc = DocumentBuilder::from_nodes(
+        "猫".into(),
+        vec![NodeInput::leaf(
             Span { start: 0, end: 3 },
             Score { value: 1.25 },
         )],
-    };
+    );
 
     let doc = doc.finish().unwrap();
     assert!(producer.encode(&doc).is_err());
@@ -90,7 +90,7 @@ fn shared_types_work_across_independent_registration_orders() {
     assert_eq!(producer.encode(&doc).unwrap(), bytes);
 }
 
-fn first(codec: &mut Codec) -> MutableDocument {
+fn first(codec: &mut Codec) -> DocumentBuilder {
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, WireTypeKey)]
     #[wire_type(key = "test.collision")]
     struct Collision {
@@ -114,13 +114,13 @@ fn first(codec: &mut Codec) -> MutableDocument {
 
     codec.register::<Collision>().unwrap();
 
-    MutableDocument {
-        source: "".into(),
-        children: vec![MutableNode::leaf(
+    DocumentBuilder::from_nodes(
+        "".into(),
+        vec![NodeInput::leaf(
             Span { start: 0, end: 0 },
             Collision { value: 1 },
         )],
-    }
+    )
 }
 
 fn second(codec: &mut Codec) -> markdown_codec::Result<()> {

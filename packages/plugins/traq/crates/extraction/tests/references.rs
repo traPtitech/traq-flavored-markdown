@@ -1,4 +1,4 @@
-use markdown_ast::{MutableDocument, MutableNode, Span};
+use markdown_ast::{DocumentBuilder, NodeInput, Span};
 use markdown_extractor::ExtractionPresetBuilder;
 use markdown_extractor::Extractor;
 use markdown_traq_contracts::{Reference, ReferenceKind};
@@ -25,10 +25,7 @@ fn normalized_references_preserve_order_duplicates_and_categories() {
         "あ".repeat(12),
     ];
 
-    let mut document = MutableDocument {
-        source: "x".repeat(forms.len() * 3),
-        children: vec![],
-    };
+    let mut roots = vec![];
 
     for target in [
         ReferenceKind::User,
@@ -36,9 +33,9 @@ fn normalized_references_preserve_order_duplicates_and_categories() {
         ReferenceKind::Channel,
     ] {
         for id in &forms {
-            let position = document.children.len();
+            let position = roots.len();
 
-            document.children.push(MutableNode::leaf(
+            roots.push(NodeInput::leaf(
                 Span {
                     start: position,
                     end: position + 1,
@@ -52,9 +49,8 @@ fn normalized_references_preserve_order_duplicates_and_categories() {
         }
     }
 
-    let result = extractor
-        .extract(&document.clone().finish().unwrap())
-        .unwrap();
+    let document = DocumentBuilder::from_nodes("x".repeat(roots.len()), roots);
+    let result = extractor.extract(&document.finish().unwrap()).unwrap();
 
     assert_eq!(result.mentions, vec![id; 7]);
     assert_eq!(result.group_mentions, vec![id; 7]);
@@ -70,12 +66,10 @@ fn normalized_references_preserve_order_duplicates_and_categories() {
         })
     );
 
-    document.children.clear();
+    let document = DocumentBuilder::new("");
 
     assert_eq!(
-        extractor
-            .extract(&document.clone().finish().unwrap())
-            .unwrap(),
+        extractor.extract(&document.finish().unwrap()).unwrap(),
         References::default()
     );
 }

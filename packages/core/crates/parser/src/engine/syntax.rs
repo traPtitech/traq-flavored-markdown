@@ -1,5 +1,5 @@
 use super::{Budget, ParsePhase};
-use crate::{AnyPayload, Document, MutableNode, ParseError, Span};
+use crate::{AnyPayload, Document, NodeInput, ParseError, Span};
 
 /// Source facts supplied by syntax rules, independent of rendering policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,13 +71,13 @@ pub struct ParsedSyntax {
 pub(super) struct ParsedNodes(ParsedNodesKind);
 
 enum ParsedNodesKind {
-    Plain(Vec<MutableNode>),
+    Plain(Vec<NodeInput>),
     Captured(CapturedNodes),
 }
 
 #[derive(Default)]
 struct CapturedNodes {
-    nodes: Vec<MutableNode>,
+    nodes: Vec<NodeInput>,
     syntax: Vec<NodeSyntax>,
 }
 
@@ -91,12 +91,12 @@ impl ParsedNodes {
     }
 
     pub fn from_nodes(
-        nodes: Vec<MutableNode>,
+        nodes: Vec<NodeInput>,
         capture: bool,
         budget: &mut Budget,
     ) -> Result<Self, ParseError> {
         fn unknown(
-            nodes: &[MutableNode],
+            nodes: &[NodeInput],
             budget: &mut Budget,
             depth: usize,
         ) -> Result<Vec<NodeSyntax>, ParseError> {
@@ -112,7 +112,7 @@ impl ParsedNodes {
                 .map(|node| {
                     Ok(NodeSyntax {
                         source: None,
-                        children: unknown(&node.children, budget, depth + 1)?,
+                        children: unknown(node.children(), budget, depth + 1)?,
                     })
                 })
                 .collect()
@@ -138,13 +138,13 @@ impl ParsedNodes {
     ) -> Result<(), ParseError> {
         match (&mut self.0, children.0) {
             (ParsedNodesKind::Plain(nodes), ParsedNodesKind::Plain(children)) => {
-                nodes.push(MutableNode::new(span, payload, children));
+                nodes.push(NodeInput::new(span, payload, children));
             }
 
             (ParsedNodesKind::Captured(parent), ParsedNodesKind::Captured(children)) => {
                 parent
                     .nodes
-                    .push(MutableNode::new(span, payload, children.nodes));
+                    .push(NodeInput::new(span, payload, children.nodes));
                 parent.syntax.push(NodeSyntax {
                     source,
                     children: children.syntax,
@@ -160,7 +160,7 @@ impl ParsedNodes {
     pub fn into_parts(
         self,
         capture: bool,
-    ) -> Result<(Vec<MutableNode>, Vec<NodeSyntax>), ParseError> {
+    ) -> Result<(Vec<NodeInput>, Vec<NodeSyntax>), ParseError> {
         match (capture, self.0) {
             (true, ParsedNodesKind::Captured(parsed)) => Ok((parsed.nodes, parsed.syntax)),
             (false, ParsedNodesKind::Plain(nodes)) => Ok((nodes, vec![])),
@@ -259,7 +259,7 @@ impl SyntaxTable {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{MutableDocument, NodeData, ParseLimits};
+    use crate::{DocumentBuilder, NodeData, ParseLimits};
 
     #[derive(Debug, Clone, PartialEq)]
     struct Opaque;
@@ -302,18 +302,17 @@ mod tests {
             ..ParseLimits::default()
         });
 
-        let leaf =
-            ParsedNodes::from_nodes(vec![MutableNode::leaf(span, Opaque)], true, &mut budget)
-                .unwrap();
+        let leaf = ParsedNodes::from_nodes(vec![NodeInput::leaf(span, Opaque)], true, &mut budget)
+            .unwrap();
 
         assert_eq!(leaf.into_parts(true).unwrap().1, [NodeSyntax::default()]);
 
         assert!(
             ParsedNodes::from_nodes(
-                vec![MutableNode::new(
+                vec![NodeInput::new(
                     span,
                     Opaque,
-                    vec![MutableNode::leaf(span, Opaque)]
+                    vec![NodeInput::leaf(span, Opaque)]
                 )],
                 true,
                 &mut budget,
@@ -325,14 +324,15 @@ mod tests {
     #[test]
     fn validation_checks_root_and_nested_sibling_counts() {
         let span = Span { start: 0, end: 0 };
-        let document = Document::new(MutableDocument {
-            source: String::new(),
-            children: vec![MutableNode::new(
+        let document = DocumentBuilder::from_nodes(
+            String::new(),
+            vec![NodeInput::new(
                 span,
                 Opaque,
-                vec![MutableNode::leaf(span, Opaque)],
+                vec![NodeInput::leaf(span, Opaque)],
             )],
-        })
+        )
+        .finish()
         .unwrap();
 
         for children in [

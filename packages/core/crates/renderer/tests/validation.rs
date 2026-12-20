@@ -1,4 +1,4 @@
-use markdown_ast::{MutableDocument, MutableNode, NodeData, NodeRole, Span};
+use markdown_ast::{DocumentBuilder, NodeData, NodeInput, NodeRole, Span};
 use markdown_definitions::PluginDeclaration as Declaration;
 use markdown_renderer::RenderPlugin;
 use markdown_renderer::RenderPresetBuilder;
@@ -61,7 +61,7 @@ impl NodeData for Invalid {
         0
     }
 
-    fn validate_payload(&self, _: &[MutableNode]) -> Result<(), markdown_ast::PayloadError> {
+    fn validate_payload(&self, _: &[NodeInput]) -> Result<(), markdown_ast::PayloadError> {
         let valid = false;
 
         if valid {
@@ -90,8 +90,8 @@ impl NodeData for Unknown {
     }
 }
 
-fn leaf<T: NodeData>(value: T) -> MutableNode {
-    MutableNode::leaf(Span { start: 0, end: 0 }, value)
+fn leaf<T: NodeData>(value: T) -> NodeInput {
+    NodeInput::leaf(Span { start: 0, end: 0 }, value)
 }
 
 fn renderer(calls: Arc<AtomicUsize>) -> Renderer {
@@ -126,22 +126,21 @@ fn suppressed_descendants_are_checked_before_running_any_handler() {
         (leaf(Unknown), "unsupported_node"),
         (leaf(Invalid), "invalid_node"),
         (
-            MutableNode::leaf(Span { start: 1, end: 2 }, Text("bad span".into())),
+            NodeInput::leaf(Span { start: 1, end: 2 }, Text("bad span".into())),
             "invalid_node",
         ),
     ] {
-        let doc = MutableDocument {
-            source: "é".into(),
-            children: vec![MutableNode::new(
+        let doc = DocumentBuilder::from_nodes(
+            "é".into(),
+            vec![NodeInput::new(
                 Span { start: 0, end: 2 },
                 Hidden,
                 vec![child],
             )],
-        };
+        );
 
         assert_eq!(
-            doc.clone()
-                .finish()
+            doc.finish()
                 .map_err(markdown_renderer::Error::from)
                 .and_then(|doc| renderer.render(&doc))
                 .map_err(|error| error.code()),
@@ -156,14 +155,14 @@ fn suppressed_descendants_are_checked_before_running_any_handler() {
 fn resource_boundaries_and_per_render_budgets_are_preserved() {
     let renderer = renderer(Arc::new(AtomicUsize::new(0)));
 
-    let mut doc = MutableDocument {
-        source: String::new(),
-        children: vec![leaf(Text("x".repeat(1_048_576)))],
-    };
+    let build = |nodes| DocumentBuilder::from_nodes(String::new(), nodes);
+    let doc = build(vec![leaf(Text("x".repeat(1_048_576)))])
+        .finish()
+        .unwrap();
 
     assert_eq!(
         renderer
-            .render(&doc.clone().finish().unwrap())
+            .render(&doc)
             .map_err(|error| error.code())
             .unwrap()
             .len(),
@@ -172,29 +171,27 @@ fn resource_boundaries_and_per_render_budgets_are_preserved() {
 
     assert_eq!(
         renderer
-            .render(&doc.clone().finish().unwrap())
+            .render(&doc)
             .map_err(|error| error.code())
             .unwrap()
             .len(),
         1_048_576
     );
 
-    doc.children[0] = leaf(Text("x".repeat(1_048_577)));
+    let doc = build(vec![leaf(Text("x".repeat(1_048_577)))]);
 
     assert_eq!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_renderer::Error::from)
             .and_then(|doc| renderer.render(&doc))
             .map_err(|error| error.code()),
         Err("resource_limit")
     );
 
-    doc.children = vec![leaf(Text(String::new())); 16_384];
+    let doc = build(vec![leaf(Text(String::new())); 16_384]);
 
     assert_eq!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_renderer::Error::from)
             .and_then(|doc| renderer.render(&doc))
             .map_err(|error| error.code())
@@ -202,11 +199,10 @@ fn resource_boundaries_and_per_render_budgets_are_preserved() {
         ""
     );
 
-    doc.children.push(leaf(Text(String::new())));
+    let doc = build(vec![leaf(Text(String::new())); 16_385]);
 
     assert_eq!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_renderer::Error::from)
             .and_then(|doc| renderer.render(&doc))
             .map_err(|error| error.code()),
@@ -216,14 +212,13 @@ fn resource_boundaries_and_per_render_budgets_are_preserved() {
     let mut node = leaf(Text(String::new()));
 
     for _ in 1..64 {
-        node = MutableNode::new(Span { start: 0, end: 0 }, Hidden, vec![node]);
+        node = NodeInput::new(Span { start: 0, end: 0 }, Hidden, vec![node]);
     }
 
-    doc.children = vec![node];
+    let doc = build(vec![node.clone()]);
 
     assert_eq!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_renderer::Error::from)
             .and_then(|doc| renderer.render(&doc))
             .map_err(|error| error.code())
@@ -231,27 +226,24 @@ fn resource_boundaries_and_per_render_budgets_are_preserved() {
         "hidden"
     );
 
-    doc.children = vec![MutableNode::new(
+    let doc = build(vec![NodeInput::new(
         Span { start: 0, end: 0 },
         Hidden,
-        doc.children,
-    )];
+        vec![node],
+    )]);
 
     assert_eq!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_renderer::Error::from)
             .and_then(|doc| renderer.render(&doc))
             .map_err(|error| error.code()),
         Err("resource_limit")
     );
 
-    doc.children.clear();
-    doc.source = "x".repeat(65_536);
+    let doc = DocumentBuilder::new("x".repeat(65_536));
 
     assert_eq!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_renderer::Error::from)
             .and_then(|doc| renderer.render(&doc))
             .map_err(|error| error.code())
@@ -259,11 +251,10 @@ fn resource_boundaries_and_per_render_budgets_are_preserved() {
         ""
     );
 
-    doc.source.push('x');
+    let doc = DocumentBuilder::new("x".repeat(65_537));
 
     assert_eq!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_renderer::Error::from)
             .and_then(|doc| renderer.render(&doc))
             .map_err(|error| error.code()),
@@ -283,12 +274,12 @@ fn oversized_native_payload_is_rejected_before_a_handler_clones_it() {
     builder.add(&plugin).unwrap();
     let renderer = Renderer::new(&builder.build().unwrap());
 
-    let document = MutableDocument {
-        source: String::new(),
-        children: vec![leaf(Text(
-            "x".repeat(markdown_ast::ValidationLimits::default().payload_bytes + 1),
-        ))],
-    };
+    let document = DocumentBuilder::from_nodes(
+        String::new(),
+        vec![leaf(Text("x".repeat(
+            markdown_ast::ValidationLimits::default().payload_bytes + 1,
+        )))],
+    );
 
     assert_eq!(
         document
@@ -318,13 +309,10 @@ fn writer_charges_each_byte_once_through_deep_wrappers_and_bounds_captures() {
     let mut root = leaf(Text("hello".into()));
 
     for _ in 1..64 {
-        root = MutableNode::new(Span { start: 0, end: 0 }, Hidden, vec![root]);
+        root = NodeInput::new(Span { start: 0, end: 0 }, Hidden, vec![root]);
     }
 
-    let document = MutableDocument {
-        source: String::new(),
-        children: vec![root],
-    };
+    let document = DocumentBuilder::from_nodes(String::new(), vec![root]);
 
     let document = document.finish().unwrap();
     let limits = RenderLimits {

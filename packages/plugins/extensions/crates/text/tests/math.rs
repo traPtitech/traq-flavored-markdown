@@ -1,4 +1,4 @@
-use markdown_ast::{MutableDocument, MutableNode, Span};
+use markdown_ast::{DocumentBuilder, NodeInput, Span};
 use markdown_extensions_contracts::{BlockMath, InlineMath};
 use markdown_extensions_text::math::{self, Options, Style};
 use markdown_renderer::RenderPlugin;
@@ -12,13 +12,13 @@ fn renderer(plugin: &RenderPlugin) -> Renderer {
 }
 
 fn document() -> markdown_ast::Document {
-    MutableDocument {
-        source: String::new(),
-        children: vec![
-            MutableNode::leaf(Span { start: 0, end: 0 }, InlineMath { tex: "x".into() }),
-            MutableNode::leaf(Span { start: 0, end: 0 }, BlockMath { tex: "y".into() }),
+    DocumentBuilder::from_nodes(
+        String::new(),
+        vec![
+            NodeInput::leaf(Span { start: 0, end: 0 }, InlineMath { tex: "x".into() }),
+            NodeInput::leaf(Span { start: 0, end: 0 }, BlockMath { tex: "y".into() }),
         ],
-    }
+    )
     .finish()
     .unwrap()
 }

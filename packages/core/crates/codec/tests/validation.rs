@@ -1,4 +1,4 @@
-use markdown_ast::{MutableDocument, MutableNode, NodeData, NodeRole, Span};
+use markdown_ast::{DocumentBuilder, NodeData, NodeInput, NodeRole, Span};
 use markdown_codec::Codec;
 mod support;
 use markdown_definitions::WireTypeKey;
@@ -26,7 +26,7 @@ impl NodeData for Group {
         0
     }
 
-    fn validate_payload(&self, children: &[MutableNode]) -> Result<(), markdown_ast::PayloadError> {
+    fn validate_payload(&self, children: &[NodeInput]) -> Result<(), markdown_ast::PayloadError> {
         let valid = {
             CHECKS.fetch_add(1, Ordering::Relaxed);
 
@@ -53,20 +53,21 @@ fn type_owned_checks_apply_once_per_node_in_both_directions() {
 
     let span = Span { start: 0, end: 1 };
 
-    let mut doc = MutableDocument {
-        source: "x".into(),
-        children: vec![MutableNode::new(
+    let doc = DocumentBuilder::from_nodes(
+        "x".into(),
+        vec![NodeInput::new(
             span,
             Group {},
-            vec![MutableNode::new(
+            vec![NodeInput::new(
                 span,
                 Group {},
-                vec![MutableNode::leaf(span, Text { value: "x".into() })],
+                vec![NodeInput::leaf(span, Text { value: "x".into() })],
             )],
         )],
-    };
+    );
 
-    let bytes = codec.encode(&doc.clone().finish().unwrap()).unwrap();
+    let doc = doc.finish().unwrap();
+    let bytes = codec.encode(&doc).unwrap();
 
     assert_eq!(CHECKS.swap(0, Ordering::Relaxed), 2);
 
@@ -115,22 +116,17 @@ fn type_owned_checks_apply_once_per_node_in_both_directions() {
         "tightening limits uses validation facts"
     );
 
-    assert_eq!(validated.into_mutable(), doc);
-    assert_eq!(codec.decode(&bytes).unwrap().into_mutable(), doc);
+    assert_eq!(validated, doc);
+    assert_eq!(codec.decode(&bytes).unwrap(), doc);
     assert_eq!(CHECKS.swap(0, Ordering::Relaxed), 2);
 
-    doc.children[0]
-        .children
-        .push(MutableNode::leaf(span, Heading { level: 2 }));
+    let heading = |level| NodeInput::leaf(span, Heading { level });
+    let build = |node| DocumentBuilder::from_nodes("x".into(), vec![node]).finish();
 
-    assert!(doc.validate().is_err()); // The child is valid, but this parent forbids its type.
+    assert!(build(NodeInput::new(span, Group {}, vec![heading(2)])).is_err());
 
-    doc.children = vec![MutableNode::leaf(span, Heading { level: 2 })];
-
-    let json = String::from_utf8(codec.encode(&doc.clone().finish().unwrap()).unwrap()).unwrap();
-    doc.children[0].payload_mut::<Heading>().unwrap().level = 7;
-
-    assert!(doc.validate().is_err());
+    let json = String::from_utf8(codec.encode(&build(heading(2)).unwrap()).unwrap()).unwrap();
+    assert!(build(heading(7)).is_err());
 
     assert!(
         codec

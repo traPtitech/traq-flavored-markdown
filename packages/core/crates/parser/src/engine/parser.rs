@@ -2,7 +2,7 @@ use super::{
     Budget, Grammar, ParseError, ParseLimits, ParseResource, ParseState, block, inline,
     source::SourceView,
 };
-use markdown_ast::{Document, MutableDocument, ValidationErrorKind, ValidationLimits};
+use markdown_ast::{Document, DocumentBuilder, ValidationErrorKind, ValidationLimits};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Parser {
@@ -75,37 +75,30 @@ impl Parser {
 
         let (nodes, syntax) = children.into_parts(capture)?;
 
-        let document = MutableDocument {
-            source: source.into(),
-            children: nodes,
-        };
-
         let remaining_work = budget.remaining_work();
 
-        let document = Document::with_limits(
-            document,
-            ValidationLimits {
+        let document = DocumentBuilder::from_nodes(source.into(), nodes)
+            .finish_with_limits(ValidationLimits {
                 nodes: self.limits.document.nodes.min(remaining_work),
                 ..self.limits.document
-            },
-        )
-        .map_err(|error| match error.kind {
-            ValidationErrorKind::SourceBytes => {
-                ParseError::limit(ParseResource::SourceBytes, self.limits)
-            }
-            ValidationErrorKind::PayloadBytes => {
-                ParseError::limit(ParseResource::PayloadBytes, self.limits)
-            }
+            })
+            .map_err(|error| match error.kind {
+                ValidationErrorKind::SourceBytes => {
+                    ParseError::limit(ParseResource::SourceBytes, self.limits)
+                }
+                ValidationErrorKind::PayloadBytes => {
+                    ParseError::limit(ParseResource::PayloadBytes, self.limits)
+                }
 
-            ValidationErrorKind::Nodes if remaining_work <= self.limits.document.nodes => {
-                ParseError::limit(ParseResource::Work, self.limits)
-            }
+                ValidationErrorKind::Nodes if remaining_work <= self.limits.document.nodes => {
+                    ParseError::limit(ParseResource::Work, self.limits)
+                }
 
-            ValidationErrorKind::Nodes => ParseError::limit(ParseResource::Nodes, self.limits),
-            ValidationErrorKind::Depth => ParseError::limit(ParseResource::Depth, self.limits),
+                ValidationErrorKind::Nodes => ParseError::limit(ParseResource::Nodes, self.limits),
+                ValidationErrorKind::Depth => ParseError::limit(ParseResource::Depth, self.limits),
 
-            _ => ParseError::InvalidDocument(error),
-        })?;
+                _ => ParseError::InvalidDocument(error),
+            })?;
 
         budget.spend(document.node_count())?;
 
