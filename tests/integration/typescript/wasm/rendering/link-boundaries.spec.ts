@@ -144,7 +144,7 @@ test('fallback image labels retain formatting and resolved references without ne
     `[![${label.replace('[child](https://child.test)', 'child')}](${image})](${page})`
   ]) {
     const document = parser.parse(source).ast()
-    const snapshot = document.toMutable()
+    const snapshot = structuredClone(document.document)
 
     for (const renderer of [views.renderStandard, views.renderCondensed]) {
       const html = renderer(document)

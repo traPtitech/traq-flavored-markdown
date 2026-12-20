@@ -12,51 +12,25 @@ export interface NodeVariant {
   data: unknown
 }
 
-export type MutableNode<
-  Kind extends { kind: string; data: unknown } = {
-    kind: string
-    data: unknown
-  }
-> = Kind & { span: Span; children?: MutableNode<Kind>[] | undefined }
-
-export interface MutableDocument<
-  Kind extends { kind: string; data: unknown } = {
-    kind: string
-    data: unknown
-  }
-> {
-  source: string
-  children: MutableNode<Kind>[]
-}
-
 export type DeepReadonly<T> = T extends (...args: never[]) => unknown
   ? T
   : T extends object
     ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
     : T
 
-/** Nodes exposed by owned snapshots and consumers cannot be edited. */
-export type ReadonlyNode<
-  Kind extends { kind: string; data: unknown } = {
-    kind: string
-    data: unknown
+/** A read-only node with its original source range. */
+export type Node<Kind extends NodeVariant = NodeVariant> =
+  DeepReadonly<Kind> & {
+    readonly span: Readonly<Span>
+    readonly children?: readonly Node<Kind>[] | undefined
   }
-> = DeepReadonly<Kind> & {
-  readonly span: Readonly<Span>
-  readonly children?: readonly ReadonlyNode<Kind>[] | undefined
-}
 
-export interface ReadonlyDocument<
-  Kind extends { kind: string; data: unknown } = {
-    kind: string
-    data: unknown
-  }
-> {
+export interface Document<Kind extends NodeVariant = NodeVariant> {
   readonly source: string
-  readonly children: readonly ReadonlyNode<Kind>[]
+  readonly children: readonly Node<Kind>[]
 }
 
-export type DocumentInput = ReadonlyDocument | DocumentContext | FlatInput
+export type DocumentInput = Document | DocumentContext | FlatInput
 export { FlatInput, type FlatRecord } from './document/snapshot.js'
 
 export type { Location } from './document/snapshot.js'

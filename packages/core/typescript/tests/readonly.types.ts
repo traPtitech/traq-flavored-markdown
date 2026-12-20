@@ -51,9 +51,6 @@ export function schemaTypes() {
     void other
   }
 
-  const draft = document.toMutable()
-  draft.children[0]!.data.value = 'editable'
-
   // @ts-expect-error Specific node unions require their validating schema.
   new DocumentContext<{ kind: 'text'; data: string }>({
     source: '',

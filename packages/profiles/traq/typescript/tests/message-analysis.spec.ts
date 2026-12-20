@@ -1,11 +1,7 @@
-import type { MutableNode } from '@traq-flavored-markdown/core'
 import { defineNode } from '@traq-flavored-markdown/core'
 import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/definitions'
 import { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
-import type {
-  ReadonlyDocument,
-  ReadonlyNode
-} from '@traq-flavored-markdown/core/renderer'
+import type { Document, Node } from '@traq-flavored-markdown/core/renderer'
 import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { expect, test } from 'bun:test'
 
@@ -53,7 +49,7 @@ test('SDK composes returned built-in values with third-party plugins', () => {
 
   const source = '*'
 
-  const document: ReadonlyDocument = {
+  const document: Document = {
     source,
     children: [
       {
@@ -128,7 +124,7 @@ test('message preparation includes custom inline roles before validating builtin
   expect(renderer.renderCondensed(input)).toBe('<mark>custom</mark>')
 })
 
-function text(value: string, start: number): ReadonlyNode {
+function text(value: string, start: number): Node {
   return {
     kind: names.Text,
     data: { value },
@@ -141,7 +137,7 @@ function link(
   label: string,
   start: number,
   destination = file
-): ReadonlyNode {
+): Node {
   return {
     kind: names.Link,
     data: {
@@ -187,7 +183,7 @@ test('resource identity includes its kind when file and message UUIDs coincide',
 test('message analysis suppresses trailing cards without changing the AST', () => {
   const source = `body\n${file}`
 
-  const paragraph: ReadonlyNode = {
+  const paragraph: Node = {
     kind: names.Paragraph,
     data: {},
     span: { start: 0, end: source.length },
@@ -198,7 +194,7 @@ test('message analysis suppresses trailing cards without changing the AST', () =
     ]
   }
 
-  const document: ReadonlyDocument = { source, children: [paragraph] }
+  const document: Document = { source, children: [paragraph] }
   const original = structuredClone(document)
 
   expect(views.renderStandard(document)).toBe('<p>body</p>\n')
@@ -210,7 +206,7 @@ test('message analysis suppresses trailing cards without changing the AST', () =
 test('rejected links remain visible and do not produce cards', () => {
   const source = `body\n${file}`
 
-  const document: ReadonlyDocument = {
+  const document: Document = {
     source,
     children: [
       {
@@ -244,7 +240,7 @@ test('rejected links remain visible and do not produce cards', () => {
 test('condensed labels come from an overlay while explicit links retain markup', () => {
   const source = `[file](${file})`
 
-  const document: ReadonlyDocument = {
+  const document: Document = {
     source,
     children: [
       {
@@ -287,14 +283,15 @@ test('message consumers preserve owned input and reject invalid trees', () => {
   expect(views.renderStandard(document)).toBe('after')
   expect(views.renderCondensed(document)).toBe('after')
 
-  const cycle: MutableNode = {
+  const children: Node[] = []
+  const cycle: Node = {
     kind: 'custom',
     data: {},
     span: { start: 0, end: 0 },
-    children: []
+    children
   }
 
-  cycle.children!.push(cycle)
+  children.push(cycle)
 
   expect(() => views.renderStandard({ source: '', children: [cycle] })).toThrow(
     /tree/

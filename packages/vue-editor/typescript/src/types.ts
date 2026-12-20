@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/core'
-import type { ParsedDocument, ReadonlyNode } from '@traq-flavored-markdown/sdk'
+import type { Node, ParsedDocument } from '@traq-flavored-markdown/sdk'
 import type {
   EditorRange,
   LineBreakOptions,
@@ -35,7 +35,7 @@ export interface MarkdownServices {
   /** Describe source regions and optional editing policies for inline previews. */
   analyze(source: string): SourceAnalysis
   /** Return trusted HTML for a node belonging to the supplied document. */
-  render(document: ParsedDocument, node: ReadonlyNode): string
+  render(document: ParsedDocument, node: Node): string
 }
 
 export type PastePlan =

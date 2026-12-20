@@ -1,9 +1,4 @@
-import type {
-  ReadonlyDocument as Document,
-  MutableNode,
-  ReadonlyNode as Node,
-  NodeVariant
-} from '../ast.js'
+import type { Document, Node, NodeVariant } from '../ast.js'
 import { dataField, utf8ByteLength } from '../boundary.js'
 import { JsonBoundaryError, JsonSnapshot } from '../bounded-json.js'
 import type { DocumentLimits } from '../document.js'
@@ -315,7 +310,7 @@ export function snapshotDocument(
         payloadFailure(cause)
       }
 
-      const snapshot: MutableNode = {
+      const snapshot: Node = {
         kind: wireKind,
         span: Object.freeze(span),
         data

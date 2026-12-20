@@ -1,7 +1,4 @@
-import type {
-  ReadonlyDocument,
-  ReadonlyNode
-} from '@traq-flavored-markdown/core'
+import type { Document, Node } from '@traq-flavored-markdown/core'
 import { expect, test } from 'bun:test'
 
 import { names } from '../src/generated/nodes.js'
@@ -163,34 +160,34 @@ test('a rejected image inside a link keeps the enclosing destination even when i
 })
 
 test('list layout uses visible children and applies item replacement through renderChildren', () => {
-  const text = (start: number): ReadonlyNode => ({
+  const text = (start: number): Node => ({
     kind: names.Text,
     data: { value: start ? 'b' : 'a' },
     span: { start, end: start + 1 }
   })
 
-  const paragraph = (start: number): ReadonlyNode => ({
+  const paragraph = (start: number): Node => ({
     kind: names.Paragraph,
     data: {},
     span: { start, end: start + 1 },
     children: [text(start)]
   })
 
-  const first: ReadonlyNode = {
+  const first: Node = {
     kind: names.ListItem,
     data: {},
     span: { start: 0, end: 1 },
     children: [paragraph(0)]
   }
 
-  const second: ReadonlyNode = {
+  const second: Node = {
     kind: names.ListItem,
     data: {},
     span: { start: 1, end: 2 },
     children: [paragraph(1)]
   }
 
-  const document: ReadonlyDocument = {
+  const document: Document = {
     source: 'ab',
     children: [
       {

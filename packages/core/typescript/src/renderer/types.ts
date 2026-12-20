@@ -1,12 +1,12 @@
-import type { DeepReadonly, DocumentInput, ReadonlyNode, Span } from '../ast.js'
+import type { DeepReadonly, DocumentInput, Node, Span } from '../ast.js'
 import type { DocumentConsumer } from '../document-consumer.js'
 import type { DocumentContext } from '../document.js'
 import type { NodeDefinition, NodeVariant } from '../nodes.js'
 
-export type { DocumentInput, ReadonlyNode, ReadonlyDocument } from '../ast.js'
+export type { DocumentInput, Node, Document } from '../ast.js'
 
 export interface RenderedChild {
-  readonly node: ReadonlyNode
+  readonly node: Node
   readonly html: string
 }
 
@@ -14,21 +14,21 @@ export interface RenderContext {
   /** Rendering a link's label; handlers must not create another anchor. */
   insideLink: boolean
   /** Ancestors in outermost-to-innermost order, excluding the current node. */
-  ancestors: readonly ReadonlyNode[]
+  ancestors: readonly Node[]
   /** Position among the node's original siblings. */
   index: number
 
   /** Narrow an owned node using a contract already validated by its schema. */
   matches<Variant extends NodeVariant>(
-    node: ReadonlyNode,
+    node: Node,
     definition: NodeDefinition<Variant>
-  ): node is ReadonlyNode & ReadonlyNode<Variant>
+  ): node is Node & Node<Variant>
 
   /** Get a typed ancestor whose contract was validated by the document schema. */
   parent<Variant extends NodeVariant>(
     definition: NodeDefinition<Variant>,
     distance?: number
-  ): ReadonlyNode<Variant> | undefined
+  ): Node<Variant> | undefined
 
   source: string
   /** Escape text before including it in a custom HTML handler. */
@@ -41,14 +41,14 @@ export interface RenderContext {
   ): string
 
   /** Dispatch an existing document node with its original ancestry and plan. */
-  renderNode(node: ReadonlyNode): string
+  renderNode(node: Node): string
   sourceSlice(span: Span): string
-  fallback(node: ReadonlyNode): string
+  fallback(node: Node): string
 }
 
 /** Handlers return trusted HTML. Escape values obtained from the document. */
 export type Handler<K extends NodeVariant = NodeVariant> = (
-  node: ReadonlyNode & DeepReadonly<K>,
+  node: Node & DeepReadonly<K>,
   context: RenderContext
 ) => string
 
@@ -63,10 +63,10 @@ export interface HtmlPreset {
 
 /** Presentation changes keyed by original or snapshot nodes in this document. */
 export interface RenderPlan {
-  roots?: readonly ReadonlyNode[] | undefined
-  omittedNodes?: ReadonlySet<ReadonlyNode> | undefined
+  roots?: readonly Node[] | undefined
+  omittedNodes?: ReadonlySet<Node> | undefined
   /** Plain text to show in place of a node's rendered children. */
-  childText?: ReadonlyMap<ReadonlyNode, string> | undefined
+  childText?: ReadonlyMap<Node, string> | undefined
   /** Separator between selected roots, for flattened document views. */
   rootSeparator?: string | undefined
 }

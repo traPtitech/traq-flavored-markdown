@@ -1,6 +1,6 @@
 import {
   DocumentSchema,
-  type MutableNode,
+  type Node,
   defineNode
 } from '@traq-flavored-markdown/core'
 import { expect, test } from 'bun:test'
@@ -152,7 +152,7 @@ test('flat records bind deeply nested ASTs without a recursive wire schema', () 
         data: { value: 'x' }
       }
     ]
-  } as MutableNode
+  } as Node
 
   for (let index = 0; index < 60; index++) {
     root = {

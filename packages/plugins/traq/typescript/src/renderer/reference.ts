@@ -1,11 +1,11 @@
 import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
-import type { ReadonlyNode } from '@traq-flavored-markdown/core/renderer'
+import type { Node } from '@traq-flavored-markdown/core/renderer'
 import type { Reference } from '@traq-flavored-markdown/plugin-traq/nodes'
 
 import type { TraqHtmlOptions } from './types.js'
 
 export function renderReference(
-  node: ReadonlyNode & { data: Reference },
+  node: Node & { data: Reference },
   resolve: TraqHtmlOptions['resolveReference'],
   validateLink: (destination: string) => boolean,
   linkAttributes: Readonly<Record<string, string>>

@@ -1,12 +1,10 @@
-import type { DeepReadonly, ReadonlyNode } from '../ast.js'
+import type { DeepReadonly, Node } from '../ast.js'
 import type { NodeDefinition } from '../nodes.js'
 import { PluginDeclaration } from './definitions.js'
 import type { Handler, RenderContext } from './types.js'
 
 type NodeFor<D> =
-  D extends NodeDefinition<infer K>
-    ? ReadonlyNode & DeepReadonly<K>
-    : ReadonlyNode
+  D extends NodeDefinition<infer K> ? Node & DeepReadonly<K> : Node
 
 type DefinedHandler<D> = (node: NodeFor<D>, context: RenderContext) => string
 

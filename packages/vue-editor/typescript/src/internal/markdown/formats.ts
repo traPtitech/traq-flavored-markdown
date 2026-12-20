@@ -1,4 +1,4 @@
-import type { ParsedDocument, ReadonlyNode } from '@traq-flavored-markdown/sdk'
+import type { Node, ParsedDocument } from '@traq-flavored-markdown/sdk'
 import type {
   InlinePreviewEditing,
   SourceAnalysis as MarkdownSourceAnalysis,
@@ -35,7 +35,7 @@ export type MarkdownFormat = FormatBase &
         readonly replacement: Readonly<{
           text: string
           document: ParsedDocument
-          node: ReadonlyNode
+          node: Node
           renderKey: string
         }>
 

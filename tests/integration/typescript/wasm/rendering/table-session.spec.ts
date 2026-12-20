@@ -57,7 +57,7 @@ test('table rows and cells participate in ancestry, handler replacement and rend
 })
 
 test('both message views use the canonical table with a custom schema', () => {
-  const document = parser.parse('| head |\n| - |\n| body |').ast().toMutable()
+  const document = parser.parse('| head |\n| - |\n| body |').ast().document
   const input = new DocumentContext(document)
 
   const view = createMessageRenderer({

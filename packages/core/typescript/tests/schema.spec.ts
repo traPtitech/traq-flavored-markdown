@@ -85,7 +85,7 @@ test('document boundary errors identify the failing source path and resource', (
   }
 })
 
-test('schemas own their contracts and editing requires an explicit independent draft', () => {
+test('schemas reuse owned snapshots and detach external inputs', () => {
   let validations = 0
 
   const text = defineNode<{ kind: 'text'; data: { value: string } }>(
@@ -104,21 +104,22 @@ test('schemas own their contracts and editing requires an explicit independent d
 
   const schema = new DocumentSchema([text])
 
-  const document = schema.createDocument({
+  const input = {
     source: '',
     children: [
       { kind: 'text', data: { value: 'original' }, span: { start: 0, end: 0 } }
     ]
-  })
+  }
+  const document = schema.createDocument(input)
 
   expect(schema.createDocument(document)).toBe(document)
   expect(schema.withUnknownNodes().createDocument(document)).toBe(document)
   expect(validations).toBe(1)
-  const draft = document.toMutable()
-  draft.children[0]!.data.value = 'changed'
+
+  input.children[0]!.data.value = 'changed'
   expect(document.document.children[0]!.data.value).toBe('original')
 
-  expect(schema.createDocument(draft).document.children[0]!.data.value).toBe(
+  expect(schema.createDocument(input).document.children[0]!.data.value).toBe(
     'changed'
   )
 

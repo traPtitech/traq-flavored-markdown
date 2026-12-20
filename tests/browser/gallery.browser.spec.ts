@@ -290,7 +290,7 @@ test('URL boundaries keep surrounding prose and explicit punctuation in browser 
   await expect(links.locator('em a')).toHaveText('https://example.test/a_')
 })
 
-test('safe rendering and explicit drafts preserve the owned document', async ({
+test('safe rendering and reparsing preserve the owned document', async ({
   page
 }) => {
   await expect(page.locator('#safe img')).toHaveCount(0)
@@ -301,7 +301,7 @@ test('safe rendering and explicit drafts preserve the owned document', async ({
     page.locator('#safe a[href="https://example.test"]')
   ).toHaveAttribute('rel', /noopener/)
 
-  await page.getByRole('button', { name: 'Edit draft' }).click()
+  await page.getByRole('button', { name: 'Reparse' }).click()
   await expect(page.locator('#edited')).toHaveText('modified')
   await expect(page.locator('#original')).toHaveText('original')
 })

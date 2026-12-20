@@ -1,7 +1,7 @@
 import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/definitions'
 import { renderAttributes } from '@traq-flavored-markdown/core/html'
 import {
-  type ReadonlyNode,
+  type Node,
   type RenderContext,
   RenderPlugin
 } from '@traq-flavored-markdown/core/renderer'
@@ -15,7 +15,7 @@ export interface ExtensionsHtmlOptions {
   math?(tex: string, displayMode: boolean): string
 }
 
-function table(node: ReadonlyNode, ctx: RenderContext) {
+function table(node: Node, ctx: RenderContext) {
   return (
     '<table>\n' +
     ctx.renderChildren(rows => {

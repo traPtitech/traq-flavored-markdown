@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import sourceFixtures from '../../../../tests/fixtures/source-spans.json' with { type: 'json' }
-import type { MutableNode } from '../src/ast.js'
+import type { Node } from '../src/ast.js'
 import { DocumentContext } from '../src/document.js'
 import { SourceText } from '../src/source.js'
 
@@ -125,23 +125,23 @@ test('document contexts own snapshots without freezing or trusting mutable calle
 })
 
 test('walking rejects malformed roots after yielding earlier nodes', () => {
-  const first: MutableNode = {
+  const first: Node = {
     kind: 'custom',
     span: { start: 0, end: 1 },
     data: {}
   }
-  const last: MutableNode = {
+  const last: Node = {
     kind: 'custom',
     span: { start: 1, end: 2 },
     data: {}
   }
   const context = new DocumentContext({ source: 'ab', children: [first, last] })
-  const sparse = new Array<MutableNode>(3)
+  const sparse = new Array<Node>(3)
   sparse[0] = first
   sparse[2] = last
 
   for (const roots of [[first, null, last], [first, undefined, last], sparse]) {
-    const walk = context.walk(roots as MutableNode[])
+    const walk = context.walk(roots as Node[])
     expect(walk.next().value).toBe(context.node(first))
     expect(() => walk.next()).toThrow(
       new TypeError('Node does not belong to this document')
@@ -150,14 +150,15 @@ test('walking rejects malformed roots after yielding earlier nodes', () => {
 })
 
 test('document context validates the whole tree before a consumer can traverse it', () => {
-  const node: MutableNode = {
+  const children: Node[] = []
+  const node: Node = {
     kind: 'custom',
     span: { start: 0, end: 0 },
     data: {},
-    children: []
+    children
   }
 
-  node.children!.push(node)
+  children.push(node)
 
   expect(() => new DocumentContext({ source: '', children: [node] })).toThrow(
     /tree/

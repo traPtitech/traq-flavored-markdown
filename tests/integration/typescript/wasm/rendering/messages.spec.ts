@@ -67,7 +67,7 @@ test('message consumers share link analysis per collection and preserve the AST'
   ])
 
   const document = parser.parse(source)
-  const snapshot = document.project(ast => ast.toMutable())
+  const snapshot = document.project(ast => structuredClone(ast.document))
   const normal = renderer.renderStandard(document)
   const condensed = renderer.renderCondensed(document)
   const cards = renderer.extractResourceLinks(document)

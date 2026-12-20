@@ -1,9 +1,4 @@
-import type {
-  ReadonlyDocument as Document,
-  MutableDocument,
-  ReadonlyNode as Node,
-  NodeVariant
-} from './ast.js'
+import type { Document, Node, NodeVariant } from './ast.js'
 import {
   type FlatInput,
   type FlatRecord,
@@ -30,9 +25,7 @@ export interface DocumentOptions<Variant extends NodeVariant = NodeVariant> {
   limits?: Readonly<DocumentLimits> | undefined
 }
 
-/** A validated, owned snapshot for one or more document operations.
- * The caller's mutable AST is never frozen or used as an unbounded validation cache.
- */
+/** Owns a validated snapshot so consumers can share one tree independently of the caller's input. */
 export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
   readonly document: Document<Variant>
   readonly source: SourceText
@@ -187,11 +180,6 @@ export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
     }
 
     return this as unknown as DocumentContext<Selected>
-  }
-
-  /** Explicit editing boundary: the returned draft shares no mutable data. */
-  toMutable(): MutableDocument<Variant> {
-    return structuredClone(this.document) as unknown as MutableDocument<Variant>
   }
 
   *walk(

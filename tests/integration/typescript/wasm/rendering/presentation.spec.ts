@@ -261,8 +261,10 @@ test('reference rendering rejects script links and escapes labels', () => {
 
 test('table handlers reject forged alignment metadata', () => {
   const view = rendering.createHtmlRenderer()
-  const document = parser.parse('| a |\n| - |\n| b |').ast().toMutable()
+  const document = parser.parse('| a |\n| - |\n| b |').ast().document
   const table = document.children[0]!
-  table.data = { alignments: ['left;position:fixed'] } as never
-  expect(() => view.render(document)).toThrow(/Invalid node payload/)
+  const forged = { ...table, data: { alignments: ['left;position:fixed'] } }
+  expect(() =>
+    view.render({ source: document.source, children: [forged] })
+  ).toThrow(/Invalid node payload/)
 })

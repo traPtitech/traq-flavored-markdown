@@ -169,7 +169,7 @@ test('artifact pairing, preset selection, disposal and isolated results', async 
     expect(
       isKnownNode({
         ...stamp,
-        kind: 'future::ReadonlyNode'
+        kind: 'future::Node'
       })
     ).toBeFalsy()
 

@@ -2,14 +2,14 @@ import * as commonmark from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import * as extensions from '@traq-flavored-markdown/plugin-extensions/nodes'
 import * as traq from '@traq-flavored-markdown/plugin-traq/nodes'
 import {
-  type ReadonlyNode as AstReadonlyNode,
+  type Node as AstNode,
   DocumentSchema
 } from '@traq-flavored-markdown/core'
 
 export type NodeVariant =
   commonmark.NodeVariant | extensions.NodeVariant | traq.NodeVariant
 
-export type ReadonlyNode = AstReadonlyNode<NodeVariant>
+export type Node = AstNode<NodeVariant>
 
 export const definitions = Object.freeze({
   ...commonmark.definitions,

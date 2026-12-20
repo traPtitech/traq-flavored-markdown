@@ -1,5 +1,5 @@
 import * as common from '@traq-flavored-markdown/plugin-commonmark/renderer'
-import type { ReadonlyNode } from '@traq-flavored-markdown/core/renderer'
+import type { Node } from '@traq-flavored-markdown/core/renderer'
 import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
 import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { createMathRenderer } from '@traq-flavored-markdown/plugin-extensions/math'
@@ -206,7 +206,7 @@ test('traQ uses CommonMark link nesting and keeps URL policy out of parsing', ()
     .parseInline('[outer <https://inner.test>](https://outer.test)')
     .ast()
 
-  const visit = (nodes: readonly ReadonlyNode[], insideLink = false) => {
+  const visit = (nodes: readonly Node[], insideLink = false) => {
     for (const node of nodes) {
       if (node.kind === names.Link) expect(insideLink).toBe(false)
 
@@ -366,7 +366,7 @@ test('image alt links never create message cards and rendering leaves the AST in
       .parse(`![<${file}> [alt](https://example.test/card)](${imageUrl})`)
       .ast()
 
-    const snapshot = document.toMutable()
+    const snapshot = structuredClone(document.document)
     const views = traq.createMessageRenderer({ origin })
 
     expect(views.extractResourceLinks(document)).toEqual([])
@@ -384,9 +384,9 @@ test('additional blank lines retain source ranges and trailing-card presentation
     '<p>a</p>\n<br>\n<p>b</p>\n'
   )
 
-  const blanks: ReadonlyNode[] = []
+  const blanks: Node[] = []
 
-  const visit = (nodes: readonly ReadonlyNode[]) => {
+  const visit = (nodes: readonly Node[]) => {
     for (const node of nodes) {
       if (node.kind === 'traq.blank_line') blanks.push(node)
       if (node.children) visit(node.children)

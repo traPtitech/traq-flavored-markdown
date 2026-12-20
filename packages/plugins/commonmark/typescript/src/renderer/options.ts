@@ -1,4 +1,4 @@
-import type { ReadonlyNode } from '@traq-flavored-markdown/core/renderer'
+import type { Node } from '@traq-flavored-markdown/core/renderer'
 
 /** HTML returned by a highlighter is trusted. `block` includes its own `<pre>`. */
 export type HighlightResult =
@@ -22,5 +22,5 @@ export interface CommonMarkHtmlOptions {
   linkAttributes?: Readonly<Record<string, string>>
 
   /** Identify extension nodes that supply their own spacing inside tight lists. */
-  isBlockSpacing?(node: ReadonlyNode): boolean
+  isBlockSpacing?(node: Node): boolean
 }

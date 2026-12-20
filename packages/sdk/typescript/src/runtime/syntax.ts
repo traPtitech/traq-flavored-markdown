@@ -1,7 +1,7 @@
 import type {
   DeepReadonly,
+  Node,
   NodeVariant,
-  ReadonlyNode,
   Span
 } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
@@ -17,7 +17,7 @@ import type { ParsedDocument } from './types.js'
 export interface ParsedSyntax<V extends NodeVariant = NodeVariant> {
   readonly document: ParsedDocument<V>
   readonly syntax: DeepReadonly<SyntaxTable>
-  syntaxFor(node: ReadonlyNode): DeepReadonly<NodeSyntax>
+  syntaxFor(node: Node): DeepReadonly<NodeSyntax>
 }
 
 export interface NodeSyntax {
@@ -99,7 +99,7 @@ export function bindSyntax<V extends NodeVariant>(
     document,
     syntax,
 
-    syntaxFor(node: ReadonlyNode) {
+    syntaxFor(node: Node) {
       return syntax.nodes[document.id(node)] ?? fail()
     }
   })

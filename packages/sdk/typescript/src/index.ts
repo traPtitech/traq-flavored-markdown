@@ -36,10 +36,8 @@ export type {
   SyntaxSpan
 } from './generated/protocol.js'
 export type {
-  MutableDocument,
-  MutableNode,
-  ReadonlyDocument,
-  ReadonlyNode,
+  Document,
+  Node,
   NodeVariant,
   ResultRef
 } from '@traq-flavored-markdown/core'
