@@ -1,6 +1,5 @@
 package jp.traq.markdown.runtime.traq
 
-import jp.traq.markdown.profile.traq.schema
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.internal.*
 import jp.traq.markdown.sdk.spi.ParseMode
@@ -9,7 +8,7 @@ import kotlin.test.*
 
 class FrameCompatibilityTest {
     @Test
-    fun parsedAndRebuiltTreesReproduceRustFrames() {
+    fun parsedTreesReproduceRustFrames() {
         withParser(v1) {
             nativeParser().use { handle ->
                 for (name in listOf("commonmark", "extensions")) {
@@ -27,8 +26,6 @@ class FrameCompatibilityTest {
                             val bytes = handle.parse(source.encodeToByteArray(), mode)
                             val document = if (mode == ParseMode.DOCUMENT) parse(source) else parseInline(source)
                             assertContentEquals(bytes, Native.binding.codec.encode(document), "$key of $source")
-                            val rebuilt = schema.createDocument(document.toMutable())
-                            assertContentEquals(bytes, Native.binding.codec.encode(rebuilt), "Rebuilt $key of $source")
                         }
                     }
                 }

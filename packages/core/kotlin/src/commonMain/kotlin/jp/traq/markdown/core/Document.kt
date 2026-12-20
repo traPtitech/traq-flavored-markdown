@@ -4,19 +4,6 @@ import jp.traq.markdown.core.schema.NodeDefinition
 
 interface Payload
 
-/** An editable tree. Validate it with [DocumentSchema.createDocument] before passing it to a consumer. */
-class MutableDocument(
-    var source: String,
-    val children: MutableList<MutableNode> = mutableListOf(),
-)
-
-class MutableNode(
-    var kind: String,
-    var span: Span,
-    var payload: Payload,
-    val children: MutableList<MutableNode> = mutableListOf(),
-)
-
 /** A read-only subtree. Keeping a node does not retain its ancestors or the source. */
 class Node internal constructor(
     val kind: String,
@@ -37,8 +24,6 @@ class Node internal constructor(
 
     inline fun <reified T : Payload> requirePayload(): T =
         payloadAs<T>() ?: throw ValidationError("$.data", "Payload type does not match $kind", span = span)
-
-    fun toMutable(): MutableNode = MutableNode(kind, span, payload, children.mapTo(mutableListOf()) { it.toMutable() })
 }
 
 /** A node in source order. Root nodes have depth 1 and no parent. */
@@ -81,8 +66,6 @@ class Document internal constructor(
     fun nextSiblingOf(node: Node): Node? = nodes.getOrNull(member(node).subtreeEnd)?.takeIf { it.parentId == node.parentId }
 
     fun slice(span: Span): String = sourceText.slice(span)
-
-    fun toMutable(): MutableDocument = MutableDocument(source, children.mapTo(mutableListOf()) { it.toMutable() })
 
     fun walk(): Sequence<Visit> =
         nodes.asSequence().map { node ->

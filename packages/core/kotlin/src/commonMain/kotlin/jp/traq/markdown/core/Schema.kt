@@ -37,9 +37,6 @@ class DocumentSchema(
         return DocumentSchema(definitions + other.definitions, aliases + other.aliases)
     }
 
-    /** Validate and copy an independent draft. */
-    fun createDocument(draft: MutableDocument): Document = snapshotDraft(draft)
-
     internal fun requireDefinition(
         kind: String,
         path: String,

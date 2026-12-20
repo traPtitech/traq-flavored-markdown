@@ -4,7 +4,6 @@ import jp.traq.markdown.core.SourceText
 import jp.traq.markdown.core.Span
 import jp.traq.markdown.core.ValidationError
 import jp.traq.markdown.plugins.traq.Reference
-import jp.traq.markdown.profile.traq.schema
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.Origin
 import jp.traq.markdown.runtime.traq.Traq
@@ -129,9 +128,6 @@ class CompatibilityTest {
                     val source = tree.string("source")
                     val document = if (mode == "block") parse(source) else parseInline(source)
                     checkTree(tree, document.children, "$mode of $source")
-                    val rebuilt = schema.createDocument(document.toMutable())
-                    checkTree(tree, rebuilt.children, "Rebuilt $mode of $source")
-                    assertEquals(document.walk().map { it.node.payload }.toList(), rebuilt.walk().map { it.node.payload }.toList(), source)
                 }
             }
         }

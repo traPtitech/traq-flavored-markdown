@@ -16,28 +16,28 @@ sealed interface DocumentBuilder {
     )
 }
 
-/** Construct a validated document directly, without an intermediate mutable tree. */
+/** Build a validated snapshot in source order. */
 fun DocumentSchema.buildDocument(
     source: SourceText,
     build: DocumentBuilder.() -> Unit,
 ): Document = Snapshot(this, source).build(build)
 
-/** Validate drafts and incoming records while building immutable subtrees in source order. */
-internal class Snapshot(
+private class Snapshot(
     private val schema: DocumentSchema,
     private val source: SourceText,
 ) {
     private val budget = PayloadBudget()
     private var size = 0
 
-    fun build(roots: Siblings.() -> Unit): Document = Document(source, siblings(-1, Span(0, source.byteLength), 1, "$.children", roots))
+    fun build(roots: DocumentBuilder.() -> Unit): Document =
+        Document(source, siblings(-1, Span(0, source.byteLength), 1, "$.children", roots))
 
     private fun siblings(
         parent: Int,
         bounds: Span,
         depth: Int,
         path: String,
-        append: Siblings.() -> Unit,
+        append: DocumentBuilder.() -> Unit,
     ): List<Node> {
         val nodes =
             buildList {
@@ -53,7 +53,7 @@ internal class Snapshot(
         return if (nodes.size == 1) listOf(nodes[0]) else nodes
     }
 
-    inner class Siblings(
+    private inner class Siblings(
         private val parent: Int,
         private val bounds: Span,
         private val depth: Int,
@@ -62,7 +62,6 @@ internal class Snapshot(
     ) : DocumentBuilder {
         private var active = true
         private var previous = bounds.start
-        val nextPath get() = "$path[${nodes.size}]"
 
         fun finish() = check(active) { "Incomplete subtree" }
 
@@ -75,19 +74,12 @@ internal class Snapshot(
             span: Span,
             payload: Payload,
             children: (DocumentBuilder.() -> Unit)?,
-        ) = add(kind, span, payload, children)
-
-        fun add(
-            kind: String,
-            span: Span,
-            payload: Payload,
-            children: (Siblings.() -> Unit)? = null,
         ) {
             check(active) { "Document builder is closed or building a child" }
             active = false
             if (depth > documentLimits.depth) limit(path, "depth")
             if (size >= documentLimits.nodes) limit(path, "nodes")
-            val at = nextPath
+            val at = "$path[${nodes.size}]"
             val canonical = schema.canonicalKind(kind)
             val definition = schema.requireDefinition(canonical, at)
             if (span.start < previous || span.end > bounds.end || span !in source) {
@@ -141,19 +133,3 @@ private fun NodeDefinition.accepts(
                 }
         }
     }
-
-internal fun DocumentSchema.snapshotDraft(draft: MutableDocument): Document {
-    val seen = mutableSetOf<MutableNode>()
-
-    fun Snapshot.Siblings.append(nodes: List<MutableNode>) {
-        for (child in nodes) {
-            if (!seen.add(child)) throw ValidationError(nextPath, "Document must be a tree")
-            if (child.children.isEmpty()) {
-                add(child.kind, child.span, child.payload)
-            } else {
-                add(child.kind, child.span, child.payload) { append(child.children) }
-            }
-        }
-    }
-    return Snapshot(this, SourceText(draft.source)).build { append(draft.children) }
-}
