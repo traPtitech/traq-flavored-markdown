@@ -5,7 +5,7 @@ extractor and editor use the same zero-based preorder IDs. A node owns the
 half-open range from its ID through its exclusive subtree end. Advancing by
 one visits the next node in preorder. Advancing to the subtree end skips
 all descendants. A node at that position is a sibling if it has the same
-parent. Editing and validating a draft creates a new ID space.
+parent. Each document has its own ID space.
 
 Frames are transient values for a runtime and bindings built together.
 The [frame definition](../../../tools/contracts/model/frame.ts) drives the Rust,

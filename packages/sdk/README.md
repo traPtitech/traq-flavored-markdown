@@ -57,7 +57,7 @@ Read its immutable tree through `document.document` and its source through
 After `parser.parseWithSyntax(source)`, read the facts for an owned node with
 `parsed.syntaxFor(node).source` or `parsed.syntax.nodes[parsed.document.id(node)].source`.
 The entry is null when the parser recorded no facts for that node.
-Use `document.toMutable()` for an independent editable draft.
+To update a document, apply `SourceText` edits and parse the resulting source.
 Plugin node exports provide the validators and concrete payload types.
 
 ### Node.js and Bun
@@ -111,8 +111,9 @@ parallel parsing, create multiple parsers from the same runtime. Cancellation
 during Wasm execution interrupts the call and the next request recreates its
 session from the original configuration. The runtime closes all its sessions.
 
-Call `ToMutable` to edit a detached draft, then `markdown.NewDocument` to validate
-and own the resulting tree with the same payload factory. Use
+Use `markdown.NewNode(kind, span, payload, children...)` to describe a subtree.
+Pass roots in source order to `markdown.BuildDocument(source, payloads, roots...)`.
+To import a JSON document, use `markdown.DecodeDocument(raw, payloads)`. Use
 `traqprofile.NewPayload` for documents from the bundled traQ runtime. Invalid UTF-8,
 missing wire fields, unordered or overlapping sibling spans, and spans that
 split a UTF-8 character are rejected before consumers run. Source bytes,
@@ -188,8 +189,8 @@ for that node. Passing a node from a different snapshot is an error.
 
 Read the grammar catalog and resource limits from the runtime's top-level
 `capabilities` property. Import `jp.traq.markdown.profile.traq.schema` to
-validate edited documents. The [Core API](../core/README.md#kotlin-multiplatform)
-also supports walking and editing documents after the parser block ends.
+build documents with the traQ schema. The [Core API](../core/README.md#kotlin-multiplatform)
+supports traversal and source edits after the parser block ends.
 
 #### Implementing a Kotlin runtime
 

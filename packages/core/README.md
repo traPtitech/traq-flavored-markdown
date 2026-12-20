@@ -46,25 +46,19 @@ import jp.traq.markdown.plugins.commonmark.Text
 import jp.traq.markdown.plugins.commonmark.node
 import jp.traq.markdown.plugins.commonmark.schema
 
-fun editText(): Document {
-    val original = schema.buildDocument(SourceText("one")) {
-        node(Span(0, 3), Text("one"))
+fun textDocument(value: String): Document {
+    val source = SourceText(value)
+    return schema.buildDocument(source) {
+        node(Span(0, source.byteLength), Text(value))
     }
-
-    val edited = original.toMutable()
-    val node = edited.children.single()
-    edited.source = original.sourceText.replace(listOf(SourceEdit(node.span, "手紙")))
-    node.span = Span(0, SourceText(edited.source).byteLength)
-    node.payload = Text(edited.source)
-    return schema.createDocument(edited)
 }
 ```
 
 `buildDocument` builds a tree directly. Import a plugin's `node` extensions to
 select the kind from the payload type. Only containers accept a child block.
 For custom kinds use `node(kind, span, payload)` and an optional child block.
-`createDocument` takes a mutable draft. Both validate UTF-8 spans, payload
-types, child rules and limits.
+The builder validates UTF-8 spans, payload types, child rules and limits.
+
 Each document owns a read-only tree. Both `document.children` and
 `node.children` return the same list on repeated access. Retaining a node
 keeps its subtree alive without retaining the source or ancestors.
@@ -73,7 +67,7 @@ Use `document.walk()` for visits with the parent, sibling index and depth.
 Navigate with `document.parentOf(node)` or `document.nextSiblingOf(node)`.
 Use `document.indexOf(node)` for the zero-based preorder position in this
 snapshot. All three operations take constant time and reject nodes from other
-documents. Positions can change after an edit.
+documents. Positions can change after reparsing.
 Use `document.nodeCount` for the total number of nodes.
 
 Read a detached payload with `node.payload`. Use `node.payloadAs<Text>()`
@@ -86,8 +80,8 @@ stored value.
 `Span` uses half-open UTF-8 byte ranges. `document.slice(span)` returns the
 original Markdown. `SourceText.byteOffset` and `utf16Offset` convert between
 Kotlin string indices and byte boundaries. `replace` takes ordered, disjoint
-edits in the original coordinates. Update affected spans and payloads when
-editing the tree, or reparse the returned text to recompute them.
+edits in the original coordinates. Parse the resulting source to recompute
+spans and payloads, as in the [source editing example](../../examples/traq/kotlin/src/commonMain/kotlin/06_edit_source.kt).
 
 Catch `ValidationError` to inspect `code`, `path`, optional `resource` and
 `span`. The shared limits are available in `documentLimits`.
@@ -124,7 +118,7 @@ typed keys to connect each property to its constructor argument. Use
 registered runtime class exactly. Only registered enum values are
 valid. `IntShape` accepts zero through `Int.MAX_VALUE`, `LongShape` accepts
 zero through `0xffffffffL`, and `DoubleShape` requires finite values. These
-constraints apply during both direct construction and draft validation.
+constraints apply when the builder snapshots a payload.
 
 ```kotlin
 data class Tags(val names: List<String>, val visible: Boolean) : Payload
@@ -154,8 +148,8 @@ typed payloads.
 
 ## TypeScript and Go
 
-`@traq-flavored-markdown/core` exports explicit `MutableDocument`/`MutableNode` drafts,
-`ReadonlyDocument`/`ReadonlyNode` snapshots, `SourceText`, `DocumentSchema`, and
+`@traq-flavored-markdown/core` exports read-only `Document` and `Node` types,
+`SourceText`, `DocumentSchema`, and
 `DocumentContext<Variant>`. A schema owns immutable node definitions independently
 of render handlers. It validates payloads and child structure even when no HTML
 handler renders a node. Generated plugin `/nodes` entrypoints export `schema`,
@@ -164,8 +158,7 @@ handler renders a node. Generated plugin `/nodes` entrypoints export `schema`,
 `schema.createDocument(rawDocument)` validates and snapshots the complete tree. The
 result owns deeply frozen source data, spans, children, and payloads. It preserves
 the schema's node union for traversal and accepts reuse by independent consumers.
-`context.toMutable()` makes an independent draft; validate that draft again after
-editing. `SourceText` slices and edits UTF-8 byte spans while preserving BOM, CRLF,
+`SourceText` slices and edits UTF-8 byte spans while preserving BOM, CRLF,
 and NUL. `DocumentValidationError` exposes `code`, `path`, and optional `resource`.
 
 Node IDs run from zero to `context.nodeCount - 1` in preorder. Resolve
