@@ -23,7 +23,7 @@ library for each requested target.
 
 [Runnable Rust, Go, Kotlin, and TypeScript examples](../../../examples/traq/README.md)
 cover parsing, grammar customization, document processing, and source spans.
-Kotlin also demonstrates editing an AST. TypeScript shows how to render
+Kotlin also demonstrates editing source and reparsing it. TypeScript shows how to render
 message views and plan source edits.
 
 ## Document transport

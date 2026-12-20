@@ -1,7 +1,4 @@
-import type {
-  ReadonlyDocument,
-  ReadonlyNode
-} from '@traq-flavored-markdown/core'
+import type { Document, Node } from '@traq-flavored-markdown/core'
 import { defineNode } from '@traq-flavored-markdown/core'
 import { PluginDeclaration } from '@traq-flavored-markdown/core/definitions'
 import {
@@ -19,8 +16,8 @@ import { expect, test } from 'bun:test'
 import { createHtmlPlugin } from '../src/renderer/index.js'
 import { createMathRenderer } from '../src/renderer/math.js'
 
-function document(): ReadonlyDocument {
-  const cell = (start: number): ReadonlyNode => ({
+function document(): Document {
+  const cell = (start: number): Node => ({
     kind: names.Cell,
     data: {},
     span: { start, end: start + 4 },

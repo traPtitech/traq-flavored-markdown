@@ -1,7 +1,6 @@
 import {
   createHtmlRenderer,
   createMessageRenderer,
-  schema,
   withDefaultAdapters
 } from '../../support/traq-markdown.ts'
 
@@ -85,13 +84,8 @@ const originalView = append('original', renderer.render(original))
 const editedView = append('edited', '')
 
 document.querySelector('#edit')!.addEventListener('click', () => {
-  const draft = original.toMutable()
-  draft.source = 'modified'
-  const text = draft.children[0]
-  if (text.kind !== 'commonmark.text') throw new Error('Expected text fixture')
-
-  text.data.value = 'modified'
-  editedView.innerHTML = renderer.render(schema.createDocument(draft))
+  const edited = parser.parseInline('modified').ast()
+  editedView.innerHTML = renderer.render(edited)
   originalView.innerHTML = renderer.render(original)
 })
 

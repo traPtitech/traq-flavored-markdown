@@ -1,17 +1,13 @@
-import type {
-  DocumentContext,
-  ReadonlyNode,
-  Span
-} from '@traq-flavored-markdown/core'
+import type { DocumentContext, Node, Span } from '@traq-flavored-markdown/core'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 /** Plain label projection defined by CommonMark, independent of HTML serialization. */
 export function imageLabelText(
-  nodes: readonly ReadonlyNode[] = [],
+  nodes: readonly Node[] = [],
   sourceSlice: (span: Span) => string,
   matches: DocumentContext['matches']
 ): string {
-  const collect = (children: readonly ReadonlyNode[] = []): string =>
+  const collect = (children: readonly Node[] = []): string =>
     children
       .map(node => {
         if (matches(node, definitions.Text)) return node.data.value

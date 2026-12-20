@@ -1,4 +1,4 @@
-import type { ReadonlyNode } from '@traq-flavored-markdown/core'
+import type { Node } from '@traq-flavored-markdown/core'
 
 import type { ParsedDocument } from '../runtime/types.js'
 import type { EditorLine, EditorRange } from './index.js'
@@ -7,7 +7,7 @@ type SourceNodeBase = {
   readonly range: EditorRange
   readonly content: readonly EditorRange[]
   readonly markers: readonly EditorRange[]
-  readonly node: ReadonlyNode
+  readonly node: Node
 }
 
 export interface InlinePreviewEditing {

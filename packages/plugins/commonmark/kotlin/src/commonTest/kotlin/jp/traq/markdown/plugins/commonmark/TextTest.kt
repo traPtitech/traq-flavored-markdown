@@ -22,16 +22,22 @@ class TextTest {
     @Test
     fun chargesPayloadBytesAcrossSiblingsAndRejectsInvalidUnicode() {
         val chunk = "😀".repeat(16384)
-        val nodes =
-            MutableList(documentLimits.payloadBytes / 65536) {
-                MutableNode("commonmark.text", Span(0, 0), Text(chunk))
+        val count = documentLimits.payloadBytes / 65536
+        val error =
+            assertFailsWith<ValidationError> {
+                schema.buildDocument(SourceText("")) {
+                    repeat(count) { node(Span(0, 0), Text(chunk)) }
+                    node(Span(0, 0), Text("a"))
+                }
             }
-        nodes.add(MutableNode("commonmark.text", Span(0, 0), Text("a")))
-        val error = assertFailsWith<ValidationError> { schema.createDocument(MutableDocument("", nodes)) }
+
         assertEquals("payload_bytes", error.resource)
-        assertEquals("$.children[${nodes.lastIndex}].data", error.path)
-        val invalid = MutableNode("commonmark.text", Span(0, 0), Text("\uD800"))
-        val unicode = assertFailsWith<ValidationError> { schema.createDocument(MutableDocument("", mutableListOf(invalid))) }
+        assertEquals("$.children[$count].data", error.path)
+
+        val unicode =
+            assertFailsWith<ValidationError> {
+                schema.buildDocument(SourceText("")) { node(Span(0, 0), Text("\uD800")) }
+            }
         assertEquals(ValidationError.Code.INVALID_UTF8, unicode.code)
     }
 }

@@ -11,14 +11,14 @@ mod structure;
 pub use structure::{ChildArity, ChildStructure, NodeStructure, PayloadType};
 mod flat;
 pub use flat::{Children, Node, NodeId};
+mod builder;
 mod document;
-mod mutable;
 mod validation;
 mod walk;
 
+pub use builder::{DocumentBuilder, NodeInput};
 pub use data::{AnyPayload, NodeData, NodeRole, PayloadError};
 pub use document::Document;
-pub use mutable::{MutableDocument, MutableNode};
 
 pub use validation::{ValidationError, ValidationErrorKind, ValidationLimits, ValidationStats};
 

@@ -12,10 +12,17 @@ class ProfileTest {
     private fun node(
         kind: String,
         data: Payload,
-        vararg children: MutableNode,
-    ) = MutableNode(kind, Span(0, 0), data, children.toMutableList())
+        vararg children: DocumentBuilder.() -> Unit,
+    ): DocumentBuilder.() -> Unit =
+        {
+            node(kind, Span(0, 0), data) {
+                for (child in children) {
+                    child()
+                }
+            }
+        }
 
-    private fun document(vararg roots: MutableNode) = schema.createDocument(MutableDocument("", roots.toMutableList()))
+    private fun document(root: DocumentBuilder.() -> Unit) = schema.buildDocument(SourceText(""), root)
 
     @Test
     fun v1IncludesTraqStampsBeforeCommonMarkEntities() {
@@ -39,16 +46,6 @@ class ProfileTest {
                 .children
                 .single()
                 .requirePayload<Stamp>(),
-        )
-        assertEquals(
-            stamp,
-            schema
-                .createDocument(original.toMutable())
-                .children
-                .single()
-                .children
-                .single()
-                .payload,
         )
         assertFailsWith<ValidationError> { document(node("commonmark.blockquote", Blockquote, inline)) }
         assertFailsWith<ValidationError> { document(node("commonmark.paragraph", Paragraph, paragraph)) }
@@ -86,15 +83,15 @@ class ProfileTest {
 
         fun row() = node("extensions.row", Row, cell())
 
-        fun table(vararg children: MutableNode) = node("extensions.table", Table(listOf(null)), *children)
+        fun table(vararg children: DocumentBuilder.() -> Unit) = node("extensions.table", Table(listOf(null)), *children)
         val original = document(table(header(), row()))
         assertEquals(5, original.nodeCount)
-        val draft = original.toMutable()
-        val tableNode = draft.children.single()
-        tableNode.payload = Table(listOf(null, null))
-        val error = assertFailsWith<ValidationError> { schema.createDocument(draft) }
+        val error =
+            assertFailsWith<ValidationError> {
+                document(node("extensions.table", Table(listOf(null, null)), header(), row()))
+            }
         assertEquals("$.children[0].children", error.path)
-        assertEquals(tableNode.span, error.span)
+        assertEquals(Span(0, 0), error.span)
         assertFailsWith<ValidationError> { document(table()) }
         assertFailsWith<ValidationError> { document(table(row())) }
         assertFailsWith<ValidationError> { document(table(header(), header())) }

@@ -1,6 +1,4 @@
-use markdown_ast::{
-    MutableDocument, MutableNode, NodeData, NodeRole, Span, ValidationErrorKind, ValidationLimits,
-};
+use markdown_ast::{DocumentBuilder, NodeData, NodeInput, NodeRole, Span, ValidationErrorKind};
 use markdown_commonmark_contracts::{
     Blockquote, Heading, Link, LinkDestination, LinkDestinationKind, LinkForm, List, ListItem,
     ListKind, OrderedDelimiter, Paragraph, Text,
@@ -46,40 +44,34 @@ fn span() -> Span {
     Span { start: 0, end: 0 }
 }
 
-fn paragraph() -> MutableNode {
-    MutableNode::leaf(span(), Paragraph {})
+fn paragraph() -> NodeInput {
+    NodeInput::leaf(span(), Paragraph {})
 }
 
 #[test]
 fn lists_store_one_semantic_kind_and_validate_item_shape() {
-    let item = || MutableNode::new(span(), ListItem {}, vec![paragraph()]);
+    let item = || NodeInput::new(span(), ListItem {}, vec![paragraph()]);
 
-    let list = |start, children| MutableDocument {
-        source: String::new(),
-        children: vec![MutableNode::new(
-            span(),
-            List {
-                kind: ListKind::Ordered {
-                    start,
-                    delimiter: OrderedDelimiter::Period,
+    let list = |start, children| {
+        DocumentBuilder::from_nodes(
+            String::new(),
+            vec![NodeInput::new(
+                span(),
+                List {
+                    kind: ListKind::Ordered {
+                        start,
+                        delimiter: OrderedDelimiter::Period,
+                    },
+                    tight: true,
                 },
-                tight: true,
-            },
-            children,
-        )],
+                children,
+            )],
+        )
     };
 
-    assert!(
-        list(3, vec![item(), item()])
-            .validate_with_limits(ValidationLimits::default())
-            .is_ok()
-    );
+    assert!(list(3, vec![item(), item()]).finish().is_ok());
 
-    assert!(
-        list(999_999_999, vec![item()])
-            .validate_with_limits(ValidationLimits::default())
-            .is_ok()
-    );
+    assert!(list(999_999_999, vec![item()]).finish().is_ok());
 
     for document in [
         list(3, vec![]),
@@ -87,18 +79,16 @@ fn lists_store_one_semantic_kind_and_validate_item_shape() {
         list(1_000_000_000, vec![item()]),
     ] {
         assert_eq!(
-            document
-                .validate_with_limits(ValidationLimits::default())
-                .map_err(|error| error.kind),
+            document.finish().map_err(|error| error.kind),
             Err(ValidationErrorKind::InvalidNode)
         );
     }
 
     assert!(
-        MutableNode::new(
+        NodeInput::new(
             span(),
             ListItem {},
-            vec![MutableNode::leaf(span(), Text { value: "x".into() })]
+            vec![NodeInput::leaf(span(), Text { value: "x".into() })]
         )
         .validate()
         .is_err()
@@ -108,19 +98,19 @@ fn lists_store_one_semantic_kind_and_validate_item_shape() {
 #[test]
 fn known_block_nodes_cannot_be_children_of_inline_containers() {
     assert!(
-        MutableNode::new(span(), Paragraph {}, vec![paragraph()])
+        NodeInput::new(span(), Paragraph {}, vec![paragraph()])
             .validate()
             .is_err()
     );
 
     assert!(
-        MutableNode::new(span(), Heading { level: 1 }, vec![paragraph()],)
+        NodeInput::new(span(), Heading { level: 1 }, vec![paragraph()],)
             .validate()
             .is_err()
     );
 
     assert!(
-        MutableNode::new(
+        NodeInput::new(
             span(),
             Link {
                 destination: LinkDestination {
@@ -140,60 +130,60 @@ fn known_block_nodes_cannot_be_children_of_inline_containers() {
 #[test]
 fn parent_contracts_use_external_plugin_roles() {
     assert!(
-        MutableNode::new(
+        NodeInput::new(
             span(),
             Paragraph {},
-            vec![MutableNode::leaf(span(), ExternalInline)]
+            vec![NodeInput::leaf(span(), ExternalInline)]
         )
         .validate()
         .is_ok()
     );
 
     assert!(
-        MutableNode::new(
+        NodeInput::new(
             span(),
             Paragraph {},
-            vec![MutableNode::leaf(span(), ExternalBlock)]
+            vec![NodeInput::leaf(span(), ExternalBlock)]
         )
         .validate()
         .is_err()
     );
 
     assert!(
-        MutableNode::new(
+        NodeInput::new(
             span(),
             Blockquote {},
-            vec![MutableNode::leaf(span(), ExternalBlock)]
+            vec![NodeInput::leaf(span(), ExternalBlock)]
         )
         .validate()
         .is_ok()
     );
 
     assert!(
-        MutableNode::new(
+        NodeInput::new(
             span(),
             Blockquote {},
-            vec![MutableNode::leaf(span(), ExternalInline)]
+            vec![NodeInput::leaf(span(), ExternalInline)]
         )
         .validate()
         .is_err()
     );
 
     assert!(
-        MutableNode::new(
+        NodeInput::new(
             span(),
             ListItem {},
-            vec![MutableNode::leaf(span(), ExternalBlock)]
+            vec![NodeInput::leaf(span(), ExternalBlock)]
         )
         .validate()
         .is_ok()
     );
 
     assert!(
-        MutableNode::new(
+        NodeInput::new(
             span(),
             ListItem {},
-            vec![MutableNode::leaf(span(), ExternalInline)]
+            vec![NodeInput::leaf(span(), ExternalInline)]
         )
         .validate()
         .is_err()

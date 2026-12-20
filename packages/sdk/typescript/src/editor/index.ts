@@ -1,7 +1,7 @@
 import type {
   DeepReadonly,
-  NodeVariant,
-  ReadonlyNode
+  Node,
+  NodeVariant
 } from '@traq-flavored-markdown/core'
 
 import type { SyntaxMarker } from '../generated/protocol.js'
@@ -29,14 +29,14 @@ export type EditorMarker =
     }
 
 export interface EditorNode<V extends NodeVariant = NodeVariant> {
-  readonly node: ReadonlyNode<V>
+  readonly node: Node<V>
   readonly range: EditorRange
   readonly content: readonly EditorRange[]
   readonly markers: readonly EditorMarker[]
 }
 
 type EditorContainerBase = {
-  readonly node: ReadonlyNode<NodeVariant>
+  readonly node: Node<NodeVariant>
   readonly prefix?: EditorPrefix
   readonly continuation: string
 }
@@ -74,7 +74,7 @@ export interface EditorAnalysis<V extends NodeVariant = NodeVariant> {
 }
 
 export interface EditingSyntax<V extends NodeVariant = NodeVariant> {
-  role(node: ReadonlyNode<V>): 'quote' | 'list' | 'literal' | undefined
+  role(node: Node<V>): 'quote' | 'list' | 'literal' | undefined
   quotePrefix: string
   listMarkers(marker: string): { next: string; child: string }
 }

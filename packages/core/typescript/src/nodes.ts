@@ -1,4 +1,4 @@
-import type { DeepReadonly, ReadonlyNode as Node, NodeVariant } from './ast.js'
+import type { DeepReadonly, Node, NodeVariant } from './ast.js'
 import { object } from './validation.js'
 
 export type { NodeVariant } from './ast.js'

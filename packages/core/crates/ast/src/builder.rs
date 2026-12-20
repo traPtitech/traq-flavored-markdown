@@ -1,15 +1,16 @@
 use crate::{AnyPayload, NodeData, NodeRole, Span};
-use crate::{Document, ValidationError, ValidationLimits, ValidationStats, validation::validate};
+use crate::{Document, ValidationError, ValidationLimits};
 
+/// A subtree supplied to a builder or a payload validator.
 #[derive(Debug, Clone, PartialEq)]
-pub struct MutableNode {
-    pub span: Span,
-    pub payload: AnyPayload,
-    pub children: Vec<MutableNode>,
+pub struct NodeInput {
+    pub(crate) span: Span,
+    pub(crate) payload: AnyPayload,
+    pub(crate) children: Vec<NodeInput>,
 }
 
-impl MutableNode {
-    pub fn new(span: Span, data: impl Into<AnyPayload>, children: Vec<MutableNode>) -> Self {
+impl NodeInput {
+    pub fn new(span: Span, data: impl Into<AnyPayload>, children: Vec<NodeInput>) -> Self {
         Self {
             span,
             payload: data.into(),
@@ -25,8 +26,12 @@ impl MutableNode {
         self.payload.downcast_ref()
     }
 
-    pub fn payload_mut<T: NodeData>(&mut self) -> Option<&mut T> {
-        self.payload.downcast_mut()
+    pub fn span(&self) -> Span {
+        self.span
+    }
+
+    pub fn children(&self) -> &[Self] {
+        &self.children
     }
 
     pub fn payload_type_id(&self) -> std::any::TypeId {
@@ -51,30 +56,31 @@ impl MutableNode {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct MutableDocument {
-    pub source: String,
-    pub children: Vec<MutableNode>,
+/// Collects roots in source order and validates the complete tree on finish.
+#[derive(Debug)]
+pub struct DocumentBuilder {
+    source: String,
+    roots: Vec<NodeInput>,
 }
 
-impl MutableDocument {
-    pub fn validate(&self) -> Result<ValidationStats, ValidationError> {
-        self.validate_with_limits(ValidationLimits::default())
+impl DocumentBuilder {
+    pub fn new(source: impl Into<String>) -> Self {
+        Self::from_nodes(source.into(), vec![])
     }
 
-    pub fn validate_with_limits(
-        &self,
-        limits: ValidationLimits,
-    ) -> Result<ValidationStats, ValidationError> {
-        validate(self, limits)
+    pub fn from_nodes(source: String, roots: Vec<NodeInput>) -> Self {
+        Self { source, roots }
     }
 
-    /// Finish editing and retain the checked document for every consumer.
+    pub fn push(&mut self, root: NodeInput) {
+        self.roots.push(root);
+    }
+
     pub fn finish(self) -> Result<Document, ValidationError> {
-        Document::new(self)
+        self.finish_with_limits(ValidationLimits::default())
     }
 
     pub fn finish_with_limits(self, limits: ValidationLimits) -> Result<Document, ValidationError> {
-        Document::with_limits(self, limits)
+        Document::build(self.source, self.roots, limits)
     }
 }

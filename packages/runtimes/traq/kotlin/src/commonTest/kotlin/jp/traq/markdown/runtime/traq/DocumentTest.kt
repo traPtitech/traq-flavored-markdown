@@ -18,30 +18,23 @@ import kotlin.test.*
 
 class DocumentTest {
     @Test
-    fun consumesAnEditedCoreSnapshotAfterTheOriginalParserCloses() {
+    fun consumesReparsedSourceAfterTheParserCloses() {
         val original = withParser(v1) { parse("one") }
-        val draft = original.toMutable()
-        val text =
-            draft.children
-                .single()
-                .children
-                .single()
-        draft.source = original.sourceText.replace(listOf(SourceEdit(text.span, "日")))
-        text.payload = Text("日")
-        val edited = schema.createDocument(draft)
+        val source = original.sourceText.replace(listOf(SourceEdit(original.children.single().span, "日本語")))
+        val edited = withParser(v1) { parse(source) }
+
         withPlainTextRenderer {
             assertEquals("one", render(original))
-            assertEquals("日", render(edited))
+            assertEquals("日本語", render(edited))
         }
-        assertEquals("日", withExtractor { extract(edited).messageText })
+        assertEquals("日本語", withExtractor { extract(edited).messageText })
     }
 
     @Test
     fun typedCodecsPreserveNestedValues() {
         val animations = mutableListOf(StampAnimation.ROTATE, StampAnimation.WIGGLE)
         val stamp = Stamp(StampEffects(animations, StampSize.NONE), StampKind.HslColor(10, 33.5, 50.0), ":x:")
-        val draft = MutableDocument(":x:", mutableListOf(MutableNode("traq.stamp", Span(0, 3), stamp)))
-        val document = schema.createDocument(draft)
+        val document = schema.buildDocument(SourceText(":x:")) { node("traq.stamp", Span(0, 3), stamp) }
         animations.clear()
         val stored = document.children.single().requirePayload<Stamp>()
         assertEquals(2, stored.effects.animations.size)
@@ -79,7 +72,7 @@ class DocumentTest {
         assertEquals("**強調**", document.slice(strong.span))
         val syntax = assertNotNull(parsed.syntaxFor(strong))
         assertSame(syntax, parsed.syntaxFor(strong))
-        val other = schema.createDocument(document.toMutable())
+        val other = withParser(v1) { parse(source) }
         val foreign = other.walk().first { it.node.kind == strong.kind }.node
         assertFailsWith<IllegalArgumentException> { parsed.syntaxFor(foreign) }
         val stamp = nodes.last()

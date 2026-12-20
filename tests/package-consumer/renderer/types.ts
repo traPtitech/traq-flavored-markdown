@@ -1,4 +1,4 @@
-import type { ReadonlyDocument } from '@traq-flavored-markdown/core'
+import type { Document } from '@traq-flavored-markdown/core'
 import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/definitions'
 import {
   PresetBuilder,
@@ -54,7 +54,7 @@ const condensedHtml: string = collectedMessage.get(condensed)
 const firstCardType: 'file' | 'message' | 'url' | undefined =
   collectedMessage.get(cards)[0]?.type
 
-const openDocument = {} as ReadonlyDocument
+const openDocument = {} as Document
 const openResult: string = view.render(openDocument)
 
 const custom = createHtmlPlugin().withReplacedHandler(

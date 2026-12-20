@@ -1,6 +1,6 @@
 use traq_markdown_grammar::Document;
-use traq_markdown_grammar::MutableDocument;
 use traq_markdown_grammar::bindings;
+use traq_markdown_grammar::{DocumentBuilder, NodeInput, Span};
 use traq_markdown_processing::extraction::{Extractor, ExtractorOptions};
 
 fn parse(source: &str) -> Document {
@@ -80,8 +80,12 @@ fn invalid_ast_and_oversized_configuration_are_rejected() {
     );
 
     let extractor = Extractor::new(ExtractorOptions::default()).unwrap();
-    let mut invalid = parse("text").into_mutable();
-    invalid.children[0].span.end += 1;
+    let text = parse("text");
+    let mut invalid = DocumentBuilder::new(text.source());
+    invalid.push(NodeInput::leaf(
+        Span { start: 0, end: 5 },
+        text.first_child().unwrap().data().clone(),
+    ));
 
     assert!(invalid.finish().is_err());
 
@@ -107,17 +111,24 @@ fn source_edit_consumers_require_a_canonical_ast() {
 
     let extractor = Extractor::new(ExtractorOptions::default()).unwrap();
 
-    let mut reordered = original.clone().into_mutable();
-    reordered.children.reverse();
-    let mut duplicated = original.clone().into_mutable();
-    duplicated
-        .children
-        .extend(original.clone().into_mutable().children);
-    let mut crossing = original.clone().into_mutable();
-    crossing.children.last_mut().unwrap().span.start =
-        original.children().next().unwrap().span().end - 1;
+    let roots: Vec<_> = original
+        .children()
+        .map(|node| NodeInput::leaf(node.span(), node.data().clone()))
+        .collect();
+    let mut reordered = roots.clone();
+    reordered.reverse();
+    let mut duplicated = roots.clone();
+    duplicated.extend_from_slice(&roots);
+    let mut crossing = roots;
+    let last = original.children().last().unwrap();
+    let span = Span {
+        start: crossing[0].span().end - 1,
+        ..last.span()
+    };
+    *crossing.last_mut().unwrap() = NodeInput::leaf(span, last.data().clone());
 
-    for document in [reordered, duplicated, crossing] {
+    for roots in [reordered, duplicated, crossing] {
+        let document = DocumentBuilder::from_nodes(original.source().into(), roots);
         assert_eq!(
             document.finish().unwrap_err().kind,
             markdown_ast::ValidationErrorKind::InvalidSpan
@@ -137,7 +148,7 @@ fn source_edit_consumers_require_a_canonical_ast() {
 
 #[test]
 fn aggregate_extraction_validates_each_node_once() {
-    use markdown_ast::{MutableNode, NodeData, NodeRole, Span};
+    use markdown_ast::{NodeData, NodeRole};
 
     use std::sync::{
         Arc,
@@ -167,7 +178,7 @@ fn aggregate_extraction_validates_each_node_once() {
             0
         }
 
-        fn validate_payload(&self, _: &[MutableNode]) -> Result<(), markdown_ast::PayloadError> {
+        fn validate_payload(&self, _: &[NodeInput]) -> Result<(), markdown_ast::PayloadError> {
             let valid = {
                 self.0.fetch_add(1, Ordering::Relaxed);
                 true
@@ -183,13 +194,13 @@ fn aggregate_extraction_validates_each_node_once() {
 
     let calls = Arc::new(AtomicUsize::new(0));
 
-    let document = MutableDocument {
-        source: String::new(),
-        children: vec![MutableNode::leaf(
+    let document = DocumentBuilder::from_nodes(
+        String::new(),
+        vec![NodeInput::leaf(
             Span { start: 0, end: 0 },
             Counted(calls.clone()),
         )],
-    };
+    );
 
     let extractor = Extractor::new(ExtractorOptions::default()).unwrap();
     let document = document.finish().unwrap();
@@ -197,10 +208,6 @@ fn aggregate_extraction_validates_each_node_once() {
     extractor.extract(&document).unwrap();
 
     assert_eq!(calls.load(Ordering::Relaxed), 1);
-    let mut document = document.into_mutable();
-    document.children[0].span.end = 1;
-
-    assert!(document.finish().is_err());
 }
 
 #[test]
@@ -304,12 +311,12 @@ fn custom_parser_limits_flow_through_validated_consumers() {
 
 #[test]
 fn native_reference_payload_is_bounded_before_extraction() {
-    use markdown_ast::{MutableNode, Span, ValidationLimits};
+    use markdown_ast::ValidationLimits;
     use markdown_traq_contracts::{Reference, ReferenceKind};
 
-    let document = MutableDocument {
-        source: String::new(),
-        children: vec![MutableNode::leaf(
+    let document = DocumentBuilder::from_nodes(
+        String::new(),
+        vec![NodeInput::leaf(
             Span { start: 0, end: 0 },
             Reference {
                 kind: ReferenceKind::User,
@@ -317,7 +324,7 @@ fn native_reference_payload_is_bounded_before_extraction() {
                 label: "x".repeat(ValidationLimits::default().payload_bytes + 1),
             },
         )],
-    };
+    );
 
     assert_eq!(
         document.finish().unwrap_err().kind,

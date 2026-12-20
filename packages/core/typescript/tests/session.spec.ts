@@ -12,7 +12,7 @@ import {
 } from '@traq-flavored-markdown/core/renderer'
 import { expect, test } from 'bun:test'
 
-import type { MutableNode } from '../src/ast.js'
+import type { Node } from '../src/ast.js'
 
 test('link label context is inherited by child dispatch and stays local to a render', () => {
   const plugin = new RenderPlugin(new PluginDeclaration('label-context'))
@@ -217,14 +217,15 @@ test('fallback preserves leading BOM and cyclic documents fail before rendering'
     })
   ).toBe('\uFEFFx')
 
-  const node: MutableNode = {
+  const children: Node[] = []
+  const node: Node = {
     kind: 'cycle',
     data: {},
     span: { start: 0, end: 0 },
-    children: []
+    children
   }
 
-  node.children!.push(node)
+  children.push(node)
   expect(() => view.render({ source: '', children: [node] })).toThrow(/tree/)
 })
 

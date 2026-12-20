@@ -5,7 +5,7 @@ the AST and shared declarations, not on a grammar, parser, renderer, codec, or
 traQ-specific result type.
 
 ```rust
-use markdown_ast::{MutableDocument, MutableNode, NodeData, NodeRole, Span};
+use markdown_ast::{DocumentBuilder, NodeInput, NodeData, NodeRole, Span};
 use markdown_definitions::PluginDeclaration as Declaration;
 use markdown_extractor::Extractor;
 use markdown_extractor::ExtractionPlugin;
@@ -31,10 +31,8 @@ plugin.on::<Reference>(|reference, _, result| {
 let mut builder = ExtractionPresetBuilder::new();
 builder.add(&plugin)?;
 let extractor = Extractor::new(&builder.build()?);
-let document = MutableDocument {
-    source: String::new(),
-    children: vec![MutableNode::leaf(Span { start: 0, end: 0 }, Reference("id".into()))],
-}.finish()?;
+let root = NodeInput::leaf(Span { start: 0, end: 0 }, Reference("id".into()));
+let document = DocumentBuilder::from_nodes(String::new(), vec![root]).finish()?;
 assert_eq!(extractor.extract(&document)?, ["id"]);
 # Ok::<(), markdown_extractor::Error>(())
 ```

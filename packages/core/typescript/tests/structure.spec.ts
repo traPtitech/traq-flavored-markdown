@@ -3,8 +3,7 @@ import {
   DocumentSchema,
   defineNode
 } from '@traq-flavored-markdown/core'
-import type { MutableNode } from '@traq-flavored-markdown/core'
-import type { NodeStructure } from '@traq-flavored-markdown/core'
+import type { Node, NodeStructure } from '@traq-flavored-markdown/core'
 import { expect, test } from 'bun:test'
 
 const valid = () => true
@@ -46,18 +45,14 @@ const definitions = [
   })
 ]
 
-const node = (
-  kind: string,
-  children?: MutableNode[],
-  data: unknown = {}
-): MutableNode => ({
+const node = (kind: string, children?: Node[], data: unknown = {}): Node => ({
   kind,
   span: { start: 0, end: 0 },
   data,
   ...(children ? { children } : {})
 })
 
-const context = (children: MutableNode[]) =>
+const context = (children: Node[]) =>
   new DocumentContext(
     { source: '', children },
     { schema: new DocumentSchema(definitions).withUnknownNodes() }
@@ -163,14 +158,15 @@ test('custom nodes declare roles and conflicting declarations do not poison a co
 })
 
 test('all source nodes are snapshotted before a user validator executes', () => {
-  const child = node('text')
-  const parent = node('paragraph', [child])
+  const child = { ...node('text') }
+  const children = [child]
+  const parent = node('paragraph', children)
 
   const mutate = defineNode(
     'paragraph',
     () => {
       child.kind = 'list'
-      parent.children!.push(node('unknown'))
+      children.push(node('unknown'))
       return true
     },
     definitions[1]!.structure

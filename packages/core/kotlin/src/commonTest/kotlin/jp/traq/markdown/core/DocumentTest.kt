@@ -24,7 +24,7 @@ class DocumentTest {
             aliases = mapOf("old" to "labels"),
         )
 
-    private fun group() = MutableNode("group", Span(0, 0), Group)
+    private fun DocumentBuilder.group(children: (DocumentBuilder.() -> Unit)? = null) = node("group", Span(0, 0), Group, children)
 
     @Test
     fun buildsAndValidatesNestedNodesInSourceOrder() {
@@ -42,7 +42,10 @@ class DocumentTest {
                 .first()
                 .children
                 .single()
-        assertEquals(Labels(mutableListOf("a")), leaf.payload)
+        assertEquals(Labels(listOf("a")), leaf.payload)
+        assertNotSame(leaf.requirePayload<Labels>().items, leaf.requirePayload<Labels>().items)
+        assertNull(leaf.payloadAs<Group>())
+        assertEquals("$.data", assertFailsWith<ValidationError> { leaf.requirePayload<Group>() }.path)
         assertEquals("labels", leaf.kind)
         assertSame(document.children.last(), document.nextSiblingOf(document.children.first()))
         val error =
@@ -71,9 +74,16 @@ class DocumentTest {
 
     @Test
     fun walksInSyntaxOrderWithOriginalParentsAndSiblingIndices() {
-        val nested = group().also { it.children.add(group()) }
-        val root = group().also { it.children.addAll(listOf(nested, group())) }
-        val document = schema.createDocument(MutableDocument("", mutableListOf(root, group())))
+        fun build() =
+            schema.buildDocument(SourceText("")) {
+                group {
+                    group { group() }
+                    group()
+                }
+                group()
+            }
+
+        val document = build()
         val visits = document.walk().toList()
         assertEquals(document.nodeCount, visits.size)
         assertEquals(listOf(1, 2, 3, 2, 1), visits.map { it.depth })
@@ -89,7 +99,7 @@ class DocumentTest {
             assertSame(visit.node, siblings[visit.index])
             assertSame(siblings.getOrNull(visit.index + 1), document.nextSiblingOf(visit.node))
         }
-        val rebuilt = schema.createDocument(document.toMutable())
+        val rebuilt = build()
         assertEquals(visits.map { it.node.kind }, rebuilt.walk().map { it.node.kind }.toList())
         val first = document.children.first()
         assertFailsWith<IllegalArgumentException> { rebuilt.indexOf(first) }
@@ -100,97 +110,44 @@ class DocumentTest {
     }
 
     @Test
-    fun snapshotsAndDraftsOwnTheirNestedLists() {
-        val items = mutableListOf("one")
-        val labels = Labels(items)
-        val leaf = MutableNode("old", Span(0, 1), labels)
-        val draft = MutableDocument("a", mutableListOf(MutableNode("group", leaf.span, Group, mutableListOf(leaf))))
-        val first = schema.createDocument(draft)
-        items.clear()
-        leaf.span = Span(0, 0)
-        draft.children.clear()
-        draft.source = ""
-        val node =
-            first.children
-                .single()
-                .children
-                .single()
-        assertEquals("labels", node.kind)
-        assertEquals(listOf("one"), node.requirePayload<Labels>().items)
-        assertEquals("a", first.slice(node.span))
-        assertEquals(2, first.nodeCount)
-        assertNull(node.payloadAs<Group>())
-        assertEquals("$.data", assertFailsWith<ValidationError> { node.requirePayload<Group>() }.path)
-
-        val edited = first.toMutable()
-        val editedLeaf =
-            edited.children
-                .single()
-                .children
-                .single()
-        val data = editedLeaf.payload as Labels
-        assertNotSame(data.items, node.requirePayload<Labels>().items)
-        val changed = data.items.toMutableList().apply { add("two") }
-        editedLeaf.payload = Labels(changed)
-        val second = schema.createDocument(edited)
-        changed.clear()
-        assertEquals(listOf("one"), node.requirePayload<Labels>().items)
-        val copy = second.children.single()
-        assertEquals(
-            listOf("one", "two"),
-            copy.children
-                .single()
-                .requirePayload<Labels>()
-                .items,
-        )
-    }
-
-    @Test
     fun rejectsMismatchedPayloadsAndSurfacesValidationPaths() {
-        val root = group()
-        val draft = MutableDocument("日", mutableListOf(root))
+        fun failure(build: DocumentBuilder.() -> Unit) = assertFailsWith<ValidationError> { schema.buildDocument(SourceText("日"), build) }
 
-        fun failure() = assertFailsWith<ValidationError> { schema.createDocument(draft) }
-        root.payload = Labels(mutableListOf())
-        assertEquals("$.children[0].data", failure().path)
-        root.kind = "unknown"
-        assertEquals("$.children[0].kind", failure().path)
-        root.kind = "labels"
-        root.span = Span(0, 1)
-        val invalid = failure()
+        val labels = Labels(emptyList())
+        val span = Span(0, 3)
+        assertEquals("$.children[0].data", failure { node("group", span, labels) }.path)
+        assertEquals("$.children[0].kind", failure { node("unknown", span, labels) }.path)
+
+        val invalid = failure { node("labels", Span(0, 1), labels) }
         assertEquals(ValidationError.Code.INVALID_DOCUMENT, invalid.code)
         assertEquals("$.children[0].span", invalid.path)
-        assertEquals(root.span, invalid.span)
-        root.span = Span(0, 3)
-        root.children.add(group())
-        assertEquals("$.children[0].children", failure().path)
-        root.children.clear()
-        root.payload = Labels(mutableListOf("\uD800"))
-        assertEquals(ValidationError.Code.INVALID_UTF8, failure().code)
-        assertEquals("$.children[0].data", failure().path)
+        assertEquals(Span(0, 1), invalid.span)
+        assertEquals("$.children[0].children", failure { node("labels", span, labels) { group() } }.path)
+
+        val unicode = failure { node("labels", span, Labels(listOf("\uD800"))) }
+        assertEquals(ValidationError.Code.INVALID_UTF8, unicode.code)
+        assertEquals("$.children[0].data", unicode.path)
     }
 
     @Test
-    fun rejectsSharedNodesCyclesAndExcessiveDepthBeforeEncoding() {
-        val root = group()
-        val draft = MutableDocument("", mutableListOf(root, root))
-
-        fun failure() = assertFailsWith<ValidationError> { schema.createDocument(draft) }
-        assertEquals("$.children[1]", failure().path)
-        draft.children.removeAt(1)
-        root.children.add(root)
-        assertEquals("$.children[0].children[0]", failure().path)
-        root.children.clear()
-        var last = root
-        repeat(documentLimits.depth - 1) {
-            last = group().also { last.children.add(it) }
+    fun boundsDepthAndNodeCountDuringConstruction() {
+        fun DocumentBuilder.nested(depth: Int) {
+            group {
+                if (depth > 1) nested(depth - 1)
+            }
         }
-        val atLimit = schema.createDocument(draft)
-        assertEquals(documentLimits.depth, atLimit.nodeCount)
-        last.children.add(group())
-        assertEquals("depth", failure().resource)
-        draft.children.clear()
-        repeat(documentLimits.nodes + 1) { draft.children.add(group()) }
-        assertEquals("nodes", failure().resource)
+
+        fun build(depth: Int) = schema.buildDocument(SourceText("")) { nested(depth) }
+
+        assertEquals(documentLimits.depth, build(documentLimits.depth).nodeCount)
+        assertEquals("depth", assertFailsWith<ValidationError> { build(documentLimits.depth + 1) }.resource)
+
+        val error =
+            assertFailsWith<ValidationError> {
+                schema.buildDocument(SourceText("")) {
+                    repeat(documentLimits.nodes + 1) { group() }
+                }
+            }
+        assertEquals("nodes", error.resource)
     }
 }

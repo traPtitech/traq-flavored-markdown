@@ -13,12 +13,12 @@ class SchemaTest {
             mapOf("example" to nodeDefinition<Example>("inline", Children.Leaf, record(Example::label, StringShape, ::Example))),
         )
 
-    private fun node(
-        start: Int,
-        end: Int,
-    ) = MutableNode("example", Span(start, end), Example("x"))
-
-    private fun document(vararg children: MutableNode) = schema.createDocument(MutableDocument("😀a", children.toMutableList()))
+    private fun document(vararg spans: Span) =
+        schema.buildDocument(SourceText("😀a")) {
+            for (span in spans) {
+                node("example", span, Example("x"))
+            }
+        }
 
     @Test
     fun composedSchemasOwnTheirChildPoliciesAndResolveAliases() {
@@ -29,9 +29,13 @@ class SchemaTest {
         assertTrue("old.box" in combined)
         assertFalse("box" in schema)
         assertEquals("box", combined.canonicalKind("old.box"))
-        val child = MutableNode("example", Span(0, 0), Example("item"))
-        val root = MutableNode("old.box", child.span, Example("box"), mutableListOf(child))
-        val document = combined.createDocument(MutableDocument("", mutableListOf(root)))
+        val document =
+            combined.buildDocument(SourceText("")) {
+                node("old.box", Span(0, 0), Example("box")) {
+                    node("example", Span(0, 0), Example("item"))
+                }
+            }
+
         assertEquals("box", document.children.single().kind)
     }
 
@@ -92,7 +96,7 @@ class SchemaTest {
 
     @Test
     fun ownsTypedNodesAndUsesByteBoundaries() {
-        val parsed = document(node(0, 4), node(4, 5))
+        val parsed = document(Span(0, 4), Span(4, 5))
         assertEquals(Example("x"), parsed.children.first().payload)
         assertEquals("😀", parsed.slice(parsed.children.first().span))
         assertEquals("a", parsed.slice(parsed.children.last().span))
@@ -100,11 +104,11 @@ class SchemaTest {
 
     @Test
     fun rejectsInvalidSpansAndUnknownOrDuplicateDefinitions() {
-        assertFailsWith<ValidationError> { document(node(1, 4)) }
-        assertFailsWith<ValidationError> { document(node(0, 6)) }
-        assertFailsWith<ValidationError> { document(node(0, 5), node(4, 5)) }
+        assertFailsWith<ValidationError> { document(Span(1, 4)) }
+        assertFailsWith<ValidationError> { document(Span(0, 6)) }
+        assertFailsWith<ValidationError> { document(Span(0, 5), Span(4, 5)) }
         assertFailsWith<IllegalArgumentException> { schema + schema }
-        assertFailsWith<ValidationError> { document(node(0, 4).apply { kind = "other" }) }
+        assertFailsWith<ValidationError> { schema.buildDocument(SourceText("")) { node("other", Span(0, 0), Example("x")) } }
     }
 
     @Test
@@ -191,7 +195,7 @@ class SchemaTest {
         val valid = Swatch(listOf(null, Color.RED), Int.MAX_VALUE, 0xffffffffL)
 
         fun build(data: Swatch) = schema.buildDocument(SourceText("")) { node("swatch", Span(0, 0), data) }
-        val draft = build(valid).toMutable()
+        assertEquals(valid, build(valid).children.single().payload)
         for (invalid in listOf(
             valid.copy(colors = listOf(Color.BLUE)),
             valid.copy(index = -1),
@@ -200,9 +204,7 @@ class SchemaTest {
             valid.copy(alpha = Double.NaN),
             valid.copy(alpha = Double.POSITIVE_INFINITY),
         )) {
-            draft.children.single().payload = invalid
             assertEquals("$.children[0].data", assertFailsWith<ValidationError> { build(invalid) }.path)
-            assertEquals("$.children[0].data", assertFailsWith<ValidationError> { schema.createDocument(draft) }.path)
         }
     }
 }

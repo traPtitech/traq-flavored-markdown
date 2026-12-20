@@ -31,7 +31,7 @@ fn lazy_quote_continuations_cannot_start_nested_lists() {
         };
 
         assert_eq!(
-            html::render(&document.into_mutable().children),
+            html::render(document.children()),
             format!("<blockquote>\n<ul>\n<li>parent\n{continuation}</li>\n</ul>\n</blockquote>\n"),
             "{source:?}"
         );
@@ -57,7 +57,7 @@ fn quoted_list_prefixes_and_inherited_lazy_lines_stay_distinct() {
         ),
     ] {
         assert_eq!(
-            html::render(&parser.parse(source).unwrap().into_mutable().children),
+            html::render(parser.parse(source).unwrap().children()),
             expected,
             "{source:?}"
         );
@@ -73,7 +73,7 @@ fn unquoted_ordered_lists_end_quotes_at_any_start_number() {
         let start = marker[..marker.len() - 1].parse::<u32>().unwrap();
 
         assert_eq!(
-            html::render(&parser.parse(&source).unwrap().into_mutable().children),
+            html::render(parser.parse(&source).unwrap().children()),
             format!(
                 "<blockquote>\n<p>quote</p>\n</blockquote>\n<ol start=\"{start}\">\n<li>item\nnext</li>\n</ol>\n"
             ),
@@ -82,7 +82,7 @@ fn unquoted_ordered_lists_end_quotes_at_any_start_number() {
     }
 
     for source in ["paragraph\n7. item", "> paragraph\n> 7. item"] {
-        let html = html::render(&parser.parse(source).unwrap().into_mutable().children);
+        let html = html::render(parser.parse(source).unwrap().children());
 
         assert!(!html.contains("<ol"), "{source:?}: {html}");
     }

@@ -21,17 +21,15 @@ class PayloadTransportTest {
 
     @Test
     fun roundTripsTypedPayloadsAndDetachesTheFrame() {
-        val draft = MutableDocument("日", mutableListOf(MutableNode("custom.literal", Span(0, 3), Text("日"))))
-        val original = schema.createDocument(draft)
+        fun build(value: String) = schema.buildDocument(SourceText("日")) { node("custom.literal", Span(0, 3), Text(value)) }
+
+        val original = build("日")
         val frame = layout.writeFrame(original)
         assertEquals(SOURCE_TEXT, Record.flags.read(frame, Header.SIZE))
         val parsed = layout.readFrame(frame, "日", FrameType.DOCUMENT).document
         frame.fill(0)
         assertEquals(Text("日"), parsed.children.single().payload)
-        val edit = parsed.toMutable()
-        edit.children.single().payload = Text("new")
-        val edited = schema.createDocument(edit)
-        val encoded = layout.writeFrame(edited)
+        val encoded = layout.writeFrame(build("new"))
         assertEquals(0, Record.flags.read(encoded, Header.SIZE))
         val result = layout.readFrame(encoded, "日", FrameType.DOCUMENT).document
         assertEquals(Text("new"), result.children.single().payload)

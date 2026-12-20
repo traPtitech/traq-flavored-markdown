@@ -1,4 +1,4 @@
-import type { ReadonlyDocument } from '@traq-flavored-markdown/sdk'
+import type { Document } from '@traq-flavored-markdown/sdk'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
@@ -116,7 +116,7 @@ test('native Wasm operations follow the shared cross-language structure contract
     const renderer = runtime.createPlainTextRenderer()
 
     for (const fixture of structureFixtures) {
-      const document = fixture.document as ReadonlyDocument
+      const document = fixture.document as Document
 
       for (const operation of [
         () => extractor.extract(document),
@@ -188,13 +188,18 @@ test('processing rejects malformed sibling spans without poisoning the extractor
       .parseInline(reference('alice') + ' ' + reference('bob'))
       .ast()
 
-    const reordered = document.toMutable()
-    reordered.children.reverse()
-    const duplicated = document.toMutable()
-    duplicated.children.push(...duplicated.children)
-    const crossing = document.toMutable()
-    const last = crossing.children.at(-1)!
-    last.span.start = crossing.children[0]!.span.end - 1
+    const { source, children } = document.document
+    const reordered = { source, children: [...children].reverse() }
+    const duplicated = {
+      source,
+      children: [...children, ...structuredClone(children)]
+    }
+    const last = children.at(-1)!
+    const span = { ...last.span, start: children[0]!.span.end - 1 }
+    const crossing = {
+      source,
+      children: [...children.slice(0, -1), { ...last, span }]
+    }
 
     for (const candidate of [reordered, duplicated, crossing]) {
       expect(() => extractor.extract(candidate)).toThrow(/span/)
@@ -218,7 +223,7 @@ test('processing consumes the supplied AST and returns metadata without renderin
     '**!{"type":"user","id":"00000000-0000-0000-0000-000000000001","raw":"@alice"}**'
 
   const document = parser.parse(source).ast()
-  const original = document.toMutable()
+  const original = structuredClone(document.document)
   const output = extractor.extract(document)
 
   expect(Object.keys(output).sort()).toEqual([
@@ -234,8 +239,11 @@ test('processing consumes the supplied AST and returns metadata without renderin
   expect(document.document).toEqual(original)
   // @ts-expect-error This verifies that extract rejects source text at runtime.
   expect(() => extractor.extract(source)).toThrow()
-  const invalid = document.toMutable()
-  invalid.children[0]!.span.end = source.length + 1
+  const root = document.document.children[0]!
+  const invalid = {
+    source,
+    children: [{ ...root, span: { ...root.span, end: source.length + 1 } }]
+  }
   expect(() => extractor.extract(invalid)).toThrow()
   expect(extractor.extract(document)).toEqual(output)
 })

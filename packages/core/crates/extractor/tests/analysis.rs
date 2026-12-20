@@ -1,4 +1,4 @@
-use markdown_ast::{MutableDocument, MutableNode, Span};
+use markdown_ast::{DocumentBuilder, NodeInput, Span};
 use markdown_extractor::AnalysisContext;
 use markdown_extractor::Collector;
 use markdown_extractor::Error;
@@ -29,17 +29,17 @@ impl<'a> Collector<'a> for Depths {
 
 #[test]
 fn typed_handlers_and_scoped_collectors_share_source_and_location() {
-    let document = MutableDocument {
-        source: "abc".into(),
-        children: vec![
-            MutableNode::new(
+    let document = DocumentBuilder::from_nodes(
+        "abc".into(),
+        vec![
+            NodeInput::new(
                 Span { start: 0, end: 2 },
                 Item,
-                vec![MutableNode::leaf(Span { start: 1, end: 2 }, Item)],
+                vec![NodeInput::leaf(Span { start: 1, end: 2 }, Item)],
             ),
-            MutableNode::leaf(Span { start: 2, end: 3 }, Item),
+            NodeInput::leaf(Span { start: 2, end: 3 }, Item),
         ],
-    }
+    )
     .finish()
     .unwrap();
 

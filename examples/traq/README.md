@@ -5,21 +5,21 @@ prepare the TypeScript packages and Wasm. The Rust examples use the native crate
 The Kotlin examples use JDK 21, rustup and a C++17 compiler. Gradle builds
 the [JNI library](../../packages/runtimes/traq/kotlin/README.md#jvm) automatically.
 
-| Example       | What it shows                                                              | TypeScript                                | Go                                  | Rust                                | Kotlin                        |
-| ------------- | -------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------- | ----------------------------------- | ----------------------------- |
-| `00_parse`    | Parse blocks and inline Markdown. Read source spans and a typed node.      | [00_parse.ts](typescript/00_parse.ts)     | [00_parse](go/00_parse/main.go)     | [00_parse.rs](rust/00_parse.rs)     | [00_parse.kt][kt-parse]       |
-| `01_process`  | Collect attachment IDs and render plain text from a single parse.          | [01_process.ts](typescript/01_process.ts) | [01_process](go/01_process/main.go) | [01_process.rs](rust/01_process.rs) | [01_process.kt][kt-process]   |
-| `02_render`   | Generate standard and condensed HTML with attachment cards.                | [02_render.ts](typescript/02_render.ts)   |                                     |                                     |                               |
-| `03_grammar`  | Remove math from the traQ profile or add math to a new CommonMark grammar. | [03_grammar.ts](typescript/03_grammar.ts) | [03_grammar](go/03_grammar/main.go) | [03_grammar.rs](rust/03_grammar.rs) | [03_grammar.kt][kt-grammar]   |
-| `04_syntax`   | Recover the exact content and delimiters of strong emphasis.               | [04_syntax.ts](typescript/04_syntax.ts)   | [04_syntax](go/04_syntax/main.go)   | [04_syntax.rs](rust/04_syntax.rs)   | [04_syntax.kt][kt-syntax]     |
-| `05_edit`     | Plan a line break that continues an ordered list inside a quote.           | [05_edit.ts](typescript/05_edit.ts)       |                                     |                                     |                               |
-| `06_edit_ast` | Edit a draft, update its UTF-8 span and render both snapshots.             |                                           |                                     |                                     | [06_edit_ast.kt][kt-edit-ast] |
+| Example          | What it shows                                                              | TypeScript                                | Go                                  | Rust                                | Kotlin                              |
+| ---------------- | -------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------- | ----------------------------------- | ----------------------------------- |
+| `00_parse`       | Parse blocks and inline Markdown. Read source spans and a typed node.      | [00_parse.ts](typescript/00_parse.ts)     | [00_parse](go/00_parse/main.go)     | [00_parse.rs](rust/00_parse.rs)     | [00_parse.kt][kt-parse]             |
+| `01_process`     | Collect attachment IDs and render plain text from a single parse.          | [01_process.ts](typescript/01_process.ts) | [01_process](go/01_process/main.go) | [01_process.rs](rust/01_process.rs) | [01_process.kt][kt-process]         |
+| `02_render`      | Generate standard and condensed HTML with attachment cards.                | [02_render.ts](typescript/02_render.ts)   |                                     |                                     |                                     |
+| `03_grammar`     | Remove math from the traQ profile or add math to a new CommonMark grammar. | [03_grammar.ts](typescript/03_grammar.ts) | [03_grammar](go/03_grammar/main.go) | [03_grammar.rs](rust/03_grammar.rs) | [03_grammar.kt][kt-grammar]         |
+| `04_syntax`      | Recover the exact content and delimiters of strong emphasis.               | [04_syntax.ts](typescript/04_syntax.ts)   | [04_syntax](go/04_syntax/main.go)   | [04_syntax.rs](rust/04_syntax.rs)   | [04_syntax.kt][kt-syntax]           |
+| `05_edit`        | Plan a line break that continues an ordered list inside a quote.           | [05_edit.ts](typescript/05_edit.ts)       |                                     |                                     |                                     |
+| `06_edit_source` | Replace text at a UTF-8 span, reparse and render both snapshots.           |                                           |                                     |                                     | [06_edit_source.kt][kt-edit-source] |
 
 [kt-parse]: kotlin/src/commonMain/kotlin/00_parse.kt
 [kt-process]: kotlin/src/commonMain/kotlin/01_process.kt
 [kt-grammar]: kotlin/src/commonMain/kotlin/03_grammar.kt
 [kt-syntax]: kotlin/src/commonMain/kotlin/04_syntax.kt
-[kt-edit-ast]: kotlin/src/commonMain/kotlin/06_edit_ast.kt
+[kt-edit-source]: kotlin/src/commonMain/kotlin/06_edit_source.kt
 
 Start with `00_parse` to see the basic flow. To run another example from the
 repository root, substitute its numbered name in the corresponding command.

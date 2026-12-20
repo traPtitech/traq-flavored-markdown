@@ -121,10 +121,8 @@ func TestBinaryScalarOwnership(t *testing.T) {
 	factory := func(string) Payload { return new(textPayload) }
 
 	for _, value := range []string{"日", "<escaped>", ""} {
-		draft := &MutableDocument{Source: "日", Children: []MutableNode{{
-			Kind: "commonmark.text", Span: Span{End: 3}, Data: &textPayload{Value: value},
-		}}}
-		doc, err := NewDocument(draft, factory)
+		text := NewNode("commonmark.text", Span{End: 3}, &textPayload{Value: value})
+		doc, err := BuildDocument("日", factory, text)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -7,17 +7,17 @@ import (
 
 func benchmarkDocument(b *testing.B, width, depth int) []byte {
 	b.Helper()
-	children := make([]MutableNode, width)
+	children := make([]wireNode, width)
 
 	for i := range children {
-		children[i] = MutableNode{Kind: "custom", Data: &nestedPayload{Values: []string{"日😀", "payload"}}}
+		children[i] = wireNode{Kind: "custom", Data: &nestedPayload{Values: []string{"日😀", "payload"}}}
 	}
 
 	for i := 1; i < depth; i++ {
-		children = []MutableNode{{Kind: "custom", Data: &nestedPayload{}, Children: children}}
+		children = []wireNode{{Kind: "custom", Data: &nestedPayload{}, Children: children}}
 	}
 
-	raw, err := json.Marshal(MutableDocument{Source: "", Children: children})
+	raw, err := json.Marshal(wireDocument{Source: "", Children: children})
 	if err != nil {
 		b.Fatal(err)
 	}

@@ -6,15 +6,15 @@ import { configuration } from './preset.js'
 import type {
   DocumentInput,
   HtmlPreset,
-  ReadonlyNode,
+  Node,
   RenderContext,
   RenderPlan,
   Renderer
 } from './types.js'
 
 export type {
-  ReadonlyNode,
-  ReadonlyDocument,
+  Node,
+  Document,
   DocumentInput,
   HtmlPreset,
   Renderer,
@@ -78,7 +78,7 @@ export function createRenderer(
         throw new TypeError('Root separator must be a string')
       }
 
-      const fallback = (value: ReadonlyNode) => {
+      const fallback = (value: Node) => {
         const node = context.node(value)
 
         const output = renderFallback(
@@ -91,7 +91,7 @@ export function createRenderer(
         return output
       }
 
-      function renderNode(value: ReadonlyNode, insideLink = false): string {
+      function renderNode(value: Node, insideLink = false): string {
         const node = context.node(value)
         if (omitted.has(node)) return ''
 
@@ -127,7 +127,7 @@ export function createRenderer(
               child => !omitted.has(child)
             )
 
-            const renderChild = (child: ReadonlyNode) =>
+            const renderChild = (child: Node) =>
               renderNode(child, insideLink || options.insideLink === true)
 
             return typeof join === 'string'

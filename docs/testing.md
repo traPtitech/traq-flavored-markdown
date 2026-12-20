@@ -107,7 +107,7 @@ CI installs Playwright's Chromium on Ubuntu. Browser fixtures use local syntheti
 data and the built package modules; retained failure traces and screenshots live
 in the ignored `test-results/` directory. The gallery checks plugin layout,
 spoiler visibility, images, stamps, math/highlighting adapters, safe rendering,
-and independent editing drafts. Install all three engines with
+and rendering both original and reparsed documents. Install all three engines with
 `bunx playwright install chromium firefox webkit` for `test:vue:browser`.
 That suite uses port 4181 and generic host fixtures; application-specific
 references, completion, paste and posting remain covered in S-UI. The corpus tests exercise query controls,
@@ -131,8 +131,7 @@ report. Native Rust and Go/Wasm run the frozen plain-text corpus.
 TypeScript/Wasm covers extraction, and TypeScript covers HTML rendering.
 The [Kotlin integration tests](../tests/integration/kotlin/src/jvmTest/kotlin/CompatibilityTest.kt)
 check source spans, block and inline tree shapes and plain text with
-`./gradlew :integration:jvmTest`. They also rebuild each tree from a mutable
-draft. Run `./gradlew :core:jvmTest` for standalone document validation without
+`./gradlew :integration:jvmTest`. Run `./gradlew :core:jvmTest` for standalone document validation without
 Rust. Run `./gradlew :sdk:jvmTest` to exercise the runtime SPI with an
 in-memory backend and a custom schema. The `:runtime-traq:jvmTest` suite
 compares TFMB frames from Kotlin with

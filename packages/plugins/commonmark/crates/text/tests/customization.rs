@@ -1,4 +1,4 @@
-use markdown_ast::{MutableDocument, MutableNode, Span};
+use markdown_ast::{DocumentBuilder, NodeInput, Span};
 use markdown_commonmark_contracts::{Link, LinkDestination, LinkDestinationKind, LinkForm, Text};
 use markdown_renderer::RenderPlugin;
 use markdown_renderer::RenderPresetBuilder;
@@ -41,9 +41,9 @@ fn factories_share_identity_and_customization_keeps_defaults_intact() {
         .replace::<Link>(|link, _, _, output| output.push(&link.destination.url))
         .unwrap();
 
-    let document = MutableDocument {
-        source: String::new(),
-        children: vec![MutableNode::new(
+    let document = DocumentBuilder::from_nodes(
+        String::new(),
+        vec![NodeInput::new(
             Span { start: 0, end: 0 },
             Link {
                 destination: LinkDestination {
@@ -53,14 +53,14 @@ fn factories_share_identity_and_customization_keeps_defaults_intact() {
                 title: None,
                 form: LinkForm::Explicit,
             },
-            vec![MutableNode::leaf(
+            vec![NodeInput::leaf(
                 Span { start: 0, end: 0 },
                 Text {
                     value: "label".into(),
                 },
             )],
         )],
-    };
+    );
 
     let document = document.finish().unwrap();
     assert_eq!(

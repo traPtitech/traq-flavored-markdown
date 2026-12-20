@@ -1,6 +1,6 @@
 //! Literal CommonMark spec rendering. Raw HTML is passed through only in tests.
 use markdown_commonmark_contracts::*;
-use markdown_parser::MutableNode;
+use markdown_parser::{Children, Node};
 
 fn escape(value: &str) -> String {
     value
@@ -10,9 +10,8 @@ fn escape(value: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn plain(nodes: &[MutableNode]) -> String {
+fn plain(nodes: Children<'_>) -> String {
     nodes
-        .iter()
         .map(|node| {
             if let Some(text) = node.payload::<Text>() {
                 text.value.clone()
@@ -22,18 +21,18 @@ fn plain(nodes: &[MutableNode]) -> String {
             {
                 "\n".into()
             } else {
-                plain(&node.children)
+                plain(node.children())
             }
         })
         .collect()
 }
 
-pub fn render(nodes: &[MutableNode]) -> String {
+pub fn render(nodes: Children<'_>) -> String {
     render_with(nodes, false)
 }
 
-fn render_with(nodes: &[MutableNode], tight: bool) -> String {
-    nodes.iter().map(|node| render_node(node, tight)).collect()
+fn render_with(nodes: Children<'_>, tight: bool) -> String {
+    nodes.map(|node| render_node(node, tight)).collect()
 }
 
 fn title(value: &Option<String>) -> String {
@@ -43,8 +42,8 @@ fn title(value: &Option<String>) -> String {
         .unwrap_or_default()
 }
 
-fn render_node(node: &MutableNode, tight: bool) -> String {
-    let nested = || render_with(&node.children, false);
+fn render_node(node: Node<'_>, tight: bool) -> String {
+    let nested = || render_with(node.children(), false);
 
     if let Some(value) = node.payload::<Text>() {
         escape(&value.value)
@@ -74,25 +73,25 @@ fn render_node(node: &MutableNode, tight: bool) -> String {
 
         format!(
             "<{tag}{start}>\n{}</{tag}>\n",
-            render_with(&node.children, list.tight)
+            render_with(node.children(), list.tight)
         )
     } else if node.payload::<ListItem>().is_some() {
-        let mut content = render_with(&node.children, tight);
+        let mut children = node.children();
+        let mut content = String::new();
 
-        if node
-            .children
-            .first()
-            .is_some_and(|n| !tight || n.payload::<Paragraph>().is_none())
-        {
-            content.insert(0, '\n');
-        }
+        if let Some(first) = children.next() {
+            let inline = tight && first.payload::<Paragraph>().is_some();
+            if !inline {
+                content.push('\n');
+            }
 
-        if tight && node.children.len() > 1 && node.children[0].payload::<Paragraph>().is_some() {
-            content = format!(
-                "{}\n{}",
-                render_with(&node.children[..1], true),
-                render_with(&node.children[1..], tight)
-            );
+            content.push_str(&render_node(first, tight));
+
+            if inline && !children.is_empty() {
+                content.push('\n');
+            }
+
+            content.push_str(&render_with(children, tight));
         }
 
         format!("<li>{content}</li>\n")
@@ -128,7 +127,7 @@ fn render_node(node: &MutableNode, tight: bool) -> String {
         format!(
             "<img src=\"{}\" alt=\"{}\"{} />",
             escape(&image.destination),
-            escape(&plain(&node.children)),
+            escape(&plain(node.children())),
             title(&image.title)
         )
     } else if let Some(html) = node.payload::<HtmlInline>() {
@@ -136,6 +135,6 @@ fn render_node(node: &MutableNode, tight: bool) -> String {
     } else if let Some(html) = node.payload::<HtmlBlock>() {
         html.literal.clone()
     } else {
-        panic!("Unexpected node in CommonMark: {:?}", node.payload)
+        panic!("Unexpected node in CommonMark: {:?}", node.data())
     }
 }

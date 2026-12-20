@@ -133,8 +133,8 @@ for customization.
 ## Process existing documents
 
 To process existing
-[documents](../../../core/README.md#kotlin-multiplatform), including edited
-snapshots, create a renderer or extractor once and reuse it.
+[documents](../../../core/README.md#kotlin-multiplatform),
+create a renderer or extractor once and reuse it.
 
 ```kotlin
 val origin = Origin(baseUrl)
@@ -167,7 +167,7 @@ document limits. The [SDK](../../../sdk/README.md#implementing-a-kotlin-runtime)
 derives payload readers and writers from the profile schema and verifies
 the [binary layout](../binary.md). Parsing builds a Kotlin-owned document
 that survives the parser block. Standalone consumers receive a binary frame
-with the full source, including when you pass an edited snapshot.
+with the full source.
 The [traQ runtime](src/commonMain/kotlin/jp/traq/markdown/runtime/traq/internal/ProjectionCodec.kt)
 encodes the source and selected processing jobs into one JSON request.
 It validates and decodes the ordered results from a JSON reply or, when

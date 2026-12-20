@@ -6,6 +6,18 @@ import (
 	"testing"
 )
 
+type wireNode struct {
+	Kind     string     `json:"kind"`
+	Span     Span       `json:"span"`
+	Data     Payload    `json:"data"`
+	Children []wireNode `json:"children,omitempty"`
+}
+
+type wireDocument struct {
+	Source   string     `json:"source"`
+	Children []wireNode `json:"children"`
+}
+
 type testPayload struct{}
 
 func (*testPayload) NodePayload() {}
@@ -44,10 +56,7 @@ func TestDecodeDocumentValidatesStructuralLimits(t *testing.T) {
 		{"JSON bytes", []byte(strings.Repeat(" ", maxJSONBytes+1)), "json_bytes limit"},
 	}
 
-	longSource, err := json.Marshal(struct {
-		Source   string        `json:"source"`
-		Children []MutableNode `json:"children"`
-	}{Source: strings.Repeat("x", maxSourceBytes+1), Children: []MutableNode{}})
+	longSource, err := json.Marshal(wireDocument{Source: strings.Repeat("x", maxSourceBytes+1), Children: []wireNode{}})
 
 	if err != nil {
 		t.Fatal(err)

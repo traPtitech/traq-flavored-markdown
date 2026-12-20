@@ -1,6 +1,6 @@
 //! Bounded document framing; the caller supplies payload decoding.
 use crate::{CodecLimits, Error as CodecError, ErrorKind, Result as CodecResult, fields::Fields};
-use markdown_ast::{AnyPayload, Document, MutableDocument, MutableNode, Span};
+use markdown_ast::{AnyPayload, Document, DocumentBuilder, NodeInput, Span};
 
 use serde::{
     Deserialize, Deserializer,
@@ -47,10 +47,7 @@ pub(crate) fn decode(
 
     let children = state.children(Some(children), parent, 1)?;
 
-    Ok(Document::with_limits(
-        MutableDocument { source, children },
-        limits.document,
-    )?)
+    Ok(DocumentBuilder::from_nodes(source, children).finish_with_limits(limits.document)?)
 }
 
 fn check_json_limit(json: &[u8], limits: CodecLimits) -> CodecResult<()> {
@@ -88,7 +85,7 @@ impl State<'_> {
         parent: Span,
         previous_end: usize,
         depth: usize,
-    ) -> CodecResult<MutableNode> {
+    ) -> CodecResult<NodeInput> {
         self.check_limits(depth)?;
         self.count += 1;
 
@@ -111,7 +108,7 @@ impl State<'_> {
             })?;
 
         let children = self.children(raw_children, span, depth + 1)?;
-        Ok(MutableNode::new(span, kind, children))
+        Ok(NodeInput::new(span, kind, children))
     }
 
     fn check_limits(&self, depth: usize) -> CodecResult<()> {
@@ -155,7 +152,7 @@ impl State<'_> {
         raw: Option<&RawValue>,
         parent: Span,
         depth: usize,
-    ) -> CodecResult<Vec<MutableNode>> {
+    ) -> CodecResult<Vec<NodeInput>> {
         match raw {
             Some(raw) => Children {
                 state: self,
@@ -183,24 +180,24 @@ struct Children<'a, 'b> {
 }
 
 impl<'de> DeserializeSeed<'de> for Children<'_, '_> {
-    type Value = Vec<MutableNode>;
+    type Value = Vec<NodeInput>;
 
     fn deserialize<D: Deserializer<'de>>(
         self,
         deserializer: D,
-    ) -> Result<Vec<MutableNode>, D::Error> {
+    ) -> Result<Vec<NodeInput>, D::Error> {
         deserializer.deserialize_seq(self)
     }
 }
 
 impl<'de> Visitor<'de> for Children<'_, '_> {
-    type Value = Vec<MutableNode>;
+    type Value = Vec<NodeInput>;
 
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("child nodes")
     }
 
-    fn visit_seq<S: SeqAccess<'de>>(self, mut sequence: S) -> Result<Vec<MutableNode>, S::Error> {
+    fn visit_seq<S: SeqAccess<'de>>(self, mut sequence: S) -> Result<Vec<NodeInput>, S::Error> {
         let mut nodes = Vec::new();
         let mut previous_end = self.parent.start;
 
@@ -219,7 +216,7 @@ impl<'de> Visitor<'de> for Children<'_, '_> {
             };
 
             self.state.path.pop();
-            previous_end = node.span.end;
+            previous_end = node.span().end;
             nodes.push(node);
         }
 

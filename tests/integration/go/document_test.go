@@ -94,14 +94,8 @@ func TestValidatedSnapshotsAcrossConsumers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	mutable, err := snapshot.ToMutable()
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	mutable.Source = ""
-	mutable.Children[0].Span.End = 0
+	clear(snapshot.JSON())
+	clear(snapshot.Children())
 
 	if text, err := renderer.RenderDocument(ctx, snapshot); err != nil || text != "original" {
 		t.Fatalf("snapshot: %q %v", text, err)

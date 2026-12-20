@@ -5,7 +5,7 @@ fun main(args: Array<String>) {
             "01_process" to ::process,
             "03_grammar" to ::compareGrammars,
             "04_syntax" to ::inspectSyntax,
-            "06_edit_ast" to ::editAst,
+            "06_edit_source" to ::editSource,
         )
 
     for (name in args.toList().ifEmpty { examples.keys }) {

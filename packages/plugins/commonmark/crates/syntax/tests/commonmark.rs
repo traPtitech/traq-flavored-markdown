@@ -38,7 +38,7 @@ fn commonmark_0_31_2_specification() {
         let document = parser.parse(case["markdown"].as_str().unwrap()).unwrap();
 
         assert_eq!(
-            html::render(&document.into_mutable().children),
+            html::render(document.children()),
             case["html"].as_str().unwrap(),
             "CommonMark example {} ({})",
             case["example"],
@@ -59,7 +59,7 @@ fn atx_heading_preserves_unicode_whitespace() {
     ] {
         let document = parser.parse(source).unwrap();
 
-        assert_eq!(html::render(&document.into_mutable().children), expected);
+        assert_eq!(html::render(document.children()), expected);
     }
 }
 
@@ -120,7 +120,7 @@ fn code_info_is_decoded_once_before_rendering() {
     assert_eq!(document.source(), source);
 
     assert_eq!(
-        html::render(&document.into_mutable().children),
+        html::render(document.children()),
         "<pre><code class=\"language-a+b&amp;amp;\">body\n</code></pre>\n"
     );
 }

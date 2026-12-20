@@ -1,4 +1,4 @@
-// Package ast owns mutable drafts and immutable, validated document snapshots.
+// Package ast owns immutable, validated document snapshots.
 package ast
 
 // Limits describes the default tree boundary shared with native consumers.
@@ -19,15 +19,3 @@ type Span struct {
 }
 
 type Payload interface{ NodePayload() }
-
-type MutableNode struct {
-	Kind     string        `json:"kind"`
-	Span     Span          `json:"span"`
-	Data     Payload       `json:"data"`
-	Children []MutableNode `json:"children,omitempty"`
-}
-
-type MutableDocument struct {
-	Source   string        `json:"source"`
-	Children []MutableNode `json:"children"`
-}

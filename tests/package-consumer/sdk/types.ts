@@ -1,5 +1,5 @@
 import { DocumentContext } from '@traq-flavored-markdown/core'
-import type { ReadonlyNode as UnknownNode } from '@traq-flavored-markdown/core'
+import type { Node as UnknownNode } from '@traq-flavored-markdown/core'
 import {
   type Reference,
   names
@@ -13,10 +13,10 @@ import type {
   PlainTextOptions
 } from '@traq-flavored-markdown/runtime-traq/processing'
 import type {
+  Document,
   DocumentBuilder,
   DocumentResults,
   ParsedDocument,
-  ReadonlyDocument,
   SyntaxTable
 } from '@traq-flavored-markdown/sdk'
 import type { EditorPrefix } from '@traq-flavored-markdown/sdk/editor'
@@ -76,7 +76,7 @@ const text = runtime
   .render(pending)
 const processed: DocumentResults = pending.collect()
 const processedText: string = processed.get(text)
-const processedDocument: ReadonlyDocument = processed.get(ast).document
+const processedDocument: Document = processed.get(ast).document
 const snapshot = new DocumentContext(processedDocument)
 runtime.createPlainTextRenderer().render(snapshot.document)
 

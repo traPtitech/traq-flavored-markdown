@@ -312,22 +312,26 @@ test('CommonMark owns link policy and rejects malformed known payloads', () => {
     view.render(parser.parseInline('[link](https://example.com)').ast())
   ).toBe('link')
 
-  const document = parser
-    .parseInline('[label](https://example.com)')
-    .ast()
-    .toMutable()
-  ;(
-    document.children[0]!.data as { destination: { url: string } }
-  ).destination.url = 'javascript:alert(1)'
+  const link = parser.parseInline('[label](https://example.com)').ast().document
+  const root = link.children[0]!
+  if (root.kind !== commonNodes.names.Link) throw new Error('Expected link')
 
-  expect(common.createHtmlRenderer().render(document)).toBe('label')
-  const heading = parser.parse('# title').ast().toMutable()
-  expect(heading.children[0]?.kind).toBe(commonNodes.names.Heading)
-  Object.assign(heading.children[0]!.data, { level: '1 onclick="alert(1)"' })
+  const destination = { ...root.data.destination, url: 'javascript:alert(1)' }
+  const unsafe = { ...root, data: { ...root.data, destination } }
+  const renderer = common.createHtmlRenderer()
 
-  expect(() => common.createHtmlRenderer().render(heading)).toThrow(
-    /Invalid node payload/
+  expect(renderer.render({ source: link.source, children: [unsafe] })).toBe(
+    'label'
   )
+
+  const heading = parser.parse('# title').ast().document
+  const title = heading.children[0]!
+  expect(title.kind).toBe(commonNodes.names.Heading)
+  const forged = { ...title, data: { level: '1 onclick="alert(1)"' } }
+
+  expect(() =>
+    renderer.render({ source: heading.source, children: [forged] })
+  ).toThrow(/Invalid node payload/)
 })
 
 test('default link policy allows communication and location schemes while retaining rejected labels', () => {

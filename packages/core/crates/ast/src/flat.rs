@@ -1,4 +1,4 @@
-use crate::{AnyPayload, MutableDocument, MutableNode, NodeData, NodeRole, Span};
+use crate::{AnyPayload, NodeData, NodeInput, NodeRole, Span};
 
 /// A preorder position local to a single immutable document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -24,7 +24,7 @@ pub(crate) struct Tree {
 }
 
 impl Tree {
-    pub(crate) fn build(roots: Vec<MutableNode>, count: usize, depth: usize) -> Self {
+    pub(crate) fn build(roots: Vec<NodeInput>, count: usize, depth: usize) -> Self {
         let mut records = Vec::with_capacity(count);
         let mut payloads = Vec::with_capacity(count);
         let mut stack = Vec::with_capacity(depth);
@@ -32,7 +32,7 @@ impl Tree {
         stack.push((None::<NodeId>, roots.into_iter()));
 
         while let Some((parent, nodes)) = stack.last_mut() {
-            if let Some(MutableNode {
+            if let Some(NodeInput {
                 span,
                 payload,
                 children,
@@ -60,30 +60,6 @@ impl Tree {
         }
 
         Self { records, payloads }
-    }
-
-    pub(crate) fn into_mutable(self, source: String) -> MutableDocument {
-        let mut roots = Vec::new();
-        let mut stack: Vec<(usize, MutableNode)> = Vec::new();
-
-        for (i, (record, payload)) in self.records.into_iter().zip(self.payloads).enumerate() {
-            stack.push((record.end, MutableNode::leaf(record.span, payload)));
-
-            while stack.last().is_some_and(|(end, _)| *end == i + 1) {
-                let (_, node) = stack.pop().unwrap();
-
-                if let Some((_, parent)) = stack.last_mut() {
-                    parent.children.push(node);
-                } else {
-                    roots.push(node);
-                }
-            }
-        }
-
-        MutableDocument {
-            source,
-            children: roots,
-        }
     }
 
     pub(crate) fn nodes(&self) -> impl ExactSizeIterator<Item = Node<'_>> {

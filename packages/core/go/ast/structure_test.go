@@ -50,22 +50,22 @@ func shapeFactory(kind string) Payload {
 	return &shapePayload{structure: shape}
 }
 
-func shapeNode(kind string, children ...MutableNode) MutableNode {
-	return MutableNode{Kind: kind, Data: shapeFactory(kind), Children: children}
+func shapeNode(kind string, children ...wireNode) wireNode {
+	return wireNode{Kind: kind, Data: shapeFactory(kind), Children: children}
 }
 
 func TestGeneratedChildPoliciesAtDecodeBoundary(t *testing.T) {
 	text := shapeNode("text")
 	paragraph := shapeNode("paragraph", text)
 
-	for _, node := range []MutableNode{
+	for _, node := range []wireNode{
 		text,
 		paragraph,
 		shapeNode("list", shapeNode("item", paragraph)),
 		shapeNode("any", shapeNode("opaque")),
 		shapeNode("opaque-parent", shapeNode("opaque")),
 	} {
-		raw, err := json.Marshal(MutableDocument{Children: []MutableNode{node}})
+		raw, err := json.Marshal(wireDocument{Children: []wireNode{node}})
 
 		if err != nil {
 			t.Fatal(err)
@@ -76,7 +76,7 @@ func TestGeneratedChildPoliciesAtDecodeBoundary(t *testing.T) {
 		}
 	}
 
-	cases := map[string]MutableNode{
+	cases := map[string]wireNode{
 		"leaf children":                shapeNode("text", text),
 		"wrong role":                   shapeNode("paragraph", paragraph),
 		"unknown role":                 shapeNode("paragraph", shapeNode("opaque")),
@@ -88,7 +88,7 @@ func TestGeneratedChildPoliciesAtDecodeBoundary(t *testing.T) {
 
 	for name, node := range cases {
 		t.Run(name, func(t *testing.T) {
-			raw, err := json.Marshal(MutableDocument{Children: []MutableNode{node}})
+			raw, err := json.Marshal(wireDocument{Children: []wireNode{node}})
 
 			if err != nil {
 				t.Fatal(err)
@@ -112,23 +112,23 @@ func TestGeneratedSequencePolicyValidatesPrefixAndArity(t *testing.T) {
 	cases := []struct {
 		name     string
 		columns  []string
-		children []MutableNode
+		children []wireNode
 		valid    bool
 	}{
-		{"header only", []string{"left", "none"}, []MutableNode{header}, true},
-		{"header and row", []string{"left", "none"}, []MutableNode{header, row}, true},
-		{"zero columns", nil, []MutableNode{header}, false},
-		{"missing header", []string{"left", "none"}, []MutableNode{row}, false},
-		{"header after header", []string{"left", "none"}, []MutableNode{header, header}, false},
-		{"narrow header", []string{"left", "none"}, []MutableNode{shapeNode("header", cell)}, false},
-		{"narrow body", []string{"left", "none"}, []MutableNode{header, shapeNode("row", cell)}, false},
+		{"header only", []string{"left", "none"}, []wireNode{header}, true},
+		{"header and row", []string{"left", "none"}, []wireNode{header, row}, true},
+		{"zero columns", nil, []wireNode{header}, false},
+		{"missing header", []string{"left", "none"}, []wireNode{row}, false},
+		{"header after header", []string{"left", "none"}, []wireNode{header, header}, false},
+		{"narrow header", []string{"left", "none"}, []wireNode{shapeNode("header", cell)}, false},
+		{"narrow body", []string{"left", "none"}, []wireNode{header, shapeNode("row", cell)}, false},
 	}
 
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			table := shapeNode("table", test.children...)
 			table.Data.(*shapePayload).Alignments = test.columns
-			raw, err := json.Marshal(MutableDocument{Children: []MutableNode{table}})
+			raw, err := json.Marshal(wireDocument{Children: []wireNode{table}})
 
 			if err != nil {
 				t.Fatal(err)
@@ -154,15 +154,13 @@ func TestSequenceWithoutArity(t *testing.T) {
 		{[]string{"second", "first"}, false},
 		{[]string{"first", "second", "first"}, false},
 	} {
-		var children []MutableNode
+		var children []nodeShape
 
 		for _, kind := range test.kinds {
-			children = append(children, shapeNode(kind))
+			children = append(children, shapeOf(kind, shapeFactory(kind), 0))
 		}
 
-		parent := shapeNode("sequence", children...)
-
-		if err := validateStructure(&parent, "$"); (err == nil) != test.valid {
+		if err := validateChildStructure(shapeFactory("sequence"), Span{}, children, "$"); (err == nil) != test.valid {
 			t.Fatalf("%v: valid=%v: %v", test.kinds, test.valid, err)
 		}
 	}

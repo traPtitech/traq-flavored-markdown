@@ -1,0 +1,126 @@
+package ast
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
+)
+
+// NodeInput describes one subtree for BuildDocument.
+type NodeInput struct {
+	kind     string
+	span     Span
+	data     Payload
+	children []NodeInput
+}
+
+// NewNode captures the child order. BuildDocument snapshots the payload.
+func NewNode(kind string, span Span, data Payload, children ...NodeInput) NodeInput {
+	return NodeInput{kind: kind, span: span, data: data, children: slices.Clone(children)}
+}
+
+// BuildDocument validates the roots and stores an independent preorder table.
+func BuildDocument(source string, factory func(string) Payload, roots ...NodeInput) (*Document, error) {
+	if err := ValidateSource(source); err != nil {
+		return nil, err
+	}
+
+	builder := documentBuilder{
+		decoder:         decoder{records: []record{}, source: source, factory: factory},
+		payloadPointers: make(map[uintptr]bool),
+		remaining:       maxJSONBytes,
+	}
+
+	bounds := Span{End: uint32(len(source))}
+	if _, err := builder.appendNodes(roots, -1, bounds, 1, "$.children"); err != nil {
+		return nil, err
+	}
+
+	return &Document{source: source, records: builder.records}, nil
+}
+
+type documentBuilder struct {
+	decoder
+	payloadPointers map[uintptr]bool
+	payloadBytes    int
+	remaining       int
+}
+
+func (b *documentBuilder) appendNodes(nodes []NodeInput, parentID int, parent Span, depth int, path string) ([]nodeShape, error) {
+	if err := b.count(len(nodes), depth, path); err != nil {
+		return nil, err
+	}
+
+	shapes := make([]nodeShape, len(nodes))
+	end := parent.Start
+
+	for i, node := range nodes {
+		at := fmt.Sprintf("%s[%d]", path, i)
+		if err := b.span(node.span, parent, end, at); err != nil {
+			return nil, err
+		}
+
+		end = node.span.End
+		data, err := b.snapshotPayload(node.data, at+".data")
+		if err != nil {
+			return nil, err
+		}
+
+		id := len(b.records)
+		payload, err := b.push(parentID, node.kind, node.span, data, at)
+		if err != nil {
+			return nil, err
+		}
+
+		children, err := b.appendNodes(node.children, id, node.span, depth+1, at+".children")
+		if err != nil {
+			return nil, err
+		}
+
+		shapes[i], err = b.close(id, payload, children, at)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return shapes, nil
+}
+
+func (b *documentBuilder) snapshotPayload(data Payload, path string) (payloadData, error) {
+	value := reflect.ValueOf(data)
+	if data == nil || nilValue(value) {
+		return payloadData{}, invalid(path, "data is required")
+	}
+
+	// Check strings before encoding/json replaces invalid UTF-8.
+	if err := validStrings(value, b.payloadPointers, 0, &b.payloadBytes); err != nil {
+		var typed *ValidationError
+		if errors.As(err, &typed) {
+			withPath := *typed
+			withPath.Path = path
+			return payloadData{}, &withPath
+		}
+
+		return payloadData{}, invalid(path, err.Error())
+	}
+
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return payloadData{}, invalid(path, err.Error())
+	}
+
+	b.remaining -= len(raw)
+	if b.remaining < 0 {
+		return payloadData{}, limit(path, "payload_bytes")
+	}
+
+	if string(raw) == "null" || contract.ValidateJSON(raw) != nil {
+		return payloadData{}, invalid(path, "invalid payload")
+	}
+
+	return payloadData{raw: raw}, nil
+}

@@ -3,7 +3,6 @@ package ast
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"iter"
 	"reflect"
 )
@@ -40,14 +39,13 @@ func (d payloadData) decode(output Payload) error {
 	return json.Unmarshal(d.json(), output)
 }
 
-// Document owns a validated preorder table. Use ToMutable to edit it.
+// Document owns a validated preorder table.
 // The zero value is not a validated document.
 type Document struct {
 	source  string
 	records []record
 	layout  *Layout
 	frame   string
-	factory func(string) Payload
 }
 
 // Node is a read-only view into an owned document. Payload decoding produces a
@@ -189,20 +187,6 @@ func (d *Document) MarshalJSON() ([]byte, error) {
 	return d.JSON(), nil
 }
 
-// ToMutable explicitly creates an independent editing draft using its schema.
-func (d *Document) ToMutable() (*MutableDocument, error) {
-	if !d.IsValid() {
-		return nil, invalid("$", "document is required")
-	}
-
-	children, err := mutableNodes(d.Children(), d.factory, "$.children")
-	if err != nil {
-		return nil, err
-	}
-
-	return &MutableDocument{Source: d.source, Children: children}, nil
-}
-
 // DecodeDocument imports a JSON document into preorder storage.
 func DecodeDocument(raw []byte, factory func(string) Payload) (*Document, error) {
 	return decodeOwnedDocument(raw, factory)
@@ -215,32 +199,4 @@ func (n Node) MarshalJSON() ([]byte, error) {
 		Data     json.RawMessage `json:"data"`
 		Children []Node          `json:"children,omitempty"`
 	}{n.Kind(), n.Span(), n.PayloadJSON(), n.Children()})
-}
-
-func mutableNodes(nodes []Node, factory func(string) Payload, path string) ([]MutableNode, error) {
-	result := make([]MutableNode, len(nodes))
-
-	for i, node := range nodes {
-		at := fmt.Sprintf("%s[%d]", path, i)
-		payload := factory(node.Kind())
-		if payload == nil {
-			return nil, invalid(at+".kind", "unsupported node: "+node.Kind())
-		}
-
-		if err := node.DecodePayload(payload); err != nil {
-			return nil, invalid(at+".data", err.Error())
-		}
-
-		children, err := mutableNodes(node.Children(), factory, at+".children")
-		if err != nil {
-			return nil, err
-		}
-
-		result[i] = MutableNode{Kind: node.Kind(), Span: node.Span(), Data: payload, Children: children}
-		if err := validateStructure(&result[i], at); err != nil {
-			return nil, err
-		}
-	}
-
-	return result, nil
 }

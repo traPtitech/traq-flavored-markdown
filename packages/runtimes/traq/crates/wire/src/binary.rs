@@ -8,7 +8,7 @@ use crate::{
     nodes::codec,
 };
 use layout::KINDS;
-use markdown_ast::{AnyPayload, Document, MutableDocument, MutableNode, Span, ValidationLimits};
+use markdown_ast::{AnyPayload, Document, DocumentBuilder, NodeInput, Span, ValidationLimits};
 use markdown_commonmark_contracts::Text;
 use markdown_runtime_wire::{Error, ErrorCode};
 use std::sync::LazyLock;
@@ -283,18 +283,26 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
         return Err(invalid());
     }
 
-    let mut roots = Vec::new();
-    let mut stack: Vec<(u16, usize, MutableNode)> = Vec::new();
+    struct Frame {
+        index: u16,
+        end: usize,
+        span: Span,
+        data: AnyPayload,
+        children: Vec<NodeInput>,
+    }
+
+    let mut builder = DocumentBuilder::new(source);
+    let mut stack: Vec<Frame> = Vec::new();
     let mut offset = 0;
     let mut total = 0usize;
 
     for (i, record) in records.as_chunks::<RECORD>().0.iter().enumerate() {
-        let parent = stack.last().map_or(ROOT, |p| p.0);
+        let parent = stack.last().map_or(ROOT, |p| p.index);
         let end = record::END.get(record) as usize;
 
         if record::PARENT.get(record) != parent
             || end <= i
-            || end > stack.last().map_or(count, |p| p.1)
+            || end > stack.last().map_or(count, |p| p.end)
             || record::OFFSET.get(record) != offset
         {
             return Err(invalid());
@@ -328,25 +336,29 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
             .filter(|n| *n <= limits.payload_bytes)
             .ok_or_else(|| Error::limit("payload_bytes"))?;
 
-        stack.push((i as u16, end, MutableNode::leaf(span, data)));
+        stack.push(Frame {
+            index: i as u16,
+            end,
+            span,
+            data,
+            children: vec![],
+        });
 
-        while stack.last().is_some_and(|p| p.1 == i + 1) {
-            let (_, _, node) = stack.pop().unwrap();
+        while stack.last().is_some_and(|frame| frame.end == i + 1) {
+            let frame = stack.pop().unwrap();
+            let node = NodeInput::new(frame.span, frame.data, frame.children);
 
-            if let Some((_, _, parent)) = stack.last_mut() {
+            if let Some(parent) = stack.last_mut() {
                 parent.children.push(node);
             } else {
-                roots.push(node);
+                builder.push(node);
             }
         }
     }
 
-    MutableDocument {
-        source: source.to_owned(),
-        children: roots,
-    }
-    .finish()
-    .map_err(|e| Error::validation(&e))
+    builder
+        .finish_with_limits(limits)
+        .map_err(|e| Error::validation(&e))
 }
 
 #[cfg(test)]

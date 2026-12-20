@@ -1,6 +1,4 @@
-use markdown_ast::{
-    MutableDocument, MutableNode, NodeData, NodeRole, Span, ValidationErrorKind, ValidationLimits,
-};
+use markdown_ast::{DocumentBuilder, NodeData, NodeInput, NodeRole, Span, ValidationErrorKind};
 use markdown_extensions_contracts::{
     Alignment, BlockMath, Cell, HeaderRow, InlineMath, Row, Table,
 };
@@ -9,12 +7,12 @@ fn span() -> Span {
     Span { start: 0, end: 0 }
 }
 
-fn cell() -> MutableNode {
-    MutableNode::leaf(span(), Cell {})
+fn cell() -> NodeInput {
+    NodeInput::leaf(span(), Cell {})
 }
 
-fn row(header: bool, cells: Vec<MutableNode>) -> MutableNode {
-    MutableNode::new(
+fn row(header: bool, cells: Vec<NodeInput>) -> NodeInput {
+    NodeInput::new(
         span(),
         if header {
             markdown_ast::AnyPayload::new(HeaderRow {})
@@ -25,17 +23,17 @@ fn row(header: bool, cells: Vec<MutableNode>) -> MutableNode {
     )
 }
 
-fn table(rows: Vec<MutableNode>) -> MutableDocument {
-    MutableDocument {
-        source: String::new(),
-        children: vec![MutableNode::new(
+fn table(rows: Vec<NodeInput>) -> DocumentBuilder {
+    DocumentBuilder::from_nodes(
+        String::new(),
+        vec![NodeInput::new(
             span(),
             Table {
                 alignments: vec![None, Some(Alignment::Right)],
             },
             rows,
         )],
-    }
+    )
 }
 
 #[test]
@@ -43,11 +41,7 @@ fn tables_have_one_header_and_columns_are_defined_once() {
     let header = || row(true, vec![cell(), cell()]);
     let body = || row(false, vec![cell(), cell()]);
 
-    assert!(
-        table(vec![header(), body()])
-            .validate_with_limits(ValidationLimits::default())
-            .is_ok()
-    );
+    assert!(table(vec![header(), body()]).finish().is_ok());
 
     for rows in [
         vec![],
@@ -60,32 +54,27 @@ fn tables_have_one_header_and_columns_are_defined_once() {
                 false,
                 vec![
                     cell(),
-                    MutableNode::leaf(span(), Table { alignments: vec![] }),
+                    NodeInput::leaf(span(), Table { alignments: vec![] }),
                 ],
             ),
         ],
     ] {
         assert_eq!(
-            table(rows)
-                .validate_with_limits(ValidationLimits::default())
-                .map_err(|error| error.kind),
+            table(rows).finish().map_err(|error| error.kind),
             Err(ValidationErrorKind::InvalidNode)
         );
     }
 
-    let mut empty_columns = table(vec![header()]);
-
-    empty_columns.children[0]
-        .payload_mut::<Table>()
-        .unwrap()
-        .alignments
-        .clear();
-
-    assert!(
-        empty_columns
-            .validate_with_limits(ValidationLimits::default())
-            .is_err()
+    let empty_columns = DocumentBuilder::from_nodes(
+        String::new(),
+        vec![NodeInput::new(
+            span(),
+            Table { alignments: vec![] },
+            vec![header()],
+        )],
     );
+
+    assert!(empty_columns.finish().is_err());
 }
 
 #[test]
@@ -93,13 +82,13 @@ fn math_nodes_are_leaves() {
     let child = cell();
 
     assert!(
-        MutableNode::new(span(), InlineMath { tex: "x".into() }, vec![child.clone()],)
+        NodeInput::new(span(), InlineMath { tex: "x".into() }, vec![child.clone()],)
             .validate()
             .is_err()
     );
 
     assert!(
-        MutableNode::new(span(), BlockMath { tex: "x".into() }, vec![child],)
+        NodeInput::new(span(), BlockMath { tex: "x".into() }, vec![child],)
             .validate()
             .is_err()
     );
@@ -144,20 +133,20 @@ impl NodeData for ExternalBlock {
 #[test]
 fn table_cells_accept_external_inline_nodes_only() {
     assert!(
-        MutableNode::new(
+        NodeInput::new(
             span(),
             Cell {},
-            vec![MutableNode::leaf(span(), ExternalInline)]
+            vec![NodeInput::leaf(span(), ExternalInline)]
         )
         .validate()
         .is_ok()
     );
 
     assert!(
-        MutableNode::new(
+        NodeInput::new(
             span(),
             Cell {},
-            vec![MutableNode::leaf(span(), ExternalBlock)]
+            vec![NodeInput::leaf(span(), ExternalBlock)]
         )
         .validate()
         .is_err()

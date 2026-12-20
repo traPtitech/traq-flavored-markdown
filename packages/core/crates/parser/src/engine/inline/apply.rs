@@ -1,19 +1,16 @@
 use super::{brackets, scan::State, token::*};
 
 use crate::{
-    AnyPayload, MutableNode, ParseError,
+    AnyPayload, NodeInput, ParseError,
     engine::{Budget, source::SourceView},
 };
 
-pub(super) fn children_budget(
-    nodes: &[MutableNode],
-    budget: &mut Budget,
-) -> Result<(), ParseError> {
+pub(super) fn children_budget(nodes: &[NodeInput], budget: &mut Budget) -> Result<(), ParseError> {
     let mut pending: Vec<_> = nodes.iter().collect();
 
     while let Some(node) = pending.pop() {
         budget.node()?;
-        pending.extend(&node.children);
+        pending.extend(node.children());
     }
 
     Ok(())
@@ -90,7 +87,7 @@ fn apply_node(
     start: usize,
     end: usize,
     payload: AnyPayload,
-    children: Vec<MutableNode>,
+    children: Vec<NodeInput>,
     inhibit_brackets: bool,
     syntax: Option<crate::syntax::SourceSyntax>,
 ) -> Result<(), ParseError> {

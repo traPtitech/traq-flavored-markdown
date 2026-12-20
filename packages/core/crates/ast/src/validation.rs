@@ -1,4 +1,4 @@
-use crate::{MutableDocument, MutableNode, PayloadError, Span};
+use crate::{NodeInput, PayloadError, Span};
 
 /// Shared source and tree limits for parsers, codecs, and AST consumers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -53,7 +53,7 @@ impl ValidationError {
         }
     }
 
-    fn node(kind: ValidationErrorKind, node: &MutableNode, path: Vec<usize>) -> Self {
+    fn node(kind: ValidationErrorKind, node: &NodeInput, path: Vec<usize>) -> Self {
         Self {
             kind,
             path,
@@ -142,11 +142,12 @@ impl ValidationStats {
 }
 
 pub(crate) fn validate(
-    document: &MutableDocument,
+    source: &str,
+    roots: &[NodeInput],
     limits: ValidationLimits,
 ) -> Result<ValidationStats, ValidationError> {
     let mut stats = ValidationStats {
-        source_bytes: document.source.len(),
+        source_bytes: source.len(),
         ..ValidationStats::default()
     };
 
@@ -154,16 +155,16 @@ pub(crate) fn validate(
 
     let root = Span {
         start: 0,
-        end: document.source.len(),
+        end: source.len(),
     };
 
     // One frame per depth. Charge child count before visiting or allocating.
-    let mut scheduled = document.children.len();
+    let mut scheduled = roots.len();
     if scheduled > limits.nodes {
         return Err(ValidationError::document(ValidationErrorKind::Nodes));
     }
 
-    let mut stack = vec![(&document.children[..], root, 0usize)];
+    let mut stack = vec![(roots, root, 0usize)];
     let mut path = vec![];
 
     while let Some((children, parent, index)) = stack.last_mut() {
@@ -189,10 +190,7 @@ pub(crate) fn validate(
             return Err(failure(ValidationErrorKind::Depth));
         }
 
-        if !node
-            .span
-            .is_valid_child_of(*parent, previous_end, &document.source)
-        {
+        if !node.span.is_valid_child_of(*parent, previous_end, source) {
             return Err(failure(ValidationErrorKind::InvalidSpan));
         }
 

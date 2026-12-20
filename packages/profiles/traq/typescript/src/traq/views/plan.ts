@@ -1,4 +1,4 @@
-import type { ReadonlyNode } from '@traq-flavored-markdown/core'
+import type { Node } from '@traq-flavored-markdown/core'
 
 import { names } from '../../nodes.js'
 import type { MessageAnalysis } from '../messages/analysis.js'
@@ -10,8 +10,8 @@ export function messageRenderPlan(
   labels: Readonly<{ file: string; message: string }> = resourceLabels
 ) {
   const children = analysis.context.document.children
-  const omittedNodes = new Set<ReadonlyNode>()
-  const childText = new Map<ReadonlyNode, string>()
+  const omittedNodes = new Set<Node>()
+  const childText = new Map<Node, string>()
 
   for (const [node, { target, form }] of analysis.links) {
     if (target.type === 'file') {

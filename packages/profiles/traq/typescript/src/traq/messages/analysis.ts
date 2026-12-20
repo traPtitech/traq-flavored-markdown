@@ -2,7 +2,7 @@ import type {
   DocumentContext,
   DocumentInput,
   DocumentSchema,
-  ReadonlyNode
+  Node
 } from '@traq-flavored-markdown/core'
 import { validateLink as defaultLinkPolicy } from '@traq-flavored-markdown/core/html'
 import type {
@@ -31,15 +31,15 @@ export interface MessageLink {
 /** Semantic targets; presentation overlays are built independently by each view. */
 export interface MessageAnalysis {
   readonly context: DocumentContext
-  readonly links: ReadonlyMap<ReadonlyNode, MessageLink>
+  readonly links: ReadonlyMap<Node, MessageLink>
   readonly resourceLinks: readonly MessageResourceLink[]
   readonly endsWithResourceLink: boolean
 }
 
 function isStandaloneLink(
-  node: ReadonlyNode,
-  previous: ReadonlyNode | undefined,
-  links: ReadonlyMap<ReadonlyNode, MessageLink>
+  node: Node,
+  previous: Node | undefined,
+  links: ReadonlyMap<Node, MessageLink>
 ): boolean {
   const link = links.get(node)
 
@@ -61,7 +61,7 @@ export function analyzeMessage(
   documentSchema: DocumentSchema = defaultSchema
 ): MessageAnalysis {
   const context = documentSchema.createDocument(input)
-  const links = new Map<ReadonlyNode, MessageLink>()
+  const links = new Map<Node, MessageLink>()
   const resourceLinks: MessageResourceLink[] = []
   const identities = new Set<string>()
 

@@ -5,7 +5,7 @@ depends only on the AST and shared declarations, not on CommonMark, traQ, a
 parser, or a codec.
 
 ```rust
-use markdown_ast::{MutableDocument, MutableNode, NodeData, NodeRole, Span};
+use markdown_ast::{DocumentBuilder, NodeInput, NodeData, NodeRole, Span};
 use markdown_definitions::PluginDeclaration as Declaration;
 use markdown_renderer::RenderPlugin;
 use markdown_renderer::RenderPresetBuilder;
@@ -32,10 +32,8 @@ plugin.on::<Text>(move |text, _, _, output| {
 let mut builder = RenderPresetBuilder::new();
 builder.add(&plugin)?;
 let renderer = Renderer::new(&builder.build()?);
-let document = MutableDocument {
-    source: "world".into(),
-    children: vec![MutableNode::leaf(Span { start: 0, end: 5 }, Text("world".into()))],
-}.finish()?;
+let root = NodeInput::leaf(Span { start: 0, end: 5 }, Text("world".into()));
+let document = DocumentBuilder::from_nodes("world".into(), vec![root]).finish()?;
 assert_eq!(renderer.render(&document)?, "hello world");
 # Ok::<(), markdown_renderer::Error>(())
 ```

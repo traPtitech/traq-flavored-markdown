@@ -9,7 +9,7 @@ edits across Rust, TypeScript, Go and Kotlin.
 All entries have valid UTF-8 spans so failures isolate payload and child contracts:
 leaf nodes, inline roles, list items, table headers and column widths. Pure
 TypeScript validation, native Wasm operations and Go decoding consume the
-same JSON. Kotlin tests these constraints with typed drafts in `ProfileTest`.
+same JSON. Kotlin tests these constraints with the typed builder in `ProfileTest`.
 
 [traQ fixtures](traq/README.md) document frozen expectations shared by the Rust,
 Go, TypeScript, and Kotlin suites.

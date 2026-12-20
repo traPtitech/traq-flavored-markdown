@@ -1,4 +1,4 @@
-use markdown_ast::{MutableDocument, MutableNode, NodeData, NodeRole, Span};
+use markdown_ast::{DocumentBuilder, NodeData, NodeInput, NodeRole, Span};
 use markdown_definitions::PluginDeclaration as Declaration;
 use markdown_extractor::ExtractionPlugin;
 use markdown_extractor::ExtractionPresetBuilder;
@@ -65,7 +65,7 @@ impl NodeData for Invalid {
         0
     }
 
-    fn validate_payload(&self, _: &[MutableNode]) -> Result<(), markdown_ast::PayloadError> {
+    fn validate_payload(&self, _: &[NodeInput]) -> Result<(), markdown_ast::PayloadError> {
         let valid = false;
 
         if valid {
@@ -83,15 +83,12 @@ struct Collected {
     count: Rc<Cell<usize>>,
 }
 
-fn node<T: NodeData>(value: T, children: Vec<MutableNode>) -> MutableNode {
-    MutableNode::new(Span { start: 0, end: 0 }, value, children)
+fn node<T: NodeData>(value: T, children: Vec<NodeInput>) -> NodeInput {
+    NodeInput::new(Span { start: 0, end: 0 }, value, children)
 }
 
-fn document(children: Vec<MutableNode>) -> MutableDocument {
-    MutableDocument {
-        source: String::new(),
-        children,
-    }
+fn document(children: Vec<NodeInput>) -> DocumentBuilder {
+    DocumentBuilder::from_nodes(String::new(), children)
 }
 
 fn plugin(calls: Arc<AtomicUsize>) -> ExtractionPlugin<Collected> {
@@ -165,8 +162,7 @@ fn validation_precedes_all_handlers_and_failed_runs_do_not_leak_results() {
     ]);
 
     assert!(matches!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_extractor::Error::from)
             .and_then(|doc| extractor.extract(&doc))
             .map_err(|error| error.code()),
@@ -175,13 +171,13 @@ fn validation_precedes_all_handlers_and_failed_runs_do_not_leak_results() {
 
     assert_eq!(calls.load(Ordering::Relaxed), 0);
 
-    let mut doc = document(vec![node(Reference(1), vec![])]);
-    doc.source = "é".into();
-    doc.children[0].span = Span { start: 1, end: 2 };
+    let doc = DocumentBuilder::from_nodes(
+        "é".into(),
+        vec![NodeInput::leaf(Span { start: 1, end: 2 }, Reference(1))],
+    );
 
     assert!(matches!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_extractor::Error::from)
             .and_then(|doc| extractor.extract(&doc))
             .map_err(|error| error.code()),
@@ -196,8 +192,7 @@ fn validation_precedes_all_handlers_and_failed_runs_do_not_leak_results() {
     ]);
 
     assert!(matches!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_extractor::Error::from)
             .and_then(|doc| extractor.extract(&doc))
             .map_err(|error| error.code()),
@@ -265,15 +260,14 @@ fn snapshots_duplicate_rejection_and_removal_are_atomic() {
 #[test]
 fn limits_also_apply_to_unregistered_nodes() {
     let extractor = extractor(&plugin(Arc::new(AtomicUsize::new(0))));
-    let mut doc = document(vec![node(Container, vec![]); 16_384]);
+    let doc = document(vec![node(Container, vec![]); 16_384]);
 
-    assert!(extractor.extract(&doc.clone().finish().unwrap()).is_ok());
+    assert!(extractor.extract(&doc.finish().unwrap()).is_ok());
 
-    doc.children.push(node(Container, vec![]));
+    let doc = document(vec![node(Container, vec![]); 16_385]);
 
     assert!(matches!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_extractor::Error::from)
             .and_then(|doc| extractor.extract(&doc))
             .map_err(|error| error.code()),
@@ -286,31 +280,28 @@ fn limits_also_apply_to_unregistered_nodes() {
         root = node(Container, vec![root]);
     }
 
-    doc.children = vec![root];
+    let doc = document(vec![root.clone()]);
 
-    assert!(extractor.extract(&doc.clone().finish().unwrap()).is_ok());
+    assert!(extractor.extract(&doc.finish().unwrap()).is_ok());
 
-    doc.children = vec![node(Container, doc.children)];
+    let doc = document(vec![node(Container, vec![root])]);
 
     assert!(matches!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_extractor::Error::from)
             .and_then(|doc| extractor.extract(&doc))
             .map_err(|error| error.code()),
         Err("resource_limit")
     ));
 
-    doc.children.clear();
-    doc.source = "x".repeat(65_536);
+    let doc = DocumentBuilder::new("x".repeat(65_536));
 
-    assert!(extractor.extract(&doc.clone().finish().unwrap()).is_ok());
+    assert!(extractor.extract(&doc.finish().unwrap()).is_ok());
 
-    doc.source.push('x');
+    let doc = DocumentBuilder::new("x".repeat(65_537));
 
     assert!(matches!(
-        doc.clone()
-            .finish()
+        doc.finish()
             .map_err(markdown_extractor::Error::from)
             .and_then(|doc| extractor.extract(&doc))
             .map_err(|error| error.code()),

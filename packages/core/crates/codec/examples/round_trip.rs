@@ -1,4 +1,4 @@
-use markdown_ast::{MutableDocument, MutableNode, NodeData, NodeRole, Span};
+use markdown_ast::{DocumentBuilder, NodeData, NodeInput, NodeRole, Span};
 use markdown_codec::Codec;
 use markdown_definitions::WireTypeKey;
 use serde::{Deserialize, Serialize};
@@ -23,10 +23,7 @@ impl NodeData for Heading {
         0
     }
 
-    fn validate_payload(
-        &self,
-        _children: &[MutableNode],
-    ) -> Result<(), markdown_ast::PayloadError> {
+    fn validate_payload(&self, _children: &[NodeInput]) -> Result<(), markdown_ast::PayloadError> {
         let valid = (1..=6).contains(&self.level);
 
         if valid {
@@ -57,7 +54,7 @@ impl NodeData for Text {
         self.value.len()
     }
 
-    fn validate_payload(&self, children: &[MutableNode]) -> Result<(), markdown_ast::PayloadError> {
+    fn validate_payload(&self, children: &[NodeInput]) -> Result<(), markdown_ast::PayloadError> {
         let valid = children.is_empty();
 
         if valid {
@@ -74,19 +71,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     codec.register::<Heading>()?;
     codec.register::<Text>()?;
 
-    let document = MutableDocument {
-        source: "# hello".into(),
-        children: vec![MutableNode::new(
+    let document = DocumentBuilder::from_nodes(
+        "# hello".into(),
+        vec![NodeInput::new(
             Span { start: 0, end: 7 },
             Heading { level: 1 },
-            vec![MutableNode::leaf(
+            vec![NodeInput::leaf(
                 Span { start: 2, end: 7 },
                 Text {
                     value: "hello".into(),
                 },
             )],
         )],
-    };
+    );
 
     let document = document.finish()?;
     let json = codec.encode(&document)?;

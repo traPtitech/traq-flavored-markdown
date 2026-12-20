@@ -78,7 +78,7 @@ func (l *Layout) Decode(raw []byte, original string, factory func(string) Payloa
 	contract.Header(frame).SetSyntax(0)
 	contract.Header(frame).SetSource(uint32(len(source)))
 	contract.Header(frame).SetResults(0)
-	doc := &Document{records: d.records, source: source, factory: factory, layout: l, frame: string(append(frame, source...))}
+	doc := &Document{records: d.records, source: source, layout: l, frame: string(append(frame, source...))}
 	return BinaryReply{doc, syntax, results}, nil
 }
 
