@@ -5,17 +5,13 @@ ships it for TypeScript and Go. This package also provides the typed host
 bindings for the traQ processing extension. The grammar recipe comes from
 [`profile-traq`](../../profiles/traq/README.md).
 
-For browsers, call `loadRuntime()` from
-`@traq-flavored-markdown/runtime-traq/browser` to get the shared runtime. In
-Node.js and Bun, call `createRuntime()` from
-`@traq-flavored-markdown/runtime-traq/node` and dispose the runtime when finished.
-Both entry points load the packaged Wasm with the traQ profile's schema.
+Import `createRuntime` from `@traq-flavored-markdown/traq` in browsers, Node.js or Bun.
+The module is compiled once. Each runtime owns its parsers and processors independently.
+Use `using` or call `dispose()` when the owner is released.
 
-Go applications can import
-`github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go`
-and call `traqruntime.NewRuntime(ctx)`. The runtime pairs the bundled Wasm
-with the traQ profile's payload factory. Pass a recipe such as
-`traqprofile.V1()` to `runtime.NewParser(ctx, recipe)`.
+Go applications import `github.com/traPtitech/traq-flavored-markdown` and call
+`tfm.NewRuntime(ctx)`. Use `runtime.NewParser(ctx, tfm.V1())` for the bundled
+grammar. The runtime owns the parser, renderer, and extractor sessions.
 
 The [Kotlin Multiplatform binding](kotlin/README.md) uses the native C ABI on
 Android, iOS, and the JVM. Its Gradle build compiles and packages the Rust
@@ -102,85 +98,79 @@ consumer validates the standalone frame and borrows it until the call returns.
 Keep the buffer alive until all readers finish. For multiple results from raw Markdown,
 `tfm_project_document` avoids the AST round trip.
 
-| Create a handle        | Example options                                               | Operation     | Value of `ok`                                           |
-| ---------------------- | ------------------------------------------------------------- | ------------- | ------------------------------------------------------- |
-| `tfm_extractor_create` | `{"origin":"https://q.example.test"}`                         | `tfm_extract` | `messageText`, `attachments`, `citations`, `references` |
-| `tfm_renderer_create`  | `{"origin":"https://q.example.test","whitespace":"preserve"}` | `tfm_render`  | Plain text string                                       |
+| Create a handle        | Example options                                               | Operation     | Value of `ok`                                               |
+| ---------------------- | ------------------------------------------------------------- | ------------- | ----------------------------------------------------------- |
+| `tfm_extractor_create` | `{"origin":"https://q.example.test"}`                         | `tfm_extract` | `messageMarkdown`, `attachments`, `citations`, `references` |
+| `tfm_renderer_create`  | `{"origin":"https://q.example.test","whitespace":"preserve"}` | `tfm_render`  | Plain text string                                           |
 
 Each create function accepts `(NULL, 0)` for the default options. An empty
 `origin` leaves traQ URLs as text. The renderer defaults to `"collapse"` for
 whitespace. For example, given the AST for `**hello**`, extraction keeps
-`**hello**` in `messageText` and rendering returns `"hello"`.
+`**hello**` in `messageMarkdown` and rendering returns `"hello"`.
 
 Each handle owns its configuration and can be shared across threads. After
 its last call completes, release it with `tfm_extractor_free` or
 `tfm_renderer_free`. The same buffer ownership rules apply to all three
 handle types.
 
-## Collect document results
+## Process a message
 
 ```ts
+import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+
+using runtime = await createRuntime()
 const origin = 'https://q.example.test'
 const parser = runtime.createParser(v1)
-const extractor = runtime.createExtractor({ origin })
+const extractor = runtime.createMessageExtractor({ origin })
 const renderer = runtime.createPlainTextRenderer({ origin })
-const document = parser.parse('**hello** :stamp:')
-const extraction = extractor.extract(document)
-const plainText = renderer.render(document)
-const result = document.collect()
-
-console.log(result.get(extraction), result.get(plainText))
+const { extraction, text } = parser.process('**hello** :stamp:', {
+  extraction: extractor.extract,
+  text: renderer.render
+})
 ```
 
-`parse` and `parseInline` prepare a document using the configured parser.
-`collect()` sends the source and the requested operations to Wasm in one request.
-Native consumers share one parse. TypeScript consumers such as HTML renderers
-share a validated AST returned in the same response. Use `document.ast()` to
-get the AST immediately, or register it with `document.materialize()` and read
-its result from `collect()`.
+`parse` and `parseInline` return validated documents. `process` and `processInline`
+combine native outputs into one request. Host callbacks share a single document.
+Passing a processor method directly lets the SDK select native execution. A wrapper
+such as `document => renderer.render(document)` runs in the host.
+Native outputs must belong to the parser's runtime. Standalone renderer and extractor
+sessions are allocated on their first direct call.
 
-Configured extractors and renderers use the lifetime of their own session, including when registered
-with a parser from another compatible runtime. `collect()` checks those sessions
-before sending its request.
-
-Go uses `Parse` and `ParseInline`, `Collect(ctx)`, and `ref.Get(result)`. Use
-`AST(ctx)` for immediate access to the AST or `Materialize()` to request it
-alongside the other results.
+Go's `parser.Parse(ctx, source)` and `parser.ParseInline(ctx, source)` return a
+document immediately. For multiple outputs, use
+`parser.Process(ctx, source, renderer.Output(&text), extractor.Output(&extraction))`.
+Add `tfm.AST(&document)` to receive the same tree used by host projections.
+Create all native processors in the same runtime as the parser.
 
 For an existing AST, TypeScript renderers and extractors also accept a
-validated document directly. In Go, use `RenderDocument` and `ExtractDocument`.
+validated document directly. In Go, use `renderer.Render(ctx, document)` and
+`extractor.Extract(ctx, document)` with any compatible runtime.
 Extractors and plain-text renderers default to an empty origin.
 
 ## Edit references
 
-Register a plan to find names that need resolving, or request the original
-Markdown with embedded references restored to their labels.
+A plan keeps the exact source used for parsing. Its resolver receives the reference
+kind and name and returns an ID or `undefined`.
 
 ```ts
 import {
-  embedReferences,
   planReferenceEmbedding,
   unembedReferences
-} from '@traq-flavored-markdown/runtime-traq/processing'
+} from '@traq-flavored-markdown/traq'
 
-const input = parser.parse(source)
-const plan = planReferenceEmbedding(input)
-const embedded = embedReferences(source, input.collect().get(plan), resolve)
-
-const message = parser.parse(embedded)
-const restored = unembedReferences(message)
-console.log(message.collect().get(restored))
+const { plan } = parser.process(source, { plan: planReferenceEmbedding })
+const embedded = plan.apply(resolve)
+const { restored } = parser.process(embedded, { restored: unembedReferences })
 ```
 
-Go exposes the same builder operations as `traqruntime.PlanReferenceEmbedding`
-and `traqruntime.UnembedReferences`. Register either alongside message
-extraction, rendering, or AST materialization to share the parse. These
-operations use the document's parser session.
+In Go, request `tfm.PlanReferenceEmbedding(&plan)` and
+`tfm.UnembedReferences(&restored)` in a call to `parser.Process`.
+The plan retains the original source. Use `plan.Apply(resolve)` to resolve the
+candidates against that source and preserve all other bytes.
 
 The runtime advertises the extension as `traq.processing`. The TypeScript
-`supportsProcessing` property and Go `SupportsProcessing()` method report
+`runtime.capabilities.extensions` list and Go `runtime.Capabilities().Processing` field report
 whether the loaded artifact supports this contract. To use the bindings with
 your own compatible Wasm, register `processingExtension` with the TypeScript
-SDK and call `attachProcessing`. In Go, pass `traqruntime.ProcessingExtension()`
-when calling `markdown.NewRuntime` and wrap the result
-with `traqruntime.AttachProcessing`.
+SDK and call `attachProcessing`. In Go, use `traqruntime.NewRuntimeFromWasm(ctx, wasm)`
+from `github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go`.

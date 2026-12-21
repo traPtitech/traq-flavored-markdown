@@ -1,7 +1,7 @@
 # CommonMark plugin
 
 This package provides CommonMark 0.31.2. It
-owns its grammar, node contracts, and plain-text rendering, while the SDK
+owns its grammar, node contracts, and plain-text rendering, while the traQ profile
 chooses which plugins form the traQ presets.
 
 | Crate                           | Purpose                         |
@@ -18,7 +18,7 @@ Tables, math, mark, strikethrough, and linkify belong to the separate
 ## Boundaries
 
 This package depends on core and does not know about traP syntax, traQ presets,
-or application policy. Those responsibilities belong to the traQ plugin and SDK.
+or application policy. Those responsibilities belong to the traQ plugin and profile.
 
 The TypeScript package exports generated node types and HTML renderers.
 `createHtmlPlugin(options)` creates immutable CommonMark handlers. `createHtmlRenderer(options)` returns
@@ -27,12 +27,12 @@ below. `createSpecHtmlRenderer(options)` returns a renderer for the CommonMark 0
 specified by the 652 examples, including raw HTML, XHTML-style void tags, and
 links with arbitrary valid schemes. **Do not render untrusted Markdown with
 `createSpecHtmlRenderer()`**: specification HTML can contain executable markup and URLs.
-Use `createHtmlPreset(options)` or `createSpecHtmlPreset(options)` when composing handlers
-with the core `createRenderer()` function. A composed renderer such as the SDK passes
+Use `createHtmlPlugin(options)` or `createSpecHtmlPlugin(options)` when composing handlers
+with the core `createRenderer()` function. A profile renderer passes
 its display policy explicitly to `createHtmlPlugin(options)`. The Go
-module is `github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go`;
-its payloads and node factories are generated from these Rust contracts. The
-shared AST and Wasm runtime remain in the core Go module.
+package `github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go`
+provides payloads and node factories generated from these Rust contracts.
+Use `tfm.PayloadAs[T](node)` to read a payload of type `T`.
 
 `Link.form` describes the Markdown notation. `Link.destination.kind` describes
 the destination before URL completion, and `Link.destination.url` is the

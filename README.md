@@ -11,29 +11,52 @@ by language within each package.
 | [packages/plugins/commonmark](packages/plugins/commonmark/README.md) | CommonMark grammar, contracts, and rendering                      | `@traq-flavored-markdown/plugin-commonmark` |
 | [packages/plugins/extensions](packages/plugins/extensions/README.md) | Optional tables, math, mark, strikethrough, and linkify           | `@traq-flavored-markdown/plugin-extensions` |
 | [packages/plugins/traq](packages/plugins/traq/README.md)             | traP references, stamps, spoilers and their rendering/extraction  | `@traq-flavored-markdown/plugin-traq`       |
+| [packages/protocol](packages/protocol)                               | Shared grammar, document frame and ABI contracts                  |                                             |
 | [packages/syntax-support](packages/syntax-support/README.md)         | Shared Rust syntax conventions                                    |                                             |
 | [packages/profiles/traq](packages/profiles/traq/README.md)           | traQ v1 grammar recipe, message rendering, and editor policy      | `@traq-flavored-markdown/profile-traq`      |
 | [packages/sdk](packages/sdk/README.md)                               | Host bindings and grammar configuration                           | `@traq-flavored-markdown/sdk`               |
-| [packages/runtimes/traq](packages/runtimes/traq/README.md)           | Bundled traQ WebAssembly, native C ABI, and host bindings         | `@traq-flavored-markdown/runtime-traq`      |
+| [packages/runtimes/traq](packages/runtimes/traq/README.md)           | Bundled traQ WebAssembly, native C ABI, and host bindings         | `@traq-flavored-markdown/traq`              |
 | [packages/vue-editor](packages/vue-editor/README.md)                 | Vue reference input with host-owned reference data and completion | `@traq-flavored-markdown/vue-editor`        |
 
 ## Install from npm
 
-Use Node 26 with npm 12.2.1. For the traQ profile, install the runtime, the SDK, the profile
-and the plugin packages that supply the application's AST contracts:
-
 ```sh
-npm install @traq-flavored-markdown/sdk @traq-flavored-markdown/runtime-traq @traq-flavored-markdown/profile-traq
-npm install @traq-flavored-markdown/plugin-commonmark @traq-flavored-markdown/plugin-extensions @traq-flavored-markdown/plugin-traq
+npm install @traq-flavored-markdown/traq
 ```
 
-Plugins are composable syntax and AST processing components. The traQ profile
-specifies how those components are combined. The npm names are
-independent of directory names; Go module paths follow their directories.
-They can be installed and composed independently, but release with one shared version.
+The same entry point loads the bundled parser in browsers, Node.js and Bun.
+Configure the processors once and reuse them across messages.
 
-When upgrading from a release that used the `<name>-plugin` naming convention,
-update direct dependencies and import specifiers to `plugin-<name>`.
+```ts
+import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+
+using runtime = await createRuntime()
+const origin = 'https://q.example.test'
+const parser = runtime.createParser(v1)
+const renderer = runtime.createPlainTextRenderer({ origin })
+const extractor = runtime.createMessageExtractor({ origin })
+const view = createMessageView({ origin })
+
+const result = parser.process('**Release notes**', {
+  text: renderer.render,
+  extraction: extractor.extract,
+  html: view.renderStandard,
+  links: view.resourceLinks,
+  nodeCount: document => document.nodeCount
+})
+```
+
+Use `parser.parse(source)` to obtain an immutable `Document` immediately.
+`renderer.render(document)` and `extractor.extract(document)` reuse it.
+The [TypeScript examples](examples/traq/typescript) cover inline parsing, grammar
+customization, syntax information and editing.
+
+The npm packages and the Go module share a release version.
+
+Go applications use the root package `tfm` from `github.com/traPtitech/traq-flavored-markdown`.
+Import individual payload types from their [plugin packages](packages/plugins).
+See [Go examples](examples/traq/go) for parsing, processing, and grammar customization.
 
 The Vue editor is a browser integration package. Its reference payloads and
 completion UI are supplied by the host; the standalone task example uses no
@@ -42,7 +65,7 @@ and lower layers remain independent of Vue and Tiptap.
 
 ## Development
 
-Install workspace dependencies, then run the full local check:
+Install workspace dependencies, then run the local checks. Kotlin JVM and platform tests are listed in the [testing guide](docs/testing.md).
 
 ```sh
 bun install --frozen-lockfile
@@ -50,5 +73,5 @@ bun run check
 ```
 
 See [CONTRIBUTING](CONTRIBUTING.md) for the development, verification, and
-release guides. The SDK contains the host API. The traQ runtime contains the
+release guides. See also the
 [runnable examples](examples/traq/README.md).

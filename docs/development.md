@@ -52,13 +52,15 @@ After that, commit as usual.
 | `bun run typecheck`           | Type-check all TypeScript packages                              |
 | `bun run test`                | Run TypeScript, Rust, Go, corpus integration, and browser tests |
 | `bun run test:browser`        | Check rendered DOM, CSS, and corpus viewer behavior in Chromium |
-| `bun run check`               | Run the complete local CI suite                                 |
+| `bun run check`               | Check builds, tests and formatting, including Kotlin formatting |
 | `bun run examples`            | Run all public API examples                                     |
 
 Root commands operate on every public package. Package commands, such as
 `bun run --cwd packages/sdk test`, are useful during iteration after the root
 build has prepared their dependency outputs. Build before running individual Wasm
 or Go tests.
+
+For Kotlin JVM tests and examples, also run `./gradlew jvmTest :examples:jvmRun`. See [testing](testing.md) for platform checks.
 
 Use JDK 21 for Kotlin formatting. Both commands include the `buildSrc` build.
 The Gradle Wrapper resolves ktlint from the
@@ -124,16 +126,14 @@ Rust crates share the root Cargo workspace and lockfile. Root
 `workspace.dependencies` declares cross-package paths; crates inside one package
 may use relative paths. No sibling checkout or local Cargo patch is needed.
 
-The root `go.work` connects local Go modules and owns version-specific local
-replacements for internal dependencies. Published `go.mod` files retain matching
-version requirements without local replacements. `go mod tidy` operates on one
-module rather than the workspace graph, so use workspace tests and `go list -m
-all` to verify local resolution. Go module paths follow the repository layout,
-including the CommonMark, extensions, and traQ plugin directories.
+The root Go module distributes `tfm` and the Go packages under `packages/`.
+`go.work` connects the root module with the example and integration test
+modules. It resolves their release version to this checkout. Run
+`bun run check:go-mod-tidy` to check each manifest before publication.
 
 `tools/workspace/descriptor.ts` explicitly declares package owners and allowed
-owner dependencies. npm manifests and Go module files provide the actual build
-graphs; Cargo metadata provides crate edges. Architecture checks compare those
+owner dependencies. npm manifests, production imports from `go list`, and Cargo metadata supply
+the dependency graphs. Architecture checks compare those
 edges with the owner policy and explicit crate restrictions, so changing a
 package's dependencies cannot silently change its architectural permissions.
 

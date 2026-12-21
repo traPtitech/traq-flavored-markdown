@@ -37,7 +37,7 @@ with the [JVM launcher](kotlin/src/jvmMain/kotlin/Main.kt).
 
 The TypeScript, Go and Kotlin `03_grammar` examples also list the plugins from
 the grammar catalog. The TypeScript examples open the bundled runtime through
-`@traq-flavored-markdown/runtime-traq/node`. The [Go launcher](go/internal/example/runtime.go)
+`@traq-flavored-markdown/traq/node`. The [Go launcher](go/internal/example/runtime.go)
 uses the bundled runtime by default and accepts another compatible Wasm artifact.
 The Go programs accept `-wasm /absolute/path/to/parser.wasm` after the example directory.
 

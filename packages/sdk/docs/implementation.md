@@ -10,19 +10,19 @@ Rust owns grammar composition, parsing, typed payloads, and semantic validation.
 declarations, node contracts, and implementation factories. Ordered profiles select
 features and precedence independently. Grammar and plain-text assemblies use those
 profiles; optional Cargo features
-keep their parser and renderer dependencies separate. The SDK profile also owns
+keep their parser and renderer dependencies separate. The traQ profile also owns
 the frozen TLD policy passed to the configurable link recognizer.
-[The traQ recipe](../../profiles/traq/go/v1.json) is shared by Rust, TypeScript,
-and Go. [The node codec](../../runtimes/traq/crates/wasm/src/nodes.rs) registers the selected node
+[The traQ recipe](../../profiles/traq/recipes/v1.json) is shared by Rust, TypeScript,
+Go and Kotlin. [The node codec](../../runtimes/traq/crates/wire/src/nodes.rs) registers the selected node
 contracts. The bundled Wasm resolves recipes against its syntax registry.
 
 A document is `{ source, children }`; a node is
-`{ kind, span, data, children? }`. Spans address UTF-8 bytes in the original
+`{ kind, span, data, children }`. Spans address UTF-8 bytes in the original
 source. Node identities are independent of Rust type names and package paths.
 CommonMark, optional extensions, and traQ contracts have separate owners.
 Generated TypeScript `NodeDefinition` values combine kind, payload validator, role,
 and child-structure constraints;
-the SDK publishes their wire union. The TypeScript host assembles its
+the profile publishes their wire union. The TypeScript host assembles its
 `DocumentSchema` from the selected definitions and the Go host supplies the
 selected payload factories.
 
@@ -33,7 +33,7 @@ and generated-name collisions fail generation. Output manifests define the
 managed source files, so generation and stale-output checks use the same plan.
 
 Payload guards alone do not validate tree shape or source spans. TypeScript
-`DocumentContext` checks and owns an immutable snapshot before analysis or
+`Document` checks and owns an immutable snapshot before analysis or
 rendering against an independent `DocumentSchema`. Parsing and processing return
 this owner by default. Rust uses `Document` and borrows it as `&Document`; Go's
 `Document` retains a read-only tree and checked wire snapshot. These values allow consumers to reuse the
@@ -69,65 +69,33 @@ identifies the exact artifact. These serve different purposes. Contract matching
 is a compatibility check, not a signature. The traQ runtime build binds the ID
 into Wasm and records the artifact metadata in `dist/contract.json`.
 
-`createRuntime` and `NewRuntime` compile once. Every parser, extractor, and native
-plain-text renderer owns an independent instance. Browser
-`loadRuntime()` compiles the bundled module once and shares a runtime configured
-with the traQ profile schema.
-A grammar builder sends all edits in its configuration request. Each processing
-request uses that compiled grammar in Rust. Go
-serializes calls to an instance and accepts cancellation contexts; TypeScript
-calls are synchronous after compilation.
+`createRuntime` caches the compiled module. Each runtime owns its configured
+sessions. A parser compiles its grammar when created. Plain-text rendering
+and extraction retain a snapshot of their options. A standalone instance
+is allocated on the first direct call. The Go binding serializes calls to a
+session and runs host callbacks after releasing its lock.
 
-Runtime disposal closes all instances. Individual disposal is idempotent.
-Documents and extracted results own their host data and survive later calls or
-disposal. Domain errors leave the session reusable. Traps, invalid memory
-ranges, malformed replies, and invalid success values close the affected
-instance. Later calls report `disposed`. `MarkdownError` / `*markdown.Error`
-expose codes and structured positions without requiring message-text parsing.
+Disposal closes all owned sessions and can be repeated. Host documents and
+results outlive the runtime. Domain errors leave the session reusable. A trap
+is reported to the caller. The next request creates a fresh instance and
+restores the configuration. Malformed responses close the affected session.
 
 ## Analysis and presentation
 
-A parser selects a grammar and prepares a document builder. When the caller
-collects results, the SDK sends native requests to the parser's configured Wasm
-session. The runtime validates one native tree and shares it across the requested
-operations. When a host consumer or the caller requests the AST, the SDK decodes
-and validates the tree once. Existing host snapshots provide input to independent
-consumers.
+`parser.process(source, outputs)` partitions the requested functions into native
+jobs and host callbacks. Native jobs must be associated with the parser's runtime.
+Rust parses once, evaluates the native jobs and returns the AST only when a host
+callback requests it. The host binds the reply to the original Markdown,
+validates its structure and passes the same document to every callback.
 
-Core `Collector` and typed payload handlers share `AnalysisContext` with source,
-node position, parent, depth, and scoped state. SDK collectors share one traversal for references, source-preserving message
-text, source edits, and reference-embedding candidates. Native display plain text
-is a separate consumer. Canonical reference identity is parsed once in the native payload and reused by
-extraction, source text, and plain text; the authored ID is retained losslessly.
-The bounded renderer writes into a sink and captures
-children only for handlers that transform their output.
-Its named whitespace policy selects collapsed display text or preserved spacing.
-`TraqUrlClassifier` classifies absolute file and message URLs by a configured
-lexical prefix; an empty origin disables it. It does not resolve relative URLs.
+`createMessageView` uses the traQ profile's HTML handlers. Standard and condensed
+views have separate registries. Both reuse link analysis for a document when
+the display policy is static. A host-supplied link validator runs again for each
+view operation. Reference labels and stamp URLs are resolved during rendering.
 
-The traQ profile separates [message analysis](../../profiles/traq/typescript/src/traq/messages/analysis.ts),
-[resource link classification](../../profiles/traq/typescript/src/traq/messages/resource-links.ts),
-[display policy](../../profiles/traq/typescript/src/traq/profile/options.ts), and
-[renderer assembly](../../profiles/traq/typescript/src/renderer/index.ts).
-`runtime-traq` supplies source-oriented extraction and
-[reference embedding](../../runtimes/traq/typescript/src/reference-embedding.ts)
-for traQ messages.
-`adapters/createPresentationAdapters` supplies optional highlighting and math.
-`createMessageRenderer` registers standard HTML, condensed HTML, and resource
-links as separate document consumers. Consumers collected together share one
-document context and semantic analysis. Both HTML views use the same node
-selections and omissions, with condensed-specific replacement text and separators.
-
-Every visible node, including table rows and cells, passes through the same
-renderer dispatcher. `renderChildren` applies node-bound replacement before
-joining dispatched children. Table alignment belongs to the table; list kind
-holds numbering semantics; stamp colors are numeric. Original notation remains
-available through the source span or literal payload.
-
-The traQ profile controls extra blank-line presentation, empty quote visibility,
-URL/image policy, card suppression, and default adapters. Application reference
-and stamp resolvers own stores and routes. Syntax parsing encodes URLs but does
-not choose a renderer's destination policy.
+`parseWithSyntax` binds marker and content spans to owned nodes. The editor
+adapter translates UTF-8 spans to UTF-16 ranges against the exact text passed
+to the parser. The host owns the parser and renderer used for editing.
 
 ## Source, limits, and persistence
 

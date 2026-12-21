@@ -1,13 +1,13 @@
 # Markdown runtime SDK
 
-The SDK provides grammar configuration, parsing, and document builders.
+The SDK provides grammar configuration, parsing, and typed output selection.
 TypeScript and Go load a compatible Wasm module. Kotlin Multiplatform
 delegates calls to a backend provided by the runtime. [The traQ runtime](../runtimes/traq/README.md)
 supplies the engine and matching AST contracts.
 
 - Gradle project: `jp.traq.markdown:sdk`
 - npm: `@traq-flavored-markdown/sdk`
-- Go module: `github.com/traPtitech/traq-flavored-markdown/packages/sdk/go`
+- Go SDK package: `github.com/traPtitech/traq-flavored-markdown/packages/sdk/go`
 
 For traQ HTML, styles, and editor policy, see the [traQ profile](../profiles/traq/README.md).
 For native extraction and plain-text rendering, see the [traQ runtime](../runtimes/traq/README.md).
@@ -32,98 +32,89 @@ Applications select syntax from the plugin packages and supply the corresponding
 node contracts. The runtime compiles each grammar on build and reuses it for
 subsequent documents.
 
-### Browser TypeScript
+### TypeScript
 
 ```ts
-import { v1 } from '@traq-flavored-markdown/profile-traq'
-import { loadRuntime } from '@traq-flavored-markdown/runtime-traq/browser'
+import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
 
-const runtime = await loadRuntime()
+using runtime = await createRuntime()
 const parser = runtime.createParser(v1)
-const document = parser.parse('**hello** :stamp:').ast()
-parser.dispose()
+const document = parser.parse('**hello** :stamp:')
+
+for (const node of document.walk()) {
+  console.log(node.kind, document.source.slice(node.span))
+}
 ```
 
-The browser entry point fetches the packaged Wasm once and shares a runtime
-configured with the traQ profile schema. Dispose each parser when you finish
-using it.
-
-The parser returns a document builder. Call `ast()` to get the validated
-document immediately. Register renderers and extractors with the builder to
-share a parse, then call `collect()` and read each result using its reference.
-Use `materialize()` to request the validated AST alongside the other results.
-Read its immutable tree through `document.document` and its source through
-`document.source`.
-After `parser.parseWithSyntax(source)`, read the facts for an owned node with
-`parsed.syntaxFor(node).source` or `parsed.syntax.nodes[parsed.document.id(node)].source`.
-The entry is null when the parser recorded no facts for that node.
-To update a document, apply `SourceText` edits and parse the resulting source.
-Plugin node exports provide the validators and concrete payload types.
-
-### Node.js and Bun
-
-Import `createRuntime` from `@traq-flavored-markdown/runtime-traq/node` and call
-it without arguments to load the packaged Wasm with the traQ profile schema.
-Dispose the runtime when its sessions are no longer needed.
-
-Use `createRuntime(wasmBytes, schema)` from the SDK when supplying your own Wasm
-or document schema.
+`parseInline` returns inline roots. Use `process` or `processInline` to compute
+several outputs from one parse. See the [processing example](../../examples/traq/typescript/01_process.ts).
+Runtime owners with a framework lifecycle can call `dispose()` during teardown.
 
 ### Go
 
+The root package `tfm` includes the traQ Wasm artifact and the v1 grammar.
+
 ```go
 import (
-    traqprofile "github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
-    traqruntime "github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
+    "context"
+    "fmt"
+
+    "github.com/traPtitech/traq-flavored-markdown"
+    traq "github.com/traPtitech/traq-flavored-markdown/packages/plugins/traq/go"
 )
 
-runtime, err := traqruntime.NewRuntime(ctx)
-if err != nil {
-    return err
-}
-defer runtime.Close()
+func printStamps(ctx context.Context, source string) error {
+    runtime, err := tfm.NewRuntime(ctx)
+    if err != nil {
+        return err
+    }
+    defer runtime.Close()
 
-parser, err := runtime.NewParser(ctx, traqprofile.V1())
-if err != nil {
-    return err
-}
-defer parser.Close()
+    parser, err := runtime.NewParser(ctx, tfm.V1())
+    if err != nil {
+        return err
+    }
 
-document, err := parser.Parse("**hello** :stamp:").AST(ctx)
-if err != nil {
-    return err
+    document, err := parser.Parse(ctx, source)
+    if err != nil {
+        return err
+    }
+
+    for node := range document.Nodes() {
+        stamp, ok, err := tfm.PayloadAs[traq.Stamp](node)
+        if err != nil {
+            return err
+        }
+
+        if ok {
+            fmt.Println(stamp.Literal)
+        }
+    }
+
+    return nil
 }
 ```
 
-The traQ runtime embeds the Wasm artifact and uses the profile's payload
-factory. Use `markdown.NewRuntime(ctx, wasmBytes, payloads)` from the SDK to
-load your own artifact with a matching Go payload factory. The Go modules and
-npm packages share the release version.
+`Parse` and `ParseInline` return an owned document. Navigate in preorder with
+`Nodes` or use `Children`, `Parent`, and `NextSibling`. Spans use UTF-8 byte
+offsets in the original source, including a leading BOM, CRLF, and NUL.
+`ParseWithSyntax` pairs `parsed.Document()` with source facts.
+`parsed.SyntaxFor(node)` checks that the node belongs to this document.
 
-`Parse` and `ParseInline` return a builder. `AST(ctx)` returns an immutable
-`markdown.Document`, and `Materialize()` requests the same tree as part of
-`Collect(ctx)`. Iterate `document.Nodes()` in preorder or navigate with
-`Children`, `Parent` and `NextSibling`. Use `document.NodeAt(id)` to look up
-a node and `node.DecodePayload` for its concrete Rust-generated payload type.
-For a `ParseWithSyntax` result, `parsed.Syntax.Nodes[node.ID()]` holds the
-optional source facts. IDs are local to the parsed document. Calls to one parser are serialized. For
-parallel parsing, create multiple parsers from the same runtime. Cancellation
-during Wasm execution interrupts the call and the next request recreates its
-session from the original configuration. The runtime closes all its sessions.
+For multiple results use [`Process` or `ProcessInline`](../../examples/traq/go/01_process/main.go).
+Native outputs run together in the parser's Wasm instance. `tfm.AST(&document)`
+and `tfm.Project(&count, countNodes)` share one host document. Output variables
+are assigned after all projections succeed. Callbacks run outside session locks.
 
-Use `markdown.NewNode(kind, span, payload, children...)` to describe a subtree.
-Pass roots in source order to `markdown.BuildDocument(source, payloads, roots...)`.
-To import a JSON document, use `markdown.DecodeDocument(raw, payloads)`. Use
-`traqprofile.NewPayload` for documents from the bundled traQ runtime. Invalid UTF-8,
-missing wire fields, unordered or overlapping sibling spans, and spans that
-split a UTF-8 character are rejected before consumers run. Source bytes,
-including a leading BOM, CRLF, and NUL, are preserved.
+Each Wasm instance serializes its calls. Create separate parsers from the
+same runtime for parallel parsing. Cancellation during execution and Wasm
+traps interrupt the call. The next request recreates the session from its
+configuration. Closing the runtime releases all its sessions. Existing
+documents remain usable.
 
-Go failures expose `*markdown.Error` with a stable `Code` and optional
-`Resource`, `Path`, `Offset`, `Span`, `Phase`, `Rule`, and `PayloadType`.
-Use `errors.As` to inspect them.
-Domain errors leave an instance usable; a Wasm trap or malformed response
-closes that instance. A later call reports `disposed`.
+Go failures expose `*tfm.Error` with a stable `Code` and optional `Resource`,
+`Path`, `Offset`, `Span`, `Phase`, `Rule`, and `PayloadType`. Use `errors.As`
+to inspect them.
 
 The SDK checks the shared parser protocol ID and reads the module's grammar
 catalog. The module's own contract ID binds configured sessions to that
@@ -276,31 +267,31 @@ for a complete example using a custom node type.
 
 A module can advertise named extension contracts in its `extensions` metadata.
 Each host binding supplies its extension name, contract ID, and export signatures
-to `createRuntime(bytes, schema, { extensions })` in TypeScript or
-`markdown.NewRuntime(ctx, wasm, payloads, extensions...)` in Go.
-Use `supportsExtension` or `SupportsExtension` to check availability.
+to `createRuntime(bytes, schema, { extensions, sourceText })` from `@traq-flavored-markdown/sdk/spi` or
+`markdown.NewRuntime(ctx, wasm, options)` in Go. The Go SDK accepts a
+`markdown.RuntimeOptions` value with `Payloads`, `SourceText`, and `Extensions`.
+Use `supportsExtension` or `runtime.Capabilities().Supports(extension)` to check availability.
 An unavailable extension leaves the parser usable.
 
 `openExtension` and `OpenExtension` configure an independent session.
 Give the session an operation descriptor and a response decoder. Use
-`session.call` in TypeScript or `markdown.CallExtension` in Go.
-Use `markdown.CallDocument` for Go operations with a document input. The SDK
+`session.call` in TypeScript or `spi.CallExtension` from `packages/sdk/go/spi` in Go.
+Use `spi.CallDocument` for Go operations with a document input. The SDK
 encodes the document using the negotiated binary layout. The runtime can reuse a
 parsed document's validated frame across calls. JSON remains available for
-configuration, errors, projection results and explicit document import or export.
+configuration, errors, and projection results.
 
 TypeScript runtime failures are `MarkdownError` values with `code`, `operation`,
 and optional `resource`, `path`, `offset`, `span`, `phase`, `rule`, and
 `payloadType`. Invalid requests and native
-domain errors leave an instance reusable. A trap or malformed Wasm response
-closes the instance; later calls report `disposed`. `contract_mismatch` identifies
+domain errors leave an instance reusable. After a trap the SDK reports the failure and recreates the configured instance on the next request. A malformed response closes the session. `contract_mismatch` identifies
 an artifact whose semantic contract differs from the generated SDK. The original
 wire details are also retained in `cause`.
 
 ## HTML and source editing
 
-Use `createRenderer(preset, { schema })` from the [core renderer](../core/README.md)
-with the document schema and rendering plugins for your application.
+Use `createHtmlRenderer({ configure })` from `@traq-flavored-markdown/traq/renderer`
+or compose a [custom renderer](../core/README.md#typescript-and-go).
 
 The parser can collect exact source facts through `parseWithSyntax` and
 `parseInlineWithSyntax`. The returned `ParsedSyntax` pairs the validated tree
@@ -318,22 +309,17 @@ For the standard traQ editing policy and semantic source regions, import
 
 ## Customize a grammar
 
-Applications using traQ v1 can import the recipe from
-`@traq-flavored-markdown/profile-traq` and pass `v1` to `runtime.grammar(v1)`.
-Go applications can pass `traqprofile.V1()` from
-`github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go` to
-`runtime.NewGrammarBuilder`. The recipe uses symbolic plugin and rule names
-resolved by the loaded Wasm.
+Derive a grammar with `v1.withoutPlugin(extensions.math)` and pass it to
+`runtime.createParser(grammar)`. `new Grammar()` starts with an empty recipe.
+`withPlugin`, `withoutPlugin`, `withRuleBefore` and `withRuleOrder` each return
+a new value. Inspect `runtime.capabilities.catalog` to find the rule IDs.
+In Go, `tfm.V1()` returns an immutable grammar. Start with `tfm.Grammar{}`
+for an empty grammar or pass a recipe to `tfm.NewGrammar`. The methods
+`WithPlugin`, `WithoutPlugin`, `WithRuleBefore`, and `WithRuleOrder` return
+independent values. Pass the result to `runtime.NewParser(ctx, grammar)`.
 
-Start from an empty draft with `runtime.grammar()` or
-`runtime.NewGrammarBuilder(markdown.GrammarRecipe{})`.
-Use `runtime.getGrammarCatalog()` or `runtime.GetGrammarCatalog()` to inspect
-the available rules and their phases. Rule IDs used by ordering edits belong
-to that runtime's catalog.
-
-The generated TypeScript and Go builders can add or remove plugins, move a
-rule within its phase, or set an explicit rule order. They send the entire
-draft in one configuration request. Later edits affect future builds.
+Inspect `runtime.Capabilities().Catalog` for available plugins, rule IDs,
+and phases. Rule IDs belong to that runtime's catalog.
 
 When you persist grammar choices alongside messages, keep the mapping from your
 application's stored version to its recipe in your application.

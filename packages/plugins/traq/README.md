@@ -21,9 +21,9 @@ The TypeScript package depends only on core. It
 does not depend on SDK composition or distribution code.
 
 The TypeScript package exports generated node types and HTML renderers. The Go
-module is `github.com/traPtitech/traq-flavored-markdown/packages/plugins/traq/go`;
-its payloads and node factories are generated from these Rust contracts. The
-shared AST and Wasm runtime remain in the core Go module.
+package `github.com/traPtitech/traq-flavored-markdown/packages/plugins/traq/go`
+provides payloads and node factories generated from these Rust contracts.
+Use `tfm.PayloadAs[T](node)` to read a payload of type `T`.
 
 Import `@traq-flavored-markdown/plugin-traq/index.css` for standalone spoilers,
 references, stamps, and animation styles. CSS custom properties control colors

@@ -148,87 +148,32 @@ typed payloads.
 
 ## TypeScript and Go
 
-`@traq-flavored-markdown/core` exports read-only `Document` and `Node` types,
-`SourceText`, `DocumentSchema`, and
-`DocumentContext<Variant>`. A schema owns immutable node definitions independently
-of render handlers. It validates payloads and child structure even when no HTML
-handler renders a node. Generated plugin `/nodes` entrypoints export `schema`,
-`definitions`, `names`, and the discriminated `NodeVariant` union.
+`@traq-flavored-markdown/core` exports read-only `Document` and `Node` types.
+A document owns its source text, payloads, and traversal indexes. Its nodes remain
+usable after the parser is released. Leaves expose an empty `children` array.
 
-`schema.createDocument(rawDocument)` validates and snapshots the complete tree. The
-result owns deeply frozen source data, spans, children, and payloads. It preserves
-the schema's node union for traversal and accepts reuse by independent consumers.
-`SourceText` slices and edits UTF-8 byte spans while preserving BOM, CRLF,
-and NUL. `DocumentValidationError` exposes `code`, `path`, and optional `resource`.
+- `document.children` contains the roots. `document.walk()` visits nodes in preorder.
+- `document.indexOf(node)`, `nodeAt(index)`, `parentOf(node)`, `previousSiblingOf(node)`
+  and `nextSiblingOf(node)` check membership in the document.
+- `document.source.slice(span)` reads a half-open range of UTF-8 bytes.
+  `utf16Range(span)` and `byteSpan(range)` translate boundaries for string editing.
+- `document.matches(node, definition)` narrows the selected node while its descendants
+  retain their own payload types.
 
-Node IDs run from zero to `context.nodeCount - 1` in preorder. Resolve
-a node with `context.nodeAt(id)` and its ID with `context.id(node)`.
-Use `context.children(parent)`, `context.parent(node)` and
-`context.nextSibling(node)` for navigation. The exclusive bound
-`context.subtreeEnd(node)` lets a scan skip all descendants at once.
-A new snapshot assigns new IDs.
+Codec and extension authors can import input types from `@traq-flavored-markdown/core/spi`.
+`applicationSchema.createDocument(rawDocument)` validates and freezes a snapshot.
+The same schema can reuse its validation. A different schema checks the full tree,
+including the roles that child definitions assign to nodes.
 
-The `/validation` entrypoint provides `JsonSnapshot` for deeply frozen payloads
-sharing a cumulative budget, and `encodeJson(value, limits)` for one complete
-wire JSON string. These replace the two modes of `JsonBoundary.read()`. Reuse a
-`JsonSnapshot` across payloads in one document; call `encodeJson` for each request.
+`createRenderer(configure)` calls a `RenderPlugin` with a handler registry.
+Use `handlers.add(definition, handler)`, `replace` and `wrap` during configuration.
+The renderer verifies each required definition against the document. A `RenderPlan`
+selects roots, omits nodes, or supplies escaped replacement text. Within a handler,
+`ctx.document` provides the source and navigation. `ctx.renderChildren()` dispatches
+visible children and `ctx.renderNode(node)` preserves original ancestry.
+Use `ctx.renderChildren('', { insideLink: true })` for link labels. Descendants
+inherit the link state for that call.
 
-`SourceText.utf16Offset(byteOffset)` and `byteOffset(utf16Offset)` translate
-between original byte boundaries and JavaScript string offsets. The conversion
-index is cached on first use. Invalid UTF-8 boundaries and positions inside a
-UTF-16 surrogate pair are rejected; line endings and source characters are not
-normalized during conversion.
-
-Schemas reject unknown nodes by default. `schema.withUnknownNodes()` preserves
-opaque application nodes while validating known contracts; unknown children do
-not bypass a known parent's child constraints. Extend a schema with typed
-application contracts before using custom nodes inside constrained parents:
-
-```ts
-import { defineNode } from '@traq-flavored-markdown/core'
-import { schema } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-
-const mention = defineNode<{ kind: 'app.mention'; data: { id: string } }>(
-  'app.mention',
-  data =>
-    typeof data === 'object' &&
-    data !== null &&
-    'id' in data &&
-    typeof data.id === 'string',
-  { role: 'inline', children: { kind: 'leaf' } }
-)
-const applicationSchema = schema.extend([mention])
-const context = applicationSchema.document(rawDocument)
-```
-
-`RenderPlugin.withHandler(definition, handler)` infers validated payload types.
-`withReplacedHandler` replaces a handler. Both return a new immutable plugin;
-retain the returned value. String registrations handle opaque nodes.
-`PluginDeclaration` names a plugin; `PresetBuilder` composes handlers into an
-`HtmlPreset`. Registration handles support replacement and removal.
-
-`createRenderer(preset, { schema })` accepts external trees under an explicit
-schema. A renderer without a schema accepts previously validated contexts; typed
-handlers require their node contracts to be present. `createSession(context)`
-reuses ownership across renders. `RenderPlan` selects roots, omits nodes, and
-replaces rendered children with escaped text. Plan nodes must belong to the
-document. `ctx.renderChildren()` accepts a separator or joining callback,
-`ctx.renderNode(node)` retains original ancestry, and `ctx.parent(definition)` or
-`ctx.matches(node, definition)` narrows validated nodes without rerunning payload
-guards. The default fallback emits escaped original source.
-
-Anchor handlers use `ctx.renderChildren('', { insideLink: true })` to render
-their labels. Descendants receive `ctx.insideLink` and keep their labels without
-emitting another anchor. This state is inherited through `ctx.renderNode` and
-cannot be disabled inside an existing link; it does not leak into later renders.
-
-Cached narrowing accepts snapshot nodes only. Resolve a caller's original mutable
-node with `context.node(original)` before calling `context.matches`; later edits
-to the caller's node do not acquire the snapshot's validation guarantees.
-
-Generic URL defaults `validateLink` and `validateImage` live in `core/html`.
-Applications and plugins can select policy without depending on CommonMark.
-
-The Go module `github.com/traPtitech/traq-flavored-markdown/packages/core/go`
-owns the shared `ast`, binary and JSON `contract`, and Wasm `binding` packages. It has no CommonMark or traQ
-preset dependency; extension modules provide node payload types.
+The Go packages `packages/core/go/ast` and `packages/core/go/contract` own
+the shared document and its binary and JSON contracts. Plugins provide the typed
+payloads. The SDK owns the Wasm transport.

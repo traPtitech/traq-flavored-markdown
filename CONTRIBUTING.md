@@ -11,17 +11,17 @@ build its generated artifacts.
 ## Contribution policy
 
 - **Rust contracts are authoritative.** Payload types, validation, grammar
-  presets, and processing contracts originate in Rust. Review regenerated
+  operations, and processing contracts originate in Rust. Review regenerated
   TypeScript, Go, and Kotlin files, but do not hand-edit them.
 - **Review behavior changes deliberately.** The v1 grammar is unreleased and may
   still change together with its APIs and contracts. Document intentional changes
   and review their effect on stored source. Once a grammar version is released,
   preserve its interpretation and add a new version for behavior changes. Never
   regenerate a compatibility fixture from the parser under test.
-- **Keep dependencies flowing downward.** Core does not depend on plugins or
-  traQ. Plugins may depend on core, and the SDK composes them for traQ. Keep
-  application policy and artifact-specific code in the SDK, and shared generators
-  in `tools/contracts`.
+- **Keep dependencies flowing downward.** The SDK implements the shared protocol.
+  The traQ profile selects syntax and display policy. The runtime packages the
+  artifacts and their bindings. The [ownership guide](docs/architecture.md)
+  describes the allowed dependencies.
 - **Keep code with its owner.** Place implementation and its tests in the owning
   package. Package README files describe public APIs; do not introduce a second
   source of truth for an API in a root document.
