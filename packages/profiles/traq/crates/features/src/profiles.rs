@@ -24,7 +24,7 @@ impl GrammarProfile {
             }"#).expect("valid CommonMark profile")
         });
         static TRAQ_V1: LazyLock<GrammarRecipe> = LazyLock::new(|| {
-            serde_json::from_str(include_str!("../../../go/v1.json"))
+            serde_json::from_str(include_str!("../../../recipes/v1.json"))
                 .expect("valid traQ v1 profile")
         });
 

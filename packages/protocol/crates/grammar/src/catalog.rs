@@ -109,10 +109,10 @@ impl Catalog {
         // tables or invoking a preset parser for recognizer warmup.
         definition.validate_definition()?;
 
-        let description = definition.describe();
+        let description = definition.describe()?;
         let plugins = definition.plugins().map(|p| self.plugin(p)).collect();
 
-        let order = definition.rules().map(|r| self.rule(r)).collect();
+        let order = definition.rules()?.map(|r| self.rule(r)).collect();
 
         self.presets.push(PresetSpec {
             plugins,
