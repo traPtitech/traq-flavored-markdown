@@ -134,3 +134,61 @@ fn code_between_paragraphs_does_not_loosen_a_list_without_blank_lines() {
             .tight
     );
 }
+
+#[test]
+fn quote_continuations_accept_up_to_three_columns_before_the_marker() {
+    use markdown_parser::syntax::SyntaxMarker;
+
+    let parser = parser();
+    let parsed = parser.parse_with_syntax(">     foo\n   > bar\n").unwrap();
+    let quote = parsed.document().first_child().unwrap();
+    let syntax = parsed.syntax_for(quote).unwrap();
+
+    assert_eq!(
+        html::render(parsed.document().children()),
+        "<blockquote>\n<pre><code>foo\n</code></pre>\n<p>bar</p>\n</blockquote>\n"
+    );
+
+    assert!(matches!(
+        &syntax.markers[1],
+        SyntaxMarker::Prefix { columns: 5, text, .. } if text == "   > "
+    ));
+}
+
+#[test]
+fn four_columns_leave_the_greater_than_sign_in_the_content() {
+    let parser = parser();
+
+    for (first, expected) in [
+        (
+            ">     foo",
+            "<blockquote>\n<pre><code>foo\n</code></pre>\n</blockquote>\n<pre><code>&gt; bar\n</code></pre>\n",
+        ),
+        (
+            "> # foo",
+            "<blockquote>\n<h1>foo</h1>\n</blockquote>\n<pre><code>&gt; bar\n</code></pre>\n",
+        ),
+        (
+            "> foo",
+            "<blockquote>\n<p>foo\n&gt; bar</p>\n</blockquote>\n",
+        ),
+        (
+            "> - foo",
+            "<blockquote>\n<ul>\n<li>foo\n&gt; bar</li>\n</ul>\n</blockquote>\n",
+        ),
+    ] {
+        for indent in ["    ", "\t"] {
+            let source = format!("{first}\n{indent}> bar\n");
+            let parsed = parser.parse_with_syntax(&source).unwrap();
+            let quote = parsed.document().first_child().unwrap();
+            let syntax = parsed.syntax_for(quote).unwrap();
+
+            assert_eq!(
+                html::render(parsed.document().children()),
+                expected,
+                "{source:?}"
+            );
+            assert_eq!(syntax.markers.len(), 1, "{source:?}");
+        }
+    }
+}
