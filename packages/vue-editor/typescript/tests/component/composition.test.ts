@@ -4,15 +4,15 @@ import { markdownPreviewKey } from '../../src/internal/markdown/previewState.js'
 import {
   focus,
   getEditor,
-  installReferenceInputFixture,
+  installMarkdownEditorFixture,
   lastValue,
   makeInput,
   press
 } from './markdownFixture.js'
 
-installReferenceInputFixture()
+installMarkdownEditorFixture()
 
-describe('reference input composition deletions', () => {
+describe('Markdown editor composition deletions', () => {
   it.each([
     { markdown: false, clause: false, finish: false },
     { markdown: true, clause: false, finish: false },

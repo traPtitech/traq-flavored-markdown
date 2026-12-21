@@ -4,7 +4,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { transactionMetadata } from './metadata.js'
 
 const key = new PluginKey<DecorationSet>('verticalCaret')
-const separatorClass = 'reference-input-vertical-caret'
+const separatorClass = 'markdown-editor-vertical-caret'
 
 export const verticalCaretMetadata = transactionMetadata<number>(key)
 

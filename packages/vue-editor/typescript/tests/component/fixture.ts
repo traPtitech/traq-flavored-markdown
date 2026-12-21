@@ -3,11 +3,8 @@ import { type VueWrapper, mount } from '@vue/test-utils'
 import { afterEach } from 'vitest'
 import { nextTick } from 'vue'
 
-import ReferenceInput from '../../src/ReferenceInput.vue'
-import type {
-  ReferenceInputAdapter,
-  ReferenceInputHandle
-} from '../../src/types.js'
+import MarkdownEditor from '../../src/MarkdownEditor.vue'
+import type { EditorConfig, MarkdownEditorHandle } from '../../src/types.js'
 import {
   type TestReference,
   encodeReference,
@@ -15,29 +12,31 @@ import {
 } from '../helpers/references.js'
 
 export const embedded = encodeReference({ key: 'stable-key', label: '@alice' })
-type InputWrapper = Omit<VueWrapper, 'vm'> & { vm: ReferenceInputHandle }
+type InputWrapper = Omit<VueWrapper, 'vm'> & {
+  vm: MarkdownEditorHandle<TestReference>
+}
 const wrappers: InputWrapper[] = []
 
 export const makeInput = async ({
   source = '',
   mode = 'multiline',
-  adapter
+  config
 }: {
   source?: string
   mode?: 'multiline' | 'single-line'
-  adapter?: Partial<ReferenceInputAdapter<TestReference>>
+  config?: Partial<EditorConfig<TestReference>>
 } = {}) => {
-  const wrapper = mount(ReferenceInput<TestReference>, {
+  const wrapper = mount(MarkdownEditor<TestReference>, {
     attachTo: document.body,
     props: {
       modelValue: source,
       singleLine: mode === 'single-line',
       role: mode === 'single-line' ? 'combobox' : 'textbox',
       placeholder: 'input',
-      adapter: {
-        label: reference => reference.label,
-        references: referenceCodec,
-        ...adapter
+      markdown: false,
+      config: {
+        references: { ...referenceCodec, label: reference => reference.label },
+        ...config
       },
 
       'onUpdate:modelValue': (value: string) => {
@@ -80,5 +79,5 @@ export const press = (
 export const lastValue = (wrapper: InputWrapper) =>
   wrapper.emitted('update:modelValue')?.at(-1)?.[0]
 
-export const installReferenceInputFixture = () =>
+export const installMarkdownEditorFixture = () =>
   afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))

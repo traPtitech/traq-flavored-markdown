@@ -12,7 +12,7 @@ export default defineConfig({
     lib: {
       entry: {
         index: path.join(root, 'typescript/src/index.ts'),
-        ReferenceInput: path.join(root, 'typescript/src/ReferenceInput.vue'),
+        MarkdownEditor: path.join(root, 'typescript/src/MarkdownEditor.vue'),
         prosemirror: path.join(root, 'typescript/src/prosemirror.ts')
       },
       formats: ['es'],

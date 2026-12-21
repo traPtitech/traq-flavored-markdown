@@ -1,16 +1,15 @@
 import {
   createHtmlRenderer,
-  createMessageRenderer,
+  createMessageView,
   withDefaultAdapters
 } from '../../support/traq-markdown.ts'
 
-import { v1 } from '@traq-flavored-markdown/profile-traq'
-import { loadRuntime } from '@traq-flavored-markdown/runtime-traq/browser'
+import { createRuntime, v1 } from '@traq-flavored-markdown/traq/browser'
 import 'katex/dist/katex.min.css'
 import 'highlight.js/styles/default.css'
-import '@traq-flavored-markdown/profile-traq/index.css'
+import '@traq-flavored-markdown/traq/index.css'
 
-const runtime = await loadRuntime()
+const runtime = await createRuntime()
 const parser = runtime.createParser(v1)
 
 const renderer = createHtmlRenderer(
@@ -47,12 +46,10 @@ const samples = {
 }
 
 for (const [id, source] of Object.entries(samples)) {
-  const document = parser.parse(source)
-  const html = renderer.render(document)
-  append(id, document.collect().get(html))
+  append(id, renderer.render(parser.parse(source)))
 }
 
-const messages = createMessageRenderer({
+const messages = createMessageView({
   origin: 'https://q.example.test',
   ...withDefaultAdapters()
 })
@@ -61,30 +58,21 @@ const message = parser.parse(
   'hello\nhttps://q.example.test/files/00000000-0000-0000-0000-000000000001'
 )
 
-const standard = messages.renderStandard(message)
-const condensed = messages.renderCondensed(message)
-const cards = messages.extractResourceLinks(message)
-
-const rendered = message.collect()
-
-append('standard', rendered.get(standard))
-append('condensed', rendered.get(condensed), 'markdown-inline-body')
+append('standard', messages.renderStandard(message))
+append('condensed', messages.renderCondensed(message), 'markdown-inline-body')
 
 append(
   'cards',
-  rendered
-    .get(cards)
-    .map(card => card.type)
-    .join(', '),
+  messages.resourceLinks(message).map(card => card.type).join(', '),
   ''
 )
 
-const original = parser.parseInline('original').ast()
+const original = parser.parseInline('original')
 const originalView = append('original', renderer.render(original))
 const editedView = append('edited', '')
 
 document.querySelector('#edit')!.addEventListener('click', () => {
-  const edited = parser.parseInline('modified').ast()
+  const edited = parser.parseInline('modified')
   editedView.innerHTML = renderer.render(edited)
   originalView.innerHTML = renderer.render(original)
 })

@@ -1,7 +1,7 @@
 {
   "name": "@traq-flavored-markdown/vue-editor",
   "version": "0.4.7",
-  "description": "Vue reference input with host-owned references, completion and Markdown services.",
+  "description": "Vue Markdown editor with inline references, completion and source-preserving previews.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -53,9 +53,7 @@
     "@tiptap/core": "3.35.2",
     "@tiptap/pm": "3.35.2",
     "@tiptap/vue-3": "3.35.2",
-    "@traq-flavored-markdown/core": "workspace:*",
-    "@traq-flavored-markdown/profile-traq": "workspace:*",
-    "@traq-flavored-markdown/runtime-traq": "workspace:*",
+    "@traq-flavored-markdown/traq": "workspace:*",
     "@traq-flavored-markdown/sdk": "workspace:*",
     "@vitejs/plugin-vue": "6.1.1",
     "@vue/test-utils": "2.6.0",

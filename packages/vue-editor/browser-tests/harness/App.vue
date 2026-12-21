@@ -1,9 +1,9 @@
 <template>
   <main>
-    <ReferenceInput
+    <MarkdownEditor
       :key="String(singleLine)"
       v-model="text"
-      :adapter="adapter"
+      :config="config"
       :single-line="singleLine"
       :role="singleLine ? 'combobox' : 'textbox'"
       :markdown="markdownEnabled"
@@ -20,9 +20,9 @@
 
 <script setup lang="ts">
 import {
+  MarkdownEditor,
   type MarkdownServices,
-  ReferenceInput,
-  type ReferenceInputAdapter
+  createEditorConfig
 } from '@traq-flavored-markdown/vue-editor'
 import { nextTick, ref } from 'vue'
 
@@ -43,11 +43,10 @@ const onKeydown = (event: KeyboardEvent) => {
   }
 }
 
-const adapter: ReferenceInputAdapter<Task> = {
-  references: taskCodec,
-  label: task => task.title,
+const config = createEditorConfig<Task>({
+  references: { ...taskCodec, label: task => task.title },
   markdown: props.markdown
-}
+})
 
 window.editorHarness = {
   ready: nextTick(),
@@ -79,7 +78,7 @@ main {
   padding: 16px;
 }
 
-.reference-input {
+.markdown-editor {
   min-height: 80px;
   border: 1px solid #aaa;
   padding: 12px;

@@ -63,10 +63,8 @@ export const markdownPreviewEvents: EditorProps = {
     )) {
       if (view.posAtDOM(widget, 0) !== caret) continue
 
-      const format = preview.formats.find(
-        format =>
-          format.kind === 'rendered-inline' &&
-          toDocumentPosition(format.from) === caret
+      const format = preview.widgets.find(
+        format => toDocumentPosition(format.from) === caret
       )
       if (!format) continue
 
@@ -161,10 +159,8 @@ export const markdownPreviewEvents: EditorProps = {
       const position = view.posAtDOM(widget, 0)
       const preview = markdownPreviewKey.getState(view.state)
 
-      const format = preview?.formats.find(
-        format =>
-          format.kind === 'rendered-inline' &&
-          toDocumentPosition(format.content.from) === position
+      const format = preview?.widgets.find(
+        format => toDocumentPosition(format.content.from) === position
       )
 
       if (!format) return false

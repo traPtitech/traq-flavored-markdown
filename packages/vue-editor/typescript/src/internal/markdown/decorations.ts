@@ -2,7 +2,7 @@ import type { EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 import { toDocumentPosition } from '../input/coordinates.js'
-import { markdownSourceActive, markdownSourceVisible } from './editing.js'
+import { markdownSourceActive } from './editing.js'
 import { type MarkdownFormat, isMarkdownSourceOnly } from './formats.js'
 import type { PreviewDecorations } from './previewState.js'
 import { requireMarkdownServices } from './services.js'
@@ -12,11 +12,15 @@ export const buildMarkdownDecorations = (
   state: EditorState,
   preview: PreviewDecorations,
   previous?: PreviewDecorations
-): Pick<PreviewDecorations, 'decorations' | 'decorationCache' | 'anchor'> => {
+): Pick<
+  PreviewDecorations,
+  'decorations' | 'decorationCache' | 'anchor' | 'widgets'
+> => {
   if (!preview.enabled) {
     return {
       decorations: DecorationSet.empty,
       decorationCache: new Map(),
+      widgets: [],
       anchor: undefined
     }
   }
@@ -31,9 +35,25 @@ export const buildMarkdownDecorations = (
   const previousAnchor = reusable ? previous.anchor : undefined
   let anchor: PreviewDecorations['anchor']
 
-  const replacements = preview.formats.filter(
-    format => format.kind === 'rendered-inline'
-  )
+  const replacements = preview.formats
+    .filter(format => format.kind === 'rendered-inline')
+    .sort((a, b) => a.from - b.from || b.to - a.to)
+
+  // A closed outer preview already renders its entire subtree.
+  const widgets = new Set<(typeof replacements)[number]>()
+  let coveredUntil = -1
+
+  for (const format of replacements) {
+    if (
+      format.from < coveredUntil ||
+      markdownSourceActive(preview, state.selection, format)
+    ) {
+      continue
+    }
+
+    widgets.add(format)
+    coveredUntil = format.to
+  }
 
   const caretAtBoundary =
     preview.focused &&
@@ -84,11 +104,8 @@ export const buildMarkdownDecorations = (
       format.style === 'spoiler' &&
       markdownSourceActive(preview, state.selection, format)
 
-    const sourceVisible = markdownSourceVisible(
-      preview,
-      state.selection,
-      format
-    )
+    const sourceVisible =
+      format.kind !== 'rendered-inline' || !widgets.has(format)
 
     const cached = reusable ? previous.decorationCache.get(format) : undefined
 
@@ -219,7 +236,12 @@ export const buildMarkdownDecorations = (
 
   result = result.remove(removed)
 
-  return { decorations: result.add(state.doc, added), decorationCache, anchor }
+  return {
+    decorations: result.add(state.doc, added),
+    decorationCache,
+    anchor,
+    widgets: [...widgets]
+  }
 }
 
 const markdownContentRanges = (

@@ -10,6 +10,7 @@ import {
   toDocumentRange,
   toEditorOffset
 } from '../input/coordinates.js'
+import { adjacentPosition } from '../input/graphemes.js'
 import type { MarkdownFormat } from './formats.js'
 
 export type MarkdownEditingState = {
@@ -17,13 +18,12 @@ export type MarkdownEditingState = {
   focused: boolean
   composing: boolean
   formats: readonly MarkdownFormat[]
+  widgets: readonly Extract<MarkdownFormat, { kind: 'rendered-inline' }>[]
   revealed: SourceRange[]
 }
 
 type SourceEdit = { transaction: Transaction; revealed?: SourceRange[] }
 type Direction = 'backward' | 'forward'
-
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
 const containsRange = (first: SourceRange, second: SourceRange) =>
   first.from <= second.from && first.to >= second.to
@@ -55,14 +55,6 @@ export const markdownSourceRangesAt = (
         position <= toDocumentPosition(format.to)
     )
     .map(({ from, to }) => ({ from, to }))
-
-export const markdownSourceVisible = (
-  preview: MarkdownEditingState,
-  selection: EditorState['selection'],
-  format: MarkdownFormat
-) =>
-  format.kind !== 'rendered-inline' ||
-  markdownSourceActive(preview, selection, format)
 
 export const retainMarkdownSource = (
   previous: MarkdownEditingState,
@@ -113,34 +105,6 @@ export const retainMarkdownSource = (
   return retained
 }
 
-const adjacentPosition = (
-  state: EditorState,
-  position: number,
-  direction: Direction
-) => {
-  const resolved = state.doc.resolve(position)
-
-  const node =
-    direction === 'backward' ? resolved.nodeBefore : resolved.nodeAfter
-
-  if (!node) return position
-
-  if (!node.isText) {
-    return direction === 'backward'
-      ? position - node.nodeSize
-      : position + node.nodeSize
-  }
-
-  const segments = graphemes.segment(node.text ?? '')
-
-  const length =
-    direction === 'backward'
-      ? ([...segments].at(-1)?.segment.length ?? 0)
-      : (segments[Symbol.iterator]().next().value?.segment.length ?? 0)
-
-  return direction === 'backward' ? position - length : position + length
-}
-
 /** 非表示の記号を飛ばさず、原文の先頭・末尾へ入り直す。 */
 export const enterMarkdownSource = (
   state: EditorState,
@@ -156,20 +120,20 @@ export const enterMarkdownSource = (
   }
 
   const head = state.selection.head
-  const adjacent = adjacentPosition(state, head, direction)
+  if (!preview.widgets.length) return
+
+  const adjacent =
+    adjacentPosition(state.doc, head, direction === 'backward' ? -1 : 1) ?? head
 
   const edge = (format: MarkdownFormat) =>
     direction === 'backward'
       ? toDocumentPosition(format.to)
       : toDocumentPosition(format.from)
 
-  const format = preview.formats.find(
-    format =>
-      !markdownSourceVisible(preview, state.selection, format) &&
-      (edge(format) === head || edge(format) === adjacent)
+  const format = preview.widgets.find(
+    format => edge(format) === head || edge(format) === adjacent
   )
-
-  if (format?.kind !== 'rendered-inline') return
+  if (!format) return
 
   const position = extend ? adjacent : edge(format)
 
@@ -217,14 +181,10 @@ export const deleteMarkdownSource = (
       ? toDocumentPosition(format.to)
       : toDocumentPosition(format.from)
 
-  const boundary = preview.formats.find(
-    format =>
-      edge(format) === position &&
-      !markdownSourceVisible(preview, selection, format)
-  )
+  const boundary = preview.widgets.find(format => edge(format) === position)
 
   if (
-    boundary?.kind === 'rendered-inline' &&
+    boundary &&
     (direction === 'forward' ||
       boundary.editing?.deleteBackward !== 'delete-grapheme')
   ) {
@@ -244,9 +204,12 @@ export const deleteMarkdownSource = (
     return
   }
 
-  const adjacent = adjacentPosition(state, position, direction)
-
-  if (adjacent === position) return
+  const adjacent = adjacentPosition(
+    state.doc,
+    position,
+    direction === 'backward' ? -1 : 1
+  )
+  if (adjacent === undefined) return
 
   const from = Math.min(position, adjacent)
   const to = Math.max(position, adjacent)

@@ -1,223 +1,132 @@
 <template>
   <main>
-    <h1>Task reference input</h1>
+    <h1>Markdown editor with task references</h1>
     <p>
-      Type <kbd>@</kbd> to insert a task. Markdown, Enter, Tab and Undo are
-      supported.
+      Type <kbd>@</kbd> to select a task. Use Enter to confirm and Backspace to
+      edit it.
     </p>
-    <ReferenceInput
+    <MarkdownEditor
       v-model="source"
-      :adapter="adapter"
-      markdown
+      :config="config"
       placeholder="Write a note and mention @task"
       class="input"
       data-testid="task-input"
     >
-      <template #suggestions="{ popupId }">
-        <ul
-          v-if="candidates.length"
-          :id="popupId"
-          role="listbox"
-          aria-label="Tasks"
-        >
+      <template
+        #suggestions="{ popupId, optionId, items, activeIndex, select }"
+      >
+        <ul :id="popupId" role="listbox" aria-label="Tasks">
           <li
-            v-for="(task, index) in candidates"
-            :id="`${popupId}-${task.number}`"
-            :key="task.number"
+            v-for="(item, index) in items"
+            :id="optionId(index)"
+            :key="index"
             role="option"
             tabindex="-1"
-            :aria-selected="index === selected"
+            :aria-selected="index === activeIndex"
             @mousedown.prevent
-            @click="confirm(task)"
+            @click="select(index)"
           >
-            #{{ task.number }} {{ task.title }}
+            {{ item.label }}
           </li>
         </ul>
       </template>
-    </ReferenceInput>
+    </MarkdownEditor>
     <h2>Stored source</h2>
     <pre data-testid="stored-source">{{ source }}</pre>
   </main>
 </template>
 
 <script setup lang="ts">
-import { isLiteralSource } from '@traq-flavored-markdown/profile-traq/editor'
+import { isLiteralSource } from '@traq-flavored-markdown/traq/editor'
 import {
   type InputPart,
+  MarkdownEditor,
   type MarkdownServices,
-  ReferenceInput,
-  type ReferenceInputAdapter,
-  type SuggestionContext,
+  createEditorConfig,
   partsToProjectedText
 } from '@traq-flavored-markdown/vue-editor'
-import { editorTextBetween } from '@traq-flavored-markdown/vue-editor/prosemirror'
-import { ref, shallowRef } from 'vue'
+import { ref } from 'vue'
 
 import { type Task, taskCodec, tasks } from './tasks.js'
 
 const props = defineProps<{ markdown: MarkdownServices }>()
 const source = ref('Review **these tasks** with [[task:17]].\n\n- ')
-const candidates = shallowRef<Task[]>([])
-const selected = ref(0)
-let context: SuggestionContext<Task> | undefined
-let target: { from: number; to: number } | undefined
 
-const hide = () => {
-  candidates.value = []
-  target = undefined
-}
+function normalize(
+  parts: readonly InputPart<Task>[],
+  analysis = props.markdown.analyze(partsToProjectedText(parts))
+) {
+  const literals = analysis.nodes.filter(isLiteralSource)
+  let offset = 0
 
-const confirm = (task: Task) => {
-  if (!context || !target) return
-
-  context.insertParts(
-    [
-      { type: 'reference', reference: task },
-      { type: 'text', text: ' ' }
-    ],
-    target
-  )
-
-  hide()
-}
-
-const normalize = (parts: readonly InputPart<Task>[]) => {
-  const literals = props.markdown
-    .analyze(partsToProjectedText(parts))
-    .nodes.filter(isLiteralSource)
-
-  let position = 0
-
-  return parts.map(part => {
+  return parts.flatMap((part, index) => {
     const literal = literals.some(
-      node => node.range.from <= position && position < node.range.to
+      node => node.range.from <= offset && offset < node.range.to
     )
 
-    position += part.type === 'text' ? part.text.length : 1
+    offset += part.type === 'text' ? part.text.length : 1
 
     return literal && part.type === 'reference'
-      ? { type: 'text' as const, text: taskCodec.serialize([part]) }
-      : part
+      ? [{ index, text: taskCodec.serialize([part]) }]
+      : []
   })
 }
 
-const adapter: ReferenceInputAdapter<Task> = {
+const label = (task: Task) => `#${task.number} ${task.title}`
+
+const config = createEditorConfig<Task>({
+  markdown: props.markdown,
   references: {
     ...taskCodec,
-    parse: source => normalize(taskCodec.parse(source)),
-    normalize: (parts, analysis) => {
-      const literals = (
-        analysis ?? props.markdown.analyze(partsToProjectedText(parts))
-      ).nodes.filter(isLiteralSource)
+    label,
+    editText: task => `@${task.number}`,
+    parse(source) {
+      const parts = [...taskCodec.parse(source)]
 
-      let offset = 0
+      for (const { index, text } of normalize(parts)) {
+        parts[index] = { type: 'text', text }
+      }
 
-      return parts.flatMap((part, index) => {
-        const literal = literals.some(
-          node => node.range.from <= offset && offset < node.range.to
-        )
-
-        offset += part.type === 'text' ? part.text.length : 1
-
-        return part.type === 'reference' && literal
-          ? [{ index, text: taskCodec.serialize([part]) }]
-          : []
-      })
-    }
+      return parts
+    },
+    normalize
   },
-  label: task => `#${task.number} ${task.title}`,
-  editText: task => `@${task.number}`,
-  markdown: props.markdown,
+  suggestions: {
+    query({ text, selection }) {
+      const cursor = selection.from
+      if (selection.to !== cursor) return
 
-  suggestions(current) {
-    context = current
+      const match = /@([\w ]*)$/.exec(text.slice(0, cursor))
+      if (!match) return
 
-    return {
-      hide,
-      updatePosition: () => undefined,
-
-      update() {
-        const editor = current.editor()
-        if (
-          !editor ||
-          !editor.isFocused ||
-          current.isComposing() ||
-          !editor.state.selection.empty
-        ) {
-          return hide()
-        }
-
-        const text = editorTextBetween(editor.state.doc)
-        const cursor = editor.state.selection.from - 1
-        const match = /@([\w ]*)$/.exec(text.slice(0, cursor))
-
-        const literal = props.markdown
-          .analyze(text)
-          .nodes.some(
-            node =>
-              isLiteralSource(node) &&
-              node.range.from <= cursor &&
-              cursor < node.range.to
-          )
-        const query = match?.[1]
-        if (!match || query === undefined || literal) return hide()
-
-        target = { from: cursor - match[0].length, to: cursor }
-        const word = query.toLowerCase()
-
-        candidates.value = tasks.filter(task =>
-          `${task.number} ${task.title}`.toLowerCase().includes(word)
+      const literal = props.markdown
+        .analyze(text)
+        .nodes.some(
+          node =>
+            isLiteralSource(node) &&
+            node.range.from <= cursor &&
+            cursor < node.range.to
         )
+      if (literal) return
 
-        selected.value = Math.min(
-          selected.value,
-          Math.max(0, candidates.value.length - 1)
-        )
-      },
+      const word = match[0].slice(1).toLowerCase()
+      const matches = tasks.filter(task =>
+        label(task).toLowerCase().includes(word)
+      )
 
-      onKeyDown(event) {
-        if (!candidates.value.length) return false
-
-        if (event.key === 'Escape') {
-          hide()
-        } else if (event.key === 'ArrowDown') {
-          selected.value = (selected.value + 1) % candidates.value.length
-        } else if (event.key === 'ArrowUp') {
-          selected.value =
-            (selected.value + candidates.value.length - 1) %
-            candidates.value.length
-        } else if (event.key === 'Enter' || event.key === 'Tab') {
-          const task = candidates.value[selected.value]
-          if (!task) return false
-
-          confirm(task)
-        } else {
-          return false
-        }
-
-        return true
-      },
-
-      accessibility() {
-        if (!candidates.value.length) {
-          return { popupRole: 'listbox', expanded: false }
-        }
-
-        const task = candidates.value[selected.value]
-        return {
-          popupRole: 'listbox',
-          expanded: true,
-          ...(task
-            ? {
-                activeId: current.popupId + '-' + task.number,
-                announcement: task.title
-              }
-            : {})
-        }
+      return {
+        range: { from: match.index, to: cursor },
+        items: matches.map(task => ({
+          label: label(task),
+          parts: [
+            { type: 'reference', reference: task },
+            { type: 'text', text: ' ' }
+          ]
+        }))
       }
     }
   }
-}
+})
 </script>
 
 <style>
@@ -225,7 +134,6 @@ body {
   margin: 0;
   color: #17212b;
   background: #f4f6f8;
-
   font:
     16px/1.6 system-ui,
     sans-serif;
@@ -257,17 +165,12 @@ ul {
   list-style: none;
 }
 
-li[aria-selected='true'] {
-  background: #e6f0ff;
+li[role='option'] {
+  padding: 8px;
+  cursor: pointer;
 }
 
-li[role='option'] {
-  width: 100%;
-  padding: 8px;
-  text-align: left;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
+li[aria-selected='true'] {
+  background: #e6f0ff;
 }
 </style>

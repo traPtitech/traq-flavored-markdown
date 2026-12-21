@@ -21,7 +21,6 @@ type Options = {
 export const createInputEventHandlers = (
   options: Options
 ): Pick<EditorProps, 'handleKeyDown' | 'handleDOMEvents'> => {
-  const iOSFlag = options.isIOS
   const verticalNavigation = createVerticalNavigation()
   let pendingIOSEnter: KeyboardEvent | undefined
 
@@ -71,7 +70,7 @@ export const createInputEventHandlers = (
         if (options.isCompositionKeyEvent(event)) return true
 
         if (
-          iOSFlag &&
+          options.isIOS &&
           event.key === 'Enter' &&
           !event.ctrlKey &&
           !event.altKey &&
