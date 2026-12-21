@@ -1,4 +1,7 @@
-import { fields, documentFormat as format } from '../model/frame.ts'
+import {
+  fields,
+  documentFormat as format
+} from '../../../packages/protocol/frame.ts'
 import { lines, sourceFile } from './source.ts'
 
 const names = ['header', 'record'] as const

@@ -1,5 +1,4 @@
 import { binaryLayout } from '../../../tools/contracts/model/binary.ts'
-import { documentFormat } from '../../../tools/contracts/model/frame.ts'
 import {
   type Operation,
   type ParserManifest,
@@ -10,6 +9,7 @@ import {
   type Shape,
   shape
 } from '../../../tools/contracts/model/schema.ts'
+import { documentFormat } from '../../protocol/frame.ts'
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical)

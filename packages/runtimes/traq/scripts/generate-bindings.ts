@@ -20,10 +20,8 @@ import { extensionProtocolId } from '../../../sdk/scripts/contract-identity.ts'
 import { exportNativeAbi } from './native-abi.ts'
 import { nativeContractId } from './native-contract.ts'
 import { exportNodeContracts } from './node-contracts.ts'
-import {
-  processingExtensionName,
-  processingOperations
-} from './processing-contract.ts'
+
+const processingExtensionName = 'traq.processing'
 
 export async function planTraqBindings(input?: string) {
   const manifest = await readManifest(
@@ -31,6 +29,7 @@ export async function planTraqBindings(input?: string) {
     parseArtifactManifest
   )
   const layout = binaryLayout(manifest.nodes)
+  const processingOperations = new Set(manifest.processingOperations)
   const processingId = extensionProtocolId(manifest, processingOperations)
   const operations = Object.fromEntries(
     Object.entries(manifest.abi.operations)
@@ -44,19 +43,24 @@ export async function planTraqBindings(input?: string) {
     ])
   )
 
-  const roots = [
-    'Extraction',
-    'ExtractorOptions',
-    'PlainTextOptions',
-    'ReferenceEmbeddingPlan'
-  ]
-  const names = new Set(roots)
+  const names = new Set<string>()
+  for (const operation of Object.values(operations)) {
+    if (operation.configuration && operation.requestSchema) {
+      names.add(operation.requestSchema)
+    }
+    if (operation.responseSchema) names.add(operation.responseSchema)
+    for (const response of Object.values(operation.projectionResponses ?? {})) {
+      if (response !== 'Text') names.add(response)
+    }
+  }
+  const roots = Array.from(names).sort()
   const schemas = Object.fromEntries(
     Object.entries(manifest.processing).filter(([name]) => names.has(name))
   )
   const files = processingFiles(schemas, manifest.directions, {
     goPackage: 'traqruntime',
-    goRoots: roots
+    goRoots: roots,
+    goNames: { ReferenceEmbeddingPlan: 'WireReferenceEmbeddingPlan' }
   })
   files.set(
     'kotlin/src/commonMain/kotlin/jp/traq/markdown/runtime/traq/GeneratedProcessing.kt',
@@ -66,7 +70,7 @@ export async function planTraqBindings(input?: string) {
         'ReferenceEmbeddingCandidate',
         'ReferenceKind'
       ],
-      internal: ['ExtractorOptions', 'PlainTextOptions']
+      internal: ['MessageExtractorOptions', 'PlainTextRendererOptions']
     })
   )
 
@@ -131,8 +135,7 @@ export async function planTraqBindings(input?: string) {
       'package traqruntime',
       lines(
         'import (',
-        '"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"',
-        '"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"',
+        'binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"',
         ')'
       ),
       `const inputBytes = ${manifest.limits.inputBytes}`,
@@ -145,9 +148,9 @@ export async function planTraqBindings(input?: string) {
       'const processingExtensionID = ' + JSON.stringify(processingId),
       '// ProcessingExtension describes the Wasm contract for traQ processing.',
       block(
-        'func ProcessingExtension() markdown.WasmExtension {',
+        'func ProcessingExtension() binding.WasmExtension {',
         block(
-          'return markdown.WasmExtension{',
+          'return binding.WasmExtension{',
           lines(
             'Name: processingExtensionName,',
             'ID: processingExtensionID,',

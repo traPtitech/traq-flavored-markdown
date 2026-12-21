@@ -20,7 +20,6 @@ import {
   repositoryRoot
 } from '../../../tools/workspace/paths.ts'
 import { abiFiles } from './codegen/abi.ts'
-import { grammarFiles } from './codegen/grammar.ts'
 import { processingFiles } from './codegen/processing.ts'
 import { exportParserContract } from './parser-contract.ts'
 
@@ -31,7 +30,6 @@ function sdkOutputManifest(manifest: ParserManifest) {
   })
 
   for (const [name, source] of abiFiles(manifest)) files.set(name, source)
-  for (const [name, source] of grammarFiles(manifest)) files.set(name, source)
   const plan = new OutputManifest()
   plan.add(
     'sdk',

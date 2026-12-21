@@ -93,6 +93,7 @@ test('ABI manifests reject unsupported values and inconsistent operation referen
     contractId: 'contract',
     provenance: { sourceFingerprint: 'source' },
     nodes: {},
+    processingOperations: ['render'],
     processing: {},
     directions: {},
     limits: {
@@ -184,6 +185,7 @@ test('processing schemas resolve per operation and reject disconnected roots', (
       },
       exports: { process: { params: [], results: ['i32'] } }
     },
+    processingOperations: ['process'],
     processing: {
       Request: {
         type: 'object',

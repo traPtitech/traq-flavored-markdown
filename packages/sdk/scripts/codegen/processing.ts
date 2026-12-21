@@ -20,11 +20,13 @@ export function processingFiles(
   directions: Readonly<Record<string, Direction>> = {},
   {
     catalogSchema,
+    goNames,
     goPackage = 'markdown',
     goRoots = Object.keys(schemas),
     name = 'processing'
   }: {
     catalogSchema?: RawSchema | undefined
+    goNames?: Record<string, string>
     goPackage?: string
     goRoots?: readonly string[]
     name?: string
@@ -66,6 +68,7 @@ export function processingFiles(
       goFile(
         goPackage,
         emitGoDeclarations(goContracts, [], {
+          names: goNames,
           externalNames: new Set(['ParsePhase'])
         })
       )
