@@ -1,6 +1,8 @@
 import path from 'node:path'
 
-import { readGoPackageGraph } from '../../workspace/package-graph.ts'
+import { runProcess } from '../../workspace/infrastructure/process.ts'
+import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
+import { publishedGoModule } from '../../workspace/package-graph.ts'
 import { corpusRoot, repositoryRoot } from '../../workspace/paths.ts'
 
 const workerModule =
@@ -11,15 +13,6 @@ export async function applicationGoModule(
   requirements: Record<string, string> = {},
   workerDirectory = path.join(corpusRoot, 'comparison/go')
 ) {
-  const { published } = await readGoPackageGraph()
-  const candidatePackages = published.filter(
-    module =>
-      module.owner === 'sdk' ||
-      module.owner === 'profile-traq' ||
-      module.owner === 'runtime-traq' ||
-      module.owner.startsWith('plugin-')
-  )
-
   const replacement = (module: string, folder: string) =>
     `replace ${module} => ${JSON.stringify(folder.replaceAll('\\', '/'))}`
 
@@ -29,16 +22,33 @@ export async function applicationGoModule(
     'require (',
     ...Object.entries({
       ...requirements,
-      ...Object.fromEntries(
-        candidatePackages.map(module => [module.path, 'v0.0.0'])
-      ),
+      [publishedGoModule.path]: 'v0.0.0',
       [workerModule]: 'v0.0.0'
     }).map(([module, version]) => ` ${module} ${version}`),
     ')',
-    ...published.map(module =>
-      replacement(module.path, path.join(repositoryRoot, module.directory))
-    ),
+    replacement(publishedGoModule.path, repositoryRoot),
     replacement(workerModule, workerDirectory),
     ''
   ].join('\n')
+}
+
+// Build once so changes to local module replacements cannot alter an in-progress run.
+export async function withPlainTextWorker(
+  baseline: string | undefined,
+  run: (worker?: string) => Promise<void>
+) {
+  if (!baseline) return run()
+  return withTempDirectory('corpus-worker-', async temporary => {
+    const worker = path.join(
+      temporary,
+      process.platform === 'win32' ? 'worker.exe' : 'worker'
+    )
+    await runProcess(
+      'go',
+      ['build', '-mod=readonly', '-trimpath', '-o', worker, '.'],
+      path.join(baseline, 'plain-text'),
+      { env: { ...process.env, GOWORK: 'off' }, timeoutMs: 10 * 60 * 1000 }
+    )
+    await run(worker)
+  })
 }

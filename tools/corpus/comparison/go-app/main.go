@@ -12,7 +12,6 @@ import (
 	before "corpuscomparison/go-before"
 	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
-	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 	worker "github.com/traPtitech/traq-flavored-markdown/tools/corpus/comparison/go"
 )
 
@@ -56,12 +55,11 @@ func compare(planPath string) (err error) {
 
 	started = time.Now()
 	ctx := context.Background()
-	base, err := markdown.NewRuntime(ctx, bytes, traqprofile.NewPayload, traqruntime.ProcessingExtension())
+	runtime, err := traqruntime.NewRuntimeFromWasm(ctx, bytes)
 	if err != nil {
 		return err
 	}
 
-	runtime := traqruntime.AttachProcessing(base)
 	defer func() { err = errors.Join(err, runtime.Close()) }()
 
 	parser, err := runtime.NewParser(ctx, traqprofile.V1())
@@ -71,7 +69,7 @@ func compare(planPath string) (err error) {
 
 	defer func() { err = errors.Join(err, parser.Close()) }()
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextOptions{Origin: plan.Origin})
+	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{Origin: plan.Origin})
 	if err != nil {
 		return err
 	}
@@ -82,14 +80,9 @@ func compare(planPath string) (err error) {
 	baseline := func(source string) (string, error) { return before.Parse(source).NotificationText(), nil }
 
 	candidate := func(source string) (string, error) {
-		document := parser.Parse(source)
-		text := renderer.Render(document)
-		result, err := document.Collect(ctx)
-		if err != nil {
-			return "", err
-		}
-
-		return text.Get(result)
+		var text string
+		err := parser.Process(ctx, source, renderer.Output(&text))
+		return text, err
 	}
 
 	result, err := worker.RunFiles(plan, baseline, candidate, initialization)

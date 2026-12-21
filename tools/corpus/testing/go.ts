@@ -7,7 +7,10 @@ import { corpusRoot, runtimeTraqRoot, sdkRoot } from '../../workspace/paths.ts'
 import { runFrontend } from '../comparison/frontend-worker.ts'
 import { createRun, executeRun } from '../comparison/run.ts'
 import { sha256 } from '../infrastructure/files.ts'
-import { applicationGoModule } from '../infrastructure/go-module.ts'
+import {
+  applicationGoModule,
+  withPlainTextWorker
+} from '../infrastructure/go-module.ts'
 import { parseDifferenceLine, readLines } from '../infrastructure/jsonl.ts'
 import { generateProtocol } from '../protocol/generate.ts'
 import { buildReport } from '../report/build.ts'
@@ -83,18 +86,21 @@ try {
 
   await runProcess('go', ['mod', 'tidy'], goRoot, { env })
 
-  await executeRun(plan, {
-    frontend: async current => {
-      await runFrontend(current)
-    },
+  await withPlainTextWorker(baseline, async worker => {
+    if (!worker) throw new Error('Missing plain-text worker')
+    await executeRun(plan, {
+      frontend: async current => {
+        await runFrontend(current)
+      },
 
-    plainText: () =>
-      runProcess(
-        'go',
-        ['run', '.', '-plan', path.join(plan.output, 'run.json')],
-        goRoot,
-        { env }
-      )
+      plainText: () =>
+        runProcess(
+          worker,
+          ['-plan', path.join(plan.output, 'run.json')],
+          goRoot,
+          { env }
+        )
+    })
   })
 
   const report = await buildReport(

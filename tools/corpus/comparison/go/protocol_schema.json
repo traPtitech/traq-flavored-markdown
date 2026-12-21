@@ -170,6 +170,15 @@
                 "kind": "string",
                 "pattern": "^[0-9a-f]{64}$"
               },
+              "workerSha256": {
+                "kind": "record",
+                "values": {
+                  "kind": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "keys": [],
+                "optionalKeys": ["plainText"]
+              },
               "contractId": {
                 "kind": "string",
                 "minLength": 1

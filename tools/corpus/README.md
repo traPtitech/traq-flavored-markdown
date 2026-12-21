@@ -75,13 +75,16 @@ kind of completed run without additional options.
 Every comparison creates a new directory, by default
 `.private/corpora/comparisons/<run-id>`. An explicit `--out` must also name a
 directory that does not exist. A failed or concurrent run cannot reuse another
-run's result files. Baseline dependencies and a snapshot of the Go worker live
+run's result files. Baseline dependencies and a snapshot of the Go worker sources live
 in a separate content-addressed cache at `.private/corpus-cache/`.
 
 `run.json` records the run ID, corpus SHA-256, resolved application revisions,
 candidate dirty state, actual Wasm and JavaScript digests, SDK contract and source
-identities, dependency versions, environment, bounds, and warmups. Both workers
-consume this same validated protocol. Results record the actual number of
+identities, dependency versions, environment, bounds, and warmups. For a plain-text
+comparison, the runner builds a temporary Go executable before measurement and
+records its SHA-256 in the artifact manifest. The runner uses that executable
+throughout the comparison and verifies its digest before marking the run complete.
+Both workers consume the same validated protocol. Results record the actual number of
 warmups, including when the corpus is shorter than requested.
 
 The baseline renderer version comes from S-UI's lockfile, and its KaTeX and
@@ -300,6 +303,8 @@ per-profile outcome counts alongside individual differences for parser failures.
   integration, and measurement. `comparison/go` is a standalone, dependency-free
   Go module; `go-app/main.go` only connects it to the legacy parser and SDK.
 - `report/` filters and aggregates outcomes and assembles a validated report.
+  The classification pass accepts edits that reduce the remaining difference.
+  If a message exceeds the diff budget, a second pass can prove an exact match.
 - `viewer/` separates bootstrap, repository queries, navigation, components, and
   inert HTML previews.
 

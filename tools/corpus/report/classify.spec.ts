@@ -9,6 +9,7 @@ import {
   validClassifications
 } from '../protocol/classification.ts'
 import type { DifferenceRow } from '../protocol/comparison.ts'
+import { filterResultBit, filterSelectionBit } from '../protocol/filters.ts'
 import { parseReport } from '../protocol/report.ts'
 import {
   fixtureKatexError,
@@ -946,4 +947,78 @@ test('category counts and review filtering compose with search, authors, paginat
 
   expect(searched.totalHits).toBe(1)
   expect(searched.classificationCounts.all.total).toBe(1)
+})
+
+test('composed rewrites preserve rule order and the persisted coverage bit', () => {
+  const render = (extra: string) =>
+    row(
+      fixtureLinkedImage.before.value + '<p>Title<br>body </p>',
+      fixtureLinkedImage.after.value + 'titlebody' + extra,
+      fixtureLinkedImage.source
+    )
+
+  const tags: Classification['tags'] = [
+    'image.linked',
+    'block.breaks',
+    'block.paragraph',
+    'text.whitespace',
+    'text.case'
+  ]
+  const complete = classifyDifference(render(''))
+  expect(complete).toEqual({ tags, complete: true })
+  expect(encodeClassification(complete)).toBe('800000000000c301')
+
+  const partial = classifyDifference(render('!'))
+  expect(partial).toEqual({ tags, complete: false })
+  expect(encodeClassification(partial)).toBe('000000000000c301')
+
+  const inline = classifyDifference({
+    ...row('1. A  1. b', '1. a 2. b', '1. A\n1. b'),
+    profile: 'inline'
+  })
+  expect(inline).toEqual({
+    tags: ['block.numbering', 'text.inline_spacing', 'text.case'],
+    complete: true
+  })
+  expect(encodeClassification(inline)).toBe('8000000020408000')
+})
+
+test('specific link evidence is retained before structural and spelling rewrites', () => {
+  const result = classifyDifference(
+    row(
+      '<p><a href="http://trap.jp/path">Trap.JP/path</a><br> X</p>',
+      '<a href="https://trap.jp/path">Trap.JP/path</a>x',
+      'Trap.JP/path\n X'
+    )
+  )
+  expect(result).toEqual({
+    tags: [
+      'link.domain_https',
+      'block.breaks',
+      'block.paragraph',
+      'text.whitespace',
+      'text.case'
+    ],
+    complete: true
+  })
+  expect(encodeClassification(result)).toBe('800400000000c300')
+})
+
+test('known combinations replace partial edits in order of size then filter bit', () => {
+  const image = filterSelectionBit('linkedImages')
+  const mixed = filterSelectionBit('case') | filterSelectionBit('linkPolicy')
+  const mask =
+    filterResultBit(mixed) |
+    filterResultBit(image) |
+    filterResultBit(filterSelectionBit('case'))
+  const input = { ...row('<p>A</p>', 'b'), profile: 'inline' as const }
+
+  expect(classifyDifference(input, undefined, 0n)).toEqual({
+    tags: ['block.paragraph'],
+    complete: false
+  })
+  expect(classifyDifference(input, undefined, mask)).toEqual({
+    tags: ['image.inline_linked'],
+    complete: true
+  })
 })
