@@ -1,4 +1,4 @@
-import { DocumentContext, DocumentSchema } from '@traq-flavored-markdown/core'
+import { DocumentSchema } from '@traq-flavored-markdown/core'
 import {
   definitions as commonDefinitions,
   names as commonNames
@@ -12,34 +12,31 @@ import { expect, test } from 'bun:test'
 
 import {
   createHtmlRenderer,
-  createMessageRenderer,
+  createMessageView,
   definitions as sdkDefinitions
 } from '../../../../support/traq-markdown.ts'
 import { parser } from './setup.js'
 
 test('table rows and cells participate in ancestry, handler replacement and render plans', () => {
-  const document = parser.parse('| head |\n| - |\n| body |').ast()
-  const table = document.document.children[0]
+  const document = parser.parse('| head |\n| - |\n| body |')
+  const table = document.children[0]
   const [header, body] = table?.children ?? []
   const cell = header?.children?.[0]
   if (!header || !body || !cell) throw new Error('Incomplete table fixture')
   const ancestry: string[][] = []
 
   const view = createHtmlRenderer({
-    configurePlugins: plugins => ({
-      ...plugins,
-      common: plugins.common.withReplacedHandler(
-        commonDefinitions.Text,
-        (node, ctx) => {
-          ancestry.push(ctx.ancestors.map(parent => parent.kind))
-          return ctx.escape(node.data.value)
-        }
-      ),
-      extensions: plugins.extensions.withReplacedHandler(
+    configure(handlers) {
+      handlers.wrap(commonDefinitions.Text, (_node, context, next) => {
+        ancestry.push(context.ancestors.map(parent => parent.kind))
+        return next()
+      })
+      handlers.replace(
         definitions.Row,
-        (_node, ctx) => '<tr class="custom">' + ctx.renderChildren() + '</tr>\n'
+        (_node, context) =>
+          '<tr class="custom">' + context.renderChildren() + '</tr>\n'
       )
-    })
+    }
   })
 
   expect(view.render(document)).toContain('<tr class="custom">')
@@ -57,13 +54,10 @@ test('table rows and cells participate in ancestry, handler replacement and rend
 })
 
 test('both message views use the canonical table with a custom schema', () => {
-  const document = parser.parse('| head |\n| - |\n| body |').ast().document
-  const input = new DocumentContext(document)
-
-  const view = createMessageRenderer({
-    origin: 'https://q.example.test',
-    schema: new DocumentSchema<NodeVariant>(Object.values(sdkDefinitions))
-  })
+  const document = parser.parse('| head |\n| - |\n| body |')
+  const schema = new DocumentSchema<NodeVariant>(Object.values(sdkDefinitions))
+  const input = schema.createDocument(document)
+  const view = createMessageView({ origin: 'https://q.example.test' })
   expect(view.renderStandard(input)).toContain('<th>head</th>')
   expect(view.renderCondensed(input)).toContain('head')
 })

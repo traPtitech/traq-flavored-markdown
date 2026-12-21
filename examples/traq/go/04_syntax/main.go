@@ -4,8 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
-	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
+	"github.com/traPtitech/traq-flavored-markdown"
 	"traq-markdown-example/internal/example"
 )
 
@@ -13,8 +12,8 @@ func main() {
 	example.Run(inspectSyntax)
 }
 
-func inspectSyntax(ctx context.Context, runtime *traqruntime.Runtime) error {
-	parser, err := runtime.NewParser(ctx, traqprofile.V1())
+func inspectSyntax(ctx context.Context, runtime *tfm.Runtime) error {
+	parser, err := runtime.NewParser(ctx, tfm.V1())
 	if err != nil {
 		return err
 	}
@@ -24,9 +23,13 @@ func inspectSyntax(ctx context.Context, runtime *traqruntime.Runtime) error {
 		return err
 	}
 
-	// Records follow AST preorder. The opening strong node comes first.
-	facts := parsed.Syntax.Nodes[0]
-	source := parsed.Document.Source()
+	document := parsed.Document()
+	facts, ok := parsed.SyntaxFor(document.Children()[0])
+	if !ok {
+		return fmt.Errorf("missing syntax for strong node")
+	}
+
+	source := document.Source()
 
 	for _, span := range facts.Content {
 		fmt.Printf("Content: %q\n", source[span.Start:span.End])

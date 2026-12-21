@@ -1,10 +1,12 @@
 use super::{BuildError, Contribution, Grammar, SyntaxPlugin, rule::Rule};
 use markdown_definitions::RegistrationHandle;
+use std::collections::BinaryHeap;
 
 #[derive(Clone, Default)]
 pub struct GrammarBuilder {
     registrations: Vec<RegisteredPlugin>,
     rules: Vec<(SyntaxPlugin, Contribution)>,
+    precedence: Vec<(Contribution, Contribution)>,
 }
 
 #[derive(Clone)]
@@ -84,11 +86,28 @@ impl GrammarBuilder {
 
         let plugin = self.registrations.remove(index).implementation;
         self.rules.retain(|(owner, _)| !owner.same(&plugin));
+        self.precedence.retain(|(rule, anchor)| {
+            !plugin
+                .rules()
+                .iter()
+                .any(|removed| removed.same(rule) || removed.same(anchor))
+        });
 
         Ok(self)
     }
 
-    /// Order two rules in the same phase. Other phases are a compile-time error.
+    pub fn remove_plugin(&mut self, plugin: &SyntaxPlugin) -> Result<&mut Self, BuildError> {
+        let handle = self
+            .registration(plugin)
+            .ok_or_else(|| BuildError::Missing {
+                element: plugin.description(),
+            })?;
+
+        self.remove(&handle)
+    }
+
+    /// Require one rule to precede another in the same phase. Constraints are
+    /// resolved together when building the grammar. Cycles are configuration errors.
     /// ```compile_fail,E0308
     /// use markdown_parser::{GrammarBuilder, rules::{inline::InlineRule, block::BlockRule}};
     /// let mut builder = GrammarBuilder::new();
@@ -106,28 +125,9 @@ impl GrammarBuilder {
     {
         let (rule, anchor) = (Contribution::from(rule), Contribution::from(anchor));
 
-        let from = self
-            .rules
-            .iter()
-            .position(|(_, r)| r.same(&rule))
-            .ok_or_else(|| BuildError::Missing {
-                element: rule.description(),
-            })?;
-
-        let to = self
-            .rules
-            .iter()
-            .position(|(_, r)| r.same(&anchor))
-            .ok_or_else(|| BuildError::Missing {
-                element: anchor.description(),
-            })?;
-
-        if from != to {
-            let entry = self.rules.remove(from);
-
-            self.rules
-                .insert(if from < to { to - 1 } else { to }, entry);
-        }
+        self.index(&rule)?;
+        self.index(&anchor)?;
+        self.precedence.push((rule, anchor));
 
         Ok(self)
     }
@@ -136,15 +136,75 @@ impl GrammarBuilder {
         self.registrations.iter().map(|entry| &entry.implementation)
     }
 
-    pub fn rules(&self) -> impl Iterator<Item = &Contribution> {
-        self.rules.iter().map(|(_, rule)| rule)
+    pub fn rule_count(&self) -> usize {
+        self.rules.len()
+    }
+
+    fn index(&self, rule: &Contribution) -> Result<usize, BuildError> {
+        self.rules
+            .iter()
+            .position(|(_, existing)| existing.same(rule))
+            .ok_or_else(|| BuildError::Missing {
+                element: rule.description(),
+            })
+    }
+
+    fn ordered_indices(&self) -> Result<Vec<usize>, BuildError> {
+        let count = self.rules.len();
+        if self.precedence.is_empty() {
+            return Ok((0..count).collect());
+        }
+
+        // Work from the end so an extension ordered before a core rule moves
+        // forward, leaving trailing fallbacks such as paragraph in place. All
+        // edges stay within one phase. Ties follow the registration order.
+        let mut predecessors = vec![Vec::new(); count];
+        let mut successors = vec![0; count];
+
+        for (rule, anchor) in &self.precedence {
+            let from = self.index(rule)?;
+            let to = self.index(anchor)?;
+            predecessors[to].push(from);
+            successors[from] += 1;
+        }
+
+        let mut ready: BinaryHeap<_> = (0..count).filter(|&i| successors[i] == 0).collect();
+        let mut order = Vec::with_capacity(count);
+
+        while let Some(index) = ready.pop() {
+            order.push(index);
+
+            for &previous in &predecessors[index] {
+                successors[previous] -= 1;
+                if successors[previous] == 0 {
+                    ready.push(previous);
+                }
+            }
+        }
+
+        if let Some(index) = successors.iter().position(|&n| n != 0) {
+            return Err(BuildError::PrecedenceCycle {
+                phase: self.rules[index].1.phase(),
+            });
+        }
+
+        order.reverse();
+        Ok(order)
+    }
+
+    pub fn rules(&self) -> Result<impl Iterator<Item = &Contribution>, BuildError> {
+        Ok(self
+            .ordered_indices()?
+            .into_iter()
+            .map(|i| &self.rules[i].1))
     }
 
     pub fn validate_definition(&self) -> Result<(), BuildError> {
-        self.validate().map(|_| ())
+        self.validate()?;
+        self.ordered_indices().map(|_| ())
     }
 
-    /// Install an exact order for registered rules. Validation is atomic and
+    /// Replace prior constraints with an exact order for registered rules. Validation is atomic and
     /// rejects omissions, duplicates, and rules from other implementation snapshots.
     pub fn reorder(&mut self, order: &[Contribution]) -> Result<&mut Self, BuildError> {
         if order.len() != self.rules.len() {
@@ -156,13 +216,7 @@ impl GrammarBuilder {
         let mut indices = Vec::with_capacity(order.len());
 
         for rule in order {
-            let index = self
-                .rules
-                .iter()
-                .position(|(_, existing)| existing.same(rule))
-                .ok_or_else(|| BuildError::Missing {
-                    element: rule.description(),
-                })?;
+            let index = self.index(rule)?;
             if indices.contains(&index) {
                 return Err(BuildError::Duplicate {
                     element: rule.description(),
@@ -172,6 +226,7 @@ impl GrammarBuilder {
             indices.push(index);
         }
 
+        self.precedence.clear();
         self.rules = indices
             .into_iter()
             .map(|index| self.rules[index].clone())
@@ -180,7 +235,8 @@ impl GrammarBuilder {
         Ok(self)
     }
 
-    pub fn describe(&self) -> String {
+    pub fn describe(&self) -> Result<String, BuildError> {
+        let order = self.ordered_indices()?;
         let mut lines = vec![];
 
         for plugin in self.plugins() {
@@ -192,7 +248,8 @@ impl GrammarBuilder {
         }
 
         for phase in super::ParsePhase::ALL {
-            for (plugin, rule) in &self.rules {
+            for &index in &order {
+                let (plugin, rule) = &self.rules[index];
                 if rule.phase() == phase {
                     lines.push(format!(
                         "{}: {}/{}",
@@ -204,7 +261,7 @@ impl GrammarBuilder {
             }
         }
 
-        lines.join("\n")
+        Ok(lines.join("\n"))
     }
 
     fn validate(&self) -> Result<super::plugin::TextFactory, BuildError> {
@@ -239,6 +296,10 @@ impl GrammarBuilder {
         Ok(make_text)
     }
 
+    pub fn build_parser(self) -> Result<super::Parser, BuildError> {
+        Ok(super::Parser::new(&self.build()?))
+    }
+
     pub fn build(self) -> Result<Grammar, BuildError> {
         let make_text = self.validate()?;
 
@@ -247,6 +308,6 @@ impl GrammarBuilder {
             .find_map(|plugin| plugin.sequence_policy())
             .cloned();
 
-        Ok(Grammar::compile(self, make_text, block_policy))
+        Grammar::compile(self, make_text, block_policy)
     }
 }

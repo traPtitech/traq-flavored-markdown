@@ -20,7 +20,7 @@ struct Position {
 pub(crate) fn decode(
     json: &[u8],
     limits: CodecLimits,
-    decode_kind: &dyn Fn(&str, Fields<'_>) -> CodecResult<AnyPayload>,
+    decode_payload: &dyn Fn(&str, Fields<'_>) -> CodecResult<AnyPayload>,
 ) -> CodecResult<Document> {
     check_json_limit(json, limits)?;
 
@@ -36,7 +36,7 @@ pub(crate) fn decode(
     };
 
     let mut state = State {
-        decode_kind,
+        decode_payload,
         source: &source,
         limits,
         count: 0,
@@ -69,7 +69,7 @@ fn decode_source(fields: &mut Fields<'_>, limits: CodecLimits) -> CodecResult<St
 }
 
 struct State<'a> {
-    decode_kind: &'a dyn Fn(&str, Fields<'_>) -> CodecResult<AnyPayload>,
+    decode_payload: &'a dyn Fn(&str, Fields<'_>) -> CodecResult<AnyPayload>,
     source: &'a str,
     limits: CodecLimits,
     count: usize,
@@ -92,15 +92,15 @@ impl State<'_> {
         let mut fields: Fields<'_> = Deserialize::deserialize(raw)?;
         let span = self.span(&mut fields, parent, previous_end)?;
 
-        let kind: String = Deserialize::deserialize(fields.take("kind")?)?;
+        let kind_key: String = Deserialize::deserialize(fields.take("kind")?)?;
         let raw_children = fields.remove("children");
 
-        let kind =
-            (self.decode_kind)(&kind, fields).map_err(|error| error.at(&self.path, Some(span)))?;
+        let payload = (self.decode_payload)(&kind_key, fields)
+            .map_err(|error| error.at(&self.path, Some(span)))?;
 
         self.payload_bytes = self
             .payload_bytes
-            .checked_add(kind.payload_bytes())
+            .checked_add(payload.payload_bytes())
             .filter(|bytes| *bytes <= self.limits.document.payload_bytes)
             .ok_or_else(|| {
                 limit("payload_bytes", self.limits.document.payload_bytes)
@@ -108,7 +108,7 @@ impl State<'_> {
             })?;
 
         let children = self.children(raw_children, span, depth + 1)?;
-        Ok(NodeInput::new(span, kind, children))
+        Ok(NodeInput::new(span, payload, children))
     }
 
     fn check_limits(&self, depth: usize) -> CodecResult<()> {

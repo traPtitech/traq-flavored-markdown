@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
-	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
 func Run(demo func(context.Context, *traqruntime.Runtime) error) {
@@ -43,10 +41,5 @@ func openRuntime(ctx context.Context, wasmPath string) (*traqruntime.Runtime, er
 		return nil, err
 	}
 
-	runtime, err := markdown.NewRuntime(ctx, wasm, traqprofile.NewPayload, traqruntime.ProcessingExtension())
-	if err != nil {
-		return nil, err
-	}
-
-	return traqruntime.AttachProcessing(runtime), nil
+	return traqruntime.NewRuntimeFromWasm(ctx, wasm)
 }

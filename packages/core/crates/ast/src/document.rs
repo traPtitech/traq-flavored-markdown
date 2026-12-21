@@ -52,6 +52,11 @@ impl Document {
         self.tree.nodes()
     }
 
+    /// Test document identity independently of a node's local preorder index.
+    pub fn contains(&self, node: Node<'_>) -> bool {
+        node.belongs_to(&self.tree)
+    }
+
     pub fn stats(&self) -> ValidationStats {
         self.stats
     }

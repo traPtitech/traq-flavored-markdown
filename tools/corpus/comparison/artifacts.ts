@@ -6,7 +6,8 @@ import { artifactSchema } from '../protocol/comparison.ts'
 import { type Infer, parse } from '../protocol/schema.ts'
 
 export async function candidateArtifacts(
-  wasm: string
+  wasm: string,
+  plainTextWorker?: string
 ): Promise<Infer<typeof artifactSchema>> {
   const metadata = await Bun.file(
     path.join(path.dirname(wasm), 'contract.json')
@@ -42,6 +43,9 @@ export async function candidateArtifacts(
 
   return parse(artifactSchema, {
     wasmSha256,
+    workerSha256: plainTextWorker
+      ? { plainText: await sha256(plainTextWorker) }
+      : {},
     javascriptSha256: await fingerprintFiles(repositoryRoot, files),
     contractId: metadata.contractId,
     sourceFingerprint: metadata.provenance?.sourceFingerprint

@@ -107,3 +107,101 @@ fn named_grammars_share_native_compilations_and_sdk_names() {
         );
     }
 }
+
+#[test]
+fn traq_v1_resolves_the_full_rule_order() {
+    let description = presets::traq::v1::grammar().describe();
+
+    let order = |phase: &str| {
+        description
+            .lines()
+            .filter_map(|line| line.strip_prefix(phase))
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        order("block: "),
+        [
+            "commonmark/core/definition",
+            "traq/spacing/blank",
+            "commonmark/core/blank",
+            "extensions/table/table",
+            "extensions/math/math",
+            "commonmark/core/fence",
+            "commonmark/core/indented",
+            "commonmark/core/heading",
+            "commonmark/core/thematic",
+            "commonmark/core/quote",
+            "commonmark/core/list",
+            "commonmark/core/paragraph"
+        ]
+    );
+
+    assert_eq!(
+        order("inline: "),
+        [
+            "commonmark/core/escape",
+            "extensions/math/math",
+            "commonmark/core/code",
+            "traq/spoiler/spoiler",
+            "extensions/strikethrough/strikethrough",
+            "extensions/mark/mark",
+            "commonmark/core/emphasis",
+            "traq/references/json_reference",
+            "commonmark/core/link",
+            "commonmark/core/autolink",
+            "traq/stamp/stamp",
+            "extensions/linkify/linkify",
+            "commonmark/core/entity",
+            "commonmark/core/newline"
+        ]
+    );
+
+    assert_eq!(order("text: "), ["extensions/linkify/linkify"]);
+}
+
+#[test]
+fn precedence_is_independent_of_the_order_of_constraints() {
+    let configuration = |edges: &[(&str, &str)]| -> GrammarConfiguration {
+        let before = edges
+            .iter()
+            .map(|(from, to)| {
+                serde_json::json!({
+                    "phase":"block",
+                    "rule":format!("commonmark/core/{from}"),
+                    "anchor":format!("commonmark/core/{to}")
+                })
+            })
+            .collect::<Vec<_>>();
+
+        serde_json::from_value(serde_json::json!({
+            "recipe":{"plugins":["commonmark/core"],"before":before},"edits":[]
+        }))
+        .unwrap()
+    };
+
+    let a = ("heading", "quote");
+    let b = ("quote", "thematic");
+    let first = configuration(&[a, b])
+        .compile(bundled())
+        .unwrap()
+        .describe();
+    let second = configuration(&[b, a])
+        .compile(bundled())
+        .unwrap()
+        .describe();
+
+    assert_eq!(first, second);
+    assert!(first.find("/heading").unwrap() < first.find("/quote").unwrap());
+    assert!(first.find("/quote").unwrap() < first.find("/thematic").unwrap());
+    assert!(
+        configuration(&[a, ("quote", "heading")])
+            .compile(bundled())
+            .is_err()
+    );
+    assert!(
+        configuration(&[("quote", "quote")])
+            .compile(bundled())
+            .is_err()
+    );
+}

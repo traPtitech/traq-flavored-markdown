@@ -27,9 +27,8 @@ pub fn parse(
 
     while end < lines.end() {
         let next = input.line(end);
-        let indent = next.len() - next.trim_start_matches(' ').len();
 
-        if let Some(prefix) = quote(&next[indent..]).map(|width| width + indent) {
+        if let Some(prefix) = quote(next) {
             lazy = paragraph_start(&next[prefix..], input);
             ranges.push(lines[end].start + prefix..lines[end].end);
         } else if lazy && !input.interrupts(end, Interrupt::QuoteContinuation) && !blank(next) {

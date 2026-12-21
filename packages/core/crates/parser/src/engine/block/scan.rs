@@ -5,7 +5,9 @@ use super::{
 
 use crate::{
     ParseError,
-    engine::{Budget, Grammar, ParsePhase, ParseState, inline, source::SourceView},
+    engine::{
+        Budget, Grammar, ParsePhase, ParseState, inline, source::SourceView, syntax::SyntaxCapture,
+    },
 };
 
 fn blank(text: &str) -> bool {
@@ -22,6 +24,7 @@ pub(in crate::engine) fn parse(
     grammar: &Grammar,
     budget: &mut Budget,
     state: &mut ParseState,
+    capture: &mut SyntaxCapture,
 ) -> Result<crate::engine::syntax::ParsedNodes, ParseError> {
     let expanded;
 
@@ -33,7 +36,7 @@ pub(in crate::engine) fn parse(
         source
     };
 
-    let batch = tokenize(source, grammar, budget, state, 0)?;
+    let batch = tokenize(source, grammar, budget, state, capture, 0)?;
 
     resolve_inlines(
         batch.nodes,
@@ -50,6 +53,7 @@ fn tokenize(
     grammar: &Grammar,
     budget: &mut Budget,
     state: &mut ParseState,
+    capture: &mut SyntaxCapture,
     depth: usize,
 ) -> Result<BlockBatch, ParseError> {
     budget.nesting(depth)?;
@@ -79,16 +83,16 @@ fn tokenize(
 
         let found = match_block(&input, budget)?;
 
-        if source.captures_syntax() {
-            budget.push_detached_syntax(found.detached_markers)?;
-        }
+        capture.extend(found.detached_markers, budget)?;
 
         for commit in found.commits {
             commit(state, budget)?;
         }
 
         if let Some(node) = found.node {
-            nodes.push(resolve_blocks(node, grammar, budget, state, depth)?);
+            nodes.push(resolve_blocks(
+                node, grammar, budget, state, capture, depth,
+            )?);
         }
 
         position = found.end;
@@ -154,6 +158,7 @@ fn resolve_blocks(
     grammar: &Grammar,
     budget: &mut Budget,
     state: &mut ParseState,
+    capture: &mut SyntaxCapture,
     depth: usize,
 ) -> Result<ResolvedBlock, ParseError> {
     budget.nesting(depth)?;
@@ -176,7 +181,7 @@ fn resolve_blocks(
                 syntax = source.syntax(&[source.range(0..source.text().len())?], &[], budget)?;
             }
 
-            let batch = tokenize(&source, grammar, budget, state, depth + 1)?;
+            let batch = tokenize(&source, grammar, budget, state, capture, depth + 1)?;
             metadata = batch.metadata;
             ResolvedContent::Nodes(batch.nodes)
         }
@@ -185,7 +190,14 @@ fn resolve_blocks(
             let mut resolved = Vec::with_capacity(children.len());
 
             for child in children {
-                resolved.push(resolve_blocks(child, grammar, budget, state, depth + 1)?);
+                resolved.push(resolve_blocks(
+                    child,
+                    grammar,
+                    budget,
+                    state,
+                    capture,
+                    depth + 1,
+                )?);
             }
 
             ResolvedContent::Nodes(resolved)

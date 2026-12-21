@@ -221,8 +221,8 @@ pub struct Budget {
     limits: ParseLimits,
     tokens: usize,
     nodes: usize,
+    reserved_payload: usize,
     work: usize,
-    detached_syntax: Vec<crate::syntax::SyntaxMarker>,
 }
 
 impl Budget {
@@ -231,22 +231,9 @@ impl Budget {
             limits,
             tokens: 0,
             nodes: 0,
+            reserved_payload: 0,
             work: 0,
-            detached_syntax: vec![],
         }
-    }
-
-    pub(super) fn push_detached_syntax(
-        &mut self,
-        markers: Vec<crate::syntax::SyntaxMarker>,
-    ) -> Result<(), ParseError> {
-        self.spend(markers.len())?;
-        self.detached_syntax.extend(markers);
-        Ok(())
-    }
-
-    pub(super) fn take_detached_syntax(&mut self) -> Vec<crate::syntax::SyntaxMarker> {
-        std::mem::take(&mut self.detached_syntax)
     }
 
     pub fn spend(&mut self, work: usize) -> Result<(), ParseError> {
@@ -264,6 +251,17 @@ impl Budget {
 
     pub(super) fn remaining_work(&self) -> usize {
         self.limits.work.saturating_sub(self.work)
+    }
+
+    /// Reserve expanded bytes before copying a confirmed match, e.g. a shared
+    /// link target. Final validation independently counts all payload fields.
+    pub fn reserve_payload(&mut self, bytes: usize) -> Result<(), ParseError> {
+        self.reserved_payload = self
+            .reserved_payload
+            .checked_add(bytes)
+            .filter(|&total| total <= self.limits.document.payload_bytes)
+            .ok_or_else(|| ParseError::limit(ParseResource::PayloadBytes, self.limits))?;
+        Ok(())
     }
 
     pub fn token(&mut self) -> Result<(), ParseError> {

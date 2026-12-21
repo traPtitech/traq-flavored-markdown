@@ -1,100 +1,86 @@
-import type { DeepReadonly, Node } from '../ast.js'
-import type { NodeDefinition } from '../nodes.js'
-import { PluginDeclaration } from './definitions.js'
+import type { DefinedNode, NodeDefinition } from '../nodes.js'
 import type { Handler, RenderContext } from './types.js'
 
-type NodeFor<D> =
-  D extends NodeDefinition<infer K> ? Node & DeepReadonly<K> : Node
+export type RenderPlugin = (handlers: RenderHandlers) => void
 
-type DefinedHandler<D> = (node: NodeFor<D>, context: RenderContext) => string
+type Implementation<D extends NodeDefinition> = (
+  node: DefinedNode<D>,
+  context: RenderContext
+) => string
 
-export interface Implementation {
-  declaration: PluginDeclaration
-  handlers: ReadonlyMap<string, Handler>
-  requiredContracts: ReadonlyMap<string, NodeDefinition>
+export interface RenderHandlers {
+  add<D extends NodeDefinition>(definition: D, handler: Implementation<D>): void
+  replace<D extends NodeDefinition>(
+    definition: D,
+    handler: Implementation<D>
+  ): void
+  wrap<D extends NodeDefinition>(
+    definition: D,
+    handler: (
+      node: DefinedNode<D>,
+      context: RenderContext,
+      next: () => string
+    ) => string
+  ): void
 }
 
-const implementations = new WeakMap<RenderPlugin, Implementation>()
+export function configureHandlers(configure: RenderPlugin) {
+  const handlers = new Map<string, Handler>()
+  const requiredContracts = new Map<string, NodeDefinition>()
+  let open = true
 
-export function implementation(plugin: RenderPlugin) {
-  const value = implementations.get(plugin)
-  if (!value) throw new TypeError('Expected RenderPlugin')
-
-  return value
-}
-
-export class RenderPlugin {
-  constructor(declaration: PluginDeclaration) {
-    if (!(declaration instanceof PluginDeclaration)) {
-      throw new TypeError('Expected RenderPlugin declaration')
-    }
-
-    implementations.set(this, {
-      declaration,
-      handlers: new Map(),
-      requiredContracts: new Map()
-    })
-
-    Object.freeze(this)
-  }
-
-  withHandler<D extends string | NodeDefinition>(
+  function register<D extends NodeDefinition>(
     definition: D,
-    handler: DefinedHandler<D>
+    handler: Implementation<D>,
+    replace: boolean
   ) {
-    return this.#set(definition, handler, false)
-  }
+    if (!open) throw new TypeError('Renderer configuration has finished')
 
-  withReplacedHandler<D extends string | NodeDefinition>(
-    definition: D,
-    handler: DefinedHandler<D>
-  ) {
-    return this.#set(definition, handler, true)
-  }
-
-  #set<D extends string | NodeDefinition>(
-    definition: D,
-    handler: DefinedHandler<D>,
-    replacing: boolean
-  ) {
-    const kind = typeof definition === 'string' ? definition : definition?.kind
-
-    const validateData =
-      typeof definition === 'string' ? undefined : definition?.validateData
-
+    const { kind } = definition
     if (typeof kind !== 'string' || typeof handler !== 'function') {
-      throw new TypeError('Expected node kind and render handler')
+      throw new TypeError('Expected a node definition and a handler')
     }
 
-    if (typeof definition !== 'string' && typeof validateData !== 'function') {
-      throw new TypeError('Expected node payload validator')
-    }
-
-    const state = implementation(this)
-
-    if (state.handlers.has(kind) !== replacing) {
-      throw new Error(
-        (replacing ? 'Missing' : 'Duplicate') + ' handler: ' + kind
+    const existing = requiredContracts.get(kind)
+    if (Boolean(existing) !== replace) {
+      throw new TypeError(
+        (replace ? 'Missing' : 'Duplicate') + ' handler: ' + kind
       )
     }
-
-    const handlers = new Map(state.handlers)
-    handlers.set(kind, (node, context) => handler(node as NodeFor<D>, context))
-    const requiredContracts = new Map(state.requiredContracts)
-    if (typeof definition === 'string') {
-      requiredContracts.delete(kind)
-    } else {
-      requiredContracts.set(kind, definition)
+    if (existing && existing !== definition) {
+      throw new TypeError('Conflicting node definition: ' + kind)
     }
 
-    const next = new RenderPlugin(state.declaration)
+    requiredContracts.set(kind, definition)
+    handlers.set(kind, (node, context) =>
+      handler(node as DefinedNode<D>, context)
+    )
+  }
 
-    implementations.set(next, {
-      declaration: state.declaration,
-      handlers,
-      requiredContracts
-    })
+  const api: RenderHandlers = {
+    add(definition, handler) {
+      register(definition, handler, false)
+    },
+    replace(definition, handler) {
+      register(definition, handler, true)
+    },
+    wrap(definition, handler) {
+      const previous = handlers.get(definition.kind)
+      if (!previous) throw new TypeError('Missing handler: ' + definition.kind)
 
-    return next
+      register(
+        definition,
+        (node, context) =>
+          handler(node, context, () => previous(node, context)),
+        true
+      )
+    }
+  }
+
+  try {
+    configure(Object.freeze(api))
+    return { handlers, requiredContracts }
+  } finally {
+    open = false
   }
 }

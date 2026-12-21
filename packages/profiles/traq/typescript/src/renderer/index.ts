@@ -1,174 +1,120 @@
+import type { Document } from '@traq-flavored-markdown/core'
 import {
-  type DeferredDocument,
-  type DocumentConsumer,
-  type DocumentContext,
-  type DocumentInput,
-  type ResultRef,
-  isDeferredDocument,
-  registerDocumentConsumer
-} from '@traq-flavored-markdown/core'
-import {
-  PresetBuilder,
+  type HtmlRenderer,
+  type RenderHandlers,
   createRenderer
 } from '@traq-flavored-markdown/core/renderer'
 import { createHtmlPlugin as createCommonmark } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import { createHtmlPlugin as createExtensions } from '@traq-flavored-markdown/plugin-extensions/renderer'
 import { createHtmlPlugin as createTraq } from '@traq-flavored-markdown/plugin-traq/renderer'
 
-import { definitions, schema as profileSchema } from '../nodes.js'
-import { analyzeMessage } from '../traq/messages/analysis.js'
-import { normalizeTraqOrigin } from '../traq/messages/resource-links.js'
+import { analyzeMessage } from '../messages/analysis.js'
+import { normalizeTraqOrigin } from '../messages/resource-links.js'
+import { definitions } from '../nodes.js'
 import {
   type HtmlRendererOptions,
   type ResolvedOptions,
   resolveOptions
-} from '../traq/profile/options.js'
-import { configureCondensed } from '../traq/views/condensed.js'
-import { messageRenderPlan } from '../traq/views/plan.js'
-import { configureSpacing } from '../traq/views/spacing.js'
-import type { MessageRenderer, MessageRendererOptions } from './types.js'
+} from '../profile/options.js'
+import { configureCondensed } from '../views/condensed.js'
+import { messageRenderPlan } from '../views/plan.js'
+import { configureSpacing } from '../views/spacing.js'
+import type { MessageView, MessageViewOptions } from './types.js'
 
+export type { HtmlRendererOptions } from '../profile/options.js'
 export type {
-  HtmlPlugins,
-  HtmlRendererOptions
-} from '../traq/profile/options.js'
-export type { MessageRenderer, MessageRendererOptions } from './types.js'
+  HtmlRenderer,
+  RenderPlugin,
+  RenderHandlers,
+  RenderContext,
+  RenderPlan,
+  Handler
+} from '@traq-flavored-markdown/core/renderer'
+export type { MessageView, MessageViewOptions } from './types.js'
+export type { MessageResourceLink } from '../messages/analysis.js'
 
-function buildPreset(
-  { plugins = [], configurePlugins, ...options }: ResolvedOptions,
+function install(
+  handlers: RenderHandlers,
+  options: ResolvedOptions,
   condensed = false
 ) {
-  const commonPlugin = configureSpacing(
-    createCommonmark({
-      ...options,
-      ...options.links.standard,
-      imageLinkLabel: options.labels.image
-    }),
-    definitions.Blockquote,
-    options.xhtmlOut
-  )
-
-  const math = condensed ? options.condensedMath : options.math
-  const extensionsPlugin = createExtensions(math ? { math } : {})
-
-  const traqPlugin = createTraq({
+  createCommonmark({
     ...options,
-    ...options.links.reference
-  })
-
-  const defaults = condensed
-    ? configureCondensed(commonPlugin, extensionsPlugin, traqPlugin, options)
-    : {
-        common: commonPlugin,
-        extensions: extensionsPlugin,
-        traq: traqPlugin
-      }
-
-  const selected = configurePlugins?.(defaults) ?? defaults
-
-  const builder = new PresetBuilder()
-    .add(selected.common)
-    .add(selected.extensions)
-    .add(selected.traq)
-
-  for (const plugin of plugins) builder.add(plugin)
-
-  return builder.build()
+    ...options.links.standard,
+    imageLinkLabel: options.labels.image
+  })(handlers)
+  configureSpacing(handlers, definitions.Blockquote, options.xhtmlOut)
+  const math = condensed ? options.condensedMath : options.math
+  createExtensions(math ? { math } : {})(handlers)
+  createTraq({ ...options, ...options.links.reference })(handlers)
+  if (condensed) configureCondensed(handlers, options)
 }
 
-/** Compose the standard HTML handlers with optional third-party plugins. */
-export function createHtmlPreset(options?: HtmlRendererOptions) {
-  return buildPreset(resolveOptions(options))
-}
-
-/** Create a renderer with the standard HTML handlers. */
-export function createHtmlRenderer(options?: HtmlRendererOptions) {
+export function createHtmlRenderer(
+  options: HtmlRendererOptions = {}
+): HtmlRenderer {
   const resolved = resolveOptions(options)
-  const schema = (resolved.schema ?? profileSchema).withUnknownNodes()
-
-  return createRenderer(buildPreset(resolved), { schema })
+  return createRenderer(handlers => {
+    install(handlers, resolved)
+    options.configure?.(handlers)
+  })
 }
 
-/** Create a message renderer with standard and condensed views from the same options. */
-export function createMessageRenderer({
+export function createMessageView({
   origin,
+  configure,
   ...options
-}: MessageRendererOptions): MessageRenderer {
+}: MessageViewOptions): MessageView {
   const parsedOrigin = new URL(origin)
-  if (parsedOrigin.protocol !== 'http:' && parsedOrigin.protocol !== 'https:') {
+  if (!['http:', 'https:'].includes(parsedOrigin.protocol)) {
     throw new TypeError('Expected an HTTP(S) origin')
   }
 
   const resourceOrigin = normalizeTraqOrigin(origin)
-  const resolvedOptions = resolveOptions(options)
-  const schema = (resolvedOptions.schema ?? profileSchema).withUnknownNodes()
-
-  const standardView = createRenderer(buildPreset(resolvedOptions), {
-    schema
+  const resolved = resolveOptions(options)
+  let condensedView!: HtmlRenderer
+  const standardView = createRenderer(standard => {
+    install(standard, resolved)
+    condensedView = createRenderer(condensed => {
+      install(condensed, resolved, true)
+      configure?.({ standard, condensed })
+    })
   })
 
-  const condensedView = createRenderer(buildPreset(resolvedOptions, true), {
-    schema
-  })
+  const cache = options.links?.validate
+    ? undefined
+    : new WeakMap<Document, ReturnType<typeof analyzeMessage>>()
 
-  function prepare(document: DocumentInput) {
+  function analyze(document: Document) {
+    const cached = cache?.get(document)
+    if (cached) return cached
+
     const analysis = analyzeMessage(
       document,
       resourceOrigin,
-      resolvedOptions.links.standard.validateLink,
-      schema
+      resolved.links.standard.validateLink
     )
-
-    let plan: ReturnType<typeof messageRenderPlan> | undefined
-    return {
-      analysis,
-      renderPlan: () =>
-        (plan ??= messageRenderPlan(analysis, resolvedOptions.labels))
-    }
+    cache?.set(document, analysis)
+    return analysis
   }
 
-  type Preparation = ReturnType<typeof prepare>
-  const preparations = new WeakMap<DocumentContext, Preparation>()
-
-  function consume<T>(
-    project: (prepared: Preparation) => T
-  ): DocumentConsumer<T> {
-    function run(document: DeferredDocument): ResultRef<T>
-    function run(document: DocumentInput): T
-    function run(document: DeferredDocument | DocumentInput) {
-      if (isDeferredDocument(document)) {
-        return document[registerDocumentConsumer](context => {
-          // The SDK shares this context across the callbacks in one collection.
-          let prepared = preparations.get(context)
-          if (!prepared) {
-            prepared = prepare(context)
-            preparations.set(context, prepared)
-          }
-
-          return project(prepared)
-        })
-      }
-
-      return project(prepare(document))
-    }
-
-    return run
-  }
-
-  return Object.freeze({
-    renderStandard: consume(({ analysis, renderPlan }) => {
-      const { roots, omittedNodes } = renderPlan()
-      return standardView.createSession(analysis.context).render({
-        roots,
-        omittedNodes
-      })
-    }),
-    renderCondensed: consume(({ analysis, renderPlan }) =>
-      condensedView.createSession(analysis.context).render({
-        ...renderPlan(),
+  const view: MessageView = {
+    renderStandard(document) {
+      const { roots, omittedNodes } = messageRenderPlan(
+        analyze(document),
+        resolved.labels
+      )
+      return standardView.render(document, { roots, omittedNodes })
+    },
+    renderCondensed(document) {
+      return condensedView.render(document, {
+        ...messageRenderPlan(analyze(document), resolved.labels),
         rootSeparator: ' '
       })
-    ),
-    extractResourceLinks: consume(({ analysis }) => analysis.resourceLinks)
-  })
+    },
+    resourceLinks: document => analyze(document).resourceLinks,
+    endsWithResourceLink: document => analyze(document).endsWithResourceLink
+  }
+
+  return Object.freeze(view)
 }

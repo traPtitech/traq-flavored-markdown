@@ -1,8 +1,8 @@
-import type {
-  DocumentContext,
-  DocumentInput,
-  DocumentSchema
-} from '@traq-flavored-markdown/core'
+import {
+  Document,
+  type DocumentSchema,
+  DocumentValidationError
+} from '@traq-flavored-markdown/core/spi'
 import { fields, object, string } from '@traq-flavored-markdown/core/validation'
 
 import { isWireError } from '../generated/abi.js'
@@ -21,8 +21,7 @@ export function createRequestEncoder(
   inputBytes: number,
   layout: Layout
 ) {
-  const inputSchema = schema.withUnknownNodes()
-  const documentRequests = new WeakMap<DocumentContext, Uint8Array>()
+  const documentRequests = new WeakMap<Document, Uint8Array>()
 
   return (kind: WasmInput, input: unknown): string | Uint8Array => {
     if (kind === 'text') {
@@ -35,7 +34,11 @@ export function createRequestEncoder(
 
     if (kind === 'json') return encodeRequest(input, inputBytes)
 
-    const context = inputSchema.createDocument(input as DocumentInput)
+    if (!(input instanceof Document)) {
+      throw new DocumentValidationError('Expected a validated document')
+    }
+
+    const context = schema.createDocument(input)
     const cached = documentRequests.get(context)
     if (cached !== undefined) return cached
 

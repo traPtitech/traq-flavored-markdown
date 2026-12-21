@@ -2,20 +2,23 @@ import { type SourceEdit, SourceText } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 
 import type {
-  ReferenceEmbeddingPlan,
   ReferenceKind,
-  References
+  References,
+  ReferenceEmbeddingPlan as WirePlan
 } from './generated/processing.js'
 
-/** Resolves Rust's ordered AST-derived candidates and preserves all other source bytes. */
-export function embedReferences(
+export interface ReferenceEmbeddingPlan {
+  readonly candidates: readonly Readonly<WirePlan['candidates'][number]>[]
+  apply(
+    resolve: (kind: ReferenceKind, name: string) => string | undefined
+  ): string
+}
+
+export function bindPlan(
   source: string,
-  plan: ReferenceEmbeddingPlan,
-  resolve: (kind: ReferenceKind, name: string) => string | undefined
-): string {
+  plan: WirePlan
+): ReferenceEmbeddingPlan {
   const text = new SourceText(source)
-  let position = 0
-  const edits: SourceEdit[] = []
 
   // Validate the complete plan before calling application resolvers.
   if (!plan || !Array.isArray(plan.candidates)) {
@@ -37,32 +40,41 @@ export function embedReferences(
       throw new TypeError('Embedding plan does not match source')
     }
 
-    return { start, end, raw, name, kind }
+    return Object.freeze({ start, end, raw, name, kind })
   })
 
-  for (const candidate of candidates) {
-    const { start, end, raw, kind, name } = candidate
+  const bound: ReferenceEmbeddingPlan = {
+    candidates: Object.freeze(candidates),
+    apply(resolve) {
+      let position = 0
+      const edits: SourceEdit[] = []
 
-    if (start < position) {
-      continue
+      for (const candidate of candidates) {
+        const { start, end, raw, kind, name } = candidate
+
+        if (start < position) {
+          continue
+        }
+
+        const id = resolve(kind, name)
+        if (!id) {
+          continue
+        }
+
+        utf8ByteLength(id)
+
+        edits.push({
+          span: { start, end },
+          text: '!' + JSON.stringify({ type: kind, raw, id })
+        })
+
+        position = end
+      }
+
+      return text.replace(edits)
     }
-
-    const id = resolve(kind, name)
-    if (!id) {
-      continue
-    }
-
-    utf8ByteLength(id)
-
-    edits.push({
-      span: { start, end },
-      text: '!' + JSON.stringify({ type: kind, raw, id })
-    })
-
-    position = end
   }
-
-  return text.replace(edits)
+  return Object.freeze(bound)
 }
 
 /** Uses parsed references, including those inside spoilers but excluding code/math. */

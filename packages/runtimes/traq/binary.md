@@ -8,7 +8,7 @@ all descendants. A node at that position is a sibling if it has the same
 parent. Each document has its own ID space.
 
 Frames are transient values for a runtime and bindings built together.
-The [frame definition](../../../tools/contracts/model/frame.ts) drives the Rust,
+The [frame definition](../../protocol/frame.ts) drives the Rust,
 Go, Kotlin and TypeScript field offsets, sizes and marker tags. The contract hash
 includes this definition and the ordered payload layouts. The four-byte
 tag distinguishes documents from JSON on operations that can return either.

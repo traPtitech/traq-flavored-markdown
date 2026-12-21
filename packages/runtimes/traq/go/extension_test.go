@@ -7,16 +7,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
 
 func TestRuntimeWithAnotherExtension(t *testing.T) {
 	ctx := t.Context()
-	extension := markdown.WasmExtension{
+	extension := spi.WasmExtension{
 		Name: "test.plain-text",
 		ID:   strings.Repeat("0", len(processingExtensionID)),
-		Exports: map[string]binding.Signature{
+		Exports: map[string]spi.Signature{
 			"configure_renderer": {Results: []string{"i32"}},
 			"render":             {Results: []string{"i32"}},
 		},
@@ -25,7 +25,7 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 	// Keep the Wasm data section lengths and offsets intact.
 	replaced := bytes.ReplaceAll(bundledWasm, []byte(processingExtensionName), []byte(extension.Name))
 	wasm := bytes.ReplaceAll(replaced, []byte(processingExtensionID), []byte(extension.ID))
-	base, err := markdown.NewRuntime(ctx, wasm, markdown.CombinePayloadFactories(), ProcessingExtension(), extension)
+	base, err := markdown.NewRuntime(ctx, wasm, markdown.RuntimeOptions{Payloads: markdown.CombinePayloadFactories(), Extensions: []spi.WasmExtension{ProcessingExtension(), extension}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,63 +33,65 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 	runtime := AttachProcessing(base)
 	defer runtime.Close()
 
-	if runtime.SupportsProcessing() || !runtime.SupportsExtension(extension) {
+	if runtime.Capabilities().Processing || !base.Capabilities().Supports(extension) {
 		t.Fatal("negotiated the wrong extension")
 	}
 
-	_, err = runtime.NewExtractor(ctx, ExtractorOptions{})
+	_, err = runtime.NewMessageExtractor(ctx, MessageExtractorOptions{})
 	var detail *markdown.Error
 	if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeContractMismatch {
 		t.Fatalf("expected an unavailable extension, got %v", err)
 	}
 
-	parser, err := runtime.NewGrammarBuilder(markdown.GrammarRecipe{}).AddPlugin("commonmark/core").Build(ctx)
+	parser, err := runtime.NewParser(ctx, markdown.Grammar{}.WithPlugin("commonmark/core"))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	defer parser.Close()
 
-	parseOperation := binding.Operation{Name: "parse", Export: "parse", Input: "text", Params: []string{"i32"}}
+	parseOperation := spi.Operation{Name: "parse", Export: "parse", Input: "text", Params: []string{"i32"}}
 	wrongContract := extension
 	wrongContract.ID = processingExtensionID
 
 	for _, check := range []struct {
-		extension markdown.WasmExtension
-		operation binding.Operation
+		extension spi.WasmExtension
+		operation spi.Operation
 		code      markdown.ErrorCode
 	}{
 		{wrongContract, operationProjectDocument, markdown.ErrorCodeContractMismatch},
 		{extension, parseOperation, markdown.ErrorCodeInvalidRequest},
 	} {
-		pending := parser.Parse("")
-		markdown.ProjectWasm(pending, check.extension, check.operation, nil, decodeJSON[string], nil)
-
-		_, err := pending.Collect(ctx)
+		var text string
+		output := spi.ProjectWasm(&text, check.extension, check.operation, nil, nil, func(_ string, raw []byte) (string, error) { return decodeText(raw) })
+		err := parser.Process(ctx, "", output)
 		var detail *markdown.Error
 		if !errors.As(err, &detail) || detail.Code != check.code || detail.Operation != check.operation.Name {
 			t.Errorf("expected %s from %s, got %v", check.code, check.operation.Name, err)
 		}
 	}
 
-	document, err := parser.Parse("").AST(ctx)
+	document, err := parser.Parse(ctx, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	session, err := runtime.OpenExtension(ctx, extension, operationConfigureRenderer, PlainTextOptions{})
+	session, err := base.OpenExtension(ctx, extension, operationConfigureRenderer, PlainTextRendererOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	defer session.Close()
 
-	_, err = markdown.CallExtension(ctx, session, parseOperation, "", decodeJSON[string], 0)
+	_, err = spi.CallExtension(ctx, session, parseOperation, "", decodeJSON[string], 0)
 	if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeInvalidRequest {
 		t.Fatalf("expected an out-of-contract operation error, got %v", err)
 	}
 
-	result, err := markdown.CallDocument(ctx, session, operationRender, document, func(raw []byte) (int, error) {
+	result, err := spi.CallDocument(ctx, session, operationRender, document, func(raw []byte) (int, error) {
+		if err := session.CheckOpen(ctx); err != nil {
+			return 0, err
+		}
 		var text string
 		err := json.Unmarshal(raw, &text)
 		return len(text), err

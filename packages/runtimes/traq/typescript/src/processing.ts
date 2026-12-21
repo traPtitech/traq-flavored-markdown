@@ -1,39 +1,37 @@
+import type { Document, NodeVariant } from '@traq-flavored-markdown/core'
+import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
+import { MarkdownError } from '@traq-flavored-markdown/sdk'
 import {
-  type DeferredDocument,
-  type DocumentConsumer,
-  type NodeVariant,
-  type ResultRef,
-  isDeferredDocument
-} from '@traq-flavored-markdown/core'
-import {
-  type DocumentBuilder,
-  type DocumentInput,
   type Runtime,
   type WasmOperation,
   type WasmSession,
-  projectWasm
-} from '@traq-flavored-markdown/sdk'
+  nativeOutput
+} from '@traq-flavored-markdown/sdk/spi'
 
 import { operations, processingExtension } from './generated/abi.js'
 import {
-  type Extraction,
-  type ExtractorOptions,
-  type PlainTextOptions,
-  type ReferenceEmbeddingPlan,
-  isExtraction,
+  type MessageExtraction,
+  type MessageExtractorOptions,
+  type PlainTextRendererOptions,
+  isMessageExtraction,
+  isMessageExtractorOptions,
+  isPlainTextRendererOptions,
   isReferenceEmbeddingPlan
 } from './generated/processing.js'
+import { bindPlan } from './reference-embedding.js'
 
 export { processingExtension }
-export { embedReferences, mentionsUser } from './reference-embedding.js'
+export {
+  type ReferenceEmbeddingPlan,
+  mentionsUser
+} from './reference-embedding.js'
 export type {
   EmbeddedInfo,
   EmbeddedKind,
-  Extraction,
-  ExtractorOptions,
-  PlainTextOptions,
+  MessageExtraction,
+  MessageExtractorOptions,
+  PlainTextRendererOptions,
   ReferenceEmbeddingCandidate,
-  ReferenceEmbeddingPlan,
   ReferenceKind,
   References,
   WhitespacePolicy
@@ -44,82 +42,70 @@ const documentProjection = {
   operation: operations.projectDocument
 }
 
-/** Requests the ordered name lookups for reference embedding. */
-export function planReferenceEmbedding(document: DocumentBuilder) {
-  return projectWasm(document, {
-    ...documentProjection,
-    request: { kind: 'planReferenceEmbedding' },
-    decode: decodeReferenceEmbeddingPlan
-  })
-}
+export const planReferenceEmbedding = nativeOutput({
+  ...documentProjection,
+  request: { kind: 'planReferenceEmbedding' },
+  decode(value, source) {
+    if (!isReferenceEmbeddingPlan(value)) {
+      throw new TypeError('Malformed Wasm reference embedding plan')
+    }
 
-/** Requests the source Markdown with embedded references restored to labels. */
-export function unembedReferences(document: DocumentBuilder) {
-  return projectWasm(document, {
-    ...documentProjection,
-    request: { kind: 'unembedReferences' },
-    decode: decodeText
-  })
-}
+    return bindPlan(source, value)
+  }
+})
 
-export interface Extractor {
-  extract: DocumentConsumer<Extraction>
+export const unembedReferences = nativeOutput({
+  ...documentProjection,
+  request: { kind: 'unembedReferences' },
+  decode: decodeText
+})
+
+export interface MessageExtractor extends Disposable {
+  extract(document: Document): MessageExtraction
   dispose(): void
 }
 
-export interface PlainTextRenderer {
-  render: DocumentConsumer<string>
+export interface PlainTextRenderer extends Disposable {
+  render(document: Document): string
   dispose(): void
 }
 
 export interface TraqProcessing {
-  readonly supportsProcessing: boolean
-  createExtractor(options?: ExtractorOptions): Extractor
-  createPlainTextRenderer(options?: PlainTextOptions): PlainTextRenderer
+  createMessageExtractor(options?: MessageExtractorOptions): MessageExtractor
+  createPlainTextRenderer(options?: PlainTextRendererOptions): PlainTextRenderer
 }
 
-export type TraqRuntime<V extends NodeVariant = NodeVariant> = Runtime<V> &
+export type TraqRuntime<V extends NodeVariant = NodeVariant> = Pick<
+  Runtime<V>,
+  'capabilities' | 'createParser' | 'dispose' | typeof Symbol.dispose
+> &
   TraqProcessing
 
-/** Binds the traQ operations to an SDK runtime registered with processingExtension. */
-export function attachProcessing<V extends NodeVariant>(
-  runtime: Runtime<V>
-): TraqProcessing {
+export function attachProcessing(runtime: Runtime): TraqProcessing {
   const processing: TraqProcessing = {
-    supportsProcessing: runtime.supportsExtension(processingExtension),
-
-    createExtractor(options = {}) {
-      const session = runtime.openExtension(
-        processingExtension,
-        operations.configureExtractor,
-        options
-      )
-
+    createMessageExtractor(options = {}) {
       const { run, dispose } = bindConsumer(
-        session,
+        runtime,
+        operations.configureExtractor,
         operations.extract,
-        { kind: 'extract', options: structuredClone(options) },
+        'extract',
+        options,
+        isMessageExtractorOptions,
         decodeExtraction
       )
-
-      return Object.freeze({ extract: run, dispose })
+      return Object.freeze({ extract: run, dispose, [Symbol.dispose]: dispose })
     },
-
     createPlainTextRenderer(options = {}) {
-      const session = runtime.openExtension(
-        processingExtension,
-        operations.configureRenderer,
-        options
-      )
-
       const { run, dispose } = bindConsumer(
-        session,
+        runtime,
+        operations.configureRenderer,
         operations.render,
-        { kind: 'plainText', options: structuredClone(options) },
+        'plainText',
+        options,
+        isPlainTextRendererOptions,
         decodeText
       )
-
-      return Object.freeze({ render: run, dispose })
+      return Object.freeze({ render: run, dispose, [Symbol.dispose]: dispose })
     }
   }
 
@@ -127,43 +113,86 @@ export function attachProcessing<V extends NodeVariant>(
 }
 
 function bindConsumer<T>(
-  session: WasmSession,
+  runtime: Runtime,
+  configure: WasmOperation<'json'> & { readonly params: readonly [] },
   operation: WasmOperation<'document'> & { readonly params: readonly [] },
-  request: unknown,
+  kind: string,
+  input: { origin?: string },
+  validate: (options: unknown) => options is { origin?: string },
   decode: (value: unknown) => T
 ) {
-  const consume = (document: DocumentInput) =>
-    session.call(operation, document, decode)
-  const projection = {
-    ...documentProjection,
-    request,
-    decode,
-    check: () => session.checkOpen(operation.name)
+  runtime.checkOpen(configure.name)
+  if (!runtime.supportsExtension(processingExtension)) {
+    throw new MarkdownError(
+      {
+        code: 'contract_mismatch',
+        message: 'Wasm processing extension is unavailable'
+      },
+      configure.name
+    )
   }
 
-  function run(document: DeferredDocument): ResultRef<T>
-  function run(document: DocumentInput): T
+  const options = runtime.snapshotConfiguration(input)
+  if (!validate(options)) {
+    throw new MarkdownError(
+      { code: 'invalid_request', message: 'Invalid processing options' },
+      configure.name
+    )
+  }
 
-  function run(document: DeferredDocument | DocumentInput) {
-    if (isDeferredDocument(document)) {
-      return projectWasm(document, projection, consume)
+  if (utf8ByteLength(options.origin ?? '') > 2048) {
+    throw new MarkdownError(
+      {
+        code: 'resource_limit',
+        resource: 'origin_bytes',
+        message: 'Origin byte limit exceeded'
+      },
+      configure.name
+    )
+  }
+
+  let session: WasmSession | undefined
+  let disposed = false
+
+  function check() {
+    runtime.checkOpen(operation.name)
+    if (disposed) {
+      throw new MarkdownError(
+        { code: 'disposed', message: 'Processor is disposed' },
+        operation.name
+      )
     }
-
-    return consume(document)
   }
 
-  return { run, dispose: session.dispose }
-}
+  const run = nativeOutput(
+    {
+      ...documentProjection,
+      runtime,
+      request: { kind, options },
+      decode,
+      check
+    },
+    document => {
+      check()
+      session ??= runtime.openExtension(processingExtension, configure, options)
+      return session.call(operation, document, decode)
+    }
+  )
 
-function decodeExtraction(value: unknown): Extraction {
-  if (!isExtraction(value)) throw new TypeError('Malformed Wasm extraction')
-  return value
-}
-
-function decodeReferenceEmbeddingPlan(value: unknown): ReferenceEmbeddingPlan {
-  if (!isReferenceEmbeddingPlan(value)) {
-    throw new TypeError('Malformed Wasm reference embedding plan')
+  function dispose() {
+    disposed = true
+    session?.dispose()
+    session = undefined
   }
+
+  return { run, dispose }
+}
+
+function decodeExtraction(value: unknown): MessageExtraction {
+  if (!isMessageExtraction(value)) {
+    throw new TypeError('Malformed Wasm extraction')
+  }
+
   return value
 }
 

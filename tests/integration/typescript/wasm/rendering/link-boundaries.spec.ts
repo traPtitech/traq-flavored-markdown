@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import {
   createHtmlRenderer,
-  createMessageRenderer
+  createMessageView
 } from '../../../../support/traq-markdown.ts'
 import { parser } from './setup.js'
 
@@ -25,18 +25,18 @@ test('bare URLs balance parentheses and trim terminal tildes while preserving id
     ],
     ['https://example.test/__name__', 'https://example.test/__name__', '']
   ] as const) {
-    const html = view.render(parser.parseInline(source).ast())
+    const html = view.render(parser.parseInline(source))
     expect(html, source).toContain(`href="${destination}"`)
     expect(html, source).toContain(formatting)
     expect(html.match(/<a\b/g)?.length, source).toBe(1)
   }
 
-  expect(
-    view.render(parser.parseInline('wordhttps://example.test/a').ast())
-  ).toBe('wordhttps://example.test/a')
+  expect(view.render(parser.parseInline('wordhttps://example.test/a'))).toBe(
+    'wordhttps://example.test/a'
+  )
 
   expect(
-    view.render(parser.parseInline('[https://example.test/__name__]').ast())
+    view.render(parser.parseInline('[https://example.test/__name__]'))
   ).toBe('[https://example.test/<strong>name</strong>]')
 })
 
@@ -119,7 +119,7 @@ test('bare URL boundaries preserve surrounding prose and explicit links retain t
     ],
     ['_https://example.test/a_', '_' + link('https://example.test/a_')]
   ] as const) {
-    expect(view.render(parser.parseInline(source).ast()), source).toBe(expected)
+    expect(view.render(parser.parseInline(source)), source).toBe(expected)
   }
 })
 
@@ -133,7 +133,7 @@ test('fallback image labels retain formatting and resolved references without ne
   const label =
     '**bold** *em* ~~strike~~ `code` [child](https://child.test) ' + reference
 
-  const views = createMessageRenderer({
+  const views = createMessageView({
     origin: 'https://q.example.test',
     images: { validate: () => false },
     references: { resolve: () => ({ href: '#channel', label: '#resolved<&' }) }
@@ -143,8 +143,8 @@ test('fallback image labels retain formatting and resolved references without ne
     `![${label}](${image})`,
     `[![${label.replace('[child](https://child.test)', 'child')}](${image})](${page})`
   ]) {
-    const document = parser.parse(source).ast()
-    const snapshot = structuredClone(document.document)
+    const document = parser.parse(source)
+    const snapshot = structuredClone(document.children)
 
     for (const renderer of [views.renderStandard, views.renderCondensed]) {
       const html = renderer(document)
@@ -160,14 +160,12 @@ test('fallback image labels retain formatting and resolved references without ne
       expect(html).toContain(`href="${source.startsWith('[!') ? page : image}"`)
     }
 
-    expect(document.document).toEqual(snapshot)
+    expect(document.children).toEqual(snapshot)
   }
 
   expect(
     createHtmlRenderer({ images: { validate: () => true } }).render(
-      parser
-        .parseInline('![**bold** `code`](https://example.test/image.png)')
-        .ast()
+      parser.parseInline('![**bold** `code`](https://example.test/image.png)')
     )
   ).toContain('alt="bold code"')
 })
@@ -180,27 +178,25 @@ test('rejected destinations retain readable formatted labels', () => {
     'spotify:track:123',
     'file:///tmp/file'
   ]) {
-    expect(
-      view.render(parser.parseInline(`[**label**](${destination})`).ast())
-    ).toBe('<strong>label</strong>')
+    expect(view.render(parser.parseInline(`[**label**](${destination})`))).toBe(
+      '<strong>label</strong>'
+    )
   }
 
   expect(
-    view.render(
-      parser.parseInline('![image](blob:https://example.test/id)').ast()
-    )
+    view.render(parser.parseInline('![image](blob:https://example.test/id)'))
   ).toBe('image')
 })
 
 test('images without a usable destination render their formatted labels in message views', () => {
-  const views = createMessageRenderer({ origin: 'https://q.example.test' })
+  const views = createMessageView({ origin: 'https://q.example.test' })
 
   for (const [source, label] of [
     ['![]()', ''],
     ['![**Uploading**]()', '<strong>Uploading</strong>'],
     ['![](blob:https://example.test/id)', '']
   ] as const) {
-    const document = parser.parse(source).ast()
+    const document = parser.parse(source)
 
     expect(views.renderStandard(document)).toBe(`<p>${label}</p>\n`)
     expect(views.renderCondensed(document)).toBe(label)
@@ -208,13 +204,13 @@ test('images without a usable destination render their formatted labels in messa
 })
 
 test('image links without alt text receive a label in both message views', () => {
-  const views = createMessageRenderer({ origin: 'https://q.example.test' })
+  const views = createMessageView({ origin: 'https://q.example.test' })
   const image = 'https://unlisted.test/image.png'
   const page = 'https://example.test/page'
   const attributes = ' target="_blank" rel="nofollow noopener noreferrer"'
 
   for (const source of [`![](${image})`, `![ ](${image})`]) {
-    const document = parser.parse(source).ast()
+    const document = parser.parse(source)
 
     expect(views.renderStandard(document)).toBe(
       `<p><a href="${image}"${attributes}>[[画像]]</a></p>\n`
@@ -224,7 +220,7 @@ test('image links without alt text receive a label in both message views', () =>
     )
   }
 
-  const document = parser.parse(`[![](${image})](${page})`).ast()
+  const document = parser.parse(`[![](${image})](${page})`)
 
   expect(views.renderStandard(document)).toBe(
     `<p><a href="${page}"${attributes}>[[画像]]</a></p>\n`

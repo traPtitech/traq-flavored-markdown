@@ -24,6 +24,16 @@
     },
     {
       "phase": "inline",
+      "rule": "traq/spoiler/spoiler",
+      "anchor": "extensions/strikethrough/strikethrough"
+    },
+    {
+      "phase": "inline",
+      "rule": "traq/spoiler/spoiler",
+      "anchor": "extensions/mark/mark"
+    },
+    {
+      "phase": "inline",
       "rule": "extensions/strikethrough/strikethrough",
       "anchor": "commonmark/core/emphasis"
     },

@@ -1,12 +1,11 @@
-# Releasing npm packages and Go modules
+# Releasing npm packages and the Go module
 
 This is a maintainer runbook. It records the operational steps for publishing;
 it is not required reading for ordinary contributions.
 
 ## Release policy
 
-The six public npm packages and five Go modules are released together at one
-shared version:
+The public npm packages and the root Go module share one release version.
 
 | npm package                                 | Package directory             |
 | ------------------------------------------- | ----------------------------- |
@@ -15,37 +14,23 @@ shared version:
 | `@traq-flavored-markdown/plugin-extensions` | `packages/plugins/extensions` |
 | `@traq-flavored-markdown/plugin-traq`       | `packages/plugins/traq`       |
 | `@traq-flavored-markdown/sdk`               | `packages/sdk`                |
+| `@traq-flavored-markdown/profile-traq`      | `packages/profiles/traq`      |
+| `@traq-flavored-markdown/traq`              | `packages/runtimes/traq`      |
 | `@traq-flavored-markdown/vue-editor`        | `packages/vue-editor`         |
 
-| Go module directory              | Tag                                         |
-| -------------------------------- | ------------------------------------------- |
-| `packages/core/go`               | `packages/core/go/v<version>`               |
-| `packages/plugins/commonmark/go` | `packages/plugins/commonmark/go/v<version>` |
-| `packages/plugins/extensions/go` | `packages/plugins/extensions/go/v<version>` |
-| `packages/plugins/traq/go`       | `packages/plugins/traq/go/v<version>`       |
-| `packages/sdk/go`                | `packages/sdk/go/v<version>`                |
+The Go module `github.com/traPtitech/traq-flavored-markdown` uses the repository
+tag `v<version>`. It includes `packages/runtimes/traq/go/parser.wasm` alongside
+the public packages. Examples and integration tests use private modules.
 
-The root workspace and `tools` workspaces remain private. Internal peer
-dependencies and Go module requirements use the exact shared version. The Go
-example is not published as a module. A release does not update external
-dependencies, tooling, or Rust crate versions.
-
-Release versions are `<version>`. The npm release tag is `v<version>`; each Go
-module uses its directory prefix, such as `packages/sdk/go/v<version>`. All six
-tags point to the same release commit. The workflow synchronizes npm manifests,
-`bun.lock`, Go requirements and sums, and `go.work` in its isolated runner. The
-SDK Go module includes its matching Wasm as `parser.wasm`. After validating
-release metadata and building the artifacts, the workflow commits release
-metadata, publishes npm packages, pushes all tags, and creates the GitHub
-Release.
-The first synchronized Go release is v0.1.4; earlier npm tags have no Go module
-tags. Go v2 and later require `/v2` module paths, so the workflow rejects a
-version beyond v1 until those paths are migrated.
+The workflow synchronizes npm manifests, `bun.lock`, Go requirements and sums,
+and `go.work` in its isolated runner. After validation it commits the release
+metadata, publishes npm packages, pushes the shared tag, and creates the GitHub
+Release. Go major versions above v1 require a versioned module path.
 
 ## Prepare and validate
 
 All phases consume the same release plan: npm packages in dependency order,
-Go module tags, generated output paths, changed release files, artifacts, and the
+the shared tag, generated output paths, changed release files, artifacts, and the
 source revision. In the workflow, `RELEASE_SOURCE_SHA` keeps that revision stable
 through the release metadata commit.
 The plan is derived from the workspace descriptor, manifests, and managed output
@@ -89,7 +74,7 @@ and bundled Go Wasm. It commits the synchronized manifests,
 `bun.lock`, `go.work`, Go sums, and tracked Go Wasm to the default branch with
 the message `chore(release): <version>`. It publishes the npm workspaces in
 dependency order derived from their manifests, then publishes
-the npm release tag and five Go module tags for that commit. The workflow
+the shared tag for that commit. The workflow
 then creates a GitHub Release with generated notes. These increment options
 produce stable npm releases using the `latest` dist-tag. The global
 `package-publish` concurrency group serializes queued releases.

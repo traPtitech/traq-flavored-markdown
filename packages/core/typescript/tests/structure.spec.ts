@@ -1,9 +1,12 @@
 import {
-  DocumentContext,
+  Document,
   DocumentSchema,
   defineNode
-} from '@traq-flavored-markdown/core'
-import type { Node, NodeStructure } from '@traq-flavored-markdown/core'
+} from '@traq-flavored-markdown/core/spi'
+import type {
+  NodeInput as Node,
+  NodeStructure
+} from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
 const valid = () => true
@@ -53,7 +56,7 @@ const node = (kind: string, children?: Node[], data: unknown = {}): Node => ({
 })
 
 const context = (children: Node[]) =>
-  new DocumentContext(
+  new Document(
     { source: '', children },
     { schema: new DocumentSchema(definitions).withUnknownNodes() }
   )
@@ -65,7 +68,7 @@ test('child sequences support multiple prefix entries without an arity constrain
   })
 
   const check = (kinds: string[]) =>
-    new DocumentContext(
+    new Document(
       {
         source: '',
         children: [
@@ -123,7 +126,7 @@ test('custom nodes declare roles and conflicting declarations do not poison a co
     children: { kind: 'leaf' }
   })
 
-  const context = new DocumentContext(input, {
+  const context = new Document(input, {
     schema: new DocumentSchema([...definitions, custom]).withUnknownNodes()
   })
 
@@ -172,14 +175,14 @@ test('all source nodes are snapshotted before a user validator executes', () => 
     definitions[1]!.structure
   )
 
-  const context = new DocumentContext(
+  const context = new Document(
     { source: '', children: [parent] },
     { schema: new DocumentSchema([mutate, definitions[0]!]) }
   )
 
-  expect(
-    context.document.children[0]!.children!.map(node => node.kind)
-  ).toEqual(['text'])
+  expect(context.children[0]!.children!.map(node => node.kind)).toEqual([
+    'text'
+  ])
 })
 
 test('definition metadata is copied and mutable structural definitions are revalidated', () => {
@@ -209,7 +212,7 @@ test('definition metadata is copied and mutable structural definitions are reval
     }
   }
 
-  const context = new DocumentContext(
+  const context = new Document(
     { source: '', children: [node('text')] },
     { schema: new DocumentSchema([external]) }
   )
@@ -224,7 +227,7 @@ test('definition metadata is copied and mutable structural definitions are reval
 })
 
 test('reentrant validators cannot drop a structure while leaving its cached identity', () => {
-  const context = new DocumentContext({
+  const context = new Document({
     source: '',
     children: [node('trigger'), node('parent', [node('custom')])]
   })

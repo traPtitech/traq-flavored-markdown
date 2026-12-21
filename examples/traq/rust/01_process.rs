@@ -1,7 +1,5 @@
-use traq_markdown_grammar::presets;
-use traq_markdown_processing::{
-    extraction::{Extractor, ExtractorOptions},
-    rendering::{PlainTextOptions, PlainTextRenderer},
+use traq_markdown::{
+    MessageExtractor, MessageExtractorOptions, PlainTextRenderer, PlainTextRendererOptions, v1,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -9,25 +7,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let source =
         format!("**Release notes**\n\n{origin}/files/00000000-0000-0000-0000-000000000001");
 
-    let parser = presets::traq::v1::parser();
+    let parser = v1::parser();
 
-    let extractor = Extractor::new(ExtractorOptions {
+    let extractor = MessageExtractor::new(MessageExtractorOptions {
         origin: origin.into(),
     })?;
 
-    let renderer = PlainTextRenderer::new(PlainTextOptions {
+    let renderer = PlainTextRenderer::new(PlainTextRendererOptions {
         origin: origin.into(),
-        ..PlainTextOptions::default()
+        ..PlainTextRendererOptions::default()
     })?;
 
     let document = parser.parse(&source)?;
-    let document = &document;
+    let message = extractor.extract(&document)?;
 
-    println!(
-        "Attachments: {:?}",
-        extractor.extract(document)?.attachments
-    );
-    println!("Plain text: {}", renderer.render(document)?);
+    println!("Message Markdown: {}", message.message_markdown);
+    println!("Attachments: {:?}", message.attachments);
+    println!("Plain text: {}", renderer.render(&document)?);
 
     Ok(())
 }

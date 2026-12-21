@@ -1,4 +1,4 @@
-import type { Document, Node, NodeVariant } from './ast.js'
+import type { DeepReadonly, Node, NodeVariant } from './ast.js'
 import {
   type FlatInput,
   type FlatRecord,
@@ -10,6 +10,7 @@ import { documentLimits } from './generated/limits.js'
 import type { NodeDefinition } from './nodes.js'
 import { type DocumentSchema, opaqueDocumentSchema } from './schema.js'
 import type { SourceText } from './source.js'
+import type { DocumentTree } from './spi.js'
 
 export { documentLimits } from './generated/limits.js'
 
@@ -26,8 +27,8 @@ export interface DocumentOptions<Variant extends NodeVariant = NodeVariant> {
 }
 
 /** Owns a validated snapshot so consumers can share one tree independently of the caller's input. */
-export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
-  readonly document: Document<Variant>
+export class Document<Variant extends NodeVariant = NodeVariant> {
+  readonly children: readonly Node<Variant>[]
   readonly source: SourceText
   #ids: WeakMap<object, number>
   #records: readonly (FlatRecord & { index: number })[]
@@ -35,26 +36,26 @@ export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
   #validating = false
 
   constructor(
-    document: Document | FlatInput,
+    document: DocumentTree | FlatInput,
     options: DocumentOptions<Variant> & { schema: DocumentSchema<Variant> }
   )
 
   constructor(
-    document: Document | FlatInput,
+    document: DocumentTree | FlatInput,
     ...options: NodeVariant extends Variant
       ? [options?: Omit<DocumentOptions<Variant>, 'schema'>]
       : never
   )
 
   constructor(
-    document: Document | FlatInput,
+    document: DocumentTree | FlatInput,
     {
       schema = opaqueDocumentSchema as DocumentSchema<Variant>,
       limits = documentLimits
     }: DocumentOptions<Variant> = {}
   ) {
     const owned = snapshotDocument(document, limits)
-    this.document = owned.document as unknown as Document<Variant>
+    this.children = owned.children as unknown as readonly Node<Variant>[]
     this.source = owned.source
     this.#ids = owned.ids
     this.#records = owned.records
@@ -65,14 +66,14 @@ export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
 
   /** Resolve either a caller node or a snapshot node; external nodes are rejected. */
   node(value: Node): Node<Variant> {
-    return this.nodeAt(this.id(value))
+    return this.nodeAt(this.indexOf(value))
   }
 
   get nodeCount() {
     return this.#records.length
   }
 
-  id(value: Node): number {
+  indexOf(value: Node): number {
     const id = this.#ids.get(value)
     if (id === undefined) {
       throw new TypeError('Node does not belong to this document')
@@ -89,32 +90,39 @@ export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
     return record.node as Node<Variant>
   }
 
-  *children(parent?: Node): Generator<Node<Variant>> {
-    const first = parent ? this.id(parent) + 1 : 0
+  *childrenOf(parent?: Node): Generator<Node<Variant>> {
+    const first = parent ? this.indexOf(parent) + 1 : 0
     const end = parent ? this.subtreeEnd(parent) : this.nodeCount
     for (let id = first; id < end; id = this.#records[id]!.end) {
       yield this.nodeAt(id)
     }
   }
 
-  parent(node: Node) {
-    const parent = this.#records[this.id(node)]!.parent
+  parentOf(node: Node) {
+    const parent = this.#records[this.indexOf(node)]!.parent
     return parent < 0 ? undefined : this.nodeAt(parent)
   }
 
   subtreeEnd(node: Node) {
-    return this.#records[this.id(node)]!.end
+    return this.#records[this.indexOf(node)]!.end
   }
 
-  nextSibling(node: Node) {
-    const row = this.#records[this.id(node)]!
+  previousSiblingOf(node: Node) {
+    const row = this.#records[this.indexOf(node)]!
+    const siblings =
+      row.parent < 0 ? this.children : this.nodeAt(row.parent).children
+    return siblings[row.index - 1]
+  }
+
+  nextSiblingOf(node: Node) {
+    const row = this.#records[this.indexOf(node)]!
     return this.#records[row.end]?.parent === row.parent
       ? this.nodeAt(row.end)
       : undefined
   }
 
   location(value: Node): Location<Variant> {
-    const row = this.#records[this.id(value)]!
+    const row = this.#records[this.indexOf(value)]!
     const ancestors: Node<Variant>[] = []
     let path = '.children[' + row.index + ']'
 
@@ -138,7 +146,7 @@ export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
   matches<Selected extends NodeVariant>(
     node: Node,
     definition: NodeDefinition<Selected>
-  ): node is Node & Node<Selected> {
+  ): node is Node & DeepReadonly<Selected> {
     if (this.node(node) !== node) {
       throw new DocumentValidationError(
         'Only owned snapshot nodes can be narrowed'
@@ -159,9 +167,9 @@ export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
   /** Reuse ownership while checking an independently selected node schema. */
   withSchema<Selected extends NodeVariant>(
     schema: DocumentSchema<Selected>
-  ): DocumentContext<Selected> {
-    if ([...this.#validated].some(previous => previous.satisfies(schema))) {
-      return this as unknown as DocumentContext<Selected>
+  ): Document<Selected> {
+    if (this.#validated.has(schema)) {
+      return this as unknown as Document<Selected>
     }
 
     if (this.#validating) {
@@ -179,20 +187,23 @@ export class DocumentContext<Variant extends NodeVariant = NodeVariant> {
       this.#validating = false
     }
 
-    return this as unknown as DocumentContext<Selected>
+    return this as unknown as Document<Selected>
   }
 
   *walk(
-    nodes: readonly Node<Variant>[] = this.document.children,
+    nodes: readonly Node<Variant>[] = this.children,
     descend: (node: Node<Variant>) => boolean = () => true
   ): Generator<Node<Variant>> {
     for (const root of nodes) {
-      const first = this.id(root)
+      const first = this.indexOf(root)
       const end = this.#records[first]!.end
       for (let id = first; id < end;) {
         const node = this.nodeAt(id)
         yield node
-        id = node.children && !descend(node) ? this.#records[id]!.end : id + 1
+        id =
+          node.children.length && !descend(node)
+            ? this.#records[id]!.end
+            : id + 1
       }
     }
   }

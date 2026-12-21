@@ -71,14 +71,14 @@ export const markdownListInput = () =>
         const completion = markdownListMetadata.get(transaction)
         if (completion !== undefined) return completion ?? undefined
 
-        const preview = inputLifecycleMetadata.get(transaction)
+        const lifecycleChange = inputLifecycleMetadata.get(transaction)
 
         if (
           transaction.docChanged ||
           !transaction.selection.eq(oldState.selection) ||
-          preview?.markdown === false ||
-          preview?.focused === false ||
-          preview?.composing === true
+          lifecycleChange?.markdown === false ||
+          lifecycleChange?.focused === false ||
+          lifecycleChange?.composing === true
         ) {
           return undefined
         }

@@ -16,7 +16,7 @@ func TestRuntimeOwnership(t *testing.T) {
 	ctx := context.Background()
 	wasm := readWasm(t)
 
-	runtime, err := markdown.NewRuntime(ctx, wasm, traqprofile.NewPayload)
+	runtime, err := markdown.NewRuntime(ctx, wasm, traqprofile.RuntimeOptions())
 
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestRuntimeOwnership(t *testing.T) {
 		traqParser: traq.StampName,
 		common:     commonmark.TextName,
 	} {
-		doc, err := parser.ParseInline(":stamp:").AST(ctx)
+		doc, err := parser.ParseInline(ctx, ":stamp:")
 
 		if err != nil {
 			t.Fatal(err)
@@ -51,7 +51,7 @@ func TestRuntimeOwnership(t *testing.T) {
 		}
 	}
 
-	_, err = runtime.NewParser(ctx, markdown.GrammarRecipe{})
+	_, err = runtime.NewParser(ctx, markdown.Grammar{})
 	var failure *markdown.Error
 	if !errors.As(err, &failure) || failure.Code != markdown.ErrorCodeInvalidRequest ||
 		failure.Message != "missing registration: text provider" {
@@ -70,7 +70,7 @@ func TestRuntimeOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := common.Parse("still open").AST(ctx); err != nil {
+	if _, err := common.Parse(ctx, "still open"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -90,7 +90,7 @@ func TestRuntimeOwnership(t *testing.T) {
 
 			defer p.Close()
 
-			if _, err := p.Parse("**parallel**").AST(ctx); err != nil {
+			if _, err := p.Parse(ctx, "**parallel**"); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -106,7 +106,7 @@ func TestRuntimeOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := common.Parse("closed").AST(ctx); err == nil {
+	if _, err := common.Parse(ctx, "closed"); err == nil {
 		t.Fatal("Runtime.Close left a parser open")
 	}
 

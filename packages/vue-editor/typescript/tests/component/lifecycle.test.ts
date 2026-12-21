@@ -6,15 +6,15 @@ import {
   embedded,
   focus,
   getEditor,
-  installReferenceInputFixture,
+  installMarkdownEditorFixture,
   lastValue,
   makeInput,
   press
 } from './markdownFixture.js'
 
-installReferenceInputFixture()
+installMarkdownEditorFixture()
 
-describe('reference input padding focus', () => {
+describe('Markdown editor padding focus', () => {
   it.each(['multiline', 'single-line'] as const)(
     'focuses the %s input when its padding is pressed',
     async mode => {
@@ -90,7 +90,7 @@ describe('reference input padding focus', () => {
   )
 })
 
-describe('reference input empty state', () => {
+describe('Markdown editor empty state', () => {
   it.each(['multiline', 'single-line'] as const)(
     'tracks document content when loading or clearing a %s input',
     async mode => {

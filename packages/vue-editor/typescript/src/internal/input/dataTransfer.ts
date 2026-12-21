@@ -2,33 +2,28 @@ import type { Editor } from '@tiptap/core'
 import type { EditorProps, EditorView } from '@tiptap/pm/view'
 
 import { partsToDisplayText } from '../../projection.js'
-import type {
-  InputPart,
-  PreparePaste,
-  ReferenceInputAdapter
-} from '../../types.js'
-import { type DocumentRange, documentRange } from './coordinates.js'
+import type { EditorClipboard, InputPart } from '../../types.js'
+import { type DocumentRange, inputRange } from './coordinates.js'
 import { contentToParts } from './document.js'
 import { editInput } from './editOperation.js'
+import type { createPasteQueue } from './paste.js'
 import { currentInputSelection } from './selection.js'
 import { editorTextBetween } from './text.js'
-
-export type { PreparePaste } from '../../types.js'
 
 export const inputDataTransfer = <R>(options: {
   editor: () => Editor | undefined
   readonly: () => boolean
   singleLine: () => boolean
   label: (reference: R) => string
-  clipboard?: ReferenceInputAdapter<R>['clipboard']
+  clipboard: EditorClipboard<R> | undefined
 
-  insertParts: (parts: InputPart<R>[], range?: DocumentRange) => void
+  insertParts: (parts: readonly InputPart<R>[], range?: DocumentRange) => void
 
   insertText: (text: string, range?: DocumentRange) => void
-  preparePaste?: PreparePaste
+  pastes: ReturnType<typeof createPasteQueue>
 }): NonNullable<EditorProps['handleDOMEvents']> => {
   const read = (data: Pick<DataTransfer, 'getData'>) =>
-    options.clipboard?.read(data)
+    options.clipboard?.read?.(data)
 
   const edit = (operation: () => void) => {
     const current = options.editor()
@@ -45,7 +40,7 @@ export const inputDataTransfer = <R>(options: {
 
     const parts = contentToParts<R>(selection.content().content)
 
-    if (options.clipboard) {
+    if (options.clipboard?.write) {
       options.clipboard.write(event.clipboardData, parts)
     } else {
       event.clipboardData.setData(
@@ -80,8 +75,8 @@ export const inputDataTransfer = <R>(options: {
       if (!data || options.readonly()) return false
 
       const { doc } = view.state
-      const { from, to } = currentInputSelection(view)
-      const range = documentRange({ from, to })
+      const range = inputRange(doc, currentInputSelection(view))
+      const { from, to } = range
 
       const parts =
         read(data) ??
@@ -100,33 +95,16 @@ export const inputDataTransfer = <R>(options: {
         return true
       }
 
-      const plan = options.preparePaste?.(event)
-
-      if (plan) {
+      if (
+        options.clipboard?.preparePaste &&
+        options.pastes.prepare(
+          view,
+          range,
+          event,
+          options.clipboard.preparePaste
+        )
+      ) {
         event.preventDefault()
-        if (plan.type === 'handled') return true
-
-        const insert = (text: string) => {
-          if (!text) return
-
-          const current = options.editor()
-
-          if (
-            current &&
-            !current.isDestroyed &&
-            current.view === view &&
-            view.state.doc === doc
-          ) {
-            edit(() => options.insertText(text, range))
-          }
-        }
-
-        if (typeof plan.text === 'string') {
-          insert(plan.text)
-        } else {
-          void plan.text.then(insert).catch(() => undefined)
-        }
-
         return true
       }
 
@@ -153,7 +131,7 @@ export const inputDataTransfer = <R>(options: {
 
       if (position === undefined) return false
 
-      const range = documentRange({ from: position, to: position })
+      const range = inputRange(view.state.doc, { from: position, to: position })
       event.preventDefault()
 
       const parts = read(event.dataTransfer)

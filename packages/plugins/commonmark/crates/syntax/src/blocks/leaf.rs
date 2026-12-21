@@ -62,7 +62,7 @@ pub(super) fn fenced(
     Ok(Some(BlockMatch::node(
         end,
         DraftNode::leaf(
-            source.span_for(lines[first].start..lines[end - 1].end)?,
+            input.span_until(end)?,
             AnyPayload::new(markdown_commonmark_contracts::CodeBlock {
                 fenced: true,
                 info,
@@ -110,7 +110,7 @@ pub(super) fn indented(
     input: &BlockInput<'_>,
     budget: &mut Budget,
 ) -> Result<Option<BlockMatch>, ParseError> {
-    if !input.current().starts_with("    ") {
+    if blank(input.current()) || !input.current().starts_with("    ") {
         return Ok(None);
     }
 
@@ -135,7 +135,7 @@ pub(super) fn indented(
     Ok(Some(BlockMatch::node(
         end,
         DraftNode::leaf(
-            source.span_for(lines[first].start..lines[end - 1].end)?,
+            input.span_until(end)?,
             AnyPayload::new(markdown_commonmark_contracts::CodeBlock {
                 fenced: false,
                 info: String::new(),

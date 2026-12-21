@@ -10,9 +10,7 @@ import {
 } from '../../../support/traq-markdown.ts'
 
 const bytes = await file(
-  new URL(
-    import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
-  )
+  new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
 ).bytes()
 
 const runtime = await createRuntime(bytes)
@@ -22,7 +20,7 @@ test('editing ranges retain original Unicode, CRLF and accepted delimiters', () 
   const source = '> 😀 **a\r\n> b**'
   const parsed = parser.parseWithSyntax(source)
   const analysis = analyzeForEditing(parsed)
-  expect(parsed.document.document).toEqual(parser.parse(source).ast().document)
+  expect(parsed.document.children).toEqual(parser.parse(source).children)
   const strong = analysis.nodes.find(entry => entry.node.kind === names.Strong)!
 
   expect(
@@ -51,13 +49,14 @@ test('reference images render directly from the same document and keep detached 
   const image = analysis.nodes.find(entry => entry.node.kind === names.Image)!
 
   expect(
-    createHtmlRenderer({ images: { validate: () => true } })
-      .createSession(parsed.document)
-      .render({ roots: [image.node] })
+    createHtmlRenderer({ images: { validate: () => true } }).render(
+      parsed.document,
+      { roots: [image.node] }
+    )
   ).toContain('src="https://example.com/image.png"')
 
   expect(analysis.detached[0]?.kind).toBe('definition')
-  const foreign = parser.parse('x').ast().document.children[0]
+  const foreign = parser.parse('x').children[0]
   if (!foreign) throw new Error('Expected a foreign node')
 
   expect(() => parsed.syntaxFor(foreign)).toThrow(/does not belong/)
@@ -123,8 +122,8 @@ test('line contexts preserve containers, lazy continuation, literal blocks and p
 test('inline syntax capture and ordinary parsing remain independent', () => {
   const parsed = parser.parseInlineWithSyntax('***x*** $y$ :stamp:')
 
-  expect(parsed.document.document).toEqual(
-    parser.parseInline('***x*** $y$ :stamp:').ast().document
+  expect(parsed.document.children).toEqual(
+    parser.parseInline('***x*** $y$ :stamp:').children
   )
 
   expect(
@@ -152,9 +151,7 @@ test('syntax capture observes source and work limits without poisoning its parse
       expect(error).toMatchObject({ code: 'resource_limit' })
     }
 
-    expect(parser.parseWithSyntax('after').document.document.source).toBe(
-      'after'
-    )
+    expect(parser.parseWithSyntax('after').document.source.text).toBe('after')
   }
 })
 

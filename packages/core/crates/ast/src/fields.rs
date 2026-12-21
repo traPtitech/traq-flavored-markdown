@@ -4,9 +4,8 @@ use crate::PayloadError;
 /// The `markdown_definitions::payload` and `node` attributes derive this trait
 /// from the fields themselves so new fields cannot escape accounting.
 pub trait PayloadFields {
-    /// Count string contents, populated collection slots, and boxed values,
-    /// recursively including their dynamic fields. Spare collection capacity
-    /// and allocation overhead do not contribute to this logical payload budget.
+    /// Count UTF-8 string bytes and one unit per array element, recursively.
+    /// This logical size is independent of pointer width and allocation strategy.
     fn dynamic_payload_bytes(&self) -> usize;
 
     fn validate_fields(&self) -> Result<(), PayloadError> {
@@ -100,24 +99,17 @@ impl<T: PayloadFields> PayloadFields for Option<T> {
 
 impl<T: PayloadFields> PayloadFields for Vec<T> {
     fn dynamic_payload_bytes(&self) -> usize {
-        self.iter().fold(
-            self.len().saturating_mul(std::mem::size_of::<T>()),
-            |total, field| total.saturating_add(field.dynamic_payload_bytes()),
-        )
+        self.as_slice().dynamic_payload_bytes()
     }
 
     fn validate_fields(&self) -> Result<(), PayloadError> {
-        for value in self {
-            value.validate_fields()?;
-        }
-
-        Ok(())
+        self.as_slice().validate_fields()
     }
 }
 
-impl<T: PayloadFields, const N: usize> PayloadFields for [T; N] {
+impl<T: PayloadFields> PayloadFields for [T] {
     fn dynamic_payload_bytes(&self) -> usize {
-        self.iter().fold(0usize, |total, field| {
+        self.iter().fold(self.len(), |total, field| {
             total.saturating_add(field.dynamic_payload_bytes())
         })
     }
@@ -131,9 +123,19 @@ impl<T: PayloadFields, const N: usize> PayloadFields for [T; N] {
     }
 }
 
+impl<T: PayloadFields, const N: usize> PayloadFields for [T; N] {
+    fn dynamic_payload_bytes(&self) -> usize {
+        self.as_slice().dynamic_payload_bytes()
+    }
+
+    fn validate_fields(&self) -> Result<(), PayloadError> {
+        self.as_slice().validate_fields()
+    }
+}
+
 impl<T: PayloadFields> PayloadFields for Box<T> {
     fn dynamic_payload_bytes(&self) -> usize {
-        std::mem::size_of::<T>().saturating_add((**self).dynamic_payload_bytes())
+        (**self).dynamic_payload_bytes()
     }
 
     fn validate_fields(&self) -> Result<(), PayloadError> {

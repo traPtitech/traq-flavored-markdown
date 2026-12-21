@@ -16,7 +16,7 @@ use std::{
 };
 use traq_markdown_grammar::{Document, Grammar, presets};
 use traq_markdown_processing::{
-    self as processing, extraction::Extractor, rendering::PlainTextRenderer,
+    self as processing, extraction::MessageExtractor, rendering::PlainTextRenderer,
 };
 use traq_markdown_wire::{
     self as wire, DocumentProjections, Output, ProjectionConsumers, limits::MAX_INPUT,
@@ -27,7 +27,7 @@ pub struct TfmParser {
     grammar: Grammar,
 }
 
-pub struct TfmExtractor(Extractor);
+pub struct TfmExtractor(MessageExtractor);
 
 pub struct TfmRenderer(PlainTextRenderer);
 
@@ -313,7 +313,7 @@ pub unsafe extern "C" fn tfm_extractor_create(
     }
 }
 
-/// Consumes a standalone TFMB document and returns an Extraction with messageText,
+/// Consumes a standalone TFMB document and returns a MessageExtraction with messageMarkdown,
 /// attachments, citations and references.
 ///
 /// # Safety

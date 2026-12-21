@@ -5,38 +5,49 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
 
-// Runtime binds the traQ processing protocol to an SDK runtime.
+// Runtime binds traQ processing to a Markdown runtime.
 type Runtime struct {
-	*markdown.Runtime
+	sdk *markdown.Runtime
 }
 
-var processingContract = markdown.WasmExtension{Name: processingExtensionName, ID: processingExtensionID}
+var processingContract = spi.WasmExtension{Name: processingExtensionName, ID: processingExtensionID}
 
 // AttachProcessing binds an SDK runtime registered with ProcessingExtension.
-func AttachProcessing(runtime *markdown.Runtime) *Runtime {
-	return &Runtime{Runtime: runtime}
-}
+func AttachProcessing(runtime *markdown.Runtime) *Runtime { return &Runtime{sdk: runtime} }
 
-// SupportsProcessing reports whether the Wasm implements the traQ processing contract.
-func (r *Runtime) SupportsProcessing() bool {
-	return r != nil && r.Runtime.SupportsExtension(processingContract)
-}
-
-// Close releases the runtime and all sessions.
-func (r *Runtime) Close() error {
+func (r *Runtime) base() *markdown.Runtime {
 	if r == nil {
 		return nil
 	}
 
-	return r.Runtime.Close()
+	return r.sdk
 }
 
-func (r *Runtime) configure(ctx context.Context, operation binding.Operation, options any, origin string) (session *markdown.WasmSession, err error) {
-	defer func() { err = binding.WithOperation(err, operation.OperationName()) }()
+// Capabilities describes the selected artifact.
+type Capabilities struct {
+	Catalog    markdown.GrammarCatalog
+	Limits     markdown.DocumentLimits
+	Processing bool
+}
+
+func (r *Runtime) Capabilities() Capabilities {
+	c := r.base().Capabilities()
+	return Capabilities{Catalog: c.Catalog, Limits: c.Limits, Processing: c.Supports(processingContract)}
+}
+
+func (r *Runtime) NewParser(ctx context.Context, grammar markdown.Grammar) (*markdown.Parser, error) {
+	return r.base().NewParser(ctx, grammar)
+}
+
+// Close releases the runtime and all sessions.
+func (r *Runtime) Close() error { return r.base().Close() }
+
+func (r *Runtime) configure(ctx context.Context, operation spi.Operation, options any, origin string) (session *spi.WasmSession, err error) {
+	defer func() { err = spi.WithOperation(err, operation.OperationName()) }()
 
 	if len(origin) > inputBytes {
 		return nil, &markdown.Error{Code: markdown.ErrorCodeResourceLimit, Resource: "input_bytes", Message: "input_bytes limit exceeded"}
@@ -46,12 +57,12 @@ func (r *Runtime) configure(ctx context.Context, operation binding.Operation, op
 		return nil, &markdown.Error{Code: markdown.ErrorCodeInvalidUTF8, Message: "origin is not valid UTF-8"}
 	}
 
-	var runtime *markdown.Runtime
-	if r != nil {
-		runtime = r.Runtime
+	const maxOriginBytes = 2048
+	if len(origin) > maxOriginBytes {
+		return nil, &markdown.Error{Code: markdown.ErrorCodeResourceLimit, Resource: "origin_bytes", Message: "origin_bytes limit exceeded"}
 	}
 
-	return runtime.OpenExtension(ctx, processingContract, operation, options)
+	return r.base().OpenExtension(ctx, processingContract, operation, options)
 }
 
 func decodeJSON[T any](raw []byte) (result T, err error) {
@@ -59,11 +70,11 @@ func decodeJSON[T any](raw []byte) (result T, err error) {
 	return
 }
 
-func project[T any](document *markdown.DocumentBuilder, kind string, options any, decode func([]byte) (T, error), check func(context.Context) error) markdown.ResultRef[T] {
-	request := struct {
-		Kind    string `json:"kind"`
-		Options any    `json:"options,omitempty"`
-	}{kind, options}
+type projectionRequest struct {
+	Kind    string `json:"kind"`
+	Options any    `json:"options,omitempty"`
+}
 
-	return markdown.ProjectWasm(document, processingContract, operationProjectDocument, request, decode, check)
+func project[T any](target *T, kind string, options any, session *spi.WasmSession, decode func([]byte) (T, error)) markdown.Output {
+	return spi.ProjectWasm(target, processingContract, operationProjectDocument, projectionRequest{kind, options}, session, func(_ string, raw []byte) (T, error) { return decode(raw) })
 }

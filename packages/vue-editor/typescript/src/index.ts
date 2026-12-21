@@ -1,17 +1,24 @@
-export { default as ReferenceInput } from './ReferenceInput.vue'
+export { default as MarkdownEditor } from './MarkdownEditor.vue'
+export { createEditorConfig } from './config.js'
 export type {
+  EditorClipboard,
+  EditorConfig,
+  EditorRange,
+  EditorReferences,
+  EditorSnapshot,
+  EditorSuggestions,
   InputPart,
-  ReferenceCodec,
-  ReferenceReplacement,
-  ReferenceInputAdapter,
-  ReferenceInputHandle,
+  InsertOptions,
+  MarkdownEditorHandle,
   MarkdownServices,
   MarkdownLineBreakOptions,
-  PreparePaste,
   PastePlan,
-  SuggestionContext,
-  SuggestionController,
-  SuggestionAccessibility
+  PreparePaste,
+  ReferenceCodec,
+  ReferenceReplacement,
+  SuggestionItem,
+  SuggestionQuery,
+  SuggestionResult
 } from './types.js'
 export {
   referencePlaceholder,

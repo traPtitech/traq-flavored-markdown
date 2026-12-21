@@ -15,7 +15,7 @@ pub enum WhitespacePolicy {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PlainTextOptions {
+pub struct PlainTextRendererOptions {
     #[serde(default)]
     pub origin: String,
     #[serde(default)]
@@ -29,7 +29,7 @@ pub struct PlainTextRenderer {
 }
 
 impl PlainTextRenderer {
-    pub fn new(options: PlainTextOptions) -> crate::Result<Self> {
+    pub fn new(options: PlainTextRendererOptions) -> crate::Result<Self> {
         Ok(Self {
             renderer: Renderer::new(&crate::presets::traq::plain_text::preset(&options.origin)?),
             whitespace: options.whitespace,

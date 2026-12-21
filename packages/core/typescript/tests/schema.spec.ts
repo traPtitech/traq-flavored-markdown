@@ -1,17 +1,12 @@
+import { createRenderer } from '@traq-flavored-markdown/core/renderer'
 import {
-  DocumentContext,
+  Document,
   DocumentSchema,
   DocumentValidationError,
   FlatInput,
   defineNode,
   documentLimits
-} from '@traq-flavored-markdown/core'
-import { PluginDeclaration } from '@traq-flavored-markdown/core/definitions'
-import {
-  PresetBuilder,
-  RenderPlugin,
-  createRenderer
-} from '@traq-flavored-markdown/core/renderer'
+} from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
 test('document contracts remain active when no renderer handles their nodes', () => {
@@ -26,7 +21,7 @@ test('document contracts remain active when no renderer handles their nodes', ()
   )
 
   const schema = new DocumentSchema([text])
-  const renderer = createRenderer(new PresetBuilder().build(), { schema })
+  const renderer = createRenderer(() => undefined)
 
   const input = {
     source: 'text',
@@ -35,8 +30,10 @@ test('document contracts remain active when no renderer handles their nodes', ()
     ]
   }
 
-  expect(() => renderer.render(input)).toThrow(DocumentValidationError)
-  expect(() => renderer.render(input)).toThrow(/payload/)
+  expect(() => renderer.render(schema.createDocument(input))).toThrow(
+    DocumentValidationError
+  )
+  expect(() => renderer.render(schema.createDocument(input))).toThrow(/payload/)
 })
 
 test('document boundary errors identify the failing source path and resource', () => {
@@ -75,7 +72,7 @@ test('document boundary errors identify the failing source path and resource', (
     let failure: unknown
 
     try {
-      new DocumentContext(input, options)
+      new Document(input, options)
     } catch (error) {
       failure = error
     }
@@ -114,16 +111,14 @@ test('schemas reuse owned snapshots and detach external inputs', () => {
 
   expect(schema.createDocument(document)).toBe(document)
   expect(schema.withUnknownNodes().createDocument(document)).toBe(document)
-  expect(validations).toBe(1)
+  expect(validations).toBe(2)
 
   input.children[0]!.data.value = 'changed'
-  expect(document.document.children[0]!.data.value).toBe('original')
+  expect(document.children[0]!.data.value).toBe('original')
 
-  expect(schema.createDocument(input).document.children[0]!.data.value).toBe(
-    'changed'
-  )
+  expect(schema.createDocument(input).children[0]!.data.value).toBe('changed')
 
-  expect(validations).toBe(2)
+  expect(validations).toBe(3)
 })
 
 test('unknown node policy and typed renderer requirements are explicit', () => {
@@ -142,27 +137,26 @@ test('unknown node policy and typed renderer requirements are explicit', () => {
   expect(() => schema.createDocument(unknown)).toThrow(/Unknown node/)
 
   expect(
-    schema.withUnknownNodes().createDocument(unknown).document.children[0]!.kind
+    schema.withUnknownNodes().createDocument(unknown).children[0]!.kind
   ).toBe('extension')
 
   let calls = 0
 
-  const plugin = new RenderPlugin(new PluginDeclaration('typed')).withHandler(
-    text,
-    node => {
+  const renderer = createRenderer(handlers =>
+    handlers.add(text, node => {
       calls++
       return node.data
-    }
+    })
   )
-
-  const renderer = createRenderer(new PresetBuilder().add(plugin).build())
 
   const input = {
     source: '',
     children: [{ kind: 'text', data: 'value', span: { start: 0, end: 0 } }]
   }
 
-  expect(() => renderer.render(input)).toThrow(/requires a document schema/)
+  expect(() => renderer.render(new Document(input))).toThrow(
+    /requires a document schema/
+  )
 
   const sameKindWithDifferentPayload = defineNode<{
     kind: 'text'
@@ -179,12 +173,6 @@ test('unknown node policy and typed renderer requirements are explicit', () => {
   expect(() => renderer.render(unrelated)).toThrow(/requires a document schema/)
   expect(calls).toBe(0)
   expect(renderer.render(schema.createDocument(input))).toBe('value')
-
-  const replacement = plugin.withReplacedHandler('text', node =>
-    String(node.data)
-  )
-  const untyped = createRenderer(new PresetBuilder().add(replacement).build())
-  expect(untyped.render(input)).toBe('value')
 })
 
 test('cached narrowing accepts only the owned snapshot, never the mutable source node', () => {
@@ -195,6 +183,7 @@ test('cached narrowing accepts only the owned snapshot, never the mutable source
 
   const input = {
     kind: 'text',
+    children: [],
     data: 'before' as unknown,
     span: { start: 0, end: 0 }
   }
@@ -218,26 +207,56 @@ test('preorder IDs resolve the same children, parents and sibling boundaries', (
     { node: { ...node }, parent: 0, end: 2 },
     { node: { ...node, span: { start: 1, end: 2 } }, parent: -1, end: 3 }
   ])
-  const doc = new DocumentContext(input)
+  const doc = new Document(input)
   const [a, b, c] = [doc.nodeAt(0), doc.nodeAt(1), doc.nodeAt(2)]
   expect(doc.nodeCount).toBe(3)
-  expect(doc.id(node)).toBe(0)
-  expect([...doc.children()]).toEqual([a, c])
-  expect([...doc.children(a)]).toEqual([b])
-  expect(doc.parent(b)).toBe(a)
+  expect(doc.indexOf(a)).toBe(0)
+  expect([...doc.childrenOf()]).toEqual([a, c])
+  expect([...doc.childrenOf(a)]).toEqual([b])
+  expect(doc.parentOf(b)).toBe(a)
   expect(doc.subtreeEnd(a)).toBe(2)
-  expect(doc.nextSibling(a)).toBe(c)
-  expect(doc.nextSibling(b)).toBeUndefined()
+  expect(doc.previousSiblingOf(c)).toBe(a)
+  expect(doc.nextSiblingOf(a)).toBe(c)
+  expect(doc.nextSiblingOf(b)).toBeUndefined()
   expect(() => doc.nodeAt(3)).toThrow()
-  expect(() => doc.id({ ...node })).toThrow()
+  expect(() => doc.indexOf({ ...a })).toThrow()
   for (const row of [
     { node, parent: 1, end: 1 },
     { node, parent: -1, end: 0 },
     { node, parent: -1, end: 2 },
     { node: { ...node, children: [] }, parent: -1, end: 1 }
   ]) {
-    expect(() => new DocumentContext(new FlatInput('a', [row]))).toThrow(
+    expect(() => new Document(new FlatInput('a', [row]))).toThrow(
       DocumentValidationError
     )
   }
+})
+
+test('an open schema rechecks parent roles even after validation with more declarations', () => {
+  const parent = defineNode('parent', () => true, {
+    role: 'block',
+    children: { kind: 'roles', nonempty: true, roles: ['inline'] }
+  })
+  const child = defineNode('child', () => true, {
+    role: 'inline',
+    children: { kind: 'leaf' }
+  })
+  const span = { start: 0, end: 1 }
+  const raw = {
+    source: 'x',
+    children: [
+      {
+        kind: 'parent',
+        data: {},
+        span,
+        children: [{ kind: 'child', data: {}, span }]
+      }
+    ]
+  }
+  const open = new DocumentSchema([parent]).withUnknownNodes()
+  const complete = new DocumentSchema([parent, child])
+  const document = complete.createDocument(raw)
+  expect(complete.createDocument(document)).toBe(document)
+  expect(() => open.createDocument(raw)).toThrow(/Invalid node children/)
+  expect(() => open.createDocument(document)).toThrow(/Invalid node children/)
 })

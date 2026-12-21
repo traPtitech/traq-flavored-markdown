@@ -56,7 +56,7 @@ fn generic_payload_fields_are_accounted_for_and_leaf_contracts_are_enforced() {
         value: [String::from("hello"), String::from("世界")],
     };
 
-    assert_eq!(payload.payload_bytes(), 11);
+    assert_eq!(payload.payload_bytes(), 13);
 
     let node = NodeInput::new(Span { start: 0, end: 0 }, payload, vec![leaf::<1>()]);
 

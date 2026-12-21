@@ -7,23 +7,17 @@ import (
 
 	"traq-markdown-example/internal/example"
 
+	"github.com/traPtitech/traq-flavored-markdown"
 	commonmark "github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go"
 	extensions "github.com/traPtitech/traq-flavored-markdown/packages/plugins/extensions/go"
-	traqprofile "github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
-	traqruntime "github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
-	markdown "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
 func main() {
 	example.Run(compareGrammars)
 }
 
-func compareGrammars(ctx context.Context, runtime *traqruntime.Runtime) error {
-	catalog, err := runtime.GetGrammarCatalog()
-	if err != nil {
-		return err
-	}
-
+func compareGrammars(ctx context.Context, runtime *tfm.Runtime) error {
+	catalog := runtime.Capabilities().Catalog
 	plugins := make([]string, 0, len(catalog.PluginExports))
 
 	for _, plugin := range catalog.PluginExports {
@@ -32,27 +26,27 @@ func compareGrammars(ctx context.Context, runtime *traqruntime.Runtime) error {
 
 	fmt.Println("Plugins provided by this Wasm:", strings.Join(plugins, ", "))
 
-	standard := runtime.NewGrammarBuilder(traqprofile.V1())
-	withoutMath := runtime.NewGrammarBuilder(traqprofile.V1()).RemovePlugin(extensions.SyntaxMath)
+	standard := tfm.V1()
+	withoutMath := standard.WithoutPlugin(extensions.SyntaxMath)
 
-	commonmarkWithMath := runtime.NewGrammarBuilder(markdown.GrammarRecipe{}).
-		AddPlugin(commonmark.SyntaxCore).
-		AddPlugin(extensions.SyntaxMath)
+	commonmarkWithMath := tfm.Grammar{}.
+		WithPlugin(commonmark.SyntaxCore).
+		WithPlugin(extensions.SyntaxMath)
 
 	for _, variant := range []struct {
-		label string
-		draft *markdown.GrammarBuilder
+		label   string
+		grammar tfm.Grammar
 	}{
 		{"traQ v1", standard},
 		{"traQ v1 without math", withoutMath},
 		{"CommonMark with math", commonmarkWithMath},
 	} {
-		parser, err := variant.draft.Build(ctx)
+		parser, err := runtime.NewParser(ctx, variant.grammar)
 		if err != nil {
 			return err
 		}
 
-		document, err := parser.ParseInline("$x^2$").AST(ctx)
+		document, err := parser.ParseInline(ctx, "$x^2$")
 		if err != nil {
 			return err
 		}

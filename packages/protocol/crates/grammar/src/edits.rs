@@ -198,7 +198,7 @@ impl GrammarEdit {
             }
 
             Self::SetRuleOrder { order } => {
-                if order.len() != builder.rules().count() {
+                if order.len() != builder.rule_count() {
                     return Err(Invalid("incomplete rule order"));
                 }
 

@@ -56,12 +56,44 @@ export function validateModules(
   return graph
 }
 
+const featureEngines = {
+  syntax: 'markdown-parser',
+  text: 'markdown-renderer'
+} as const
+
+type Feature = keyof typeof featureEngines
+const featureAssembly = 'traq-markdown-features'
+
+export function* capabilityChecks() {
+  for (const name of Object.keys(crateRestrictions)) {
+    yield { name, features: [] as Feature[] }
+
+    if (name === featureAssembly) {
+      const features = Object.keys(featureEngines) as Feature[]
+
+      for (const feature of features) {
+        yield { name, features: [feature] }
+      }
+
+      yield { name, features }
+    }
+  }
+}
+
 export function validateCapabilities(
   name: string,
-  dependencies: ReadonlySet<string>
+  dependencies: ReadonlySet<string>,
+  features: readonly Feature[] = []
 ) {
+  const allowed = new Set<string>()
+  if (name === featureAssembly) {
+    for (const feature of features) {
+      allowed.add(featureEngines[feature])
+    }
+  }
+
   for (const forbidden of crateRestrictions[name] ?? []) {
-    if (dependencies.has(forbidden)) {
+    if (!allowed.has(forbidden) && dependencies.has(forbidden)) {
       throw new Error(`${name}: disallowed capability dependency ${forbidden}`)
     }
   }

@@ -1,50 +1,36 @@
-import { documentConsumer } from '../document-consumer.js'
-import { DocumentContext } from '../document.js'
-import type { DocumentSchema } from '../schema.js'
+import { Document } from '../document.js'
 import { escapeHtml } from './html.js'
-import { configuration } from './preset.js'
+import { type RenderPlugin, configureHandlers } from './plugin.js'
 import type {
-  DocumentInput,
-  HtmlPreset,
+  Fallback,
+  HtmlRenderer,
   Node,
   RenderContext,
-  RenderPlan,
-  Renderer
+  RenderPlan
 } from './types.js'
 
 export type {
   Node,
   Document,
-  DocumentInput,
-  HtmlPreset,
-  Renderer,
+  HtmlRenderer,
   RenderContext,
   RenderPlan,
-  RenderSession,
   RenderedChild,
   Handler,
   Fallback
 } from './types.js'
-export { RenderPlugin } from './plugin.js'
-export { PresetBuilder } from './preset.js'
-export type { RegistrationHandle } from './preset.js'
+export type { RenderHandlers, RenderPlugin } from './plugin.js'
 
 export function createRenderer(
-  preset: HtmlPreset,
-  { schema }: { schema?: DocumentSchema | undefined } = {}
-): Renderer {
-  const {
-    handlers,
-    requiredContracts,
-    fallback: renderFallback
-  } = configuration(preset)
+  configure: RenderPlugin,
+  renderFallback: Fallback = value => value
+): HtmlRenderer {
+  const { handlers, requiredContracts } = configureHandlers(configure)
 
-  function createSession(document: DocumentInput) {
-    const context = schema
-      ? schema.createDocument(document)
-      : document instanceof DocumentContext
-        ? document
-        : new DocumentContext(document)
+  function render(context: Document, plan: RenderPlan = {}) {
+    if (!(context instanceof Document)) {
+      throw new TypeError('Expected a validated document')
+    }
 
     for (const [kind, definition] of requiredContracts) {
       if (!context.hasDefinition(definition)) {
@@ -52,121 +38,106 @@ export function createRenderer(
       }
     }
 
-    function render(plan: RenderPlan = {}) {
-      const roots = (plan.roots ?? Array.from(context.children())).map(node =>
-        context.node(node)
-      )
+    const roots = (plan.roots ?? context.children).map(node =>
+      context.node(node)
+    )
 
-      const omitted = new Set(
-        [...(plan.omittedNodes ?? [])].map(node => context.node(node))
-      )
+    const omitted = new Set(
+      [...(plan.omittedNodes ?? [])].map(node => context.node(node))
+    )
 
-      const replacements = new Map(
-        [...(plan.childText ?? [])].map(([node, text]) => {
-          if (typeof text !== 'string') {
-            throw new TypeError('Child text must be a string')
-          }
-
-          return [context.node(node), text] as const
-        })
-      )
-
-      if (
-        plan.rootSeparator !== undefined &&
-        typeof plan.rootSeparator !== 'string'
-      ) {
-        throw new TypeError('Root separator must be a string')
-      }
-
-      const fallback = (value: Node) => {
-        const node = context.node(value)
-
-        const output = renderFallback(
-          escapeHtml(context.source.slice(node.span))
-        )
-        if (typeof output !== 'string') {
-          throw new TypeError('Render fallback must return an HTML string')
+    const replacements = new Map(
+      [...(plan.childText ?? [])].map(([node, text]) => {
+        if (typeof text !== 'string') {
+          throw new TypeError('Child text must be a string')
         }
 
-        return output
-      }
+        return [context.node(node), text] as const
+      })
+    )
 
-      function renderNode(value: Node, insideLink = false): string {
-        const node = context.node(value)
-        if (omitted.has(node)) return ''
-
-        const handler = handlers.get(node.kind)
-        if (!handler) return fallback(node)
-
-        const { ancestors, index } = context.location(node)
-
-        const renderContext: RenderContext = {
-          insideLink,
-          source: context.source.text,
-          ancestors,
-          index,
-          matches: (node, definition) => context.matches(node, definition),
-
-          parent: (definition, distance = 1) => {
-            if (!Number.isInteger(distance) || distance < 1) return undefined
-
-            const parent = ancestors.at(-distance)
-
-            return parent && context.matches(parent, definition)
-              ? parent
-              : undefined
-          },
-
-          escape: escapeHtml,
-
-          renderChildren: (join = '', options = {}) => {
-            const replacement = replacements.get(node)
-            if (replacement !== undefined) return escapeHtml(replacement)
-
-            const children = Array.from(context.children(node)).filter(
-              child => !omitted.has(child)
-            )
-
-            const renderChild = (child: Node) =>
-              renderNode(child, insideLink || options.insideLink === true)
-
-            return typeof join === 'string'
-              ? children.map(renderChild).join(join)
-              : join(
-                  Object.freeze(
-                    children.map(node =>
-                      Object.freeze({ node, html: renderChild(node) })
-                    )
-                  )
-                )
-          },
-
-          renderNode: node => renderNode(node, insideLink),
-          sourceSlice: span => context.source.slice(span),
-          fallback
-        }
-
-        const output = handler(node, renderContext)
-        if (typeof output !== 'string') {
-          throw new TypeError('Render handlers must return HTML strings')
-        }
-
-        return output
-      }
-
-      return roots
-        .filter(node => !omitted.has(node))
-        .map(node => renderNode(node))
-        .join(plan.rootSeparator ?? '')
+    if (
+      plan.rootSeparator !== undefined &&
+      typeof plan.rootSeparator !== 'string'
+    ) {
+      throw new TypeError('Root separator must be a string')
     }
 
-    return Object.freeze({ context, render })
+    const fallback = (value: Node) => {
+      const node = context.node(value)
+
+      const output = renderFallback(escapeHtml(context.source.slice(node.span)))
+      if (typeof output !== 'string') {
+        throw new TypeError('Render fallback must return an HTML string')
+      }
+
+      return output
+    }
+
+    function renderNode(value: Node, insideLink = false): string {
+      const node = context.node(value)
+      if (omitted.has(node)) return ''
+
+      const handler = handlers.get(node.kind)
+      if (!handler) return fallback(node)
+
+      const { ancestors, index } = context.location(node)
+
+      const renderContext: RenderContext = {
+        insideLink,
+        document: context,
+        ancestors,
+        index,
+
+        parent: (definition, distance = 1) => {
+          if (!Number.isInteger(distance) || distance < 1) return undefined
+
+          const parent = ancestors.at(-distance)
+
+          return parent && context.matches(parent, definition)
+            ? parent
+            : undefined
+        },
+
+        escape: escapeHtml,
+
+        renderChildren: (join = '', options = {}) => {
+          const replacement = replacements.get(node)
+          if (replacement !== undefined) return escapeHtml(replacement)
+
+          const children = node.children.filter(child => !omitted.has(child))
+
+          const renderChild = (child: Node) =>
+            renderNode(child, insideLink || options.insideLink === true)
+
+          return typeof join === 'string'
+            ? children.map(renderChild).join(join)
+            : join(
+                Object.freeze(
+                  children.map(node =>
+                    Object.freeze({ node, html: renderChild(node) })
+                  )
+                )
+              )
+        },
+
+        renderNode: node => renderNode(node, insideLink),
+        fallback
+      }
+
+      const output = handler(node, renderContext)
+      if (typeof output !== 'string') {
+        throw new TypeError('Render handlers must return HTML strings')
+      }
+
+      return output
+    }
+
+    return roots
+      .filter(node => !omitted.has(node))
+      .map(node => renderNode(node))
+      .join(plan.rootSeparator ?? '')
   }
 
-  return Object.freeze({
-    createSession,
-    render: documentConsumer((document, plan?: RenderPlan) =>
-      createSession(document).render(plan)
-    )
-  })
+  return Object.freeze({ render })
 }

@@ -8,7 +8,7 @@ export const operations = Object.freeze({
     params: [],
     result: 'configuration',
     configuration: true,
-    requestSchema: 'ExtractorOptions'
+    requestSchema: 'MessageExtractorOptions'
   },
   configureRenderer: {
     name: 'configureRenderer',
@@ -17,7 +17,7 @@ export const operations = Object.freeze({
     params: [],
     result: 'configuration',
     configuration: true,
-    requestSchema: 'PlainTextOptions'
+    requestSchema: 'PlainTextRendererOptions'
   },
   extract: {
     name: 'extract',
@@ -26,7 +26,7 @@ export const operations = Object.freeze({
     params: [],
     result: 'extraction',
     configuration: false,
-    responseSchema: 'Extraction'
+    responseSchema: 'MessageExtraction'
   },
   projectDocument: {
     name: 'projectDocument',
@@ -37,7 +37,7 @@ export const operations = Object.freeze({
     configuration: false,
     requestSchema: 'DocumentProjections',
     projectionResponses: {
-      extract: 'Extraction',
+      extract: 'MessageExtraction',
       plainText: 'Text',
       planReferenceEmbedding: 'ReferenceEmbeddingPlan',
       unembedReferences: 'Text'
@@ -55,7 +55,7 @@ export const operations = Object.freeze({
 
 export const processingExtension = Object.freeze({
   name: 'traq.processing',
-  id: '59c81a32245e256b6e629c66c866d8013bca9bf58c23c1f4b8c612cace580a93',
+  id: '0d40d59627f53146d78028d982a4b2c50198e2f16ea732a367c34290c3361fca',
   exports: {
     configure_extractor: { params: [], results: ['i32'] },
     configure_renderer: { params: [], results: ['i32'] },

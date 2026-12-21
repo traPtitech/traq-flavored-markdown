@@ -18,28 +18,28 @@
   },
   "exports": {
     ".": {
-      "types": "./dist/typescript/src/index.d.ts",
-      "import": "./dist/typescript/src/index.js"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./nodes": {
-      "types": "./dist/typescript/src/nodes.d.ts",
-      "import": "./dist/typescript/src/nodes.js"
+      "types": "./dist/nodes.d.ts",
+      "import": "./dist/nodes.js"
     },
     "./renderer": {
-      "types": "./dist/typescript/src/renderer/index.d.ts",
-      "import": "./dist/typescript/src/renderer/index.js"
+      "types": "./dist/renderer/index.d.ts",
+      "import": "./dist/renderer/index.js"
     },
     "./editor": {
-      "types": "./dist/typescript/src/editor/index.d.ts",
-      "import": "./dist/typescript/src/editor/index.js"
+      "types": "./dist/editor/index.d.ts",
+      "import": "./dist/editor/index.js"
     },
     "./messages": {
-      "types": "./dist/typescript/src/messages.d.ts",
-      "import": "./dist/typescript/src/messages.js"
+      "types": "./dist/messages.d.ts",
+      "import": "./dist/messages.js"
     },
     "./adapters": {
-      "types": "./dist/typescript/src/adapters/index.d.ts",
-      "import": "./dist/typescript/src/adapters/index.js"
+      "types": "./dist/adapters/index.d.ts",
+      "import": "./dist/adapters/index.js"
     },
     "./index.css": "./dist/index.css"
   },

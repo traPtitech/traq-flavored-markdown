@@ -25,12 +25,12 @@ impl Grammar {
         definition: GrammarBuilder,
         make_text: super::plugin::TextFactory,
         block_policy: Option<std::sync::Arc<dyn super::block::BlockPolicy>>,
-    ) -> Self {
+    ) -> Result<Self, BuildError> {
         let mut inline = Vec::new();
         let mut block = Vec::new();
         let mut text = Vec::new();
 
-        for rule in definition.rules() {
+        for rule in definition.rules()? {
             match rule {
                 Contribution::Inline(rule) => inline.push(rule.clone()),
                 Contribution::Block(rule) => block.push(rule.clone()),
@@ -50,7 +50,7 @@ impl Grammar {
             }
         }
 
-        Self {
+        Ok(Self {
             data: std::sync::Arc::new(Compilation {
                 definition,
                 inline,
@@ -60,7 +60,7 @@ impl Grammar {
                 make_text,
                 dispatch,
             }),
-        }
+        })
     }
 
     pub(super) fn inline_rules(&self) -> &[InlineRule] {
@@ -96,7 +96,10 @@ impl Grammar {
     }
 
     pub fn describe(&self) -> String {
-        self.data.definition.describe()
+        self.data
+            .definition
+            .describe()
+            .expect("compiled grammar has a valid order")
     }
 }
 
@@ -106,6 +109,7 @@ pub enum BuildError {
     Duplicate { element: String },
     Missing { element: String },
     DuplicateName { scope: String, name: String },
+    PrecedenceCycle { phase: super::ParsePhase },
 }
 
 impl BuildError {
@@ -114,6 +118,7 @@ impl BuildError {
             Self::Duplicate { .. } => "duplicate_registration",
             Self::Missing { .. } => "missing_registration",
             Self::DuplicateName { .. } => "duplicate_name",
+            Self::PrecedenceCycle { .. } => "cyclic_precedence",
         }
     }
 }
@@ -132,6 +137,9 @@ impl std::fmt::Display for BuildError {
             Self::Duplicate { element } => write!(f, "duplicate registration: {element}"),
             Self::Missing { element } => write!(f, "missing registration: {element}"),
 
+            Self::PrecedenceCycle { phase } => {
+                write!(f, "cyclic {} rule precedence", phase.as_str())
+            }
             Self::DuplicateName { scope, name } => {
                 write!(f, "duplicate name {name:?} in {scope}")
             }

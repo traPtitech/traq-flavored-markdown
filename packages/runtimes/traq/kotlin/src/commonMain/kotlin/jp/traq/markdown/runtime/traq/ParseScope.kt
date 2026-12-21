@@ -19,14 +19,14 @@ class ParseScope internal constructor() {
     }
 
     fun extract(origin: Origin = Origin("")) {
-        add(Projection.Extract(ExtractorOptions(origin.value)))
+        add(Projection.Extract(MessageExtractorOptions(origin.value)))
     }
 
     fun plainText(
         origin: Origin = Origin(""),
         whitespace: WhitespacePolicy = WhitespacePolicy.COLLAPSE,
     ) {
-        add(Projection.PlainText(PlainTextOptions(origin.value, whitespace)))
+        add(Projection.PlainText(PlainTextRendererOptions(origin.value, whitespace)))
     }
 
     fun planReferenceEmbedding() {
@@ -56,14 +56,14 @@ class ParseScope internal constructor() {
  */
 class ParseResult internal constructor(
     private val document: Document?,
-    private val extraction: Extraction? = null,
+    private val extraction: MessageExtraction? = null,
     private val plainText: String? = null,
     private val referenceEmbeddingPlan: ReferenceEmbeddingPlan? = null,
     private val unembeddedReferences: String? = null,
 ) {
     fun requireDocument(): Document = checkNotNull(document) { "Select ast() to read the document" }
 
-    fun requireExtraction(): Extraction = checkNotNull(extraction) { "Select extract() to read the extraction" }
+    fun requireExtraction(): MessageExtraction = checkNotNull(extraction) { "Select extract() to read the extraction" }
 
     fun requirePlainText(): String = checkNotNull(plainText) { "Select plainText() to read the plain text" }
 

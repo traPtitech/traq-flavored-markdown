@@ -40,10 +40,7 @@ fn custom() -> Custom {
 fn fields_account_for_nested_dynamic_payload_without_per_node_bookkeeping() {
     let payload = custom();
 
-    assert_eq!(
-        payload.payload_bytes(),
-        3 * std::mem::size_of::<String>() + std::mem::size_of::<Detail>() + 6
-    );
+    assert_eq!(payload.payload_bytes(), 3 + 6);
 
     assert_eq!(Detail::Empty.dynamic_payload_bytes(), 0);
     assert_eq!(Wrapped("value".to_owned()).payload_bytes(), 5);

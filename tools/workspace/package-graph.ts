@@ -3,7 +3,6 @@ import path from 'node:path'
 import {
   type WorkspaceOwner,
   allowsOwner,
-  nativePackageNames,
   owners,
   workspaceOwners
 } from './descriptor.ts'
@@ -114,7 +113,10 @@ export function npmPackageGraph(
       owner =>
         [
           owner,
-          Object.keys(manifests[owner].peerDependencies ?? {}).flatMap(name => {
+          Object.keys({
+            ...manifests[owner].peerDependencies,
+            ...manifests[owner].dependencies
+          }).flatMap(name => {
             const dependency = names.get(name)
             if (dependency) return [dependency]
 
@@ -138,7 +140,7 @@ export function npmPackageGraph(
     }
 
     for (const name of Object.keys(manifests[owner].dependencies ?? {})) {
-      if (names.has(name) || name.startsWith('@traq-flavored-markdown/')) {
+      if (owner !== 'runtime-traq' && names.has(name)) {
         throw new Error(`${owner}: internal packages must be peer dependencies`)
       }
     }
@@ -195,23 +197,6 @@ type GoMod = {
   Replace: unknown[] | null
 }
 
-export type GoModule = {
-  directory: string
-  path: string
-  manifest: GoMod
-} & ({ published: true; owner: PackageName } | { published: false })
-
-export type GoPackageGraph = {
-  modules: ReadonlyMap<string, GoModule>
-  graph: DependencyGraph<string>
-  published: Extract<GoModule, { published: true }>[]
-}
-
-const goDirectory = (name: PackageName) =>
-  path
-    .relative(repositoryRoot, path.join(packageRoot(name), 'go'))
-    .replaceAll('\\', '/')
-
 async function readGoMod(root: string, directory: string): Promise<GoMod> {
   const stdout = await captureProcess(
     'go',
@@ -259,140 +244,81 @@ export const privateGoModules = [
   }
 ] as const
 
-export async function readGoPackageGraph(
-  root = repositoryRoot
-): Promise<GoPackageGraph> {
-  const directories = [
-    ...nativePackageNames.map(owner => ({
-      owner,
-      directory: goDirectory(owner),
-      published: true as const
-    })),
-    ...privateGoModules.map(module => ({
-      ...module,
-      published: false as const
-    }))
-  ]
+export const publishedGoModule = {
+  directory: '.',
+  path: 'github.com/traPtitech/traq-flavored-markdown'
+} as const
 
-  const modules = new Map<string, GoModule>()
+export const goModules = [publishedGoModule, ...privateGoModules]
 
-  for (const entry of directories) {
-    const manifest = await readGoMod(root, entry.directory)
+export async function readGoWorkspace(root = repositoryRoot) {
+  return Promise.all(
+    goModules.map(async module => {
+      const manifest = await readGoMod(root, module.directory)
+      if (manifest.Module.Path !== module.path) {
+        throw new Error(`${module.directory}: unexpected Go module path`)
+      }
 
-    modules.set(entry.directory, {
-      ...entry,
-      path: manifest.Module.Path,
-      manifest
+      for (const dependency of manifest.Require ?? []) {
+        if (dependency.Path.startsWith(publishedGoModule.path + '/')) {
+          throw new Error(
+            `${module.directory}: nested Go module ${dependency.Path}`
+          )
+        }
+
+        if (privateGoModules.some(item => item.path === dependency.Path)) {
+          throw new Error(
+            `${module.directory}: dependency on a private Go module`
+          )
+        }
+      }
+
+      return { ...module, manifest }
     })
-  }
-
-  const core = requireGoModule(modules, goDirectory('core'))
-  const suffix = '/' + core.directory
-  if (!core.path.endsWith(suffix)) {
-    throw new Error(`${core.directory}: unexpected Go module path`)
-  }
-
-  const repository = core.path.slice(0, -suffix.length)
-
-  const byPath = new Map(
-    [...modules.values()].map(module => [module.path, module])
   )
-  if (byPath.size !== modules.size) throw new Error('Duplicate Go module path')
+}
 
-  for (const entry of directories) {
-    const module = requireGoModule(modules, entry.directory)
-    const expected = entry.published
-      ? `${repository}/${entry.directory}`
-      : entry.path
+export type GoModule = Awaited<ReturnType<typeof readGoWorkspace>>[number]
 
-    if (module.path !== expected) {
-      throw new Error(`${entry.directory}: unexpected Go module path`)
+function goOwner(pkg: string) {
+  return workspaceOwners.find(owner => {
+    const prefix = `${publishedGoModule.path}/${owners[owner].directory}/go`
+    return pkg === prefix || pkg.startsWith(prefix + '/')
+  })
+}
+
+// The workspace has one distribution module. Production imports define the architectural boundaries.
+export async function validateGoOwnership(root = repositoryRoot) {
+  const imports = await captureProcess(
+    'go',
+    [
+      'list',
+      '-f',
+      '{{.ImportPath}} {{join .Imports " "}}',
+      './packages/...',
+      '.'
+    ],
+    root,
+    { env: { ...process.env, GOWORK: 'off' } }
+  )
+
+  for (const line of imports.trim().split(/\r?\n/)) {
+    const [pkg, ...dependencies] = line.trim().split(' ')
+    const owner = goOwner(pkg)
+    if (pkg !== publishedGoModule.path && !owner) {
+      throw new Error(`Unknown Go package: ${pkg}`)
     }
-  }
 
-  const graph = dependencyGraph(
-    [...modules.values()].map(
-      module =>
-        [
-          module.directory,
-          (module.manifest.Require ?? []).flatMap(requirement => {
-            const dependency = byPath.get(requirement.Path)
-
-            if (dependency) {
-              if (module.published && !dependency.published) {
-                throw new Error(
-                  `${module.directory}: published module depends on a private module`
-                )
-              }
-
-              if (
-                module.published &&
-                dependency.published &&
-                !allowsOwner(module.owner, dependency.owner)
-              ) {
-                throw new Error(
-                  `${module.directory}: upward Go dependency ${dependency.directory}`
-                )
-              }
-
-              return [dependency.directory]
-            }
-
-            if (requirement.Path.startsWith(`${repository}/packages/`)) {
-              throw new Error(
-                `Unknown Go package dependency: ${requirement.Path}`
-              )
-            }
-
-            return []
-          })
-        ] as const
-    )
-  )
-
-  const published = graph.order
-    .map(directory => requireGoModule(modules, directory))
-    .filter(module => module.published)
-
-  return {
-    modules,
-    graph,
-    published
-  }
-}
-
-export function requireGoModule(
-  modules: ReadonlyMap<string, GoModule>,
-  directory: string
-): GoModule {
-  const module = modules.get(directory)
-  if (!module) throw new Error('Unknown Go module: ' + directory)
-  return module
-}
-
-export function validateGoOwnership(go: GoPackageGraph) {
-  for (const module of go.published) {
-    for (const directory of go.graph.dependencies.get(module.directory) ?? []) {
-      const dependency = requireGoModule(go.modules, directory)
-      if (!dependency.published) {
-        throw new Error(
-          `${module.directory}: published module depends on a private module`
-        )
-      }
-
-      if (!allowsOwner(module.owner, dependency.owner)) {
-        throw new Error(
-          `${module.directory}: upward Go dependency ${dependency.directory}`
-        )
-      }
-
+    for (const dependency of dependencies) {
       if (
-        module.owner === 'sdk' &&
-        /^(?:plugin-|profile-)/.test(dependency.owner)
+        dependency !== publishedGoModule.path &&
+        !dependency.startsWith(publishedGoModule.path + '/')
       ) {
-        throw new Error(
-          `${module.directory}: applications supply the Markdown plugins`
-        )
+        continue
+      }
+      const other = goOwner(dependency)
+      if (!other || (owner && !allowsOwner(owner, other))) {
+        throw new Error(`${pkg}: upward Go dependency ${dependency}`)
       }
     }
   }

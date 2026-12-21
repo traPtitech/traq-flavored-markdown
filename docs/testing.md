@@ -49,13 +49,12 @@ individual Go test invocation to avoid stale cache results.
 `check:go-mod-tidy` runs `go mod tidy` on a temporary copy of each workspace Go
 module's manifest with `GOWORK=off`. It reports the expected `go.mod` when
 dependencies need updating. Local replacements in the temporary copies let the
-check resolve internal modules before their release tags exist.
+check resolve the root module before the release tag exists.
 
-`check:go-consumer` creates a temporary module outside the repository with
-`GOWORK=off`, loads the Go SDK and the Wasm from `runtime-traq`, and parses a message. It
-uses local replacements only in that temporary consumer; the published modules
-have no replacements. The release workflow repeats the check against the pushed
-Go tags without local replacements.
+`check:go-consumer` creates a temporary module with `GOWORK=off`. It checks
+the standalone SDK's dependency graph, then exercises the root `tfm` package,
+typed plugin payloads, and bundled Wasm. The release workflow repeats the
+check against the published tag.
 
 ## Generated sources
 

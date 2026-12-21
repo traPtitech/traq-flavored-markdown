@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
+	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
 // wireError represents the WireError contract.

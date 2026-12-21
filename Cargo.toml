@@ -22,6 +22,7 @@ members = [
   "packages/protocol/crates/grammar",
   "packages/protocol/crates/abi-wasm",
   "packages/protocol/crates/wire",
+  "packages/runtimes/traq/crates/traq-markdown",
   "packages/runtimes/traq/crates/grammar",
   "packages/profiles/traq/crates/features",
   "packages/runtimes/traq/crates/processing",

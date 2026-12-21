@@ -3,8 +3,7 @@
 package traqruntime
 
 import (
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
-	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
 
 const inputBytes = 1048576
@@ -21,12 +20,12 @@ var operationRender = binding.Operation{Name: "render", Export: "render", Input:
 
 const processingExtensionName = "traq.processing"
 
-const processingExtensionID = "59c81a32245e256b6e629c66c866d8013bca9bf58c23c1f4b8c612cace580a93"
+const processingExtensionID = "0d40d59627f53146d78028d982a4b2c50198e2f16ea732a367c34290c3361fca"
 
 // ProcessingExtension describes the Wasm contract for traQ processing.
 
-func ProcessingExtension() markdown.WasmExtension {
-	return markdown.WasmExtension{
+func ProcessingExtension() binding.WasmExtension {
+	return binding.WasmExtension{
 		Name: processingExtensionName,
 		ID:   processingExtensionID,
 		Exports: map[string]binding.Signature{

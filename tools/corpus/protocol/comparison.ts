@@ -134,6 +134,7 @@ const revisionSchema = object('Revision', {
 export const artifactSchema = object('CandidateArtifacts', {
   wasmSha256: digest,
   javascriptSha256: digest,
+  workerSha256: keyedRecord(digest, [], ['plainText']),
   contractId: nonempty,
   sourceFingerprint: nonempty
 })

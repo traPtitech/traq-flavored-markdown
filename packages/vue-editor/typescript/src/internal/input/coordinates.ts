@@ -1,3 +1,6 @@
+import type { Node } from '@tiptap/pm/model'
+import { assertEditorRange } from '@traq-flavored-markdown/sdk/editor'
+
 import type { SourceRange } from '../../types.js'
 
 declare const documentPosition: unique symbol
@@ -34,3 +37,21 @@ export const toDocumentRange = (range: SourceRange): DocumentRange =>
     from: toDocumentPosition(range.from),
     to: toDocumentPosition(range.to)
   })
+
+/** AllSelection includes the paragraph delimiters, which are outside the editable text. */
+export const inputRange = (doc: Node, range: SourceRange): DocumentRange => {
+  const end = doc.content.size - 1
+  const clamp = (position: number) => Math.min(end, Math.max(1, position))
+
+  return documentRange({ from: clamp(range.from), to: clamp(range.to) })
+}
+
+export const projectedRange = (doc: Node, range: SourceRange): SourceRange => {
+  const { from, to } = inputRange(doc, range)
+  return Object.freeze({ from: toEditorOffset(from), to: toEditorOffset(to) })
+}
+
+export const checkedDocumentRange = (text: string, range: SourceRange) => {
+  assertEditorRange(text, range)
+  return toDocumentRange(range)
+}

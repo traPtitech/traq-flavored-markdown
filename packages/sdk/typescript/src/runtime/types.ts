@@ -1,42 +1,41 @@
+/// <reference lib="esnext.disposable" preserve="true" />
 import type {
-  DeferredDocument,
-  DocumentContext,
-  DocumentInput,
+  Document,
   DocumentSchema,
-  NodeVariant,
-  ResultRef
+  NodeVariant
 } from '@traq-flavored-markdown/core'
 
-import type { GrammarBuilder } from '../generated/grammar.js'
-import type { GrammarCatalog, GrammarRecipe } from '../generated/protocol.js'
+import type { GrammarCatalog } from '../generated/protocol.js'
+import type { Grammar } from './grammar.js'
 import type { ParsedSyntax } from './syntax.js'
+import type { RuntimeMetadata } from './wasm-instance.js'
 
-export type { DocumentInput } from '@traq-flavored-markdown/core'
 export type { ParsedSyntax } from './syntax.js'
 
-/** An immutable, validated result that all document consumers can reuse. */
-export type ParsedDocument<V extends NodeVariant = NodeVariant> =
-  DocumentContext<V>
-
-export interface DocumentResults {
-  get<T>(ref: ResultRef<T>): T
+declare const result: unique symbol
+export type NativeOutput<T> = { readonly [result]: T }
+export type Outputs<V extends NodeVariant> = Record<
+  string,
+  ((document: Document<V>) => unknown) | NativeOutput<unknown>
+>
+export type ProcessResult<O> = {
+  [K in keyof O]: O[K] extends NativeOutput<infer T>
+    ? T
+    : O[K] extends (...args: never[]) => infer T
+      ? T
+      : never
 }
 
-/** Collects operations over the same document before executing them together. */
-export interface DocumentBuilder<
+export interface Parser<
   V extends NodeVariant = NodeVariant
-> extends DeferredDocument<V> {
-  ast(): DocumentContext<V>
-  materialize(): ResultRef<DocumentContext<V>>
-  project<T>(consume: (document: DocumentContext<V>) => T): ResultRef<T>
-
-  /** Computes the results requested at the time of the call. */
-  collect(): DocumentResults
-}
-
-export interface Parser<V extends NodeVariant = NodeVariant> {
-  parse(source: string): DocumentBuilder<V>
-  parseInline(source: string): DocumentBuilder<V>
+> extends Disposable {
+  parse(source: string): Document<V>
+  parseInline(source: string): Document<V>
+  process<O extends Outputs<V>>(source: string, outputs: O): ProcessResult<O>
+  processInline<O extends Outputs<V>>(
+    source: string,
+    outputs: O
+  ): ProcessResult<O>
   parseWithSyntax(source: string): ParsedSyntax<V>
   parseInlineWithSyntax(source: string): ParsedSyntax<V>
   dispose(): void
@@ -60,6 +59,7 @@ export interface WasmExtension {
 }
 
 export interface RuntimeOptions {
+  readonly sourceText?: { readonly kind: string; readonly field: string }
   readonly extensions?: readonly WasmExtension[]
 }
 
@@ -75,7 +75,7 @@ export interface WasmOperation<Input extends WasmInput = WasmInput> {
 export type WasmRequest<Input extends WasmInput> = Input extends 'text'
   ? string
   : Input extends 'document'
-    ? DocumentInput
+    ? Document
     : unknown
 
 export type WasmArguments<Params extends readonly 'i32'[]> = {
@@ -93,11 +93,18 @@ export interface WasmSession {
   dispose(): void
 }
 
-export interface Runtime<V extends NodeVariant = NodeVariant> {
+export interface Runtime<
+  V extends NodeVariant = NodeVariant
+> extends Disposable {
+  readonly capabilities: {
+    readonly catalog: GrammarCatalog
+    readonly limits: RuntimeMetadata['limits']
+    readonly extensions: readonly string[]
+  }
+  checkOpen(operation: string): void
   readonly schema: DocumentSchema<V>
-  getGrammarCatalog(): GrammarCatalog
-  createParser(recipe: GrammarRecipe): Parser<V>
-  grammar(recipe?: GrammarRecipe): GrammarBuilder<V>
+  snapshotConfiguration(options: unknown): unknown
+  createParser(grammar: Grammar): Parser<V>
   supportsExtension(extension: Pick<WasmExtension, 'name' | 'id'>): boolean
   openExtension(
     extension: Pick<WasmExtension, 'name' | 'id'>,

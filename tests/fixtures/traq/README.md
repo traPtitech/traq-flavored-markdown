@@ -118,3 +118,9 @@ On 2026-12-15, the link payload changed from a destination string to
 `{ kind, url }`. The 211 link nodes in the two AST fixtures were migrated using
 their frozen URLs, link forms, and authored source spans. Images, link labels,
 and destination URL strings retain their fixture values.
+
+On 2026-12-22, the plain-text expectation for `public-727` was reviewed against
+[CommonMark §5.1](https://spec.commonmark.org/0.31.2/#block-quotes). The two
+leading tabs on the second line place `>` beyond the three-column limit for
+a quote marker. The line continues the paragraph, so the literal `>` remains
+in `quote > continued`.

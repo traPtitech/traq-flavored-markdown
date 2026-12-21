@@ -109,8 +109,12 @@ pub(super) fn parse(
         );
     }
 
+    if i == first {
+        return Ok(None);
+    }
+
     let mut node = DraftNode::nodes(
-        source.span_for(lines[first].start..lines[i - 1].end)?,
+        input.span_until(i)?,
         AnyPayload::new(markdown_commonmark_contracts::List {
             kind: if first_marker.ordered {
                 ListKind::Ordered {

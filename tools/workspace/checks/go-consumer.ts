@@ -3,7 +3,7 @@ import path from 'node:path'
 import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
-import { readGoPackageGraph } from '../package-graph.ts'
+import { publishedGoModule } from '../package-graph.ts'
 import { repositoryRoot } from '../paths.ts'
 import { goVersion } from '../release/version.ts'
 
@@ -19,99 +19,81 @@ async function go(directory: string, args: string[], remote: boolean) {
 
 async function checkGoConsumer(version: string, remote = false) {
   goVersion(version)
-  const { published } = await readGoPackageGraph()
-  const packagePath = (owner: string) => {
-    const module = published.find(module => module.owner === owner)
-    if (!module) throw new Error('Missing published Go module for ' + owner)
-
-    return module.path
-  }
-
-  const sdk = packagePath('sdk')
-  const commonmark = packagePath('plugin-commonmark')
-  const extensions = packagePath('plugin-extensions')
-  const traq = packagePath('plugin-traq')
-  const profile = packagePath('profile-traq')
-  const runtimePackage = packagePath('runtime-traq')
-
+  const { path: module } = publishedGoModule
   await withTempDirectory('markdown-go-consumer-', async directory => {
-    const replacements = remote
+    const replacement = remote
       ? ''
-      : `\nreplace (\n${published
-          .map(
-            module =>
-              `  ${module.path} => ${path.join(repositoryRoot, module.directory).replaceAll('\\', '/')}`
-          )
-          .join('\n')}\n)\n`
-
+      : `\nreplace ${module} => ${JSON.stringify(repositoryRoot.replaceAll('\\', '/'))}\n`
     await Bun.write(
       path.join(directory, 'go.mod'),
-      `module example.com/markdown-go-consumer\n\ngo 1.26.0\n\nrequire ${sdk} ${version}\n${replacements}`
+      `module example.com/markdown-go-consumer\n\ngo 1.26.0\n\nrequire ${module} ${version}\n${replacement}`
     )
     await Bun.write(
       path.join(directory, 'consumer_test.go'),
-      `package consumer\n\nimport _ "${sdk}"\n`
+      `package consumer\n\nimport _ "${module}/packages/sdk/go"\n`
     )
 
     await go(directory, ['mod', 'tidy'], remote)
 
-    const standalone = await go(directory, ['list', '-m', 'all'], remote)
-
-    if (
-      [commonmark, extensions, traq, profile, runtimePackage].some(plugin =>
-        standalone.includes(plugin + ' ')
-      )
-    ) {
-      throw new Error('The standalone Go SDK resolves plugin modules')
-    }
-
-    await Bun.write(
-      path.join(directory, 'go.mod'),
-      `module example.com/markdown-go-consumer\n\ngo 1.26.0\n\nrequire (\n${[profile, runtimePackage].map(module => '  ' + module + ' ' + version).join('\n')}\n)\n${replacements}`
+    const standalone = await go(
+      directory,
+      ['list', '-deps', '-test', './...'],
+      remote
     )
+    if (
+      standalone
+        .split(/\r?\n/)
+        .some(pkg =>
+          ['plugins', 'profiles', 'runtimes'].some(layer =>
+            pkg.startsWith(`${module}/packages/${layer}/`)
+          )
+        )
+    ) {
+      throw new Error('The standalone Go SDK resolves plugin packages')
+    }
 
     await Bun.write(
       path.join(directory, 'consumer_test.go'),
       `package consumer
 
 import (
-  "context"
-  "testing"
+    "testing"
 
-  traqprofile "${profile}"
-  traqruntime "${runtimePackage}"
+    "${module}"
+    commonmark "${module}/packages/plugins/commonmark/go"
 )
 
 func TestBundledRuntime(t *testing.T) {
-  ctx := context.Background()
-  runtime, err := traqruntime.NewRuntime(ctx)
-  if err != nil { t.Fatal(err) }
-  defer runtime.Close()
-  parser, err := runtime.NewParser(ctx, traqprofile.V1())
-  if err != nil { t.Fatal(err) }
-  defer parser.Close()
-  document, err := parser.Parse("**outside workspace**").AST(ctx)
-  if err != nil { t.Fatal(err) }
-  if document == nil || len(document.Children()) == 0 { t.Fatal("empty document") }
+    ctx:=t.Context()
+    runtime,err:=tfm.NewRuntime(ctx)
+    if err!=nil{t.Fatal(err)}
+    defer runtime.Close()
+
+    parser,err:=runtime.NewParser(ctx,tfm.V1())
+    if err!=nil{t.Fatal(err)}
+
+    document,err:=parser.ParseInline(ctx,"**outside workspace**")
+    if err!=nil{t.Fatal(err)}
+    if _,ok,err:=tfm.PayloadAs[commonmark.Strong](document.Children()[0]);!ok||err!=nil{t.Fatalf("strong: %v %v",ok,err)}
+
+    renderer,err:=runtime.NewPlainTextRenderer(ctx,tfm.PlainTextRendererOptions{})
+    if err!=nil{t.Fatal(err)}
+
+    var text string
+    if err:=parser.Process(ctx,"**test**",renderer.Output(&text));err!=nil||text!="test"{t.Fatalf("render: %q %v",text,err)}
 }
 `
     )
 
     await go(directory, ['mod', 'tidy'], remote)
-
     if (remote) {
       const resolved = await go(
         directory,
-        ['list', '-m', '-f', '{{.Path}}@{{.Version}}', 'all'],
+        ['list', '-m', '-f', '{{.Version}}', module],
         true
       )
-
-      for (const module of published) {
-        if (!resolved.includes(`${module.path}@${version}`)) {
-          throw new Error(
-            `${module.directory}: Go consumer resolved wrong version`
-          )
-        }
+      if (resolved.trim() !== version) {
+        throw new Error('Go consumer resolved wrong version')
       }
     }
 
@@ -119,7 +101,7 @@ func TestBundledRuntime(t *testing.T) {
   })
 
   console.log(
-    `External Go consumer passed with GOWORK=off (${remote ? 'published tags' : 'local release candidate'})`
+    `External Go consumer passed with GOWORK=off (${remote ? 'published tag' : 'local release candidate'})`
   )
 }
 

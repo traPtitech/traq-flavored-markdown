@@ -35,7 +35,7 @@ implementations, and SDK export names. `bindings::grammar(name)` shares a cached
 native grammar; `bindings::preset_exports()` reads metadata without compiling a
 grammar. The public SDK derives its preset constants from this catalog.
 
-`bindings::bundled()` is an editable catalog for distribution tooling, not a
+`bindings::bundled()` is a shared catalog for distribution tooling, not a
 global parser registry. Normal Wasm and SDK preset selection does not rebuild a
 grammar through it. Other distributions can compose a catalog with
 `traq_markdown_grammar::bindings::Catalog`. Distribution DTOs and JSON export

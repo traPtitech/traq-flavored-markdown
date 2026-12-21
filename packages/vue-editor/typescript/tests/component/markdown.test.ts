@@ -4,13 +4,13 @@ import { nextTick } from 'vue'
 import {
   focus,
   getEditor,
-  installReferenceInputFixture,
+  installMarkdownEditorFixture,
   lastValue,
   makeInput,
   press
 } from './markdownFixture.js'
 
-installReferenceInputFixture()
+installMarkdownEditorFixture()
 
 describe('Markdown line break input paths', () => {
   it.each([

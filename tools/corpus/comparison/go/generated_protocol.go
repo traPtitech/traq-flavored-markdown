@@ -32,10 +32,11 @@ type Revision struct {
 }
 
 type CandidateArtifacts struct {
-	WasmSHA256        string `json:"wasmSha256"`
-	JavascriptSHA256  string `json:"javascriptSha256"`
-	ContractID        string `json:"contractId"`
-	SourceFingerprint string `json:"sourceFingerprint"`
+	WasmSHA256        string            `json:"wasmSha256"`
+	JavascriptSHA256  string            `json:"javascriptSha256"`
+	WorkerSHA256      map[string]string `json:"workerSha256"`
+	ContractID        string            `json:"contractId"`
+	SourceFingerprint string            `json:"sourceFingerprint"`
 }
 
 type DependencyVersions struct {

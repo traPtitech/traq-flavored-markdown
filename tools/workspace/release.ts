@@ -1,5 +1,6 @@
 import path from 'node:path'
 
+import { npmPackages } from './descriptor.ts'
 import { readPackageManifest } from './infrastructure/npm-manifest.ts'
 import { captureProcess, runProcess } from './infrastructure/process.ts'
 import { npmPackageGraph, readPackageManifests } from './package-graph.ts'
@@ -14,7 +15,8 @@ import {
 import { parseVersion } from './release/version.ts'
 
 const registry = 'https://registry.npmjs.org'
-const packageName = (name: PackageName) => `@traq-flavored-markdown/${name}`
+const packageName = (owner: PackageName) =>
+  '@traq-flavored-markdown/' + npmPackages[owner]
 
 const modes = [
   'prepare',
@@ -40,6 +42,7 @@ export type Manifest = {
   version: string
   private?: boolean
   publishConfig?: { access?: string; registry?: string }
+  dependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
 }
 
@@ -59,9 +62,13 @@ const validVersion = (version: string) => {
   }
 }
 
-const internalPeers = (manifest: Manifest, workspace: Workspace) =>
-  Object.entries(manifest.peerDependencies ?? {}).filter(([dependency]) =>
-    packageNames.some(name => workspace.packages[name].name === dependency)
+const internalDependencies = (manifest: Manifest, workspace: Workspace) =>
+  (['peerDependencies', 'dependencies'] as const).flatMap(section =>
+    Object.entries(manifest[section] ?? {}).flatMap(([dependency, version]) =>
+      packageNames.some(owner => workspace.packages[owner].name === dependency)
+        ? [{ section, dependency, version }]
+        : []
+    )
   )
 
 export const parseRelease = (args: string[]): Release => {
@@ -117,11 +124,8 @@ export const validateWorkspace = (workspace: Workspace, version?: string) => {
       )
     }
 
-    const peers = internalPeers(manifest, workspace)
-    if (
-      version !== undefined &&
-      peers.some(([, peerVersion]) => peerVersion !== version)
-    ) {
+    const peers = internalDependencies(manifest, workspace)
+    if (version !== undefined && peers.some(peer => peer.version !== version)) {
       throw new Error(`${name} peer dependencies do not match the release`)
     }
   }
@@ -143,11 +147,11 @@ const capture = async (args: string[]) =>
   (await captureProcess(args[0], args.slice(1), repositoryRoot)).trim()
 
 const releasePorts: ReleasePorts = {
-  async npmVersion(name, version) {
+  async publishedIntegrity(name, version) {
     const response = await fetch(
       `${registry}/${encodeURIComponent(name)}/${version}`
     )
-    if (response.status === 404) return false
+    if (response.status === 404) return undefined
 
     if (!response.ok) {
       throw new Error(
@@ -155,7 +159,34 @@ const releasePorts: ReleasePorts = {
       )
     }
 
-    return true
+    const metadata = (await response.json()) as {
+      dist?: { integrity?: unknown }
+    }
+    const integrity = metadata.dist?.integrity
+    if (typeof integrity !== 'string' || !integrity) {
+      throw new Error('Missing registry integrity: ' + name)
+    }
+
+    return integrity
+  },
+
+  async archiveIntegrity(name) {
+    const json = await capture([
+      npm,
+      'pack',
+      '--workspace=' + name,
+      '--json',
+      '--ignore-scripts',
+      '--dry-run'
+    ])
+    const archive = (
+      JSON.parse(json) as { name: string; integrity?: string }[]
+    )[0]
+    if (!archive?.integrity || archive.name !== name) {
+      throw new Error('Cannot identify prepared package: ' + name)
+    }
+
+    return archive.integrity
   },
 
   async tagRevision(tag) {
@@ -281,8 +312,12 @@ export const runRelease = async (args: string[]) => {
     ])
 
     for (const name of graph.order) {
-      const fields = internalPeers(workspace.packages[name], workspace).map(
-        ([peer]) => `peerDependencies.${peer}=${release.version}`
+      const fields = internalDependencies(
+        workspace.packages[name],
+        workspace
+      ).map(
+        ({ section, dependency }) =>
+          section + '.' + dependency + '=' + release.version
       )
 
       if (fields.length) {

@@ -82,6 +82,20 @@ missing selection. An empty string is a valid result. For extraction and
 rendering, use `Origin(baseUrl)` to specify a link origin or omit it to
 use the default.
 
+The `MessageExtraction.messageMarkdown` field retains the message body as Markdown.
+Use `plainText()` to display the text without formatting. A `ReferenceEmbeddingPlan`
+keeps the original source, so you can resolve references after the parser closes.
+
+```kotlin
+val plan = withParser(v1) {
+    parse(source) { planReferenceEmbedding() }.requireReferenceEmbeddingPlan()
+}
+val embedded = plan.apply { kind, name -> lookupId(kind, name) }
+```
+
+Return `null` for an unresolved lookup. The first successful lookup consumes
+its candidate range. Later overlapping candidates are skipped.
+
 Supply a recipe, a `configure` block, or both. Use `v1` for traQ syntax.
 A `configure` block without a recipe starts with no plugins. Add `CORE` to
 supply the required text provider. Omitting both arguments is a compile error.
@@ -97,9 +111,12 @@ val commonMark = withParser(configure = { addPlugin(CORE) }) { parse(source) }
 val custom = withParser(configure = {
     addPlugin(CORE)
     addPlugin(MATH)
-    moveRuleBefore(inlineRule(MATH, "math"), inlineRule(CORE, "code"))
+    before(inlineRule(MATH, "math"), inlineRule(CORE, "code"))
 }) { parse(source) }
 ```
+
+Use `before` to declare a rule priority. Constraints resolve together and a cycle
+fails parser creation. Removing a plugin drops constraints involving its rules.
 
 Put the loop inside the block to reuse one parser. Both forms of `withParser`
 lend a `Parser<Traq>`, even when you customize the grammar. Import `Parser`
@@ -141,7 +158,7 @@ val origin = Origin(baseUrl)
 val texts = withPlainTextRenderer(origin, WhitespacePolicy.PRESERVE) {
     documents.map { render(it) }
 }
-val extractions = withExtractor(origin) {
+val extractions = withMessageExtractor(origin) {
     documents.map { extract(it) }
 }
 ```

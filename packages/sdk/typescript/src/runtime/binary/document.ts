@@ -1,10 +1,10 @@
 import {
-  type DocumentContext,
+  type Document,
   FlatInput,
   type FlatRecord,
   SourceText,
   documentLimits
-} from '@traq-flavored-markdown/core'
+} from '@traq-flavored-markdown/core/spi'
 
 import {
   external,
@@ -71,11 +71,16 @@ export function readReply(bytes: Uint8Array, layout: Layout, original: string) {
       : decoder.decode(bytes.subarray(syntaxEnd, sourceEnd))
   )
 
-  if (source.byteLength > documentLimits.sourceBytes) return invalid()
+  if (
+    source.text !== original ||
+    source.byteLength > documentLimits.sourceBytes
+  ) {
+    return invalid()
+  }
 
   const records: FlatRecord[] = []
   let offset = base
-  let textBytes = 0
+  const budget = { remaining: Number(documentLimits.payloadBytes) }
 
   for (let i = 0; i < count; i++) {
     const at = header.size + i * record.size
@@ -103,13 +108,17 @@ export function readReply(bytes: Uint8Array, layout: Layout, original: string) {
 
     let data: unknown
 
-    if (flags === sourceText && kind === 'commonmark.text') {
+    if (
+      flags === sourceText &&
+      layout.sourceText &&
+      kind === layout.sourceText.kind
+    ) {
       if (next !== offset) return invalid()
-      textBytes += span.end - span.start
-      if (textBytes > documentLimits.payloadBytes) return invalid()
-      data = { value: source.slice(span) }
+      budget.remaining -= span.end - span.start
+      if (budget.remaining < 0) return invalid()
+      data = { [layout.sourceText.field]: source.slice(span) }
     } else if (flags === 0) {
-      const input = new Reader(bytes.subarray(offset, next))
+      const input = new Reader(bytes.subarray(offset, next), budget)
       data = codec.read(input)
       input.finish()
     } else return invalid()
@@ -145,7 +154,7 @@ export function readReply(bytes: Uint8Array, layout: Layout, original: string) {
 }
 
 export function writeDocument(
-  document: DocumentContext,
+  document: Document,
   layout: Layout,
   limit: number
 ) {
@@ -158,18 +167,20 @@ export function writeDocument(
   for (let id = 0; id < count; id++) {
     const node = document.nodeAt(id)
     const kind = layout.ids.get(node.kind) ?? invalid()
-    const parent = document.parent(node)
+    const parent = document.parentOf(node)
     const at = header.size + id * record.size
     const offset = w.offset - base
     const { span, data } = node
     let flags = 0
 
     if (
-      node.kind === 'commonmark.text' &&
+      layout.sourceText &&
+      node.kind === layout.sourceText.kind &&
       data &&
       typeof data === 'object' &&
-      'value' in data &&
-      data.value === document.source.slice(span) &&
+      Object.hasOwn(data, layout.sourceText.field) &&
+      (data as Record<string, unknown>)[layout.sourceText.field] ===
+        document.source.slice(span) &&
       Object.keys(data).length === 1
     ) {
       flags = sourceText
@@ -179,7 +190,7 @@ export function writeDocument(
 
     const view = new DataView(w.bytes.buffer, at, record.size)
     record.setKind(view, kind)
-    record.setParent(view, parent ? document.id(parent) : root)
+    record.setParent(view, parent ? document.indexOf(parent) : root)
     record.setEnd(view, document.subtreeEnd(node))
     record.setFlags(view, flags)
     record.setStartByte(view, span.start)

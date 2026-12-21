@@ -1,16 +1,23 @@
-import type { DocumentConsumer } from '@traq-flavored-markdown/core'
+import type { Document } from '@traq-flavored-markdown/core'
+import type { RenderHandlers } from '@traq-flavored-markdown/core/renderer'
 
-import type { MessageResourceLink } from '../traq/messages/analysis.js'
-import type { HtmlRendererOptions } from '../traq/profile/options.js'
+import type { MessageResourceLink } from '../messages/analysis.js'
+import type { HtmlRendererOptions } from '../profile/options.js'
 
-export interface MessageRendererOptions extends HtmlRendererOptions {
+export interface MessageViewOptions extends Omit<
+  HtmlRendererOptions,
+  'configure'
+> {
   origin: string
+  configure?(views: {
+    standard: RenderHandlers
+    condensed: RenderHandlers
+  }): void
 }
 
-export interface MessageRenderer {
-  readonly renderStandard: DocumentConsumer<string>
-  readonly renderCondensed: DocumentConsumer<string>
-  readonly extractResourceLinks: DocumentConsumer<
-    readonly MessageResourceLink[]
-  >
+export interface MessageView {
+  renderStandard(document: Document): string
+  renderCondensed(document: Document): string
+  resourceLinks(document: Document): readonly MessageResourceLink[]
+  endsWithResourceLink(document: Document): boolean
 }

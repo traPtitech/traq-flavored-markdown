@@ -21,7 +21,7 @@ class GrammarIdTest {
     fun grammarEditsUseNumericRuleIds() {
         val configuration =
             encodeConfiguration(GrammarRecipe.Empty) {
-                moveRuleBefore(rule(RuleId(2)), rule(RuleId(1)))
+                before(rule(RuleId(2)), rule(RuleId(1)))
                 setRuleOrder(listOf(rule(RuleId(2)), rule(RuleId(1))))
             }
         val json = Json.parseToJsonElement(configuration.decodeToString())
@@ -61,8 +61,8 @@ class GrammarIdTest {
         binding.encodeGrammar(GrammarRecipe.Empty) {
             assertEquals(inline, rule(inline.id))
             assertFailsWith<IllegalArgumentException> { rule(RuleId(2)) }
-            assertFailsWith<IllegalArgumentException> { moveRuleBefore(inline, block) }
-            assertFailsWith<IllegalArgumentException> { moveRuleBefore(inline, foreign) }
+            assertFailsWith<IllegalArgumentException> { before(inline, block) }
+            assertFailsWith<IllegalArgumentException> { before(inline, foreign) }
             assertFailsWith<IllegalArgumentException> { setRuleOrder(listOf(block, foreign)) }
             setRuleOrder(listOf(block, inline))
         }

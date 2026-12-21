@@ -1,12 +1,12 @@
 import path from 'node:path'
 
-import type * as CandidateSDK from '@traq-flavored-markdown/sdk'
+import type * as CandidateSDK from '@traq-flavored-markdown/sdk/spi'
 import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
 import { createMathRenderer } from '@traq-flavored-markdown/plugin-extensions/math'
 import { v1 } from '@traq-flavored-markdown/profile-traq'
 import { createPresentationAdapters } from '@traq-flavored-markdown/profile-traq/adapters'
 import { schema } from '@traq-flavored-markdown/profile-traq/nodes'
-import { createMessageRenderer } from '@traq-flavored-markdown/profile-traq/renderer'
+import { createMessageView } from '@traq-flavored-markdown/profile-traq/renderer'
 
 import type { ComparisonPlan } from '../../protocol/comparison.ts'
 import type { Profile } from '../runner.ts'
@@ -43,7 +43,7 @@ export async function frontendAdapters({
   } = await import(Bun.pathToFileURL(baselinePackage).href)
 
   const { createRuntime }: typeof CandidateSDK = await import(
-    Bun.pathToFileURL(path.join(candidateDirectory, 'index.js')).href
+    Bun.pathToFileURL(path.join(candidateDirectory, 'spi.js')).href
   )
 
   const href = (type: string, id: string) =>
@@ -72,7 +72,9 @@ export async function frontendAdapters({
   const beforeInitializationMs = performance.now() - started
   const bytes = new Uint8Array(await Bun.file(wasm).arrayBuffer())
   started = performance.now()
-  const runtime = await createRuntime(bytes, schema)
+  const runtime = await createRuntime(bytes, schema, {
+    sourceText: { kind: 'commonmark.text', field: 'value' }
+  })
 
   try {
     const parser = runtime.createParser(v1)
@@ -81,7 +83,7 @@ export async function frontendAdapters({
       createHighlighter,
       createMathRenderer
     })
-    const views = createMessageRenderer({
+    const views = createMessageView({
       origin,
       ...withDefaultAdapters({
         images: { validate: () => false },
@@ -115,13 +117,9 @@ export async function frontendAdapters({
       source: string
     ) => {
       const document = parser.parse(source)
-      const html = render(document)
-      const resourceLinks = views.extractResourceLinks(document)
-      const results = document.collect()
-
       return {
-        outcome: { kind: 'html' as const, value: results.get(html) },
-        embeddings: results.get(resourceLinks)
+        outcome: { kind: 'html' as const, value: render(document) },
+        embeddings: views.resourceLinks(document)
       }
     }
 

@@ -4,37 +4,52 @@ import {
 } from '../../../../tools/contracts/emitters/source.ts'
 import { OutputManifest } from '../../../../tools/contracts/io/output-manifest.ts'
 import { kotlinSource } from '../../../../tools/workspace/paths.ts'
-import recipe from '../go/v1.json' with { type: 'json' }
+import recipe from '../recipes/v1.json' with { type: 'json' }
 
 // Kotlin/Native has no classpath. Embed the same recipe used by the other hosts.
 export function planProfileBindings() {
   const quote = (value: string) => JSON.stringify(value).replaceAll('$', '\\$')
-  return new OutputManifest().add(
-    'profile-traq',
-    kotlinSource('profile-traq', 'profile/traq/GeneratedRecipe.kt'),
-    sourceFile(
-      lines(
+  return new OutputManifest()
+    .add(
+      'profile-traq',
+      'packages/profiles/traq/go/v1.json',
+      JSON.stringify(recipe, null, 2) + '\n'
+    )
+    .add(
+      'profile-traq',
+      'packages/profiles/traq/typescript/src/generated/recipe.ts',
+      sourceFile(
         '// Generated from the traQ v1 recipe. Do not edit.',
-        'package jp.traq.markdown.profile.traq'
-      ),
-      lines(
-        'import jp.traq.markdown.sdk.GrammarRecipe',
-        'import jp.traq.markdown.sdk.ParsePhase',
-        'import jp.traq.markdown.sdk.RulePrecedence'
-      ),
-      lines(
-        'val v1 = GrammarRecipe(',
-        '    plugins = buildList {',
-        recipe.plugins.map(plugin => `        add(${quote(plugin)})`),
-        '    },',
-        '    before = buildList {',
-        recipe.before.map(
-          ({ phase, rule, anchor }) =>
-            `        add(RulePrecedence(phase = ParsePhase.${phase.toUpperCase()}, rule = ${quote(rule)}, anchor = ${quote(anchor)}))`
-        ),
-        '    },',
-        ')'
+        "import { Grammar } from '@traq-flavored-markdown/sdk'",
+        'export const v1 = new Grammar(' + JSON.stringify(recipe) + ')'
       )
     )
-  )
+    .add(
+      'profile-traq',
+      kotlinSource('profile-traq', 'profile/traq/GeneratedRecipe.kt'),
+      sourceFile(
+        lines(
+          '// Generated from the traQ v1 recipe. Do not edit.',
+          'package jp.traq.markdown.profile.traq'
+        ),
+        lines(
+          'import jp.traq.markdown.sdk.GrammarRecipe',
+          'import jp.traq.markdown.sdk.ParsePhase',
+          'import jp.traq.markdown.sdk.RulePrecedence'
+        ),
+        lines(
+          'val v1 = GrammarRecipe(',
+          '    plugins = buildList {',
+          recipe.plugins.map(plugin => `        add(${quote(plugin)})`),
+          '    },',
+          '    before = buildList {',
+          recipe.before.map(
+            ({ phase, rule, anchor }) =>
+              `        add(RulePrecedence(phase = ParsePhase.${phase.toUpperCase()}, rule = ${quote(rule)}, anchor = ${quote(anchor)}))`
+          ),
+          '    },',
+          ')'
+        )
+      )
+    )
 }

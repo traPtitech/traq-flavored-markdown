@@ -1,7 +1,10 @@
-import type { Document, Node } from '@traq-flavored-markdown/core'
+import type {
+  DocumentTree as Document,
+  NodeInput as Node
+} from '@traq-flavored-markdown/core/spi'
+import { names, schema } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { expect, test } from 'bun:test'
 
-import { names } from '../src/generated/nodes.js'
 import { createHtmlRenderer } from '../src/renderer/index.js'
 
 test('empty highlighted HTML is explicit while undefined selects escaped source', () => {
@@ -19,17 +22,19 @@ test('empty highlighted HTML is explicit while undefined selects escaped source'
   expect(
     createHtmlRenderer({
       highlight: () => ({ kind: 'content', html: '' })
-    }).render(document)
+    }).render(schema.createDocument(document))
   ).toBe('<pre><code class="language-text"></code></pre>\n')
 
   expect(
     createHtmlRenderer({
       highlight: () => ({ kind: 'block', html: '' })
-    }).render(document)
+    }).render(schema.createDocument(document))
   ).toBe('\n')
 
   expect(
-    createHtmlRenderer({ highlight: () => undefined }).render(document)
+    createHtmlRenderer({ highlight: () => undefined }).render(
+      schema.createDocument(document)
+    )
   ).toContain('source')
 })
 
@@ -47,9 +52,11 @@ test('display defaults resolve undefined before HTML and link handlers run', () 
     ]
   }
 
-  expect(createHtmlRenderer({ rawHtml: undefined }).render(raw)).toBe(
-    '&lt;script&gt;evil()&lt;/script&gt;'
-  )
+  expect(
+    createHtmlRenderer({ rawHtml: undefined }).render(
+      schema.createDocument(raw)
+    )
+  ).toBe('&lt;script&gt;evil()&lt;/script&gt;')
 
   const unsafe = {
     source: '[x](javascript:x)',
@@ -69,9 +76,11 @@ test('display defaults resolve undefined before HTML and link handlers run', () 
     ]
   }
 
-  expect(createHtmlRenderer({ validateLink: undefined }).render(unsafe)).toBe(
-    'x'
-  )
+  expect(
+    createHtmlRenderer({ validateLink: undefined }).render(
+      schema.createDocument(unsafe)
+    )
+  ).toBe('x')
 })
 
 test('rejected images use the link policy and escape their labels and attributes', () => {
@@ -100,7 +109,7 @@ test('rejected images use the link policy and escape their labels and attributes
     createHtmlRenderer({
       validateImage: () => false,
       linkAttributes: { target: '_blank', rel: 'noopener' }
-    }).render(document)
+    }).render(schema.createDocument(document))
   ).toBe(
     '<a href="https://example.test/a.png?a=1&amp;b=2" target="_blank" rel="noopener" title="a&quot;b">&lt;image&gt;&amp;</a>'
   )
@@ -109,7 +118,7 @@ test('rejected images use the link policy and escape their labels and attributes
     createHtmlRenderer({
       validateImage: () => false,
       validateLink: () => false
-    }).render(document)
+    }).render(schema.createDocument(document))
   ).toBe('&lt;image&gt;&amp;')
 })
 
@@ -155,7 +164,7 @@ test('a rejected image inside a link keeps the enclosing destination even when i
     createHtmlRenderer({
       validateImage: () => false,
       validateLink: url => url === destination
-    }).render(document)
+    }).render(schema.createDocument(document))
   ).toBe(`<a href="${destination}">badge</a>`)
 })
 
@@ -204,14 +213,16 @@ test('list layout uses visible children and applies item replacement through ren
 
   const view = createHtmlRenderer()
 
-  expect(view.render(document)).toBe(
+  const owned = schema.createDocument(document)
+  const items = owned.children[0]!.children
+  expect(view.render(owned)).toBe(
     '<ol start="3">\n<li>a</li>\n<li>b</li>\n</ol>\n'
   )
 
   expect(
-    view.render(document, {
-      omittedNodes: new Set([first]),
-      childText: new Map([[second, '<replacement>']])
+    view.render(owned, {
+      omittedNodes: new Set([items[0]!]),
+      childText: new Map([[items[1]!, '<replacement>']])
     })
   ).toBe('<ol start="3">\n<li>&lt;replacement&gt;</li>\n</ol>\n')
 })

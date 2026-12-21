@@ -2,9 +2,7 @@ import type { DocumentLimits } from '@traq-flavored-markdown/core'
 import { file } from 'bun'
 
 export const wasmMetadata = (await file(
-  new URL(
-    import.meta.resolve('@traq-flavored-markdown/runtime-traq/contract.json')
-  )
+  new URL(import.meta.resolve('@traq-flavored-markdown/traq/contract.json'))
 ).json()) as {
   contractId: string
   protocolId: string
@@ -17,7 +15,5 @@ export const wasmMetadata = (await file(
 }
 
 export const wasmBytes = await file(
-  new URL(
-    import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
-  )
+  new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
 ).bytes()

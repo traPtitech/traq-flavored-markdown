@@ -20,13 +20,13 @@ func TestContractMismatch(t *testing.T) {
 	}
 
 	other := bytes.ReplaceAll(wasm, []byte(protocolID), []byte(strings.Repeat("0", len(protocolID))))
-	r, err := NewRuntime(context.Background(), other, CombinePayloadFactories())
+	r, err := NewRuntime(context.Background(), other, RuntimeOptions{Payloads: CombinePayloadFactories()})
 	if r != nil || err == nil ||
 		!strings.Contains(err.Error(), "does not match") {
 		t.Fatal(err)
 	}
 
-	if _, err := NewRuntime(context.Background(), []byte{0, 97, 115, 109, 1, 0, 0, 0}, CombinePayloadFactories()); err == nil {
+	if _, err := NewRuntime(context.Background(), []byte{0, 97, 115, 109, 1, 0, 0, 0}, RuntimeOptions{Payloads: CombinePayloadFactories()}); err == nil {
 		t.Fatal("accepted empty Wasm")
 	}
 }

@@ -13,7 +13,7 @@ import { readReferenceAttrs } from './referenceAttrs.js'
 import { syncInputSelection } from './selection.js'
 
 const reopenReference =
-  <R>(label: (reference: R) => string): Command =>
+  <R>(editText: (reference: R) => string): Command =>
   (state, dispatch) => {
     const { selection } = state
 
@@ -31,7 +31,7 @@ const reopenReference =
         ? selection.from - node.nodeSize
         : selection.from
 
-      const text = label(readReferenceAttrs<R>(node).reference)
+      const text = editText(readReferenceAttrs<R>(node).reference)
 
       // 再編集に戻す操作は、直前の補完確定とは独立して Undo できるようにする。
       const tr = closeHistory(state.tr).insertText(

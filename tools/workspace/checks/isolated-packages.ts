@@ -59,7 +59,10 @@ export async function checkIsolatedPackages(
         jsonObject(manifest.exports, item.name + '.exports')
       )
         .filter(
-          ([, value]) => value && typeof value === 'object' && 'import' in value
+          ([, value]) =>
+            value &&
+            typeof value === 'object' &&
+            ('import' in value || 'default' in value)
         )
         .map(([entry]) => item.name + (entry === '.' ? '' : entry.slice(1)))
         .filter(entry => !optionalEntries.has(entry))

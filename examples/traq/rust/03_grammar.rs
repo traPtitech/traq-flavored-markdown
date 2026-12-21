@@ -1,19 +1,19 @@
-use traq_markdown_grammar::{
-    GrammarBuilder, Parser, presets,
+use traq_markdown::{
+    GrammarBuilder,
     syntax::{commonmark, extensions::math},
+    v1,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let standard = presets::traq::v1::parser();
-    let mut draft = presets::traq::v1::builder();
-    let math_registration = draft.registration(math::plugin()).expect("math in traQ v1");
-    draft.remove(&math_registration)?;
-    let without_math = Parser::new(&draft.build()?);
+    let standard = v1::parser();
+    let mut draft = v1::builder();
+    draft.remove_plugin(math::plugin())?;
+    let without_math = draft.build_parser()?;
 
     let mut draft = GrammarBuilder::new();
     draft.add(&commonmark::Syntax::new().plugin)?;
     draft.add(math::plugin())?;
-    let commonmark_with_math = Parser::new(&draft.build()?);
+    let commonmark_with_math = draft.build_parser()?;
 
     for (label, parser) in [
         ("traQ v1", standard),

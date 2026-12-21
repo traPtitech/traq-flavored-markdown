@@ -7,9 +7,12 @@ export * from './fixture.js'
 export const makeInput = (options: Parameters<typeof make>[0] = {}) =>
   make({
     ...options,
-    adapter: {
+    config: {
       markdown: markdownServices,
-      references: markdownReferenceCodec,
-      ...options.adapter
+      references: {
+        ...markdownReferenceCodec,
+        label: reference => reference.label
+      },
+      ...options.config
     }
   })

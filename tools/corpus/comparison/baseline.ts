@@ -76,6 +76,7 @@ export async function prepareBaseline({
 
   const workerFiles = plainText
     ? [
+        'infrastructure/go-module.ts',
         ...new Bun.Glob('comparison/{go,go-app}/**/*.{go,json,mod}').scanSync({
           cwd: corpusRoot,
           onlyFiles: true
@@ -92,7 +93,13 @@ export async function prepareBaseline({
         katex,
         highlight,
         worker: plainText
-          ? await fingerprintFiles(corpusRoot, workerFiles)
+          ? await fingerprintFiles(repositoryRoot, [
+              'go.mod',
+              'go.sum',
+              ...workerFiles.map(file =>
+                path.relative(repositoryRoot, path.join(corpusRoot, file))
+              )
+            ])
           : null,
         repositoryRoot
       })

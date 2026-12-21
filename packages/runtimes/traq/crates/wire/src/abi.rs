@@ -1,6 +1,6 @@
 use markdown_runtime_wire::{Error, ErrorCode, describe_error, wire_span};
 use serde::de::DeserializeOwned;
-use traq_markdown_processing::{extraction::Extractor, rendering::PlainTextRenderer};
+use traq_markdown_processing::{extraction::MessageExtractor, rendering::PlainTextRenderer};
 
 fn decode_options<T: DeserializeOwned + Default>(source: Option<&str>) -> Result<T, Error> {
     match source {
@@ -9,8 +9,8 @@ fn decode_options<T: DeserializeOwned + Default>(source: Option<&str>) -> Result
     }
 }
 
-pub fn create_extractor(source: Option<&str>) -> Result<Extractor, Error> {
-    Extractor::new(decode_options(source)?).map_err(processing_error)
+pub fn create_extractor(source: Option<&str>) -> Result<MessageExtractor, Error> {
+    MessageExtractor::new(decode_options(source)?).map_err(processing_error)
 }
 
 pub fn create_renderer(source: Option<&str>) -> Result<PlainTextRenderer, Error> {
@@ -35,8 +35,8 @@ pub struct DocumentProjections {
     deny_unknown_fields
 )]
 pub(crate) enum DocumentProjection {
-    Extract(traq_markdown_processing::extraction::ExtractorOptions),
-    PlainText(traq_markdown_processing::rendering::PlainTextOptions),
+    Extract(traq_markdown_processing::extraction::MessageExtractorOptions),
+    PlainText(traq_markdown_processing::rendering::PlainTextRendererOptions),
     PlanReferenceEmbedding,
     UnembedReferences,
 }

@@ -1,10 +1,5 @@
 import { defineNode } from '@traq-flavored-markdown/core'
-import { PluginDeclaration } from '@traq-flavored-markdown/core/definitions'
-import {
-  PresetBuilder,
-  RenderPlugin,
-  createRenderer
-} from '@traq-flavored-markdown/core/renderer'
+import { createRenderer } from '@traq-flavored-markdown/core/renderer'
 import {
   definitions,
   names,
@@ -20,20 +15,19 @@ import { createHtmlPlugin } from '../src/renderer/index.js'
 import type { TraqHtmlOptions } from '../src/renderer/types.js'
 
 const view = (options: TraqHtmlOptions = {}) =>
-  createRenderer(new PresetBuilder().add(createHtmlPlugin(options)).build(), {
-    schema
-  })
+  createRenderer(createHtmlPlugin(options))
 
-const leaf = (kind: string, data: unknown, source = '') => ({
-  source,
-  children: [
-    {
-      kind,
-      data,
-      span: { start: 0, end: new TextEncoder().encode(source).length }
-    }
-  ]
-})
+const leaf = (kind: string, data: unknown, source = '') =>
+  schema.createDocument({
+    source,
+    children: [
+      {
+        kind,
+        data,
+        span: { start: 0, end: new TextEncoder().encode(source).length }
+      }
+    ]
+  })
 
 const stamp = (
   kind: Stamp['kind'],
@@ -161,14 +155,10 @@ test('standalone spoiler handlers dispatch validated children and apply overlays
     children: { kind: 'leaf' }
   })
 
-  const textPlugin = new RenderPlugin(
-    new PluginDeclaration('text')
-  ).withHandler(text, (node, ctx) => ctx.sourceSlice(node.span))
-
-  const renderer = createRenderer(
-    new PresetBuilder().add(createHtmlPlugin()).add(textPlugin).build(),
-    { schema: schema.extend([text]) }
-  )
+  const renderer = createRenderer(handlers => {
+    createHtmlPlugin()(handlers)
+    handlers.add(text, (node, ctx) => ctx.document.source.slice(node.span))
+  })
 
   const child = { kind: text.kind, data: {}, span: { start: 0, end: 1 } }
 
@@ -179,12 +169,14 @@ test('standalone spoiler handlers dispatch validated children and apply overlays
     span: { start: 0, end: 1 }
   }
 
-  const document = { source: 'x', children: [spoiler] }
+  const document = schema
+    .extend([text])
+    .createDocument({ source: 'x', children: [spoiler] })
   expect(renderer.render(document)).toBe('<span class="spoiler">x</span>')
 
   expect(
     renderer.render(document, {
-      childText: new Map([[spoiler, '<replacement>']])
+      childText: new Map([[document.children[0]!, '<replacement>']])
     })
   ).toBe('<span class="spoiler">&lt;replacement&gt;</span>')
 })

@@ -34,7 +34,7 @@ for (const markdown of [false, true]) {
 
     await input.press('ArrowDown')
     await expectSelection(input, 2)
-    const separator = input.locator('.reference-input-vertical-caret')
+    const separator = input.locator('.markdown-editor-vertical-caret')
     const secondReference = input.locator('.reference-token').last()
     const [boundary, token] = await Promise.all([
       separator.boundingBox(),

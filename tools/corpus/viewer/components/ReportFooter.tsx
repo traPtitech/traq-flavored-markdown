@@ -35,6 +35,14 @@ export function ReportFooter({ metadata }: { metadata: ReportMetadata }) {
           <dd>{metadata.run.provenance.artifacts.wasmSha256}</dd>
           <dt>JavaScript SHA-256</dt>
           <dd>{metadata.run.provenance.artifacts.javascriptSha256}</dd>
+          {metadata.run.provenance.artifacts.workerSha256.plainText && (
+            <>
+              <dt>Go 比較ワーカー SHA-256</dt>
+              <dd>
+                {metadata.run.provenance.artifacts.workerSha256.plainText}
+              </dd>
+            </>
+          )}
           <dt>コントラクト</dt>
           <dd>{metadata.run.provenance.artifacts.contractId}</dd>
           <dt>ソース fingerprint</dt>

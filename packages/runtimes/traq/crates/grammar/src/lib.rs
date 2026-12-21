@@ -11,9 +11,7 @@ pub mod syntax {
     pub use markdown_traq_syntax as traq;
 }
 
-pub use markdown_parser::syntax::{
-    MarkerKind, ParsedSyntax, SourceSyntax, SyntaxMarker, SyntaxTable,
-};
+pub use markdown_parser::syntax::{MarkerKind, ParsedSyntax, SourceSyntax, SyntaxMarker};
 pub use markdown_parser::{
     AnyPayload, BuildError, Document, DocumentBuilder, Grammar, GrammarBuilder, Node, NodeId,
     NodeInput, NodeRole, ParseError, ParseLimits, ParsePhase, ParseResource, Parser, Span,

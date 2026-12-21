@@ -9,11 +9,11 @@ import (
 
 func TestEmbeddingUsesJavaScriptJSONEscaping(t *testing.T) {
 	const source = "@R&D<>"
-	plan := ReferenceEmbeddingPlan{Candidates: []ReferenceEmbeddingCandidate{
+	plan := ReferenceEmbeddingPlan{source: source, candidates: []ReferenceEmbeddingCandidate{
 		{Start: 0, End: uint32(len(source)), Raw: source, Name: "r&d<>", Kind: ReferenceKindGroup},
 	}}
 
-	result, err := EmbedReferences(source, plan, func(ReferenceKind, string) (string, bool) {
+	result, err := plan.Apply(func(ReferenceKind, string) (string, bool) {
 		return "a&b<c>\u2028\\u2029", true
 	})
 	const want = `!{"type":"group","raw":"@R&D<>","id":"a&b<c>` + "\u2028" + `\\u2029"}`
@@ -23,7 +23,7 @@ func TestEmbeddingUsesJavaScriptJSONEscaping(t *testing.T) {
 }
 
 func TestEmbeddingErrorsRetainCodeAndOperation(t *testing.T) {
-	plan := ReferenceEmbeddingPlan{Candidates: []ReferenceEmbeddingCandidate{
+	plan := ReferenceEmbeddingPlan{source: "@a", candidates: []ReferenceEmbeddingCandidate{
 		{Start: 0, End: 2, Raw: "@a", Name: "a", Kind: ReferenceKindUser},
 	}}
 	for _, test := range []struct {
@@ -35,14 +35,15 @@ func TestEmbeddingErrorsRetainCodeAndOperation(t *testing.T) {
 		{source: "\xff", code: markdown.ErrorCodeInvalidUTF8},
 		{source: "@a", resolve: func(ReferenceKind, string) (string, bool) { return "\xff", true }, code: markdown.ErrorCodeInvalidUTF8},
 	} {
-		_, err := EmbedReferences(test.source, plan, test.resolve)
+		plan.source = test.source
+		_, err := plan.Apply(test.resolve)
 		var detail *markdown.Error
 		if !errors.As(err, &detail) || detail.Code != test.code || detail.Operation != "embedReferences" {
 			t.Errorf("source %q: expected %s in embedReferences, got %v", test.source, test.code, err)
 		}
 	}
 
-	if result, err := EmbedReferences("@a", ReferenceEmbeddingPlan{}, nil); result != "@a" || err != nil {
+	if result, err := (ReferenceEmbeddingPlan{source: "@a"}).Apply(nil); result != "@a" || err != nil {
 		t.Fatalf("empty plan: %q, %v", result, err)
 	}
 }

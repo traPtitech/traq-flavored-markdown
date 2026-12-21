@@ -1,13 +1,14 @@
 import type { Editor } from '@tiptap/core'
 
 import type { InputPart } from '../../types.js'
-import { type DocumentRange, documentRange } from './coordinates.js'
+import { type DocumentRange, inputRange } from './coordinates.js'
 import { partsToInlineContent } from './document.js'
 
 export function createInputCommands<R>(options: {
   editor: () => Editor | undefined
   readonly: () => boolean
   singleLine: () => boolean
+  acceptsReferences: boolean
 }) {
   const insertParts = (
     parts: readonly InputPart<R>[],
@@ -23,12 +24,19 @@ export function createInputCommands<R>(options: {
         : part
     )
 
+    if (
+      !options.acceptsReferences &&
+      normalized.some(part => part.type === 'reference')
+    ) {
+      throw new TypeError('Missing reference codec')
+    }
+
     const chain = editor.chain()
     if (focus) chain.focus()
 
     chain
       .insertContentAt(
-        range ?? documentRange(editor.state.selection),
+        range ?? inputRange(editor.state.doc, editor.state.selection),
         partsToInlineContent(normalized),
         {
           parseOptions: { preserveWhitespace: 'full' }

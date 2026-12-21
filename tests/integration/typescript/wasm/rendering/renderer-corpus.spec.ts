@@ -1,4 +1,3 @@
-import { createRenderer } from '@traq-flavored-markdown/core/renderer'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
@@ -11,10 +10,10 @@ const fixtures = JSON.parse(
   ).text()
 )
 
-const view = createRenderer(rendering.createHtmlPreset())
+const view = rendering.createHtmlRenderer()
 
 for (const { name, markdown, html } of fixtures) {
   test('corpus regression: ' + name, () => {
-    expect(view.render(parser.parse(markdown).ast())).toBe(html)
+    expect(view.render(parser.parse(markdown))).toBe(html)
   })
 }

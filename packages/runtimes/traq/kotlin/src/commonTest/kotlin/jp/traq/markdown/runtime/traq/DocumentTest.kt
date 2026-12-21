@@ -1,7 +1,11 @@
+@file:OptIn(DocumentConstructionApi::class)
+
 package jp.traq.markdown.runtime.traq
 
 import jp.traq.markdown.core.*
 import jp.traq.markdown.core.schema.*
+import jp.traq.markdown.core.spi.DocumentConstructionApi
+import jp.traq.markdown.core.spi.buildDocument
 import jp.traq.markdown.plugins.commonmark.Text
 import jp.traq.markdown.plugins.traq.Stamp
 import jp.traq.markdown.plugins.traq.StampAnimation
@@ -27,7 +31,7 @@ class DocumentTest {
             assertEquals("one", render(original))
             assertEquals("日本語", render(edited))
         }
-        assertEquals("日本語", withExtractor { extract(edited).messageText })
+        assertEquals("日本語", withMessageExtractor { extract(edited).messageMarkdown })
     }
 
     @Test
@@ -90,12 +94,12 @@ class DocumentTest {
             val custom =
                 DocumentSchema(mapOf("app.text" to nodeDefinition<Text>("inline", Children.Leaf, record(Text::value, StringShape, ::Text))))
             val foreign = custom.buildDocument(SourceText("a")) { node("app.text", Span(0, 1), Text("a")) }
-            withExtractor {
+            withMessageExtractor {
                 val error = assertFailsWith<MarkdownException> { extract(foreign) }.error
                 assertEquals(ErrorCode.INVALID_DOCUMENT, error.code)
                 assertEquals("$.records[0].kind", error.path)
-                assertEquals(document.source, extract(document).messageText)
-                assertEquals("three", extract(other).messageText)
+                assertEquals(document.source, extract(document).messageMarkdown)
+                assertEquals("three", extract(other).messageMarkdown)
             }
             withPlainTextRenderer {
                 assertFailsWith<MarkdownException> { render(foreign) }

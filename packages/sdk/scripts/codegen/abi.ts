@@ -86,7 +86,7 @@ export function abiFiles(manifest: ParserManifest) {
     sourceFile(
       '// Code generated from the Rust ABI contract and SDK host limits. DO NOT EDIT.',
       'package markdown',
-      'import "github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"',
+      'import binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"',
       lines(
         `const protocolID = ${JSON.stringify(protocolId)}`,
         block(

@@ -1,4 +1,3 @@
-import { DocumentContext } from '@traq-flavored-markdown/core'
 import type { Node as UnknownNode } from '@traq-flavored-markdown/core'
 import {
   type Reference,
@@ -6,32 +5,29 @@ import {
 } from '@traq-flavored-markdown/plugin-traq/nodes'
 import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
 import type { NodeVariant } from '@traq-flavored-markdown/profile-traq/nodes'
-import { createRuntime } from '@traq-flavored-markdown/runtime-traq/node'
-import type {
-  EmbeddedKind,
-  Extraction,
-  PlainTextOptions
-} from '@traq-flavored-markdown/runtime-traq/processing'
-import type {
-  Document,
-  DocumentBuilder,
-  DocumentResults,
-  ParsedDocument,
-  SyntaxTable
-} from '@traq-flavored-markdown/sdk'
+import type { Document, SyntaxTable } from '@traq-flavored-markdown/sdk'
 import type { EditorPrefix } from '@traq-flavored-markdown/sdk/editor'
+import {
+  type EmbeddedKind,
+  type MessageExtraction,
+  type PlainTextRendererOptions,
+  type ReferenceEmbeddingPlan,
+  type Document as TraqDocument,
+  createRuntime,
+  planReferenceEmbedding,
+  v1
+} from '@traq-flavored-markdown/traq'
 
 import {
   createHtmlRenderer as composeHtml,
+  createBrowserRuntime,
   isKnownNode,
-  loadRuntime,
-  presets,
   schema
 } from '../../support/markdown-host.ts'
 
 const runtime = await createRuntime()
-const parser = runtime.createParser(presets.traq.v1)
-const document: ParsedDocument<NodeVariant> = parser.parse('text').ast()
+const parser = runtime.createParser(v1)
+const document: Document<NodeVariant> = parser.parse('text')
 const captured = parser.parseWithSyntax('**text**')
 const editing = analyzeForEditing(captured)
 const prefix: EditorPrefix | undefined = editing.lines[0]?.containers[0]?.prefix
@@ -46,7 +42,7 @@ sourceFacts.children.push(sourceFacts)
 const offset: number = captured.document.source.utf16Offset(0)
 void offset
 
-for (const node of document.document.children) {
+for (const node of document.children) {
   if (node.kind === names.Reference) {
     const reference: Reference = node.data
     const id: string = reference.id
@@ -63,28 +59,35 @@ if (isKnownNode(unknownNode) && unknownNode.kind === names.Reference) {
 
 declare const storedGrammarVersion: string
 
-// @ts-expect-error A grammar recipe is required.
+// @ts-expect-error A Grammar instance is required.
 runtime.createParser(storedGrammarVersion)
-const extractor = runtime.createExtractor({ origin: '' })
-const output: Extraction = extractor.extract(document)
-const plainText: string = runtime.createPlainTextRenderer().render(document)
+const extractor = runtime.createMessageExtractor({ origin: '' })
+const output: MessageExtraction = extractor.extract(document)
+const renderer = runtime.createPlainTextRenderer({ whitespace: 'preserve' })
+const plainText: string = renderer.render(document)
 
-const pending: DocumentBuilder<NodeVariant> = parser.parse('text')
-const ast = pending.materialize()
-const text = runtime
-  .createPlainTextRenderer({ whitespace: 'preserve' })
-  .render(pending)
-const processed: DocumentResults = pending.collect()
-const processedText: string = processed.get(text)
-const processedDocument: Document = processed.get(ast).document
-const snapshot = new DocumentContext(processedDocument)
-runtime.createPlainTextRenderer().render(snapshot.document)
+const processed = parser.process('text', {
+  document: doc => doc,
+  text: renderer.render,
+  extraction: extractor.extract,
+  plan: planReferenceEmbedding
+})
+const processedText: string = processed.text
+const markdown: string = processed.extraction.messageMarkdown
+const snapshot: TraqDocument = processed.document
+const plan: ReferenceEmbeddingPlan = processed.plan
+const embedded: string = plan.apply(() => undefined)
+
+// @ts-expect-error Output names are inferred from the requested operations.
+void processed.other
+// @ts-expect-error Native operations run through the parser.
+planReferenceEmbedding(snapshot)
 
 const customHtml: string = composeHtml({ math: { render: tex => tex } }).render(
-  snapshot.document
+  snapshot
 )
 
-const snapshotNode = snapshot.document.children[0]
+const snapshotNode = snapshot.children[0]
 
 if (
   snapshotNode &&
@@ -95,26 +98,25 @@ if (
   snapshotNode.data.effects.animations.push('rotate')
 }
 
-runtime.createExtractor({})
+runtime.createMessageExtractor({})
 const mentions: string[] = output.references.mentions
-const browserRuntime = await loadRuntime()
-const browserParser = browserRuntime.createParser(presets.traq.v1)
-const browserDocument: ParsedDocument = browserParser.parse('text').ast()
+const browserRuntime = await createBrowserRuntime()
+const browserParser = browserRuntime.createParser(v1)
+const browserDocument: TraqDocument = browserParser.parse('text')
 const browserSyntax: SyntaxTable = browserParser.parseWithSyntax('text').syntax
-const browserOptions: PlainTextOptions = { whitespace: 'preserve' }
+const browserOptions: PlainTextRendererOptions = { whitespace: 'preserve' }
 const embeddedKind: EmbeddedKind | undefined =
   output.references.embeddings[0]?.type
 schema.createDocument(browserDocument)
 browserRuntime.createPlainTextRenderer(browserOptions)
 void [browserSyntax, embeddedKind]
 
-browserRuntime.createExtractor({ origin: '' })
+browserRuntime.createMessageExtractor({ origin: '' })
 browserRuntime.createPlainTextRenderer({})
-void [mentions, plainText, customHtml, processedText]
-// @ts-expect-error The runtime package owns the shared browser runtime's lifetime.
+void [mentions, plainText, customHtml, processedText, markdown, embedded]
 browserRuntime.dispose()
 // @ts-expect-error Extractor has no host AST parsing API
 extractor.parse('x')
-// @ts-expect-error ExtractorOptions are generated from Rust
-runtime.createExtractor({ origin: 4 })
+// @ts-expect-error MessageExtractorOptions are generated from Rust.
+runtime.createMessageExtractor({ origin: 4 })
 runtime.dispose()

@@ -26,7 +26,8 @@ export interface LineBreakOptions {
   readonly continueItem?: boolean
 }
 
-const checkedSelection = (source: string, selection: EditorRange) => {
+/** Check a range against the exact UTF-16 text being edited. */
+export const assertEditorRange = (source: string, selection: EditorRange) => {
   const boundary = (value: number) =>
     Number.isInteger(value) &&
     value >= 0 &&
@@ -84,7 +85,7 @@ export function planLineBreak(
   selection: EditorRange,
   options: LineBreakOptions
 ): EditPlan {
-  checkedSelection(source, selection)
+  assertEditorRange(source, selection)
   let { from, to } = selection
   const newline = /\r\n|\r|\n/.exec(source)?.[0] ?? '\n'
   let text = newline
@@ -106,9 +107,10 @@ export function planLineBreak(
       ? source.slice(0, from) + '\uFFFC' + source.slice(from)
       : source
 
-    const context = options
-      .analyze(probe)
-      .lines.find(line => line.from === start)
+    const context =
+      probe === source
+        ? current
+        : options.analyze(probe).lines.find(line => line.from === start)
 
     if (context?.containers.length && from >= context.contentFrom) {
       const continuation = context.containers.map(part => part.continuation)
@@ -169,7 +171,7 @@ export function planIndent(
   selection: EditorRange,
   { direction = 'indent', width = 2 }: IndentOptions = {}
 ): EditPlan {
-  checkedSelection(source, selection)
+  assertEditorRange(source, selection)
 
   if (!Number.isSafeInteger(width) || width < 1) {
     throw new RangeError('Indent width must be positive')

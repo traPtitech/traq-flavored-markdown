@@ -141,7 +141,7 @@ once per request and shares it across jobs. Only `ast()` requests the
 additional transfer and reconstruction of the document in Kotlin.
 The public `capabilities` property exposes the grammar catalog and limits.
 
-Each `withParser`, `withExtractor` or `withPlainTextRenderer` block borrows
+Each `withParser`, `withMessageExtractor` or `withPlainTextRenderer` block borrows
 one session. The SDK serializes calls and closes the backend on every exit
 using Kotlin's `use`. The inline entry points borrow a value from a
 `BackendSession`. Non-inline factories select the grammar, encode configuration
@@ -180,7 +180,7 @@ its package owner policy.
 | Plugin declaration                       | Names and identities without an execution implementation                                                       |
 | Syntax / render plugin                   | Rules or handlers implementing selected declarations                                                           |
 | Registration handle                      | A builder entry that survives replacement of the registered value                                              |
-| `Document` / `DocumentContext`           | Validated immutable snapshots returned by parsers, decoders and builders                                       |
+| `Document`                               | Validated immutable snapshots returned by parsers, decoders and builders                                       |
 | `DocumentSchema`                         | Node contracts for TypeScript and Kotlin, independent of display handlers                                      |
 | `NodeVariant`                            | The discriminated union of node kind and semantic payload                                                      |
 | Render session                           | Reusable context and rendering configuration                                                                   |
@@ -209,7 +209,7 @@ Core describes child roles, kinds, and sequences; table-specific payload fields
 and row arity are supplied by the extensions contract. TypeScript, Go, and
 Kotlin validators consume the same exported structure.
 
-TypeScript exposes read-only `Document` and `Node` types. A `DocumentContext`
+TypeScript exposes read-only `Document` and `Node` types. The document
 owns a validated snapshot. Render handlers, traversal, and plans
 retain readonly payload and ancestor types. Native parser APIs distinguish
 `SourceOffset` from `ViewOffset` through matching, slicing, and source joins;
@@ -239,9 +239,7 @@ own URL acceptance, image domains, raw HTML, spacing, and presentation adapters.
 The traQ `spacing` feature retains additional source blank lines; empty quote
 visibility belongs to presentation. It is not a legacy API compatibility layer.
 
-TypeScript core renderers accept a `DeferredDocument` to register work over a
-validated document. The SDK owns the `DocumentBuilder` returned by the parser
-and the collected `DocumentResults`. The traQ runtime parses once in the parser's
+TypeScript parsers return a document immediately. With `process`, the output map selects native jobs and host callbacks. The traQ runtime parses once in the parser's
 Wasm session and runs the requested native consumers over that validated tree.
 The codec writes the AST into the response when a host consumer needs it or the
 caller requests it as an output. The traQ profile's renderer assembles the HTML

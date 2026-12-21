@@ -1,6 +1,5 @@
 package jp.traq.markdown.runtime.traq
 
-import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.internal.Native
 import jp.traq.markdown.runtime.traq.internal.nativeParser
 import jp.traq.markdown.sdk.GrammarRecipe
@@ -24,10 +23,10 @@ inline fun <T> withParser(
 ): T = withParser(GrammarRecipe.Empty, configure = configure, block = block)
 
 /** Borrow an extractor for existing documents until [block] exits. */
-inline fun <T> withExtractor(
+inline fun <T> withMessageExtractor(
     origin: Origin = Origin(""),
-    block: Extractor.() -> T,
-): T = openExtractor(origin.value).use { Extractor(it.value).block() }
+    block: MessageExtractor.() -> T,
+): T = openMessageExtractor(origin.value).use { MessageExtractor(it.value).block() }
 
 /** Borrow a plain-text renderer for existing documents until [block] exits. */
 inline fun <T> withPlainTextRenderer(
@@ -44,18 +43,14 @@ internal fun openParser(
     configure: (GrammarScope.() -> Unit)?,
 ): BackendSession<Parser<Traq>> {
     val binding = Native.binding
-    return binding.openParser {
-        if (recipe == v1 && configure == null) {
-            nativeParser()
-        } else {
-            nativeParser(binding.encodeGrammar(recipe, configure))
-        }
-    }
+    val configuration = binding.encodeGrammar(recipe, configure)
+    return binding.openParser { nativeParser(configuration) }
 }
 
 @PublishedApi
 @JvmSynthetic
-internal fun openExtractor(origin: String): BackendSession<DocumentConsumer> = Native.binding.openConsumer { Native.extractor(origin) }
+internal fun openMessageExtractor(origin: String): BackendSession<DocumentConsumer> =
+    Native.binding.openConsumer { Native.extractor(origin) }
 
 @PublishedApi
 @JvmSynthetic

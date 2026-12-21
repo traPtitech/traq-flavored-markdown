@@ -77,6 +77,10 @@ pub fn paired(
     let source = &input.source.text();
     let pos = input.position;
     let marker = source.as_bytes()[pos.get()];
+    if !marker.is_ascii() {
+        return Ok(None);
+    }
+
     let mut end = pos;
 
     while source.as_bytes().get(end.get()) == Some(&marker) {

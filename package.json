@@ -73,7 +73,7 @@
     "@traq-flavored-markdown/plugin-extensions": "workspace:*",
     "@traq-flavored-markdown/plugin-traq": "workspace:*",
     "@traq-flavored-markdown/profile-traq": "workspace:*",
-    "@traq-flavored-markdown/runtime-traq": "workspace:*",
+    "@traq-flavored-markdown/traq": "workspace:*",
     "@traq-flavored-markdown/sdk": "workspace:*",
     "@trivago/prettier-plugin-sort-imports": "6.0.3",
     "@types/bun": "1.4.5",

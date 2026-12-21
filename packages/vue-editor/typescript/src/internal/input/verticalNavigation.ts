@@ -2,6 +2,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { type Selection, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
+import { adjacentPosition } from './graphemes.js'
 import { currentInputSelection } from './selection.js'
 import { verticalCaretMetadata } from './verticalCaret.js'
 
@@ -9,7 +10,6 @@ type Direction = -1 | 1
 type RowBounds = { top: number; bottom: number }
 type Caret = RowBounds & { pos: number; side: Direction; x: number }
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 const modifierKeys = new Set(['Shift', 'Control', 'Alt', 'Meta'])
 
 const middle = ({ top, bottom }: RowBounds) => (top + bottom) / 2
@@ -20,7 +20,6 @@ const sameRow = (first: RowBounds, second: RowBounds) =>
 
 const createCaretReader = (view: EditorView) => {
   const doc = view.state.doc
-  const segments = new WeakMap<ProseMirrorNode, Intl.Segments>()
 
   const caretsAt = (pos: number): Caret[] => {
     const { nodeBefore, nodeAfter } = doc.resolve(pos)
@@ -56,28 +55,8 @@ const createCaretReader = (view: EditorView) => {
       : [before, after]
   }
 
-  const step = (pos: number, direction: Direction) => {
-    const { parent, parentOffset } = doc.resolve(pos)
-    const { node, offset } =
-      direction > 0
-        ? parent.childAfter(parentOffset)
-        : parent.childBefore(parentOffset)
-    if (!node) return undefined
-    if (!node.isText) return pos + direction * node.nodeSize
-
-    const start = pos - parentOffset + offset
-    let boundaries = segments.get(node)
-    if (!boundaries) {
-      boundaries = graphemes.segment(node.text ?? '')
-      segments.set(node, boundaries)
-    }
-
-    const segment = boundaries.containing(
-      pos - start + (direction < 0 ? -1 : 0)
-    )
-    if (!segment) return undefined
-    return start + segment.index + (direction > 0 ? segment.segment.length : 0)
-  }
+  const step = (pos: number, direction: Direction) =>
+    adjacentPosition(doc, pos, direction)
 
   return { caretsAt, step }
 }

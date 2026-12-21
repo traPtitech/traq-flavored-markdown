@@ -3932,6 +3932,6 @@
   {
     "name": "public-727",
     "source": "> quote\n\t\t> continued",
-    "plainText": "quote continued"
+    "plainText": "quote > continued"
   }
 ]

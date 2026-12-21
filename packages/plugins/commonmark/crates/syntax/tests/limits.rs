@@ -159,3 +159,53 @@ fn long_lazy_quote_continuations_do_not_turn_into_setext_headings() {
         "==="
     );
 }
+
+#[test]
+fn a_wildcard_ascii_delimiter_skips_multibyte_characters() {
+    let mut syntax = Syntax::default();
+    let wildcard = markdown_syntax::delimiters::paired_rule(
+        b"",
+        "wildcard",
+        std::num::NonZeroUsize::MIN,
+        || unreachable!(),
+    );
+    syntax.plugin.add(&wildcard);
+
+    let mut builder = GrammarBuilder::new();
+    builder.add(&syntax.plugin).unwrap();
+    let extended = builder.build_parser().unwrap();
+    let source = "猫😀";
+
+    assert_eq!(
+        extended.parse_inline(source).unwrap(),
+        parser().parse_inline(source).unwrap()
+    );
+}
+
+#[test]
+fn repeated_reference_targets_reserve_payload_before_more_tokens_are_emitted() {
+    let source = "[a][r] [a][r]\n\n[r]: /x \"title\"\n";
+    let mut limits = ParseLimits::default();
+    limits.document.payload_bytes = 13;
+    limits.tokens = 8;
+
+    let result = parser().with_limits(limits).parse(source);
+    assert!(
+        matches!(
+            result,
+            Err(ParseError::ResourceLimit {
+                resource: ParseResource::PayloadBytes,
+                ..
+            })
+        ),
+        "{result:?}"
+    );
+
+    let document = parser().parse(source).unwrap();
+    let mut limits = ParseLimits::default();
+    limits.document.payload_bytes = document.stats().payload_bytes;
+    assert_eq!(
+        parser().with_limits(limits).parse(source).unwrap(),
+        document
+    );
+}

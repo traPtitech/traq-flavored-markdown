@@ -1,16 +1,17 @@
 # traQ Markdown profile
 
 The traQ v1 recipe selects syntax plugins and defines their rule precedence.
-Rust, TypeScript, Go, and Kotlin share [the same recipe](go/v1.json). Each rule path
+Rust, TypeScript, Go, and Kotlin share [the same recipe](recipes/v1.json). Each rule path
 identifies a plugin, a phase, and a rule within that plugin.
 
 In TypeScript, import `v1` from `@traq-flavored-markdown/profile-traq` and pass
-it to `runtime.grammar(v1).build()`. In Go, pass `traqprofile.V1()` to
-`runtime.NewParser(ctx, ...)` or `runtime.NewGrammarBuilder(...)`.
+it to `runtime.createParser(v1)`. In Go, pass `tfm.V1()` to `runtime.NewParser(ctx, ...)`.
+Derive a new grammar with `tfm.V1().WithoutPlugin(extensions.SyntaxMath)`.
 The profile's `/nodes` entry point supplies a TypeScript document schema for
 the bundled traQ runtime. Applications can also compose node definitions from
 individual plugins and pass their own schema to the SDK. In Go,
-`traqprofile.NewPayload` supplies the payload factory used by the bundled runtime.
+`traqprofile.RuntimeOptions()` supplies the bundled payload factory and the
+field used for tokens that borrow their text from the source.
 
 In Kotlin Multiplatform, `jp.traq.markdown:profile-traq` exports `schema`
 and the `v1` grammar recipe in `jp.traq.markdown.profile.traq`. The generated
@@ -30,143 +31,45 @@ profile chooses the AST representation used by traQ.
 
 ## Render a message
 
-Import the traQ renderer to compose the CommonMark, extension, and traQ HTML
-handlers. It uses the same node definitions as the profile schema.
-
 ```ts
-import { v1 } from '@traq-flavored-markdown/profile-traq'
-import '@traq-flavored-markdown/profile-traq/index.css'
-import { createMessageRenderer } from '@traq-flavored-markdown/profile-traq/renderer'
+import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import '@traq-flavored-markdown/traq/index.css'
+import { definitions } from '@traq-flavored-markdown/traq/nodes'
+import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
 
+using runtime = await createRuntime()
 const parser = runtime.createParser(v1)
-const document = parser.parse('**hello** :stamp:')
-
-const view = createMessageRenderer({ origin: 'https://q.example.test' })
-
-const standard = view.renderStandard(document)
-const condensed = view.renderCondensed(document)
-const resourceLinks = view.extractResourceLinks(document)
-
-const result = document.collect()
-
-console.log(
-  result.get(standard),
-  result.get(condensed),
-  result.get(resourceLinks)
-)
-parser.dispose()
-```
-
-The runtime in this example is created with the schema from
-`@traq-flavored-markdown/profile-traq/nodes` or a compatible application schema.
-
-Register the outputs you need before calling `collect()`. Both views return HTML.
-`extractResourceLinks` returns traQ file and message IDs and external HTTP(S)
-links. Each external link includes the parsed link's Markdown `form` and
-`destination: { kind, url }`. Bare domains such as `trap.jp` and `docs.rs` link
-to HTTPS using the linkify plugin's default TLD pattern.
-These consumers share link analysis within one collection.
-Use `document.materialize()` to include the AST among the results. Each consumer
-also accepts an existing core document and returns its result directly.
-
-The traQ runtime extractor returns source-preserving message text, references,
-and attachment and citation IDs. Complete Rust, Go, and
-TypeScript programs are in
-[traQ examples](../../../examples/traq/README.md).
-
-For direct HTML, `createHtmlRenderer(options)` returns a renderer. `createHtmlPreset(options)`
-returns a preset for the core `createRenderer()` composition API. Both accept
-third-party renderer plugins through `plugins`; `configurePlugins` can replace
-built-in handlers by returning updated plugin values:
-
-```ts
-import { PluginDeclaration } from '@traq-flavored-markdown/core/definitions'
-import { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
-import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { createHtmlRenderer } from '@traq-flavored-markdown/profile-traq/renderer'
-
-const annotation = new RenderPlugin(new PluginDeclaration('app')).withHandler(
-  'app::Annotation',
-  (_node, context) => context.renderChildren()
-)
-
-const view = createHtmlRenderer({
-  plugins: [annotation],
-  configurePlugins(plugins) {
-    return {
-      ...plugins,
-      common: plugins.common.withReplacedHandler(
-        definitions.Strong,
-        (_node, context) => '<b>' + context.renderChildren() + '</b>'
-      )
-    }
+const view = createMessageView({
+  origin: 'https://q.example.test',
+  configure({ standard, condensed }) {
+    standard.wrap(
+      definitions.Strong,
+      (_node, _context, next) => '<span class="important">' + next() + '</span>'
+    )
+    condensed.replace(definitions.Strong, (_node, context) =>
+      context.renderChildren()
+    )
   }
 })
 
-const rendered = view.render(document)
-```
-
-Install and import the optional adapters where you configure your renderer:
-
-```ts
-import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
-import { createMathRenderer } from '@traq-flavored-markdown/plugin-extensions/math'
-import { createPresentationAdapters } from '@traq-flavored-markdown/profile-traq/adapters'
-
-const adapters = createPresentationAdapters({
-  createHighlighter,
-  createMathRenderer
+const result = parser.process('**hello**', {
+  html: view.renderStandard,
+  condensed: view.renderCondensed,
+  links: view.resourceLinks,
+  endsWithLink: view.endsWithResourceLink
 })
-const view = createHtmlRenderer(adapters())
 ```
 
-Custom `code.highlight` and `math.render` callbacks need neither dependency.
-Without adapters, code and math preserve escaped source.
-For browser display, import `katex/dist/katex.min.css` and a Highlight.js theme
-alongside the traQ profile stylesheet when using those adapters.
+For regular HTML, `createHtmlRenderer({ configure(handlers) { … } })` accepts
+one set of handlers. `render(document, { roots: [node] })` renders a subtree.
+The `add`, `replace` and `wrap` methods accept node definitions and infer payload
+types. Register handlers during configuration. Handler results are trusted HTML,
+so escape text with `context.escape`. Use `context.document` to inspect the tree.
 
-`RenderPlugin.withHandler()` and `RenderPlugin.withReplacedHandler()` return new values. Keep the returned
-plugin when composing a preset; existing plugins and presets are unchanged.
-
-Built-in plugin groups are `common`, `extensions`, and `traq`. Generated node
-definitions carry the node kind, payload validator, and child-structure contract,
-so handlers infer their data types and invalid known nodes fail before rendering.
-Custom nodes nested inside a known paragraph must use a definition with
-`role: 'inline'` and extend the `schema` option independently of renderer plugins; see the [core API guide](../../core/README.md) for `defineNode`.
-Applications can opt into `schema.withUnknownNodes()` to preserve unknown roots
-and children of unconstrained parents; they use the escaped-source fallback
-unless an application plugin handles them.
-
-Display options are grouped by responsibility:
-
-| Option                                                                 | Purpose                                                |
-| ---------------------------------------------------------------------- | ------------------------------------------------------ |
-| `links.validate`, `links.attributes`                                   | Destination policy and ordinary-link anchor attributes |
-| `images.validate`, `images.domains`                                    | Markdown image destination policy                      |
-| `code.highlight`                                                       | Optional trusted code HTML adapter                     |
-| `math.render`, `math.renderCondensed`                                  | Optional trusted math HTML adapter                     |
-| `references.resolve`                                                   | Application reference labels, routes, and highlighting |
-| `stamps.resolve`, `stamps.validateUrl`                                 | Stamp lookup and resolved image policy                 |
-| `presentation.breaks`, `presentation.rawHtml`, `presentation.xhtmlOut` | Line breaks, raw HTML, and void-tag style              |
-
-`labels.file` and `labels.message` replace resource link text independently
-of URL classification. `images.domains` replaces the default HTTPS image domain
-list; `images.validate` supplies a complete custom policy.
-
-For example, `references.resolve(reference)` returns
-`{ href, label, highlight }`, while `stamps.resolve(stamp)` returns
-`{ url, title }`. Both may return `undefined` when unresolved. The renderer does
-not know application stores or API endpoint layouts. Custom HTML adapters are
-trusted code; escape document values before including them in generated HTML.
-
-Direct rendering also supports repeated views with
-`const session = createHtmlRenderer().createSession(document)`. Call `session.render(plan)`
-with `roots`, `omittedNodes`, `childText`, or `rootSeparator` to change presentation
-without editing the source AST. A plan may reference original or snapshot nodes
-from that document; foreign nodes are rejected before handlers run.
-
-The `@traq-flavored-markdown/profile-traq/messages` entry point exposes
-message analysis, resource link classification, and reference embedding.
+The message view classifies visible links under the display policy. For attachments,
+citations and references in the message, use `runtime.createMessageExtractor({ origin })`.
+The [renderer example](../../../examples/traq/typescript/02_render.ts) shows direct
+calls with a previously parsed document.
 
 ## Display policy
 

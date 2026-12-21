@@ -75,6 +75,7 @@ export type ArtifactMetadata = {
 export type ArtifactManifest = ArtifactMetadata &
   NodeManifest & {
     abi: Abi
+    processingOperations: string[]
     processing: Record<string, RawSchema>
     directions: Record<string, Direction>
     grammarCatalog?: { schema: RawSchema; value: Record<string, unknown> }
@@ -389,6 +390,18 @@ export function parseArtifactManifest(value: unknown): ArtifactManifest {
   const input = record(value, '$')
   const metadata = parseArtifactMetadata(input)
   const { abi, schemas, directions } = parseProtocol(input, 'processing')
+  const processingOperations = strings(
+    input.processingOperations,
+    '$.processingOperations'
+  )
+  const seen = new Set<string>()
+  for (const name of processingOperations) {
+    if (!Object.hasOwn(abi.operations, name) || seen.has(name)) {
+      invalid('$.processingOperations')
+    }
+    seen.add(name)
+  }
+
   const catalog =
     input.grammarCatalog === undefined
       ? undefined
@@ -404,6 +417,7 @@ export function parseArtifactManifest(value: unknown): ArtifactManifest {
       }
     }),
     abi,
+    processingOperations,
     processing: schemas,
     directions
   }

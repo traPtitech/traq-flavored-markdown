@@ -55,7 +55,15 @@
     },
     {
       "owner": "profile-traq",
+      "path": "packages/profiles/traq/go/v1.json"
+    },
+    {
+      "owner": "profile-traq",
       "path": "packages/profiles/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/profile/traq/GeneratedRecipe.kt"
+    },
+    {
+      "owner": "profile-traq",
+      "path": "packages/profiles/traq/typescript/src/generated/recipe.ts"
     },
     {
       "owner": "runtime-traq",
@@ -111,10 +119,6 @@
     },
     {
       "owner": "sdk",
-      "path": "packages/sdk/go/generated_grammar.go"
-    },
-    {
-      "owner": "sdk",
       "path": "packages/sdk/go/generated_protocol.go"
     },
     {
@@ -136,10 +140,6 @@
     {
       "owner": "sdk",
       "path": "packages/sdk/typescript/src/generated/frame.ts"
-    },
-    {
-      "owner": "sdk",
-      "path": "packages/sdk/typescript/src/generated/grammar.ts"
     },
     {
       "owner": "sdk",

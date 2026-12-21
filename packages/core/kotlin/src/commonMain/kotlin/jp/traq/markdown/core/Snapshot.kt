@@ -16,13 +16,7 @@ sealed interface DocumentBuilder {
     )
 }
 
-/** Build a validated snapshot in source order. */
-fun DocumentSchema.buildDocument(
-    source: SourceText,
-    build: DocumentBuilder.() -> Unit,
-): Document = Snapshot(this, source).build(build)
-
-private class Snapshot(
+internal class Snapshot(
     private val schema: DocumentSchema,
     private val source: SourceText,
 ) {

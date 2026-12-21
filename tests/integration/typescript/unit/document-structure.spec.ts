@@ -1,5 +1,5 @@
-import { DocumentContext } from '@traq-flavored-markdown/core'
-import type { Document } from '@traq-flavored-markdown/core'
+import { Document } from '@traq-flavored-markdown/core/spi'
+import type { DocumentTree } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
 import fixtures from '../../../fixtures/document-structure.json' with { type: 'json' }
@@ -8,7 +8,7 @@ import { schema } from '../../../support/traq-markdown.ts'
 test('SDK document validation follows the shared cross-language structure contract', () => {
   for (const fixture of fixtures) {
     const validate = () =>
-      new DocumentContext(fixture.document as Document, {
+      new Document(fixture.document as DocumentTree, {
         schema: schema.withUnknownNodes()
       })
 

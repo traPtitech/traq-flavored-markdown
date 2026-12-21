@@ -17,11 +17,9 @@ import { normalizeContracts } from '../model/ir.ts'
 import type { RawSchema } from '../model/schema.ts'
 
 async function writeModule(directory: string) {
-  const core = path
-    .join(repositoryRoot, 'packages/core/go')
-    .replaceAll('\\', '/')
+  const root = repositoryRoot.replaceAll('\\', '/')
 
-  const manifest = await Bun.file(path.join(core, 'go.mod')).text()
+  const manifest = await Bun.file(path.join(root, 'go.mod')).text()
   const version = /^go (.+)$/m.exec(manifest)?.[1]
   if (!version) throw new Error('Missing Go version')
 
@@ -29,8 +27,8 @@ async function writeModule(directory: string) {
     path.join(directory, 'go.mod'),
     'module example.com/contract\ngo ' +
       version +
-      '\nrequire github.com/traPtitech/traq-flavored-markdown/packages/core/go v0.0.0\nreplace github.com/traPtitech/traq-flavored-markdown/packages/core/go => ' +
-      JSON.stringify(core) +
+      '\nrequire github.com/traPtitech/traq-flavored-markdown v0.0.0\nreplace github.com/traPtitech/traq-flavored-markdown => ' +
+      JSON.stringify(root) +
       '\n'
   )
 }

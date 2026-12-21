@@ -1,7 +1,7 @@
 package markdown
 
 import (
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
+	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
 // Error carries stable failure codes and optional source/document diagnostics.

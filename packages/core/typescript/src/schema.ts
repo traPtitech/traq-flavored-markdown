@@ -1,5 +1,4 @@
-import type { DeepReadonly, DocumentInput, NodeVariant } from './ast.js'
-import { DocumentContext, type DocumentLimits } from './document.js'
+import { Document, type DocumentLimits } from './document.js'
 import { DocumentValidationError } from './errors.js'
 import {
   type NodeDefinition,
@@ -8,6 +7,7 @@ import {
   isOwnedDefinition,
   validateStructure
 } from './nodes.js'
+import type { DeepReadonly, DocumentInput, NodeVariant } from './spi.js'
 
 /** Immutable node contracts, selected independently from render handlers. */
 export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
@@ -79,27 +79,17 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
   createDocument(
     input: DocumentInput,
     options: { limits?: Readonly<DocumentLimits> | undefined } = {}
-  ): DocumentContext<Variant> {
-    if (input instanceof DocumentContext && options.limits === undefined) {
+  ): Document<Variant> {
+    if (input instanceof Document && options.limits === undefined) {
       return input.withSchema(this)
     }
 
-    return new DocumentContext(
-      input instanceof DocumentContext ? input.document : input,
+    return new Document(
+      input instanceof Document
+        ? { source: input.source.text, children: input.children }
+        : input,
       { ...options, schema: this }
     )
-  }
-
-  /** Whether this schema's guarantees already imply the requested contracts. */
-  satisfies(other: DocumentSchema): boolean {
-    if (this === other) return true
-    if (other.#unknown === 'reject') return false
-
-    for (const [kind, definition] of other.#definitions) {
-      if (this.#definitions.get(kind) !== definition) return false
-    }
-
-    return true
   }
 
   assertCompatible(other: DocumentSchema): void {
@@ -116,7 +106,7 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
   }
 
   /** Called only after the document has been snapshotted and source-checked. */
-  validate(context: DocumentContext): void {
+  validate(context: Document): void {
     for (const node of context.walk()) {
       const definition = this.#definitions.get(node.kind)
       const path = () => context.location(node).path

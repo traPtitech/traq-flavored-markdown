@@ -40,14 +40,15 @@ fn edited_grammar_matches_native_builder_and_shared_host_fixture() {
         .parse_inline_with_syntax(source)
         .unwrap();
 
-    assert_eq!(parsed.document, expected.document);
-    assert_eq!(parsed.syntax, expected.syntax);
+    assert_eq!(parsed, expected);
 
     let ast: Value =
-        serde_json::from_slice(&nodes::codec().encode(&parsed.document).unwrap()).unwrap();
+        serde_json::from_slice(&nodes::codec().encode(parsed.document()).unwrap()).unwrap();
     assert_eq!(ast["children"], fixture["children"]);
 
-    let syntax = parsed.syntax.nodes[1].as_ref().unwrap();
+    let syntax = parsed
+        .syntax_for(parsed.document().nodes().nth(1).unwrap())
+        .unwrap();
     let expected = fixture["markers"].as_array().unwrap();
     assert_eq!(syntax.markers.len(), expected.len());
 
@@ -113,7 +114,7 @@ fn exported_types_cover_public_fixtures_and_roundtrip_the_native_tree() {
                 )
                 .unwrap();
 
-            let bytes = traq_markdown_wire::binary::encode(&document, None, &[], true).unwrap();
+            let bytes = traq_markdown_wire::binary::encode(&document, &[], true).unwrap();
             assert_eq!(
                 traq_markdown_wire::binary::decode(&bytes).unwrap(),
                 document

@@ -21,6 +21,7 @@ export const markdownPreviewState: StateField<PreviewState> = {
     decorationCache: new Map(),
     syntax: [],
     formats: [],
+    widgets: [],
     revealed: []
   }),
 

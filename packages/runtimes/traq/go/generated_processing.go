@@ -8,24 +8,24 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
 
-// Extraction represents the Extraction contract.
-type Extraction struct {
-	Attachments []string   `json:"attachments"`
-	Citations   []string   `json:"citations"`
-	MessageText string     `json:"messageText"`
-	References  References `json:"references"`
+// MessageExtraction represents the MessageExtraction contract.
+type MessageExtraction struct {
+	Attachments     []string   `json:"attachments"`
+	Citations       []string   `json:"citations"`
+	MessageMarkdown string     `json:"messageMarkdown"`
+	References      References `json:"references"`
 }
 
-func (value *Extraction) UnmarshalJSON(raw []byte) error {
+func (value *MessageExtraction) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire Extraction
+	type wire MessageExtraction
 	var decoded wire
 
-	if err := contract.Fields(object, "attachments", "citations", "messageText", "references"); err != nil {
+	if err := contract.Fields(object, "attachments", "citations", "messageMarkdown", "references"); err != nil {
 		return err
 	}
 
@@ -57,12 +57,12 @@ func (value *Extraction) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "citations")
 	}
 
-	if raw, present := object["messageText"]; present {
-		if err := (contract.Decode[string])(raw, &decoded.MessageText); err != nil {
-			return fmt.Errorf("field %q: %w", "messageText", err)
+	if raw, present := object["messageMarkdown"]; present {
+		if err := (contract.Decode[string])(raw, &decoded.MessageMarkdown); err != nil {
+			return fmt.Errorf("field %q: %w", "messageMarkdown", err)
 		}
 	} else {
-		return fmt.Errorf("missing required field %q", "messageText")
+		return fmt.Errorf("missing required field %q", "messageMarkdown")
 	}
 
 	if raw, present := object["references"]; present {
@@ -73,7 +73,7 @@ func (value *Extraction) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "references")
 	}
 
-	*value = Extraction(decoded)
+	*value = MessageExtraction(decoded)
 	return nil
 }
 
@@ -239,18 +239,18 @@ func (value *References) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// ExtractorOptions represents the ExtractorOptions contract.
-type ExtractorOptions struct {
+// MessageExtractorOptions represents the MessageExtractorOptions contract.
+type MessageExtractorOptions struct {
 	Origin string `json:"origin,omitempty"`
 }
 
-func (value *ExtractorOptions) UnmarshalJSON(raw []byte) error {
+func (value *MessageExtractorOptions) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire ExtractorOptions
+	type wire MessageExtractorOptions
 	var decoded wire
 
 	if err := contract.Fields(object, "origin"); err != nil {
@@ -267,23 +267,23 @@ func (value *ExtractorOptions) UnmarshalJSON(raw []byte) error {
 		}
 	}
 
-	*value = ExtractorOptions(decoded)
+	*value = MessageExtractorOptions(decoded)
 	return nil
 }
 
-// PlainTextOptions represents the PlainTextOptions contract.
-type PlainTextOptions struct {
+// PlainTextRendererOptions represents the PlainTextRendererOptions contract.
+type PlainTextRendererOptions struct {
 	Origin     string           `json:"origin,omitempty"`
 	Whitespace WhitespacePolicy `json:"whitespace,omitempty"`
 }
 
-func (value *PlainTextOptions) UnmarshalJSON(raw []byte) error {
+func (value *PlainTextRendererOptions) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire PlainTextOptions
+	type wire PlainTextRendererOptions
 	var decoded wire
 
 	if err := contract.Fields(object, "origin", "whitespace"); err != nil {
@@ -310,7 +310,7 @@ func (value *PlainTextOptions) UnmarshalJSON(raw []byte) error {
 		}
 	}
 
-	*value = PlainTextOptions(decoded)
+	*value = PlainTextRendererOptions(decoded)
 	return nil
 }
 
@@ -344,18 +344,18 @@ func (value WhitespacePolicy) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
-// ReferenceEmbeddingPlan represents the ReferenceEmbeddingPlan contract.
-type ReferenceEmbeddingPlan struct {
+// WireReferenceEmbeddingPlan represents the ReferenceEmbeddingPlan contract.
+type WireReferenceEmbeddingPlan struct {
 	Candidates []ReferenceEmbeddingCandidate `json:"candidates"`
 }
 
-func (value *ReferenceEmbeddingPlan) UnmarshalJSON(raw []byte) error {
+func (value *WireReferenceEmbeddingPlan) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire ReferenceEmbeddingPlan
+	type wire WireReferenceEmbeddingPlan
 	var decoded wire
 
 	if err := contract.Fields(object, "candidates"); err != nil {
@@ -376,7 +376,7 @@ func (value *ReferenceEmbeddingPlan) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "candidates")
 	}
 
-	*value = ReferenceEmbeddingPlan(decoded)
+	*value = WireReferenceEmbeddingPlan(decoded)
 	return nil
 }
 

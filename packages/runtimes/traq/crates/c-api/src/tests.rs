@@ -140,7 +140,7 @@ fn projections_are_ordered_and_ast_is_optional() {
         };
 
         assert_eq!(results[0], "Hello :stamp:");
-        assert_eq!(results[1]["messageText"], "**Hello** :stamp:");
+        assert_eq!(results[1]["messageMarkdown"], "**Hello** :stamp:");
         assert_eq!(results[2]["candidates"], json!([]));
         assert_eq!(results[3], "**Hello** :stamp:");
     }
@@ -183,7 +183,7 @@ fn standalone_consumers_match_projections_after_the_parser_is_freed() {
             if handle == extractor {
                 assert_eq!(result, &projected["ok"]["results"][0]);
                 assert_eq!(result["attachments"], json!([file]));
-                assert_eq!(result["messageText"], "**@alice** [添付ファイル]");
+                assert_eq!(result["messageMarkdown"], "**@alice** [添付ファイル]");
             } else {
                 assert_eq!(result["attachments"], json!([]));
             }
@@ -211,7 +211,7 @@ fn standalone_consumers_follow_the_supplied_ast_for_the_same_source() {
 
             let extracted = take(tfm_extract(extractor, ast.as_ptr(), ast.len()));
             let rendered = take(tfm_render(renderer, ast.as_ptr(), ast.len()));
-            assert_eq!(extracted["ok"]["messageText"], expected);
+            assert_eq!(extracted["ok"]["messageMarkdown"], expected);
             assert_eq!(rendered["ok"], expected);
         }
         tfm_extractor_free(extractor);
@@ -271,7 +271,7 @@ fn standalone_calls_validate_the_document_and_recover_after_errors() {
             assert_eq!(reply["error"]["path"], "$.children[0]");
         }
         let reply = take(tfm_extract(extractor, ast.as_ptr(), ast.len()));
-        assert_eq!(reply["ok"]["messageText"], "one\n\ntwo");
+        assert_eq!(reply["ok"]["messageMarkdown"], "one\n\ntwo");
         let text = take(tfm_render(renderer, ast.as_ptr(), ast.len()));
         assert!(text["ok"].as_str().unwrap().contains('\n'));
         assert_eq!(
@@ -355,7 +355,7 @@ fn handles_can_be_read_concurrently() {
                 let ast = bytes(unsafe { tfm_parse(parser, source.as_ptr(), source.len(), 0) });
                 assert_eq!(wire::binary::decode(&ast).unwrap().source(), source);
                 let extracted = take(unsafe { tfm_extract(extractor, ast.as_ptr(), ast.len()) });
-                assert_eq!(extracted["ok"]["messageText"], source);
+                assert_eq!(extracted["ok"]["messageMarkdown"], source);
                 let rendered = take(unsafe { tfm_render(renderer, ast.as_ptr(), ast.len()) });
                 assert_eq!(rendered["ok"], text);
             });

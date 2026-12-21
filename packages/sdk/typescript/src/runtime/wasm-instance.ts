@@ -99,7 +99,8 @@ export class WasmInstance {
     name: string,
     source: string | Uint8Array,
     byteLength: number,
-    params: number[]
+    params: number[],
+    original?: string
   ): unknown {
     const pointer = this.#invoke('input_ptr', byteLength)
     if (pointer === 0) throw new Error('Wasm rejected bounded input allocation')
@@ -121,11 +122,7 @@ export class WasmInstance {
       new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) ===
         magic
     ) {
-      return readReply(
-        bytes,
-        this.metadata.layout,
-        typeof source === 'string' ? source : ''
-      )
+      return readReply(bytes, this.metadata.layout, original ?? '')
     }
     return JSON.parse(decoder.decode(bytes)) as unknown
   }

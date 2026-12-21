@@ -48,7 +48,7 @@ class SessionsTest {
             assertEquals("input_bytes", failure.error.resource)
         }
 
-        rejectsRequest { withExtractor(origin) { fail("Unexpected extractor") } }
+        rejectsRequest { withMessageExtractor(origin) { fail("Unexpected extractor") } }
         rejectsRequest { withPlainTextRenderer(origin) { fail("Unexpected renderer") } }
 
         withParser(v1) {
@@ -90,7 +90,7 @@ class SessionsTest {
     @Test
     fun leavingTheBlockInvalidatesEachSession() {
         val parser = withParser(v1) { this }
-        val extractor = withExtractor { this }
+        val extractor = withMessageExtractor { this }
         val renderer = withPlainTextRenderer { this }
         val document = withParser(v1) { parse("text") }
         assertFailsWith<IllegalStateException> { parser.parse("") }
@@ -105,12 +105,12 @@ class SessionsTest {
 
     @Test
     fun nestedConsumersCloseWhenTheBlockFails() {
-        lateinit var extractor: Extractor
+        lateinit var extractor: MessageExtractor
         lateinit var renderer: PlainTextRenderer
         val failure = IllegalArgumentException("aborted")
         val caught =
             assertFailsWith<IllegalArgumentException> {
-                withExtractor {
+                withMessageExtractor {
                     extractor = this
                     withPlainTextRenderer {
                         renderer = this

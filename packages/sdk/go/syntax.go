@@ -5,14 +5,14 @@ import (
 	"fmt"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
+	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
 // ParsedSyntax contains the document and its source facts in AST preorder.
 type ParsedSyntax struct {
-	Document *Document
-	Syntax   SyntaxRecords
+	document *Document
+	syntax   SyntaxRecords
 }
 
 // ParseWithSyntax parses Markdown and collects source facts.
@@ -32,7 +32,7 @@ func (p *Parser) parseWithSyntax(ctx context.Context, source string, mode uint64
 		instance = p.instance
 	}
 
-	return binding.CallDecoded(ctx, instance, operationParseWithSyntax, source, func(raw []byte) (*ParsedSyntax, error) {
+	return binding.CallDetached(ctx, instance, operationParseWithSyntax, source, func(raw []byte) (*ParsedSyntax, error) {
 		reply, err := p.layout.Decode(raw, source, p.payloads)
 		if err != nil {
 			return nil, err
@@ -42,7 +42,7 @@ func (p *Parser) parseWithSyntax(ctx context.Context, source string, mode uint64
 			return nil, contract.ErrBinary
 		}
 
-		document := (*Document)(reply.Document)
+		document := reply.Document
 		syntax, err := readSyntax(reply.Syntax, document.NodeCount())
 		if err != nil {
 			return nil, err

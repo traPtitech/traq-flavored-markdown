@@ -19,17 +19,14 @@ import {
   semanticContractId
 } from '../../../sdk/scripts/contract-identity.ts'
 import { parserContractDirectory } from '../../../sdk/scripts/parser-contract.ts'
-import { processingOperations } from './processing-contract.ts'
-
-const sdkTargetDirectory = cargoTargetDirectory
 
 export const nodeContractsDirectory = () =>
-  path.join(sdkTargetDirectory(), 'node-contracts')
+  path.join(cargoTargetDirectory(), 'node-contracts')
 
 const cargo = (extraEnv: Record<string, string> = {}) =>
   $.cwd(repositoryRoot).env({
     ...Bun.env,
-    CARGO_TARGET_DIR: sdkTargetDirectory(),
+    CARGO_TARGET_DIR: cargoTargetDirectory(),
     ...extraEnv
   })
 
@@ -107,7 +104,9 @@ export function assertNoHostPaths(bytes: Uint8Array) {
 
 export async function buildWasm() {
   const [manifest, parser] = await Promise.all([
-    readManifest(nodeContractsDirectory(), parseArtifactManifest),
+    exportNodeContracts().then(directory =>
+      readManifest(directory, parseArtifactManifest)
+    ),
     readManifest(parserContractDirectory(), parseParserManifest)
   ])
   if (manifest.contractId !== semanticContractId(manifest)) {
@@ -137,11 +136,14 @@ export async function buildWasm() {
     CARGO_ENCODED_RUSTFLAGS: await wasmRustFlags(),
     MARKDOWN_CONTRACT_ID: manifest.contractId,
     MARKDOWN_PROTOCOL_ID: protocolId,
-    MARKDOWN_PROCESSING_ID: extensionProtocolId(manifest, processingOperations)
+    MARKDOWN_PROCESSING_ID: extensionProtocolId(
+      manifest,
+      new Set(manifest.processingOperations)
+    )
   })`cargo build --locked --release --target wasm32-unknown-unknown -p traq-markdown-wasm`
 
   const wasm = path.join(
-    sdkTargetDirectory(),
+    cargoTargetDirectory(),
     'wasm32-unknown-unknown',
     'release',
     'traq_markdown_wasm.wasm'

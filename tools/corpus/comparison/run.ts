@@ -13,6 +13,7 @@ import {
 } from '../../workspace/paths.ts'
 import { sha256, writeJson } from '../infrastructure/files.ts'
 import { GitRepo } from '../infrastructure/git.ts'
+import { withPlainTextWorker } from '../infrastructure/go-module.ts'
 import { resolveRepositoryPath } from '../infrastructure/paths.ts'
 import {
   type ComparisonPlan,
@@ -132,7 +133,6 @@ export async function runComparison(options: ComparisonOptions) {
 
   const candidateDirectory = path.join(sdkRoot, 'dist')
   const wasm = path.join(runtimeTraqRoot, 'dist', 'parser.wasm')
-  const artifacts = await candidateArtifacts(wasm)
 
   const baseline = await prepareBaseline({
     sui,
@@ -141,78 +141,100 @@ export async function runComparison(options: ComparisonOptions) {
     cache: path.join(repositoryRoot, '.private', 'corpus-cache')
   })
 
-  const plan = await createRun(
-    parseComparisonPlan({
-      format: '1',
-      runId,
-      corpus,
-      corpusSha256,
-      output,
-      baselineDirectory: baseline.directory,
-      wasm,
-      candidateDirectory,
-      origin: options.origin,
-      max: options.max,
-      warmups,
-      provenance: {
-        before: {
-          render: { label: 'traQ_S-UI', revision: suiRevision, dirty: false },
-          inline: { label: 'traQ_S-UI', revision: suiRevision, dirty: false },
-          ...(plainText
-            ? {
-                plainText: {
-                  label: 'traQ',
-                  revision: plainText.revision,
-                  dirty: false
-                }
-              }
-            : {})
-        },
-        after: {
-          label: 'traQ Markdown SDK',
-          revision: candidateRevision,
-          dirty: Boolean(dirty.trim())
-        },
-        artifacts,
-        dependencies: baseline.dependencies
-      },
-      environment: {
-        bun: Bun.version,
-        go: goVersion.trim(),
-        platform: process.platform,
-        arch: process.arch
-      }
-    })
-  )
+  await withPlainTextWorker(
+    plainText ? baseline.directory : undefined,
+    async worker => {
+      const artifacts = await candidateArtifacts(wasm, worker)
+      const plan = await createRun(
+        parseComparisonPlan({
+          format: '1',
+          runId,
+          corpus,
+          corpusSha256,
+          output,
+          baselineDirectory: baseline.directory,
+          wasm,
+          candidateDirectory,
+          origin: options.origin,
+          max: options.max,
+          warmups,
+          provenance: {
+            before: {
+              render: {
+                label: 'traQ_S-UI',
+                revision: suiRevision,
+                dirty: false
+              },
+              inline: {
+                label: 'traQ_S-UI',
+                revision: suiRevision,
+                dirty: false
+              },
+              ...(plainText
+                ? {
+                    plainText: {
+                      label: 'traQ',
+                      revision: plainText.revision,
+                      dirty: false
+                    }
+                  }
+                : {})
+            },
+            after: {
+              label: 'traQ Markdown SDK',
+              revision: candidateRevision,
+              dirty: Boolean(dirty.trim())
+            },
+            artifacts,
+            dependencies: baseline.dependencies
+          },
+          environment: {
+            bun: Bun.version,
+            go: goVersion.trim(),
+            platform: process.platform,
+            arch: process.arch
+          }
+        })
+      )
 
-  const planPath = path.join(output, 'run.json')
+      const planPath = path.join(output, 'run.json')
 
-  await executeRun(plan, {
-    frontend: () =>
-      runProcess(
-        Bun.argv[0],
-        [path.join(corpusRoot, 'cli/compare-frontend.ts'), '--plan', planPath],
-        repositoryRoot,
-        { timeoutMs: 60 * 60 * 1000 }
-      ),
+      await executeRun(plan, {
+        frontend: () =>
+          runProcess(
+            Bun.argv[0],
+            [
+              path.join(corpusRoot, 'cli/compare-frontend.ts'),
+              '--plan',
+              planPath
+            ],
+            repositoryRoot,
+            { timeoutMs: 60 * 60 * 1000 }
+          ),
 
-    plainText: () =>
-      runProcess(
-        'go',
-        ['run', '.', '-plan', planPath],
-        path.join(baseline.directory, 'plain-text'),
-        { env: { ...process.env, GOWORK: 'off' }, timeoutMs: 60 * 60 * 1000 }
-      ),
+        ...(worker
+          ? {
+              plainText: () =>
+                runProcess(
+                  worker,
+                  ['-plan', planPath],
+                  path.join(baseline.directory, 'plain-text'),
+                  { timeoutMs: 60 * 60 * 1000 }
+                )
+            }
+          : {}),
 
-    verifyCandidate: async current => {
-      if (
-        JSON.stringify(await candidateArtifacts(current.wasm)) !==
-        JSON.stringify(current.provenance.artifacts)
-      ) {
-        throw new Error('Candidate artifacts changed during comparison')
-      }
+        verifyCandidate: async current => {
+          if (
+            JSON.stringify(await candidateArtifacts(current.wasm, worker)) !==
+            JSON.stringify(current.provenance.artifacts)
+          ) {
+            throw new Error('Candidate artifacts changed during comparison')
+          }
+        }
+      })
     }
-  })
+  )
 
   await runProcess(Bun.argv[0], ['run', 'build'], corpusRoot, {
     env: { ...process.env, TRAQ_SUI_DIR: sui.repoPath }

@@ -2,7 +2,7 @@ import type { EditorState } from '@tiptap/pm/state'
 import { planLineBreak } from '@traq-flavored-markdown/sdk/editor'
 
 import type { MarkdownLineBreakOptions } from '../../types.js'
-import { toDocumentPosition, toEditorOffset } from '../input/coordinates.js'
+import { projectedRange, toDocumentPosition } from '../input/coordinates.js'
 import { editorTextBetween } from '../input/text.js'
 import { analyzeEditorProbe } from './analysis.js'
 import { markdownListMetadata } from './listInput.js'
@@ -19,10 +19,7 @@ export const markdownLineBreak = (
 
   const plan = planLineBreak(
     source,
-    {
-      from: Math.max(0, toEditorOffset(state.selection.from)),
-      to: Math.min(source.length, toEditorOffset(state.selection.to))
-    },
+    projectedRange(state.doc, state.selection),
     {
       ...options,
 

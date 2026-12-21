@@ -174,14 +174,10 @@ jobs:
             exit 1
           fi
 
-          mapfile -t go_tags < <(bun run scripts/release-go.ts "$RELEASE_TAG" --tags)
-
-          for tag in "$RELEASE_TAG" "${go_tags[@]}"; do
-            if git ls-remote --exit-code --tags "$repository_url" "refs/tags/$tag" >/dev/null; then
-              echo "Release tag $tag already exists."
-              exit 1
-            fi
-          done
+          if git ls-remote --exit-code --tags "$repository_url" "refs/tags/$RELEASE_TAG" >/dev/null; then
+            echo "Release tag $RELEASE_TAG already exists."
+            exit 1
+          fi
 
           if git diff --cached --quiet; then exit 0; fi
 

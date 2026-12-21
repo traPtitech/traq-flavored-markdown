@@ -2,8 +2,8 @@ import { parseResourceLink } from '@traq-flavored-markdown/profile-traq/messages
 import { expect, test } from 'bun:test'
 
 import {
-  createMessageRenderer,
-  endsWithResourceLink,
+  createMessageView,
+  schema,
   withDefaultAdapters
 } from '../../../../support/traq-markdown.ts'
 import { commonParser, parser } from './setup.js'
@@ -15,17 +15,17 @@ const origin = 'https://q.example.test',
 const file = origin + '/files/' + fileId,
   quote = origin + '/messages/' + messageId
 
-const view = createMessageRenderer(withDefaultAdapters({ origin }))
+const view = createMessageView(withDefaultAdapters({ origin }))
 
 test('message renderers keep telephone links and preserve rejected link labels', () => {
   for (const renderer of [view.renderStandard, view.renderCondensed]) {
     expect(
-      renderer(parser.parse('[090-1234-5678](tel:+819012345678)').ast())
+      renderer(parser.parse('[090-1234-5678](tel:+819012345678)'))
     ).toContain('href="tel:+819012345678"')
 
-    expect(renderer(parser.parse('<hoge:hoge>').ast())).toContain('hoge:hoge')
+    expect(renderer(parser.parse('<hoge:hoge>'))).toContain('hoge:hoge')
 
-    expect(renderer(parser.parse('a <em>b</em>').ast())).toContain(
+    expect(renderer(parser.parse('a <em>b</em>'))).toContain(
       'a &lt;em&gt;b&lt;/em&gt;'
     )
   }
@@ -42,74 +42,67 @@ test('resource links normalize identifiers and require exact paths', () => {
   expect(parseResourceLink(file + '/extra', origin)).toBeUndefined()
   expect(parseResourceLink(file + '/', origin)).toBeUndefined()
 
-  expect(view.renderStandard(parser.parse(file + '/extra').ast())).toContain(
+  expect(view.renderStandard(parser.parse(file + '/extra'))).toContain(
     file + '/extra'
   )
 })
 
-test('message consumers share link analysis per collection and preserve the AST', () => {
-  const source = '本文\n' + file + '\n' + quote
-  const visited: string[] = []
-  const renderer = createMessageRenderer({
-    origin,
-    links: {
-      validate: destination => {
-        visited.push(destination)
-        return true
-      }
-    }
-  })
+test('message views share the original tree and use the current link policy', () => {
+  const document = parser.parse('本文\n' + file + '\n' + quote)
+  const snapshot = structuredClone(document.children)
 
-  expect(Object.keys(renderer).sort()).toEqual([
-    'extractResourceLinks',
+  expect(Object.keys(view).sort()).toEqual([
+    'endsWithResourceLink',
     'renderCondensed',
-    'renderStandard'
+    'renderStandard',
+    'resourceLinks'
   ])
 
-  const document = parser.parse(source)
-  const snapshot = document.project(ast => structuredClone(ast.document))
-  const normal = renderer.renderStandard(document)
-  const condensed = renderer.renderCondensed(document)
-  const cards = renderer.extractResourceLinks(document)
-  const ast = document.materialize()
-
-  expect(visited).toEqual([])
-  const results = document.collect()
-  expect(results.get(normal)).toBe('<p>本文</p>\n')
-  expect(results.get(condensed)).toBe('本文')
-  expect(results.get(cards)).toEqual([
+  expect(view.renderStandard(document)).toBe('<p>本文</p>\n')
+  expect(view.renderCondensed(document)).toBe('本文')
+  expect(view.endsWithResourceLink(document)).toBe(true)
+  expect(view.resourceLinks(document)).toEqual([
     { type: 'file', id: fileId },
     { type: 'message', id: messageId }
   ])
-  expect(results.get(ast).document).toEqual(results.get(snapshot))
-  expect(visited).toEqual([file, quote])
+  expect(document.children).toEqual(snapshot)
 
-  expect(document.collect().get(cards)).toEqual(results.get(cards))
-  expect(visited).toEqual([file, quote, file, quote])
+  let allow = true
+  const renderer = createMessageView({
+    origin,
+    links: { validate: () => allow }
+  })
+  expect(renderer.resourceLinks(document)).toEqual(view.resourceLinks(document))
+  expect(renderer.renderStandard(document)).toBe('<p>本文</p>\n')
 
-  expect(
-    view.renderStandard(parser.parse(file + '\n\n' + quote).ast())
-  ).toContain(file)
+  allow = false
+  expect(renderer.resourceLinks(document)).toEqual([])
+  expect(renderer.endsWithResourceLink(document)).toBe(false)
+  expect(renderer.renderStandard(document)).toContain(file)
+  expect(renderer.renderCondensed(document)).toContain(quote)
+  expect(view.renderStandard(document)).toBe('<p>本文</p>\n')
+
+  expect(view.renderStandard(parser.parse(file + '\n\n' + quote))).toContain(
+    file
+  )
 })
 
 test('scheme-relative URLs share HTTPS card and resource-label behavior', () => {
   const relativeFile = file.replace('https:', '')
-  const document = parser.parse('本文\n' + relativeFile).ast()
+  const document = parser.parse('本文\n' + relativeFile)
 
   expect(view.renderStandard(document)).toBe('<p>本文</p>\n')
   expect(view.renderCondensed(document)).toBe('本文')
-  expect(view.extractResourceLinks(document)).toEqual([
-    { type: 'file', id: fileId }
-  ])
+  expect(view.resourceLinks(document)).toEqual([{ type: 'file', id: fileId }])
 
   for (const render of [view.renderStandard, view.renderCondensed]) {
-    expect(
-      render(parser.parse('本文 ' + relativeFile + ' 続き').ast())
-    ).toContain('href="' + file + '"')
+    expect(render(parser.parse('本文 ' + relativeFile + ' 続き'))).toContain(
+      'href="' + file + '"'
+    )
   }
 
   expect(
-    view.renderStandard(parser.parse('[資料](' + relativeFile + ')').ast())
+    view.renderStandard(parser.parse('[資料](' + relativeFile + ')'))
   ).toContain('href="' + relativeFile + '"')
 })
 
@@ -125,7 +118,7 @@ test('resource extraction preserves how each external URL was written', () => {
   ] as const
 
   const source = cases.map(([notation]) => notation).join(' ')
-  const resourceLinks = view.extractResourceLinks(parser.parse(source).ast())
+  const resourceLinks = view.resourceLinks(parser.parse(source))
 
   expect(resourceLinks).toEqual(
     cases.map(([, form, kind, url]) => ({
@@ -136,10 +129,10 @@ test('resource extraction preserves how each external URL was written', () => {
   )
 
   for (const source of ['trap.jp', '//trap.jp']) {
-    const document = parser.parse(source).ast()
+    const document = parser.parse(source)
 
     expect(view.renderStandard(document), source).toContain(`href="${url}"`)
-    expect(endsWithResourceLink(document, origin), source).toBe(
+    expect(view.endsWithResourceLink(document), source).toBe(
       source.startsWith('//')
     )
   }
@@ -148,14 +141,14 @@ test('resource extraction preserves how each external URL was written', () => {
 test('bare traQ resource URLs remain inline links', () => {
   const resourceOrigin = 'https://q.trap.jp'
   const url = resourceOrigin + '/files/' + fileId
-  const document = parser.parse(url.slice('https://'.length)).ast()
-  const renderer = createMessageRenderer(
+  const document = parser.parse(url.slice('https://'.length))
+  const renderer = createMessageView(
     withDefaultAdapters({ origin: resourceOrigin })
   )
 
   expect(renderer.renderStandard(document)).toContain(`href="${url}"`)
-  expect(renderer.extractResourceLinks(document)).toEqual([])
-  expect(endsWithResourceLink(document, resourceOrigin)).toBe(false)
+  expect(renderer.resourceLinks(document)).toEqual([])
+  expect(renderer.endsWithResourceLink(document)).toBe(false)
 })
 
 test('resource extraction respects Markdown context and retains repeated external links', () => {
@@ -171,7 +164,7 @@ test('resource extraction respects Markdown context and retains repeated externa
     quote +
     '`\nhttps://example.com\nhttps://example.com'
 
-  expect(view.extractResourceLinks(parser.parse(source).ast())).toEqual([
+  expect(view.resourceLinks(parser.parse(source))).toEqual([
     { type: 'file', id: fileId },
     { type: 'message', id: messageId },
     {
@@ -191,7 +184,7 @@ test('resource extraction respects Markdown context and retains repeated externa
     '`' + file + '`',
     '```\n' + file + '\n```'
   ]) {
-    expect(view.extractResourceLinks(parser.parse(source).ast())).toEqual([])
+    expect(view.resourceLinks(parser.parse(source))).toEqual([])
   }
 
   expect(parseResourceLink(origin + '/channels/test', origin)).toBeUndefined()
@@ -224,23 +217,21 @@ test('resource extraction respects Markdown context and retains repeated externa
   }
 
   expect(
-    createMessageRenderer({ origin: origin + '///' }).extractResourceLinks(
-      parser.parse(file).ast()
+    createMessageView({ origin: origin + '///' }).resourceLinks(
+      parser.parse(file)
     )
   ).toEqual([{ type: 'file', id: fileId }])
 })
 
 test('condensed labels retained card links without removing explicit labels from message content', () => {
-  const document = parser.parse('[資料](' + file + ') ' + quote + ' 続き').ast()
+  const document = parser.parse('[資料](' + file + ') ' + quote + ' 続き')
   expect(view.renderStandard(document)).toMatch(/>資料<\/a>/)
   const text = view.renderCondensed(document)
   expect(text).toMatch(/>\[\[添付ファイル\]\]<\/a>/)
   expect(text).toMatch(/>\[\[引用メッセージ\]\]<\/a> 続き/)
-  expect(view.renderCondensed(parser.parse(file).ast())).toBe('')
+  expect(view.renderCondensed(parser.parse(file))).toBe('')
 
-  expect(view.renderStandard(parser.parse('<' + file + '>').ast())).toMatch(
-    /<a /
-  )
+  expect(view.renderStandard(parser.parse('<' + file + '>'))).toMatch(/<a /)
 })
 
 test('condensed preserves explicit quote links and their labels', () => {
@@ -250,7 +241,7 @@ test('condensed preserves explicit quote links and their labels', () => {
     '[AAA][quote]\n\n[quote]: ' + quote,
     '<' + quote + '>'
   ]) {
-    const document = parser.parse(source).ast()
+    const document = parser.parse(source)
     const html = view.renderCondensed(document)
 
     expect(html).toMatch(/<a /)
@@ -258,7 +249,7 @@ test('condensed preserves explicit quote links and their labels', () => {
 
     expect(html).toBe(view.renderStandard(document).trim().slice(3, -4))
 
-    expect(view.extractResourceLinks(document)).toEqual([
+    expect(view.resourceLinks(document)).toEqual([
       { type: 'message', id: messageId }
     ])
   }
@@ -266,10 +257,12 @@ test('condensed preserves explicit quote links and their labels', () => {
 
 test('traQ condensed flattens full-document block structure and break nodes', () => {
   expect(
-    view.renderCondensed({
-      source: '<unknown>',
-      children: [{ kind: 'custom', span: { start: 0, end: 9 }, data: {} }]
-    })
+    view.renderCondensed(
+      schema.withUnknownNodes().createDocument({
+        source: '<unknown>',
+        children: [{ kind: 'custom', span: { start: 0, end: 9 }, data: {} }]
+      })
+    )
   ).toBe('&lt;unknown&gt;')
 
   for (const [source, expected] of [
@@ -282,14 +275,12 @@ test('traQ condensed flattens full-document block structure and break nodes', ()
     ['| a | b |\n| - | - |\n| c | d |', '| a | b | | c | d |'],
     ['```\na\nb\n```', '<code>a\nb\n</code>']
   ] as const) {
-    expect(view.renderCondensed(parser.parse(source).ast())).toBe(expected)
+    expect(view.renderCondensed(parser.parse(source))).toBe(expected)
   }
 
-  expect(view.renderStandard(parser.parse('a\nb').ast())).toMatch(/<br>/)
+  expect(view.renderStandard(parser.parse('a\nb'))).toMatch(/<br>/)
 
-  expect(view.renderCondensed(parser.parse('a\n\n\n\nb').ast())).not.toMatch(
-    /<br>/
-  )
+  expect(view.renderCondensed(parser.parse('a\n\n\n\nb'))).not.toMatch(/<br>/)
 })
 
 test('condensed numbers ordered list items from the list start', () => {
@@ -301,7 +292,7 @@ test('condensed numbers ordered list items from the list start', () => {
       '1. outer 1. inner 2. next 2. last'
     ]
   ] as const) {
-    expect(view.renderCondensed(parser.parse(source).ast())).toBe(expected)
+    expect(view.renderCondensed(parser.parse(source))).toBe(expected)
   }
 })
 
@@ -309,55 +300,42 @@ test('condensed renders images as links and restricts math size commands', () =>
   const images = commonParser()
 
   expect(
-    view.renderCondensed(
-      images.parse('![alt](https://example.test/a.png)').ast()
-    )
+    view.renderCondensed(images.parse('![alt](https://example.test/a.png)'))
   ).toBe('<a href="https://example.test/a.png" data-is-image>alt</a>')
 
-  expect(view.renderCondensed(parser.parse('$\\Huge x$').ast())).not.toMatch(
+  expect(view.renderCondensed(parser.parse('$\\Huge x$'))).not.toMatch(
     /size11|katex-display/
   )
 
-  expect(view.renderCondensed(parser.parse('$$x$$').ast())).not.toMatch(
+  expect(view.renderCondensed(parser.parse('$$x$$'))).not.toMatch(
     /katex-block|katex-display/
   )
 
-  expect(view.renderStandard(parser.parse('$$x$$').ast())).toMatch(
-    /katex-block/
-  )
+  expect(view.renderStandard(parser.parse('$$x$$'))).toMatch(/katex-block/)
 })
 
 test('attachment spacing checks the complete AST instead of its final source line', () => {
-  expect(
-    endsWithResourceLink(parser.parse('本文\n' + file).ast(), origin)
-  ).toBe(true)
+  expect(view.endsWithResourceLink(parser.parse('本文\n' + file))).toBe(true)
 
-  expect(
-    endsWithResourceLink(parser.parse('本文\n<' + file + '>').ast(), origin)
-  ).toBe(false)
-
-  expect(endsWithResourceLink(parser.parse('本文 ' + file).ast(), origin)).toBe(
-    false
-  )
-  expect(endsWithResourceLink(parser.parse('~~~\n' + file).ast(), origin)).toBe(
+  expect(view.endsWithResourceLink(parser.parse('本文\n<' + file + '>'))).toBe(
     false
   )
 
-  expect(
-    endsWithResourceLink(parser.parse('!!' + file + '!!').ast(), origin)
-  ).toBe(false)
+  expect(view.endsWithResourceLink(parser.parse('本文 ' + file))).toBe(false)
+  expect(view.endsWithResourceLink(parser.parse('~~~\n' + file))).toBe(false)
+
+  expect(view.endsWithResourceLink(parser.parse('!!' + file + '!!'))).toBe(
+    false
+  )
 
   expect(
-    endsWithResourceLink(
-      parser.parse('[' + file + '](' + file + ')').ast(),
-      origin
-    )
+    view.endsWithResourceLink(parser.parse('[' + file + '](' + file + ')'))
   ).toBe(false)
 })
 
 test('trailing bare card links are omitted independently of attachment spacing', () => {
-  const document = parser.parse('本文 ' + file).ast()
-  expect(endsWithResourceLink(document, origin)).toBe(false)
+  const document = parser.parse('本文 ' + file)
+  expect(view.endsWithResourceLink(document)).toBe(false)
   expect(view.renderStandard(document)).toBe('<p>本文 </p>\n')
   expect(view.renderCondensed(document)).toBe('本文 ')
 })
@@ -374,17 +352,13 @@ test('trailing resource URLs are omitted after inline text and both Markdown bre
       ['\\\n', '<p>本文<br>\n</p>\n', '本文 ']
     ] as const) {
       const document = parser.parse('本文' + separator + url)
-      const standardRef = view.renderStandard(document)
-      const condensedRef = view.renderCondensed(document)
-      const cardsRef = view.extractResourceLinks(document)
-      const result = document.collect()
-      expect(result.get(standardRef)).toBe(standard)
-      expect(result.get(condensedRef)).toBe(condensed)
-      expect(result.get(cardsRef)).toEqual([card])
+      expect(view.renderStandard(document)).toBe(standard)
+      expect(view.renderCondensed(document)).toBe(condensed)
+      expect(view.resourceLinks(document)).toEqual([card])
     }
   }
 
-  expect(
-    view.renderStandard(parser.parse('本文 ' + file + '\n' + quote).ast())
-  ).toBe('<p>本文 </p>\n')
+  expect(view.renderStandard(parser.parse('本文 ' + file + '\n' + quote))).toBe(
+    '<p>本文 </p>\n'
+  )
 })

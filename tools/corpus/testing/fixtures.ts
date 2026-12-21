@@ -37,6 +37,7 @@ export function fixturePlan(
       artifacts: {
         wasmSha256: fixtureDigest,
         javascriptSha256: fixtureDigest,
+        workerSha256: { plainText: fixtureDigest },
         contractId: 'contract',
         sourceFingerprint: 'source'
       },

@@ -53,7 +53,7 @@ test('only the traQ Node entry can import the filesystem loader', () => {
       root,
       file: path.join(root, 'typescript', 'src', entry),
       specifier,
-      manifest: { name: '@traq-flavored-markdown/runtime-traq' },
+      manifest: { name: '@traq-flavored-markdown/traq' },
       owners: new Map()
     })
 

@@ -13,7 +13,7 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
-func TestGrammarBuilder(t *testing.T) {
+func TestGrammarDerivation(t *testing.T) {
 	raw, err := os.ReadFile("../../fixtures/traq/grammar-builder.json")
 	if err != nil {
 		t.Fatal(err)
@@ -37,8 +37,8 @@ func TestGrammarBuilder(t *testing.T) {
 
 	defer runtime.Close()
 
-	draft := runtime.NewGrammarBuilder(traqRecipe).RemovePlugin(extensions.SyntaxMath)
-	parser, err := draft.Build(ctx)
+	draft := traqRecipe.WithoutPlugin(extensions.SyntaxMath)
+	parser, err := runtime.NewParser(ctx, draft)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,53 +55,51 @@ func TestGrammarBuilder(t *testing.T) {
 		Children []any  `json:"children"`
 	}
 
-	if err := json.Unmarshal(parsed.Document.JSON(), &wire); err != nil {
+	if err := json.Unmarshal(documentJSON(t, parsed.Document()), &wire); err != nil {
 		t.Fatal(err)
 	}
 
 	if wire.Source != fixture.Source || !reflect.DeepEqual(wire.Children, fixture.Children) {
-		t.Fatalf("unexpected AST: %s", string(parsed.Document.JSON()))
+		t.Fatalf("unexpected AST: %s", string(documentJSON(t, parsed.Document())))
 	}
 
-	if parsed.Syntax.Nodes[1] == nil || !reflect.DeepEqual(parsed.Syntax.Nodes[1].Markers, fixture.Markers) {
-		t.Fatalf("unexpected source facts: %#v", parsed.Syntax.Nodes[1])
+	node, _ := parsed.Document().NodeAt(1)
+	facts, ok := parsed.SyntaxFor(node)
+	if !ok || !reflect.DeepEqual(facts.Markers, fixture.Markers) {
+		t.Fatalf("unexpected source facts: %#v", facts)
 	}
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextOptions{})
+	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	defer renderer.Close()
 
-	pending := parser.ParseInline(fixture.Source)
-	ast := pending.Materialize()
-	renderer.Render(pending)
-	result, err := pending.Collect(ctx)
+	var processed *markdown.Document
+	var text string
+	err = parser.ProcessInline(ctx, fixture.Source, markdown.AST(&processed), renderer.Output(&text))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	processed, err := ast.Get(result)
-	if err != nil {
-		t.Fatal(err)
+	if string(documentJSON(t, processed)) != string(documentJSON(t, parsed.Document())) {
+		t.Fatalf("collected AST used a different grammar: %s", string(documentJSON(t, processed)))
 	}
 
-	if string(processed.JSON()) != string(parsed.Document.JSON()) {
-		t.Fatalf("collected AST used a different grammar: %s", string(processed.JSON()))
+	if foreign, ok := processed.NodeAt(node.ID()); !ok {
+		t.Fatal("missing processed node")
+	} else if _, ok := parsed.SyntaxFor(foreign); ok {
+		t.Fatal("accepted node from another document")
 	}
 
-	draft.RemovePlugin(extensions.SyntaxMath)
-	_, err = draft.Build(ctx)
+	_, err = runtime.NewParser(ctx, draft.WithoutPlugin(extensions.SyntaxMath))
 	var failure *markdown.Error
 	if !errors.As(err, &failure) || failure.Code != markdown.ErrorCodeInvalidRequest || failure.Path != "$.edits[1]" {
 		t.Fatalf("expected the second edit to fail, got %v", err)
 	}
 
-	catalog, err := runtime.GetGrammarCatalog()
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := runtime.Capabilities().Catalog
 
 	var common markdown.PluginSpec
 
@@ -112,22 +110,19 @@ func TestGrammarBuilder(t *testing.T) {
 		}
 	}
 
-	rebuilt, err := runtime.NewGrammarBuilder(markdown.GrammarRecipe{}).
-		AddPlugin(commonmark.SyntaxCore).
-		SetRuleOrder(common.Rules).
-		Build(ctx)
+	rebuilt, err := runtime.NewParser(ctx, markdown.Grammar{}.WithPlugin(commonmark.SyntaxCore).WithRuleOrder(common.Rules))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	defer rebuilt.Close()
 
-	document, err := rebuilt.ParseInline(fixture.Source).AST(ctx)
+	document, err := rebuilt.ParseInline(ctx, fixture.Source)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if string(document.JSON()) != string(parsed.Document.JSON()) {
-		t.Fatalf("catalog rule order produced a different AST: %s", string(document.JSON()))
+	if string(documentJSON(t, document)) != string(documentJSON(t, parsed.Document())) {
+		t.Fatalf("catalog rule order produced a different AST: %s", string(documentJSON(t, document)))
 	}
 }

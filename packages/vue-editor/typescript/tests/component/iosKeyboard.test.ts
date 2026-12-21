@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   focus,
   getEditor,
-  installReferenceInputFixture,
+  installMarkdownEditorFixture,
   lastValue,
   makeInput,
   press
@@ -17,7 +17,7 @@ await vi.hoisted(async () => {
   vi.spyOn(navigator, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.')
 })
 
-installReferenceInputFixture()
+installMarkdownEditorFixture()
 
 afterEach(() => vi.useRealTimers())
 
