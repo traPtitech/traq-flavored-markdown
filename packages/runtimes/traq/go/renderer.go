@@ -5,16 +5,17 @@ import (
 	"errors"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
 
 // PlainTextRenderer renders an AST using the traQ PlainText policy owned by Rust.
 type PlainTextRenderer struct {
-	session *markdown.WasmSession
-	options PlainTextOptions
+	session *spi.WasmSession
+	options PlainTextRendererOptions
 }
 
 // NewPlainTextRenderer opens a plain-text rendering session.
-func (r *Runtime) NewPlainTextRenderer(ctx context.Context, options PlainTextOptions) (*PlainTextRenderer, error) {
+func (r *Runtime) NewPlainTextRenderer(ctx context.Context, options PlainTextRendererOptions) (*PlainTextRenderer, error) {
 	session, err := r.configure(ctx, operationConfigureRenderer, options, options.Origin)
 	if err != nil {
 		return nil, err
@@ -23,30 +24,26 @@ func (r *Runtime) NewPlainTextRenderer(ctx context.Context, options PlainTextOpt
 	return &PlainTextRenderer{session: session, options: options}, nil
 }
 
-// Render requests plain-text rendering when the document is built.
-func (r *PlainTextRenderer) Render(document *markdown.DocumentBuilder) markdown.ResultRef[string] {
-	var options PlainTextOptions
-	var session *markdown.WasmSession
-	if r != nil {
-		options = r.options
-		session = r.session
+// Output renders plain text in the parser’s processing batch.
+func (r *PlainTextRenderer) Output(target *string) markdown.Output {
+	if r == nil || r.session == nil {
+		return spi.FailedOutput(&markdown.Error{Code: markdown.ErrorCodeDisposed, Operation: operationProjectDocument.OperationName(), Message: "processor is closed"})
 	}
-
-	return project(document, "plainText", options, decodeText, session.CheckOpen)
+	return project(target, "plainText", r.options, r.session, decodeText)
 }
 
-// RenderDocument converts an existing validated document to plain text.
-func (r *PlainTextRenderer) RenderDocument(ctx context.Context, document *markdown.Document) (string, error) {
+// Render renders plain text from a validated document.
+func (r *PlainTextRenderer) Render(ctx context.Context, document *markdown.Document) (string, error) {
 	if !document.IsValid() {
 		return "", &markdown.Error{Code: markdown.ErrorCodeInvalidDocument, Message: "document is required", Operation: operationRender.OperationName()}
 	}
 
-	var session *markdown.WasmSession
+	var session *spi.WasmSession
 	if r != nil {
 		session = r.session
 	}
 
-	return markdown.CallDocument(ctx, session, operationRender, document, decodeText)
+	return spi.CallDocument(ctx, session, operationRender, document, decodeText)
 }
 
 // Close releases this rendering session.

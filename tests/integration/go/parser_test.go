@@ -17,11 +17,11 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
-func parserFor(t *testing.T, source markdown.GrammarSource) *markdown.Parser {
+func parserFor(t *testing.T, source markdown.Grammar) *markdown.Parser {
 	t.Helper()
 	bytes := readWasm(t)
 
-	r, err := markdown.NewRuntime(context.Background(), bytes, traqprofile.NewPayload)
+	r, err := markdown.NewRuntime(context.Background(), bytes, traqprofile.RuntimeOptions())
 
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestFixtureAST(t *testing.T) {
 		}
 
 		for i, fixture := range cases {
-			parsers := map[string]func(string) *markdown.DocumentBuilder{
+			parsers := map[string]func(context.Context, string) (*markdown.Document, error){
 				"block":  p.Parse,
 				"inline": p.ParseInline,
 			}
@@ -95,7 +95,7 @@ func TestFixtureAST(t *testing.T) {
 					source = sources[fixture.Example]
 				}
 
-				got, err := parse(source).AST(context.Background())
+				got, err := parse(context.Background(), source)
 				expected := fixture.Expected[mode]
 				if expected.OK == nil {
 					if err == nil {
@@ -109,11 +109,7 @@ func TestFixtureAST(t *testing.T) {
 					t.Fatalf("%s %d %s: %v", file, i, mode, err)
 				}
 
-				actual, err := json.Marshal(got)
-
-				if err != nil {
-					t.Fatal(err)
-				}
+				actual := documentJSON(t, got)
 
 				var a, b any
 				json.Unmarshal(actual, &a)
@@ -144,7 +140,7 @@ func TestHexStampPayloadsPreserveShortRGBAndFullRGBA(t *testing.T) {
 		{":0xff000080:", 0xff000080, true},
 		{":0xFFFFFFFF:", 0xffffffff, true},
 	} {
-		document, err := p.ParseInline(example.source).AST(ctx)
+		document, err := p.ParseInline(ctx, example.source)
 
 		if err != nil {
 			t.Fatal(err)
@@ -194,7 +190,7 @@ func TestLifecycleAndBounds(t *testing.T) {
 	ctx := context.Background()
 	p := parserFor(t, traqRecipe)
 	common := parserFor(t, commonMarkRecipe)
-	first, err := p.ParseInline(":stamp:").AST(ctx)
+	first, err := p.ParseInline(ctx, ":stamp:")
 
 	if err != nil {
 		t.Fatal(err)
@@ -204,7 +200,7 @@ func TestLifecycleAndBounds(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	plain, err := common.ParseInline(":stamp:").AST(ctx)
+	plain, err := common.ParseInline(ctx, ":stamp:")
 
 	if err != nil {
 		t.Fatal(err)
@@ -219,11 +215,11 @@ func TestLifecycleAndBounds(t *testing.T) {
 		string([]byte{255}),
 		strings.Repeat("!!", 100) + "deep" + strings.Repeat("!!", 100),
 	} {
-		if _, err := p.Parse(source).AST(ctx); err == nil {
+		if _, err := p.Parse(ctx, source); err == nil {
 			t.Fatal("expected error")
 		}
 
-		if _, err := p.Parse("after").AST(ctx); err != nil {
+		if _, err := p.Parse(ctx, "after"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -235,7 +231,7 @@ func TestLifecycleAndBounds(t *testing.T) {
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 
-	if _, err := p.Parse("x").AST(canceled); !errors.Is(err, context.Canceled) {
+	if _, err := p.Parse(canceled, "x"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 
@@ -247,11 +243,11 @@ func TestLifecycleAndBounds(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := p.Parse("closed").AST(ctx); err == nil {
+	if _, err := p.Parse(ctx, "closed"); err == nil {
 		t.Fatal("closed parser accepted input")
 	}
 
-	if _, err := common.Parse("independent").AST(ctx); err != nil {
+	if _, err := common.Parse(ctx, "independent"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -267,7 +263,7 @@ func TestConcurrentCalls(t *testing.T) {
 			defer wg.Done()
 
 			for j := 0; j < 20; j++ {
-				got, err := p.Parse("**hello** 日本語").AST(context.Background())
+				got, err := p.Parse(context.Background(), "**hello** 日本語")
 				if err != nil {
 					t.Error(err)
 					return
@@ -284,13 +280,13 @@ func TestConcurrentCalls(t *testing.T) {
 }
 
 func TestInitialization(t *testing.T) {
-	if _, err := markdown.NewRuntime(context.Background(), []byte{0}, traqprofile.NewPayload); err == nil {
+	if _, err := markdown.NewRuntime(context.Background(), []byte{0}, traqprofile.RuntimeOptions()); err == nil {
 		t.Fatal("accepted mismatched artifact")
 	}
 
 	bytes := readWasm(t)
 
-	r, err := markdown.NewRuntime(context.Background(), bytes, traqprofile.NewPayload)
+	r, err := markdown.NewRuntime(context.Background(), bytes, traqprofile.RuntimeOptions())
 
 	if err != nil {
 		t.Fatal(err)
@@ -303,7 +299,7 @@ func TestInitialization(t *testing.T) {
 		Before:  []markdown.RulePrecedence{},
 	}
 
-	if _, err := r.NewParser(context.Background(), invalid); err == nil {
+	if _, err := r.NewParser(context.Background(), markdown.NewGrammar(invalid)); err == nil {
 		t.Fatal("accepted recipe with an unknown plugin")
 	}
 }
@@ -311,13 +307,13 @@ func TestInitialization(t *testing.T) {
 func TestParserBoundsAndPayloadIdentity(t *testing.T) {
 	ctx := context.Background()
 	p := parserFor(t, traqRecipe)
-	_, err := p.Parse(strings.Repeat("x", ast.DefaultLimits().SourceBytes+1)).AST(ctx)
+	_, err := p.Parse(ctx, strings.Repeat("x", ast.DefaultLimits().SourceBytes+1))
 	var detail *markdown.Error
 	if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeResourceLimit || detail.Resource != "source_bytes" {
 		t.Fatalf("expected a source byte limit, got %v", err)
 	}
 
-	document, err := p.ParseInline("**text**").AST(ctx)
+	document, err := p.ParseInline(ctx, "**text**")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,8 +323,11 @@ func TestParserBoundsAndPayloadIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var payloadError *markdown.Error
-	if err := node.DecodePayload(&commonmark.Emphasis{}); !errors.As(err, &payloadError) || payloadError.Code != markdown.ErrorCodeInvalidDocument {
-		t.Fatalf("expected an error for a different node kind with an identical payload shape, got %v", err)
+	if _, ok, err := markdown.PayloadAs[commonmark.Strong](node); err != nil || !ok {
+		t.Fatalf("matching type: %t %v", ok, err)
+	}
+
+	if _, ok, err := markdown.PayloadAs[commonmark.Emphasis](node); err != nil || ok {
+		t.Fatalf("different node kind with the same payload shape: %t %v", ok, err)
 	}
 }

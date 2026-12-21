@@ -6,18 +6,19 @@ import (
 	"encoding/json"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
+	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
 
 // Runtime owns the compiled Wasm module and its sessions.
 type Runtime struct {
-	runtime     *binding.Runtime
-	payloads    PayloadFactory
-	layout      *ast.Layout
-	catalog     json.RawMessage
-	sourceBytes int
-	extensions  negotiatedExtensions
+	runtime    *binding.Runtime
+	payloads   PayloadFactory
+	layout     *ast.Layout
+	catalog    json.RawMessage
+	limits     ast.Limits
+	extensions negotiatedExtensions
 }
 
 // Parser parses Markdown using a compiled grammar.
@@ -29,18 +30,24 @@ type Parser struct {
 	extensions  negotiatedExtensions
 }
 
+type RuntimeOptions struct {
+	Payloads   PayloadFactory
+	SourceText ast.SourceTextLayout
+	Extensions []spi.WasmExtension
+}
+
 // NewRuntime compiles a compatible Markdown Wasm artifact.
-func NewRuntime(ctx context.Context, wasm []byte, payloads PayloadFactory, extensions ...WasmExtension) (*Runtime, error) {
-	if payloads == nil {
+func NewRuntime(ctx context.Context, wasm []byte, options RuntimeOptions) (*Runtime, error) {
+	if options.Payloads == nil {
 		return nil, &Error{Code: ErrorCodeInvalidRequest, Message: "a payload factory is required"}
 	}
 
-	requested, err := extensionRegistry(extensions)
+	requested, err := extensionRegistry(options.Extensions)
 	if err != nil {
 		return nil, err
 	}
 
-	result := &Runtime{payloads: payloads, extensions: make(negotiatedExtensions)}
+	result := &Runtime{payloads: options.Payloads, extensions: make(negotiatedExtensions)}
 	runtime, err := binding.NewRuntime(
 		ctx,
 		wasm,
@@ -52,7 +59,7 @@ func NewRuntime(ctx context.Context, wasm []byte, payloads PayloadFactory, exten
 			Exports:     abiExports,
 			DecodeError: decodeWireError,
 			Negotiate: func(raw []byte) (binding.NegotiatedContract, error) {
-				return result.negotiate(raw, requested)
+				return result.negotiate(raw, requested, options.SourceText)
 			},
 		},
 	)
@@ -64,7 +71,7 @@ func NewRuntime(ctx context.Context, wasm []byte, payloads PayloadFactory, exten
 	return result, nil
 }
 
-func (r *Runtime) negotiate(raw []byte, requested map[string]WasmExtension) (binding.NegotiatedContract, error) {
+func (r *Runtime) negotiate(raw []byte, requested map[string]spi.WasmExtension, sourceText ast.SourceTextLayout) (binding.NegotiatedContract, error) {
 	var metadata struct {
 		ContractID string
 		ProtocolID string
@@ -101,30 +108,41 @@ func (r *Runtime) negotiate(raw []byte, requested map[string]WasmExtension) (bin
 		return binding.NegotiatedContract{}, err
 	}
 
-	layout, err := ast.CompileLayout(metadata.Layout)
+	layout, err := ast.CompileLayout(metadata.Layout, ast.LayoutOptions{SourceText: sourceText, Limits: document})
 	if err != nil {
 		return binding.NegotiatedContract{}, &Error{Code: ErrorCodeContractMismatch, Message: "invalid TFMB layout", Cause: err}
 	}
 
 	r.layout = layout
 	r.catalog = metadata.Catalog
-	r.sourceBytes = min(ast.DefaultLimits().SourceBytes, document.SourceBytes)
+	r.limits = layout.Limits()
 	selected.Limits = &binding.MessageLimits{
 		InputBytes:  limits.InputBytes,
-		SourceBytes: r.sourceBytes,
+		SourceBytes: r.limits.SourceBytes,
 		OutputBytes: limits.OutputBytes,
 	}
 
 	return selected, nil
 }
 
-// GetGrammarCatalog returns the registered syntax of this runtime.
-func (r *Runtime) GetGrammarCatalog() (GrammarCatalog, error) {
-	if r == nil || r.runtime == nil {
-		return GrammarCatalog{}, &Error{Code: ErrorCodeDisposed, Message: "Wasm runtime is closed"}
-	}
+// Capabilities describes the grammar, document limits and negotiated extensions.
+type Capabilities struct {
+	Catalog    GrammarCatalog
+	Limits     ast.Limits
+	extensions negotiatedExtensions
+}
 
-	return decodeJSON[GrammarCatalog](r.catalog)
+func (c Capabilities) Supports(extension spi.WasmExtension) bool {
+	_, ok := c.extensions.lookup(extension)
+	return ok
+}
+
+func (r *Runtime) Capabilities() Capabilities {
+	if r == nil {
+		return Capabilities{}
+	}
+	catalog, _ := decodeJSON[GrammarCatalog](r.catalog)
+	return Capabilities{Catalog: catalog, Limits: r.limits, extensions: r.extensions}
 }
 
 // Close releases the runtime and all sessions.
@@ -150,23 +168,23 @@ func (p *Parser) Close() error {
 }
 
 // NewParser compiles a grammar source and opens a parser session.
-func (r *Runtime) NewParser(ctx context.Context, source GrammarSource) (*Parser, error) {
-	instance, err := r.configure(ctx, operationConfigureGrammar, Configuration(source))
+func (r *Runtime) NewParser(ctx context.Context, grammar Grammar) (*Parser, error) {
+	instance, err := r.configure(ctx, operationConfigureGrammar, grammar.Configuration())
 	if err != nil {
 		return nil, err
 	}
 
-	return &Parser{instance: instance, layout: r.layout, payloads: r.payloads, sourceBytes: r.sourceBytes, extensions: r.extensions}, nil
+	return &Parser{instance: instance, layout: r.layout, payloads: r.payloads, sourceBytes: r.limits.SourceBytes, extensions: r.extensions}, nil
 }
 
-// Parse prepares a Markdown document for deferred processing.
-func (p *Parser) Parse(source string) *DocumentBuilder {
-	return &DocumentBuilder{parser: p, source: source, mode: parseDocumentMode}
+// Parse returns an owned document that survives Close.
+func (p *Parser) Parse(ctx context.Context, source string) (*Document, error) {
+	return p.parse(ctx, source, parseDocumentMode)
 }
 
-// ParseInline prepares an inline Markdown document for deferred processing.
-func (p *Parser) ParseInline(source string) *DocumentBuilder {
-	return &DocumentBuilder{parser: p, source: source, mode: parseInlineMode}
+// ParseInline parses just the inline grammar.
+func (p *Parser) ParseInline(ctx context.Context, source string) (*Document, error) {
+	return p.parse(ctx, source, parseInlineMode)
 }
 
 const (
@@ -181,7 +199,7 @@ func (p *Parser) parse(ctx context.Context, source string, mode uint64) (*Docume
 		instance = p.instance
 	}
 
-	return binding.CallDecoded(ctx, instance, operationParse, source, func(raw []byte) (*Document, error) {
+	return binding.CallDetached(ctx, instance, operationParse, source, func(raw []byte) (*Document, error) {
 		reply, err := p.layout.Decode(raw, source, p.payloads)
 		if err != nil {
 			return nil, err
@@ -191,6 +209,6 @@ func (p *Parser) parse(ctx context.Context, source string, mode uint64) (*Docume
 			return nil, contract.ErrBinary
 		}
 
-		return (*Document)(reply.Document), nil
+		return reply.Document, nil
 	}, mode)
 }

@@ -1,4 +1,4 @@
-package binding
+package wasm
 
 import (
 	"context"
@@ -60,7 +60,7 @@ func faultyModule(trap, spinOnNonzero bool) []byte {
 	parse := []byte{0, 0x41, 1, 0x0b}
 
 	if trap {
-		parse = []byte{0, 0x00, 0x0b}
+		parse = []byte{0, 0x20, 0, 0x04, 0x40, 0x00, 0x0b, 0x41, byte(len(reply)), 0x0b}
 	}
 
 	if spinOnNonzero {
@@ -91,7 +91,7 @@ func transportArtifact() Artifact {
 	}}
 }
 
-func TestTransportFailureClosesInstance(t *testing.T) {
+func TestTrapsRecoverButMalformedEnvelopesCloseTheInstance(t *testing.T) {
 	for _, trap := range []bool{false, true} {
 		ctx := context.Background()
 		runtime, err := NewRuntime(ctx, faultyModule(trap, false), transportArtifact())
@@ -106,12 +106,20 @@ func TestTransportFailureClosesInstance(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		parse := Operation{Export: "parse", Params: []string{"i32"}, Result: "document"}
-		_, err = instance.Call(ctx, parse, "x", 0)
+		parse := Operation{Export: "parse", Params: []string{"i32"}}
+		_, err = instance.Call(ctx, parse, "x", 1)
 		var typed *Error
 
 		if !errors.As(err, &typed) || typed.Code != "transport_error" {
 			t.Fatalf("trap=%v: %v", trap, err)
+		}
+
+		if trap {
+			if _, err := instance.Call(ctx, parse, "retry", 0); err != nil {
+				t.Fatalf("retry after trap: %v", err)
+			}
+			runtime.Close()
+			continue
 		}
 
 		if err := instance.CheckOpen(ctx); !errors.As(err, &typed) || typed.Code != ErrorCodeDisposed {

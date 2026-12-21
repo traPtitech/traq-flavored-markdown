@@ -2,7 +2,7 @@
 
 package markdown
 
-import "github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
+import binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 
 const protocolID = "0e2bbfa2d28b0ab31f1c3cfcb69944c195936777718c0806c0f713d160c8fc7f"
 const (

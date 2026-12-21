@@ -4,9 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/traPtitech/traq-flavored-markdown"
 	extensions "github.com/traPtitech/traq-flavored-markdown/packages/plugins/extensions/go"
-	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
-	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"traq-markdown-example/internal/example"
 )
 
@@ -14,13 +13,13 @@ func main() {
 	example.Run(parse)
 }
 
-func parse(ctx context.Context, runtime *traqruntime.Runtime) error {
-	parser, err := runtime.NewParser(ctx, traqprofile.V1())
+func parse(ctx context.Context, runtime *tfm.Runtime) error {
+	parser, err := runtime.NewParser(ctx, tfm.V1())
 	if err != nil {
 		return err
 	}
 
-	document, err := parser.Parse("# Hello\n\n:wave:").AST(ctx)
+	document, err := parser.Parse(ctx, "# Hello\n\n:wave:")
 	if err != nil {
 		return err
 	}
@@ -30,18 +29,18 @@ func parse(ctx context.Context, runtime *traqruntime.Runtime) error {
 		fmt.Printf("%s: %s\n", block.Kind(), document.Source()[span.Start:span.End])
 	}
 
-	inline, err := parser.ParseInline("$x^2$").AST(ctx)
+	inline, err := parser.ParseInline(ctx, "$x^2$")
 	if err != nil {
 		return err
 	}
 
 	for _, node := range inline.Children() {
-		if node.Kind() == extensions.InlineMathName {
-			var math extensions.InlineMath
-			if err := node.DecodePayload(&math); err != nil {
-				return err
-			}
+		math, ok, err := tfm.PayloadAs[extensions.InlineMath](node)
+		if err != nil {
+			return err
+		}
 
+		if ok {
 			fmt.Printf("Inline math TeX: %s\n", math.Tex)
 		}
 	}

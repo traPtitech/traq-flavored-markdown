@@ -12,8 +12,10 @@ type binaryPayload map[string]any
 func (*binaryPayload) NodePayload() {}
 func binaryFactory(string) Payload  { return new(binaryPayload) }
 
+var textLayout = LayoutOptions{SourceText: SourceTextLayout{Kind: "commonmark.text", Field: "value"}}
+
 func TestLayoutRoundTrip(t *testing.T) {
-	l, err := CompileLayout([]byte(`[["commonmark.text",{"object":[["value","string"]]}],["custom",{"object":[["items",{"array":{"choice":[{"object":[["type",{"literal":"amount"}],["value","float"]]},{"object":[["type",{"literal":"flag"}],["value","boolean"]]}]}}],["size","uint"],["label",{"nullable":"string"}],["color",{"variants":["red","blue"]}]]}]]`))
+	l, err := CompileLayout([]byte(`[["commonmark.text",{"object":[["value","string"]]}],["custom",{"object":[["items",{"array":{"choice":[{"object":[["type",{"literal":"amount"}],["value","float"]]},{"object":[["type",{"literal":"flag"}],["value","boolean"]]}]}}],["size","uint"],["label",{"nullable":"string"}],["color",{"variants":["red","blue"]}]]}]]`), textLayout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,14 +71,14 @@ func TestLayoutRoundTrip(t *testing.T) {
 
 func TestInvalidLayouts(t *testing.T) {
 	for _, schema := range []string{`null`, `[["a","bool"]]`, `[["a","uint"],["a","string"]]`, `[["a",{"choice":[{}]}]]`, `[["a",{"object":[["x","uint"],["x","uint"]]}]]`} {
-		if _, err := CompileLayout([]byte(schema)); err == nil {
+		if _, err := CompileLayout([]byte(schema), LayoutOptions{}); err == nil {
 			t.Fatal(schema)
 		}
 	}
 }
 
 func FuzzBinaryFrame(f *testing.F) {
-	layout, err := CompileLayout([]byte(`[["commonmark.text",{"object":[["value","string"]]}]]`))
+	layout, err := CompileLayout([]byte(`[["commonmark.text",{"object":[["value","string"]]}]]`), textLayout)
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -113,7 +115,7 @@ func (p *textPayload) DecodeScalar(key, value string) bool {
 }
 
 func TestBinaryScalarOwnership(t *testing.T) {
-	layout, err := CompileLayout([]byte(`[["commonmark.text",{"object":[["value","string"]]}]]`))
+	layout, err := CompileLayout([]byte(`[["commonmark.text",{"object":[["value","string"]]}]]`), textLayout)
 	if err != nil {
 		t.Fatal(err)
 	}

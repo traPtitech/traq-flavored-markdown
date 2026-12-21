@@ -12,10 +12,20 @@ import (
 var malformed = contract.ErrBinary
 var order = binary.LittleEndian
 
+// SourceTextLayout selects the payload field that may borrow its value from the original source.
+type SourceTextLayout struct{ Kind, Field string }
+
+type LayoutOptions struct {
+	SourceText SourceTextLayout
+	Limits     Limits
+}
+
 // Layout describes the ordered payload fields negotiated with one runtime.
 type Layout struct {
-	kinds []field
-	ids   map[string]uint16
+	sourceText SourceTextLayout
+	limits     Limits
+	kinds      []field
+	ids        map[string]uint16
 }
 
 type field struct {
@@ -24,7 +34,7 @@ type field struct {
 	variants        []string
 }
 
-func CompileLayout(raw []byte) (*Layout, error) {
+func CompileLayout(raw []byte, options LayoutOptions) (*Layout, error) {
 	var schema any
 	if json.Unmarshal(raw, &schema) != nil {
 		return nil, malformed
@@ -35,14 +45,40 @@ func CompileLayout(raw []byte) (*Layout, error) {
 		return nil, malformed
 	}
 
-	l := &Layout{kinds: kinds, ids: make(map[string]uint16, len(kinds))}
+	limits := options.Limits
+	if limits == (Limits{}) {
+		limits = DefaultLimits()
+	}
+	if limits.SourceBytes <= 0 || limits.PayloadBytes <= 0 || limits.Nodes <= 0 || limits.Depth <= 0 {
+		return nil, malformed
+	}
+	limits.SourceBytes = min(limits.SourceBytes, maxSourceBytes)
+	limits.PayloadBytes = min(limits.PayloadBytes, maxJSONBytes)
+	limits.Nodes = min(limits.Nodes, maxDocumentNodes)
+	limits.Depth = min(limits.Depth, maxDocumentDepth)
+
+	l := &Layout{sourceText: options.SourceText, limits: limits, kinds: kinds, ids: make(map[string]uint16, len(kinds))}
 
 	for i, k := range kinds {
 		l.ids[k.name] = uint16(i)
 	}
 
+	if text := l.sourceText; text != (SourceTextLayout{}) {
+		index, ok := l.ids[text.Kind]
+		if !ok || text.Field == "" || text.Kind == "" {
+			return nil, malformed
+		}
+
+		kind := kinds[index]
+		if kind.kind != "object" || len(kind.members) != 1 || kind.members[0].kind != "string" || kind.members[0].name != text.Field {
+			return nil, malformed
+		}
+	}
+
 	return l, nil
 }
+
+func (l *Layout) Limits() Limits { return l.limits }
 
 func namedFields(schema any, depth int) ([]field, error) {
 	list, ok := schema.([]any)
@@ -60,7 +96,7 @@ func namedFields(schema any, depth int) ([]field, error) {
 		}
 
 		name, ok := p[0].(string)
-		if !ok || seen[name] {
+		if !ok || name == "" || seen[name] {
 			return nil, malformed
 		}
 
@@ -197,12 +233,13 @@ func (f field) read(r *contract.BinaryReader, budget *int) any {
 
 		return nil
 	case "array":
-		n := r.Count()
-		if n > *budget {
+		// Literal and empty-object items occupy zero bytes. Bound their count by the payload budget.
+		count := r.Uint()
+		if r.Err != nil || uint64(count) > uint64(*budget) {
 			break
 		}
 
-		items := make([]any, n)
+		items := make([]any, int(count))
 
 		for i := range items {
 			items[i] = f.members[0].read(r, budget)

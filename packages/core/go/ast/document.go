@@ -133,8 +133,17 @@ func (n Node) Span() Span { return n.record().span }
 // Children returns a copy of the child list.
 func (n Node) Children() []Node { return n.doc.rangeNodes(n.id+1, n.SubtreeEnd()) }
 
-// PayloadJSON returns a copy of the wire payload.
-func (n Node) PayloadJSON() []byte { return n.record().data.json() }
+// PayloadAs reads the payload into a detached value if T matches the registered type.
+func PayloadAs[T any](node Node) (T, bool, error) {
+	var value T
+	out, ok := any(&value).(Payload)
+	if !ok || reflect.TypeOf(out) != node.record().payloadType {
+		return value, false, nil
+	}
+
+	err := node.DecodePayload(out)
+	return value, err == nil, err
+}
 
 // DecodePayload decodes a detached value of the node's registered payload type.
 func (n Node) DecodePayload(output Payload) error {
@@ -165,38 +174,13 @@ func (d *Document) Children() []Node {
 	return d.rangeNodes(0, len(d.records))
 }
 
-func (d *Document) JSON() []byte {
-	if d == nil {
-		return nil
-	}
-
-	raw, _ := json.Marshal(struct {
-		Source   string `json:"source"`
-		Children []Node `json:"children"`
-	}{d.source, append([]Node{}, d.Children()...)})
-	return raw
-}
-
 func (d *Document) IsValid() bool { return d != nil && d.records != nil }
 
-func (d *Document) MarshalJSON() ([]byte, error) {
-	if !d.IsValid() {
-		return nil, invalid("$", "document is required")
+func nilValue(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice:
+		return v.IsNil()
 	}
 
-	return d.JSON(), nil
-}
-
-// DecodeDocument imports a JSON document into preorder storage.
-func DecodeDocument(raw []byte, factory func(string) Payload) (*Document, error) {
-	return decodeOwnedDocument(raw, factory)
-}
-
-func (n Node) MarshalJSON() ([]byte, error) {
-	return json.Marshal(struct {
-		Kind     string          `json:"kind"`
-		Span     Span            `json:"span"`
-		Data     json.RawMessage `json:"data"`
-		Children []Node          `json:"children,omitempty"`
-	}{n.Kind(), n.Span(), n.PayloadJSON(), n.Children()})
+	return false
 }

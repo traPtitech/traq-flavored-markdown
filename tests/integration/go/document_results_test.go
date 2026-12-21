@@ -4,207 +4,152 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
-func TestCollectDocumentResults(t *testing.T) {
-	ctx := context.Background()
-	runtime, err := traqruntime.NewRuntime(ctx)
+func newRuntime(t *testing.T) *traqruntime.Runtime {
+	t.Helper()
+	runtime, err := traqruntime.NewRuntime(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	defer runtime.Close()
-	origin := "https://q.example.test"
-	source := "**hello**\n\n" + origin + "/files/00000000-0000-0000-0000-000000000001"
+	t.Cleanup(func() { runtime.Close() })
+	return runtime
+}
+
+func TestProcessSharesDocument(t *testing.T) {
+	ctx := t.Context()
+	runtime := newRuntime(t)
 	parser, err := runtime.NewParser(ctx, traqRecipe)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	extractor, err := runtime.NewExtractor(ctx, traqruntime.ExtractorOptions{Origin: origin})
+	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextOptions{Origin: origin})
+	extractor, err := runtime.NewMessageExtractor(ctx, traqruntime.MessageExtractorOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, parse := range []func(string) *markdown.DocumentBuilder{parser.Parse, parser.ParseInline} {
-		builder := parse(source)
-		ast := builder.Materialize()
-		text := renderer.Render(builder)
-		references := extractor.Extract(builder)
-		host := markdown.Project(builder, func(document *markdown.Document) (*markdown.Document, error) {
+	for _, process := range []func(context.Context, string, ...markdown.Output) error{parser.Process, parser.ProcessInline} {
+		var text string
+		var extracted traqruntime.MessageExtraction
+		var document, host *markdown.Document
+		err := process(ctx, "hello **world**", markdown.AST(&document), renderer.Output(&text), extractor.Output(&extracted), markdown.Project(&host, func(document *markdown.Document) (*markdown.Document, error) {
+			if _, err := parser.Parse(ctx, "reentrant"); err != nil {
+				return nil, err
+			}
+
 			return document, nil
-		})
-		result, err := builder.Collect(ctx)
+		}))
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		document, err := ast.Get(result)
-		if err != nil {
-			t.Fatal(err)
+		if document == nil || host != document {
+			t.Fatal("host projections did not share an AST")
 		}
 
-		if shared, err := host.Get(result); shared != document || err != nil {
-			t.Fatalf("host projection did not share the AST: %v", err)
+		want, err := renderer.Render(ctx, document)
+		if err != nil || text != want {
+			t.Fatalf("render %q, want %q, %v", text, want, err)
 		}
 
-		extraction, err := extractor.ExtractDocument(ctx, document)
-		if err != nil {
-			t.Fatal(err)
+		expected, err := extractor.Extract(ctx, document)
+		if err != nil || !reflect.DeepEqual(expected, extracted) {
+			t.Fatalf("extraction %+v, want %+v, %v", extracted, expected, err)
 		}
-
-		if actual, err := references.Get(result); err != nil || !reflect.DeepEqual(actual, extraction) {
-			t.Fatalf("unexpected extraction: %+v, %v", actual, err)
-		}
-
-		expected, err := renderer.RenderDocument(ctx, document)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if actual, err := text.Get(result); err != nil || actual != expected {
-			t.Fatalf("unexpected text: %q, %v", actual, err)
-		}
-	}
-
-	preserved, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextOptions{Whitespace: traqruntime.WhitespacePolicyPreserve})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	builder := parser.Parse("a\n\nb")
-	preserve := preserved.Render(builder)
-	collapse := renderer.Render(builder)
-	canceled, cancel := context.WithCancel(ctx)
-	cancel()
-
-	if _, err := builder.Collect(canceled); !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected cancellation, got %v", err)
-	}
-
-	result, err := builder.Collect(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if text, err := preserve.Get(result); err != nil || !strings.Contains(text, "\n") {
-		t.Fatalf("preserved whitespace: %q, %v", text, err)
-	}
-
-	if text, err := collapse.Get(result); err != nil || text != "a b" {
-		t.Fatalf("collapsed whitespace: %q, %v", text, err)
-	}
-
-	late := builder.Materialize()
-	_, lateErr := late.Get(result)
-	_, foreignErr := renderer.Render(parser.Parse("other")).Get(result)
-	for _, err := range []error{lateErr, foreignErr} {
-		var detail *markdown.Error
-		if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeInvalidRequest {
-			t.Fatalf("expected a reference error, got %v", err)
-		}
-	}
-
-	updated, err := builder.Collect(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if document, err := late.Get(updated); err != nil || document.Source() != "a\n\nb" {
-		t.Fatalf("expected the later request in the collected results: %v, %v", document, err)
-	}
-
-	renderer.Close()
-	if _, err := builder.Collect(ctx); err == nil {
-		t.Fatal("Collect accepted a disposed renderer")
-	}
-
-	if err := parser.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	if text, err := collapse.Get(result); err != nil || text != "a b" {
-		t.Fatalf("collected result should outlive the parser: %q, %v", text, err)
 	}
 }
 
-func TestCollectChecksTheConsumerRuntime(t *testing.T) {
+func TestProcessCommitsOnlyAfterSuccess(t *testing.T) {
 	ctx := t.Context()
-	owner, err := traqruntime.NewRuntime(ctx)
+	runtime := newRuntime(t)
+	parser, err := runtime.NewParser(ctx, traqRecipe)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	defer owner.Close()
-
-	parserRuntime, err := traqruntime.NewRuntime(ctx)
+	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	defer parserRuntime.Close()
-	parser, err := parserRuntime.NewParser(ctx, traqRecipe)
+	preserved, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{Whitespace: traqruntime.WhitespacePolicyPreserve})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	renderer, err := owner.NewPlainTextRenderer(ctx, traqruntime.PlainTextOptions{})
+	text := "unchanged"
+	count := 99
+	var document *markdown.Document
+	failed := errors.New("host projection failed")
+	err = parser.Process(ctx, "a", renderer.Output(&text), markdown.AST(&document), markdown.Project(&count, func(*markdown.Document) (int, error) { return 1, failed }))
+	if !errors.Is(err, failed) || text != "unchanged" || document != nil || count != 99 {
+		t.Fatalf("partial update: %q %v %d %v", text, document, count, err)
+	}
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := parser.Process(canceled, "a", renderer.Output(&text)); !errors.Is(err, context.Canceled) || text != "unchanged" {
+		t.Fatalf("canceled: %q %v", text, err)
+	}
+
+	if err := parser.Process(ctx, "a", renderer.Output(nil)); err == nil {
+		t.Fatal("accepted nil destination")
+	}
+
+	var expanded string
+	if err := parser.Process(ctx, "a\n\nb", renderer.Output(&text), preserved.Output(&expanded)); err != nil || expanded == text {
+		t.Fatalf("different rendering settings: %q, %q, %v", expanded, text, err)
+	}
+
+	pending := renderer.Output(&text)
+	if err := renderer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := parser.Process(ctx, "a", pending); err == nil {
+		t.Fatal("closed renderer accepted")
+	}
+}
+
+func TestNativeProcessingRequiresSameRuntime(t *testing.T) {
+	ctx := t.Context()
+	first, second := newRuntime(t), newRuntime(t)
+	parser, err := first.NewParser(ctx, traqRecipe)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	extractor, err := owner.NewExtractor(ctx, traqruntime.ExtractorOptions{})
+	renderer, err := second.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	const source = "**hello**"
-	rendering := parser.Parse(source)
-	text := renderer.Render(rendering)
-	extraction := parser.Parse(source)
-	references := extractor.Extract(extraction)
+	var text string
+	if err := parser.Process(ctx, "x", renderer.Output(&text)); err == nil {
+		t.Fatal("accepted foreign session")
+	}
 
-	rendered, err := rendering.Collect(ctx)
+	doc, err := parser.Parse(ctx, "x")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if value, err := text.Get(rendered); value != "hello" || err != nil {
-		t.Fatalf("cross-runtime render: %q, %v", value, err)
-	}
-
-	extracted, err := extraction.Collect(ctx)
-	if err != nil {
+	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
 
-	if value, err := references.Get(extracted); value.MessageText != source || err != nil {
-		t.Fatalf("cross-runtime extraction: %+v, %v", value, err)
-	}
-
-	if err := owner.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, document := range []*markdown.DocumentBuilder{rendering, extraction} {
-		_, err := document.Collect(ctx)
-		var detail *markdown.Error
-		if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeDisposed {
-			t.Fatalf("Collect accepted a closed consumer session: %v", err)
-		}
-	}
-
-	if _, err := parser.Parse(source).AST(ctx); err != nil {
-		t.Fatalf("closing the consumer should leave the parser available: %v", err)
+	if text, err := renderer.Render(ctx, doc); err != nil || text != "x" {
+		t.Fatalf("cross-runtime result %q %v", text, err)
 	}
 }

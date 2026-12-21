@@ -8,15 +8,6 @@ import (
 
 const maxPayloadDepth = 128
 
-func nilValue(v reflect.Value) bool {
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice:
-		return v.IsNil()
-	}
-
-	return false
-}
-
 func validStrings(v reflect.Value, seen map[uintptr]bool, depth int, payloadBytes *int) error {
 	if !v.IsValid() {
 		return nil

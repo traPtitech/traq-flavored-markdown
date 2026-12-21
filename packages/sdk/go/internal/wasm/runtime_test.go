@@ -1,4 +1,4 @@
-package binding
+package wasm
 
 import (
 	"context"

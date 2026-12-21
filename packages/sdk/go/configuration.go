@@ -4,18 +4,26 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
+	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
 func (r *Runtime) configure(ctx context.Context, operation binding.Operation, options any) (result *binding.Instance, err error) {
 	defer func() { err = binding.WithOperation(err, operation.OperationName()) }()
 
+	config, err := marshalConfig(options)
+	if err != nil {
+		return nil, err
+	}
+	return r.binding().NewInstance(ctx, operation, config)
+}
+
+func marshalConfig(options any) (string, error) {
 	config, err := json.Marshal(options)
 	if err != nil {
-		return nil, &Error{Code: ErrorCodeInvalidRequest, Message: "Invalid configuration input", Cause: err}
+		return "", &Error{Code: ErrorCodeInvalidRequest, Message: "Invalid configuration input", Cause: err}
 	}
 
-	return r.binding().NewInstance(ctx, operation, string(config))
+	return string(config), nil
 }
 
 func decodeJSON[T any](raw []byte) (result T, err error) {

@@ -47,8 +47,10 @@ runs:
         go-version: ${{ steps.versions.outputs.go }}
         cache-dependency-path: |
           go.work
-          packages/**/go.mod
-          packages/**/go.sum
+          go.mod
+          go.sum
+          examples/traq/go/go.mod
+          tests/integration/go/go.mod
 
     - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # v1
       if: inputs.rust == 'true'

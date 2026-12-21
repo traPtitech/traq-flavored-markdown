@@ -7,42 +7,55 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
 
+// ReferenceEmbeddingPlan owns candidate offsets together with the exact source they index.
+type ReferenceEmbeddingPlan struct {
+	source     string
+	candidates []ReferenceEmbeddingCandidate
+}
+
+func (p ReferenceEmbeddingPlan) Source() string { return p.source }
+
+func (p ReferenceEmbeddingPlan) Candidates() []ReferenceEmbeddingCandidate {
+	return slices.Clone(p.candidates)
+}
+
 // PlanReferenceEmbedding requests the ordered name lookups for reference embedding.
-func PlanReferenceEmbedding(document *markdown.DocumentBuilder) markdown.ResultRef[ReferenceEmbeddingPlan] {
-	return project(document, "planReferenceEmbedding", nil, decodeJSON[ReferenceEmbeddingPlan], nil)
+func PlanReferenceEmbedding(target *ReferenceEmbeddingPlan) markdown.Output {
+	return spi.ProjectWasm(target, processingContract, operationProjectDocument, projectionRequest{Kind: "planReferenceEmbedding"}, nil, func(source string, raw []byte) (ReferenceEmbeddingPlan, error) {
+		plan, err := decodeJSON[WireReferenceEmbeddingPlan](raw)
+		return ReferenceEmbeddingPlan{source: source, candidates: plan.Candidates}, err
+	})
 }
 
-// UnembedReferences requests the source Markdown with embedded references restored to labels.
-func UnembedReferences(document *markdown.DocumentBuilder) markdown.ResultRef[string] {
-	return project(document, "unembedReferences", nil, decodeText, nil)
+// UnembedReferences restores the original reference labels.
+func UnembedReferences(target *string) markdown.Output {
+	return project(target, "unembedReferences", nil, nil, decodeText)
 }
 
-// EmbedReferences resolves Rust's ordered AST-derived candidates, preserving all other source bytes.
-func EmbedReferences(
-	source string,
-	plan ReferenceEmbeddingPlan,
+// Apply resolves the ordered candidates in their original source, preserving all other bytes.
+func (plan ReferenceEmbeddingPlan) Apply(
 	resolve func(ReferenceKind, string) (string, bool),
 ) (result string, err error) {
-	defer func() { err = binding.WithOperation(err, "embedReferences") }()
+	defer func() { err = spi.WithOperation(err, "embedReferences") }()
 
-	text, err := markdown.NewSourceText(source)
+	text, err := markdown.NewSourceText(plan.source)
 	if err != nil {
 		return "", err
 	}
 
-	if len(plan.Candidates) == 0 {
-		return source, nil
+	if len(plan.candidates) == 0 {
+		return plan.source, nil
 	}
 
 	if resolve == nil {
 		return "", &markdown.Error{Code: markdown.ErrorCodeInvalidRequest, Message: "embedding resolver is required"}
 	}
 
-	candidates := slices.Clone(plan.Candidates)
+	candidates := plan.candidates
 
 	// Validate every candidate before invoking caller code, including candidates
 	// that will be skipped after an overlapping earlier replacement is resolved.

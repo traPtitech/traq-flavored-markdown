@@ -30,9 +30,9 @@ func BuildDocument(source string, factory func(string) Payload, roots ...NodeInp
 	}
 
 	builder := documentBuilder{
-		decoder:         decoder{records: []record{}, source: source, factory: factory},
-		payloadPointers: make(map[uintptr]bool),
-		remaining:       maxJSONBytes,
+		decoder:            decoder{records: []record{}, source: source, factory: factory},
+		activePointers:     make(map[uintptr]bool),
+		remainingJSONBytes: maxJSONBytes,
 	}
 
 	bounds := Span{End: uint32(len(source))}
@@ -45,9 +45,9 @@ func BuildDocument(source string, factory func(string) Payload, roots ...NodeInp
 
 type documentBuilder struct {
 	decoder
-	payloadPointers map[uintptr]bool
-	payloadBytes    int
-	remaining       int
+	activePointers     map[uintptr]bool
+	payloadBytes       int
+	remainingJSONBytes int
 }
 
 func (b *documentBuilder) appendNodes(nodes []NodeInput, parentID int, parent Span, depth int, path string) ([]nodeShape, error) {
@@ -68,6 +68,10 @@ func (b *documentBuilder) appendNodes(nodes []NodeInput, parentID int, parent Sp
 		data, err := b.snapshotPayload(node.data, at+".data")
 		if err != nil {
 			return nil, err
+		}
+
+		if named, ok := node.data.(interface{ NodeKind() string }); ok && named.NodeKind() != node.kind {
+			return nil, invalid(at+".kind", "payload kind mismatch")
 		}
 
 		id := len(b.records)
@@ -97,7 +101,7 @@ func (b *documentBuilder) snapshotPayload(data Payload, path string) (payloadDat
 	}
 
 	// Check strings before encoding/json replaces invalid UTF-8.
-	if err := validStrings(value, b.payloadPointers, 0, &b.payloadBytes); err != nil {
+	if err := validStrings(value, b.activePointers, 0, &b.payloadBytes); err != nil {
 		var typed *ValidationError
 		if errors.As(err, &typed) {
 			withPath := *typed
@@ -113,8 +117,8 @@ func (b *documentBuilder) snapshotPayload(data Payload, path string) (payloadDat
 		return payloadData{}, invalid(path, err.Error())
 	}
 
-	b.remaining -= len(raw)
-	if b.remaining < 0 {
+	b.remainingJSONBytes -= len(raw)
+	if b.remainingJSONBytes < 0 {
 		return payloadData{}, limit(path, "payload_bytes")
 	}
 

@@ -14,12 +14,12 @@ func TestPlainTextOptionsRoundTrip(t *testing.T) {
 		{"", WhitespacePolicyCollapse},
 		{WhitespacePolicyPreserve, WhitespacePolicyPreserve},
 	} {
-		raw, err := json.Marshal(PlainTextOptions{Origin: origin, Whitespace: test.option})
+		raw, err := json.Marshal(PlainTextRendererOptions{Origin: origin, Whitespace: test.option})
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		var decoded PlainTextOptions
+		var decoded PlainTextRendererOptions
 		if err := json.Unmarshal(raw, &decoded); err != nil {
 			t.Fatal(err)
 		}

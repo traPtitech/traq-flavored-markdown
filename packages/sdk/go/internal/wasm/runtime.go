@@ -1,5 +1,5 @@
-// Package binding implements the generated Markdown Wasm ABI, independent of presets.
-package binding
+// Package wasm implements the generated Markdown Wasm ABI, independent of presets.
+package wasm
 
 import (
 	"bytes"
@@ -233,7 +233,11 @@ func (r *Runtime) Close() error {
 }
 
 // NewInstance creates and configures an execution session.
-func (r *Runtime) NewInstance(ctx context.Context, operation Operation, config string) (result *Instance, err error) {
+func (r *Runtime) NewInstance(ctx context.Context, operation Operation, config string) (*Instance, error) {
+	return r.newInstance(ctx, operation, config, true)
+}
+
+func (r *Runtime) newInstance(ctx context.Context, operation Operation, config string, eager bool) (result *Instance, err error) {
 	defer func() { err = WithOperation(err, operation.OperationName()) }()
 
 	if r == nil || r.runtime == nil {
@@ -255,7 +259,15 @@ func (r *Runtime) NewInstance(ctx context.Context, operation Operation, config s
 		return nil, failure("invalid_request", "instance requires a configuration operation")
 	}
 
+	if len(config) > r.artifact.InputBytes {
+		return nil, resource("input_bytes")
+	}
+
 	instance := &Instance{runtime: r, configure: operation, config: config, gate: make(chan struct{}, 1)}
+	if !eager {
+		return instance, nil
+	}
+
 	if err := instance.open(ctx); err != nil {
 		return nil, err
 	}
@@ -408,11 +420,20 @@ func withCloseError(err, closeErr error) error {
 	return errors.Join(err, closeErr)
 }
 
+type trap struct{ error }
+
+func (t trap) Unwrap() error { return t.error }
+
 func (i *Instance) poison(err error) error {
 	err = withCloseError(err, i.closeModule())
 
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
+	}
+
+	var trapped trap
+	if errors.As(err, &trapped) {
+		return causedFailure(ErrorCodeTransportError, err)
 	}
 
 	i.closed = true
@@ -512,7 +533,7 @@ func (i *Instance) invoke(ctx context.Context, name string, args ...uint64) (uin
 			return 0, ctx.Err()
 		}
 
-		return 0, err
+		return 0, trap{err}
 	}
 
 	if len(values) != 1 || values[0] > math.MaxUint32 {

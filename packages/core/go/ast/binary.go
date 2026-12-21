@@ -31,7 +31,7 @@ func (l *Layout) Decode(raw []byte, original string, factory func(string) Payloa
 
 	header := contract.Header(raw)
 	count := header.Count()
-	if count > maxDocumentNodes || header.Payload() > maxJSONBytes {
+	if count > uint32(l.limits.Nodes) || header.Payload() > uint32(l.limits.PayloadBytes) {
 		return BinaryReply{}, malformed
 	}
 
@@ -42,7 +42,7 @@ func (l *Layout) Decode(raw []byte, original string, factory func(string) Payloa
 	sourceLen := header.Source()
 	source := original
 	if sourceLen != contract.ExternalSource {
-		if sourceLen > maxSourceBytes {
+		if sourceLen > uint32(l.limits.SourceBytes) {
 			return BinaryReply{}, malformed
 		}
 
@@ -54,13 +54,17 @@ func (l *Layout) Decode(raw []byte, original string, factory func(string) Payloa
 		return BinaryReply{}, malformed
 	}
 
+	if len(source) > l.limits.SourceBytes {
+		return BinaryReply{}, limit("$", "source_bytes")
+	}
+
 	if err := ValidateSource(source); err != nil {
 		return BinaryReply{}, err
 	}
 
 	d := frameDecoder{
 		decoder: decoder{factory: factory, source: source, records: make([]record, 0, count)},
-		layout:  l, table: table, payload: payload, budget: maxJSONBytes,
+		layout:  l, table: table, payload: payload, budget: l.limits.PayloadBytes,
 	}
 
 	if _, err := d.children(-1, int(count), Span{End: uint32(len(source))}, 1); err != nil {
@@ -83,7 +87,7 @@ func (l *Layout) Decode(raw []byte, original string, factory func(string) Payloa
 }
 
 func (d *frameDecoder) children(parent, end int, bounds Span, depth int) ([]nodeShape, error) {
-	if depth > maxDocumentDepth && len(d.records) < end {
+	if depth > d.layout.limits.Depth && len(d.records) < end {
 		return nil, limit("$", "depth")
 	}
 
@@ -151,10 +155,10 @@ func (d *frameDecoder) children(parent, end int, bounds Span, depth int) ([]node
 
 func (d *frameDecoder) data(kind field, flags uint16, span Span, raw []byte) (payloadData, error) {
 	if flags == contract.SourceText {
-		if kind.name != "commonmark.text" || len(raw) != 0 {
+		if kind.name != d.layout.sourceText.Kind || len(raw) != 0 {
 			return payloadData{}, malformed
 		}
-		return d.scalar("value", d.source[span.Start:span.End])
+		return d.scalar(d.layout.sourceText.Field, d.source[span.Start:span.End])
 	}
 	if flags != 0 {
 		return payloadData{}, malformed
@@ -207,6 +211,13 @@ func (l *Layout) Encode(d *Document) (string, error) {
 		return d.frame, nil
 	}
 
+	if len(d.source) > l.limits.SourceBytes {
+		return "", limit("$", "source_bytes")
+	}
+	if len(d.records) > l.limits.Nodes {
+		return "", limit("$", "nodes")
+	}
+
 	base := headerSize + recordSize*len(d.records)
 	out := make([]byte, base)
 	contract.Header(out).SetMagic(contract.DocumentMagic)
@@ -231,7 +242,7 @@ func (l *Layout) Encode(d *Document) (string, error) {
 			return "", err
 		}
 
-		if node.kind == "commonmark.text" && len(data) == 1 && data["value"] == d.source[node.span.Start:node.span.End] {
+		if node.kind == l.sourceText.Kind && len(data) == 1 && data[l.sourceText.Field] == d.source[node.span.Start:node.span.End] {
 			entry.SetFlags(contract.SourceText)
 			continue
 		}

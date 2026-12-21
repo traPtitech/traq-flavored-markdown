@@ -2,44 +2,58 @@ package markdown
 
 import "slices"
 
-// GrammarSource supplies a recipe, configuration, or builder draft.
-type GrammarSource interface {
-	grammarConfiguration() GrammarConfiguration
+// Grammar owns a recipe and its ordered edits. The zero value is an empty grammar.
+type Grammar struct {
+	recipe GrammarRecipe
+	edits  []GrammarEdit
 }
 
-// Configuration returns the grammar request for this source.
-func Configuration(source GrammarSource) GrammarConfiguration {
-	configuration := source.grammarConfiguration()
+func NewGrammar(recipe GrammarRecipe) Grammar {
+	return Grammar{recipe: copyRecipe(recipe)}
+}
 
-	// The wire contract represents empty lists as arrays.
-	if configuration.Recipe.Plugins == nil {
-		configuration.Recipe.Plugins = []string{}
+func copyRecipe(recipe GrammarRecipe) GrammarRecipe {
+	return GrammarRecipe{
+		Plugins: append([]string{}, recipe.Plugins...),
+		Before:  append([]RulePrecedence{}, recipe.Before...),
 	}
+}
 
-	if configuration.Recipe.Before == nil {
-		configuration.Recipe.Before = []RulePrecedence{}
+func (g Grammar) with(edit GrammarEdit) Grammar {
+	g.edits = append(slices.Clip(g.edits), edit)
+	return g
+}
+
+func (g Grammar) WithPlugin(plugin string) Grammar {
+	return g.with(GrammarEdit{AddPlugin: &GrammarEditAddPlugin{Plugin: plugin}})
+}
+
+func (g Grammar) WithoutPlugin(plugin string) Grammar {
+	return g.with(GrammarEdit{RemovePlugin: &GrammarEditRemovePlugin{Plugin: plugin}})
+}
+
+func (g Grammar) WithRuleBefore(rule, anchor RuleID) Grammar {
+	return g.with(GrammarEdit{MoveRuleBefore: &GrammarEditMoveRuleBefore{Rule: rule, Anchor: anchor}})
+}
+
+func (g Grammar) WithRuleOrder(order []RuleID) Grammar {
+	return g.with(GrammarEdit{SetRuleOrder: &GrammarEditSetRuleOrder{Order: append([]RuleID{}, order...)}})
+}
+
+// Configuration returns an independent snapshot, including each edit's arguments.
+func (g Grammar) Configuration() GrammarConfiguration {
+	edits := make([]GrammarEdit, len(g.edits))
+	for i, edit := range g.edits {
+		switch {
+		case edit.AddPlugin != nil:
+			edits[i].AddPlugin = new(*edit.AddPlugin)
+		case edit.RemovePlugin != nil:
+			edits[i].RemovePlugin = new(*edit.RemovePlugin)
+		case edit.MoveRuleBefore != nil:
+			edits[i].MoveRuleBefore = new(*edit.MoveRuleBefore)
+		case edit.SetRuleOrder != nil:
+			edits[i].SetRuleOrder = &GrammarEditSetRuleOrder{Order: slices.Clone(edit.SetRuleOrder.Order)}
+		}
 	}
-
-	if configuration.Edits == nil {
-		configuration.Edits = []GrammarEdit{}
-	}
-
-	return configuration
-}
-
-func (recipe GrammarRecipe) grammarConfiguration() GrammarConfiguration {
-	return GrammarConfiguration{Recipe: recipe}
-}
-
-func (configuration GrammarConfiguration) grammarConfiguration() GrammarConfiguration {
-	return configuration
-}
-
-func (b *GrammarBuilder) grammarConfiguration() GrammarConfiguration {
-	return GrammarConfiguration{Recipe: b.recipe, Edits: slices.Clone(b.edits)}
-}
-
-// NewGrammarBuilder starts a draft from recipe. A zero recipe starts an empty draft.
-func (r *Runtime) NewGrammarBuilder(recipe GrammarRecipe) *GrammarBuilder {
-	return &GrammarBuilder{runtime: r, recipe: recipe}
+	return GrammarConfiguration{Recipe: copyRecipe(g.recipe), Edits: edits}
 }

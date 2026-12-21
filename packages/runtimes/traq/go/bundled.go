@@ -6,6 +6,7 @@ import (
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
 
 // bundledWasm is synchronized with the runtime build before each release.
@@ -15,7 +16,14 @@ var bundledWasm []byte
 
 // NewRuntime opens the bundled Wasm with the traQ profile's payload factory.
 func NewRuntime(ctx context.Context) (*Runtime, error) {
-	runtime, err := markdown.NewRuntime(ctx, bundledWasm, traqprofile.NewPayload, ProcessingExtension())
+	return NewRuntimeFromWasm(ctx, bundledWasm)
+}
+
+// NewRuntimeFromWasm opens a supplied Wasm artifact with the traQ payload factory.
+func NewRuntimeFromWasm(ctx context.Context, data []byte) (*Runtime, error) {
+	options := traqprofile.RuntimeOptions()
+	options.Extensions = []spi.WasmExtension{ProcessingExtension()}
+	runtime, err := markdown.NewRuntime(ctx, data, options)
 	if err != nil {
 		return nil, err
 	}

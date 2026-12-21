@@ -9,13 +9,13 @@ import (
 )
 
 var traqRecipe = traqprofile.V1()
-var commonMarkRecipe = markdown.GrammarRecipe{
+var commonMarkRecipe = markdown.NewGrammar(markdown.GrammarRecipe{
 	Plugins: []string{"commonmark/core", "commonmark/html"},
 	Before: []markdown.RulePrecedence{
 		{Phase: "inline", Rule: "commonmark/html/html", Anchor: "commonmark/core/entity"},
 		{Phase: "block", Rule: "commonmark/html/html", Anchor: "commonmark/core/heading"},
 	},
-}
+})
 
 func readWasm(t *testing.T) []byte {
 	t.Helper()

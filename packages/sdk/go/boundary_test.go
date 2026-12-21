@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	"testing"
 
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/binding"
+	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
 func TestNegotiatesArtifactLimits(t *testing.T) {
@@ -24,7 +25,7 @@ func TestNegotiatesArtifactLimits(t *testing.T) {
 		}
 	}`, protocolID)
 
-	contract, err := runtime.negotiate([]byte(metadata), nil)
+	contract, err := runtime.negotiate([]byte(metadata), nil, ast.SourceTextLayout{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,8 +70,8 @@ func TestZeroAndNilResources(t *testing.T) {
 		}
 	}
 
-	_, constructErr := nilRuntime.NewGrammarBuilder(GrammarRecipe{}).Build(ctx)
-	_, parseErr := nilParser.Parse("").AST(ctx)
+	_, constructErr := nilRuntime.NewParser(ctx, Grammar{})
+	_, parseErr := nilParser.Parse(ctx, "")
 
 	for _, err := range []error{constructErr, parseErr} {
 		var detail *Error

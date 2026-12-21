@@ -27,7 +27,7 @@ func BenchmarkDocument(b *testing.B) {
 		b.ReportAllocs()
 
 		for b.Loop() {
-			if _, err := parser.Parse(source).AST(ctx); err != nil {
+			if _, err := parser.Parse(ctx, source); err != nil {
 				b.Fatal(err)
 			}
 		}
