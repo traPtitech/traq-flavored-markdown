@@ -136,6 +136,37 @@ fn code_between_paragraphs_does_not_loosen_a_list_without_blank_lines() {
 }
 
 #[test]
+fn reordered_rules_leave_zero_length_matches_for_the_next_candidate() {
+    let syntax = Syntax::default();
+    let mut builder = GrammarBuilder::new();
+    builder.add(&syntax.plugin).unwrap();
+    builder
+        .before(&syntax.block.list, &syntax.block.thematic)
+        .unwrap();
+    builder
+        .before(&syntax.block.indented, &syntax.block.blank)
+        .unwrap();
+    let reordered = builder.build_parser().unwrap();
+    let standard = parser();
+
+    for source in [
+        "- - -",
+        "paragraph\n\n- - -",
+        "> - - -\n",
+        "    \nx",
+        "x\n    \ny",
+        ">     \n> x",
+        "next parse",
+    ] {
+        assert_eq!(
+            reordered.parse_with_syntax(source).unwrap(),
+            standard.parse_with_syntax(source).unwrap(),
+            "{source:?}"
+        );
+    }
+}
+
+#[test]
 fn quote_continuations_accept_up_to_three_columns_before_the_marker() {
     use markdown_parser::syntax::SyntaxMarker;
 

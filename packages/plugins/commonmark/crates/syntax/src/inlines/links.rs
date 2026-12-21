@@ -52,7 +52,8 @@ pub fn link(
     let ParsedDestination { end, target, title } = if let Some(direct) = direct {
         direct
     } else {
-        let Some(reference) = reference_target(input, source, pos.get(), bracket.label_start.get())
+        let Some(reference) =
+            reference_target(input, source, pos.get(), bracket.label_start.get(), budget)?
         else {
             return Ok(discard());
         };
@@ -89,7 +90,8 @@ fn reference_target(
     source: &str,
     pos: usize,
     label_start: usize,
-) -> Option<ParsedDestination> {
+    budget: &mut Budget,
+) -> Result<Option<ParsedDestination>, ParseError> {
     let mut label = &source[label_start..pos];
     let mut end = pos + 1;
 
@@ -103,13 +105,25 @@ fn reference_target(
         end += close + 1;
     }
 
-    let (target, title) = input.state::<references::ReferenceMap>()?.get(label)?;
+    let Some((target, title)) = input
+        .state::<references::ReferenceMap>()
+        .and_then(|map| map.get(label))
+    else {
+        return Ok(None);
+    };
 
-    Some(ParsedDestination {
+    budget.reserve_payload(
+        target
+            .url
+            .len()
+            .saturating_add(title.as_ref().map_or(0, String::len)),
+    )?;
+
+    Ok(Some(ParsedDestination {
         end,
         target: target.clone(),
         title: title.clone(),
-    })
+    }))
 }
 
 pub fn autolink(
