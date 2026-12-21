@@ -53,17 +53,34 @@ export const owners = {
 export type WorkspaceOwner = keyof typeof owners
 export const workspaceOwners = Object.keys(owners) as WorkspaceOwner[]
 
-export type PackageName = Exclude<WorkspaceOwner, 'protocol' | 'syntax-support'>
-export const isPackageName = (name: string): name is PackageName =>
-  name !== 'protocol' &&
-  name !== 'syntax-support' &&
-  Object.hasOwn(owners, name)
+export const npmPackages = {
+  core: 'core',
+  'plugin-commonmark': 'plugin-commonmark',
+  'plugin-extensions': 'plugin-extensions',
+  'plugin-traq': 'plugin-traq',
+  'profile-traq': 'profile-traq',
+  sdk: 'sdk',
+  'runtime-traq': 'traq',
+  'vue-editor': 'vue-editor'
+} as const satisfies Partial<Record<WorkspaceOwner, string>>
 
-export const packageNames = workspaceOwners.filter(isPackageName)
+export type PackageName = keyof typeof npmPackages
+export const packageNames = Object.keys(npmPackages) as PackageName[]
 
-export const nativePackageNames = packageNames.filter(
-  name => name !== 'vue-editor'
-)
+export const bindingOwners = [
+  'core',
+  'plugin-commonmark',
+  'plugin-extensions',
+  'plugin-traq',
+  'profile-traq',
+  'sdk',
+  'runtime-traq'
+] as const satisfies readonly PackageName[]
+
+export const hasBindings = (
+  name: string
+): name is (typeof bindingOwners)[number] =>
+  bindingOwners.some(owner => owner === name)
 
 export function allowsOwner(
   source: WorkspaceOwner,
@@ -130,11 +147,10 @@ for (const plugin of ['commonmark', 'extensions', 'traq']) {
     ...assemblies
   ]
 
-  restrictions[
-    plugin === 'commonmark'
-      ? 'markdown-commonmark-syntax'
-      : 'markdown-' + plugin + '-syntax'
-  ] = [...without(engines, 'markdown-parser'), ...assemblies]
+  restrictions['markdown-' + plugin + '-syntax'] = [
+    ...without(engines, 'markdown-parser'),
+    ...assemblies
+  ]
 }
 
 restrictions['markdown-traq-extraction'] = [
@@ -142,6 +158,7 @@ restrictions['markdown-traq-extraction'] = [
   ...assemblies
 ]
 
+restrictions['traq-markdown'] = [...abis, ...transports, 'traq-markdown-wire']
 restrictions['traq-markdown-features'] = [...engines, ...assemblies]
 
 restrictions['traq-markdown-grammar'] = [

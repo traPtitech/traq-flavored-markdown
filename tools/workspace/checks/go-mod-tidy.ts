@@ -4,26 +4,25 @@ import path from 'node:path'
 import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
-import { readGoPackageGraph } from '../package-graph.ts'
+import { publishedGoModule, readGoWorkspace } from '../package-graph.ts'
 import { repositoryRoot } from '../paths.ts'
 import { validateGoMod } from '../release-go.ts'
 import { goVersion } from '../release/version.ts'
 
 export async function checkGoModTidy(root = repositoryRoot) {
-  const graph = await readGoPackageGraph(root)
-  const { published } = graph
+  const modules = await readGoWorkspace(root)
   const manifest = await readPackageManifest(path.join(root, 'package.json'))
   const { tag } = goVersion(`v${manifest.version}`)
   const env = { ...Bun.env, GOWORK: 'off' }
   const changes: string[] = []
 
-  for (const module of graph.modules.values()) {
-    validateGoMod(module, graph, tag)
+  for (const module of modules) {
+    validateGoMod(module, tag)
 
     const directory = path.join(root, module.directory)
     const original = await Bun.file(path.join(directory, 'go.mod')).text()
-    const replacements = published
-      .filter(dependency => dependency !== module)
+    const replacements = [publishedGoModule]
+      .filter(dependency => dependency.path !== module.path)
       .map(dependency => {
         const location = path.resolve(root, dependency.directory)
         const portablePath = JSON.stringify(location.replaceAll('\\', '/'))
@@ -76,7 +75,7 @@ export async function checkGoModTidy(root = repositoryRoot) {
 
     if (tidied !== original.replaceAll('\r\n', '\n')) {
       changes.push(
-        `${module.directory}/go.mod needs go mod tidy. Expected:\n${tidied}`
+        `${path.posix.join(module.directory, 'go.mod')} needs go mod tidy. Expected:\n${tidied}`
       )
     }
   }
@@ -86,6 +85,6 @@ export async function checkGoModTidy(root = repositoryRoot) {
   }
 
   console.log(
-    `Go module manifests are tidy for ${graph.modules.size} workspace modules`
+    `Go module manifests are tidy for ${modules.length} workspace modules`
   )
 }

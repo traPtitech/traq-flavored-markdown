@@ -1,4 +1,3 @@
-import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 
 import { expect, test } from 'bun:test'
@@ -7,8 +6,7 @@ import { withTempDirectory } from './infrastructure/temp-directory.ts'
 import {
   dependencyGraph,
   npmPackageGraph,
-  privateGoModules,
-  readGoPackageGraph,
+  readGoWorkspace,
   readNpmPackageGraph,
   validateGoOwnership
 } from './package-graph.ts'
@@ -34,13 +32,13 @@ test('dependency order and ownership follow the manifest graph', async () => {
   expect(graph.allows('core', 'sdk')).toBe(false)
   expect(graph.dependencies.get('vue-editor')).toEqual(new Set(['sdk']))
   expect(graph.allows('vue-editor', 'core')).toBe(true)
-  const go = await readGoPackageGraph()
-
-  expect(go.published.map(module => module.owner)).toEqual(
-    graph.order.filter(name => name !== 'vue-editor')
-  )
-
-  expect(() => validateGoOwnership(go)).not.toThrow()
+  const go = await readGoWorkspace()
+  expect(go.map(module => module.directory)).toEqual([
+    '.',
+    'examples/traq/go',
+    'tests/integration/go'
+  ])
+  await validateGoOwnership()
 })
 
 test('peer graph catches cycles and runtime coupling', async () => {
@@ -58,7 +56,7 @@ test('peer graph catches cycles and runtime coupling', async () => {
     '@traq-flavored-markdown/missing': '0.1.7'
   }
 
-  expect(() => npmPackageGraph(runtime)).toThrow('must be peer dependencies')
+  expect(() => npmPackageGraph(runtime)).toThrow('Unknown workspace peer')
   const cycle = copy()
   cycle.core.peerDependencies = { '@traq-flavored-markdown/sdk': '0.1.7' }
   expect(() => npmPackageGraph(cycle)).toThrow('Circular package dependency')
@@ -86,76 +84,36 @@ test('peer graph catches cycles and runtime coupling', async () => {
   ).toThrow('Circular package dependency')
 })
 
-test('Go manifest graph rejects cycles and upward dependencies', async () => {
+test('Go package ownership follows imports inside the shared module', async () => {
   await withTempDirectory('go-package-graph-', async root => {
-    const directories = [
-      'packages/core/go',
-      'packages/plugins/commonmark/go',
-      'packages/plugins/extensions/go',
-      'packages/plugins/traq/go',
-      'packages/sdk/go',
-      'packages/runtimes/traq/go',
-      'packages/profiles/traq/go',
-      ...privateGoModules.map(module => module.directory)
-    ]
+    await Bun.write(
+      path.join(root, 'go.mod'),
+      `module ${repository}\n\ngo 1.26.0\n`
+    )
+    const source = (pkg: string, dependency?: string) =>
+      Bun.write(
+        path.join(root, pkg, 'example.go'),
+        `package example\n${dependency ? `import _ "${modulePath(dependency)}"\n` : ''}`
+      )
 
-    const dependencies: Record<string, string[]> = {
-      'packages/core/go': [],
-      'packages/plugins/commonmark/go': ['packages/core/go'],
-      'packages/plugins/extensions/go': ['packages/core/go'],
-      'packages/plugins/traq/go': ['packages/core/go'],
-      'packages/sdk/go': ['packages/core/go'],
-      'packages/runtimes/traq/go': ['packages/sdk/go'],
-      'packages/profiles/traq/go': ['packages/sdk/go'],
-      'examples/traq/go': ['packages/sdk/go', 'packages/plugins/commonmark/go'],
-      'tests/integration/go': ['packages/runtimes/traq/go']
-    }
+    const core = 'packages/core/go/ast'
+    const sdk = 'packages/sdk/go'
+    const plugin = 'packages/plugins/commonmark/go'
+    await source('.', sdk)
+    await source(core)
+    await source(sdk, core)
+    await source(plugin, core)
+    await validateGoOwnership(root)
 
-    const write = async () => {
-      for (const directory of directories) {
-        await mkdir(path.join(root, directory), { recursive: true })
-
-        const name =
-          privateGoModules.find(module => module.directory === directory)
-            ?.path ?? modulePath(directory)
-
-        await Bun.write(
-          path.join(root, directory, 'go.mod'),
-          `module ${name}\n\ngo 1.26.0\n\n${dependencies[directory]
-            .map(dependency => `require ${modulePath(dependency)} v0.1.7`)
-            .join('\n')}\n`
-        )
-      }
-    }
-
-    await write()
-    const normal = await readGoPackageGraph(root)
-    expect(() => validateGoOwnership(normal)).not.toThrow()
-
-    dependencies['packages/sdk/go'].push('packages/plugins/commonmark/go')
-    await write()
-
-    await expect(readGoPackageGraph(root)).rejects.toThrow(
+    await source(sdk, plugin)
+    await expect(validateGoOwnership(root)).rejects.toThrow(
       'upward Go dependency'
     )
 
-    dependencies['packages/sdk/go'].pop()
-    dependencies['packages/plugins/commonmark/go'].push(
-      'packages/plugins/traq/go'
-    )
-
-    await write()
-
-    await expect(readGoPackageGraph(root)).rejects.toThrow(
-      'upward Go dependency'
-    )
-
-    dependencies['packages/plugins/commonmark/go'].pop()
-    dependencies['packages/core/go'].push('packages/sdk/go')
-    await write()
-
-    await expect(readGoPackageGraph(root)).rejects.toThrow(
+    await source(sdk)
+    await source(core, sdk)
+    await expect(validateGoOwnership(root)).rejects.toThrow(
       'upward Go dependency'
     )
   })
-}, 20_000)
+}, 30000)

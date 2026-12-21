@@ -4,86 +4,49 @@ import path from 'node:path'
 import { expect, test } from 'bun:test'
 
 import { withTempDirectory } from './infrastructure/temp-directory.ts'
-import { privateGoModules, readGoPackageGraph } from './package-graph.ts'
-import { repositoryRoot } from './paths.ts'
 import {
-  goReleaseTags,
-  runGoRelease,
-  validateGoMod,
-  validateGoWork
-} from './release-go.ts'
+  goModules,
+  publishedGoModule,
+  readGoWorkspace
+} from './package-graph.ts'
+import { repositoryRoot } from './paths.ts'
+import { runGoRelease, validateGoMod, validateGoWork } from './release-go.ts'
 
-const repository = 'github.com/traPtitech/traq-flavored-markdown'
-const core = `${repository}/packages/core/go`
-const sdk = `${repository}/packages/sdk/go`
-const publishedDirectories = [
-  'packages/core/go',
-  'packages/plugins/commonmark/go',
-  'packages/plugins/extensions/go',
-  'packages/plugins/traq/go',
-  'packages/sdk/go',
-  'packages/profiles/traq/go',
-  'packages/runtimes/traq/go'
-]
-const workspaceDirectories = [
-  ...publishedDirectories,
-  ...privateGoModules.map(module => module.directory)
-]
+const repository = publishedGoModule.path
+const workspaceDirectories = goModules.map(module => module.directory)
 
-test('Go tags use each module directory as their prefix', async () => {
-  expect(await goReleaseTags('v0.1.4')).toEqual(
-    publishedDirectories.map(directory => `${directory}/v0.1.4`)
-  )
-})
-
-test('Go module validation rejects unpublished versions and replacements', async () => {
-  const graph = await readGoPackageGraph()
-  const original = graph.modules.get('packages/sdk/go')!
-
+test('Go module validation rejects stale versions and replacements', async () => {
+  const [, original] = await readGoWorkspace()
   const manifest = {
-    Module: { Path: sdk },
-    Require: [{ Path: core, Version: 'v0.1.4' }],
+    ...original.manifest,
+    Require: [{ Path: repository, Version: 'v0.1.4' }],
     Replace: null
   }
-
-  expect(() =>
-    validateGoMod({ ...original, manifest }, graph, 'v0.1.4')
-  ).not.toThrow()
-
+  expect(() => validateGoMod({ ...original, manifest }, 'v0.1.4')).not.toThrow()
   manifest.Require[0].Version = 'v0.0.0-00010101000000-000000000000'
-
-  expect(() =>
-    validateGoMod({ ...original, manifest }, graph, 'v0.1.4')
-  ).toThrow('Go dependencies')
-
-  manifest.Require[0].Version = 'v0.1.4'
-
+  expect(() => validateGoMod({ ...original, manifest }, 'v0.1.4')).toThrow(
+    'Go dependencies'
+  )
   expect(() =>
     validateGoMod(
       { ...original, manifest: { ...manifest, Replace: [{}] } },
-      graph,
       'v0.1.4'
     )
   ).toThrow('module-local replacements')
 })
 
-test('workspace replacements must point at the tagged local modules', async () => {
-  const graph = await readGoPackageGraph()
-
+test('workspace replacement must point at the root module', () => {
   const workspace = {
     Use: workspaceDirectories.map(directory => ({
-      DiskPath: `./${directory}`
+      DiskPath: directory === '.' ? '.' : './' + directory
     })),
-    Replace: publishedDirectories.map(directory => ({
-      Old: { Path: `${repository}/${directory}`, Version: 'v0.1.4' },
-      New: { Path: `./${directory}` }
-    }))
+    Replace: [
+      { Old: { Path: repository, Version: 'v0.1.4' }, New: { Path: '.' } }
+    ]
   }
-
-  expect(() => validateGoWork(workspace, graph, 'v0.1.4')).not.toThrow()
+  expect(() => validateGoWork(workspace, 'v0.1.4')).not.toThrow()
   workspace.Replace[0].Old.Version = 'v0.1.3'
-
-  expect(() => validateGoWork(workspace, graph, 'v0.1.4')).toThrow(
+  expect(() => validateGoWork(workspace, 'v0.1.4')).toThrow(
     'go.work replacements'
   )
 })
@@ -95,10 +58,7 @@ test('Go release refuses v2 until module paths have a major suffix', async () =>
 })
 
 test('Go release preparation synchronizes all module and workspace versions', async () => {
-  const publishedModules = (await readGoPackageGraph()).published.map(
-    module => module.path
-  )
-
+  const publishedModules = [repository]
   await withTempDirectory('markdown-go-release-', async root => {
     await copyFile(
       path.join(repositoryRoot, 'go.work'),
@@ -121,19 +81,19 @@ test('Go release preparation synchronizes all module and workspace versions', as
     await runGoRelease(['v0.1.4', '--check'], root)
 
     expect(await Bun.file(path.join(root, 'go.work')).text()).toContain(
-      'packages/sdk/go v0.1.4 => ./packages/sdk/go'
+      repository + ' v0.1.4 => .'
     )
 
     expect(
-      await Bun.file(path.join(root, 'packages/sdk/go/go.mod')).text()
-    ).toContain(`${core} v0.1.4`)
+      await Bun.file(path.join(root, 'examples/traq/go/go.mod')).text()
+    ).toContain(`${repository} v0.1.4`)
 
     expect(
-      await Bun.file(path.join(root, 'packages/sdk/go/go.sum')).text()
+      await Bun.file(path.join(root, 'examples/traq/go/go.sum')).text()
     ).not.toContain('v0.0.0-20260909')
 
     const list = Bun.spawn(['go', 'list', '-m', ...publishedModules], {
-      cwd: path.join(root, 'packages/sdk/go'),
+      cwd: path.join(root, 'examples/traq/go'),
       env: { ...Bun.env, GOWORK: path.join(root, 'go.work'), GOPROXY: 'off' },
       stdout: 'pipe',
       stderr: 'pipe'

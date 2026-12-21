@@ -6,7 +6,7 @@ import {
   applyOutputManifest
 } from '../contracts/io/output-manifest.ts'
 import { type ContractPackage, nodeGroups } from '../contracts/model/groups.ts'
-import { isPackageName, nativePackageNames } from './descriptor.ts'
+import { bindingOwners, hasBindings } from './descriptor.ts'
 import {
   planCoreContracts,
   planPluginContracts
@@ -31,7 +31,7 @@ async function planBindings(packageName?: PackageName, input?: string) {
     return planProfileBindings()
   }
 
-  if (packageName === 'vue-editor') {
+  if (packageName && !hasBindings(packageName)) {
     return new OutputManifest()
   }
 
@@ -74,11 +74,11 @@ export async function main() {
   const [owner, input, ...rest] = Bun.argv.slice(2)
   if (
     rest.length ||
-    (owner !== undefined && !isPackageName(owner)) ||
+    (owner !== undefined && !hasBindings(owner)) ||
     (input !== undefined && owner !== 'sdk' && owner !== 'runtime-traq')
   ) {
     throw new Error(
-      `usage: bun scripts/generate-bindings.ts [${nativePackageNames.join('|')}] [contracts-dir]`
+      `usage: bun scripts/generate-bindings.ts [${bindingOwners.join('|')}] [contracts-dir]`
     )
   }
 

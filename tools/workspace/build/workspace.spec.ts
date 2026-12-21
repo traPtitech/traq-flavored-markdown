@@ -106,6 +106,7 @@ test('SDK build modules load without runtime sources or built workspace packages
     for (const directory of [
       'tools/workspace',
       'tools/contracts',
+      'packages/protocol/frame.ts',
       'packages/sdk/scripts',
       'packages/sdk/typescript/src/generated'
     ]) {

@@ -113,3 +113,24 @@ test('extensions syntax can use CommonMark node contracts', () => {
     ])
   ).toThrow('disallowed owner dependency markdown-commonmark-contracts')
 })
+
+test('each feature grants only its own engine to the traQ assembly', () => {
+  const name = 'traq-markdown-features'
+  const parser = new Set(['markdown-parser'])
+  const renderer = new Set(['markdown-renderer'])
+
+  expect(() => validateCapabilities(name, parser, ['syntax'])).not.toThrow()
+  expect(() => validateCapabilities(name, renderer, ['text'])).not.toThrow()
+  expect(() => validateCapabilities(name, renderer, ['syntax'])).toThrow(
+    'markdown-renderer'
+  )
+  expect(() => validateCapabilities(name, parser, ['text'])).toThrow(
+    'markdown-parser'
+  )
+  expect(() =>
+    validateCapabilities(name, new Set(['markdown-extractor']), [
+      'syntax',
+      'text'
+    ])
+  ).toThrow('markdown-extractor')
+})

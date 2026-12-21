@@ -15,7 +15,6 @@ test('release resume checks remote state and only completes missing actions', as
       { owner: 'core', name: 'core', directory: 'packages/core' },
       { owner: 'sdk', name: 'sdk', directory: 'packages/sdk' }
     ],
-    [{ directory: 'packages/core/go', published: true }],
     ['generated.ts'],
     'abc'
   )
@@ -23,7 +22,9 @@ test('release resume checks remote state and only completes missing actions', as
   const events: string[] = []
 
   const ports: ReleasePorts = {
-    npmVersion: async name => name === 'core',
+    publishedIntegrity: async name =>
+      name === 'core' ? 'sha512-fixture' : undefined,
+    archiveIntegrity: async () => 'sha512-fixture',
     tagRevision: async tag => (tag === 'v1.2.3-rc.1' ? 'abc' : undefined),
 
     publishPackage: async name => {
@@ -35,8 +36,23 @@ test('release resume checks remote state and only completes missing actions', as
     }
   }
 
+  await expect(
+    resumeRelease(plan, 'abc', {
+      ...ports,
+      archiveIntegrity: async () => 'sha512-wrong'
+    })
+  ).rejects.toThrow(/archive differs/)
+  expect(events).toEqual([])
   await resumeRelease(plan, 'abc', ports)
-  expect(events).toEqual(['npm:sdk', 'tag:packages/core/go/v1.2.3-rc.1'])
+  expect(events).toEqual(['npm:sdk'])
+  expect(plan.changedFiles).toContain('go.mod')
+  expect(plan.changedFiles).toContain('go.sum')
+  events.length = 0
+  await resumeRelease(plan, 'abc', {
+    ...ports,
+    tagRevision: async () => undefined
+  })
+  expect(events).toEqual(['npm:sdk', 'tag:v1.2.3-rc.1'])
   expect(plan.sourceRevision).toBe('abc')
   expect(plan.changedFiles).toContain('generated.ts')
 

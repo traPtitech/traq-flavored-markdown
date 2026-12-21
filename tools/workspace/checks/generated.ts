@@ -7,6 +7,7 @@ import {
   outputIndex,
   readOutputIndex
 } from '../../contracts/io/output-manifest.ts'
+import { hasBindings } from '../descriptor.ts'
 import { generateBindings } from '../generate.ts'
 import { hasErrorCode } from '../infrastructure/errors.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
@@ -121,7 +122,7 @@ export async function checkGenerated(
 
 /** Check exactly one artifact owner, including added and retired outputs. */
 export function checkGeneratedOwner(owner: PackageName) {
-  if (owner === 'vue-editor') return Promise.resolve()
+  if (!hasBindings(owner)) return Promise.resolve()
 
   return checkGenerated(
     outputRoot => generateBindings(owner, undefined, outputRoot),

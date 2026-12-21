@@ -35,7 +35,7 @@ const workspace = () => ({
     'profile-traq': manifest('@traq-flavored-markdown/profile-traq', {
       [names.sdk]: '0.1.0'
     }),
-    'runtime-traq': manifest('@traq-flavored-markdown/runtime-traq', {
+    'runtime-traq': manifest('@traq-flavored-markdown/traq', {
       [names.sdk]: '0.1.0'
     }),
     'vue-editor': manifest('@traq-flavored-markdown/vue-editor', {

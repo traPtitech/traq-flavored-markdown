@@ -13,9 +13,11 @@ const goFilePaths = [
     cwd: repositoryRoot,
     onlyFiles: true
   })
-].filter(
-  file => !/(?:^|\/)(?:\.git|\.private|node_modules|target)\//.test(file)
-)
+]
+  .map(file => file.replaceAll('\\', '/'))
+  .filter(
+    file => !/(?:^|\/)(?:\.git|\.private|node_modules|target)\//.test(file)
+  )
 
 const result = await $`gofmt ${check ? '-l' : '-w'} ${goFilePaths}`
   .cwd(repositoryRoot)
