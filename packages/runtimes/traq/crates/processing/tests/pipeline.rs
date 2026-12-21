@@ -5,19 +5,19 @@ use traq_markdown_processing::{References, presets::traq};
 #[test]
 fn processing_reuses_the_tree_and_names_its_whitespace_policy() {
     use traq_markdown_processing::rendering::{
-        PlainTextOptions, PlainTextRenderer, WhitespacePolicy,
+        PlainTextRenderer, PlainTextRendererOptions, WhitespacePolicy,
     };
 
     let document = traq_markdown_grammar::presets::traq::v1::parser()
         .parse("hello\n\nworld")
         .unwrap();
 
-    let collapsed = PlainTextRenderer::new(PlainTextOptions::default())
+    let collapsed = PlainTextRenderer::new(PlainTextRendererOptions::default())
         .unwrap()
         .render(&document)
         .unwrap();
 
-    let preserved = PlainTextRenderer::new(PlainTextOptions {
+    let preserved = PlainTextRenderer::new(PlainTextRendererOptions {
         whitespace: WhitespacePolicy::Preserve,
         ..Default::default()
     })

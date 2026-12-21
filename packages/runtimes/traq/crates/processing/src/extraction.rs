@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ExtractorOptions {
+pub struct MessageExtractorOptions {
     /// Origin used to recognize traQ file/message URLs; empty leaves URLs as text.
     #[serde(default)]
     pub origin: String,
@@ -14,28 +14,28 @@ pub struct ExtractorOptions {
 #[derive(Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Extraction {
-    pub message_text: String,
+pub struct MessageExtraction {
+    pub message_markdown: String,
     pub attachments: Vec<String>,
     pub citations: Vec<String>,
     pub references: References,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Extractor {
+pub struct MessageExtractor {
     message: traq::message::Extractor,
     references: markdown_extractor::Extractor<References>,
 }
 
-impl Extractor {
-    pub fn new(options: ExtractorOptions) -> Result<Self> {
+impl MessageExtractor {
+    pub fn new(options: MessageExtractorOptions) -> Result<Self> {
         Ok(Self {
             message: traq::message::Extractor::new(&options.origin)?,
             references: markdown_extractor::Extractor::new(&traq::references::preset()?),
         })
     }
 
-    pub fn extract(&self, document: &markdown_ast::Document) -> Result<Extraction> {
+    pub fn extract(&self, document: &markdown_ast::Document) -> Result<MessageExtraction> {
         let mut collectors = (
             self.references.collector::<crate::Error>(),
             traq::message::Collector::new(&self.message),
@@ -45,9 +45,9 @@ impl Extractor {
         let (references, message) = collectors;
         let message = message.finish(document.source())?;
 
-        Ok(Extraction {
+        Ok(MessageExtraction {
             references: references.finish(),
-            message_text: message.source_text,
+            message_markdown: message.source_text,
             attachments: message.attachments,
             citations: message.citations,
         })

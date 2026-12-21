@@ -1,9 +1,9 @@
 use crate::{buffers::IO, contract};
 use markdown_runtime_wire::Error;
 use std::cell::RefCell;
-use traq_markdown_processing::extraction::Extractor;
+use traq_markdown_processing::extraction::MessageExtractor;
 
-thread_local! { static EXTRACTOR: RefCell<Option<Extractor>> = const { RefCell::new(None) }; }
+thread_local! { static EXTRACTOR: RefCell<Option<MessageExtractor>> = const { RefCell::new(None) }; }
 
 pub(super) fn configure_extractor() -> u32 {
     IO.with_borrow_mut(|io| {

@@ -9,22 +9,22 @@ use serde::Serialize;
 use traq_markdown_grammar::Grammar;
 use traq_markdown_processing::{
     Result as ProcessingResult,
-    extraction::{Extraction, Extractor, ExtractorOptions},
+    extraction::{MessageExtraction, MessageExtractor, MessageExtractorOptions},
     presets::traq::embedding::{self, ReferenceEmbeddingPlan},
-    rendering::{PlainTextOptions, PlainTextRenderer},
+    rendering::{PlainTextRenderer, PlainTextRendererOptions},
 };
 
 #[derive(Serialize)]
 #[serde(untagged)]
 enum ProjectionResult {
-    Extraction(Box<Extraction>),
+    MessageExtraction(Box<MessageExtraction>),
     ReferenceEmbeddingPlan(ReferenceEmbeddingPlan),
     Text(String),
 }
 
 pub struct ProjectionConsumers {
-    extractors: ConsumerCache<ExtractorOptions, Extractor>,
-    renderers: ConsumerCache<PlainTextOptions, PlainTextRenderer>,
+    extractors: ConsumerCache<MessageExtractorOptions, MessageExtractor>,
+    renderers: ConsumerCache<PlainTextRendererOptions, PlainTextRenderer>,
 }
 
 impl Default for ProjectionConsumers {
@@ -49,9 +49,9 @@ impl ProjectionConsumers {
         let result = match job {
             DocumentProjection::Extract(options) => self
                 .extractors
-                .get_or_prepare(options, Extractor::new)
+                .get_or_prepare(options, MessageExtractor::new)
                 .and_then(|extractor| extractor.extract(document))
-                .map(|value| ProjectionResult::Extraction(Box::new(value))),
+                .map(|value| ProjectionResult::MessageExtraction(Box::new(value))),
             DocumentProjection::PlainText(options) => self
                 .renderers
                 .get_or_prepare(options, PlainTextRenderer::new)
@@ -153,7 +153,7 @@ impl Output {
             let mut results = Vec::new();
             let response =
                 write_results(&mut ReplyWriter(&mut results), &document, jobs, consumers)
-                    .and_then(|()| crate::binary::encode(&document, None, &results, true));
+                    .and_then(|()| crate::binary::encode(&document, &results, true));
 
             self.binary(response);
         } else {

@@ -54,7 +54,7 @@ fn message_extraction_and_rendering_share_resource_labels() {
         for source in [format!("<{url}>"), embedding] {
             let document = parser.parse(&source).unwrap();
 
-            let message_text = if source.starts_with('<') {
+            let message_markdown = if source.starts_with('<') {
                 format!("<{label}>")
             } else {
                 label.into()
@@ -62,7 +62,7 @@ fn message_extraction_and_rendering_share_resource_labels() {
 
             assert_eq!(
                 extractor.extract(&document).unwrap().source_text,
-                message_text
+                message_markdown
             );
 
             assert_eq!(flatten(&renderer.render(&document).unwrap()), label);

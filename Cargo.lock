@@ -850,6 +850,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
+name = "traq-markdown"
+version = "0.1.0"
+dependencies = [
+ "markdown-ast",
+ "markdown-commonmark-contracts",
+ "markdown-extensions-contracts",
+ "markdown-traq-contracts",
+ "serde",
+ "serde_json",
+ "traq-markdown-grammar",
+ "traq-markdown-processing",
+]
+
+[[package]]
 name = "traq-markdown-c-api"
 version = "0.1.0"
 dependencies = [
@@ -866,8 +880,7 @@ dependencies = [
 name = "traq-markdown-example"
 version = "0.1.0"
 dependencies = [
- "traq-markdown-grammar",
- "traq-markdown-processing",
+ "traq-markdown",
 ]
 
 [[package]]

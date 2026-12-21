@@ -1,7 +1,7 @@
 use traq_markdown_grammar::Document;
 use traq_markdown_grammar::bindings;
 use traq_markdown_grammar::{DocumentBuilder, NodeInput, Span};
-use traq_markdown_processing::extraction::{Extractor, ExtractorOptions};
+use traq_markdown_processing::extraction::{MessageExtractor, MessageExtractorOptions};
 
 fn parse(source: &str) -> Document {
     bindings::parser("traq.v1").unwrap().parse(source).unwrap()
@@ -9,7 +9,7 @@ fn parse(source: &str) -> Document {
 
 #[test]
 fn extractor_consumes_ast_and_preserves_message_metadata() {
-    let extractor = Extractor::new(ExtractorOptions {
+    let extractor = MessageExtractor::new(MessageExtractorOptions {
         origin: "https://q.example.test".into(),
     })
     .unwrap();
@@ -28,15 +28,15 @@ fn extractor_consumes_ast_and_preserves_message_metadata() {
     assert_eq!(result.references.mentions, [id]);
     assert_eq!(result.attachments, [id, id]);
     assert_eq!(result.citations, [id]);
-    assert!(result.message_text.contains("**@alice**"));
-    assert!(result.message_text.contains("!![引用メッセージ]!!"));
+    assert!(result.message_markdown.contains("**@alice**"));
+    assert!(result.message_markdown.contains("!![引用メッセージ]!!"));
     assert_eq!(extractor.extract(&document).unwrap(), result);
     assert_eq!(document.source(), source);
 }
 
 #[test]
 fn extractor_uses_supplied_ast_regardless_of_grammar() {
-    let extractor = Extractor::new(ExtractorOptions::default()).unwrap();
+    let extractor = MessageExtractor::new(MessageExtractorOptions::default()).unwrap();
     let source = r#"!{"type":"user","id":"00000000-0000-0000-0000-000000000001","raw":"@alice"}"#;
 
     let common = bindings::parser("commonmark")
@@ -73,13 +73,13 @@ fn extractor_uses_supplied_ast_regardless_of_grammar() {
 #[test]
 fn invalid_ast_and_oversized_configuration_are_rejected() {
     assert!(
-        Extractor::new(ExtractorOptions {
+        MessageExtractor::new(MessageExtractorOptions {
             origin: "x".repeat(2049)
         })
         .is_err()
     );
 
-    let extractor = Extractor::new(ExtractorOptions::default()).unwrap();
+    let extractor = MessageExtractor::new(MessageExtractorOptions::default()).unwrap();
     let text = parse("text");
     let mut invalid = DocumentBuilder::new(text.source());
     invalid.push(NodeInput::leaf(
@@ -90,7 +90,10 @@ fn invalid_ast_and_oversized_configuration_are_rejected() {
     assert!(invalid.finish().is_err());
 
     assert_eq!(
-        extractor.extract(&parse("**after**")).unwrap().message_text,
+        extractor
+            .extract(&parse("**after**"))
+            .unwrap()
+            .message_markdown,
         "**after**"
     );
 }
@@ -109,7 +112,7 @@ fn source_edit_consumers_require_a_canonical_ast() {
         .parse_inline(&format!("{} {}", user("alice"), user("bob")))
         .unwrap();
 
-    let extractor = Extractor::new(ExtractorOptions::default()).unwrap();
+    let extractor = MessageExtractor::new(MessageExtractorOptions::default()).unwrap();
 
     let roots: Vec<_> = original
         .children()
@@ -136,7 +139,7 @@ fn source_edit_consumers_require_a_canonical_ast() {
     }
 
     assert_eq!(
-        extractor.extract(&original).unwrap().message_text,
+        extractor.extract(&original).unwrap().message_markdown,
         "@alice @bob"
     );
 
@@ -202,7 +205,7 @@ fn aggregate_extraction_validates_each_node_once() {
         )],
     );
 
-    let extractor = Extractor::new(ExtractorOptions::default()).unwrap();
+    let extractor = MessageExtractor::new(MessageExtractorOptions::default()).unwrap();
     let document = document.finish().unwrap();
     extractor.extract(&document).unwrap();
     extractor.extract(&document).unwrap();
@@ -221,7 +224,7 @@ fn aggregate_analysis_matches_the_standalone_policies() {
     let file = format!(r#"!{{"type":"file","id":"{id}"}}"#);
     let parser = bindings::parser("traq.v1").unwrap();
 
-    let aggregate = Extractor::new(ExtractorOptions {
+    let aggregate = MessageExtractor::new(MessageExtractorOptions {
         origin: origin.into(),
     })
     .unwrap();
@@ -245,7 +248,7 @@ fn aggregate_analysis_matches_the_standalone_policies() {
         );
 
         assert_eq!(
-            result.message_text, standalone_message.source_text,
+            result.message_markdown, standalone_message.source_text,
             "{source}"
         );
 
@@ -263,7 +266,7 @@ fn custom_parser_limits_flow_through_validated_consumers() {
     use markdown_ast::{ValidationError, ValidationLimits};
     use traq_markdown_grammar::ParseLimits;
     use traq_markdown_processing::presets::traq::{embedding, message};
-    use traq_markdown_processing::rendering::{PlainTextOptions, PlainTextRenderer};
+    use traq_markdown_processing::rendering::{PlainTextRenderer, PlainTextRendererOptions};
 
     let source = "x".repeat(ValidationLimits::default().source_bytes + 1);
 
@@ -291,11 +294,14 @@ fn custom_parser_limits_flow_through_validated_consumers() {
 
     let validated = &document;
 
-    let renderer = PlainTextRenderer::new(PlainTextOptions::default()).unwrap();
-    let extractor = Extractor::new(ExtractorOptions::default()).unwrap();
+    let renderer = PlainTextRenderer::new(PlainTextRendererOptions::default()).unwrap();
+    let extractor = MessageExtractor::new(MessageExtractorOptions::default()).unwrap();
 
     assert_eq!(renderer.render(validated).unwrap(), source);
-    assert_eq!(extractor.extract(validated).unwrap().message_text, source);
+    assert_eq!(
+        extractor.extract(validated).unwrap().message_markdown,
+        source
+    );
 
     assert_eq!(
         message::Extractor::new("")

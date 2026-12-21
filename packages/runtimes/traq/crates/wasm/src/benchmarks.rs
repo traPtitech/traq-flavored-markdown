@@ -1,6 +1,6 @@
 use markdown_ast::Document;
 use std::{hint::black_box, time::Instant};
-use traq_markdown_processing::{extraction::Extractor, rendering::PlainTextRenderer};
+use traq_markdown_processing::{extraction::MessageExtractor, rendering::PlainTextRenderer};
 
 fn measure<T>(name: &str, iterations: u32, mut operation: impl FnMut() -> T) {
     black_box(operation());
@@ -20,7 +20,7 @@ fn measure<T>(name: &str, iterations: u32, mut operation: impl FnMut() -> T) {
 #[ignore = "manual native pipeline benchmark; run in release mode"]
 fn benchmark_pipeline_stages() {
     let parser = traq_markdown_grammar::presets::traq::v1::parser();
-    let extractor = Extractor::new(Default::default()).unwrap();
+    let extractor = MessageExtractor::new(Default::default()).unwrap();
     let renderer = PlainTextRenderer::new(Default::default()).unwrap();
     let process = |document: &Document| {
         (
@@ -43,20 +43,14 @@ fn benchmark_pipeline_stages() {
     let parsed = parser.parse_with_syntax(&source).unwrap();
 
     measure("TFMB encode with syntax", 200, || {
-        traq_markdown_wire::binary::encode(
-            black_box(&parsed.document),
-            Some(&parsed.syntax),
-            &[],
-            false,
-        )
-        .unwrap()
+        traq_markdown_wire::binary::encode_with_syntax(black_box(&parsed), false).unwrap()
     });
 
-    let binary = traq_markdown_wire::binary::encode(&document, None, &[], true).unwrap();
+    let binary = traq_markdown_wire::binary::encode(&document, &[], true).unwrap();
     eprintln!("JSON {} bytes, TFMB {} bytes", bytes.len(), binary.len());
 
     measure("TFMB encode", 200, || {
-        traq_markdown_wire::binary::encode(black_box(&document), None, &[], true).unwrap()
+        traq_markdown_wire::binary::encode(black_box(&document), &[], true).unwrap()
     });
 
     measure("TFMB decode", 200, || {

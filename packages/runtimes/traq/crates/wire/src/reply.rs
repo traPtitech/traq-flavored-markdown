@@ -46,7 +46,7 @@ impl Output {
         result: Result<markdown_ast::Document, Error>,
         include_source: bool,
     ) {
-        self.binary(result.and_then(|doc| crate::binary::encode(&doc, None, &[], include_source)));
+        self.binary(result.and_then(|doc| crate::binary::encode(&doc, &[], include_source)));
     }
 
     pub fn reply_with_syntax(
@@ -54,9 +54,9 @@ impl Output {
         result: Result<traq_markdown_grammar::ParsedSyntax, Error>,
         include_source: bool,
     ) {
-        self.binary(result.and_then(|parsed| {
-            crate::binary::encode(&parsed.document, Some(&parsed.syntax), &[], include_source)
-        }));
+        self.binary(
+            result.and_then(|parsed| crate::binary::encode_with_syntax(&parsed, include_source)),
+        );
     }
 
     pub fn reply<T: Serialize>(&mut self, result: &Result<T, Error>) -> bool {

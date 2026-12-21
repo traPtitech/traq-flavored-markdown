@@ -22,8 +22,7 @@ name = "04_syntax"
 path = "04_syntax.rs"
 
 [dependencies]
-traq-markdown-processing = { path = "../../../packages/runtimes/traq/crates/processing" }
-traq-markdown-grammar = { path = "../../../packages/runtimes/traq/crates/grammar" }
+traq-markdown = { path = "../../../packages/runtimes/traq/crates/traq-markdown" }
 
 [lints]
 workspace = true

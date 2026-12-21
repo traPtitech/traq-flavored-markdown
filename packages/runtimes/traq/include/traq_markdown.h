@@ -55,7 +55,7 @@ void tfm_buffer_free(struct TfmBuffer buffer);
 struct TfmBuffer tfm_contract(void);
 
 /**
- * Consumes a standalone TFMB document and returns an Extraction with messageText,
+ * Consumes a standalone TFMB document and returns a MessageExtraction with messageMarkdown,
  * attachments, citations and references.
  *
  * # Safety

@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
     tfm_extractor_free(extractor);
     tfm_renderer_free(renderer);
 
-    check_reply(extraction, "{\"ok\":{\"messageText\":\"**Hello**\"");
+    check_reply(extraction, "{\"ok\":{\"messageMarkdown\":\"**Hello**\"");
     check_reply(text, "{\"ok\":\"Hello\"}");
     return 0;
 }

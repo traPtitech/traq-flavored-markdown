@@ -1,13 +1,13 @@
 use markdown_ast::{DocumentBuilder, NodeInput, Span};
 use markdown_commonmark_contracts::{Heading, Paragraph};
 use traq_markdown_grammar::bindings;
-use traq_markdown_processing::rendering::{PlainTextOptions, PlainTextRenderer};
+use traq_markdown_processing::rendering::{PlainTextRenderer, PlainTextRendererOptions};
 
 #[test]
 fn plain_text_renderer_preserves_all_plain_text_fixtures() {
     let parser = bindings::parser("traq.v1").unwrap();
 
-    let renderer = PlainTextRenderer::new(PlainTextOptions {
+    let renderer = PlainTextRenderer::new(PlainTextRendererOptions {
         origin: "https://q.example.test".into(),
         ..Default::default()
     })
@@ -34,7 +34,7 @@ fn plain_text_renderer_preserves_all_plain_text_fixtures() {
 
 #[test]
 fn rendering_depends_on_the_supplied_ast_not_a_grammar_version() {
-    let renderer = PlainTextRenderer::new(PlainTextOptions::default()).unwrap();
+    let renderer = PlainTextRenderer::new(PlainTextRendererOptions::default()).unwrap();
 
     for version in ["commonmark", "traq.v1", "commonmark"] {
         let document = bindings::parser(version)
@@ -56,7 +56,7 @@ fn rendering_depends_on_the_supplied_ast_not_a_grammar_version() {
 #[test]
 fn plain_text_renderer_keeps_math_delimiters_and_explicit_link_destinations() {
     let parser = bindings::parser("traq.v1").unwrap();
-    let renderer = PlainTextRenderer::new(PlainTextOptions::default()).unwrap();
+    let renderer = PlainTextRenderer::new(PlainTextRendererOptions::default()).unwrap();
 
     for (source, expected) in [
         ("$x + y$ and $x$", "$x + y$ and $x$"),

@@ -22,9 +22,9 @@ use markdown_runtime_abi_wasm::{
 };
 use schemars::generate::Contract;
 use traq_markdown_grammar::bindings::{GrammarCatalog, syntax_catalog};
-use traq_markdown_processing::extraction::{Extraction, ExtractorOptions};
+use traq_markdown_processing::extraction::{MessageExtraction, MessageExtractorOptions};
 use traq_markdown_processing::presets::traq::embedding::ReferenceEmbeddingPlan;
-use traq_markdown_processing::rendering::PlainTextOptions;
+use traq_markdown_processing::rendering::PlainTextRendererOptions;
 use traq_markdown_wire::nodes;
 
 mod exports {
@@ -48,9 +48,9 @@ fn main() -> markdown_contract_export::Result<()> {
     } = parser_contract()?;
 
     directions.extend([
-        ("ExtractorOptions".into(), Direction::Request),
-        ("PlainTextOptions".into(), Direction::Request),
-        ("Extraction".into(), Direction::Response),
+        ("MessageExtractorOptions".into(), Direction::Request),
+        ("PlainTextRendererOptions".into(), Direction::Request),
+        ("MessageExtraction".into(), Direction::Response),
         ("ReferenceEmbeddingPlan".into(), Direction::Response),
         ("Text".into(), Direction::Response),
         ("DocumentProjections".into(), Direction::Request),
@@ -58,16 +58,16 @@ fn main() -> markdown_contract_export::Result<()> {
 
     schemas.extend([
         (
-            "ExtractorOptions".into(),
-            schema::<ExtractorOptions>(Contract::Deserialize),
+            "MessageExtractorOptions".into(),
+            schema::<MessageExtractorOptions>(Contract::Deserialize),
         ),
         (
-            "PlainTextOptions".into(),
-            schema::<PlainTextOptions>(Contract::Deserialize),
+            "PlainTextRendererOptions".into(),
+            schema::<PlainTextRendererOptions>(Contract::Deserialize),
         ),
         (
-            "Extraction".into(),
-            schema::<Extraction>(Contract::Serialize),
+            "MessageExtraction".into(),
+            schema::<MessageExtraction>(Contract::Serialize),
         ),
         (
             "ReferenceEmbeddingPlan".into(),
@@ -80,12 +80,14 @@ fn main() -> markdown_contract_export::Result<()> {
         ),
     ]);
 
+    let operations = processing_operations();
     let manifest = ArtifactContract {
+        processing_operations: operations.iter().map(|(name, _)| *name).collect(),
         contract_id: env!("MARKDOWN_CONTRACT_ID").into(),
         provenance: Provenance {
             source_fingerprint: env!("MARKDOWN_SOURCE_FINGERPRINT").into(),
         },
-        abi: abi.with_operations(processing_operations())?,
+        abi: abi.with_operations(operations)?,
         directions,
         processing: schemas,
         grammar_catalog: GrammarCatalogContract {
@@ -110,19 +112,19 @@ fn processing_operations() -> [(&'static str, markdown_contract_export::Operatio
             "configureExtractor",
             exports::configure_extractor()
                 .operation(Input::Json, Output::Configuration)
-                .request_schema("ExtractorOptions"),
+                .request_schema("MessageExtractorOptions"),
         ),
         (
             "configureRenderer",
             exports::configure_renderer()
                 .operation(Input::Json, Output::Configuration)
-                .request_schema("PlainTextOptions"),
+                .request_schema("PlainTextRendererOptions"),
         ),
         (
             "extract",
             exports::extract()
                 .operation(Input::Document, Output::Extraction)
-                .response_schema("Extraction"),
+                .response_schema("MessageExtraction"),
         ),
         (
             "render",
@@ -133,7 +135,7 @@ fn processing_operations() -> [(&'static str, markdown_contract_export::Operatio
             exports::project_document()
                 .operation(Input::Json, Output::Processing)
                 .request_schema("DocumentProjections")
-                .projection_response("extract", "Extraction")
+                .projection_response("extract", "MessageExtraction")
                 .projection_response("plainText", "Text")
                 .projection_response("planReferenceEmbedding", "ReferenceEmbeddingPlan")
                 .projection_response("unembedReferences", "Text"),
