@@ -140,7 +140,16 @@ impl<H: Clone> HandlerRegistry<H> {
         self.build_owned().map(Arc::new)
     }
 
-    pub fn build_owned(&self) -> Result<HashMap<TypeId, H>, RegistrationError> {
+    pub fn compile(self) -> Result<CompiledHandlers<H>, RegistrationError> {
+        let handlers = self.build_owned()?;
+
+        Ok(CompiledHandlers(Arc::new(Compilation {
+            registry: self,
+            handlers,
+        })))
+    }
+
+    fn build_owned(&self) -> Result<HashMap<TypeId, H>, RegistrationError> {
         validate_names(self.plugins.iter().map(|(_, plugin)| &plugin.declaration)).map_err(
             |error| RegistrationError {
                 kind: ErrorKind::DuplicateName,
@@ -173,5 +182,50 @@ impl<H> std::fmt::Debug for HandlerRegistry<H> {
         f.debug_struct("HandlerRegistry")
             .field("plugins", &plugins)
             .finish()
+    }
+}
+
+/// A shared immutable dispatch table and the registrations that produced it.
+pub struct CompiledHandlers<H>(Arc<Compilation<H>>);
+
+struct Compilation<H> {
+    registry: HandlerRegistry<H>,
+    handlers: HashMap<TypeId, H>,
+}
+
+impl<H> CompiledHandlers<H> {
+    pub fn handler(&self, id: TypeId) -> Option<&H> {
+        self.0.handlers.get(&id)
+    }
+
+    pub fn to_builder(&self) -> HandlerRegistry<H> {
+        self.0.registry.clone()
+    }
+}
+
+impl<H> Clone for CompiledHandlers<H> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<H> std::fmt::Debug for CompiledHandlers<H> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.registry.fmt(f)
+    }
+}
+
+// Callbacks are opaque. Clones share the same compiled table.
+impl<H> PartialEq for CompiledHandlers<H> {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl<H> Eq for CompiledHandlers<H> {}
+
+impl<H> std::hash::Hash for CompiledHandlers<H> {
+    fn hash<S: std::hash::Hasher>(&self, state: &mut S) {
+        Arc::as_ptr(&self.0).hash(state);
     }
 }

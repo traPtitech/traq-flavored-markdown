@@ -63,11 +63,11 @@ fn process_rule(
     budget: &mut Budget,
 ) -> Result<Vec<Token>, ParseError> {
     let mut result = vec![];
-    let mut special = false;
+    let mut after_decoded_text = false;
 
     for token in tokens {
         let TokenKind::Text(ref value) = token.kind else {
-            special = matches!(token.kind, TokenKind::Decoded(_));
+            after_decoded_text = matches!(token.kind, TokenKind::Decoded(_));
             result.push(token);
             continue;
         };
@@ -77,7 +77,7 @@ fn process_rule(
         let input = TextInput {
             source,
             range: source.range(token.start..token.end)?,
-            after_decoded_text: special,
+            after_decoded_text,
         };
 
         let position = source.source_offset(input.range.start)?.get();
@@ -91,7 +91,7 @@ fn process_rule(
                 result.push(token);
             }
 
-            special = false;
+            after_decoded_text = false;
             continue;
         }
 
@@ -155,7 +155,7 @@ fn process_rule(
             });
         }
 
-        special = false;
+        after_decoded_text = false;
     }
 
     Ok(result)
