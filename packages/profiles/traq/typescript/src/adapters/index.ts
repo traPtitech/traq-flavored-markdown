@@ -1,4 +1,4 @@
-import type { HtmlRendererOptions } from '../traq/profile/options.js'
+import type { HtmlRendererOptions } from '../profile/options.js'
 
 export function createPresentationAdapters({
   createHighlighter,

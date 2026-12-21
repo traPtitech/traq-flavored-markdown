@@ -1,22 +1,10 @@
-export { createRuntime } from './runtime/index.js'
-export { projectWasm } from './runtime/document-builder.js'
-export type { GrammarBuilder } from './generated/grammar.js'
+export { Grammar } from './runtime/grammar.js'
 export type {
   Parser,
-  ParsedDocument,
   ParsedSyntax,
-  DocumentBuilder,
-  DocumentResults,
-  DocumentInput,
-  Runtime,
-  RuntimeOptions,
-  WasmArguments,
-  WasmExports,
-  WasmExtension,
-  WasmInput,
-  WasmOperation,
-  WasmRequest,
-  WasmSession
+  NativeOutput,
+  Outputs,
+  ProcessResult
 } from './runtime/types.js'
 export { MarkdownError } from './runtime/errors.js'
 export type { MarkdownErrorCode } from './runtime/errors.js'
@@ -35,9 +23,4 @@ export type {
   SyntaxMarkerKind,
   SyntaxSpan
 } from './generated/protocol.js'
-export type {
-  Document,
-  Node,
-  NodeVariant,
-  ResultRef
-} from '@traq-flavored-markdown/core'
+export type { Document, Node, NodeVariant } from '@traq-flavored-markdown/core'

@@ -1,15 +1,10 @@
-import type { Document } from '@traq-flavored-markdown/core'
-import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/definitions'
+import { type Document, defineNode } from '@traq-flavored-markdown/core'
 import {
-  PresetBuilder,
   type RenderContext,
-  RenderPlugin,
+  type RenderPlugin,
   createRenderer
 } from '@traq-flavored-markdown/core/renderer'
-import {
-  isKnownNode,
-  names
-} from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { createHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import type { ReferenceResolver } from '@traq-flavored-markdown/plugin-traq/renderer'
 
@@ -18,9 +13,8 @@ import { createRuntime, presets } from '../../support/traq-markdown.ts'
 
 const runtime = await createRuntime(new Uint8Array())
 const parser = runtime.createParser(presets.traq.v1)
-const view = createRenderer(rendering.createHtmlPreset())
-const directView = rendering.createHtmlRenderer()
-const result: string = view.render(parser.parse('text').ast())
+const view = rendering.createHtmlRenderer()
+const result: string = view.render(parser.parse('text'))
 
 rendering.createHtmlRenderer({
   labels: { image: undefined },
@@ -37,67 +31,62 @@ rendering.createHtmlRenderer({
 // @ts-expect-error Image options accept one validation policy at a time.
 rendering.createHtmlRenderer({ images: { validate: () => true, domains: [] } })
 
-const messageOptions: rendering.MessageRendererOptions = {
-  origin: 'https://q.example.test'
+const messageOptions: rendering.MessageViewOptions = {
+  origin: 'https://q.example.test',
+  configure({ standard, condensed }) {
+    standard.wrap(definitions.Strong, (_node, _context, next) => next())
+    condensed.replace(definitions.Strong, (_node, context) =>
+      context.renderChildren()
+    )
+  }
 }
 
-const messageView: rendering.MessageRenderer =
-  rendering.createMessageRenderer(messageOptions)
+const messageView: rendering.MessageView =
+  rendering.createMessageView(messageOptions)
 
 const message = parser.parse('text')
-const standard = messageView.renderStandard(message)
-const condensed = messageView.renderCondensed(message)
-const cards = messageView.extractResourceLinks(message)
-const collectedMessage = message.collect()
-const messageHtml: string = collectedMessage.get(standard)
-const condensedHtml: string = collectedMessage.get(condensed)
+const messageHtml: string = messageView.renderStandard(message)
+const condensedHtml: string = messageView.renderCondensed(message)
 const firstCardType: 'file' | 'message' | 'url' | undefined =
-  collectedMessage.get(cards)[0]?.type
+  messageView.resourceLinks(message)[0]?.type
+const trailing: boolean = messageView.endsWithResourceLink(message)
 
-const openDocument = {} as Document
+declare const openDocument: Document
 const openResult: string = view.render(openDocument)
 
-const custom = createHtmlPlugin().withReplacedHandler(
-  names.Link,
-  (node, context) => {
-    if (isKnownNode(node) && node.kind === names.Link) {
-      const destination: string = node.data.destination.url
-      return context.escape(destination) + context.renderChildren()
-    }
+const annotation = defineNode('custom::annotation', () => true)
+const custom: RenderPlugin = handlers => {
+  createHtmlPlugin()(handlers)
+  handlers.add(annotation, (_node, context) => context.renderChildren())
+  handlers.replace(definitions.Link, (node, context) => {
+    const destination: string = node.data.destination.url
+    return context.escape(destination) + context.renderChildren()
+  })
 
-    return context.fallback(node)
-  }
-)
+  // @ts-expect-error The node definition fixes the shape of the payload.
+  handlers.replace(definitions.Text, node => node.data.destination.url)
+  // @ts-expect-error Handlers return HTML strings.
+  handlers.add(annotation, () => [])
+  // @ts-expect-error Registration requires a node definition.
+  handlers.add('custom::annotation', () => '')
+}
 
-const builder = new PresetBuilder().add(custom)
-const declaration = Declaration.group('custom').plugin('annotation')
-
-builder.add(
-  new RenderPlugin(declaration).withHandler(
-    'custom::annotation',
-    (node, context) => context.renderChildren()
-  )
-)
+createRenderer(custom)
 
 const resolve: ReferenceResolver = ({ id }) => ({
   href: '#' + id,
   highlight: id === 'me'
 })
 
-createRenderer(
-  rendering.createHtmlPreset({
-    references: { resolve },
-    math: { render: tex => tex },
-    code: { highlight: code => ({ kind: 'content', html: code }) }
-  })
-)
+rendering.createHtmlRenderer({
+  references: { resolve },
+  math: { render: tex => tex },
+  code: { highlight: code => ({ kind: 'content', html: code }) },
+  configure(handlers) {
+    handlers.wrap(definitions.Link, (_node, _context, next) => next())
+  }
+})
 
-// @ts-expect-error handlers return HTML strings
-new RenderPlugin(declaration).withHandler('invalid', () => [])
-// @ts-expect-error presets have runtime identity
-createRenderer({})
-// @ts-expect-error shared declarations are explicit objects
-new RenderPlugin('name')
 declare const context: RenderContext
 const renderedChildren: string = context.renderChildren()
 
@@ -106,21 +95,19 @@ void [
   messageHtml,
   condensedHtml,
   firstCardType,
+  trailing,
   openResult,
-  renderedChildren,
-  directView
+  renderedChildren
 ]
 
-// @ts-expect-error html returns a renderer; use createHtmlPreset for composition.
+// @ts-expect-error Renderer composition expects a configuration function.
 createRenderer(rendering.createHtmlRenderer())
 
-// @ts-expect-error Message views are registered individually.
+// @ts-expect-error Select the standard or condensed message view.
 messageView.render(parser.parse('text'))
 
-// @ts-expect-error Core renderers also expose only render.
-view.renderInline(parser.parseInline('text').ast())
+// @ts-expect-error The parser selects the inline grammar.
+view.renderInline(parser.parseInline('text'))
 
-// @ts-expect-error Child rendering has no inline mode.
-context.inline([])
-// @ts-expect-error Child rendering has no block mode.
-context.blocks([])
+// @ts-expect-error Rendering requires a validated document.
+view.render({ source: '', children: [] })

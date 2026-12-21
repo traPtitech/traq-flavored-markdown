@@ -1,15 +1,15 @@
 import type { Node } from '@traq-flavored-markdown/core'
 
-import { names } from '../../nodes.js'
 import type { MessageAnalysis } from '../messages/analysis.js'
 import { resourceLabels } from '../messages/labels.js'
+import { names } from '../nodes.js'
 
 /** Build view choices from a reusable semantic result. */
 export function messageRenderPlan(
   analysis: MessageAnalysis,
   labels: Readonly<{ file: string; message: string }> = resourceLabels
 ) {
-  const children = analysis.context.document.children
+  const children = analysis.context.children
   const omittedNodes = new Set<Node>()
   const childText = new Map<Node, string>()
 

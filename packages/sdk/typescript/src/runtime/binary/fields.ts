@@ -1,3 +1,4 @@
+import { documentLimits } from '@traq-flavored-markdown/core'
 import { object } from '@traq-flavored-markdown/core/validation'
 
 export function invalid(): never {
@@ -12,7 +13,10 @@ const encoder = new TextEncoder()
 
 export class Reader {
   offset = 0
-  constructor(readonly bytes: Uint8Array) {}
+  constructor(
+    readonly bytes: Uint8Array,
+    private readonly budget = { remaining: Number(documentLimits.payloadBytes) }
+  ) {}
 
   take(n: number) {
     const start = this.offset
@@ -46,7 +50,8 @@ export class Reader {
 
   array<T>(item: () => T) {
     const count = this.uint()
-    if (count > this.bytes.length - this.offset) return invalid()
+    if (count > this.budget.remaining) return invalid()
+    this.budget.remaining -= count
     const items: T[] = []
 
     for (let i = 0; i < count; i++) items.push(item())
@@ -292,4 +297,6 @@ export function compileLayout(layout: unknown) {
   return { ids, kinds }
 }
 
-export type Layout = ReturnType<typeof compileLayout>
+export type Layout = ReturnType<typeof compileLayout> & {
+  sourceText?: { kind: string; field: string } | undefined
+}

@@ -6,13 +6,12 @@ import structureFixtures from '../../../fixtures/document-structure.json' with {
 import {
   createHtmlRenderer,
   createProcessingRuntime,
-  presets
+  presets,
+  schema
 } from '../../../support/traq-markdown.ts'
 
 const bytes = await file(
-  new URL(
-    import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
-  )
+  new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
 ).bytes()
 
 test('requested AST, host rendering and native consumers share one parse', async () => {
@@ -25,25 +24,24 @@ test('requested AST, host rendering and native consumers share one parse', async
       '**hello**\n\n' + origin + '/files/00000000-0000-0000-0000-000000000001'
 
     const parser = runtime.createParser(presets.traq.v1)
-    const extractor = runtime.createExtractor({ origin })
+    const extractor = runtime.createMessageExtractor({ origin })
     const renderer = runtime.createPlainTextRenderer({ origin })
     const htmlRenderer = createHtmlRenderer()
 
     for (const inline of [false, true]) {
-      const document = inline
-        ? parser.parseInline(source)
-        : parser.parse(source)
-      const ast = document.materialize()
-      const extraction = extractor.extract(document)
-      const text = renderer.render(document)
-      const html = htmlRenderer.render(document)
-      const result = document.collect()
-      const context = document.ast()
+      const process = inline ? parser.processInline : parser.process
+      const result = process(source, {
+        ast: doc => doc,
+        extraction: extractor.extract,
+        text: renderer.render,
+        html: htmlRenderer.render
+      })
+      const context = inline ? parser.parseInline(source) : parser.parse(source)
 
-      expect(result.get(ast).document).toEqual(context.document)
-      expect(result.get(extraction)).toEqual(extractor.extract(context))
-      expect(result.get(text)).toBe(renderer.render(context))
-      expect(result.get(html)).toBe(htmlRenderer.render(context))
+      expect(result.ast.children).toEqual(context.children)
+      expect(result.extraction).toEqual(extractor.extract(context))
+      expect(result.text).toBe(renderer.render(context))
+      expect(result.html).toBe(htmlRenderer.render(context))
     }
 
     const preserved = runtime.createPlainTextRenderer({
@@ -51,15 +49,17 @@ test('requested AST, host rendering and native consumers share one parse', async
       whitespace: 'preserve'
     })
 
-    const document = parser.parse('a\n\nb')
-    const withBreaks = preserved.render(document)
-    const collapsed = renderer.render(document)
-    const result = document.collect()
-    expect(result.get(withBreaks)).toContain('\n')
-    expect(result.get(collapsed)).toBe('a b')
+    const process = () =>
+      parser.process('a\n\nb', {
+        withBreaks: preserved.render,
+        collapsed: renderer.render
+      })
+    const result = process()
+    expect(result.withBreaks).toContain('\n')
+    expect(result.collapsed).toBe('a b')
     renderer.dispose()
-    expect(() => document.collect()).toThrow(/disposed/)
-    expect(parser.parse(source).ast().source.text).toBe(source)
+    expect(process).toThrow(/disposed/)
+    expect(parser.parse(source).source.text).toBe(source)
   } finally {
     runtime.dispose()
   }
@@ -74,7 +74,7 @@ test('plain-text processing preserves authored RGB and RGBA stamp notation', asy
 
     const document = runtime.createParser(presets.traq.v1).parseInline(source)
     const text = runtime.createPlainTextRenderer().render(document)
-    expect(document.collect().get(text)).toBe(source)
+    expect(text).toBe(source)
   } finally {
     runtime.dispose()
   }
@@ -88,21 +88,22 @@ test('combined native results are bounded and the parser stays reusable', async 
     const renderer = runtime.createPlainTextRenderer()
 
     for (const ast of [false, true]) {
-      const document = parser.parse('x'.repeat(60_000))
+      const outputs: Record<string, (doc: Document) => unknown> = {}
       const count = ast ? 17 : 18
 
       for (let index = 0; index < count; index++) {
-        renderer.render(document)
+        outputs[String(index)] = renderer.render
       }
+      if (ast) outputs.ast = doc => doc
 
-      if (ast) document.materialize()
-
-      expect(() => document.collect()).toThrow(/output_bytes/)
+      expect(() => parser.process('x'.repeat(60_000), outputs)).toThrow(
+        /output_bytes/
+      )
     }
 
     const small = parser.parse('**after**')
     const text = renderer.render(small)
-    expect(small.collect().get(text)).toBe('after')
+    expect(text).toBe('after')
   } finally {
     runtime.dispose()
   }
@@ -112,15 +113,16 @@ test('native Wasm operations follow the shared cross-language structure contract
   const runtime = await createProcessingRuntime(bytes)
 
   try {
-    const extractor = runtime.createExtractor()
+    const extractor = runtime.createMessageExtractor()
     const renderer = runtime.createPlainTextRenderer()
 
     for (const fixture of structureFixtures) {
-      const document = fixture.document as Document
+      const document = () =>
+        schema.withUnknownNodes().createDocument(fixture.document)
 
       for (const operation of [
-        () => extractor.extract(document),
-        () => renderer.render(document)
+        () => extractor.extract(document()),
+        () => renderer.render(document())
       ]) {
         if (fixture.valid) {
           expect(operation, fixture.name).not.toThrow()
@@ -149,10 +151,10 @@ test('native text rendering and extraction resolve omitted options and expose ty
 
   try {
     const parser = runtime.createParser(presets.traq.v1)
-    const extractor = runtime.createExtractor()
+    const extractor = runtime.createMessageExtractor()
     const renderer = runtime.createPlainTextRenderer()
-    const document = parser.parse('**hello** world').ast()
-    expect(extractor.extract(document).messageText).toBe('**hello** world')
+    const document = parser.parse('**hello** world')
+    expect(extractor.extract(document).messageMarkdown).toBe('**hello** world')
     expect(renderer.render(document)).toBe('hello world')
     renderer.dispose()
 
@@ -163,7 +165,9 @@ test('native text rendering and extraction resolve omitted options and expose ty
       expect(error).toMatchObject({ code: 'disposed', operation: 'render' })
     }
 
-    expect(extractor.extract(document).messageText).toBe(document.source.text)
+    expect(extractor.extract(document).messageMarkdown).toBe(
+      document.source.text
+    )
   } finally {
     runtime.dispose()
   }
@@ -174,7 +178,7 @@ test('processing rejects malformed sibling spans without poisoning the extractor
 
   try {
     const parser = runtime.createParser(presets.traq.v1)
-    const extractor = runtime.createExtractor({ origin: '' })
+    const extractor = runtime.createMessageExtractor({ origin: '' })
 
     const reference = (name: string) =>
       '!' +
@@ -184,11 +188,12 @@ test('processing rejects malformed sibling spans without poisoning the extractor
         raw: '@' + name
       })
 
-    const document = parser
-      .parseInline(reference('alice') + ' ' + reference('bob'))
-      .ast()
+    const document = parser.parseInline(
+      reference('alice') + ' ' + reference('bob')
+    )
 
-    const { source, children } = document.document
+    const { children } = document
+    const source = document.source.text
     const reordered = { source, children: [...children].reverse() }
     const duplicated = {
       source,
@@ -202,10 +207,12 @@ test('processing rejects malformed sibling spans without poisoning the extractor
     }
 
     for (const candidate of [reordered, duplicated, crossing]) {
-      expect(() => extractor.extract(candidate)).toThrow(/span/)
+      expect(() => extractor.extract(schema.createDocument(candidate))).toThrow(
+        /span/
+      )
     }
 
-    expect(extractor.extract(document).messageText).toBe('@alice @bob')
+    expect(extractor.extract(document).messageMarkdown).toBe('@alice @bob')
   } finally {
     runtime.dispose()
   }
@@ -215,36 +222,36 @@ test('processing consumes the supplied AST and returns metadata without renderin
   const runtime = await createProcessingRuntime(bytes)
   const parser = runtime.createParser(presets.traq.v1)
 
-  const extractor = runtime.createExtractor({
+  const extractor = runtime.createMessageExtractor({
     origin: 'https://q.example.test'
   })
 
   const source =
     '**!{"type":"user","id":"00000000-0000-0000-0000-000000000001","raw":"@alice"}**'
 
-  const document = parser.parse(source).ast()
-  const original = structuredClone(document.document)
+  const document = parser.parse(source)
+  const original = structuredClone(document.children)
   const output = extractor.extract(document)
 
   expect(Object.keys(output).sort()).toEqual([
     'attachments',
     'citations',
-    'messageText',
+    'messageMarkdown',
     'references'
   ])
 
-  expect(output.messageText).toBe('**@alice**')
+  expect(output.messageMarkdown).toBe('**@alice**')
   expect(output.references.mentions.length).toBe(1)
   expect(extractor.extract(document)).toEqual(output)
-  expect(document.document).toEqual(original)
+  expect(document.children).toEqual(original)
   // @ts-expect-error This verifies that extract rejects source text at runtime.
   expect(() => extractor.extract(source)).toThrow()
-  const root = document.document.children[0]!
+  const root = document.children[0]!
   const invalid = {
     source,
     children: [{ ...root, span: { ...root.span, end: source.length + 1 } }]
   }
-  expect(() => extractor.extract(invalid)).toThrow()
+  expect(() => extractor.extract(invalid as unknown as Document)).toThrow()
   expect(extractor.extract(document)).toEqual(output)
 })
 
@@ -258,7 +265,7 @@ test('one extractor accepts ASTs from different grammar versions', async () => {
     ])
   )
 
-  const extractor = runtime.createExtractor({ origin: '' })
+  const extractor = runtime.createMessageExtractor({ origin: '' })
 
   const source =
     '!{"type":"user","id":"00000000-0000-0000-0000-000000000001","raw":"@alice"}'
@@ -271,7 +278,7 @@ test('one extractor accepts ASTs from different grammar versions', async () => {
     const parser = parsers.get(version)
     if (!parser) throw new Error(`Missing parser: ${version}`)
 
-    const output = extractor.extract(parser.parse(source).ast())
+    const output = extractor.extract(parser.parse(source))
 
     expect(output.references.mentions.length).toBe(
       version === presets.commonmark ? 0 : 1
@@ -293,55 +300,77 @@ test('AST processing configuration and instances have independent lifetimes', as
     const source =
       'https://q.example.test/files/00000000-0000-0000-0000-000000000001'
 
-    const document = parser.parse(`<${source}>`).ast()
+    const document = parser.parse(`<${source}>`)
     const options = { origin: 'https://q.example.test' }
-    const configured = runtime.createExtractor(options)
+    const configured = runtime.createMessageExtractor(options)
     options.origin = 'changed'
-    const plain = runtime.createExtractor({ origin: '' })
+    const plain = runtime.createMessageExtractor({ origin: '' })
     expect(configured.extract(document).attachments.length).toBe(1)
     expect(plain.extract(document).attachments.length).toBe(0)
 
     for (const options of [{ origin: 'x'.repeat(2049) }, { extra: true }]) {
       expect(() =>
-        runtime.createExtractor(options as { origin: string })
+        runtime.createMessageExtractor(options as { origin: string })
       ).toThrow()
     }
 
-    const large = parser.parse('x'.repeat(60000)).ast()
-    expect(plain.extract(large).messageText).toBe(large.source.text)
+    const large = parser.parse('x'.repeat(60000))
+    expect(plain.extract(large).messageMarkdown).toBe(large.source.text)
     configured.dispose()
     configured.dispose()
     expect(() => configured.extract(document)).toThrow(/disposed/)
-    expect(plain.extract(document).messageText).toBe(`<${source}>`)
+    expect(plain.extract(document).messageMarkdown).toBe(`<${source}>`)
     runtime.dispose()
     expect(() => plain.extract(document)).toThrow(/disposed/)
-    expect(() => runtime.createExtractor({ origin: '' })).toThrow(/disposed/)
+    expect(() => runtime.createMessageExtractor({ origin: '' })).toThrow(
+      /disposed/
+    )
   } finally {
     runtime.dispose()
   }
 })
 
-test('collect checks the lifetime of cross-runtime consumers', async () => {
+test('processor configuration rejects accessors without evaluating them', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  let reads = 0
+  const options = {
+    get origin() {
+      reads++
+      return 'https://q.example.test'
+    }
+  }
+
+  expect(() => runtime.createMessageExtractor(options)).toThrow(/accessors/)
+  expect(() => runtime.createPlainTextRenderer(options)).toThrow(/accessors/)
+  expect(reads).toBe(0)
+})
+
+test('only direct processing can use a consumer from another runtime', async () => {
   const owner = await createProcessingRuntime(bytes)
   const parserRuntime = await createProcessingRuntime(bytes)
 
   try {
     const parser = parserRuntime.createParser(presets.traq.v1)
     const renderer = owner.createPlainTextRenderer()
-    const extractor = owner.createExtractor()
+    const extractor = owner.createMessageExtractor()
     const source = '**hello**'
-    const rendering = parser.parse(source)
-    const text = renderer.render(rendering)
-    const extraction = parser.parse(source)
-    const references = extractor.extract(extraction)
-
-    expect(rendering.collect().get(text)).toBe('hello')
-    expect(extraction.collect().get(references).messageText).toBe(source)
+    const document = parser.parse(source)
+    expect(renderer.render(document)).toBe('hello')
+    expect(extractor.extract(document).messageMarkdown).toBe(source)
+    expect(() => parser.process(source, { text: renderer.render })).toThrow(
+      /Incompatible/
+    )
+    expect(() =>
+      parser.process(source, { extraction: extractor.extract })
+    ).toThrow(/Incompatible/)
+    expect(
+      parser.process(source, { text: doc => renderer.render(doc) }).text
+    ).toBe('hello')
     owner.dispose()
 
-    expect(() => rendering.collect()).toThrow(/disposed/)
-    expect(() => extraction.collect()).toThrow(/disposed/)
-    expect(parser.parse(source).ast().source.text).toBe(source)
+    expect(() => renderer.render(document)).toThrow(/disposed/)
+    expect(() => extractor.extract(document)).toThrow(/disposed/)
+    expect(parser.parse(source).source.text).toBe(source)
   } finally {
     owner.dispose()
     parserRuntime.dispose()

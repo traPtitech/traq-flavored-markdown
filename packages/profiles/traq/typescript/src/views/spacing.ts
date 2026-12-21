@@ -1,14 +1,14 @@
-import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
+import type { RenderHandlers } from '@traq-flavored-markdown/core/renderer'
 
-import type { definitions } from '../../nodes.js'
+import type { definitions } from '../nodes.js'
 
 /** Give empty quotes a visible line without adding synthetic syntax nodes. */
 export function configureSpacing(
-  common: RenderPlugin,
+  common: RenderHandlers,
   definition: typeof definitions.Blockquote,
   xhtmlOut: boolean
 ) {
-  return common.withReplacedHandler(definition, (_node, context) => {
+  common.replace(definition, (_node, context) => {
     const content = context.renderChildren(children =>
       children.length
         ? children.map(child => child.html).join('')

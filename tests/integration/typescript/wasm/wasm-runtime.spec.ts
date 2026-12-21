@@ -1,8 +1,9 @@
 import { schema as commonmark } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { syntax } from '@traq-flavored-markdown/plugin-commonmark/syntax'
 import { names } from '@traq-flavored-markdown/profile-traq/nodes'
-import { createRuntime as createRuntimeWithSchema } from '@traq-flavored-markdown/sdk'
+import { Grammar } from '@traq-flavored-markdown/sdk'
 import type { Parser } from '@traq-flavored-markdown/sdk'
+import { createRuntime as createRuntimeWithSchema } from '@traq-flavored-markdown/sdk/spi'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
@@ -12,6 +13,7 @@ import {
   presets
 } from '../../../support/traq-markdown.ts'
 import { wasmMetadata as artifact, wasmBytes as bytes } from './artifact.ts'
+import { snapshot } from './snapshot.ts'
 
 const captureError = (run: () => unknown) => {
   try {
@@ -22,21 +24,19 @@ const captureError = (run: () => unknown) => {
 }
 
 test('the SDK validates the packaged Wasm output with the application schema', async () => {
-  const runtime = await createRuntimeWithSchema(bytes, commonmark)
+  const runtime = await createRuntimeWithSchema(bytes, commonmark, {
+    sourceText: { kind: 'commonmark.text', field: 'value' }
+  })
 
   try {
-    const common = runtime.grammar().addPlugin(syntax.core).build()
+    const common = runtime.createParser(new Grammar().withPlugin(syntax.core))
     const traq = runtime.createParser(presets.traq.v1)
 
-    expect(common.parseInline(':stamp:').ast().document.children[0]?.kind).toBe(
-      names.Text
-    )
-    expect(captureError(() => traq.parseInline(':stamp:').ast())).toMatchObject(
-      {
-        code: 'transport_error',
-        cause: { message: expect.stringMatching(/unknown/i) }
-      }
-    )
+    expect(common.parseInline(':stamp:').children[0]?.kind).toBe(names.Text)
+    expect(captureError(() => traq.parseInline(':stamp:'))).toMatchObject({
+      code: 'transport_error',
+      cause: { message: expect.stringMatching(/unknown/i) }
+    })
   } finally {
     runtime.dispose()
   }
@@ -50,7 +50,7 @@ test('failed requests do not poison later calls; resources remain bounded', asyn
     ['\ud800', 'invalid_utf8'],
     ['x'.repeat(65537), 'resource_limit']
   ] as const) {
-    const error = captureError(() => core.parse(source).ast())
+    const error = captureError(() => core.parse(source))
 
     if (code === 'invalid_utf8') {
       expect(error).toMatchObject({ code })
@@ -64,14 +64,12 @@ test('failed requests do not poison later calls; resources remain bounded', asyn
   }
 
   // @ts-expect-error This verifies the runtime boundary for non-string input.
-  expect(captureError(() => core.parse(2).ast())).toMatchObject({
+  expect(captureError(() => core.parse(2))).toMatchObject({
     code: 'invalid_request'
   })
 
-  expect(core.parseInline('**x**').ast().document.children[0]?.kind).toBe(
-    names.Strong
-  )
-  expect(core.parse('\ufefftext🦀').ast().document.source).toBe('\ufefftext🦀')
+  expect(core.parseInline('**x**').children[0]?.kind).toBe(names.Strong)
+  expect(core.parse('\ufefftext🦀').source.text).toBe('\ufefftext🦀')
 
   const hostile = [
     '['.repeat(5000),
@@ -88,7 +86,7 @@ test('failed requests do not poison later calls; resources remain bounded', asyn
   ]
 
   const nestingError = captureError(() =>
-    core.parse('!!'.repeat(100) + 'deep' + '!!'.repeat(100)).ast()
+    core.parse('!!'.repeat(100) + 'deep' + '!!'.repeat(100))
   )
 
   expect(nestingError).toMatchObject({
@@ -99,7 +97,7 @@ test('failed requests do not poison later calls; resources remain bounded', asyn
 
   for (const source of hostile) {
     try {
-      expect(core.parse(source).ast().document.source).toBe(source)
+      expect(core.parse(source).source.text).toBe(source)
     } catch (e) {
       expect(e).toBeInstanceOf(Error)
 
@@ -108,7 +106,7 @@ test('failed requests do not poison later calls; resources remain bounded', asyn
       )
     }
 
-    const document = core.parse('after').ast().document as unknown as {
+    const document = core.parse('after') as unknown as {
       children: [{ children: [{ data: { value: string } }] }]
     }
 
@@ -117,18 +115,16 @@ test('failed requests do not poison later calls; resources remain bounded', asyn
 
   const columns = 7500
 
-  const large = core
-    .parse(
-      '|'.repeat(columns + 1) +
-        '\n' +
-        '|-'.repeat(columns) +
-        '|\n' +
-        '|'.repeat(columns + 1)
-    )
-    .ast()
+  const large = core.parse(
+    '|'.repeat(columns + 1) +
+      '\n' +
+      '|-'.repeat(columns) +
+      '|\n' +
+      '|'.repeat(columns + 1)
+  )
 
   expect(large.nodeCount).toBeGreaterThan(columns)
-  expect(core.parse('after').ast().document.source).toBe('after')
+  expect(core.parse('after').source.text).toBe('after')
 })
 
 test('artifact pairing, preset selection, disposal and isolated results', async () => {
@@ -159,8 +155,8 @@ test('artifact pairing, preset selection, disposal and isolated results', async 
   let replacement: Parser
 
   try {
-    const first = traq.parseInline(':stamp:').ast()
-    const stamp = first.document.children[0]
+    const first = traq.parseInline(':stamp:')
+    const stamp = first.children[0]
     if (!stamp) throw new Error('Expected a stamp node')
 
     expect(stamp.kind).toBe(names.Stamp)
@@ -173,26 +169,24 @@ test('artifact pairing, preset selection, disposal and isolated results', async 
       })
     ).toBeFalsy()
 
-    expect(common.parseInline(':stamp:').ast().document.children[0]?.kind).toBe(
-      names.Text
-    )
+    expect(common.parseInline(':stamp:').children[0]?.kind).toBe(names.Text)
 
-    traq.parse('another').ast()
-    expect(first.document.source).toBe(':stamp:')
+    traq.parse('another')
+    expect(first.source.text).toBe(':stamp:')
     traq.dispose()
     traq.dispose()
-    expect(() => traq.parse('closed').ast()).toThrow(/disposed/)
-    expect(common.parse('still open').ast().document.source).toBe('still open')
+    expect(() => traq.parse('closed')).toThrow(/disposed/)
+    expect(common.parse('still open').source.text).toBe('still open')
     replacement = runtime.createParser(presets.traq.v1)
 
-    expect(
-      replacement.parseInline(':stamp:').ast().document.children[0]?.kind
-    ).toBe(names.Stamp)
+    expect(replacement.parseInline(':stamp:').children[0]?.kind).toBe(
+      names.Stamp
+    )
   } finally {
     traq.dispose()
     runtime.dispose()
-    expect(() => common.parse('closed').ast()).toThrow(/disposed/)
-    expect(() => replacement.parse('closed').ast()).toThrow(/disposed/)
+    expect(() => common.parse('closed')).toThrow(/disposed/)
+    expect(() => replacement.parse('closed')).toThrow(/disposed/)
     expect(() => runtime.createParser(presets.commonmark)).toThrow(/disposed/)
     runtime.dispose()
   }
@@ -231,7 +225,7 @@ test('raw ABI validates UTF-8, grammar recipes and mode; linear memory is bounde
     call(
       'configure',
       JSON.stringify({
-        recipe: presets.traq.v1,
+        recipe: presets.traq.v1.configuration().recipe,
         edits: []
       })
     ).ok.contractId
@@ -287,17 +281,17 @@ test('Go and TypeScript fixtures retain the Rust AST for blocks and inlines', as
           if ('Ok' in (expected as object)) {
             const parsed =
               method === 'parse'
-                ? parser.parse(source).ast()
-                : parser.parseInline(source).ast()
+                ? parser.parse(source)
+                : parser.parseInline(source)
 
-            expect(parsed.document as unknown).toEqual(
+            expect(snapshot(parsed) as unknown).toEqual(
               (expected as { Ok: unknown }).Ok
             )
           } else {
             const error = captureError(() =>
               method === 'parse'
-                ? parser.parse(source).ast()
-                : parser.parseInline(source).ast()
+                ? parser.parse(source)
+                : parser.parseInline(source)
             )
 
             expect((error as { cause?: unknown })?.cause).toMatchObject(
@@ -324,7 +318,7 @@ test('Wasm input views respect their byte range and are copied before async work
   const parser = runtime.createParser(presets.traq.v1)
 
   try {
-    expect(parser.parse('copied').ast().document.source).toBe('copied')
+    expect(parser.parse('copied').source.text).toBe('copied')
   } finally {
     runtime.dispose()
   }

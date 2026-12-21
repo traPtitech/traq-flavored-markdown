@@ -1,6 +1,7 @@
-import { embedReferences } from '@traq-flavored-markdown/runtime-traq/processing'
-import type { ReferenceEmbeddingCandidate } from '@traq-flavored-markdown/runtime-traq/processing'
+import type { ReferenceEmbeddingCandidate } from '@traq-flavored-markdown/traq/processing'
 import { expect, test } from 'bun:test'
+
+import { bindPlan } from '../src/reference-embedding.js'
 
 const candidate: ReferenceEmbeddingCandidate = {
   start: 8,
@@ -17,18 +18,18 @@ const plan = (candidates: ReferenceEmbeddingCandidate[]) => ({
 })
 
 test('reference edits preserve all original bytes outside validated candidates', () => {
-  expect(embedReferences(source, plan([]), () => undefined)).toBe(source)
+  expect(bindPlan(source, plan([])).apply(() => undefined)).toBe(source)
 
-  expect(embedReferences(source, plan([candidate]), () => 'id')).toBe(
+  expect(bindPlan(source, plan([candidate])).apply(() => 'id')).toBe(
     '\uFEFF😀 !{"type":"user","raw":"@a","id":"id"}\r\n\0'
   )
 
-  expect(embedReferences(source, plan([candidate]), () => undefined)).toBe(
+  expect(bindPlan(source, plan([candidate])).apply(() => undefined)).toBe(
     source
   )
 
   expect(() =>
-    embedReferences(source, plan([candidate]), () => '\ud800')
+    bindPlan(source, plan([candidate])).apply(() => '\ud800')
   ).toThrow(/surrogate/)
 })
 
@@ -47,7 +48,7 @@ test('all candidates are validated before any resolver, including overlapping al
     { ...candidate, kind: 'other' as never }
   ]) {
     expect(() =>
-      embedReferences(source, plan([candidate, bad]), resolve)
+      bindPlan(source, plan([candidate, bad])).apply(resolve)
     ).toThrow(/does not match source/)
   }
 
@@ -56,7 +57,7 @@ test('all candidates are validated before any resolver, including overlapping al
   const alternatives = [candidate, { ...candidate, kind: 'group' as const }]
 
   expect(
-    embedReferences(source, plan(alternatives), kind => {
+    bindPlan(source, plan(alternatives)).apply(kind => {
       tried.push(kind)
       return kind === 'group' ? 'id' : undefined
     })
@@ -65,7 +66,7 @@ test('all candidates are validated before any resolver, including overlapping al
   expect(tried).toEqual(['user', 'group'])
   tried.length = 0
 
-  embedReferences(source, plan(alternatives), kind => {
+  bindPlan(source, plan(alternatives)).apply(kind => {
     tried.push(kind)
     return 'id'
   })
@@ -90,7 +91,7 @@ test('resolvers operate on the validated plan even if they mutate the caller cop
 
   const seen: string[] = []
 
-  const output = embedReferences(source, input, (_kind, name) => {
+  const output = bindPlan(source, input).apply((_kind, name) => {
     seen.push(name)
     second.name = 'changed'
     second.end = 1000

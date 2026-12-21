@@ -1,5 +1,6 @@
 import { syntax as commonmark } from '@traq-flavored-markdown/plugin-commonmark/syntax'
 import { syntax as extensions } from '@traq-flavored-markdown/plugin-extensions/syntax'
+import { Grammar } from '@traq-flavored-markdown/sdk'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
@@ -7,11 +8,10 @@ import {
   createProcessingRuntime,
   presets
 } from '../../../support/traq-markdown.ts'
+import { snapshot } from './snapshot.ts'
 
 const bytes = await file(
-  new URL(
-    import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
-  )
+  new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
 ).bytes()
 const { source, children, markers } = await file(
   new URL('../../../fixtures/traq/grammar-builder.json', import.meta.url)
@@ -21,25 +21,25 @@ test('builds and processes a profile recipe with batched grammar edits', async (
   const runtime = await createProcessingRuntime(bytes)
 
   try {
-    const draft = runtime.grammar(presets.traq.v1).removePlugin(extensions.math)
-    const parser = draft.build()
+    const draft = presets.traq.v1.withoutPlugin(extensions.math)
+    const parser = runtime.createParser(draft)
     const parsed = parser.parseInlineWithSyntax(source)
-
-    expect(parsed.document.document).toEqual({ source, children })
+    expect(snapshot(parsed.document)).toEqual({ source, children })
     expect(parsed.syntax.nodes[1]?.source?.markers).toEqual(markers)
-    const document = parser.parseInline(source)
-    const ast = document.materialize()
-    runtime.createPlainTextRenderer().render(document)
-    expect(document.collect().get(ast).document).toEqual(
-      parsed.document.document
-    )
+    const result = parser.processInline(source, {
+      ast: doc => doc,
+      text: runtime.createPlainTextRenderer().render
+    })
+    expect(result.ast.children).toEqual(parsed.document.children)
 
-    draft.addPlugin(extensions.math)
-    const restored = draft.build()
-    expect(restored.parseInline(source).ast().document).toEqual(
-      runtime.createParser(presets.traq.v1).parseInline(source).ast().document
+    const restored = runtime.createParser(draft.withPlugin(extensions.math))
+    expect(restored.parseInline(source).children).toEqual(
+      runtime.createParser(presets.traq.v1).parseInline(source).children
     )
-    expect(parser.parseInline(source).ast().document).toEqual({
+    const copy = draft.configuration()
+    copy.recipe.plugins.length = 0
+    copy.edits.length = 0
+    expect(snapshot(runtime.createParser(draft).parseInline(source))).toEqual({
       source,
       children
     })
@@ -52,10 +52,10 @@ test('reports the failing edit and builds from catalog rules', async () => {
   const runtime = await createProcessingRuntime(bytes)
 
   try {
-    const catalog = runtime.getGrammarCatalog()
-    const copy = runtime.getGrammarCatalog()
+    const catalog = runtime.capabilities.catalog
+    const copy = runtime.capabilities.catalog
     copy.plugins.pop()
-    expect(runtime.getGrammarCatalog().plugins).toHaveLength(
+    expect(runtime.capabilities.catalog.plugins).toHaveLength(
       catalog.plugins.length
     )
     const common =
@@ -74,18 +74,16 @@ test('reports the failing edit and builds from catalog rules', async () => {
     const anchor = common.rules.find(
       id => catalog.rules[id]?.phase === catalog.rules[rule]?.phase
     )!
-    const draft = runtime
-      .grammar()
-      .addPlugin(commonmark.core)
-      .addPlugin(extensions.math)
-    draft
-      .moveRuleBefore({ rule, anchor })
-      .removePlugin(extensions.math)
-      .moveRuleBefore({ rule, anchor })
+    const draft = new Grammar()
+      .withPlugin(commonmark.core)
+      .withPlugin(extensions.math)
+      .withRuleBefore(rule, anchor)
+      .withoutPlugin(extensions.math)
+      .withRuleBefore(rule, anchor)
 
     let failure: unknown
     try {
-      draft.build()
+      runtime.createParser(draft)
     } catch (error) {
       failure = error
     }
@@ -95,10 +93,9 @@ test('reports the failing edit and builds from catalog rules', async () => {
       path: '$.edits[4]'
     })
 
-    const orderedDraft = runtime
-      .grammar()
-      .addPlugin(commonmark.core)
-      .setRuleOrder(common.rules)
+    const orderedDraft = new Grammar()
+      .withPlugin(commonmark.core)
+      .withRuleOrder(common.rules)
     expect(orderedDraft.configuration()).toEqual({
       recipe: { plugins: [], before: [] },
       edits: [
@@ -107,8 +104,8 @@ test('reports the failing edit and builds from catalog rules', async () => {
       ]
     })
 
-    const ordered = orderedDraft.build()
-    expect(ordered.parseInline(source).ast().document).toEqual({
+    const ordered = runtime.createParser(orderedDraft)
+    expect(snapshot(ordered.parseInline(source))).toEqual({
       source,
       children
     })
@@ -121,14 +118,12 @@ test('reports rules missing from the selected profile', async () => {
   const runtime = await createProcessingRuntime(bytes)
 
   try {
-    const recipe = {
-      ...presets.traq.v1,
-      plugins: presets.traq.v1.plugins.filter(name => name !== extensions.math)
-    }
+    const recipe = presets.traq.v1.configuration().recipe
+    recipe.plugins = recipe.plugins.filter(name => name !== extensions.math)
 
     let failure: unknown
     try {
-      runtime.grammar(recipe).build()
+      runtime.createParser(new Grammar(recipe))
     } catch (error) {
       failure = error
     }

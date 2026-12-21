@@ -1,12 +1,12 @@
 import type {
   DeepReadonly,
+  Document,
   Node,
   NodeVariant
 } from '@traq-flavored-markdown/core'
 
 import type { SyntaxMarker } from '../generated/protocol.js'
 import type { ParsedSyntax } from '../runtime/syntax.js'
-import type { ParsedDocument } from '../runtime/types.js'
 
 /** Half-open offsets in the original JavaScript string, measured in UTF-16. */
 export interface EditorRange {
@@ -67,7 +67,7 @@ export interface EditorLine extends EditorRange {
 }
 
 export interface EditorAnalysis<V extends NodeVariant = NodeVariant> {
-  readonly document: ParsedDocument<V>
+  readonly document: Document<V>
   readonly nodes: readonly EditorNode<V>[]
   readonly lines: readonly EditorLine[]
   readonly detached: readonly EditorMarker[]
@@ -105,10 +105,7 @@ function analyze<V extends NodeVariant>(
   const source = document.source
 
   const range = (span: Readonly<{ start: number; end: number }>): EditorRange =>
-    Object.freeze({
-      from: source.utf16Offset(span.start),
-      to: source.utf16Offset(span.end)
-    })
+    Object.freeze(source.utf16Range(span))
 
   const marker = (value: DeepReadonly<SyntaxMarker>): EditorMarker => {
     const ranges = Object.freeze(value.spans.map(range))
@@ -341,11 +338,12 @@ export type {
 
 export type {
   InlinePreviewEditing,
+  MarkdownServices,
   SourceAnalysis,
   SourceNode
 } from './source.js'
 export type { IndentOptions } from './operations.js'
-export { planLineBreak, planIndent } from './operations.js'
+export { assertEditorRange, planLineBreak, planIndent } from './operations.js'
 export type {
   TextEdit,
   EditPlan,

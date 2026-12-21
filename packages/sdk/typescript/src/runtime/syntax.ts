@@ -4,6 +4,7 @@ import type {
   NodeVariant,
   Span
 } from '@traq-flavored-markdown/core'
+import type { Document } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 
 import {
@@ -12,10 +13,9 @@ import {
   type SyntaxSpan,
   isSyntaxRecords
 } from '../generated/protocol.js'
-import type { ParsedDocument } from './types.js'
 
 export interface ParsedSyntax<V extends NodeVariant = NodeVariant> {
-  readonly document: ParsedDocument<V>
+  readonly document: Document<V>
   readonly syntax: DeepReadonly<SyntaxTable>
   syntaxFor(node: Node): DeepReadonly<NodeSyntax>
 }
@@ -31,7 +31,7 @@ export interface SyntaxTable {
 
 /** Bind source facts to the owned snapshot before returning a transport result. */
 export function bindSyntax<V extends NodeVariant>(
-  document: ParsedDocument<V>,
+  document: Document<V>,
   input: unknown
 ): ParsedSyntax<V> {
   if (!isSyntaxRecords(input)) throw new TypeError('Invalid syntax response')
@@ -100,7 +100,7 @@ export function bindSyntax<V extends NodeVariant>(
     syntax,
 
     syntaxFor(node: Node) {
-      return syntax.nodes[document.id(node)] ?? fail()
+      return syntax.nodes[document.indexOf(node)] ?? fail()
     }
   })
 }

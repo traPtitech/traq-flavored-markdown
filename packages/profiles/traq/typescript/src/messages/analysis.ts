@@ -1,19 +1,12 @@
-import type {
-  DocumentContext,
-  DocumentInput,
-  DocumentSchema,
-  Node
-} from '@traq-flavored-markdown/core'
+import type { Document, Node } from '@traq-flavored-markdown/core'
 import { validateLink as defaultLinkPolicy } from '@traq-flavored-markdown/core/html'
 import type {
   LinkDestination,
   LinkForm
 } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
-import { definitions, names, schema } from '../../nodes.js'
+import { definitions, names } from '../nodes.js'
 import { type TraqLink, parseResourceLink } from './resource-links.js'
-
-const defaultSchema = schema.withUnknownNodes()
 
 export type MessageResourceLink =
   | TraqLink
@@ -30,7 +23,7 @@ export interface MessageLink {
 
 /** Semantic targets; presentation overlays are built independently by each view. */
 export interface MessageAnalysis {
-  readonly context: DocumentContext
+  readonly context: Document
   readonly links: ReadonlyMap<Node, MessageLink>
   readonly resourceLinks: readonly MessageResourceLink[]
   readonly endsWithResourceLink: boolean
@@ -55,12 +48,10 @@ function isStandaloneLink(
 
 /** Analyze each visible link once without making rendering choices. */
 export function analyzeMessage(
-  input: DocumentInput,
+  context: Document,
   origin: string,
-  validateLink: (value: string) => boolean = defaultLinkPolicy,
-  documentSchema: DocumentSchema = defaultSchema
+  validateLink: (value: string) => boolean = defaultLinkPolicy
 ): MessageAnalysis {
-  const context = documentSchema.createDocument(input)
   const links = new Map<Node, MessageLink>()
   const resourceLinks: MessageResourceLink[] = []
   const identities = new Set<string>()
@@ -99,9 +90,7 @@ export function analyzeMessage(
     }
   }
 
-  const blocks = context.document.children.filter(
-    node => node.kind !== names.BlankLine
-  )
+  const blocks = context.children.filter(node => node.kind !== names.BlankLine)
 
   const paragraph = blocks.at(-1)
 
@@ -121,7 +110,7 @@ export function analyzeMessage(
 
 /** Uses the same semantic analysis as prepared message views. */
 export function endsWithResourceLink(
-  input: DocumentInput,
+  input: Document,
   origin: string,
   validateLink: (value: string) => boolean = defaultLinkPolicy
 ): boolean {

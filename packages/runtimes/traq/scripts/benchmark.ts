@@ -1,6 +1,6 @@
 import { v1 } from '@traq-flavored-markdown/profile-traq'
 import { schema } from '@traq-flavored-markdown/profile-traq/nodes'
-import { createRuntime } from '@traq-flavored-markdown/sdk'
+import { createRuntime } from '@traq-flavored-markdown/sdk/spi'
 
 const source =
   '## 日😀\n\n> **bold** and [link](https://example.com) :stamp:\n\n- a\n- b\n\n'.repeat(
@@ -10,7 +10,9 @@ const source =
 const wasm = await Bun.file(
   new URL('../go/parser.wasm', import.meta.url)
 ).bytes()
-const runtime = await createRuntime(wasm, schema)
+const runtime = await createRuntime(wasm, schema, {
+  sourceText: { kind: 'commonmark.text', field: 'value' }
+})
 const parser = runtime.createParser(v1)
 
 function measure(name: string, run: () => unknown) {
@@ -28,7 +30,7 @@ function measure(name: string, run: () => unknown) {
 
 try {
   console.log('Wasm bytes', wasm.length)
-  measure('SDK AST', () => parser.parse(source).ast())
+  measure('SDK AST', () => parser.parse(source))
   measure('SDK with syntax', () => parser.parseWithSyntax(source))
 } finally {
   parser.dispose()

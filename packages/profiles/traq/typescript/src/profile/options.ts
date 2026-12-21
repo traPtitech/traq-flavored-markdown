@@ -1,36 +1,20 @@
-import type { DocumentSchema } from '@traq-flavored-markdown/core'
 import {
   validateLink as defaultLinkPolicy,
   validateImage as defaultStampPolicy
 } from '@traq-flavored-markdown/core/html'
 import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
+import type { HighlightResult } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import type {
-  Reference,
-  StampKind
-} from '@traq-flavored-markdown/plugin-traq/nodes'
+  ReferenceResolver,
+  StampResolver
+} from '@traq-flavored-markdown/plugin-traq/renderer'
 
-import { names } from '../../nodes.js'
 import { resourceLabels } from '../messages/labels.js'
+import { names } from '../nodes.js'
 import imageDomains from './image-domains.js'
 
-type HighlightResult =
-  { kind: 'content'; html: string } | { kind: 'block'; html: string }
-type ReferenceResolver = (
-  reference: Readonly<Reference>
-) => { href?: string; label?: string; highlight?: boolean } | undefined
-type StampResolver = (
-  stamp: Readonly<Extract<StampKind, { type: 'normal' | 'user' }>>
-) => { url: string; title?: string } | undefined
-
-export interface HtmlPlugins {
-  common: RenderPlugin
-  extensions: RenderPlugin
-  traq: RenderPlugin
-}
-
 export interface HtmlRendererOptions {
-  /** Application node contracts, independent of HTML handlers. */
-  schema?: DocumentSchema | undefined
+  configure?: RenderPlugin | undefined
   labels?:
     Partial<Record<keyof typeof resourceLabels, string | undefined>> | undefined
 
@@ -77,11 +61,6 @@ export interface HtmlRendererOptions {
         xhtmlOut?: boolean | undefined
       }
     | undefined
-
-  /** Additional handlers for nodes outside the built-in plugins. */
-  plugins?: readonly RenderPlugin[] | undefined
-  /** Return customized built-in handlers for the preset. */
-  configurePlugins?: ((plugins: HtmlPlugins) => HtmlPlugins) | undefined
 }
 
 function validateImage(value: string, domains: ReadonlySet<string>) {
@@ -120,14 +99,11 @@ export function resolveOptions(options: HtmlRendererOptions = {}) {
   const domains = new Set(options.images?.domains ?? imageDomains)
 
   return {
-    schema: options.schema,
     labels: {
       file: options.labels?.file ?? resourceLabels.file,
       message: options.labels?.message ?? resourceLabels.message,
       image: options.labels?.image ?? resourceLabels.image
     },
-    plugins: options.plugins ?? [],
-    configurePlugins: options.configurePlugins,
     breaks: options.presentation?.breaks ?? true,
     rawHtml: options.presentation?.rawHtml ?? 'escape',
     xhtmlOut: options.presentation?.xhtmlOut ?? false,

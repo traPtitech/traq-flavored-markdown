@@ -1,19 +1,20 @@
-import { FlatInput } from '@traq-flavored-markdown/core'
-import type { DocumentSchema, NodeVariant } from '@traq-flavored-markdown/core'
+import { FlatInput } from '@traq-flavored-markdown/core/spi'
+import type {
+  DocumentSchema,
+  NodeVariant
+} from '@traq-flavored-markdown/core/spi'
 import { fields, object } from '@traq-flavored-markdown/core/validation'
 
 import { abiExports, operations } from '../generated/abi.js'
-import { GrammarBuilder } from '../generated/grammar.js'
 import type { GrammarConfiguration } from '../generated/protocol.js'
-import {
-  ParsedDocumentBuilder,
-  type ParserSession
-} from './document-builder.js'
 import { MarkdownError } from './errors.js'
+import { encodeRequest } from './json.js'
 import { checkConfiguration, createRequestEncoder } from './operation-codecs.js'
+import { type ParserSession, processSource } from './process.js'
 import { bindSyntax } from './syntax.js'
 import { createTransport } from './transport.js'
 import type {
+  Outputs,
   Parser,
   Runtime,
   RuntimeOptions,
@@ -40,7 +41,13 @@ export async function createRuntime<V extends NodeVariant>(
 
   try {
     const probe = new WasmInstance(compiled)
-    metadata = probe.metadata
+    metadata = {
+      ...probe.metadata,
+      layout: {
+        ...probe.metadata.layout,
+        sourceText: options.sourceText && { ...options.sourceText }
+      }
+    }
     const names = new Set<string>()
 
     for (const extension of options.extensions ?? []) {
@@ -85,7 +92,20 @@ export async function createRuntime<V extends NodeVariant>(
 
   const runtime: Runtime<V> = {
     schema,
-    getGrammarCatalog: () => structuredClone(metadata.catalog),
+    snapshotConfiguration,
+    get capabilities() {
+      return {
+        catalog: structuredClone(metadata.catalog),
+        limits: { ...metadata.limits },
+        extensions: [...extensions.keys()]
+      }
+    },
+    checkOpen(operation) {
+      assertOpen(operation)
+    },
+    [Symbol.dispose]() {
+      runtime.dispose()
+    },
     supportsExtension: extension =>
       findExtensionExports(extension) !== undefined,
 
@@ -98,16 +118,16 @@ export async function createRuntime<V extends NodeVariant>(
       )
     },
 
-    createParser(recipe) {
-      return parser({ recipe, edits: [] })
-    },
-
-    grammar(recipe = { plugins: [], before: [] }) {
-      return new GrammarBuilder(recipe, parser)
+    createParser(grammar) {
+      if (!grammar || typeof grammar.configuration !== 'function') {
+        throw new TypeError('Expected a Grammar')
+      }
+      return parser(grammar.configuration())
     },
 
     dispose() {
       module = undefined
+
       for (const instance of instances) instance.dispose()
     }
   }
@@ -160,6 +180,7 @@ export async function createRuntime<V extends NodeVariant>(
     )
 
     const session: ParserSession<V> = {
+      runtime,
       sourceBytes: metadata.limits.sourceBytes,
       parse(source, mode) {
         return instance.call(operations.parse, source, decodeDocument, mode)
@@ -172,9 +193,13 @@ export async function createRuntime<V extends NodeVariant>(
     }
 
     return Object.freeze({
-      parse: (source: string) => new ParsedDocumentBuilder(session, source, 0),
-      parseInline: (source: string) =>
-        new ParsedDocumentBuilder(session, source, 1),
+      parse: (source: string) => session.parse(source, 0),
+      parseInline: (source: string) => session.parse(source, 1),
+      process: <O extends Outputs<V>>(source: string, outputs: O) =>
+        processSource(session, source, 0, outputs),
+      processInline: <O extends Outputs<V>>(source: string, outputs: O) =>
+        processSource(session, source, 1, outputs),
+      [Symbol.dispose]: instance.dispose,
       parseWithSyntax: (source: string) =>
         instance.call(operations.parseWithSyntax, source, decodeSyntax, 0),
       parseInlineWithSyntax: (source: string) =>
@@ -207,28 +232,36 @@ export async function createRuntime<V extends NodeVariant>(
     return module
   }
 
+  function snapshotConfiguration(options: unknown): unknown {
+    // Recovery must replay the same wire data without reading host accessors.
+    return JSON.parse(encodeRequest(options, metadata.limits.inputBytes))
+  }
+
   function instantiate(
     module: WebAssembly.Module,
     operation: WasmOperation<'json'> & { readonly params: readonly [] },
     options: unknown,
     exports: WasmExports
   ): WasmSession {
+    const snapshot = snapshotConfiguration(options)
     const instance = createTransport(
       module,
       encode,
       metadata,
       exports,
-      closed => instances.delete(closed)
+      closed => instances.delete(closed),
+      session => session.call(operation, snapshot, decodeConfiguration)
     )
 
     try {
-      instance.call(operation, options, decodeConfiguration)
+      instance.call(operation, snapshot, decodeConfiguration)
     } catch (error) {
       instance.dispose()
       throw error
     }
 
     instances.add(instance)
+
     return instance
   }
 }

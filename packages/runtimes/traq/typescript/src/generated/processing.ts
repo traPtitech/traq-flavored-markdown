@@ -7,10 +7,10 @@ import {
 } from '@traq-flavored-markdown/core/validation'
 
 // Generated from Rust wire contracts. Do not edit.
-export type Extraction = {
+export type MessageExtraction = {
   attachments: Array<string>
   citations: Array<string>
-  messageText: string
+  messageMarkdown: string
   references: References
 }
 
@@ -29,14 +29,14 @@ export type References = {
   mentions: Array<string>
 }
 
-export type ExtractorOptions = {
+export type MessageExtractorOptions = {
   /**
    * Origin used to recognize traQ file/message URLs; empty leaves URLs as text.
    */
   origin?: string
 }
 
-export type PlainTextOptions = {
+export type PlainTextRendererOptions = {
   origin?: string
   whitespace?: WhitespacePolicy
 }
@@ -60,7 +60,7 @@ export type ReferenceEmbeddingCandidate = {
 
 export type ReferenceKind = 'user' | 'group' | 'channel'
 
-function validateExtraction(value: unknown): boolean {
+function validateMessageExtraction(value: unknown): boolean {
   return ((value: unknown) =>
     fields(
       value,
@@ -69,7 +69,7 @@ function validateExtraction(value: unknown): boolean {
           Array.isArray(value) && value.every(string),
         citations: (value: unknown) =>
           Array.isArray(value) && value.every(string),
-        messageText: string,
+        messageMarkdown: string,
         references: validateReferences
       },
       {}
@@ -105,11 +105,11 @@ function validateReferences(value: unknown): boolean {
     ))(value)
 }
 
-function validateExtractorOptions(value: unknown): boolean {
+function validateMessageExtractorOptions(value: unknown): boolean {
   return ((value: unknown) => fields(value, {}, { origin: string }))(value)
 }
 
-function validatePlainTextOptions(value: unknown): boolean {
+function validatePlainTextRendererOptions(value: unknown): boolean {
   return ((value: unknown) =>
     fields(
       value,
@@ -162,14 +162,17 @@ function validateReferenceKind(value: unknown): boolean {
   return oneOf('user', 'group', 'channel')(value)
 }
 
-export const isExtraction = (value: unknown): value is Extraction =>
-  validateExtraction(value)
+export const isMessageExtraction = (
+  value: unknown
+): value is MessageExtraction => validateMessageExtraction(value)
 
-export const isExtractorOptions = (value: unknown): value is ExtractorOptions =>
-  validateExtractorOptions(value)
+export const isMessageExtractorOptions = (
+  value: unknown
+): value is MessageExtractorOptions => validateMessageExtractorOptions(value)
 
-export const isPlainTextOptions = (value: unknown): value is PlainTextOptions =>
-  validatePlainTextOptions(value)
+export const isPlainTextRendererOptions = (
+  value: unknown
+): value is PlainTextRendererOptions => validatePlainTextRendererOptions(value)
 
 export const isReferenceEmbeddingPlan = (
   value: unknown

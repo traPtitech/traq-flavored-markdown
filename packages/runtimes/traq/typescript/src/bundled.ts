@@ -2,7 +2,7 @@ import {
   type NodeVariant,
   schema
 } from '@traq-flavored-markdown/profile-traq/nodes'
-import { createRuntime } from '@traq-flavored-markdown/sdk'
+import { compileRuntime, createRuntime } from '@traq-flavored-markdown/sdk/spi'
 
 import {
   type TraqRuntime,
@@ -16,8 +16,30 @@ export async function createBundledRuntime(
   wasm: Uint8Array | WebAssembly.Module
 ): Promise<BundledRuntime> {
   const runtime = await createRuntime(wasm, schema, {
+    sourceText: { kind: 'commonmark.text', field: 'value' },
     extensions: [processingExtension]
   })
 
-  return Object.freeze({ ...runtime, ...attachProcessing(runtime) })
+  return Object.freeze({
+    createParser: runtime.createParser,
+    get capabilities() {
+      return runtime.capabilities
+    },
+    dispose: runtime.dispose,
+    [Symbol.dispose]: runtime.dispose,
+    ...attachProcessing(runtime)
+  })
+}
+
+export function runtimeFactory(load: () => Promise<Uint8Array>) {
+  let compiled: Promise<WebAssembly.Module> | undefined
+  return async function createRuntime() {
+    compiled ??= load()
+      .then(compileRuntime)
+      .catch((error: unknown) => {
+        compiled = undefined
+        throw error
+      })
+    return createBundledRuntime(await compiled)
+  }
 }

@@ -26,14 +26,14 @@
     "./editor": {
       "types": "./dist/editor/index.d.ts",
       "import": "./dist/editor/index.js"
+    },
+    "./spi": {
+      "types": "./dist/spi.d.ts",
+      "import": "./dist/spi.js"
     }
   },
   "files": [
-    "dist/index.js",
-    "dist/index.d.ts",
-    "dist/runtime",
-    "dist/generated",
-    "dist/editor",
+    "dist",
     "LICENSE"
   ],
   "scripts": {

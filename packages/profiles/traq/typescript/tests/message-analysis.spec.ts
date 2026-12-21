@@ -1,24 +1,22 @@
 import { defineNode } from '@traq-flavored-markdown/core'
-import { PluginDeclaration as Declaration } from '@traq-flavored-markdown/core/definitions'
-import { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
-import type { Document, Node } from '@traq-flavored-markdown/core/renderer'
-import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import type { NodeInput as Node } from '@traq-flavored-markdown/core/spi'
+import {
+  definitions,
+  names
+} from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { expect, test } from 'bun:test'
 
 import { analyzeMessage, endsWithResourceLink } from '../src/messages.js'
 import { schema } from '../src/nodes.js'
-import {
-  createHtmlRenderer,
-  createMessageRenderer
-} from '../src/renderer/index.js'
-import { messageRenderPlan } from '../src/traq/views/plan.js'
+import { createHtmlRenderer, createMessageView } from '../src/renderer/index.js'
+import { messageRenderPlan } from '../src/views/plan.js'
 
 const permissiveSchema = schema.withUnknownNodes()
 const messageContext = permissiveSchema.createDocument.bind(permissiveSchema)
 const origin = 'https://q.example.test'
 const id = '00000000-0000-0000-0000-000000000001'
 const file = `${origin}/files/${id}`
-const views = createMessageRenderer({ origin })
+const views = createMessageView({ origin })
 
 test('empty quote presentation still honors a node-bound child replacement', () => {
   const quote = {
@@ -30,63 +28,32 @@ test('empty quote presentation still honors a node-bound child replacement', () 
 
   expect(
     createHtmlRenderer().render(
-      { source: '>', children: [quote] },
+      messageContext({ source: '>', children: [quote] }),
       { childText: new Map([[quote, '<replacement>']]) }
     )
   ).toBe('<blockquote>\n&lt;replacement&gt;</blockquote>\n')
 })
 
-test('SDK composes returned built-in values with third-party plugins', () => {
-  const original = new RenderPlugin(new Declaration('annotation')).withHandler(
-    'annotation',
-    () => '<mark>original</mark>'
-  )
-
-  const updated = original.withReplacedHandler(
-    'annotation',
-    () => '<mark>updated</mark>'
-  )
-
-  const source = '*'
-
-  const document: Document = {
-    source,
-    children: [
-      {
-        kind: 'annotation',
-        data: {},
-        span: { start: 0, end: 1 }
-      }
-    ]
-  }
-
+test('configure adds application handlers and replaces builtins', () => {
+  const annotation = defineNode('annotation', () => true)
+  const document = schema.extend([annotation]).createDocument({
+    source: '*',
+    children: [{ kind: 'annotation', data: {}, span: { start: 0, end: 1 } }]
+  })
   const customized = createHtmlRenderer({
-    plugins: [updated],
-
-    configurePlugins(plugins) {
-      return {
-        ...plugins,
-        common: plugins.common.withReplacedHandler(
-          names.Text,
-          () => '<b>text</b>'
-        )
-      }
+    configure(handlers) {
+      handlers.add(annotation, () => '<mark>original</mark>')
+      handlers.replace(annotation, () => '<mark>updated</mark>')
+      handlers.replace(definitions.Text, () => '<b>text</b>')
     }
   })
-
   expect(customized.render(document)).toBe('<mark>updated</mark>')
-
-  expect(createHtmlRenderer({ plugins: [original] }).render(document)).toBe(
-    '<mark>original</mark>'
-  )
-
   expect(
-    customized.render({
-      source: 'x',
-      children: [
-        { kind: names.Text, data: { value: 'x' }, span: { start: 0, end: 1 } }
-      ]
-    })
+    customized.render(
+      schema
+        .extend([annotation])
+        .createDocument({ source: 'x', children: [text('x', 0)] })
+    )
   ).toBe('<b>text</b>')
 })
 
@@ -96,11 +63,7 @@ test('message preparation includes custom inline roles before validating builtin
     children: { kind: 'leaf' }
   })
 
-  const plugin = new RenderPlugin(
-    new Declaration('inline-annotation')
-  ).withHandler(annotation, () => '<mark>custom</mark>')
-
-  const input = {
+  const input = schema.extend([annotation]).createDocument({
     source: '',
     children: [
       {
@@ -112,12 +75,15 @@ test('message preparation includes custom inline roles before validating builtin
         ]
       }
     ]
-  }
+  })
 
-  const renderer = createMessageRenderer({
+  const renderer = createMessageView({
     origin,
-    plugins: [plugin],
-    schema: schema.extend([annotation])
+    configure({ standard, condensed }) {
+      for (const handlers of [standard, condensed]) {
+        handlers.add(annotation, () => '<mark>custom</mark>')
+      }
+    }
   })
 
   expect(renderer.renderStandard(input)).toBe('<p><mark>custom</mark></p>\n')
@@ -194,19 +160,19 @@ test('message analysis suppresses trailing cards without changing the AST', () =
     ]
   }
 
-  const document: Document = { source, children: [paragraph] }
-  const original = structuredClone(document)
+  const document = messageContext({ source, children: [paragraph] })
+  const original = structuredClone(document.children)
 
   expect(views.renderStandard(document)).toBe('<p>body</p>\n')
   expect(views.renderCondensed(document)).toBe('body')
-  expect(views.extractResourceLinks(document)).toEqual([{ type: 'file', id }])
-  expect(document).toEqual(original)
+  expect(views.resourceLinks(document)).toEqual([{ type: 'file', id }])
+  expect(document.children).toEqual(original)
 })
 
 test('rejected links remain visible and do not produce cards', () => {
   const source = `body\n${file}`
 
-  const document: Document = {
+  const document = messageContext({
     source,
     children: [
       {
@@ -220,27 +186,27 @@ test('rejected links remain visible and do not produce cards', () => {
         ]
       }
     ]
-  }
+  })
 
-  const original = structuredClone(document)
+  const original = structuredClone(document.children)
 
-  const rejected = createMessageRenderer({
+  const rejected = createMessageView({
     origin,
     links: { validate: () => false }
   })
 
   expect(rejected.renderStandard(document)).toContain(file)
   expect(rejected.renderCondensed(document)).toContain(file)
-  expect(rejected.extractResourceLinks(document)).toEqual([])
+  expect(rejected.resourceLinks(document)).toEqual([])
 
   expect(endsWithResourceLink(document, origin, () => false)).toBe(false)
-  expect(document).toEqual(original)
+  expect(document.children).toEqual(original)
 })
 
 test('condensed labels come from an overlay while explicit links retain markup', () => {
   const source = `[file](${file})`
 
-  const document: Document = {
+  const document = messageContext({
     source,
     children: [
       {
@@ -250,7 +216,7 @@ test('condensed labels come from an overlay while explicit links retain markup',
         children: [link('explicit', 'file', 0)]
       }
     ]
-  }
+  })
 
   const standard = views.renderStandard(document)
   const condensed = views.renderCondensed(document)
@@ -266,9 +232,9 @@ test('condensed labels come from an overlay while explicit links retain markup',
     '<img src=x>'
   )
 
-  expect(
-    createHtmlRenderer().createSession(context).render(analysis)
-  ).toContain('>&lt;img src=x&gt;</a>')
+  expect(createHtmlRenderer().render(context, analysis)).toContain(
+    '>&lt;img src=x&gt;</a>'
+  )
 })
 
 test('message consumers preserve owned input and reject invalid trees', () => {
@@ -280,8 +246,8 @@ test('message consumers preserve owned input and reject invalid trees', () => {
 
   expect(views.renderStandard(owned)).toBe('before')
   expect(views.renderCondensed(owned)).toBe('before')
-  expect(views.renderStandard(document)).toBe('after')
-  expect(views.renderCondensed(document)).toBe('after')
+  expect(views.renderStandard(messageContext(document))).toBe('after')
+  expect(views.renderCondensed(messageContext(document))).toBe('after')
 
   const children: Node[] = []
   const cycle: Node = {
@@ -293,7 +259,7 @@ test('message consumers preserve owned input and reject invalid trees', () => {
 
   children.push(cycle)
 
-  expect(() => views.renderStandard({ source: '', children: [cycle] })).toThrow(
-    /tree/
-  )
+  expect(() =>
+    views.renderStandard(messageContext({ source: '', children: [cycle] }))
+  ).toThrow(/tree/)
 })

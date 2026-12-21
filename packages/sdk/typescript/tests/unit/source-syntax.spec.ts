@@ -91,13 +91,13 @@ test('source facts are immutable and belong to exactly one document snapshot', (
   const context = document()
   const input = records()
   const parsed = bindSyntax(context, input)
-  const node = context.document.children[0]!.children![0]!
+  const node = context.children[0]!.children![0]!
   expect(parsed.syntaxFor(node).source!.content).toEqual([{ start: 7, end: 8 }])
   input.nodes[1]!.content[0]!.end = 9
   expect(parsed.syntaxFor(node).source!.content[0]?.end).toBe(8)
   expect(Object.isFrozen(parsed.syntaxFor(node).source!.content)).toBe(true)
 
-  expect(() => parsed.syntaxFor(document().document.children[0]!)).toThrow(
+  expect(() => parsed.syntaxFor(document().children[0]!)).toThrow(
     /does not belong/
   )
 })
@@ -152,7 +152,7 @@ test('flat records bind deeply nested ASTs without a recursive wire schema', () 
         data: { value: 'x' }
       }
     ]
-  } as Node
+  } as unknown as Node
 
   for (let index = 0; index < 60; index++) {
     root = {

@@ -1,9 +1,8 @@
 import {
-  embedReferences,
   mentionsUser,
   planReferenceEmbedding,
   unembedReferences
-} from '@traq-flavored-markdown/runtime-traq/processing'
+} from '@traq-flavored-markdown/traq/processing'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
@@ -13,9 +12,7 @@ import {
 } from '../../../support/traq-markdown.ts'
 
 const bytes = await file(
-  new URL(
-    import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
-  )
+  new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
 ).bytes()
 
 const fixtures = JSON.parse(
@@ -46,26 +43,16 @@ const identities = {
 test('embedding and restoration use Rust AST ranges without reparsing source text', async () => {
   const runtime = await createProcessingRuntime(bytes)
   const parser = runtime.createParser(presets.traq.v1)
-  const extractor = runtime.createExtractor({ origin: '' })
-  const process = (source: string) =>
-    extractor.extract(parser.parse(source).ast())
+  const extractor = runtime.createMessageExtractor({ origin: '' })
+  const process = (source: string) => extractor.extract(parser.parse(source))
 
-  const plan = (source: string) => {
-    const document = parser.parse(source)
-    const result = planReferenceEmbedding(document)
-    return document.collect().get(result)
-  }
-
-  const unembed = (source: string) => {
-    const document = parser.parse(source)
-    const result = unembedReferences(document)
-    return document.collect().get(result)
-  }
+  const plan = (source: string) =>
+    parser.process(source, { plan: planReferenceEmbedding }).plan
+  const unembed = (source: string) =>
+    parser.process(source, { text: unembedReferences }).text
 
   const embed = (source: string) =>
-    embedReferences(
-      source,
-      plan(source),
+    plan(source).apply(
       (kind: string, name: string) =>
         (identities as Record<string, Record<string, string>>)[kind]?.[name]
     )
@@ -114,15 +101,14 @@ test('embedding and restoration use Rust AST ranges without reparsing source tex
     }
 
     const source = `日本語😀 ${reference} \`${reference}\` !!${reference}!!`
-    const document = parser.parse(source)
-    const extraction = extractor.extract(document)
-    const restored = unembedReferences(document)
-    const candidates = planReferenceEmbedding(document)
-    const result = document.collect()
-    const output = result.get(extraction)
+    const { output, restored, candidates } = parser.process(source, {
+      output: extractor.extract,
+      restored: unembedReferences,
+      candidates: planReferenceEmbedding
+    })
 
-    expect(result.get(candidates).candidates).toEqual([])
-    expect(result.get(restored), `日本語😀 @a \`${reference}\` !!@a!!`).toBe(
+    expect(candidates.candidates).toEqual([])
+    expect(restored, `日本語😀 @a \`${reference}\` !!@a!!`).toBe(
       `日本語😀 @a \`${reference}\` !!@a!!`
     )
 
@@ -151,9 +137,10 @@ test('embedding and restoration use Rust AST ranges without reparsing source tex
 
     expect(mentionsUser(process('').references, userId, [groupId])).toBe(false)
 
-    expect(() =>
-      embedReferences('different', plan('@a'), () => userId)
-    ).toThrow(/does not match source/)
+    const first = plan('@a hello')
+    const second = plan('@a there')
+    expect(first.apply(() => userId)).toBe(reference + ' hello')
+    expect(second.apply(() => userId)).toBe(reference + ' there')
   } finally {
     runtime.dispose()
   }

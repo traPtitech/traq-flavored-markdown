@@ -2,15 +2,15 @@ import { deepStrictEqual } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { argv } from 'node:process'
 
-import { names } from '@traq-flavored-markdown/plugin-traq/nodes'
-import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
-import { createRuntime } from '@traq-flavored-markdown/runtime-traq/node'
 import {
+  createRuntime,
   planReferenceEmbedding,
-  unembedReferences
-} from '@traq-flavored-markdown/runtime-traq/processing'
-
-import { createHtmlRenderer, presets } from '../../support/markdown-host.ts'
+  unembedReferences,
+  v1
+} from '@traq-flavored-markdown/traq'
+import { analyzeForEditing } from '@traq-flavored-markdown/traq/editor'
+import { names } from '@traq-flavored-markdown/traq/nodes'
+import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
 
 const check = (condition: unknown, message: string) => {
   if (!condition) throw new Error(message)
@@ -33,13 +33,11 @@ for (const dependency of ['highlight.js', 'katex']) {
 }
 
 const bytes = await readBytes(
-  new URL(
-    import.meta.resolve('@traq-flavored-markdown/runtime-traq/parser.wasm')
-  )
+  new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
 )
 
 const runtime = await createRuntime()
-const parser = runtime.createParser(presets.traq.v1)
+const parser = runtime.createParser(v1)
 const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
 
 const hash = [...digest]
@@ -69,31 +67,29 @@ try {
   )
 
   check(
-    parser.parseInline(':stamp:').ast().document.children[0]?.kind ===
-      names.Stamp,
+    parser.parseInline(':stamp:').children[0]?.kind === names.Stamp,
     'Packed parser did not parse injected traQ syntax'
   )
 
   check(
     createHtmlRenderer({
       math: { render: tex => '<math>' + tex + '</math>' }
-    }).render(parser.parseInline('$x$').ast()) === '<math>x</math>',
+    }).render(parser.parseInline('$x$')) === '<math>x</math>',
     'Custom adapters should work without bundled dependencies'
   )
 
-  const extractor = runtime.createExtractor({ origin: '' })
+  const extractor = runtime.createMessageExtractor({ origin: '' })
 
   check(
-    runtime
-      .createPlainTextRenderer()
-      .render(parser.parse('**hello**').ast()) === 'hello',
+    runtime.createPlainTextRenderer().render(parser.parse('**hello**')) ===
+      'hello',
     'Packed native text renderer failed'
   )
 
   deepStrictEqual(
-    extractor.extract(parser.parse('**hello**').ast()),
+    extractor.extract(parser.parse('**hello**')),
     {
-      messageText: '**hello**',
+      messageMarkdown: '**hello**',
       attachments: [],
       citations: [],
       references: {
@@ -106,19 +102,19 @@ try {
     'Packed extractor returned an unexpected result'
   )
 
-  const input = parser.parse(
+  const input =
     '@alice !{"type":"channel","id":"00000000-0000-0000-0000-000000000001","raw":"#general"}'
-  )
-  const plan = planReferenceEmbedding(input)
-  const restored = unembedReferences(input)
-  const edits = input.collect()
+  const { plan, restored } = parser.process(input, {
+    plan: planReferenceEmbedding,
+    restored: unembedReferences
+  })
 
   check(
-    edits.get(plan).candidates[0]?.name === 'alice',
+    plan.candidates[0]?.name === 'alice',
     'Packed embedding plan missed an unresolved reference'
   )
   check(
-    edits.get(restored) === '@alice #general',
+    restored === '@alice #general',
     'Packed restoration did not preserve the reference label'
   )
 } finally {

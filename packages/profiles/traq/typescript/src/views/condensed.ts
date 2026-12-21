@@ -1,38 +1,34 @@
 import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
-import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
+import type { RenderHandlers } from '@traq-flavored-markdown/core/renderer'
 
-import { definitions } from '../../nodes.js'
+import { definitions } from '../nodes.js'
 import type { ResolvedOptions } from '../profile/options.js'
 
 function configureCommonCondensed(
-  common: RenderPlugin,
+  common: RenderHandlers,
   options: Pick<ResolvedOptions, 'labels' | 'links'>
 ) {
   const defaultImageLabel = escapeHtml(options.labels.image)
 
   for (const definition of [definitions.Softbreak, definitions.Hardbreak]) {
-    common = common.withReplacedHandler(definition, () => ' ')
+    common.replace(definition, () => ' ')
   }
 
-  common = common.withReplacedHandler(definitions.Paragraph, (n, ctx) =>
-    ctx.renderChildren()
-  )
+  common.replace(definitions.Paragraph, (n, ctx) => ctx.renderChildren())
 
-  common = common.withReplacedHandler(
+  common.replace(
     definitions.Heading,
     (n, ctx) => '#'.repeat(n.data.level) + ' ' + ctx.renderChildren()
   )
 
-  common = common.withReplacedHandler(
+  common.replace(
     definitions.Blockquote,
     (_n, ctx) => '> ' + ctx.renderChildren(' ')
   )
 
-  common = common.withReplacedHandler(definitions.List, (_n, ctx) =>
-    ctx.renderChildren(' ')
-  )
+  common.replace(definitions.List, (_n, ctx) => ctx.renderChildren(' '))
 
-  common = common.withReplacedHandler(definitions.ListItem, (n, ctx) => {
+  common.replace(definitions.ListItem, (n, ctx) => {
     const list = ctx.parent(definitions.List)
     if (!list) throw new TypeError('Expected list parent')
 
@@ -47,21 +43,19 @@ function configureCommonCondensed(
     return marker + ' ' + ctx.renderChildren(' ')
   })
 
-  common = common.withReplacedHandler(
+  common.replace(
     definitions.ThematicBreak,
     n => ' ' + escapeHtml(n.data.marker) + ' '
   )
 
-  common = common.withReplacedHandler(
+  common.replace(
     definitions.CodeBlock,
     n => '<code>' + escapeHtml(n.data.literal) + '</code>'
   )
 
-  common = common.withReplacedHandler(definitions.HtmlBlock, n =>
-    escapeHtml(n.data.literal)
-  )
+  common.replace(definitions.HtmlBlock, n => escapeHtml(n.data.literal))
 
-  common = common.withReplacedHandler(definitions.Image, (n, ctx) => {
+  common.replace(definitions.Image, (n, ctx) => {
     if (
       !n.data.destination ||
       (!ctx.insideLink &&
@@ -86,46 +80,27 @@ function configureCommonCondensed(
       '<a' + renderAttributes(attributes) + ' data-is-image>' + content + '</a>'
     )
   })
-
-  return common
 }
 
-function configureExtensionsCondensed(extensions: RenderPlugin) {
-  extensions = extensions.withReplacedHandler(definitions.Table, (_n, ctx) =>
-    ctx.renderChildren(' ')
-  )
+function configureExtensionsCondensed(extensions: RenderHandlers) {
+  extensions.replace(definitions.Table, (_n, ctx) => ctx.renderChildren(' '))
 
   for (const definition of [definitions.Row, definitions.HeaderRow]) {
-    extensions = extensions.withReplacedHandler(
-      definition,
-      (_n, ctx) => ctx.renderChildren(' ') + ' |'
-    )
+    extensions.replace(definition, (_n, ctx) => ctx.renderChildren(' ') + ' |')
   }
 
-  extensions = extensions.withReplacedHandler(
-    definitions.Cell,
-    (_n, ctx) => '| ' + ctx.renderChildren()
-  )
-
-  return extensions
+  extensions.replace(definitions.Cell, (_n, ctx) => '| ' + ctx.renderChildren())
 }
 
-function configureTraqCondensed(traq: RenderPlugin) {
-  traq = traq.withReplacedHandler(definitions.BlankLine, () => ' ')
-
-  return traq
+function configureTraqCondensed(traq: RenderHandlers) {
+  traq.replace(definitions.BlankLine, () => ' ')
 }
 
-/** A condensed traQ message is a flattened document, not inline-only parsing. */
 export function configureCondensed(
-  common: RenderPlugin,
-  extensions: RenderPlugin,
-  traq: RenderPlugin,
+  handlers: RenderHandlers,
   options: Pick<ResolvedOptions, 'labels' | 'links'>
 ) {
-  return {
-    common: configureCommonCondensed(common, options),
-    extensions: configureExtensionsCondensed(extensions),
-    traq: configureTraqCondensed(traq)
-  }
+  configureCommonCondensed(handlers, options)
+  configureExtensionsCondensed(handlers)
+  configureTraqCondensed(handlers)
 }

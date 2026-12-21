@@ -18,14 +18,17 @@ export function createTransport(
   encode: ReturnType<typeof createRequestEncoder>,
   metadata: RuntimeMetadata,
   exports: WasmExports,
-  onDispose: (transport: WasmSession) => void
+  onDispose: (transport: WasmSession) => void,
+  restore?: (transport: WasmSession) => void
 ): WasmSession {
   let wasm: WasmInstance | undefined
+  let disposed = false
 
   try {
     wasm = new WasmInstance(module, metadata, exports)
   } catch (cause) {
     if (cause instanceof MarkdownError) throw cause
+
     throw new MarkdownError(
       {
         code: 'transport_error',
@@ -40,24 +43,36 @@ export function createTransport(
   return transport
 
   function dispose() {
-    if (!wasm) return
+    if (disposed) return
+    disposed = true
     wasm = undefined
     onDispose(transport)
   }
 
   function requireInstance(operation: string): WasmInstance {
+    checkOpen(operation)
+
     if (!wasm) {
-      throw new MarkdownError(
-        { code: 'disposed', message: 'Instance is disposed' },
-        operation
-      )
+      wasm = new WasmInstance(module, metadata, exports)
+
+      try {
+        restore?.(transport)
+      } catch (cause) {
+        wasm = undefined
+        throw cause
+      }
     }
 
     return wasm
   }
 
   function checkOpen(operation: string): void {
-    requireInstance(operation)
+    if (disposed) {
+      throw new MarkdownError(
+        { code: 'disposed', message: 'Instance is disposed' },
+        operation
+      )
+    }
   }
 
   function call<Op extends WasmOperation, Result>(
@@ -72,6 +87,7 @@ export function createTransport(
     const signature = Object.hasOwn(exports, descriptor.export)
       ? exports[descriptor.export]
       : undefined
+
     if (!signature || signature.params.length !== descriptor.params.length) {
       throw new MarkdownError(
         {
@@ -146,11 +162,26 @@ export function createTransport(
 
     try {
       reply = decodeReply(
-        instance.call(descriptor.export, source, byteLength, params),
+        instance.call(
+          descriptor.export,
+          source,
+          byteLength,
+          params,
+          descriptor.input === 'text'
+            ? (input as string)
+            : descriptor.input === 'json' &&
+                input &&
+                typeof input === 'object' &&
+                'source' in input &&
+                typeof input.source === 'string'
+              ? input.source
+              : undefined
+        ),
         decode
       )
     } catch (cause) {
-      dispose()
+      if (cause instanceof WebAssembly.RuntimeError) wasm = undefined
+      else dispose()
 
       if (
         cause instanceof MarkdownError &&

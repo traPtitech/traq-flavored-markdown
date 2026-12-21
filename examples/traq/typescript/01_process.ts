@@ -1,25 +1,19 @@
-import { v1 } from '@traq-flavored-markdown/profile-traq'
-import { createRuntime } from '@traq-flavored-markdown/runtime-traq/node'
+import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
 
 const origin = 'https://q.example.test'
 const source = `**Release notes**\n\n${origin}/files/00000000-0000-0000-0000-000000000001`
-const runtime = await createRuntime()
+using runtime = await createRuntime()
 
-try {
-  const parser = runtime.createParser(v1)
+const parser = runtime.createParser(v1)
 
-  const extractor = runtime.createExtractor({ origin })
-  const renderer = runtime.createPlainTextRenderer({ origin })
+const extractor = runtime.createMessageExtractor({ origin })
+const renderer = runtime.createPlainTextRenderer({ origin })
 
-  const document = parser.parse(source)
-
-  const extraction = extractor.extract(document)
-  const plainText = renderer.render(document)
-
-  const result = document.collect()
-
-  console.log('Attachments:', result.get(extraction).attachments)
-  console.log('Plain text:', result.get(plainText))
-} finally {
-  runtime.dispose()
-}
+const result = parser.process(source, {
+  extraction: extractor.extract,
+  plainText: renderer.render,
+  nodeCount: doc => doc.nodeCount
+})
+console.log('Attachments:', result.extraction.attachments)
+console.log('Plain text:', result.plainText)
+console.log('Node count:', result.nodeCount)

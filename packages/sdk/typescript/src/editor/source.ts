@@ -1,6 +1,5 @@
-import type { Node } from '@traq-flavored-markdown/core'
+import type { Document, Node } from '@traq-flavored-markdown/core'
 
-import type { ParsedDocument } from '../runtime/types.js'
 import type { EditorLine, EditorRange } from './index.js'
 
 type SourceNodeBase = {
@@ -49,7 +48,14 @@ export type SourceNode = SourceNodeBase &
 
 export type SourceAnalysis = Readonly<{
   source: string
-  document: ParsedDocument
+  document: Document
   lines: readonly EditorLine[]
   nodes: readonly SourceNode[]
 }>
+
+/** Borrowed services for source-aware editors and inline previews. */
+export interface MarkdownServices {
+  analyze(source: string): SourceAnalysis
+  /** Return trusted HTML for a node belonging to this document. */
+  render(document: Document, node: Node): string
+}

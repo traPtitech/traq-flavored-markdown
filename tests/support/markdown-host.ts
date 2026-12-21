@@ -1,31 +1,28 @@
 import { v1 } from '@traq-flavored-markdown/profile-traq'
 import { schema } from '@traq-flavored-markdown/profile-traq/nodes'
+import { Grammar, type GrammarRecipe } from '@traq-flavored-markdown/sdk'
+import { createRuntime as runtime } from '@traq-flavored-markdown/sdk/spi'
 import {
   attachProcessing,
   processingExtension
-} from '@traq-flavored-markdown/runtime-traq/processing'
-import {
-  type GrammarRecipe,
-  createRuntime as runtime
-} from '@traq-flavored-markdown/sdk'
+} from '@traq-flavored-markdown/traq/processing'
 
 export {
   analyzeMessage,
   endsWithResourceLink
 } from '@traq-flavored-markdown/profile-traq/messages'
 export { definitions, schema } from '@traq-flavored-markdown/profile-traq/nodes'
-export { loadRuntime } from '@traq-flavored-markdown/runtime-traq/browser'
+export { createRuntime as createBrowserRuntime } from '@traq-flavored-markdown/traq/browser'
 export {
-  createHtmlPreset,
   createHtmlRenderer,
-  createMessageRenderer
+  createMessageView
 } from '@traq-flavored-markdown/profile-traq/renderer'
 
 export type {
-  HtmlPlugins,
+  RenderHandlers,
   HtmlRendererOptions,
-  MessageRenderer,
-  MessageRendererOptions
+  MessageView,
+  MessageViewOptions
 } from '@traq-flavored-markdown/profile-traq/renderer'
 
 const commonmarkRecipe: GrammarRecipe = {
@@ -45,12 +42,16 @@ const commonmarkRecipe: GrammarRecipe = {
 }
 
 export const presets = {
-  commonmark: commonmarkRecipe,
+  commonmark: new Grammar(commonmarkRecipe),
   traq: { v1 }
 }
-export const createRuntime = (bytes: Uint8Array) => runtime(bytes, schema)
+export const createRuntime = (bytes: Uint8Array) =>
+  runtime(bytes, schema, {
+    sourceText: { kind: 'commonmark.text', field: 'value' }
+  })
 export const createProcessingRuntime = async (bytes: Uint8Array) => {
   const base = await runtime(bytes, schema, {
+    sourceText: { kind: 'commonmark.text', field: 'value' },
     extensions: [processingExtension]
   })
 
