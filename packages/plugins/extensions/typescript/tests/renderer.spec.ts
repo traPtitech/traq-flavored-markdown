@@ -1,11 +1,9 @@
-import type { Document, Node } from '@traq-flavored-markdown/core'
 import { defineNode } from '@traq-flavored-markdown/core'
-import { PluginDeclaration } from '@traq-flavored-markdown/core/definitions'
-import {
-  PresetBuilder,
-  RenderPlugin,
-  createRenderer
-} from '@traq-flavored-markdown/core/renderer'
+import { createRenderer } from '@traq-flavored-markdown/core/renderer'
+import type {
+  DocumentTree as Document,
+  NodeInput as Node
+} from '@traq-flavored-markdown/core/spi'
 import {
   definitions,
   names,
@@ -51,11 +49,6 @@ function document(): Document {
 }
 
 test('table nodes share dispatch, ancestry, column alignment and node-bound plans', () => {
-  const input = document()
-  const table = input.children[0]
-  const [header, body] = table?.children ?? []
-  const cell = header?.children?.[0]
-  if (!table || !body || !cell) throw new Error('Incomplete table fixture')
   const ancestry: string[][] = []
 
   const textDefinition = defineNode('text', () => true, {
@@ -63,23 +56,22 @@ test('table nodes share dispatch, ancestry, column alignment and node-bound plan
     children: { kind: 'leaf' }
   })
 
-  const text = new RenderPlugin(new PluginDeclaration('test-text')).withHandler(
-    textDefinition,
-    (node, ctx) => {
+  const view = createRenderer(handlers => {
+    createHtmlPlugin()(handlers)
+    handlers.add(textDefinition, (node, ctx) => {
       ancestry.push(ctx.ancestors.map(node => node.kind))
-      return ctx.sourceSlice(node.span)
-    }
-  )
-
-  const extensions = createHtmlPlugin().withReplacedHandler(
-    definitions.Row,
-    (_node, ctx) => '<tr class="custom">' + ctx.renderChildren() + '</tr>\n'
-  )
-
-  const view = createRenderer(
-    new PresetBuilder().add(extensions).add(text).build(),
-    { schema: schema.extend([textDefinition]) }
-  )
+      return ctx.document.source.slice(node.span)
+    })
+    handlers.replace(
+      definitions.Row,
+      (_node, ctx) => '<tr class="custom">' + ctx.renderChildren() + '</tr>\n'
+    )
+  })
+  const input = schema.extend([textDefinition]).createDocument(document())
+  const table = input.children[0]!
+  const [header, body] = table.children
+  const cell = header?.children[0]
+  if (!body || !cell) throw new Error('Incomplete table fixture')
 
   expect(view.render(input)).toContain('<th style="text-align:right">head</th>')
   expect(view.render(input)).toContain('<tr class="custom">')
@@ -111,9 +103,7 @@ test('custom math adapters are optional and missing adapters preserve escaped so
   }
 
   expect(
-    createRenderer(new PresetBuilder().add(createHtmlPlugin()).build(), {
-      schema
-    }).render(input)
+    createRenderer(createHtmlPlugin()).render(schema.createDocument(input))
   ).toBe('$&lt;x&gt;$')
 
   const seen: unknown[][] = []
@@ -125,11 +115,9 @@ test('custom math adapters are optional and missing adapters preserve escaped so
     }
   })
 
-  expect(
-    createRenderer(new PresetBuilder().add(custom).build(), { schema }).render(
-      input
-    )
-  ).toBe('<math />')
+  expect(createRenderer(custom).render(schema.createDocument(input))).toBe(
+    '<math />'
+  )
 
   expect(seen).toEqual([['<x>', false]])
 })

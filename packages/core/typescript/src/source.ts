@@ -87,6 +87,20 @@ export class SourceText {
     return result
   }
 
+  utf16Range(span: Span) {
+    this.assertSpan(span)
+    return {
+      from: this.utf16Offset(span.start),
+      to: this.utf16Offset(span.end)
+    }
+  }
+
+  byteSpan({ from, to }: { from: number; to: number }): Span {
+    if (from > to) throw new TypeError('Invalid source UTF-16 range')
+
+    return { start: this.byteOffset(from), end: this.byteOffset(to) }
+  }
+
   private offsets() {
     if (this.#offsets) return this.#offsets
 

@@ -1,28 +1,33 @@
-import type { DocumentContext, Node, Span } from '@traq-flavored-markdown/core'
+import type { Document, Node } from '@traq-flavored-markdown/core'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 /** Plain label projection defined by CommonMark, independent of HTML serialization. */
 export function imageLabelText(
   nodes: readonly Node[] = [],
-  sourceSlice: (span: Span) => string,
-  matches: DocumentContext['matches']
+  document: Document
 ): string {
   const collect = (children: readonly Node[] = []): string =>
     children
       .map(node => {
-        if (matches(node, definitions.Text)) return node.data.value
-        if (matches(node, definitions.HtmlInline)) return node.data.literal
+        if (document.matches(node, definitions.Text)) return node.data.value
+        if (document.matches(node, definitions.HtmlInline)) {
+          return node.data.literal
+        }
 
         if (
-          matches(node, definitions.Softbreak) ||
-          matches(node, definitions.Hardbreak)
+          document.matches(node, definitions.Softbreak) ||
+          document.matches(node, definitions.Hardbreak)
         ) {
           return '\n'
         }
 
-        if (matches(node, definitions.InlineCode)) return node.data.literal
+        if (document.matches(node, definitions.InlineCode)) {
+          return node.data.literal
+        }
 
-        return node.children ? collect(node.children) : sourceSlice(node.span)
+        return node.children.length
+          ? collect(node.children)
+          : document.source.slice(node.span)
       })
       .join('')
 

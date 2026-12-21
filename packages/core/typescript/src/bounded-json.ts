@@ -162,8 +162,6 @@ class JsonTraversal {
       if (depth > this.#limits.depth) {
         this.#fail('JSON nesting limit exceeded', 'depth', path)
       }
-
-      this.#budget.reserve(1)
     }
 
     if (typeof value === 'string') {
@@ -260,9 +258,16 @@ class JsonTraversal {
         if (wire && !first) this.#token(',')
 
         first = false
-        this.string(key, fieldPath)
+        if (!wire && !key.isWellFormed()) {
+          this.#fail(
+            'Text contains an unpaired surrogate',
+            'unicode',
+            fieldPath
+          )
+        }
 
         if (wire) {
+          this.string(key, fieldPath)
           this.#chunks.push(JSON.stringify(key))
           this.#token(':')
         }

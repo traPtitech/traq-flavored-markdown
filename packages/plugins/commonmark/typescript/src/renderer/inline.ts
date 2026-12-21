@@ -1,5 +1,5 @@
 import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
-import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
+import type { RenderHandlers } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 import { imageLabelText } from '../semantics.js'
@@ -20,7 +20,7 @@ type InlineOptions = ResolvedOptions<
 >
 
 export function registerInlineHandlers(
-  result: RenderPlugin,
+  handlers: RenderHandlers,
   {
     validateLink,
     validateImage,
@@ -43,32 +43,30 @@ export function registerInlineHandlers(
     content +
     '</a>'
 
-  result = result.withHandler(definitions.Text, n => escapeHtml(n.data.value))
+  handlers.add(definitions.Text, n => escapeHtml(n.data.value))
 
-  result = result.withHandler(
+  handlers.add(
     definitions.InlineCode,
     n => '<code>' + escapeHtml(n.data.literal) + '</code>'
   )
 
-  result = result.withHandler(definitions.Softbreak, () =>
+  handlers.add(definitions.Softbreak, () =>
     breaks ? (xhtmlOut ? '<br />\n' : '<br>\n') : '\n'
   )
 
-  result = result.withHandler(definitions.Hardbreak, () =>
-    xhtmlOut ? '<br />\n' : '<br>\n'
-  )
+  handlers.add(definitions.Hardbreak, () => (xhtmlOut ? '<br />\n' : '<br>\n'))
 
-  result = result.withHandler(
+  handlers.add(
     definitions.Emphasis,
     (n, ctx) => '<em>' + ctx.renderChildren() + '</em>'
   )
 
-  result = result.withHandler(
+  handlers.add(
     definitions.Strong,
     (n, ctx) => '<strong>' + ctx.renderChildren() + '</strong>'
   )
 
-  result = result.withHandler(definitions.Link, (n, ctx) => {
+  handlers.add(definitions.Link, (n, ctx) => {
     if (ctx.insideLink || !validateLink(n.data.destination.url)) {
       return ctx.renderChildren()
     }
@@ -80,7 +78,7 @@ export function registerInlineHandlers(
     )
   })
 
-  result = result.withHandler(definitions.Image, (n, ctx) => {
+  handlers.add(definitions.Image, (n, ctx) => {
     if (!validateImage(n.data.destination)) {
       if (
         !n.data.destination ||
@@ -97,7 +95,7 @@ export function registerInlineHandlers(
         : link(n.data.destination, n.data.title, content)
     }
 
-    const label = imageLabelText(n.children, ctx.sourceSlice, ctx.matches)
+    const label = imageLabelText(n.children, ctx.document)
 
     return (
       '<img' +
@@ -110,9 +108,7 @@ export function registerInlineHandlers(
     )
   })
 
-  result = result.withHandler(definitions.HtmlInline, n =>
+  handlers.add(definitions.HtmlInline, n =>
     rawHtml === 'escape' ? escapeHtml(n.data.literal) : n.data.literal
   )
-
-  return result
 }

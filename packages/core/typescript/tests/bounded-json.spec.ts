@@ -18,7 +18,7 @@ test('wire encodings own independent budgets and return one complete value', () 
 })
 
 test('payload snapshots preserve cumulative budgets and own nested values', () => {
-  const snapshots = new JsonSnapshot({ bytes: 12, depth: 3 })
+  const snapshots = new JsonSnapshot({ bytes: 5, depth: 3 })
   const input = { value: ['a'] }
   const value = snapshots.snapshot(input)
   input.value[0] = 'changed'

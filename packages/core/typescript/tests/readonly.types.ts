@@ -1,20 +1,20 @@
-import { DocumentContext } from '../src/document.js'
+import { Document } from '../src/document.js'
 import { defineNode } from '../src/nodes.js'
 import type { Handler } from '../src/renderer/types.js'
 import { DocumentSchema } from '../src/schema.js'
 
-export function snapshotTypes(context: DocumentContext) {
+export function snapshotTypes(context: Document) {
   // @ts-expect-error snapshots expose readonly children
-  context.document.children.push(context.document.children[0]!)
+  context.children.push(context.children[0]!)
   // @ts-expect-error snapshots expose readonly spans
-  context.document.children[0]!.span.start = 0
+  context.children[0]!.span.start = 0
 
   const definition = defineNode<{
     kind: 'example'
     data: { values: string[] }
   }>('example', () => true)
 
-  const node = context.document.children[0]!
+  const node = context.children[0]!
 
   if (definition.is(node)) {
     // @ts-expect-error narrowing preserves readonly payloads
@@ -52,12 +52,12 @@ export function schemaTypes() {
   }
 
   // @ts-expect-error Specific node unions require their validating schema.
-  new DocumentContext<{ kind: 'text'; data: string }>({
+  new Document<{ kind: 'text'; data: string }>({
     source: '',
     children: []
   })
 
-  new DocumentContext<{ kind: 'text'; data: string }>(
+  new Document<{ kind: 'text'; data: string }>(
     { source: '', children: [] },
     // @ts-expect-error Limits cannot replace a specific node union's schema.
     {}

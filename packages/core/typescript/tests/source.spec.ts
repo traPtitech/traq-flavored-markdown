@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import sourceFixtures from '../../../../tests/fixtures/source-spans.json' with { type: 'json' }
 import type { Node } from '../src/ast.js'
-import { DocumentContext } from '../src/document.js'
+import { Document } from '../src/document.js'
 import { SourceText } from '../src/source.js'
 
 test('UTF-8 and UTF-16 offsets roundtrip scalar boundaries and preserve original spelling', () => {
@@ -106,11 +106,12 @@ test('document contexts own snapshots without freezing or trusting mutable calle
   const node = {
     kind: 'custom',
     span: { start: 0, end: 3 },
+    children: [],
     data: { label: '猫' }
   }
 
   const original = { source: '猫', children: [node] }
-  const context = new DocumentContext(original)
+  const context = new Document(original)
   const snapshot = context.node(node)
   node.data.label = 'changed'
   node.span.end = 0
@@ -118,7 +119,7 @@ test('document contexts own snapshots without freezing or trusting mutable calle
   original.children.length = 0
   expect(snapshot.data).toEqual({ label: '猫' })
   expect(context.source.slice(snapshot.span)).toBe('猫')
-  expect(context.document.children).toHaveLength(1)
+  expect(context.children).toHaveLength(1)
   expect(Object.isFrozen(node)).toBe(false)
   expect(Object.isFrozen(snapshot.data)).toBe(true)
   expect(() => context.node({ ...node })).toThrow(/does not belong/)
@@ -126,16 +127,18 @@ test('document contexts own snapshots without freezing or trusting mutable calle
 
 test('walking rejects malformed roots after yielding earlier nodes', () => {
   const first: Node = {
+    children: [],
     kind: 'custom',
     span: { start: 0, end: 1 },
     data: {}
   }
   const last: Node = {
+    children: [],
     kind: 'custom',
     span: { start: 1, end: 2 },
     data: {}
   }
-  const context = new DocumentContext({ source: 'ab', children: [first, last] })
+  const context = new Document({ source: 'ab', children: [first, last] })
   const sparse = new Array<Node>(3)
   sparse[0] = first
   sparse[2] = last
@@ -160,19 +163,17 @@ test('document context validates the whole tree before a consumer can traverse i
 
   children.push(node)
 
-  expect(() => new DocumentContext({ source: '', children: [node] })).toThrow(
-    /tree/
+  expect(() => new Document({ source: '', children: [node] })).toThrow(/tree/)
+
+  expect(() => new Document({} as never)).toThrow(/source/)
+
+  expect(() => new Document({ source: '', children: [{}] } as never)).toThrow(
+    /node/
   )
-
-  expect(() => new DocumentContext({} as never)).toThrow(/source/)
-
-  expect(
-    () => new DocumentContext({ source: '', children: [{}] } as never)
-  ).toThrow(/node/)
 
   expect(
     () =>
-      new DocumentContext({
+      new Document({
         source: 'ab',
         children: [
           { kind: 'custom', span: { start: 0, end: 2 }, data: {} },

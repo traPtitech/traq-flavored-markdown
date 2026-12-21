@@ -1,9 +1,10 @@
-import type { Document, Node, NodeVariant } from '../ast.js'
+import type { Node, NodeVariant } from '../ast.js'
 import { dataField, utf8ByteLength } from '../boundary.js'
 import { JsonBoundaryError, JsonSnapshot } from '../bounded-json.js'
-import type { DocumentLimits } from '../document.js'
+import { type DocumentLimits, documentLimits } from '../document.js'
 import { DocumentValidationError } from '../errors.js'
 import { SourceText } from '../source.js'
+import type { DocumentTree, NodeInput } from '../spi.js'
 
 export type Location<Variant extends NodeVariant = NodeVariant> = {
   readonly ancestors: readonly Node<Variant>[]
@@ -79,7 +80,7 @@ function payloadFailure(cause: unknown): never {
 }
 
 export interface FlatRecord {
-  readonly node: Node
+  readonly node: NodeInput
   readonly parent: number
   readonly end: number
 }
@@ -93,7 +94,7 @@ export class FlatInput {
 }
 
 export function snapshotDocument(
-  document: Document | FlatInput,
+  document: DocumentTree | FlatInput,
   limits: Readonly<DocumentLimits>
 ) {
   const ids = new WeakMap<object, number>()
@@ -180,9 +181,11 @@ export function snapshotDocument(
 
   const payloads = new JsonSnapshot({
     bytes: bound.payloadBytes,
-    depth: bound.depth
+    depth: bound.depth,
+    values: Math.max(documentLimits.payloadBytes, bound.payloadBytes)
   })
 
+  const empty = Object.freeze([])
   let count = 0
 
   const copy = (
@@ -227,19 +230,19 @@ export function snapshotDocument(
       if (table) {
         const row = documentField(table, String(id), '$.records')
         plainRecord(row, path, ['parent', 'end', 'node'])
-        const bound = documentField(row, 'end', path)
+        const subtreeEnd = documentField(row, 'end', path)
 
         if (
           documentField(row, 'parent', path) !== parent ||
-          typeof bound !== 'number' ||
-          !Number.isSafeInteger(bound) ||
-          bound <= id ||
-          bound > until
+          typeof subtreeEnd !== 'number' ||
+          !Number.isSafeInteger(subtreeEnd) ||
+          subtreeEnd <= id ||
+          subtreeEnd > until
         ) {
           throw new DocumentValidationError('Invalid flat subtree', { path })
         }
 
-        stop = bound
+        stop = subtreeEnd
         node = documentField(row, 'node', path)
         plainRecord(node, path, ['kind', 'span', 'data'])
       } else {
@@ -255,6 +258,13 @@ export function snapshotDocument(
         !originalSpan
       ) {
         throw new DocumentValidationError('Invalid document node', { path })
+      }
+
+      if (!wireKind.isWellFormed()) {
+        throw new DocumentValidationError(
+          'Text contains an unpaired surrogate',
+          { path: path + '.kind' }
+        )
       }
 
       plainRecord(originalSpan, path + '.span', ['start', 'end'])
@@ -300,8 +310,6 @@ export function snapshotDocument(
       let data: unknown
 
       try {
-        payloads.string(wireKind, path + '.kind')
-
         data = payloads.snapshot(
           documentField(node, 'data', path),
           path + '.data'
@@ -313,7 +321,8 @@ export function snapshotDocument(
       const snapshot: Node = {
         kind: wireKind,
         span: Object.freeze(span),
-        data
+        data,
+        children: empty
       }
       ids.set(snapshot, id)
       const record = { node: snapshot, parent, end: id + 1, index }
@@ -344,13 +353,8 @@ export function snapshotDocument(
     return result
   }
 
-  const ownedDocument = Object.freeze({
-    source: sourceText.text,
-    children: copy(children, 0, sourceText.byteLength, -1, 0, '$')
-  })
-
   return {
-    document: ownedDocument,
+    children: copy(children, 0, sourceText.byteLength, -1, 0, '$'),
     source: sourceText,
     ids,
     records

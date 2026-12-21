@@ -1,5 +1,5 @@
 import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
-import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
+import type { RenderHandlers } from '@traq-flavored-markdown/core/renderer'
 import {
   definitions,
   names
@@ -12,10 +12,10 @@ type BlockOptions = ResolvedOptions<'rawHtml' | 'xhtmlOut' | 'isBlockSpacing'> &
   Pick<CommonMarkHtmlOptions, 'highlight'>
 
 export function registerBlockHandlers(
-  result: RenderPlugin,
+  handlers: RenderHandlers,
   { highlight, rawHtml, xhtmlOut, isBlockSpacing }: BlockOptions
 ) {
-  result = result.withHandler(definitions.Paragraph, (n, ctx) => {
+  handlers.add(definitions.Paragraph, (n, ctx) => {
     const content = ctx.renderChildren()
 
     return ctx.ancestors.at(-1)?.kind === names.ListItem &&
@@ -24,7 +24,7 @@ export function registerBlockHandlers(
       : '<p>' + content + '</p>\n'
   })
 
-  result = result.withHandler(
+  handlers.add(
     definitions.Heading,
     (n, ctx) =>
       '<h' +
@@ -36,12 +36,12 @@ export function registerBlockHandlers(
       '>\n'
   )
 
-  result = result.withHandler(
+  handlers.add(
     definitions.Blockquote,
     (n, ctx) => '<blockquote>' + '\n' + ctx.renderChildren() + '</blockquote>\n'
   )
 
-  result = result.withHandler(definitions.List, (n, ctx) => {
+  handlers.add(definitions.List, (n, ctx) => {
     const kind = n.data.kind
     const tag = kind.type === 'ordered' ? 'ol' : 'ul'
 
@@ -53,7 +53,7 @@ export function registerBlockHandlers(
     return '<' + tag + attrs + '>\n' + ctx.renderChildren() + '</' + tag + '>\n'
   })
 
-  result = result.withHandler(definitions.ListItem, (n, ctx) => {
+  handlers.add(definitions.ListItem, (n, ctx) => {
     const tight = ctx.parent(definitions.List)?.data.tight
 
     const content = ctx.renderChildren(children => {
@@ -86,7 +86,7 @@ export function registerBlockHandlers(
     return '<li>' + content + '</li>\n'
   })
 
-  result = result.withHandler(definitions.CodeBlock, n => {
+  handlers.add(definitions.CodeBlock, n => {
     const language = n.data.fenced ? codeLanguage(n.data.info) : ''
 
     const highlighted = n.data.fenced
@@ -111,15 +111,13 @@ export function registerBlockHandlers(
     return '<pre><code' + attrs + '>' + content + '</code></pre>\n'
   })
 
-  result = result.withHandler(definitions.ThematicBreak, () =>
+  handlers.add(definitions.ThematicBreak, () =>
     xhtmlOut ? '<hr />\n' : '<hr>\n'
   )
 
-  result = result.withHandler(definitions.HtmlBlock, n =>
+  handlers.add(definitions.HtmlBlock, n =>
     rawHtml === 'escape'
       ? '<p>' + escapeHtml(n.data.literal) + '</p>\n'
       : n.data.literal
   )
-
-  return result
 }
