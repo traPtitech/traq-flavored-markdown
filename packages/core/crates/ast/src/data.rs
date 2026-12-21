@@ -30,9 +30,7 @@ pub enum NodeRole {
 /// ```
 pub trait NodeData: Any + Clone + PartialEq + Debug + Send + Sync {
     /// Count logical bytes in this payload's populated dynamic fields.
-    /// Include string contents and populated collection storage, excluding spare
-    /// capacity and allocation overhead. This is a payload budget, not a bound
-    /// on the allocator's retained memory.
+    /// Count UTF-8 string bytes and one unit per populated array element.
     fn payload_bytes(&self) -> usize;
 
     /// Structural metadata shared with distribution exporters. Use

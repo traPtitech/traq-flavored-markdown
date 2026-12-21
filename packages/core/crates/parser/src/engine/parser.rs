@@ -1,6 +1,7 @@
 use super::{
     Budget, Grammar, ParseError, ParseLimits, ParseResource, ParseState, block, inline,
     source::SourceView,
+    syntax::{ParsedSyntax, SyntaxCapture, SyntaxTable},
 };
 use markdown_ast::{Document, DocumentBuilder, ValidationErrorKind, ValidationLimits};
 
@@ -8,6 +9,11 @@ use markdown_ast::{Document, DocumentBuilder, ValidationErrorKind, ValidationLim
 pub struct Parser {
     grammar: Grammar,
     limits: ParseLimits,
+}
+
+enum Mode {
+    Document,
+    Inline,
 }
 
 impl Parser {
@@ -25,33 +31,29 @@ impl Parser {
     }
 
     pub fn parse(&self, source: &str) -> Result<Document, ParseError> {
-        self.run(source, false, false).map(|parsed| parsed.document)
+        self.run(source, Mode::Document, SyntaxCapture::Disabled)
+            .map(ParsedSyntax::into_document)
     }
 
     pub fn parse_inline(&self, source: &str) -> Result<Document, ParseError> {
-        self.run(source, true, false).map(|parsed| parsed.document)
+        self.run(source, Mode::Inline, SyntaxCapture::Disabled)
+            .map(ParsedSyntax::into_document)
     }
 
-    pub fn parse_with_syntax(
-        &self,
-        source: &str,
-    ) -> Result<crate::syntax::ParsedSyntax, ParseError> {
-        self.run(source, false, true)
+    pub fn parse_with_syntax(&self, source: &str) -> Result<ParsedSyntax, ParseError> {
+        self.run(source, Mode::Document, SyntaxCapture::Enabled(vec![]))
     }
 
-    pub fn parse_inline_with_syntax(
-        &self,
-        source: &str,
-    ) -> Result<crate::syntax::ParsedSyntax, ParseError> {
-        self.run(source, true, true)
+    pub fn parse_inline_with_syntax(&self, source: &str) -> Result<ParsedSyntax, ParseError> {
+        self.run(source, Mode::Inline, SyntaxCapture::Enabled(vec![]))
     }
 
     fn run(
         &self,
         source: &str,
-        inline_only: bool,
-        capture: bool,
-    ) -> Result<crate::syntax::ParsedSyntax, ParseError> {
+        mode: Mode,
+        mut capture: SyntaxCapture,
+    ) -> Result<ParsedSyntax, ParseError> {
         let grammar = &self.grammar;
 
         if source.len() > self.limits.document.source_bytes {
@@ -60,20 +62,19 @@ impl Parser {
 
         let mut view = SourceView::new(source);
 
-        if capture {
+        if capture.enabled() {
             view.capture_syntax();
         }
 
         let mut budget = Budget::new(self.limits);
         let mut state = ParseState::default();
 
-        let children = if inline_only {
-            inline::parse(&view, grammar, &mut budget, &state)?
-        } else {
-            block::parse(&view, grammar, &mut budget, &mut state)?
+        let children = match mode {
+            Mode::Inline => inline::parse(&view, grammar, &mut budget, &state)?,
+            Mode::Document => block::parse(&view, grammar, &mut budget, &mut state, &mut capture)?,
         };
 
-        let (nodes, syntax) = children.into_parts(capture)?;
+        let (nodes, syntax) = children.into_parts(capture.enabled())?;
 
         let remaining_work = budget.remaining_work();
 
@@ -102,17 +103,13 @@ impl Parser {
 
         budget.spend(document.node_count())?;
 
-        let syntax = if capture {
-            crate::syntax::SyntaxTable::finish(
-                syntax,
-                budget.take_detached_syntax(),
-                &document,
-                &mut budget,
-            )?
-        } else {
-            Default::default()
+        let syntax = match capture {
+            SyntaxCapture::Enabled(detached) => {
+                SyntaxTable::finish(syntax, detached, &document, &mut budget)?
+            }
+            SyntaxCapture::Disabled => SyntaxTable::default(),
         };
 
-        Ok(crate::syntax::ParsedSyntax { document, syntax })
+        Ok(ParsedSyntax { document, syntax })
     }
 }

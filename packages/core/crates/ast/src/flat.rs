@@ -87,6 +87,10 @@ pub struct Node<'a> {
 }
 
 impl<'a> Node<'a> {
+    pub(crate) fn belongs_to(self, tree: &Tree) -> bool {
+        std::ptr::eq(self.tree, tree)
+    }
+
     pub fn id(self) -> NodeId {
         self.id
     }

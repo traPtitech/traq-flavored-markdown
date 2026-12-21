@@ -131,19 +131,26 @@ impl Field<4> {
 }
 
 /// The caller may supply the original source separately for a parse response.
-pub fn encode(
+pub fn encode(document: &Document, results: &[u8], include_source: bool) -> Result<Vec<u8>> {
+    encode_frame(document, None, results, include_source)
+}
+
+pub fn encode_with_syntax(
+    parsed: &traq_markdown_grammar::ParsedSyntax,
+    include_source: bool,
+) -> Result<Vec<u8>> {
+    encode_frame(parsed.document(), Some(parsed), &[], include_source)
+}
+
+fn encode_frame(
     document: &Document,
-    syntax: Option<&traq_markdown_grammar::SyntaxTable>,
+    syntax: Option<&traq_markdown_grammar::ParsedSyntax>,
     results: &[u8],
     include_source: bool,
 ) -> Result<Vec<u8>> {
     document
         .check_limits(ValidationLimits::default())
         .map_err(|e| Error::validation(&e))?;
-
-    if syntax.is_some() && !results.is_empty() {
-        return Err(invalid());
-    }
 
     let count = document.node_count();
     let base = HEADER + count * RECORD;
@@ -191,10 +198,6 @@ pub fn encode(
     header::PAYLOAD.put(&mut out.0, payload_end - base);
 
     if let Some(syntax) = syntax {
-        if syntax.nodes.len() != count {
-            return Err(invalid());
-        }
-
         syntax::write(&mut out, syntax)?;
     }
 
@@ -219,7 +222,13 @@ pub fn encode(
     Ok(out.0)
 }
 
-fn payload(record: &[u8], source: &str, span: Span, bytes: &[u8]) -> Result<AnyPayload> {
+fn payload(
+    record: &[u8],
+    source: &str,
+    span: Span,
+    bytes: &[u8],
+    remaining_elements: &mut usize,
+) -> Result<AnyPayload> {
     let (name, layout) = KINDS
         .get(record::KIND.get(record) as usize)
         .ok_or_else(invalid)?;
@@ -229,7 +238,7 @@ fn payload(record: &[u8], source: &str, span: Span, bytes: &[u8]) -> Result<AnyP
             value: input.string()?.to_owned(),
         }),
         0 => codec()
-            .decode_payload(name, layout.read(&mut input)?)
+            .decode_payload(name, layout.read(&mut input, remaining_elements)?)
             .map_err(Error::document)?,
         SOURCE_TEXT if name == "commonmark.text" => AnyPayload::new(Text {
             value: source
@@ -295,6 +304,7 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
     let mut stack: Vec<Frame> = Vec::new();
     let mut offset = 0;
     let mut total = 0usize;
+    let mut remaining_elements = limits.payload_bytes;
 
     for (i, record) in records.as_chunks::<RECORD>().0.iter().enumerate() {
         let parent = stack.last().map_or(ROOT, |p| p.index);
@@ -328,6 +338,7 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
             source,
             span,
             payloads.get(offset..next).ok_or_else(invalid)?,
+            &mut remaining_elements,
         )?;
 
         offset = next;
@@ -371,7 +382,7 @@ mod tests {
         let doc = presets::traq::v1::parser()
             .parse("**日😀** :stamp:")
             .unwrap();
-        let bytes = encode(&doc, None, &[], true).unwrap();
+        let bytes = encode(&doc, &[], true).unwrap();
         assert_eq!(decode(&bytes).unwrap(), doc);
 
         for length in 0..bytes.len() {
@@ -409,11 +420,10 @@ mod tests {
         let parsed = presets::traq::v1::parser()
             .parse_with_syntax("**a**")
             .unwrap();
-        let doc = &parsed.document;
-        let syntax = parsed.syntax;
+        let doc = parsed.document();
 
-        assert!(decode(&encode(doc, None, &[], false).unwrap()).is_err());
-        assert!(decode(&encode(doc, None, b"[]", true).unwrap()).is_err());
-        assert!(decode(&encode(doc, Some(&syntax), &[], true).unwrap()).is_err());
+        assert!(decode(&encode(doc, &[], false).unwrap()).is_err());
+        assert!(decode(&encode(doc, b"[]", true).unwrap()).is_err());
+        assert!(decode(&encode_with_syntax(&parsed, true).unwrap()).is_err());
     }
 }

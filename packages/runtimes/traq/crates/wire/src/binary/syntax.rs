@@ -1,6 +1,6 @@
 use super::{Result, Writer};
 use crate::generated_frame as tag;
-use traq_markdown_grammar::{MarkerKind, Span, SyntaxMarker, SyntaxTable};
+use traq_markdown_grammar::{MarkerKind, ParsedSyntax, Span, SyntaxMarker};
 
 fn spans(out: &mut Writer, values: &[Span]) -> Result<()> {
     out.count(values.len())?;
@@ -49,8 +49,9 @@ fn markers(out: &mut Writer, values: &[SyntaxMarker]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn write(out: &mut Writer, syntax: &SyntaxTable) -> Result<()> {
-    for node in &syntax.nodes {
+pub(super) fn write(out: &mut Writer, syntax: &ParsedSyntax) -> Result<()> {
+    for ast in syntax.document().nodes() {
+        let node = syntax.syntax_for(ast);
         out.byte(u8::from(node.is_some()))?;
 
         if let Some(facts) = node {
@@ -59,5 +60,5 @@ pub(super) fn write(out: &mut Writer, syntax: &SyntaxTable) -> Result<()> {
         }
     }
 
-    markers(out, &syntax.detached)
+    markers(out, syntax.detached())
 }

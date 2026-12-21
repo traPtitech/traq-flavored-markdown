@@ -97,7 +97,22 @@ impl Layout {
         Ok(())
     }
 
-    pub(super) fn read(&self, r: &mut Reader<'_>) -> Result<Value> {
+    fn minimum_bytes(&self) -> usize {
+        match self {
+            Self::Literal(_) => 0,
+            Self::Float => 8,
+            Self::Object(fields) => fields.iter().map(|(_, field)| field.minimum_bytes()).sum(),
+            Self::Choice(options) => 1 + options.iter().map(Self::minimum_bytes).min().unwrap_or(0),
+            Self::Boolean
+            | Self::Uint
+            | Self::String
+            | Self::Variants(_)
+            | Self::Nullable(_)
+            | Self::Array(_) => 1,
+        }
+    }
+
+    pub(super) fn read(&self, r: &mut Reader<'_>, remaining_elements: &mut usize) -> Result<Value> {
         Ok(match self {
             Self::String => Value::String(r.string()?.to_owned()),
             Self::Boolean => Value::Bool(r.boolean()?),
@@ -115,7 +130,7 @@ impl Layout {
             }
             Self::Nullable(inner) => {
                 if r.boolean()? {
-                    inner.read(r)?
+                    inner.read(r, remaining_elements)?
                 } else {
                     Value::Null
                 }
@@ -123,14 +138,19 @@ impl Layout {
             Self::Array(item) => {
                 let length = r.var()? as usize;
 
-                if length > r.0.len() {
+                // Empty records and literal fields can consume zero bytes.
+                *remaining_elements = remaining_elements
+                    .checked_sub(length)
+                    .ok_or_else(|| markdown_runtime_wire::Error::limit("payload_bytes"))?;
+
+                if length.saturating_mul(item.minimum_bytes()) > r.0.len() {
                     return Err(invalid());
                 }
 
                 let mut values = Vec::new();
 
                 for _ in 0..length {
-                    values.push(item.read(r)?);
+                    values.push(item.read(r, remaining_elements)?);
                 }
 
                 Value::Array(values)
@@ -139,12 +159,56 @@ impl Layout {
                 let mut data = serde_json::Map::new();
 
                 for (name, field) in fields {
-                    data.insert(name.clone(), field.read(r)?);
+                    data.insert(name.clone(), field.read(r, remaining_elements)?);
                 }
 
                 Value::Object(data)
             }
-            Self::Choice(items) => items.get(r.var()? as usize).ok_or_else(invalid)?.read(r)?,
+            Self::Choice(items) => items
+                .get(r.var()? as usize)
+                .ok_or_else(invalid)?
+                .read(r, remaining_elements)?,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn zero_width_arrays_share_an_element_budget() {
+        let flags = Layout::Array(Box::new(Layout::Object(vec![])));
+        let mut remaining = 2;
+
+        for (encoded, expected) in [(0, json!([])), (2, json!([{}, {}]))] {
+            let mut writer = Writer(vec![]);
+            flags.write(&mut writer, &expected).unwrap();
+            assert_eq!(writer.0, [encoded]);
+            assert_eq!(
+                flags.read(&mut Reader(&writer.0), &mut remaining).unwrap(),
+                expected
+            );
+        }
+
+        assert!(flags.read(&mut Reader(&[1]), &mut remaining).is_err());
+        assert!(
+            flags
+                .read(&mut Reader(&[255, 255, 255, 255, 15]), &mut 2)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn array_length_requires_the_minimum_encoded_space_for_each_record() {
+        let pair = Layout::Array(Box::new(Layout::Object(vec![
+            ("key".into(), Layout::Literal("fixed".into())),
+            ("value".into(), Layout::Float),
+        ])));
+
+        let mut input = Reader(&[2, 0, 0]);
+        assert!(pair.read(&mut input, &mut 2).is_err());
+        assert_eq!(input.0, [0, 0]);
     }
 }

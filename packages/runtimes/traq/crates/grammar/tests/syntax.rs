@@ -7,12 +7,12 @@ use traq_markdown_grammar::presets;
 
 fn find<T: NodeData>(parsed: &ParsedSyntax) -> SourceSyntax {
     let node = parsed
-        .document
+        .document()
         .nodes()
         .find(|node| node.payload::<T>().is_some())
         .expect("node");
 
-    parsed.syntax.get(node.id()).expect("source facts").clone()
+    parsed.syntax_for(node).expect("source facts").clone()
 }
 
 fn slices<'a>(source: &'a str, spans: &[Span]) -> Vec<&'a str> {
@@ -35,7 +35,7 @@ fn source_capture_preserves_the_ast_and_exact_marker_pairing() {
     ] {
         let parsed = parser.parse_with_syntax(source).unwrap();
 
-        assert_eq!(parsed.document, parser.parse(source).unwrap());
+        assert_eq!(parsed.document(), &parser.parse(source).unwrap());
     }
 
     let source = "> 😀 **a\r\n> b**";
@@ -73,7 +73,7 @@ fn source_capture_preserves_the_ast_and_exact_marker_pairing() {
 
     assert_eq!(
         parsed
-            .document
+            .document()
             .children()
             .next()
             .unwrap()
@@ -130,9 +130,9 @@ fn reference_definitions_and_partial_tab_prefixes_keep_their_source_facts() {
     let image = find::<Image>(&parsed);
 
     assert_eq!(slices(source, &image.content), ["alt"]);
-    assert_eq!(parsed.syntax.detached.len(), 1);
+    assert_eq!(parsed.detached().len(), 1);
     assert!(matches!(
-        parsed.syntax.detached[0],
+        parsed.detached()[0],
         SyntaxMarker::Marker {
             kind: MarkerKind::Definition,
             ..
@@ -140,7 +140,7 @@ fn reference_definitions_and_partial_tab_prefixes_keep_their_source_facts() {
     ));
 
     assert_eq!(
-        slices(source, parsed.syntax.detached[0].spans()),
+        slices(source, parsed.detached()[0].spans()),
         ["[asset]: https://example.com/image.png"]
     );
 
@@ -236,4 +236,17 @@ fn repeated_origin_scans_in_nested_emphasis_obey_the_work_limit() {
             ..
         })
     ));
+}
+
+#[test]
+fn syntax_belongs_to_its_document_even_if_node_ids_and_text_match() {
+    let parser = presets::traq::v1::parser();
+    let parsed = parser.parse_inline_with_syntax("**a**").unwrap();
+    let other = parser.parse_inline("**a**").unwrap();
+    let node = parsed.document().first_child().unwrap();
+    let foreign = other.first_child().unwrap();
+
+    assert_eq!(node.id(), foreign.id());
+    assert!(parsed.syntax_for(node).is_some());
+    assert!(parsed.syntax_for(foreign).is_none());
 }

@@ -56,16 +56,64 @@ pub(super) struct NodeSyntax {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SyntaxTable {
-    pub nodes: Vec<Option<SourceSyntax>>,
+pub(super) struct SyntaxTable {
+    nodes: Vec<Option<SourceSyntax>>,
     /// Accepted syntax that creates no AST node, such as reference definitions.
-    pub detached: Vec<SyntaxMarker>,
+    detached: Vec<SyntaxMarker>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct ParsedSyntax {
-    pub document: Document,
-    pub syntax: SyntaxTable,
+    pub(super) document: Document,
+    pub(super) syntax: SyntaxTable,
+}
+
+impl ParsedSyntax {
+    pub fn document(&self) -> &Document {
+        &self.document
+    }
+
+    pub fn into_document(self) -> Document {
+        self.document
+    }
+
+    /// A foreign node or a rule without source facts has no entry.
+    pub fn syntax_for(&self, node: crate::Node<'_>) -> Option<&SourceSyntax> {
+        if !self.document.contains(node) {
+            return None;
+        }
+
+        self.syntax.nodes.get(node.id().index())?.as_ref()
+    }
+
+    /// Accepted syntax that creates no AST node, such as reference definitions.
+    pub fn detached(&self) -> &[SyntaxMarker] {
+        &self.syntax.detached
+    }
+}
+
+pub(super) enum SyntaxCapture {
+    Disabled,
+    Enabled(Vec<SyntaxMarker>),
+}
+
+impl SyntaxCapture {
+    pub(super) fn enabled(&self) -> bool {
+        matches!(self, Self::Enabled(_))
+    }
+
+    pub(super) fn extend(
+        &mut self,
+        markers: Vec<SyntaxMarker>,
+        budget: &mut Budget,
+    ) -> Result<(), ParseError> {
+        if let Self::Enabled(detached) = self {
+            budget.spend(markers.len())?;
+            detached.extend(markers);
+        }
+
+        Ok(())
+    }
 }
 
 pub(super) struct ParsedNodes(ParsedNodesKind);
@@ -170,10 +218,6 @@ impl ParsedNodes {
 }
 
 impl SyntaxTable {
-    pub fn get(&self, id: crate::NodeId) -> Option<&SourceSyntax> {
-        self.nodes.get(id.index())?.as_ref()
-    }
-
     pub(super) fn finish(
         children: Vec<NodeSyntax>,
         detached: Vec<SyntaxMarker>,

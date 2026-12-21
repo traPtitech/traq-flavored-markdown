@@ -1,4 +1,4 @@
-use markdown_parser::{Span, syntax::SyntaxTable};
+use markdown_parser::{Span, syntax::ParsedSyntax};
 use traq_markdown_grammar::presets;
 
 fn validate_spans(source: &str, spans: impl IntoIterator<Item = Span>) {
@@ -10,13 +10,13 @@ fn validate_spans(source: &str, spans: impl IntoIterator<Item = Span>) {
     }
 }
 
-fn validate_syntax(source: &str, document: &markdown_parser::Document, syntax: &SyntaxTable) {
-    assert_eq!(document.node_count(), syntax.nodes.len());
+fn validate_syntax(source: &str, syntax: &ParsedSyntax) {
+    let document = syntax.document();
 
     for node in document.nodes() {
         validate_spans(source, [node.span()]);
 
-        if let Some(facts) = syntax.get(node.id()) {
+        if let Some(facts) = syntax.syntax_for(node) {
             validate_spans(source, facts.content.iter().copied());
 
             for marker in &facts.markers {
@@ -25,7 +25,7 @@ fn validate_syntax(source: &str, document: &markdown_parser::Document, syntax: &
         }
     }
 
-    for marker in &syntax.detached {
+    for marker in syntax.detached() {
         validate_spans(source, marker.spans().iter().copied());
     }
 }
@@ -62,14 +62,14 @@ fn composed_sources_preserve_ast_shape_and_utf8_boundaries() {
                 let document = parser.parse(&source).unwrap();
                 let captured = parser.parse_with_syntax(&source).unwrap();
 
-                assert_eq!(document, captured.document, "{source:?}");
-                validate_syntax(&source, &document, &captured.syntax);
+                assert_eq!(&document, captured.document(), "{source:?}");
+                validate_syntax(&source, &captured);
 
                 let inline = parser.parse_inline(&source).unwrap();
                 let captured = parser.parse_inline_with_syntax(&source).unwrap();
 
-                assert_eq!(inline, captured.document, "{source:?}");
-                validate_syntax(&source, &inline, &captured.syntax);
+                assert_eq!(&inline, captured.document(), "{source:?}");
+                validate_syntax(&source, &captured);
             }
         }
     }

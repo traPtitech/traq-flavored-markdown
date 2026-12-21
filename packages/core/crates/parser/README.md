@@ -44,9 +44,8 @@ not need serde or codec registration. Completed ASTs are validated against data,
 span, sibling order, depth, node count, and payload size. `ParseLimits::document`
 uses the same `ValidationLimits` as codecs and AST consumers. Its defaults are
 65,536 source bytes, 8 MiB of payload, 16,384 nodes, and depth 64;
-`ParseLimits::work` is specific to parsing. A parser configured with
-`Parser::with_limits` can pass its document to consumers through
-`Document::as_view`, which reuses the checked limits.
+`ParseLimits::work` is specific to parsing. Consumers borrow the finished `&Document`.
+`Document::check_limits` applies new limits to the stored validation statistics.
 
 Inline and text rules exchange `ViewOffset` and `ViewRange`; block rules receive
 `LineIndex` values and typed view ranges for their lines. `SourceView::span_for`
@@ -68,15 +67,14 @@ envelopes and diagnostics. A joined boundary can therefore include a removed
 prefix in an AST envelope while `source_spans` excludes it. Internally, exact
 origins use compact linear/replacement segments shared by contiguous subviews.
 
-`Parser::parse_with_syntax` and `parse_inline_with_syntax` return a document and
-an accompanying `SyntaxTable`. Records follow AST preorder, including nodes
-without detailed source facts. `syntax.get(node.id())` optionally
-contains original-byte `content` ranges and grouped markers (`open`, `close`,
+`Parser::parse_with_syntax` and `parse_inline_with_syntax` return a `ParsedSyntax`
+that owns its document and source facts. For a node in `parsed.document()`,
+`parsed.syntax_for(node)` returns the available original-byte `content` ranges and grouped markers (`open`, `close`,
 `prefix`, `info`, `separator`, or `definition`). Prefix markers also retain the
 number of consumed parser-view columns, including partially consumed tabs.
 Their `text` retains prefix spelling with whole tabs restored and partial tabs
 represented as spaces, so consumers can construct continuation prefixes.
-Accepted definitions without AST nodes appear in `SyntaxTable::detached`.
+Accepted definitions without AST nodes appear in `ParsedSyntax::detached`.
 Rules construct facts with `SourceView::syntax` or `prefix_syntax`, then attach
 them with `InlineMatch::leaf_with_syntax`, `DraftNode::with_syntax`, or
 `BlockMatch::with_detached_markers` for detached markers from `SourceView::syntax_markers`.
@@ -86,7 +84,7 @@ no second parser or source heuristic reconstructs those decisions. Captured
 facts are checked against the original UTF-8 source and charged to the parse
 work budget. Only the syntax entry points collect these records.
 
-`bindings::Catalog` is a distribution-layer API. It registers implementations
+`markdown_runtime_grammar::Catalog` is a distribution-layer API. It registers implementations
 with `plugin(&plugin)` and validated preset compositions with `preset(&builder)`.
 Its numeric handles are internal binding references, not persistent IDs. Normal
 applications should use the preset instances from their distribution package.
@@ -101,3 +99,12 @@ third-party algorithms.
 Public APIs are organized by responsibility: `grammar` supplies composition,
 `rules` supplies block/inline matches, budgets, and parse state, and `source`
 supplies checked source coordinates. The parser execution engine is private.
+
+## Rule precedence
+
+`GrammarBuilder::before` adds a constraint between rules in the same phase.
+At build time, resolve them together by placing the last available rule first
+from the end of the phase. This keeps fallback rules at the end when extensions
+are registered after them. Cycles fail the build. Removing a plugin drops
+constraints involving its rules. `reorder` replaces previous constraints with
+a complete order for all registered rules.

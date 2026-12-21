@@ -65,9 +65,9 @@ Every external plugin node must implement `NodeData::structure` and
 placement; existing parent contracts accept external nodes according to that
 declaration without registering their types in core. Deliberately unrestricted
 opaque nodes explicitly return `NodeStructure::opaque()` from their structure
-implementation. `payload_bytes` counts logical dynamic payload content:
-UTF-8 string bytes, populated collection storage, boxed values, and their nested
-dynamic fields. `PayloadFields::dynamic_payload_bytes` supplies that field
+implementation. `payload_bytes` counts UTF-8 bytes in strings and one unit
+per array element, plus the recursively counted fields of each element.
+`PayloadFields::dynamic_payload_bytes` supplies that field
 accounting. Spare capacity and allocator overhead are excluded; this budget
 does not bound retained allocator memory. `NodeData::validate_payload` checks a
 node and its direct children. `DocumentBuilder::finish` validates source and
