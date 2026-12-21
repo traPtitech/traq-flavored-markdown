@@ -96,7 +96,7 @@ class ProjectionTest {
                 }
             }
             val next = parse("three") { extract() }
-            assertEquals("three", next.requireExtraction().messageText)
+            assertEquals("three", next.requireExtraction().messageMarkdown)
             assertEquals("one", text.requirePlainText())
         }
 
@@ -108,7 +108,7 @@ class ProjectionTest {
             val source = "first\n\n$origin/files/$file"
             val document = parse(source)
             val text = withPlainTextRenderer(Origin(origin), WhitespacePolicy.PRESERVE) { render(document) }
-            val info = withExtractor(Origin(origin)) { extract(document) }
+            val info = withMessageExtractor(Origin(origin)) { extract(document) }
             assertContains(text, '\n')
             assertEquals(listOf(file), info.attachments)
 
@@ -142,7 +142,7 @@ class ProjectionTest {
             assertEquals(listOf(file), result.requireExtraction().attachments)
             assertTrue(result.requireReferenceEmbeddingPlan().candidates.isEmpty())
             assertEquals("**@alice** $origin/files/$file", result.requireUnembeddedReferences())
-            assertEquals(result.requireExtraction(), withExtractor(Origin(origin)) { extract(result.requireDocument()) })
+            assertEquals(result.requireExtraction(), withMessageExtractor(Origin(origin)) { extract(result.requireDocument()) })
             assertEquals(result.requirePlainText(), withPlainTextRenderer(Origin(origin)) { render(result.requireDocument()) })
         }
 
@@ -157,6 +157,34 @@ class ProjectionTest {
                 assertEquals("@alice", candidate.raw)
             }
         }
+
+    @Test
+    fun embeddingPlansKeepTheirOriginalSourceAndTryEachKindUntilOneResolves() {
+        val source = "😀 @alice "
+        val plan = withParser(v1) { parseInline(source) { planReferenceEmbedding() }.requireReferenceEmbeddingPlan() }
+        val id = "00000000-0000-0000-0000-000000000001"
+        val calls = mutableListOf<ReferenceKind>()
+
+        assertEquals(source, plan.apply { _, _ -> null })
+
+        val embedded =
+            plan.apply { kind, name ->
+                assertEquals("alice", name)
+                calls.add(kind)
+                id.takeIf { kind == ReferenceKind.GROUP }
+            }
+
+        assertEquals(listOf(ReferenceKind.USER, ReferenceKind.GROUP), calls)
+        assertEquals("""😀 !{"type":"group","raw":"@alice","id":"$id"} """, embedded)
+        assertEquals(source, withParser(v1) { parseInline(embedded) { unembedReferences() }.requireUnembeddedReferences() })
+
+        calls.clear()
+        plan.apply { kind, _ ->
+            calls.add(kind)
+            id
+        }
+        assertEquals(listOf(ReferenceKind.USER), calls)
+    }
 
     @Test
     fun singleOutputsMatchBatchResultsForBothModes() =

@@ -62,10 +62,10 @@ internal object Native {
 
     private inline fun <reified T> encodeOptions(options: T) = binding.checkedInput(encodeUtf8(Json.encodeToString(options), "$.origin"))
 
-    fun extractor(origin: String) = nativeExtractor(encodeOptions(ExtractorOptions(origin)))
+    fun extractor(origin: String) = nativeExtractor(encodeOptions(MessageExtractorOptions(origin)))
 
     fun renderer(
         origin: String,
         whitespace: WhitespacePolicy,
-    ) = nativeRenderer(encodeOptions(PlainTextOptions(origin, whitespace)))
+    ) = nativeRenderer(encodeOptions(PlainTextRendererOptions(origin, whitespace)))
 }

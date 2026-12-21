@@ -21,6 +21,8 @@ val v1 = GrammarRecipe(
     before = buildList {
         add(RulePrecedence(phase = ParsePhase.INLINE, rule = "extensions/math/math", anchor = "commonmark/core/code"))
         add(RulePrecedence(phase = ParsePhase.INLINE, rule = "traq/spoiler/spoiler", anchor = "commonmark/core/emphasis"))
+        add(RulePrecedence(phase = ParsePhase.INLINE, rule = "traq/spoiler/spoiler", anchor = "extensions/strikethrough/strikethrough"))
+        add(RulePrecedence(phase = ParsePhase.INLINE, rule = "traq/spoiler/spoiler", anchor = "extensions/mark/mark"))
         add(RulePrecedence(phase = ParsePhase.INLINE, rule = "extensions/strikethrough/strikethrough", anchor = "commonmark/core/emphasis"))
         add(RulePrecedence(phase = ParsePhase.INLINE, rule = "extensions/mark/mark", anchor = "commonmark/core/emphasis"))
         add(RulePrecedence(phase = ParsePhase.INLINE, rule = "traq/references/json_reference", anchor = "commonmark/core/link"))

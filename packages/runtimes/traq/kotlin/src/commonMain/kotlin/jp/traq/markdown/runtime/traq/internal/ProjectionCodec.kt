@@ -40,7 +40,7 @@ internal fun decodeProjections(
                 decodeJson(bytes).jsonArray
             }
         check(results.size == jobs.size) { "Malformed document projections" }
-        var extraction: Extraction? = null
+        var extraction: MessageExtraction? = null
         var text: String? = null
         var plan: ReferenceEmbeddingPlan? = null
         var unembedded: String? = null

@@ -46,7 +46,8 @@ class GrammarScope internal constructor(
         return rule.id
     }
 
-    fun moveRuleBefore(
+    /** Add a precedence constraint. All constraints are resolved together when opening the parser. */
+    fun before(
         rule: RuleRef,
         anchor: RuleRef,
     ) {
@@ -56,7 +57,7 @@ class GrammarScope internal constructor(
         edits += GrammarEdit.MoveRuleBefore(rule = id, anchor = before)
     }
 
-    /** The full order spans every phase. */
+    /** Replace prior constraints with a complete order spanning every phase. */
     fun setRuleOrder(order: List<RuleRef>) {
         edits += GrammarEdit.SetRuleOrder(order.map(::localId))
     }

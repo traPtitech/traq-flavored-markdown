@@ -1,7 +1,11 @@
+@file:OptIn(DocumentConstructionApi::class)
+
 package jp.traq.markdown.sdk
 
 import jp.traq.markdown.core.*
 import jp.traq.markdown.core.schema.*
+import jp.traq.markdown.core.spi.DocumentConstructionApi
+import jp.traq.markdown.core.spi.buildDocument
 import jp.traq.markdown.sdk.internal.*
 import jp.traq.markdown.sdk.spi.*
 import kotlinx.serialization.json.Json

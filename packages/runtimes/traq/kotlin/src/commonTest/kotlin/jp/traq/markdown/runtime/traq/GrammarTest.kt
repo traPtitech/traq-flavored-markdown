@@ -46,6 +46,18 @@ class GrammarTest {
     }
 
     @Test
+    fun rejectsCyclicRulePrecedenceBeforeOpeningTheSession() {
+        assertFailsWith<MarkdownException> {
+            withParser(v1, configure = {
+                val heading = blockRule(CORE, "heading")
+                val quote = blockRule(CORE, "quote")
+                before(heading, quote)
+                before(quote, heading)
+            }) { fail("Cycle must fail during grammar construction") }
+        }
+    }
+
+    @Test
     fun supportsIndependentGrammarsAndInlineSyntax() =
         withParser(v1) {
             val outer = this
@@ -91,7 +103,7 @@ class GrammarTest {
             addPlugin(CORE)
             addPlugin(MATH)
             assertEquals(block, blockRule(MATH, "math"))
-            moveRuleBefore(inlineRule(MATH, "math"), inlineRule(CORE, "code"))
+            before(inlineRule(MATH, "math"), inlineRule(CORE, "code"))
         }) {
             assertEquals("extensions.inline_math", parseInline("\$x\$").children.single().kind)
         }

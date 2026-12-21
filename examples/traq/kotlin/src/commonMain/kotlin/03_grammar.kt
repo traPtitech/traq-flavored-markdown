@@ -16,7 +16,7 @@ fun compareGrammars() {
             configure = {
                 addPlugin(CORE)
                 addPlugin(MATH)
-                moveRuleBefore(inlineRule(MATH, "math"), inlineRule(CORE, "code"))
+                before(inlineRule(MATH, "math"), inlineRule(CORE, "code"))
             },
         ) { parseInline(source) }
 

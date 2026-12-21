@@ -28,7 +28,8 @@ class ProjectionCodecTest {
                             .jsonPrimitive.content
                     },
                 )
-                val info = Extraction(emptyList(), emptyList(), "hello", References(emptyList(), emptyList(), emptyList(), emptyList()))
+                val info =
+                    MessageExtraction(emptyList(), emptyList(), "hello", References(emptyList(), emptyList(), emptyList(), emptyList()))
                 """{"ok":{"results":[${Json.encodeToString(info)},"hello"]}}""".encodeToByteArray()
             }) {}
         val result =
@@ -40,10 +41,22 @@ class ProjectionCodecTest {
                     assertEquals(0, calls)
                 }
             }
-        assertEquals("hello", result.requireExtraction().messageText)
+        assertEquals("hello", result.requireExtraction().messageMarkdown)
         assertEquals("hello", result.requirePlainText())
         assertSame(result.requireExtraction(), result.requireExtraction())
         assertEquals(1, calls)
+    }
+
+    @Test
+    fun rejectsReferenceCandidatesWithMismatchedSourceOrEmptyRanges() {
+        for (end in listOf(0, 4)) {
+            val reply =
+                """{"ok":{"results":[{"candidates":[{"start":0,"end":$end,"kind":"user","name":"bob","raw":"@bob"}]}]}}"""
+
+            assertFailsWith<ProtocolException> {
+                decodeProjections(reply.encodeToByteArray(), null, listOf(Projection.PlanReferenceEmbedding), "@ann")
+            }
+        }
     }
 
     @Test

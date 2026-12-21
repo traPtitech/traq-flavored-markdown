@@ -1,6 +1,10 @@
+@file:OptIn(DocumentConstructionApi::class)
+
 package jp.traq.markdown.core
 
 import jp.traq.markdown.core.schema.*
+import jp.traq.markdown.core.spi.DocumentConstructionApi
+import jp.traq.markdown.core.spi.buildDocument
 import kotlin.test.*
 
 class DocumentTest {

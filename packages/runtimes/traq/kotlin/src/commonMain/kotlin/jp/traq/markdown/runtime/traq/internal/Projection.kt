@@ -21,15 +21,15 @@ internal sealed class Projection(
         }
 
     data class Extract(
-        val options: ExtractorOptions,
+        val options: MessageExtractorOptions,
     ) : Projection("extract") {
         override fun options() = Json.encodeToJsonElement(options)
 
-        fun decode(value: JsonElement) = Json.decodeFromJsonElement<Extraction>(value)
+        fun decode(value: JsonElement) = Json.decodeFromJsonElement<MessageExtraction>(value)
     }
 
     data class PlainText(
-        val options: PlainTextOptions,
+        val options: PlainTextRendererOptions,
     ) : Projection("plainText") {
         override fun options() = Json.encodeToJsonElement(options)
 
@@ -43,9 +43,9 @@ internal sealed class Projection(
         ): ReferenceEmbeddingPlan {
             val wire = Json.decodeFromJsonElement<WireReferenceEmbeddingPlan>(value)
             return ReferenceEmbeddingPlan(
+                source,
                 wire.candidates.map {
                     val span = checkedSpan(it.start, it.end)
-                    check(span in source) { "Invalid reference candidate span" }
                     ReferenceEmbeddingCandidate(span, it.kind.toReferenceKind(), it.name, it.raw)
                 },
             )

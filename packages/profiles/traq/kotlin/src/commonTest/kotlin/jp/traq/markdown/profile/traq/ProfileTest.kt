@@ -1,6 +1,10 @@
+@file:OptIn(DocumentConstructionApi::class)
+
 package jp.traq.markdown.profile.traq
 
 import jp.traq.markdown.core.*
+import jp.traq.markdown.core.spi.DocumentConstructionApi
+import jp.traq.markdown.core.spi.buildDocument
 import jp.traq.markdown.plugins.commonmark.*
 import jp.traq.markdown.plugins.commonmark.Syntax.CORE
 import jp.traq.markdown.plugins.extensions.*

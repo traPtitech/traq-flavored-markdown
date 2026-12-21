@@ -5,10 +5,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class Extraction(
+data class MessageExtraction(
     val attachments: kotlin.collections.List<String>,
     val citations: kotlin.collections.List<String>,
-    val messageText: String,
+    val messageMarkdown: String,
     val references: References,
 )
 
@@ -37,12 +37,12 @@ data class References(
 )
 
 @Serializable
-internal data class ExtractorOptions(
+internal data class MessageExtractorOptions(
     val origin: String = "",
 )
 
 @Serializable
-internal data class PlainTextOptions(
+internal data class PlainTextRendererOptions(
     val origin: String = "",
     val whitespace: WhitespacePolicy = WhitespacePolicy.COLLAPSE,
 )
