@@ -1,6 +1,6 @@
 {
   "name": "@traq-flavored-markdown/editor",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Browser editor for Markdown documents with inline references and source-preserving previews.",
   "type": "module",
   "license": "MIT",
@@ -44,7 +44,7 @@
     "@tiptap/pm": "3.35.2"
   },
   "peerDependencies": {
-    "@traq-flavored-markdown/editor-core": "0.5.0"
+    "@traq-flavored-markdown/editor-core": "0.5.1"
   },
   "devDependencies": {
     "@traq-flavored-markdown/editor-core": "workspace:*",

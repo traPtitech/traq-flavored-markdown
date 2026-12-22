@@ -1,6 +1,6 @@
 {
   "name": "@traq-flavored-markdown/editor-vue",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Vue Markdown editor with inline references, completion and source-preserving previews.",
   "type": "module",
   "license": "MIT",
@@ -40,8 +40,8 @@
     "test:browser": "playwright test --config playwright.config.ts"
   },
   "peerDependencies": {
-    "@traq-flavored-markdown/editor": "0.5.0",
-    "@traq-flavored-markdown/editor-core": "0.5.0",
+    "@traq-flavored-markdown/editor": "0.5.1",
+    "@traq-flavored-markdown/editor-core": "0.5.1",
     "vue": "^3.5.44"
   },
   "devDependencies": {

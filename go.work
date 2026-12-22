@@ -6,4 +6,4 @@ use (
 	./tests/integration/go
 )
 
-replace github.com/traPtitech/traq-flavored-markdown v0.5.0 => .
+replace github.com/traPtitech/traq-flavored-markdown v0.5.1 => .
