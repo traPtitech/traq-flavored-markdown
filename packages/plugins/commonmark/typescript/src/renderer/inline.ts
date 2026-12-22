@@ -95,7 +95,7 @@ export function registerInlineHandlers(
         : link(n.data.destination, n.data.title, content)
     }
 
-    const label = imageLabelText(n.children, ctx.document)
+    const label = imageLabelText(n, ctx)
 
     return (
       '<img' +

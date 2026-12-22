@@ -28,6 +28,9 @@ export interface RenderContext {
   /** Escape text before including it in a custom HTML handler. */
   escape(text: string): string
 
+  /** Resolve replacements and omissions before projecting a node's children. */
+  visibleChildren(node: Node): readonly Node[] | string
+
   /** Dispatch visible children, then join them. childText bypasses the join callback. */
   renderChildren(
     join?: string | ((children: readonly RenderedChild[]) => string),

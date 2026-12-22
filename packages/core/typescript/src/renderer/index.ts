@@ -74,6 +74,15 @@ export function createRenderer(
       return output
     }
 
+    function visibleChildren(value: Node): readonly Node[] | string {
+      const node = context.node(value)
+      const replacement = replacements.get(node)
+      if (replacement !== undefined) return replacement
+      if (!omitted.size) return node.children
+
+      return Object.freeze(node.children.filter(child => !omitted.has(child)))
+    }
+
     function renderNode(value: Node, insideLink = false): string {
       const node = context.node(value)
       if (omitted.has(node)) return ''
@@ -100,12 +109,11 @@ export function createRenderer(
         },
 
         escape: escapeHtml,
+        visibleChildren,
 
         renderChildren: (join = '', options = {}) => {
-          const replacement = replacements.get(node)
-          if (replacement !== undefined) return escapeHtml(replacement)
-
-          const children = node.children.filter(child => !omitted.has(child))
+          const children = visibleChildren(node)
+          if (typeof children === 'string') return escapeHtml(children)
 
           const renderChild = (child: Node) =>
             renderNode(child, insideLink || options.insideLink === true)
