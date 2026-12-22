@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core'
 
-import type { InputPart } from '../../types.js'
+import type { InputPart, ReferenceCodec } from '../../types.js'
 import { type DocumentRange, inputRange } from './coordinates.js'
 import { partsToInlineContent } from './document.js'
 
@@ -8,12 +8,13 @@ export function createInputCommands<R>(options: {
   editor: () => Editor | undefined
   readonly: () => boolean
   singleLine: () => boolean
-  acceptsReferences: boolean
+  codec: ReferenceCodec<R> | undefined
 }) {
   const insertParts = (
     parts: readonly InputPart<R>[],
     range?: DocumentRange,
-    focus = true
+    focus = true,
+    updateSelection = true
   ) => {
     const editor = options.editor()
     if (!editor || editor.isDestroyed || options.readonly()) return
@@ -24,21 +25,15 @@ export function createInputCommands<R>(options: {
         : part
     )
 
-    if (
-      !options.acceptsReferences &&
-      normalized.some(part => part.type === 'reference')
-    ) {
-      throw new TypeError('Missing reference codec')
-    }
-
     const chain = editor.chain()
     if (focus) chain.focus()
 
     chain
       .insertContentAt(
         range ?? inputRange(editor.state.doc, editor.state.selection),
-        partsToInlineContent(normalized),
+        partsToInlineContent(normalized, options.codec),
         {
+          updateSelection,
           parseOptions: { preserveWhitespace: 'full' }
         }
       )
@@ -47,6 +42,8 @@ export function createInputCommands<R>(options: {
 
   return {
     insertParts,
+    pasteParts: (parts: readonly InputPart<R>[], range: DocumentRange) =>
+      insertParts(parts, range, false, false),
     insertText: (text: string, range?: DocumentRange, focus?: boolean) =>
       insertParts([{ type: 'text', text }], range, focus)
   }

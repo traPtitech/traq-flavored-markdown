@@ -93,7 +93,7 @@ export default function useMarkdownEditor<R>(
   const { isComposing } = composition
   const commands = createInputCommands<R>({
     ...access,
-    acceptsReferences: !!config.references
+    codec: config.references
   })
   const pastes = createPasteQueue({ ...access, isComposing })
   const suggestions = useSuggestions({
@@ -142,7 +142,13 @@ export default function useMarkdownEditor<R>(
     endComposition: composition.end,
     hideSuggestions: suggestions.hide,
     onKeyUp: options.onKeyUp,
-    onBeforeInput: options.onBeforeInput
+    onBeforeInput(event) {
+      if (event.inputType === 'historyUndo' && pastes.undoPending()) {
+        event.preventDefault()
+        return
+      }
+      options.onBeforeInput(event)
+    }
   })
 
   const editorAttributes = computed(() =>
@@ -153,6 +159,7 @@ export default function useMarkdownEditor<R>(
     extensions: inputExtensions<R>({
       label: reference => references.label(reference),
       singleLine: props.singleLine,
+      undoPending: pastes.undoPending,
       ...(references.editText
         ? { editText: references.editText.bind(references) }
         : {}),

@@ -15,6 +15,7 @@ export const inputExtensions = <R>({
   editText,
   singleLine = false,
   isComposing,
+  undoPending,
   markdown,
   normalize
 }: {
@@ -22,6 +23,7 @@ export const inputExtensions = <R>({
   editText?: (reference: R) => string
   singleLine?: boolean
   isComposing?: () => boolean
+  undoPending?: () => boolean
   markdown?: MarkdownServices
 
   normalize?: ReferenceCodec<R>['normalize']
@@ -51,7 +53,7 @@ export const inputExtensions = <R>({
         })
       ]
     : []),
-  inputHistoryExtension(isComposing),
+  inputHistoryExtension(isComposing, undoPending),
   inputLifecycleExtension,
   ...(markdown
     ? [

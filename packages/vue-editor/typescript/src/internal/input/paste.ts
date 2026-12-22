@@ -1,17 +1,26 @@
 import type { Editor } from '@tiptap/core'
+import { closeHistory, undoDepth } from '@tiptap/pm/history'
 import type { Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
-import type { PreparePaste } from '../../types.js'
+import type { PastePlan } from '../../types.js'
 import { type DocumentRange, documentRange } from './coordinates.js'
 import { editInput } from './editOperation.js'
+
+type Insert = (range: DocumentRange) => void
+type Plan = PastePlan | { type: 'parts'; insert: Insert }
 
 interface PendingPaste {
   view: EditorView
   range: DocumentRange
   controller: AbortController
-  text?: string
+  order: number
+  depth: number
+  insert?: Insert
 }
+
+const sameRange = (left: DocumentRange, right: DocumentRange) =>
+  left.from === right.from && left.to === right.to
 
 /** The paste belongs to its original target, even when the caret has moved on. */
 export function createPasteQueue(options: {
@@ -22,6 +31,8 @@ export function createPasteQueue(options: {
   onError: (error: unknown) => void
 }) {
   const pending = new Set<PendingPaste>()
+  let inserting: PendingPaste | undefined
+  let nextOrder = 0
 
   function cancel(request: PendingPaste) {
     pending.delete(request)
@@ -44,71 +55,122 @@ export function createPasteQueue(options: {
           break
         }
 
-        // A collapsed target stays before text typed while waiting.
-        const start = step.map(from, from === to ? -1 : 1)
-        request.range = documentRange({ from: start, to: step.map(to, -1) })
+        // Stay before intervening typing, but follow an earlier paste at this caret.
+        if (from === to) {
+          const follow = inserting && sameRange(request.range, inserting.range)
+          const position = step.map(from, follow ? 1 : -1)
+          request.range = documentRange({ from: position, to: position })
+        } else {
+          request.range = documentRange({
+            from: step.map(from, 1),
+            to: step.map(to, -1)
+          })
+        }
       }
     }
   }
 
-  function apply(request: PendingPaste) {
-    if (!pending.has(request) || options.isComposing()) return
+  function settle() {
+    if (inserting || options.isComposing()) return
 
-    const { view, range, text } = request
-    if (text === undefined) return
+    // Earlier targets move as unrelated, ready pastes are applied.
+    const blocked: PendingPaste[] = []
 
-    pending.delete(request)
-    const current = options.editor()
-    if (
-      !text ||
-      !current ||
-      current.isDestroyed ||
-      current.view !== view ||
-      options.readonly()
-    ) {
-      return
+    for (const request of pending) {
+      const { view, range, insert } = request
+      if (blocked.some(earlier => sameRange(earlier.range, range))) continue
+
+      if (!insert) {
+        if (range.from === range.to) blocked.push(request)
+        continue
+      }
+
+      pending.delete(request)
+      const current = options.editor()
+      if (
+        !current ||
+        current.isDestroyed ||
+        current.view !== view ||
+        options.readonly()
+      ) {
+        continue
+      }
+
+      const before = undoDepth(view.state)
+      inserting = request
+
+      try {
+        editInput(current, () => insert(range))
+      } finally {
+        inserting = undefined
+      }
+
+      // An earlier request may finish after a later one reserved its undo position.
+      const delta = undoDepth(view.state) - before
+      for (const later of pending) {
+        if (later.order > request.order) later.depth += delta
+      }
     }
-
-    const inserted = options.singleLine() ? text.replace(/[\r\n]+/g, ' ') : text
-
-    editInput(current, () => {
-      view.dispatch(view.state.tr.insertText(inserted, range.from, range.to))
-    })
   }
 
   function prepare(
     view: EditorView,
     range: DocumentRange,
-    event: ClipboardEvent,
-    handler: PreparePaste
+    handler: (signal: AbortSignal) => Plan
   ) {
     const controller = new AbortController()
-    const request: PendingPaste = { view, range, controller }
-    pending.add(request)
+    const request: PendingPaste = {
+      view,
+      range,
+      controller,
+      order: nextOrder++,
+      depth: undoDepth(view.state)
+    }
 
     try {
-      const plan = handler(event, controller.signal)
+      const plan = handler(controller.signal)
+      if (plan.type === 'handled') return
 
-      if (!plan || plan.type === 'handled') {
-        pending.delete(request)
-        return !!plan
+      if (range.from !== range.to) {
+        for (const previous of pending) {
+          if (sameRange(previous.range, range)) cancel(previous)
+        }
       }
 
-      const insert = (text: string) => {
-        request.text = text
-        apply(request)
+      pending.add(request)
+
+      const ready = (text: string) => {
+        if (!pending.has(request)) return
+
+        if (!text) {
+          pending.delete(request)
+        } else {
+          const inserted = options.singleLine()
+            ? text.replace(/[\r\n]+/g, ' ')
+            : text
+          request.insert = target => {
+            view.dispatch(
+              view.state.tr.insertText(inserted, target.from, target.to)
+            )
+          }
+        }
+
+        settle()
       }
 
-      if (typeof plan.text === 'string') {
-        insert(plan.text)
+      if (plan.type === 'parts') {
+        request.insert = plan.insert
+        settle()
+      } else if (typeof plan.text === 'string') {
+        ready(plan.text)
       } else {
-        void plan.text.then(insert).catch(error => {
+        view.dispatch(closeHistory(view.state.tr))
+        void plan.text.then(ready).catch(error => {
           pending.delete(request)
           if (!controller.signal.aborted) options.onError(error)
+          settle()
         })
       }
-
-      return true
     } catch (error) {
       cancel(request)
       throw error
@@ -118,11 +180,16 @@ export function createPasteQueue(options: {
   return {
     prepare,
     map,
+    settle,
+    undoPending() {
+      const latest = [...pending].at(-1)
+      if (!latest || undoDepth(latest.view.state) > latest.depth) return false
+
+      cancel(latest)
+      return true
+    },
     cancelAll() {
       for (const request of pending) cancel(request)
-    },
-    settle() {
-      for (const request of pending) apply(request)
     }
   }
 }

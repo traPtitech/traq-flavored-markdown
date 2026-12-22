@@ -9,6 +9,7 @@ import {
 import {
   encodeReference,
   parseInput,
+  referenceCodec,
   serializeInput
 } from '../helpers/references.js'
 import {
@@ -89,7 +90,9 @@ describe('plain Markdown editor with atomic references', () => {
           if (prefix) {
             const reference = editor.state.doc.nodeAt(1)
             expect(reference?.type.name).toBe('reference')
-            expect(reference?.attrs['reference'].key).toBe('id-before-rename')
+            expect(contentToParts(editor.state.doc)[0]).toMatchObject({
+              reference: { key: 'id-before-rename' }
+            })
           }
         }
       } finally {
@@ -131,7 +134,8 @@ describe('plain Markdown editor with atomic references', () => {
 
     editor.commands.insertContentAt(
       { from: 1, to: 7 },
-      partsToContent(parseInput(embedded)).content?.[0]?.content ?? []
+      partsToContent(parseInput(embedded), referenceCodec).content?.[0]
+        ?.content ?? []
     )
 
     press(editor, 'Backspace')

@@ -1,4 +1,4 @@
-import { undo } from '@tiptap/pm/history'
+import { redo, undo } from '@tiptap/pm/history'
 import { EditorContent } from '@tiptap/vue-3'
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -16,6 +16,7 @@ import type {
   MarkdownEditorHandle,
   SuggestionResult
 } from '../src/types.js'
+import { paste } from './component/fixture.js'
 
 const wrappers: ReturnType<typeof mount>[] = []
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
@@ -55,15 +56,6 @@ const make = async (
     editor,
     handle: wrapper.vm as unknown as MarkdownEditorHandle<Task>
   }
-}
-
-function paste(element: HTMLElement, text: string) {
-  const event = new Event('paste', { bubbles: true, cancelable: true })
-  Object.defineProperty(event, 'clipboardData', {
-    value: { getData: () => text, files: [] }
-  })
-  element.dispatchEvent(event)
-  return event
 }
 
 it('supports plain text without configuring a reference codec or runtime', async () => {
@@ -284,6 +276,55 @@ it.each(['outside', 'inside', 'switch', 'readonly'])(
 )
 
 describe('arbitrary reference payloads', () => {
+  it('distinguishes opaque references by their saved values across external edits and undo', async () => {
+    class Item {
+      readonly #id: string
+
+      constructor(id: string) {
+        this.#id = id
+        Object.freeze(this)
+      }
+
+      get id() {
+        return this.#id
+      }
+    }
+
+    const wrapper = mount(MarkdownEditor<Item>, {
+      attachTo: document.body,
+      props: {
+        modelValue: 'one',
+        documentKey: 'draft',
+        config: createEditorConfig<Item>({
+          references: {
+            parse: source => [
+              { type: 'reference', reference: new Item(source) }
+            ],
+            serialize: parts =>
+              parts
+                .map(part =>
+                  part.type === 'text' ? part.text : part.reference.id
+                )
+                .join(''),
+            label: item => item.id
+          }
+        })
+      }
+    })
+
+    wrappers.push(wrapper)
+    await nextTick()
+    const handle = wrapper.vm as unknown as MarkdownEditorHandle<Item>
+    const editor = getEditor(handle)!
+    await wrapper.setProps({ modelValue: 'two' })
+    expect(handle.getSnapshot().value).toBe('two')
+    expect(editor.view.dom.textContent).toBe('two')
+    undo(editor.state, editor.view.dispatch)
+    expect(handle.getSnapshot().value).toBe('one')
+    redo(editor.state, editor.view.dispatch)
+    expect(handle.getSnapshot().value).toBe('two')
+  })
+
   it('round-trips a numeric task reference without traQ fields and preserves authored notation', async () => {
     const { editor, wrapper } = await make('😀 [[task:017]]')
     expect(editor.view.dom.textContent).toBe('😀 Task 17')

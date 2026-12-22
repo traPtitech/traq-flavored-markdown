@@ -18,6 +18,7 @@ export const inputDataTransfer = <R>(options: {
   clipboard: EditorClipboard<R> | undefined
 
   insertParts: (parts: readonly InputPart<R>[], range?: DocumentRange) => void
+  pasteParts: (parts: readonly InputPart<R>[], range: DocumentRange) => void
 
   insertText: (text: string, range?: DocumentRange) => void
   pastes: ReturnType<typeof createPasteQueue>
@@ -88,30 +89,22 @@ export const inputDataTransfer = <R>(options: {
             )
           : undefined)
 
-      if (parts) {
-        event.preventDefault()
-        edit(() => options.insertParts(parts, range))
+      options.pastes.prepare(view, range, signal => {
+        if (parts) {
+          return {
+            type: 'parts',
+            insert: target => options.pasteParts(parts, target)
+          }
+        }
 
-        return true
-      }
-
-      if (
-        options.clipboard?.preparePaste &&
-        options.pastes.prepare(
-          view,
-          range,
-          event,
-          options.clipboard.preparePaste
+        return (
+          options.clipboard?.preparePaste?.(event, signal) ?? {
+            type: 'text',
+            text: data.getData('text/plain')
+          }
         )
-      ) {
-        event.preventDefault()
-        return true
-      }
-
+      })
       event.preventDefault()
-      const text = data.getData('text/plain')
-      if (text) edit(() => options.insertText(text, range))
-
       return true
     },
 

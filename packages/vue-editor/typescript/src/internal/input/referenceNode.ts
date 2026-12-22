@@ -60,8 +60,7 @@ export const referenceNode = <R>(
     selectable: true,
 
     addAttributes: () => ({
-      reference: { default: null },
-      source: { default: null }
+      reference: { default: null }
     }),
 
     // クリップボードから参照を取り込む際は、検証済みのデータのみ許可する。

@@ -62,6 +62,15 @@ export const focus = async (wrapper: InputWrapper) => {
   await nextTick()
 }
 
+export function paste(element: HTMLElement, text: string) {
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', {
+    value: { getData: () => text, files: [] }
+  })
+  element.dispatchEvent(event)
+  return event
+}
+
 export const press = (
   wrapper: InputWrapper,
   key: string,

@@ -4,29 +4,35 @@ import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { InputPart, ReferenceCodec } from '../../types.js'
 import { editInput } from './editOperation.js'
 import { inputHistory } from './history.js'
-import { readReferenceAttrs } from './referenceAttrs.js'
+import { StoredReference, readReferenceAttrs } from './referenceAttrs.js'
 
 export const partsToInlineContent = <R>(
-  parts: readonly InputPart<R>[]
+  parts: readonly InputPart<R>[],
+  codec: ReferenceCodec<R> | undefined
 ): JSONContent[] =>
   parts.flatMap<JSONContent>(part => {
     if (part.type === 'text') {
       return part.text ? [{ type: 'text', text: part.text }] : []
     }
 
+    if (!codec) throw new TypeError('Missing reference codec')
+
     return [
       {
         type: 'reference',
         attrs: {
-          reference: part.reference,
-          source: part.originalSource ?? null
+          reference: new StoredReference(
+            part.originalSource ?? codec.serialize([part]),
+            part.reference
+          )
         }
       }
     ]
   })
 
 export const partsToContent = <R>(
-  parts: readonly InputPart<R>[]
+  parts: readonly InputPart<R>[],
+  codec: ReferenceCodec<R>
 ): JSONContent => ({
   type: 'doc',
 
@@ -34,13 +40,13 @@ export const partsToContent = <R>(
     {
       type: 'paragraph',
 
-      content: partsToInlineContent(parts)
+      content: partsToInlineContent(parts, codec)
     }
   ]
 })
 
 export const sourceToContent = <R>(source: string, codec: ReferenceCodec<R>) =>
-  partsToContent(codec.parse(source))
+  partsToContent(codec.parse(source), codec)
 
 export const contentToParts = <R = unknown>(
   doc: ProseMirrorNode | Fragment

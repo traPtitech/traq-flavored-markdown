@@ -5,7 +5,10 @@ import { compositionSafeShortcuts } from './composition.js'
 
 export const inputHistory = history()
 
-export const inputHistoryExtension = (isComposing?: () => boolean) =>
+export const inputHistoryExtension = (
+  isComposing?: () => boolean,
+  undoPending?: () => boolean
+) =>
   Extension.create({
     name: 'inputHistory',
     addProseMirrorPlugins: () => [inputHistory],
@@ -13,7 +16,9 @@ export const inputHistoryExtension = (isComposing?: () => boolean) =>
     addKeyboardShortcuts() {
       return compositionSafeShortcuts(
         {
-          'Mod-z': () => undo(this.editor.state, this.editor.view.dispatch),
+          'Mod-z': () =>
+            undoPending?.() ||
+            undo(this.editor.state, this.editor.view.dispatch),
 
           'Mod-Shift-z': () =>
             redo(this.editor.state, this.editor.view.dispatch),

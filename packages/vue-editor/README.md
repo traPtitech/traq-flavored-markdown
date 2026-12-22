@@ -82,7 +82,9 @@ source on arrival and Backspace reveals it before deletion. Set
 `createEditorConfig<R>({ references })` accepts any immutable reference payload.
 A codec's `parse` and `serialize` convert the stored string to and from
 `InputPart<R>[]`. Keep a reference's `originalSource` when preserving its exact
-spelling. The display and default clipboard text come from `label(reference)`.
+spelling. The editor compares references by this spelling or, for a new
+reference, by the result of serializing that part alone. The display and
+default clipboard text come from `label(reference)`.
 Backspace reopens the reference as `editText(reference)`, defaulting to its
 label. The optional `normalize(parts, analysis)` returns `{ index, text }[]`
 to turn references into literal text or delete them with an empty string.
@@ -133,6 +135,9 @@ A paste plan can be `{ type: 'handled' }` or `{ type: 'text', text }`, where
 `text` can be a promise. A pending paste tracks its original target across
 unrelated edits and cursor moves. Edits inside the target, document switches,
 read-only mode or unmount cancel the paste. Asynchronous failures emit `error`.
+Pastes at one caret appear in request order before subsequent typing. A new
+paste over the same nonempty selection supersedes a pending replacement.
+Undo cancels the latest pending paste once later edits have been undone.
 
 ## Development
 
