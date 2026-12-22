@@ -474,15 +474,15 @@ fn invalid_calls_preserve_error_details_and_allow_reuse() {
 
 #[test]
 fn handles_can_be_read_concurrently() {
-    let grammar = create(tfm_grammar_create, None);
-    let extractor = create(tfm_extractor_create, None);
-    let renderer = create(tfm_renderer_create, None);
-    let options = br#"{"ast":true,"jobs":[{"kind":"plainText","options":{}}]}"#;
-    let parser = unsafe { prepare(grammar, options) };
+    let grammar = TfmGrammar(presets::traq::v1::grammar().clone());
+    let extractor = TfmExtractor(wire::create_extractor(None).unwrap());
+    let renderer = TfmRenderer(wire::create_renderer(None).unwrap());
+    let options = r#"{"ast":true,"jobs":[{"kind":"plainText","options":{}}]}"#;
+    let parser = grammar.prepare(options).unwrap();
 
     std::thread::scope(|scope| {
-        let (grammar, parser, extractor, renderer) =
-            unsafe { (&*grammar, &*parser, &*extractor, &*renderer) };
+        let (grammar, parser, extractor, renderer) = (&grammar, &parser, &extractor, &renderer);
+
         for (source, text) in [
             ("one", "one"),
             ("二", "二"),
@@ -492,8 +492,10 @@ fn handles_can_be_read_concurrently() {
             scope.spawn(move || {
                 let ast = bytes(unsafe { tfm_parse(grammar, source.as_ptr(), source.len(), 0) });
                 assert_eq!(wire::binary::decode(&ast).unwrap().source(), source);
+
                 let extracted = take(unsafe { tfm_extract(extractor, ast.as_ptr(), ast.len()) });
                 assert_eq!(extracted["ok"]["messageMarkdown"], source);
+
                 let rendered = take(unsafe { tfm_render(renderer, ast.as_ptr(), ast.len()) });
                 assert_eq!(rendered["ok"], text);
 
@@ -508,12 +510,6 @@ fn handles_can_be_read_concurrently() {
             });
         }
     });
-    unsafe {
-        tfm_parser_free(parser);
-        tfm_grammar_free(grammar);
-        tfm_extractor_free(extractor);
-        tfm_renderer_free(renderer);
-    }
 }
 
 #[test]

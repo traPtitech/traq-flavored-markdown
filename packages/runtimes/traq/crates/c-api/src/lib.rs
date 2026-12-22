@@ -30,6 +30,18 @@ pub struct TfmParser {
     plan: ProjectionPlan,
 }
 
+impl TfmGrammar {
+    fn prepare(&self, source: &str) -> Result<TfmParser, Error> {
+        let options = ProjectionOptions::decode(source)?;
+        let plan = ProjectionConsumers::new().prepare(options)?;
+
+        Ok(TfmParser {
+            grammar: self.0.clone(),
+            plan,
+        })
+    }
+}
+
 pub struct TfmExtractor(MessageExtractor);
 
 pub struct TfmRenderer(PlainTextRenderer);
@@ -201,13 +213,8 @@ pub unsafe extern "C" fn tfm_parser_create(
                 let grammar = grammar.as_ref().ok_or_else(Error::not_configured)?;
                 let source =
                     source.ok_or_else(|| Error::request("projection options are required"))?;
-                let options = ProjectionOptions::decode(source)?;
-                let plan = ProjectionConsumers::new().prepare(options)?;
 
-                Ok(TfmParser {
-                    grammar: grammar.0.clone(),
-                    plan,
-                })
+                grammar.prepare(source)
             },
         )
     }
