@@ -2,7 +2,7 @@ package jp.traq.markdown.sdk.spi
 
 import jp.traq.markdown.core.Document
 import jp.traq.markdown.core.DocumentSchema
-import jp.traq.markdown.sdk.ParsedSyntax
+import jp.traq.markdown.sdk.SyntaxDocument
 import jp.traq.markdown.sdk.internal.*
 import kotlinx.serialization.json.JsonArray
 
@@ -26,7 +26,7 @@ class DocumentCodec internal constructor(
     internal fun decodeSyntax(
         bytes: ByteArray,
         source: String,
-    ): ParsedSyntax {
+    ): SyntaxDocument {
         val reply = binary.readReply(bytes, source, includeDocument = true, includeSyntax = true, resultCount = null)
         return checkNotNull(reply.syntax)
     }
@@ -48,6 +48,6 @@ class DocumentCodec internal constructor(
 @RuntimeImplementationApi
 class ProjectionReply internal constructor(
     val document: Document?,
-    val syntax: ParsedSyntax?,
+    val syntax: SyntaxDocument?,
     val results: JsonArray,
 )

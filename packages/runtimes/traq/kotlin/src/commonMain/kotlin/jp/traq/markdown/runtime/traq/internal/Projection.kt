@@ -4,15 +4,17 @@ import jp.traq.markdown.core.SourceText
 import jp.traq.markdown.plugins.traq.ReferenceKind
 import jp.traq.markdown.profile.traq.bindReferenceEmbedding
 import jp.traq.markdown.runtime.traq.*
-import jp.traq.markdown.sdk.Parser
-import jp.traq.markdown.sdk.spi.ParseMode
 import jp.traq.markdown.sdk.spi.checkedSpan
 import kotlinx.serialization.json.*
 
-/** The wire kind is also the key for deduplicating requests. */
-internal sealed class Projection(
+internal sealed class Projection<T>(
     val kind: String,
 ) {
+    abstract fun decode(
+        value: JsonElement,
+        source: String,
+    ): T
+
     protected open fun options(): JsonElement? = null
 
     fun encode() =
@@ -23,28 +25,34 @@ internal sealed class Projection(
 
     data class Extract(
         val options: MessageExtractorOptions,
-    ) : Projection("extract") {
+    ) : Projection<MessageExtraction>("extract") {
         override fun options() = Json.encodeToJsonElement(options)
 
-        fun decode(value: JsonElement) = Json.decodeFromJsonElement<MessageExtraction>(value)
+        override fun decode(
+            value: JsonElement,
+            source: String,
+        ) = Json.decodeFromJsonElement<MessageExtraction>(value)
     }
 
     data class PlainText(
         val options: PlainTextRendererOptions,
-    ) : Projection("plainText") {
+    ) : Projection<String>("plainText") {
         override fun options() = Json.encodeToJsonElement(options)
 
-        fun decode(value: JsonElement) = Json.decodeFromJsonElement<String>(value)
+        override fun decode(
+            value: JsonElement,
+            source: String,
+        ) = Json.decodeFromJsonElement<String>(value)
     }
 
-    data object PlanReferenceEmbedding : Projection("planReferenceEmbedding") {
-        fun decode(
+    data object PlanReferenceEmbedding : Projection<ReferenceEmbeddingPlan>("planReferenceEmbedding") {
+        override fun decode(
             value: JsonElement,
-            source: SourceText,
+            source: String,
         ): ReferenceEmbeddingPlan {
             val wire = Json.decodeFromJsonElement<WireReferenceEmbeddingPlan>(value)
             return bindReferenceEmbedding(
-                source,
+                SourceText(source),
                 wire.candidates.map {
                     val span = checkedSpan(it.start, it.end)
                     ReferenceEmbeddingCandidate(span, it.kind.toReferenceKind(), it.name, it.raw)
@@ -53,33 +61,12 @@ internal sealed class Projection(
         }
     }
 
-    data object UnembedReferences : Projection("unembedReferences") {
-        fun decode(value: JsonElement) = Json.decodeFromJsonElement<String>(value)
+    data object UnembedReferences : Projection<String>("unembedReferences") {
+        override fun decode(
+            value: JsonElement,
+            source: String,
+        ) = Json.decodeFromJsonElement<String>(value)
     }
-}
-
-internal fun project(
-    parser: Parser<Traq>,
-    source: String,
-    mode: ParseMode,
-    includeDocument: Boolean,
-    jobs: List<Projection>,
-): ParseResult {
-    if (jobs.isEmpty()) {
-        require(includeDocument) { "Select at least one output" }
-        val document =
-            when (mode) {
-                ParseMode.DOCUMENT -> parser.parse(source)
-                ParseMode.INLINE -> parser.parseInline(source)
-            }
-        return ParseResult(document)
-    }
-
-    val request = encodeProjections(source, includeDocument, jobs)
-    val binding = Native.binding
-    val bytes = binding.call(parser, request) { backend, bytes -> backend.project(bytes, mode) }
-    val frame = binding.codec.decodeProjection(bytes, source, includeDocument, jobs.size)
-    return decodeProjections(frame, jobs, source)
 }
 
 private fun WireReferenceKind.toReferenceKind(): ReferenceKind =

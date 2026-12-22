@@ -8,13 +8,23 @@ enum class ParseMode { DOCUMENT, INLINE }
  * Inputs are UTF-8. Return owned TFMB documents, TFMR replies for syntax, or encoded errors.
  */
 @RuntimeImplementationApi
-interface ParserBackend : AutoCloseable {
+interface GrammarBackend : AutoCloseable {
     fun parse(
         source: ByteArray,
         mode: ParseMode,
     ): ByteArray
 
     fun parseWithSyntax(
+        source: ByteArray,
+        mode: ParseMode,
+    ): ByteArray
+
+    fun prepare(options: ByteArray): PreparedBackend = error("This backend only supports document outputs")
+}
+
+@RuntimeImplementationApi
+interface PreparedBackend : AutoCloseable {
+    fun parse(
         source: ByteArray,
         mode: ParseMode,
     ): ByteArray

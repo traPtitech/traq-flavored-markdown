@@ -13,21 +13,25 @@ import kotlin.test.*
 
 class ProjectionTest {
     @Test
-    fun projectsSyntaxAndAnOrderedResultArrayInBothModes() =
-        withParser(v1) {
-            val source = "**強調**"
-            val binding = Native.binding
-            val text = Projection.PlainText(PlainTextRendererOptions())
+    fun preparedHandlesRetainSyntaxAndOrderedResultsAcrossModes() {
+        val codec = Native.binding.codec
+        val source = "**強調**"
+        val text = Projection.PlainText(PlainTextRendererOptions())
 
-            for (mode in ParseMode.entries) {
-                for (jobs in listOf(emptyList(), listOf(text))) {
-                    val request = encodeProjections(source, true, jobs, includeSyntax = true)
-                    val bytes = binding.call(this, request) { backend, input -> backend.project(input, mode) }
-                    val frame = binding.codec.decodeProjection(bytes, source, true, jobs.size, includeSyntax = true)
+        for (jobs in listOf(emptyList(), listOf(text.encode()))) {
+            val options = projectionOptions(includeDocument = true, includeSyntax = true, jobs = jobs)
+            val parser = nativeGrammar().use { it.prepare(options) }
+            options.fill(0)
+
+            parser.use {
+                for (mode in ParseMode.entries) {
+                    val bytes = parser.parse(source.encodeToByteArray(), mode)
+                    val frame = codec.decodeProjection(bytes, source, true, jobs.size, includeSyntax = true)
                     val syntax = assertNotNull(frame.syntax)
-                    assertSame(frame.document, syntax.document)
+                    assertSame(frame.document, syntax)
+
                     val strong =
-                        syntax.document
+                        syntax
                             .walk()
                             .first { it.node.kind == "commonmark.strong" }
                             .node
@@ -36,152 +40,153 @@ class ProjectionTest {
                     if (jobs.isEmpty()) {
                         assertTrue(frame.results.isEmpty())
                     } else {
-                        assertEquals("強調", decodeProjections(frame, jobs, source).requirePlainText())
+                        assertEquals("強調", text.decode(frame.results.single(), source))
                     }
                 }
             }
         }
+    }
 
     @Test
-    fun returnsCombinedValuesAfterClosingTheParser() {
-        val origin = "https://q.example.test"
+    fun rejectsInvalidOptionsDuringPreparationAndKeepsTheGrammarUsable() {
+        nativeGrammar().use { grammar ->
+            val invalid = """{"ast":false,"syntax":true,"jobs":[]}""".encodeToByteArray()
+            val failure = assertFailsWith<MarkdownException> { grammar.prepare(invalid).close() }
+            assertEquals("$.syntax", failure.error.path)
+
+            val options = projectionOptions(includeDocument = false, includeSyntax = false, jobs = emptyList())
+            grammar.prepare(options).use { parser ->
+                val bytes = parser.parse(byteArrayOf(), ParseMode.INLINE)
+                val reply = Native.binding.codec.decodeProjection(bytes, "", includeDocument = false, resultCount = 0)
+                assertTrue(reply.results.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun combinedValuesRemainUsableAfterClosingTheRuntime() {
+        val origin = Origin("https://q.example.test")
         val file = "00000000-0000-0000-0000-000000000001"
-        val source = "**Notes**\n\n$origin/files/$file"
-        val result =
-            withParser(v1) {
-                parse(source) {
-                    plainText(Origin(origin))
-                    extract(Origin(origin))
-                    ast()
-                }
+        val source = "**Notes**\n\nhttps://q.example.test/files/$file"
+        val (document, result) =
+            withRuntime { runtime ->
+                val renderer = runtime.createPlainTextRenderer(origin)
+                val extractor = runtime.createMessageExtractor(origin)
+                val output = combine(ast.withSyntax(), combine(renderer, extractor, ::Pair), ::Pair)
+                runtime.compile(v1).withOutput(output).parse(source)
             }
-        assertEquals("Notes [添付ファイル]", result.requirePlainText())
-        assertEquals(listOf(file), result.requireExtraction().attachments)
-        assertEquals(source, result.requireDocument().source)
-        assertSame(result.requireExtraction(), result.requireExtraction())
-        assertSame(result.requireDocument(), result.requireDocument())
+
+        assertEquals("Notes [添付ファイル]", result.first)
+        assertEquals(listOf(file), result.second.attachments)
+        assertEquals(source, document.source)
+
+        withRuntime { runtime ->
+            assertEquals(result.first, runtime.createPlainTextRenderer(origin).render(document))
+            assertEquals(result.second, runtime.createMessageExtractor(origin).extract(document))
+        }
     }
 
     @Test
-    fun requiredOutputsSurviveCloseAndReportMissingSelections() {
-        val all =
-            withParser(v1) {
-                parseInline("") {
-                    ast()
-                    extract()
-                    plainText()
-                    planReferenceEmbedding()
-                    unembedReferences()
-                }
-            }
-        assertSame(all.requireDocument(), all.requireDocument())
-        assertSame(all.requireExtraction(), all.requireExtraction())
-        assertEquals("", all.requirePlainText())
-        assertSame(all.requireReferenceEmbeddingPlan(), all.requireReferenceEmbeddingPlan())
-        assertEquals("", all.requireUnembeddedReferences())
-
-        val tree = withParser(v1) { parse("x") { ast() } }
-        val text = withParser(v1) { parse("x") { plainText() } }
-
-        fun missing(
-            selection: String,
-            read: () -> Any,
-        ) {
-            val error = assertFailsWith<IllegalStateException> { read() }
-            assertContains(assertNotNull(error.message), selection)
-        }
-
-        missing("ast()", text::requireDocument)
-        missing("extract()", tree::requireExtraction)
-        missing("plainText()", tree::requirePlainText)
-        missing("planReferenceEmbedding()", tree::requireReferenceEmbeddingPlan)
-        missing("unembedReferences()", tree::requireUnembeddedReferences)
-    }
-
-    @Test
-    fun selectsOnlyRequestedResultsAndRejectsAmbiguousOptions() =
-        withParser(v1) {
-            val text = parse("**one**") { plainText() }
-            assertEquals("one", text.requirePlainText())
-            assertFailsWith<IllegalStateException> { text.requireExtraction() }
-            assertFailsWith<IllegalStateException> { text.requireDocument() }
-            assertFailsWith<IllegalStateException> { text.requireReferenceEmbeddingPlan() }
-            assertFailsWith<IllegalStateException> { text.requireUnembeddedReferences() }
-            val tree = parse("two") { ast() }
-            assertEquals("two", tree.requireDocument().source)
-            val inline = parseInline("two") { ast() }.requireDocument()
-            assertIs<Text>(inline.children.single().payload)
-            assertFailsWith<IllegalStateException> { tree.requirePlainText() }
-            assertFailsWith<IllegalArgumentException> { parse("empty") {} }
-            assertFailsWith<IllegalArgumentException> {
-                parse("conflict") {
-                    plainText()
-                    plainText(whitespace = WhitespacePolicy.PRESERVE)
-                }
-            }
-            assertFailsWith<IllegalArgumentException> {
-                parse("conflict") {
-                    extract(Origin("https://one.test"))
-                    extract(Origin("https://two.test"))
-                }
-            }
-            val next = parse("three") { extract() }
-            assertEquals("three", next.requireExtraction().messageMarkdown)
-            assertEquals("one", text.requirePlainText())
-        }
-
-    @Test
-    fun sharesConsumerOptionsAcrossDocumentsAndProjections() =
-        withParser(v1) {
-            val origin = "https://q.example.test"
+    fun combinesDifferentOptionsForTheSameConsumerKind() =
+        withRuntime { runtime ->
+            val origin = Origin("https://q.example.test")
             val file = "00000000-0000-0000-0000-000000000001"
-            val source = "first\n\n$origin/files/$file"
-            val document = parse(source)
-            val text = withPlainTextRenderer(Origin(origin), WhitespacePolicy.PRESERVE) { render(document) }
-            val info = withMessageExtractor(Origin(origin)) { extract(document) }
-            assertContains(text, '\n')
-            assertEquals(listOf(file), info.attachments)
+            val source = "first\n\nhttps://q.example.test/files/$file"
+            val collapsed = runtime.createPlainTextRenderer(origin)
+            val preserved = runtime.createPlainTextRenderer(origin, WhitespacePolicy.PRESERVE)
+            val local = runtime.createMessageExtractor(origin)
+            val remote = runtime.createMessageExtractor(Origin("https://other.example.test"))
+            val output = combine(combine(collapsed, preserved, ::Pair), combine(local, remote, ::Pair), ::Pair)
+            val grammar = runtime.compile(v1)
+            val (texts, extractions) = grammar.withOutput(output).parse(source)
+            val document = grammar.withOutput(ast).parse(source)
 
-            val result =
-                parse(source) {
-                    extract(Origin(origin))
-                    plainText(Origin(origin), WhitespacePolicy.PRESERVE)
+            assertEquals("first [添付ファイル]", texts.first)
+            assertContains(texts.second, '\n')
+            assertEquals(preserved.render(document), texts.second)
+            assertEquals(listOf(file), extractions.first.attachments)
+            assertTrue(extractions.second.attachments.isEmpty())
+            assertEquals(local.extract(document), extractions.first)
+        }
+
+    @Test
+    fun evaluatesSharedOutputsOnceAndSharesTheDocumentWithSyntax() =
+        withRuntime { runtime ->
+            val grammar = runtime.compile(v1)
+            val renderer = runtime.createPlainTextRenderer()
+            var calls = 0
+            val text =
+                renderer.map {
+                    calls++
+                    it
                 }
-            assertEquals(text, result.requirePlainText())
-            assertEquals(info, result.requireExtraction())
+            val document = combine(ast, ast.withSyntax(), ::Pair)
+            val output = combine(document, combine(text, text, ::Pair), ::Pair)
+            val parser = grammar.withOutput(output)
+            val (trees, texts) = parser.parseInline("one")
+
+            assertSame(trees.first, trees.second)
+            assertIs<Text>(
+                trees.first.children
+                    .single()
+                    .payload,
+            )
+            assertEquals("one" to "one", texts)
+            assertEquals(1, calls)
+            assertEquals("two" to "two", parser.parse("**two**").second)
+            assertEquals(2, calls)
+        }
+
+    @Test
+    fun mapsCanReenterTheGrammarAndCloseTheirOwnParser() =
+        withRuntime { runtime ->
+            val grammar = runtime.compile(v1)
+            val nested = grammar.withOutput(ast)
+            lateinit var parser: Parser<Pair<String, String>>
+            val text =
+                runtime.createPlainTextRenderer().map {
+                    parser.close()
+                    nested.parseInline(it).source
+                }
+            parser = grammar.withOutput(combine(text, references.unembeddedSource, ::Pair))
+
+            assertEquals("one" to "**one**", parser.parse("**one**"))
+            assertFailsWith<IllegalStateException> { parser.parse("closed") }
+            assertEquals("two", nested.parse("two").source)
         }
 
     @Test
     fun projectionsMatchIndependentConsumersAndPreserveJobOrder() =
-        withParser(v1) {
+        withRuntime { runtime ->
             val id = "00000000-0000-0000-0000-000000000001"
             val file = "00000000-0000-0000-0000-000000000002"
             val origin = "https://q.example.test"
             val source = """**!{"type":"user","id":"$id","raw":"@alice"}** $origin/files/$file"""
-            val result =
-                parse(source) {
-                    plainText(Origin(origin))
-                    ast()
-                    extract(Origin(origin))
-                    planReferenceEmbedding()
-                    unembedReferences()
-                    plainText(Origin(origin))
-                }
-            assertEquals("@alice [添付ファイル]", result.requirePlainText())
-            assertEquals(listOf(id), result.requireExtraction().references.mentions)
-            assertEquals(listOf(file), result.requireExtraction().attachments)
-            assertTrue(result.requireReferenceEmbeddingPlan().candidates.isEmpty())
-            assertEquals("**@alice** $origin/files/$file", result.requireUnembeddedReferences())
-            assertEquals(result.requireExtraction(), withMessageExtractor(Origin(origin)) { extract(result.requireDocument()) })
-            assertEquals(result.requirePlainText(), withPlainTextRenderer(Origin(origin)) { render(result.requireDocument()) })
+            val renderer = runtime.createPlainTextRenderer(Origin(origin))
+            val extractor = runtime.createMessageExtractor(Origin(origin))
+            val rendered = combine(renderer, extractor, ::Pair)
+            val links = combine(references.embeddingPlan, references.unembeddedSource, ::Pair)
+            val output = combine(ast, combine(rendered, links, ::Pair), ::Pair)
+            val (document, results) = runtime.compile(v1).withOutput(output).parse(source)
+            val (text, extraction) = results.first
+            val (plan, unembedded) = results.second
+
+            assertEquals("@alice [添付ファイル]", text)
+            assertEquals(listOf(id), extraction.references.mentions)
+            assertEquals(listOf(file), extraction.attachments)
+            assertTrue(plan.candidates.isEmpty())
+            assertEquals("**@alice** $origin/files/$file", unembedded)
+            assertEquals(extraction, extractor.extract(document))
+            assertEquals(text, renderer.render(document))
         }
 
     @Test
     fun projectsWithoutAstAndPlansAtByteOffsets() =
-        withParser(v1) {
-            val result = parseInline("😀 @alice") { planReferenceEmbedding() }
-            val candidates = result.requireReferenceEmbeddingPlan().candidates
+        withRuntime { runtime ->
+            val parser = runtime.compile(v1).withOutput(references.embeddingPlan)
+            val candidates = parser.parseInline("😀 @alice").candidates
             assertEquals(listOf(ReferenceKind.USER, ReferenceKind.GROUP), candidates.map { it.kind })
+
             for (candidate in candidates) {
                 assertEquals(Span(5, 11), candidate.span)
                 assertEquals("@alice", candidate.raw)
@@ -219,7 +224,7 @@ class ProjectionTest {
     @Test
     fun embeddingPlansKeepTheirOriginalSourceAndTryEachKindUntilOneResolves() {
         val source = "😀 @alice "
-        val plan = withParser(v1) { parseInline(source) { planReferenceEmbedding() }.requireReferenceEmbeddingPlan() }
+        val plan = withRuntime { it.compile(v1).withOutput(references.embeddingPlan).parseInline(source) }
         val id = "00000000-0000-0000-0000-000000000001"
         val calls = mutableListOf<ReferenceKind>()
 
@@ -234,7 +239,7 @@ class ProjectionTest {
 
         assertEquals(listOf(ReferenceKind.USER, ReferenceKind.GROUP), calls)
         assertEquals("""😀 !{"type":"group","raw":"@alice","id":"$id"} """, embedded)
-        assertEquals(source, withParser(v1) { parseInline(embedded) { unembedReferences() }.requireUnembeddedReferences() })
+        assertEquals(source, withRuntime { it.compile(v1).withOutput(references.unembeddedSource).parseInline(embedded) })
 
         calls.clear()
         plan.apply { kind, _ ->
@@ -246,29 +251,28 @@ class ProjectionTest {
 
     @Test
     fun singleOutputsMatchBatchResultsForBothModes() =
-        withParser(v1) {
+        withRuntime { runtime ->
             val source = "**Hi** @alice"
-            val origin = "https://q.example.test"
-            val outputs: ParseScope.() -> Unit = {
-                plainText(Origin(origin), WhitespacePolicy.PRESERVE)
-                extract(Origin(origin))
-                planReferenceEmbedding()
-                unembedReferences()
-            }
+            val origin = Origin("https://q.example.test")
+            val grammar = runtime.compile(v1)
+            val renderer = runtime.createPlainTextRenderer(origin, WhitespacePolicy.PRESERVE)
+            val extractor = runtime.createMessageExtractor(origin)
+            val rendered = combine(renderer, extractor, ::Pair)
+            val links = combine(references.embeddingPlan, references.unembeddedSource, ::Pair)
+            val batch = grammar.withOutput(combine(rendered, links, ::Pair))
+            val text = grammar.withOutput(renderer)
+            val info = grammar.withOutput(extractor)
+            val plan = grammar.withOutput(references.embeddingPlan)
+            val unembedded = grammar.withOutput(references.unembeddedSource)
 
             for (mode in ParseMode.entries) {
-                val run: (ParseScope.() -> Unit) -> ParseResult = { select ->
-                    when (mode) {
-                        ParseMode.DOCUMENT -> parse(source, select)
-                        ParseMode.INLINE -> parseInline(source, select)
-                    }
-                }
-                val batch = run(outputs)
-                assertEquals(batch.requirePlainText(), run { plainText(Origin(origin), WhitespacePolicy.PRESERVE) }.requirePlainText())
-                assertEquals(batch.requireExtraction(), run { extract(Origin(origin)) }.requireExtraction())
-                assertEquals(batch.requireReferenceEmbeddingPlan(), run { planReferenceEmbedding() }.requireReferenceEmbeddingPlan())
-                assertEquals(batch.requireUnembeddedReferences(), run { unembedReferences() }.requireUnembeddedReferences())
+                fun <T> Parser<T>.read() = if (mode == ParseMode.DOCUMENT) parse(source) else parseInline(source)
+
+                val (values, references) = batch.read()
+                assertEquals(text.read() to info.read(), values)
+                assertEquals(plan.read() to unembedded.read(), references)
             }
-            assertEquals("", parse("") { plainText() }.requirePlainText())
+
+            assertEquals("", text.parse(""))
         }
 }

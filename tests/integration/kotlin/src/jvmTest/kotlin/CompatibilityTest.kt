@@ -1,3 +1,4 @@
+import jp.traq.markdown.core.Document
 import jp.traq.markdown.core.Node
 import jp.traq.markdown.core.SourceEdit
 import jp.traq.markdown.core.SourceText
@@ -7,14 +8,10 @@ import jp.traq.markdown.plugins.traq.Reference
 import jp.traq.markdown.plugins.traq.ReferenceKind
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.Origin
-import jp.traq.markdown.runtime.traq.Traq
 import jp.traq.markdown.runtime.traq.capabilities
-import jp.traq.markdown.runtime.traq.parse
-import jp.traq.markdown.runtime.traq.parseInline
-import jp.traq.markdown.runtime.traq.withParser
-import jp.traq.markdown.runtime.traq.withPlainTextRenderer
-import jp.traq.markdown.sdk.Parser
-import jp.traq.markdown.sdk.SyntaxMarkerKind
+import jp.traq.markdown.runtime.traq.references
+import jp.traq.markdown.runtime.traq.withRuntime
+import jp.traq.markdown.sdk.*
 import kotlinx.serialization.json.*
 import kotlin.test.*
 
@@ -28,33 +25,39 @@ class CompatibilityTest {
 
     @Test
     fun selectsOutputsWithoutRuntimeOptIn() {
-        fun source(parser: Parser<*>) = parser.parseInline("**hello**").source
+        fun preview(parser: Parser<Pair<Document, String>>) = parser.parseInline("**hello**")
 
-        fun preview(parser: Parser<Traq>) =
-            parser.parseInline(source(parser)) {
-                ast()
-                plainText()
+        val result =
+            withRuntime { runtime ->
+                val grammar = runtime.compile(v1)
+                val output = combine(ast, runtime.createPlainTextRenderer(), ::Pair)
+                preview(grammar.withOutput(output))
             }
 
-        val result = withParser(v1) { preview(this) }
-        assertEquals("**hello**", result.requireDocument().source)
-        assertEquals("hello", result.requirePlainText())
-        assertFailsWith<IllegalStateException> { result.requireExtraction() }
+        assertEquals("**hello**", result.first.source)
+        assertEquals("hello", result.second)
+
         val origin = Origin("https://q.example.test")
-        val preview: Pair<String, List<String>> =
-            withParser(v1) {
-                val outputs =
-                    parse("**hello**") {
-                        plainText(origin)
-                        extract(origin)
-                    }
-                outputs.requirePlainText() to outputs.requireExtraction().attachments
+        val summary: Pair<String, List<String>> =
+            withRuntime { runtime ->
+                val grammar = runtime.compile(v1)
+                val renderer = runtime.createPlainTextRenderer(origin)
+                val attachments = runtime.createMessageExtractor(origin).map { it.attachments }
+                grammar.withOutput(combine(renderer, attachments, ::Pair)).parse("**hello**")
             }
-        assertEquals("hello" to emptyList<String>(), preview)
-        withParser(v1) {
-            assertEquals("hello", parse("**hello**") { plainText() }.requirePlainText())
+
+        assertEquals("hello" to emptyList<String>(), summary)
+
+        withRuntime { runtime ->
+            val grammar = runtime.compile(v1)
+            val renderer = runtime.createPlainTextRenderer()
+            assertEquals("hello", grammar.withOutput(renderer).parse("**hello**"))
+
             val text = SourceText("😀 @alice")
-            val candidate = parseInline(text.text) { planReferenceEmbedding() }.requireReferenceEmbeddingPlan().candidates.first()
+            val parser = grammar.withOutput(combine(references.embeddingPlan, references.unembeddedSource, ::Pair))
+            val (plan, unembedded) = parser.parseInline(text.text)
+            assertEquals(text.text, unembedded)
+            val candidate = plan.candidates.first()
             assertEquals("@alice", text.slice(candidate.span))
             val reference = Reference("00000000-0000-0000-0000-000000000001", candidate.name, candidate.kind)
             assertEquals(candidate.kind, reference.type)
@@ -66,15 +69,18 @@ class CompatibilityTest {
         val source = "**hello** ![alt][asset]\n\n[asset]: https://example.com/image.png"
         assertTrue(capabilities.catalog.plugins.isNotEmpty())
         assertTrue(capabilities.limits.document.sourceBytes >= source.length)
-        val parsed = withParser(v1) { parseWithSyntax(source) }
-        val document = parsed.document
+        val document =
+            withRuntime { runtime ->
+                runtime.compile(v1).withOutput(ast.withSyntax()).parse(source)
+            }
+
         val paragraph = document.children.first()
         val strong = paragraph.children.first()
         assertSame(paragraph, document.parentOf(strong))
         assertSame(paragraph.children[1], document.nextSiblingOf(strong))
-        val syntax = assertNotNull(parsed.syntaxFor(strong))
+        val syntax = assertNotNull(document.syntaxFor(strong))
         assertEquals(SyntaxMarkerKind.OPEN, syntax.markers.first().kind)
-        assertEquals(SyntaxMarkerKind.DEFINITION, parsed.detachedMarkers.first().kind)
+        assertEquals(SyntaxMarkerKind.DEFINITION, document.detachedMarkers.first().kind)
     }
 
     @Test
@@ -114,9 +120,11 @@ class CompatibilityTest {
 
     @Test
     fun blockAndInlineTrees() =
-        withParser(v1) {
+        withRuntime { runtime ->
+            val parser = runtime.compile(v1).withOutput(ast)
             val fixtures = cases("traq/traq-v1-commonmark") + cases("traq/traq-v1-extensions")
             assertEquals(673, fixtures.size)
+
             for (case in fixtures) {
                 val expected = case.getValue("expected").jsonObject
                 for (mode in listOf("block", "inline")) {
@@ -127,7 +135,7 @@ class CompatibilityTest {
                             .getValue("Ok")
                             .jsonObject
                     val source = tree.string("source")
-                    val document = if (mode == "block") parse(source) else parseInline(source)
+                    val document = if (mode == "block") parser.parse(source) else parser.parseInline(source)
                     checkTree(tree, document.children, "$mode of $source")
                 }
             }
@@ -135,7 +143,8 @@ class CompatibilityTest {
 
     @Test
     fun embedsReferencesFromSharedFixtures() =
-        withParser(v1) {
+        withRuntime { runtime ->
+            val parser = runtime.compile(v1).withOutput(references.embeddingPlan)
             val identities =
                 mapOf(
                     ReferenceKind.USER to
@@ -153,12 +162,13 @@ class CompatibilityTest {
                         ),
                     ReferenceKind.CHANNEL to mapOf("a" to "ea452867-553b-4808-a14f-a47ee0009ee6"),
                 )
-            val file = requireNotNull(this@CompatibilityTest.javaClass.getResource("/traq/embedding.json"))
+
+            val file = requireNotNull(javaClass.getResource("/traq/embedding.json"))
 
             for (case in Json.parseToJsonElement(file.readText()).jsonArray) {
                 val source = case.jsonArray[0].jsonPrimitive.content
                 val expected = case.jsonArray[1].jsonPrimitive.content
-                val plan = parse(source) { planReferenceEmbedding() }.requireReferenceEmbeddingPlan()
+                val plan = parser.parse(source)
 
                 assertEquals(expected, plan.apply { kind, name -> identities.getValue(kind)[name] }, source)
             }
@@ -166,15 +176,15 @@ class CompatibilityTest {
 
     @Test
     fun plainTextFromOwnedDocuments() =
-        withParser(v1) {
-            val parser = this
-            withPlainTextRenderer(origin = Origin("https://q.example.test")) {
-                val fixtures = cases("traq/processing-plain-text")
-                assertEquals(787, fixtures.size)
-                for (case in fixtures) {
-                    val document = parser.parse(case.string("source"))
-                    assertEquals(case.string("plainText"), render(document), case.string("name"))
-                }
+        withRuntime { runtime ->
+            val parser = runtime.compile(v1).withOutput(ast)
+            val renderer = runtime.createPlainTextRenderer(Origin("https://q.example.test"))
+            val fixtures = cases("traq/processing-plain-text")
+            assertEquals(787, fixtures.size)
+
+            for (case in fixtures) {
+                val document = parser.parse(case.string("source"))
+                assertEquals(case.string("plainText"), renderer.render(document), case.string("name"))
             }
         }
 }

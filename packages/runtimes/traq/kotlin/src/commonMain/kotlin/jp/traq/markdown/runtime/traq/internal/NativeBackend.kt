@@ -4,12 +4,12 @@ import jp.traq.markdown.sdk.spi.*
 
 internal typealias ParserCall = (ByteArray, ParseMode) -> ByteArray
 
-internal class NativeParser(
+internal class NativeGrammar(
     private val parseCall: ParserCall,
     private val syntaxCall: ParserCall,
-    private val projectCall: ParserCall,
+    private val prepareCall: (ByteArray) -> NativeParser,
     private val release: () -> Unit,
-) : ParserBackend {
+) : GrammarBackend {
     override fun parse(
         source: ByteArray,
         mode: ParseMode,
@@ -20,10 +20,19 @@ internal class NativeParser(
         mode: ParseMode,
     ) = syntaxCall(source, mode)
 
-    fun project(
-        request: ByteArray,
+    override fun prepare(options: ByteArray): NativeParser = prepareCall(options)
+
+    override fun close() = release()
+}
+
+internal class NativeParser(
+    private val parseCall: ParserCall,
+    private val release: () -> Unit,
+) : PreparedBackend {
+    override fun parse(
+        source: ByteArray,
         mode: ParseMode,
-    ) = projectCall(request, mode)
+    ) = parseCall(source, mode)
 
     override fun close() = release()
 }

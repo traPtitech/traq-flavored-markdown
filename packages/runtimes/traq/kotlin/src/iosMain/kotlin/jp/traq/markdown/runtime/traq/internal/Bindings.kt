@@ -3,6 +3,7 @@
 package jp.traq.markdown.runtime.traq.internal
 
 import cnames.structs.TfmExtractor
+import cnames.structs.TfmGrammar
 import cnames.structs.TfmParser
 import cnames.structs.TfmRenderer
 import jp.traq.markdown.ffi.*
@@ -46,9 +47,7 @@ private fun <P : CPointed, T : AutoCloseable> create(
         created(out.value, free, reply::takeBytes, bind)
     }
 
-private fun CPointer<TfmParser>.parserCall(
-    call: (CPointer<TfmParser>, CPointer<UByteVar>?, ULong, UInt) -> CValue<TfmBuffer>,
-): ParserCall =
+private fun <P : CPointed> CPointer<P>.parserCall(call: (CPointer<P>, CPointer<UByteVar>?, ULong, UInt) -> CValue<TfmBuffer>): ParserCall =
     { bytes, mode ->
         val flag =
             when (mode) {
@@ -58,12 +57,21 @@ private fun CPointer<TfmParser>.parserCall(
         bytes.borrow { data, len -> call(this, data, len, flag) }.takeBytes()
     }
 
-internal actual fun nativeParser(configuration: ByteArray?): NativeParser =
-    create<TfmParser, NativeParser>(configuration, ::tfm_parser_create, ::tfm_parser_free) { ptr, release ->
-        NativeParser(
+private fun CPointer<TfmGrammar>.prepareParser(options: ByteArray): NativeParser =
+    create<TfmParser, NativeParser>(
+        options,
+        { data, len, out -> tfm_parser_create(this, data, len, out) },
+        ::tfm_parser_free,
+    ) { ptr, release ->
+        NativeParser(ptr.parserCall(::tfm_parse_prepared), release)
+    }
+
+internal actual fun nativeGrammar(configuration: ByteArray?): NativeGrammar =
+    create<TfmGrammar, NativeGrammar>(configuration, ::tfm_grammar_create, ::tfm_grammar_free) { ptr, release ->
+        NativeGrammar(
             ptr.parserCall(::tfm_parse),
             ptr.parserCall(::tfm_parse_with_syntax),
-            ptr.parserCall(::tfm_project_document),
+            ptr::prepareParser,
             release,
         )
     }

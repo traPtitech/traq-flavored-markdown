@@ -18,12 +18,17 @@ private fun <T : AutoCloseable> create(
 private fun Long.parserCall(call: (Long, ByteArray, Boolean) -> ByteArray): ParserCall =
     { bytes, mode -> call(this, bytes, mode == ParseMode.INLINE) }
 
-internal actual fun nativeParser(configuration: ByteArray?): NativeParser =
-    create({ Jni.createParser(configuration, it) }, Jni::freeParser) { handle, release ->
-        NativeParser(
+private fun Long.prepareParser(options: ByteArray): NativeParser =
+    create({ Jni.prepareParser(this, options, it) }, Jni::freeParser) { handle, release ->
+        NativeParser(handle.parserCall(Jni::parsePrepared), release)
+    }
+
+internal actual fun nativeGrammar(configuration: ByteArray?): NativeGrammar =
+    create({ Jni.createGrammar(configuration, it) }, Jni::freeGrammar) { handle, release ->
+        NativeGrammar(
             handle.parserCall(Jni::parse),
             handle.parserCall(Jni::parseWithSyntax),
-            handle.parserCall(Jni::project),
+            handle::prepareParser,
             release,
         )
     }

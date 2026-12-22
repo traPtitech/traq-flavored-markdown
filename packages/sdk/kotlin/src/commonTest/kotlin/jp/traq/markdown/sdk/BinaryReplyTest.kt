@@ -28,7 +28,7 @@ class BinaryReplyTest {
         val parsed = replyFrame(document, syntax)
         val projected = replyFrame(document, syntax, "[]")
 
-        assertEquals("text", codec.decodeSyntax(parsed, "text").document.source)
+        assertEquals("text", codec.decodeSyntax(parsed, "text").source)
         assertFailsWith<ProtocolException> { codec.decodeSyntax(projected, "text") }
         assertFailsWith<ProtocolException> { codec.decodeProjection(parsed, "text", true, 0, includeSyntax = true) }
 
@@ -50,10 +50,10 @@ class BinaryReplyTest {
         bytes.fill(0)
 
         val parsed = assertNotNull(frame.syntax)
-        assertSame(parsed.document, frame.document)
+        assertSame(parsed, frame.document)
         assertEquals(
             "日",
-            parsed.document.slice(
+            parsed.slice(
                 parsed.detachedMarkers
                     .single()
                     .spans

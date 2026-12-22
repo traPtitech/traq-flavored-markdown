@@ -67,13 +67,13 @@ class PayloadTransportTest {
         assertEquals(0, Record.flags.read(ordinary.writeFrame(document), Header.SIZE))
         assertFailsWith<ProtocolException> { ordinary.readFrame(layout.writeFrame(document), "x") }
         assertFailsWith<IllegalArgumentException> {
-            RuntimeBinding<TestRuntime, ParserBackend>(schema, entries, 1024, 1024, sourceText.copy(kind = "missing"))
+            RuntimeBinding(schema, entries, 1024, 1024, sourceText.copy(kind = "missing"))
         }
         assertFailsWith<IllegalArgumentException> {
-            RuntimeBinding<TestRuntime, ParserBackend>(schema, entries, 1024, 1024, sourceText.copy(field = "typo"))
+            RuntimeBinding(schema, entries, 1024, 1024, sourceText.copy(field = "typo"))
         }
         assertFailsWith<IllegalArgumentException> {
-            RuntimeBinding<TestRuntime, ParserBackend>(
+            RuntimeBinding(
                 labels,
                 Json.parseToJsonElement(labelLayout).jsonArray,
                 1024,
@@ -106,10 +106,10 @@ class PayloadTransportTest {
     fun rejectsUnknownDuplicateAndIncompatibleKinds() {
         val mismatch = Json.parseToJsonElement("""[["custom.literal",{"object":[]}]]""").jsonArray
         val duplicate = kotlinx.serialization.json.JsonArray(entries + entries)
-        assertFailsWith<IllegalArgumentException> { RuntimeBinding<TestRuntime, ParserBackend>(schema, mismatch, 1024, 1024) }
-        assertFailsWith<IllegalArgumentException> { RuntimeBinding<TestRuntime, ParserBackend>(schema, duplicate, 1024, 1024) }
+        assertFailsWith<IllegalArgumentException> { RuntimeBinding(schema, mismatch, 1024, 1024) }
+        assertFailsWith<IllegalArgumentException> { RuntimeBinding(schema, duplicate, 1024, 1024) }
         assertFailsWith<IllegalArgumentException> {
-            RuntimeBinding<TestRuntime, ParserBackend>(DocumentSchema(emptyMap()), entries, 1024, 1024)
+            RuntimeBinding(DocumentSchema(emptyMap()), entries, 1024, 1024)
         }
     }
 
@@ -254,7 +254,7 @@ class PayloadTransportTest {
             labelLayout.replace("uint", "float"),
         )) {
             assertFailsWith<IllegalArgumentException> {
-                RuntimeBinding<TestRuntime, ParserBackend>(labels, Json.parseToJsonElement(mismatch).jsonArray, 1024, 1024)
+                RuntimeBinding(labels, Json.parseToJsonElement(mismatch).jsonArray, 1024, 1024)
             }
         }
     }

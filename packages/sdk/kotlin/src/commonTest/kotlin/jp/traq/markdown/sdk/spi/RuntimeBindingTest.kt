@@ -20,7 +20,7 @@ class RuntimeBindingTest {
         DocumentSchema(mapOf("word" to nodeDefinition<Word>("inline", Children.Leaf, record(Word::value, StringShape, ::Word))))
     private val shape = """{"object":[["value","string"]]}"""
     private val binding =
-        RuntimeBinding<TestRuntime, ParserBackend>(
+        RuntimeBinding(
             schema,
             Json.parseToJsonElement("""[["word",$shape]]""").jsonArray,
             1024,
@@ -36,7 +36,7 @@ class RuntimeBindingTest {
     fun parserOnlyBackendOwnsOneScopeAndSupportsCustomPayloads() {
         var closes = 0
         val backend =
-            object : ParserBackend {
+            object : GrammarBackend {
                 override fun parse(
                     source: ByteArray,
                     mode: ParseMode,
@@ -55,46 +55,88 @@ class RuntimeBindingTest {
                 }
             }
         val parsed =
-            binding.withParser(open = { backend }) {
-                parseInline("日本語")
+            binding.openRuntime().use { runtime ->
+                runtime.openGrammar { backend }.withOutput(ast).parseInline("日本語")
             }
         assertEquals(1, closes)
         assertEquals(Word("日本語"), parsed.children.single().payload)
     }
 
     @Test
-    fun runsCustomOperationsOnTheOpenBackend() {
-        val binding = RuntimeBinding<TestRuntime, TestBackend>(schema, JsonArray(emptyList()), 1024, 1024)
-        val backend = TestBackend({ _, _ -> fail("Unexpected parse") })
-        val bytes = byteArrayOf(0, -1, 42)
-        binding.withParser(open = { backend }) {
-            val reply =
-                binding.call(this, bytes) { actual, request ->
-                    assertSame<TestBackend>(backend, actual)
-                    request
-                }
-            assertContentEquals(bytes, reply)
+    fun preparesOneCustomJobForRepeatedOutputsAndPassesSourceSeparately() {
+        val job = buildJsonObject { put("kind", "wordCount") }
+        val output = binding.output(job) { value, source -> source to value.jsonPrimitive.int }
+        var preparations = 0
+        val modes = mutableListOf<ParseMode>()
+        val parse: TestCall = { bytes, mode ->
+            modes.add(mode)
+            assertEquals("日本語\u0000", bytes.decodeToString())
+            replyFrame(results = "[1]")
+        }
+        val backend =
+            TestBackend(
+                prepareParser = { options ->
+                    preparations++
+                    val request = decodeJson(options).jsonObject
+                    assertFalse("source" in request)
+                    assertFalse(request.getValue("ast").jsonPrimitive.boolean)
+                    assertEquals(listOf(job), request.getValue("jobs").jsonArray.toList())
+                    TestParser(parse)
+                },
+            )
+
+        binding.openRuntime().use { runtime ->
+            val parser = runtime.openGrammar { backend }.withOutput(combine(output, output, ::Pair))
+            assertEquals(1, preparations)
+
+            val (first, second) = parser.parse("日本語\u0000")
+            assertEquals("日本語\u0000" to 1, first)
+            assertSame(first, second)
+            assertEquals(first, parser.parseInline("日本語\u0000").first)
+            assertEquals(listOf(ParseMode.DOCUMENT, ParseMode.INLINE), modes)
+            assertEquals(1, preparations)
         }
     }
 
     @Test
-    fun customCallsCheckBothLimitsAtTheBackendBoundary() {
-        val small = RuntimeBinding<TestRuntime, ParserBackend>(schema, JsonArray(emptyList()), 2, 3)
-        val backend = TestBackend({ _, _ -> fail("Unexpected parse") })
+    fun checksOptionsSourceAndReplySizeAtTheirOwnBoundaries() {
+        val job = buildJsonObject { put("kind", "word") }
+        val limit = projectionOptions(false, false, listOf(job)).size
+        val source = "x".repeat(limit)
+        val valid = replyFrame(results = "[1]")
+        val small = RuntimeBinding(DocumentSchema(emptyMap()), JsonArray(emptyList()), limit, valid.size)
+        val output = small.output(job) { value, _ -> value.jsonPrimitive.int }
+        var calls = 0
+        var preparations = 0
+        val parse: TestCall = { bytes, _ ->
+            calls++
+            assertEquals(limit, bytes.size)
+            if (calls == 1) valid else replyFrame(results = "[10]")
+        }
+        val backend =
+            TestBackend(
+                prepareParser = {
+                    preparations++
+                    assertEquals(limit, it.size)
+                    TestParser(parse)
+                },
+            )
 
-        small.withParser({ backend }) {
-            val failure =
-                assertFailsWith<MarkdownException> {
-                    small.call(this, ByteArray(3)) { _, _ -> fail("Oversized request reached backend") }
-                }
+        small.openRuntime().use { runtime ->
+            val grammar = runtime.openGrammar { backend }
+            val tooLarge = small.output(buildJsonObject { put("kind", "words") }) { _, _ -> Unit }
+            val optionsError = assertFailsWith<MarkdownException> { grammar.withOutput(tooLarge) }
+            assertEquals("input_bytes", optionsError.error.resource)
+            assertEquals(0, preparations)
 
-            assertEquals(ErrorCode.RESOURCE_LIMIT, failure.error.code)
-            assertEquals("input_bytes", failure.error.resource)
-            assertEquals(3, small.call(this, ByteArray(2)) { _, _ -> ByteArray(3) }.size)
-
-            assertFailsWith<ProtocolException> {
-                small.call(this, ByteArray(2)) { _, _ -> ByteArray(4) }
-            }
+            val parser = grammar.withOutput(output)
+            val sourceError = assertFailsWith<MarkdownException> { parser.parse(source + "x") }
+            assertEquals(ErrorCode.RESOURCE_LIMIT, sourceError.error.code)
+            assertEquals("input_bytes", sourceError.error.resource)
+            assertEquals(0, calls)
+            assertEquals(1, parser.parse(source))
+            assertFailsWith<ProtocolException> { parser.parse(source) }
+            assertEquals(2, calls)
         }
     }
 
@@ -109,20 +151,76 @@ class RuntimeBindingTest {
                 override fun close() = Unit
             }
 
-        binding.withConsumer({ backend }) { consumer ->
+        binding.openRuntime().use { runtime ->
+            val consumer = runtime.openConsumer { backend }
             assertSame(reply, consumer.consume(original))
 
             reply = ByteArray(1025)
-            assertFailsWith<ProtocolException> { consumer.consume(original) }
+            assertFailsWith<ProtocolException> { consumer.consume(original) { fail("Oversized reply reached decoder") } }
+            assertFailsWith<IllegalStateException> { consumer.consume(original) }
         }
     }
 
     @Test
-    fun rejectsCallsFromAnotherBindingOfTheSameRuntime() {
-        testBinding.withParser(open = { TestBackend({ _, _ -> fail("Unexpected backend call") }) }) {
-            assertFailsWith<IllegalArgumentException> {
-                binding.call(this, byteArrayOf()) { _, _ -> fail("Unexpected operation on another binding") }
+    fun aBrokenReplyOnlyClosesTheAffectedConsumer() {
+        val original = document("a")
+        var reply = """{"error":{"code":"invalid_request","message":"failed"}}""".encodeToByteArray()
+        var closes = 0
+
+        fun backend() =
+            object : DocumentBackend {
+                override fun consume(document: ByteArray): ByteArray = reply
+
+                override fun close() {
+                    closes++
+                }
             }
+
+        binding.openRuntime().use { runtime ->
+            val consumer = runtime.openConsumer { backend() }
+            val sibling = runtime.openConsumer { backend() }
+            assertFailsWith<MarkdownException> { consumer.consume(original) { decodeReply(it) } }
+            assertEquals(0, closes)
+
+            reply = """{"ok":"word"}""".encodeToByteArray()
+            assertEquals(JsonPrimitive("word"), consumer.consume(original) { decodeReply(it) })
+
+            reply = """{"unexpected":true}""".encodeToByteArray()
+            assertFailsWith<ProtocolException> { consumer.consume(original) { decodeReply(it) } }
+            assertEquals(1, closes)
+            assertFailsWith<IllegalStateException> { consumer.consume(original) }
+
+            reply = """{"ok":null}""".encodeToByteArray()
+            assertEquals(JsonNull, sibling.consume(original) { decodeReply(it) })
+        }
+
+        assertEquals(2, closes)
+    }
+
+    @Test
+    fun validatesBindingAndConsumerOwnershipBeforePreparation() {
+        val backend =
+            object : DocumentBackend {
+                override fun consume(document: ByteArray): ByteArray = fail("Unexpected standalone operation")
+
+                override fun close() = Unit
+            }
+        val job = buildJsonObject { put("kind", "word") }
+
+        binding.openRuntime().use { runtime ->
+            val grammar = runtime.openGrammar { TestBackend() }
+            assertFailsWith<IllegalArgumentException> { grammar.withOutput(testOutput) }
+
+            binding.openRuntime().use { other ->
+                val consumer = other.openConsumer { backend }
+                val output = consumer.output(job) { value, _ -> value }
+                assertFailsWith<IllegalArgumentException> { grammar.withOutput(output) }
+            }
+
+            val consumer = runtime.openConsumer { backend }
+            val output = consumer.output(job) { value, _ -> value }
+            consumer.close()
+            assertFailsWith<IllegalStateException> { grammar.withOutput(output) }
         }
     }
 
@@ -143,9 +241,9 @@ class RuntimeBindingTest {
             }
         lateinit var escaped: DocumentConsumer
         assertFailsWith<MarkdownException> {
-            binding.withConsumer({ backend }) {
-                escaped = it
-                decodeReply(it.consume(original))
+            binding.openRuntime().use { runtime ->
+                escaped = runtime.openConsumer { backend }
+                escaped.consume(original) { decodeReply(it) }
             }
         }
         assertEquals(1, closes)

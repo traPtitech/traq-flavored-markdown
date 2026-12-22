@@ -35,11 +35,17 @@ data class Visit(
 )
 
 /** An immutable tree indexed by the parser's syntax order. */
-class Document internal constructor(
+open class Document private constructor(
     val sourceText: SourceText,
     val children: List<Node>,
+    private val nodes: List<Node>,
 ) {
-    private val nodes =
+    /** Subclasses attach facts to the same immutable node identities. */
+    protected constructor(document: Document) : this(document.sourceText, document.children, document.nodes)
+
+    internal constructor(sourceText: SourceText, children: List<Node>) : this(
+        sourceText,
+        children,
         buildList(children.lastOrNull()?.subtreeEnd ?: 0) {
             fun append(nodes: List<Node>) {
                 for (i in nodes.indices) {
@@ -49,7 +55,9 @@ class Document internal constructor(
                 }
             }
             append(children)
-        }
+        },
+    )
+
     val nodeCount: Int get() = nodes.size
     val source: String get() = sourceText.text
 

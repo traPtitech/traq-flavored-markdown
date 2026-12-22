@@ -15,31 +15,69 @@ import kotlin.test.*
 class GrammarTest {
     @Test
     fun removingAndRestoringMathPreservesTheOriginalGrammar() {
-        val source = "\$x\$"
-        val withoutMath = v1.without(MATH)
-        assertIs<Text>(withParser(withoutMath) { parseInline(source) }.children.single().payload)
-        assertIs<InlineMath>(withParser(withoutMath.with(MATH)) { parseInline(source) }.children.single().payload)
-        assertIs<InlineMath>(withParser(v1) { parseInline(source) }.children.single().payload)
+        withRuntime { runtime ->
+            fun payload(recipe: Grammar) =
+                runtime.compile(recipe).use { grammar ->
+                    val document = grammar.withOutput(ast).parseInline("\$x\$")
+                    document.children.single().payload
+                }
+
+            val withoutMath = v1.without(MATH)
+            assertIs<Text>(payload(withoutMath))
+            assertIs<InlineMath>(payload(withoutMath.with(MATH)))
+            assertIs<InlineMath>(payload(v1))
+        }
     }
 
     @Test
     fun customGrammarsUseTheProfileRuleOrder() {
-        val source = ":wave:"
-        val core = withParser(grammarOf(CORE)) { parseInline(source) }
-        assertIs<Text>(core.children.single().payload)
+        withRuntime { runtime ->
+            val source = ":wave:"
+            val core = runtime.compile(grammarOf(CORE)).withOutput(ast)
+            assertIs<Text>(
+                core
+                    .parseInline(source)
+                    .children
+                    .single()
+                    .payload,
+            )
 
-        val custom = grammarOf(Syntax.STAMP, MATH, CORE)
-        withParser(custom) {
-            assertIs<Stamp>(parseInline(source).children.single().payload)
-            assertIs<InlineMath>(parseInline("\$x\$").children.single().payload)
+            val custom = runtime.compile(grammarOf(Syntax.STAMP, MATH, CORE)).withOutput(ast)
+            assertIs<Stamp>(
+                custom
+                    .parseInline(source)
+                    .children
+                    .single()
+                    .payload,
+            )
+            assertIs<InlineMath>(
+                custom
+                    .parseInline("\$x\$")
+                    .children
+                    .single()
+                    .payload,
+            )
         }
     }
 
     @Test
     fun v1UsesBangForSpoilers() {
-        withParser(v1) {
-            assertIs<Spoiler>(parseInline("!!secret!!").children.single().payload)
-            assertIs<Text>(parseInline("||secret||").children.single().payload)
+        withRuntime { runtime ->
+            val parser = runtime.compile(v1).withOutput(ast)
+            assertIs<Spoiler>(
+                parser
+                    .parseInline("!!secret!!")
+                    .children
+                    .single()
+                    .payload,
+            )
+            assertIs<Text>(
+                parser
+                    .parseInline("||secret||")
+                    .children
+                    .single()
+                    .payload,
+            )
         }
     }
 
@@ -49,7 +87,7 @@ class GrammarTest {
             grammar: Grammar,
             path: String,
         ) {
-            val failure = assertFailsWith<MarkdownException> { withParser(grammar) { fail("Unexpected parser") } }
+            val failure = assertFailsWith<MarkdownException> { withRuntime { runtime -> runtime.compile(grammar) } }
             assertEquals(ErrorCode.INVALID_REQUEST, failure.error.code)
             assertEquals(path, failure.error.path)
         }
@@ -60,11 +98,19 @@ class GrammarTest {
 
     @Test
     fun supportsIndependentGrammarsAndInlineSyntax() =
-        withParser(v1) {
-            val outer = this
+        withRuntime { runtime ->
+            val grammar = runtime.compile(v1)
+            val outer = grammar.withOutput(ast)
             val custom =
-                withParser(v1.without(Syntax.STAMP)) {
-                    assertIs<Text>(parseInline(":stamp:").children.single().payload)
+                runtime.compile(v1.without(Syntax.STAMP)).use { other ->
+                    val parser = other.withOutput(ast)
+                    assertIs<Text>(
+                        parser
+                            .parseInline(":stamp:")
+                            .children
+                            .single()
+                            .payload,
+                    )
                     assertEquals(
                         "commonmark.paragraph",
                         outer
@@ -73,16 +119,14 @@ class GrammarTest {
                             .single()
                             .kind,
                     )
-                    this
+                    parser
                 }
+
             assertFailsWith<IllegalStateException> { custom.parse("") }
-            val inline = parseInlineWithSyntax(":stamp:")
-            assertIs<Stamp>(
-                inline.document.children
-                    .single()
-                    .payload,
-            )
-            assertEquals(1, inline.document.nodeCount)
+
+            val inline = grammar.withOutput(ast.withSyntax()).parseInline(":stamp:")
+            assertIs<Stamp>(inline.children.single().payload)
+            assertEquals(1, inline.nodeCount)
             assertTrue(inline.detachedMarkers.isEmpty())
         }
 

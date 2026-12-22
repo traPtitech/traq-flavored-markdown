@@ -1,11 +1,9 @@
 package jp.traq.markdown.runtime.traq
 
 import jp.traq.markdown.core.*
-import jp.traq.markdown.core.schema.*
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.internal.*
 import jp.traq.markdown.sdk.*
-import jp.traq.markdown.sdk.spi.*
 import kotlinx.serialization.json.*
 import kotlin.test.*
 
@@ -17,13 +15,18 @@ class NativeContractTest {
         assertTrue(metadata.catalog.plugins.isNotEmpty())
         val limit = metadata.limits.document.sourceBytes
 
-        withParser(v1) {
+        withRuntime { runtime ->
+            val grammar = runtime.compile(v1)
+            val plain = grammar.withOutput(ast)
+            val syntax = grammar.withOutput(ast.withSyntax())
+            val text = grammar.withOutput(runtime.createPlainTextRenderer())
+
             for (source in listOf("a".repeat(limit + 1), "日".repeat(limit / 3 + 1), "\u0000".repeat(200_000))) {
                 val failures =
                     listOf(
-                        assertFailsWith<MarkdownException> { parse(source) },
-                        assertFailsWith<MarkdownException> { parseInlineWithSyntax(source) },
-                        assertFailsWith<MarkdownException> { parse(source) { plainText() } },
+                        assertFailsWith<MarkdownException> { plain.parse(source) },
+                        assertFailsWith<MarkdownException> { syntax.parseInline(source) },
+                        assertFailsWith<MarkdownException> { text.parse(source) },
                     )
 
                 for (failure in failures) {
@@ -32,8 +35,9 @@ class NativeContractTest {
                 }
             }
 
-            assertTrue(parse("").children.isEmpty())
-            assertEquals("", parseInline("").source)
+            assertTrue(plain.parse("").children.isEmpty())
+            assertEquals("", syntax.parseInline("").source)
+            assertEquals("", text.parse(""))
         }
     }
 
@@ -53,17 +57,23 @@ class NativeContractTest {
 
     @Test
     fun invalidUnicodeHasTheSameErrorAcrossParseModes() =
-        withParser(v1) {
+        withRuntime { runtime ->
+            val grammar = runtime.compile(v1)
+            val plain = grammar.withOutput(ast)
+            val syntax = grammar.withOutput(ast.withSyntax())
+            val text = grammar.withOutput(runtime.createPlainTextRenderer())
             val bad = "\uD800"
+
             for (failure in listOf(
-                assertFailsWith<ValidationError> { parse(bad) },
-                assertFailsWith<ValidationError> { parseInlineWithSyntax(bad) },
-                assertFailsWith<ValidationError> { parse(bad) { plainText() } },
+                assertFailsWith<ValidationError> { plain.parse(bad) },
+                assertFailsWith<ValidationError> { syntax.parseInline(bad) },
+                assertFailsWith<ValidationError> { text.parse(bad) },
             )) {
                 assertEquals(ValidationError.Code.INVALID_UTF8, failure.code)
                 assertEquals("$.source", failure.path)
             }
-            assertEquals("$.origin", assertFailsWith<ValidationError> { parse("ok") { plainText(Origin(bad)) } }.path)
-            assertEquals("ok", parse("ok").source)
+
+            assertEquals("$.origin", assertFailsWith<ValidationError> { runtime.createPlainTextRenderer(Origin(bad)) }.path)
+            assertEquals("ok", plain.parse("ok").source)
         }
 }

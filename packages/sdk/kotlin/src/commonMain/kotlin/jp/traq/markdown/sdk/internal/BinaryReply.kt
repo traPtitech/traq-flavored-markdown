@@ -50,7 +50,7 @@ internal fun BinaryLayout.readReply(
         val syntax =
             if (includeSyntax) {
                 val owner = checkNotNull(document)
-                ParsedSyntax(owner, FrameReader(bytes, syntaxAt, resultsAt).syntax(owner))
+                SyntaxDocument(owner, FrameReader(bytes, syntaxAt, resultsAt).syntax(owner))
             } else {
                 null
             }
@@ -64,7 +64,7 @@ internal fun BinaryLayout.readReply(
                 }
             }
 
-        ProjectionReply(document, syntax, results)
+        ProjectionReply(syntax ?: document, syntax, results)
     }
 
 private fun FrameReader.syntax(document: Document): SyntaxRecords {

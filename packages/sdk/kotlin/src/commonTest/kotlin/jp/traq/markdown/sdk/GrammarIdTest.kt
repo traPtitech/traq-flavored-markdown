@@ -31,7 +31,7 @@ class GrammarIdTest {
                 rules = rules,
             )
         val binding =
-            RuntimeBinding<TestRuntime, TestBackend>(
+            RuntimeBinding(
                 DocumentSchema(emptyMap()),
                 JsonArray(emptyList()),
                 1024,

@@ -1,7 +1,7 @@
 package jp.traq.markdown.runtime.traq
 
 import jp.traq.markdown.core.*
-import jp.traq.markdown.core.schema.*
+import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.internal.*
 import jp.traq.markdown.sdk.*
 import jp.traq.markdown.sdk.spi.*
@@ -22,21 +22,37 @@ internal fun decodeCandidates(
 ): ReferenceEmbeddingPlan {
     val bytes = resultsFrame("""[{"candidates":[$candidates]}]""")
     val frame = Native.binding.codec.decodeProjection(bytes, source, includeDocument = false, resultCount = 1)
-    return decodeProjections(frame, listOf(Projection.PlanReferenceEmbedding), source).requireReferenceEmbeddingPlan()
+    return decodeProtocol("reference candidates") {
+        Projection.PlanReferenceEmbedding.decode(frame.results.single(), source)
+    }
 }
 
 class ProjectionCodecTest {
-    @Test
-    fun batchesSelectedOutputsOnceWithoutRequestingAnAst() {
-        var calls = 0
+    private fun preparedGrammar(prepare: (ByteArray) -> ParserCall): NativeGrammar {
         val unexpected: ParserCall = { _, _ -> error("Unexpected standalone parse") }
+        return NativeGrammar(unexpected, unexpected, { options -> NativeParser(prepare(options)) {} }) {}
+    }
+
+    @Test
+    fun preparesOrderedJobsOnceAndPassesOnlyMarkdownToTheParser() {
+        var preparations = 0
+        var calls = 0
+        val parse: ParserCall = { bytes, mode ->
+            calls++
+            val source = bytes.decodeToString()
+            assertEquals(if (calls == 1) ParseMode.DOCUMENT else ParseMode.INLINE, mode)
+            val info =
+                MessageExtraction(emptyList(), emptyList(), source, References(emptyList(), emptyList(), emptyList(), emptyList()))
+            resultsFrame("""[${Json.encodeToString(info)},${Json.encodeToString(source)}]""")
+        }
+
         val session =
-            NativeParser(unexpected, unexpected, { bytes, mode ->
-                calls++
-                assertEquals(ParseMode.DOCUMENT, mode)
-                val request = Json.parseToJsonElement(bytes.decodeToString()).jsonObject
+            preparedGrammar { options ->
+                preparations++
+                val request = Json.parseToJsonElement(options.decodeToString()).jsonObject
                 assertFalse(request.getValue("ast").jsonPrimitive.boolean)
-                assertFalse("syntax" in request)
+                assertFalse("source" in request)
+                assertFalse(request["syntax"]?.jsonPrimitive?.boolean == true)
                 val jobs = request.getValue("jobs").jsonArray
                 assertEquals(
                     listOf("extract", "plainText"),
@@ -46,23 +62,27 @@ class ProjectionCodecTest {
                             .jsonPrimitive.content
                     },
                 )
-                val info =
-                    MessageExtraction(emptyList(), emptyList(), "hello", References(emptyList(), emptyList(), emptyList(), emptyList()))
-                resultsFrame("""[${Json.encodeToString(info)},"hello"]""")
-            }) {}
-        val result =
-            Native.binding.withParser(open = { session }) {
-                parse("hello") {
-                    extract()
-                    plainText()
-                    extract()
-                    assertEquals(0, calls)
-                }
+                parse
             }
-        assertEquals("hello", result.requireExtraction().messageMarkdown)
-        assertEquals("hello", result.requirePlainText())
-        assertSame(result.requireExtraction(), result.requireExtraction())
-        assertEquals(1, calls)
+
+        Native.binding.openRuntime().use { runtime ->
+            val grammar = runtime.openGrammar { session }
+            val traq = TraqRuntime(runtime)
+            val extractor = traq.createMessageExtractor()
+            val text = traq.createPlainTextRenderer()
+            val parser = grammar.withOutput(combine(combine(extractor, text, ::Pair), extractor, ::Pair))
+            assertEquals(1, preparations)
+            assertEquals(0, calls)
+
+            val source = "😀\u0000\r\n"
+            val (first, same) = parser.parse(source)
+            assertEquals(source, first.first.messageMarkdown)
+            assertEquals(source, first.second)
+            assertSame(first.first, same)
+            assertEquals("two", parser.parseInline("two").first.second)
+            assertEquals(1, preparations)
+            assertEquals(2, calls)
+        }
     }
 
     @Test
@@ -75,8 +95,6 @@ class ProjectionCodecTest {
 
     @Test
     fun rejectsWrongResultCountsFormatsAndTypes() {
-        val unexpected: ParserCall = { _, _ -> error("Unexpected standalone parse") }
-
         for (reply in listOf(
             resultsFrame("[]"),
             resultsFrame("""["hello","extra"]"""),
@@ -84,9 +102,10 @@ class ProjectionCodecTest {
             resultsFrame("[{}]"),
             """{"ok":{"results":["hello"]}}""".encodeToByteArray(),
         )) {
-            val call: ParserCall = { _, _ -> reply }
-            Native.binding.withParser(open = { NativeParser(unexpected, unexpected, call) {} }) {
-                assertFailsWith<ProtocolException> { parse("hello") { plainText() } }
+            Native.binding.openRuntime().use { runtime ->
+                val grammar = runtime.openGrammar { preparedGrammar { { _, _ -> reply } } }
+                val parser = grammar.withOutput(TraqRuntime(runtime).createPlainTextRenderer())
+                assertFailsWith<ProtocolException> { parser.parse("hello") }
             }
         }
     }
@@ -94,10 +113,10 @@ class ProjectionCodecTest {
     @Test
     fun syntaxRequestsRequireTheDocument() {
         assertFailsWith<IllegalArgumentException> {
-            encodeProjections("text", false, emptyList(), includeSyntax = true)
+            projectionOptions(includeDocument = false, includeSyntax = true, jobs = emptyList())
         }
 
-        val request = encodeProjections("text", true, emptyList(), includeSyntax = true)
+        val request = projectionOptions(includeDocument = true, includeSyntax = true, jobs = emptyList())
         val fields = Json.parseToJsonElement(request.decodeToString()).jsonObject
         assertTrue(fields.getValue("ast").jsonPrimitive.boolean)
         assertTrue(fields.getValue("syntax").jsonPrimitive.boolean)
@@ -105,17 +124,25 @@ class ProjectionCodecTest {
     }
 
     @Test
-    fun measuresProjectionSourceBeforeJsonEscaping() {
+    fun measuresRawMarkdownAtParseTimeAndReusesThePreparedParserAfterRejection() {
         val limit = documentLimits.sourceBytes
         val source = "😀".repeat(limit / 4 - 1) + "é\nx"
-        val jobs = listOf(Projection.UnembedReferences)
+        var calls = 0
+        val parse: ParserCall = { input, _ ->
+            calls++
+            assertContentEquals(source.encodeToByteArray(), input)
+            resultsFrame("""["ok"]""")
+        }
 
-        val request = encodeProjections(source, false, jobs)
-        val fields = Json.parseToJsonElement(request.decodeToString()).jsonObject
-        assertEquals(source, fields.getValue("source").jsonPrimitive.content)
-
-        val failure = assertFailsWith<MarkdownException> { encodeProjections(source + "x", false, jobs) }
-        assertEquals("source_bytes", failure.error.resource)
+        Native.binding.openRuntime().use { runtime ->
+            val grammar = runtime.openGrammar { preparedGrammar { parse } }
+            val parser = grammar.withOutput(references.unembeddedSource)
+            val failure = assertFailsWith<MarkdownException> { parser.parse(source + "x") }
+            assertEquals("source_bytes", failure.error.resource)
+            assertEquals(0, calls)
+            assertEquals("ok", parser.parse(source))
+            assertEquals(1, calls)
+        }
     }
 
     @Test
@@ -125,36 +152,32 @@ class ProjectionCodecTest {
     }
 
     @Test
-    fun failedSelectionSkipsTheBackendAndKeepsTheParserUsable() {
-        var calls = 0
-        val unexpected: ParserCall = { _, _ -> error("Unexpected standalone parse") }
-        val backend =
-            NativeParser(unexpected, unexpected, { _, mode ->
-                assertEquals(ParseMode.INLINE, mode)
-                calls++
-                resultsFrame("""["one","two"]""")
-            }) {}
-        Native.binding.withParser(open = { backend }) {
+    fun propagatesTransformFailuresWithoutRunningLaterStepsAndAllowsReuse() =
+        withRuntime { runtime ->
             val failure = IllegalArgumentException("aborted")
-            assertSame(
-                failure,
-                assertFailsWith<IllegalArgumentException> {
-                    parseInline("source") {
-                        plainText()
-                        throw failure
-                    }
-                },
-            )
-            assertEquals(0, calls)
-            val result =
-                parseInline("source") {
-                    plainText()
-                    unembedReferences()
-                    plainText()
+            var laterCalls = 0
+            val text =
+                runtime.createPlainTextRenderer().map {
+                    if (it == "map") throw failure
+                    it
                 }
-            assertEquals("one", result.requirePlainText())
-            assertEquals("two", result.requireUnembeddedReferences())
-            assertEquals(1, calls)
+            val next =
+                references.unembeddedSource.map {
+                    laterCalls++
+                    it
+                }
+            val output =
+                combine(text, next) { rendered, markdown ->
+                    if (rendered == "combine") throw failure
+                    rendered to markdown
+                }
+            val parser = runtime.compile(v1).withOutput(output)
+
+            assertSame(failure, assertFailsWith<IllegalArgumentException> { parser.parseInline("map") })
+            assertEquals(0, laterCalls)
+            assertSame(failure, assertFailsWith<IllegalArgumentException> { parser.parse("combine") })
+            assertEquals(1, laterCalls)
+            assertEquals("three" to "**three**", parser.parseInline("**three**"))
+            assertEquals(2, laterCalls)
         }
-    }
 }

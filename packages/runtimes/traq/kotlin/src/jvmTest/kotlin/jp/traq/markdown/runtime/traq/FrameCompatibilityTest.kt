@@ -2,6 +2,7 @@ package jp.traq.markdown.runtime.traq
 
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.internal.*
+import jp.traq.markdown.sdk.ast
 import jp.traq.markdown.sdk.spi.ParseMode
 import kotlinx.serialization.json.*
 import kotlin.test.*
@@ -9,8 +10,10 @@ import kotlin.test.*
 class FrameCompatibilityTest {
     @Test
     fun parsedTreesReproduceRustFrames() {
-        withParser(v1) {
-            nativeParser().use { handle ->
+        withRuntime { runtime ->
+            val parser = runtime.compile(v1).withOutput(ast)
+
+            nativeGrammar().use { handle ->
                 for (name in listOf("commonmark", "extensions")) {
                     val file = requireNotNull(javaClass.getResource("/traq-v1-$name.json"))
                     for (case in Json.parseToJsonElement(file.readText()).jsonArray) {
@@ -24,7 +27,7 @@ class FrameCompatibilityTest {
                                     .jsonObject
                             val source = tree.getValue("source").jsonPrimitive.content
                             val bytes = handle.parse(source.encodeToByteArray(), mode)
-                            val document = if (mode == ParseMode.DOCUMENT) parse(source) else parseInline(source)
+                            val document = if (mode == ParseMode.DOCUMENT) parser.parse(source) else parser.parseInline(source)
                             assertContentEquals(bytes, Native.binding.codec.encode(document), "$key of $source")
                         }
                     }
