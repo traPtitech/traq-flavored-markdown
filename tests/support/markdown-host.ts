@@ -9,7 +9,7 @@ import {
 
 export {
   analyzeMessage,
-  endsWithResourceLink
+  endsWithStandaloneLink
 } from '@traq-flavored-markdown/profile-traq/messages'
 export { definitions, schema } from '@traq-flavored-markdown/profile-traq/nodes'
 export { createRuntime as createBrowserRuntime } from '@traq-flavored-markdown/traq/browser'

@@ -77,7 +77,7 @@ try {
   check(html === 'hello', 'Packed condensed renderer changed the message text')
 
   check(
-    cards[0]?.type === 'file' && messages.endsWithResourceLink(message),
+    cards[0]?.type === 'file' && messages.endsWithStandaloneLink(message),
     'Packed card extractor did not find the file card'
   )
 

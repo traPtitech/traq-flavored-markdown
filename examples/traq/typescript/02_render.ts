@@ -8,7 +8,7 @@ const parser = runtime.createParser(v1)
 const view = createMessageView({ origin })
 
 const source = `**Release notes**\n${origin}/files/00000000-0000-0000-0000-000000000001`
-const document = parser.parse(source)
-console.log('Standard:', view.renderStandard(document))
-console.log('Condensed:', view.renderCondensed(document))
-console.log('Resource links:', view.resourceLinks(document))
+const message = view.prepare(parser.parse(source))
+console.log('Standard:', message.renderStandard())
+console.log('Condensed:', message.renderCondensed())
+console.log('Resource links:', message.resourceLinks)

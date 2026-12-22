@@ -6,7 +6,7 @@ import {
 } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { expect, test } from 'bun:test'
 
-import { analyzeMessage, endsWithResourceLink } from '../src/messages.js'
+import { analyzeMessage, endsWithStandaloneLink } from '../src/messages.js'
 import { schema } from '../src/nodes.js'
 import { createHtmlRenderer, createMessageView } from '../src/renderer/index.js'
 import { messageRenderPlan } from '../src/views/plan.js'
@@ -116,6 +116,35 @@ function link(
   }
 }
 
+test('nested rendering restores the outer link decisions', () => {
+  const document = messageContext({
+    source: file,
+    children: [link('linkify', file, 0)]
+  })
+  let allowed = true
+  let nested = false
+  let inner: string | undefined
+  const view = createMessageView({
+    origin,
+    links: { validate: () => allowed },
+    configure({ standard }) {
+      standard.wrap(definitions.Link, (_node, _ctx, next) => {
+        if (!nested) {
+          nested = true
+          inner = view.renderer.render(document)
+        }
+
+        return next()
+      })
+    }
+  })
+
+  const outer = view.prepare(document)
+  allowed = false
+  expect(outer.renderStandard()).toContain('<a ')
+  expect(inner).toBe(file)
+})
+
 test('resource identity includes its kind when file and message UUIDs coincide', () => {
   const message = `${origin}/messages/${id}`
   const source = `${file}\n${message}`
@@ -199,7 +228,7 @@ test('rejected links remain visible and do not produce cards', () => {
   expect(rejected.renderCondensed(document)).toContain(file)
   expect(rejected.resourceLinks(document)).toEqual([])
 
-  expect(endsWithResourceLink(document, origin, () => false)).toBe(false)
+  expect(endsWithStandaloneLink(document, origin, () => false)).toBe(false)
   expect(document.children).toEqual(original)
 })
 

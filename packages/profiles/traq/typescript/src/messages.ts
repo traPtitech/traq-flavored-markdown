@@ -1,4 +1,4 @@
-export { analyzeMessage, endsWithResourceLink } from './messages/analysis.js'
+export { analyzeMessage, endsWithStandaloneLink } from './messages/analysis.js'
 export type {
   MessageAnalysis,
   MessageLink,

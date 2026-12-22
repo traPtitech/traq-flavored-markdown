@@ -1,7 +1,9 @@
 import type { Document } from '@traq-flavored-markdown/core'
+import { validateLink as defaultLinkPolicy } from '@traq-flavored-markdown/core/html'
 import {
   type HtmlRenderer,
   type RenderHandlers,
+  type RenderPlan,
   createRenderer
 } from '@traq-flavored-markdown/core/renderer'
 import { createHtmlPlugin as createCommonmark } from '@traq-flavored-markdown/plugin-commonmark/renderer'
@@ -19,7 +21,12 @@ import {
 import { configureCondensed } from '../views/condensed.js'
 import { messageRenderPlan } from '../views/plan.js'
 import { configureSpacing } from '../views/spacing.js'
-import type { MessageView, MessageViewOptions } from './types.js'
+import type {
+  MessageRenderOptions,
+  MessageView,
+  MessageViewOptions,
+  PreparedMessage
+} from './types.js'
 
 export type { HtmlRendererOptions } from '../profile/options.js'
 export type {
@@ -30,7 +37,12 @@ export type {
   RenderPlan,
   Handler
 } from '@traq-flavored-markdown/core/renderer'
-export type { MessageView, MessageViewOptions } from './types.js'
+export type {
+  MessageRenderOptions,
+  MessageView,
+  MessageViewOptions,
+  PreparedMessage
+} from './types.js'
 export type { MessageResourceLink } from '../messages/analysis.js'
 
 function install(
@@ -71,7 +83,17 @@ export function createMessageView({
   }
 
   const resourceOrigin = normalizeTraqOrigin(origin)
-  const resolved = resolveOptions(options)
+  const validate = options.links?.validate ?? defaultLinkPolicy
+  let activePolicy = validate
+
+  const resolved = resolveOptions({
+    ...options,
+    links: {
+      ...options.links,
+      validate: destination => activePolicy(destination)
+    }
+  })
+
   let condensedView!: HtmlRenderer
   const standardView = createRenderer(standard => {
     install(standard, resolved)
@@ -81,39 +103,76 @@ export function createMessageView({
     })
   })
 
-  const cache = options.links?.validate
-    ? undefined
-    : new WeakMap<Document, ReturnType<typeof analyzeMessage>>()
+  function render(
+    renderer: HtmlRenderer,
+    document: Document,
+    projection: RenderPlan | undefined,
+    policy: typeof validate
+  ) {
+    // An application handler may render another message synchronously.
+    const previous = activePolicy
+    activePolicy = policy
 
-  function analyze(document: Document) {
-    const cached = cache?.get(document)
-    if (cached) return cached
+    try {
+      return renderer.render(document, projection)
+    } finally {
+      activePolicy = previous
+    }
+  }
 
-    const analysis = analyzeMessage(
-      document,
-      resourceOrigin,
-      resolved.links.standard.validateLink
-    )
-    cache?.set(document, analysis)
-    return analysis
+  function prepare(document: Document): PreparedMessage {
+    const decisions = new Map<string, boolean>()
+
+    function allows(destination: string) {
+      const previous = decisions.get(destination)
+      if (previous !== undefined) return previous
+
+      const allowed = validate(destination)
+      decisions.set(destination, allowed)
+      return allowed
+    }
+
+    const analysis = analyzeMessage(document, resourceOrigin, allows)
+    let defaults: ReturnType<typeof messageRenderPlan> | undefined
+
+    function plan(options?: MessageRenderOptions) {
+      if (options) return messageRenderPlan(analysis, resolved.labels, options)
+
+      defaults ??= messageRenderPlan(analysis, resolved.labels)
+      return defaults
+    }
+
+    const result: PreparedMessage = {
+      renderStandard(options) {
+        const { roots, omittedNodes } = plan(options)
+        return render(standardView, document, { roots, omittedNodes }, allows)
+      },
+      renderCondensed(options) {
+        return render(
+          condensedView,
+          document,
+          { ...plan(options), rootSeparator: ' ' },
+          allows
+        )
+      },
+      resourceLinks: analysis.resourceLinks,
+      endsWithStandaloneLink: analysis.endsWithStandaloneLink
+    }
+
+    return Object.freeze(result)
+  }
+
+  const renderer: HtmlRenderer = {
+    render: (document, plan) => render(standardView, document, plan, validate)
   }
 
   const view: MessageView = {
-    renderStandard(document) {
-      const { roots, omittedNodes } = messageRenderPlan(
-        analyze(document),
-        resolved.labels
-      )
-      return standardView.render(document, { roots, omittedNodes })
-    },
-    renderCondensed(document) {
-      return condensedView.render(document, {
-        ...messageRenderPlan(analyze(document), resolved.labels),
-        rootSeparator: ' '
-      })
-    },
-    resourceLinks: document => analyze(document).resourceLinks,
-    endsWithResourceLink: document => analyze(document).endsWithResourceLink
+    renderer: Object.freeze(renderer),
+    prepare,
+    renderStandard: document => prepare(document).renderStandard(),
+    renderCondensed: document => prepare(document).renderCondensed(),
+    resourceLinks: document => prepare(document).resourceLinks,
+    endsWithStandaloneLink: document => prepare(document).endsWithStandaloneLink
   }
 
   return Object.freeze(view)

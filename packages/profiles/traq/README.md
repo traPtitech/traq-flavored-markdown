@@ -52,12 +52,11 @@ const view = createMessageView({
   }
 })
 
-const result = parser.process('**hello**', {
-  html: view.renderStandard,
-  condensed: view.renderCondensed,
-  links: view.resourceLinks,
-  endsWithLink: view.endsWithResourceLink
-})
+const message = view.prepare(parser.parse('**hello**'))
+const html = message.renderStandard()
+const condensed = message.renderCondensed()
+const links = message.resourceLinks
+const endsWithLink = message.endsWithStandaloneLink
 ```
 
 For regular HTML, `createHtmlRenderer({ configure(handlers) { … } })` accepts
@@ -66,7 +65,14 @@ The `add`, `replace` and `wrap` methods accept node definitions and infer payloa
 types. Register handlers during configuration. Handler results are trusted HTML,
 so escape text with `context.escape`. Use `context.document` to inspect the tree.
 
-The message view classifies visible links under the display policy. For attachments,
+The message view classifies visible links under the display policy. Both views
+omit trailing file and message links when each occupies a line of its own.
+Links that share a line with text and explicit Markdown links stay in the body.
+Use `message.renderStandard({ omitTrailingLinks: [] })` to show every link.
+The resource list preserves every visible occurrence in source order, including
+links omitted from the body. For each prepared message the standard view,
+condensed view and resource list share the first decision for each URL.
+For attachments,
 citations and references in the message, use `runtime.createMessageExtractor({ origin })`.
 The [renderer example](../../../examples/traq/typescript/02_render.ts) shows direct
 calls with a previously parsed document.
@@ -135,11 +141,11 @@ import { createHtmlRenderer } from '@traq-flavored-markdown/profile-traq/rendere
 
 const parsed = parser.parseWithSyntax('> **hello**')
 const editing = analyzeForEditing(parsed)
-const session = createHtmlRenderer().createSession(parsed.document)
+const renderer = createHtmlRenderer()
 const entry = editing.nodes.find(
   entry => entry.node.kind === 'commonmark.strong'
 )!
-const html = session.render({ roots: [entry.node] })
+const html = renderer.render(parsed.document, { roots: [entry.node] })
 ```
 
 The document can be passed to renderers and extractors directly. Original-byte

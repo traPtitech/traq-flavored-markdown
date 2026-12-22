@@ -58,12 +58,13 @@ const message = parser.parse(
   'hello\nhttps://q.example.test/files/00000000-0000-0000-0000-000000000001'
 )
 
-append('standard', messages.renderStandard(message))
-append('condensed', messages.renderCondensed(message), 'markdown-inline-body')
+const prepared = messages.prepare(message)
+append('standard', prepared.renderStandard())
+append('condensed', prepared.renderCondensed(), 'markdown-inline-body')
 
 append(
   'cards',
-  messages.resourceLinks(message).map(card => card.type).join(', '),
+  prepared.resourceLinks.map(card => card.type).join(', '),
   ''
 )
 

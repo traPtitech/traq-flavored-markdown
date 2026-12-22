@@ -49,7 +49,7 @@ const messageHtml: string = messageView.renderStandard(message)
 const condensedHtml: string = messageView.renderCondensed(message)
 const firstCardType: 'file' | 'message' | 'url' | undefined =
   messageView.resourceLinks(message)[0]?.type
-const trailing: boolean = messageView.endsWithResourceLink(message)
+const trailing: boolean = messageView.endsWithStandaloneLink(message)
 
 declare const openDocument: Document
 const openResult: string = view.render(openDocument)
