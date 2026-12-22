@@ -55,59 +55,149 @@ types, schema and typed `Syntax` constants.
 ## Render a message
 
 ```ts
-import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { combine, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import '@traq-flavored-markdown/traq/index.css'
 import { definitions } from '@traq-flavored-markdown/traq/nodes'
-import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+import { createMessageView, html } from '@traq-flavored-markdown/traq/renderer'
 
 using runtime = await createRuntime()
 using grammar = runtime.compile(v1)
-using parser = grammar.withOutput(ast)
 const view = createMessageView({
   origin: 'https://q.example.test',
   configure({ standard, condensed }) {
-    standard.wrap(
-      definitions.Strong,
-      (_node, _context, next) => '<span class="important">' + next() + '</span>'
+    for (const handlers of [standard, condensed]) {
+      handlers.attributes(definitions.Link, { class: 'message-link' })
+    }
+
+    standard.wrap(definitions.Strong, (_node, _ctx, next) =>
+      html.element('span', { class: 'important' }, next())
     )
-    condensed.replace(definitions.Strong, (_node, context) =>
-      context.renderChildren()
-    )
+    condensed.replace(definitions.Strong, (_node, ctx) => ctx.renderChildren())
   }
 })
 
-const message = view.prepare(parser.parse('**hello**'))
-const html = message.renderStandard()
-const condensed = message.renderCondensed()
-const links = message.resourceLinks
-const endsWithLink = message.endsWithStandaloneLink
+using parser = grammar.withOutput(
+  combine({
+    body: view.standard,
+    preview: view.condensed.withOptions({ omitTrailingLinks: [] }),
+    links: view.resourceLinks,
+    endsWithLink: view.endsWithStandaloneLink
+  })
+)
+const message = parser.parse('**hello**')
 ```
 
-For regular HTML, `createHtmlRenderer({ configure(handlers) { … } })` accepts
-one set of handlers. `render(document, { roots: [node] })` renders a subtree.
-The `add`, `replace` and `wrap` methods accept node definitions and infer payload
-types. Register handlers during configuration. Handler results are trusted HTML,
-so escape text with `context.escape`. Use `context.document` to inspect the tree.
+The [renderer example](../../../examples/traq/typescript/02_render.ts) selects
+several outputs from one view. Each parse checks the link policy once per URL
+and shares the decision across those outputs. A later parse checks again.
 
-The message view classifies visible links under the display policy. Both views
-omit trailing file and message links when each occupies a line of its own.
-Links that share a line with text and explicit Markdown links stay in the body.
-Use `message.renderStandard({ omitTrailingLinks: [] })` to show every link.
-The resource list preserves every visible occurrence in source order, including
-links omitted from the body. For each prepared message the standard view,
-condensed view and resource list share the first decision for each URL.
-For attachments,
-citations and references in the message, use `runtime.createMessageExtractor({ origin })`.
-The [renderer example](../../../examples/traq/typescript/02_render.ts) shows direct
-calls with a previously parsed document.
+Both views omit consecutive file and message links at the end of a message
+when each link occupies its own line. Explicit Markdown links and links that
+share a line with text stay in the body. Set `omitTrailingLinks: []` to keep all
+links. The resource list includes omitted links and preserves repeated
+occurrences in source order. It skips images, spoilers and code.
+
+For an existing document, call `const prepared = view.prepare(document)`.
+Use `prepared.renderStandard()`, `prepared.renderCondensed({ omitTrailingLinks: [] })`,
+`prepared.resourceLinks` and `prepared.endsWithStandaloneLink`. To render
+the full document or a subtree, use `view.renderer.render(document, { roots: [node] })`.
+Both `view.renderer` and `createHtmlRenderer()` also work as parser outputs.
+For attachments, citations and references, use `runtime.createMessageExtractor({ origin })`.
+
+### Customize HTML
+
+`createHtmlRenderer({ configure(handlers) { … } })` configures a single renderer.
+`createMessageView` passes two independent registries to `configure`. The built-in
+handlers are ready when the callback starts. Apply shared changes first, then
+specialize each view. Each registration uses a node definition to infer its payload.
+
+- `handlers.add` registers a new definition. Extend the document schema with the same definition.
+- `handlers.replace` supplies a new implementation for an existing node kind.
+- `handlers.wrap` receives a `next()` function. Later wrappers surround earlier ones.
+- `handlers.attributes` accepts an object or a function of the node and context.
+  It appends classes and rejects conflicting values for other attributes, including case variants.
+  Use `replace` to take ownership of the entire element and its URL policy.
+
+Return text or an `Html` value. Text, attribute values and separators are escaped.
+Use `ctx.element(tag, attributes, ...children)` or `ctx.voidElement` for the
+node's main element so attribute plugins can reach it. Use `html.element`
+for supporting elements and `html.fragment` or `html.join` to combine values.
+`html.raw` is reserved for markup the application trusts. Plugins choose the tags,
+attribute names and URL policies, so install only trusted plugins.
+
+A highlighter supplies `{ content, language?, caption?, preClass? }` or
+`undefined`. The code block handler builds the surrounding `pre` and `code`
+elements. Use `handlers.replace(definitions.CodeBlock, …)` for a custom structure.
+
+### DOM and Trusted Types
+
+```ts
+import { dom } from '@traq-flavored-markdown/traq/adapters'
+import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+
+function renderMessages<T>(
+  origin: string,
+  policy: { createHTML(markup: string): T }
+) {
+  const serialize = dom({ policy }).onMount(host => {
+    const onClick = () => console.log('Message clicked')
+    host.addEventListener('click', onClick)
+    return () => host.removeEventListener('click', onClick)
+  })
+
+  return createMessageView({ origin, serialize })
+}
+```
+
+The default serializer returns a string. Use `trustedHTML(policy)` to return
+the policy's value directly. With `dom({ policy })`, the result exposes that
+value as `.html` and provides `.mount(element)`. The application owns the policy
+and sanitization. Each policy receives the final markup once per rendering.
+Use `dom()` for a string-backed mount where the host accepts strings.
+
+Keep the handle returned by `mount` and call `handle.dispose()` when the host
+is removed. The same result can be mounted in several hosts. Replacing the
+content of one host runs its previous cleanups in reverse order. A stale
+handle leaves newer content intact. Each `onMount` call returns a new serializer.
+
+For syntax highlighting and math, install `highlight.js` and `katex`, load their
+stylesheets and configure the adapters once. The DOM adapter renders KaTeX when the host is mounted.
+Keep the math placeholders and their `data-tfm-math` attributes in the
+application's policy.
+
+```ts
+import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
+import { createMathRenderer } from '@traq-flavored-markdown/plugin-extensions/math'
+import {
+  createPresentationAdapters,
+  dom
+} from '@traq-flavored-markdown/traq/adapters'
+import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+
+const withAdapters = createPresentationAdapters({
+  createHighlighter,
+  createMathRenderer
+})
+
+function createRichMessages<T>(
+  origin: string,
+  policy: { createHTML(markup: string): T }
+) {
+  return createMessageView(withAdapters({ origin, serialize: dom({ policy }) }))
+}
+```
+
+For server-rendered KaTeX markup, set `mathOutput: 'html'` in
+`createPresentationAdapters` and use a string or policy serializer. This mode
+emits KaTeX inline styles. Tables and stamps use external CSS, with SVG fill
+for color stamps.
 
 ## Display policy
 
-The TypeScript `createHtmlRenderer()` renderer applies traQ display policy to CommonMark
-nodes: raw HTML is escaped, links use a restricted scheme list (including
-`tel`, `sms`, and `geo`), and rejected links display their escaped Markdown
-source. The CommonMark plugin's `createSpecHtmlRenderer()` renderer is for specification output
-and can emit unsafe HTML; it is not used for message display.
+The TypeScript traQ renderer escapes raw HTML. Its default link policy
+allows relative destinations and common schemes including `tel`, `sms` and `geo`.
+The CommonMark plugin's `createSpecHtmlRenderer()` follows specification examples
+and can emit executable markup. Reserve it for trusted inputs.
 
 traQ's `spacing` syntax preserves additional blank lines with their source spans
 and container structure. Empty quote visibility is a presentation choice: the

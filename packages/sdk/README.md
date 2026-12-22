@@ -253,6 +253,8 @@ wire details are also retained in `cause`.
 ## HTML and source editing
 
 Use `createHtmlRenderer({ configure })` from `@traq-flavored-markdown/traq/renderer`
+for standalone HTML. Use [message outputs](../profiles/traq/README.md#render-a-message)
+to share link decisions across views, select DOM or Trusted Types serialization,
 or compose a [custom renderer](../core/README.md#typescript-and-go).
 
 Use `grammar.withOutput(ast.withSyntax())` to collect exact source facts.

@@ -42,13 +42,13 @@ using parser = grammar.withOutput(
   combine({
     text: renderer,
     extraction: extractor,
-    message: ast.map(document => view.prepare(document)),
+    html: view.standard,
+    links: view.resourceLinks,
     nodeCount: ast.map(document => document.nodeCount)
   })
 )
-const result = parser.parse('**Release notes**')
-const html = result.message.renderStandard()
-const links = result.message.resourceLinks
+const { html, links, text, extraction, nodeCount } =
+  parser.parse('**Release notes**')
 ```
 
 Use `grammar.withOutput(ast).parse(source)` to obtain an immutable `Document`.

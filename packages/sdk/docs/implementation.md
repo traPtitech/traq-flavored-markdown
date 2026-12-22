@@ -124,10 +124,13 @@ Rust parses once, evaluates the native jobs and returns the AST only when a host
 callback requests it. The host binds the reply to the original Markdown,
 validates its structure and passes the same document to every callback.
 
-`createMessageView` uses the traQ profile's HTML handlers. Standard and condensed
-views have separate registries. `view.prepare(document)` shares link decisions
-among its operations and a later preparation reevaluates the policy. Reference
-labels and stamp URLs are resolved during rendering.
+The traQ profile derives message outputs from a single AST input. The SDK
+evaluates shared input steps once per parse, even inside nested combinations.
+Standard and condensed views use separate handler registries and share one
+link policy cache with the resource list and trailing link flag. A new parse
+or explicit `view.prepare(document)` creates a fresh cache. Each renderer passes
+the final markup to its serializer. DOM serializers defer mount callbacks to
+the host and own cleanup for each mounted element.
 
 `ast.withSyntax()` binds marker and content spans to owned nodes. The editor
 adapter translates UTF-8 spans to UTF-16 ranges against the exact text passed
