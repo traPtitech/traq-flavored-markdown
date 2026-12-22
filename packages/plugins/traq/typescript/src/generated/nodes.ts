@@ -151,11 +151,11 @@ export type NodeVariant =
   | { kind: 'traq.spoiler'; data: Spoiler }
   | { kind: 'traq.stamp'; data: Stamp }
 
-function validateBlankLine(value: unknown): boolean {
+function validateBlankLine(value: unknown): value is BlankLine {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateEmbedding(value: unknown): boolean {
+function validateEmbedding(value: unknown): value is Embedding {
   return ((value: unknown) =>
     fields(
       value,
@@ -177,7 +177,7 @@ function validateReferenceIdentity(value: unknown): boolean {
   return string(value)
 }
 
-function validateReference(value: unknown): boolean {
+function validateReference(value: unknown): value is Reference {
   return ((value: unknown) =>
     fields(
       value,
@@ -194,11 +194,11 @@ function validateReferenceKind(value: unknown): boolean {
   return oneOf('user', 'group', 'channel')(value)
 }
 
-function validateSpoiler(value: unknown): boolean {
+function validateSpoiler(value: unknown): value is Spoiler {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateStamp(value: unknown): boolean {
+function validateStamp(value: unknown): value is Stamp {
   return ((value: unknown) =>
     fields(
       value,
@@ -324,43 +324,27 @@ export const names = Object.freeze({
   Stamp: 'traq.stamp'
 } as const)
 
-const validators = new Map<string, (data: unknown) => boolean>([
-  ['traq.blank_line', validateBlankLine],
-  ['traq.embedding', validateEmbedding],
-  ['traq.reference', validateReference],
-  ['traq.spoiler', validateSpoiler],
-  ['traq.stamp', validateStamp]
-])
-
 export const definitions = Object.freeze({
-  BlankLine: defineNode<Extract<NodeVariant, { kind: typeof names.BlankLine }>>(
-    names.BlankLine,
-    validators.get(names.BlankLine)!,
-    { role: 'block', children: { kind: 'leaf' } }
-  ),
-  Embedding: defineNode<Extract<NodeVariant, { kind: typeof names.Embedding }>>(
-    names.Embedding,
-    validators.get(names.Embedding)!,
-    { role: 'inline', children: { kind: 'leaf' } }
-  ),
-  Reference: defineNode<Extract<NodeVariant, { kind: typeof names.Reference }>>(
-    names.Reference,
-    validators.get(names.Reference)!,
-    { role: 'inline', children: { kind: 'leaf' } }
-  ),
-  Spoiler: defineNode<Extract<NodeVariant, { kind: typeof names.Spoiler }>>(
-    names.Spoiler,
-    validators.get(names.Spoiler)!,
-    {
-      role: 'inline',
-      children: { kind: 'roles', roles: ['inline'], nonempty: false }
-    }
-  ),
-  Stamp: defineNode<Extract<NodeVariant, { kind: typeof names.Stamp }>>(
-    names.Stamp,
-    validators.get(names.Stamp)!,
-    { role: 'inline', children: { kind: 'leaf' } }
-  )
+  BlankLine: defineNode(names.BlankLine, validateBlankLine, {
+    role: 'block',
+    children: { kind: 'leaf' }
+  }),
+  Embedding: defineNode(names.Embedding, validateEmbedding, {
+    role: 'inline',
+    children: { kind: 'leaf' }
+  }),
+  Reference: defineNode(names.Reference, validateReference, {
+    role: 'inline',
+    children: { kind: 'leaf' }
+  }),
+  Spoiler: defineNode(names.Spoiler, validateSpoiler, {
+    role: 'inline',
+    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  }),
+  Stamp: defineNode(names.Stamp, validateStamp, {
+    role: 'inline',
+    children: { kind: 'leaf' }
+  })
 })
 
 export const schema = new DocumentSchema<NodeVariant>(

@@ -136,26 +136,26 @@ export type NodeVariant =
   | { kind: 'commonmark.text'; data: Text }
   | { kind: 'commonmark.thematic_break'; data: ThematicBreak }
 
-function validateBlockquote(value: unknown): boolean {
+function validateBlockquote(value: unknown): value is Blockquote {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateCodeBlock(value: unknown): boolean {
+function validateCodeBlock(value: unknown): value is CodeBlock {
   return ((value: unknown) =>
     fields(value, { fenced: boolean, info: string, literal: string }, {}))(
     value
   )
 }
 
-function validateEmphasis(value: unknown): boolean {
+function validateEmphasis(value: unknown): value is Emphasis {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateHardbreak(value: unknown): boolean {
+function validateHardbreak(value: unknown): value is Hardbreak {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateHeading(value: unknown): boolean {
+function validateHeading(value: unknown): value is Heading {
   return ((value: unknown) =>
     fields(
       value,
@@ -170,15 +170,15 @@ function validateHeading(value: unknown): boolean {
     ))(value)
 }
 
-function validateHtmlBlock(value: unknown): boolean {
+function validateHtmlBlock(value: unknown): value is HtmlBlock {
   return ((value: unknown) => fields(value, { literal: string }, {}))(value)
 }
 
-function validateHtmlInline(value: unknown): boolean {
+function validateHtmlInline(value: unknown): value is HtmlInline {
   return ((value: unknown) => fields(value, { literal: string }, {}))(value)
 }
 
-function validateImage(value: unknown): boolean {
+function validateImage(value: unknown): value is Image {
   return ((value: unknown) =>
     fields(
       value,
@@ -187,11 +187,11 @@ function validateImage(value: unknown): boolean {
     ))(value)
 }
 
-function validateInlineCode(value: unknown): boolean {
+function validateInlineCode(value: unknown): value is InlineCode {
   return ((value: unknown) => fields(value, { literal: string }, {}))(value)
 }
 
-function validateLink(value: unknown): boolean {
+function validateLink(value: unknown): value is Link {
   return ((value: unknown) =>
     fields(
       value,
@@ -225,7 +225,7 @@ function validateLinkForm(value: unknown): boolean {
   return oneOf('explicit', 'autolink', 'linkify')(value)
 }
 
-function validateList(value: unknown): boolean {
+function validateList(value: unknown): value is List {
   return ((value: unknown) =>
     fields(value, { kind: validateListKind, tight: boolean }, {}))(value)
 }
@@ -264,27 +264,27 @@ function validateOrderedDelimiter(value: unknown): boolean {
   return oneOf('period', 'parenthesis')(value)
 }
 
-function validateListItem(value: unknown): boolean {
+function validateListItem(value: unknown): value is ListItem {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateParagraph(value: unknown): boolean {
+function validateParagraph(value: unknown): value is Paragraph {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateSoftbreak(value: unknown): boolean {
+function validateSoftbreak(value: unknown): value is Softbreak {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateStrong(value: unknown): boolean {
+function validateStrong(value: unknown): value is Strong {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateText(value: unknown): boolean {
+function validateText(value: unknown): value is Text {
   return ((value: unknown) => fields(value, { value: string }, {}))(value)
 }
 
-function validateThematicBreak(value: unknown): boolean {
+function validateThematicBreak(value: unknown): value is ThematicBreak {
   return ((value: unknown) => fields(value, { marker: string }, {}))(value)
 }
 
@@ -308,141 +308,72 @@ export const names = Object.freeze({
   ThematicBreak: 'commonmark.thematic_break'
 } as const)
 
-const validators = new Map<string, (data: unknown) => boolean>([
-  ['commonmark.blockquote', validateBlockquote],
-  ['commonmark.code_block', validateCodeBlock],
-  ['commonmark.emphasis', validateEmphasis],
-  ['commonmark.hardbreak', validateHardbreak],
-  ['commonmark.heading', validateHeading],
-  ['commonmark.html_block', validateHtmlBlock],
-  ['commonmark.html_inline', validateHtmlInline],
-  ['commonmark.image', validateImage],
-  ['commonmark.inline_code', validateInlineCode],
-  ['commonmark.link', validateLink],
-  ['commonmark.list', validateList],
-  ['commonmark.list_item', validateListItem],
-  ['commonmark.paragraph', validateParagraph],
-  ['commonmark.softbreak', validateSoftbreak],
-  ['commonmark.strong', validateStrong],
-  ['commonmark.text', validateText],
-  ['commonmark.thematic_break', validateThematicBreak]
-])
-
 export const definitions = Object.freeze({
-  Blockquote: defineNode<
-    Extract<NodeVariant, { kind: typeof names.Blockquote }>
-  >(names.Blockquote, validators.get(names.Blockquote)!, {
+  Blockquote: defineNode(names.Blockquote, validateBlockquote, {
     role: 'block',
     children: { kind: 'roles', roles: ['block'], nonempty: false }
   }),
-  CodeBlock: defineNode<Extract<NodeVariant, { kind: typeof names.CodeBlock }>>(
-    names.CodeBlock,
-    validators.get(names.CodeBlock)!,
-    { role: 'block', children: { kind: 'leaf' } }
-  ),
-  Emphasis: defineNode<Extract<NodeVariant, { kind: typeof names.Emphasis }>>(
-    names.Emphasis,
-    validators.get(names.Emphasis)!,
-    {
-      role: 'inline',
-      children: { kind: 'roles', roles: ['inline'], nonempty: false }
-    }
-  ),
-  Hardbreak: defineNode<Extract<NodeVariant, { kind: typeof names.Hardbreak }>>(
-    names.Hardbreak,
-    validators.get(names.Hardbreak)!,
-    { role: 'inline', children: { kind: 'leaf' } }
-  ),
-  Heading: defineNode<Extract<NodeVariant, { kind: typeof names.Heading }>>(
-    names.Heading,
-    validators.get(names.Heading)!,
-    {
-      role: 'block',
-      children: { kind: 'roles', roles: ['inline'], nonempty: false }
-    }
-  ),
-  HtmlBlock: defineNode<Extract<NodeVariant, { kind: typeof names.HtmlBlock }>>(
-    names.HtmlBlock,
-    validators.get(names.HtmlBlock)!,
-    { role: 'block', children: { kind: 'leaf' } }
-  ),
-  HtmlInline: defineNode<
-    Extract<NodeVariant, { kind: typeof names.HtmlInline }>
-  >(names.HtmlInline, validators.get(names.HtmlInline)!, {
+  CodeBlock: defineNode(names.CodeBlock, validateCodeBlock, {
+    role: 'block',
+    children: { kind: 'leaf' }
+  }),
+  Emphasis: defineNode(names.Emphasis, validateEmphasis, {
+    role: 'inline',
+    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  }),
+  Hardbreak: defineNode(names.Hardbreak, validateHardbreak, {
     role: 'inline',
     children: { kind: 'leaf' }
   }),
-  Image: defineNode<Extract<NodeVariant, { kind: typeof names.Image }>>(
-    names.Image,
-    validators.get(names.Image)!,
-    {
-      role: 'inline',
-      children: { kind: 'roles', roles: ['inline'], nonempty: false }
-    }
-  ),
-  InlineCode: defineNode<
-    Extract<NodeVariant, { kind: typeof names.InlineCode }>
-  >(names.InlineCode, validators.get(names.InlineCode)!, {
+  Heading: defineNode(names.Heading, validateHeading, {
+    role: 'block',
+    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  }),
+  HtmlBlock: defineNode(names.HtmlBlock, validateHtmlBlock, {
+    role: 'block',
+    children: { kind: 'leaf' }
+  }),
+  HtmlInline: defineNode(names.HtmlInline, validateHtmlInline, {
     role: 'inline',
     children: { kind: 'leaf' }
   }),
-  Link: defineNode<Extract<NodeVariant, { kind: typeof names.Link }>>(
-    names.Link,
-    validators.get(names.Link)!,
-    {
-      role: 'inline',
-      children: { kind: 'roles', roles: ['inline'], nonempty: false }
-    }
-  ),
-  List: defineNode<Extract<NodeVariant, { kind: typeof names.List }>>(
-    names.List,
-    validators.get(names.List)!,
-    {
-      role: 'block',
-      children: {
-        kind: 'types',
-        types: ['commonmark.list_item'],
-        nonempty: true
-      }
-    }
-  ),
-  ListItem: defineNode<Extract<NodeVariant, { kind: typeof names.ListItem }>>(
-    names.ListItem,
-    validators.get(names.ListItem)!,
-    {
-      role: 'structural',
-      children: { kind: 'roles', roles: ['block'], nonempty: false }
-    }
-  ),
-  Paragraph: defineNode<Extract<NodeVariant, { kind: typeof names.Paragraph }>>(
-    names.Paragraph,
-    validators.get(names.Paragraph)!,
-    {
-      role: 'block',
-      children: { kind: 'roles', roles: ['inline'], nonempty: false }
-    }
-  ),
-  Softbreak: defineNode<Extract<NodeVariant, { kind: typeof names.Softbreak }>>(
-    names.Softbreak,
-    validators.get(names.Softbreak)!,
-    { role: 'inline', children: { kind: 'leaf' } }
-  ),
-  Strong: defineNode<Extract<NodeVariant, { kind: typeof names.Strong }>>(
-    names.Strong,
-    validators.get(names.Strong)!,
-    {
-      role: 'inline',
-      children: { kind: 'roles', roles: ['inline'], nonempty: false }
-    }
-  ),
-  Text: defineNode<Extract<NodeVariant, { kind: typeof names.Text }>>(
-    names.Text,
-    validators.get(names.Text)!,
-    { role: 'inline', children: { kind: 'leaf' } }
-  ),
-  ThematicBreak: defineNode<
-    Extract<NodeVariant, { kind: typeof names.ThematicBreak }>
-  >(names.ThematicBreak, validators.get(names.ThematicBreak)!, {
+  Image: defineNode(names.Image, validateImage, {
+    role: 'inline',
+    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  }),
+  InlineCode: defineNode(names.InlineCode, validateInlineCode, {
+    role: 'inline',
+    children: { kind: 'leaf' }
+  }),
+  Link: defineNode(names.Link, validateLink, {
+    role: 'inline',
+    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  }),
+  List: defineNode(names.List, validateList, {
+    role: 'block',
+    children: { kind: 'types', types: ['commonmark.list_item'], nonempty: true }
+  }),
+  ListItem: defineNode(names.ListItem, validateListItem, {
+    role: 'structural',
+    children: { kind: 'roles', roles: ['block'], nonempty: false }
+  }),
+  Paragraph: defineNode(names.Paragraph, validateParagraph, {
+    role: 'block',
+    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  }),
+  Softbreak: defineNode(names.Softbreak, validateSoftbreak, {
+    role: 'inline',
+    children: { kind: 'leaf' }
+  }),
+  Strong: defineNode(names.Strong, validateStrong, {
+    role: 'inline',
+    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  }),
+  Text: defineNode(names.Text, validateText, {
+    role: 'inline',
+    children: { kind: 'leaf' }
+  }),
+  ThematicBreak: defineNode(names.ThematicBreak, validateThematicBreak, {
     role: 'block',
     children: { kind: 'leaf' }
   })

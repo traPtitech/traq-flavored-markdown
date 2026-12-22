@@ -84,18 +84,15 @@ test('every render plan node must belong to the document before dispatch', () =>
 
 test('typed handlers reuse the documents validated payload and snapshot', () => {
   let validations = 0
-  const text = defineNode<{ kind: 'text'; data: { value: string } }>(
-    'text',
-    value => {
-      validations++
-      return (
-        !!value &&
-        typeof value === 'object' &&
-        'value' in value &&
-        typeof value.value === 'string'
-      )
-    }
-  )
+  const text = defineNode('text', (value): value is { value: string } => {
+    validations++
+    return (
+      !!value &&
+      typeof value === 'object' &&
+      'value' in value &&
+      typeof value.value === 'string'
+    )
+  })
   const schema = new DocumentSchema([text])
   const view = createRenderer(handlers =>
     handlers.add(text, (node, ctx) => ctx.escape(node.data.value))

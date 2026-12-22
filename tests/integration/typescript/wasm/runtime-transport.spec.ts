@@ -160,9 +160,9 @@ function moduleBytes(
 
 type Token = { kind: 'example.token'; data: { value: number } }
 const customSchema = new DocumentSchema<Token>([
-  defineNode<Token>(
+  defineNode(
     'example.token',
-    value =>
+    (value): value is Token['data'] =>
       typeof value === 'object' &&
       value !== null &&
       'value' in value &&

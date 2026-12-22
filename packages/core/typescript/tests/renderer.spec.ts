@@ -10,10 +10,7 @@ import {
 } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
-const text = defineNode<{ kind: 'text'; data: string }>(
-  'text',
-  value => typeof value === 'string'
-)
+const text = defineNode('text', value => typeof value === 'string')
 const schema = new DocumentSchema([text])
 const raw = {
   source: '<x>',
