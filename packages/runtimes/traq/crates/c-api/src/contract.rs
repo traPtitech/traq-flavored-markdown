@@ -8,6 +8,7 @@ use traq_markdown_wire::limits;
 #[serde(rename_all = "camelCase")]
 pub(super) struct NativeContract {
     layout: &'static [(String, traq_markdown_wire::binary::Layout)],
+    source_text: traq_markdown_wire::binary::SourceTextLayout,
     contract_id: &'static str,
     catalog: GrammarCatalog,
     limits: WireLimits,
@@ -17,6 +18,7 @@ pub(super) fn metadata() -> NativeContract {
     NativeContract {
         contract_id: CONTRACT_ID,
         layout: traq_markdown_wire::binary::layout(),
+        source_text: traq_markdown_wire::binary::SOURCE_TEXT_LAYOUT,
         catalog: GrammarCatalog::from(syntax_catalog()),
         limits: limits::metadata(),
     }

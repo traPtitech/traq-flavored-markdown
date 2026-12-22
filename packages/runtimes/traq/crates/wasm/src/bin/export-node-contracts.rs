@@ -82,6 +82,7 @@ fn main() -> markdown_contract_export::Result<()> {
 
     let operations = processing_operations();
     let manifest = ArtifactContract {
+        source_text: traq_markdown_wire::binary::SOURCE_TEXT_LAYOUT,
         processing_operations: operations.iter().map(|(name, _)| *name).collect(),
         contract_id: env!("MARKDOWN_CONTRACT_ID").into(),
         provenance: Provenance {

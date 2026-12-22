@@ -65,6 +65,7 @@ type ProtocolManifest = Pick<ParserManifest, 'abi' | 'schemas' | 'directions'>
 
 export type ArtifactMetadata = {
   contractId: string
+  sourceText?: { kind: string; field: string }
   protocolId?: string
   extensions?: Record<string, string>
   catalog?: Record<string, unknown>
@@ -254,9 +255,19 @@ function parseWasmLimits(value: unknown): WasmLimits {
 export function parseArtifactMetadata(value: unknown): ArtifactMetadata {
   const input = record(value, '$')
   const provenance = record(input.provenance, '$.provenance')
+  const sourceText =
+    input.sourceText === undefined
+      ? undefined
+      : record(input.sourceText, '$.sourceText')
 
   return {
     contractId: string(input.contractId, '$.contractId'),
+    ...(sourceText && {
+      sourceText: {
+        kind: string(sourceText.kind, '$.sourceText.kind'),
+        field: string(sourceText.field, '$.sourceText.field')
+      }
+    }),
     ...(input.protocolId !== undefined
       ? { protocolId: string(input.protocolId, '$.protocolId') }
       : {}),

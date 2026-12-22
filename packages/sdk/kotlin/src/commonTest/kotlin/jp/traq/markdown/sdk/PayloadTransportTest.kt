@@ -21,7 +21,8 @@ class PayloadTransportTest {
         DocumentSchema(mapOf("custom.literal" to nodeDefinition<Text>("inline", Children.Leaf, record(Text::literal, StringShape, ::Text))))
     private val shape = """{"object":[["literal","string"]]}"""
     private val entries = Json.parseToJsonElement("""[["custom.literal",$shape]]""").jsonArray
-    private val layout = BinaryLayout(entries, TransferLimits(1024, 1024), schema, sourceTextKind = "custom.literal")
+    private val sourceText = SourceTextLayout("custom.literal", "literal")
+    private val layout = BinaryLayout(entries, TransferLimits(1024, 1024), schema, sourceText)
 
     @Test
     fun roundTripsTypedPayloadsAndDetachesTheFrame() {
@@ -66,7 +67,10 @@ class PayloadTransportTest {
         assertEquals(0, Record.flags.read(ordinary.writeFrame(document), Header.SIZE))
         assertFailsWith<ProtocolException> { ordinary.readFrame(layout.writeFrame(document), "x", FrameType.DOCUMENT) }
         assertFailsWith<IllegalArgumentException> {
-            RuntimeBinding<TestRuntime, ParserBackend>(schema, entries, 1024, 1024, sourceTextKind = "missing")
+            RuntimeBinding<TestRuntime, ParserBackend>(schema, entries, 1024, 1024, sourceText.copy(kind = "missing"))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            RuntimeBinding<TestRuntime, ParserBackend>(schema, entries, 1024, 1024, sourceText.copy(field = "typo"))
         }
         assertFailsWith<IllegalArgumentException> {
             RuntimeBinding<TestRuntime, ParserBackend>(
@@ -74,7 +78,7 @@ class PayloadTransportTest {
                 Json.parseToJsonElement(labelLayout).jsonArray,
                 1024,
                 1024,
-                sourceTextKind = "label",
+                sourceText = SourceTextLayout("label", "value"),
             )
         }
     }

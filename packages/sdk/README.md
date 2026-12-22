@@ -118,7 +118,9 @@ to inspect them.
 
 The SDK checks the shared parser protocol ID and reads the module's grammar
 catalog. The module's own contract ID binds configured sessions to that
-artifact.
+artifact. Bundled runtimes also check the generated contract ID during
+initialization. Custom bindings can set `expectedContractId` in TypeScript
+or `ExpectedContractID` in Go to require a specific artifact contract.
 
 ### Kotlin Multiplatform
 
@@ -204,7 +206,8 @@ loading, ABI checks, memory access and cleanup of temporary buffers.
    numeric edits still work and named lookup throws `IllegalStateException`.
    Aliases are accepted when constructing documents and resolve to the
    canonical name before encoding. If the backend uses the
-   TFMB source text flag, pass its single-string node kind as `sourceTextKind`.
+   TFMB source text flag, pass the metadata's `SourceTextLayout(kind, field)`
+   as `sourceText` to `RuntimeBinding`.
 2. Implement `ParserBackend`. Return owned bytes from `parse` and
    `parseWithSyntax`. Release the backend's resources in `close()`.
 3. Lend a `Parser<R>` to callers with `RuntimeBinding.withParser`. Declare
@@ -267,9 +270,11 @@ for a complete example using a custom node type.
 
 A module can advertise named extension contracts in its `extensions` metadata.
 Each host binding supplies its extension name, contract ID, and export signatures
-to `createRuntime(bytes, schema, { extensions, sourceText })` from `@traq-flavored-markdown/sdk/spi` or
+to `createRuntime(bytes, schema, { extensions })` from `@traq-flavored-markdown/sdk/spi` or
 `markdown.NewRuntime(ctx, wasm, options)` in Go. The Go SDK accepts a
-`markdown.RuntimeOptions` value with `Payloads`, `SourceText`, and `Extensions`.
+`markdown.RuntimeOptions` value with `Payloads` and `Extensions`.
+The module declares the optional source-backed string field in its `sourceText`
+metadata. The SDK checks the field against the TFMB layout at startup.
 Use `supportsExtension` or `runtime.Capabilities().Supports(extension)` to check availability.
 An unavailable extension leaves the parser usable.
 

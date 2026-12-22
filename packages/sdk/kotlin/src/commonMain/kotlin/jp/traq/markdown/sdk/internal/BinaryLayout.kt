@@ -6,6 +6,7 @@ import jp.traq.markdown.core.DocumentSchema
 import jp.traq.markdown.core.Payload
 import jp.traq.markdown.core.schema.SchemaIntrospectionApi
 import jp.traq.markdown.core.schema.StringShape
+import jp.traq.markdown.sdk.spi.SourceTextLayout
 import kotlinx.serialization.json.*
 
 /** Bind runtime kind IDs to the schema's typed fields once, before opening a session. */
@@ -13,7 +14,7 @@ internal class BinaryLayout(
     layout: JsonArray,
     val limits: TransferLimits,
     val schema: DocumentSchema,
-    sourceTextKind: String? = null,
+    sourceText: SourceTextLayout? = null,
 ) {
     init {
         require(layout.size <= 65536)
@@ -28,13 +29,18 @@ internal class BinaryLayout(
             val shape = requireNotNull(schema.payloadShape(name)) { "Unknown TFMB kind: $name" }
             val format = bindRecord<Payload>(shape)
             require(format.layout == pair[1]) { "Incompatible TFMB layout for $name" }
-            if (name == sourceTextKind) {
-                require(shape.fields().singleOrNull()?.shape == StringShape) { "TFMB source text requires one string field" }
+
+            if (name == sourceText?.kind) {
+                val field = shape.fields().singleOrNull()
+                require(field?.shape == StringShape && field.name == sourceText.field) {
+                    "TFMB source text requires a single matching string field"
+                }
             }
+
             name to format
         }
     internal val ids = kinds.mapIndexed { i, (name, _) -> name to i }.toMap()
-    val sourceTextId = sourceTextKind?.let { requireNotNull(ids[it]) { "Unknown TFMB source text kind: $it" } }
+    val sourceTextId = sourceText?.kind?.let { requireNotNull(ids[it]) { "Unknown TFMB source text kind: $it" } }
 
     init {
         require(ids.size == kinds.size) { "Duplicate TFMB kind" }

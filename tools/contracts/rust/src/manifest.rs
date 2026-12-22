@@ -244,7 +244,8 @@ pub struct GrammarCatalogContract {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ArtifactContract<Limits> {
+pub struct ArtifactContract<Limits, SourceText> {
+    pub source_text: SourceText,
     pub processing_operations: Vec<&'static str>,
     pub contract_id: String,
     pub provenance: Provenance,

@@ -1,4 +1,4 @@
-import { FlatInput } from '@traq-flavored-markdown/core/spi'
+import { FlatInput, documentLimits } from '@traq-flavored-markdown/core/spi'
 import type {
   DocumentSchema,
   NodeVariant
@@ -41,13 +41,17 @@ export async function createRuntime<V extends NodeVariant>(
 
   try {
     const probe = new WasmInstance(compiled)
-    metadata = {
-      ...probe.metadata,
-      layout: {
-        ...probe.metadata.layout,
-        sourceText: options.sourceText && { ...options.sourceText }
-      }
+    metadata = probe.metadata
+    if (
+      options.expectedContractId !== undefined &&
+      metadata.contractId !== options.expectedContractId
+    ) {
+      throw new MarkdownError({
+        code: 'contract_mismatch',
+        message: 'Wasm contract does not match the runtime bindings'
+      })
     }
+
     const names = new Set<string>()
 
     for (const extension of options.extensions ?? []) {
@@ -82,11 +86,17 @@ export async function createRuntime<V extends NodeVariant>(
     )
   ])
 
-  const encode = createRequestEncoder(
-    schema,
-    metadata.limits.inputBytes,
-    metadata.layout
-  )
+  const { sourceBytes, nodes, depth } = metadata.limits
+
+  // Only the TFMB layout distinguishes dynamic strings from fixed tags and enum names.
+  const snapshotLimits = {
+    sourceBytes,
+    nodes,
+    depth,
+    payloadBytes: documentLimits.payloadBytes
+  }
+
+  const encode = createRequestEncoder(schema, metadata, snapshotLimits)
   const decodeConfiguration = (value: unknown) =>
     checkConfiguration(value, metadata.contractId)
 
@@ -210,7 +220,7 @@ export async function createRuntime<V extends NodeVariant>(
 
   function decodeDocument(value: unknown) {
     if (!isDocument(value)) throw new TypeError('Malformed Wasm document')
-    return schema.createDocument(value)
+    return schema.createDocument(value, { limits: snapshotLimits })
   }
 
   function decodeSyntax(value: unknown) {
@@ -218,7 +228,10 @@ export async function createRuntime<V extends NodeVariant>(
       throw new TypeError('Malformed Wasm syntax result')
     }
 
-    return bindSyntax(schema.createDocument(value.document), value.syntax)
+    return bindSyntax(
+      schema.createDocument(value.document, { limits: snapshotLimits }),
+      value.syntax
+    )
   }
 
   function assertOpen(operation: string): WebAssembly.Module {

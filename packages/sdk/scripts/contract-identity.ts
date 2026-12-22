@@ -73,6 +73,7 @@ function wireShape(value: Shape): unknown {
 const wireSchema = (schema: RawSchema) => wireShape(shape(schema))
 
 interface IdentityContract {
+  sourceText?: { kind: string; field: string }
   abi: {
     error?: RawSchema
     operations?: Record<string, Partial<Operation>>
@@ -159,6 +160,7 @@ export function semanticContractId(manifest: IdentityContract) {
   const contract = {
     documentFormat,
     payloadLayout: binaryLayout(manifest.nodes),
+    sourceText: manifest.sourceText,
     abi: {
       ...manifest.abi,
       ...(manifest.abi.error ? { error: wireSchema(manifest.abi.error) } : {}),

@@ -48,7 +48,7 @@ internal object Native {
                 contract.layout,
                 contract.limits.inputBytes,
                 contract.limits.outputBytes,
-                sourceTextKind = "commonmark.text",
+                sourceText = contract.sourceText,
                 catalog = contract.catalog,
             )
         }

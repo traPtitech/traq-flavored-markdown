@@ -10,9 +10,7 @@ const source =
 const wasm = await Bun.file(
   new URL('../go/parser.wasm', import.meta.url)
 ).bytes()
-const runtime = await createRuntime(wasm, schema, {
-  sourceText: { kind: 'commonmark.text', field: 'value' }
-})
+const runtime = await createRuntime(wasm, schema)
 const parser = runtime.createParser(v1)
 
 function measure(name: string, run: () => unknown) {

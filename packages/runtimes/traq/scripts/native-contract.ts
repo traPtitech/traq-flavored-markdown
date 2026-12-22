@@ -22,6 +22,7 @@ export function nativeContractId(manifest: ArtifactManifest): string {
       configurationReply: null
     },
     nodes: manifest.nodes,
+    sourceText: manifest.sourceText,
     processing: manifest.processing,
     directions: manifest.directions,
     grammarCatalog: manifest.grammarCatalog,

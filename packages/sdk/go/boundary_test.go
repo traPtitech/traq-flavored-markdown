@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	"testing"
 
 	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
@@ -25,7 +24,7 @@ func TestNegotiatesArtifactLimits(t *testing.T) {
 		}
 	}`, protocolID)
 
-	contract, err := runtime.negotiate([]byte(metadata), nil, ast.SourceTextLayout{})
+	contract, err := runtime.negotiate([]byte(metadata), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

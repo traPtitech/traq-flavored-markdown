@@ -31,9 +31,10 @@ type Parser struct {
 }
 
 type RuntimeOptions struct {
-	Payloads   PayloadFactory
-	SourceText ast.SourceTextLayout
-	Extensions []spi.WasmExtension
+	// ExpectedContractID pins a profile's complete Wasm contract when set.
+	ExpectedContractID string
+	Payloads           PayloadFactory
+	Extensions         []spi.WasmExtension
 }
 
 // NewRuntime compiles a compatible Markdown Wasm artifact.
@@ -52,6 +53,7 @@ func NewRuntime(ctx context.Context, wasm []byte, options RuntimeOptions) (*Runt
 		ctx,
 		wasm,
 		binding.Artifact{
+			ContractID:  options.ExpectedContractID,
 			InputBytes:  maxMessageBytes,
 			SourceBytes: ast.DefaultLimits().SourceBytes,
 			OutputBytes: maxMessageBytes,
@@ -59,7 +61,7 @@ func NewRuntime(ctx context.Context, wasm []byte, options RuntimeOptions) (*Runt
 			Exports:     abiExports,
 			DecodeError: decodeWireError,
 			Negotiate: func(raw []byte) (binding.NegotiatedContract, error) {
-				return result.negotiate(raw, requested, options.SourceText)
+				return result.negotiate(raw, requested)
 			},
 		},
 	)
@@ -71,13 +73,14 @@ func NewRuntime(ctx context.Context, wasm []byte, options RuntimeOptions) (*Runt
 	return result, nil
 }
 
-func (r *Runtime) negotiate(raw []byte, requested map[string]spi.WasmExtension, sourceText ast.SourceTextLayout) (binding.NegotiatedContract, error) {
+func (r *Runtime) negotiate(raw []byte, requested map[string]spi.WasmExtension) (binding.NegotiatedContract, error) {
 	var metadata struct {
 		ContractID string
 		ProtocolID string
 		Extensions map[string]string
 		Catalog    json.RawMessage
 		Layout     json.RawMessage
+		SourceText ast.SourceTextLayout
 		Limits     struct {
 			InputBytes  int
 			OutputBytes int
@@ -108,7 +111,7 @@ func (r *Runtime) negotiate(raw []byte, requested map[string]spi.WasmExtension, 
 		return binding.NegotiatedContract{}, err
 	}
 
-	layout, err := ast.CompileLayout(metadata.Layout, ast.LayoutOptions{SourceText: sourceText, Limits: document})
+	layout, err := ast.CompileLayout(metadata.Layout, ast.LayoutOptions{SourceText: metadata.SourceText, Limits: document})
 	if err != nil {
 		return binding.NegotiatedContract{}, &Error{Code: ErrorCodeContractMismatch, Message: "invalid TFMB layout", Cause: err}
 	}

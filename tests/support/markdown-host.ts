@@ -45,13 +45,9 @@ export const presets = {
   commonmark: new Grammar(commonmarkRecipe),
   traq: { v1 }
 }
-export const createRuntime = (bytes: Uint8Array) =>
-  runtime(bytes, schema, {
-    sourceText: { kind: 'commonmark.text', field: 'value' }
-  })
+export const createRuntime = (bytes: Uint8Array) => runtime(bytes, schema)
 export const createProcessingRuntime = async (bytes: Uint8Array) => {
   const base = await runtime(bytes, schema, {
-    sourceText: { kind: 'commonmark.text', field: 'value' },
     extensions: [processingExtension]
   })
 

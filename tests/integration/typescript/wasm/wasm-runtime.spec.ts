@@ -24,9 +24,7 @@ const captureError = (run: () => unknown) => {
 }
 
 test('the SDK validates the packaged Wasm output with the application schema', async () => {
-  const runtime = await createRuntimeWithSchema(bytes, commonmark, {
-    sourceText: { kind: 'commonmark.text', field: 'value' }
-  })
+  const runtime = await createRuntimeWithSchema(bytes, commonmark)
 
   try {
     const common = runtime.createParser(new Grammar().withPlugin(syntax.core))

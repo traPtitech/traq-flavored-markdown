@@ -8,6 +8,8 @@ import (
 
 const inputBytes = 1048576
 
+const wasmContractID = "2209c616c5c6fce13c2837b4b090dfb656ec1eafe7e8dc26cd20d5be99e095fe"
+
 var operationConfigureExtractor = binding.Operation{Name: "configureExtractor", Export: "configure_extractor", Input: "json", Params: []string{}, Result: "configuration", Configuration: true}
 
 var operationConfigureRenderer = binding.Operation{Name: "configureRenderer", Export: "configure_renderer", Input: "json", Params: []string{}, Result: "configuration", Configuration: true}

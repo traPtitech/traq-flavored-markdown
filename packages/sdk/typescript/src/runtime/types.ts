@@ -65,7 +65,8 @@ export interface WasmExtension {
 }
 
 export interface RuntimeOptions {
-  readonly sourceText?: { readonly kind: string; readonly field: string }
+  /** Pin a profile's complete Wasm contract when loading its bindings. */
+  readonly expectedContractId?: string
   readonly extensions?: readonly WasmExtension[]
 }
 

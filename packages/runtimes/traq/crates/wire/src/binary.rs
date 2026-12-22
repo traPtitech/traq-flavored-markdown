@@ -21,6 +21,17 @@ use crate::generated_frame::{
 
 type Result<T> = std::result::Result<T, Error>;
 
+#[derive(serde::Serialize)]
+pub struct SourceTextLayout {
+    pub kind: &'static str,
+    pub field: &'static str,
+}
+
+pub const SOURCE_TEXT_LAYOUT: SourceTextLayout = SourceTextLayout {
+    kind: "commonmark.text",
+    field: "value",
+};
+
 pub fn layout() -> &'static [(String, Layout)] {
     LazyLock::force(&KINDS).as_slice()
 }
@@ -234,13 +245,13 @@ fn payload(
         .ok_or_else(invalid)?;
     let mut input = Reader(bytes);
     let data = match record::FLAGS.get(record) {
-        0 if name == "commonmark.text" => AnyPayload::new(Text {
+        0 if name == SOURCE_TEXT_LAYOUT.kind => AnyPayload::new(Text {
             value: input.string()?.to_owned(),
         }),
         0 => codec()
             .decode_payload(name, layout.read(&mut input, remaining_elements)?)
             .map_err(Error::document)?,
-        SOURCE_TEXT if name == "commonmark.text" => AnyPayload::new(Text {
+        SOURCE_TEXT if name == SOURCE_TEXT_LAYOUT.kind => AnyPayload::new(Text {
             value: source
                 .get(span.start..span.end)
                 .ok_or_else(invalid)?

@@ -8,7 +8,15 @@ import jp.traq.markdown.sdk.GrammarScope
 import jp.traq.markdown.sdk.Parser
 import jp.traq.markdown.sdk.internal.*
 import jp.traq.markdown.sdk.snapshot
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
+
+@Serializable
+@RuntimeImplementationApi
+data class SourceTextLayout(
+    val kind: String,
+    val field: String,
+)
 
 /** [R] identifies the runtime for parser extensions. [B] is the backend available inside [call]. */
 @RuntimeImplementationApi
@@ -17,11 +25,11 @@ class RuntimeBinding<R : Any, B : ParserBackend>(
     layout: JsonArray,
     inputLimit: Int,
     outputLimit: Int,
-    sourceTextKind: String? = null,
+    sourceText: SourceTextLayout? = null,
     catalog: GrammarCatalog? = null,
 ) {
     private val limits = TransferLimits(inputLimit, outputLimit)
-    val codec = DocumentCodec(schema, layout, limits, sourceTextKind)
+    val codec = DocumentCodec(schema, layout, limits, sourceText)
     val catalog = catalog?.snapshot()
 
     /** Validate encoded options before opening a runtime-specific backend. */

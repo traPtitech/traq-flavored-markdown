@@ -119,6 +119,10 @@ func NewRuntime(ctx context.Context, wasm []byte, artifact Artifact) (result *Ru
 			return nil, withCloseError(failure(ErrorCodeContractMismatch, "missing runtime contract ID"), rt.Close(context.Background()))
 		}
 
+		if artifact.ContractID != "" && selected.ContractID != artifact.ContractID {
+			return nil, withCloseError(failure(ErrorCodeContractMismatch, "Wasm contract does not match the runtime bindings"), rt.Close(context.Background()))
+		}
+
 		if limits := selected.Limits; limits != nil {
 			if limits.InputBytes <= 0 || limits.SourceBytes <= 0 || limits.OutputBytes <= 0 {
 				return nil, withCloseError(failure(ErrorCodeContractMismatch, "invalid runtime message limits"), rt.Close(context.Background()))

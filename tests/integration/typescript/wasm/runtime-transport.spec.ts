@@ -34,7 +34,6 @@ const processingFunctions = Object.entries(processingExtension.exports).map(
 const recipe = new Grammar()
 const createRuntime = async (bytes: Uint8Array) => {
   const base = await createRuntimeWithSchema(bytes, schema, {
-    sourceText: { kind: 'commonmark.text', field: 'value' },
     extensions: [processingExtension]
   })
 
@@ -49,7 +48,8 @@ function moduleBytes(
   extensions: Record<string, string> = processing
     ? { [processingExtension.name]: processingExtension.id }
     : {},
-  artifactLimits = limits
+  artifactLimits = limits,
+  sourceText?: unknown
 ): Uint8Array {
   const encoder = new TextEncoder()
 
@@ -100,7 +100,21 @@ function moduleBytes(
   ])
 
   const contract = JSON.stringify({
-    layout: [['example.token', { object: [['value', 'uint']] }]],
+    layout: [
+      ['example.token', { object: [['value', 'uint']] }],
+      ['commonmark.text', { object: [['value', 'string']] }],
+      [
+        'example.labels',
+        {
+          object: [
+            ['type', { literal: 'labels' }],
+            ['alignments', { array: { variants: ['center', 'left'] } }],
+            ['value', 'string']
+          ]
+        }
+      ]
+    ],
+    sourceText,
     contractId: 'fixture-runtime',
     protocolId: protocol,
     extensions,
@@ -365,6 +379,144 @@ test('an artifact can declare its own memory and source limits under the same pr
   } finally {
     runtime.dispose()
   }
+})
+
+test('invalid source-backed fields are rejected when the module is opened', async () => {
+  for (const sourceText of [
+    { kind: 'unknown', field: 'value' },
+    { kind: 'example.token', field: 'typo' },
+    { kind: 'example.token', field: 'value' }
+  ]) {
+    const bytes = moduleBytes(
+      frame(),
+      protocolId,
+      false,
+      {},
+      limits,
+      sourceText
+    )
+
+    await expect(
+      createRuntimeWithSchema(bytes, customSchema)
+    ).rejects.toMatchObject({
+      code: 'contract_mismatch'
+    })
+  }
+})
+
+test('reply limits count decoded UTF-8 bytes separately from field framing', async () => {
+  const reply = new Uint8Array(49)
+  reply.set(frame(true).subarray(0, 44))
+  const view = new DataView(reply.buffer)
+  view.setUint32(8, 4, true)
+  view.setUint16(24, 1, true)
+  reply.set([3, ...new TextEncoder().encode('猫x')], 44)
+
+  const open = (payloadBytes: number) =>
+    createRuntime(
+      moduleBytes(
+        reply,
+        protocolId,
+        false,
+        {},
+        {
+          ...limits,
+          document: { ...documentLimits, payloadBytes }
+        }
+      )
+    )
+
+  using exact = await open(3)
+  expect(exact.createParser(recipe).parse('x').children[0]?.data).toEqual({
+    value: '猫'
+  })
+
+  using over = await open(2)
+  const parser = over.createParser(recipe)
+  expect(thrown(() => parser.parse('x')).code).toBe('transport_error')
+  expect(thrown(() => parser.parse('x')).code).toBe('disposed')
+})
+
+test('TFMB charges array slots and UTF-8 contents independently of fixed tags and enum names', async () => {
+  const labels = customSchema.withUnknownNodes()
+  const payload = [1, 0, 3, ...new TextEncoder().encode('猫')]
+  const reply = new Uint8Array(44 + payload.length + 1)
+  reply.set(frame(true).subarray(0, 44))
+  const view = new DataView(reply.buffer)
+  view.setUint32(8, payload.length, true)
+  view.setUint16(24, 2, true)
+  reply.set([...payload, 120], 44)
+
+  const open = (reply: string | Uint8Array, payloadBytes: number) =>
+    createRuntimeWithSchema(
+      moduleBytes(reply, protocolId, true, undefined, {
+        ...limits,
+        document: { ...documentLimits, payloadBytes }
+      }),
+      labels,
+      { extensions: [processingExtension] }
+    )
+
+  using reader = await open(reply, 4)
+  const document = reader.createParser(recipe).parse('x')
+  expect(document.children[0]?.data).toEqual({
+    type: 'labels',
+    alignments: ['center'],
+    value: '猫'
+  })
+
+  using tooSmall = await open(reply, 3)
+  const parser = tooSmall.createParser(recipe)
+  expect(thrown(() => parser.parse('x')).code).toBe('transport_error')
+
+  using writer = await open('{"ok":"text"}', 4)
+  const renderer = attachProcessing(writer).createPlainTextRenderer()
+  const oversized = labels.createDocument({
+    source: 'x',
+    children: [
+      {
+        kind: 'example.labels',
+        span: { start: 0, end: 1 },
+        data: { type: 'labels', alignments: ['center', 'left'], value: '猫' }
+      }
+    ]
+  })
+
+  expect(thrown(() => renderer.render(oversized))).toMatchObject({
+    code: 'resource_limit',
+    resource: 'payload_bytes',
+    operation: 'render'
+  })
+  expect(renderer.render(document)).toBe('text')
+})
+
+test('outgoing documents follow the advertised limits without closing the runtime', async () => {
+  const document = { sourceBytes: 3, nodes: 1, payloadBytes: 3, depth: 1 }
+  const bytes = moduleBytes('{"ok":"text"}', protocolId, true, undefined, {
+    ...limits,
+    document
+  })
+  using runtime = await createRuntime(bytes)
+  const renderer = runtime.createPlainTextRenderer()
+
+  expect(runtime.capabilities.limits).toMatchObject(document)
+
+  const text = (value: string) => ({
+    kind: 'commonmark.text',
+    span: { start: 0, end: 3 },
+    data: { value }
+  })
+
+  const render = (value: string) =>
+    renderer.render(
+      schema.createDocument({ source: '猫', children: [text(value)] })
+    )
+
+  expect(thrown(() => render('猫!'))).toMatchObject({
+    code: 'resource_limit',
+    resource: 'payload_bytes'
+  })
+  expect(render('猫')).toBe('text')
 })
 
 test('a parser-only runtime can use the application’s node contracts', async () => {

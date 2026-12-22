@@ -12,9 +12,9 @@ class DocumentCodec internal constructor(
     schema: DocumentSchema,
     layout: JsonArray,
     limits: TransferLimits,
-    sourceTextKind: String?,
+    sourceText: SourceTextLayout?,
 ) {
-    private val binary = BinaryLayout(layout, limits, schema, sourceTextKind)
+    private val binary = BinaryLayout(layout, limits, schema, sourceText)
 
     fun encode(document: Document): ByteArray = binary.writeFrame(document)
 

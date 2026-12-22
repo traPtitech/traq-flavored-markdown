@@ -1,10 +1,13 @@
 import {
   type Document,
+  type DocumentLimits,
+  DocumentValidationError,
   FlatInput,
   type FlatRecord,
   SourceText,
   documentLimits
 } from '@traq-flavored-markdown/core/spi'
+import { ByteBudget } from '@traq-flavored-markdown/core/validation'
 
 import {
   external,
@@ -41,7 +44,12 @@ function readSyntax(bytes: Uint8Array, count: number) {
   return { nodes, detached }
 }
 
-export function readReply(bytes: Uint8Array, layout: Layout, original: string) {
+export function readReply(
+  bytes: Uint8Array,
+  layout: Layout,
+  original: string,
+  limits: Readonly<DocumentLimits> = documentLimits
+) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 
   if (bytes.length < header.size || header.magic(view) !== magic) {
@@ -49,7 +57,7 @@ export function readReply(bytes: Uint8Array, layout: Layout, original: string) {
   }
 
   const count = header.count(view)
-  if (count > documentLimits.nodes) return invalid()
+  if (count > limits.nodes) return invalid()
 
   const base = header.size + count * record.size
   const payloadEnd = base + header.payload(view)
@@ -71,16 +79,13 @@ export function readReply(bytes: Uint8Array, layout: Layout, original: string) {
       : decoder.decode(bytes.subarray(syntaxEnd, sourceEnd))
   )
 
-  if (
-    source.text !== original ||
-    source.byteLength > documentLimits.sourceBytes
-  ) {
+  if (source.text !== original || source.byteLength > limits.sourceBytes) {
     return invalid()
   }
 
   const records: FlatRecord[] = []
   let offset = base
-  const budget = { remaining: Number(documentLimits.payloadBytes) }
+  const budget = new ByteBudget(limits.payloadBytes, invalid)
 
   for (let i = 0; i < count; i++) {
     const at = header.size + i * record.size
@@ -114,8 +119,7 @@ export function readReply(bytes: Uint8Array, layout: Layout, original: string) {
       kind === layout.sourceText.kind
     ) {
       if (next !== offset) return invalid()
-      budget.remaining -= span.end - span.start
-      if (budget.remaining < 0) return invalid()
+      budget.reserve(span.end - span.start)
       data = { [layout.sourceText.field]: source.slice(span) }
     } else if (flags === 0) {
       const input = new Reader(bytes.subarray(offset, next), budget)
@@ -156,13 +160,20 @@ export function readReply(bytes: Uint8Array, layout: Layout, original: string) {
 export function writeDocument(
   document: Document,
   layout: Layout,
-  limit: number
+  limits: { inputBytes: number; payloadBytes: number }
 ) {
   const count = document.nodeCount
   if (count > documentLimits.nodes) return invalid()
 
   const base = header.size + record.size * count
-  const w = new Writer(base, limit)
+  const budget = new ByteBudget(
+    limits.payloadBytes,
+    () =>
+      new DocumentValidationError('Document payload byte limit exceeded', {
+        resource: 'payload_bytes'
+      })
+  )
+  const w = new Writer(base, limits.inputBytes, budget)
 
   for (let id = 0; id < count; id++) {
     const node = document.nodeAt(id)
@@ -183,6 +194,7 @@ export function writeDocument(
         document.source.slice(span) &&
       Object.keys(data).length === 1
     ) {
+      budget.reserve(span.end - span.start)
       flags = sourceText
     } else {
       layout.kinds[kind]!.codec.write(w, data)

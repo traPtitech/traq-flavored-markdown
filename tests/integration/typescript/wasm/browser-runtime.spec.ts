@@ -1,20 +1,36 @@
 import { v1 } from '@traq-flavored-markdown/profile-traq'
-import { names } from '@traq-flavored-markdown/profile-traq/nodes'
+import { names, schema } from '@traq-flavored-markdown/profile-traq/nodes'
+import { createRuntime as createGenericRuntime } from '@traq-flavored-markdown/sdk/spi'
 import { createRuntime } from '@traq-flavored-markdown/traq/browser'
 import { expect, test } from 'bun:test'
 
-test('browser runtime loads the packaged Wasm once', async () => {
-  const originalFetch = globalThis.fetch
+import { wasmBytes, wasmMetadata } from './artifact.ts'
 
-  globalThis.fetch = Object.assign(
-    () => Promise.resolve(new Response(null, { status: 503 })),
-    { preconnect: originalFetch.preconnect }
-  )
+test('browser runtime retries failed loads and only caches compatible Wasm', async () => {
+  const originalFetch = globalThis.fetch
+  let response = new Response(null, { status: 503 })
+
+  globalThis.fetch = Object.assign(() => Promise.resolve(response), {
+    preconnect: originalFetch.preconnect
+  })
 
   try {
     await expect(createRuntime()).rejects.toMatchObject({
       code: 'transport_error',
       operation: 'load'
+    })
+
+    const stale = Buffer.from(wasmBytes)
+    const index = stale.indexOf(wasmMetadata.contractId)
+    expect(index).toBeGreaterThanOrEqual(0)
+    stale.fill(48, index, index + wasmMetadata.contractId.length)
+
+    using custom = await createGenericRuntime(stale, schema)
+    expect(custom.capabilities.catalog.plugins.length).toBeGreaterThan(0)
+
+    response = new Response(stale)
+    await expect(createRuntime()).rejects.toMatchObject({
+      code: 'contract_mismatch'
     })
   } finally {
     globalThis.fetch = originalFetch
