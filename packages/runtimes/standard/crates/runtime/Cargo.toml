@@ -1,0 +1,26 @@
+[package]
+name = "markdown-standard-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "A CommonMark runtime with opt-in Markdown extensions."
+
+[dependencies]
+markdown-commonmark-features.workspace = true
+markdown-extensions-syntax.workspace = true
+markdown-parser.workspace = true
+markdown-runtime.workspace = true
+markdown-runtime-grammar.workspace = true
+markdown-runtime-wire.workspace = true
+serde_json = "=1.0.154"
+
+[build-dependencies]
+markdown-profile-recipes.workspace = true
+
+[dev-dependencies]
+markdown-commonmark-contracts.workspace = true
+markdown-extensions-contracts.workspace = true
+
+[lints]
+workspace = true

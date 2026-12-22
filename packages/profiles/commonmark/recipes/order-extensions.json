@@ -1,0 +1,23 @@
+{
+  "block": [
+    {
+      "before": "commonmark/core/fence",
+      "rules": ["extensions/table/table", "extensions/math/math"]
+    }
+  ],
+  "inline": [
+    { "before": "commonmark/core/code", "rules": ["extensions/math/math"] },
+    {
+      "before": "commonmark/core/emphasis",
+      "rules": [
+        "extensions/strikethrough/strikethrough",
+        "extensions/mark/mark"
+      ]
+    },
+    {
+      "before": "commonmark/html/html",
+      "rules": ["extensions/linkify/linkify"]
+    }
+  ],
+  "text": [{ "rules": ["extensions/linkify/linkify"] }]
+}

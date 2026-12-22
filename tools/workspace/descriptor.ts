@@ -36,6 +36,16 @@ export const owners = {
     directory: 'packages/sdk',
     allows: ['core', 'protocol']
   },
+  'runtime-standard': {
+    directory: 'packages/runtimes/standard',
+    allows: [
+      'core',
+      'protocol',
+      'profile-commonmark',
+      'plugin-commonmark',
+      'plugin-extensions'
+    ]
+  },
   'runtime-traq': {
     directory: 'packages/runtimes/traq',
     allows: [
@@ -160,6 +170,12 @@ restrictions['markdown-traq-extraction'] = [
 
 restrictions['traq-markdown'] = [...abis, ...transports, 'traq-markdown-wire']
 restrictions['traq-markdown-features'] = [...engines, ...assemblies]
+restrictions['markdown-profile-recipes'] = [...engines, ...assemblies]
+restrictions['markdown-standard-runtime'] = [
+  ...without(engines, 'markdown-parser', 'markdown-codec'),
+  ...abis,
+  ...assemblies
+]
 restrictions['markdown-commonmark-features'] = [
   ...without(engines, 'markdown-parser'),
   ...assemblies

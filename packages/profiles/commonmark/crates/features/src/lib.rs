@@ -26,15 +26,18 @@ pub fn rule_order() -> RuleOrder {
         .expect("valid CommonMark rule order")
 }
 
+pub fn register(catalog: &mut Catalog) {
+    catalog.export_plugin("commonmark", "core", &syntax().plugin);
+    catalog.export_plugin("commonmark", "html", html::plugin());
+    catalog
+        .register_order(&recipe().order, rule_order())
+        .expect("registered CommonMark rules");
+}
+
 pub fn catalog() -> &'static Catalog {
     static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
         let mut catalog = Catalog::default();
-
-        catalog.export_plugin("commonmark", "core", &syntax().plugin);
-        catalog.export_plugin("commonmark", "html", html::plugin());
-        catalog
-            .register_order(&recipe().order, rule_order())
-            .expect("registered CommonMark rules");
+        register(&mut catalog);
 
         catalog
     });

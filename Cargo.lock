@@ -418,6 +418,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-profile-recipes"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "markdown-renderer"
 version = "0.1.0"
 dependencies = [
@@ -475,6 +483,22 @@ dependencies = [
  "markdown-parser",
  "schemars",
  "serde",
+]
+
+[[package]]
+name = "markdown-standard-runtime"
+version = "0.1.0"
+dependencies = [
+ "markdown-commonmark-contracts",
+ "markdown-commonmark-features",
+ "markdown-extensions-contracts",
+ "markdown-extensions-syntax",
+ "markdown-parser",
+ "markdown-profile-recipes",
+ "markdown-runtime",
+ "markdown-runtime-grammar",
+ "markdown-runtime-wire",
+ "serde_json",
 ]
 
 [[package]]

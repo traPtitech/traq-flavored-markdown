@@ -23,9 +23,11 @@ members = [
   "packages/protocol/crates/abi-wasm",
   "packages/protocol/crates/runtime",
   "packages/protocol/crates/wire",
+  "packages/runtimes/standard/crates/runtime",
   "packages/runtimes/traq/crates/traq-markdown",
   "packages/runtimes/traq/crates/grammar",
   "packages/profiles/commonmark/crates/features",
+  "packages/profiles/commonmark/crates/recipes",
   "packages/profiles/traq/crates/features",
   "packages/profiles/traq/crates/processing",
   "packages/runtimes/traq/crates/wire",
@@ -67,6 +69,7 @@ markdown-traq-extraction = { path = "packages/plugins/traq/crates/extraction" }
 markdown-traq-syntax = { path = "packages/plugins/traq/crates/syntax" }
 markdown-traq-text = { path = "packages/plugins/traq/crates/text" }
 markdown-commonmark-features = { path = "packages/profiles/commonmark/crates/features" }
+markdown-profile-recipes = { path = "packages/profiles/commonmark/crates/recipes" }
 traq-markdown-features = { path = "packages/profiles/traq/crates/features", default-features = false }
 traq-markdown-processing = { path = "packages/profiles/traq/crates/processing" }
 
