@@ -15,24 +15,23 @@ import {
   type PlainTextRendererOptions,
   isMessageExtraction,
   isMessageExtractorOptions,
-  isPlainTextRendererOptions,
-  isReferenceEmbeddingPlan
+  isPlainTextRendererOptions
 } from './generated/processing.js'
-import { bindPlan } from './reference-embedding.js'
+import { decodeReferenceEmbedding } from './reference-embedding.js'
 
 export { processingExtension }
 export {
+  type ReferenceEmbeddingCandidate,
   type ReferenceEmbeddingPlan,
   mentionsUser
-} from './reference-embedding.js'
+} from '@traq-flavored-markdown/profile-traq/messages'
+export type { ReferenceKind } from '@traq-flavored-markdown/plugin-traq/nodes'
 export type {
   EmbeddedInfo,
   EmbeddedKind,
   MessageExtraction,
   MessageExtractorOptions,
   PlainTextRendererOptions,
-  ReferenceEmbeddingCandidate,
-  ReferenceKind,
   References,
   WhitespacePolicy
 } from './generated/processing.js'
@@ -45,13 +44,7 @@ const documentProjection = {
 export const planReferenceEmbedding = nativeOutput({
   ...documentProjection,
   request: { kind: 'planReferenceEmbedding' },
-  decode(value, source) {
-    if (!isReferenceEmbeddingPlan(value)) {
-      throw new TypeError('Malformed Wasm reference embedding plan')
-    }
-
-    return bindPlan(source, value)
-  }
+  decode: decodeReferenceEmbedding
 })
 
 export const unembedReferences = nativeOutput({

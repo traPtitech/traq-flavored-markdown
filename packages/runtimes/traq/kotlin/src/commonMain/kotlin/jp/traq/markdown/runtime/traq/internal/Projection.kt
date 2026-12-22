@@ -2,6 +2,7 @@ package jp.traq.markdown.runtime.traq.internal
 
 import jp.traq.markdown.core.SourceText
 import jp.traq.markdown.plugins.traq.ReferenceKind
+import jp.traq.markdown.profile.traq.bindReferenceEmbedding
 import jp.traq.markdown.runtime.traq.*
 import jp.traq.markdown.sdk.Parser
 import jp.traq.markdown.sdk.spi.ParseMode
@@ -42,7 +43,7 @@ internal sealed class Projection(
             source: SourceText,
         ): ReferenceEmbeddingPlan {
             val wire = Json.decodeFromJsonElement<WireReferenceEmbeddingPlan>(value)
-            return ReferenceEmbeddingPlan(
+            return bindReferenceEmbedding(
                 source,
                 wire.candidates.map {
                     val span = checkedSpan(it.start, it.end)

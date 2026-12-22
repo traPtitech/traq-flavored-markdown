@@ -1,0 +1,97 @@
+import {
+  type SourceEdit,
+  SourceText,
+  type Span
+} from '@traq-flavored-markdown/core'
+import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
+import {
+  type ReferenceKind,
+  contractValues
+} from '@traq-flavored-markdown/plugin-traq/nodes'
+
+export interface ReferenceEmbeddingCandidate extends Span {
+  kind: ReferenceKind
+  name: string
+  raw: string
+}
+
+export interface ReferenceEmbeddingPlan {
+  readonly candidates: readonly Readonly<ReferenceEmbeddingCandidate>[]
+  apply(
+    resolve: (kind: ReferenceKind, name: string) => string | undefined
+  ): string
+}
+
+export function bindReferenceEmbedding(
+  source: string,
+  input: readonly ReferenceEmbeddingCandidate[]
+): ReferenceEmbeddingPlan {
+  const text = new SourceText(source)
+
+  // Validate the complete plan before calling application resolvers.
+  const candidates = input.map(({ start, end, raw, name, kind }) => {
+    try {
+      if (end <= start || text.slice({ start, end }) !== raw) {
+        throw new TypeError('Invalid candidate')
+      }
+
+      if (!contractValues.ReferenceKind.includes(kind)) {
+        throw new TypeError('Invalid lookup kind')
+      }
+
+      utf8ByteLength(name)
+    } catch {
+      throw new TypeError('Embedding plan does not match source')
+    }
+
+    return Object.freeze({ start, end, raw, name, kind })
+  })
+
+  const bound: ReferenceEmbeddingPlan = {
+    candidates: Object.freeze(candidates),
+    apply(resolve) {
+      let position = 0
+      const edits: SourceEdit[] = []
+
+      for (const candidate of candidates) {
+        const { start, end, raw, kind, name } = candidate
+
+        if (start < position) {
+          continue
+        }
+
+        const id = resolve(kind, name)
+        if (!id) {
+          continue
+        }
+
+        utf8ByteLength(id)
+
+        edits.push({
+          span: { start, end },
+          text: '!' + JSON.stringify({ type: kind, raw, id })
+        })
+
+        position = end
+      }
+
+      return text.replace(edits)
+    }
+  }
+  return Object.freeze(bound)
+}
+
+/** Uses parsed references, including those inside spoilers but excluding code/math. */
+export function mentionsUser(
+  references: {
+    readonly mentions: readonly string[]
+    readonly groupMentions: readonly string[]
+  },
+  userId: string,
+  groupIds: readonly string[]
+): boolean {
+  return (
+    references.mentions.includes(userId) ||
+    references.groupMentions.some(id => groupIds.includes(id))
+  )
+}

@@ -4,6 +4,7 @@ import jp.traq.markdown.core.SourceText
 import jp.traq.markdown.core.Span
 import jp.traq.markdown.core.ValidationError
 import jp.traq.markdown.plugins.traq.Reference
+import jp.traq.markdown.plugins.traq.ReferenceKind
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.Origin
 import jp.traq.markdown.runtime.traq.Traq
@@ -129,6 +130,37 @@ class CompatibilityTest {
                     val document = if (mode == "block") parse(source) else parseInline(source)
                     checkTree(tree, document.children, "$mode of $source")
                 }
+            }
+        }
+
+    @Test
+    fun embedsReferencesFromSharedFixtures() =
+        withParser(v1) {
+            val identities =
+                mapOf(
+                    ReferenceKind.USER to
+                        mapOf(
+                            "a" to "dfdff0c9-5de0-46ee-9721-2525e8bb3d44",
+                            "takashi_trap" to "dfdff0c9-5de0-46ee-9721-2525e8bb3d45",
+                            "takashi_trape" to "dfdff0c9-5de0-46ee-9721-2525e8bb3d46",
+                            "very_long_long_long_long_lo_name" to "dfdff0c9-5de0-46ee-9721-2525e8bb3d47",
+                        ),
+                    ReferenceKind.GROUP to
+                        mapOf(
+                            "okあok" to "dfabf0c9-5de0-46ee-9721-2525e8bb3d45",
+                            "takashi_trapo" to "dfabf0c9-5de0-46ee-9721-2525e8bb3d46",
+                            "a\"}" to "dfabf0c9-5de0-46ee-9721-2525e8bb3d45",
+                        ),
+                    ReferenceKind.CHANNEL to mapOf("a" to "ea452867-553b-4808-a14f-a47ee0009ee6"),
+                )
+            val file = requireNotNull(this@CompatibilityTest.javaClass.getResource("/traq/embedding.json"))
+
+            for (case in Json.parseToJsonElement(file.readText()).jsonArray) {
+                val source = case.jsonArray[0].jsonPrimitive.content
+                val expected = case.jsonArray[1].jsonPrimitive.content
+                val plan = parse(source) { planReferenceEmbedding() }.requireReferenceEmbeddingPlan()
+
+                assertEquals(expected, plan.apply { kind, name -> identities.getValue(kind)[name] }, source)
             }
         }
 

@@ -159,6 +159,40 @@ class ProjectionTest {
         }
 
     @Test
+    fun rejectsInvalidOverlappingCandidatesWhileDecoding() {
+        val valid = """{"start":0,"end":3,"kind":"user","name":"é","raw":"@é"}"""
+
+        val invalidCandidates =
+            listOf(
+                valid.replace("@é", "@x"),
+                valid.replace("\"end\":3", "\"end\":2"),
+                valid.replace("\"end\":3", "\"end\":4"),
+            )
+
+        for (invalid in invalidCandidates) {
+            val reply = """{"ok":{"results":[{"candidates":[$valid,$invalid]}]}}"""
+
+            assertFailsWith<ProtocolException> {
+                decodeProjections(reply.encodeToByteArray(), null, listOf(Projection.PlanReferenceEmbedding), "@é")
+            }
+        }
+    }
+
+    @Test
+    fun preservesSourceBytesAndEscapesResolvedIdentifiers() {
+        val source = "\uFEFF@a\r\n\u0000"
+        val reply = """{"ok":{"results":[{"candidates":[{"start":3,"end":5,"kind":"user","name":"a","raw":"@a"}]}]}}"""
+        val plan =
+            decodeProjections(reply.encodeToByteArray(), null, listOf(Projection.PlanReferenceEmbedding), source)
+                .requireReferenceEmbeddingPlan()
+
+        val id = "a&b<c>\u2028\\u2029"
+        val expected = "\uFEFF" + """!{"type":"user","raw":"@a","id":"a&b<c>${'\u2028'}\\u2029"}""" + "\r\n\u0000"
+
+        assertEquals(expected, plan.apply { _, _ -> id })
+    }
+
+    @Test
     fun embeddingPlansKeepTheirOriginalSourceAndTryEachKindUntilOneResolves() {
         val source = "😀 @alice "
         val plan = withParser(v1) { parseInline(source) { planReferenceEmbedding() }.requireReferenceEmbeddingPlan() }

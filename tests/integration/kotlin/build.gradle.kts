@@ -16,6 +16,6 @@ tasks.named<Test>("jvmTest") {
 
 tasks.named<ProcessResources>("jvmTestProcessResources") {
     from(rootProject.file("tests/fixtures")) {
-        include("source-spans.json", "traq/traq-v1-*.json", "traq/processing-plain-text.json")
+        include("source-spans.json", "traq/traq-v1-*.json", "traq/processing-plain-text.json", "traq/embedding.json")
     }
 }

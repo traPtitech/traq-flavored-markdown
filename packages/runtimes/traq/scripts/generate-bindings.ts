@@ -60,7 +60,11 @@ export async function planTraqBindings(input?: string) {
   const files = processingFiles(schemas, manifest.directions, {
     goPackage: 'traqruntime',
     goRoots: roots,
-    goNames: { ReferenceEmbeddingPlan: 'WireReferenceEmbeddingPlan' }
+    goNames: {
+      ReferenceEmbeddingPlan: 'wireReferenceEmbeddingPlan',
+      ReferenceEmbeddingCandidate: 'wireReferenceEmbeddingCandidate',
+      ReferenceKind: 'wireReferenceKind'
+    }
   })
   files.set(
     'kotlin/src/commonMain/kotlin/jp/traq/markdown/runtime/traq/GeneratedProcessing.kt',
