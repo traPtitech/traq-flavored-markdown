@@ -6,6 +6,9 @@ macro_rules! processing_wasm_exports {
             fn extract() -> u32;
             fn render() -> u32;
             fn project_document(mode: u32) -> u32;
+            fn prepare_parser(id: u32) -> u32;
+            fn parse_prepared(id: u32, mode: u32) -> u32;
+            fn drop_parser(id: u32) -> u32;
         }
     };
 }

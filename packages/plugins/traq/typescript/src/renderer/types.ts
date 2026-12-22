@@ -1,3 +1,4 @@
+import type { Attributes } from '@traq-flavored-markdown/core/renderer'
 import type {
   Reference,
   StampKind
@@ -29,7 +30,7 @@ export interface TraqHtmlOptions {
   resolveReference?: ReferenceResolver
   resolveStamp?: StampResolver
   validateLink?(destination: string): boolean
-  linkAttributes?: Readonly<Record<string, string>>
+  linkAttributes?: Attributes
   validateStampImage?(destination: string): boolean
   xhtmlOut?: boolean
 }

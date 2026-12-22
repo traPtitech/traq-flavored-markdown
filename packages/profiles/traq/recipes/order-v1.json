@@ -1,0 +1,17 @@
+{
+  "block": [
+    { "before": "commonmark/core/blank", "rules": ["traq/spacing/blank"] }
+  ],
+  "inline": [
+    {
+      "before": "extensions/strikethrough/strikethrough",
+      "rules": ["traq/spoiler/spoiler"]
+    },
+    {
+      "before": "commonmark/core/link",
+      "rules": ["traq/references/json_reference"]
+    },
+    { "before": "extensions/linkify/linkify", "rules": ["traq/stamp/stamp"] }
+  ],
+  "text": []
+}

@@ -6,40 +6,9 @@ import type {
 } from '@traq-flavored-markdown/core'
 
 import type { GrammarCatalog } from '../generated/protocol.js'
+import type { CompiledGrammar } from './compiled.js'
 import type { Grammar } from './grammar.js'
-import type { ParsedSyntax } from './syntax.js'
 import type { RuntimeMetadata } from './wasm-instance.js'
-
-export type { ParsedSyntax } from './syntax.js'
-
-declare const result: unique symbol
-export type NativeOutput<T> = { readonly [result]: T }
-export type Outputs<V extends NodeVariant> = Record<
-  string,
-  ((document: Document<V>) => unknown) | NativeOutput<unknown>
->
-export type ProcessResult<O> = {
-  [K in keyof O]: O[K] extends NativeOutput<infer T>
-    ? T
-    : O[K] extends (...args: never[]) => infer T
-      ? T
-      : never
-}
-
-export interface Parser<
-  V extends NodeVariant = NodeVariant
-> extends Disposable {
-  parse(source: string): Document<V>
-  parseInline(source: string): Document<V>
-  process<O extends Outputs<V>>(source: string, outputs: O): ProcessResult<O>
-  processInline<O extends Outputs<V>>(
-    source: string,
-    outputs: O
-  ): ProcessResult<O>
-  parseWithSyntax(source: string): ParsedSyntax<V>
-  parseInlineWithSyntax(source: string): ParsedSyntax<V>
-  dispose(): void
-}
 
 export type WasmExports = Readonly<
   Record<
@@ -59,7 +28,8 @@ export interface WasmExtension {
 }
 
 export interface RuntimeOptions {
-  readonly sourceText?: { readonly kind: string; readonly field: string }
+  /** Pin a profile's complete Wasm contract when loading its bindings. */
+  readonly expectedContractId?: string
   readonly extensions?: readonly WasmExtension[]
 }
 
@@ -104,7 +74,7 @@ export interface Runtime<
   checkOpen(operation: string): void
   readonly schema: DocumentSchema<V>
   snapshotConfiguration(options: unknown): unknown
-  createParser(grammar: Grammar): Parser<V>
+  compile(grammar: Grammar): CompiledGrammar
   supportsExtension(extension: Pick<WasmExtension, 'name' | 'id'>): boolean
   openExtension(
     extension: Pick<WasmExtension, 'name' | 'id'>,

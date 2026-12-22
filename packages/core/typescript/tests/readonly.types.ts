@@ -9,12 +9,27 @@ export function snapshotTypes(context: Document) {
   // @ts-expect-error snapshots expose readonly spans
   context.children[0]!.span.start = 0
 
-  const definition = defineNode<{
-    kind: 'example'
-    data: { values: string[] }
-  }>('example', () => true)
+  const definition = defineNode(
+    'example',
+    (data): data is { values: string[] } =>
+      !!data &&
+      typeof data === 'object' &&
+      'values' in data &&
+      Array.isArray(data.values) &&
+      data.values.every(value => typeof value === 'string')
+  )
+
+  // @ts-expect-error The validator cannot establish a string payload.
+  defineNode<'text', string>('text', data => typeof data === 'number')
+
+  const opaque = defineNode('opaque', () => true)
 
   const node = context.children[0]!
+
+  if (opaque.is(node)) {
+    // @ts-expect-error Boolean validators leave the payload unknown.
+    node.data.toUpperCase()
+  }
 
   if (definition.is(node)) {
     // @ts-expect-error narrowing preserves readonly payloads
@@ -32,9 +47,13 @@ export const payloadTypes: Handler<{
 }
 
 export function schemaTypes() {
-  const text = defineNode<{ kind: 'text'; data: { value: string } }>(
+  const text = defineNode(
     'text',
-    () => true
+    (data): data is { value: string } =>
+      !!data &&
+      typeof data === 'object' &&
+      'value' in data &&
+      typeof data.value === 'string'
   )
 
   const document = new DocumentSchema([text]).createDocument({

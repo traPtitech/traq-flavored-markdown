@@ -23,44 +23,69 @@ export interface MessageLink {
 
 /** Semantic targets; presentation overlays are built independently by each view. */
 export interface MessageAnalysis {
-  readonly context: Document
+  readonly document: Document
   readonly links: ReadonlyMap<Node, MessageLink>
   readonly resourceLinks: readonly MessageResourceLink[]
-  readonly endsWithResourceLink: boolean
+  readonly endsWithStandaloneLink: boolean
 }
 
-function isStandaloneLink(
-  node: Node,
-  previous: Node | undefined,
-  links: ReadonlyMap<Node, MessageLink>
-): boolean {
-  const link = links.get(node)
+export function trailingParagraph(document: Document) {
+  const { children } = document
+  let index = children.length - 1
 
-  return (
-    link?.form === 'linkify' &&
-    !(
-      link.target.type === 'url' &&
-      link.target.destination.kind === 'bareDomain'
-    ) &&
-    (!previous || previous.kind === names.Softbreak)
-  )
+  while (children[index]?.kind === names.BlankLine) index--
+
+  const paragraph = children[index]
+  if (paragraph?.kind !== names.Paragraph || !paragraph.children) return
+
+  return { index, children: paragraph.children }
+}
+
+/** Inspect the last line of a paragraph prefix, including its leading break. */
+export function trailingStandaloneLink(
+  children: readonly Node[],
+  links: ReadonlyMap<Node, MessageLink>,
+  end = children.length
+) {
+  const node = children[end - 1]
+  if (!node) return
+
+  const link = links.get(node)
+  if (link?.form !== 'linkify') return
+
+  if (
+    link.target.type === 'url' &&
+    link.target.destination.kind === 'bareDomain'
+  ) {
+    return
+  }
+
+  const previous = children[end - 2]
+  if (
+    previous &&
+    previous.kind !== names.Softbreak &&
+    previous.kind !== names.Hardbreak
+  ) {
+    return
+  }
+
+  return { target: link.target, from: previous ? end - 2 : end - 1 }
 }
 
 /** Analyze each visible link once without making rendering choices. */
 export function analyzeMessage(
-  context: Document,
+  document: Document,
   origin: string,
   validateLink: (value: string) => boolean = defaultLinkPolicy
 ): MessageAnalysis {
   const links = new Map<Node, MessageLink>()
   const resourceLinks: MessageResourceLink[] = []
-  const identities = new Set<string>()
 
-  for (const node of context.walk(
+  for (const node of document.walk(
     undefined,
     node => node.kind !== names.Spoiler && node.kind !== names.Image
   )) {
-    if (context.matches(node, definitions.Link)) {
+    if (document.matches(node, definitions.Link)) {
       const { destination, form } = node.data
       if (!validateLink(destination.url)) continue
 
@@ -80,39 +105,26 @@ export function analyzeMessage(
       )
       links.set(node, Object.freeze({ target, form }))
 
-      const identity =
-        target.type === 'url' ? undefined : `${target.type}:${target.id}`
-
-      if (identity === undefined || !identities.has(identity)) {
-        resourceLinks.push(target)
-        if (identity !== undefined) identities.add(identity)
-      }
+      resourceLinks.push(target)
     }
   }
 
-  const blocks = context.children.filter(node => node.kind !== names.BlankLine)
-
-  const paragraph = blocks.at(-1)
-
-  const children =
-    paragraph?.kind === names.Paragraph ? (paragraph.children ?? []) : []
-
-  const last = children.at(-1)
+  const paragraph = trailingParagraph(document)
 
   return Object.freeze({
-    context,
+    document,
     links,
     resourceLinks: Object.freeze(resourceLinks),
-    endsWithResourceLink:
-      !!last && isStandaloneLink(last, children.at(-2), links)
+    endsWithStandaloneLink:
+      !!paragraph && !!trailingStandaloneLink(paragraph.children, links)
   })
 }
 
 /** Uses the same semantic analysis as prepared message views. */
-export function endsWithResourceLink(
+export function endsWithStandaloneLink(
   input: Document,
   origin: string,
   validateLink: (value: string) => boolean = defaultLinkPolicy
 ): boolean {
-  return analyzeMessage(input, origin, validateLink).endsWithResourceLink
+  return analyzeMessage(input, origin, validateLink).endsWithStandaloneLink
 }

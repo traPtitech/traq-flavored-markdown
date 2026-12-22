@@ -1,76 +1,34 @@
 {
-  "plugins": [
-    "commonmark/core",
-    "extensions/table",
-    "extensions/math",
-    "extensions/strikethrough",
-    "extensions/mark",
-    "traq/spoiler",
-    "traq/references",
-    "traq/stamp",
-    "extensions/linkify",
-    "traq/spacing"
-  ],
-  "before": [
+  "order": "traq/v1",
+  "without": ["commonmark/html"],
+  "with": [
     {
-      "phase": "inline",
-      "rule": "extensions/math/math",
-      "anchor": "commonmark/core/code"
+      "plugin": "extensions/table"
     },
     {
-      "phase": "inline",
-      "rule": "traq/spoiler/spoiler",
-      "anchor": "commonmark/core/emphasis"
+      "plugin": "extensions/math"
     },
     {
-      "phase": "inline",
-      "rule": "traq/spoiler/spoiler",
-      "anchor": "extensions/strikethrough/strikethrough"
+      "plugin": "extensions/strikethrough"
     },
     {
-      "phase": "inline",
-      "rule": "traq/spoiler/spoiler",
-      "anchor": "extensions/mark/mark"
+      "plugin": "extensions/mark"
     },
     {
-      "phase": "inline",
-      "rule": "extensions/strikethrough/strikethrough",
-      "anchor": "commonmark/core/emphasis"
+      "plugin": "traq/spoiler",
+      "variant": "bang"
     },
     {
-      "phase": "inline",
-      "rule": "extensions/mark/mark",
-      "anchor": "commonmark/core/emphasis"
+      "plugin": "traq/references"
     },
     {
-      "phase": "inline",
-      "rule": "traq/references/json_reference",
-      "anchor": "commonmark/core/link"
+      "plugin": "traq/stamp"
     },
     {
-      "phase": "inline",
-      "rule": "traq/stamp/stamp",
-      "anchor": "commonmark/core/entity"
+      "plugin": "extensions/linkify"
     },
     {
-      "phase": "inline",
-      "rule": "extensions/linkify/linkify",
-      "anchor": "commonmark/core/entity"
-    },
-    {
-      "phase": "block",
-      "rule": "traq/spacing/blank",
-      "anchor": "commonmark/core/blank"
-    },
-    {
-      "phase": "block",
-      "rule": "extensions/table/table",
-      "anchor": "commonmark/core/fence"
-    },
-    {
-      "phase": "block",
-      "rule": "extensions/math/math",
-      "anchor": "commonmark/core/fence"
+      "plugin": "traq/spacing"
     }
   ]
 }

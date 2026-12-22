@@ -128,11 +128,21 @@ export interface NodeDefinition<K extends NodeVariant = NodeVariant> {
   is<T extends NodeVariant>(node: T): node is T & DeepReadonly<K>
 }
 
-export function defineNode<K extends NodeVariant>(
-  kind: K['kind'],
+export function defineNode<Kind extends string, Data>(
+  kind: Kind,
+  validateData: (data: unknown) => data is Data,
+  structure?: NodeStructure
+): NodeDefinition<{ kind: Kind; data: Data }>
+export function defineNode(
+  kind: string,
+  validateData: (data: unknown) => boolean,
+  structure?: NodeStructure
+): NodeDefinition
+export function defineNode(
+  kind: string,
   validateData: (data: unknown) => boolean,
   structure: NodeStructure = { role: 'opaque', children: { kind: 'any' } }
-): NodeDefinition<K> {
+): NodeDefinition {
   if (typeof kind !== 'string' || typeof validateData !== 'function') {
     throw new TypeError('Expected node kind and payload validator')
   }
@@ -142,7 +152,7 @@ export function defineNode<K extends NodeVariant>(
     validateData,
     structure: snapshotStructure(structure),
 
-    is<T extends NodeVariant>(node: T): node is T & DeepReadonly<K> {
+    is<T extends NodeVariant>(node: T): node is T & DeepReadonly<NodeVariant> {
       return node.kind === kind && validateData(node.data)
     }
   })

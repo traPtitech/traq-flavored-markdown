@@ -29,8 +29,7 @@ Import `@traq-flavored-markdown/plugin-traq/index.css` for standalone spoilers,
 references, stamps, and animation styles. CSS custom properties control colors
 and stamp sizes. For a standalone stamp picker, import `@traq-flavored-markdown/plugin-traq/styles/stamp.css` and add `@traq-flavored-markdown/plugin-traq/styles/stamp-effect.css` for animations.
 
-`/nodes` exports `schema`; pass it to
-`createRenderer(preset, { schema })` when rendering raw documents.
+`/nodes` exports `schema`. Use `schema.createDocument(input)` to validate a document before rendering.
 
 `/nodes` also exports immutable `contractValues` and `arrayLimits` metadata from
 the Rust contracts. Editors can use `contractValues.StampAnimation`,
@@ -43,6 +42,7 @@ accessibility state for interactive spoilers. Reference classes use
 `.message-user-link`, `.message-group-link`, or `.message-channel-link`; highlighted
 users and groups add the corresponding `-highlight` class. Stamp `.emoji` elements
 and ordered `.emoji-effect` wrappers share the `--tfm-stamp-*-size` properties.
+Named stamps use `img`. Color stamps paint a validated color on an SVG rectangle.
 
 The HTML plugin accepts `resolveReference(reference)` and
 `resolveStamp(namedStamp)` adapters. A reference resolver returns optional

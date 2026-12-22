@@ -1,13 +1,12 @@
-import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
-import type { RenderHandlers } from '@traq-flavored-markdown/core/renderer'
+import {
+  type RenderContext,
+  type RenderHandlers,
+  html
+} from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 import { imageLabelText } from '../semantics.js'
 import type { ResolvedOptions } from './options.js'
-
-function titleAttribute(title: string | null) {
-  return title === null ? '' : renderAttributes([['title', title]])
-}
 
 type InlineOptions = ResolvedOptions<
   | 'validateLink'
@@ -31,84 +30,71 @@ export function registerInlineHandlers(
     linkAttributes
   }: InlineOptions
 ) {
-  const linkAttrs = renderAttributes(Object.entries(linkAttributes))
-  const defaultImageLabel = escapeHtml(imageLinkLabel)
+  const attributes = html.mergeAttributes({}, linkAttributes)
 
-  const link = (destination: string, title: string | null, content: string) =>
-    '<a' +
-    renderAttributes([['href', destination]]) +
-    linkAttrs +
-    titleAttribute(title) +
-    '>' +
-    content +
-    '</a>'
+  const lineBreak = (ctx: RenderContext) =>
+    html.fragment(ctx.voidElement('br', {}, xhtmlOut), '\n')
 
-  handlers.add(definitions.Text, n => escapeHtml(n.data.value))
+  handlers.add(definitions.Text, node => node.data.value)
 
-  handlers.add(
-    definitions.InlineCode,
-    n => '<code>' + escapeHtml(n.data.literal) + '</code>'
+  handlers.add(definitions.InlineCode, (node, ctx) =>
+    ctx.element('code', {}, node.data.literal)
   )
 
-  handlers.add(definitions.Softbreak, () =>
-    breaks ? (xhtmlOut ? '<br />\n' : '<br>\n') : '\n'
+  handlers.add(definitions.Softbreak, (_node, ctx) =>
+    breaks ? lineBreak(ctx) : '\n'
   )
 
-  handlers.add(definitions.Hardbreak, () => (xhtmlOut ? '<br />\n' : '<br>\n'))
+  handlers.add(definitions.Hardbreak, (_node, ctx) => lineBreak(ctx))
 
-  handlers.add(
-    definitions.Emphasis,
-    (n, ctx) => '<em>' + ctx.renderChildren() + '</em>'
+  handlers.add(definitions.Emphasis, (_node, ctx) =>
+    ctx.element('em', {}, ctx.renderChildren())
   )
 
-  handlers.add(
-    definitions.Strong,
-    (n, ctx) => '<strong>' + ctx.renderChildren() + '</strong>'
+  handlers.add(definitions.Strong, (_node, ctx) =>
+    ctx.element('strong', {}, ctx.renderChildren())
   )
 
-  handlers.add(definitions.Link, (n, ctx) => {
-    if (ctx.insideLink || !validateLink(n.data.destination.url)) {
+  handlers.add(definitions.Link, (node, ctx) => {
+    const { destination, title } = node.data
+    if (ctx.insideLink || !ctx.resolve(validateLink, destination.url)) {
       return ctx.renderChildren()
     }
 
-    return link(
-      n.data.destination.url,
-      n.data.title,
+    return ctx.element(
+      'a',
+      html.mergeAttributes({ href: destination.url, title }, attributes),
       ctx.renderChildren('', { insideLink: true })
     )
   })
 
-  handlers.add(definitions.Image, (n, ctx) => {
-    if (!validateImage(n.data.destination)) {
-      if (
-        !n.data.destination ||
-        (!ctx.insideLink && !validateLink(n.data.destination))
-      ) {
-        return ctx.renderChildren()
-      }
-
-      const label = ctx.renderChildren('', { insideLink: true })
-      const content = label.trim() ? label : defaultImageLabel
-
-      return ctx.insideLink
-        ? content
-        : link(n.data.destination, n.data.title, content)
+  handlers.add(definitions.Image, (node, ctx) => {
+    const { destination, title } = node.data
+    if (validateImage(destination)) {
+      const alt = imageLabelText(node, ctx)
+      return ctx.voidElement('img', { src: destination, alt, title }, xhtmlOut)
     }
 
-    const label = imageLabelText(n.children, ctx.document)
+    if (
+      !destination ||
+      (!ctx.insideLink && !ctx.resolve(validateLink, destination))
+    ) {
+      return ctx.renderChildren()
+    }
 
-    return (
-      '<img' +
-      renderAttributes([
-        ['src', n.data.destination],
-        ['alt', label]
-      ]) +
-      titleAttribute(n.data.title) +
-      (xhtmlOut ? ' />' : '>')
-    )
+    const label = ctx.renderChildren('', { insideLink: true })
+    const content = html.isBlank(label) ? imageLinkLabel : label
+
+    return ctx.insideLink
+      ? content
+      : ctx.element(
+          'a',
+          html.mergeAttributes({ href: destination, title }, attributes),
+          content
+        )
   })
 
-  handlers.add(definitions.HtmlInline, n =>
-    rawHtml === 'escape' ? escapeHtml(n.data.literal) : n.data.literal
+  handlers.add(definitions.HtmlInline, node =>
+    rawHtml === 'passthrough' ? html.raw(node.data.literal) : node.data.literal
   )
 }

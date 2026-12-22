@@ -15,6 +15,23 @@ struct RegisteredPlugin {
     implementation: SyntaxPlugin,
 }
 
+/// A validated order tied to the exact plugin registrations it was resolved against.
+pub struct ResolvedGrammar<'a> {
+    definition: &'a GrammarBuilder,
+    pub(super) order: Vec<usize>,
+    pub(super) make_text: super::plugin::TextFactory,
+}
+
+impl ResolvedGrammar<'_> {
+    pub fn rules(&self) -> impl ExactSizeIterator<Item = (&SyntaxPlugin, &Contribution)> {
+        self.definition.ordered_rules(&self.order)
+    }
+
+    pub fn describe(&self) -> String {
+        self.definition.describe_order(&self.order)
+    }
+}
+
 impl std::fmt::Debug for GrammarBuilder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GrammarBuilder")
@@ -151,7 +168,18 @@ impl GrammarBuilder {
 
     fn ordered_indices(&self) -> Result<Vec<usize>, BuildError> {
         let count = self.rules.len();
-        if self.precedence.is_empty() {
+        let mut fallbacks = self.rules.iter().enumerate().filter_map(|(i, (_, rule))| {
+            matches!(rule, Contribution::Block(block) if block.is_fallback()).then_some(i)
+        });
+        let fallback = fallbacks.next();
+
+        if fallbacks.next().is_some() {
+            return Err(BuildError::Duplicate {
+                element: "block fallback".into(),
+            });
+        }
+
+        if self.precedence.is_empty() && fallback.is_none() {
             return Ok((0..count).collect());
         }
 
@@ -160,6 +188,15 @@ impl GrammarBuilder {
         // edges stay within one phase. Ties follow the registration order.
         let mut predecessors = vec![Vec::new(); count];
         let mut successors = vec![0; count];
+
+        if let Some(last) = fallback {
+            for (index, (_, rule)) in self.rules.iter().enumerate() {
+                if index != last && matches!(rule, Contribution::Block(_)) {
+                    predecessors[last].push(index);
+                    successors[index] += 1;
+                }
+            }
+        }
 
         for (rule, anchor) in &self.precedence {
             let from = self.index(rule)?;
@@ -199,9 +236,22 @@ impl GrammarBuilder {
             .map(|i| &self.rules[i].1))
     }
 
-    pub fn validate_definition(&self) -> Result<(), BuildError> {
-        self.validate()?;
-        self.ordered_indices().map(|_| ())
+    pub fn resolve(&self) -> Result<ResolvedGrammar<'_>, BuildError> {
+        Ok(ResolvedGrammar {
+            definition: self,
+            make_text: self.validate()?,
+            order: self.ordered_indices()?,
+        })
+    }
+
+    pub(super) fn ordered_rules<'a>(
+        &'a self,
+        order: &'a [usize],
+    ) -> impl ExactSizeIterator<Item = (&'a SyntaxPlugin, &'a Contribution)> {
+        order.iter().map(|&index| {
+            let (plugin, rule) = &self.rules[index];
+            (plugin, rule)
+        })
     }
 
     /// Replace prior constraints with an exact order for registered rules. Validation is atomic and
@@ -236,7 +286,10 @@ impl GrammarBuilder {
     }
 
     pub fn describe(&self) -> Result<String, BuildError> {
-        let order = self.ordered_indices()?;
+        Ok(self.describe_order(&self.ordered_indices()?))
+    }
+
+    pub(super) fn describe_order(&self, order: &[usize]) -> String {
         let mut lines = vec![];
 
         for plugin in self.plugins() {
@@ -248,8 +301,7 @@ impl GrammarBuilder {
         }
 
         for phase in super::ParsePhase::ALL {
-            for &index in &order {
-                let (plugin, rule) = &self.rules[index];
+            for (plugin, rule) in self.ordered_rules(order) {
                 if rule.phase() == phase {
                     lines.push(format!(
                         "{}: {}/{}",
@@ -261,7 +313,7 @@ impl GrammarBuilder {
             }
         }
 
-        Ok(lines.join("\n"))
+        lines.join("\n")
     }
 
     fn validate(&self) -> Result<super::plugin::TextFactory, BuildError> {
@@ -301,13 +353,6 @@ impl GrammarBuilder {
     }
 
     pub fn build(self) -> Result<Grammar, BuildError> {
-        let make_text = self.validate()?;
-
-        let block_policy = self
-            .plugins()
-            .find_map(|plugin| plugin.sequence_policy())
-            .cloned();
-
-        Grammar::compile(self, make_text, block_policy)
+        Grammar::compile(self)
     }
 }

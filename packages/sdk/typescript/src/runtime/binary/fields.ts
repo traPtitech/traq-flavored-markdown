@@ -1,5 +1,5 @@
 import { documentLimits } from '@traq-flavored-markdown/core'
-import { object } from '@traq-flavored-markdown/core/validation'
+import { ByteBudget, object } from '@traq-flavored-markdown/core/validation'
 
 export function invalid(): never {
   throw new TypeError('Invalid TFMB document')
@@ -15,7 +15,10 @@ export class Reader {
   offset = 0
   constructor(
     readonly bytes: Uint8Array,
-    private readonly budget = { remaining: Number(documentLimits.payloadBytes) }
+    private readonly budget = new ByteBudget(
+      documentLimits.payloadBytes,
+      invalid
+    )
   ) {}
 
   take(n: number) {
@@ -50,8 +53,7 @@ export class Reader {
 
   array<T>(item: () => T) {
     const count = this.uint()
-    if (count > this.budget.remaining) return invalid()
-    this.budget.remaining -= count
+    this.budget.reserve(count)
     const items: T[] = []
 
     for (let i = 0; i < count; i++) items.push(item())
@@ -60,7 +62,9 @@ export class Reader {
   }
 
   string() {
-    return decoder.decode(this.take(this.uint()))
+    const length = this.uint()
+    this.budget.reserve(length)
+    return decoder.decode(this.take(length))
   }
 
   finish() {
@@ -72,7 +76,8 @@ export class Writer {
   bytes: Uint8Array
   constructor(
     public offset: number,
-    readonly limit: number
+    readonly limit: number,
+    readonly payload: ByteBudget
   ) {
     if (offset > limit) throw new RangeError('input_bytes')
     this.bytes = new Uint8Array(Math.min(limit, offset + 256))
@@ -119,6 +124,7 @@ export class Writer {
 
   string(value: string) {
     const data = encoder.encode(value)
+    this.payload.reserve(data.length)
     this.uint(data.length)
     this.append(data)
   }
@@ -222,6 +228,7 @@ function field(shape: unknown, depth = 0): Field {
       read: r => r.array(() => inner.read(r)),
       write(w, v) {
         if (!Array.isArray(v)) return invalid()
+        w.payload.reserve(v.length)
         w.uint(v.length)
         for (const value of v) inner.write(w, value)
       }
@@ -229,16 +236,19 @@ function field(shape: unknown, depth = 0): Field {
   }
 
   if (Array.isArray(shape.object)) {
+    const names = new Set<string>()
     const fields = shape.object.map((entry: unknown) => {
       if (
         !Array.isArray(entry) ||
         entry.length !== 2 ||
         typeof entry[0] !== 'string' ||
-        entry[0] === '__proto__'
+        entry[0] === '__proto__' ||
+        names.has(entry[0])
       ) {
         return invalid()
       }
 
+      names.add(entry[0])
       return [entry[0], nested(entry[1])] as const
     })
     const tag = fields.find(([name]) => name === 'type')?.[1].tag
@@ -277,7 +287,7 @@ function field(shape: unknown, depth = 0): Field {
   return invalid()
 }
 
-export function compileLayout(layout: unknown) {
+export function compileLayout(layout: unknown, sourceText?: unknown) {
   if (!Array.isArray(layout) || layout.length > 65536) return invalid()
   const ids = new Map<string, number>()
   const kinds = layout.map((pair: unknown, index) => {
@@ -294,9 +304,37 @@ export function compileLayout(layout: unknown) {
     return { kind: pair[0], codec: field(pair[1]) }
   })
 
-  return { ids, kinds }
+  if (sourceText === undefined) return { ids, kinds }
+
+  if (
+    !object(sourceText) ||
+    typeof sourceText.kind !== 'string' ||
+    !sourceText.kind ||
+    typeof sourceText.field !== 'string' ||
+    !sourceText.field
+  ) {
+    return invalid()
+  }
+
+  const { kind, field: name } = sourceText
+  const id = ids.get(kind)
+  if (id === undefined) return invalid()
+
+  const shape: unknown = layout[id][1]
+  if (
+    !object(shape) ||
+    !Array.isArray(shape.object) ||
+    shape.object.length !== 1
+  ) {
+    return invalid()
+  }
+
+  const entry: unknown = shape.object[0]
+  if (!Array.isArray(entry) || entry[0] !== name || entry[1] !== 'string') {
+    return invalid()
+  }
+
+  return { ids, kinds, sourceText: { kind, field: name } }
 }
 
-export type Layout = ReturnType<typeof compileLayout> & {
-  sourceText?: { kind: string; field: string } | undefined
-}
+export type Layout = ReturnType<typeof compileLayout>

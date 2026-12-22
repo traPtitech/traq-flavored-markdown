@@ -1,3 +1,4 @@
+import { html } from '@traq-flavored-markdown/core/renderer'
 import type {
   DocumentTree as Document,
   NodeInput as Node
@@ -19,23 +20,34 @@ test('empty highlighted HTML is explicit while undefined selects escaped source'
     ]
   }
 
+  const input = schema.createDocument(document)
   expect(
     createHtmlRenderer({
-      highlight: () => ({ kind: 'content', html: '' })
-    }).render(schema.createDocument(document))
-  ).toBe('<pre><code class="language-text"></code></pre>\n')
+      highlight: () => ({ content: '' })
+    }).render(input)
+  ).toBe('<pre><code></code></pre>\n')
 
   expect(
     createHtmlRenderer({
-      highlight: () => ({ kind: 'block', html: '' })
-    }).render(schema.createDocument(document))
-  ).toBe('\n')
+      highlight: () => ({
+        content: '<b>source</b>',
+        caption: '<file>',
+        language: 'test'
+      })
+    }).render(input)
+  ).toBe(
+    '<pre><cite>&lt;file&gt;</cite><code class="lang-test">&lt;b&gt;source&lt;/b&gt;</code></pre>\n'
+  )
 
   expect(
-    createHtmlRenderer({ highlight: () => undefined }).render(
-      schema.createDocument(document)
-    )
-  ).toContain('source')
+    createHtmlRenderer({
+      highlight: () => ({ content: html.element('b', {}, 'source') })
+    }).render(input)
+  ).toBe('<pre><code><b>source</b></code></pre>\n')
+
+  expect(createHtmlRenderer({ highlight: () => undefined }).render(input)).toBe(
+    '<pre><code class="language-text">source</code></pre>\n'
+  )
 })
 
 test('display defaults resolve undefined before HTML and link handlers run', () => {
@@ -57,6 +69,12 @@ test('display defaults resolve undefined before HTML and link handlers run', () 
       schema.createDocument(raw)
     )
   ).toBe('&lt;script&gt;evil()&lt;/script&gt;')
+
+  expect(
+    createHtmlRenderer({ rawHtml: 'passthrough' }).render(
+      schema.createDocument(raw)
+    )
+  ).toBe(source)
 
   const unsafe = {
     source: '[x](javascript:x)',
@@ -111,8 +129,15 @@ test('rejected images use the link policy and escape their labels and attributes
       linkAttributes: { target: '_blank', rel: 'noopener' }
     }).render(schema.createDocument(document))
   ).toBe(
-    '<a href="https://example.test/a.png?a=1&amp;b=2" target="_blank" rel="noopener" title="a&quot;b">&lt;image&gt;&amp;</a>'
+    '<a href="https://example.test/a.png?a=1&amp;b=2" title="a&quot;b" target="_blank" rel="noopener">&lt;image&gt;&amp;</a>'
   )
+
+  expect(() =>
+    createHtmlRenderer({
+      validateImage: () => false,
+      linkAttributes: { HREF: 'javascript:bad' }
+    }).render(schema.createDocument(document))
+  ).toThrow(/Conflicting HTML attribute/)
 
   expect(
     createHtmlRenderer({

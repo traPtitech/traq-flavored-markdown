@@ -6,6 +6,7 @@ export * from './markdown-host.ts'
 
 export const withDefaultAdapters = createPresentationAdapters({
   createHighlighter,
-  createMathRenderer
+  createMathRenderer,
+  mathOutput: 'html'
 })
 export { createHighlighter, createMathRenderer }

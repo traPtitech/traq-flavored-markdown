@@ -32,7 +32,7 @@ internal fun <P : Any, T : AutoCloseable> created(
 internal expect fun nativeContract(): ByteArray
 
 /** Only the C ABI uses absent configuration bytes for the precompiled v1 grammar. */
-internal expect fun nativeParser(configuration: ByteArray? = null): NativeParser
+internal expect fun nativeGrammar(configuration: ByteArray? = null): NativeGrammar
 
 internal expect fun nativeExtractor(options: ByteArray): DocumentBackend
 
@@ -43,12 +43,12 @@ internal object Native {
     val contract by lazy { decodeContract(nativeContract()) }
     val binding by lazy {
         decodeProtocol("traQ document layout") {
-            RuntimeBinding<Traq, NativeParser>(
+            RuntimeBinding(
                 schema,
                 contract.layout,
                 contract.limits.inputBytes,
                 contract.limits.outputBytes,
-                sourceTextKind = "commonmark.text",
+                sourceText = contract.sourceText,
                 catalog = contract.catalog,
             )
         }

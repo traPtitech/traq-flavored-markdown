@@ -2,11 +2,13 @@ import { readFile } from 'node:fs/promises'
 
 import { createRenderer } from '@traq-flavored-markdown/core/renderer'
 import { createHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import { createAst } from '@traq-flavored-markdown/sdk/spi'
 
 import * as rendering from '../../support/traq-markdown.ts'
 import {
   createRuntime,
   presets,
+  schema,
   withDefaultAdapters
 } from '../../support/traq-markdown.ts'
 
@@ -48,7 +50,8 @@ const runtime = await createRuntime(
 )
 
 try {
-  const parser = runtime.createParser(presets.traq.v1)
+  using grammar = runtime.compile(presets.traq.v1)
+  using parser = grammar.withOutput(createAst(schema))
   const document = parser.parse('**package** $x$ !!hidden!! :0xff0000:')
 
   const output = rendering
@@ -59,7 +62,7 @@ try {
     '<strong>package</strong>',
     'katex',
     'spoiler',
-    'background-color: #ff0000'
+    'fill="#ff0000"'
   ]) {
     check(output.includes(text), text)
   }
@@ -68,16 +71,18 @@ try {
     origin: 'https://q.example.test'
   })
 
-  const message = parser.parse(
-    'hello\nhttps://q.example.test/files/00000000-0000-0000-0000-000000000001'
+  const message = messages.prepare(
+    parser.parse(
+      'hello\nhttps://q.example.test/files/00000000-0000-0000-0000-000000000001'
+    )
   )
-  const html = messages.renderCondensed(message)
-  const cards = messages.resourceLinks(message)
+  const html = message.renderCondensed()
+  const cards = message.resourceLinks
 
   check(html === 'hello', 'Packed condensed renderer changed the message text')
 
   check(
-    cards[0]?.type === 'file' && messages.endsWithResourceLink(message),
+    cards[0]?.type === 'file' && message.endsWithStandaloneLink,
     'Packed card extractor did not find the file card'
   )
 

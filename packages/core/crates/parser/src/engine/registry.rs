@@ -12,6 +12,7 @@ pub struct Grammar {
 
 struct Compilation {
     definition: GrammarBuilder,
+    order: Vec<usize>,
     inline: Vec<InlineRule>,
     block: Vec<BlockRule>,
     text: Vec<TextRule>,
@@ -21,16 +22,18 @@ struct Compilation {
 }
 
 impl Grammar {
-    pub(super) fn compile(
-        definition: GrammarBuilder,
-        make_text: super::plugin::TextFactory,
-        block_policy: Option<std::sync::Arc<dyn super::block::BlockPolicy>>,
-    ) -> Result<Self, BuildError> {
+    pub(super) fn compile(definition: GrammarBuilder) -> Result<Self, BuildError> {
+        let resolved = definition.resolve()?;
+        let block_policy = definition
+            .plugins()
+            .find_map(|plugin| plugin.sequence_policy())
+            .cloned();
+
         let mut inline = Vec::new();
         let mut block = Vec::new();
         let mut text = Vec::new();
 
-        for rule in definition.rules()? {
+        for (_, rule) in resolved.rules() {
             match rule {
                 Contribution::Inline(rule) => inline.push(rule.clone()),
                 Contribution::Block(rule) => block.push(rule.clone()),
@@ -52,12 +55,13 @@ impl Grammar {
 
         Ok(Self {
             data: std::sync::Arc::new(Compilation {
+                order: resolved.order,
+                make_text: resolved.make_text,
                 definition,
                 inline,
                 block,
                 text,
                 block_policy,
-                make_text,
                 dispatch,
             }),
         })
@@ -95,11 +99,12 @@ impl Grammar {
         self.data.definition.plugins()
     }
 
+    pub fn rules(&self) -> impl ExactSizeIterator<Item = (&SyntaxPlugin, &Contribution)> {
+        self.data.definition.ordered_rules(&self.data.order)
+    }
+
     pub fn describe(&self) -> String {
-        self.data
-            .definition
-            .describe()
-            .expect("compiled grammar has a valid order")
+        self.data.definition.describe_order(&self.data.order)
     }
 }
 

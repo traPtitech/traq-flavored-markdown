@@ -1,0 +1,62 @@
+{
+  "name": "@traq-flavored-markdown/editor-vue",
+  "version": "0.4.7",
+  "description": "Vue Markdown editor with inline references, completion and source-preserving previews.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/traPtitech/traq-flavored-markdown.git",
+    "directory": "packages/editor/vue"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "sideEffects": [
+    "./dist/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./base.css": "./dist/base.css",
+    "./theme.css": "./dist/theme.css",
+    "./style.css": "./dist/style.css"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "bun run build:ts && bun run build:styles",
+    "build:ts": "vite build && vue-tsc --project typescript/tsconfig.build.json && bun run scripts/declarations.ts",
+    "build:styles": "bun run scripts/styles.ts",
+    "typecheck": "vue-tsc --noEmit --project typescript/tsconfig.json",
+    "test": "vitest run",
+    "dev": "vite --config examples/tasks/vite.config.ts",
+    "test:browser": "playwright test --config playwright.config.ts"
+  },
+  "peerDependencies": {
+    "@traq-flavored-markdown/editor": "0.4.7",
+    "@traq-flavored-markdown/editor-core": "0.4.7",
+    "vue": "^3.5.44"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@tiptap/core": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@traq-flavored-markdown/editor": "workspace:*",
+    "@traq-flavored-markdown/editor-core": "workspace:*",
+    "@traq-flavored-markdown/traq": "workspace:*",
+    "@vitejs/plugin-vue": "6.1.1",
+    "@vue/test-utils": "2.6.0",
+    "jsdom": "31.0.1",
+    "vite": "8.4.3",
+    "vitest": "5.1.2",
+    "vue": "3.5.47",
+    "vue-tsc": "3.4.1"
+  }
+}

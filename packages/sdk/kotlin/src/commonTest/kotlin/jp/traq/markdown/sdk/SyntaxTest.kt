@@ -7,8 +7,11 @@ class SyntaxTest {
     @Test
     fun protectsDecodedMarkersAndTheirSpans() {
         val marker = byteArrayOf(1, 0, 1, 0, 3)
-        val call: TestCall = { _, _ -> emptyFrame(syntax = marker) }
-        val parsed = testBinding.withParser(open = { TestBackend(call) }) { parseWithSyntax("日") }
+        val call: TestCall = { _, _ -> replyFrame(document = emptyFrame(), syntax = marker) }
+        val parsed =
+            testBinding.openRuntime().use { runtime ->
+                runtime.openGrammar { TestBackend(call) }.withOutput(ast.withSyntax()).parse("日")
+            }
 
         val markers = parsed.detachedMarkers
         val spans = markers.single().spans
@@ -20,7 +23,7 @@ class SyntaxTest {
         }
 
         val markerSpans = parsed.detachedMarkers.single().spans
-        assertEquals("日", parsed.document.slice(markerSpans.single()))
+        assertEquals("日", parsed.slice(markerSpans.single()))
     }
 
     @Test
@@ -33,9 +36,10 @@ class SyntaxTest {
             byteArrayOf(1, 6, 0), // Unknown tag.
             byteArrayOf(0, 1), // Trailing data.
         )) {
-            val call: TestCall = { _, _ -> emptyFrame(syntax = marker) }
-            testBinding.withParser(open = { TestBackend(call) }) {
-                assertFailsWith<ProtocolException> { parseWithSyntax("日") }
+            val call: TestCall = { _, _ -> replyFrame(document = emptyFrame(), syntax = marker) }
+            testBinding.openRuntime().use { runtime ->
+                val parser = runtime.openGrammar { TestBackend(call) }.withOutput(ast.withSyntax())
+                assertFailsWith<ProtocolException> { parser.parse("日") }
             }
         }
         assertFailsWith<ProtocolException> { checkedSpan(0, 4294967295) }

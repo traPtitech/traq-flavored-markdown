@@ -1,0 +1,8 @@
+{
+  "extends": "../../../../tsconfig.browser.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true
+  },
+  "include": ["src/**/*.ts", "tests/**/*.ts"]
+}

@@ -5,7 +5,7 @@ import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { readNpmPackageGraph } from '../package-graph.ts'
 import { packageRoot, repositoryRoot, runtimeTraqRoot } from '../paths.ts'
-import { checkIsolatedPackages } from './isolated-packages.ts'
+import { checkIsolatedPackages, installPacked } from './isolated-packages.ts'
 import { readNpmPack } from './npm-pack.ts'
 
 const capture = (command: string, args: string[], cwd: string) =>
@@ -16,16 +16,11 @@ const capture = (command: string, args: string[], cwd: string) =>
 const bun = Bun.argv[0]
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 
-const archiveName = (archive: string) =>
-  archive.slice(
-    Math.max(archive.lastIndexOf('/'), archive.lastIndexOf('\\')) + 1
-  )
-
 const { graph, manifests } = await readNpmPackageGraph()
 const packageNames = graph.order
 
 await withTempDirectory('markdown-packages-', async temporaryDirectory => {
-  const archives: string[] = []
+  const archives: Record<string, string> = {}
 
   for (const repo of packageNames) {
     const cwd = packageRoot(repo)
@@ -46,7 +41,7 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
     )
 
     const archive = path.join(temporaryDirectory, packed.filename)
-    archives.push(archive)
+    archives[manifests[repo].name] = `file:${archive.replaceAll('\\', '/')}`
     const files = new Set(packed.files.map(file => file.path))
     const manifest = manifests[repo]
 
@@ -81,42 +76,14 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
   }
 
   await checkIsolatedPackages(
-    packageNames.map((owner, index) => ({
+    packageNames.map(owner => ({
       name: manifests[owner].name,
-      archive: archives[index],
       root: packageRoot(owner)
-    }))
+    })),
+    archives
   )
 
-  const packageDependencies = Object.fromEntries(
-    packageNames.map((name, index) => [
-      manifests[name].name,
-      `file:./${archiveName(archives[index])}`
-    ])
-  )
-
-  await Bun.write(
-    `${temporaryDirectory}/package.json`,
-    JSON.stringify({
-      private: true,
-      type: 'module',
-      dependencies: packageDependencies,
-      overrides: packageDependencies
-    })
-  )
-
-  await capture(
-    npm,
-    [
-      'install',
-      '--ignore-scripts',
-      '--no-save',
-      '--no-audit',
-      '--no-fund',
-      '--registry=https://registry.npmjs.org'
-    ],
-    temporaryDirectory
-  )
+  await installPacked(temporaryDirectory, archives, archives)
 
   const tsc = path.join(
     path.dirname(
@@ -200,30 +167,47 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
     )
   }
 
-  await Bun.write(
-    `${temporaryDirectory}/vue-editor.ts`,
-    Bun.file(path.join(packageRoot('vue-editor'), 'scripts', 'consumer.ts'))
-  )
+  await withTempDirectory('markdown-editor-', async directory => {
+    const editor = manifests['editor-vue']
+    const runtime = manifests['runtime-traq']
+    await installPacked(
+      directory,
+      {
+        vue: jsonString(
+          editor.devDependencies?.vue,
+          'editor-vue devDependency vue'
+        ),
+        [runtime.name]: archives[runtime.name],
+        [editor.name]: archives[editor.name]
+      },
+      archives
+    )
 
-  await capture(
-    bun,
-    [
-      tsc,
-      '--noEmit',
-      '--strict',
-      '--target',
-      'ES2022',
-      '--module',
-      'NodeNext',
-      '--moduleResolution',
-      'NodeNext',
-      'vue-editor.ts'
-    ],
-    temporaryDirectory
-  )
+    await Bun.write(
+      `${directory}/editor-vue.ts`,
+      Bun.file(path.join(packageRoot('editor-vue'), 'scripts', 'consumer.ts'))
+    )
 
-  await capture(bun, ['vue-editor.ts'], temporaryDirectory)
-  await capture('node', ['vue-editor.ts'], temporaryDirectory)
+    await capture(
+      bun,
+      [
+        tsc,
+        '--noEmit',
+        '--strict',
+        '--target',
+        'ES2022',
+        '--module',
+        'NodeNext',
+        '--moduleResolution',
+        'NodeNext',
+        'editor-vue.ts'
+      ],
+      directory
+    )
+
+    await capture(bun, ['editor-vue.ts'], directory)
+    await capture('node', ['editor-vue.ts'], directory)
+  })
 
   console.log(
     `${packageNames.length} packed packages: SDK, renderer, declarations, CSS and Wasm integration passed`

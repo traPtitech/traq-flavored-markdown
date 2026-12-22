@@ -1,7 +1,8 @@
 import {
   type RenderHandlers,
   type RenderPlugin,
-  createRenderer
+  createRenderer,
+  html
 } from '@traq-flavored-markdown/core/renderer'
 import {
   Document,
@@ -10,26 +11,22 @@ import {
 } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
-const text = defineNode<{ kind: 'text'; data: string }>(
-  'text',
-  value => typeof value === 'string'
-)
+const text = defineNode('text', value => typeof value === 'string')
 const schema = new DocumentSchema([text])
 const raw = {
   source: '<x>',
   children: [{ kind: 'text', span: { start: 0, end: 3 }, data: '<x>' }]
 }
 const document = schema.createDocument(raw)
-const basic: RenderPlugin = handlers =>
-  handlers.add(text, (node, context) => context.escape(node.data))
+const basic: RenderPlugin = handlers => handlers.add(text, node => node.data)
 
 test('plugins configure independent renderers and wrappers delegate to the previous handler', () => {
   const plain = createRenderer(basic)
   const custom = createRenderer(handlers => {
     basic(handlers)
-    handlers.replace(text, (_node, ctx) => ctx.escape('updated &'))
-    handlers.wrap(text, (_node, _ctx, next) => '<span>' + next() + '</span>')
-    handlers.wrap(text, (_node, _ctx, next) => '<b>' + next() + '</b>')
+    handlers.replace(text, () => 'updated &')
+    handlers.wrap(text, (_node, _ctx, next) => html.element('span', {}, next()))
+    handlers.wrap(text, (_node, _ctx, next) => html.element('b', {}, next()))
   })
 
   expect(custom.render(document)).toBe('<b><span>updated &amp;</span></b>')
@@ -75,7 +72,7 @@ test('configuration closes even on errors and enforces handler identity', () => 
   expect(renderer.render(document)).toBe('&lt;x&gt;')
 })
 
-test('fallback receives escaped original source and rendering requires a validated contract', () => {
+test('fallback text is escaped once and rendering requires a validated contract', () => {
   const fallback = createRenderer(
     () => undefined,
     value => '[' + value + ']'
@@ -89,11 +86,77 @@ test('fallback receives escaped original source and rendering requires a validat
     createRenderer(handlers => handlers.add(text, () => 42 as never)).render(
       document
     )
-  ).toThrow(/HTML strings/)
+  ).toThrow(/Html or a string/)
   expect(() =>
     createRenderer(
       () => undefined,
       () => 42 as never
     ).render(document)
-  ).toThrow(/HTML string/)
+  ).toThrow(/Html or a string/)
+})
+
+test('text, attributes and separators are escaped once when composing trusted fragments', () => {
+  const renderer = createRenderer(handlers => {
+    handlers.add(text, (node, ctx) =>
+      html.fragment(
+        ctx.element(
+          'b',
+          { title: '"<&', hidden: true, skip: false, missing: null },
+          node.data
+        ),
+        html.join([html.raw('<br>'), '<b>'], '<&')
+      )
+    )
+  })
+
+  expect(
+    renderer.render(document, {
+      roots: [document.nodeAt(0), document.nodeAt(0)],
+      rootSeparator: '<>'
+    })
+  ).toBe(
+    Array(2)
+      .fill(
+        '<b title="&quot;&lt;&amp;" hidden>&lt;x&gt;</b><br>&lt;&amp;&lt;b&gt;'
+      )
+      .join('&lt;&gt;')
+  )
+  expect(() => html.element('b onclick', {})).toThrow(/element name/)
+  expect(() => html.element('b', { 'x"': 1 })).toThrow(/attribute name/)
+  expect(() => html.fragment({} as never)).toThrow(/Html or a string/)
+  expect(() => String(html.fragment('x'))).toThrow(/fragment/)
+})
+
+test('attribute plugins extend the main element in registration order and leave wrappers alone', () => {
+  const renderer = createRenderer(handlers => {
+    handlers.add(text, (node, ctx) =>
+      ctx.element('a', { class: 'base', href: '#id' }, node.data)
+    )
+    handlers.attributes(text, { class: 'first', HREF: '#id' })
+    handlers.wrap(text, (_node, _ctx, next) =>
+      html.element('strong', {}, next())
+    )
+    handlers.attributes(text, (node, ctx) => ({
+      CLASS: 'last',
+      title: node.data,
+      'data-index': ctx.index
+    }))
+  })
+
+  expect(renderer.render(document)).toBe(
+    '<strong><a class="base first last" href="#id" title="&lt;x&gt;" data-index="0">&lt;x&gt;</a></strong>'
+  )
+
+  const image = (src: string) =>
+    createRenderer(handlers => {
+      handlers.add(text, (_node, ctx) =>
+        ctx.voidElement('img', { src: 'logo' }, true)
+      )
+      handlers.attributes(text, { SRC: src, class: 'icon' })
+    })
+
+  expect(image('logo').render(document)).toBe('<img src="logo" class="icon" />')
+  expect(() => image('other').render(document)).toThrow(
+    /Conflicting HTML attribute/
+  )
 })

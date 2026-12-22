@@ -8,7 +8,10 @@ import jp.traq.markdown.core.spi.buildDocument
 import jp.traq.markdown.plugins.commonmark.*
 import jp.traq.markdown.plugins.commonmark.Syntax.CORE
 import jp.traq.markdown.plugins.extensions.*
+import jp.traq.markdown.plugins.extensions.Syntax.MATH
 import jp.traq.markdown.plugins.traq.*
+import jp.traq.markdown.plugins.traq.Syntax.SPOILER
+import jp.traq.markdown.plugins.traq.Syntax.SPOILER_BANG
 import jp.traq.markdown.plugins.traq.Syntax.STAMP
 import kotlin.test.*
 
@@ -29,12 +32,19 @@ class ProfileTest {
     private fun document(root: DocumentBuilder.() -> Unit) = schema.buildDocument(SourceText(""), root)
 
     @Test
-    fun v1IncludesTraqStampsBeforeCommonMarkEntities() {
-        val recipe = v1
-        assertSame(recipe, v1)
-        assertContains(recipe.plugins, CORE)
-        assertContains(recipe.plugins, STAMP)
-        assertTrue(recipe.before.any { it.rule == "$STAMP/stamp" && it.anchor == "$CORE/entity" })
+    fun v1AndCustomGrammarsShareTheProfileOrder() {
+        assertEquals("traq/v1", v1.order)
+        assertContains(v1.plugins, CORE)
+        assertContains(v1.plugins, STAMP)
+        assertContains(v1.plugins, SPOILER_BANG)
+        assertEquals(v1, v1.with(SPOILER))
+        assertEquals(v1, v1.without(MATH).with(MATH))
+
+        val custom = grammarOf(MATH, CORE, SPOILER)
+        assertEquals(v1.order, custom.order)
+        assertEquals(grammarOf(CORE, SPOILER, MATH), custom)
+        assertContains(custom.plugins, SPOILER)
+        assertEquals(grammarOf(SPOILER_BANG, CORE, MATH), custom.with(SPOILER_BANG))
     }
 
     @Test

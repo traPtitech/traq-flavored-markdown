@@ -1,6 +1,8 @@
 package jp.traq.markdown.plugins.commonmark
 
+import jp.traq.markdown.core.grammar.Plugin
+
 object Syntax {
-    const val CORE = "commonmark/core"
-    const val HTML = "commonmark/html"
+    val CORE = Plugin("commonmark/core")
+    val HTML = Plugin("commonmark/html")
 }

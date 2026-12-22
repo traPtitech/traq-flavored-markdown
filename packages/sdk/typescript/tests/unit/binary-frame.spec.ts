@@ -1,18 +1,53 @@
+import { DocumentSchema, documentLimits } from '@traq-flavored-markdown/core'
+import { ByteBudget } from '@traq-flavored-markdown/core/validation'
 import { expect, test } from 'bun:test'
 
-import { header, magic } from '../../src/generated/frame.js'
-import { readReply } from '../../src/runtime/binary/document.js'
-import { Reader, compileLayout } from '../../src/runtime/binary/fields.js'
+import { header, magic, reply, replyMagic } from '../../src/generated/frame.js'
+import {
+  readDocument,
+  writeDocument
+} from '../../src/runtime/binary/document.js'
+import {
+  Reader,
+  compileLayout,
+  invalid
+} from '../../src/runtime/binary/fields.js'
+import { readReply } from '../../src/runtime/binary/reply.js'
 
 test('arrays of empty records consume element budget even with zero encoded width', () => {
   const codec = compileLayout([['empty', { array: { object: [] } }]]).kinds[0]!
     .codec
-  const budget = { remaining: 3 }
+  const budget = new ByteBudget(3, invalid)
   const reader = new Reader(Uint8Array.of(3), budget)
   expect(codec.read(reader)).toEqual([{}, {}, {}])
   reader.finish()
   expect(budget.remaining).toBe(0)
   expect(() => codec.read(new Reader(Uint8Array.of(1), budget))).toThrow(/TFMB/)
+})
+
+test('source-backed strings consume their UTF-8 length in both directions', () => {
+  const kind = 'example.text'
+  const layout = compileLayout([[kind, { object: [['value', 'string']] }]], {
+    kind,
+    field: 'value'
+  })
+  const source = '猫'
+  const document = new DocumentSchema().withUnknownNodes().createDocument({
+    source,
+    children: [{ kind, span: { start: 0, end: 3 }, data: { value: source } }]
+  })
+  const limits = { ...documentLimits, inputBytes: 128, payloadBytes: 3 }
+  const tooSmall = { ...limits, payloadBytes: 2 }
+  const bytes = writeDocument(document, layout, limits)
+
+  expect(header.payload(new DataView(bytes.buffer))).toBe(0)
+  expect(readDocument(bytes, layout, source, limits)).toMatchObject({
+    source
+  })
+  expect(() => readDocument(bytes, layout, source, tooSmall)).toThrow(/TFMB/)
+  expect(() => writeDocument(document, layout, tooSmall)).toThrow(
+    /payload byte limit/
+  )
 })
 
 test('an embedded original must match the requested Markdown even at equal length', () => {
@@ -22,6 +57,59 @@ test('an embedded original must match the requested Markdown even at equal lengt
   header.setSource(view, 1)
   bytes[header.size] = 120
   const layout = compileLayout([])
-  expect(readReply(bytes, layout, 'x')).toMatchObject({ ok: { source: 'x' } })
-  expect(() => readReply(bytes, layout, 'y')).toThrow(/TFMB/)
+  expect(readDocument(bytes, layout, 'x')).toMatchObject({ source: 'x' })
+  expect(() => readDocument(bytes, layout, 'y')).toThrow(/TFMB/)
+})
+
+function composite(document: Uint8Array, syntax: number[], json: string) {
+  const results = new TextEncoder().encode(json)
+  const bytes = new Uint8Array(
+    reply.size + document.length + syntax.length + results.length
+  )
+  const view = new DataView(bytes.buffer)
+
+  reply.setMagic(view, replyMagic)
+  reply.setDocument(view, document.length)
+  reply.setSyntax(view, syntax.length)
+  reply.setResults(view, results.length)
+  bytes.set(document, reply.size)
+  bytes.set(syntax, reply.size + document.length)
+  bytes.set(results, bytes.length - results.length)
+
+  return bytes
+}
+
+test('a TFMR reply separates the document, syntax and projected values', () => {
+  const layout = compileLayout([])
+  const empty = new Uint8Array()
+  const doc = new Uint8Array(header.size)
+  header.setMagic(new DataView(doc.buffer), magic)
+  const read = (bytes: Uint8Array) =>
+    readReply(bytes, layout, '', documentLimits)
+  const result = read(composite(doc, [0], '["猫", 3]'))
+
+  expect(result.document?.source).toBe('')
+  expect(result.syntax).toEqual({ nodes: [], detached: [] })
+  expect(result.results).toEqual(['猫', 3])
+  expect(read(composite(doc, [0], '')).results).toBeUndefined()
+  expect(read(composite(doc, [], '[]')).syntax).toBeUndefined()
+  expect(read(composite(empty, [], '[true]')).document).toBeUndefined()
+
+  for (const invalid of [
+    composite(empty, [], ''),
+    composite(doc, [], ''),
+    composite(empty, [0], '[]'),
+    composite(doc, [0, 0], '[]'),
+    composite(doc, [], '{}'),
+    composite(doc, [], 'null'),
+    composite(doc, [], '[]').subarray(0, -1),
+    composite(doc, [], '[]').subarray(0, 14),
+    composite(composite(doc, [0], ''), [0], '')
+  ]) {
+    expect(() => read(invalid)).toThrow()
+  }
+
+  const overrun = composite(doc, [0], '["x"]')
+  reply.setDocument(new DataView(overrun.buffer), 0xffffffff)
+  expect(() => read(overrun)).toThrow(/TFMR/)
 })

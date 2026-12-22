@@ -5,7 +5,7 @@ import (
 	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
-type Document = ast.Document
+type Document = ast.View
 type Node = ast.Node
 type Span = ast.Span
 type Payload = ast.Payload

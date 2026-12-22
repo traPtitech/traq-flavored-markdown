@@ -1,84 +1,167 @@
 package jp.traq.markdown.sdk
 
+import jp.traq.markdown.core.Document
 import jp.traq.markdown.sdk.spi.*
 import kotlin.test.*
 
 class ParserLifetimeTest {
-    private val unexpected: TestCall = { _, _ -> error("Unexpected backend call") }
-
     @Test
     fun configurationFailurePreventsOpeningTheBackend() {
-        val failure = IllegalArgumentException("bad grammar")
-        assertSame(
-            failure,
-            assertFailsWith<IllegalArgumentException> {
-                testBinding.withParser(open = {
-                    testBinding.encodeGrammar(GrammarRecipe.Empty) { throw failure }
-                    fail("Unexpected open")
-                }) {}
-            },
-        )
+        val oversized = Grammar.of("test/v1", Plugin("x".repeat(1024)))
+
+        testBinding.openRuntime().use { runtime ->
+            val failure =
+                assertFailsWith<MarkdownException> {
+                    runtime.openGrammar {
+                        testBinding.encodeGrammar(oversized)
+                        fail("Unexpected open")
+                    }
+                }
+            assertEquals(ErrorCode.RESOURCE_LIMIT, failure.error.code)
+        }
     }
 
     @Test
-    fun reusesOneConfiguredSessionAcrossMessagesAndParseModes() {
+    fun reusesOneConfiguredGrammarAcrossMessagesAndParseModes() {
         var opens = 0
         var closes = 0
-        var configurations = 0
-        val call: TestCall = { _, _ -> emptyFrame() }
-        testBinding.withParser(
-            open = {
-                val configuration =
-                    testBinding.encodeGrammar(GrammarRecipe.Empty) {
-                        configurations++
-                        addPlugin("test")
-                    }
-                assertContains(configuration.decodeToString(), "test")
-                opens++
-                TestBackend(call) { closes++ }
-            },
-        ) {
-            assertEquals("one", parse("one").source)
-            assertEquals("two", parse("two").source)
-            assertEquals("three", parseInline("three").source)
-            assertEquals(1, configurations)
+        val grammar = Grammar.of("test/v1", Plugin("test/core"))
+        val modes = mutableListOf<ParseMode>()
+        val call: TestCall = { _, mode ->
+            modes.add(mode)
+            emptyFrame()
+        }
+
+        testBinding.openRuntime().use { runtime ->
+            val compiled =
+                runtime.openGrammar {
+                    val configuration = testBinding.encodeGrammar(grammar)
+                    assertContains(configuration.decodeToString(), "test/core")
+                    opens++
+                    TestBackend(call) { closes++ }
+                }
+
+            compiled.withOutput(ast).use { parser ->
+                assertEquals("one", parser.parse("one").source)
+                assertEquals("two", parser.parse("two").source)
+            }
+
+            assertEquals("three", compiled.withOutput(ast).parseInline("three").source)
+            assertEquals(listOf(ParseMode.DOCUMENT, ParseMode.DOCUMENT, ParseMode.INLINE), modes)
             assertEquals(1, opens)
             assertEquals(0, closes)
         }
+
         assertEquals(1, closes)
     }
 
     @Test
-    fun explicitBackendSessionReleasesOnceAndInvalidatesItsParser() {
-        var closes = 0
-        val session = testBinding.openParser { TestBackend({ _, _ -> emptyFrame() }) { closes++ } }
-        val borrowed = session.value
-        session.use { assertEquals("text", borrowed.parse("text").source) }
-        session.close()
-        assertEquals(1, closes)
-        assertFailsWith<IllegalStateException> { borrowed.parse("late") }
+    fun eachScopeReleasesOwnedHandlesExactlyOnceInChildFirstOrder() {
+        val events = mutableListOf<String>()
+        var preparations = 0
+        val backend =
+            TestBackend(
+                prepareParser = {
+                    val label = "parser ${++preparations}"
+                    TestParser({ _, _ -> replyFrame(results = """["ok"]""") }) { events.add(label) }
+                },
+                release = { events.add("grammar") },
+            )
+
+        val runtime = testBinding.openRuntime()
+        val grammar = runtime.openGrammar { backend }
+        val first = grammar.withOutput(testOutput)
+        val second = grammar.withOutput(testOutput)
+
+        first.close()
+        first.close()
+        assertEquals(listOf("parser 1"), events)
+        assertFailsWith<IllegalStateException> { first.parse("late") }
+        assertEquals("ok", second.parseInline("ok"))
+
+        grammar.close()
+        assertEquals(listOf("parser 1", "parser 2", "grammar"), events)
+        assertFailsWith<IllegalStateException> { second.parse("late") }
+        assertFailsWith<IllegalStateException> { grammar.withOutput(ast) }
+
+        val sibling = runtime.openGrammar { TestBackend(release = { events.add("sibling") }) }
+        runtime.close()
+        runtime.close()
+        second.close()
+        grammar.close()
+        assertEquals(listOf("parser 1", "parser 2", "grammar", "sibling"), events)
+        assertFailsWith<IllegalStateException> { sibling.withOutput(ast) }
+        assertFailsWith<IllegalStateException> { runtime.openGrammar { fail("Unexpected open") } }
+    }
+
+    @Test
+    fun onlyProtocolErrorsDuringPreparationCloseTheGrammar() {
+        val rejected = MarkdownException(MarkdownError(ErrorCode.INVALID_REQUEST, "invalid options"))
+        val broken = ProtocolException("invalid prepare reply")
+        var attempts = 0
+        val backend =
+            TestBackend(
+                reply = { _, _ -> emptyFrame() },
+                prepareParser = { throw if (attempts++ == 0) rejected else broken },
+            )
+
+        testBinding.openRuntime().use { runtime ->
+            val grammar = runtime.openGrammar { backend }
+            val sibling = grammar.withOutput(ast)
+            assertSame(rejected, assertFailsWith<MarkdownException> { grammar.withOutput(testOutput) })
+            assertEquals("ok", sibling.parse("ok").source)
+
+            assertSame(broken, assertFailsWith<ProtocolException> { grammar.withOutput(testOutput) })
+            assertFailsWith<IllegalStateException> { grammar.withOutput(testOutput) }
+            assertFailsWith<IllegalStateException> { sibling.parse("late") }
+            assertEquals(2, attempts)
+        }
+    }
+
+    @Test
+    fun failedReleaseDoesNotSkipOtherHandlesOrHideTheFirstFailure() {
+        val parserError = IllegalArgumentException("parser")
+        val grammarError = IllegalStateException("grammar")
+        var siblingCloses = 0
+        val backend =
+            TestBackend(
+                prepareParser = { TestParser({ _, _ -> fail("Unexpected parse") }) { throw parserError } },
+                release = { throw grammarError },
+            )
+        val runtime = testBinding.openRuntime()
+        runtime.openGrammar { backend }.withOutput(testOutput)
+        runtime.openGrammar { TestBackend(release = { siblingCloses++ }) }
+
+        val failure = assertFailsWith<IllegalArgumentException> { runtime.close() }
+        assertSame(parserError, failure)
+        assertSame(grammarError, failure.suppressedExceptions.single())
+        runtime.close()
+        assertEquals(1, siblingCloses)
     }
 
     @Test
     fun releasesOnNonLocalReturnAndFailure() {
         var releases = 0
-        val open: () -> ParserBackend = {
-            TestBackend(unexpected) { releases++ }
-        }
+        val open: () -> GrammarBackend = { TestBackend(release = { releases++ }) }
 
-        fun escape(): Parser<TestRuntime> {
-            testBinding.withParser(open = open) { return this }
+        fun escape(): Parser<Document> {
+            testBinding.openRuntime().use { runtime -> return runtime.openGrammar(open).withOutput(ast) }
         }
 
         val escaped = escape()
         assertEquals(1, releases)
         assertFailsWith<IllegalStateException> { escaped.parse("") }
-        assertFailsWith<IllegalStateException> { testBinding.call(escaped, byteArrayOf()) { _, _ -> fail("Unexpected call after close") } }
+
         val failure = IllegalArgumentException("aborted")
-        assertSame(
-            failure,
-            assertFailsWith<IllegalArgumentException> { testBinding.withParser(open = open) { throw failure } },
-        )
+        val caught =
+            assertFailsWith<IllegalArgumentException> {
+                testBinding.openRuntime().use { runtime ->
+                    runtime.openGrammar(open)
+                    throw failure
+                }
+            }
+
+        assertSame(failure, caught)
         assertEquals(2, releases)
     }
 }

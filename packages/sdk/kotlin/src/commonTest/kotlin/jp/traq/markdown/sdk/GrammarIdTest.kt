@@ -1,7 +1,6 @@
 package jp.traq.markdown.sdk
 
 import jp.traq.markdown.core.DocumentSchema
-import jp.traq.markdown.sdk.internal.encodeConfiguration
 import jp.traq.markdown.sdk.spi.*
 import kotlinx.serialization.json.*
 import kotlin.test.*
@@ -18,32 +17,21 @@ class GrammarIdTest {
     }
 
     @Test
-    fun grammarEditsUseNumericRuleIds() {
-        val configuration =
-            encodeConfiguration(GrammarRecipe.Empty) {
-                before(rule(RuleId(2)), rule(RuleId(1)))
-                setRuleOrder(listOf(rule(RuleId(2)), rule(RuleId(1))))
-            }
-        val json = Json.parseToJsonElement(configuration.decodeToString())
-        val edits = json.jsonObject.getValue("edits").jsonArray
-        assertEquals(JsonPrimitive(2), edits[0].jsonObject["rule"])
-        assertEquals(JsonPrimitive(1), edits[0].jsonObject["anchor"])
-        assertEquals(Json.parseToJsonElement("[2,1]"), edits[1].jsonObject["order"])
-    }
-
-    @Test
-    fun resolvesTheExportedPluginAndPhaseFromAnOwnedCatalog() {
+    fun catalogSnapshotOwnsVariantOrderAndRuleLists() {
+        val variants = mutableListOf("example")
+        val orders = mutableListOf("app/v1")
         val ids = mutableListOf(RuleId(1), RuleId(0))
         val rules = mutableListOf(RuleSpec("same", ParsePhase.BLOCK), RuleSpec("same", ParsePhase.INLINE))
         val catalog =
             GrammarCatalog(
                 groups = emptyList(),
-                pluginExports = listOf(PluginExport("app", PluginId(0), "export")),
+                orders = orders,
+                pluginExports = listOf(PluginExport("app", PluginId(0), "export", variants)),
                 plugins = listOf(PluginSpec(name = "internal", rules = ids)),
                 rules = rules,
             )
         val binding =
-            RuntimeBinding<TestRuntime, TestBackend>(
+            RuntimeBinding(
                 DocumentSchema(emptyMap()),
                 JsonArray(emptyList()),
                 1024,
@@ -52,23 +40,13 @@ class GrammarIdTest {
             )
         ids.clear()
         rules.clear()
+        orders.clear()
+        variants.clear()
+
         val snapshot = assertNotNull(binding.catalog)
-        val inline = snapshot.rule("app/export", "same", ParsePhase.INLINE)
-        val block = snapshot.rule("app/export", "same", ParsePhase.BLOCK)
-        assertEquals(RuleId(1), inline.id)
-        assertEquals(RuleId(0), block.id)
-        val foreign = snapshot.copy().rule("app/export", "same", ParsePhase.INLINE)
-        binding.encodeGrammar(GrammarRecipe.Empty) {
-            assertEquals(inline, rule(inline.id))
-            assertFailsWith<IllegalArgumentException> { rule(RuleId(2)) }
-            assertFailsWith<IllegalArgumentException> { before(inline, block) }
-            assertFailsWith<IllegalArgumentException> { before(inline, foreign) }
-            assertFailsWith<IllegalArgumentException> { setRuleOrder(listOf(block, foreign)) }
-            setRuleOrder(listOf(block, inline))
-        }
-        assertFailsWith<IllegalArgumentException> { snapshot.rule("app/export", "same", ParsePhase.TEXT) }
-        assertFailsWith<IllegalArgumentException> { snapshot.rule("app/missing", "same", ParsePhase.INLINE) }
-        val duplicate = snapshot.copy(plugins = listOf(PluginSpec(name = "x", rules = listOf(RuleId(0), RuleId(0)))))
-        assertFailsWith<IllegalArgumentException> { duplicate.rule("app/export", "same", ParsePhase.BLOCK) }
+        assertEquals(listOf("app/v1"), snapshot.orders)
+        assertEquals(listOf("example"), snapshot.pluginExports.single().variants)
+        assertEquals(listOf(RuleId(1), RuleId(0)), snapshot.plugins.single().rules)
+        assertEquals(listOf(ParsePhase.BLOCK, ParsePhase.INLINE), snapshot.rules.map { it.phase })
     }
 }

@@ -15,13 +15,13 @@ includeBuild("../traq-flavored-markdown")
 
 Choose one dependency in `commonMain`. Each includes the modules it needs.
 
-| Gradle module under `jp.traq.markdown`                        | Use                                                        |
-| ------------------------------------------------------------- | ---------------------------------------------------------- |
-| [`core`](../../../core/README.md#kotlin-multiplatform)        | Generic document model, source edits and validation        |
-| `plugin-commonmark`, `plugin-extensions`, `plugin-traq`       | Typed nodes and schema for a single plugin                 |
-| [`profile-traq`](../../../profiles/traq/README.md)            | All three plugins, combined traQ schema and v1 recipe      |
-| [`sdk`](../../../sdk/README.md#implementing-a-kotlin-runtime) | Parser API, grammar DSL and SPI for implementing a runtime |
-| `runtime-traq`                                                | The SDK, traQ profile and native backend                   |
+| Gradle module under `jp.traq.markdown`                        | Use                                                    |
+| ------------------------------------------------------------- | ------------------------------------------------------ |
+| [`core`](../../../core/README.md#kotlin-multiplatform)        | Generic document model, source edits and validation    |
+| `plugin-commonmark`, `plugin-extensions`, `plugin-traq`       | Typed nodes, schema and syntax plugin selections       |
+| [`profile-traq`](../../../profiles/traq/README.md)            | All three plugins, combined traQ schema and v1 grammar |
+| [`sdk`](../../../sdk/README.md#implementing-a-kotlin-runtime) | Parser API, grammar values and SPI for runtime authors |
+| `runtime-traq`                                                | The SDK, traQ profile and native backend               |
 
 Only `runtime-traq` needs the Rust library. To parse Markdown, use the following.
 
@@ -33,170 +33,160 @@ kotlin {
 }
 ```
 
-## Process a message with the Kotlin DSL
+## Process messages
 
-Run the [Kotlin examples](../../../../examples/traq/README.md) with
-`./gradlew -q :examples:jvmRun` from the repository root.
+Compile a grammar once and select the outputs you need. This example
+prepares a single parser for the batch. Each call to `parse` computes
+the plain text and attachment IDs from the same document.
 
 ```kotlin
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.Origin
-import jp.traq.markdown.runtime.traq.parse
-import jp.traq.markdown.runtime.traq.withParser
+import jp.traq.markdown.runtime.traq.withRuntime
+import jp.traq.markdown.sdk.combine
 
 data class Preview(val text: String, val attachments: List<String>)
 
-fun previews(sources: List<String>, baseUrl: String): List<Preview> = withParser(v1) {
-    val origin = Origin(baseUrl)
-    sources.map { source ->
-        val result = parse(source) {
-            plainText(origin)
-            extract(origin)
-        }
-        Preview(result.requirePlainText(), result.requireExtraction().attachments)
+fun previews(sources: List<String>, baseUrl: String): List<Preview> =
+    withRuntime { runtime ->
+        val origin = Origin(baseUrl)
+        val grammar = runtime.compile(v1)
+        val renderer = runtime.createPlainTextRenderer(origin)
+        val attachments = runtime.createMessageExtractor(origin).map { it.attachments }
+        val parser = grammar.withOutput(combine(renderer, attachments, ::Preview))
+        sources.map(parser::parse)
     }
+```
+
+Run the [Kotlin examples](../../../../examples/traq/README.md) with
+`./gradlew -q :examples:jvmRun` from the repository root.
+
+### Choose outputs
+
+`grammar.withOutput(output)` returns a `Parser<T>`. Both `parse(source)`
+and `parseInline(source)` return the selected type `T`. Use `parseInline`
+for fragments such as a message title. Import `ast` and `combine` from
+`jp.traq.markdown.sdk` and `references` from `jp.traq.markdown.runtime.traq`.
+
+| Output                                    | Result                                                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------- |
+| `ast`                                     | A read-only `Document`                                                     |
+| `ast.withSyntax()`                        | A `SyntaxDocument` with source markers                                     |
+| `runtime.createPlainTextRenderer(origin)` | Plain text as a `String`                                                   |
+| `runtime.createMessageExtractor(origin)`  | A `MessageExtraction` with Markdown, references, attachments and citations |
+| `references.embeddingPlan`                | A `ReferenceEmbeddingPlan` for resolving names                             |
+| `references.unembeddedSource`             | Markdown with the original reference labels                                |
+
+Use `Origin(baseUrl)` to recognize links to your traQ instance. Omit
+`origin` for the default. The extractor's `messageMarkdown` retains
+Markdown formatting. For plain text with line breaks, pass
+`WhitespacePolicy.PRESERVE` to `createPlainTextRenderer`.
+
+Use `output.map { ... }` to transform a result. Combine two outputs with
+`combine(a, b, ::Pair)` or a constructor such as `::Preview`. You can nest
+combinations and use different renderer settings together. Reusing the
+same output in several places evaluates it once per parse. The runtime
+transfers a document to Kotlin only when an output depends on `ast`
+or `ast.withSyntax()`.
+
+### Resolve references
+
+A plan keeps the original source and can resolve names after the runtime
+closes. Return `null` for an unresolved name. The first successful lookup
+consumes its range and skips later overlapping candidates.
+
+```kotlin
+import jp.traq.markdown.plugins.traq.ReferenceKind
+import jp.traq.markdown.profile.traq.v1
+import jp.traq.markdown.runtime.traq.references
+import jp.traq.markdown.runtime.traq.withRuntime
+
+fun embed(source: String, lookupId: (ReferenceKind, String) -> String?): String {
+    val plan = withRuntime { runtime ->
+        runtime.compile(v1).withOutput(references.embeddingPlan).parse(source)
+    }
+
+    return plan.apply(lookupId)
 }
 ```
 
-Use `parse(source)` or `parseInline(source)` for just the AST. To request
-one or more outputs, import the corresponding extension from
-`jp.traq.markdown.runtime.traq` and pass a selection block. The block
-registers jobs. After it returns, the runtime parses the source once
-and returns a `ParseResult`. Read selected values with the matching
-`require…()` methods. Reading the same value again does no extra work.
+## Select a grammar
 
-```kotlin
-val text = withParser(v1) { parse(source) { plainText() }.requirePlainText() }
-```
-
-| Selection                  | Read the selected value                  |
-| -------------------------- | ---------------------------------------- |
-| `extract(origin)`          | `result.requireExtraction()`             |
-| `plainText(origin)`        | `result.requirePlainText()`              |
-| `ast()`                    | `result.requireDocument()`               |
-| `planReferenceEmbedding()` | `result.requireReferenceEmbeddingPlan()` |
-| `unembedReferences()`      | `result.requireUnembeddedReferences()`   |
-
-Requiring an unselected output throws `IllegalStateException` naming the
-missing selection. An empty string is a valid result. For extraction and
-rendering, use `Origin(baseUrl)` to specify a link origin or omit it to
-use the default.
-
-The `MessageExtraction.messageMarkdown` field retains the message body as Markdown.
-Use `plainText()` to display the text without formatting. A `ReferenceEmbeddingPlan`
-keeps the original source, so you can resolve references after the parser closes.
-
-```kotlin
-val plan = withParser(v1) {
-    parse(source) { planReferenceEmbedding() }.requireReferenceEmbeddingPlan()
-}
-val embedded = plan.apply { kind, name -> lookupId(kind, name) }
-```
-
-Return `null` for an unresolved lookup. The first successful lookup consumes
-its candidate range. Later overlapping candidates are skipped.
-
-Supply a recipe, a `configure` block, or both. Use `v1` for traQ syntax.
-A `configure` block without a recipe starts with no plugins. Add `CORE` to
-supply the required text provider. Omitting both arguments is a compile error.
+The traQ profile exports the immutable `v1` grammar. To change it, use
+`with` or `without`. To select individual plugins under the same rule order,
+use `grammarOf` and include `CORE` for ordinary text.
 
 ```kotlin
 import jp.traq.markdown.plugins.commonmark.Syntax.CORE
 import jp.traq.markdown.plugins.extensions.Syntax.MATH
+import jp.traq.markdown.plugins.traq.Syntax.SPOILER_BANG
+import jp.traq.markdown.profile.traq.grammarOf
 import jp.traq.markdown.profile.traq.v1
-import jp.traq.markdown.runtime.traq.withParser
 
-val withoutMath = withParser(v1, configure = { removePlugin(MATH) }) { parse(source) }
-val commonMark = withParser(configure = { addPlugin(CORE) }) { parse(source) }
-val custom = withParser(configure = {
-    addPlugin(CORE)
-    addPlugin(MATH)
-    before(inlineRule(MATH, "math"), inlineRule(CORE, "code"))
-}) { parse(source) }
+val withoutMath = v1.without(MATH)
+val minimal = grammarOf(CORE, MATH)
+val custom = minimal.with(SPOILER_BANG)
 ```
 
-Use `before` to declare a rule priority. Constraints resolve together and a cycle
-fails parser creation. Removing a plugin drops constraints involving its rules.
-
-Put the loop inside the block to reuse one parser. Both forms of `withParser`
-lend a `Parser<Traq>`, even when you customize the grammar. Import `Parser`
-from `jp.traq.markdown.sdk` and `Traq` from `jp.traq.markdown.runtime.traq`
-when writing a helper that uses traQ processing. Helpers that only use shared
-parsing operations can take `Parser<*>`.
-
-On normal return, early return, or failure, the block releases the native
-handle. Calling a parser after its block ends throws `IllegalStateException`.
-
-Rust builds one document per request, uses it for all selected jobs and
-drops it after composing the reply. Only `ast()` requests encoding, transfer
-and reconstruction of that tree in Kotlin. Results remain readable after
-the block ends. Reference candidates expose a UTF-8 `span` that can be
-passed directly to `document.slice(candidate.span)`. Their `kind` uses the same
-`jp.traq.markdown.plugins.traq.ReferenceKind` as `Reference.type`.
-
-Select at least one output. Identical requests share one job. Requesting
-the same output with different options throws `IllegalArgumentException`.
-
-```kotlin
-val documents = withParser(v1) {
-    sources.map { parse(it) }
-}
-```
-
-See the
-[grammar example](../../../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt)
-for customization.
+Pass a selection to `runtime.compile(custom)` as in the
+[grammar example](../../../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt).
+An explicit variant takes precedence over the default.
+`without` removes the plugin and its settings. Conflicting explicit variants
+in `grammarOf` throw `IllegalArgumentException`.
 
 ## Process existing documents
 
-To process existing
-[documents](../../../core/README.md#kotlin-multiplatform),
-create a renderer or extractor once and reuse it.
+A `SyntaxDocument` is a [`Document`](../../../core/README.md#kotlin-multiplatform).
+Read its markers with `syntaxFor(node)` and `detachedMarkers`. Spans use UTF-8
+byte offsets. Use `document.slice(span)` to read the original source.
+Documents remain usable after their runtime closes.
 
 ```kotlin
-val origin = Origin(baseUrl)
-val texts = withPlainTextRenderer(origin, WhitespacePolicy.PRESERVE) {
-    documents.map { render(it) }
-}
-val extractions = withMessageExtractor(origin) {
-    documents.map { extract(it) }
-}
+import jp.traq.markdown.core.Document
+import jp.traq.markdown.runtime.traq.Origin
+import jp.traq.markdown.runtime.traq.WhitespacePolicy
+import jp.traq.markdown.runtime.traq.withRuntime
+
+fun render(documents: List<Document>, origin: Origin) =
+    withRuntime { runtime ->
+        val renderer = runtime.createPlainTextRenderer(origin, WhitespacePolicy.PRESERVE)
+        val extractor = runtime.createMessageExtractor(origin)
+        documents.map { renderer.render(it) to extractor.extract(it) }
+    }
 ```
 
-Both functions live in `jp.traq.markdown.runtime.traq` and release their own
-handle on exit.
+## Manage lifetimes and errors
 
-- Catch `ValidationError` for local document and source validation failures.
-  Invalid Unicode in Kotlin inputs has code `INVALID_UTF8`.
-- Catch `MarkdownException` for structured engine failures and documents
-  that cannot be sent to this runtime. Inspect `error` for the code and path.
-- Catch `ProtocolException` for malformed responses or incompatible contracts.
-  Decoder failures retain the original exception as their cause.
-- Invalid selections and conflicting options throw `IllegalArgumentException`.
-  Using a closed session or requiring an unselected output throws
-  `IllegalStateException`.
+`withRuntime` closes the runtime on normal return or failure. For a
+long-lived service, keep the result of `createRuntime()` and call `close()`
+during shutdown. Closing a runtime closes its grammars and processors.
+Closing a grammar closes its parsers. You can close a single parser and
+continue using others that share its grammar.
+
+Create renderers and extractors in the same runtime as the grammar that
+uses them as outputs. A prepared parser keeps its settings after those
+processors close. Each grammar serializes native calls. Kotlin transforms
+run after reply validation, outside the grammar lock.
+
+- `ValidationError` reports local source and document errors, including
+  invalid Unicode (`INVALID_UTF8`).
+- `MarkdownException` reports engine errors and incompatible documents.
+  Inspect `error` for the code, path and resource limit.
+- `ProtocolException` reports malformed replies or incompatible contracts.
+- `IllegalArgumentException` reports invalid combinations, including outputs
+  from another runtime. `IllegalStateException` reports closed handles.
 
 Import `jp.traq.markdown.runtime.traq.capabilities` for the grammar catalog
-and resource limits. The binding compares `tfm_abi_id()`
-with the generated header’s `TFM_ABI_ID` before reading the contract.
-Before opening a session it verifies the generated wire contract ID and
-document limits. The [SDK](../../../sdk/README.md#implementing-a-kotlin-runtime)
-derives payload readers and writers from the profile schema and verifies
-the [binary layout](../binary.md). Parsing builds a Kotlin-owned document
-that survives the parser block. Standalone consumers receive a binary frame
-with the full source.
-The [traQ runtime](src/commonMain/kotlin/jp/traq/markdown/runtime/traq/internal/ProjectionCodec.kt)
-encodes the source and selected processing jobs into one JSON request.
-It validates and decodes the ordered results from a JSON reply or, when
-`ast()` is selected, from the last section of a TFMB frame. Selecting only
-`ast()` uses the ordinary parser.
+and resource limits. For the native contract and transfer format, see
+[the SDK](../../../sdk/README.md#implementing-a-kotlin-runtime) and
+[the binary layout](../binary.md).
 
 ## Build and test
 
 Use JDK 21 and rustup. Run these commands at the repository root. Gradle
 builds `traq-markdown-c-api` with the Cargo `native` profile for the requested
 platforms. Generated Kotlin sources are checked in. Run `bun run generate:bindings`
-after editing the Rust contracts or the shared profile recipe.
+after editing the Rust contracts or the shared grammar configuration.
 
 Use the checked-in Gradle Wrapper. The [version catalog](../../../../gradle/libs.versions.toml)
 pins the Kotlin and Android plugins, libraries, JVM target, and Android SDK

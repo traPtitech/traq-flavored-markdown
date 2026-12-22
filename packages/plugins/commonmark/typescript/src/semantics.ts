@@ -1,13 +1,20 @@
-import type { Document, Node } from '@traq-flavored-markdown/core'
+import type { Node } from '@traq-flavored-markdown/core'
+import type { RenderContext } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 /** Plain label projection defined by CommonMark, independent of HTML serialization. */
 export function imageLabelText(
-  nodes: readonly Node[] = [],
-  document: Document
+  image: Node,
+  {
+    document,
+    visibleChildren
+  }: Pick<RenderContext, 'document' | 'visibleChildren'>
 ): string {
-  const collect = (children: readonly Node[] = []): string =>
-    children
+  const collect = (parent: Node): string => {
+    const children = visibleChildren(parent)
+    if (typeof children === 'string') return children
+
+    return children
       .map(node => {
         if (document.matches(node, definitions.Text)) return node.data.value
         if (document.matches(node, definitions.HtmlInline)) {
@@ -26,12 +33,13 @@ export function imageLabelText(
         }
 
         return node.children.length
-          ? collect(node.children)
+          ? collect(node)
           : document.source.slice(node.span)
       })
       .join('')
+  }
 
-  return collect(nodes)
+  return collect(image)
 }
 
 /** The parser already decoded Markdown escapes and entities in semantic info. */

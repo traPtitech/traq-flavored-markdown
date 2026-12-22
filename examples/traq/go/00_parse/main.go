@@ -14,7 +14,12 @@ func main() {
 }
 
 func parse(ctx context.Context, runtime *tfm.Runtime) error {
-	parser, err := runtime.NewParser(ctx, tfm.V1())
+	grammar, err := runtime.Compile(ctx, tfm.V1())
+	if err != nil {
+		return err
+	}
+
+	parser, err := grammar.WithOutput(ctx, tfm.AST())
 	if err != nil {
 		return err
 	}

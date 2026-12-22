@@ -1,8 +1,9 @@
-import { renderAttributes } from '@traq-flavored-markdown/core/html'
 import {
+  type HtmlContent,
   type Node,
   type RenderContext,
-  type RenderHandlers
+  type RenderHandlers,
+  html
 } from '@traq-flavored-markdown/core/renderer'
 import {
   definitions,
@@ -10,52 +11,50 @@ import {
 } from '@traq-flavored-markdown/plugin-extensions/nodes'
 
 export interface ExtensionsHtmlOptions {
-  /** Return trusted HTML; absent adapters preserve escaped source. */
-  math?(tex: string, displayMode: boolean): string
+  math?(tex: string, displayMode: boolean, ctx: RenderContext): HtmlContent
 }
 
-function table(node: Node, ctx: RenderContext) {
-  return (
-    '<table>\n' +
-    ctx.renderChildren(rows => {
-      const head = rows.filter(({ node }) => node.kind === names.HeaderRow)
-      const body = rows.filter(({ node }) => node.kind === names.Row)
+function table(_node: Node, ctx: RenderContext) {
+  const content = ctx.renderChildren(rows => {
+    const head: HtmlContent[] = []
+    const body: HtmlContent[] = []
 
-      return (
-        '<thead>\n' +
-        head.map(row => row.html).join('') +
-        '</thead>\n' +
-        (body.length
-          ? '<tbody>\n' + body.map(row => row.html).join('') + '</tbody>\n'
-          : '')
-      )
-    }) +
-    '</table>\n'
-  )
+    for (const row of rows) {
+      if (row.node.kind === names.HeaderRow) head.push(row.html)
+      if (row.node.kind === names.Row) body.push(row.html)
+    }
+
+    return html.fragment(
+      html.element('thead', {}, '\n', html.join(head)),
+      '\n',
+      body.length
+        ? html.fragment(html.element('tbody', {}, '\n', html.join(body)), '\n')
+        : ''
+    )
+  })
+
+  return html.fragment(ctx.element('table', {}, '\n', content), '\n')
 }
 
 export function createHtmlPlugin({ math }: ExtensionsHtmlOptions = {}) {
   return (handlers: RenderHandlers) => {
-    handlers.add(
-      definitions.Mark,
-      (n, ctx) => '<mark>' + ctx.renderChildren() + '</mark>'
+    handlers.add(definitions.Mark, (_node, ctx) =>
+      ctx.element('mark', {}, ctx.renderChildren())
     )
 
-    handlers.add(
-      definitions.Strikethrough,
-      (n, ctx) => '<s>' + ctx.renderChildren() + '</s>'
+    handlers.add(definitions.Strikethrough, (_node, ctx) =>
+      ctx.element('s', {}, ctx.renderChildren())
     )
 
     handlers.add(definitions.Table, table)
 
     for (const definition of [definitions.Row, definitions.HeaderRow]) {
-      handlers.add(
-        definition,
-        (_node, ctx) => '<tr>\n' + ctx.renderChildren() + '</tr>\n'
+      handlers.add(definition, (_node, ctx) =>
+        html.fragment(ctx.element('tr', {}, '\n', ctx.renderChildren()), '\n')
       )
     }
 
-    handlers.add(definitions.Cell, (node, ctx) => {
+    handlers.add(definitions.Cell, (_node, ctx) => {
       const row =
         ctx.parent(definitions.Row) ?? ctx.parent(definitions.HeaderRow)
       const table = ctx.parent(definitions.Table, 2)
@@ -65,19 +64,16 @@ export function createHtmlPlugin({ math }: ExtensionsHtmlOptions = {}) {
       const tag = row.kind === names.HeaderRow ? 'th' : 'td'
       const alignment = table.data.alignments[ctx.index]
 
-      const attrs = alignment
-        ? renderAttributes([['style', 'text-align:' + alignment]])
-        : ''
-
-      return '<' + tag + attrs + '>' + ctx.renderChildren() + '</' + tag + '>\n'
+      const attrs = { class: alignment ? 'tfm-align-' + alignment : undefined }
+      return html.fragment(ctx.element(tag, attrs, ctx.renderChildren()), '\n')
     })
 
     handlers.add(definitions.InlineMath, (node, ctx) =>
-      math ? math(node.data.tex, false) : ctx.fallback(node)
+      math ? math(node.data.tex, false, ctx) : ctx.fallback(node)
     )
 
     handlers.add(definitions.BlockMath, (node, ctx) =>
-      math ? math(node.data.tex, true) : ctx.fallback(node)
+      math ? math(node.data.tex, true, ctx) : ctx.fallback(node)
     )
   }
 }

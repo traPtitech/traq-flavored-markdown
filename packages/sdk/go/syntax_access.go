@@ -2,16 +2,13 @@ package markdown
 
 import "slices"
 
-// Document returns the tree indexed by these syntax records.
-func (p *ParsedSyntax) Document() *Document { return p.document }
-
 // SyntaxFor returns an independent snapshot for a node belonging to this tree.
-func (p *ParsedSyntax) SyntaxFor(node Node) (SourceSyntax, bool) {
+func (p *syntaxDocument) SyntaxFor(node Node) (SourceSyntax, bool) {
 	if p == nil {
 		return SourceSyntax{}, false
 	}
 
-	owned, ok := p.document.NodeAt(node.ID())
+	owned, ok := p.NodeAt(node.ID())
 	if !ok || owned != node {
 		return SourceSyntax{}, false
 	}
@@ -24,7 +21,7 @@ func (p *ParsedSyntax) SyntaxFor(node Node) (SourceSyntax, bool) {
 	return SourceSyntax{Content: slices.Clone(record.Content), Markers: cloneMarkers(record.Markers)}, true
 }
 
-func (p *ParsedSyntax) DetachedMarkers() []SyntaxMarker {
+func (p *syntaxDocument) DetachedMarkers() []SyntaxMarker {
 	return cloneMarkers(p.syntax.Detached)
 }
 

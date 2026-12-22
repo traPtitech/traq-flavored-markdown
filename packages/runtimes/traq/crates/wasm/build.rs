@@ -80,13 +80,10 @@ fn main() {
         "src",
         "../grammar/src",
         "../grammar/Cargo.toml",
-        "../../../../profiles/traq/recipes/v1.json",
-        "../../../../profiles/traq/crates/features/src",
-        "../../../../profiles/traq/crates/features/Cargo.toml",
+        "../../../../profiles/commonmark/recipes",
+        "../../../../profiles/traq/recipes",
         "../../../../syntax-support/src",
         "../../../../syntax-support/Cargo.toml",
-        "../processing/src",
-        "../processing/Cargo.toml",
         "../wire/src",
         "../wire/Cargo.toml",
         "build.rs",
@@ -100,7 +97,7 @@ fn main() {
         input(Path::new(path), &mut hash);
     }
 
-    for name in ["grammar", "wire", "abi-wasm"] {
+    for name in ["grammar", "runtime", "wire", "abi-wasm"] {
         let path = Path::new("../../../../protocol/crates").join(name);
         input(&path.join("Cargo.toml"), &mut hash);
         input(&path.join("src"), &mut hash);
@@ -111,6 +108,8 @@ fn main() {
         "../../../../plugins/commonmark/crates",
         "../../../../plugins/extensions/crates",
         "../../../../plugins/traq/crates",
+        "../../../../profiles/commonmark/crates",
+        "../../../../profiles/traq/crates",
     ] {
         crate_sources(Path::new(root), &mut hash);
     }

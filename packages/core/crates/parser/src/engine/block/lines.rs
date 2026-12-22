@@ -52,6 +52,10 @@ impl<'a> Lines<'a> {
     pub(super) const fn new(ranges: &'a [ViewRange]) -> Self {
         Self(ranges)
     }
+
+    pub(super) fn before(self, end: LineIndex) -> Self {
+        Self(&self.0[..end.get()])
+    }
 }
 
 impl<'a> Lines<'a> {

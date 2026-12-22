@@ -157,7 +157,8 @@ export async function buildWasm() {
     metadata.protocolId !== protocolId ||
     metadata.provenance.sourceFingerprint !==
       manifest.provenance?.sourceFingerprint ||
-    !Bun.deepEquals(metadata.limits, manifest.limits)
+    !Bun.deepEquals(metadata.limits, manifest.limits) ||
+    !Bun.deepEquals(metadata.sourceText, manifest.sourceText)
   ) {
     throw new Error(
       'Rust sources changed since contract export; regenerate bindings before assembling Wasm'

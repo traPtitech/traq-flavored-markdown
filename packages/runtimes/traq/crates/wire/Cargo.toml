@@ -10,9 +10,10 @@ publish.workspace = true
 contracts = ["dep:schemars", "traq-markdown-processing/contracts"]
 
 [dependencies]
-traq-markdown-processing = { path = "../processing" }
+traq-markdown-processing.workspace = true
 traq-markdown-grammar = { path = "../grammar" }
 markdown-codec.workspace = true
+markdown-runtime.workspace = true
 markdown-runtime-wire.workspace = true
 markdown-ast.workspace = true
 markdown-commonmark-contracts.workspace = true

@@ -1,11 +1,10 @@
 import {
-  validateLink as defaultPolicy,
-  escapeHtml
-} from '@traq-flavored-markdown/core/html'
-import type { RenderHandlers } from '@traq-flavored-markdown/core/renderer'
+  type RenderHandlers,
+  html
+} from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-traq/nodes'
 
-import { renderReference } from './reference.js'
+import { referenceRenderer } from './reference.js'
 import { stampRenderer } from './stamp.js'
 import type { TraqHtmlOptions } from './types.js'
 
@@ -18,40 +17,25 @@ export type {
   NamedStamp
 } from './types.js'
 
-export function createHtmlPlugin({
-  resolveReference,
-  resolveStamp,
-  validateStampImage,
-  xhtmlOut = false,
-  validateLink = defaultPolicy,
-  linkAttributes = {}
-}: TraqHtmlOptions = {}) {
+export function createHtmlPlugin(options: TraqHtmlOptions = {}) {
+  const { xhtmlOut = false } = options
+  const reference = referenceRenderer(options)
+  const stamp = stampRenderer(options)
+
   return (handlers: RenderHandlers) => {
     handlers.add(definitions.Reference, (node, ctx) =>
-      renderReference(
-        node,
-        resolveReference,
-        ctx.insideLink ? () => false : validateLink,
-        linkAttributes
-      )
+      reference(node.data, ctx)
     )
 
-    handlers.add(
-      definitions.Spoiler,
-      (n, ctx) => '<span class="spoiler">' + ctx.renderChildren() + '</span>'
+    handlers.add(definitions.Spoiler, (_node, ctx) =>
+      ctx.element('span', { class: 'spoiler' }, ctx.renderChildren())
     )
 
-    handlers.add(definitions.BlankLine, () =>
-      xhtmlOut ? '<br />\n' : '<br>\n'
+    handlers.add(definitions.BlankLine, (_node, ctx) =>
+      html.fragment(ctx.voidElement('br', {}, xhtmlOut), '\n')
     )
 
-    handlers.add(definitions.Embedding, node => escapeHtml(node.data.literal))
-
-    const stamp = stampRenderer({
-      ...(resolveStamp ? { resolveStamp } : {}),
-      ...(validateStampImage ? { validateStampImage } : {})
-    })
-
-    handlers.add(definitions.Stamp, node => stamp(node.data))
+    handlers.add(definitions.Embedding, node => node.data.literal)
+    handlers.add(definitions.Stamp, (node, ctx) => stamp(node.data, ctx))
   }
 }

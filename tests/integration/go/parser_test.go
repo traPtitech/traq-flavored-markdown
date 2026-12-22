@@ -17,29 +17,20 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
-func parserFor(t *testing.T, source markdown.Grammar) *markdown.Parser {
+func parserFor(t *testing.T, source markdown.Grammar) *markdown.Parser[markdown.Document] {
 	t.Helper()
-	bytes := readWasm(t)
-
-	r, err := markdown.NewRuntime(context.Background(), bytes, traqprofile.RuntimeOptions())
-
+	runtime, err := markdown.NewRuntime(t.Context(), readWasm(t), traqprofile.RuntimeOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { r.Close() })
-	p, err := r.NewParser(context.Background(), source)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { p.Close() })
-	return p
+	t.Cleanup(func() { runtime.Close() })
+	grammar := compileGrammar(t, runtime, source)
+	return withOutput(t, grammar, markdown.AST())
 }
 
 func TestFixtureAST(t *testing.T) {
-	p := parserFor(t, traqRecipe)
+	p := parserFor(t, traqGrammar)
 	raw, err := os.ReadFile("../../fixtures/commonmark-0.31.2.json")
 
 	if err != nil {
@@ -83,7 +74,7 @@ func TestFixtureAST(t *testing.T) {
 		}
 
 		for i, fixture := range cases {
-			parsers := map[string]func(context.Context, string) (*markdown.Document, error){
+			parsers := map[string]func(context.Context, string) (markdown.Document, error){
 				"block":  p.Parse,
 				"inline": p.ParseInline,
 			}
@@ -125,7 +116,7 @@ func TestFixtureAST(t *testing.T) {
 
 func TestHexStampPayloadsPreserveShortRGBAndFullRGBA(t *testing.T) {
 	ctx := context.Background()
-	p := parserFor(t, traqRecipe)
+	p := parserFor(t, traqGrammar)
 
 	for _, example := range []struct {
 		source string
@@ -188,8 +179,8 @@ func TestHexStampPayloadsPreserveShortRGBAndFullRGBA(t *testing.T) {
 
 func TestLifecycleAndBounds(t *testing.T) {
 	ctx := context.Background()
-	p := parserFor(t, traqRecipe)
-	common := parserFor(t, commonMarkRecipe)
+	p := parserFor(t, traqGrammar)
+	common := parserFor(t, commonMarkGrammar(t))
 	first, err := p.ParseInline(ctx, ":stamp:")
 
 	if err != nil {
@@ -253,7 +244,7 @@ func TestLifecycleAndBounds(t *testing.T) {
 }
 
 func TestConcurrentCalls(t *testing.T) {
-	p := parserFor(t, traqRecipe)
+	p := parserFor(t, traqGrammar)
 	var wg sync.WaitGroup
 
 	for i := 0; i < 8; i++ {
@@ -294,19 +285,15 @@ func TestInitialization(t *testing.T) {
 
 	defer r.Close()
 
-	invalid := markdown.GrammarRecipe{
-		Plugins: []string{"unknown/plugin"},
-		Before:  []markdown.RulePrecedence{},
-	}
-
-	if _, err := r.NewParser(context.Background(), markdown.NewGrammar(invalid)); err == nil {
-		t.Fatal("accepted recipe with an unknown plugin")
+	invalid := traqGrammar.With(markdown.Plugin("unknown/plugin"))
+	if _, err := r.Compile(context.Background(), invalid); err == nil {
+		t.Fatal("accepted grammar with an unknown plugin")
 	}
 }
 
 func TestParserBoundsAndPayloadIdentity(t *testing.T) {
 	ctx := context.Background()
-	p := parserFor(t, traqRecipe)
+	p := parserFor(t, traqGrammar)
 	_, err := p.Parse(ctx, strings.Repeat("x", ast.DefaultLimits().SourceBytes+1))
 	var detail *markdown.Error
 	if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeResourceLimit || detail.Resource != "source_bytes" {

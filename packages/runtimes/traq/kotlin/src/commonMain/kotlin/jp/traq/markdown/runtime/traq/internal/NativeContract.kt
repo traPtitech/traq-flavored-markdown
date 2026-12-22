@@ -4,6 +4,7 @@ import jp.traq.markdown.core.DocumentLimits
 import jp.traq.markdown.core.documentLimits
 import jp.traq.markdown.runtime.traq.CONTRACT_ID
 import jp.traq.markdown.sdk.GrammarCatalog
+import jp.traq.markdown.sdk.spi.SourceTextLayout
 import jp.traq.markdown.sdk.spi.decodeProtocol
 import jp.traq.markdown.sdk.spi.decodeReply
 import kotlinx.serialization.Serializable
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 internal data class NativeContract(
     val contractId: String,
     val layout: JsonArray,
+    val sourceText: SourceTextLayout,
     val catalog: GrammarCatalog,
     val limits: Limits,
 ) {

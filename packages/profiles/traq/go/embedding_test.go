@@ -1,0 +1,45 @@
+package traqprofile
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+)
+
+func TestEmbeddingOwnsCandidates(t *testing.T) {
+	candidates := []ReferenceEmbeddingCandidate{
+		{End: 2, Kind: ReferenceKindUser, Name: "a", Raw: "@a"},
+	}
+
+	plan, err := BindReferenceEmbedding("@a", candidates)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	candidates[0].Name = "changed"
+	plan.Candidates()[0].Raw = "changed"
+	result, err := plan.Apply(func(_ ReferenceKind, name string) (string, bool) { return name, true })
+
+	if err != nil || result != `!{"type":"user","raw":"@a","id":"a"}` {
+		t.Fatalf("plan changed after validation: %q %v", result, err)
+	}
+}
+
+func TestEmbeddingRejectsInvalidSourceAndLookups(t *testing.T) {
+	_, err := BindReferenceEmbedding("\xff", nil)
+	var detail *markdown.Error
+
+	if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeInvalidUTF8 {
+		t.Fatalf("expected an invalid source error, got %v", err)
+	}
+
+	for _, candidate := range []ReferenceEmbeddingCandidate{
+		{End: 2, Kind: ReferenceKindUser, Name: "\xff", Raw: "@a"},
+		{End: 2, Kind: "file", Name: "a", Raw: "@a"},
+	} {
+		if _, err := BindReferenceEmbedding("@a", []ReferenceEmbeddingCandidate{candidate}); err == nil {
+			t.Fatalf("accepted invalid candidate %+v", candidate)
+		}
+	}
+}

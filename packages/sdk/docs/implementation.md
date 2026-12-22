@@ -7,14 +7,44 @@ owns public usage examples.
 
 Rust owns grammar composition, parsing, typed payloads, and semantic validation.
 [The feature table](../../profiles/traq/crates/features/src/table.rs) joins each feature's shared
-declarations, node contracts, and implementation factories. Ordered profiles select
-features and precedence independently. Grammar and plain-text assemblies use those
-profiles; optional Cargo features
-keep their parser and renderer dependencies separate. The traQ profile also owns
-the frozen TLD policy passed to the configurable link recognizer.
-[The traQ recipe](../../profiles/traq/recipes/v1.json) is shared by Rust, TypeScript,
-Go and Kotlin. [The node codec](../../runtimes/traq/crates/wire/src/nodes.rs) registers the selected node
-contracts. The bundled Wasm resolves recipes against its syntax registry.
+declarations, node contracts and implementation factories. The traQ profile
+defines its syntax and plain-text selections independently. Optional Cargo
+features keep the parser and renderer dependencies separate. The profile also
+owns the frozen TLD policy passed to the configurable link recognizer.
+[The node codec](../../runtimes/traq/crates/wire/src/nodes.rs) registers the
+selected node contracts.
+
+### Grammar configuration
+
+Rust, TypeScript, Go and Kotlin share the [traQ v1 selection](../../profiles/traq/recipes/v1.json).
+It specifies plugins, optional variants and the order name `traq/v1`.
+The [profile catalog](../../profiles/traq/crates/features/src/profiles.rs)
+maps that name to the standard order with [traQ insertions](../../profiles/traq/recipes/order-v1.json).
+
+The SDKs merge repeated selections by plugin name. Explicit variants take
+precedence over unspecified ones, and conflicting explicit variants fail
+construction. The host sends the resulting selection sorted by plugin name.
+For example, a grammar with CommonMark core and the `bang` spoiler variant
+produces this configuration.
+
+```json
+{
+  "order": "traq/v1",
+  "plugins": [
+    { "plugin": "commonmark/core" },
+    { "plugin": "traq/spoiler", "variant": "bang" }
+  ]
+}
+```
+
+The [grammar compiler in Rust](../../protocol/crates/grammar/src/recipe.rs)
+resolves the order and each selection in the runtime's catalog. It rejects unknown
+names, unsupported variants and duplicate plugin entries in the request.
+It filters each phase's ordered rules to the selected plugins and checks
+that the resulting order covers their rules. Numeric IDs identify records
+within a catalog. The configuration uses stable names throughout.
+
+### Document contracts
 
 A document is `{ source, children }`; a node is
 `{ kind, span, data, children }`. Spans address UTF-8 bytes in the original
@@ -58,16 +88,22 @@ The [SDK binding generator](../scripts/codegen/abi.ts) defines the host ceilings
 and emits them for both TypeScript and Go. Each binding applies those ceilings
 alongside the limits advertised by the Wasm artifact.
 
-The semantic contract ID hashes the ABI, node and processing schemas, the rule registry,
-and limits after projecting away documentation and generated type names.
+The semantic contract ID covers the ABI, node and processing schemas,
+binary layout, `sourceText` mapping, grammar catalog and limits. The catalog includes supported order names
+and each plugin's available variant names. The contents of the selection
+and rule-order files contribute to the [Wasm source fingerprint](../../runtimes/traq/crates/wasm/build.rs).
+Changing the v1 selection alone changes that fingerprint while preserving
+the contract ID.
+
 Each operation references its request and response schema. Identity resolves
 those references per operation, so moving a schema to a different operation
-changes the ID while renaming a generated type does not. Processing helper types
-must be reachable from an operation; they do not contribute duplicate schemas.
-Source provenance identifies implementation inputs; the Wasm SHA-256
-identifies the exact artifact. These serve different purposes. Contract matching
-is a compatibility check, not a signature. The traQ runtime build binds the ID
-into Wasm and records the artifact metadata in `dist/contract.json`.
+changes the ID while renaming a generated type does not. Processing helper
+types contribute through the operations that use them.
+
+The Wasm SHA-256 identifies the exact artifact. The traQ runtime build
+binds the contract ID into Wasm and records the artifact metadata in
+`dist/contract.json`. Matching IDs establish compatibility. Authenticating
+the artifact requires a separate trust mechanism.
 
 `createRuntime` caches the compiled module. Each runtime owns its configured
 sessions. A parser compiles its grammar when created. Plain-text rendering
@@ -82,24 +118,33 @@ restores the configuration. Malformed responses close the affected session.
 
 ## Analysis and presentation
 
-`parser.process(source, outputs)` partitions the requested functions into native
-jobs and host callbacks. Native jobs must be associated with the parser's runtime.
+`grammar.withOutput(combine(outputs))` prepares native jobs and synchronous
+host transformations. Native jobs must be associated with the parser's runtime.
 Rust parses once, evaluates the native jobs and returns the AST only when a host
 callback requests it. The host binds the reply to the original Markdown,
 validates its structure and passes the same document to every callback.
 
-`createMessageView` uses the traQ profile's HTML handlers. Standard and condensed
-views have separate registries. Both reuse link analysis for a document when
-the display policy is static. A host-supplied link validator runs again for each
-view operation. Reference labels and stamp URLs are resolved during rendering.
+The traQ profile derives message outputs from a single AST input. The SDK
+evaluates shared input steps once per parse, even inside nested combinations.
+Standard and condensed views use separate handler registries and share one
+link policy cache with the resource list and trailing link flag. A new parse
+or explicit `view.prepare(document)` creates a fresh cache. Each renderer passes
+the final markup to its serializer. DOM serializers defer mount callbacks to
+the host and own cleanup for each mounted element.
 
-`parseWithSyntax` binds marker and content spans to owned nodes. The editor
-adapter translates UTF-8 spans to UTF-16 ranges against the exact text passed
-to the parser. The host owns the parser and renderer used for editing.
+`ast.withSyntax()` binds marker and content spans to owned nodes.
+[`editor-core`](../../editor/core) translates UTF-8 spans to UTF-16 ranges
+against the exact text passed to the parser. The traQ profile supplies
+`createMarkdownServices` to connect the host's parser and renderer to the
+editor. The host manages their lifetimes.
 
 ## Source, limits, and persistence
 
 Source APIs preserve BOM, CRLF, NUL, and Unicode while checking byte boundaries.
+For TFMB frames, the runtime's `sourceText` metadata identifies a node kind
+and string field that may borrow the original text. SDKs validate this
+mapping against the advertised layout and read flagged values using the
+node's byte span.
 Reference embedding checks all candidate spans and original text before any
 lookup callback runs, then applies disjoint source edits.
 

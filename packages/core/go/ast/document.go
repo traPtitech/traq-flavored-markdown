@@ -39,6 +39,19 @@ func (d payloadData) decode(output Payload) error {
 	return json.Unmarshal(d.json(), output)
 }
 
+// View exposes a validated tree shared by the document and its syntax records.
+type View interface {
+	Source() string
+	Children() []Node
+	Nodes() iter.Seq[Node]
+	NodeCount() int
+	NodeAt(int) (Node, bool)
+	IsValid() bool
+	tree() *Document
+}
+
+func (d *Document) tree() *Document { return d }
+
 // Document owns a validated preorder table.
 // The zero value is not a validated document.
 type Document struct {

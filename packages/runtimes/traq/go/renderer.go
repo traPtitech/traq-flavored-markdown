@@ -11,7 +11,7 @@ import (
 // PlainTextRenderer renders an AST using the traQ PlainText policy owned by Rust.
 type PlainTextRenderer struct {
 	session *spi.WasmSession
-	options PlainTextRendererOptions
+	nativeOutput[string]
 }
 
 // NewPlainTextRenderer opens a plain-text rendering session.
@@ -21,20 +21,12 @@ func (r *Runtime) NewPlainTextRenderer(ctx context.Context, options PlainTextRen
 		return nil, err
 	}
 
-	return &PlainTextRenderer{session: session, options: options}, nil
-}
-
-// Output renders plain text in the parser’s processing batch.
-func (r *PlainTextRenderer) Output(target *string) markdown.Output {
-	if r == nil || r.session == nil {
-		return spi.FailedOutput(&markdown.Error{Code: markdown.ErrorCodeDisposed, Operation: operationProjectDocument.OperationName(), Message: "processor is closed"})
-	}
-	return project(target, "plainText", r.options, r.session, decodeText)
+	return &PlainTextRenderer{session: session, nativeOutput: project("plainText", options, session, decodeText)}, nil
 }
 
 // Render renders plain text from a validated document.
-func (r *PlainTextRenderer) Render(ctx context.Context, document *markdown.Document) (string, error) {
-	if !document.IsValid() {
+func (r *PlainTextRenderer) Render(ctx context.Context, document markdown.Document) (string, error) {
+	if document == nil || !document.IsValid() {
 		return "", &markdown.Error{Code: markdown.ErrorCodeInvalidDocument, Message: "document is required", Operation: operationRender.OperationName()}
 	}
 

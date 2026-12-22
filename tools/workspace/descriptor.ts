@@ -9,11 +9,15 @@ export const owners = {
   },
   'plugin-extensions': {
     directory: 'packages/plugins/extensions',
-    allows: ['core', 'syntax-support']
+    allows: ['core', 'syntax-support', 'plugin-commonmark']
   },
   'plugin-traq': {
     directory: 'packages/plugins/traq',
-    allows: ['core', 'syntax-support']
+    allows: ['core', 'syntax-support', 'plugin-commonmark']
+  },
+  'profile-commonmark': {
+    directory: 'packages/profiles/commonmark',
+    allows: ['core', 'protocol', 'plugin-commonmark']
   },
   'profile-traq': {
     directory: 'packages/profiles/traq',
@@ -24,12 +28,24 @@ export const owners = {
       'plugin-commonmark',
       'plugin-extensions',
       'plugin-traq',
-      'sdk'
+      'profile-commonmark',
+      'sdk',
+      'editor-core'
     ]
   },
   sdk: {
     directory: 'packages/sdk',
     allows: ['core', 'protocol']
+  },
+  'runtime-standard': {
+    directory: 'packages/runtimes/standard',
+    allows: [
+      'core',
+      'protocol',
+      'profile-commonmark',
+      'plugin-commonmark',
+      'plugin-extensions'
+    ]
   },
   'runtime-traq': {
     directory: 'packages/runtimes/traq',
@@ -38,15 +54,24 @@ export const owners = {
       'protocol',
       'syntax-support',
       'sdk',
+      'profile-commonmark',
       'profile-traq',
       'plugin-commonmark',
       'plugin-extensions',
       'plugin-traq'
     ]
   },
-  'vue-editor': {
-    directory: 'packages/vue-editor',
+  'editor-core': {
+    directory: 'packages/editor/core',
     allows: ['core', 'sdk']
+  },
+  'editor-engine': {
+    directory: 'packages/editor/engine',
+    allows: ['editor-core']
+  },
+  'editor-vue': {
+    directory: 'packages/editor/vue',
+    allows: ['editor-core', 'editor-engine']
   }
 } as const
 
@@ -58,10 +83,12 @@ export const npmPackages = {
   'plugin-commonmark': 'plugin-commonmark',
   'plugin-extensions': 'plugin-extensions',
   'plugin-traq': 'plugin-traq',
-  'profile-traq': 'profile-traq',
   sdk: 'sdk',
+  'editor-core': 'editor-core',
+  'profile-traq': 'profile-traq',
   'runtime-traq': 'traq',
-  'vue-editor': 'vue-editor'
+  'editor-engine': 'editor',
+  'editor-vue': 'editor-vue'
 } as const satisfies Partial<Record<WorkspaceOwner, string>>
 
 export type PackageName = keyof typeof npmPackages
@@ -90,12 +117,6 @@ export function allowsOwner(
     source === destination ||
     owners[source].allows.some(owner => owner === destination)
   )
-}
-
-export const crateDependencyExceptions: Readonly<
-  Record<string, readonly string[]>
-> = {
-  'markdown-extensions-syntax': ['markdown-commonmark-contracts']
 }
 
 /** Capability boundaries apply to every production crate, including plugin layers. */
@@ -160,6 +181,16 @@ restrictions['markdown-traq-extraction'] = [
 
 restrictions['traq-markdown'] = [...abis, ...transports, 'traq-markdown-wire']
 restrictions['traq-markdown-features'] = [...engines, ...assemblies]
+restrictions['markdown-profile-recipes'] = [...engines, ...assemblies]
+restrictions['markdown-standard-runtime'] = [
+  ...without(engines, 'markdown-parser', 'markdown-codec'),
+  ...abis,
+  ...assemblies
+]
+restrictions['markdown-commonmark-features'] = [
+  ...without(engines, 'markdown-parser'),
+  ...assemblies
+]
 
 restrictions['traq-markdown-grammar'] = [
   'markdown-codec',
@@ -182,6 +213,11 @@ restrictions['traq-markdown-wasm'] = [
 restrictions['traq-markdown-c-api'] = [
   'traq-markdown-wasm',
   'markdown-runtime-abi-wasm'
+]
+restrictions['markdown-runtime'] = [
+  ...without(engines, 'markdown-parser', 'markdown-codec'),
+  ...abis,
+  ...assemblies
 ]
 restrictions['markdown-runtime-grammar'] = [
   ...without(engines, 'markdown-parser'),

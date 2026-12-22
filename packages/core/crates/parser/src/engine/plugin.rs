@@ -178,6 +178,10 @@ impl SyntaxPlugin {
         Arc::ptr_eq(&self.definition, &other.definition)
     }
 
+    pub fn same_declaration(&self, other: &Self) -> bool {
+        self.declaration == other.declaration
+    }
+
     pub(super) fn description(&self) -> String {
         self.namespace().map_or_else(
             || self.name().into(),

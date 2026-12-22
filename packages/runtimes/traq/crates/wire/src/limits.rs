@@ -5,6 +5,9 @@ use markdown_runtime_wire::limits::WireLimits;
 pub const MAX_INPUT: usize = MAX_OUTPUT;
 pub const MAX_OUTPUT: usize = 1_048_576;
 
+// A short options object can expand into an entire renderer or extractor registry.
+pub const MAX_PROJECTION_JOBS: usize = 256;
+
 pub fn metadata() -> WireLimits {
     WireLimits {
         input_bytes: MAX_INPUT,

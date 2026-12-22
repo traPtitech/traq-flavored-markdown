@@ -28,7 +28,7 @@ func TestSourceTextLayoutUsesConfiguredKindAndField(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	payload, ok, err := PayloadAs[binaryPayload](decoded.Document.Children()[0])
+	payload, ok, err := PayloadAs[binaryPayload](decoded.Children()[0])
 	if err != nil || !ok || payload["raw"] != "ab" {
 		t.Fatalf("payload: %+v %v", payload, err)
 	}
@@ -64,12 +64,12 @@ func TestArrayItemsMayOccupyZeroBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reply, err := layout.Decode([]byte(frame), "", binaryFactory)
+	decoded, err := layout.Decode([]byte(frame), "", binaryFactory)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if string(doc.JSON()) != string(reply.Document.JSON()) {
-		t.Fatalf("round trip: %s", reply.Document.JSON())
+	if string(doc.JSON()) != string(decoded.JSON()) {
+		t.Fatalf("round trip: %s", decoded.JSON())
 	}
 }

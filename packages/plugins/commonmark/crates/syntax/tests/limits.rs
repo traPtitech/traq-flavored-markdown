@@ -134,6 +134,23 @@ fn large_list_blank_run_keeps_both_paragraphs_with_linear_work() {
     }
 }
 
+fn assert_rejected_continuations_fit_default_budget(prefix: &str) {
+    let source = format!("{prefix}# h\nx\n").repeat(1_000);
+    let document = parser().parse(&source).unwrap();
+
+    assert_eq!(document.children().count(), 2_000);
+}
+
+#[test]
+fn rejected_quote_continuations_fit_default_budget() {
+    assert_rejected_continuations_fit_default_budget("> ");
+}
+
+#[test]
+fn rejected_list_continuations_fit_default_budget() {
+    assert_rejected_continuations_fit_default_budget("- ");
+}
+
 #[test]
 fn long_lazy_quote_continuations_do_not_turn_into_setext_headings() {
     let source = format!("> a\n{}===\n", "a\n".repeat(4_000));

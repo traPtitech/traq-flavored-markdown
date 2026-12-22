@@ -80,16 +80,11 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
     input: DocumentInput,
     options: { limits?: Readonly<DocumentLimits> | undefined } = {}
   ): Document<Variant> {
-    if (input instanceof Document && options.limits === undefined) {
-      return input.withSchema(this)
+    if (input instanceof Document) {
+      return input.withSchema(this, options.limits)
     }
 
-    return new Document(
-      input instanceof Document
-        ? { source: input.source.text, children: input.children }
-        : input,
-      { ...options, schema: this }
-    )
+    return new Document(input, { ...options, schema: this })
   }
 
   assertCompatible(other: DocumentSchema): void {

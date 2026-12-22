@@ -166,7 +166,11 @@ The same schema can reuse its validation. A different schema checks the full tre
 including the roles that child definitions assign to nodes.
 
 `createRenderer(configure)` calls a `RenderPlugin` with a handler registry.
-Use `handlers.add(definition, handler)`, `replace` and `wrap` during configuration.
+Use `handlers.add(definition, handler)`, `replace`, `wrap` and `attributes` during configuration.
+Handlers return plain text or `Html`. Use `ctx.element` or `ctx.voidElement` for the
+main element, `html.element` for supporting elements and `html.fragment` to
+combine text and elements. The renderer escapes plain text and attribute
+values. Reserve `html.raw` for trusted markup.
 The renderer verifies each required definition against the document. A `RenderPlan`
 selects roots, omits nodes, or supplies escaped replacement text. Within a handler,
 `ctx.document` provides the source and navigation. `ctx.renderChildren()` dispatches

@@ -6,28 +6,20 @@ use serde_json::Value;
 
 #[test]
 fn edited_grammar_matches_native_builder_and_shared_host_fixture() {
-    use traq_markdown_grammar::{
-        Parser,
-        bindings::{GrammarConfiguration, GrammarEdit},
-        presets,
-        syntax::extensions,
-    };
+    use traq_markdown_grammar::{Parser, bindings::syntax_catalog, presets, syntax::extensions};
 
     let fixture: Value = serde_json::from_str(include_str!(
         "../../../../../../tests/fixtures/traq/grammar-builder.json"
     ))
     .unwrap();
     let source = fixture["source"].as_str().unwrap();
-    let edited = GrammarConfiguration {
-        recipe: traq_markdown_features::GrammarProfile::TraqV1
-            .recipe()
-            .clone(),
-        edits: vec![GrammarEdit::RemovePlugin {
-            plugin: "extensions/math".into(),
-        }],
-    }
-    .compile(traq_markdown_grammar::bindings::syntax_catalog())
-    .unwrap();
+    let mut selection = traq_markdown_features::GrammarProfile::TraqV1
+        .recipe()
+        .clone();
+    selection
+        .plugins
+        .retain(|item| item.plugin != "extensions/math");
+    let edited = selection.compile(syntax_catalog()).unwrap();
     let mut builder = presets::traq::v1::builder();
     let math = builder.registration(extensions::math::plugin()).unwrap();
     builder.remove(&math).unwrap();
@@ -114,7 +106,7 @@ fn exported_types_cover_public_fixtures_and_roundtrip_the_native_tree() {
                 )
                 .unwrap();
 
-            let bytes = traq_markdown_wire::binary::encode(&document, &[], true).unwrap();
+            let bytes = traq_markdown_wire::binary::encode(&document, true).unwrap();
             assert_eq!(
                 traq_markdown_wire::binary::decode(&bytes).unwrap(),
                 document

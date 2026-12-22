@@ -2,7 +2,8 @@ import * as common from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import { DocumentSchema, defineNode } from '@traq-flavored-markdown/core'
 import {
   type RenderHandlers,
-  createRenderer
+  createRenderer,
+  html
 } from '@traq-flavored-markdown/core/renderer'
 import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
 import {
@@ -79,13 +80,11 @@ test('custom definitions belong to both the document schema and the renderer', (
   })
 
   function install(handlers: RenderHandlers) {
-    handlers.add(
-      annotation,
-      (node, context) => '<mark>' + context.fallback(node) + '</mark>'
+    handlers.add(annotation, (node, context) =>
+      context.element('mark', {}, context.fallback(node))
     )
-    handlers.replace(
-      definitions.Strong,
-      (_node, context) => '<b>' + context.renderChildren() + '</b>'
+    handlers.replace(definitions.Strong, (_node, context) =>
+      context.element('b', {}, context.renderChildren())
     )
   }
 
@@ -103,10 +102,10 @@ test('custom definitions belong to both the document schema and the renderer', (
     }
   })
 
-  expect(messages.renderStandard(document)).toBe(
-    '<mark>&lt;annotation&gt;</mark>'
-  )
-  expect(messages.renderCondensed(document)).toBe('&lt;annotation&gt;')
+  const prepared = messages.prepare(document)
+
+  expect(prepared.renderStandard()).toBe('<mark>&lt;annotation&gt;</mark>')
+  expect(prepared.renderCondensed()).toBe('&lt;annotation&gt;')
 })
 
 test('configuration rejects ambiguous handlers and closes after setup', () => {
@@ -124,25 +123,23 @@ test('configuration rejects ambiguous handlers and closes after setup', () => {
       /Conflicting node definition/
     )
 
-    handlers.wrap(text, (_node, _context, next) => '(' + next() + ')')
-    handlers.wrap(text, (_node, _context, next) => '[' + next() + ']')
+    handlers.wrap(text, (_node, _context, next) =>
+      html.fragment('(', next(), ')')
+    )
+    handlers.wrap(text, (_node, _context, next) =>
+      html.fragment('[', next(), ']')
+    )
   })
 
   expect(() => captured.replace(text, () => '')).toThrow(/finished/)
   expect(view.render(parser.parseInline('x'))).toBe('[(x)]')
 })
 
-test('custom HTML handlers receive escaped text helpers and rendered children', () => {
+test('custom HTML handlers escape text attributes and preserve rendered children', () => {
   const view = createRenderer(handlers => {
     common.createHtmlPlugin({ rawHtml: 'escape' })(handlers)
-    handlers.replace(
-      definitions.Strong,
-      (_node, context) =>
-        '<b title="' +
-        context.escape('"<&') +
-        '">' +
-        context.renderChildren() +
-        '</b>'
+    handlers.replace(definitions.Strong, (_node, context) =>
+      context.element('b', { title: '"<&' }, context.renderChildren())
     )
   })
 
@@ -156,7 +153,9 @@ test('custom HTML handlers receive escaped text helpers and rendered children', 
     }
   })
 
-  expect(() => invalid.render(parser.parse('**x**'))).toThrow(/HTML strings/)
+  expect(() => invalid.render(parser.parse('**x**'))).toThrow(
+    /Html or a string/
+  )
   expect(view.render(parser.parseInline('**x**'))).toContain('<b')
 })
 
@@ -328,29 +327,37 @@ test('direct HTML rendering escapes attributes, image text, and fence info', () 
   )
 })
 
-test('highlighting escapes a custom pre class attribute', () => {
-  expect(
-    createHighlighter({ preClass: 'code" data-x="value' })('<&', 'text')
-  ).toEqual({
-    kind: 'block',
-    html: '<pre class="code&quot; data-x=&quot;value"><code class="lang-text">&lt;&amp;</code></pre>'
+test('highlighting escapes the pre class and applies plugins to the main element', () => {
+  const renderer = createHtmlRenderer({
+    code: { highlight: createHighlighter({ preClass: 'code" data-x="value' }) },
+    configure(handlers) {
+      handlers.attributes(definitions.CodeBlock, { class: 'copyable' })
+    }
   })
+
+  expect(renderer.render(parser.parse('```text\n<&\n```'))).toBe(
+    '<pre class="code&quot; data-x=&quot;value copyable"><code class="lang-text">&lt;&amp;\n</code></pre>\n'
+  )
 })
 
-test('highlight results explicitly choose code content or a complete block', () => {
+test('a highlighter supplies content and a replacement controls the whole code block', () => {
   const document = parser.parse('```text\nsource\n```')
 
   const content = common.createHtmlRenderer({
-    highlight: () => ({ kind: 'content', html: '<prelude>highlight</prelude>' })
+    highlight: () => ({ content: '<script>', caption: '<&', language: 'a"b' })
   })
 
   expect(content.render(document)).toBe(
-    '<pre><code class="language-text"><prelude>highlight</prelude></code></pre>\n'
+    '<pre><cite>&lt;&amp;</cite><code class="lang-a&quot;b">&lt;script&gt;</code></pre>\n'
   )
 
-  const block = common.createHtmlRenderer({
-    highlight: () => ({ kind: 'block', html: '<pre>custom</pre>' })
+  const block = createHtmlRenderer({
+    configure(handlers) {
+      handlers.replace(definitions.CodeBlock, (_node, ctx) =>
+        ctx.element('pre', {}, 'custom')
+      )
+    }
   })
 
-  expect(block.render(document)).toBe('<pre>custom</pre>\n')
+  expect(block.render(document)).toBe('<pre>custom</pre>')
 })

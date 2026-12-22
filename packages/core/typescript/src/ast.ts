@@ -30,6 +30,7 @@ export { documentLimits, type DocumentLimits } from './document.js'
 export { DocumentSchema } from './schema.js'
 export { DocumentValidationError } from './errors.js'
 export { defineNode } from './nodes.js'
+export { definePlugin, defineVariant, type Plugin } from './plugin.js'
 export type {
   NodeDefinition,
   DefinedNode,

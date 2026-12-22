@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib"]
 [dependencies]
 traq-markdown-wire = { path = "../wire" }
 traq-markdown-grammar = { path = "../grammar" }
-traq-markdown-processing = { path = "../processing" }
+traq-markdown-processing.workspace = true
 markdown-runtime-abi-c.workspace = true
 markdown-runtime-wire.workspace = true
 serde = { version = "=1.0.229", features = ["derive"] }

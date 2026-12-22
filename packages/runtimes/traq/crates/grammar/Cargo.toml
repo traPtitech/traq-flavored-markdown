@@ -13,6 +13,7 @@ markdown-runtime-grammar.workspace = true
 traq-markdown-features = { workspace = true, features = ["syntax"] }
 markdown-parser = { workspace = true, features = ["serde"] }
 markdown-commonmark-syntax.workspace = true
+markdown-commonmark-features.workspace = true
 markdown-extensions-syntax.workspace = true
 markdown-traq-syntax.workspace = true
 

@@ -1,15 +1,20 @@
 import type { Node } from '@traq-flavored-markdown/core'
 
-import type { MessageAnalysis } from '../messages/analysis.js'
+import {
+  type MessageAnalysis,
+  trailingParagraph,
+  trailingStandaloneLink
+} from '../messages/analysis.js'
 import { resourceLabels } from '../messages/labels.js'
-import { names } from '../nodes.js'
+import type { MessageRenderOptions } from '../renderer/types.js'
 
 /** Build view choices from a reusable semantic result. */
 export function messageRenderPlan(
   analysis: MessageAnalysis,
-  labels: Readonly<{ file: string; message: string }> = resourceLabels
+  labels: Readonly<{ file: string; message: string }> = resourceLabels,
+  { omitTrailingLinks = ['file', 'message'] }: MessageRenderOptions = {}
 ) {
-  const children = analysis.context.children
+  const children = analysis.document.children
   const omittedNodes = new Set<Node>()
   const childText = new Map<Node, string>()
 
@@ -21,40 +26,34 @@ export function messageRenderPlan(
     }
   }
 
-  let last = children.length - 1
+  const paragraph = trailingParagraph(analysis.document)
 
-  while (children[last]?.kind === names.BlankLine) last--
+  if (paragraph) {
+    let end = paragraph.children.length
 
-  const paragraph = children[last]
-
-  if (paragraph?.kind === names.Paragraph && paragraph.children) {
-    let end = paragraph.children.length - 1
-    let removed = false
-
-    while (end >= 0) {
-      const node = paragraph.children[end]
-      if (!node) break
-
-      const previous = paragraph.children[end - 1]
-
-      if (node.kind === names.Softbreak) {
-        end--
-        continue
+    while (end > 0) {
+      const link = trailingStandaloneLink(
+        paragraph.children,
+        analysis.links,
+        end
+      )
+      if (
+        !link ||
+        link.target.type === 'url' ||
+        !omitTrailingLinks.includes(link.target.type)
+      ) {
+        break
       }
 
-      const link = analysis.links.get(node)
-      if (!link || link.target.type === 'url' || link.form !== 'linkify') break
-
-      removed = true
-      end -= previous?.kind === names.Softbreak ? 2 : 1
+      end = link.from
     }
 
-    if (removed) {
-      for (const node of paragraph.children.slice(end + 1)) {
+    if (end < paragraph.children.length) {
+      for (const node of paragraph.children.slice(end)) {
         omittedNodes.add(node)
       }
 
-      for (const node of children.slice(last + 1)) {
+      for (const node of children.slice(paragraph.index + 1)) {
         omittedNodes.add(node)
       }
     }

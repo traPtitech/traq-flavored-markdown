@@ -1,5 +1,6 @@
 export { createRuntime, compileRuntime } from './runtime/index.js'
-export { nativeOutput } from './runtime/process.js'
+export { nativeOutput } from './runtime/native.js'
+export { createAst, deriveOutput } from './runtime/output.js'
 export type {
   Runtime,
   RuntimeOptions,

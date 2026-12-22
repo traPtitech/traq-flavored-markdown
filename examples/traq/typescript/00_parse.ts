@@ -1,9 +1,10 @@
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import { names } from '@traq-flavored-markdown/traq/nodes'
 
 using runtime = await createRuntime()
 
-const parser = runtime.createParser(v1)
+using grammar = runtime.compile(v1)
+using parser = grammar.withOutput(ast)
 const parsed = parser.parse('# Hello\n\n:wave:')
 
 for (const block of parsed.children) {

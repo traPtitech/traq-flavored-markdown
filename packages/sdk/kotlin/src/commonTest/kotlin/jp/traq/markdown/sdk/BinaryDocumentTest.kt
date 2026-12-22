@@ -10,16 +10,11 @@ import kotlin.test.*
 
 private val emptyLayout = BinaryLayout(JsonArray(emptyList()), TransferLimits(1024, 1024), DocumentSchema(emptyMap()))
 
-internal fun emptyFrame(
-    syntax: ByteArray = byteArrayOf(),
-    extension: ByteArray = byteArrayOf(),
-): ByteArray {
+internal fun emptyFrame(): ByteArray {
     val header = ByteArray(Header.SIZE)
     Header.magic.write(header, MAGIC)
     Header.source.write(header, EXTERNAL_SOURCE)
-    Header.syntax.write(header, syntax.size)
-    Header.results.write(header, extension.size)
-    return header + syntax + extension
+    return header
 }
 
 class BinaryDocumentTest {
@@ -38,13 +33,11 @@ class BinaryDocumentTest {
             frame.copyOf().also { Header.count.write(it, Int.MAX_VALUE) },
             frame.copyOf().also { Header.payload.write(it, -1) },
             frame.copyOf().also { Header.source.write(it, -2) },
-            emptyFrame(syntax = byteArrayOf(0)),
-            emptyFrame(extension = byteArrayOf(1)),
+            replyFrame(document = frame, syntax = byteArrayOf(0)),
+            replyFrame(results = "[]"),
         )) {
-            assertFailsWith<ProtocolException> { emptyLayout.readFrame(invalid, "", FrameType.DOCUMENT) }
+            assertFailsWith<ProtocolException> { emptyLayout.readFrame(invalid, "") }
         }
-        assertFailsWith<ProtocolException> { emptyLayout.readFrame(frame, "", FrameType.SYNTAX) }
-        assertFailsWith<ProtocolException> { emptyLayout.readFrame(frame, "", FrameType.EXTENDED) }
     }
 
     @Test
@@ -64,7 +57,7 @@ class BinaryDocumentTest {
         )) {
             val invalid = frame.copyOf()
             field.write(invalid, value, Header.SIZE)
-            assertFailsWith<ProtocolException> { layout.readFrame(invalid, "", FrameType.DOCUMENT) }
+            assertFailsWith<ProtocolException> { layout.readFrame(invalid, "") }
         }
     }
 
@@ -74,10 +67,9 @@ class BinaryDocumentTest {
         Header.count.write(frame, 2)
         Record.parent.write(frame, ROOT, Header.SIZE)
         Record.end.write(frame, 3, Header.SIZE)
-        assertFailsWith<ProtocolException> { layout.readFrame(frame, "", FrameType.DOCUMENT) }
+        assertFailsWith<ProtocolException> { layout.readFrame(frame, "") }
         Header.payload.write(frame, Int.MAX_VALUE)
-        Header.results.write(frame, Int.MAX_VALUE)
-        assertFailsWith<ProtocolException> { layout.readFrame(frame, "", FrameType.EXTENDED) }
+        assertFailsWith<ProtocolException> { layout.readFrame(frame, "") }
     }
 
     @Test

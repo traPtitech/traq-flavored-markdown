@@ -4,19 +4,21 @@ import {
 } from '../../../packages/protocol/frame.ts'
 import { lines, sourceFile } from './source.ts'
 
-const names = ['header', 'record'] as const
+const names = ['header', 'record', 'reply'] as const
 const title = (s: string) => s[0]!.toUpperCase() + s.slice(1)
 const upper = (s: string) => s.replace(/[A-Z]/g, c => '_' + c).toUpperCase()
 const notice = '// Generated from the binary document contract. Do not edit.'
-const magic = new DataView(
-  new TextEncoder().encode(format.magic).buffer
-).getUint32(0, true)
+const tag = (value: string) =>
+  new DataView(new TextEncoder().encode(value).buffer).getUint32(0, true)
+const magic = tag(format.magic)
+const replyMagic = tag(format.replyMagic)
 
 export function rustFrame() {
   return sourceFile(
     notice,
     lines(
       `pub const MAGIC: &[u8; 4] = b"${format.magic}";`,
+      `pub const REPLY_MAGIC: &[u8; 4] = b"${format.replyMagic}";`,
       `pub(crate) const ROOT: u16 = ${format.root};`,
       `pub(crate) const EXTERNAL_SOURCE: usize = ${format.externalSource};`,
       `pub(crate) const SOURCE_TEXT: u16 = ${format.sourceText};`,
@@ -50,6 +52,7 @@ export function goFrame() {
     lines(
       'const (',
       `DocumentMagic = ${magic}`,
+      `ReplyMagic = ${replyMagic}`,
       `RootID = ${format.root}`,
       `ExternalSource = ${format.externalSource}`,
       `SourceText = ${format.sourceText}`,
@@ -80,6 +83,7 @@ export function tsFrame() {
     notice,
     lines(
       `export const magic = ${magic}`,
+      `export const replyMagic = ${replyMagic}`,
       `export const root = ${format.root}`,
       `export const external = ${format.externalSource}`,
       `export const sourceText = ${format.sourceText}`,
@@ -109,6 +113,7 @@ export function kotlinFrame() {
     'import jp.traq.markdown.sdk.SyntaxMarkerKind',
     lines(
       `internal const val MAGIC = ${magic}`,
+      `internal const val REPLY_MAGIC = ${replyMagic}`,
       `internal const val ROOT = ${format.root}`,
       `internal const val EXTERNAL_SOURCE = ${format.externalSource | 0}`,
       `internal const val SOURCE_TEXT = ${format.sourceText}`,

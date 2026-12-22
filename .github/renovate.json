@@ -78,7 +78,7 @@
     },
     {
       "matchManagers": ["bun"],
-      "matchPackageNames": ["@tiptap/core", "@tiptap/pm", "@tiptap/vue-3"],
+      "matchPackageNames": ["@tiptap/core", "@tiptap/pm"],
       "groupName": "Tiptap"
     }
   ]

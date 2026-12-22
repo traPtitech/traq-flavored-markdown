@@ -9,6 +9,7 @@
         "@playwright/test": "1.65.2",
         "@stylistic/eslint-plugin": "5.10.0",
         "@traq-flavored-markdown/core": "workspace:*",
+        "@traq-flavored-markdown/editor-core": "workspace:*",
         "@traq-flavored-markdown/plugin-commonmark": "workspace:*",
         "@traq-flavored-markdown/plugin-extensions": "workspace:*",
         "@traq-flavored-markdown/plugin-traq": "workspace:*",
@@ -44,6 +45,7 @@
       "name": "traq-markdown-examples",
       "version": "0.0.0",
       "dependencies": {
+        "@traq-flavored-markdown/editor-core": "workspace:*",
         "@traq-flavored-markdown/plugin-commonmark": "workspace:*",
         "@traq-flavored-markdown/plugin-extensions": "workspace:*",
         "@traq-flavored-markdown/profile-traq": "workspace:*",
@@ -57,6 +59,59 @@
     "packages/core": {
       "name": "@traq-flavored-markdown/core",
       "version": "0.4.7",
+    },
+    "packages/editor/core": {
+      "name": "@traq-flavored-markdown/editor-core",
+      "version": "0.4.7",
+      "devDependencies": {
+        "@traq-flavored-markdown/core": "workspace:*",
+        "@traq-flavored-markdown/sdk": "workspace:*",
+      },
+      "peerDependencies": {
+        "@traq-flavored-markdown/core": "0.4.7",
+        "@traq-flavored-markdown/sdk": "0.4.7",
+      },
+    },
+    "packages/editor/engine": {
+      "name": "@traq-flavored-markdown/editor",
+      "version": "0.4.7",
+      "dependencies": {
+        "@tiptap/core": "3.35.2",
+        "@tiptap/pm": "3.35.2",
+      },
+      "devDependencies": {
+        "@traq-flavored-markdown/editor-core": "workspace:*",
+        "@traq-flavored-markdown/traq": "workspace:*",
+        "jsdom": "31.0.1",
+        "vitest": "5.1.2",
+      },
+      "peerDependencies": {
+        "@traq-flavored-markdown/editor-core": "0.4.7",
+      },
+    },
+    "packages/editor/vue": {
+      "name": "@traq-flavored-markdown/editor-vue",
+      "version": "0.4.7",
+      "devDependencies": {
+        "@playwright/test": "1.65.2",
+        "@tiptap/core": "3.35.2",
+        "@tiptap/pm": "3.35.2",
+        "@traq-flavored-markdown/editor": "workspace:*",
+        "@traq-flavored-markdown/editor-core": "workspace:*",
+        "@traq-flavored-markdown/traq": "workspace:*",
+        "@vitejs/plugin-vue": "6.1.1",
+        "@vue/test-utils": "2.6.0",
+        "jsdom": "31.0.1",
+        "vite": "8.4.3",
+        "vitest": "5.1.2",
+        "vue": "3.5.47",
+        "vue-tsc": "3.4.1",
+      },
+      "peerDependencies": {
+        "@traq-flavored-markdown/editor": "0.4.7",
+        "@traq-flavored-markdown/editor-core": "0.4.7",
+        "vue": "^3.5.44",
+      },
     },
     "packages/plugins/commonmark": {
       "name": "@traq-flavored-markdown/plugin-commonmark",
@@ -104,6 +159,7 @@
       "version": "0.4.7",
       "devDependencies": {
         "@traq-flavored-markdown/core": "workspace:*",
+        "@traq-flavored-markdown/editor-core": "workspace:*",
         "@traq-flavored-markdown/plugin-commonmark": "workspace:*",
         "@traq-flavored-markdown/plugin-extensions": "workspace:*",
         "@traq-flavored-markdown/plugin-traq": "workspace:*",
@@ -111,6 +167,7 @@
       },
       "peerDependencies": {
         "@traq-flavored-markdown/core": "0.4.7",
+        "@traq-flavored-markdown/editor-core": "0.4.7",
         "@traq-flavored-markdown/plugin-commonmark": "0.4.7",
         "@traq-flavored-markdown/plugin-extensions": "0.4.7",
         "@traq-flavored-markdown/plugin-traq": "0.4.7",
@@ -140,34 +197,6 @@
       },
       "peerDependencies": {
         "@traq-flavored-markdown/core": "0.4.7",
-      },
-    },
-    "packages/vue-editor": {
-      "name": "@traq-flavored-markdown/vue-editor",
-      "version": "0.4.7",
-      "devDependencies": {
-        "@playwright/test": "1.65.2",
-        "@tiptap/core": "3.35.2",
-        "@tiptap/pm": "3.35.2",
-        "@tiptap/vue-3": "3.35.2",
-        "@traq-flavored-markdown/sdk": "workspace:*",
-        "@traq-flavored-markdown/traq": "workspace:*",
-        "@vitejs/plugin-vue": "6.1.1",
-        "@vue/test-utils": "2.6.0",
-        "@vueuse/core": "15.1.0",
-        "jsdom": "31.0.1",
-        "vite": "8.4.3",
-        "vitest": "5.1.2",
-        "vue": "3.5.47",
-        "vue-tsc": "3.4.1",
-      },
-      "peerDependencies": {
-        "@tiptap/core": "3.35.2",
-        "@tiptap/pm": "3.35.2",
-        "@tiptap/vue-3": "3.35.2",
-        "@traq-flavored-markdown/sdk": "0.4.7",
-        "@vueuse/core": "15.1.0",
-        "vue": "^3.5.44",
       },
     },
     "tools/corpus": {
@@ -274,12 +303,6 @@
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.7.3", "", { "dependencies": { "@eslint/core": "^1.2.1", "levn": "^0.4.1" } }, "sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q=="],
 
     "@exodus/bytes": ["@exodus/bytes@1.16.0", "", { "peerDependencies": { "@noble/hashes": "^1.8.0 || ^2.0.0" }, "optionalPeers": ["@noble/hashes"] }, "sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA=="],
-
-    "@floating-ui/core": ["@floating-ui/core@1.8.0", "", { "dependencies": { "@floating-ui/utils": "^0.2.12" } }, "sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ=="],
-
-    "@floating-ui/dom": ["@floating-ui/dom@1.8.0", "", { "dependencies": { "@floating-ui/core": "^1.8.0", "@floating-ui/utils": "^0.2.12" } }, "sha512-yXSrzeHZBTZadLOlfyhCkJHNeLJnHRnRInwdZ40L7ZiaAtrBwoYlsDrX3v5zB1Utk7CLfzcOVnVVWoXEky7Ceg=="],
-
-    "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
     "@fontsource/inter": ["@fontsource/inter@5.3.2", "", {}, "sha512-I+pXQo1WKffhFiryhbijhnUhoTYAy5WXaAXrRWe7VzMFEKUyQEnSrbNB3IogsYpw1rD0RUNm5SzrV5CCuBMQ7w=="],
 
@@ -393,15 +416,15 @@
 
     "@tiptap/core": ["@tiptap/core@3.35.2", "", { "peerDependencies": { "@tiptap/pm": "3.35.2" } }, "sha512-6Fndv0Pz1pEMneVUzwtf+RpwrU+6YzjR9Ic7JOdSJzHsI+Q6LJwT7Q/hTvkmYdYQLr9FnG4F4VSUO7Gznqalqw=="],
 
-    "@tiptap/extension-bubble-menu": ["@tiptap/extension-bubble-menu@3.35.2", "", { "dependencies": { "@floating-ui/dom": "^1.0.0" }, "peerDependencies": { "@tiptap/core": "3.35.2", "@tiptap/pm": "3.35.2" } }, "sha512-1Prc19k75sNLUa7cJLTcsdKx1h2uH53DN3ycs3X72DtvyxSdeKZ1aTTG0zK4cCpflXoouU7yuV3wrmLwtSl2SA=="],
-
-    "@tiptap/extension-floating-menu": ["@tiptap/extension-floating-menu@3.35.2", "", { "peerDependencies": { "@floating-ui/dom": "^1.0.0", "@tiptap/core": "3.35.2", "@tiptap/pm": "3.35.2" } }, "sha512-FRsHNpRIiShDONXZVNY+nkbgW49l0Li4YtrCn4DjkKHS6LCA+6vMwisg97wELm62f+wkbr/9tON0OkIpefTnCg=="],
-
     "@tiptap/pm": ["@tiptap/pm@3.35.2", "", { "dependencies": { "prosemirror-changeset": "^2.4.4", "prosemirror-commands": "^1.7.2", "prosemirror-dropcursor": "^1.8.4", "prosemirror-gapcursor": "^1.4.1", "prosemirror-history": "^1.5.1", "prosemirror-inputrules": "^1.5.1", "prosemirror-keymap": "^1.2.3", "prosemirror-model": "^1.25.12", "prosemirror-schema-list": "^1.5.1", "prosemirror-state": "^1.4.4", "prosemirror-tables": "^1.8.5", "prosemirror-transform": "^1.12.2", "prosemirror-view": "^1.42.6" } }, "sha512-7lCaZ79YKAOeRpIiVu6gboTNRsV3AMmD5y7z1WAwmudd7rup0bK7lo+gkRh5IBz1/MCRr8QLBlop5QllpKZ6Pw=="],
 
-    "@tiptap/vue-3": ["@tiptap/vue-3@3.35.2", "", { "optionalDependencies": { "@tiptap/extension-bubble-menu": "3.35.2", "@tiptap/extension-floating-menu": "3.35.2" }, "peerDependencies": { "@floating-ui/dom": "^1.0.0", "@tiptap/core": "3.35.2", "@tiptap/pm": "3.35.2", "vue": "^3.0.0" } }, "sha512-byVuj3obloIBqBVbAx+1bXPIl0NCBvk1oa0MiFa4AYgW+pB+P2TZ8pyVeq63ItsEILXCjz3PHmpmeMOER+QLpA=="],
-
     "@traq-flavored-markdown/core": ["@traq-flavored-markdown/core@workspace:packages/core"],
+
+    "@traq-flavored-markdown/editor": ["@traq-flavored-markdown/editor@workspace:packages/editor/engine"],
+
+    "@traq-flavored-markdown/editor-core": ["@traq-flavored-markdown/editor-core@workspace:packages/editor/core"],
+
+    "@traq-flavored-markdown/editor-vue": ["@traq-flavored-markdown/editor-vue@workspace:packages/editor/vue"],
 
     "@traq-flavored-markdown/plugin-commonmark": ["@traq-flavored-markdown/plugin-commonmark@workspace:packages/plugins/commonmark"],
 
@@ -414,8 +437,6 @@
     "@traq-flavored-markdown/sdk": ["@traq-flavored-markdown/sdk@workspace:packages/sdk"],
 
     "@traq-flavored-markdown/traq": ["@traq-flavored-markdown/traq@workspace:packages/runtimes/traq"],
-
-    "@traq-flavored-markdown/vue-editor": ["@traq-flavored-markdown/vue-editor@workspace:packages/vue-editor"],
 
     "@trivago/prettier-plugin-sort-imports": ["@trivago/prettier-plugin-sort-imports@6.0.3", "", { "dependencies": { "@babel/generator": "^7.28.0", "@babel/parser": "^7.28.0", "@babel/traverse": "^7.28.0", "@babel/types": "^7.28.0", "javascript-natural-sort": "^0.7.1", "lodash-es": "^4.18.1", "minimatch": "^11.0.8", "parse-imports-exports": "^0.2.4" }, "peerDependencies": { "@vue/compiler-sfc": "3.x", "prettier": "2.x - 3.x", "prettier-plugin-ember-template-tag": ">= 2.0.0", "prettier-plugin-svelte": "3.x", "svelte": "4.x || 5.x" }, "optionalPeers": ["@vue/compiler-sfc", "prettier-plugin-ember-template-tag", "prettier-plugin-svelte", "svelte"] }, "sha512-7UDc5sF67ahdvoXGjOEZbJPRuhKvCWbLKcb33kT0q2tKA1V2kaZ4j5+sPkpP4y9PPbzmmU4osfkqAE8zrATX3g=="],
 
@@ -440,8 +461,6 @@
     "@types/react": ["@types/react@19.3.3", "", { "dependencies": { "csstype": "^3.2.2" } }, "sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog=="],
 
     "@types/react-dom": ["@types/react-dom@19.3.0", "", { "peerDependencies": { "@types/react": "^19.3.0" } }, "sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q=="],
-
-    "@types/web-bluetooth": ["@types/web-bluetooth@0.0.22", "", {}, "sha512-4O7kU0Ut0irZvFyk3EvgDrzFYBQI80Puhkb65I7eV6WTZX4iOo5zoDrEfjDBRB7x5Stz31csoHO4hAjSiRTALw=="],
 
     "@typescript-eslint/eslint-plugin": ["@typescript-eslint/eslint-plugin@8.74.0", "", { "dependencies": { "@eslint-community/regexpp": "^4.12.2", "@typescript-eslint/scope-manager": "8.74.0", "@typescript-eslint/type-utils": "8.74.0", "@typescript-eslint/utils": "8.74.0", "@typescript-eslint/visitor-keys": "8.74.0", "ignore": "^7.0.5", "natural-compare": "^1.4.0", "ts-api-utils": "^2.5.0" }, "peerDependencies": { "@typescript-eslint/parser": "^8.74.0", "eslint": "^8.57.0 || ^9.0.0 || ^10.0.0", "typescript": ">=4.8.4 <6.1.0" } }, "sha512-z3KXk1+Vm+d82ZRplOoC89ho4Rf1da5ju6sx8//92GnN532U62DGPjECXkkVqtYzIv0zoJlpO39SX2Z9tk6LVw=="],
 
@@ -544,12 +563,6 @@
     "@vue/shared": ["@vue/shared@3.5.47", "", {}, "sha512-MrIBiAoWPEs9NBg2ZElTghaUMDfpVL+Zbogw31saY9vmHXShBncOAUzuYkAVASRWB3AsDhgCcn8L9LDG7Lez2Q=="],
 
     "@vue/test-utils": ["@vue/test-utils@2.6.0", "", { "dependencies": { "js-beautify": "^2.0.0", "vue-component-type-helpers": "^3.0.0" }, "peerDependencies": { "@vue/compiler-dom": "3.x", "@vue/server-renderer": "3.x", "vue": "3.x" }, "optionalPeers": ["@vue/server-renderer"] }, "sha512-kTB6s2p34cA/xXSpt17G0enU9A3F3pdm+o5GZgE3WGXXXpXJ5SVBsRhgCJNCc+ekGAzY0T7Hjyo5yEfwencBlg=="],
-
-    "@vueuse/core": ["@vueuse/core@15.1.0", "", { "dependencies": { "@types/web-bluetooth": "^0.0.22", "@vueuse/metadata": "15.1.0", "@vueuse/shared": "15.1.0" }, "peerDependencies": { "vue": "^3.5.0" } }, "sha512-OuZ5ecLw/sikX0HFjlJM/p/PkfL0567Ntfov9G0jYlw92QqZpPVikZOoB1Mpe4unZ+7E/QQ+uFpEgAjj2FYRbw=="],
-
-    "@vueuse/metadata": ["@vueuse/metadata@15.1.0", "", {}, "sha512-yHKFelRTdQdp7vdjXXEw68Wh9v8OgyxWm1v1aHbGM6Z4qbqHhB6QgB8MTNB76pZYh22wPeALCdr8qjShlxPBHA=="],
-
-    "@vueuse/shared": ["@vueuse/shared@15.1.0", "", { "peerDependencies": { "vue": "^3.5.0" } }, "sha512-JAbQLO+vOULt8MPR4oRbvstBuztTTMIX4LOfCGeBvp9JSgj5OppZDing3gKDrmlyUQvYYFSPIX4dxkfJgdsxWQ=="],
 
     "abbrev": ["abbrev@5.0.0", "", {}, "sha512-/XrFJgzQQQHpti1raDJC6m4ws6aNktmjBlhk8Fdlk7LwCEuDoieEJJY9OFHjfiFJFFRM2tK+Ky/IsfbbmlMu1w=="],
 

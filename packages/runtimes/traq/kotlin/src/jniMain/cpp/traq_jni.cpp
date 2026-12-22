@@ -37,9 +37,8 @@ jbyteArray invoke(JNIEnv *env, jbyteArray input, Call call) {
     return copyReply(env, reply);
 }
 
-template <typename T>
-jbyteArray create(JNIEnv *env, jbyteArray input, jlongArray out,
-                  TfmBuffer (*open)(const uint8_t *, size_t, T **), void (*release)(T *)) {
+template <typename T, typename Open>
+jbyteArray create(JNIEnv *env, jbyteArray input, jlongArray out, Open open, void (*release)(T *)) {
     T *handle = nullptr;
     auto reply = invoke(env, input, [&](const uint8_t *bytes, size_t size) {
         return open(bytes, size, &handle);
@@ -55,11 +54,11 @@ jbyteArray create(JNIEnv *env, jbyteArray input, jlongArray out,
     return reply;
 }
 
-using Parse = TfmBuffer (*)(const TfmParser *, const uint8_t *, size_t, uint32_t);
-
-jbyteArray parseInput(JNIEnv *env, jlong handle, jbyteArray input, jboolean inlines, Parse operation) {
+template <typename T>
+jbyteArray parseInput(JNIEnv *env, jlong handle, jbyteArray input, jboolean inlines,
+                      TfmBuffer (*operation)(const T *, const uint8_t *, size_t, uint32_t)) {
     return invoke(env, input, [&](const uint8_t *bytes, size_t size) {
-        return operation(reinterpret_cast<TfmParser *>(handle), bytes, size,
+        return operation(reinterpret_cast<const T *>(handle), bytes, size,
                          inlines ? TFM_MODE_INLINE : TFM_MODE_DOCUMENT);
     });
 }
@@ -79,8 +78,20 @@ JNIEXPORT jbyteArray JNICALL JNI(contract)(JNIEnv *env, jobject) {
     return copyReply(env, tfm_contract());
 }
 
-JNIEXPORT jbyteArray JNICALL JNI(createParser)(JNIEnv *env, jobject, jbyteArray input, jlongArray out) {
-    return create(env, input, out, tfm_parser_create, tfm_parser_free);
+JNIEXPORT jbyteArray JNICALL JNI(createGrammar)(JNIEnv *env, jobject, jbyteArray input, jlongArray out) {
+    return create(env, input, out, tfm_grammar_create, tfm_grammar_free);
+}
+
+JNIEXPORT void JNICALL JNI(freeGrammar)(JNIEnv *, jobject, jlong handle) {
+    tfm_grammar_free(reinterpret_cast<TfmGrammar *>(handle));
+}
+
+JNIEXPORT jbyteArray JNICALL JNI(prepareParser)(JNIEnv *env, jobject, jlong grammar, jbyteArray input, jlongArray out) {
+    auto prepare = [grammar](const uint8_t *bytes, size_t size, TfmParser **parser) {
+        return tfm_parser_create(reinterpret_cast<const TfmGrammar *>(grammar), bytes, size, parser);
+    };
+
+    return create(env, input, out, prepare, tfm_parser_free);
 }
 
 JNIEXPORT void JNICALL JNI(freeParser)(JNIEnv *, jobject, jlong handle) {
@@ -95,8 +106,8 @@ JNIEXPORT jbyteArray JNICALL JNI(parseWithSyntax)(JNIEnv *env, jobject, jlong ha
     return parseInput(env, handle, input, inlines, tfm_parse_with_syntax);
 }
 
-JNIEXPORT jbyteArray JNICALL JNI(project)(JNIEnv *env, jobject, jlong handle, jbyteArray input, jboolean inlines) {
-    return parseInput(env, handle, input, inlines, tfm_project_document);
+JNIEXPORT jbyteArray JNICALL JNI(parsePrepared)(JNIEnv *env, jobject, jlong handle, jbyteArray input, jboolean inlines) {
+    return parseInput(env, handle, input, inlines, tfm_parse_prepared);
 }
 
 JNIEXPORT jbyteArray JNICALL JNI(createExtractor)(JNIEnv *env, jobject, jbyteArray input, jlongArray out) {

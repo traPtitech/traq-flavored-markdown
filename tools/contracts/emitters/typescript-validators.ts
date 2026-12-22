@@ -97,13 +97,14 @@ function validator(s: ContractShape): string {
 
 export function emitContractValidators(
   module: ContractModule,
-  fieldsImport: string
+  fieldsImport: string,
+  predicates: ReadonlySet<string> = new Set()
 ) {
   return sections(
     `import {fields,string,boolean,nullable,oneOf} from ${q(fieldsImport)}`,
     [...module.definitions.values()].map(definition =>
       block(
-        `function validate${definition.name}(value: unknown): boolean {`,
+        `function validate${definition.name}(value: unknown): ${predicates.has(definition.name) ? 'value is ' + definition.name : 'boolean'} {`,
         `return (${validator(definition.shape)})(value)`
       )
     )
@@ -135,22 +136,15 @@ export function emitTypeScriptValidators(
     lines(
       '// Generated from Rust node payload types. Do not edit.',
       `import { defineNode, DocumentSchema, type DeepReadonly } from ${q(definitionImport)}`,
-      emitContractValidators(module, fieldsImport)
+      emitContractValidators(module, fieldsImport, new Set(Object.keys(names)))
     ),
     `export const names = Object.freeze(${q(names)} as const)`,
-    block(
-      'const validators = new Map<string, (data: unknown) => boolean>([',
-      lines(
-        entries.map(([name, schema]) => `[${q(name)},validate${schema.title}],`)
-      ),
-      '])'
-    ),
     block(
       'export const definitions = Object.freeze({',
       lines(
         entries.map(([key, schema]) => {
           const name = typeName(schema)
-          return `${name}: defineNode<Extract<NodeVariant, { kind: typeof names.${name} }>>(names.${name}, validators.get(names.${name})!${structures[key] ? ', ' + q(structures[key]) : ''}),`
+          return `${name}: defineNode(names.${name}, validate${schema.title}${structures[key] ? ', ' + q(structures[key]) : ''}),`
         })
       ),
       '})'

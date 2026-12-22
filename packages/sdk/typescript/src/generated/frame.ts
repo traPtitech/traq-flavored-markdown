@@ -1,6 +1,7 @@
 // Generated from the binary document contract. Do not edit.
 
 export const magic = 1112360532
+export const replyMagic = 1380795988
 export const root = 65535
 export const external = 4294967295
 export const sourceText = 1
@@ -14,19 +15,15 @@ export const markers = [
 ] as const
 
 export const header = {
-  size: 24,
+  size: 16,
   magic: (v: DataView, at = 0) => v.getUint32(at + 0, true),
   setMagic: (v: DataView, n: number) => v.setUint32(0, n, true),
   count: (v: DataView, at = 0) => v.getUint32(at + 4, true),
   setCount: (v: DataView, n: number) => v.setUint32(4, n, true),
   payload: (v: DataView, at = 0) => v.getUint32(at + 8, true),
   setPayload: (v: DataView, n: number) => v.setUint32(8, n, true),
-  syntax: (v: DataView, at = 0) => v.getUint32(at + 12, true),
-  setSyntax: (v: DataView, n: number) => v.setUint32(12, n, true),
-  source: (v: DataView, at = 0) => v.getUint32(at + 16, true),
-  setSource: (v: DataView, n: number) => v.setUint32(16, n, true),
-  results: (v: DataView, at = 0) => v.getUint32(at + 20, true),
-  setResults: (v: DataView, n: number) => v.setUint32(20, n, true)
+  source: (v: DataView, at = 0) => v.getUint32(at + 12, true),
+  setSource: (v: DataView, n: number) => v.setUint32(12, n, true)
 }
 
 export const record = {
@@ -45,4 +42,16 @@ export const record = {
   setEndByte: (v: DataView, n: number) => v.setUint32(12, n, true),
   offset: (v: DataView, at = 0) => v.getUint32(at + 16, true),
   setOffset: (v: DataView, n: number) => v.setUint32(16, n, true)
+}
+
+export const reply = {
+  size: 16,
+  magic: (v: DataView, at = 0) => v.getUint32(at + 0, true),
+  setMagic: (v: DataView, n: number) => v.setUint32(0, n, true),
+  document: (v: DataView, at = 0) => v.getUint32(at + 4, true),
+  setDocument: (v: DataView, n: number) => v.setUint32(4, n, true),
+  syntax: (v: DataView, at = 0) => v.getUint32(at + 8, true),
+  setSyntax: (v: DataView, n: number) => v.setUint32(8, n, true),
+  results: (v: DataView, at = 0) => v.getUint32(at + 12, true),
+  setResults: (v: DataView, n: number) => v.setUint32(12, n, true)
 }

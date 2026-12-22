@@ -1,6 +1,6 @@
 import { v1 } from '@traq-flavored-markdown/profile-traq'
 import { schema } from '@traq-flavored-markdown/profile-traq/nodes'
-import { Grammar, type GrammarRecipe } from '@traq-flavored-markdown/sdk'
+import { Grammar } from '@traq-flavored-markdown/sdk'
 import { createRuntime as runtime } from '@traq-flavored-markdown/sdk/spi'
 import {
   attachProcessing,
@@ -9,7 +9,7 @@ import {
 
 export {
   analyzeMessage,
-  endsWithResourceLink
+  endsWithStandaloneLink
 } from '@traq-flavored-markdown/profile-traq/messages'
 export { definitions, schema } from '@traq-flavored-markdown/profile-traq/nodes'
 export { createRuntime as createBrowserRuntime } from '@traq-flavored-markdown/traq/browser'
@@ -25,37 +25,27 @@ export type {
   MessageViewOptions
 } from '@traq-flavored-markdown/profile-traq/renderer'
 
-const commonmarkRecipe: GrammarRecipe = {
-  plugins: ['commonmark/core', 'commonmark/html'],
-  before: [
-    {
-      phase: 'inline',
-      rule: 'commonmark/html/html',
-      anchor: 'commonmark/core/entity'
-    },
-    {
-      phase: 'block',
-      rule: 'commonmark/html/html',
-      anchor: 'commonmark/core/heading'
-    }
-  ]
-}
-
 export const presets = {
-  commonmark: new Grammar(commonmarkRecipe),
+  commonmark: Grammar.of(
+    'commonmark',
+    { plugin: 'commonmark/core' },
+    { plugin: 'commonmark/html' }
+  ),
   traq: { v1 }
 }
-export const createRuntime = (bytes: Uint8Array) =>
-  runtime(bytes, schema, {
-    sourceText: { kind: 'commonmark.text', field: 'value' }
-  })
+export const createRuntime = (bytes: Uint8Array) => runtime(bytes, schema)
 export const createProcessingRuntime = async (bytes: Uint8Array) => {
   const base = await runtime(bytes, schema, {
-    sourceText: { kind: 'commonmark.text', field: 'value' },
     extensions: [processingExtension]
   })
 
-  return Object.freeze({ ...base, ...attachProcessing(base) })
+  return Object.freeze({
+    ...base,
+    get capabilities() {
+      return base.capabilities
+    },
+    ...attachProcessing(base)
+  })
 }
 
 export const isKnownNode = schema.isKnownNode.bind(schema)

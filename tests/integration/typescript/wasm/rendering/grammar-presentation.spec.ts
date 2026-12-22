@@ -12,7 +12,7 @@ import { expect, test } from 'bun:test'
 import * as traq from '../../../../support/traq-markdown.ts'
 import { commonParser, parser } from './setup.js'
 
-const math = createMathRenderer()
+const math = createMathRenderer({ output: 'html' })
 
 test('scheme URLs, email addresses, angle links and selected bare domains are linked', () => {
   const view = traq.createHtmlRenderer()
@@ -130,18 +130,19 @@ test('empty quote visibility belongs to traQ presentation without synthetic AST 
   )
 
   const view = traq.createMessageView({ origin: 'https://q.example.test' })
+  const message = view.prepare(document)
 
-  expect(view.renderStandard(document)).toBe(
-    '<blockquote>\n<br>\n</blockquote>\n'
-  )
+  expect(message.renderStandard()).toBe('<blockquote>\n<br>\n</blockquote>\n')
 
-  expect(view.renderCondensed(document)).toBe('> ')
+  expect(message.renderCondensed()).toBe('&gt; ')
 
   expect(
     traq
       .createHtmlRenderer({
         configure(handlers) {
-          handlers.replace(definitions.Blockquote, () => '<aside></aside>')
+          handlers.replace(definitions.Blockquote, (_node, ctx) =>
+            ctx.element('aside', {})
+          )
         }
       })
       .render(document)
@@ -281,7 +282,7 @@ test('rejected images remain safe links without creating nested anchors', () => 
       )
     )
   ).toBe(
-    `<a href="https://example.test/a.png"${attributes} title="title"><strong>bold</strong> <code>code</code> &quot;</a>`
+    `<a href="https://example.test/a.png" title="title"${attributes}><strong>bold</strong> <code>code</code> &quot;</a>`
   )
 
   expect(
@@ -322,7 +323,7 @@ test('linked direct and reference images retain the outer link across display po
     const document = parser.parse(source)
 
     const outerLink = (content: string) =>
-      `<p><a href="${page}"${attributes} title="page title">${content}</a></p>\n`
+      `<p><a href="${page}" title="page title"${attributes}>${content}</a></p>\n`
 
     expect(
       traq
@@ -356,11 +357,11 @@ test('image alt links never create message cards and rendering leaves the AST in
     )
 
     const snapshot = structuredClone(document.children)
-    const views = traq.createMessageView({ origin })
+    const message = traq.createMessageView({ origin }).prepare(document)
 
-    expect(views.resourceLinks(document)).toEqual([])
-    views.renderStandard(document)
-    views.renderCondensed(document)
+    expect(message.resourceLinks).toEqual([])
+    message.renderStandard()
+    message.renderCondensed()
 
     expect(document.children).toEqual(snapshot)
   }
@@ -389,16 +390,16 @@ test('additional blank lines retain source ranges and trailing-card presentation
   const file = origin + '/files/00000000-0000-0000-0000-000000000001'
   const view = traq.createMessageView({ origin })
 
-  expect(view.renderStandard(parser.parse('a\n' + file + '\n\n\n'))).toBe(
-    '<p>a</p>\n'
-  )
+  const message = view.prepare(parser.parse('a\n' + file + '\n\n\n'))
+  expect(message.renderStandard()).toBe('<p>a</p>\n')
 })
 
 test('highlighting preserves complete captions and omits absent classes', () => {
   const highlight = createHighlighter({ autoLanguages: [] })
 
-  expect(highlight('<x>', 'unknown:line:column')).toEqual({
-    kind: 'block',
-    html: '<pre><cite>line:column</cite><code>&lt;x&gt;</code></pre>'
-  })
+  const view = common.createHtmlRenderer({ highlight })
+  const document = parser.parse('```unknown:line:column\n<x>\n```')
+  expect(view.render(document)).toBe(
+    '<pre><cite>line:column</cite><code>&lt;x&gt;\n</code></pre>\n'
+  )
 })

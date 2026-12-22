@@ -6,55 +6,48 @@ import jp.traq.markdown.core.*
 import jp.traq.markdown.core.spi.DocumentConstructionApi
 import jp.traq.markdown.core.spi.buildDocument
 import jp.traq.markdown.sdk.*
-import jp.traq.markdown.sdk.spi.checkedSpan
 import jp.traq.markdown.sdk.spi.decodeProtocol
-import jp.traq.markdown.sdk.spi.decodeReply
-
-internal enum class FrameType { DOCUMENT, SYNTAX, EXTENDED }
-
-internal class FrameReply(
-    val document: Document,
-    val syntax: SyntaxRecords? = null,
-    val extension: ByteArray? = null,
-)
 
 internal fun BinaryLayout.readFrame(
     bytes: ByteArray,
     original: String,
-    type: FrameType,
-): FrameReply = decodeProtocol("TFMB $type frame") { readCheckedFrame(bytes, original, type) }
+): Document =
+    decodeProtocol("TFMB document") {
+        checkResponse(bytes, Header.magic, MAGIC)
+        readDocumentSection(bytes, original, 0, bytes.size)
+    }
 
-private fun BinaryLayout.readCheckedFrame(
+internal fun BinaryLayout.readDocumentSection(
     bytes: ByteArray,
     original: String,
-    type: FrameType,
-): FrameReply {
-    limits.checkedOutput(bytes)
-    if (bytes.size < 4 || Header.magic.read(bytes) != MAGIC) {
-        decodeReply(bytes) // Protocol errors still use the JSON envelope.
-        error("Expected a TFMB document")
-    }
-    check(bytes.size >= Header.SIZE)
-    val count = Header.count.read(bytes)
+    start: Int,
+    sectionEnd: Int,
+): Document {
+    val size = sectionEnd - start
+    check(size >= Header.SIZE && Header.magic.read(bytes, start) == MAGIC) { "Expected a TFMB document" }
+    val count = Header.count.read(bytes, start)
     check(count in 0..documentLimits.nodes)
-    val base = Header.SIZE + Record.SIZE * count
-    val payload = Header.payload.read(bytes)
-    val syntax = Header.syntax.read(bytes)
-    val source = Header.source.read(bytes)
-    val extensionSize = Header.results.read(bytes)
+    val payload = Header.payload.read(bytes, start)
+    val source = Header.source.read(bytes, start)
     check(payload >= 0 && (count > 0 || payload == 0))
-    check(syntax >= 0 && (syntax > 0) == (type == FrameType.SYNTAX))
-    check(extensionSize >= 0 && (extensionSize > 0) == (type == FrameType.EXTENDED))
     check(source == EXTERNAL_SOURCE || source in 0..documentLimits.sourceBytes)
-    val length = if (source == EXTERNAL_SOURCE) 0 else source
-    check(base.toLong() + payload + syntax + length + extensionSize == bytes.size.toLong())
-    if (count > 0) check(Record.offset.read(bytes, Header.SIZE) == 0)
 
-    val syntaxAt = base + payload
-    val sourceAt = syntaxAt + syntax
-    val extensionAt = sourceAt + length
-    val text = if (source == EXTERNAL_SOURCE) original else bytes.decodeToString(sourceAt, extensionAt, throwOnInvalidSequence = true)
+    val length = if (source == EXTERNAL_SOURCE) 0 else source
+    val tableSize = Header.SIZE + Record.SIZE * count
+    check(tableSize.toLong() + payload + length == size.toLong())
+    val recordsAt = start + Header.SIZE
+    if (count > 0) check(Record.offset.read(bytes, recordsAt) == 0)
+
+    val base = start + tableSize
+    val text =
+        if (source == EXTERNAL_SOURCE) {
+            original
+        } else {
+            bytes.decodeToString(base + payload, sectionEnd, throwOnInvalidSequence = true)
+        }
+
     check(text == original) { "TFMB source does not match request" }
+
     val input = SourceText(text)
     val elements = ElementBudget()
     var offset = 0
@@ -66,7 +59,7 @@ private fun BinaryLayout.readCheckedFrame(
     ) {
         while (position < until) {
             val id = position++
-            val at = Header.SIZE + Record.SIZE * id
+            val at = recordsAt + Record.SIZE * id
             val parent = Record.parent.read(bytes, at)
             val end = Record.end.read(bytes, at)
             check(parent == expectedParent && end in position..until) { "Invalid preorder subtree" }
@@ -89,40 +82,8 @@ private fun BinaryLayout.readCheckedFrame(
             }
         }
     }
-    val document = schema.buildDocument(input) { readChildren(ROOT, count) }
-    return when (type) {
-        FrameType.DOCUMENT -> FrameReply(document)
-        FrameType.SYNTAX -> FrameReply(document, syntax = FrameReader(bytes, syntaxAt, sourceAt).syntax(document))
-        FrameType.EXTENDED -> FrameReply(document, extension = bytes.copyOfRange(extensionAt, bytes.size))
-    }
-}
 
-private fun FrameReader.syntax(document: Document): SyntaxRecords {
-    val source = document.sourceText
-    val maxBytes = source.byteLength * 4
-
-    fun spans() =
-        list {
-            val span = checkedSpan(uint(), uint())
-            check(span in source) { "Invalid syntax span" }
-            span
-        }
-
-    fun readMarkers() =
-        list {
-            val kind = checkNotNull(markers.getOrNull(byte()))
-            val ranges = spans()
-            if (kind == SyntaxMarkerKind.PREFIX) {
-                val columns = uint()
-                check(columns <= maxBytes + 4) { "Invalid marker width" }
-                SyntaxMarker(kind = kind, spans = ranges, columns = columns, text = string(maxBytes))
-            } else {
-                SyntaxMarker(kind = kind, spans = ranges)
-            }
-        }
-
-    val nodes = List(document.nodeCount) { if (boolean()) SourceSyntax(spans(), readMarkers()) else null }
-    return SyntaxRecords(detached = readMarkers(), nodes = nodes).also { finish() }
+    return schema.buildDocument(input) { readChildren(ROOT, count) }
 }
 
 /** Standalone frames include the original source, without syntax or runtime data. */

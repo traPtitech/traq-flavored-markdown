@@ -1,11 +1,12 @@
+import { planIndent, planLineBreak } from '@traq-flavored-markdown/editor-core'
+import type { EditPlan } from '@traq-flavored-markdown/editor-core'
 import {
   analyzeForEditing,
   describeSource,
   isLiteralSource
 } from '@traq-flavored-markdown/profile-traq/editor'
 import { names } from '@traq-flavored-markdown/profile-traq/nodes'
-import { planIndent, planLineBreak } from '@traq-flavored-markdown/sdk/editor'
-import type { EditPlan } from '@traq-flavored-markdown/sdk/editor'
+import { ast } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { afterAll, expect, test } from 'bun:test'
 
@@ -17,11 +18,10 @@ const runtime = await createRuntime(
   ).bytes()
 )
 
-const parser = runtime.createParser(presets.traq.v1)
+const parser = runtime.compile(presets.traq.v1).withOutput(ast.withSyntax())
 afterAll(() => runtime.dispose())
 
-const analyze = (source: string) =>
-  analyzeForEditing(parser.parseWithSyntax(source))
+const analyze = (source: string) => analyzeForEditing(parser.parse(source))
 
 const apply = (source: string, plan: EditPlan) => {
   for (const change of [...plan.changes].reverse()) {

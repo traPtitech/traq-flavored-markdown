@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	"testing"
 
 	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
@@ -14,9 +13,9 @@ func TestNegotiatesArtifactLimits(t *testing.T) {
 	runtime := &Runtime{extensions: make(negotiatedExtensions)}
 	metadata := fmt.Sprintf(`{
 		"contractId": "custom",
- "layout": [],
+		"layout": [],
 		"protocolId": %q,
-		"catalog": {"groups":[],"plugins":[],"rules":[],"pluginExports":[]},
+		"catalog": {"groups":[],"plugins":[],"rules":[],"pluginExports":[],"orders":[]},
 		"limits": {
 			"inputBytes": 512,
 			"outputBytes": 1024,
@@ -25,7 +24,7 @@ func TestNegotiatesArtifactLimits(t *testing.T) {
 		}
 	}`, protocolID)
 
-	contract, err := runtime.negotiate([]byte(metadata), nil, ast.SourceTextLayout{})
+	contract, err := runtime.negotiate([]byte(metadata), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,20 +59,22 @@ func TestSDKSourceErrors(t *testing.T) {
 func TestZeroAndNilResources(t *testing.T) {
 	ctx := context.Background()
 	var nilRuntime *Runtime
-	var nilParser *Parser
+	var nilGrammar *CompiledGrammar
+	var nilParser *Parser[Document]
 
 	for _, resource := range []interface{ Close() error }{
-		nilRuntime, &Runtime{}, nilParser, &Parser{},
+		nilRuntime, &Runtime{}, nilGrammar, &CompiledGrammar{}, nilParser, &Parser[Document]{},
 	} {
 		if err := resource.Close(); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	_, constructErr := nilRuntime.NewParser(ctx, Grammar{})
+	_, constructErr := nilRuntime.Compile(ctx, Grammar{})
+	_, prepareErr := nilGrammar.WithOutput(ctx, AST())
 	_, parseErr := nilParser.Parse(ctx, "")
 
-	for _, err := range []error{constructErr, parseErr} {
+	for _, err := range []error{constructErr, prepareErr, parseErr} {
 		var detail *Error
 		if !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed {
 			t.Errorf("expected a disposed error, got %v", err)

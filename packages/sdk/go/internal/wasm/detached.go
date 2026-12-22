@@ -11,6 +11,10 @@ func CallDetached[T any](ctx context.Context, instance *Instance, operation Oper
 	}
 
 	result, err = decode(raw)
+	if err == nil {
+		err = ctx.Err()
+	}
+
 	if err != nil {
 		var zero T
 		return zero, WithOperation(err, operation.OperationName())

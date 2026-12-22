@@ -14,5 +14,8 @@ serde = "=1.0.229"
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 regex = "=1.13.2"
 
+[dev-dependencies]
+markdown-commonmark-syntax.workspace = true
+
 [lints]
 workspace = true

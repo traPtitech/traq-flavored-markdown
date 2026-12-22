@@ -7,8 +7,11 @@ internal object ContractJson {
     // Bound the JSON parser's stack independently of AST node depth.
     private const val MAX_NESTING = 260
 
-    fun parse(bytes: ByteArray): JsonElement {
-        val text = bytes.decodeToString(throwOnInvalidSequence = true)
+    fun parse(
+        bytes: ByteArray,
+        start: Int = 0,
+    ): JsonElement {
+        val text = bytes.decodeToString(startIndex = start, throwOnInvalidSequence = true)
         val fields = scan(text)
         val value = Json.parseToJsonElement(text)
         // An object loses one field for each duplicate, including escaped spellings of a key.

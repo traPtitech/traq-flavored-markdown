@@ -23,15 +23,28 @@ test('dependency order and ownership follow the manifest graph', async () => {
     'plugin-extensions',
     'plugin-traq',
     'sdk',
+    'editor-core',
     'profile-traq',
     'runtime-traq',
-    'vue-editor'
+    'editor-engine',
+    'editor-vue'
   ])
 
   expect(graph.allows('sdk', 'core')).toBe(true)
   expect(graph.allows('core', 'sdk')).toBe(false)
-  expect(graph.dependencies.get('vue-editor')).toEqual(new Set(['sdk']))
-  expect(graph.allows('vue-editor', 'core')).toBe(true)
+  expect(graph.dependencies.get('editor-core')).toEqual(
+    new Set(['sdk', 'core'])
+  )
+  expect(graph.dependencies.get('editor-engine')).toEqual(
+    new Set(['editor-core'])
+  )
+  expect(graph.dependencies.get('editor-vue')).toEqual(
+    new Set(['editor-core', 'editor-engine'])
+  )
+  expect(graph.allows('editor-vue', 'core')).toBe(true)
+  expect(graph.allows('editor-vue', 'profile-traq')).toBe(false)
+  expect(graph.allows('profile-traq', 'editor-core')).toBe(true)
+  expect(graph.allows('profile-traq', 'editor-engine')).toBe(false)
   const go = await readGoWorkspace()
   expect(go.map(module => module.directory)).toEqual([
     '.',

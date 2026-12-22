@@ -9,7 +9,7 @@ import (
 )
 
 // Shared fixtures use a JSON shape independent of the public AST representation.
-func documentJSON(t *testing.T, document *markdown.Document) []byte {
+func documentJSON(t *testing.T, document markdown.Document) []byte {
 	t.Helper()
 
 	type fixtureNode struct {

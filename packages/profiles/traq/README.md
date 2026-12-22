@@ -1,83 +1,203 @@
 # traQ Markdown profile
 
-The traQ v1 recipe selects syntax plugins and defines their rule precedence.
-Rust, TypeScript, Go, and Kotlin share [the same recipe](recipes/v1.json). Each rule path
-identifies a plugin, a phase, and a rule within that plugin.
+Rust, TypeScript, Go and Kotlin share one [v1 recipe](recipes/v1.json).
+It starts from [CommonMark](../commonmark/recipes/commonmark.json), removes HTML
+and selects extensions and traQ plugins under the named rule order `traq/v1`.
+For example, `traq/spoiler` uses the `bang` variant for `!!hidden!!`.
 
-In TypeScript, import `v1` from `@traq-flavored-markdown/profile-traq` and pass
-it to `runtime.createParser(v1)`. In Go, pass `tfm.V1()` to `runtime.NewParser(ctx, ...)`.
-Derive a new grammar with `tfm.V1().WithoutPlugin(extensions.SyntaxMath)`.
-The profile's `/nodes` entry point supplies a TypeScript document schema for
-the bundled traQ runtime. Applications can also compose node definitions from
-individual plugins and pass their own schema to the SDK. In Go,
-`traqprofile.RuntimeOptions()` supplies the bundled payload factory and the
-field used for tokens that borrow their text from the source.
+Run `bun scripts/generate-bindings.ts profile-traq` after editing the selection.
+The generator applies `without` and `with` once for all four languages. To change
+a delimiter in a later version, derive that version from the previous selection
+and specify the new variant in `with`. Omitted variants keep their inherited value.
 
-In Kotlin Multiplatform, `jp.traq.markdown:profile-traq` exports `schema`
-and the `v1` grammar recipe in `jp.traq.markdown.profile.traq`. The generated
-recipe is initialized once from Kotlin literals and immutable lists. The schema
-combines `plugin-commonmark`, `plugin-extensions` and `plugin-traq` for
-building and validating documents without a native parser. Each plugin
-owns its payload types, schema and `Syntax` constants.
+Cargo builds the [v1 rule order](recipes/order-v1.json) on top of the
+[standard extensions](../commonmark/recipes/order-extensions.json).
+Each entry places rules before a named rule in the same phase or appends
+them at the end. Use `"move": true` to reposition inherited rules. The parser
+filters this order to the selected plugins.
 
-`jp.traq.markdown:runtime-traq` includes the profile and provides
-`withParser(v1) { ... }` to parse Markdown with the recipe.
-Customize it with `withParser(v1, configure = { removePlugin(MATH) }) { ... }`
-in the [Kotlin DSL](../../sdk/README.md#kotlin-multiplatform).
+## Select syntax
 
-The Rust feature assembly also connects link recognition to CommonMark
-payload construction. The extensions plugin provides the recognizer and the
-profile chooses the AST representation used by traQ.
+The SDKs expose immutable grammar values that can be prepared before
+opening a runtime. Start with v1 or select a subset under the same rule
+order. The [SDK guide](../../sdk/README.md#customize-a-grammar) covers
+variant selection and how to choose a different order.
+
+| Language                                                                    | Start with v1 | Select CommonMark core and math                                               |
+| --------------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------- |
+| [TypeScript](../../../examples/traq/typescript/03_grammar.ts)               | `v1`          | `grammarOf(commonmark.core, extensions.math)`                                 |
+| [Go](../../../examples/traq/go/03_grammar/main.go)                          | `tfm.V1()`    | `grammar, err := tfm.GrammarOf(commonmark.SyntaxCore, extensions.SyntaxMath)` |
+| [Kotlin](../../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt) | `v1`          | `grammarOf(CORE, MATH)`                                                       |
+
+In [Rust](../../../examples/traq/rust/03_grammar.rs), `v1::parser()` uses the
+compiled profile. Use `v1::builder()` to customize its plugins or
+`GrammarBuilder::new()` to assemble your own rule set. The Rust profile
+also supplies the TLD policy for link recognition.
+
+## Use the document schema
+
+TypeScript exports `v1` and `grammarOf` from both
+`@traq-flavored-markdown/profile-traq` and `@traq-flavored-markdown/traq`.
+The profile's `/nodes` entry point supplies the bundled document schema.
+Applications can also compose node definitions from individual plugins
+and pass their own schema to the SDK.
+
+In Go, `traqprofile.RuntimeOptions()` supplies the bundled payload factory.
+The Wasm module's `sourceText` metadata tells the TypeScript and Go SDKs
+which field can borrow text from the original source.
+
+In Kotlin Multiplatform, `jp.traq.markdown:profile-traq` exports `schema`,
+`v1` and `grammarOf` in `jp.traq.markdown.profile.traq`. The schema combines
+`plugin-commonmark`, `plugin-extensions` and `plugin-traq` for building and
+validating documents without a native parser. Each plugin owns its payload
+types, schema and typed `Syntax` constants.
 
 ## Render a message
 
 ```ts
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { combine, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import '@traq-flavored-markdown/traq/index.css'
 import { definitions } from '@traq-flavored-markdown/traq/nodes'
-import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+import { createMessageView, html } from '@traq-flavored-markdown/traq/renderer'
 
 using runtime = await createRuntime()
-const parser = runtime.createParser(v1)
+using grammar = runtime.compile(v1)
 const view = createMessageView({
   origin: 'https://q.example.test',
   configure({ standard, condensed }) {
-    standard.wrap(
-      definitions.Strong,
-      (_node, _context, next) => '<span class="important">' + next() + '</span>'
+    for (const handlers of [standard, condensed]) {
+      handlers.attributes(definitions.Link, { class: 'message-link' })
+    }
+
+    standard.wrap(definitions.Strong, (_node, _ctx, next) =>
+      html.element('span', { class: 'important' }, next())
     )
-    condensed.replace(definitions.Strong, (_node, context) =>
-      context.renderChildren()
-    )
+    condensed.replace(definitions.Strong, (_node, ctx) => ctx.renderChildren())
   }
 })
 
-const result = parser.process('**hello**', {
-  html: view.renderStandard,
-  condensed: view.renderCondensed,
-  links: view.resourceLinks,
-  endsWithLink: view.endsWithResourceLink
-})
+using parser = grammar.withOutput(
+  combine({
+    body: view.standard,
+    preview: view.condensed.withOptions({ omitTrailingLinks: [] }),
+    links: view.resourceLinks,
+    endsWithLink: view.endsWithStandaloneLink
+  })
+)
+const message = parser.parse('**hello**')
 ```
 
-For regular HTML, `createHtmlRenderer({ configure(handlers) { … } })` accepts
-one set of handlers. `render(document, { roots: [node] })` renders a subtree.
-The `add`, `replace` and `wrap` methods accept node definitions and infer payload
-types. Register handlers during configuration. Handler results are trusted HTML,
-so escape text with `context.escape`. Use `context.document` to inspect the tree.
+The [renderer example](../../../examples/traq/typescript/02_render.ts) selects
+several outputs from one view. Each parse checks the link policy once per URL
+and shares the decision across those outputs. A later parse checks again.
 
-The message view classifies visible links under the display policy. For attachments,
-citations and references in the message, use `runtime.createMessageExtractor({ origin })`.
-The [renderer example](../../../examples/traq/typescript/02_render.ts) shows direct
-calls with a previously parsed document.
+Both views omit consecutive file and message links at the end of a message
+when each link occupies its own line. Explicit Markdown links and links that
+share a line with text stay in the body. Set `omitTrailingLinks: []` to keep all
+links. The resource list includes omitted links and preserves repeated
+occurrences in source order. It skips images, spoilers and code.
+
+For an existing document, call `const prepared = view.prepare(document)`.
+Use `prepared.renderStandard()`, `prepared.renderCondensed({ omitTrailingLinks: [] })`,
+`prepared.resourceLinks` and `prepared.endsWithStandaloneLink`. To render
+the full document or a subtree, use `view.renderer.render(document, { roots: [node] })`.
+Both `view.renderer` and `createHtmlRenderer()` also work as parser outputs.
+For attachments, citations and references, use `runtime.createMessageExtractor({ origin })`.
+
+### Customize HTML
+
+`createHtmlRenderer({ configure(handlers) { … } })` configures a single renderer.
+`createMessageView` passes two independent registries to `configure`. The built-in
+handlers are ready when the callback starts. Apply shared changes first, then
+specialize each view. Each registration uses a node definition to infer its payload.
+
+- `handlers.add` registers a new definition. Extend the document schema with the same definition.
+- `handlers.replace` supplies a new implementation for an existing node kind.
+- `handlers.wrap` receives a `next()` function. Later wrappers surround earlier ones.
+- `handlers.attributes` accepts an object or a function of the node and context.
+  It appends classes and rejects conflicting values for other attributes, including case variants.
+  Use `replace` to take ownership of the entire element and its URL policy.
+
+Return text or an `Html` value. Text, attribute values and separators are escaped.
+Use `ctx.element(tag, attributes, ...children)` or `ctx.voidElement` for the
+node's main element so attribute plugins can reach it. Use `html.element`
+for supporting elements and `html.fragment` or `html.join` to combine values.
+`html.raw` is reserved for markup the application trusts. Plugins choose the tags,
+attribute names and URL policies, so install only trusted plugins.
+
+A highlighter supplies `{ content, language?, caption?, preClass? }` or
+`undefined`. The code block handler builds the surrounding `pre` and `code`
+elements. Use `handlers.replace(definitions.CodeBlock, …)` for a custom structure.
+
+### DOM and Trusted Types
+
+```ts
+import { dom } from '@traq-flavored-markdown/traq/adapters'
+import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+
+function renderMessages<T>(
+  origin: string,
+  policy: { createHTML(markup: string): T }
+) {
+  const serialize = dom({ policy }).onMount(host => {
+    const onClick = () => console.log('Message clicked')
+    host.addEventListener('click', onClick)
+    return () => host.removeEventListener('click', onClick)
+  })
+
+  return createMessageView({ origin, serialize })
+}
+```
+
+The default serializer returns a string. Use `trustedHTML(policy)` to return
+the policy's value directly. With `dom({ policy })`, the result exposes that
+value as `.html` and provides `.mount(element)`. The application owns the policy
+and sanitization. Each policy receives the final markup once per rendering.
+Use `dom()` for a string-backed mount where the host accepts strings.
+
+Keep the handle returned by `mount` and call `handle.dispose()` when the host
+is removed. The same result can be mounted in several hosts. Replacing the
+content of one host runs its previous cleanups in reverse order. A stale
+handle leaves newer content intact. Each `onMount` call returns a new serializer.
+
+For syntax highlighting and math, install `highlight.js` and `katex`, load their
+stylesheets and configure the adapters once. The DOM adapter renders KaTeX when the host is mounted.
+Keep the math placeholders and their `data-tfm-math` attributes in the
+application's policy.
+
+```ts
+import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
+import { createMathRenderer } from '@traq-flavored-markdown/plugin-extensions/math'
+import {
+  createPresentationAdapters,
+  dom
+} from '@traq-flavored-markdown/traq/adapters'
+import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+
+const withAdapters = createPresentationAdapters({
+  createHighlighter,
+  createMathRenderer
+})
+
+function createRichMessages<T>(
+  origin: string,
+  policy: { createHTML(markup: string): T }
+) {
+  return createMessageView(withAdapters({ origin, serialize: dom({ policy }) }))
+}
+```
+
+For server-rendered KaTeX markup, set `mathOutput: 'html'` in
+`createPresentationAdapters` and use a string or policy serializer. This mode
+emits KaTeX inline styles. Tables and stamps use external CSS, with SVG fill
+for color stamps.
 
 ## Display policy
 
-The TypeScript `createHtmlRenderer()` renderer applies traQ display policy to CommonMark
-nodes: raw HTML is escaped, links use a restricted scheme list (including
-`tel`, `sms`, and `geo`), and rejected links display their escaped Markdown
-source. The CommonMark plugin's `createSpecHtmlRenderer()` renderer is for specification output
-and can emit unsafe HTML; it is not used for message display.
+The TypeScript traQ renderer escapes raw HTML. Its default link policy
+allows relative destinations and common schemes including `tel`, `sms` and `geo`.
+The CommonMark plugin's `createSpecHtmlRenderer()` follows specification examples
+and can emit executable markup. Reserve it for trusted inputs.
 
 traQ's `spacing` syntax preserves additional blank lines with their source spans
 and container structure. Empty quote visibility is a presentation choice: the
@@ -126,24 +246,25 @@ stamps and their effects. Animation keyframes use the `tfm-stamp-` prefix.
 
 ## Editing source
 
-`parseWithSyntax` and `parseInlineWithSyntax` return a `ParsedSyntax` containing
-the usual immutable `document` and optional parser-owned source facts:
+An output selected with `ast.withSyntax()` returns an immutable
+`SyntaxDocument` containing parser-owned source facts:
 
 ```ts
 import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
 import { createHtmlRenderer } from '@traq-flavored-markdown/profile-traq/renderer'
 
-const parsed = parser.parseWithSyntax('> **hello**')
+using syntaxParser = grammar.withOutput(ast.withSyntax())
+const parsed = syntaxParser.parse('> **hello**')
 const editing = analyzeForEditing(parsed)
-const session = createHtmlRenderer().createSession(parsed.document)
+const renderer = createHtmlRenderer()
 const entry = editing.nodes.find(
   entry => entry.node.kind === 'commonmark.strong'
 )!
-const html = session.render({ roots: [entry.node] })
+const html = renderer.render(parsed, { roots: [entry.node] })
 ```
 
 The document can be passed to renderers and extractors directly. Original-byte
-facts are available through `parsed.syntaxFor(node)` and `parsed.syntax`;
+facts are available through `parsed.syntaxFor(node)` and `parsed.detachedMarkers`;
 foreign nodes are rejected. Facts and the accompanying AST are immutable owned
 snapshots. The native Rust parser exposes the same path as `parse_with_syntax`
 and `parse_inline_with_syntax`. Ordinary parsing skips syntax capture.
@@ -156,7 +277,7 @@ content and marker ranges. A content or marker may have multiple ranges across r
 prefixes. Line contexts expose quote/list ancestry, actual prefixes, continuation
 strings, list marker spelling, missing indentation, and block-literal status.
 Prefix text preserves whole authored tabs and expresses partial tabs as spaces.
-The SDK supplies no CSS classes, DOM decorations, selection state, or IME policy.
+The browser editor owns selection, DOM decorations and IME handling.
 Repeated analysis of the same parsed snapshot reuses the result.
 
 `describeSource(editing)` describes source regions for styles, links, literals,
@@ -169,16 +290,69 @@ an editing policy that reveals source on a move from the boundary and deletes it
 closing character immediately on Backspace. The consuming editor chooses the DOM
 and styling. Hosts can describe custom node kinds using `editing.nodes`.
 
-Line breaks and indentation can be planned without an editor framework:
+### Configure the browser editor
+
+Pass a syntax parser and a renderer with a DOM serializer to the editor.
+Keep the parser and renderer alive for as long as the editor uses them.
 
 ```ts
+import {
+  createEditor,
+  createEditorConfig
+} from '@traq-flavored-markdown/editor'
+import '@traq-flavored-markdown/editor/style.css'
+import { dom } from '@traq-flavored-markdown/traq/adapters'
+import {
+  createMarkdownServices,
+  createTraqReferences,
+  preview
+} from '@traq-flavored-markdown/traq/editor'
+import { definitions } from '@traq-flavored-markdown/traq/nodes'
+import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+
+const view = createMessageView({
+  origin: 'https://q.example.test',
+  serialize: dom()
+})
+
+const markdown = createMarkdownServices({
+  parser: syntaxParser,
+  renderer: view.renderer,
+  configure(handlers) {
+    handlers.replace(definitions.Strong, () => preview.mark('important'))
+    handlers.replace(definitions.Image, () => preview.source())
+  }
+})
+
+const references = createTraqReferences({ parser: syntaxParser })
+const config = createEditorConfig({ markdown, references })
+const editor = createEditor({ config, source: '**hello**' })
+```
+
+Each configuration owns its preview handlers. The example applies
+`markdown-input-important` to strong text and leaves image syntax visible.
+Use `preview.inline()` to mount the renderer's output for an inline node.
+The renderer receives the parsed document and the node as its root.
+
+`createTraqReferences` accepts either an AST parser or a syntax parser. When
+loading source containing `!{`, it parses the message once to locate user,
+group and channel references. The editor keeps their original spelling.
+Supply `label(reference)` to look up a current display name for rendering
+and copying. Editing a reference or enclosing it in code or math restores
+the authored label.
+
+### Plan text edits
+
+Line breaks and indentation can be planned without an editor framework.
+
+```ts
+import { planIndent, planLineBreak } from '@traq-flavored-markdown/editor-core'
 import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
-import { planIndent, planLineBreak } from '@traq-flavored-markdown/sdk/editor'
 
 const source = '> 12. item'
 const selection = { from: source.length, to: source.length }
 const plan = planLineBreak(source, selection, {
-  analyze: text => analyzeForEditing(parser.parseWithSyntax(text))
+  analyze: text => analyzeForEditing(syntaxParser.parse(text))
 })
 // plan inserts "\n> 13. " and places the selection after that prefix.
 // continueItem: true keeps the current list item (a soft line break).

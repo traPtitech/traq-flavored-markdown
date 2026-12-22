@@ -1,6 +1,6 @@
 import type { Document, NodeVariant } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
-import { MarkdownError } from '@traq-flavored-markdown/sdk'
+import { MarkdownError, type Output } from '@traq-flavored-markdown/sdk'
 import {
   type Runtime,
   type WasmOperation,
@@ -15,57 +15,52 @@ import {
   type PlainTextRendererOptions,
   isMessageExtraction,
   isMessageExtractorOptions,
-  isPlainTextRendererOptions,
-  isReferenceEmbeddingPlan
+  isPlainTextRendererOptions
 } from './generated/processing.js'
-import { bindPlan } from './reference-embedding.js'
+import { decodeReferenceEmbedding } from './reference-embedding.js'
 
 export { processingExtension }
 export {
+  type ReferenceEmbeddingCandidate,
   type ReferenceEmbeddingPlan,
   mentionsUser
-} from './reference-embedding.js'
+} from '@traq-flavored-markdown/profile-traq/messages'
+export type { ReferenceKind } from '@traq-flavored-markdown/plugin-traq/nodes'
 export type {
   EmbeddedInfo,
   EmbeddedKind,
   MessageExtraction,
   MessageExtractorOptions,
   PlainTextRendererOptions,
-  ReferenceEmbeddingCandidate,
-  ReferenceKind,
   References,
   WhitespacePolicy
 } from './generated/processing.js'
 
 const documentProjection = {
   extension: processingExtension,
-  operation: operations.projectDocument
+  operations
 }
 
-export const planReferenceEmbedding = nativeOutput({
-  ...documentProjection,
-  request: { kind: 'planReferenceEmbedding' },
-  decode(value, source) {
-    if (!isReferenceEmbeddingPlan(value)) {
-      throw new TypeError('Malformed Wasm reference embedding plan')
-    }
-
-    return bindPlan(source, value)
-  }
+export const references = Object.freeze({
+  embeddingPlan: nativeOutput({
+    ...documentProjection,
+    request: { kind: 'planReferenceEmbedding' },
+    decode: decodeReferenceEmbedding
+  }),
+  unembeddedSource: nativeOutput({
+    ...documentProjection,
+    request: { kind: 'unembedReferences' },
+    decode: decodeText
+  })
 })
 
-export const unembedReferences = nativeOutput({
-  ...documentProjection,
-  request: { kind: 'unembedReferences' },
-  decode: decodeText
-})
-
-export interface MessageExtractor extends Disposable {
+export interface MessageExtractor
+  extends Disposable, Output<MessageExtraction> {
   extract(document: Document): MessageExtraction
   dispose(): void
 }
 
-export interface PlainTextRenderer extends Disposable {
+export interface PlainTextRenderer extends Disposable, Output<string> {
   render(document: Document): string
   dispose(): void
 }
@@ -77,14 +72,14 @@ export interface TraqProcessing {
 
 export type TraqRuntime<V extends NodeVariant = NodeVariant> = Pick<
   Runtime<V>,
-  'capabilities' | 'createParser' | 'dispose' | typeof Symbol.dispose
+  'capabilities' | 'compile' | 'dispose' | typeof Symbol.dispose
 > &
   TraqProcessing
 
 export function attachProcessing(runtime: Runtime): TraqProcessing {
   const processing: TraqProcessing = {
     createMessageExtractor(options = {}) {
-      const { run, dispose } = bindConsumer(
+      const { projection, run, dispose } = bindConsumer(
         runtime,
         operations.configureExtractor,
         operations.extract,
@@ -93,10 +88,14 @@ export function attachProcessing(runtime: Runtime): TraqProcessing {
         isMessageExtractorOptions,
         decodeExtraction
       )
-      return Object.freeze({ extract: run, dispose, [Symbol.dispose]: dispose })
+      return nativeOutput(projection, {
+        extract: run,
+        dispose,
+        [Symbol.dispose]: dispose
+      })
     },
     createPlainTextRenderer(options = {}) {
-      const { run, dispose } = bindConsumer(
+      const { projection, run, dispose } = bindConsumer(
         runtime,
         operations.configureRenderer,
         operations.render,
@@ -105,7 +104,11 @@ export function attachProcessing(runtime: Runtime): TraqProcessing {
         isPlainTextRendererOptions,
         decodeText
       )
-      return Object.freeze({ render: run, dispose, [Symbol.dispose]: dispose })
+      return nativeOutput(projection, {
+        render: run,
+        dispose,
+        [Symbol.dispose]: dispose
+      })
     }
   }
 
@@ -164,20 +167,19 @@ function bindConsumer<T>(
     }
   }
 
-  const run = nativeOutput(
-    {
-      ...documentProjection,
-      runtime,
-      request: { kind, options },
-      decode,
-      check
-    },
-    document => {
-      check()
-      session ??= runtime.openExtension(processingExtension, configure, options)
-      return session.call(operation, document, decode)
-    }
-  )
+  const projection = {
+    ...documentProjection,
+    runtime,
+    request: { kind, options },
+    decode,
+    check
+  }
+
+  function run(document: Document) {
+    check()
+    session ??= runtime.openExtension(processingExtension, configure, options)
+    return session.call(operation, document, decode)
+  }
 
   function dispose() {
     disposed = true
@@ -185,7 +187,7 @@ function bindConsumer<T>(
     session = undefined
   }
 
-  return { run, dispose }
+  return { projection, run, dispose }
 }
 
 function decodeExtraction(value: unknown): MessageExtraction {

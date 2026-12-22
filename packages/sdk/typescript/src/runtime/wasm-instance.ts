@@ -1,4 +1,7 @@
-import { documentLimits } from '@traq-flavored-markdown/core'
+import {
+  type DocumentLimits,
+  documentLimits
+} from '@traq-flavored-markdown/core'
 import { object } from '@traq-flavored-markdown/core/validation'
 
 import { abiExports } from '../generated/abi.js'
@@ -8,9 +11,11 @@ import {
   protocolId,
   wasmPageBytes
 } from '../generated/artifact.js'
+import { magic, replyMagic } from '../generated/frame.js'
 import { type GrammarCatalog, isGrammarCatalog } from '../generated/protocol.js'
-import { magic, readReply } from './binary/document.js'
+import { readDocument } from './binary/document.js'
 import { type Layout, compileLayout } from './binary/fields.js'
+import { readReply } from './binary/reply.js'
 import { MarkdownError } from './errors.js'
 import type { WasmExports } from './types.js'
 
@@ -22,10 +27,9 @@ export interface RuntimeMetadata {
   readonly contractId: string
   readonly catalog: GrammarCatalog
   readonly extensions: ReadonlyMap<string, string>
-  readonly limits: {
+  readonly limits: Readonly<DocumentLimits> & {
     readonly inputBytes: number
     readonly outputBytes: number
-    readonly sourceBytes: number
     readonly memoryBytes: number
   }
 }
@@ -117,13 +121,25 @@ export class WasmInstance {
       throw new Error('Wasm output length is invalid')
     }
     const bytes = this.#memorySlice(output, length)
-    if (
-      length >= 4 &&
-      new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) ===
-        magic
-    ) {
-      return readReply(bytes, this.metadata.layout, original ?? '')
+    if (length >= 4) {
+      const tag = new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(
+        0,
+        true
+      )
+
+      if (tag === magic || tag === replyMagic) {
+        const read = tag === magic ? readDocument : readReply
+        return {
+          ok: read(
+            bytes,
+            this.metadata.layout,
+            original ?? '',
+            this.metadata.limits
+          )
+        }
+      }
     }
+
     return JSON.parse(decoder.decode(bytes)) as unknown
   }
 
@@ -218,8 +234,23 @@ function readMetadata(value: unknown): RuntimeMetadata {
     }
   }
 
+  let layout: Layout
+
+  try {
+    layout = compileLayout(value.layout, value.sourceText)
+  } catch (cause) {
+    throw new MarkdownError(
+      {
+        code: 'contract_mismatch',
+        message: 'Invalid TFMB layout'
+      },
+      undefined,
+      cause
+    )
+  }
+
   return {
-    layout: compileLayout(value.layout),
+    layout,
     contractId: value.contractId,
     catalog: value.catalog,
     extensions,
@@ -227,6 +258,12 @@ function readMetadata(value: unknown): RuntimeMetadata {
       inputBytes: Math.min(inputBytes, maxMessageBytes),
       outputBytes: Math.min(outputBytes, maxMessageBytes),
       sourceBytes: Math.min(document.sourceBytes, documentLimits.sourceBytes),
+      payloadBytes: Math.min(
+        document.payloadBytes,
+        documentLimits.payloadBytes
+      ),
+      nodes: Math.min(document.nodes, documentLimits.nodes),
+      depth: Math.min(document.depth, documentLimits.depth),
       memoryBytes
     }
   }

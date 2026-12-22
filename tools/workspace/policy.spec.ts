@@ -83,35 +83,36 @@ test('owner permissions and selected-root capabilities are independent policies'
   ).toThrow('disallowed capability dependency markdown-parser')
 })
 
-test('extensions syntax can use CommonMark node contracts', () => {
-  const extensionsSyntax: WorkspaceModule = {
-    name: 'markdown-extensions-syntax',
-    owner: 'plugin-extensions',
-    dependencies: ['markdown-commonmark-contracts']
+test('extensions and traQ can reuse CommonMark rules and contracts in one direction', () => {
+  for (const plugin of ['extensions', 'traq'] as const) {
+    const syntax: WorkspaceModule = {
+      name: `markdown-${plugin}-syntax`,
+      owner: `plugin-${plugin}`,
+      dependencies: [
+        'markdown-commonmark-contracts',
+        'markdown-commonmark-syntax'
+      ]
+    }
+
+    const commonmark = syntax.dependencies.map(name => ({
+      name,
+      owner: 'plugin-commonmark' as const,
+      dependencies: []
+    }))
+
+    expect(() => validateModules([syntax, ...commonmark])).not.toThrow()
+
+    expect(() =>
+      validateModules([
+        { ...syntax, dependencies: [] },
+        {
+          name: 'markdown-commonmark-syntax',
+          owner: 'plugin-commonmark',
+          dependencies: [syntax.name]
+        }
+      ])
+    ).toThrow(`disallowed owner dependency ${syntax.name}`)
   }
-  const commonmarkContracts: WorkspaceModule = {
-    name: 'markdown-commonmark-contracts',
-    owner: 'plugin-commonmark',
-    dependencies: []
-  }
-
-  expect(() =>
-    validateModules([extensionsSyntax, commonmarkContracts])
-  ).not.toThrow()
-
-  expect(() =>
-    validateModules([
-      { ...extensionsSyntax, dependencies: ['markdown-commonmark-syntax'] },
-      { ...commonmarkContracts, name: 'markdown-commonmark-syntax' }
-    ])
-  ).toThrow('disallowed owner dependency markdown-commonmark-syntax')
-
-  expect(() =>
-    validateModules([
-      { ...extensionsSyntax, name: 'markdown-extensions-contracts' },
-      commonmarkContracts
-    ])
-  ).toThrow('disallowed owner dependency markdown-commonmark-contracts')
 })
 
 test('each feature grants only its own engine to the traQ assembly', () => {

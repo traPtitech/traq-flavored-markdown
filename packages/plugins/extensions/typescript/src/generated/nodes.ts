@@ -55,35 +55,35 @@ export type NodeVariant =
   | { kind: 'extensions.strikethrough'; data: Strikethrough }
   | { kind: 'extensions.table'; data: Table }
 
-function validateBlockMath(value: unknown): boolean {
+function validateBlockMath(value: unknown): value is BlockMath {
   return ((value: unknown) => fields(value, { tex: string }, {}))(value)
 }
 
-function validateCell(value: unknown): boolean {
+function validateCell(value: unknown): value is Cell {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateHeaderRow(value: unknown): boolean {
+function validateHeaderRow(value: unknown): value is HeaderRow {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateInlineMath(value: unknown): boolean {
+function validateInlineMath(value: unknown): value is InlineMath {
   return ((value: unknown) => fields(value, { tex: string }, {}))(value)
 }
 
-function validateMark(value: unknown): boolean {
+function validateMark(value: unknown): value is Mark {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateRow(value: unknown): boolean {
+function validateRow(value: unknown): value is Row {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateStrikethrough(value: unknown): boolean {
+function validateStrikethrough(value: unknown): value is Strikethrough {
   return ((value: unknown) => fields(value, {}, {}))(value)
 }
 
-function validateTable(value: unknown): boolean {
+function validateTable(value: unknown): value is Table {
   return ((value: unknown) =>
     fields(
       value,
@@ -112,80 +112,44 @@ export const names = Object.freeze({
   Table: 'extensions.table'
 } as const)
 
-const validators = new Map<string, (data: unknown) => boolean>([
-  ['extensions.block_math', validateBlockMath],
-  ['extensions.cell', validateCell],
-  ['extensions.header_row', validateHeaderRow],
-  ['extensions.inline_math', validateInlineMath],
-  ['extensions.mark', validateMark],
-  ['extensions.row', validateRow],
-  ['extensions.strikethrough', validateStrikethrough],
-  ['extensions.table', validateTable]
-])
-
 export const definitions = Object.freeze({
-  BlockMath: defineNode<Extract<NodeVariant, { kind: typeof names.BlockMath }>>(
-    names.BlockMath,
-    validators.get(names.BlockMath)!,
-    { role: 'block', children: { kind: 'leaf' } }
-  ),
-  Cell: defineNode<Extract<NodeVariant, { kind: typeof names.Cell }>>(
-    names.Cell,
-    validators.get(names.Cell)!,
-    {
-      role: 'structural',
-      children: { kind: 'roles', roles: ['inline'], nonempty: false }
-    }
-  ),
-  HeaderRow: defineNode<Extract<NodeVariant, { kind: typeof names.HeaderRow }>>(
-    names.HeaderRow,
-    validators.get(names.HeaderRow)!,
-    {
-      role: 'structural',
-      children: { kind: 'types', types: ['extensions.cell'], nonempty: true }
-    }
-  ),
-  InlineMath: defineNode<
-    Extract<NodeVariant, { kind: typeof names.InlineMath }>
-  >(names.InlineMath, validators.get(names.InlineMath)!, {
+  BlockMath: defineNode(names.BlockMath, validateBlockMath, {
+    role: 'block',
+    children: { kind: 'leaf' }
+  }),
+  Cell: defineNode(names.Cell, validateCell, {
+    role: 'structural',
+    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  }),
+  HeaderRow: defineNode(names.HeaderRow, validateHeaderRow, {
+    role: 'structural',
+    children: { kind: 'types', types: ['extensions.cell'], nonempty: true }
+  }),
+  InlineMath: defineNode(names.InlineMath, validateInlineMath, {
     role: 'inline',
     children: { kind: 'leaf' }
   }),
-  Mark: defineNode<Extract<NodeVariant, { kind: typeof names.Mark }>>(
-    names.Mark,
-    validators.get(names.Mark)!,
-    {
-      role: 'inline',
-      children: { kind: 'roles', roles: ['inline'], nonempty: false }
-    }
-  ),
-  Row: defineNode<Extract<NodeVariant, { kind: typeof names.Row }>>(
-    names.Row,
-    validators.get(names.Row)!,
-    {
-      role: 'structural',
-      children: { kind: 'types', types: ['extensions.cell'], nonempty: true }
-    }
-  ),
-  Strikethrough: defineNode<
-    Extract<NodeVariant, { kind: typeof names.Strikethrough }>
-  >(names.Strikethrough, validators.get(names.Strikethrough)!, {
+  Mark: defineNode(names.Mark, validateMark, {
     role: 'inline',
     children: { kind: 'roles', roles: ['inline'], nonempty: false }
   }),
-  Table: defineNode<Extract<NodeVariant, { kind: typeof names.Table }>>(
-    names.Table,
-    validators.get(names.Table)!,
-    {
-      role: 'block',
-      children: {
-        kind: 'sequence',
-        prefix: ['extensions.header_row'],
-        rest: 'extensions.row',
-        arityField: 'alignments'
-      }
+  Row: defineNode(names.Row, validateRow, {
+    role: 'structural',
+    children: { kind: 'types', types: ['extensions.cell'], nonempty: true }
+  }),
+  Strikethrough: defineNode(names.Strikethrough, validateStrikethrough, {
+    role: 'inline',
+    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  }),
+  Table: defineNode(names.Table, validateTable, {
+    role: 'block',
+    children: {
+      kind: 'sequence',
+      prefix: ['extensions.header_row'],
+      rest: 'extensions.row',
+      arityField: 'alignments'
     }
-  )
+  })
 })
 
 export const schema = new DocumentSchema<NodeVariant>(

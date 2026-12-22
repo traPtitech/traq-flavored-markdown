@@ -1,5 +1,6 @@
 import {
   Document,
+  type DocumentLimits,
   type DocumentSchema,
   DocumentValidationError
 } from '@traq-flavored-markdown/core/spi'
@@ -7,7 +8,6 @@ import { fields, object, string } from '@traq-flavored-markdown/core/validation'
 
 import { isWireError } from '../generated/abi.js'
 import { writeDocument } from './binary/document.js'
-import type { Layout } from './binary/fields.js'
 import {
   MarkdownError,
   type WireFailure,
@@ -15,11 +15,12 @@ import {
 } from './errors.js'
 import { encodeRequest } from './json.js'
 import type { WasmInput } from './types.js'
+import type { RuntimeMetadata } from './wasm-instance.js'
 
 export function createRequestEncoder(
   schema: DocumentSchema,
-  inputBytes: number,
-  layout: Layout
+  { limits, layout }: RuntimeMetadata,
+  snapshotLimits: Readonly<DocumentLimits>
 ) {
   const documentRequests = new WeakMap<Document, Uint8Array>()
 
@@ -32,20 +33,23 @@ export function createRequestEncoder(
       return input
     }
 
-    if (kind === 'json') return encodeRequest(input, inputBytes)
+    if (kind === 'json') return encodeRequest(input, limits.inputBytes)
 
     if (!(input instanceof Document)) {
       throw new DocumentValidationError('Expected a validated document')
     }
 
-    const context = schema.createDocument(input)
-    const cached = documentRequests.get(context)
+    const cached = documentRequests.get(input)
     if (cached !== undefined) return cached
 
+    const context = schema.createDocument(input, { limits: snapshotLimits })
     let encoded: Uint8Array
+
     try {
-      encoded = writeDocument(context, layout, inputBytes)
+      encoded = writeDocument(context, layout, limits)
     } catch (cause) {
+      if (cause instanceof DocumentValidationError) throw cause
+
       if (cause instanceof RangeError) {
         throw new MarkdownError({
           code: 'resource_limit',
@@ -53,13 +57,15 @@ export function createRequestEncoder(
           message: 'input_bytes limit exceeded'
         })
       }
+
       throw new MarkdownError(
         { code: 'invalid_document', message: 'Invalid binary document' },
         undefined,
         cause
       )
     }
-    documentRequests.set(context, encoded)
+
+    documentRequests.set(input, encoded)
     return encoded
   }
 }

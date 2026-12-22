@@ -45,7 +45,12 @@ export async function planTraqBindings(input?: string) {
 
   const names = new Set<string>()
   for (const operation of Object.values(operations)) {
-    if (operation.configuration && operation.requestSchema) {
+    // Only standalone consumers expose their options as host types.
+    if (
+      operation.configuration &&
+      operation.params.length === 0 &&
+      operation.requestSchema
+    ) {
       names.add(operation.requestSchema)
     }
     if (operation.responseSchema) names.add(operation.responseSchema)
@@ -60,7 +65,11 @@ export async function planTraqBindings(input?: string) {
   const files = processingFiles(schemas, manifest.directions, {
     goPackage: 'traqruntime',
     goRoots: roots,
-    goNames: { ReferenceEmbeddingPlan: 'WireReferenceEmbeddingPlan' }
+    goNames: {
+      ReferenceEmbeddingPlan: 'wireReferenceEmbeddingPlan',
+      ReferenceEmbeddingCandidate: 'wireReferenceEmbeddingCandidate',
+      ReferenceKind: 'wireReferenceKind'
+    }
   })
   files.set(
     'kotlin/src/commonMain/kotlin/jp/traq/markdown/runtime/traq/GeneratedProcessing.kt',
@@ -121,6 +130,7 @@ export async function planTraqBindings(input?: string) {
     'typescript/src/generated/abi.ts',
     sourceFile(
       '// Generated from the Rust processing ABI. Do not edit.',
+      `export const wasmContractId = ${JSON.stringify(manifest.contractId)}`,
       `export const operations = Object.freeze(${JSON.stringify(operations)} as const)`,
       `export const processingExtension = Object.freeze(${JSON.stringify({ name: processingExtensionName, id: processingId, exports })} as const)`
     )
@@ -139,6 +149,7 @@ export async function planTraqBindings(input?: string) {
         ')'
       ),
       `const inputBytes = ${manifest.limits.inputBytes}`,
+      `const wasmContractID = ${JSON.stringify(manifest.contractId)}`,
       Object.values(operations).map(
         op =>
           `var operation${op.name[0]!.toUpperCase() + op.name.slice(1)} = binding.Operation{Name:${JSON.stringify(op.name)}, Export:${JSON.stringify(op.export)}, Input:${JSON.stringify(op.input)}, Params:${strings(op.params)}, Result:${JSON.stringify(op.result)}, Configuration:${op.configuration}}`

@@ -13,10 +13,12 @@ by language within each package.
 | [packages/plugins/traq](packages/plugins/traq/README.md)             | traP references, stamps, spoilers and their rendering/extraction  | `@traq-flavored-markdown/plugin-traq`       |
 | [packages/protocol](packages/protocol)                               | Shared grammar, document frame and ABI contracts                  |                                             |
 | [packages/syntax-support](packages/syntax-support/README.md)         | Shared Rust syntax conventions                                    |                                             |
-| [packages/profiles/traq](packages/profiles/traq/README.md)           | traQ v1 grammar recipe, message rendering, and editor policy      | `@traq-flavored-markdown/profile-traq`      |
+| [packages/profiles/traq](packages/profiles/traq/README.md)           | traQ v1 syntax selection, rule order, rendering and editor policy | `@traq-flavored-markdown/profile-traq`      |
 | [packages/sdk](packages/sdk/README.md)                               | Host bindings and grammar configuration                           | `@traq-flavored-markdown/sdk`               |
 | [packages/runtimes/traq](packages/runtimes/traq/README.md)           | Bundled traQ WebAssembly, native C ABI, and host bindings         | `@traq-flavored-markdown/traq`              |
-| [packages/vue-editor](packages/vue-editor/README.md)                 | Vue reference input with host-owned reference data and completion | `@traq-flavored-markdown/vue-editor`        |
+| [packages/editor/core](packages/editor/core/README.md)               | Source analysis, edit plans and Markdown service contracts        | `@traq-flavored-markdown/editor-core`       |
+| [packages/editor/engine](packages/editor/engine/README.md)           | Browser editor, selection, history and inline previews            | `@traq-flavored-markdown/editor`            |
+| [packages/editor/vue](packages/editor/vue/README.md)                 | Vue components and composables for the editor                     | `@traq-flavored-markdown/editor-vue`        |
 
 ## Install from npm
 
@@ -28,27 +30,34 @@ The same entry point loads the bundled parser in browsers, Node.js and Bun.
 Configure the processors once and reuse them across messages.
 
 ```ts
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { ast, combine, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
 
 using runtime = await createRuntime()
 const origin = 'https://q.example.test'
-const parser = runtime.createParser(v1)
+using grammar = runtime.compile(v1)
 const renderer = runtime.createPlainTextRenderer({ origin })
 const extractor = runtime.createMessageExtractor({ origin })
 const view = createMessageView({ origin })
 
-const result = parser.process('**Release notes**', {
-  text: renderer.render,
-  extraction: extractor.extract,
-  html: view.renderStandard,
-  links: view.resourceLinks,
-  nodeCount: document => document.nodeCount
-})
+using parser = grammar.withOutput(
+  combine({
+    text: renderer,
+    extraction: extractor,
+    html: view.standard,
+    links: view.resourceLinks,
+    nodeCount: ast.map(document => document.nodeCount)
+  })
+)
+const { html, links, text, extraction, nodeCount } =
+  parser.parse('**Release notes**')
 ```
 
-Use `parser.parse(source)` to obtain an immutable `Document` immediately.
+Use `grammar.withOutput(ast).parse(source)` to obtain an immutable `Document`.
 `renderer.render(document)` and `extractor.extract(document)` reuse it.
+The [traQ profile](packages/profiles/traq/README.md) provides `v1` as an
+immutable grammar. [Choose a subset of plugins](packages/sdk/README.md#customize-a-grammar)
+with `grammarOf` or derive a grammar from `v1` with `with` and `without`.
 The [TypeScript examples](examples/traq/typescript) cover inline parsing, grammar
 customization, syntax information and editing.
 
@@ -58,10 +67,24 @@ Go applications use the root package `tfm` from `github.com/traPtitech/traq-flav
 Import individual payload types from their [plugin packages](packages/plugins).
 See [Go examples](examples/traq/go) for parsing, processing, and grammar customization.
 
-The Vue editor is a browser integration package. Its reference payloads and
-completion UI are supplied by the host; the standalone task example uses no
-traQ application stores or entity types. It depends on the SDK, while the SDK
-and lower layers remain independent of Vue and Tiptap.
+## Add an editor
+
+For a Vue application that renders traQ Markdown, install the runtime and Vue
+adapter together.
+
+```sh
+npm install vue @traq-flavored-markdown/traq @traq-flavored-markdown/editor-vue
+```
+
+The [Vue adapter](packages/editor/vue/README.md) exports `MarkdownEditor` and
+the underlying `createEditor` API. Import
+`@traq-flavored-markdown/editor-vue/style.css` for the default styles.
+The [task example](packages/editor/vue/examples/tasks) shows how the host
+defines references and completion suggestions.
+
+Use `@traq-flavored-markdown/editor` to mount the editor directly in a browser.
+For source analysis and edit planning in a worker or on the server, use
+`@traq-flavored-markdown/editor-core`.
 
 ## Development
 

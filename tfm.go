@@ -11,20 +11,22 @@ import (
 
 type Runtime = traqruntime.Runtime
 type Capabilities = traqruntime.Capabilities
-type Parser = markdown.Parser
-type Output = markdown.Output
+type CompiledGrammar = markdown.CompiledGrammar
+type Parser[T any] = markdown.Parser[T]
+type Output[T any] = markdown.Output[T]
+type OutputSource[T any] = markdown.OutputSource[T]
+type ASTOutput = markdown.ASTOutput
 type Document = markdown.Document
 type Node = markdown.Node
-type ParsedSyntax = markdown.ParsedSyntax
+type SyntaxDocument = markdown.SyntaxDocument
 type SourceSyntax = markdown.SourceSyntax
 type SyntaxMarker = markdown.SyntaxMarker
 type Span = markdown.Span
 type SourceText = markdown.SourceText
 type SourceEdit = markdown.SourceEdit
 type Grammar = markdown.Grammar
-type GrammarRecipe = markdown.GrammarRecipe
-type RuleID = markdown.RuleID
-type RulePrecedence = markdown.RulePrecedence
+type Plugin = markdown.Plugin
+type Selection = markdown.Selection
 type Error = markdown.Error
 type ErrorCode = markdown.ErrorCode
 type ValidationError = markdown.ValidationError
@@ -68,26 +70,29 @@ func NewRuntime(ctx context.Context) (*Runtime, error) { return traqruntime.NewR
 // V1 selects the traQ v1 grammar.
 func V1() Grammar { return traqprofile.V1() }
 
-func NewGrammar(recipe GrammarRecipe) Grammar { return markdown.NewGrammar(recipe) }
+// GrammarOf combines plugins under the default traQ rule order.
+func GrammarOf(selections ...Selection) (Grammar, error) {
+	return traqprofile.GrammarOf(selections...)
+}
 
 func NewSourceText(source string) (SourceText, error) { return markdown.NewSourceText(source) }
 
 // PayloadAs decodes a detached T. An unrelated node returns false and no error.
 func PayloadAs[T any](node Node) (T, bool, error) { return markdown.PayloadAs[T](node) }
 
-// AST requests the shared document in a call to Process.
-func AST(target **Document) Output { return markdown.AST(target) }
+// AST selects the parsed document.
+func AST() ASTOutput { return markdown.AST() }
 
-// Project adds a custom host computation to Process.
-func Project[T any](target *T, project func(*Document) (T, error)) Output {
-	return markdown.Project(target, project)
+// Combine evaluates both inputs in a single parse.
+func Combine[A, B, R any](a OutputSource[A], b OutputSource[B], combine func(A, B) (R, error)) Output[R] {
+	return markdown.Combine(a, b, combine)
 }
 
-func PlanReferenceEmbedding(target *ReferenceEmbeddingPlan) Output {
-	return traqruntime.PlanReferenceEmbedding(target)
+func PlanReferenceEmbedding() Output[ReferenceEmbeddingPlan] {
+	return traqruntime.PlanReferenceEmbedding()
 }
 
-func UnembedReferences(target *string) Output { return traqruntime.UnembedReferences(target) }
+func UnembedReferences() Output[string] { return traqruntime.UnembedReferences() }
 
 func MentionsUser(references References, userID string, groupIDs []string) bool {
 	return traqruntime.MentionsUser(references, userID, groupIDs)

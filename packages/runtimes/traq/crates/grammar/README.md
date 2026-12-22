@@ -30,17 +30,15 @@ let inline = customized.parse_inline("$x$")?;
 grammars, and editable builders. The application maps stored source to a grammar
 version; future versions are added as new presets such as `traq::v2`.
 
-`src/bindings/presets.rs` is the source of truth for grammar names,
-implementations, and SDK export names. `bindings::grammar(name)` shares a cached
-native grammar; `bindings::preset_exports()` reads metadata without compiling a
-grammar. The public SDK derives its preset constants from this catalog.
+`bindings::grammar(name)` looks up a stored version and compiles the selected
+native preset on first use. The [v1 recipe](../../../../profiles/traq/recipes/v1.json)
+derives its plugin selection from CommonMark. Its [rule order](../../../../profiles/traq/recipes/order-v1.json)
+adds traQ rules to the standard order for each phase.
 
-`bindings::bundled()` is a shared catalog for distribution tooling, not a
-global parser registry. Normal Wasm and SDK preset selection does not rebuild a
-grammar through it. Other distributions can compose a catalog with
-`traq_markdown_grammar::bindings::Catalog`. Distribution DTOs and JSON export
-metadata live in this SDK layer. The core parser exposes typed registration and
-checked rule ordering without depending on JSON catalogs.
+`bindings::syntax_catalog()` supplies the plugin implementations, supported
+variants and named orders used by both native and SDK configurations. The
+SDKs send stable plugin names and a rule order. The parser resolves the selected
+rules by phase and name when compiling the grammar.
 
 Run the example with `cargo run -p traq-markdown-grammar --example parse`.
 `bun run check:architecture` verifies the dependency direction and confirms that

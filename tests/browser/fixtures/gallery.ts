@@ -1,31 +1,43 @@
 import {
+  type RenderedContent,
+  dom
+} from '@traq-flavored-markdown/traq/adapters'
+import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq/browser'
+import '@traq-flavored-markdown/traq/index.css'
+import 'highlight.js/styles/default.css'
+import 'katex/dist/katex.min.css'
+
+import {
   createHtmlRenderer,
   createMessageView,
   withDefaultAdapters
 } from '../../support/traq-markdown.ts'
 
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq/browser'
-import 'katex/dist/katex.min.css'
-import 'highlight.js/styles/default.css'
-import '@traq-flavored-markdown/traq/index.css'
-
 const runtime = await createRuntime()
-const parser = runtime.createParser(v1)
+const parser = runtime.compile(v1).withOutput(ast)
 
 const renderer = createHtmlRenderer(
   withDefaultAdapters({
+    serialize: dom(),
     images: { validate: value => value.startsWith('/tests/browser/') }
   })
 )
 
 const gallery = document.querySelector('#gallery')!
 
-const append = (id: string, html: string, className = 'markdown-body') => {
+const append = (
+  id: string,
+  content: RenderedContent | string,
+  className = 'markdown-body'
+) => {
   const section = document.createElement('section')
   section.id = id
   section.className = className
-  section.innerHTML = html
   gallery.append(section)
+  if (typeof content === 'string') section.textContent = content
+  else {
+content.mount(section)
+}
   return section
 }
 
@@ -51,21 +63,18 @@ for (const [id, source] of Object.entries(samples)) {
 
 const messages = createMessageView({
   origin: 'https://q.example.test',
-  ...withDefaultAdapters()
+  ...withDefaultAdapters({ serialize: dom() })
 })
 
 const message = parser.parse(
   'hello\nhttps://q.example.test/files/00000000-0000-0000-0000-000000000001'
 )
 
-append('standard', messages.renderStandard(message))
-append('condensed', messages.renderCondensed(message), 'markdown-inline-body')
+const prepared = messages.prepare(message)
+append('standard', prepared.renderStandard())
+append('condensed', prepared.renderCondensed(), 'markdown-inline-body')
 
-append(
-  'cards',
-  messages.resourceLinks(message).map(card => card.type).join(', '),
-  ''
-)
+append('cards', prepared.resourceLinks.map(card => card.type).join(', '), '')
 
 const original = parser.parseInline('original')
 const originalView = append('original', renderer.render(original))
@@ -73,8 +82,8 @@ const editedView = append('edited', '')
 
 document.querySelector('#edit')!.addEventListener('click', () => {
   const edited = parser.parseInline('modified')
-  editedView.innerHTML = renderer.render(edited)
-  originalView.innerHTML = renderer.render(original)
+  renderer.render(edited).mount(editedView)
+  renderer.render(original).mount(originalView)
 })
 
 document.querySelector('#status')!.textContent = 'Ready'

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown"
 	commonmark "github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go"
 	extensions "github.com/traPtitech/traq-flavored-markdown/packages/plugins/extensions/go"
+	traq "github.com/traPtitech/traq-flavored-markdown/packages/plugins/traq/go"
 )
 
 func main() {
@@ -27,26 +29,24 @@ func compareGrammars(ctx context.Context, runtime *tfm.Runtime) error {
 	fmt.Println("Plugins provided by this Wasm:", strings.Join(plugins, ", "))
 
 	standard := tfm.V1()
-	withoutMath := standard.WithoutPlugin(extensions.SyntaxMath)
+	withoutMath := standard.Without(extensions.SyntaxMath)
 
-	commonmarkWithMath := tfm.Grammar{}.
-		WithPlugin(commonmark.SyntaxCore).
-		WithPlugin(extensions.SyntaxMath)
+	commonmarkWithMath, err := tfm.GrammarOf(commonmark.SyntaxCore, extensions.SyntaxMath)
+	if err != nil {
+		return err
+	}
 
 	for _, variant := range []struct {
 		label   string
 		grammar tfm.Grammar
+		source  string
 	}{
-		{"traQ v1", standard},
-		{"traQ v1 without math", withoutMath},
-		{"CommonMark with math", commonmarkWithMath},
+		{"traQ v1", standard, "$x^2$"},
+		{"traQ v1 without math", withoutMath, "$x^2$"},
+		{"CommonMark with math", commonmarkWithMath, "$x^2$"},
+		{"With spoilers", commonmarkWithMath.With(traq.SyntaxSpoilerBang), "!!secret!!"},
 	} {
-		parser, err := runtime.NewParser(ctx, variant.grammar)
-		if err != nil {
-			return err
-		}
-
-		document, err := parser.ParseInline(ctx, "$x^2$")
+		document, err := parseInline(ctx, runtime, variant.grammar, variant.source)
 		if err != nil {
 			return err
 		}
@@ -55,4 +55,20 @@ func compareGrammars(ctx context.Context, runtime *tfm.Runtime) error {
 	}
 
 	return nil
+}
+
+func parseInline(ctx context.Context, runtime *tfm.Runtime, recipe tfm.Grammar, source string) (document tfm.Document, err error) {
+	grammar, err := runtime.Compile(ctx, recipe)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { err = errors.Join(err, grammar.Close()) }()
+
+	parser, err := grammar.WithOutput(ctx, tfm.AST())
+	if err != nil {
+		return nil, err
+	}
+
+	return parser.ParseInline(ctx, source)
 }

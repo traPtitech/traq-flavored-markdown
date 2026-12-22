@@ -42,7 +42,7 @@ export async function frontendAdapters({
     }
   } = await import(Bun.pathToFileURL(baselinePackage).href)
 
-  const { createRuntime }: typeof CandidateSDK = await import(
+  const { createAst, createRuntime }: typeof CandidateSDK = await import(
     Bun.pathToFileURL(path.join(candidateDirectory, 'spi.js')).href
   )
 
@@ -72,16 +72,15 @@ export async function frontendAdapters({
   const beforeInitializationMs = performance.now() - started
   const bytes = new Uint8Array(await Bun.file(wasm).arrayBuffer())
   started = performance.now()
-  const runtime = await createRuntime(bytes, schema, {
-    sourceText: { kind: 'commonmark.text', field: 'value' }
-  })
+  const runtime = await createRuntime(bytes, schema)
 
   try {
-    const parser = runtime.createParser(v1)
+    const parser = runtime.compile(v1).withOutput(createAst(schema))
 
     const withDefaultAdapters = createPresentationAdapters({
       createHighlighter,
-      createMathRenderer
+      createMathRenderer,
+      mathOutput: 'html'
     })
     const views = createMessageView({
       origin,
@@ -113,13 +112,14 @@ export async function frontendAdapters({
     })
 
     const candidateOutput = (
-      render: typeof views.renderStandard,
+      render: 'renderStandard' | 'renderCondensed',
       source: string
     ) => {
-      const document = parser.parse(source)
+      const message = views.prepare(parser.parse(source))
+
       return {
-        outcome: { kind: 'html' as const, value: render(document) },
-        embeddings: views.resourceLinks(document)
+        outcome: { kind: 'html' as const, value: message[render]() },
+        embeddings: message.resourceLinks
       }
     }
 
@@ -128,13 +128,13 @@ export async function frontendAdapters({
         id: 'render',
         before: source => baselineOutput(baseline.render(source)),
 
-        after: source => candidateOutput(views.renderStandard, source)
+        after: source => candidateOutput('renderStandard', source)
       },
       {
         id: 'inline',
         before: source => baselineOutput(baseline.renderInline(source)),
 
-        after: source => candidateOutput(views.renderCondensed, source)
+        after: source => candidateOutput('renderCondensed', source)
       }
     ]
 

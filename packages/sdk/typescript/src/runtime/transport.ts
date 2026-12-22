@@ -12,7 +12,9 @@ import type {
 } from './types.js'
 import { type RuntimeMetadata, WasmInstance } from './wasm-instance.js'
 
-/** Request failures preserve the instance; invalid replies and traps close it. */
+export type Transport = WasmSession & { readonly active: boolean }
+
+/** Request failures preserve the instance. Traps discard its Wasm state. */
 export function createTransport(
   module: WebAssembly.Module,
   encode: ReturnType<typeof createRequestEncoder>,
@@ -20,7 +22,7 @@ export function createTransport(
   exports: WasmExports,
   onDispose: (transport: WasmSession) => void,
   restore?: (transport: WasmSession) => void
-): WasmSession {
+): Transport {
   let wasm: WasmInstance | undefined
   let disposed = false
 
@@ -39,7 +41,14 @@ export function createTransport(
     )
   }
 
-  const transport: WasmSession = Object.freeze({ checkOpen, call, dispose })
+  const transport: Transport = Object.freeze({
+    checkOpen,
+    call,
+    dispose,
+    get active() {
+      return wasm !== undefined
+    }
+  })
   return transport
 
   function dispose() {

@@ -1,5 +1,5 @@
 import { defineNode } from '@traq-flavored-markdown/core'
-import { createRenderer } from '@traq-flavored-markdown/core/renderer'
+import { createRenderer, html } from '@traq-flavored-markdown/core/renderer'
 import type {
   DocumentTree as Document,
   NodeInput as Node
@@ -62,9 +62,11 @@ test('table nodes share dispatch, ancestry, column alignment and node-bound plan
       ancestry.push(ctx.ancestors.map(node => node.kind))
       return ctx.document.source.slice(node.span)
     })
-    handlers.replace(
-      definitions.Row,
-      (_node, ctx) => '<tr class="custom">' + ctx.renderChildren() + '</tr>\n'
+    handlers.replace(definitions.Row, (_node, ctx) =>
+      html.fragment(
+        ctx.element('tr', { class: 'custom' }, ctx.renderChildren()),
+        '\n'
+      )
     )
   })
   const input = schema.extend([textDefinition]).createDocument(document())
@@ -73,7 +75,7 @@ test('table nodes share dispatch, ancestry, column alignment and node-bound plan
   const cell = header?.children[0]
   if (!body || !cell) throw new Error('Incomplete table fixture')
 
-  expect(view.render(input)).toContain('<th style="text-align:right">head</th>')
+  expect(view.render(input)).toContain('<th class="tfm-align-right">head</th>')
   expect(view.render(input)).toContain('<tr class="custom">')
   expect(ancestry[0]).toEqual([names.Table, names.HeaderRow, names.Cell])
 
@@ -109,27 +111,47 @@ test('custom math adapters are optional and missing adapters preserve escaped so
   const seen: unknown[][] = []
 
   const custom = createHtmlPlugin({
-    math: (tex, displayMode) => {
+    math: (tex, displayMode, ctx) => {
       seen.push([tex, displayMode])
-      return '<math />'
+      return ctx.element('span', { class: 'formula' }, tex)
     }
   })
 
   expect(createRenderer(custom).render(schema.createDocument(input))).toBe(
-    '<math />'
+    '<span class="formula">&lt;x&gt;</span>'
   )
 
   expect(seen).toEqual([['<x>', false]])
+
+  const text = createHtmlPlugin({ math: () => '<math />' })
+  expect(createRenderer(text).render(schema.createDocument(input))).toBe(
+    '&lt;math /&gt;'
+  )
 })
 
 test('KaTeX global definitions stay within the expression being rendered', () => {
   const macros = { '\\sample': 'x' }
-  const render = createMathRenderer({ macros })
-  const initial = render('\\sample', false)
-  const redefined = render('\\gdef\\sample{y}\\sample', false)
+  const math = createMathRenderer({ macros, output: 'html' })
+  const renderer = createRenderer(createHtmlPlugin({ math }))
+  const render = (tex: string) => {
+    const source = '$' + tex + '$'
+    const document = schema.createDocument({
+      source,
+      children: [
+        {
+          kind: names.InlineMath,
+          data: { tex },
+          span: { start: 0, end: source.length }
+        }
+      ]
+    })
+    return renderer.render(document)
+  }
+  const initial = render('\\sample')
+  const redefined = render('\\gdef\\sample{y}\\sample')
 
   expect(redefined).not.toBe(initial)
   expect(redefined).toContain('>y<')
-  expect(render('\\sample', false)).toBe(initial)
+  expect(render('\\sample')).toBe(initial)
   expect(macros).toEqual({ '\\sample': 'x' })
 })

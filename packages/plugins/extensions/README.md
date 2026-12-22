@@ -17,17 +17,18 @@ formula. Indented and fenced code blocks retain their usual interpretation.
 The TypeScript package `@traq-flavored-markdown/plugin-extensions` exports
 `/nodes`, `/renderer`, and `/math`. `createHtmlPlugin({ math })` registers typed HTML
 handlers. With no math adapter supplied, the handlers preserve escaped source.
-`createMathRenderer(options)` from `/math` creates the optional KaTeX adapter.
-`katex` is an optional peer dependency.
+Use `createMathRenderer({ output: 'dom' })` from `/math` with its `onMount` hook
+or choose `output: 'html'` for server rendering. The [traQ adapters](../../profiles/traq/README.md#dom-and-trusted-types)
+connect the DOM hook to the serializer. `katex` is an optional peer dependency.
 
 Import `@traq-flavored-markdown/plugin-extensions/index.css` for the base markup
 styles. KaTeX users also import `katex/dist/katex.min.css`. Generated `/nodes`
-exports `schema`; `createRenderer(preset, { schema })` validates raw trees
-independently of handler selection.
+exports `schema`. Validate raw trees with `schema.createDocument(input)`.
 
 Table column alignments belong to the table. Header rows and body rows are
 distinct node kinds, and cells derive their presentation from the table and
-their sibling index. Table, row, and cell handlers all use the core dispatcher,
+their sibling index. External CSS applies alignment using `tfm-align-left`,
+`tfm-align-center`, and `tfm-align-right`. Table, row, and cell handlers all use the core dispatcher,
 so ancestry, handler replacement, omission, and child text replacement follow
 the same rules as other nodes.
 

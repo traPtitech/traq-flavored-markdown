@@ -22,6 +22,7 @@ struct Provenance {
 #[serde(rename_all = "camelCase")]
 struct RuntimeContract {
     layout: &'static [(String, traq_markdown_wire::binary::Layout)],
+    source_text: traq_markdown_wire::binary::SourceTextLayout,
     contract_id: &'static str,
     protocol_id: &'static str,
     extensions: BTreeMap<&'static str, &'static str>,
@@ -36,6 +37,7 @@ static CONTRACT: LazyLock<String> = LazyLock::new(|| {
         protocol_id: env!("MARKDOWN_PROTOCOL_ID"),
         extensions: BTreeMap::from([("traq.processing", env!("MARKDOWN_PROCESSING_ID"))]),
         layout: traq_markdown_wire::binary::layout(),
+        source_text: traq_markdown_wire::binary::SOURCE_TEXT_LAYOUT,
         catalog: GrammarCatalog::from(syntax_catalog()),
         provenance: Provenance {
             source_fingerprint: env!("MARKDOWN_SOURCE_FINGERPRINT"),

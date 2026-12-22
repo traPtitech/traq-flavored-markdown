@@ -8,10 +8,11 @@ import {
 
 // Generated from Rust wire contracts. Do not edit.
 /**
- * A snapshot of the available building blocks. IDs are local to this catalog.
+ * Available order and variant names travel across hosts. IDs are catalog-local.
  */
 export type GrammarCatalog = {
   groups: Array<GroupSpec>
+  orders: Array<string>
   pluginExports: Array<PluginExport>
   plugins: Array<PluginSpec>
   rules: Array<RuleSpec>
@@ -30,6 +31,7 @@ export type PluginExport = {
   group: string
   id: PluginId
   member: string
+  variants: Array<string>
 }
 
 export type PluginId = number
@@ -55,45 +57,17 @@ export type RuleSpec = {
   phase: ParsePhase
 }
 
+/**
+ * A portable selection. The profile fixes the order independently of registration IDs.
+ */
 export type GrammarConfiguration = {
-  edits: Array<GrammarEdit>
-  recipe: GrammarRecipe
+  order: string
+  plugins: Array<PluginSelection>
 }
 
-export type GrammarEdit =
-  | {
-      plugin: string
-      type: 'addPlugin'
-    }
-  | {
-      plugin: string
-      type: 'removePlugin'
-    }
-  | {
-      anchor: RuleId
-      rule: RuleId
-      type: 'moveRuleBefore'
-    }
-  | {
-      order: Array<RuleId>
-      type: 'setRuleOrder'
-    }
-
-/**
- * An ordered set of plugins and precedence constraints resolved by the host's registry.
- */
-export type GrammarRecipe = {
-  before: Array<RulePrecedence>
-  plugins: Array<string>
-}
-
-/**
- * Both rule paths use the registered plugin name followed by the rule name.
- */
-export type RulePrecedence = {
-  anchor: string
-  phase: ParsePhase
-  rule: string
+export type PluginSelection = {
+  plugin: string
+  variant?: string | null
 }
 
 export type SyntaxRecords = {
@@ -131,6 +105,7 @@ function validateGrammarCatalog(value: unknown): boolean {
       {
         groups: (value: unknown) =>
           Array.isArray(value) && value.every(validateGroupSpec),
+        orders: (value: unknown) => Array.isArray(value) && value.every(string),
         pluginExports: (value: unknown) =>
           Array.isArray(value) && value.every(validatePluginExport),
         plugins: (value: unknown) =>
@@ -163,9 +138,17 @@ function validateParsePhase(value: unknown): boolean {
 
 function validatePluginExport(value: unknown): boolean {
   return ((value: unknown) =>
-    fields(value, { group: string, id: validatePluginId, member: string }, {}))(
-    value
-  )
+    fields(
+      value,
+      {
+        group: string,
+        id: validatePluginId,
+        member: string,
+        variants: (value: unknown) =>
+          Array.isArray(value) && value.every(string)
+      },
+      {}
+    ))(value)
 }
 
 function validatePluginId(value: unknown): boolean {
@@ -213,64 +196,17 @@ function validateGrammarConfiguration(value: unknown): boolean {
     fields(
       value,
       {
-        edits: (value: unknown) =>
-          Array.isArray(value) && value.every(validateGrammarEdit),
-        recipe: validateGrammarRecipe
+        order: string,
+        plugins: (value: unknown) =>
+          Array.isArray(value) && value.every(validatePluginSelection)
       },
       {}
     ))(value)
 }
 
-function validateGrammarEdit(value: unknown): boolean {
+function validatePluginSelection(value: unknown): boolean {
   return ((value: unknown) =>
-    [
-      (value: unknown) =>
-        fields(value, { plugin: string, type: oneOf('addPlugin') }, {}),
-      (value: unknown) =>
-        fields(value, { plugin: string, type: oneOf('removePlugin') }, {}),
-      (value: unknown) =>
-        fields(
-          value,
-          {
-            anchor: validateRuleId,
-            rule: validateRuleId,
-            type: oneOf('moveRuleBefore')
-          },
-          {}
-        ),
-      (value: unknown) =>
-        fields(
-          value,
-          {
-            order: (value: unknown) =>
-              Array.isArray(value) && value.every(validateRuleId),
-            type: oneOf('setRuleOrder')
-          },
-          {}
-        )
-    ].filter(check => check(value)).length === 1)(value)
-}
-
-function validateGrammarRecipe(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        before: (value: unknown) =>
-          Array.isArray(value) && value.every(validateRulePrecedence),
-        plugins: (value: unknown) => Array.isArray(value) && value.every(string)
-      },
-      {}
-    ))(value)
-}
-
-function validateRulePrecedence(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      { anchor: string, phase: validateParsePhase, rule: string },
-      {}
-    ))(value)
+    fields(value, { plugin: string }, { variant: nullable(string) }))(value)
 }
 
 function validateSyntaxRecords(value: unknown): boolean {

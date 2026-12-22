@@ -1,21 +1,51 @@
+import type { createMathRenderer as mathFactory } from '@traq-flavored-markdown/plugin-extensions/math'
+
 import type { HtmlRendererOptions } from '../profile/options.js'
+import type { DomSerializer } from './dom.js'
+
+export { dom, trustedHTML } from './dom.js'
+export type {
+  DomSerializer,
+  HtmlPolicy,
+  MountHook,
+  MountedContent,
+  MountTarget,
+  RenderedContent
+} from './dom.js'
+
+type Options = HtmlRendererOptions<unknown>
+type Highlight = NonNullable<NonNullable<Options['code']>['highlight']>
+type MathOptions = NonNullable<Options['math']>
+type DefaultAdapters = {
+  code: { highlight: Highlight }
+  math: {
+    render: NonNullable<MathOptions['render']>
+    renderCondensed: NonNullable<MathOptions['renderCondensed']>
+  }
+}
+
+function supportsMount(
+  serialize: Options['serialize']
+): serialize is DomSerializer<unknown> {
+  return (
+    !!serialize &&
+    'onMount' in serialize &&
+    typeof serialize.onMount === 'function'
+  )
+}
 
 export function createPresentationAdapters({
   createHighlighter,
-  createMathRenderer
+  createMathRenderer,
+  mathOutput = 'dom'
 }: {
-  createHighlighter(options: {
-    preClass: string
-  }): NonNullable<NonNullable<HtmlRendererOptions['code']>['highlight']>
-  createMathRenderer(options?: {
-    maxSize?: number
-    macros?: Record<string, string>
-  }): (tex: string, displayMode: boolean) => string
+  createHighlighter(options: { preClass: string }): Highlight
+  createMathRenderer: typeof mathFactory
+  /** Enable inline KaTeX markup when no DOM serializer is present (SSR). */
+  mathOutput?: 'dom' | 'html'
 }) {
   const highlight = createHighlighter({ preClass: 'traq-code traq-lang' })
-
-  const math = createMathRenderer()
-  const renderCondensed = createMathRenderer({
+  const condensed = {
     maxSize: 1,
     macros: {
       '\\Huge': '',
@@ -24,42 +54,60 @@ export function createPresentationAdapters({
       '\\Large': '',
       '\\large': ''
     }
-  })
-  const condensedMath = (tex: string) => renderCondensed(tex, false)
-
-  type DefaultAdapters = {
-    code: {
-      highlight: NonNullable<
-        NonNullable<HtmlRendererOptions['code']>['highlight']
-      >
-    }
-    math: { render: typeof math; renderCondensed: typeof condensedMath }
   }
 
   function withDefaultAdapters(options?: undefined): DefaultAdapters
   function withDefaultAdapters<T extends object>(
-    options: T & HtmlRendererOptions
+    options: T & Options
   ): Omit<T, 'code' | 'math'> & DefaultAdapters
   function withDefaultAdapters(
-    options: HtmlRendererOptions | undefined
-  ): HtmlRendererOptions & DefaultAdapters
+    options: Options | undefined
+  ): Options & DefaultAdapters
   function withDefaultAdapters(
-    options: HtmlRendererOptions = {}
-  ): HtmlRendererOptions & DefaultAdapters {
-    const customMath = options.math?.render
+    options: Options = {}
+  ): Options & DefaultAdapters {
+    let { serialize } = options
+    let render = options.math?.render
+    let renderCondensed = options.math?.renderCondensed
+
+    if (!render && supportsMount(serialize)) {
+      const standard = createMathRenderer({ output: 'dom' })
+      render = standard
+      const mounted = serialize.onMount(standard.onMount)
+      serialize = mounted
+
+      if (!renderCondensed) {
+        const inline = createMathRenderer({ output: 'dom', ...condensed })
+        renderCondensed = (tex, ctx) => inline(tex, false, ctx)
+        serialize = mounted.onMount(inline.onMount)
+      }
+    }
+
+    if (!render) {
+      if (mathOutput !== 'html') {
+        throw new TypeError(
+          "KaTeX requires dom() or explicit mathOutput: 'html'"
+        )
+      }
+
+      render = createMathRenderer({ output: 'html' })
+      const inline = createMathRenderer({ output: 'html', ...condensed })
+      renderCondensed ??= (tex, ctx) => inline(tex, false, ctx)
+    }
+
+    const standard = render
 
     return {
       ...options,
+      ...(serialize ? { serialize } : {}),
       code: {
         ...options.code,
         highlight: options.code?.highlight ?? highlight
       },
       math: {
-        ...options.math,
-        render: customMath ?? math,
+        render: standard,
         renderCondensed:
-          options.math?.renderCondensed ??
-          (customMath ? tex => customMath(tex, false) : condensedMath)
+          renderCondensed ?? ((tex, ctx) => standard(tex, false, ctx))
       }
     }
   }

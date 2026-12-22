@@ -21,11 +21,15 @@ members = [
   "packages/protocol/crates/abi-c",
   "packages/protocol/crates/grammar",
   "packages/protocol/crates/abi-wasm",
+  "packages/protocol/crates/runtime",
   "packages/protocol/crates/wire",
+  "packages/runtimes/standard/crates/runtime",
   "packages/runtimes/traq/crates/traq-markdown",
   "packages/runtimes/traq/crates/grammar",
+  "packages/profiles/commonmark/crates/features",
+  "packages/profiles/commonmark/crates/recipes",
   "packages/profiles/traq/crates/features",
-  "packages/runtimes/traq/crates/processing",
+  "packages/profiles/traq/crates/processing",
   "packages/runtimes/traq/crates/wire",
   "packages/runtimes/traq/crates/wasm",
   "packages/runtimes/traq/crates/c-api",
@@ -41,6 +45,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+markdown-runtime = { path = "packages/protocol/crates/runtime" }
 markdown-runtime-abi-c = { path = "packages/protocol/crates/abi-c" }
 markdown-runtime-grammar = { path = "packages/protocol/crates/grammar" }
 markdown-runtime-abi-wasm = { path = "packages/protocol/crates/abi-wasm" }
@@ -63,7 +68,10 @@ markdown-traq-contracts = { path = "packages/plugins/traq/crates/contracts" }
 markdown-traq-extraction = { path = "packages/plugins/traq/crates/extraction" }
 markdown-traq-syntax = { path = "packages/plugins/traq/crates/syntax" }
 markdown-traq-text = { path = "packages/plugins/traq/crates/text" }
+markdown-commonmark-features = { path = "packages/profiles/commonmark/crates/features" }
+markdown-profile-recipes = { path = "packages/profiles/commonmark/crates/recipes" }
 traq-markdown-features = { path = "packages/profiles/traq/crates/features", default-features = false }
+traq-markdown-processing = { path = "packages/profiles/traq/crates/processing" }
 
 [workspace.lints.rust]
 elided_lifetimes_in_paths = "warn"

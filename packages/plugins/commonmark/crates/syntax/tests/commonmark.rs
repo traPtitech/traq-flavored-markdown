@@ -1,10 +1,9 @@
-#[path = "support/html.rs"]
+#[path = "../../../../../../tests/support/commonmark_html.rs"]
 mod html;
 
 use markdown_commonmark_syntax::{Syntax, html as syntax_html};
 use markdown_parser::GrammarBuilder;
 use markdown_parser::Parser;
-use serde_json::Value;
 
 fn parser() -> Parser {
     let syntax = Syntax::default();
@@ -24,27 +23,31 @@ fn parser() -> Parser {
 }
 
 #[test]
-fn commonmark_0_31_2_specification() {
+fn inline_html_charges_the_scanned_prefix_on_matches_and_failures() {
     let parser = parser();
+    let source = format!("text {}", "<b>x</b>".repeat(500));
+    let document = parser.parse(&source).unwrap();
+    let tag_count = document
+        .nodes()
+        .filter(|node| {
+            node.payload::<markdown_commonmark_contracts::HtmlInline>()
+                .is_some()
+        })
+        .count();
 
-    let cases: Vec<Value> = serde_json::from_str(include_str!(
-        "../../../../../../tests/fixtures/commonmark-0.31.2.json"
-    ))
-    .unwrap();
+    assert_eq!(tag_count, 1000);
+    parser
+        .parse(&format!("text {}", "<b<".repeat(1_000)))
+        .unwrap();
 
-    assert_eq!(cases.len(), 652);
-
-    for case in cases {
-        let document = parser.parse(case["markdown"].as_str().unwrap()).unwrap();
-
-        assert_eq!(
-            html::render(document.children()),
-            case["html"].as_str().unwrap(),
-            "CommonMark example {} ({})",
-            case["example"],
-            case["section"]
-        );
-    }
+    let source = format!("text {}", "<!--oops ".repeat(1_000));
+    assert!(matches!(
+        parser.parse(&source),
+        Err(markdown_parser::ParseError::ResourceLimit {
+            resource: markdown_parser::ParseResource::Work,
+            ..
+        })
+    ));
 }
 
 #[test]

@@ -10,8 +10,8 @@ The module is compiled once. Each runtime owns its parsers and processors indepe
 Use `using` or call `dispose()` when the owner is released.
 
 Go applications import `github.com/traPtitech/traq-flavored-markdown` and call
-`tfm.NewRuntime(ctx)`. Use `runtime.NewParser(ctx, tfm.V1())` for the bundled
-grammar. The runtime owns the parser, renderer, and extractor sessions.
+`tfm.NewRuntime(ctx)`. Use `runtime.Compile(ctx, tfm.V1())` for the bundled
+grammar. Select an output with `grammar.WithOutput(ctx, tfm.AST())`.
 
 The [Kotlin Multiplatform binding](kotlin/README.md) uses the native C ABI on
 Android, iOS, and the JVM. Its Gradle build compiles and packages the Rust
@@ -29,6 +29,31 @@ preorder table and the optional syntax section. The runtime publishes the
 ordered payload layout with its contract metadata. See the [measurements](binary.md#measurements)
 for the change in transfer size and parsing time.
 
+### Prepared outputs in the Wasm processing extension
+
+One Wasm instance owns a compiled grammar. Each host parser keeps an immutable
+copy of its output settings and a positive signed 32-bit ID within that grammar.
+The host serializes calls on the instance through response validation.
+
+1. `prepare_parser(id)` takes `{"ast":true,"syntax":true,"jobs":[{"kind":"plainText","options":{}}]}`
+   as UTF-8 JSON. A successful preparation installs the plan and returns the
+   contract ID. A failed replacement leaves the previous plan usable.
+2. `parse_prepared(id, mode)` takes raw Markdown and returns a
+   [TFMR reply](binary.md#composite-reply). On `not_configured` after eviction
+   or instance recovery, prepare the same ID again and retry once.
+3. `drop_parser(id)` consumes an empty input and releases the cached plan.
+   Dropping an evicted plan succeeds. A successful grammar configuration
+   replaces the entire cache.
+
+Each plan supports 256 distinct native job configurations. Repeated settings
+share a prepared consumer and retain their requested positions in the results.
+Exceeding the limit reports `resource_limit` for `projection_jobs` at the first
+excess job. The same limit applies to one-shot Wasm projections and prepared C parsers.
+
+The cache retains the most recently used plans up to 32 entries, 1 MiB of
+total request sizes and 256 summed distinct-job counts. The host can retain
+more parsers since each parser owns the settings needed for recovery.
+
 ## Native C ABI
 
 Build the native static and dynamic libraries from the repository root with
@@ -42,30 +67,34 @@ as `internal_error`. The workspace's regular release profile aborts on panic.
    `tfm_abi_id()` using `strcmp`. Stop with an ABI mismatch error if the IDs
    differ. For a dynamically loaded library, first require the `tfm_abi_id`
    symbol. After a match, call `tfm_contract()` to read `contractId`, the
-   grammar catalog and limits.
-2. Call `tfm_parser_create(NULL, 0, &parser)` for traQ v1. For a custom grammar,
-   pass the UTF-8 bytes and length of a grammar configuration such as
-   `{"recipe":{"plugins":["commonmark/core"],"before":[]},"edits":[]}`.
+   grammar catalog and limits. Bindings built for a specific wire contract
+   must check `contractId` before opening any handle.
+2. Call `tfm_grammar_create(NULL, 0, &grammar)` for traQ v1. For a custom grammar,
+   pass the UTF-8 bytes and length of a rule order and plugin selection, for
+   example `{"order":"commonmark","plugins":[{"plugin":"commonmark/core"}]}`.
    Success returns `{"ok":null}` and writes a new handle. Failure clears the handle.
-3. Pass the handle, a byte range and either `TFM_MODE_DOCUMENT` or
-   `TFM_MODE_INLINE` to a parsing operation. Calls can share a live handle across
-   threads. Input is borrowed only until the call returns.
-4. Read exactly `buffer.len` bytes from `buffer.data`. A successful response
-   containing a document starts with the four bytes `TFMB`. Other responses
-   contain UTF-8 JSON with one `ok` or `error` field.
+3. Pass the grammar, a Markdown byte range and either `TFM_MODE_DOCUMENT` or
+   `TFM_MODE_INLINE` to `tfm_parse` for a standalone document or to
+   `tfm_parse_with_syntax` for a document with syntax. Both accept raw UTF-8
+   including embedded NUL bytes. Spans count UTF-8 bytes.
+4. Read exactly `buffer.len` bytes from `buffer.data`. Standalone documents
+   start with `TFMB`. Syntax and projection replies start with `TFMR`.
+   JSON responses contain one `ok` or `error` field.
    Release each buffer once with `tfm_buffer_free(buffer)`, including errors and
    responses from creation and contract queries.
-5. After all calls finish, release the handle once with `tfm_parser_free(parser)`.
-   Results remain valid until individually freed.
+5. After all calls using the grammar finish, release it once with
+   `tfm_grammar_free(grammar)`. Results remain valid until individually freed.
 
-`tfm_parse` returns a standalone document. `tfm_parse_with_syntax` includes the syntax section.
-Both accept raw Markdown including embedded NUL bytes. Spans count UTF-8 bytes.
-`tfm_project_document` accepts a JSON request such as
+### Prepare and reuse a parser
+
+To request several results from one parse, call
+`tfm_parser_create(grammar, options, options_len, &parser)` with UTF-8 JSON
+options such as
 
 ```json
 {
-  "source": "**hello** :stamp:",
   "ast": true,
+  "syntax": true,
   "jobs": [
     { "kind": "plainText", "options": {} },
     { "kind": "extract", "options": { "origin": "https://q.example.test" } },
@@ -75,20 +104,34 @@ Both accept raw Markdown including embedded NUL bytes. Spans count UTF-8 bytes.
 }
 ```
 
-The runtime parses once and returns results in job order. With `ast: true`,
-the final section of the frame holds the JSON results array. With `ast: false`,
-read the array from `ok.results`. All operations use the limits reported by
+Creation validates the options and returns `{"ok":null}` with an independent
+parser handle. Failure clears the handle. Each parser keeps its compiled
+grammar and output settings, so the caller can free the grammar after preparation.
+
+Call `tfm_parse_prepared(parser, source, source_len, mode)` with raw Markdown
+as often as needed. The runtime parses once per call and returns the JSON results
+array in job order in the last section of a [TFMR reply](binary.md#composite-reply).
+An empty job list returns `[]`. Set `ast` to include
+the document. The optional `syntax` flag requires `ast: true` and adds source
+facts for the same document. All operations use the limits reported by
 `tfm_contract()`, including separate bounds for request bytes, Markdown source
 bytes and serialized response bytes.
+
+All native handles support concurrent reads. Inputs are borrowed until the
+call returns. Release the parser once with `tfm_parser_free(parser)` after all
+calls using that parser finish.
+
+### ABI and wire identity
 
 `TFM_ABI_ID` is the SHA-256 of the C declarations generated from the Rust FFI.
 `tfm_abi_id()` uses the C calling convention and returns a pointer valid for the
 lifetime of the loaded library. Use it before calling any operation that passes
 or returns `TfmBuffer`.
 
-`contractId` is the SHA-256 of the generated wire contract, including the
-frame definition, payload layouts, request and response schemas, node contracts,
-grammar catalog and limits. Exchange frames within a single build.
+`contractId` is the SHA-256 of the wire contract for the native operations,
+including the frame definition, payload layouts, request and response schemas,
+node contracts, grammar catalog and native limits. Exchange frames within a
+single build.
 
 ### Extract or render an existing AST
 
@@ -96,7 +139,7 @@ Use `tfm_extract` and `tfm_render` when the caller already has a document.
 Pass the `data` and `len` of a successful `tfm_parse` buffer directly. Each
 consumer validates the standalone frame and borrows it until the call returns.
 Keep the buffer alive until all readers finish. For multiple results from raw Markdown,
-`tfm_project_document` avoids the AST round trip.
+`tfm_parse_prepared` avoids the AST round trip.
 
 | Create a handle        | Example options                                               | Operation     | Value of `ok`                                               |
 | ---------------------- | ------------------------------------------------------------- | ------------- | ----------------------------------------------------------- |
@@ -116,31 +159,41 @@ handle types.
 ## Process a message
 
 ```ts
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { ast, combine, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 
 using runtime = await createRuntime()
 const origin = 'https://q.example.test'
-const parser = runtime.createParser(v1)
-const extractor = runtime.createMessageExtractor({ origin })
-const renderer = runtime.createPlainTextRenderer({ origin })
-const { extraction, text } = parser.process('**hello** :stamp:', {
-  extraction: extractor.extract,
-  text: renderer.render
-})
+const grammar = runtime.compile(v1)
+const extraction = runtime.createMessageExtractor({ origin })
+const text = runtime.createPlainTextRenderer({ origin })
+const inbox = grammar.withOutput(combine({ extraction, text }))
+const editor = grammar.withOutput(ast.withSyntax())
+
+const message = inbox.parse('**hello** :stamp:')
+const document = editor.parseInline('**hello**')
+const markers = document.syntaxFor(document.children[0]!)?.markers
 ```
 
-`parse` and `parseInline` return validated documents. `process` and `processInline`
-combine native outputs into one request. Host callbacks share a single document.
-Passing a processor method directly lets the SDK select native execution. A wrapper
-such as `document => renderer.render(document)` runs in the host.
-Native outputs must belong to the parser's runtime. Standalone renderer and extractor
-sessions are allocated on their first direct call.
+`withOutput` prepares a parser for repeated calls to `parse` and `parseInline`.
+The inbox parser returns only the requested native results. Select `ast` for
+a validated document, or `ast.withSyntax()` for source markers on the same tree.
+Both selections share one syntax document when combined. Nested combinations
+evaluate each output object once per parse.
 
-Go's `parser.Parse(ctx, source)` and `parser.ParseInline(ctx, source)` return a
-document immediately. For multiple outputs, use
-`parser.Process(ctx, source, renderer.Output(&text), extractor.Output(&extraction))`.
-Add `tfm.AST(&document)` to receive the same tree used by host projections.
-Create all native processors in the same runtime as the parser.
+Use `ast.map(doc => doc.nodeCount)` to transform a value synchronously.
+Host transforms run after the native results have been validated. They can
+call another parser and can dispose their own parser. A thrown value stops
+the remaining transforms and reaches the caller unchanged.
+
+Create native outputs in the same runtime as the grammar. Preparing the parser
+captures the options, so disposing the original renderer or extractor leaves
+the parser usable. Disposing a grammar releases all its parsers. The runtime
+owns all grammars and standalone processors.
+
+In Go, use `grammar.WithOutput(ctx, tfm.Combine(renderer, extractor, newMessage))`.
+The constructor receives the text and extraction and returns `(Message, error)`.
+Both `parser.Parse(ctx, source)` and `parser.ParseInline(ctx, source)` then return
+`(Message, error)`. Combine with `tfm.AST().WithSyntax()` to include source markers.
 
 For an existing AST, TypeScript renderers and extractors also accept a
 validated document directly. In Go, use `renderer.Render(ctx, document)` and
@@ -153,18 +206,17 @@ A plan keeps the exact source used for parsing. Its resolver receives the refere
 kind and name and returns an ID or `undefined`.
 
 ```ts
-import {
-  planReferenceEmbedding,
-  unembedReferences
-} from '@traq-flavored-markdown/traq'
+import { references } from '@traq-flavored-markdown/traq'
 
-const { plan } = parser.process(source, { plan: planReferenceEmbedding })
+const embed = grammar.withOutput(references.embeddingPlan)
+const restore = grammar.withOutput(references.unembeddedSource)
+const plan = embed.parse(source)
 const embedded = plan.apply(resolve)
-const { restored } = parser.process(embedded, { restored: unembedReferences })
+const restored = restore.parse(embedded)
 ```
 
-In Go, request `tfm.PlanReferenceEmbedding(&plan)` and
-`tfm.UnembedReferences(&restored)` in a call to `parser.Process`.
+In Go, select `tfm.PlanReferenceEmbedding()` and `tfm.UnembedReferences()`
+with `grammar.WithOutput(ctx, output)` for the two passes.
 The plan retains the original source. Use `plan.Apply(resolve)` to resolve the
 candidates against that source and preserve all other bytes.
 
@@ -172,5 +224,6 @@ The runtime advertises the extension as `traq.processing`. The TypeScript
 `runtime.capabilities.extensions` list and Go `runtime.Capabilities().Processing` field report
 whether the loaded artifact supports this contract. To use the bindings with
 your own compatible Wasm, register `processingExtension` with the TypeScript
-SDK and call `attachProcessing`. In Go, use `traqruntime.NewRuntimeFromWasm(ctx, wasm)`
-from `github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go`.
+SDK and call `attachProcessing`. In Go, `traqruntime.NewRuntimeFromWasm(ctx, wasm)`
+requires the generated traQ contract ID. Use `markdown.NewRuntime` from the
+Go SDK for a custom contract.

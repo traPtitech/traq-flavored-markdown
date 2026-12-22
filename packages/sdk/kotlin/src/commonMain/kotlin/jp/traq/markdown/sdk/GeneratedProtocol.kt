@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class GrammarCatalog(
     val groups: kotlin.collections.List<GroupSpec>,
+    val orders: kotlin.collections.List<String>,
     val pluginExports: kotlin.collections.List<PluginExport>,
     val plugins: kotlin.collections.List<PluginSpec>,
     val rules: kotlin.collections.List<RuleSpec>,
@@ -41,6 +42,7 @@ data class PluginExport(
     val group: String,
     val id: PluginId,
     val member: String,
+    val variants: kotlin.collections.List<String>,
 )
 
 @Serializable
@@ -76,53 +78,14 @@ data class RuleSpec(
 
 @Serializable
 internal data class GrammarConfiguration(
-    val edits: kotlin.collections.List<GrammarEdit>,
-    val recipe: GrammarRecipe,
+    val order: String,
+    val plugins: kotlin.collections.List<PluginSelection>,
 )
 
 @Serializable
-internal sealed interface GrammarEdit {
-    @Serializable
-    @SerialName("addPlugin")
-    data class AddPlugin(
-        val plugin: String,
-    ) : GrammarEdit
-
-    @Serializable
-    @SerialName("removePlugin")
-    data class RemovePlugin(
-        val plugin: String,
-    ) : GrammarEdit
-
-    @Serializable
-    @SerialName("moveRuleBefore")
-    data class MoveRuleBefore(
-        val anchor: RuleId,
-        val rule: RuleId,
-    ) : GrammarEdit
-
-    @Serializable
-    @SerialName("setRuleOrder")
-    data class SetRuleOrder(
-        val order: kotlin.collections.List<RuleId>,
-    ) : GrammarEdit
-}
-
-@Serializable
-data class GrammarRecipe(
-    val before: kotlin.collections.List<RulePrecedence>,
-    val plugins: kotlin.collections.List<String>,
-) {
-    companion object {
-        val Empty = GrammarRecipe(before = emptyList(), plugins = emptyList())
-    }
-}
-
-@Serializable
-data class RulePrecedence(
-    val anchor: String,
-    val phase: ParsePhase,
-    val rule: String,
+internal data class PluginSelection(
+    val plugin: String,
+    val variant: String? = null,
 )
 
 @Serializable

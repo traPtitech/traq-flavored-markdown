@@ -20,13 +20,19 @@
 .emoji {
   width: 1em;
   height: 1em;
-  text-indent: 999%;
-  white-space: nowrap;
+  object-fit: contain;
+}
+
+.emoji-loop {
+  display: inline-flex;
+  width: 1em;
+  height: 1em;
   overflow: hidden;
-  color: transparent;
-  background-size: contain;
-  background-repeat: no-repeat;
-  background-position: center;
+  vertical-align: middle;
+
+  > .emoji {
+    flex: none;
+  }
 }
 
 .emoji-effect {

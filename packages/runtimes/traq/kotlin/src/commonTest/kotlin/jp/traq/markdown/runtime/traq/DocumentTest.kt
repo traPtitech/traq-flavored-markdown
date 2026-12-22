@@ -16,22 +16,21 @@ import jp.traq.markdown.profile.traq.schema
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.internal.*
 import jp.traq.markdown.sdk.*
-import jp.traq.markdown.sdk.spi.*
-import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class DocumentTest {
     @Test
     fun consumesReparsedSourceAfterTheParserCloses() {
-        val original = withParser(v1) { parse("one") }
+        val original = withRuntime { runtime -> runtime.compile(v1).withOutput(ast).parse("one") }
         val source = original.sourceText.replace(listOf(SourceEdit(original.children.single().span, "日本語")))
-        val edited = withParser(v1) { parse(source) }
+        val edited = withRuntime { runtime -> runtime.compile(v1).withOutput(ast.withSyntax()).parse(source) }
 
-        withPlainTextRenderer {
-            assertEquals("one", render(original))
-            assertEquals("日本語", render(edited))
+        withRuntime { runtime ->
+            val renderer = runtime.createPlainTextRenderer()
+            assertEquals("one", renderer.render(original))
+            assertEquals("日本語", renderer.render(edited))
+            assertEquals("日本語", runtime.createMessageExtractor().extract(edited).messageMarkdown)
         }
-        assertEquals("日本語", withMessageExtractor { extract(edited).messageMarkdown })
     }
 
     @Test
@@ -61,24 +60,29 @@ class DocumentTest {
     @Test
     fun preservesUtf8SpansSourceAndSyntaxAfterClose() {
         val source = "\uFEFF日😀\r\n\u0000**強調** :stamp:"
-        val parsed =
-            withParser(v1) {
-                val before = parse(source)
-                val result = parseWithSyntax(source)
-                assertContentEquals(Native.binding.codec.encode(before), Native.binding.codec.encode(result.document))
-                parse("a different message")
+        val document =
+            withRuntime { runtime ->
+                val grammar = runtime.compile(v1)
+                val plain = grammar.withOutput(ast)
+                val syntax = grammar.withOutput(ast.withSyntax())
+                val before = plain.parse(source)
+                val result = syntax.parse(source)
+                assertContentEquals(Native.binding.codec.encode(before), Native.binding.codec.encode(result))
+                syntax.parse("a different message")
                 result
             }
-        val document = parsed.document
+
         assertEquals(source, document.source)
         val nodes = document.children.single().children
         val strong = nodes.single { it.kind == "commonmark.strong" }
         assertEquals("**強調**", document.slice(strong.span))
-        val syntax = assertNotNull(parsed.syntaxFor(strong))
-        assertSame(syntax, parsed.syntaxFor(strong))
-        val other = withParser(v1) { parse(source) }
+        val syntax = assertNotNull(document.syntaxFor(strong))
+        assertSame(syntax, document.syntaxFor(strong))
+
+        val other = withRuntime { runtime -> runtime.compile(v1).withOutput(ast).parse(source) }
         val foreign = other.walk().first { it.node.kind == strong.kind }.node
-        assertFailsWith<IllegalArgumentException> { parsed.syntaxFor(foreign) }
+        assertFailsWith<IllegalArgumentException> { document.syntaxFor(foreign) }
+
         val stamp = nodes.last()
         assertEquals(source.encodeToByteArray().size, stamp.span.end)
         assertEquals(":stamp:", assertIs<Stamp>(stamp.payload).literal)
@@ -88,26 +92,27 @@ class DocumentTest {
 
     @Test
     fun rejectsForeignAstAndReusesConsumers() =
-        withParser(v1) {
-            val document = parse("one\n\ntwo")
-            val other = parse("three")
+        withRuntime { runtime ->
+            val parser = runtime.compile(v1).withOutput(ast)
+            val document = parser.parse("one\n\ntwo")
+            val other = parser.parse("three")
             val custom =
                 DocumentSchema(mapOf("app.text" to nodeDefinition<Text>("inline", Children.Leaf, record(Text::value, StringShape, ::Text))))
             val foreign = custom.buildDocument(SourceText("a")) { node("app.text", Span(0, 1), Text("a")) }
-            withMessageExtractor {
-                val error = assertFailsWith<MarkdownException> { extract(foreign) }.error
-                assertEquals(ErrorCode.INVALID_DOCUMENT, error.code)
-                assertEquals("$.records[0].kind", error.path)
-                assertEquals(document.source, extract(document).messageMarkdown)
-                assertEquals("three", extract(other).messageMarkdown)
-            }
-            withPlainTextRenderer {
-                assertFailsWith<MarkdownException> { render(foreign) }
-                assertEquals("one two", render(document))
-                assertEquals("three", render(other))
-            }
-            withPlainTextRenderer(whitespace = WhitespacePolicy.PRESERVE) {
-                assertContains(render(document), '\n')
-            }
+
+            val extractor = runtime.createMessageExtractor()
+            val error = assertFailsWith<MarkdownException> { extractor.extract(foreign) }.error
+            assertEquals(ErrorCode.INVALID_DOCUMENT, error.code)
+            assertEquals("$.records[0].kind", error.path)
+            assertEquals(document.source, extractor.extract(document).messageMarkdown)
+            assertEquals("three", extractor.extract(other).messageMarkdown)
+
+            val renderer = runtime.createPlainTextRenderer()
+            assertFailsWith<MarkdownException> { renderer.render(foreign) }
+            assertEquals("one two", renderer.render(document))
+            assertEquals("three", renderer.render(other))
+
+            val preserved = runtime.createPlainTextRenderer(whitespace = WhitespacePolicy.PRESERVE)
+            assertContains(preserved.render(document), '\n')
         }
 }

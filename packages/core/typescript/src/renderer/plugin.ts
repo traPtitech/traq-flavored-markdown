@@ -1,12 +1,28 @@
 import type { DefinedNode, NodeDefinition } from '../nodes.js'
-import type { Handler, RenderContext } from './types.js'
+import {
+  type Attributes,
+  type Html,
+  type HtmlContent,
+  asHtml,
+  mergeAttributes
+} from './content.js'
+import type { Node, RenderContext } from './types.js'
 
 export type RenderPlugin = (handlers: RenderHandlers) => void
 
 type Implementation<D extends NodeDefinition> = (
   node: DefinedNode<D>,
   context: RenderContext
-) => string
+) => HtmlContent
+
+type Wrapper<D extends NodeDefinition> = (
+  node: DefinedNode<D>,
+  context: RenderContext,
+  next: () => Html
+) => HtmlContent
+
+type ExtraAttributes<D extends NodeDefinition> =
+  Attributes | ((node: DefinedNode<D>, context: RenderContext) => Attributes)
 
 export interface RenderHandlers {
   add<D extends NodeDefinition>(definition: D, handler: Implementation<D>): void
@@ -14,18 +30,23 @@ export interface RenderHandlers {
     definition: D,
     handler: Implementation<D>
   ): void
-  wrap<D extends NodeDefinition>(
+  wrap<D extends NodeDefinition>(definition: D, handler: Wrapper<D>): void
+  attributes<D extends NodeDefinition>(
     definition: D,
-    handler: (
-      node: DefinedNode<D>,
-      context: RenderContext,
-      next: () => string
-    ) => string
+    extra: ExtraAttributes<D>
   ): void
 }
 
+function constantAttributes(values: Attributes) {
+  const attributes = mergeAttributes({}, values)
+  return () => attributes
+}
+
 export function configureHandlers(configure: RenderPlugin) {
-  const handlers = new Map<string, Handler>()
+  const handlers = new Map<
+    string,
+    (node: Node, context: RenderContext) => Html
+  >()
   const requiredContracts = new Map<string, NodeDefinition>()
   let open = true
 
@@ -53,7 +74,7 @@ export function configureHandlers(configure: RenderPlugin) {
 
     requiredContracts.set(kind, definition)
     handlers.set(kind, (node, context) =>
-      handler(node as DefinedNode<D>, context)
+      asHtml(handler(node as DefinedNode<D>, context))
     )
   }
 
@@ -63,6 +84,30 @@ export function configureHandlers(configure: RenderPlugin) {
     },
     replace(definition, handler) {
       register(definition, handler, true)
+    },
+    attributes(definition, extra) {
+      const previous = handlers.get(definition.kind)
+      if (!previous) throw new TypeError('Missing handler: ' + definition.kind)
+
+      const getAttributes =
+        typeof extra === 'function' ? extra : constantAttributes(extra)
+
+      register(
+        definition,
+        (node, ctx) => {
+          const extend = (base: Attributes) =>
+            mergeAttributes(base, getAttributes(node, ctx))
+
+          return previous(node, {
+            ...ctx,
+            element: (tag, attrs, ...children) =>
+              ctx.element(tag, extend(attrs), ...children),
+            voidElement: (tag, attrs, xhtml) =>
+              ctx.voidElement(tag, extend(attrs), xhtml)
+          })
+        },
+        true
+      )
     },
     wrap(definition, handler) {
       const previous = handlers.get(definition.kind)

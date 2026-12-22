@@ -14,7 +14,8 @@ mod tests;
 mod compatibility_tests;
 
 use markdown_contract_export::{
-    ArtifactContract, Direction, GrammarCatalogContract, Provenance, schema, write,
+    ArtifactContract, Direction, GrammarCatalogContract, Input, Operation, Output, Provenance,
+    WasmExport, schema, write,
 };
 use markdown_runtime_abi_wasm::{
     WasmLimits,
@@ -54,6 +55,7 @@ fn main() -> markdown_contract_export::Result<()> {
         ("ReferenceEmbeddingPlan".into(), Direction::Response),
         ("Text".into(), Direction::Response),
         ("DocumentProjections".into(), Direction::Request),
+        ("ProjectionOptions".into(), Direction::Request),
     ]);
 
     schemas.extend([
@@ -78,10 +80,15 @@ fn main() -> markdown_contract_export::Result<()> {
             "DocumentProjections".into(),
             schema::<traq_markdown_wire::DocumentProjections>(Contract::Deserialize),
         ),
+        (
+            "ProjectionOptions".into(),
+            schema::<traq_markdown_wire::ProjectionOptions>(Contract::Deserialize),
+        ),
     ]);
 
     let operations = processing_operations();
     let manifest = ArtifactContract {
+        source_text: traq_markdown_wire::binary::SOURCE_TEXT_LAYOUT,
         processing_operations: operations.iter().map(|(name, _)| *name).collect(),
         contract_id: env!("MARKDOWN_CONTRACT_ID").into(),
         provenance: Provenance {
@@ -104,9 +111,16 @@ fn main() -> markdown_contract_export::Result<()> {
     write(directory, &manifest)
 }
 
-fn processing_operations() -> [(&'static str, markdown_contract_export::Operation); 5] {
-    use markdown_contract_export::{Input, Output};
+fn projection_operation(export: WasmExport, input: Input) -> Operation {
+    export
+        .operation(input, Output::Processing)
+        .projection_response("extract", "MessageExtraction")
+        .projection_response("plainText", "Text")
+        .projection_response("planReferenceEmbedding", "ReferenceEmbeddingPlan")
+        .projection_response("unembedReferences", "Text")
+}
 
+fn processing_operations() -> [(&'static str, Operation); 8] {
     [
         (
             "configureExtractor",
@@ -132,13 +146,22 @@ fn processing_operations() -> [(&'static str, markdown_contract_export::Operatio
         ),
         (
             "projectDocument",
-            exports::project_document()
-                .operation(Input::Json, Output::Processing)
-                .request_schema("DocumentProjections")
-                .projection_response("extract", "MessageExtraction")
-                .projection_response("plainText", "Text")
-                .projection_response("planReferenceEmbedding", "ReferenceEmbeddingPlan")
-                .projection_response("unembedReferences", "Text"),
+            projection_operation(exports::project_document(), Input::Json)
+                .request_schema("DocumentProjections"),
+        ),
+        (
+            "prepareParser",
+            exports::prepare_parser()
+                .operation(Input::Json, Output::Configuration)
+                .request_schema("ProjectionOptions"),
+        ),
+        (
+            "parsePrepared",
+            projection_operation(exports::parse_prepared(), Input::Text),
+        ),
+        (
+            "dropParser",
+            exports::drop_parser().operation(Input::Text, Output::Configuration),
         ),
     ]
 }

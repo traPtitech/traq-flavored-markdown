@@ -146,8 +146,9 @@ test('fallback image labels retain formatting and resolved references without ne
     const document = parser.parse(source)
     const snapshot = structuredClone(document.children)
 
-    for (const renderer of [views.renderStandard, views.renderCondensed]) {
-      const html = renderer(document)
+    const message = views.prepare(document)
+
+    for (const html of [message.renderStandard(), message.renderCondensed()]) {
       expect(html).toContain('<strong>bold</strong>')
       expect(html).toContain('<em>em</em>')
       expect(html).toContain('<s>strike</s>')
@@ -196,10 +197,10 @@ test('images without a usable destination render their formatted labels in messa
     ['![**Uploading**]()', '<strong>Uploading</strong>'],
     ['![](blob:https://example.test/id)', '']
   ] as const) {
-    const document = parser.parse(source)
+    const message = views.prepare(parser.parse(source))
 
-    expect(views.renderStandard(document)).toBe(`<p>${label}</p>\n`)
-    expect(views.renderCondensed(document)).toBe(label)
+    expect(message.renderStandard()).toBe(`<p>${label}</p>\n`)
+    expect(message.renderCondensed()).toBe(label)
   }
 })
 
@@ -210,22 +211,22 @@ test('image links without alt text receive a label in both message views', () =>
   const attributes = ' target="_blank" rel="nofollow noopener noreferrer"'
 
   for (const source of [`![](${image})`, `![ ](${image})`]) {
-    const document = parser.parse(source)
+    const message = views.prepare(parser.parse(source))
 
-    expect(views.renderStandard(document)).toBe(
+    expect(message.renderStandard()).toBe(
       `<p><a href="${image}"${attributes}>[[画像]]</a></p>\n`
     )
-    expect(views.renderCondensed(document)).toBe(
+    expect(message.renderCondensed()).toBe(
       `<a href="${image}" data-is-image>[[画像]]</a>`
     )
   }
 
-  const document = parser.parse(`[![](${image})](${page})`)
+  const message = views.prepare(parser.parse(`[![](${image})](${page})`))
 
-  expect(views.renderStandard(document)).toBe(
+  expect(message.renderStandard()).toBe(
     `<p><a href="${page}"${attributes}>[[画像]]</a></p>\n`
   )
-  expect(views.renderCondensed(document)).toBe(
+  expect(message.renderCondensed()).toBe(
     `<a href="${page}"${attributes}>[[画像]]</a>`
   )
 })

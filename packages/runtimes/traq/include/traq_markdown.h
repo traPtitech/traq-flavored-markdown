@@ -10,20 +10,22 @@
 #include <stdlib.h>
 #define TFM_MODE_DOCUMENT 0u
 #define TFM_MODE_INLINE 1u
-#define TFM_ABI_ID "36fa278da7fef6d2c7a0553afbe1128c90d206d230d456d90b30da2292a7a15c"
+#define TFM_ABI_ID "757273be1e35146f0cf2feeb6e31dd1322f987f553d4bad72ab37402ceb5a464"
 
 typedef struct TfmExtractor TfmExtractor;
 
 /**
  * Opaque to the caller. All mutable parse state is local to each call.
  */
+typedef struct TfmGrammar TfmGrammar;
+
 typedef struct TfmParser TfmParser;
 
 typedef struct TfmRenderer TfmRenderer;
 
 /**
- * Each result owns len read-only bytes. AST replies begin with TFMB.
- * Other replies contain UTF-8 JSON with one ok or error field.
+ * Each result owns len read-only bytes. Documents begin with TFMB,
+ * composite replies with TFMR. JSON replies carry one ok or error field.
  * Results survive subsequent calls and handle destruction. Release every result,
  * including errors, exactly once with tfm_buffer_free. Never use free().
  */
@@ -85,40 +87,73 @@ struct TfmBuffer tfm_extractor_create(const uint8_t *options,
 void tfm_extractor_free(struct TfmExtractor *extractor);
 
 /**
+ * Pass (NULL, 0) for traQ v1 or pass a GrammarConfiguration JSON object.
+ * Success returns {"ok":null} and writes a new handle. Failure writes NULL.
+ *
+ * # Safety
+ * A non-null out_grammar must point to a writable, aligned pointer slot distinct
+ * from the configuration. Non-null input must be readable and immutable for
+ * configuration_len bytes for the duration of this call.
+ */
+struct TfmBuffer tfm_grammar_create(const uint8_t *configuration,
+                                    size_t configuration_len,
+                                    struct TfmGrammar **out_grammar);
+
+/**
+ * # Safety
+ * Pass NULL or a live grammar returned by tfm_grammar_create exactly once.
+ * Wait for calls using this grammar to finish. Prepared parsers remain usable.
+ */
+void tfm_grammar_free(struct TfmGrammar *grammar);
+
+/**
  * Parses raw UTF-8 Markdown, including embedded NUL bytes. Pass TFM_MODE_DOCUMENT
  * or TFM_MODE_INLINE. Returns a standalone TFMB document with UTF-8 byte spans.
  *
  * # Safety
- * Keep the parser and source byte range live and immutable during this call.
+ * Keep the grammar and source byte range live and immutable during this call.
  */
-struct TfmBuffer tfm_parse(const struct TfmParser *parser,
+struct TfmBuffer tfm_parse(const struct TfmGrammar *grammar,
                            const uint8_t *source,
                            size_t source_len,
                            uint32_t mode);
 
 /**
- * Parses Markdown and returns TFMB with a syntax section.
- * Uses the same source and mode as tfm_parse.
+ * Parses raw UTF-8 Markdown in the given mode. Returns TFMR with the prepared
+ * document and syntax sections and a JSON results array, including [] for zero jobs.
  *
  * # Safety
  * Keep the parser and source byte range live and immutable during this call.
  */
-struct TfmBuffer tfm_parse_with_syntax(const struct TfmParser *parser,
+struct TfmBuffer tfm_parse_prepared(const struct TfmParser *parser,
+                                    const uint8_t *source,
+                                    size_t source_len,
+                                    uint32_t mode);
+
+/**
+ * Parses Markdown and returns TFMR containing a TFMB document and binary syntax.
+ * Uses the same source and mode as tfm_parse.
+ *
+ * # Safety
+ * Keep the grammar and source byte range live and immutable during this call.
+ */
+struct TfmBuffer tfm_parse_with_syntax(const struct TfmGrammar *grammar,
                                        const uint8_t *source,
                                        size_t source_len,
                                        uint32_t mode);
 
 /**
- * Pass (NULL, 0) for traQ v1 or pass a GrammarConfiguration JSON object.
+ * Prepares an immutable parser from ProjectionOptions JSON with ast, optional
+ * syntax and ordered jobs. syntax=true requires ast=true.
  * Success returns {"ok":null} and writes a new handle. Failure writes NULL.
  *
  * # Safety
- * A non-null out_parser must point to a writable, aligned pointer slot distinct
- * from the configuration. Non-null input must be readable and immutable for
- * configuration_len bytes for the duration of this call.
+ * Keep the grammar and options live and immutable for this call. A non-null
+ * out_parser must be a writable, aligned pointer slot distinct from both.
  */
-struct TfmBuffer tfm_parser_create(const uint8_t *configuration,
-                                   size_t configuration_len,
+struct TfmBuffer tfm_parser_create(const struct TfmGrammar *grammar,
+                                   const uint8_t *options,
+                                   size_t options_len,
                                    struct TfmParser **out_parser);
 
 /**
@@ -127,18 +162,6 @@ struct TfmBuffer tfm_parser_create(const uint8_t *configuration,
  * All calls using this parser must have completed before freeing it.
  */
 void tfm_parser_free(struct TfmParser *parser);
-
-/**
- * Takes a DocumentProjections JSON request with source, ast and ordered jobs.
- * With ast=true, returns TFMB with a JSON results array in the last section.
- *
- * # Safety
- * Keep the parser and request byte range live and immutable during this call.
- */
-struct TfmBuffer tfm_project_document(const struct TfmParser *parser,
-                                      const uint8_t *request,
-                                      size_t request_len,
-                                      uint32_t mode);
 
 /**
  * Consumes a standalone TFMB document and returns plain text as a JSON string in ok.

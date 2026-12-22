@@ -14,8 +14,8 @@ test('traQ presentation combines tables, marks, spoilers, math, and highlighted 
 
   for (const expected of [
     '<table>',
-    'text-align:left',
-    'text-align:right',
+    'class="tfm-align-left"',
+    'class="tfm-align-right"',
     '<strong>a</strong>',
     '<mark>mark</mark>',
     '<s>strike</s>',
@@ -55,7 +55,7 @@ test('stamp resolvers are isolated and unrecognized effects preserve escaped sou
   expect(first.render(document)).toMatch(/first\.example\/stamp/)
   expect(second.render(document)).toMatch(/second\.example\/icon/)
   expect(first.render(document)).not.toMatch(/second\.example/)
-  expect(first.render(document)).toMatch(/background-color: #ff0000/)
+  expect(first.render(document)).toContain('fill="#ff0000"')
 
   expect(
     first.render(parser.parseInline(':wave.unknown:')),
@@ -95,8 +95,8 @@ test('stamp presentation uses parsed kinds and effects without matching color su
   const output = view.render(parser.parseInline(source))
   expect(output).toContain('https://stamps.example/foo0x123456')
   expect(output).toContain('https://stamps.example/0x1234567')
-  expect(output).toContain('background-color: #123456;')
-  expect(output).toContain('background-color: hsl(0, 20.5%, 30%);')
+  expect(output).toContain('fill="#123456"')
+  expect(output).toContain('fill="hsl(0, 20.5%, 30%)"')
 
   expect(view.render(parser.parseInline(':foohsl(0, 20%, 30%):'))).toBe(
     ':foohsl(0, 20%, 30%):'
@@ -145,8 +145,8 @@ test('hex color stamps render complete RGB and RGBA values without resolving ima
     })
 
     const html = view.render(document)
-    expect(html).toContain(`background-color: #${digits};`)
-    expect(html).toContain(`title=":0x${digits}:"`)
+    expect(html).toContain(`fill="#${digits}"`)
+    expect(html).toContain(`aria-label=":0x${digits}:"`)
 
     if (literal.includes('.rotate.small')) {
       expect(html).toContain('emoji-effect rotate small')

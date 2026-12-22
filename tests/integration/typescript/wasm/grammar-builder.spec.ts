@@ -1,13 +1,18 @@
+import { defineVariant } from '@traq-flavored-markdown/core'
 import { syntax as commonmark } from '@traq-flavored-markdown/plugin-commonmark/syntax'
 import { syntax as extensions } from '@traq-flavored-markdown/plugin-extensions/syntax'
-import { Grammar } from '@traq-flavored-markdown/sdk'
+import { syntax as traq } from '@traq-flavored-markdown/plugin-traq/syntax'
+import {
+  Grammar,
+  ast,
+  combine,
+  grammarOf,
+  v1
+} from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
-import {
-  createProcessingRuntime,
-  presets
-} from '../../../support/traq-markdown.ts'
+import { createProcessingRuntime } from '../../../support/traq-markdown.ts'
 import { snapshot } from './snapshot.ts'
 
 const bytes = await file(
@@ -17,122 +22,100 @@ const { source, children, markers } = await file(
   new URL('../../../fixtures/traq/grammar-builder.json', import.meta.url)
 ).json()
 
-test('builds and processes a profile recipe with batched grammar edits', async () => {
-  const runtime = await createProcessingRuntime(bytes)
+test('a grammar is reusable across runtimes and detached from its wire snapshot', async () => {
+  const draft = v1.without(extensions.math)
+  const copy = draft.configuration()
+  copy.plugins.length = 0
+  copy.order = 'unknown'
 
-  try {
-    const draft = presets.traq.v1.withoutPlugin(extensions.math)
-    const parser = runtime.createParser(draft)
-    const parsed = parser.parseInlineWithSyntax(source)
-    expect(snapshot(parsed.document)).toEqual({ source, children })
-    expect(parsed.syntax.nodes[1]?.source?.markers).toEqual(markers)
-    const result = parser.processInline(source, {
-      ast: doc => doc,
-      text: runtime.createPlainTextRenderer().render
-    })
-    expect(result.ast.children).toEqual(parsed.document.children)
+  for (let index = 0; index < 2; index++) {
+    using runtime = await createProcessingRuntime(bytes)
+    const grammar = runtime.compile(draft)
+    const parsed = grammar.withOutput(ast.withSyntax()).parseInline(source)
+    expect(snapshot(parsed)).toEqual({ source, children })
+    expect(parsed.syntaxFor(parsed.children[1]!)?.markers).toEqual(markers)
 
-    const restored = runtime.createParser(draft.withPlugin(extensions.math))
-    expect(restored.parseInline(source).children).toEqual(
-      runtime.createParser(presets.traq.v1).parseInline(source).children
-    )
-    const copy = draft.configuration()
-    copy.recipe.plugins.length = 0
-    copy.edits.length = 0
-    expect(snapshot(runtime.createParser(draft).parseInline(source))).toEqual({
-      source,
-      children
-    })
-  } finally {
-    runtime.dispose()
+    const result = grammar
+      .withOutput(combine({ ast, text: runtime.createPlainTextRenderer() }))
+      .parseInline(source)
+    expect(result.ast.children).toEqual(parsed.children)
+    expect(result.text).toBe('$x$ 日')
   }
 })
 
-test('reports the failing edit and builds from catalog rules', async () => {
-  const runtime = await createProcessingRuntime(bytes)
+test('grammarOf merges repeated plugins and preserves explicit choices in any order', () => {
+  const { spoiler } = traq
+  const first = grammarOf(spoiler, commonmark.core, spoiler.bang, spoiler.bang)
+  const second = grammarOf(spoiler.bang, spoiler, commonmark.core)
+  expect(first.configuration()).toEqual(second.configuration())
+  expect(first.with(spoiler).configuration()).toEqual(second.configuration())
+  expect(first.order).toBe(v1.order)
 
-  try {
-    const catalog = runtime.capabilities.catalog
-    const copy = runtime.capabilities.catalog
-    copy.plugins.pop()
-    expect(runtime.capabilities.catalog.plugins).toHaveLength(
-      catalog.plugins.length
-    )
-    const common =
-      catalog.plugins[
-        catalog.pluginExports.find(
-          plugin => plugin.group + '/' + plugin.member === commonmark.core
-        )!.id
-      ]!
-    const math =
-      catalog.plugins[
-        catalog.pluginExports.find(
-          plugin => plugin.group + '/' + plugin.member === extensions.math
-        )!.id
-      ]!
-    const rule = math.rules[0]!
-    const anchor = common.rules.find(
-      id => catalog.rules[id]?.phase === catalog.rules[rule]?.phase
-    )!
-    const draft = new Grammar()
-      .withPlugin(commonmark.core)
-      .withPlugin(extensions.math)
-      .withRuleBefore(rule, anchor)
-      .withoutPlugin(extensions.math)
-      .withRuleBefore(rule, anchor)
+  const custom = defineVariant(spoiler, 'custom')
+  expect(() => grammarOf(spoiler.bang, custom)).toThrow(TypeError)
+  expect(() => grammarOf(custom, spoiler, spoiler.bang)).toThrow(TypeError)
+  expect(first.with(custom).configuration()).toEqual(
+    grammarOf(commonmark.core, custom).configuration()
+  )
+  expect(first.without(spoiler).with(spoiler).configuration()).toEqual(
+    grammarOf(commonmark.core, spoiler).configuration()
+  )
+})
 
+test('plugins regain their profile precedence when selected again', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  const restored = v1
+    .without(extensions.table)
+    .without(extensions.math)
+    .with(extensions.math)
+    .with(extensions.table)
+  expect(restored.configuration()).toEqual(v1.configuration())
+
+  const custom = grammarOf(extensions.table, extensions.math, commonmark.core)
+  const reordered = grammarOf(
+    commonmark.core,
+    extensions.math,
+    extensions.table
+  )
+  const sample = 'a | b\n--- | ---\n$x$ | y\n'
+  const expected = snapshot(runtime.compile(v1).withOutput(ast).parse(sample))
+
+  for (const grammar of [restored, custom, reordered]) {
+    using compiled = runtime.compile(grammar)
+    expect(snapshot(compiled.withOutput(ast).parse(sample))).toEqual(expected)
+  }
+
+  expect(
+    Grammar.of('commonmark', commonmark.core).with(commonmark.html).order
+  ).toBe('commonmark')
+})
+
+test('the catalog reports available orders and variants, with precise errors for unknown choices', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  const catalog = runtime.capabilities.catalog
+  expect(catalog.orders).toContain(v1.order)
+  const spoiler = catalog.pluginExports.find(
+    ({ group, member }) => group === 'traq' && member === 'spoiler'
+  )
+  expect(spoiler?.variants).toEqual(['bang'])
+  catalog.plugins.length = 0
+  expect(runtime.capabilities.catalog.plugins.length).toBeGreaterThan(0)
+
+  for (const [grammar, path] of [
+    [Grammar.of('missing', commonmark.core), '$.order'],
+    [grammarOf({ plugin: 'missing' }), '$.plugins[0]'],
+    [
+      grammarOf(commonmark.core, defineVariant(traq.spoiler, 'pipe')),
+      '$.plugins[1]'
+    ]
+  ] as const) {
     let failure: unknown
     try {
-      runtime.createParser(draft)
+      runtime.compile(grammar)
     } catch (error) {
       failure = error
     }
 
-    expect(failure).toMatchObject({
-      code: 'invalid_request',
-      path: '$.edits[4]'
-    })
-
-    const orderedDraft = new Grammar()
-      .withPlugin(commonmark.core)
-      .withRuleOrder(common.rules)
-    expect(orderedDraft.configuration()).toEqual({
-      recipe: { plugins: [], before: [] },
-      edits: [
-        { type: 'addPlugin', plugin: commonmark.core },
-        { type: 'setRuleOrder', order: common.rules }
-      ]
-    })
-
-    const ordered = runtime.createParser(orderedDraft)
-    expect(snapshot(ordered.parseInline(source))).toEqual({
-      source,
-      children
-    })
-  } finally {
-    runtime.dispose()
-  }
-})
-
-test('reports rules missing from the selected profile', async () => {
-  const runtime = await createProcessingRuntime(bytes)
-
-  try {
-    const recipe = presets.traq.v1.configuration().recipe
-    recipe.plugins = recipe.plugins.filter(name => name !== extensions.math)
-
-    let failure: unknown
-    try {
-      runtime.createParser(new Grammar(recipe))
-    } catch (error) {
-      failure = error
-    }
-
-    expect(failure).toMatchObject({
-      code: 'invalid_request',
-      path: '$.recipe'
-    })
-  } finally {
-    runtime.dispose()
+    expect(failure).toMatchObject({ code: 'invalid_request', path })
   }
 })

@@ -13,7 +13,9 @@ pub mod nodes;
 mod projections;
 mod reply;
 
-pub use abi::{DocumentProjections, create_extractor, create_renderer, processing_error};
+pub use abi::{
+    DocumentProjections, ProjectionOptions, create_extractor, create_renderer, processing_error,
+};
 pub use grammar::{compile, parse, parse_with_syntax};
-pub use projections::{PreparedProjections, ProjectionConsumers};
+pub use projections::{ProjectionConsumers, ProjectionPlan};
 pub use reply::{Output, source};

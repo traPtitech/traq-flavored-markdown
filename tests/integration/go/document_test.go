@@ -1,7 +1,6 @@
 package integration
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -11,19 +10,10 @@ import (
 )
 
 func TestValidatedSnapshotsAcrossConsumers(t *testing.T) {
-	ctx := context.Background()
-	runtime, err := traqruntime.NewRuntime(ctx)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer runtime.Close()
-	parser, err := runtime.NewParser(ctx, traqRecipe)
-
-	if err != nil {
-		t.Fatal(err)
-	}
+	ctx := t.Context()
+	runtime := newRuntime(t)
+	grammar := compileGrammar(t, runtime, traqGrammar)
+	parser := withOutput(t, grammar, markdown.AST())
 
 	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
 

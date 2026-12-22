@@ -1,17 +1,95 @@
 package traqruntime
 
 import (
+	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
+func embeddingPlan(t *testing.T, source string, candidates ...ReferenceEmbeddingCandidate) ReferenceEmbeddingPlan {
+	t.Helper()
+
+	raw, err := json.Marshal(struct {
+		Candidates []ReferenceEmbeddingCandidate `json:"candidates"`
+	}{Candidates: append([]ReferenceEmbeddingCandidate{}, candidates...)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plan, err := decodeEmbeddingPlan(source, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return plan
+}
+
+func TestEmbeddingRejectsMalformedRepliesBeforeResolution(t *testing.T) {
+	const source = "@é"
+	const valid = `{"start":0,"end":3,"kind":"user","name":"é","raw":"@é"}`
+
+	for _, candidate := range []string{
+		`{"start":0,"end":3,"kind":"group","name":"é","raw":"@x"}`,
+		`{"start":0,"end":2,"kind":"group","name":"é","raw":"@"}`,
+		`{"start":2,"end":3,"kind":"group","name":"é","raw":"é"}`,
+		`{"start":0,"end":4,"kind":"group","name":"é","raw":"@é"}`,
+		`{"start":0,"end":0,"kind":"group","name":"é","raw":""}`,
+		`{"start":0,"end":3,"kind":"file","name":"é","raw":"@é"}`,
+		`{}`,
+	} {
+		raw := []byte(`{"candidates":[` + valid + "," + candidate + "]}")
+		plan, err := decodeEmbeddingPlan(source, raw)
+		var detail *markdown.Error
+
+		if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeTransportError || detail.Operation != operationParsePrepared.OperationName() {
+			t.Errorf("expected malformed projection for %s, got %v", candidate, err)
+		}
+
+		if len(plan.Candidates()) != 0 {
+			t.Fatalf("published a partial plan for %s", candidate)
+		}
+	}
+}
+
+func TestEmbeddingAttemptsOverlapsUntilFirstResolution(t *testing.T) {
+	plan := embeddingPlan(t, "@ab @c",
+		ReferenceEmbeddingCandidate{End: 2, Kind: ReferenceKindUser, Name: "a", Raw: "@a"},
+		ReferenceEmbeddingCandidate{End: 3, Kind: ReferenceKindGroup, Name: "ab", Raw: "@ab"},
+		ReferenceEmbeddingCandidate{Start: 4, End: 6, Kind: ReferenceKindUser, Name: "c", Raw: "@c"},
+	)
+
+	for _, test := range []struct {
+		first bool
+		calls []string
+		want  string
+	}{
+		{true, []string{"a", "c"}, `!{"type":"user","raw":"@a","id":"a"}b @c`},
+		{false, []string{"a", "ab", "c"}, `!{"type":"group","raw":"@ab","id":"ab"} @c`},
+	} {
+		var calls []string
+		result, err := plan.Apply(func(_ ReferenceKind, name string) (string, bool) {
+			calls = append(calls, name)
+			if name == "c" {
+				return "", true
+			}
+
+			return name, name != "a" || test.first
+		})
+
+		if err != nil || result != test.want || !reflect.DeepEqual(calls, test.calls) {
+			t.Errorf("got %q after %v: %v", result, calls, err)
+		}
+	}
+}
+
 func TestEmbeddingUsesJavaScriptJSONEscaping(t *testing.T) {
 	const source = "@R&D<>"
-	plan := ReferenceEmbeddingPlan{source: source, candidates: []ReferenceEmbeddingCandidate{
-		{Start: 0, End: uint32(len(source)), Raw: source, Name: "r&d<>", Kind: ReferenceKindGroup},
-	}}
+	plan := embeddingPlan(t, source, ReferenceEmbeddingCandidate{
+		Start: 0, End: uint32(len(source)), Raw: source, Name: "r&d<>", Kind: ReferenceKindGroup,
+	})
 
 	result, err := plan.Apply(func(ReferenceKind, string) (string, bool) {
 		return "a&b<c>\u2028\\u2029", true
@@ -23,27 +101,23 @@ func TestEmbeddingUsesJavaScriptJSONEscaping(t *testing.T) {
 }
 
 func TestEmbeddingErrorsRetainCodeAndOperation(t *testing.T) {
-	plan := ReferenceEmbeddingPlan{source: "@a", candidates: []ReferenceEmbeddingCandidate{
-		{Start: 0, End: 2, Raw: "@a", Name: "a", Kind: ReferenceKindUser},
-	}}
+	plan := embeddingPlan(t, "@a", ReferenceEmbeddingCandidate{End: 2, Raw: "@a", Name: "a", Kind: ReferenceKindUser})
+
 	for _, test := range []struct {
-		source  string
 		resolve func(ReferenceKind, string) (string, bool)
 		code    markdown.ErrorCode
 	}{
-		{source: "@a", code: markdown.ErrorCodeInvalidRequest},
-		{source: "\xff", code: markdown.ErrorCodeInvalidUTF8},
-		{source: "@a", resolve: func(ReferenceKind, string) (string, bool) { return "\xff", true }, code: markdown.ErrorCodeInvalidUTF8},
+		{code: markdown.ErrorCodeInvalidRequest},
+		{resolve: func(ReferenceKind, string) (string, bool) { return "\xff", true }, code: markdown.ErrorCodeInvalidUTF8},
 	} {
-		plan.source = test.source
 		_, err := plan.Apply(test.resolve)
 		var detail *markdown.Error
 		if !errors.As(err, &detail) || detail.Code != test.code || detail.Operation != "embedReferences" {
-			t.Errorf("source %q: expected %s in embedReferences, got %v", test.source, test.code, err)
+			t.Errorf("expected %s in embedReferences, got %v", test.code, err)
 		}
 	}
 
-	if result, err := (ReferenceEmbeddingPlan{source: "@a"}).Apply(nil); result != "@a" || err != nil {
+	if result, err := embeddingPlan(t, "@a").Apply(nil); result != "@a" || err != nil {
 		t.Fatalf("empty plan: %q, %v", result, err)
 	}
 }

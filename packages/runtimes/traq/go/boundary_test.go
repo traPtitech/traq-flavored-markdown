@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
@@ -25,10 +26,10 @@ func TestConfigurationBoundsBeforeEncodingAndInstantiation(t *testing.T) {
 	}
 }
 
-func TestEmbeddingPreservesSourceBytesAndPreflightsCandidates(t *testing.T) {
+func TestEmbeddingPreservesSourceBytes(t *testing.T) {
 	source := "\ufeff@é\r\n\x00"
-	plan := ReferenceEmbeddingPlan{source: source, candidates: []ReferenceEmbeddingCandidate{{Kind: ReferenceKindUser, Name: "é", Raw: "@é", Start: 3, End: 6}}}
-	unchanged, err := (ReferenceEmbeddingPlan{source: source}).Apply(func(ReferenceKind, string) (string, bool) { t.Fatal("unexpected resolver"); return "", false })
+	plan := embeddingPlan(t, source, ReferenceEmbeddingCandidate{Kind: ReferenceKindUser, Name: "é", Raw: "@é", Start: 3, End: 6})
+	unchanged, err := embeddingPlan(t, source).Apply(func(ReferenceKind, string) (string, bool) { t.Fatal("unexpected resolver"); return "", false })
 
 	if err != nil || unchanged != source {
 		t.Fatalf("no-op %q %v", unchanged, err)
@@ -39,26 +40,13 @@ func TestEmbeddingPreservesSourceBytesAndPreflightsCandidates(t *testing.T) {
 	if err != nil || !strings.HasPrefix(result, "\ufeff!{") || !strings.HasSuffix(result, "\r\n\x00") {
 		t.Fatalf("%q %v", result, err)
 	}
-
-	plan.candidates = append(plan.candidates, ReferenceEmbeddingCandidate{Kind: ReferenceKindUser, Raw: "bad", Start: 4, End: 99})
-	calls := 0
-
-	if _, err := plan.Apply(func(ReferenceKind, string) (string, bool) { calls++; return "id", true }); err == nil || calls != 0 {
-		t.Fatalf("malformed candidate passed resolver: %v, calls=%d", err, calls)
-	}
-
-	plan.candidates = plan.candidates[:1]
-
-	if _, err := plan.Apply(func(ReferenceKind, string) (string, bool) { return string([]byte{0xff}), true }); err == nil {
-		t.Fatal("accepted lossy identifier")
-	}
 }
 
 func TestEmbeddingResolverCannotChangeValidatedPlan(t *testing.T) {
-	plan := ReferenceEmbeddingPlan{source: "@a @b", candidates: []ReferenceEmbeddingCandidate{
-		{Kind: ReferenceKindUser, Name: "a", Raw: "@a", Start: 0, End: 2},
-		{Kind: ReferenceKindUser, Name: "b", Raw: "@b", Start: 3, End: 5},
-	}}
+	plan := embeddingPlan(t, "@a @b",
+		ReferenceEmbeddingCandidate{Kind: ReferenceKindUser, Name: "a", Raw: "@a", Start: 0, End: 2},
+		ReferenceEmbeddingCandidate{Kind: ReferenceKindUser, Name: "b", Raw: "@b", Start: 3, End: 5},
+	)
 
 	var seen []string
 
@@ -96,11 +84,19 @@ func TestZeroAndNilResources(t *testing.T) {
 	}
 	defer runtime.Close()
 
-	parser, err := runtime.NewParser(ctx, markdown.Grammar{}.WithPlugin("commonmark/core"))
+	grammar, err := runtime.Compile(ctx, traqprofile.V1())
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	defer grammar.Close()
+
+	parser, err := grammar.WithOutput(ctx, markdown.AST())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer parser.Close()
 	document, err := parser.Parse(ctx, "")
 	if err != nil {
 		t.Fatal(err)

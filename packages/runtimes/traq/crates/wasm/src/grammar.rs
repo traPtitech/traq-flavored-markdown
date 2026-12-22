@@ -1,18 +1,37 @@
-use crate::{buffers::IO, contract};
+use crate::{buffers::IO, contract, projections::Projections};
 use markdown_runtime_wire::Error;
 use std::cell::RefCell;
 use traq_markdown_grammar::Grammar;
 
-thread_local! { static GRAMMAR: RefCell<Option<Grammar>> = const { RefCell::new(None) }; }
+struct Session {
+    grammar: Grammar,
+    projections: Projections,
+}
+
+thread_local! { static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) }; }
 
 pub(super) fn with_grammar<T>(f: impl FnOnce(&Grammar) -> Result<T, Error>) -> Result<T, Error> {
-    GRAMMAR.with_borrow(|grammar| f(grammar.as_ref().ok_or_else(Error::not_configured)?))
+    SESSION.with_borrow(|session| f(&session.as_ref().ok_or_else(Error::not_configured)?.grammar))
+}
+
+pub(super) fn with_projections<T>(
+    f: impl FnOnce(&Grammar, &mut Projections) -> Result<T, Error>,
+) -> Result<T, Error> {
+    SESSION.with_borrow_mut(|session| {
+        let session = session.as_mut().ok_or_else(Error::not_configured)?;
+        f(&session.grammar, &mut session.projections)
+    })
 }
 
 pub(super) fn configure_grammar() -> u32 {
     IO.with_borrow_mut(|io| {
         let result = (|| {
-            GRAMMAR.set(Some(traq_markdown_wire::compile(io.source()?)?));
+            let grammar = traq_markdown_wire::compile(io.source()?)?;
+            SESSION.set(Some(Session {
+                grammar,
+                projections: Projections::default(),
+            }));
+
             Ok(contract::configured())
         })();
 

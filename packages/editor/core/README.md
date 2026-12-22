@@ -1,0 +1,55 @@
+# Markdown editing primitives
+
+`@traq-flavored-markdown/editor-core` provides source analysis, text edit plans
+and the reference and preview contracts used by browser editors. These modules
+can also run in a worker or on the server.
+
+## Plan an edit
+
+Use a parser with `ast.withSyntax()` when an operation needs Markdown context.
+The traQ profile supplies the container, list and literal rules.
+
+```ts
+import { planLineBreak } from '@traq-flavored-markdown/editor-core'
+import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { analyzeForEditing } from '@traq-flavored-markdown/traq/editor'
+
+using runtime = await createRuntime()
+using grammar = runtime.compile(v1)
+using parser = grammar.withOutput(ast.withSyntax())
+
+const source = '> 12. item'
+const plan = planLineBreak(
+  source,
+  { from: source.length, to: source.length },
+  {
+    analyze: text => analyzeForEditing(parser.parse(text))
+  }
+)
+
+let next = source
+
+for (const { from, to, text } of [...plan.changes].reverse()) {
+  next = next.slice(0, from) + text + next.slice(to)
+}
+```
+
+Apply changes from the end of the original string. The plan's selection
+addresses the resulting string. All ranges are half-open UTF-16 intervals.
+`planIndent` and `planLineBreak` handle source line endings and reject positions
+inside surrogate pairs.
+
+## Connect a profile
+
+`createEditingAnalyzer` interprets the syntax facts of a parsed document. Supply
+the roles of quote, list and literal nodes, the quote prefix and a function
+for continuing or nesting list markers. The result retains AST nodes, disjoint
+marker and content ranges, and the prefixes of each line.
+
+`MarkdownServices<Host>` combines analysis and a renderer that mounts an inline
+preview into a host. A browser editor supplies an `HTMLElement` as the host.
+
+`ReferenceCodec.scan` yields ordered, disjoint, nonempty ranges in the stored
+source. `encode` produces the spelling for a new reference. In the editing
+string, `partsToProjectedText` represents each reference with one U+FFFC code
+unit. `partsToDisplayText` uses the supplied label for display and copying.

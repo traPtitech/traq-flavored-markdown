@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
@@ -43,7 +44,14 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 		t.Fatalf("expected an unavailable extension, got %v", err)
 	}
 
-	parser, err := runtime.NewParser(ctx, markdown.Grammar{}.WithPlugin("commonmark/core"))
+	grammar, err := runtime.Compile(ctx, traqprofile.V1())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer grammar.Close()
+
+	parser, err := grammar.WithOutput(ctx, markdown.AST())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,12 +67,13 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 		operation spi.Operation
 		code      markdown.ErrorCode
 	}{
-		{wrongContract, operationProjectDocument, markdown.ErrorCodeContractMismatch},
+		{wrongContract, operationPrepareParser, markdown.ErrorCodeContractMismatch},
 		{extension, parseOperation, markdown.ErrorCodeInvalidRequest},
 	} {
-		var text string
-		output := spi.ProjectWasm(&text, check.extension, check.operation, nil, nil, func(_ string, raw []byte) (string, error) { return decodeText(raw) })
-		err := parser.Process(ctx, "", output)
+		ops := parserOperations
+		ops.Prepare = check.operation
+		output := markdown.NativeOutput(check.extension, ops, nil, nil, func(_ string, raw []byte) (string, error) { return decodeText(raw) })
+		_, err := grammar.WithOutput(ctx, output)
 		var detail *markdown.Error
 		if !errors.As(err, &detail) || detail.Code != check.code || detail.Operation != check.operation.Name {
 			t.Errorf("expected %s from %s, got %v", check.code, check.operation.Name, err)

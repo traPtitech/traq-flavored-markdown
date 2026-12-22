@@ -71,12 +71,13 @@ type Runtime struct {
 
 // Instance serializes execution and validation. Canceled executions can be retried.
 type Instance struct {
-	runtime   *Runtime
-	configure Operation
-	config    string
-	module    api.Module
-	gate      chan struct{}
-	closed    bool
+	runtime      *Runtime
+	configure    Operation
+	config       string
+	module       api.Module
+	gate         chan struct{}
+	closed       bool
+	lastParserID uint32
 }
 
 func NewRuntime(ctx context.Context, wasm []byte, artifact Artifact) (result *Runtime, err error) {
@@ -117,6 +118,10 @@ func NewRuntime(ctx context.Context, wasm []byte, artifact Artifact) (result *Ru
 
 		if selected.ContractID == "" {
 			return nil, withCloseError(failure(ErrorCodeContractMismatch, "missing runtime contract ID"), rt.Close(context.Background()))
+		}
+
+		if artifact.ContractID != "" && selected.ContractID != artifact.ContractID {
+			return nil, withCloseError(failure(ErrorCodeContractMismatch, "Wasm contract does not match the runtime bindings"), rt.Close(context.Background()))
 		}
 
 		if limits := selected.Limits; limits != nil {
@@ -340,20 +345,27 @@ func CallDecoded[T any](ctx context.Context, i *Instance, operation Operation, i
 
 	defer i.unlock()
 
-	// Wazero interrupts a canceled execution by closing the module. Keep the
-	// configuration so the next request can start with fresh Wasm state.
-	if i.module == nil {
-		if err := i.open(ctx); err != nil {
-			return result, i.poison(err)
-		}
-	}
-
-	raw, err := i.call(ctx, operation, input, args...)
+	raw, err := i.callConfigured(ctx, operation, input, args...)
 	if err != nil {
 		return result, err
 	}
 
-	result, err = decode(raw)
+	return decodeSuccess(i, raw, decode)
+}
+
+// Traps and canceled executions discard the module but preserve the grammar.
+func (i *Instance) callConfigured(ctx context.Context, operation Operation, input string, args ...uint64) (json.RawMessage, error) {
+	if i.module == nil {
+		if err := i.open(ctx); err != nil {
+			return nil, i.poison(err)
+		}
+	}
+
+	return i.call(ctx, operation, input, args...)
+}
+
+func decodeSuccess[T any](i *Instance, raw []byte, decode func([]byte) (T, error)) (T, error) {
+	result, err := decode(raw)
 	if err != nil {
 		var zero T
 		return zero, i.poison(causedFailure(ErrorCodeTransportError, err))
@@ -546,8 +558,18 @@ func (i *Instance) invoke(ctx context.Context, name string, args ...uint64) (uin
 func decodeReply(output []byte, operation Operation, contractID string, decodeError func(json.RawMessage) (*Error, error)) (json.RawMessage, error) {
 	malformed := func() (json.RawMessage, error) { return nil, failure(ErrorCodeTransportError, "malformed Wasm reply") }
 
-	if len(output) >= contract.HeaderSize && contract.Header(output).Magic() == contract.DocumentMagic && (operation.Result == "document" || operation.Result == "syntax" || operation.Result == "processing") {
-		return bytes.Clone(output), nil
+	binaryReply := true
+	switch operation.Result {
+	case "document":
+		if len(output) >= contract.HeaderSize && contract.Header(output).Magic() == contract.DocumentMagic {
+			return bytes.Clone(output), nil
+		}
+	case "syntax", "processing":
+		if len(output) >= contract.ReplySize && contract.Reply(output).Magic() == contract.ReplyMagic {
+			return bytes.Clone(output), nil
+		}
+	default:
+		binaryReply = false
 	}
 
 	if contract.ValidateJSON(output) != nil {
@@ -573,7 +595,7 @@ func decodeReply(output []byte, operation Operation, contractID string, decodeEr
 	}
 
 	raw, ok := reply["ok"]
-	if !ok {
+	if !ok || binaryReply {
 		return malformed()
 	}
 

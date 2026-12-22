@@ -12,10 +12,7 @@ type WasmExtension = wasm.WasmExtension
 type WasmSession = wasm.WasmSession
 type Operation = wasm.Operation
 type Signature = wasm.Signature
-type Output = wasm.Output
-
-// FailedOutput reports a configuration error when the parser validates the batch.
-func FailedOutput(err error) Output { return wasm.FailedOutput(err) }
+type ParserOperations = wasm.ParserOperations
 
 // WithOperation annotates host validation errors with the corresponding wire operation.
 func WithOperation(err error, operation string) error { return wasm.WithOperation(err, operation) }
@@ -26,11 +23,6 @@ func CallExtension[T any](ctx context.Context, s *WasmSession, operation Operati
 }
 
 // CallDocument encodes an existing document with the target session's layout.
-func CallDocument[T any](ctx context.Context, s *WasmSession, operation Operation, document *ast.Document, decode func([]byte) (T, error), params ...uint64) (T, error) {
+func CallDocument[T any](ctx context.Context, s *WasmSession, operation Operation, document ast.View, decode func([]byte) (T, error), params ...uint64) (T, error) {
 	return wasm.CallDocument(ctx, s, operation, document, decode, params...)
-}
-
-// ProjectWasm requests a native projection. Stateless projections use a nil session.
-func ProjectWasm[T any](target *T, extension WasmExtension, operation Operation, request any, session *WasmSession, decode func(source string, raw []byte) (T, error)) Output {
-	return wasm.ProjectWasm(target, extension, operation, request, session, decode)
 }

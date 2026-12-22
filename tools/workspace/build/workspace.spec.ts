@@ -17,9 +17,18 @@ test('selective builds generate only artifacts reachable from the requested pack
     ['plugin-extensions', ['core']],
     ['plugin-traq', ['core']],
     ['sdk', ['core']],
+    ['editor-core', ['core', 'sdk']],
+    ['editor-engine', ['editor-core']],
+    ['editor-vue', ['editor-engine', 'editor-core']],
     [
       'profile-traq',
-      ['sdk', 'plugin-commonmark', 'plugin-extensions', 'plugin-traq']
+      [
+        'sdk',
+        'editor-core',
+        'plugin-commonmark',
+        'plugin-extensions',
+        'plugin-traq'
+      ]
     ],
     ['runtime-traq', ['sdk']]
   ])
@@ -53,7 +62,7 @@ test('selective builds generate only artifacts reachable from the requested pack
         calls.push('metadata:runtime-traq')
       }
     },
-    new Set(['profile-traq', 'plugin-traq'])
+    new Set(['profile-traq', 'plugin-traq', 'editor-engine', 'editor-vue'])
   )
 
   await runTasks(tasks, ['build:core'])
@@ -76,9 +85,23 @@ test('selective builds generate only artifacts reachable from the requested pack
   expect(calls).not.toContain('styles:profile-traq')
 
   calls.length = 0
+  await runTasks(tasks, ['build:editor-vue'])
+  expect(calls).toContain('typescript:editor-core')
+  expect(calls).toContain('styles:editor-engine')
+
+  expect(calls.indexOf('styles:editor-vue')).toBeGreaterThan(
+    calls.indexOf('styles:editor-engine')
+  )
+
+  expect(calls).not.toContain('typescript:profile-traq')
+  expect(calls).not.toContain('wasm:runtime-traq')
+
+  calls.length = 0
   await runTasks(tasks, ['build:profile-traq'])
 
   expect(calls).toContain('styles:plugin-traq')
+  expect(calls).toContain('typescript:editor-core')
+  expect(calls).not.toContain('typescript:editor-engine')
 
   expect(calls.indexOf('styles:profile-traq')).toBeGreaterThan(
     calls.indexOf('styles:plugin-traq')

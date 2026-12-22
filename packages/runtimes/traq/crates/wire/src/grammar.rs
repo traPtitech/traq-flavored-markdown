@@ -1,50 +1,7 @@
-use markdown_runtime_wire::{Error, ParseMode};
-use traq_markdown_grammar::bindings::{GrammarConfiguration, GrammarConfigurationError};
-use traq_markdown_grammar::{Document, Grammar, Parser};
-
-pub fn parse(grammar: &Grammar, source: &str, mode: ParseMode) -> Result<Document, Error> {
-    let parser = Parser::new(grammar);
-
-    match mode {
-        ParseMode::Document => parser.parse(source).map_err(Error::from),
-        ParseMode::Inline => parser.parse_inline(source).map_err(Error::from),
-    }
-}
-
-pub fn parse_with_syntax(
-    grammar: &Grammar,
-    source: &str,
-    mode: ParseMode,
-) -> Result<traq_markdown_grammar::ParsedSyntax, Error> {
-    let parser = Parser::new(grammar);
-    let parsed = match mode {
-        ParseMode::Document => parser.parse_with_syntax(source),
-        ParseMode::Inline => parser.parse_inline_with_syntax(source),
-    }?;
-
-    Ok(parsed)
-}
+pub use markdown_runtime::{parse, parse_with_syntax};
+use markdown_runtime_wire::Error;
+use traq_markdown_grammar::{Grammar, bindings::syntax_catalog};
 
 pub fn compile(source: &str) -> Result<Grammar, Error> {
-    let configuration: GrammarConfiguration =
-        serde_json::from_str(source).map_err(Error::request)?;
-
-    configuration
-        .compile(traq_markdown_grammar::bindings::syntax_catalog())
-        .map_err(|error| match error {
-            GrammarConfigurationError::Recipe(cause) => {
-                let mut error = Error::request(cause);
-                error.path = Some("$.recipe".into());
-                error
-            }
-            GrammarConfigurationError::Edit { index, cause } => {
-                let mut error = Error::request(cause);
-                error.path = Some(format!("$.edits[{index}]").into());
-                error
-            }
-            GrammarConfigurationError::Limit => {
-                Error::request("grammar configuration limit exceeded")
-            }
-            GrammarConfigurationError::Build(cause) => Error::request(cause),
-        })
+    markdown_runtime::compile(syntax_catalog(), source)
 }

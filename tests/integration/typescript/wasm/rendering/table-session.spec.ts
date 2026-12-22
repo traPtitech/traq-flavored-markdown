@@ -1,4 +1,5 @@
 import { DocumentSchema } from '@traq-flavored-markdown/core'
+import { html } from '@traq-flavored-markdown/core/renderer'
 import {
   definitions as commonDefinitions,
   names as commonNames
@@ -31,10 +32,12 @@ test('table rows and cells participate in ancestry, handler replacement and rend
         ancestry.push(context.ancestors.map(parent => parent.kind))
         return next()
       })
-      handlers.replace(
-        definitions.Row,
-        (_node, context) =>
-          '<tr class="custom">' + context.renderChildren() + '</tr>\n'
+
+      handlers.replace(definitions.Row, (_node, ctx) =>
+        html.fragment(
+          ctx.element('tr', { class: 'custom' }, ctx.renderChildren()),
+          '\n'
+        )
       )
     }
   })
@@ -58,6 +61,8 @@ test('both message views use the canonical table with a custom schema', () => {
   const schema = new DocumentSchema<NodeVariant>(Object.values(sdkDefinitions))
   const input = schema.createDocument(document)
   const view = createMessageView({ origin: 'https://q.example.test' })
-  expect(view.renderStandard(input)).toContain('<th>head</th>')
-  expect(view.renderCondensed(input)).toContain('head')
+  const message = view.prepare(input)
+
+  expect(message.renderStandard()).toContain('<th>head</th>')
+  expect(message.renderCondensed()).toContain('head')
 })

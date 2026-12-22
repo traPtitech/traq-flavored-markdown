@@ -3,8 +3,6 @@
 #![forbid(unsafe_code)]
 
 use markdown_definitions::FeatureContract;
-#[cfg(feature = "syntax")]
-use std::sync::LazyLock;
 
 #[cfg(feature = "syntax")]
 mod linkify;
@@ -14,6 +12,8 @@ mod table;
 
 #[cfg(feature = "syntax")]
 pub use linkify::syntax as traq_linkify_syntax;
+#[cfg(feature = "syntax")]
+pub use profiles::syntax_catalog;
 pub use profiles::{GrammarProfile, TextProfile};
 pub use table::{FeatureId, all};
 
@@ -39,12 +39,7 @@ pub struct FeatureDefinition {
 }
 
 #[cfg(feature = "syntax")]
-pub fn commonmark_syntax() -> &'static markdown_commonmark_syntax::Syntax {
-    static SYNTAX: LazyLock<markdown_commonmark_syntax::Syntax> =
-        LazyLock::new(markdown_commonmark_syntax::Syntax::default);
-
-    &SYNTAX
-}
+pub use markdown_commonmark_features::syntax as commonmark_syntax;
 
 #[cfg(feature = "text")]
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -115,7 +110,12 @@ mod tests {
         }
 
         assert_eq!(
-            GrammarProfile::Commonmark.recipe().plugins,
+            GrammarProfile::Commonmark
+                .recipe()
+                .plugins
+                .iter()
+                .map(|p| p.plugin.as_str())
+                .collect::<Vec<_>>(),
             ["commonmark/core", "commonmark/html"]
         );
         assert!(
@@ -123,7 +123,7 @@ mod tests {
                 .recipe()
                 .plugins
                 .iter()
-                .any(|name| name == "commonmark/html")
+                .any(|selection| selection.plugin == "commonmark/html")
         );
     }
 

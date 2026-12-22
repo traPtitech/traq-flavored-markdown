@@ -10,9 +10,9 @@ import {
 import { expect, test } from 'bun:test'
 
 test('document contracts remain active when no renderer handles their nodes', () => {
-  const text = defineNode<{ kind: 'text'; data: { value: string } }>(
+  const text = defineNode(
     'text',
-    data =>
+    (data): data is { value: string } =>
       typeof data === 'object' &&
       data !== null &&
       'value' in data &&
@@ -82,22 +82,54 @@ test('document boundary errors identify the failing source path and resource', (
   }
 })
 
+test('owned documents retain their identity under compatible runtime limits', () => {
+  const schema = new DocumentSchema().withUnknownNodes()
+  const limits = { sourceBytes: 1, nodes: 1, depth: 1, payloadBytes: 4 }
+  const document = schema.createDocument(
+    {
+      source: 'x',
+      children: [
+        { kind: 'token', span: { start: 0, end: 1 }, data: { values: ['猫'] } }
+      ]
+    },
+    { limits }
+  )
+
+  expect(schema.createDocument(document, { limits })).toBe(document)
+
+  for (const [name, resource] of [
+    ['sourceBytes', 'source_bytes'],
+    ['nodes', 'nodes'],
+    ['depth', 'depth'],
+    ['payloadBytes', 'payload_bytes']
+  ] as const) {
+    let failure: unknown
+
+    try {
+      schema.createDocument(document, {
+        limits: { ...limits, [name]: limits[name] - 1 }
+      })
+    } catch (error) {
+      failure = error
+    }
+
+    expect(failure).toMatchObject({ code: 'resource_limit', resource })
+  }
+})
+
 test('schemas reuse owned snapshots and detach external inputs', () => {
   let validations = 0
 
-  const text = defineNode<{ kind: 'text'; data: { value: string } }>(
-    'text',
-    data => {
-      validations++
+  const text = defineNode('text', (data): data is { value: string } => {
+    validations++
 
-      return (
-        typeof data === 'object' &&
-        data !== null &&
-        'value' in data &&
-        typeof data.value === 'string'
-      )
-    }
-  )
+    return (
+      typeof data === 'object' &&
+      data !== null &&
+      'value' in data &&
+      typeof data.value === 'string'
+    )
+  })
 
   const schema = new DocumentSchema([text])
 
@@ -122,10 +154,7 @@ test('schemas reuse owned snapshots and detach external inputs', () => {
 })
 
 test('unknown node policy and typed renderer requirements are explicit', () => {
-  const text = defineNode<{ kind: 'text'; data: string }>(
-    'text',
-    data => typeof data === 'string'
-  )
+  const text = defineNode('text', data => typeof data === 'string')
 
   const schema = new DocumentSchema([text])
 
@@ -158,10 +187,10 @@ test('unknown node policy and typed renderer requirements are explicit', () => {
     /requires a document schema/
   )
 
-  const sameKindWithDifferentPayload = defineNode<{
-    kind: 'text'
-    data: number
-  }>('text', data => typeof data === 'number')
+  const sameKindWithDifferentPayload = defineNode(
+    'text',
+    data => typeof data === 'number'
+  )
 
   const unrelated = new DocumentSchema([
     sameKindWithDifferentPayload
@@ -176,10 +205,7 @@ test('unknown node policy and typed renderer requirements are explicit', () => {
 })
 
 test('cached narrowing accepts only the owned snapshot, never the mutable source node', () => {
-  const text = defineNode<{ kind: 'text'; data: string }>(
-    'text',
-    data => typeof data === 'string'
-  )
+  const text = defineNode('text', data => typeof data === 'string')
 
   const input = {
     kind: 'text',

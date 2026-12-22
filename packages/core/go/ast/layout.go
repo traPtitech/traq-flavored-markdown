@@ -195,10 +195,34 @@ func compileField(schema any, depth int) (field, error) {
 	return field{}, malformed
 }
 
-func (f field) read(r *contract.BinaryReader, budget *int) any {
-	*budget -= 1 + len(f.name)
-	if *budget < 0 || r.Err != nil {
+// Logical payload bytes count strings and array slots. Layout names and
+// zero-width fields still cost work when expanding a compact binary frame.
+type payloadBudget struct {
+	remaining int
+	work      int
+}
+
+func (b *payloadBudget) charge(n int) error {
+	if n > b.remaining {
+		return limit("$", "payload_bytes")
+	}
+
+	b.remaining -= n
+	return nil
+}
+
+func (b *payloadBudget) expand(r *contract.BinaryReader, n int) {
+	if n > b.work {
 		r.Err = malformed
+		return
+	}
+
+	b.work -= n
+}
+
+func (f field) read(r *contract.BinaryReader, budget *payloadBudget) any {
+	budget.expand(r, 1+len(f.name))
+	if r.Err != nil {
 		return nil
 	}
 
@@ -209,20 +233,29 @@ func (f field) read(r *contract.BinaryReader, budget *int) any {
 		return r.Bool()
 	case "string":
 		s := r.String()
-		*budget -= len(s)
+		if r.Err == nil {
+			r.Err = budget.charge(len(s))
+		}
 		return s
 	case "float":
 		if b := r.Take(8); b != nil {
 			return math.Float64frombits(order.Uint64(b))
 		}
 	case "literal":
-		*budget -= len(f.tag)
+		budget.expand(r, len(f.tag))
 		return f.tag
 	case "object":
+		if len(f.members) > budget.work {
+			r.Err = malformed
+			return nil
+		}
 		data := make(map[string]any, len(f.members))
 
 		for _, m := range f.members {
 			data[m.name] = m.read(r, budget)
+			if r.Err != nil {
+				return nil
+			}
 		}
 
 		return data
@@ -235,8 +268,11 @@ func (f field) read(r *contract.BinaryReader, budget *int) any {
 	case "array":
 		// Literal and empty-object items occupy zero bytes. Bound their count by the payload budget.
 		count := r.Uint()
-		if r.Err != nil || uint64(count) > uint64(*budget) {
+		if r.Err != nil || uint64(count) > uint64(budget.work) {
 			break
+		}
+		if r.Err = budget.charge(int(count)); r.Err != nil {
+			return nil
 		}
 
 		items := make([]any, int(count))
@@ -259,7 +295,7 @@ func (f field) read(r *contract.BinaryReader, budget *int) any {
 			return f.members[id].read(r, budget)
 		}
 
-		*budget -= len(f.variants[id])
+		budget.expand(r, len(f.variants[id]))
 		return f.variants[id]
 	}
 
@@ -267,7 +303,7 @@ func (f field) read(r *contract.BinaryReader, budget *int) any {
 	return nil
 }
 
-func (f field) write(out []byte, v any) ([]byte, error) {
+func (f field) write(out []byte, v any, budget *payloadBudget) ([]byte, error) {
 	switch f.kind {
 	case "uint":
 		if n, ok := v.(float64); ok && n >= 0 && n <= math.MaxUint32 && math.Trunc(n) == n {
@@ -279,6 +315,10 @@ func (f field) write(out []byte, v any) ([]byte, error) {
 		}
 	case "string":
 		if s, ok := v.(string); ok {
+			if err := budget.charge(len(s)); err != nil {
+				return nil, err
+			}
+
 			return append(binary.AppendUvarint(out, uint64(len(s))), s...), nil
 		}
 	case "boolean":
@@ -298,18 +338,22 @@ func (f field) write(out []byte, v any) ([]byte, error) {
 			return append(out, 0), nil
 		}
 
-		return f.members[0].write(append(out, 1), v)
+		return f.members[0].write(append(out, 1), v, budget)
 	case "array":
 		items, ok := v.([]any)
 		if !ok {
 			break
 		}
 
+		if err := budget.charge(len(items)); err != nil {
+			return nil, err
+		}
+
 		out = binary.AppendUvarint(out, uint64(len(items)))
 
 		for _, item := range items {
 			var err error
-			out, err = f.members[0].write(out, item)
+			out, err = f.members[0].write(out, item, budget)
 			if err != nil {
 				return nil, err
 			}
@@ -329,7 +373,7 @@ func (f field) write(out []byte, v any) ([]byte, error) {
 			}
 
 			var err error
-			out, err = m.write(out, value)
+			out, err = m.write(out, value, budget)
 			if err != nil {
 				return nil, err
 			}
@@ -350,7 +394,7 @@ func (f field) write(out []byte, v any) ([]byte, error) {
 
 		out = binary.AppendUvarint(out, uint64(index))
 		if f.kind == "choice" {
-			return f.members[index].write(out, v)
+			return f.members[index].write(out, v, budget)
 		}
 
 		return out, nil

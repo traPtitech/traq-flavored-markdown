@@ -17,8 +17,16 @@ internal object Jni {
 
     private external fun contract(): ByteArray
 
-    external fun createParser(
+    external fun createGrammar(
         configuration: ByteArray?,
+        out: LongArray,
+    ): ByteArray
+
+    external fun freeGrammar(handle: Long)
+
+    external fun prepareParser(
+        grammar: Long,
+        options: ByteArray,
         out: LongArray,
     ): ByteArray
 
@@ -36,9 +44,9 @@ internal object Jni {
         inline: Boolean,
     ): ByteArray
 
-    external fun project(
+    external fun parsePrepared(
         handle: Long,
-        request: ByteArray,
+        source: ByteArray,
         inline: Boolean,
     ): ByteArray
 

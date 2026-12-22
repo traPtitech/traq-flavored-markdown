@@ -1,10 +1,20 @@
-import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
+import {
+  definitions,
+  names
+} from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import { dom } from '@traq-flavored-markdown/profile-traq/adapters'
+import {
+  type PreviewHandlers,
+  analyzeForEditing,
+  createMarkdownServices,
+  preview
+} from '@traq-flavored-markdown/profile-traq/editor'
+import { ast } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
-import { expect, test } from 'bun:test'
+import { afterAll, expect, test } from 'bun:test'
 
 import {
-  createHtmlRenderer,
+  createMessageView,
   createRuntime,
   presets
 } from '../../../support/traq-markdown.ts'
@@ -14,13 +24,16 @@ const bytes = await file(
 ).bytes()
 
 const runtime = await createRuntime(bytes)
-const parser = runtime.createParser(presets.traq.v1)
+const grammar = runtime.compile(presets.traq.v1)
+const plain = grammar.withOutput(ast)
+const parser = grammar.withOutput(ast.withSyntax())
+afterAll(() => runtime.dispose())
 
 test('editing ranges retain original Unicode, CRLF and accepted delimiters', () => {
   const source = '> 😀 **a\r\n> b**'
-  const parsed = parser.parseWithSyntax(source)
+  const parsed = parser.parse(source)
   const analysis = analyzeForEditing(parsed)
-  expect(parsed.document.children).toEqual(parser.parse(source).children)
+  expect(parsed.children).toEqual(plain.parse(source).children)
   const strong = analysis.nodes.find(entry => entry.node.kind === names.Strong)!
 
   expect(
@@ -41,19 +54,26 @@ test('editing ranges retain original Unicode, CRLF and accepted delimiters', () 
 })
 
 test('reference images render directly from the same document and keep detached definitions', () => {
-  const parsed = parser.parseWithSyntax(
+  const parsed = parser.parse(
     '![alt][asset]\n\n[asset]: https://example.com/image.png'
   )
 
   const analysis = analyzeForEditing(parsed)
   const image = analysis.nodes.find(entry => entry.node.kind === names.Image)!
 
-  expect(
-    createHtmlRenderer({ images: { validate: () => true } }).render(
-      parsed.document,
-      { roots: [image.node] }
-    )
-  ).toContain('src="https://example.com/image.png"')
+  const view = createMessageView({
+    origin: 'https://q.example.test',
+    images: { validate: () => true },
+    serialize: dom()
+  })
+  const services = createMarkdownServices({ parser, renderer: view.renderer })
+  const preview = services.render(parsed, image.node)
+  const result = view.renderer.render(parsed, { roots: [image.node] })
+
+  expect(result.html).toContain('src="https://example.com/image.png"')
+  expect(preview.key).toBeDefined()
+  expect(preview.key).toBe(result.key)
+  expect(preview.mount).toBeFunction()
 
   expect(analysis.detached[0]?.kind).toBe('definition')
   const foreign = parser.parse('x').children[0]
@@ -64,7 +84,7 @@ test('reference images render directly from the same document and keep detached 
 
 test('line contexts preserve containers, lazy continuation, literal blocks and partial tabs', () => {
   const source = '> - a\r\n>   b\r\n>   ```\r\n>   code\r\n>   ```'
-  const analysis = analyzeForEditing(parser.parseWithSyntax(source))
+  const analysis = analyzeForEditing(parser.parse(source))
 
   expect(
     analysis.lines[0]?.containers.map(part => part.continuation).join('')
@@ -91,7 +111,7 @@ test('line contexts preserve containers, lazy continuation, literal blocks and p
     true
   ])
 
-  const lazy = analyzeForEditing(parser.parseWithSyntax('> - a\ncontinued'))
+  const lazy = analyzeForEditing(parser.parse('> - a\ncontinued'))
 
   expect(lazy.lines[1]).toMatchObject({
     quoteDepth: 1,
@@ -99,7 +119,7 @@ test('line contexts preserve containers, lazy continuation, literal blocks and p
     contentFrom: 6
   })
 
-  const partial = analyzeForEditing(parser.parseWithSyntax('- a\n\t**b**'))
+  const partial = analyzeForEditing(parser.parse('- a\n\t**b**'))
 
   expect(partial.lines[1]?.containers[0]?.prefix).toMatchObject({
     columns: 2,
@@ -107,51 +127,46 @@ test('line contexts preserve containers, lazy continuation, literal blocks and p
   })
 
   expect(
-    analyzeForEditing(parser.parseWithSyntax('- - x')).lines[0]?.containers
+    analyzeForEditing(parser.parse('- - x')).lines[0]?.containers
   ).toHaveLength(2)
 
   expect(
-    analyzeForEditing(parser.parseWithSyntax('-')).lines[0]?.containers[0]
-      ?.continuation
+    analyzeForEditing(parser.parse('-')).lines[0]?.containers[0]?.continuation
   ).toBe('  ')
 
-  const siblings = analyzeForEditing(parser.parseWithSyntax('> - a\n> - b'))
+  const siblings = analyzeForEditing(parser.parse('> - a\n> - b'))
   expect(siblings.lines[1]?.containers).toHaveLength(2)
 })
 
 test('inline syntax capture and ordinary parsing remain independent', () => {
-  const parsed = parser.parseInlineWithSyntax('***x*** $y$ :stamp:')
-
-  expect(parsed.document.children).toEqual(
-    parser.parseInline('***x*** $y$ :stamp:').children
-  )
+  const source = '***x*** $y$ :stamp:'
+  const parsed = parser.parseInline(source)
+  expect(parsed.children).toEqual(plain.parseInline(source).children)
 
   expect(
-    parsed.syntax.nodes[0]?.source?.markers.map(marker => marker.kind)
+    parsed.syntaxFor(parsed.children[0]!)?.markers.map(marker => marker.kind)
   ).toEqual(['open', 'close'])
 
-  const analysis = analyzeForEditing(
-    parser.parseWithSyntax('before\ufffc **after**')
-  )
+  const analysis = analyzeForEditing(parser.parse('before\ufffc **after**'))
 
   const strong = analysis.nodes.find(entry => entry.node.kind === names.Strong)!
   expect(strong.content).toEqual([{ from: 10, to: 15 }])
 })
 
 test('syntax capture observes source and work limits without poisoning its parser', () => {
-  expect(() => parser.parseWithSyntax('x'.repeat(65537))).toThrow()
+  expect(() => parser.parse('x'.repeat(65537))).toThrow()
 
   for (const source of [
     '\0'.repeat(65536),
     ('> '.repeat(30) + '\0'.repeat(400) + '\r\n').repeat(128)
   ]) {
     try {
-      parser.parseWithSyntax(source)
+      parser.parse(source)
     } catch (error) {
       expect(error).toMatchObject({ code: 'resource_limit' })
     }
 
-    expect(parser.parseWithSyntax('after').document.source.text).toBe('after')
+    expect(parser.parse('after').source.text).toBe('after')
   }
 })
 
@@ -160,16 +175,14 @@ test('the final empty line remains literal only for an open root block', () => {
     for (const marker of ['```', '$$']) {
       for (const tail of ['', ' ', '\t']) {
         const open = analyzeForEditing(
-          parser.parseWithSyntax(`${marker}${newline}body${newline}${tail}`)
+          parser.parse(`${marker}${newline}body${newline}${tail}`)
         )
 
         expect(open.lines.at(-1)!.literal).toBe(true)
       }
 
       const closed = analyzeForEditing(
-        parser.parseWithSyntax(
-          `${marker}${newline}body${newline}${marker}${newline}`
-        )
+        parser.parse(`${marker}${newline}body${newline}${marker}${newline}`)
       )
 
       expect(closed.lines.at(-1)!.literal).toBe(false)
@@ -179,7 +192,7 @@ test('the final empty line remains literal only for an open root block', () => {
         ['- ', '  ']
       ]) {
         const nested = analyzeForEditing(
-          parser.parseWithSyntax(
+          parser.parse(
             `${prefix}${marker}${newline}${continuation}body${newline}`
           )
         )
@@ -188,10 +201,73 @@ test('the final empty line remains literal only for an open root block', () => {
       }
     }
 
-    const indented = analyzeForEditing(
-      parser.parseWithSyntax(`    body${newline}`)
-    )
+    const indented = analyzeForEditing(parser.parse(`    body${newline}`))
 
     expect(indented.lines.at(-1)!.literal).toBe(false)
   }
+})
+
+test('a preview configuration belongs to its services even when the parser shares a document', () => {
+  const source = '**abc** ![alt](https://example.com/image.png)'
+  const document = parser.parse(source)
+  const { renderer } = createMessageView({
+    origin: 'https://q.example.test',
+    serialize: dom()
+  })
+  const options = { parser: { parse: () => document }, renderer }
+  let captured!: PreviewHandlers
+  const custom = createMarkdownServices({
+    ...options,
+    configure(handlers) {
+      captured = handlers
+      handlers.replace(definitions.Strong, () => preview.mark('important'))
+      handlers.replace(definitions.Image, node => {
+        expect(node.data.destination).toBe('https://example.com/image.png')
+        return preview.source()
+      })
+    }
+  })
+
+  const result = custom.analyze(source)
+  expect(custom.analyze(source)).toBe(result)
+  expect(result.nodes).toMatchObject([{ kind: 'style', style: 'important' }])
+  expect(createMarkdownServices(options).analyze(source).nodes).toMatchObject([
+    { kind: 'style', style: 'strong' },
+    { kind: 'rendered-inline' }
+  ])
+
+  expect(() => captured.replace(definitions.Strong, preview.source)).toThrow(
+    /finished/
+  )
+  expect(() => preview.mark('bad name')).toThrow(/class name/)
+  expect(() =>
+    createMarkdownServices({
+      ...options,
+      configure: handlers =>
+        handlers.replace(definitions.Heading, () => preview.inline())
+    })
+  ).toThrow(/inline node/)
+})
+
+test('inline preview editing options are frozen when selected', () => {
+  const { renderer } = createMessageView({
+    origin: 'https://q.example.test',
+    serialize: dom()
+  })
+  const options = { deleteBackward: 'delete-grapheme' } as const
+  const services = createMarkdownServices({
+    parser,
+    renderer,
+    configure(handlers) {
+      handlers.replace(definitions.Strong, () => preview.inline(options))
+    }
+  })
+
+  const [node] = services.analyze('**abc**').nodes
+  if (node?.kind !== 'rendered-inline') {
+    throw new Error('Expected an inline preview')
+  }
+  expect(node.editing).toEqual(options)
+  expect(node.editing).not.toBe(options)
+  expect(Object.isFrozen(node.editing)).toBe(true)
 })

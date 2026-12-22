@@ -1,22 +1,17 @@
 package integration
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"testing"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
 func TestEmbeddingFixtures(t *testing.T) {
-	ctx := context.Background()
-	runtime, err := traqruntime.NewRuntime(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer runtime.Close()
+	ctx := t.Context()
+	runtime := newRuntime(t)
 
 	raw, err := os.ReadFile("../../fixtures/traq/embedding.json")
 
@@ -52,15 +47,12 @@ func TestEmbeddingFixtures(t *testing.T) {
 		return id, ok
 	}
 
-	parser, err := runtime.NewParser(ctx, traqRecipe)
-
-	if err != nil {
-		t.Fatal(err)
-	}
+	grammar := compileGrammar(t, runtime, traqGrammar)
+	embedding := traqruntime.PlanReferenceEmbedding()
+	parser := withOutput(t, grammar, embedding)
 
 	for _, fixture := range fixtures {
-		var plan traqruntime.ReferenceEmbeddingPlan
-		err := parser.Process(ctx, fixture[0], traqruntime.PlanReferenceEmbedding(&plan))
+		plan, err := parser.Parse(ctx, fixture[0])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -79,15 +71,25 @@ func TestEmbeddingFixtures(t *testing.T) {
 			t.Errorf("source %q\ngot  %s\nwant %s", fixture[0], actual, fixture[1])
 		}
 	}
+
 	const reference = `!{"type":"user","raw":"@a","id":"dfdff0c9-5de0-46ee-9721-2525e8bb3d44"}`
-	var source string
-	var plan traqruntime.ReferenceEmbeddingPlan
-	err = parser.Process(ctx, "**"+reference+"** @a", traqruntime.UnembedReferences(&source), traqruntime.PlanReferenceEmbedding(&plan))
-	if err != nil || source != "**@a** @a" {
-		t.Fatalf("restored source %q: %v", source, err)
+
+	type references struct {
+		source string
+		plan   traqruntime.ReferenceEmbeddingPlan
 	}
 
-	if len(plan.Candidates()) != 2 {
-		t.Fatalf("embedding plan %+v: %v", plan, err)
+	output := markdown.Combine(traqruntime.UnembedReferences(), embedding,
+		func(source string, plan traqruntime.ReferenceEmbeddingPlan) (references, error) {
+			return references{source, plan}, nil
+		})
+
+	result, err := withOutput(t, grammar, output).Parse(ctx, "**"+reference+"** @a")
+	if err != nil || result.source != "**@a** @a" {
+		t.Fatalf("restored source %q: %v", result.source, err)
+	}
+
+	if len(result.plan.Candidates()) != 2 {
+		t.Fatalf("embedding plan %+v", result.plan)
 	}
 }

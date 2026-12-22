@@ -151,6 +151,70 @@ fn malformed_rule_results_report_the_rule_phase_source_position_and_cause() {
 }
 
 #[test]
+fn one_block_start_can_choose_an_immediate_match_leaf_or_container() {
+    use markdown_parser::rules::block::{LineIndex, LinePrefix};
+    use std::sync::{Arc, Mutex};
+
+    let accepted = Arc::new(Mutex::new(Vec::new()));
+    let observed = Arc::clone(&accepted);
+    let mut implementation = plugin();
+
+    implementation.add(BlockRule::new(move |input, _| {
+        let line = input.current().to_owned();
+        let result = match line.as_str() {
+            ">" => BlockMatch::container(|body, budget| {
+                body.prefixed(
+                    Text("container".into()).into(),
+                    |input, line| {
+                        if input.line(line).starts_with('>') {
+                            LinePrefix::Strip(1)
+                        } else {
+                            LinePrefix::Continuation
+                        }
+                    },
+                    budget,
+                )
+            }),
+            "continue" => BlockMatch::leaf(|body, _| {
+                assert!(body.is_continuation(LineIndex::new(2)));
+                Ok(BlockMatch::ignore(body.lines.end()))
+            }),
+            _ => BlockMatch::ignore(input.start + 1),
+        };
+
+        let observed = Arc::clone(&observed);
+        Ok(Some(result.on_accept(move |_, _| {
+            observed.lock().unwrap().push(line);
+            Ok(())
+        })))
+    }));
+
+    let document = parser(&implementation).parse(">\n>continue\ntail").unwrap();
+    assert_eq!(document.children().count(), 1);
+    assert_eq!(*accepted.lock().unwrap(), [">", "", "continue"]);
+}
+
+#[test]
+fn unfinished_block_callbacks_report_the_start_rule() {
+    let mut implementation = plugin();
+
+    implementation.add(
+        BlockRule::new(|_, _| {
+            Ok(Some(BlockMatch::leaf(|_, _| {
+                Ok(BlockMatch::container(|_, _| unreachable!()))
+            })))
+        })
+        .named("unfinished"),
+    );
+
+    let error = parser(&implementation).parse("text").unwrap_err();
+    assert!(matches!(
+        error,
+        ParseError::InvalidRuleOutput { rule: Some(ref name), .. } if name == "unfinished"
+    ));
+}
+
+#[test]
 fn invalid_payload_diagnostics_keep_the_original_tree_location() {
     let mut plugin = plugin();
 

@@ -22,9 +22,7 @@ pub fn block_rule() -> &'static BlockRule {
 pub fn inline_rule() -> &'static InlineRule {
     static RULE: std::sync::LazyLock<InlineRule> = std::sync::LazyLock::new(|| {
         InlineRule::new(b"<", |input, budget| {
-            budget.spend(input.tail().len())?;
-
-            let Some(end) = tags::inline_end(input.tail()) else {
+            let Some(end) = tags::inline_end(input.tail(), budget)? else {
                 return Ok(None);
             };
 

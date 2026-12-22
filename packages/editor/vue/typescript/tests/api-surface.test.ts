@@ -1,0 +1,165 @@
+import { mount } from '@vue/test-utils'
+import { expect, it } from 'vitest'
+import { effectScope, h, nextTick, ref } from 'vue'
+
+import { type Task, taskCodec } from '../../examples/tasks/tasks.js'
+import {
+  EditorContent,
+  MarkdownEditor,
+  type MarkdownEditorHandle,
+  SuggestionMenu,
+  createEditor,
+  selection,
+  useMarkdownEditor
+} from '../src/index.js'
+
+it('owns an editor for the lifetime of a composable scope', () => {
+  const scope = effectScope()
+  const editor = scope.run(() => useMarkdownEditor({ source: 'example' }))
+  expect(editor?.snapshot.document.source).toBe('example')
+  scope.stop()
+  expect(editor?.disposed).toBe(true)
+})
+
+it('disposes an internal editor but only detaches an externally owned editor', async () => {
+  const own = mount(MarkdownEditor)
+  await nextTick()
+  const internal = (own.vm as unknown as MarkdownEditorHandle).editor
+  own.unmount()
+  expect(internal.disposed).toBe(true)
+
+  const editor = createEditor({ source: 'draft' })
+  const first = mount(MarkdownEditor<never>, { props: { editor } })
+  await nextTick()
+  expect((first.vm as unknown as MarkdownEditorHandle).editor).toBe(editor)
+  editor.setSelection(selection.cursor(5))
+  editor.insert('!')
+  first.unmount()
+  expect(editor.disposed).toBe(false)
+  expect(editor.element).toBeUndefined()
+
+  const next = mount(EditorContent<never>, { props: { editor } })
+  await nextTick()
+  expect(next.text()).toBe('draft!')
+  expect(editor.undo()).toBe(true)
+  expect(next.text()).toBe('draft')
+  next.unmount()
+  editor.dispose()
+})
+
+it('keeps external edits undoable when the document key is omitted', async () => {
+  const wrapper = mount(MarkdownEditor, { props: { modelValue: 'first' } })
+  await nextTick()
+  const { editor } = wrapper.vm as unknown as MarkdownEditorHandle
+  await wrapper.setProps({ modelValue: 'second' })
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('first')
+  wrapper.unmount()
+})
+
+it('keeps the current draft and its history when a new draft fails to decode', async () => {
+  const editor = createEditor<Task>({
+    config: {
+      references: {
+        codec: {
+          ...taskCodec,
+          scan(source) {
+            if (source === 'invalid') throw new Error('invalid draft')
+            return taskCodec.scan(source)
+          }
+        },
+        label: task => task.title
+      }
+    }
+  })
+  const input = mount(EditorContent<Task>, { props: { editor } })
+  await nextTick()
+  editor.insert('draft')
+  const before = editor.snapshot
+  expect(() => editor.setSource('invalid', 'new')).toThrow('invalid draft')
+  expect(editor.snapshot).toBe(before)
+
+  editor.setReadonly(true)
+  expect(editor.undo()).toBe(false)
+  editor.setReadonly(false)
+  expect(editor.undo()).toBe(true)
+  editor.setReadonly(true)
+  expect(editor.redo()).toBe(false)
+  editor.setReadonly(false)
+  expect(editor.redo()).toBe(true)
+  editor.setSource('draft', 'new')
+  expect(editor.undo()).toBe(false)
+
+  input.unmount()
+  editor.dispose()
+})
+
+it('connects an independently mounted suggestion menu to the active input', async () => {
+  const editor = createEditor({
+    config: {
+      suggestions: {
+        query: ({ selection }) => ({
+          range: selection,
+          items: [{ label: 'pick', parts: [{ type: 'text', text: '!' }] }]
+        })
+      }
+    }
+  })
+  const input = mount(EditorContent<never>, {
+    attachTo: document.body,
+    props: { editor }
+  })
+  const menu = mount(SuggestionMenu<never>, {
+    attachTo: document.body,
+    props: { editor }
+  })
+  await nextTick()
+  editor.element?.focus()
+  await nextTick()
+  const option = menu.get('[role=option]')
+  expect(editor.element?.getAttribute('aria-activedescendant')).toBe(
+    option.attributes('id')
+  )
+  await option.trigger('click')
+  expect(editor.snapshot.document.source).toBe('!')
+  menu.unmount()
+  await nextTick()
+  expect(editor.element?.hasAttribute('aria-controls')).toBe(false)
+  input.unmount()
+  editor.dispose()
+})
+
+it.each([false, true])(
+  'refreshes a label without a document change, slot %s',
+  async custom => {
+    const name = ref('old')
+    const wrapper = mount(MarkdownEditor<Task>, {
+      props: {
+        modelValue: '[[task:017]]',
+        config: { references: { codec: taskCodec, label: () => name.value } }
+      },
+      slots: custom
+        ? {
+            reference: ({
+              label,
+              reference
+            }: {
+              label: string
+              reference: Task
+            }) => h('strong', `${reference.number} ${label}`)
+          }
+        : {}
+    })
+    await nextTick()
+    const { editor } = wrapper.vm as unknown as MarkdownEditorHandle<Task>
+    const original = editor.snapshot.document
+    const token = wrapper.get('.reference-token')
+    expect(token.text()).toBe(custom ? '17 old' : 'old')
+    name.value = 'new'
+    await nextTick()
+    expect(token.text()).toBe(custom ? '17 new' : 'new')
+    expect(editor.snapshot.document).toBe(original)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    wrapper.unmount()
+  }
+)

@@ -1,48 +1,35 @@
-use super::Interrupt;
-use super::markers::*;
-use markdown_commonmark_contracts::{BulletMarker, ListKind, OrderedDelimiter};
-use markdown_parser::rules::block::LineIndex;
-
-use markdown_parser::AnyPayload;
-use markdown_parser::ParseError;
+use super::container::ContainerBody;
+use super::{Interrupt, markers::*};
+use markdown_commonmark_contracts::{BulletMarker, List, ListItem, ListKind, OrderedDelimiter};
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::BlockInput;
-use markdown_parser::rules::block::BlockMatch;
-use markdown_parser::rules::block::DraftNode;
-use markdown_parser::rules::block::ResolvedBlock;
-
+use markdown_parser::rules::block::{BlockInput, BlockMatch, DraftNode, LineIndex, ResolvedBlock};
 use markdown_parser::source::ViewRange;
+use markdown_parser::{AnyPayload, ParseError};
 
 pub(super) fn parse(
     input: &BlockInput<'_>,
-    budget: &mut Budget,
+    _budget: &mut Budget,
 ) -> Result<Option<BlockMatch>, ParseError> {
-    let Some(first_marker) = item(input.current()) else {
-        return Ok(None);
-    };
+    Ok(item(input.current())
+        .filter(|_| !thematic(input.current()))
+        .map(|marker| BlockMatch::container(move |input, budget| finish(input, marker, budget))))
+}
 
+fn finish(
+    input: &BlockInput<'_>,
+    mut marker: Marker,
+    budget: &mut Budget,
+) -> Result<BlockMatch, ParseError> {
     let source = input.source;
     let lines = input.lines;
-    let first = input.start;
+    let kind = list_kind(&marker);
 
-    let mut i = first;
+    let mut i = input.start;
     let mut children = vec![];
     let mut tight = true;
 
-    while i < lines.end() {
+    loop {
         budget.spend(lines[i].end - lines[i].start)?;
-
-        if thematic(content(source, &lines[i])) {
-            break;
-        }
-
-        let Some(marker) = item(content(source, &lines[i])) else {
-            break;
-        };
-
-        if first_marker.ordered != marker.ordered || first_marker.delimiter != marker.delimiter {
-            break;
-        }
 
         let item_start = i;
         let first_content = &content(source, &lines[i])[marker.content..];
@@ -55,36 +42,25 @@ pub(super) fn parse(
             lines[i].end
         };
 
-        let mut ranges = vec![lines[i].start + marker.content..end];
+        let mut body = ContainerBody::default();
+        body.ranges.push(lines[i].start + marker.content..end);
         i += 1;
 
-        let (next, item_tight) = collect_continuation(
-            input,
-            &first_marker,
-            &marker,
-            first_content,
-            i,
-            &mut ranges,
-            budget,
-        )?;
-
-        i = next;
-        tight &= item_tight;
+        let (next, item_tight) =
+            collect_continuation(input, &marker, first_content, i, &mut body, budget)?;
 
         // Blank continuation lines still lose the list's indentation,
         // including when they become literal content of a fenced block.
-        unindent_blank_continuations(source, marker.width, &mut ranges, budget)?;
-
-        let mut syntax = source.prefix_syntax(
-            &ranges,
-            ranges
-                .iter()
-                .enumerate()
-                .map(|(index, range)| lines[item_start + index].start..range.start),
+        unindent_blank_continuations(source, marker.width, &mut body.ranges, budget)?;
+        let (end, mut node) = body.finish(
+            input,
+            item_start,
+            next,
+            AnyPayload::new(ListItem {}),
             budget,
         )?;
 
-        if let Some(syntax) = &mut syntax {
+        if let Some(syntax) = &mut node.syntax {
             let markers = source.syntax_markers(
                 &[(
                     markdown_parser::syntax::MarkerKind::Open,
@@ -98,66 +74,74 @@ pub(super) fn parse(
         }
 
         budget.token()?;
+        children.push(node);
+        i = end;
 
-        children.push(
-            DraftNode::blocks(
-                source.span_for(lines[item_start].start..lines[i - 1].end)?,
-                AnyPayload::new(markdown_commonmark_contracts::ListItem {}),
-                source.join(&ranges)?,
-            )
-            .with_syntax(syntax),
-        );
-    }
+        if i < next {
+            break;
+        }
 
-    if i == first {
-        return Ok(None);
+        tight &= item_tight;
+
+        if i == lines.end() || input.is_continuation(i) || thematic(input.line(i)) {
+            break;
+        }
+
+        let Some(sibling) = item(input.line(i)).filter(|other| same_list(&marker, other)) else {
+            break;
+        };
+
+        marker = sibling;
     }
 
     let mut node = DraftNode::nodes(
         input.span_until(i)?,
-        AnyPayload::new(markdown_commonmark_contracts::List {
-            kind: if first_marker.ordered {
-                ListKind::Ordered {
-                    start: first_marker.start,
-                    delimiter: if first_marker.delimiter == b'.' {
-                        OrderedDelimiter::Period
-                    } else {
-                        OrderedDelimiter::Parenthesis
-                    },
-                }
-            } else {
-                ListKind::Bullet {
-                    marker: match first_marker.delimiter {
-                        b'-' => BulletMarker::Dash,
-                        b'+' => BulletMarker::Plus,
-                        _ => BulletMarker::Asterisk,
-                    },
-                }
-            },
-            tight,
-        }),
+        AnyPayload::new(List { kind, tight }),
         children,
     );
 
     node.finish = Some(finish_list);
 
-    Ok(Some(BlockMatch::node(i, node)))
+    Ok(BlockMatch::node(i, node))
+}
+
+fn same_list(marker: &Marker, other: &Marker) -> bool {
+    marker.ordered == other.ordered && marker.delimiter == other.delimiter
+}
+
+fn list_kind(marker: &Marker) -> ListKind {
+    if marker.ordered {
+        ListKind::Ordered {
+            start: marker.start,
+            delimiter: if marker.delimiter == b'.' {
+                OrderedDelimiter::Period
+            } else {
+                OrderedDelimiter::Parenthesis
+            },
+        }
+    } else {
+        ListKind::Bullet {
+            marker: match marker.delimiter {
+                b'-' => BulletMarker::Dash,
+                b'+' => BulletMarker::Plus,
+                _ => BulletMarker::Asterisk,
+            },
+        }
+    }
 }
 
 fn collect_continuation(
     input: &BlockInput<'_>,
-    first_marker: &Marker,
     marker: &Marker,
     first_content: &str,
     mut i: LineIndex,
-    ranges: &mut Vec<ViewRange>,
+    body: &mut ContainerBody,
     budget: &mut Budget,
 ) -> Result<(LineIndex, bool), ParseError> {
     let source = input.source;
     let lines = input.lines;
 
     let mut item_tight = true;
-    let lazy = super::paragraph::paragraph_start(first_content, input);
 
     while i < lines.end() {
         budget.spend(lines[i].end - lines[i].start)?;
@@ -168,7 +152,7 @@ fn collect_continuation(
 
             let Some(next) = next else {
                 if !blank(first_content) {
-                    ranges.extend_from_slice(&lines[i..]);
+                    body.ranges.extend_from_slice(&lines[i..]);
                 }
 
                 return Ok((lines.end(), item_tight));
@@ -177,9 +161,7 @@ fn collect_continuation(
             let next_line = content(source, &lines[next]);
 
             if blank(first_content) {
-                item_tight = !item(next_line).is_some_and(|m| {
-                    m.ordered == first_marker.ordered && m.delimiter == first_marker.delimiter
-                });
+                item_tight = !item(next_line).is_some_and(|m| same_list(marker, &m));
 
                 return Ok((next, item_tight));
             }
@@ -187,18 +169,16 @@ fn collect_continuation(
             let next_indent = next_line.len() - next_line.trim_start_matches(' ').len();
 
             if next_indent >= marker.width {
-                ranges.extend_from_slice(&lines[i..next]);
+                body.ranges.extend_from_slice(&lines[i..next]);
                 i = next;
                 continue;
             }
 
-            if item(next_line).is_some_and(|m| {
-                m.ordered == first_marker.ordered && m.delimiter == first_marker.delimiter
-            }) {
+            if item(next_line).is_some_and(|m| same_list(marker, &m)) {
                 item_tight = false;
-                ranges.extend_from_slice(&lines[i..next]);
+                body.ranges.extend_from_slice(&lines[i..next]);
             } else if !blank(first_content) {
-                ranges.extend_from_slice(&lines[i..next]);
+                body.ranges.extend_from_slice(&lines[i..next]);
             }
 
             return Ok((next, item_tight));
@@ -206,14 +186,17 @@ fn collect_continuation(
 
         let indent = continuation.len() - continuation.trim_start_matches(' ').len();
 
-        if indent >= marker.width {
-            ranges.push(lines[i].start + marker.width..lines[i].end);
-        } else if super::super::context::is_lazy(source, lines[i].clone())?
-            || (lazy
-                && !input.interrupts_text(continuation, None, Interrupt::LazyContinuation)
-                && item(continuation).is_none())
+        if input.is_continuation(i) {
+            // The outer container may still reject this entire line, so its
+            // indentation cannot be consumed as a list prefix.
+            body.push_continuation(lines[i].clone());
+        } else if indent >= marker.width {
+            body.ranges
+                .push(lines[i].start + marker.width..lines[i].end);
+        } else if !input.interrupts_text(continuation, None, Interrupt::LazyContinuation)
+            && item(continuation).is_none()
         {
-            ranges.push(lines[i].clone());
+            body.push_continuation(lines[i].clone());
         } else {
             return Ok((i, item_tight));
         }
@@ -249,10 +232,7 @@ fn finish_list(node: &mut ResolvedBlock) {
             .is_some_and(|spacing| spacing.loose)
     });
 
-    if let Some(list) = node
-        .payload
-        .downcast_mut::<markdown_commonmark_contracts::List>()
-    {
+    if let Some(list) = node.payload.downcast_mut::<List>() {
         list.tight &= !loose;
     }
 }

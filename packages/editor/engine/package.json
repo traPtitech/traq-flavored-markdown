@@ -1,0 +1,55 @@
+{
+  "name": "@traq-flavored-markdown/editor",
+  "version": "0.4.7",
+  "description": "Browser editor for Markdown documents with inline references and source-preserving previews.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/traPtitech/traq-flavored-markdown.git",
+    "directory": "packages/editor/engine"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "sideEffects": [
+    "./dist/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./base.css": "./dist/base.css",
+    "./theme.css": "./dist/theme.css",
+    "./style.css": "./dist/style.css"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "bun run build:ts && bun run build:styles",
+    "build:ts": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.build.json",
+    "build:styles": "bun build typescript/src/base.css typescript/src/theme.css typescript/src/style.css --outdir dist",
+    "test": "vitest run",
+    "typecheck": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.json"
+  },
+  "dependencies": {
+    "@tiptap/core": "3.35.2",
+    "@tiptap/pm": "3.35.2"
+  },
+  "peerDependencies": {
+    "@traq-flavored-markdown/editor-core": "0.4.7"
+  },
+  "devDependencies": {
+    "@traq-flavored-markdown/editor-core": "workspace:*",
+    "@traq-flavored-markdown/traq": "workspace:*",
+    "jsdom": "31.0.1",
+    "vitest": "5.1.2"
+  }
+}

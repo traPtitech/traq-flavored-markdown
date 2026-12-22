@@ -1,0 +1,36 @@
+{
+  "order": "traq/v1",
+  "plugins": [
+    {
+      "plugin": "commonmark/core"
+    },
+    {
+      "plugin": "extensions/table"
+    },
+    {
+      "plugin": "extensions/math"
+    },
+    {
+      "plugin": "extensions/strikethrough"
+    },
+    {
+      "plugin": "extensions/mark"
+    },
+    {
+      "plugin": "traq/spoiler",
+      "variant": "bang"
+    },
+    {
+      "plugin": "traq/references"
+    },
+    {
+      "plugin": "traq/stamp"
+    },
+    {
+      "plugin": "extensions/linkify"
+    },
+    {
+      "plugin": "traq/spacing"
+    }
+  ]
+}

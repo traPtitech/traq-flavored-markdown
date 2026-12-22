@@ -31,8 +31,10 @@ cargo run -p traq-markdown-example --bin 00_parse
 ./gradlew -q :examples:jvmRun --args=00_parse
 ```
 
-Each Kotlin example in `commonMain` uses `withParser` to release the parser
-when its block ends. Run `./gradlew -q :examples:jvmRun` to try all five
+Each Kotlin example in `commonMain` uses `withRuntime` to release the runtime
+and its grammars, parsers and processors when the block ends. The `06_edit_source`
+example renders both documents in a second runtime after the first one closes.
+Run `./gradlew -q :examples:jvmRun` to try all five
 with the [JVM launcher](kotlin/src/jvmMain/kotlin/Main.kt).
 
 The TypeScript, Go and Kotlin `03_grammar` examples also list the plugins from

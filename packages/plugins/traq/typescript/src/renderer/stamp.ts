@@ -1,114 +1,115 @@
 import type { DeepReadonly } from '@traq-flavored-markdown/core'
+import { validateImage as defaultImagePolicy } from '@traq-flavored-markdown/core/html'
 import {
-  validateImage as defaultImagePolicy,
-  escapeHtml
-} from '@traq-flavored-markdown/core/html'
+  type Html,
+  type HtmlContent,
+  type RenderContext,
+  html
+} from '@traq-flavored-markdown/core/renderer'
 import type { Stamp as MutableStamp } from '@traq-flavored-markdown/plugin-traq/nodes'
 
 import type { TraqHtmlOptions } from './types.js'
 
 type Stamp = DeepReadonly<MutableStamp>
+type Color = Exclude<Stamp['kind'], { type: 'normal' | 'user' }>
 
-function wrapWithEffects(html: string, { animations, size }: Stamp['effects']) {
-  const sizeClass = size === 'none' ? '' : size
+function swatch(kind: Color) {
+  if (kind.type === 'hsl_color') {
+    const fill = `hsl(${kind.hue}, ${kind.saturation}%, ${kind.lightness}%)`
+    return { fill, label: `:${fill}:` }
+  }
 
-  const opening = animations
-    .map(
-      (effect, index) =>
-        `<span class="emoji-effect ${effect}${index === 0 && sizeClass ? ` ${sizeClass}` : ''}">`
-    )
-    .join('')
+  const digits =
+    kind.type === 'hex_color'
+      ? kind.rgb.toString(16).padStart(6, '0')
+      : kind.rgba.toString(16).padStart(8, '0')
 
-  return opening + html + '</span>'.repeat(animations.length)
-}
-
-function renderWithStyle(
-  stamp: Stamp,
-  name: string,
-  title: string,
-  style: string
-) {
-  const sizeClass =
-    stamp.effects.size === 'none' ? '' : ' ' + stamp.effects.size
-  const html = `<i class="emoji message-emoji${sizeClass}" title=":${escapeHtml(title)}:" style="${escapeHtml(style)};">:${escapeHtml(name)}:</i>`
-  return wrapWithEffects(html, stamp.effects)
-}
-
-function renderImage(
-  stamp: Stamp,
-  name: string,
-  title: string,
-  url: string,
-  validateImage: (destination: string) => boolean
-) {
-  if (!validateImage(url)) return escapeHtml(stamp.literal)
-
-  const safeUrl = url.replace(/[\s"'()\\]/g, character =>
-    encodeURIComponent(character).replace(
-      /['()]/g,
-      delimiter =>
-        '%' +
-        delimiter.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()
-    )
-  )
-
-  return renderWithStyle(
-    stamp,
-    name,
-    title,
-    'background-image: url(' + safeUrl + ')'
-  )
+  return { fill: '#' + digits, label: `:0x${digits}:` }
 }
 
 export function stampRenderer({
   resolveStamp,
-  validateStampImage = defaultImagePolicy
-}: TraqHtmlOptions = {}) {
-  return (stamp: Stamp): string => {
-    const { kind } = stamp
+  validateStampImage = defaultImagePolicy,
+  xhtmlOut = false
+}: TraqHtmlOptions) {
+  return (stamp: Stamp, ctx: RenderContext): HtmlContent => {
+    const {
+      kind,
+      effects: { size, animations }
+    } = stamp
+    const sizeClass = size === 'none' ? '' : ' ' + size
+    const className = 'emoji message-emoji' + sizeClass
+    const loop = animations.some(
+      effect => effect === 'conga' || effect === 'conga-inv'
+    )
+    let content: Html
+    let copy: Html | undefined
 
-    switch (kind.type) {
-      case 'normal':
-      case 'user': {
-        const value = resolveStamp?.(kind)
-        const label = (kind.type === 'user' ? '@' : '') + kind.name
+    if (kind.type === 'normal' || kind.type === 'user') {
+      const resolved = resolveStamp?.(kind)
+      if (!resolved) return stamp.literal
 
-        return value
-          ? renderImage(
-              stamp,
-              label,
-              value.title ?? label,
-              value.url,
-              validateStampImage
-            )
-          : escapeHtml(stamp.literal)
-      }
-      case 'hex_color':
-      case 'hex_rgba_color': {
-        const digits = (kind.type === 'hex_color' ? kind.rgb : kind.rgba)
-          .toString(16)
-          .padStart(kind.type === 'hex_color' ? 6 : 8, '0')
+      const src = resolved.url.replace(/[\t\r\n]/g, encodeURIComponent)
+      if (!validateStampImage(src)) return stamp.literal
 
-        const color = '#' + digits
-        const label = '0x' + digits
+      const name = (kind.type === 'user' ? '@' : '') + kind.name
+      content = ctx.voidElement(
+        'img',
+        {
+          class: className,
+          src,
+          alt: `:${name}:`,
+          title: `:${resolved.title ?? name}:`
+        },
+        xhtmlOut
+      )
 
-        return renderWithStyle(
-          stamp,
-          label,
-          label,
-          `background-color: ${color}`
+      if (loop) {
+        copy = html.voidElement(
+          'img',
+          {
+            class: className,
+            src,
+            alt: '',
+            hidden: true,
+            'aria-hidden': 'true'
+          },
+          xhtmlOut
         )
       }
-      case 'hsl_color': {
-        const color = `hsl(${kind.hue}, ${kind.saturation}%, ${kind.lightness}%)`
+    } else {
+      const { fill, label } = swatch(kind)
+      const rect = html.element('rect', { width: '100%', height: '100%', fill })
+      content = ctx.element(
+        'svg',
+        { class: className, role: 'img', 'aria-label': label },
+        html.element('title', {}, label),
+        rect
+      )
 
-        return renderWithStyle(
-          stamp,
-          color,
-          color,
-          `background-color: ${color}`
+      if (loop) {
+        copy = html.element(
+          'svg',
+          { class: className, hidden: true, 'aria-hidden': 'true' },
+          rect
         )
       }
     }
+
+    if (copy) {
+      content = html.element('span', { class: 'emoji-loop' }, content, copy)
+    }
+
+    return animations.reduceRight(
+      (child, effect, index) =>
+        html.element(
+          'span',
+          {
+            class: 'emoji-effect ' + effect + (index === 0 ? sizeClass : '')
+          },
+          child
+        ),
+      content
+    )
   }
 }

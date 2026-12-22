@@ -1,7 +1,8 @@
-use traq_markdown::{nodes::extensions::InlineMath, v1};
+use traq_markdown::{ast, compile, nodes::extensions::InlineMath, v1};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let parser = v1::parser();
+    let grammar = compile(&v1())?;
+    let parser = grammar.with_output(ast())?;
     let source = "# Hello\n\n:wave:";
     let document = parser.parse(source)?;
 
