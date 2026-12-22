@@ -56,22 +56,27 @@ before mounting editors.
 
 ```ts
 import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { dom } from '@traq-flavored-markdown/traq/adapters'
 import { createMarkdownServices } from '@traq-flavored-markdown/traq/editor'
-import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
+import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
 
 const runtime = await createRuntime()
 const grammar = runtime.compile(v1)
 const parser = grammar.withOutput(ast.withSyntax())
-const markdown = createMarkdownServices({
-  parser,
-  renderer: createHtmlRenderer()
-})
+const view = createMessageView({ origin: location.origin, serialize: dom() })
+const markdown = createMarkdownServices({ parser, renderer: view.renderer })
 ```
 
 Pass `markdown` to one or more editors and call `runtime.dispose()` after all
-consumers unmount. The editor borrows these services. For custom profiles,
-`analyze(text)` returns the SDK's `SourceAnalysis`, and `render(document, node)`
-returns trusted HTML for a node in that document.
+consumers unmount. Share `view.renderer` with message display, or use
+`createHtmlRenderer({ serialize: dom() })` for a standalone editor.
+Pass the application's Trusted Types policy to `dom({ policy })` when required.
+
+For custom profiles, `analyze(text)` returns the SDK's `SourceAnalysis`.
+`render(document, node)` returns a preview with `mount(host)`. Each mount
+returns a handle whose `dispose()` runs when its widget is removed. Provide
+the same `key` across renders only when both the markup and mounted behavior
+can be reused.
 
 A `rendered-inline` region replaces its source with a preview. Opening the
 outer source reveals nested previews. By default, an arrow key reveals the

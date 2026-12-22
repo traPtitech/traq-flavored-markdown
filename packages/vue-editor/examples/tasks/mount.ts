@@ -4,6 +4,7 @@ import {
   createRuntime,
   v1
 } from '@traq-flavored-markdown/traq'
+import { dom } from '@traq-flavored-markdown/traq/adapters'
 import { createMarkdownServices } from '@traq-flavored-markdown/traq/editor'
 import '@traq-flavored-markdown/traq/index.css'
 import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
@@ -19,7 +20,7 @@ export async function mount(root: Component) {
     runtime = await createRuntime()
     const markdown = createMarkdownServices({
       parser: runtime.compile(v1).withOutput(ast.withSyntax()),
-      renderer: createHtmlRenderer()
+      renderer: createHtmlRenderer({ serialize: dom() })
     })
 
     const app = createApp(root, { markdown })

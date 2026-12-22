@@ -53,9 +53,14 @@ export type SourceAnalysis = Readonly<{
   nodes: readonly SourceNode[]
 }>
 
+export interface InlinePreview<Host> {
+  /** Equal keys allow reuse of both the markup and its mounted behavior. */
+  readonly key?: string
+  mount(host: Host): { dispose(): void }
+}
+
 /** Borrowed services for source-aware editors and inline previews. */
-export interface MarkdownServices {
+export interface MarkdownServices<Host> {
   analyze(source: string): SourceAnalysis
-  /** Return trusted HTML for a node belonging to this document. */
-  render(document: Document, node: Node): string
+  render(document: Document, node: Node): InlinePreview<Host>
 }

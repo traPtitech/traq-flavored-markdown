@@ -5,6 +5,7 @@ import { markdownPreviewEvents } from './previewEvents.js'
 import { markdownPreviewState } from './previewReducer.js'
 import { type PreviewState, markdownPreviewKey } from './previewState.js'
 import { restoreMarkdownSourceCaret } from './selection.js'
+import { revealFailedWidgets } from './widget.js'
 
 export { markdownPreviewKey } from './previewState.js'
 
@@ -16,15 +17,14 @@ export const markdownPreview = () =>
     view: () => ({
       update: (view, previousState) => {
         const preview = markdownPreviewKey.getState(view.state)
-
-        const startingComposition =
-          preview?.composing &&
-          !markdownPreviewKey.getState(previousState)?.composing
+        const wasComposing =
+          markdownPreviewKey.getState(previousState)?.composing
+        if (wasComposing && !preview?.composing) revealFailedWidgets(view)
 
         if (
           preview?.enabled &&
           !view.composing &&
-          (!preview.composing || startingComposition)
+          (!preview.composing || !wasComposing)
         ) {
           restoreMarkdownSourceCaret(view)
         }

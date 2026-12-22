@@ -1,11 +1,15 @@
 import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
+import { dom } from '@traq-flavored-markdown/profile-traq/adapters'
+import {
+  analyzeForEditing,
+  createMarkdownServices
+} from '@traq-flavored-markdown/profile-traq/editor'
 import { ast } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { afterAll, expect, test } from 'bun:test'
 
 import {
-  createHtmlRenderer,
+  createMessageView,
   createRuntime,
   presets
 } from '../../../support/traq-markdown.ts'
@@ -52,11 +56,19 @@ test('reference images render directly from the same document and keep detached 
   const analysis = analyzeForEditing(parsed)
   const image = analysis.nodes.find(entry => entry.node.kind === names.Image)!
 
-  expect(
-    createHtmlRenderer({ images: { validate: () => true } }).render(parsed, {
-      roots: [image.node]
-    })
-  ).toContain('src="https://example.com/image.png"')
+  const view = createMessageView({
+    origin: 'https://q.example.test',
+    images: { validate: () => true },
+    serialize: dom()
+  })
+  const services = createMarkdownServices({ parser, renderer: view.renderer })
+  const preview = services.render(parsed, image.node)
+  const result = view.renderer.render(parsed, { roots: [image.node] })
+
+  expect(result.html).toContain('src="https://example.com/image.png"')
+  expect(preview.key).toBeDefined()
+  expect(preview.key).toBe(result.key)
+  expect(preview.mount).toBeFunction()
 
   expect(analysis.detached[0]?.kind).toBe('definition')
   const foreign = parser.parse('x').children[0]

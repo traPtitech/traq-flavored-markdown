@@ -126,9 +126,47 @@ it('defers normalization and uses a plain newline while analysis fails', async (
   expect(wrapper.vm.getSelection()).toEqual({ from: 4, to: 4 })
 })
 
+const preview = (text: string) => ({
+  key: text,
+  mount(host: HTMLElement) {
+    host.textContent = text
+    return { dispose: vi.fn() }
+  }
+})
+
+it('reveals only the source of a failed mount and retries on refresh', async () => {
+  const failure = new Error('failed to mount')
+  const render = vi.fn(() => preview('visible'))
+  render.mockReturnValueOnce({
+    key: 'failed',
+    mount(host) {
+      host.textContent = 'partial'
+      throw failure
+    }
+  })
+  const source = ':one: :two:'
+  const wrapper = await makeInput({
+    source,
+    config: { markdown: { ...markdownServices, render } }
+  })
+  await wrapper.setProps({ markdown: true })
+  await nextTick()
+  expect(wrapper.emitted('error')).toEqual([[failure]])
+  expect(wrapper.vm.getSnapshot().value).toBe(source)
+  expect(wrapper.findAll('.markdown-input-rendered')).toHaveLength(1)
+  expect(wrapper.get('.markdown-input-hidden').text()).toBe(':two:')
+  expect(wrapper.text()).not.toContain('partial')
+
+  wrapper.vm.setSelection({ from: source.length, to: source.length })
+  expect(render).toHaveBeenCalledTimes(2)
+  wrapper.vm.refreshMarkdown()
+  expect(wrapper.findAll('.markdown-input-rendered')).toHaveLength(2)
+  expect(wrapper.emitted('error')).toHaveLength(1)
+})
+
 it('keeps a failed preview as editable source and updates only changed widget results', async () => {
   let stamp = 'a'
-  const render = vi.fn(() => stamp)
+  const render = vi.fn(() => preview(stamp))
   const wrapper = await makeInput({
     source: ':test: tail',
     config: { markdown: { ...markdownServices, render } }

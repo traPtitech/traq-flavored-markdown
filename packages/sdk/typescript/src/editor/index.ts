@@ -331,6 +331,7 @@ export type {
 } from '../generated/protocol.js'
 
 export type {
+  InlinePreview,
   InlinePreviewEditing,
   MarkdownServices,
   SourceAnalysis,

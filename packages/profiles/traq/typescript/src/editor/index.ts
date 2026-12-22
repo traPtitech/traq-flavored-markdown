@@ -1,6 +1,7 @@
 import type { HtmlRenderer } from '@traq-flavored-markdown/core/renderer'
 import type { Parser, SyntaxDocument } from '@traq-flavored-markdown/sdk'
 import {
+  type InlinePreview,
   type MarkdownServices,
   createEditingAnalyzer
 } from '@traq-flavored-markdown/sdk/editor'
@@ -12,18 +13,18 @@ export { describeSource, isLiteralSource } from './source.js'
 export type { MarkdownServices } from '@traq-flavored-markdown/sdk/editor'
 
 /** The host owns both services and can share them across editor instances. */
-export function createMarkdownServices({
+export function createMarkdownServices<Host>({
   parser,
   renderer
 }: {
   parser: Pick<Parser<SyntaxDocument<NodeVariant>>, 'parse'>
-  renderer: HtmlRenderer
-}): MarkdownServices {
+  renderer: HtmlRenderer<InlinePreview<Host>>
+}): MarkdownServices<Host> {
   return Object.freeze({
     analyze: (source: string) =>
       describeSource(analyzeForEditing(parser.parse(source))),
     render: (document, node) => renderer.render(document, { roots: [node] })
-  } satisfies MarkdownServices)
+  } satisfies MarkdownServices<Host>)
 }
 
 export const analyzeForEditing = createEditingAnalyzer<NodeVariant>({

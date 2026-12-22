@@ -4,9 +4,9 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { toDocumentPosition } from '../input/coordinates.js'
 import { markdownSourceActive } from './editing.js'
 import { type MarkdownFormat, isMarkdownSourceOnly } from './formats.js'
-import type { PreviewDecorations } from './previewState.js'
+import type { PreviewDecorations, WidgetContent } from './previewState.js'
 import { requireMarkdownServices } from './services.js'
-import { renderMarkdownWidget } from './widget.js'
+import { markdownWidget } from './widget.js'
 
 export const buildMarkdownDecorations = (
   state: EditorState,
@@ -41,8 +41,9 @@ export const buildMarkdownDecorations = (
     .sort((a, b) => a.from - b.from || b.to - a.to)
 
   // A closed outer preview already renders its entire subtree.
-  const widgets = new Map<(typeof replacements)[number], string>()
-  const failedWidgets = new Set(reusable ? previous.failedWidgets : [])
+  const widgets = new Map<(typeof replacements)[number], WidgetContent>()
+  const failedWidgets = new Set(reusable ? preview.failedWidgets : [])
+  const services = requireMarkdownServices(state)
   let coveredUntil = -1
 
   for (const format of replacements) {
@@ -55,12 +56,10 @@ export const buildMarkdownDecorations = (
     }
 
     const cached = reusable ? previous.decorationCache.get(format) : undefined
-    const services = requireMarkdownServices(state)
 
     try {
       const { document, node } = format.replacement
-      const html = cached?.html ?? services.render(document, node)
-      widgets.set(format, html)
+      widgets.set(format, cached?.widget ?? services.render(document, node))
     } catch (error) {
       failedWidgets.add(format)
       services.reportError?.(error)
@@ -119,9 +118,9 @@ export const buildMarkdownDecorations = (
       format.style === 'spoiler' &&
       markdownSourceActive(preview, state.selection, format)
 
-    const html =
+    const widget =
       format.kind === 'rendered-inline' ? widgets.get(format) : undefined
-    const sourceVisible = html === undefined
+    const sourceVisible = widget === undefined
 
     const cached = reusable ? previous.decorationCache.get(format) : undefined
 
@@ -141,7 +140,7 @@ export const buildMarkdownDecorations = (
       visible: sourceVisible,
       active,
       decorations,
-      html
+      widget
     })
     const className = `markdown-input-${format.classSuffix}`
 
@@ -237,18 +236,8 @@ export const buildMarkdownDecorations = (
       }
     }
 
-    if (html !== undefined && format.kind === 'rendered-inline') {
-      decorations.push(
-        Decoration.widget(
-          toDocumentPosition(format.content.from),
-          () => renderMarkdownWidget(format, html),
-          {
-            key: `${className}:${html}`,
-            // 原文を開く際にも、先頭のカーソル用要素を同じ DOM に残す。
-            side: 2
-          }
-        )
-      )
+    if (widget && format.kind === 'rendered-inline') {
+      decorations.push(markdownWidget(format, widget, services.reportError))
     }
 
     added.push(...decorations)

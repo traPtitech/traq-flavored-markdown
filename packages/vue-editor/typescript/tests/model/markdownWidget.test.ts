@@ -1,22 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { markdownFormats } from '../helpers/markdown.js'
-import { renderMarkdownWidget } from '../helpers/markdown.js'
 import { renderInline } from '../helpers/markdown.js'
+import { installInputEditorFixture } from './markdownFixture.js'
+import { configure, create } from './previewFixture.js'
 
-afterEach(() => document.body.replaceChildren())
+installInputEditorFixture()
 
 describe('Markdown image widgets with the message renderer', () => {
   const render = (source: string) => {
-    const image = markdownFormats(source).find(
-      format => format.kind === 'rendered-inline'
-    )
-
-    expect(image).toBeDefined()
-    if (!image || image.kind !== 'rendered-inline') throw new Error('No image')
-
-    const widget = renderMarkdownWidget(image)
-    document.body.append(widget)
+    const editor = create(source)
+    configure(editor, { enabled: true })
+    const widget = editor.view.dom.querySelector('.markdown-input-rendered')
+    if (!widget) throw new Error('No image preview')
     return widget
   }
 
@@ -52,7 +47,7 @@ describe('Markdown image widgets with the message renderer', () => {
     const widget = render(source)
 
     await vi.waitFor(() =>
-      expect(widget.innerHTML).toBe(renderInline(source).renderedText)
+      expect(widget.innerHTML).toBe(renderInline(source).html)
     )
 
     expect(widget.querySelector('img')).toBeNull()
@@ -61,6 +56,6 @@ describe('Markdown image widgets with the message renderer', () => {
   it('preserves the renderer image policy', () => {
     const source = '![x](javascript:alert(1))'
     expect(render(source).querySelector('a[href], img')).toBeNull()
-    expect(renderInline(source).renderedText).not.toContain('<img')
+    expect(renderInline(source).html).not.toContain('<img')
   })
 })

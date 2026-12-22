@@ -1,11 +1,12 @@
 import type {
   EditorRange,
+  MarkdownServices as EditorServices,
   LineBreakOptions,
-  MarkdownServices,
   SourceAnalysis
 } from '@traq-flavored-markdown/sdk/editor'
 
-export type { EditorRange, MarkdownServices }
+export type { EditorRange }
+export type MarkdownServices = EditorServices<HTMLElement>
 export type SourceRange = EditorRange
 export type MarkdownLineBreakOptions = Pick<LineBreakOptions, 'continueItem'>
 

@@ -1,5 +1,31 @@
 import { type EditorElement, caret, expect, test } from './support.js'
 
+test('reuses an unchanged image preview and disposes it on switching to source', async ({
+  page,
+  input,
+  load,
+  selectEditorOffsets
+}) => {
+  const url = 'https://example.test/image.png'
+  const text = `![alt](${url}) tail`
+  await load({ text, markdown: true })
+  const widget = input.locator('.markdown-input-rendered')
+  await expect(widget.locator('a')).toHaveAttribute('href', url)
+  await selectEditorOffsets(text.length)
+  const original = await widget.evaluateHandle(host => host)
+
+  await page.keyboard.insertText('!')
+  await expect(page.getByTestId('source')).toHaveText(text + '!')
+  expect(
+    await widget.evaluate((host, before) => host === before, original)
+  ).toBe(true)
+
+  await load({ text: text + '!', markdown: false })
+  await expect(widget).toHaveCount(0)
+  expect(await original.evaluate(host => host.childNodes.length)).toBe(0)
+  await original.dispose()
+})
+
 test('keeps literal math boundaries editable alongside rendered text', async ({
   page,
   input,

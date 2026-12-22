@@ -34,10 +34,16 @@ export const markdownPreviewState: StateField<PreviewState> = {
 
     const next = {
       ...previous,
-      ...options,
       enabled: lifecycle?.markdown ?? false,
       focused: lifecycle?.focused ?? false,
       composing: lifecycle?.composing ?? false
+    }
+
+    if (options?.failedWidgets) {
+      next.failedWidgets = new Set([
+        ...previous.failedWidgets,
+        ...options.failedWidgets
+      ])
     }
 
     if (
@@ -96,10 +102,11 @@ export const markdownPreviewState: StateField<PreviewState> = {
       // 変換対象の DOM を作り直さず、開始時の装飾を文字の増減に追従させる。
       const compositionDecorations = (
         previous.compositionDecorations ??
-        buildMarkdownDecorations(oldState, {
-          ...previous,
-          revealed: next.revealed
-        }).decorations
+        buildMarkdownDecorations(
+          oldState,
+          { ...previous, revealed: next.revealed },
+          previous
+        ).decorations
       ).map(transaction.mapping, transaction.doc)
 
       return { ...next, enabled: true, composing: true, compositionDecorations }

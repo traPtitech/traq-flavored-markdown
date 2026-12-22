@@ -3,7 +3,11 @@ import {
   type Reference,
   names
 } from '@traq-flavored-markdown/plugin-traq/nodes'
-import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
+import { dom } from '@traq-flavored-markdown/profile-traq/adapters'
+import {
+  analyzeForEditing,
+  createMarkdownServices
+} from '@traq-flavored-markdown/profile-traq/editor'
 import type { NodeVariant } from '@traq-flavored-markdown/profile-traq/nodes'
 import type { Document } from '@traq-flavored-markdown/sdk'
 import type { EditorPrefix } from '@traq-flavored-markdown/sdk/editor'
@@ -44,6 +48,16 @@ void prefix
 
 const selected = editing.nodes[0]
 if (!selected) throw new Error('Expected an editor node')
+
+const services = createMarkdownServices({
+  parser: syntaxParser,
+  renderer: composeHtml({ serialize: dom() })
+})
+declare const host: HTMLElement
+services.render(captured, selected.node).mount(host).dispose()
+
+// @ts-expect-error Inline previews require a renderer with a mount lifecycle.
+createMarkdownServices({ parser: syntaxParser, renderer: composeHtml() })
 
 const sourceFacts = captured.syntaxFor(selected.node)
 // @ts-expect-error source facts belong to the immutable parsed snapshot.

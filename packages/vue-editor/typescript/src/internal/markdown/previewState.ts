@@ -4,6 +4,9 @@ import type { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { transactionMetadata } from '../input/metadata.js'
 import type { MarkdownEditingState } from './editing.js'
 import type { MarkdownFormat } from './formats.js'
+import type { MarkdownServices } from './services.js'
+
+export type WidgetContent = ReturnType<MarkdownServices['render']>
 
 export type PreviewDecorations = MarkdownEditingState & {
   decorations: DecorationSet
@@ -15,7 +18,7 @@ export type PreviewDecorations = MarkdownEditingState & {
       visible: boolean
       active: boolean
       decorations: Decoration[]
-      html: string | undefined
+      widget: WidgetContent | undefined
     }
   >
 
@@ -33,7 +36,7 @@ export type PreviewState = PreviewDecorations &
 
 export const markdownPreviewKey = new PluginKey<PreviewState>('markdownPreview')
 
-export const markdownPreviewMetadata =
-  transactionMetadata<Partial<Pick<PreviewState, 'revealed'>>>(
-    markdownPreviewKey
-  )
+export const markdownPreviewMetadata = transactionMetadata<{
+  revealed?: PreviewState['revealed']
+  failedWidgets?: readonly MarkdownFormat[]
+}>(markdownPreviewKey)

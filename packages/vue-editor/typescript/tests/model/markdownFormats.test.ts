@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { markdownFormats } from '../helpers/markdown.js'
-import { getMarkdownRenderer } from '../helpers/markdown.js'
+import { markdownFormats, renderMarkdown } from '../helpers/markdown.js'
 
 const inspect = (source: string) =>
   markdownFormats(source).map(format => ({
@@ -26,16 +25,16 @@ describe('Markdown source decorations', () => {
   )
 
   it('uses equivalent settings without mutating the message parser', () => {
-    const renderer = getMarkdownRenderer()
     const text = 'example.dev https://example.com'
     const formats = inspect(text)
     const container = document.createElement('div')
-    container.innerHTML = renderer.render(text).renderedText
+    const mounted = renderMarkdown(text).mount(container)
 
     expect(formats.map(format => format.content)).toEqual(
       [...container.querySelectorAll('a')].map(link => link.textContent)
     )
 
+    mounted.dispose()
     expect(inspect(text)).toEqual(formats)
   })
 
@@ -66,9 +65,7 @@ describe('Markdown source decorations', () => {
       text
     })
 
-    expect(getMarkdownRenderer().render(text).renderedText).not.toContain(
-      '<img'
-    )
+    expect(renderMarkdown(text).html).not.toContain('<img')
   })
 
   it('tracks nested emphasis without losing the original delimiters', () => {
