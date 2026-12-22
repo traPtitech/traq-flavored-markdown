@@ -15,13 +15,13 @@ includeBuild("../traq-flavored-markdown")
 
 Choose one dependency in `commonMain`. Each includes the modules it needs.
 
-| Gradle module under `jp.traq.markdown`                        | Use                                                        |
-| ------------------------------------------------------------- | ---------------------------------------------------------- |
-| [`core`](../../../core/README.md#kotlin-multiplatform)        | Generic document model, source edits and validation        |
-| `plugin-commonmark`, `plugin-extensions`, `plugin-traq`       | Typed nodes and schema for a single plugin                 |
-| [`profile-traq`](../../../profiles/traq/README.md)            | All three plugins, combined traQ schema and v1 recipe      |
-| [`sdk`](../../../sdk/README.md#implementing-a-kotlin-runtime) | Parser API, grammar DSL and SPI for implementing a runtime |
-| `runtime-traq`                                                | The SDK, traQ profile and native backend                   |
+| Gradle module under `jp.traq.markdown`                        | Use                                                    |
+| ------------------------------------------------------------- | ------------------------------------------------------ |
+| [`core`](../../../core/README.md#kotlin-multiplatform)        | Generic document model, source edits and validation    |
+| `plugin-commonmark`, `plugin-extensions`, `plugin-traq`       | Typed nodes, schema and syntax plugin selections       |
+| [`profile-traq`](../../../profiles/traq/README.md)            | All three plugins, combined traQ schema and v1 grammar |
+| [`sdk`](../../../sdk/README.md#implementing-a-kotlin-runtime) | Parser API, grammar values and SPI for runtime authors |
+| `runtime-traq`                                                | The SDK, traQ profile and native backend               |
 
 Only `runtime-traq` needs the Rust library. To parse Markdown, use the following.
 
@@ -96,31 +96,33 @@ val embedded = plan.apply { kind, name -> lookupId(kind, name) }
 Return `null` for an unresolved lookup. The first successful lookup consumes
 its candidate range. Later overlapping candidates are skipped.
 
-Supply a recipe, a `configure` block, or both. Use `v1` for traQ syntax.
-A `configure` block without a recipe starts with no plugins. Add `CORE` to
-supply the required text provider. Omitting both arguments is a compile error.
+## Select a grammar
+
+The traQ profile provides `v1` as an immutable grammar value. Derive a
+selection with `with` or `without`, or use `grammarOf` to start with just the
+plugins you need. Include `CORE` to supply ordinary text. All three forms
+use the same v1 rule order regardless of the order of the arguments.
 
 ```kotlin
 import jp.traq.markdown.plugins.commonmark.Syntax.CORE
 import jp.traq.markdown.plugins.extensions.Syntax.MATH
+import jp.traq.markdown.plugins.traq.Syntax.SPOILER_BANG
+import jp.traq.markdown.profile.traq.grammarOf
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.withParser
 
-val withoutMath = withParser(v1, configure = { removePlugin(MATH) }) { parse(source) }
-val commonMark = withParser(configure = { addPlugin(CORE) }) { parse(source) }
-val custom = withParser(configure = {
-    addPlugin(CORE)
-    addPlugin(MATH)
-    before(inlineRule(MATH, "math"), inlineRule(CORE, "code"))
-}) { parse(source) }
+val withoutMath = withParser(v1.without(MATH)) { parse(source) }
+val minimal = grammarOf(CORE, MATH)
+val custom = withParser(minimal.with(SPOILER_BANG)) { parse(source) }
 ```
 
-Use `before` to declare a rule priority. Constraints resolve together and a cycle
-fails parser creation. Removing a plugin drops constraints involving its rules.
+`with` keeps the current variant unless you select one explicitly.
+`without` removes both the plugin and its settings. In `grammarOf`, an
+explicit variant takes precedence over an unspecified one. Two different
+explicit variants for the same plugin throw `IllegalArgumentException`.
 
-Put the loop inside the block to reuse one parser. Both forms of `withParser`
-lend a `Parser<Traq>`, even when you customize the grammar. Import `Parser`
-from `jp.traq.markdown.sdk` and `Traq` from `jp.traq.markdown.runtime.traq`
+Put the loop inside `withParser` to reuse a single `Parser<Traq>`. Import
+`Parser` from `jp.traq.markdown.sdk` and `Traq` from `jp.traq.markdown.runtime.traq`
 when writing a helper that uses traQ processing. Helpers that only use shared
 parsing operations can take `Parser<*>`.
 
@@ -196,7 +198,7 @@ It validates and decodes the ordered results from a JSON reply or, when
 Use JDK 21 and rustup. Run these commands at the repository root. Gradle
 builds `traq-markdown-c-api` with the Cargo `native` profile for the requested
 platforms. Generated Kotlin sources are checked in. Run `bun run generate:bindings`
-after editing the Rust contracts or the shared profile recipe.
+after editing the Rust contracts or the shared grammar configuration.
 
 Use the checked-in Gradle Wrapper. The [version catalog](../../../../gradle/libs.versions.toml)
 pins the Kotlin and Android plugins, libraries, JVM target, and Android SDK

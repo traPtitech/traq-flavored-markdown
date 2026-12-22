@@ -13,7 +13,7 @@ by language within each package.
 | [packages/plugins/traq](packages/plugins/traq/README.md)             | traP references, stamps, spoilers and their rendering/extraction  | `@traq-flavored-markdown/plugin-traq`       |
 | [packages/protocol](packages/protocol)                               | Shared grammar, document frame and ABI contracts                  |                                             |
 | [packages/syntax-support](packages/syntax-support/README.md)         | Shared Rust syntax conventions                                    |                                             |
-| [packages/profiles/traq](packages/profiles/traq/README.md)           | traQ v1 grammar recipe, message rendering, and editor policy      | `@traq-flavored-markdown/profile-traq`      |
+| [packages/profiles/traq](packages/profiles/traq/README.md)           | traQ v1 syntax selection, rule order, rendering and editor policy | `@traq-flavored-markdown/profile-traq`      |
 | [packages/sdk](packages/sdk/README.md)                               | Host bindings and grammar configuration                           | `@traq-flavored-markdown/sdk`               |
 | [packages/runtimes/traq](packages/runtimes/traq/README.md)           | Bundled traQ WebAssembly, native C ABI, and host bindings         | `@traq-flavored-markdown/traq`              |
 | [packages/vue-editor](packages/vue-editor/README.md)                 | Vue reference input with host-owned reference data and completion | `@traq-flavored-markdown/vue-editor`        |
@@ -49,6 +49,9 @@ const result = parser.process('**Release notes**', {
 
 Use `parser.parse(source)` to obtain an immutable `Document` immediately.
 `renderer.render(document)` and `extractor.extract(document)` reuse it.
+The [traQ profile](packages/profiles/traq/README.md) provides `v1` as an
+immutable grammar. [Choose a subset of plugins](packages/sdk/README.md#customize-a-grammar)
+with `grammarOf` or derive a grammar from `v1` with `with` and `without`.
 The [TypeScript examples](examples/traq/typescript) cover inline parsing, grammar
 customization, syntax information and editing.
 

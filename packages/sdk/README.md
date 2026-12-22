@@ -28,9 +28,9 @@ regenerate them from the SDK parser contract.
 
 ## Parse Markdown
 
-Applications select syntax from the plugin packages and supply the corresponding
-node contracts. The runtime compiles each grammar on build and reuses it for
-subsequent documents.
+Applications can [select syntax](#customize-a-grammar) before opening a
+runtime. The bundled traQ runtime supplies the matching node contracts.
+Each parser compiles its grammar once and reuses it across documents.
 
 ### TypeScript
 
@@ -126,40 +126,23 @@ or `ExpectedContractID` in Go to require a specific artifact contract.
 
 Applications can depend on the [traQ runtime](../runtimes/traq/kotlin/README.md)
 in `commonMain`. It brings in `jp.traq.markdown:sdk` and provides the
-`withParser` entry point for the SDK's parser and grammar DSL. Pass a recipe and optional edits to
-`withParser` to reuse one compiled grammar throughout a block.
+`withParser` entry point. Pass an immutable `Grammar` to reuse the same
+parser throughout a block.
 
 ```kotlin
-import jp.traq.markdown.plugins.traq.Syntax
+import jp.traq.markdown.plugins.extensions.Syntax.MATH
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.withParser
 
-fun parseMessages(sources: List<String>) = withParser(v1, configure = { removePlugin(Syntax.STAMP) }) {
+fun parseMessages(sources: List<String>) = withParser(v1.without(MATH)) {
     sources.map { parse(it) }
 }
 ```
 
-Pass a recipe, a named `configure` block, or both. `withParser(v1) { ... }`
-reuses the native precompiled traQ grammar. With only `configure`, the parser
-starts from `GrammarRecipe.Empty`. Add the required text provider with
-`withParser(configure = { addPlugin(CORE) }) { ... }`.
-Edits apply in order and support `moveRuleBefore` and `setRuleOrder`.
-Use `inlineRule(plugin, name)`, `blockRule(plugin, name)` or
-`textRule(plugin, name)` in the configuration block. For example,
-`moveRuleBefore(inlineRule(MATH, "math"), inlineRule(CORE, "code"))`
-resolves both names in the current runtime's catalog. Outside the DSL,
-import `jp.traq.markdown.sdk.rule` and call
-`capabilities.catalog.rule(MATH, "math", ParsePhase.INLINE)`.
-Unknown or ambiguous names throw `IllegalArgumentException` before opening
-the parser. The backend validates registration and ordering constraints.
-
-Rule lookups return a `RuleRef` bound to the catalog that resolved it.
-Use `rule(id)` in the DSL to resolve a numeric `RuleId` from `PluginSpec.rules`.
-The DSL rejects references from another catalog. `moveRuleBefore` requires
-two rules in the same phase. `setRuleOrder` takes the complete order across
-all phases. A backend without a catalog validates numeric IDs and phases
-itself. `GroupId`, `PluginId` and `RuleId` keep their unsigned 32-bit wire
-values in a Kotlin `Long`.
+Use `withParser(v1) { ... }` for the complete traQ profile. To select
+individual plugins, import `jp.traq.markdown.profile.traq.grammarOf` and
+pass `grammarOf(CORE, MATH)` to `withParser`. The [Kotlin example](../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt)
+compares all three grammars.
 
 `withParser` infers the runtime type of the parser. Use `Parser<*>` in helpers
 that work with any runtime. A helper that selects traQ outputs takes
@@ -201,9 +184,8 @@ loading, ABI checks, memory access and cleanup of temporary buffers.
    readers and writers from the [node schemas](../core/README.md#define-a-kotlin-node).
    It checks field names, types, enum labels and variant tags against the
    advertised layout before opening a backend. Use canonical node names in the
-   layout. Supply `catalog` to enable named rule lookup. The binding takes a
-   read-only snapshot including each plugin's rule IDs. Without a catalog,
-   numeric edits still work and named lookup throws `IllegalStateException`.
+   layout. Supply `catalog` to expose a read-only snapshot of the backend's
+   supported rule orders, plugins, variants and rules.
    Aliases are accepted when constructing documents and resolve to the
    canonical name before encoding. If the backend uses the
    TFMB source text flag, pass the metadata's `SourceTextLayout(kind, field)`
@@ -211,13 +193,12 @@ loading, ABI checks, memory access and cleanup of temporary buffers.
 2. Implement `ParserBackend`. Return owned bytes from `parse` and
    `parseWithSyntax`. Release the backend's resources in `close()`.
 3. Lend a `Parser<R>` to callers with `RuntimeBinding.withParser`. Declare
-   runtime-specific extensions on `Parser<R>` with your concrete marker. The factory
-   opens the backend with its precompiled grammar or uses
-   `binding.encodeGrammar(recipe, configure)` to encode an explicit grammar.
-   The runtime chooses how to represent the default in its own backend.
+   runtime-specific extensions on `Parser<R>` with your concrete marker.
+   Call `binding.encodeGrammar(grammar)` to encode the selection and check
+   its size before opening the backend.
 
 ```kotlin
-import jp.traq.markdown.sdk.GrammarRecipe
+import jp.traq.markdown.sdk.Grammar
 import jp.traq.markdown.sdk.spi.ParserBackend
 import jp.traq.markdown.sdk.spi.RuntimeBinding
 import jp.traq.markdown.sdk.spi.RuntimeImplementationApi
@@ -228,9 +209,9 @@ class ExampleRuntime private constructor()
 internal fun parseMessages(
     binding: RuntimeBinding<ExampleRuntime, ParserBackend>,
     open: (ByteArray) -> ParserBackend,
-    recipe: GrammarRecipe,
+    grammar: Grammar,
     messages: List<String>,
-) = binding.withParser(open = { open(binding.encodeGrammar(recipe)) }) {
+) = binding.withParser(open = { open(binding.encodeGrammar(grammar)) }) {
     messages.map { parse(it) }
 }
 ```
@@ -314,17 +295,59 @@ For the standard traQ editing policy and semantic source regions, import
 
 ## Customize a grammar
 
-Derive a grammar with `v1.withoutPlugin(extensions.math)` and pass it to
-`runtime.createParser(grammar)`. `new Grammar()` starts with an empty recipe.
-`withPlugin`, `withoutPlugin`, `withRuleBefore` and `withRuleOrder` each return
-a new value. Inspect `runtime.capabilities.catalog` to find the rule IDs.
-In Go, `tfm.V1()` returns an immutable grammar. Start with `tfm.Grammar{}`
-for an empty grammar or pass a recipe to `tfm.NewGrammar`. The methods
-`WithPlugin`, `WithoutPlugin`, `WithRuleBefore`, and `WithRuleOrder` return
-independent values. Pass the result to `runtime.NewParser(ctx, grammar)`.
+An immutable grammar pairs a named rule order with a selection of plugins.
+The traQ profile exports `v1` and `grammarOf` from both
+`@traq-flavored-markdown/traq` and `@traq-flavored-markdown/profile-traq`.
+Use `grammarOf` to select just the plugins you need under the `traq/v1`
+rule order. The SDK's `Grammar.of` also accepts other orders supported by
+the target runtime.
 
-Inspect `runtime.Capabilities().Catalog` for available plugins, rule IDs,
-and phases. Rule IDs belong to that runtime's catalog.
+```ts
+import { Grammar } from '@traq-flavored-markdown/sdk'
+import { createRuntime, grammarOf, v1 } from '@traq-flavored-markdown/traq'
+import {
+  commonmark,
+  extensions,
+  traq
+} from '@traq-flavored-markdown/traq/syntax'
 
-When you persist grammar choices alongside messages, keep the mapping from your
-application's stored version to its recipe in your application.
+const custom = v1.without(extensions.math).with(traq.spoiler.bang)
+const coreWithMath = grammarOf(commonmark.core, extensions.math)
+const coreOnly = Grammar.of('commonmark', commonmark.core)
+
+using runtime = await createRuntime()
+for (const grammar of [custom, coreWithMath, coreOnly]) {
+  const parser = runtime.createParser(grammar)
+  console.log(
+    parser.parseInline('$x$ !!hidden!!').children.map(node => node.kind)
+  )
+}
+```
+
+Include `commonmark.core` to supply the text provider. The selected order
+determines precedence independently of the argument order. Each constructor
+merges repeated selections of the same plugin. An explicit variant wins over
+an unspecified one. Two different explicit variants for one plugin cause a
+construction error.
+
+- `with(traq.spoiler)` adds the default variant or keeps the current selection.
+- `with(traq.spoiler.bang)` explicitly selects `!!hidden!!` syntax.
+- `without(traq.spoiler)` removes the plugin and its settings. Adding it back
+  without a variant uses the runtime default.
+
+In [Go](../../examples/traq/go/03_grammar/main.go), derive a value with
+`tfm.V1().Without(extensions.SyntaxMath).With(traq.SyntaxSpoilerBang)`.
+`tfm.GrammarOf(commonmark.SyntaxCore, extensions.SyntaxMath)` returns a
+grammar and an error. Pass the grammar to `runtime.NewParser(ctx, grammar)`.
+For an explicit order use `markdown.GrammarOf("commonmark", commonmark.SyntaxCore)`
+from the Go SDK.
+
+In [Kotlin](../runtimes/traq/kotlin/README.md#select-a-grammar), use
+`v1.without(MATH).with(SPOILER_BANG)`, `grammarOf(CORE, MATH)` or
+`Grammar.of("commonmark", CORE)` with `withParser`.
+
+Inspect `runtime.capabilities.catalog` in TypeScript,
+`runtime.Capabilities().Catalog` in Go or `capabilities.catalog` in Kotlin
+for supported rule orders and plugin variants. Numeric IDs are local to the
+catalog. Store the source and your application's grammar version together,
+and map the version to a grammar when reading the message.

@@ -17,8 +17,8 @@ one shared version.
 | `packages/runtimes/traq`                                 | traQ grammar, processing, native C ABI, Wasm distribution, and bundled loaders      |
 | `packages/sdk/typescript/src/runtime`, `packages/sdk/go` | ABI transport, processor lifecycle, and artifact selection                          |
 | `packages/core/kotlin`                                   | Generic Kotlin document model, source editing and schema validation                 |
-| `packages/sdk/kotlin`                                    | Kotlin parser API, runtime SPI, grammar DSL, session management and TFMB            |
-| `packages/profiles/traq/kotlin`                          | Combined traQ schema and v1 grammar recipe                                          |
+| `packages/sdk/kotlin`                                    | Kotlin parser API, runtime SPI, immutable grammars, session management and TFMB     |
+| `packages/profiles/traq/kotlin`                          | Combined traQ schema and v1 grammar                                                 |
 | `packages/runtimes/traq/kotlin`                          | Kotlin processing extensions and native backend                                     |
 | `packages/sdk/typescript/src/editor`                     | Source analysis and edit plans using application-supplied syntax roles              |
 | `packages/plugins/*/styles`                              | CSS required by each plugin's markup                                                |
@@ -56,12 +56,37 @@ vue-editor ──> SDK
 plugin syntax crates ──> shared syntax conventions and core
 ```
 
-The runtime distribution composes the Rust plugins and supplies the actual
-grammar catalog in its Wasm metadata. The SDK checks the shared parser protocol
-and negotiates traQ processing independently. The bundled runtimes use the
-traQ profile's TypeScript and Kotlin schemas and Go payload factory. Applications loading
-their own Wasm with the SDK supply matching host node definitions or a payload
-factory.
+The runtime distribution composes the Rust plugins and publishes the grammar
+catalog in its Wasm and native metadata. The Wasm SDK checks the shared parser
+protocol and negotiates traQ processing independently. The bundled runtimes use
+the traQ profile's TypeScript and Kotlin schemas and Go payload factory.
+Applications loading their own Wasm with the SDK supply matching host node
+definitions or a payload factory. The module's `sourceText` metadata identifies
+the node kind and field that can borrow original source text in TFMB frames.
+
+## Grammar selection and rule order
+
+The traQ profile owns the [v1 selection](../packages/profiles/traq/recipes/v1.json)
+and the [rule order](../packages/profiles/traq/recipes/order-v1.json).
+The selection names an order and a set of plugins, with optional variants.
+The order lists rules by phase, including rules for optional plugins.
+For example, v1 explicitly selects `traq/spoiler` with the `bang` variant.
+The `traq/v1` order gives its inline rule priority over emphasis.
+
+The TypeScript, Go and Kotlin SDKs expose immutable grammar values.
+Constructors merge repeated plugins, prefer an explicit variant over
+an unspecified one and reject conflicting explicit variants. Each host sends
+[a configuration](../packages/sdk/docs/implementation.md#grammar-configuration)
+with the order name and one entry per plugin, sorted by plugin name.
+The runtime resolves names against its catalog and filters each phase's
+rule list to the selected plugins. Catalog-local numeric IDs link metadata
+records. Applications can prepare a grammar before loading a runtime.
+
+Rust applications can start with the same selection through `v1::parser()`
+or customize it through `v1::builder()`. The native `GrammarBuilder` also
+supports application-defined plugins and rule precedence.
+
+## Runtime boundaries
 
 The Rust runtime has two host boundaries. Both use `traq-markdown-wire` to
 compile grammar configurations, encode documents and syntax facts, decode
@@ -102,13 +127,14 @@ Each `plugin-*` module depends on Core and supplies its own generated payload
 types, typed `node` builders, field declarations, child policies and syntax
 constants. Core uses the field declarations to validate Unicode, enforce
 the document payload limit and copy handwritten records and nested lists.
-The
-[traQ profile](../packages/profiles/traq/README.md) combines these schemas
-and exports the v1 grammar recipe using the SDK's `GrammarRecipe` type.
-Applications can build and edit traQ documents without a native backend.
+The [traQ profile](../packages/profiles/traq/README.md) combines these
+schemas and exports `v1` and `grammarOf` using the SDK's `Grammar` type.
+The `Plugin` value lives in Core so plugin modules can declare typed syntax
+selections independently of the SDK. Applications can build and edit traQ
+documents without a native backend.
 
 The [Kotlin SDK](../packages/sdk/README.md#kotlin-multiplatform) depends on
-Core. It exposes the parser and grammar DSL in `jp.traq.markdown.sdk`
+Core. It exposes the parser and grammar values in `jp.traq.markdown.sdk`
 and the backend interfaces in `jp.traq.markdown.sdk.spi`. Runtime authors
 opt in to `RuntimeImplementationApi` to implement backends and run their own
 operations through `RuntimeBinding.call`. Parser clients use the runtime's DSL.
@@ -122,17 +148,15 @@ The SDK handles protocol messages, TFMB frames and session lifetime. It derives
 TFMB readers and writers from explicit schema field names and checks them against
 the runtime's advertised layout before opening a session. Each binding
 owns a `DocumentCodec` for frame I/O and an optional immutable grammar
-catalog. The SDK resolves exported plugin names, phases and rule names
-against this catalog. Rule references retain the catalog and phase until
-the SDK encodes numeric edits. The runtime selects the precompiled grammar
-or calls `encodeGrammar` with an explicit recipe and optional edits.
+catalog. The runtime calls `binding.encodeGrammar(grammar)` to serialize
+the selected plugins and check the request size before opening the parser.
 Malformed frames and replies raise `ProtocolException`. Structured backend
 errors propagate as `MarkdownException`.
 
 [Runtime-traq](../packages/runtimes/traq/kotlin/README.md) combines the SDK
 and profile. It supplies the native backend and processing extensions.
-It checks the C ABI ID, wire contract ID and document limits. It selects
-`commonmark.text` for TFMB's source text optimization.
+It checks the C ABI ID, wire contract ID and document limits. It passes
+the native contract's `sourceText` mapping to the SDK's document codec.
 The `parse` and `parseInline` builders register jobs in selection order.
 Each projection defines its wire kind, options and result decoder.
 The runtime returns a `ParseResult` whose `require…()` methods read selected
@@ -164,9 +188,9 @@ Actual npm, Cargo, and Go graphs are read separately. Package ordering and npm
 peer dependencies do not implicitly define cross-language ownership rules.
 
 Plugin-owned feature catalogs are the single source of payload membership and
-contract metadata. The SDK selects their public exports, factories, order, and
-precedence. `GrammarProfile` and `TextProfile` expose only their applicable
-capabilities; selected text features always carry a text factory. Text factories
+contract metadata. The traQ profile selects public exports, factories and
+rule precedence. `GrammarProfile` and `TextProfile` expose only their applicable
+capabilities. Selected text features always carry a text factory. Text factories
 and block sequence policies remain separate providers with independent uniqueness
 checks. Every production crate has an explicit capability policy in addition to
 its package owner policy.
@@ -246,11 +270,13 @@ caller requests it as an output. The traQ profile's renderer assembles the HTML
 handlers. Its `adapters` entry point supplies highlighting and math through
 optional plugin integrations.
 
-The contract ID hashes wire semantics, including constraints, defaults, ordered
-ABI parameters, presets, and limits. Documentation and generated type display names
-do not affect it. Source fingerprints and artifact digests identify build inputs
-and exact bytes separately. Runtime limits and linker memory use shared native
-definitions; host limits and wire error decoders are generated from those contracts.
+The contract ID covers wire semantics, including constraints, defaults, ordered
+ABI parameters, limits and the grammar catalog's supported order and variant
+names. Documentation and generated type display names do not affect it.
+The Wasm source fingerprint covers implementation inputs, including the
+plugin selections and rule-order files. The artifact digest identifies the
+exact bytes. Runtime limits and linker memory use shared native definitions.
+Host limits and wire error decoders are generated from those contracts.
 
 ## Placement rules
 

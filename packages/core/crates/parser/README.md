@@ -109,6 +109,11 @@ syntax in any registration order. A second fallback or a conflicting order
 fails the build. Removing a plugin drops constraints involving its rules.
 `reorder` replaces the explicit constraints with a complete order.
 
+`builder.resolve()?` validates the definition and resolves its order once.
+Use `resolved.rules()` to inspect each plugin and rule together or
+`resolved.describe()` for diagnostics. Compiled grammars expose the same
+order through `grammar.rules()`.
+
 ## Starting a block
 
 `BlockRule::new(start)` registers a single start function. Return `Ok(None)`

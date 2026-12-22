@@ -1,33 +1,47 @@
 # traQ Markdown profile
 
-The traQ v1 recipe selects syntax plugins and defines their rule precedence.
-Rust, TypeScript, Go, and Kotlin share [the same recipe](recipes/v1.json). Each rule path
-identifies a plugin, a phase, and a rule within that plugin.
+Rust, TypeScript, Go and Kotlin share the [v1 selection](recipes/v1.json).
+It selects plugins and their variants under the named rule order `traq/v1`.
+For example, `traq/spoiler` uses the `bang` variant for `!!hidden!!`.
+[The rule order](recipes/order-v1.json) lists rule paths separately for
+the block, inline and text phases. The parser uses the entries for the
+selected plugins, so argument order has no effect on precedence.
 
-In TypeScript, import `v1` from `@traq-flavored-markdown/profile-traq` and pass
-it to `runtime.createParser(v1)`. In Go, pass `tfm.V1()` to `runtime.NewParser(ctx, ...)`.
-Derive a new grammar with `tfm.V1().WithoutPlugin(extensions.SyntaxMath)`.
-The profile's `/nodes` entry point supplies a TypeScript document schema for
-the bundled traQ runtime. Applications can also compose node definitions from
-individual plugins and pass their own schema to the SDK. In Go,
-`traqprofile.RuntimeOptions()` supplies the bundled payload factory and the
-field used for tokens that borrow their text from the source.
+## Select syntax
 
-In Kotlin Multiplatform, `jp.traq.markdown:profile-traq` exports `schema`
-and the `v1` grammar recipe in `jp.traq.markdown.profile.traq`. The generated
-recipe is initialized once from Kotlin literals and immutable lists. The schema
-combines `plugin-commonmark`, `plugin-extensions` and `plugin-traq` for
-building and validating documents without a native parser. Each plugin
-owns its payload types, schema and `Syntax` constants.
+The SDKs expose immutable grammar values that can be prepared before
+opening a runtime. Start with v1 or select a subset under the same rule
+order. The [SDK guide](../../sdk/README.md#customize-a-grammar) covers
+variant selection and how to choose a different order.
 
-`jp.traq.markdown:runtime-traq` includes the profile and provides
-`withParser(v1) { ... }` to parse Markdown with the recipe.
-Customize it with `withParser(v1, configure = { removePlugin(MATH) }) { ... }`
-in the [Kotlin DSL](../../sdk/README.md#kotlin-multiplatform).
+| Language                                                                    | Start with v1 | Select CommonMark core and math                                               |
+| --------------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------- |
+| [TypeScript](../../../examples/traq/typescript/03_grammar.ts)               | `v1`          | `grammarOf(commonmark.core, extensions.math)`                                 |
+| [Go](../../../examples/traq/go/03_grammar/main.go)                          | `tfm.V1()`    | `grammar, err := tfm.GrammarOf(commonmark.SyntaxCore, extensions.SyntaxMath)` |
+| [Kotlin](../../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt) | `v1`          | `grammarOf(CORE, MATH)`                                                       |
 
-The Rust feature assembly also connects link recognition to CommonMark
-payload construction. The extensions plugin provides the recognizer and the
-profile chooses the AST representation used by traQ.
+In [Rust](../../../examples/traq/rust/03_grammar.rs), `v1::parser()` uses the
+compiled profile. Use `v1::builder()` to customize its plugins or
+`GrammarBuilder::new()` to assemble your own rule set. The Rust profile
+also supplies the TLD policy for link recognition.
+
+## Use the document schema
+
+TypeScript exports `v1` and `grammarOf` from both
+`@traq-flavored-markdown/profile-traq` and `@traq-flavored-markdown/traq`.
+The profile's `/nodes` entry point supplies the bundled document schema.
+Applications can also compose node definitions from individual plugins
+and pass their own schema to the SDK.
+
+In Go, `traqprofile.RuntimeOptions()` supplies the bundled payload factory.
+The Wasm module's `sourceText` metadata tells the TypeScript and Go SDKs
+which field can borrow text from the original source.
+
+In Kotlin Multiplatform, `jp.traq.markdown:profile-traq` exports `schema`,
+`v1` and `grammarOf` in `jp.traq.markdown.profile.traq`. The schema combines
+`plugin-commonmark`, `plugin-extensions` and `plugin-traq` for building and
+validating documents without a native parser. Each plugin owns its payload
+types, schema and typed `Syntax` constants.
 
 ## Render a message
 
