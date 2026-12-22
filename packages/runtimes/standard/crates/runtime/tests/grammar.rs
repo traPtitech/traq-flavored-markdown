@@ -3,7 +3,8 @@ use markdown_extensions_contracts::{InlineMath, Mark, Strikethrough, Table};
 use markdown_parser::{Document, NodeData};
 use markdown_runtime_grammar::GrammarCatalog;
 use markdown_standard_runtime::{
-    ParseMode, catalog, compile, grammar, parse, parse_with_syntax, parser,
+    ParseMode, ast, catalog, commonmark, compile, compile_json, grammar, parse, parse_with_syntax,
+    parser,
 };
 
 const SAMPLE: &str =
@@ -16,7 +17,7 @@ fn contains<T: NodeData>(document: &Document) -> bool {
 #[test]
 fn default_grammar_is_the_commonmark_profile() {
     let request = serde_json::to_string(markdown_commonmark_features::recipe()).unwrap();
-    let compiled = compile(&request).unwrap();
+    let compiled = compile_json(&request).unwrap();
     let document = parser().parse(SAMPLE).unwrap();
 
     assert_eq!(compiled.describe(), grammar().describe());
@@ -45,7 +46,7 @@ fn standard_order_supports_all_extensions_without_html() {
             {"plugin": "commonmark/core"}
         ]
     }"#;
-    let grammar = compile(request).unwrap();
+    let grammar = compile_json(request).unwrap();
     let document = parse(&grammar, SAMPLE, ParseMode::Document).unwrap();
 
     assert!(!contains::<HtmlInline>(&document));
@@ -62,7 +63,7 @@ fn selecting_math_only_preserves_inline_syntax() {
         "order": "standard",
         "plugins": [{"plugin": "commonmark/core"}, {"plugin": "extensions/math"}]
     }"#;
-    let grammar = compile(request).unwrap();
+    let grammar = compile_json(request).unwrap();
     let parsed =
         parse_with_syntax(&grammar, "$x$ ==mark== example.com", ParseMode::Inline).unwrap();
     let document = parsed.document();
@@ -81,13 +82,25 @@ fn catalog_rejects_unknown_orders_and_plugins() {
     assert_eq!(metadata.plugin_exports.len(), 7);
 
     let unknown_order = r#"{"order":"other","plugins":[{"plugin":"commonmark/core"}]}"#;
-    let error = compile(unknown_order).unwrap_err();
+    let error = compile_json(unknown_order).unwrap_err();
     assert_eq!(error.path.as_deref(), Some("$.order"));
 
     let unknown_plugin = r#"{
         "order": "standard",
         "plugins": [{"plugin": "commonmark/core"}, {"plugin": "other/plugin"}]
     }"#;
-    let error = compile(unknown_plugin).unwrap_err();
+    let error = compile_json(unknown_plugin).unwrap_err();
     assert_eq!(error.path.as_deref(), Some("$.plugins[1]"));
+}
+
+#[test]
+fn typed_outputs_share_the_commonmark_document() {
+    let compiled = compile(&commonmark()).unwrap();
+    let parser = compiled.with_output((ast(), ast().with_syntax())).unwrap();
+    let (document, syntax) = parser.parse_inline("**hello**").unwrap();
+    let strong = document.first_child().unwrap();
+
+    assert!(syntax.contains(strong));
+    assert_eq!(syntax.syntax_for(strong).unwrap().markers.len(), 2);
+    assert!(syntax.detached_markers().is_empty());
 }

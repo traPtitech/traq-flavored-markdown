@@ -31,6 +31,28 @@ pub enum GrammarConfigurationError {
     Build(BuildError),
 }
 
+impl std::fmt::Display for GrammarConfigurationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Order(name) => write!(f, "unknown rule order {name}"),
+            Self::Selection { index, cause } => {
+                write!(f, "invalid plugin at index {index}: {cause}")
+            }
+            Self::Limit => f.write_str("grammar configuration limit exceeded"),
+            Self::Build(cause) => cause.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for GrammarConfigurationError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Selection { cause, .. } | Self::Build(cause) => Some(cause),
+            Self::Order(_) | Self::Limit => None,
+        }
+    }
+}
+
 impl GrammarConfiguration {
     pub fn compile(&self, catalog: &Catalog) -> Result<Grammar, GrammarConfigurationError> {
         self.builder(catalog)?

@@ -1,10 +1,11 @@
-use traq_markdown::v1;
+use traq_markdown::{ast, compile, v1};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let source = "**こんにちは**";
-    let parser = v1::parser();
-    let parsed = parser.parse_inline_with_syntax(source)?;
-    let root = parsed.document().first_child().unwrap();
+    let grammar = compile(&v1())?;
+    let parser = grammar.with_output(ast().with_syntax())?;
+    let parsed = parser.parse_inline(source)?;
+    let root = parsed.first_child().unwrap();
     let facts = parsed
         .syntax_for(root)
         .expect("strong emphasis source facts");

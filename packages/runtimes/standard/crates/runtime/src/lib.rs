@@ -2,13 +2,26 @@
 #![forbid(unsafe_code)]
 
 use markdown_extensions_syntax::{linkify, mark, math, strikethrough, table};
-use markdown_parser::Grammar;
 use markdown_runtime_grammar::{Catalog, RuleOrder};
 use std::sync::LazyLock;
 
 pub use markdown_commonmark_features::{grammar, parser};
+pub use markdown_runtime::output::{
+    self, CompiledGrammar, Error, Output, Parser, SyntaxDocument, ast,
+};
 pub use markdown_runtime::{parse, parse_with_syntax};
-pub use markdown_runtime_wire::{Error, ParseMode};
+pub use markdown_runtime_grammar::{
+    GrammarConfiguration as Grammar, GrammarConfigurationError, PluginSelection,
+};
+pub use markdown_runtime_wire::{Error as WireError, ParseMode};
+
+pub fn commonmark() -> Grammar {
+    markdown_commonmark_features::recipe().clone()
+}
+
+pub fn compile(grammar: &Grammar) -> Result<CompiledGrammar, GrammarConfigurationError> {
+    CompiledGrammar::compile(catalog(), grammar)
+}
 
 pub fn catalog() -> &'static Catalog {
     static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
@@ -38,6 +51,6 @@ pub fn catalog() -> &'static Catalog {
     &CATALOG
 }
 
-pub fn compile(source: &str) -> Result<Grammar, Error> {
+pub fn compile_json(source: &str) -> Result<markdown_parser::Grammar, WireError> {
     markdown_runtime::compile(catalog(), source)
 }

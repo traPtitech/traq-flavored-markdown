@@ -902,6 +902,7 @@ dependencies = [
  "markdown-ast",
  "markdown-commonmark-contracts",
  "markdown-extensions-contracts",
+ "markdown-runtime",
  "markdown-traq-contracts",
  "serde",
  "serde_json",

@@ -1,43 +1,71 @@
 # traq-markdown
 
-Parse a message once and borrow its document for each consumer. Spans are half-open UTF-8 byte ranges in the original source.
+Compile a grammar once and choose the outputs for each parser. A tuple evaluates
+all its outputs against one document. Spans are half-open UTF-8 byte ranges in the
+original source.
 
 ```rust
-use traq_markdown::{v1, MessageExtractor, PlainTextRenderer};
+use traq_markdown::{compile, v1, MessageExtractor, PlainTextRenderer};
 
-let parser = v1::parser();
-let document = parser.parse("**hello**")?;
+let grammar = compile(&v1())?;
 let extractor = MessageExtractor::new(Default::default())?;
 let renderer = PlainTextRenderer::new(Default::default())?;
+let parser = grammar.with_output((&renderer, &extractor))?;
 
-assert_eq!(extractor.extract(&document)?.message_markdown, "**hello**");
-assert_eq!(renderer.render(&document)?, "hello");
+let (text, message) = parser.parse("**hello**")?;
+assert_eq!(message.message_markdown, "**hello**");
+assert_eq!(text, "hello");
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Use `parse_with_syntax` or `parse_inline_with_syntax` when you need original delimiters. Look them up with `parsed.syntax_for(node)` on nodes from `parsed.document()`.
+Use `ast()` for a document or `ast().with_syntax()` to capture delimiters.
+Both outputs share the same tree. A syntax document dereferences to a document
+for direct calls to `renderer.render(&document)` or `extractor.extract(&document)`.
 
 ```rust
-use traq_markdown::{syntax::extensions::math, v1};
+use traq_markdown::{ast, compile, v1};
 
-let mut builder = v1::builder();
-builder.remove_plugin(math::plugin())?;
-let parser = builder.build_parser()?;
-let parsed = parser.parse_inline_with_syntax("**hello**")?;
-let node = parsed.document().first_child().unwrap();
-assert_eq!(parsed.syntax_for(node).unwrap().markers.len(), 2);
+let parser = compile(&v1())?.with_output((ast(), ast().with_syntax()))?;
+let (document, syntax) = parser.parse_inline("**hello**")?;
+let node = document.first_child().unwrap();
+assert_eq!(syntax.syntax_for(node).unwrap().markers.len(), 2);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-A plan borrows its original source. Resolve a candidate to an ID or return `None` to try the next lookup.
+Map an output to a custom result with `Output::map`. Borrowed outputs supply
+their settings at preparation time. Each distinct borrowed output runs once per
+parse and its result must implement `Clone + 'static`. Moving the output into
+the parser supports any result type. Closures may borrow local data for as
+long as the parser needs it.
 
 ```rust
-use traq_markdown::{plan_reference_embedding, v1};
+use traq_markdown::{ast, compile, v1, Output};
 
-let document = v1::parser().parse_inline("😀 @alice")?;
-let plan = plan_reference_embedding(&document)?;
-let unchanged = plan.apply(|_, _| None)?;
-assert_eq!(unchanged, document.source());
+let count = ast().map(|doc| doc.node_count());
+let parser = compile(&v1())?.with_output((&count, &count))?;
+drop(count);
+assert_eq!(parser.parse("hello")?, (2, 2));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+```compile_fail
+use traq_markdown::{ast, compile, v1, Output};
+
+struct Owned(usize);
+let count = ast().map(|doc| Owned(doc.node_count()));
+let parser = compile(&v1()).unwrap().with_output(&count);
+```
+
+A reference embedding plan owns its original source and candidates.
+Resolve a candidate to an ID or return `None` to try the next lookup.
+
+```rust
+use traq_markdown::{compile, references, v1};
+
+let planner = compile(&v1())?.with_output(references::embedding_plan())?;
+let plan = planner.parse_inline("😀 @alice")?;
+drop(planner);
+assert_eq!(plan.apply(|_, _| None)?, "😀 @alice");
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

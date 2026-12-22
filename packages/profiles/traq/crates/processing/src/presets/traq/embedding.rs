@@ -4,7 +4,7 @@ use markdown_commonmark_contracts::{Image, Link, Text};
 use markdown_traq_contracts::{Embedding, Reference, ReferenceKind};
 use serde::Serialize;
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReferenceEmbeddingCandidate {

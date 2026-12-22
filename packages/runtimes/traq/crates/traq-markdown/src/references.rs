@@ -1,27 +1,56 @@
 use crate::{Document, ProcessingError, SourceEdit, SourceText};
+use markdown_runtime::output::{Error, Evaluation, Output, Preparation, PreparedOutput};
 use markdown_traq_contracts::ReferenceKind;
 use serde::Serialize;
 use traq_markdown_processing::presets::traq::embedding;
 
 pub use embedding::{ReferenceEmbeddingCandidate, unembed as unembed_references};
 
-/// Lookup attempts tied to the parsed Markdown. Each successful lookup consumes its range.
-#[derive(Debug, PartialEq)]
-pub struct ReferenceEmbeddingPlan<'a> {
-    source: SourceText<'a>,
+pub fn embedding_plan() -> impl Output<Value = ReferenceEmbeddingPlan> + Clone {
+    ReferenceOutput(plan_reference_embedding)
+}
+
+pub fn unembedded_source() -> impl Output<Value = String> + Clone {
+    ReferenceOutput(unembed_references)
+}
+
+#[derive(Clone)]
+struct ReferenceOutput<T>(fn(&Document) -> Result<T, ProcessingError>);
+
+impl<T> Output for ReferenceOutput<T> {
+    type Value = T;
+    type Prepared = Self;
+
+    fn prepare(self, _: &mut Preparation) -> Result<Self, Error> {
+        Ok(self)
+    }
+}
+
+impl<T> PreparedOutput for ReferenceOutput<T> {
+    type Value = T;
+
+    fn evaluate(&self, evaluation: &mut Evaluation) -> Result<T, Error> {
+        (self.0)(evaluation.document()).map_err(Error::output)
+    }
+}
+
+/// An independent snapshot of the source and its ordered lookup attempts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReferenceEmbeddingPlan {
+    source: String,
     candidates: Vec<ReferenceEmbeddingCandidate>,
 }
 
 pub fn plan_reference_embedding(
     document: &Document,
-) -> Result<ReferenceEmbeddingPlan<'_>, ProcessingError> {
+) -> Result<ReferenceEmbeddingPlan, ProcessingError> {
     Ok(ReferenceEmbeddingPlan {
-        source: SourceText::new(document.source()),
+        source: document.source().to_owned(),
         candidates: embedding::plan(document)?.candidates,
     })
 }
 
-impl ReferenceEmbeddingPlan<'_> {
+impl ReferenceEmbeddingPlan {
     pub fn candidates(&self) -> &[ReferenceEmbeddingCandidate] {
         &self.candidates
     }
@@ -70,7 +99,9 @@ impl ReferenceEmbeddingPlan<'_> {
             .map(|(span, text)| SourceEdit { span: *span, text })
             .collect();
 
-        self.source.replace(&edits).map_err(Into::into)
+        SourceText::new(&self.source)
+            .replace(&edits)
+            .map_err(Into::into)
     }
 }
 

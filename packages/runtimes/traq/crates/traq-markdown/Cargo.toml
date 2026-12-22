@@ -11,6 +11,7 @@ serde_json = "=1.0.154"
 markdown-ast.workspace = true
 markdown-commonmark-contracts.workspace = true
 markdown-extensions-contracts.workspace = true
+markdown-runtime.workspace = true
 markdown-traq-contracts.workspace = true
 traq-markdown-grammar = { path = "../grammar" }
 traq-markdown-processing.workspace = true
