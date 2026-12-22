@@ -92,7 +92,7 @@
     "husky": "9.1.7",
     "jiti": "2.7.0",
     "katex": "0.19.1",
-    "lint-staged": "17.6.3",
+    "lint-staged": "17.7.0",
     "markdown-it": "15.0.3",
     "prettier": "3.10.2",
     "typescript": "npm:@typescript/typescript6@6.0.2",
