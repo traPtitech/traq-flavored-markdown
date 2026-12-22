@@ -143,25 +143,36 @@ handle types.
 ## Process a message
 
 ```ts
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { ast, combine, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 
 using runtime = await createRuntime()
 const origin = 'https://q.example.test'
-const parser = runtime.createParser(v1)
-const extractor = runtime.createMessageExtractor({ origin })
-const renderer = runtime.createPlainTextRenderer({ origin })
-const { extraction, text } = parser.process('**hello** :stamp:', {
-  extraction: extractor.extract,
-  text: renderer.render
-})
+const grammar = runtime.compile(v1)
+const extraction = runtime.createMessageExtractor({ origin })
+const text = runtime.createPlainTextRenderer({ origin })
+const inbox = grammar.withOutput(combine({ extraction, text }))
+const editor = grammar.withOutput(ast.withSyntax())
+
+const message = inbox.parse('**hello** :stamp:')
+const document = editor.parseInline('**hello**')
+const markers = document.syntaxFor(document.children[0]!)?.markers
 ```
 
-`parse` and `parseInline` return validated documents. `process` and `processInline`
-combine native outputs into one request. Host callbacks share a single document.
-Passing a processor method directly lets the SDK select native execution. A wrapper
-such as `document => renderer.render(document)` runs in the host.
-Native outputs must belong to the parser's runtime. Standalone renderer and extractor
-sessions are allocated on their first direct call.
+`withOutput` prepares a parser for repeated calls to `parse` and `parseInline`.
+The inbox parser returns only the requested native results. Select `ast` for
+a validated document, or `ast.withSyntax()` for source markers on the same tree.
+Both selections share one syntax document when combined. Nested combinations
+evaluate each output object once per parse.
+
+Use `ast.map(doc => doc.nodeCount)` to transform a value synchronously.
+Host transforms run after the native results have been validated. They can
+call another parser and can dispose their own parser. A thrown value stops
+the remaining transforms and reaches the caller unchanged.
+
+Create native outputs in the same runtime as the grammar. Preparing the parser
+captures the options, so disposing the original renderer or extractor leaves
+the parser usable. Disposing a grammar releases all its parsers. The runtime
+owns all grammars and standalone processors.
 
 Go's `parser.Parse(ctx, source)` and `parser.ParseInline(ctx, source)` return a
 document immediately. For multiple outputs, use
@@ -180,14 +191,13 @@ A plan keeps the exact source used for parsing. Its resolver receives the refere
 kind and name and returns an ID or `undefined`.
 
 ```ts
-import {
-  planReferenceEmbedding,
-  unembedReferences
-} from '@traq-flavored-markdown/traq'
+import { references } from '@traq-flavored-markdown/traq'
 
-const { plan } = parser.process(source, { plan: planReferenceEmbedding })
+const embed = grammar.withOutput(references.embeddingPlan)
+const restore = grammar.withOutput(references.unembeddedSource)
+const plan = embed.parse(source)
 const embedded = plan.apply(resolve)
-const { restored } = parser.process(embedded, { restored: unembedReferences })
+const restored = restore.parse(embedded)
 ```
 
 In Go, request `tfm.PlanReferenceEmbedding(&plan)` and

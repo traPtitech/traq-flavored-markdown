@@ -28,26 +28,30 @@ The same entry point loads the bundled parser in browsers, Node.js and Bun.
 Configure the processors once and reuse them across messages.
 
 ```ts
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { ast, combine, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
 
 using runtime = await createRuntime()
 const origin = 'https://q.example.test'
-const parser = runtime.createParser(v1)
+using grammar = runtime.compile(v1)
 const renderer = runtime.createPlainTextRenderer({ origin })
 const extractor = runtime.createMessageExtractor({ origin })
 const view = createMessageView({ origin })
 
-const result = parser.process('**Release notes**', {
-  text: renderer.render,
-  extraction: extractor.extract,
-  html: view.renderStandard,
-  links: view.resourceLinks,
-  nodeCount: document => document.nodeCount
-})
+using parser = grammar.withOutput(
+  combine({
+    text: renderer,
+    extraction: extractor,
+    message: ast.map(document => view.prepare(document)),
+    nodeCount: ast.map(document => document.nodeCount)
+  })
+)
+const result = parser.parse('**Release notes**')
+const html = result.message.renderStandard()
+const links = result.message.resourceLinks
 ```
 
-Use `parser.parse(source)` to obtain an immutable `Document` immediately.
+Use `grammar.withOutput(ast).parse(source)` to obtain an immutable `Document`.
 `renderer.render(document)` and `extractor.extract(document)` reuse it.
 The [traQ profile](packages/profiles/traq/README.md) provides `v1` as an
 immutable grammar. [Choose a subset of plugins](packages/sdk/README.md#customize-a-grammar)

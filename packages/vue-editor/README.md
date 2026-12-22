@@ -55,13 +55,15 @@ The host creates the parser and renderer. For the traQ profile, initialize them
 before mounting editors.
 
 ```ts
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import { createMarkdownServices } from '@traq-flavored-markdown/traq/editor'
 import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
 
 const runtime = await createRuntime()
+const grammar = runtime.compile(v1)
+const parser = grammar.withOutput(ast.withSyntax())
 const markdown = createMarkdownServices({
-  parser: runtime.createParser(v1),
+  parser,
   renderer: createHtmlRenderer()
 })
 ```

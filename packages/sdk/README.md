@@ -35,10 +35,11 @@ Each parser compiles its grammar once and reuses it across documents.
 ### TypeScript
 
 ```ts
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 
 using runtime = await createRuntime()
-const parser = runtime.createParser(v1)
+using grammar = runtime.compile(v1)
+using parser = grammar.withOutput(ast)
 const document = parser.parse('**hello** :stamp:')
 
 for (const node of document.walk()) {
@@ -46,8 +47,8 @@ for (const node of document.walk()) {
 }
 ```
 
-`parseInline` returns inline roots. Use `process` or `processInline` to compute
-several outputs from one parse. See the [processing example](../../examples/traq/typescript/01_process.ts).
+`parseInline` returns inline roots. Use `combine` to compute several outputs
+from one parse. See the [processing example](../../examples/traq/typescript/01_process.ts).
 Runtime owners with a framework lifecycle can call `dispose()` during teardown.
 
 ### Go
@@ -280,9 +281,9 @@ wire details are also retained in `cause`.
 Use `createHtmlRenderer({ configure })` from `@traq-flavored-markdown/traq/renderer`
 or compose a [custom renderer](../core/README.md#typescript-and-go).
 
-The parser can collect exact source facts through `parseWithSyntax` and
-`parseInlineWithSyntax`. The returned `ParsedSyntax` pairs the validated tree
-with immutable marker spans in UTF-8 bytes.
+Use `grammar.withOutput(ast.withSyntax())` to collect exact source facts.
+The resulting `SyntaxDocument` is an immutable document with marker spans in
+UTF-8 bytes, accessed through `syntaxFor(node)` and `detachedMarkers`.
 
 The `@traq-flavored-markdown/sdk/editor` entry point provides
 `createEditingAnalyzer`. Supply the functions that classify a node as a quote,
@@ -305,7 +306,7 @@ the target runtime.
 
 ```ts
 import { Grammar } from '@traq-flavored-markdown/sdk'
-import { createRuntime, grammarOf, v1 } from '@traq-flavored-markdown/traq'
+import { ast, createRuntime, grammarOf, v1 } from '@traq-flavored-markdown/traq'
 import {
   commonmark,
   extensions,
@@ -317,8 +318,9 @@ const coreWithMath = grammarOf(commonmark.core, extensions.math)
 const coreOnly = Grammar.of('commonmark', commonmark.core)
 
 using runtime = await createRuntime()
-for (const grammar of [custom, coreWithMath, coreOnly]) {
-  const parser = runtime.createParser(grammar)
+for (const selection of [custom, coreWithMath, coreOnly]) {
+  using grammar = runtime.compile(selection)
+  using parser = grammar.withOutput(ast)
   console.log(
     parser.parseInline('$x$ !!hidden!!').children.map(node => node.kind)
   )

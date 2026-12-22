@@ -118,18 +118,18 @@ restores the configuration. Malformed responses close the affected session.
 
 ## Analysis and presentation
 
-`parser.process(source, outputs)` partitions the requested functions into native
-jobs and host callbacks. Native jobs must be associated with the parser's runtime.
+`grammar.withOutput(combine(outputs))` prepares native jobs and synchronous
+host transformations. Native jobs must be associated with the parser's runtime.
 Rust parses once, evaluates the native jobs and returns the AST only when a host
 callback requests it. The host binds the reply to the original Markdown,
 validates its structure and passes the same document to every callback.
 
 `createMessageView` uses the traQ profile's HTML handlers. Standard and condensed
-views have separate registries. Both reuse link analysis for a document when
-the display policy is static. A host-supplied link validator runs again for each
-view operation. Reference labels and stamp URLs are resolved during rendering.
+views have separate registries. `view.prepare(document)` shares link decisions
+among its operations and a later preparation reevaluates the policy. Reference
+labels and stamp URLs are resolved during rendering.
 
-`parseWithSyntax` binds marker and content spans to owned nodes. The editor
+`ast.withSyntax()` binds marker and content spans to owned nodes. The editor
 adapter translates UTF-8 spans to UTF-16 ranges against the exact text passed
 to the parser. The host owns the parser and renderer used for editing.
 

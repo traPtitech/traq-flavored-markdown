@@ -55,13 +55,14 @@ types, schema and typed `Syntax` constants.
 ## Render a message
 
 ```ts
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import '@traq-flavored-markdown/traq/index.css'
 import { definitions } from '@traq-flavored-markdown/traq/nodes'
 import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
 
 using runtime = await createRuntime()
-const parser = runtime.createParser(v1)
+using grammar = runtime.compile(v1)
+using parser = grammar.withOutput(ast)
 const view = createMessageView({
   origin: 'https://q.example.test',
   configure({ standard, condensed }) {
@@ -155,24 +156,25 @@ stamps and their effects. Animation keyframes use the `tfm-stamp-` prefix.
 
 ## Editing source
 
-`parseWithSyntax` and `parseInlineWithSyntax` return a `ParsedSyntax` containing
-the usual immutable `document` and optional parser-owned source facts:
+An output selected with `ast.withSyntax()` returns an immutable
+`SyntaxDocument` containing parser-owned source facts:
 
 ```ts
 import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
 import { createHtmlRenderer } from '@traq-flavored-markdown/profile-traq/renderer'
 
-const parsed = parser.parseWithSyntax('> **hello**')
+using syntaxParser = grammar.withOutput(ast.withSyntax())
+const parsed = syntaxParser.parse('> **hello**')
 const editing = analyzeForEditing(parsed)
 const renderer = createHtmlRenderer()
 const entry = editing.nodes.find(
   entry => entry.node.kind === 'commonmark.strong'
 )!
-const html = renderer.render(parsed.document, { roots: [entry.node] })
+const html = renderer.render(parsed, { roots: [entry.node] })
 ```
 
 The document can be passed to renderers and extractors directly. Original-byte
-facts are available through `parsed.syntaxFor(node)` and `parsed.syntax`;
+facts are available through `parsed.syntaxFor(node)` and `parsed.detachedMarkers`;
 foreign nodes are rejected. Facts and the accompanying AST are immutable owned
 snapshots. The native Rust parser exposes the same path as `parse_with_syntax`
 and `parse_inline_with_syntax`. Ordinary parsing skips syntax capture.
@@ -207,7 +209,7 @@ import { planIndent, planLineBreak } from '@traq-flavored-markdown/sdk/editor'
 const source = '> 12. item'
 const selection = { from: source.length, to: source.length }
 const plan = planLineBreak(source, selection, {
-  analyze: text => analyzeForEditing(parser.parseWithSyntax(text))
+  analyze: text => analyzeForEditing(syntaxParser.parse(text))
 })
 // plan inserts "\n> 13. " and places the selection after that prefix.
 // continueItem: true keeps the current list item (a soft line break).
