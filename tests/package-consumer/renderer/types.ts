@@ -1,13 +1,20 @@
 import { type Document, defineNode } from '@traq-flavored-markdown/core'
 import {
+  type Html,
   type RenderContext,
   type RenderPlugin,
-  createRenderer
+  createRenderer,
+  html
 } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { createHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import type { ReferenceResolver } from '@traq-flavored-markdown/plugin-traq/renderer'
 import { createAst } from '@traq-flavored-markdown/sdk/spi'
+import {
+  type RenderedContent,
+  dom,
+  trustedHTML
+} from '@traq-flavored-markdown/traq/adapters'
 
 import * as rendering from '../../support/traq-markdown.ts'
 import { createRuntime, presets } from '../../support/traq-markdown.ts'
@@ -46,12 +53,35 @@ const messageOptions: rendering.MessageViewOptions = {
 const messageView: rendering.MessageView =
   rendering.createMessageView(messageOptions)
 
-const message = parser.parse('text')
-const messageHtml: string = messageView.renderStandard(message)
-const condensedHtml: string = messageView.renderCondensed(message)
+const message = messageView.prepare(parser.parse('text'))
+const messageHtml: string = message.renderStandard()
+const condensedHtml: string = message.renderCondensed()
 const firstCardType: 'file' | 'message' | 'url' | undefined =
-  messageView.resourceLinks(message)[0]?.type
-const trailing: boolean = messageView.endsWithStandaloneLink(message)
+  message.resourceLinks[0]?.type
+const trailing: boolean = message.endsWithStandaloneLink
+
+type Trusted = { readonly trusted: string }
+const policy = { createHTML: (trusted: string): Trusted => ({ trusted }) }
+const trustedOptions: rendering.HtmlRendererOptions<Trusted> = {
+  serialize: trustedHTML(policy)
+}
+const trusted: Trusted = grammar
+  .withOutput(rendering.createHtmlRenderer(trustedOptions))
+  .parse('test')
+
+const domOptions: rendering.MessageViewOptions<RenderedContent<Trusted>> = {
+  origin: messageOptions.origin,
+  serialize: dom({ policy })
+}
+const domView = rendering.createMessageView(domOptions)
+const mounted: RenderedContent<Trusted> = grammar
+  .withOutput(domView.standard)
+  .parse('test')
+// @ts-expect-error A non-string result requires its serializer.
+const invalidOptions: rendering.MessageViewOptions<Trusted> = {
+  origin: messageOptions.origin
+}
+void [trusted, mounted, invalidOptions]
 
 declare const openDocument: Document
 const openResult: string = view.render(openDocument)
@@ -62,12 +92,12 @@ const custom: RenderPlugin = handlers => {
   handlers.add(annotation, (_node, context) => context.renderChildren())
   handlers.replace(definitions.Link, (node, context) => {
     const destination: string = node.data.destination.url
-    return context.escape(destination) + context.renderChildren()
+    return html.fragment(destination, context.renderChildren())
   })
 
   // @ts-expect-error The node definition fixes the shape of the payload.
   handlers.replace(definitions.Text, node => node.data.destination.url)
-  // @ts-expect-error Handlers return HTML strings.
+  // @ts-expect-error Handlers return Html or text.
   handlers.add(annotation, () => [])
   // @ts-expect-error Registration requires a node definition.
   handlers.add('custom::annotation', () => '')
@@ -83,14 +113,14 @@ const resolve: ReferenceResolver = ({ id }) => ({
 rendering.createHtmlRenderer({
   references: { resolve },
   math: { render: tex => tex },
-  code: { highlight: code => ({ kind: 'content', html: code }) },
+  code: { highlight: code => ({ content: code }) },
   configure(handlers) {
     handlers.wrap(definitions.Link, (_node, _context, next) => next())
   }
 })
 
 declare const context: RenderContext
-const renderedChildren: string = context.renderChildren()
+const renderedChildren: Html = context.renderChildren()
 
 void [
   result,

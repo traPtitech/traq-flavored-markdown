@@ -62,7 +62,7 @@ try {
     '<strong>package</strong>',
     'katex',
     'spoiler',
-    'background-color: #ff0000'
+    'fill="#ff0000"'
   ]) {
     check(output.includes(text), text)
   }
@@ -71,16 +71,18 @@ try {
     origin: 'https://q.example.test'
   })
 
-  const message = parser.parse(
-    'hello\nhttps://q.example.test/files/00000000-0000-0000-0000-000000000001'
+  const message = messages.prepare(
+    parser.parse(
+      'hello\nhttps://q.example.test/files/00000000-0000-0000-0000-000000000001'
+    )
   )
-  const html = messages.renderCondensed(message)
-  const cards = messages.resourceLinks(message)
+  const html = message.renderCondensed()
+  const cards = message.resourceLinks
 
   check(html === 'hello', 'Packed condensed renderer changed the message text')
 
   check(
-    cards[0]?.type === 'file' && messages.endsWithStandaloneLink(message),
+    cards[0]?.type === 'file' && message.endsWithStandaloneLink,
     'Packed card extractor did not find the file card'
   )
 

@@ -79,7 +79,8 @@ export async function frontendAdapters({
 
     const withDefaultAdapters = createPresentationAdapters({
       createHighlighter,
-      createMathRenderer
+      createMathRenderer,
+      mathOutput: 'html'
     })
     const views = createMessageView({
       origin,

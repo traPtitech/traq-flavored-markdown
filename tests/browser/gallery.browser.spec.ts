@@ -139,8 +139,8 @@ test('real browser applies plugin layout, spoiler and stamp styles', async ({
   await spoiler.evaluate(element => element.setAttribute('shown', ''))
   await expect(spoiler.locator('strong')).toHaveCSS('visibility', 'visible')
 
-  await expect(page.locator('#inline .emoji')).toHaveCSS(
-    'background-color',
+  await expect(page.locator('#inline .emoji rect')).toHaveCSS(
+    'fill',
     'rgb(255, 0, 0)'
   )
 
@@ -157,15 +157,19 @@ test('scoped stamp animations share sizes and accelerate repeated effects', asyn
   page
 }) => {
   const effects = page.locator('#effects')
-  const stamp = effects.locator('.emoji')
+  const loop = effects.locator('.emoji-loop')
+  const stamp = loop.locator('.emoji').first()
 
-  await expect(stamp).toHaveCSS('width', '32px')
-  await expect(stamp).toHaveCSS('animation-duration', '0.5s')
-  await expect(stamp).toHaveCSS('background-repeat', 'repeat-x')
+  await expect(loop).toHaveCSS('overflow', 'hidden')
+  await expect(loop.locator('.emoji')).toHaveCount(2)
+  await expect(loop.locator('.emoji[aria-hidden="true"]')).toHaveCount(1)
 
-  expect(await stamp.evaluate(element => element.getAnimations().length)).toBe(
-    1
-  )
+  for (const frame of await loop.locator('.emoji').all()) {
+    await expect(frame).toHaveCSS('width', '32px')
+    await expect(frame).toBeVisible()
+    await expect(frame).toHaveCSS('animation-duration', '0.5s')
+    await expect(frame).toHaveCSS('transform', /matrix/)
+  }
 
   await effects.evaluate(element => {
     element.classList.replace('markdown-body', 'markdown-inline-body')
@@ -181,7 +185,7 @@ test('scoped stamp animations share sizes and accelerate repeated effects', asyn
 test('RGB and RGBA stamps apply their parsed alpha values in the browser', async ({
   page
 }) => {
-  const stamps = page.locator('#colors .emoji')
+  const stamps = page.locator('#colors .emoji rect')
 
   const colors = [
     'ff0000',
@@ -195,10 +199,7 @@ test('RGB and RGBA stamps apply their parsed alpha values in the browser', async
   await expect(stamps).toHaveCount(colors.length)
 
   for (const [index, color] of colors.entries()) {
-    await expect(stamps.nth(index)).toHaveAttribute(
-      'style',
-      `background-color: #${color};`
-    )
+    await expect(stamps.nth(index)).toHaveAttribute('fill', '#' + color)
   }
 
   // CSSOM may serialize 0x80 alpha as either 0.5 or 0.502. Compare pixels.
@@ -210,7 +211,7 @@ test('RGB and RGBA stamps apply their parsed alpha values in the browser', async
 
     return elements.map(element => {
       context.clearRect(0, 0, 1, 1)
-      context.fillStyle = getComputedStyle(element).backgroundColor
+      context.fillStyle = getComputedStyle(element).fill
       context.fillRect(0, 0, 1, 1)
       return Array.from(context.getImageData(0, 0, 1, 1).data)
     })
