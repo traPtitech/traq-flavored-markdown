@@ -10,6 +10,65 @@ use traq_markdown_grammar::rules::inline::InlineMatch;
 use traq_markdown_grammar::rules::inline::InlineRule;
 use traq_markdown_grammar::syntax::extensions;
 
+#[test]
+fn a_table_can_only_interrupt_a_quote_with_a_prefixed_delimiter() {
+    let parser = presets::traq::v1::parser();
+    let lazy = parser.parse("> first\n> a|b\n---|---").unwrap();
+    let quote = lazy.first_child().unwrap();
+
+    assert_eq!(quote.children().count(), 1);
+    assert!(
+        quote
+            .children()
+            .next()
+            .unwrap()
+            .payload::<markdown_commonmark_contracts::Paragraph>()
+            .is_some()
+    );
+
+    let explicit = parser.parse("> first\n> a|b\n> ---|---").unwrap();
+    let quote = explicit.first_child().unwrap();
+
+    assert_eq!(quote.children().count(), 2);
+    assert!(
+        quote
+            .children()
+            .last()
+            .unwrap()
+            .payload::<extensions::table::Table>()
+            .is_some()
+    );
+}
+
+#[test]
+fn block_math_is_reachable_after_commonmark_and_after_re_registration() {
+    let math = extensions::math::plugin();
+    let mut minimal = markdown_parser::GrammarBuilder::new();
+    minimal
+        .add(&markdown_commonmark_syntax::Syntax::new().plugin)
+        .unwrap();
+    minimal.add(math).unwrap();
+
+    let mut restored = presets::traq::v1::builder();
+    restored.remove_plugin(math).unwrap().add(math).unwrap();
+
+    for builder in [minimal, restored, presets::traq::v1::builder()] {
+        let parser = builder.build_parser().unwrap();
+
+        for source in ["$$x$$", "hello\n$$x$$"] {
+            let document = parser.parse(source).unwrap();
+            let block = document.children().last().unwrap();
+            assert!(
+                block.payload::<extensions::math::BlockMath>().is_some(),
+                "{source:?}"
+            );
+        }
+
+        let document = parser.parse("> $$\n> x\nafter").unwrap();
+        assert_eq!(document.children().count(), 2);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct ExternalNode;
 

@@ -5,6 +5,7 @@ use markdown_parser::NodeData;
 use markdown_parser::NodeRole;
 use markdown_parser::Parser;
 use markdown_parser::SyntaxPlugin;
+use markdown_parser::rules::block::BlockRule;
 use markdown_parser::rules::inline::InlineRule;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -29,6 +30,28 @@ fn plugin() -> SyntaxPlugin {
     let mut plugin = SyntaxPlugin::new(&Declaration::new("text"));
     plugin.text(Text);
     plugin
+}
+
+#[test]
+fn block_fallback_is_unique_and_cannot_precede_an_ordinary_rule() {
+    let mut syntax = plugin();
+    let fallback = BlockRule::new(|_, _| Ok(None)).fallback();
+    let ordinary = BlockRule::new(|_, _| Ok(None));
+    syntax.add(&fallback);
+    syntax.add(&ordinary);
+
+    let mut builder = GrammarBuilder::new();
+    builder.add(&syntax).unwrap();
+    builder.before(&fallback, &ordinary).unwrap();
+    assert!(matches!(
+        builder.build(),
+        Err(BuildError::PrecedenceCycle { .. })
+    ));
+
+    syntax.add(BlockRule::new(|_, _| Ok(None)).fallback());
+    let mut builder = GrammarBuilder::new();
+    builder.add(&syntax).unwrap();
+    assert!(matches!(builder.build(), Err(BuildError::Duplicate { .. })));
 }
 
 #[test]

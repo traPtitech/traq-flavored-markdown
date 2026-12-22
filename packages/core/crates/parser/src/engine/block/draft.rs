@@ -16,6 +16,7 @@ pub enum DraftContent {
     Inline(SourceView),
     Nodes(Vec<DraftNode>),
     Blocks(SourceView),
+    Parsed(Box<super::ChildBlocks>),
 }
 
 impl DraftNode {

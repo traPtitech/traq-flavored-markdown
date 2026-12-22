@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 
 pub mod blocks;
-mod context;
 pub mod html;
 pub mod inlines;
 mod references;

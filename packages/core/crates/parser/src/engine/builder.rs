@@ -151,7 +151,18 @@ impl GrammarBuilder {
 
     fn ordered_indices(&self) -> Result<Vec<usize>, BuildError> {
         let count = self.rules.len();
-        if self.precedence.is_empty() {
+        let mut fallbacks = self.rules.iter().enumerate().filter_map(|(i, (_, rule))| {
+            matches!(rule, Contribution::Block(block) if block.is_fallback()).then_some(i)
+        });
+        let fallback = fallbacks.next();
+
+        if fallbacks.next().is_some() {
+            return Err(BuildError::Duplicate {
+                element: "block fallback".into(),
+            });
+        }
+
+        if self.precedence.is_empty() && fallback.is_none() {
             return Ok((0..count).collect());
         }
 
@@ -160,6 +171,15 @@ impl GrammarBuilder {
         // edges stay within one phase. Ties follow the registration order.
         let mut predecessors = vec![Vec::new(); count];
         let mut successors = vec![0; count];
+
+        if let Some(last) = fallback {
+            for (index, (_, rule)) in self.rules.iter().enumerate() {
+                if index != last && matches!(rule, Contribution::Block(_)) {
+                    predecessors[last].push(index);
+                    successors[index] += 1;
+                }
+            }
+        }
 
         for (rule, anchor) in &self.precedence {
             let from = self.index(rule)?;

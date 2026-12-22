@@ -7,7 +7,6 @@ use markdown_parser::rules::block::LineIndex;
 #[derive(Default)]
 pub(super) struct BlockSpacing {
     pub loose: bool,
-    last_nonblank: Option<LineIndex>,
 }
 
 impl BlockPolicy for super::CommonmarkBlocks {
@@ -19,25 +18,18 @@ impl BlockPolicy for super::CommonmarkBlocks {
     ) -> Result<LineIndex, ParseError> {
         let spacing = metadata.get_or_default::<BlockSpacing>();
 
-        let last_nonblank = *spacing.last_nonblank.get_or_insert_with(|| {
-            input
+        let separator = end < input.lines.end() && super::markers::blank(input.line(end));
+
+        // Reference definitions count as siblings even though they emit no
+        // node. Stop at the first line that could belong outside this item.
+        if !spacing.loose && (separator || super::markers::blank(input.line(end - 1))) {
+            spacing.loose = input
                 .lines
-                .indices(LineIndex::new(0)..input.lines.end())
-                .rfind(|&index| !super::markers::blank(input.line(index)))
-                .unwrap_or(LineIndex::new(0))
-        });
-
-        // A nested list may consume the blank lines before the next sibling
-        // block. Those still separate direct children of this container.
-        if end <= last_nonblank && end > input.start && super::markers::blank(input.line(end - 1)) {
-            spacing.loose = true;
+                .indices(end..input.lines.end())
+                .take_while(|&line| !input.is_continuation(line))
+                .any(|line| !super::markers::blank(input.line(line)));
         }
 
-        if end < input.lines.end() && super::markers::blank(input.line(end)) {
-            spacing.loose |= end < last_nonblank;
-            Ok(end + 1)
-        } else {
-            Ok(end)
-        }
+        Ok(end + usize::from(separator))
     }
 }

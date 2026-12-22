@@ -11,6 +11,7 @@ type ProbeRule = dyn Fn(&BlockProbe<'_>) -> bool + Send + Sync;
 pub struct BlockDefinition {
     parse: Arc<ParseRule>,
     interrupt: Option<Arc<ProbeRule>>,
+    fallback: bool,
 }
 
 pub type BlockRule = Rule<BlockDefinition>;
@@ -26,7 +27,19 @@ impl BlockRule {
         Self::from(BlockDefinition {
             parse: Arc::new(parse),
             interrupt: None,
+            fallback: false,
         })
+    }
+
+    /// Run after every ordinary block rule, including later extensions.
+    #[must_use]
+    pub fn fallback(mut self) -> Self {
+        self.implementation_mut().fallback = true;
+        self
+    }
+
+    pub(in crate::engine) fn is_fallback(&self) -> bool {
+        self.implementation().fallback
     }
 
     #[must_use]

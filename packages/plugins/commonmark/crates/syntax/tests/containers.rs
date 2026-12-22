@@ -13,6 +13,151 @@ fn parser() -> Parser {
 }
 
 #[test]
+fn a_missing_container_prefix_does_not_rerun_child_start_rules() {
+    use markdown_parser::rules::block::BlockRule;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut syntax = Syntax::default();
+    let starts = Arc::new(AtomicUsize::new(0));
+    let observed = Arc::clone(&starts);
+    let observer = BlockRule::new(move |input, _| {
+        // Only count the innermost child, after all prefixes have been stripped.
+        if matches!(input.current(), "para" | "# heading" | "~~~") {
+            assert!(input.is_first_line());
+            observed.fetch_add(1, Ordering::Relaxed);
+        }
+
+        Ok(None)
+    });
+
+    syntax.plugin.add(&observer);
+    let mut builder = GrammarBuilder::new();
+    builder.add(&syntax.plugin).unwrap();
+    builder.before(&observer, &syntax.block.definition).unwrap();
+    let parser = builder.build_parser().unwrap();
+
+    let document = parser.parse("> # heading\noutside\n> # heading").unwrap();
+    assert_eq!(document.children().count(), 3);
+    assert_eq!(starts.swap(0, Ordering::Relaxed), 2);
+
+    for prefix in ["> ", "- ", "> - ", "- > ", "> > - "] {
+        for (child, blocks) in [("para", 1), ("# heading", 2), ("~~~", 2)] {
+            let source = format!("{prefix}{child}\nafter");
+            let document = parser.parse(&source).unwrap();
+            assert_eq!(document.children().count(), blocks, "{source:?}");
+            assert_eq!(starts.swap(0, Ordering::Relaxed), 1, "{source:?}");
+
+            let parsed = parser.parse_with_syntax(&source).unwrap();
+            assert_eq!(parsed.document(), &document, "{source:?}");
+            assert_eq!(
+                starts.swap(0, Ordering::Relaxed),
+                1,
+                "{source:?} with syntax"
+            );
+        }
+    }
+}
+
+#[test]
+fn lazy_continuation_requires_an_open_paragraph_in_the_innermost_container() {
+    let parser = parser();
+
+    for prefix in [
+        "> ~~~\n> code\n",
+        ">     indented\n>     code\n",
+        "> title\n> ===\n",
+        "> [link]: /url\n",
+        "> para\nlazy\n> # heading\n",
+        "- para\nlazy\n  ===\n",
+        "- a\n  # heading\n",
+        "- a\n  ~~~\n  code\n",
+        "> - a\n>   # heading\n",
+        "> 123. para\nlazy\n>      # heading\n",
+        "- > ~~~\n  > code\n",
+    ] {
+        let source = format!("{prefix}@alice");
+        let parsed = parser.parse_with_syntax(&source).unwrap();
+        let document = parsed.document();
+        assert_eq!(document, &parser.parse(&source).unwrap());
+        let mut blocks = document.children();
+        let container = blocks.next().unwrap();
+        assert_eq!(container.span().end, prefix.len(), "{source:?}");
+        let outside = blocks.next().unwrap();
+        assert!(outside.payload::<Paragraph>().is_some(), "{source:?}");
+        assert_eq!(outside.span().start, prefix.len());
+        assert!(blocks.next().is_none());
+    }
+
+    for source in [
+        "- # heading\n  para\nafter",
+        "- a\n\n  para\nafter",
+        "> - # heading\n>   para\nafter",
+        "- > # heading\n  > para\nafter",
+        "- para\n===\nafter",
+    ] {
+        let document = parser.parse(source).unwrap();
+        assert_eq!(document.children().count(), 1, "{source:?}");
+        let last = document
+            .nodes()
+            .filter(|n| n.payload::<Paragraph>().is_some())
+            .last()
+            .unwrap();
+        assert_eq!(last.span().end, source.len(), "{source:?}");
+    }
+}
+
+#[test]
+fn rejected_inherited_continuation_keeps_indentation_outside_the_container() {
+    let parser = parser();
+
+    for prefix in ["> - # heading\n", "> - ~~~\n>   code\n"] {
+        let source = format!("{prefix}    outside");
+        let parsed = parser.parse_with_syntax(&source).unwrap();
+        let mut blocks = parsed.document().children();
+        let quote = blocks.next().unwrap();
+        let item = quote.first_child().unwrap().first_child().unwrap();
+        assert_eq!(quote.span().end, prefix.len());
+        assert_eq!(item.span().end, prefix.len());
+        assert_eq!(item.first_child().unwrap().span().end, prefix.len());
+        assert_eq!(blocks.next().unwrap().span().start, prefix.len());
+    }
+}
+
+#[test]
+fn list_spacing_depends_on_the_next_accepted_child() {
+    let parser = parser();
+
+    for (tail, tight) in [
+        ("    outside", true),
+        ("outside", true),
+        (">     inside", false),
+    ] {
+        let source = format!("> - a\n>\n{tail}");
+        let parsed = parser.parse_with_syntax(&source).unwrap();
+        let quote = parsed.document().first_child().unwrap();
+        let list = quote.children().next().unwrap().payload::<List>().unwrap();
+
+        assert_eq!(list.tight, tight, "{source:?}");
+    }
+}
+
+#[test]
+fn alternating_lazy_lines_fit_a_linear_work_budget() {
+    let source = "> para\nlazy\n".repeat(1_000);
+    let document = parser()
+        .with_limits(markdown_parser::ParseLimits {
+            work: source.len() * 32,
+            ..Default::default()
+        })
+        .parse(&source)
+        .unwrap();
+
+    assert_eq!(document.children().count(), 1);
+    assert_eq!(document.first_child().unwrap().children().count(), 1);
+}
+
+#[test]
 fn lazy_quote_continuations_cannot_start_nested_lists() {
     let parser = parser();
 

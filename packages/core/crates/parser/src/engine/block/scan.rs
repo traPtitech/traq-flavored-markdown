@@ -1,12 +1,15 @@
+use super::prefix::PrefixCache;
 use super::{
-    BlockInput, DraftContent, DraftNode, Following, LineIndex, Lines, ResolvedBlock,
-    ResolvedContent,
+    BlockEnd, BlockInput, BlockMatch, DraftContent, DraftNode, Following, LineIndex, Lines,
+    ResolvedBlock, ResolvedContent,
 };
 
 use crate::{
     ParseError,
     engine::{
-        Budget, Grammar, ParsePhase, ParseState, inline, source::SourceView, syntax::SyntaxCapture,
+        Budget, Grammar, ParsePhase, ParseState, inline,
+        source::{SourceView, ViewRange},
+        syntax::SyntaxCapture,
     },
 };
 
@@ -56,6 +59,135 @@ fn tokenize(
     capture: &mut SyntaxCapture,
     depth: usize,
 ) -> Result<BlockBatch, ParseError> {
+    scan(source, grammar, budget, depth, &[])?.resolve(grammar, budget, state, capture, depth)
+}
+
+/// Accepted child matches retain their commits until their parent is accepted.
+pub struct ChildBlocks {
+    matches: Vec<BlockMatch>,
+    metadata: ParseState,
+    consumed: usize,
+}
+
+impl ChildBlocks {
+    /// Number of projected source lines accepted by the children.
+    pub fn len(&self) -> usize {
+        self.consumed
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.consumed == 0
+    }
+
+    pub fn into_content(self) -> DraftContent {
+        DraftContent::Parsed(Box::new(self))
+    }
+
+    fn resolve(
+        self,
+        grammar: &Grammar,
+        budget: &mut Budget,
+        state: &mut ParseState,
+        capture: &mut SyntaxCapture,
+        depth: usize,
+    ) -> Result<BlockBatch, ParseError> {
+        let mut nodes = Vec::new();
+
+        for found in self.matches {
+            capture.extend(found.detached_markers, budget)?;
+
+            for commit in found.commits {
+                commit(state, budget)?;
+            }
+
+            if let Some(node) = found.node {
+                nodes.push(resolve_blocks(
+                    node, grammar, budget, state, capture, depth,
+                )?);
+            }
+        }
+
+        Ok(BlockBatch {
+            nodes,
+            metadata: self.metadata,
+        })
+    }
+}
+
+impl BlockInput<'_> {
+    /// Project one range per child line. A continuation index marks a line
+    /// where starting a new child would cross the enclosing block's boundary.
+    pub fn children(
+        &self,
+        ranges: &[ViewRange],
+        continuations: &[LineIndex],
+        budget: &mut Budget,
+    ) -> Result<ChildBlocks, ParseError> {
+        let depth = self.depth + 1;
+        budget.nesting(depth)?;
+
+        if !self.container
+            || continuations.first() == Some(&LineIndex::new(0))
+            || continuations
+                .last()
+                .is_some_and(|index| index.get() >= ranges.len())
+            || continuations.windows(2).any(|pair| pair[0] >= pair[1])
+        {
+            return Err(ParseError::InternalError);
+        }
+
+        let view = self.source.join(ranges)?;
+
+        // A missing newline would shift all subsequent continuation indices.
+        for (index, range) in ranges.iter().enumerate() {
+            let text = &self.source[range.clone()];
+            let body = text.strip_suffix('\n');
+
+            if (body.is_none() && index + 1 < ranges.len()) || body.unwrap_or(text).contains('\n') {
+                return Err(ParseError::InternalError);
+            }
+        }
+
+        let mut children = scan(&view, self.grammar, budget, depth, continuations)?;
+        if continuations
+            .binary_search(&LineIndex::new(children.consumed))
+            .is_err()
+        {
+            children.consumed = ranges.len();
+        }
+
+        Ok(children)
+    }
+}
+
+fn scan(
+    source: &SourceView,
+    grammar: &Grammar,
+    budget: &mut Budget,
+    depth: usize,
+    continuations: &[LineIndex],
+) -> Result<ChildBlocks, ParseError> {
+    let lines = block_lines(source, budget, depth)?;
+    let input = BlockInput {
+        source,
+        lines: Lines::new(&lines),
+        start: LineIndex::new(0),
+        first: LineIndex::new(0),
+        grammar,
+        depth,
+        continuations,
+        container: false,
+        prefixes: &PrefixCache::default(),
+    };
+
+    scan_from(input, budget)
+}
+
+pub(super) fn block_lines(
+    source: &SourceView,
+    budget: &mut Budget,
+    depth: usize,
+) -> Result<Vec<ViewRange>, ParseError> {
     budget.nesting(depth)?;
     budget.spend(source.work_len())?;
 
@@ -68,89 +200,150 @@ fn tokenize(
         lines.pop();
     }
 
-    let (mut position, mut nodes) = (LineIndex::new(0), vec![]);
+    Ok(lines)
+}
+
+pub(super) fn scan_from(
+    mut input: BlockInput<'_>,
+    budget: &mut Budget,
+) -> Result<ChildBlocks, ParseError> {
+    let mut matches = vec![];
     let mut metadata = ParseState::default();
+    let mut position = input.first;
 
-    while position < LineIndex::new(lines.len()) {
+    while position < input.lines.end() {
+        input.continuations =
+            &input.continuations[input.continuations.partition_point(|line| *line < position)..];
+
+        if input.continuations.first() == Some(&position) {
+            break;
+        }
+
         budget.token()?;
+        input.start = position;
 
-        let input = BlockInput {
-            source,
-            lines: Lines::new(&lines),
-            start: position,
-            grammar,
-        };
-
-        let found = match_block(&input, budget)?;
-
-        capture.extend(found.detached_markers, budget)?;
-
-        for commit in found.commits {
-            commit(state, budget)?;
-        }
-
-        if let Some(node) = found.node {
-            nodes.push(resolve_blocks(
-                node, grammar, budget, state, capture, depth,
-            )?);
-        }
-
-        position = found.end;
+        let (found, end) = match_block(&input, budget)?;
+        position = end;
 
         if found.following == Following::Policy
-            && let Some(policy) = grammar.block_policy()
+            && let Some(policy) = input.grammar.block_policy()
         {
             let next = policy.after_match(&input, position, &mut metadata)?;
-            if next < position || next > LineIndex::new(lines.len()) {
+
+            let boundary = input.continuations.partition_point(|line| *line < position);
+
+            if next < position
+                || next > input.lines.end()
+                || input
+                    .continuations
+                    .get(boundary)
+                    .is_some_and(|line| next > *line)
+            {
                 return Err(ParseError::InternalError);
             }
 
             position = next;
         }
+
+        matches.push(found);
     }
 
-    Ok(BlockBatch { nodes, metadata })
+    Ok(ChildBlocks {
+        matches,
+        metadata,
+        consumed: position - input.first,
+    })
 }
 
 fn match_block(
     input: &BlockInput<'_>,
     budget: &mut Budget,
-) -> Result<super::BlockMatch, ParseError> {
+) -> Result<(BlockMatch, LineIndex), ParseError> {
+    // An immediate match may inspect only lines belonging to this container.
+    // Only the accepted rule can continue into a line with a missing prefix.
+    let bounded;
+    let start = if let Some(&limit) = input
+        .continuations
+        .first()
+        .filter(|&&line| line < input.lines.end())
+    {
+        bounded = input
+            .source
+            .join(&[input.source.offset(0)?..input.lines[limit].start])?;
+        BlockInput {
+            source: &bounded,
+            lines: input.lines.before(limit),
+            continuations: &[],
+            ..*input
+        }
+    } else {
+        *input
+    };
+
+    let offset = input.lines[input.start].start;
+    let position = input.source.span_for(offset..offset)?.start;
+
     for entry in input.grammar.block_rules() {
         budget.spend(1)?;
+        let at_rule = |error: ParseError| error.at_rule(ParsePhase::Block, entry.name(), position);
+        let invalid =
+            |reason| ParseError::invalid_rule(ParsePhase::Block, entry.name(), position, reason);
 
-        let position = input
-            .source
-            .span_for(input.lines[input.start].start..input.lines[input.start].start)?
-            .start;
-        if let Some(found) = entry
-            .parse(input, budget)
-            .map_err(|error| error.at_rule(ParsePhase::Block, entry.name(), position))?
-        {
-            validate_match(&found, input.start, input.lines.end()).map_err(|reason| {
-                ParseError::invalid_rule(ParsePhase::Block, entry.name(), position, reason)
-            })?;
+        let Some(mut found) = entry.parse(&start, budget).map_err(at_rule)? else {
+            continue;
+        };
 
-            return Ok(found);
+        let limit = match found.end {
+            BlockEnd::Complete(_) => start.lines.end(),
+            BlockEnd::Leaf(_) | BlockEnd::Container(_) => input.lines.end(),
+        };
+
+        let container = matches!(found.end, BlockEnd::Container(_));
+
+        if let BlockEnd::Container(finish) | BlockEnd::Leaf(finish) = found.end {
+            let mut result = finish(
+                &BlockInput {
+                    container,
+                    ..*input
+                },
+                budget,
+            )
+            .map_err(at_rule)?;
+
+            if !found.commits.is_empty() {
+                found.commits.append(&mut result.commits);
+                result.commits = found.commits;
+            }
+
+            if !found.detached_markers.is_empty() {
+                found.detached_markers.append(&mut result.detached_markers);
+                result.detached_markers = found.detached_markers;
+            }
+
+            if found.following == Following::Preserve {
+                result.following = Following::Preserve;
+            }
+
+            found = result;
         }
+
+        let BlockEnd::Complete(end) = found.end else {
+            return Err(invalid(
+                "an open block must finish with a complete match".to_owned(),
+            ));
+        };
+
+        if end <= input.start || end > limit {
+            return Err(invalid(format!(
+                "block match must advance from {:?} within {limit:?}; got {end:?}",
+                input.start
+            )));
+        }
+
+        return Ok((found, end));
     }
 
     Err(ParseError::InternalError)
-}
-
-fn validate_match(
-    found: &super::BlockMatch,
-    start: LineIndex,
-    line_count: LineIndex,
-) -> Result<(), String> {
-    if found.end <= start || found.end > line_count {
-        return Err(format!(
-            "block match must advance from {start:?} within {line_count:?}; got {:?}",
-            found.end
-        ));
-    }
-
-    Ok(())
 }
 
 fn resolve_blocks(
@@ -182,6 +375,12 @@ fn resolve_blocks(
             }
 
             let batch = tokenize(&source, grammar, budget, state, capture, depth + 1)?;
+            metadata = batch.metadata;
+            ResolvedContent::Nodes(batch.nodes)
+        }
+
+        DraftContent::Parsed(children) => {
+            let batch = children.resolve(grammar, budget, state, capture, depth + 1)?;
             metadata = batch.metadata;
             ResolvedContent::Nodes(batch.nodes)
         }

@@ -1,3 +1,4 @@
+mod container;
 mod policy;
 pub(super) struct CommonmarkBlocks;
 pub use markdown_syntax::Interrupt;
@@ -8,7 +9,7 @@ mod markers;
 mod paragraph;
 pub mod quote;
 
-use markdown_parser::rules::block::BlockRule;
+use markdown_parser::rules::block::{BlockMatch, BlockRule};
 
 pub struct Rules {
     pub definition: BlockRule,
@@ -61,7 +62,9 @@ pub(crate) fn rules() -> Rules {
                 })
             }),
 
-        paragraph: BlockRule::new(paragraph::parse).named("paragraph"),
+        paragraph: BlockRule::new(|_, _| Ok(Some(BlockMatch::leaf(paragraph::finish))))
+            .fallback()
+            .named("paragraph"),
     }
 }
 

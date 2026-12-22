@@ -103,8 +103,27 @@ supplies checked source coordinates. The parser execution engine is private.
 ## Rule precedence
 
 `GrammarBuilder::before` adds a constraint between rules in the same phase.
-At build time, resolve them together by placing the last available rule first
-from the end of the phase. This keeps fallback rules at the end when extensions
-are registered after them. Cycles fail the build. Removing a plugin drops
-constraints involving its rules. `reorder` replaces previous constraints with
-a complete order for all registered rules.
+`BlockRule::fallback()` reserves the last position for a single block rule.
+CommonMark uses this position for paragraphs so extensions can add block
+syntax in any registration order. A second fallback or a conflicting order
+fails the build. Removing a plugin drops constraints involving its rules.
+`reorder` replaces the explicit constraints with a complete order.
+
+## Starting a block
+
+`BlockRule::new(start)` registers a single start function. Return `Ok(None)`
+to try the next rule. A successful start chooses how to finish the block.
+
+- `BlockMatch::node(end, node)` and `BlockMatch::ignore(end)` complete the match
+  within the lines that have a confirmed container prefix.
+- `BlockMatch::leaf(finish)` lets a leaf such as a paragraph consume continuation
+  lines. Check `input.is_continuation(line)` to distinguish an omitted prefix.
+- `BlockMatch::container(finish)` lets child rules decide how many lines belong
+  to the container. Use `input.prefixed` for a repeated line prefix or
+  `input.children` for a custom projection such as a list item.
+
+Each finish callback returns a complete match. During resolution, the parser
+applies accepted definitions and detached syntax markers in document order.
+Use `on_accept` to update parse state when the rule is accepted.
+Use `input.is_first_line()` to identify the start of a container. Sibling
+containers can share the same projected source and line index.
