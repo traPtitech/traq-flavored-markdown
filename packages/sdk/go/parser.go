@@ -193,22 +193,71 @@ const (
 )
 
 func (p *Parser) parse(ctx context.Context, source string, mode uint64) (*Document, error) {
+	parsed, err := p.parseFrame(ctx, source, mode, operationParse)
+	if err != nil {
+		return nil, err
+	}
+
+	return parsed.document, nil
+}
+
+func (p *Parser) parseFrame(ctx context.Context, source string, mode uint64, operation binding.Operation) (*ParsedSyntax, error) {
 	var instance *binding.Instance
 
 	if p != nil {
 		instance = p.instance
 	}
 
-	return binding.CallDetached(ctx, instance, operationParse, source, func(raw []byte) (*Document, error) {
-		reply, err := p.layout.Decode(raw, source, p.payloads)
+	var syntax SyntaxRecords
+	frame, err := binding.CallDecoded(ctx, instance, operation, source, func(raw []byte) (*ast.Frame, error) {
+		frame, err := p.layout.ReadFrame(raw, source)
 		if err != nil {
 			return nil, err
 		}
 
-		if len(reply.Syntax) != 0 || len(reply.Results) != 0 || reply.Document.Source() != source {
+		if len(frame.Results) != 0 || frame.Source() != source {
 			return nil, contract.ErrBinary
 		}
 
-		return reply.Document, nil
+		if operation.Result == "syntax" {
+			syntax, err = readSyntax(frame.Syntax, frame.NodeCount())
+			if err != nil {
+				return nil, err
+			}
+			if err := validateSyntax(frame, syntax); err != nil {
+				return nil, err
+			}
+		} else if len(frame.Syntax) != 0 {
+			return nil, contract.ErrBinary
+		}
+
+		return frame, nil
 	}, mode)
+	if err != nil {
+		return nil, err
+	}
+
+	document, err := p.bindDocument(ctx, frame)
+	if err != nil {
+		return nil, binding.WithOperation(err, operation.OperationName())
+	}
+
+	return &ParsedSyntax{document: document, syntax: syntax}, nil
+}
+
+func (p *Parser) bindDocument(ctx context.Context, frame *ast.Frame) (*Document, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	document, err := frame.Bind(p.payloads)
+	if err != nil {
+		return nil, binding.DocumentError(err)
+	}
+
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	return document, nil
 }

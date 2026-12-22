@@ -6,7 +6,6 @@ import (
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
-	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
 // ParsedSyntax contains the document and its source facts in AST preorder.
@@ -17,43 +16,12 @@ type ParsedSyntax struct {
 
 // ParseWithSyntax parses Markdown and collects source facts.
 func (p *Parser) ParseWithSyntax(ctx context.Context, source string) (*ParsedSyntax, error) {
-	return p.parseWithSyntax(ctx, source, parseDocumentMode)
+	return p.parseFrame(ctx, source, parseDocumentMode, operationParseWithSyntax)
 }
 
 // ParseInlineWithSyntax parses inline Markdown and collects source facts.
 func (p *Parser) ParseInlineWithSyntax(ctx context.Context, source string) (*ParsedSyntax, error) {
-	return p.parseWithSyntax(ctx, source, parseInlineMode)
-}
-
-func (p *Parser) parseWithSyntax(ctx context.Context, source string, mode uint64) (*ParsedSyntax, error) {
-	var instance *binding.Instance
-
-	if p != nil {
-		instance = p.instance
-	}
-
-	return binding.CallDetached(ctx, instance, operationParseWithSyntax, source, func(raw []byte) (*ParsedSyntax, error) {
-		reply, err := p.layout.Decode(raw, source, p.payloads)
-		if err != nil {
-			return nil, err
-		}
-
-		if len(reply.Results) != 0 || reply.Document.Source() != source {
-			return nil, contract.ErrBinary
-		}
-
-		document := reply.Document
-		syntax, err := readSyntax(reply.Syntax, document.NodeCount())
-		if err != nil {
-			return nil, err
-		}
-
-		if err := validateSyntax(document, syntax); err != nil {
-			return nil, err
-		}
-
-		return &ParsedSyntax{document, syntax}, nil
-	}, mode)
+	return p.parseFrame(ctx, source, parseInlineMode, operationParseWithSyntax)
 }
 
 func readSyntax(raw []byte, count int) (SyntaxRecords, error) {
@@ -102,12 +70,12 @@ func readSyntax(raw []byte, count int) (SyntaxRecords, error) {
 	return syntax, r.Finish()
 }
 
-func validateSyntax(document *Document, syntax SyntaxRecords) error {
-	if len(syntax.Nodes) != document.NodeCount() {
+func validateSyntax(frame *ast.Frame, syntax SyntaxRecords) error {
+	if len(syntax.Nodes) != frame.NodeCount() {
 		return fmt.Errorf("syntax record count differs from AST node count")
 	}
 
-	source, err := ast.NewSourceText(document.Source())
+	source, err := ast.NewSourceText(frame.Source())
 	if err != nil {
 		return err
 	}

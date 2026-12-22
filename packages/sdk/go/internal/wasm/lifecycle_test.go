@@ -1,6 +1,40 @@
 package wasm
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestCanceledStandaloneDecodeDoesNotPublishResult(t *testing.T) {
+	runtime, err := NewRuntime(t.Context(), faultyModule(false, true), transportArtifact())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Close()
+
+	configure := Operation{Export: "configure", Configuration: true}
+	session, err := runtime.PrepareExtension(t.Context(), nil, map[string]struct{}{"parse": {}}, configure, "preset")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	operation := Operation{Export: "parse", Params: []string{"i32"}}
+	result, err := CallExtension(ctx, session, operation, "test", func([]byte) (int, error) {
+		cancel()
+		return 1, nil
+	}, 0)
+	var detail *Error
+	if result != 0 || !errors.Is(err, context.Canceled) || !errors.As(err, &detail) || detail.Code != ErrorCodeCanceled {
+		t.Fatalf("canceled standalone result: %d, %v", result, err)
+	}
+
+	if err := session.CheckOpen(t.Context()); err != nil {
+		t.Fatalf("session after canceled decoder: %v", err)
+	}
+}
 
 func TestStandaloneSessionStartsOnDemand(t *testing.T) {
 	ctx := t.Context()
