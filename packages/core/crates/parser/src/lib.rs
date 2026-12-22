@@ -18,7 +18,7 @@ pub use markdown_definitions::RegistrationHandle;
 
 /// Grammar composition and shared implementation snapshots.
 pub mod grammar {
-    pub use crate::engine::{BuildError, Grammar, GrammarBuilder, SyntaxPlugin};
+    pub use crate::engine::{BuildError, Grammar, GrammarBuilder, ResolvedGrammar, SyntaxPlugin};
     pub use markdown_definitions::{PluginDeclaration, PluginGroup};
 }
 

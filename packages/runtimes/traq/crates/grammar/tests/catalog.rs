@@ -1,4 +1,4 @@
-use markdown_parser::Parser;
+use markdown_parser::{ParsePhase, Parser};
 use traq_markdown_features::GrammarProfile;
 use traq_markdown_grammar::bindings::GrammarConfiguration;
 use traq_markdown_grammar::bindings::bundled;
@@ -110,17 +110,20 @@ fn named_grammars_share_native_compilations_and_sdk_names() {
 
 #[test]
 fn traq_v1_resolves_the_full_rule_order() {
-    let description = presets::traq::v1::grammar().describe();
-
-    let order = |phase: &str| {
-        description
-            .lines()
-            .filter_map(|line| line.strip_prefix(phase))
+    let grammar = presets::traq::v1::grammar();
+    let order = |phase: ParsePhase| {
+        grammar
+            .rules()
+            .filter(|(_, rule)| rule.phase() == phase)
+            .map(|(plugin, rule)| {
+                let group = plugin.namespace().unwrap().name();
+                format!("{group}/{}/{}", plugin.name(), rule.name().unwrap())
+            })
             .collect::<Vec<_>>()
     };
 
     assert_eq!(
-        order("block: "),
+        order(ParsePhase::Block),
         [
             "commonmark/core/definition",
             "traq/spacing/blank",
@@ -138,7 +141,7 @@ fn traq_v1_resolves_the_full_rule_order() {
     );
 
     assert_eq!(
-        order("inline: "),
+        order(ParsePhase::Inline),
         [
             "commonmark/core/escape",
             "extensions/math/math",
@@ -157,7 +160,7 @@ fn traq_v1_resolves_the_full_rule_order() {
         ]
     );
 
-    assert_eq!(order("text: "), ["extensions/linkify/linkify"]);
+    assert_eq!(order(ParsePhase::Text), ["extensions/linkify/linkify"]);
 }
 
 #[test]

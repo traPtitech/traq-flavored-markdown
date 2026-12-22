@@ -15,7 +15,7 @@ pub mod syntax;
 #[cfg(test)]
 mod tests;
 
-pub use builder::GrammarBuilder;
+pub use builder::{GrammarBuilder, ResolvedGrammar};
 pub use contribution::Contribution;
 pub use limits::{Budget, ParseError, ParseLimits, ParsePhase, ParseResource};
 pub use markdown_definitions::PluginGroup;

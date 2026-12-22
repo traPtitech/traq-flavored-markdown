@@ -107,12 +107,10 @@ impl Catalog {
     ) -> Result<PresetId, crate::grammar::BuildError> {
         // Metadata registration validates the recipe without compiling dispatch
         // tables or invoking a preset parser for recognizer warmup.
-        definition.validate_definition()?;
-
-        let description = definition.describe()?;
+        let resolved = definition.resolve()?;
+        let description = resolved.describe();
         let plugins = definition.plugins().map(|p| self.plugin(p)).collect();
-
-        let order = definition.rules()?.map(|r| self.rule(r)).collect();
+        let order = resolved.rules().map(|(_, rule)| self.rule(rule)).collect();
 
         self.presets.push(PresetSpec {
             plugins,
