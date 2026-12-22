@@ -65,7 +65,16 @@ export function processSource<V extends NodeVariant, O extends Outputs<V>>(
   const host: { key: string; consume: (document: Document<V>) => unknown }[] =
     []
 
-  for (const [key, consume] of Object.entries(outputs)) {
+  for (const key of Reflect.ownKeys(outputs)) {
+    if (
+      typeof key !== 'string' ||
+      !Object.prototype.propertyIsEnumerable.call(outputs, key)
+    ) {
+      throw new TypeError('Expected enumerable string output names')
+    }
+
+    const consume = outputs[key]
+    if (!consume) throw new TypeError('Invalid output: ' + key)
     const projection = projections.get(consume)
 
     if (projection) native.push({ key, projection })

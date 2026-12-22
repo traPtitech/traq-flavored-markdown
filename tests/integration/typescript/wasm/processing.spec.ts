@@ -376,3 +376,17 @@ test('only direct processing can use a consumer from another runtime', async () 
     parserRuntime.dispose()
   }
 })
+
+test('output names cannot silently lose symbol or non-enumerable keys', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  const parser = runtime.createParser(presets.traq.v1)
+  const jobs = { text: () => 'visible', [Symbol()]: () => 'invisible' }
+  const hidden = Object.defineProperty({ text: () => 'text' }, 'text', {
+    enumerable: false
+  })
+
+  expect(() =>
+    parser.process('x', jobs as Record<string, () => string>)
+  ).toThrow(TypeError)
+  expect(() => parser.process('x', hidden)).toThrow(TypeError)
+})

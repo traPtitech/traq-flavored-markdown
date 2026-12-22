@@ -18,23 +18,29 @@ export type Outputs<V extends NodeVariant> = Record<
   string,
   ((document: Document<V>) => unknown) | NativeOutput<unknown>
 >
-export type ProcessResult<O> = {
-  [K in keyof O]: O[K] extends NativeOutput<infer T>
-    ? T
-    : O[K] extends (...args: never[]) => infer T
-      ? T
+type OutputValue<T> =
+  T extends NativeOutput<infer R>
+    ? R
+    : T extends (...args: never[]) => infer R
+      ? R
       : never
-}
+
+export type ProcessResult<O> = { [K in keyof O]: OutputValue<O[K]> }
+
+type NamedOutputs<O> = O & Record<Extract<keyof O, symbol>, never>
 
 export interface Parser<
   V extends NodeVariant = NodeVariant
 > extends Disposable {
   parse(source: string): Document<V>
   parseInline(source: string): Document<V>
-  process<O extends Outputs<V>>(source: string, outputs: O): ProcessResult<O>
+  process<O extends Outputs<V>>(
+    source: string,
+    outputs: NamedOutputs<O>
+  ): ProcessResult<O>
   processInline<O extends Outputs<V>>(
     source: string,
-    outputs: O
+    outputs: NamedOutputs<O>
   ): ProcessResult<O>
   parseWithSyntax(source: string): ParsedSyntax<V>
   parseInlineWithSyntax(source: string): ParsedSyntax<V>

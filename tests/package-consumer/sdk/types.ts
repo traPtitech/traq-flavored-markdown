@@ -5,7 +5,11 @@ import {
 } from '@traq-flavored-markdown/plugin-traq/nodes'
 import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
 import type { NodeVariant } from '@traq-flavored-markdown/profile-traq/nodes'
-import type { Document, SyntaxTable } from '@traq-flavored-markdown/sdk'
+import type {
+  Document,
+  Outputs,
+  SyntaxTable
+} from '@traq-flavored-markdown/sdk'
 import type { EditorPrefix } from '@traq-flavored-markdown/sdk/editor'
 import {
   type EmbeddedKind,
@@ -73,6 +77,14 @@ const processed = parser.process('text', {
   plan: planReferenceEmbedding
 })
 const processedText: string = processed.text
+const jobs: Outputs<NodeVariant> = { text: () => 'hi' }
+const dynamic = parser.process('text', jobs)
+// @ts-expect-error A dynamically selected output has an unknown result.
+const wrongResult: number = dynamic.text!
+void wrongResult
+
+// @ts-expect-error Symbol keys cannot be represented by the output dictionary.
+parser.process('text', { text: renderer.render, [Symbol()]: extractor.extract })
 const markdown: string = processed.extraction.messageMarkdown
 const snapshot: TraqDocument = processed.document
 const plan: ReferenceEmbeddingPlan = processed.plan
