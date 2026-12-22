@@ -33,6 +33,10 @@ export class JsonSnapshot {
     this.#traversal = new JsonTraversal(limits, 'payload')
   }
 
+  get byteLength(): number {
+    return this.#traversal.byteLength
+  }
+
   string(value: string, path = '$'): string {
     return this.#traversal.string(value, path)
   }
@@ -61,6 +65,10 @@ class JsonTraversal {
   readonly #chunks: string[] = []
   #values = 0
   #path = '$'
+
+  get byteLength(): number {
+    return this.#limits.bytes - this.#budget.remaining
+  }
 
   constructor(
     options: JsonLimits,

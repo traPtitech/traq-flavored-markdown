@@ -3,6 +3,7 @@ import {
   type FlatInput,
   type FlatRecord,
   type Location,
+  readDocumentLimits,
   snapshotDocument
 } from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
@@ -32,6 +33,8 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   readonly source: SourceText
   #ids: WeakMap<object, number>
   #records: readonly (FlatRecord & { index: number })[]
+  readonly #depth: number
+  readonly #payloadBytes: number
   #validated = new Set<DocumentSchema>()
   #validating = false
 
@@ -59,6 +62,8 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
     this.source = owned.source
     this.#ids = owned.ids
     this.#records = owned.records
+    this.#depth = owned.depth
+    this.#payloadBytes = owned.payloadBytes
 
     this.withSchema(schema)
     Object.freeze(this)
@@ -166,8 +171,39 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
 
   /** Reuse ownership while checking an independently selected node schema. */
   withSchema<Selected extends NodeVariant>(
-    schema: DocumentSchema<Selected>
+    schema: DocumentSchema<Selected>,
+    limits?: Readonly<DocumentLimits>
   ): Document<Selected> {
+    if (limits !== undefined) {
+      const bound = readDocumentLimits(limits)
+
+      if (this.source.byteLength > bound.sourceBytes) {
+        throw new DocumentValidationError('Document source byte limit', {
+          path: '$.source',
+          resource: 'source_bytes'
+        })
+      }
+
+      if (this.nodeCount > bound.nodes) {
+        throw new DocumentValidationError('Document node limit', {
+          resource: 'nodes'
+        })
+      }
+
+      if (this.#depth > bound.depth) {
+        throw new DocumentValidationError('Document depth limit', {
+          resource: 'depth'
+        })
+      }
+
+      if (this.#payloadBytes > bound.payloadBytes) {
+        throw new DocumentValidationError(
+          'Document payload byte limit exceeded',
+          { resource: 'payload_bytes' }
+        )
+      }
+    }
+
     if (this.#validated.has(schema)) {
       return this as unknown as Document<Selected>
     }

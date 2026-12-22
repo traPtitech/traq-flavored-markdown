@@ -82,6 +82,41 @@ test('document boundary errors identify the failing source path and resource', (
   }
 })
 
+test('owned documents retain their identity under compatible runtime limits', () => {
+  const schema = new DocumentSchema().withUnknownNodes()
+  const limits = { sourceBytes: 1, nodes: 1, depth: 1, payloadBytes: 4 }
+  const document = schema.createDocument(
+    {
+      source: 'x',
+      children: [
+        { kind: 'token', span: { start: 0, end: 1 }, data: { values: ['猫'] } }
+      ]
+    },
+    { limits }
+  )
+
+  expect(schema.createDocument(document, { limits })).toBe(document)
+
+  for (const [name, resource] of [
+    ['sourceBytes', 'source_bytes'],
+    ['nodes', 'nodes'],
+    ['depth', 'depth'],
+    ['payloadBytes', 'payload_bytes']
+  ] as const) {
+    let failure: unknown
+
+    try {
+      schema.createDocument(document, {
+        limits: { ...limits, [name]: limits[name] - 1 }
+      })
+    } catch (error) {
+      failure = error
+    }
+
+    expect(failure).toMatchObject({ code: 'resource_limit', resource })
+  }
+})
+
 test('schemas reuse owned snapshots and detach external inputs', () => {
   let validations = 0
 

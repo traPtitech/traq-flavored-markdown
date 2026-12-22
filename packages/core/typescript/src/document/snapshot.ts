@@ -93,14 +93,9 @@ export class FlatInput {
   ) {}
 }
 
-export function snapshotDocument(
-  document: DocumentTree | FlatInput,
+export function readDocumentLimits(
   limits: Readonly<DocumentLimits>
-) {
-  const ids = new WeakMap<object, number>()
-  const records: { node: Node; parent: number; end: number; index: number }[] =
-    []
-
+): DocumentLimits {
   plainRecord(limits, '$.limits', [
     'sourceBytes',
     'payloadBytes',
@@ -124,12 +119,22 @@ export function snapshotDocument(
     return value
   }
 
-  const bound: DocumentLimits = {
+  return {
     sourceBytes: limit('sourceBytes'),
     payloadBytes: limit('payloadBytes'),
     nodes: limit('nodes'),
     depth: limit('depth')
   }
+}
+
+export function snapshotDocument(
+  document: DocumentTree | FlatInput,
+  limits: Readonly<DocumentLimits>
+) {
+  const ids = new WeakMap<object, number>()
+  const records: { node: Node; parent: number; end: number; index: number }[] =
+    []
+  const bound = readDocumentLimits(limits)
 
   const flat =
     document instanceof FlatInput
@@ -181,12 +186,13 @@ export function snapshotDocument(
 
   const payloads = new JsonSnapshot({
     bytes: bound.payloadBytes,
-    depth: bound.depth,
+    depth: documentLimits.depth,
     values: Math.max(documentLimits.payloadBytes, bound.payloadBytes)
   })
 
   const empty = Object.freeze([])
   let count = 0
+  let maxDepth = 0
 
   const copy = (
     nodes: readonly unknown[],
@@ -222,6 +228,7 @@ export function snapshotDocument(
       index++
     ) {
       const path = `${parentPath}.children[${index}]`
+      maxDepth = Math.max(maxDepth, depth + 1)
 
       const id = records.length
       let node: unknown
@@ -353,8 +360,12 @@ export function snapshotDocument(
     return result
   }
 
+  const roots = copy(children, 0, sourceText.byteLength, -1, 0, '$')
+
   return {
-    children: copy(children, 0, sourceText.byteLength, -1, 0, '$'),
+    children: roots,
+    depth: maxDepth,
+    payloadBytes: payloads.byteLength,
     source: sourceText,
     ids,
     records
