@@ -1,5 +1,17 @@
 import { Document } from '../document.js'
-import { escapeHtml } from './html.js'
+import { RenderCache } from './cache.js'
+import {
+  type Html,
+  asHtml,
+  element,
+  fragment,
+  isBlank,
+  join,
+  mergeAttributes,
+  raw,
+  serialize,
+  voidElement
+} from './content.js'
 import { type RenderPlugin, configureHandlers } from './plugin.js'
 import type {
   Fallback,
@@ -9,7 +21,20 @@ import type {
   RenderPlan
 } from './types.js'
 
+export { RenderCache } from './cache.js'
+export type { Attributes, Html, HtmlContent } from './content.js'
+export const html = Object.freeze({
+  element,
+  voidElement,
+  fragment,
+  join,
+  raw,
+  isBlank,
+  mergeAttributes
+})
+
 export type {
+  HtmlSerializer,
   Node,
   Document,
   HtmlRenderer,
@@ -63,15 +88,12 @@ export function createRenderer(
       throw new TypeError('Root separator must be a string')
     }
 
+    const cache = plan.cache ?? new RenderCache()
+    const resolve = cache.resolve.bind(cache)
+
     const fallback = (value: Node) => {
       const node = context.node(value)
-
-      const output = renderFallback(escapeHtml(context.source.slice(node.span)))
-      if (typeof output !== 'string') {
-        throw new TypeError('Render fallback must return an HTML string')
-      }
-
-      return output
+      return asHtml(renderFallback(context.source.slice(node.span)))
     }
 
     function visibleChildren(value: Node): readonly Node[] | string {
@@ -83,9 +105,9 @@ export function createRenderer(
       return Object.freeze(node.children.filter(child => !omitted.has(child)))
     }
 
-    function renderNode(value: Node, insideLink = false): string {
+    function renderNode(value: Node, insideLink = false): Html {
       const node = context.node(value)
-      if (omitted.has(node)) return ''
+      if (omitted.has(node)) return asHtml('')
 
       const handler = handlers.get(node.kind)
       if (!handler) return fallback(node)
@@ -108,22 +130,26 @@ export function createRenderer(
             : undefined
         },
 
-        escape: escapeHtml,
+        element,
+        voidElement,
+        resolve,
         visibleChildren,
 
-        renderChildren: (join = '', options = {}) => {
+        renderChildren: (separator = '', options = {}) => {
           const children = visibleChildren(node)
-          if (typeof children === 'string') return escapeHtml(children)
+          if (typeof children === 'string') return asHtml(children)
 
           const renderChild = (child: Node) =>
             renderNode(child, insideLink || options.insideLink === true)
 
-          return typeof join === 'string'
-            ? children.map(renderChild).join(join)
-            : join(
-                Object.freeze(
-                  children.map(node =>
-                    Object.freeze({ node, html: renderChild(node) })
+          return typeof separator === 'string'
+            ? join(children.map(renderChild), separator)
+            : asHtml(
+                separator(
+                  Object.freeze(
+                    children.map(node =>
+                      Object.freeze({ node, html: renderChild(node) })
+                    )
                   )
                 )
               )
@@ -133,18 +159,15 @@ export function createRenderer(
         fallback
       }
 
-      const output = handler(node, renderContext)
-      if (typeof output !== 'string') {
-        throw new TypeError('Render handlers must return HTML strings')
-      }
-
-      return output
+      return handler(node, renderContext)
     }
 
-    return roots
-      .filter(node => !omitted.has(node))
-      .map(node => renderNode(node))
-      .join(plan.rootSeparator ?? '')
+    return serialize(
+      join(
+        roots.filter(node => !omitted.has(node)).map(node => renderNode(node)),
+        plan.rootSeparator
+      )
+    )
   }
 
   return Object.freeze({ render })

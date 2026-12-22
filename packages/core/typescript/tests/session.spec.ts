@@ -1,4 +1,4 @@
-import { createRenderer } from '@traq-flavored-markdown/core/renderer'
+import { createRenderer, html } from '@traq-flavored-markdown/core/renderer'
 import {
   Document,
   DocumentSchema,
@@ -38,9 +38,8 @@ test('rendering a link label propagates link context through descendants within 
   })
 
   const view = createRenderer(handlers => {
-    handlers.add(
-      anchor,
-      (_n, ctx) => '<a>' + ctx.renderChildren('', { insideLink: true }) + '</a>'
+    handlers.add(anchor, (_n, ctx) =>
+      ctx.element('a', {}, ctx.renderChildren('', { insideLink: true }))
     )
     handlers.add(wrapper, (n, ctx) => ctx.renderNode(n.children[0]!))
     handlers.add(reset, (_n, ctx) =>
@@ -95,7 +94,7 @@ test('typed handlers reuse the documents validated payload and snapshot', () => 
   })
   const schema = new DocumentSchema([text])
   const view = createRenderer(handlers =>
-    handlers.add(text, (node, ctx) => ctx.escape(node.data.value))
+    handlers.add(text, node => node.data.value)
   )
   const node = {
     kind: 'text',
@@ -122,7 +121,9 @@ test('subtree rendering keeps ancestry and escapes replacement text', () => {
   const container = defineNode('container', () => true)
   const text = defineNode('text', () => true)
   const view = createRenderer(handlers => {
-    handlers.add(container, (_node, ctx) => '[' + ctx.renderChildren() + ']')
+    handlers.add(container, (_node, ctx) =>
+      html.fragment('[', ctx.renderChildren(), ']')
+    )
     handlers.add(
       text,
       (_node, ctx) =>

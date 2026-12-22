@@ -1,8 +1,15 @@
-import type { Node } from '@traq-flavored-markdown/core/renderer'
+import type {
+  Attributes,
+  HtmlContent,
+  Node
+} from '@traq-flavored-markdown/core/renderer'
 
-/** HTML returned by a highlighter is trusted. `block` includes its own `<pre>`. */
-export type HighlightResult =
-  { kind: 'content'; html: string } | { kind: 'block'; html: string }
+export interface HighlightResult {
+  content: HtmlContent
+  language?: string
+  caption?: string
+  preClass?: string
+}
 
 export type ResolvedOptions<K extends keyof CommonMarkHtmlOptions> = {
   [P in K]-?: Exclude<CommonMarkHtmlOptions[P], undefined>
@@ -16,10 +23,10 @@ export interface CommonMarkHtmlOptions {
   rawHtml?: 'passthrough' | 'escape' | undefined
   xhtmlOut?: boolean | undefined
 
-  /** Return highlighted HTML, or nothing to use escaped code. */
+  /** The handler owns the block and escapes plain strings. */
   highlight?(code: string, language: string): HighlightResult | undefined
 
-  linkAttributes?: Readonly<Record<string, string>>
+  linkAttributes?: Attributes
 
   /** Identify extension nodes that supply their own spacing inside tight lists. */
   isBlockSpacing?(node: Node): boolean

@@ -1,5 +1,8 @@
-import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
-import type { RenderHandlers } from '@traq-flavored-markdown/core/renderer'
+import {
+  type HtmlContent,
+  type RenderHandlers,
+  html
+} from '@traq-flavored-markdown/core/renderer'
 import {
   definitions,
   names
@@ -15,109 +18,110 @@ export function registerBlockHandlers(
   handlers: RenderHandlers,
   { highlight, rawHtml, xhtmlOut, isBlockSpacing }: BlockOptions
 ) {
-  handlers.add(definitions.Paragraph, (n, ctx) => {
+  handlers.add(definitions.Paragraph, (_node, ctx) => {
     const content = ctx.renderChildren()
 
     return ctx.ancestors.at(-1)?.kind === names.ListItem &&
       ctx.parent(definitions.List, 2)?.data.tight
       ? content
-      : '<p>' + content + '</p>\n'
+      : html.fragment(ctx.element('p', {}, content), '\n')
   })
 
-  handlers.add(
-    definitions.Heading,
-    (n, ctx) =>
-      '<h' +
-      n.data.level +
-      '>' +
-      ctx.renderChildren() +
-      '</h' +
-      n.data.level +
-      '>\n'
+  handlers.add(definitions.Heading, (node, ctx) =>
+    html.fragment(
+      ctx.element('h' + node.data.level, {}, ctx.renderChildren()),
+      '\n'
+    )
   )
 
-  handlers.add(
-    definitions.Blockquote,
-    (n, ctx) => '<blockquote>' + '\n' + ctx.renderChildren() + '</blockquote>\n'
+  handlers.add(definitions.Blockquote, (_node, ctx) =>
+    html.fragment(
+      ctx.element('blockquote', {}, '\n', ctx.renderChildren()),
+      '\n'
+    )
   )
 
-  handlers.add(definitions.List, (n, ctx) => {
-    const kind = n.data.kind
+  handlers.add(definitions.List, (node, ctx) => {
+    const { kind } = node.data
     const tag = kind.type === 'ordered' ? 'ol' : 'ul'
+    const start =
+      kind.type === 'ordered' && kind.start !== 1 ? kind.start : undefined
 
-    const attrs =
-      kind.type === 'ordered' && kind.start !== 1
-        ? renderAttributes([['start', String(kind.start)]])
-        : ''
-
-    return '<' + tag + attrs + '>\n' + ctx.renderChildren() + '</' + tag + '>\n'
+    return html.fragment(
+      ctx.element(tag, { start }, '\n', ctx.renderChildren()),
+      '\n'
+    )
   })
 
-  handlers.add(definitions.ListItem, (n, ctx) => {
+  handlers.add(definitions.ListItem, (_node, ctx) => {
     const tight = ctx.parent(definitions.List)?.data.tight
 
     const content = ctx.renderChildren(children => {
-      const lead =
-        children.length &&
-        !(tight && children[0]?.node.kind === names.Paragraph)
-          ? '\n'
-          : ''
+      const parts: HtmlContent[] = []
 
-      return (
-        lead +
-        children
-          .map(({ node, html }, index) => {
-            // A spacing node following a tight paragraph needs no extra whitespace.
-            const separator =
-              tight &&
-              index > 0 &&
+      for (const [index, child] of children.entries()) {
+        const { node } = child
+        const newline =
+          index === 0
+            ? !(tight && node.kind === names.Paragraph)
+            : tight &&
               children[index - 1]?.node.kind === names.Paragraph &&
               node.kind !== names.CodeBlock &&
               !isBlockSpacing(node)
-                ? '\n'
-                : ''
 
-            return separator + html
-          })
-          .join('')
-      )
+        if (newline) parts.push('\n')
+        parts.push(child.html)
+      }
+
+      return html.join(parts)
     })
 
-    return '<li>' + content + '</li>\n'
+    return html.fragment(ctx.element('li', {}, content), '\n')
   })
 
-  handlers.add(definitions.CodeBlock, n => {
-    const language = n.data.fenced ? codeLanguage(n.data.info) : ''
+  handlers.add(definitions.CodeBlock, (node, ctx) => {
+    const { fenced, info, literal } = node.data
+    const language = fenced ? codeLanguage(info) : ''
+    const highlighted = fenced ? highlight?.(literal, language) : undefined
 
-    const highlighted = n.data.fenced
-      ? highlight?.(n.data.literal, language)
-      : undefined
     if (
       highlighted !== undefined &&
       (!highlighted ||
-        typeof highlighted.html !== 'string' ||
-        (highlighted.kind !== 'content' && highlighted.kind !== 'block'))
+        highlighted.content === null ||
+        highlighted.content === undefined ||
+        [highlighted.language, highlighted.caption, highlighted.preClass].some(
+          value => value !== undefined && typeof value !== 'string'
+        ))
     ) {
       throw new TypeError('Invalid highlight result')
     }
 
-    if (highlighted?.kind === 'block') return highlighted.html + '\n'
-
-    const attrs = language
-      ? renderAttributes([['class', 'language-' + language]])
+    const name = highlighted ? highlighted.language : language
+    const codeClass = name
+      ? (highlighted ? 'lang-' : 'language-') + name
+      : undefined
+    const caption = highlighted?.caption
+      ? html.element('cite', {}, highlighted.caption)
       : ''
+    const code = html.element(
+      'code',
+      { class: codeClass },
+      highlighted?.content ?? literal
+    )
 
-    const content = highlighted?.html ?? escapeHtml(n.data.literal)
-    return '<pre><code' + attrs + '>' + content + '</code></pre>\n'
+    return html.fragment(
+      ctx.element('pre', { class: highlighted?.preClass }, caption, code),
+      '\n'
+    )
   })
 
-  handlers.add(definitions.ThematicBreak, () =>
-    xhtmlOut ? '<hr />\n' : '<hr>\n'
+  handlers.add(definitions.ThematicBreak, (_node, ctx) =>
+    html.fragment(ctx.voidElement('hr', {}, xhtmlOut), '\n')
   )
 
-  handlers.add(definitions.HtmlBlock, n =>
-    rawHtml === 'escape'
-      ? '<p>' + escapeHtml(n.data.literal) + '</p>\n'
-      : n.data.literal
+  handlers.add(definitions.HtmlBlock, (node, ctx) =>
+    rawHtml === 'passthrough'
+      ? html.raw(node.data.literal)
+      : html.fragment(ctx.element('p', {}, node.data.literal), '\n')
   )
 }

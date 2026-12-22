@@ -1,12 +1,14 @@
 import type { DeepReadonly, Node } from '../ast.js'
 import type { Document } from '../document.js'
 import type { NodeDefinition, NodeVariant } from '../nodes.js'
+import type { RenderCache } from './cache.js'
+import type { Html, HtmlContent, element, voidElement } from './content.js'
 
 export type { Node, Document } from '../ast.js'
 
 export interface RenderedChild {
   readonly node: Node
-  readonly html: string
+  readonly html: Html
 }
 
 export interface RenderContext {
@@ -25,34 +27,35 @@ export interface RenderContext {
     distance?: number
   ): (Node & DeepReadonly<Variant>) | undefined
 
-  /** Escape text before including it in a custom HTML handler. */
-  escape(text: string): string
+  /** Create the node's main element with attributes supplied by plugins. */
+  readonly element: typeof element
+  readonly voidElement: typeof voidElement
+  readonly resolve: RenderCache['resolve']
 
   /** Resolve replacements and omissions before projecting a node's children. */
   visibleChildren(node: Node): readonly Node[] | string
 
   /** Dispatch visible children, then join them. childText bypasses the join callback. */
   renderChildren(
-    join?: string | ((children: readonly RenderedChild[]) => string),
+    join?: string | ((children: readonly RenderedChild[]) => HtmlContent),
     options?: { insideLink?: boolean | undefined }
-  ): string
+  ): Html
 
   /** Dispatch an existing document node with its original ancestry and plan. */
-  renderNode(node: Node): string
-  fallback(node: Node): string
+  renderNode(node: Node): Html
+  fallback(node: Node): Html
 }
 
-/** Handlers return trusted HTML. Escape values obtained from the document. */
 export type Handler<K extends NodeVariant = NodeVariant> = (
   node: Node & DeepReadonly<K>,
   context: RenderContext
-) => string
+) => HtmlContent
 
-/** Receives HTML-escaped source for a node without a render handler. */
-export type Fallback = (escapedSource: string) => string
+export type Fallback = (source: string) => HtmlContent
 
 /** Presentation changes keyed by original or snapshot nodes in this document. */
 export interface RenderPlan {
+  cache?: RenderCache | undefined
   roots?: readonly Node[] | undefined
   omittedNodes?: ReadonlySet<Node> | undefined
   /** Plain text to show in place of a node's rendered children. */
@@ -61,6 +64,8 @@ export interface RenderPlan {
   rootSeparator?: string | undefined
 }
 
-export interface HtmlRenderer {
-  render(document: Document, plan?: RenderPlan): string
+export type HtmlSerializer<T> = (markup: string) => T
+
+export interface HtmlRenderer<T = string> {
+  render(document: Document, plan?: RenderPlan): T
 }

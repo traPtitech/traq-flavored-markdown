@@ -1,7 +1,8 @@
-import { escapeHtml, renderAttributes } from '@traq-flavored-markdown/core/html'
+import { html } from '@traq-flavored-markdown/core/renderer'
 import hljs from 'highlight.js'
 
 import defaultSubset from './languages.js'
+import type { HighlightResult } from './options.js'
 
 const noHighlightRe = /^(no-?highlight|plain|text)$/i
 
@@ -18,41 +19,24 @@ export const createHighlighter =
     caption = true,
     autoLanguages = defaultSubset
   }: HighlighterOptions = {}) =>
-  (code: string, lang: string) => {
-    const preAttributes = preClass
-      ? renderAttributes([['class', preClass]])
-      : ''
+  (code: string, lang: string): HighlightResult => {
     const separator = caption ? lang.indexOf(':') : -1
     const langName = separator === -1 ? lang : lang.slice(0, separator)
     const langCaption = separator === -1 ? '' : lang.slice(separator + 1)
-    const cite = langCaption
-      ? '<cite>' + escapeHtml(langCaption) + '</cite>'
-      : ''
 
     const result = hljs.getLanguage(langName)
       ? hljs.highlight(code, { language: langName })
       : noHighlightRe.test(langName)
-        ? { value: escapeHtml(code), language: undefined }
+        ? undefined
         : hljs.highlightAuto(
             code,
             autoLanguages ? [...autoLanguages] : undefined
           )
 
-    const codeAttributes = result.language
-      ? renderAttributes([['class', 'lang-' + result.language]])
-      : ''
-
     return {
-      kind: 'block' as const,
-      html:
-        '<pre' +
-        preAttributes +
-        '>' +
-        cite +
-        '<code' +
-        codeAttributes +
-        '>' +
-        result.value +
-        '</code></pre>'
+      content: result ? html.raw(result.value) : code,
+      ...(result?.language ? { language: result.language } : {}),
+      ...(langCaption ? { caption: langCaption } : {}),
+      ...(preClass ? { preClass } : {})
     }
   }

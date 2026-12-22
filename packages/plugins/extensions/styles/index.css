@@ -7,6 +7,18 @@ mark {
   background-color: var(--tfm-mark-bg, yellow);
 }
 
+.tfm-align-left {
+  text-align: left;
+}
+
+.tfm-align-center {
+  text-align: center;
+}
+
+.tfm-align-right {
+  text-align: right;
+}
+
 .katex:where(.markdown-body *) {
   display: inline-flex;
   max-width: 100%;

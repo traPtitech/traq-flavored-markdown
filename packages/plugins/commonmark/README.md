@@ -57,16 +57,17 @@ Direct and reference images follow the same rules. Fallback labels retain inline
 formatting and display descendant link labels as text. Displayed images use
 plain text in their `alt` attribute.
 
-A custom `highlight` callback returns `{ kind: 'content', html }` for HTML to
-place inside `<code>`, `{ kind: 'block', html }` for a complete `<pre>` block, or
-`undefined` to use escaped source.
-An empty `html` string is an explicit result. The optional
+A custom `highlight` callback returns `{ content, language?, caption?, preClass? }`
+or `undefined` to use escaped source. The handler escapes string content and
+composes `Html` content directly. It owns the surrounding `pre` and `code`.
+Register a replacement for `definitions.CodeBlock` to change the block structure.
+An empty `content` string is an explicit result. The optional
 `@traq-flavored-markdown/plugin-commonmark/highlight` adapter exposes
 `createHighlighter({ preClass, caption, autoLanguages })`; importing node
 contracts does not load that adapter. `highlight.js` is an optional peer dependency:
 install it only when using `/highlight`. The generic URL helpers are exported from
 `@traq-flavored-markdown/core/html`. Generated `/nodes` exports a standalone
-`schema`; provide it to `createRenderer(preset, { schema })` when rendering raw trees.
+`schema`. Use `schema.createDocument(input)` to validate raw trees before rendering.
 
 Attribution and licensing for the 652 CommonMark examples are in the
 [shared fixtures](../../../tests/fixtures/README.md).

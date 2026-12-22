@@ -47,9 +47,13 @@ test('standalone stamp handlers share resolver, URL and label behavior for names
       leaf(names.Stamp, stamp({ type, name: 'alice' }))
     )
 
-    expect(output).toContain('url(https://images.test/a%22b.png)')
+    expect(output).toStartWith('<img ')
+    expect(output).toContain('src="https://images.test/a&quot;b.png"')
     expect(output).toContain('title=":&lt;title&gt;:"')
-    expect(output).toContain(type === 'user' ? ':@alice:' : ':alice:')
+    expect(output).toContain(
+      type === 'user' ? 'alt=":@alice:"' : 'alt=":alice:"'
+    )
+    expect(output).not.toContain(' style=')
   }
 
   const input = leaf(names.Stamp, stamp({ type: 'normal', name: 'wave' }))
@@ -61,13 +65,16 @@ test('standalone stamp handlers share resolver, URL and label behavior for names
 })
 
 test('standalone stamp handlers preserve parsed color variants and ordered effects', () => {
-  const renderer = view()
+  const renderer = createRenderer(handlers => {
+    createHtmlPlugin()(handlers)
+    handlers.attributes(definitions.Stamp, { 'data-stamp': true })
+  })
 
   expect(
     renderer.render(
       leaf(names.Stamp, stamp({ type: 'hex_color', rgb: 0x123456 }))
     )
-  ).toContain('background-color: #123456;')
+  ).toContain('fill="#123456"')
 
   const hsl = stamp(
     { type: 'hsl_color', hue: 20, saturation: 30.5, lightness: 40 },
@@ -77,7 +84,12 @@ test('standalone stamp handlers preserve parsed color variants and ordered effec
   const output = renderer.render(leaf(names.Stamp, hsl))
   expect(output).toContain('emoji-effect conga small')
   expect(output).toContain('emoji-effect rotate')
-  expect(output).toContain('background-color: hsl(20, 30.5%, 40%);')
+  expect(output).toContain('fill="hsl(20, 30.5%, 40%)"')
+  expect(output.match(/<svg /g)).toHaveLength(2)
+  expect(output.match(/<title>/g)).toHaveLength(1)
+  expect(output.match(/aria-hidden="true"/g)).toHaveLength(1)
+  expect(output.match(/data-stamp/g)).toHaveLength(1)
+  expect(output).toMatch(/<svg [^>]*data-stamp>/)
 
   expect(() =>
     renderer.render(
@@ -87,6 +99,28 @@ test('standalone stamp handlers preserve parsed color variants and ordered effec
       })
     )
   ).toThrow(/payload/)
+})
+
+test('repeated conga effects scroll one decorative copy of a resolved image', () => {
+  let calls = 0
+  const renderer = view({
+    resolveStamp() {
+      calls++
+      return { url: 'https://images.test/wave.png' }
+    }
+  })
+
+  const wave = stamp(
+    { type: 'normal', name: 'wave' },
+    { size: 'large', animations: ['conga-inv', 'rotate', 'conga-inv'] }
+  )
+
+  const output = renderer.render(leaf(names.Stamp, wave))
+  expect(calls).toBe(1)
+  expect(output.match(/class="emoji-loop"/g)).toHaveLength(1)
+  expect(output.match(/<img /g)).toHaveLength(2)
+  expect(output.match(/alt=":wave:"/g)).toHaveLength(1)
+  expect(output).toContain('alt="" hidden aria-hidden="true"')
 })
 
 test('RGBA stamp handlers retain all four bytes and reject invalid payload values', () => {
@@ -109,9 +143,10 @@ test('RGBA stamp handlers retain all four bytes and reject invalid payload value
       )
     )
 
-    expect(output).toContain(`background-color: #${digits};`)
-    expect(output).toContain(`title=":0x${digits}:"`)
-    expect(output).toContain(`>:0x${digits}:</i>`)
+    expect(output).toContain(`fill="#${digits}"`)
+    expect(output).toContain(`aria-label=":0x${digits}:"`)
+    expect(output).toContain(`<title>:0x${digits}:</title>`)
+    expect(output).not.toContain(' style=')
     expect(output).toContain('emoji-effect rotate small')
   }
 
@@ -134,12 +169,20 @@ test('standalone reference handlers use caller labels and reject unsafe links', 
     const input = leaf(names.Reference, reference)
 
     const output = view({
+      linkAttributes: { class: 'external' },
       resolveReference: () => ({ href: '#target', highlight: true })
     }).render(input)
 
     expect(output).toContain('href="#target"')
     expect(output).toContain('&lt;label&gt;')
-    expect(output).toContain('message-' + type + '-link')
+    expect(output).toContain('message-' + type + '-link external')
+
+    expect(() =>
+      view({
+        linkAttributes: { href: 'javascript:bad' },
+        resolveReference: () => ({ href: '#target' })
+      }).render(input)
+    ).toThrow(/Conflicting HTML attribute/)
 
     expect(
       view({
@@ -189,6 +232,6 @@ test('stamp image URLs encode control bytes and render clean class names', () =>
   const output = renderer.render(
     leaf(names.Stamp, stamp({ type: 'normal', name: 'wave' }))
   )
-  expect(output).toContain('url(https://images.test/a%09b%0Ac.png)')
+  expect(output).toContain('src="https://images.test/a%09b%0Ac.png"')
   expect(output).toContain('class="emoji message-emoji"')
 })
