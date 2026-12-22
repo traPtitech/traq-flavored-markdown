@@ -42,8 +42,7 @@ import {
   type InputPart,
   MarkdownEditor,
   type MarkdownServices,
-  createEditorConfig,
-  partsToProjectedText
+  createEditorConfig
 } from '@traq-flavored-markdown/vue-editor'
 import { ref } from 'vue'
 
@@ -54,8 +53,10 @@ const source = ref('Review **these tasks** with [[task:17]].\n\n- ')
 
 function normalize(
   parts: readonly InputPart<Task>[],
-  analysis = props.markdown.analyze(partsToProjectedText(parts))
+  analysis?: ReturnType<MarkdownServices['analyze']>
 ) {
+  if (!analysis) return []
+
   const literals = analysis.nodes.filter(isLiteralSource)
   let offset = 0
 
@@ -80,15 +81,6 @@ const config = createEditorConfig<Task>({
     ...taskCodec,
     label,
     editText: task => `@${task.number}`,
-    parse(source) {
-      const parts = [...taskCodec.parse(source)]
-
-      for (const { index, text } of normalize(parts)) {
-        parts[index] = { type: 'text', text }
-      }
-
-      return parts
-    },
     normalize
   },
   suggestions: {

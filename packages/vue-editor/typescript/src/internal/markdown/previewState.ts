@@ -7,10 +7,16 @@ import type { MarkdownFormat } from './formats.js'
 
 export type PreviewDecorations = MarkdownEditingState & {
   decorations: DecorationSet
+  failedWidgets: ReadonlySet<MarkdownFormat>
 
   decorationCache: Map<
     MarkdownFormat,
-    { visible: boolean; active: boolean; decorations: Decoration[] }
+    {
+      visible: boolean
+      active: boolean
+      decorations: Decoration[]
+      html: string | undefined
+    }
   >
 
   anchor?:

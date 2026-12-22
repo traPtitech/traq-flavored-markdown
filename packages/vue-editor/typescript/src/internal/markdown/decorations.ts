@@ -14,11 +14,12 @@ export const buildMarkdownDecorations = (
   previous?: PreviewDecorations
 ): Pick<
   PreviewDecorations,
-  'decorations' | 'decorationCache' | 'anchor' | 'widgets'
+  'decorations' | 'decorationCache' | 'anchor' | 'widgets' | 'failedWidgets'
 > => {
   if (!preview.enabled) {
     return {
       decorations: DecorationSet.empty,
+      failedWidgets: new Set(),
       decorationCache: new Map(),
       widgets: [],
       anchor: undefined
@@ -40,18 +41,32 @@ export const buildMarkdownDecorations = (
     .sort((a, b) => a.from - b.from || b.to - a.to)
 
   // A closed outer preview already renders its entire subtree.
-  const widgets = new Set<(typeof replacements)[number]>()
+  const widgets = new Map<(typeof replacements)[number], string>()
+  const failedWidgets = new Set(reusable ? previous.failedWidgets : [])
   let coveredUntil = -1
 
   for (const format of replacements) {
     if (
       format.from < coveredUntil ||
+      failedWidgets.has(format) ||
       markdownSourceActive(preview, state.selection, format)
     ) {
       continue
     }
 
-    widgets.add(format)
+    const cached = reusable ? previous.decorationCache.get(format) : undefined
+    const services = requireMarkdownServices(state)
+
+    try {
+      const { document, node } = format.replacement
+      const html = cached?.html ?? services.render(document, node)
+      widgets.set(format, html)
+    } catch (error) {
+      failedWidgets.add(format)
+      services.reportError?.(error)
+      continue
+    }
+
     coveredUntil = format.to
   }
 
@@ -104,8 +119,9 @@ export const buildMarkdownDecorations = (
       format.style === 'spoiler' &&
       markdownSourceActive(preview, state.selection, format)
 
-    const sourceVisible =
-      format.kind !== 'rendered-inline' || !widgets.has(format)
+    const html =
+      format.kind === 'rendered-inline' ? widgets.get(format) : undefined
+    const sourceVisible = html === undefined
 
     const cached = reusable ? previous.decorationCache.get(format) : undefined
 
@@ -121,7 +137,12 @@ export const buildMarkdownDecorations = (
     if (cached) removed.push(...cached.decorations)
 
     const decorations: Decoration[] = []
-    decorationCache.set(format, { visible: sourceVisible, active, decorations })
+    decorationCache.set(format, {
+      visible: sourceVisible,
+      active,
+      decorations,
+      html
+    })
     const className = `markdown-input-${format.classSuffix}`
 
     if (
@@ -216,14 +237,13 @@ export const buildMarkdownDecorations = (
       }
     }
 
-    if (!sourceVisible && format.kind === 'rendered-inline') {
+    if (html !== undefined && format.kind === 'rendered-inline') {
       decorations.push(
         Decoration.widget(
           toDocumentPosition(format.content.from),
-          () =>
-            renderMarkdownWidget(format, requireMarkdownServices(state).render),
+          () => renderMarkdownWidget(format, html),
           {
-            key: `${className}:${format.from}:${JSON.stringify([format.replacement.text, format.replacement.renderKey])}`,
+            key: `${className}:${html}`,
             // 原文を開く際にも、先頭のカーソル用要素を同じ DOM に残す。
             side: 2
           }
@@ -239,8 +259,9 @@ export const buildMarkdownDecorations = (
   return {
     decorations: result.add(state.doc, added),
     decorationCache,
+    failedWidgets,
     anchor,
-    widgets: [...widgets]
+    widgets: [...widgets.keys()]
   }
 }
 

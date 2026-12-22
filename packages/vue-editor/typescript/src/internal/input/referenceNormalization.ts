@@ -2,8 +2,8 @@ import { Extension } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
 
 import type { ReferenceCodec } from '../../types.js'
-import { analyzeEditorDocument } from '../markdown/analysis.js'
-import { getMarkdownServices } from '../markdown/services.js'
+import { documentAnalysisResult } from '../markdown/analysis.js'
+import { getMarkdownServices, refreshMarkdown } from '../markdown/services.js'
 import { contentToParts } from './document.js'
 import { inputLifecycleKey, inputLifecycleMetadata } from './lifecycle.js'
 
@@ -19,22 +19,27 @@ export const createReferenceNormalizationExtension = <R>(
           appendTransaction: (transactions, _oldState, state) => {
             if (inputLifecycleKey.getState(state)?.composing) return null
 
-            const compositionEnded = transactions.some(
-              tr => inputLifecycleMetadata.get(tr)?.composing === false
-            )
-
-            if (!compositionEnded && !transactions.some(tr => tr.docChanged)) {
+            if (
+              !transactions.some(
+                tr =>
+                  tr.docChanged ||
+                  inputLifecycleMetadata.get(tr)?.composing === false ||
+                  refreshMarkdown.get(tr)
+              )
+            ) {
               return null
             }
 
             const parts = contentToParts<R>(state.doc)
-            const services = getMarkdownServices(state)
-            const analysis =
-              services && parts.some(part => part.type === 'reference')
-                ? analyzeEditorDocument(state.doc, services.analyze)
-                : undefined
+            if (!parts.some(part => part.type === 'reference')) return null
 
-            const normalized = normalize(parts, analysis)
+            const services = getMarkdownServices(state)
+            const result =
+              services && documentAnalysisResult(state.doc, services.analyze)
+
+            if (result?.status === 'failed') return null
+
+            const normalized = normalize(parts, result?.value)
 
             const replacements = new Map<number, string>()
 

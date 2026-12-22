@@ -26,7 +26,12 @@ import { isIOS } from './input/platform.js'
 import { editorTextBetween } from './input/text.js'
 import useInputComposition from './input/useComposition.js'
 import { registerEditor } from './integration.js'
+import {
+  currentAnalysisFailure,
+  resetDocumentAnalysis
+} from './markdown/analysis.js'
 import { markdownLineBreak } from './markdown/lineBreak.js'
+import { refreshMarkdown } from './markdown/services.js'
 import { useSuggestions } from './useSuggestions.js'
 
 interface MarkdownEditorOptions<R> {
@@ -53,6 +58,7 @@ export default function useMarkdownEditor<R>(
   options: MarkdownEditorOptions<R>
 ) {
   const { model, props, config } = options
+  const reportedFailures = new WeakSet<object>()
   const references = config.references ?? plainText<R>()
   const access = {
     editor: () => editor.value,
@@ -164,7 +170,16 @@ export default function useMarkdownEditor<R>(
         ? { editText: references.editText.bind(references) }
         : {}),
       isComposing,
-      ...(config.markdown ? { markdown: config.markdown } : {}),
+      ...(config.markdown
+        ? {
+            markdown: {
+              analyze: config.markdown.analyze,
+              render: config.markdown.render.bind(config.markdown),
+              reportError: (error: unknown) =>
+                queueMicrotask(() => options.onError(error))
+            }
+          }
+        : {}),
       normalize: references.normalize?.bind(references)
     }),
 
@@ -193,7 +208,15 @@ export default function useMarkdownEditor<R>(
       }
     },
 
-    onTransaction: ({ transaction, appendedTransactions }) => {
+    onTransaction: ({ editor: current, transaction, appendedTransactions }) => {
+      const failure =
+        config.markdown &&
+        currentAnalysisFailure(current.state.doc, config.markdown.analyze)
+      if (failure && !reportedFailures.has(failure)) {
+        reportedFailures.add(failure)
+        queueMicrotask(() => options.onError(failure.error))
+      }
+
       pastes.map(transaction)
       for (const appended of appendedTransactions) pastes.map(appended)
 
@@ -225,7 +248,18 @@ export default function useMarkdownEditor<R>(
   })
 
   watch(editor, (current, _previous, onCleanup) => {
-    if (current) onCleanup(registerEditor(current))
+    if (!current) return
+
+    onCleanup(registerEditor(current))
+
+    if (references.normalize) {
+      // Initial content bypasses appendTransaction, unlike later document loads.
+      current.view.dispatch(
+        refreshMarkdown
+          .set(current.state.tr, true)
+          .setMeta('addToHistory', false)
+      )
+    }
   })
 
   watch([editor, () => props.markdown], () =>
@@ -293,6 +327,13 @@ export default function useMarkdownEditor<R>(
       return element.value
     },
     focus: position => editor.value?.commands.focus(position),
+    refreshMarkdown() {
+      if (!config.markdown) return
+
+      const current = mounted()
+      resetDocumentAnalysis(current.state.doc, config.markdown.analyze)
+      current.view.dispatch(refreshMarkdown.set(current.state.tr, true))
+    },
     getSelection() {
       const { doc, selection } = mounted().state
       return projectedRange(doc, selection)

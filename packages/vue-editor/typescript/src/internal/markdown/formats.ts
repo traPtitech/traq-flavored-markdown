@@ -36,7 +36,6 @@ export type MarkdownFormat = FormatBase &
           text: string
           document: Document
           node: Node
-          renderKey: string
         }>
 
         readonly container?: never
@@ -122,8 +121,7 @@ const toFormat = (
         replacement: {
           text: source.slice(from, to),
           document,
-          node: node.node,
-          renderKey: JSON.stringify(node.node)
+          node: node.node
         }
       }
 

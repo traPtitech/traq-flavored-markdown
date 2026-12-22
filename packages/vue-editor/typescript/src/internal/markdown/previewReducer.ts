@@ -5,12 +5,12 @@ import {
   inputLifecycleKey,
   inputLifecycleMetadata
 } from '../input/lifecycle.js'
-import { analyzeEditorDocument } from './analysis.js'
+import { documentAnalysisResult } from './analysis.js'
 import { buildMarkdownDecorations, mergeSyntaxRanges } from './decorations.js'
 import { markdownSourceRangesAt, retainMarkdownSource } from './editing.js'
 import { markdownFormats } from './formats.js'
 import { type PreviewState, markdownPreviewMetadata } from './previewState.js'
-import { requireMarkdownServices } from './services.js'
+import { refreshMarkdown, requireMarkdownServices } from './services.js'
 
 export const markdownPreviewState: StateField<PreviewState> = {
   init: () => ({
@@ -18,6 +18,7 @@ export const markdownPreviewState: StateField<PreviewState> = {
     focused: false,
     composing: false,
     decorations: DecorationSet.empty,
+    failedWidgets: new Set(),
     decorationCache: new Map(),
     syntax: [],
     formats: [],
@@ -27,6 +28,7 @@ export const markdownPreviewState: StateField<PreviewState> = {
 
   apply: (transaction, previous, oldState, newState) => {
     const options = markdownPreviewMetadata.get(transaction)
+    const refresh = refreshMarkdown.get(transaction)
 
     const lifecycle = inputLifecycleKey.getState(newState)
 
@@ -41,15 +43,18 @@ export const markdownPreviewState: StateField<PreviewState> = {
     if (
       next.enabled &&
       !next.composing &&
-      (transaction.docChanged || !previous.enabled || previous.composing)
+      (transaction.docChanged ||
+        !previous.enabled ||
+        previous.composing ||
+        refresh)
     ) {
-      next.formats = markdownFormats(
-        analyzeEditorDocument(
-          transaction.doc,
-          requireMarkdownServices(newState).analyze
-        )
+      const result = documentAnalysisResult(
+        transaction.doc,
+        requireMarkdownServices(newState).analyze
       )
 
+      next.formats =
+        result.status === 'ready' ? markdownFormats(result.value) : []
       next.syntax = mergeSyntaxRanges(
         next.formats.flatMap(format => format.syntax)
       )
@@ -102,7 +107,11 @@ export const markdownPreviewState: StateField<PreviewState> = {
 
     return {
       ...next,
-      ...buildMarkdownDecorations(newState, next, previous),
+      ...buildMarkdownDecorations(
+        newState,
+        next,
+        refresh ? undefined : previous
+      ),
       composing: false,
       compositionDecorations: undefined
     }

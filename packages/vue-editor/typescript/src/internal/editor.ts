@@ -1,6 +1,6 @@
 import { Extension, Node, extensions } from '@tiptap/core'
 
-import type { MarkdownServices, ReferenceCodec } from '../types.js'
+import type { ReferenceCodec } from '../types.js'
 import { compositionSafeShortcuts } from './input/composition.js'
 import { inputHistoryExtension } from './input/history.js'
 import { inputLifecycleExtension } from './input/lifecycle.js'
@@ -8,7 +8,10 @@ import { referenceNode } from './input/referenceNode.js'
 import { createReferenceNormalizationExtension } from './input/referenceNormalization.js'
 import { verticalCaretPlugin } from './input/verticalCaret.js'
 import { markdownExtension } from './markdown/extension.js'
-import { markdownServicesPlugin } from './markdown/services.js'
+import {
+  type MarkdownServices,
+  markdownServicesPlugin
+} from './markdown/services.js'
 
 export const inputExtensions = <R>({
   label,

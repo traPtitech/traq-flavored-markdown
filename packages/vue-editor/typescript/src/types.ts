@@ -112,6 +112,7 @@ export interface InsertOptions {
 export interface MarkdownEditorHandle<R = never> {
   readonly element?: HTMLElement | undefined
   focus(position?: 'end'): void
+  refreshMarkdown(): void
   getSnapshot(): EditorSnapshot
   getSelection(): EditorRange
   setSelection(range: EditorRange): void

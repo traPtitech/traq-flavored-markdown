@@ -63,7 +63,6 @@ describe('Markdown source decorations', () => {
     expect(markdownFormats(text)[0]?.replacement).toEqual({
       document: expect.anything(),
       node: expect.anything(),
-      renderKey: expect.any(String),
       text
     })
 
@@ -296,7 +295,6 @@ describe('Markdown source decorations', () => {
     expect(image?.replacement).toEqual({
       document: expect.anything(),
       node: expect.anything(),
-      renderKey: expect.any(String),
       text: '![alt](https://example.com/image.png "title")'
     })
 
@@ -312,14 +310,12 @@ describe('Markdown source decorations', () => {
       {
         text: ':traq.large:',
         document: expect.anything(),
-        node: expect.anything(),
-        renderKey: expect.any(String)
+        node: expect.anything()
       },
       {
         text: ':@alice:',
         document: expect.anything(),
-        node: expect.anything(),
-        renderKey: expect.any(String)
+        node: expect.anything()
       }
     ])
 

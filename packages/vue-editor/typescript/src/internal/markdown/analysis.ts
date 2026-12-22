@@ -6,7 +6,9 @@ import type { MarkdownServices } from './services.js'
 
 type DocumentAnalysis = {
   editorText: string
-  analysis?: ProjectedInputAnalysis
+  result?:
+    | { status: 'ready'; value: ProjectedInputAnalysis }
+    | { status: 'failed'; error: unknown }
   probe?: ProjectedInputAnalysis
 }
 
@@ -31,10 +33,33 @@ const documentAnalysis = (doc: Node, analyze: Analyzer) => {
   return cached
 }
 
-export const analyzeEditorDocument = (doc: Node, analyze: Analyzer) => {
+export const documentAnalysisResult = (doc: Node, analyze: Analyzer) => {
   const cached = documentAnalysis(doc, analyze)
+  if (cached.result) return cached.result
 
-  return (cached.analysis ??= analyze(cached.editorText))
+  try {
+    cached.result = { status: 'ready', value: analyze(cached.editorText) }
+  } catch (error) {
+    cached.result = { status: 'failed', error }
+  }
+
+  return cached.result
+}
+
+export const resetDocumentAnalysis = (doc: Node, analyze: Analyzer) => {
+  analyzers.get(analyze)?.delete(doc)
+}
+
+export const currentAnalysisFailure = (doc: Node, analyze: Analyzer) => {
+  const result = analyzers.get(analyze)?.get(doc)?.result
+  return result?.status === 'failed' ? result : undefined
+}
+
+export const analyzeEditorDocument = (doc: Node, analyze: Analyzer) => {
+  const result = documentAnalysisResult(doc, analyze)
+  if (result.status === 'failed') throw result.error
+
+  return result.value
 }
 
 export const analyzeEditorProbe = (

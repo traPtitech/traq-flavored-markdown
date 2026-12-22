@@ -77,6 +77,11 @@ source on arrival and Backspace reveals it before deletion. Set
 `editing.revealOnArrow` to `'from-boundary'` or `editing.deleteBackward` to
 `'delete-grapheme'` on individual regions to change those choices.
 
+Analysis failures emit `error` once per document revision. Typing and ordinary
+line breaks continue while previews and analysis-dependent normalization wait
+for a successful parse. When a single preview fails, its source stays editable.
+Call `refreshMarkdown()` to retry or to pick up changes in external render data.
+
 ## References and coordinates
 
 `createEditorConfig<R>({ references })` accepts any immutable reference payload.
@@ -88,8 +93,9 @@ default clipboard text come from `label(reference)`.
 Backspace reopens the reference as `editText(reference)`, defaulting to its
 label. The optional `normalize(parts, analysis)` returns `{ index, text }[]`
 to turn references into literal text or delete them with an empty string.
-Each index must point to a different reference. Use the same policy in
-`parse` when loading stored content.
+Each index must point to a different reference. The editor runs normalization
+on load and after edits, including when previews are disabled. Keep `parse`
+independent of Markdown analysis so it can load drafts of any length.
 
 The exposed `MarkdownEditorHandle<R>` uses half-open UTF-16 ranges in **projected
 text**. Every reference occupies one unit (`U+FFFC`). In the task example the

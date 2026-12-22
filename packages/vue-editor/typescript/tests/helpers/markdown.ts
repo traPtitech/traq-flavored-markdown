@@ -30,7 +30,11 @@ export const markdownFormats = (source: string) =>
 
 export const renderMarkdownWidget = (
   format: Extract<MarkdownFormat, { kind: 'rendered-inline' }>
-) => widget(format, renderPreview)
+) =>
+  widget(
+    format,
+    renderPreview(format.replacement.document, format.replacement.node)
+  )
 
 const render = (document: ReturnType<typeof markdownParser.parse>) => {
   return { renderedText: renderer.render(document) }

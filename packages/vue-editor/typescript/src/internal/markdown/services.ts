@@ -1,9 +1,13 @@
 import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state'
 
-import type { MarkdownServices } from '../../types.js'
+import type { MarkdownServices as HostServices } from '../../types.js'
+import { transactionMetadata } from '../input/metadata.js'
 
-export type { MarkdownServices } from '../../types.js'
+export type MarkdownServices = HostServices & {
+  reportError?: (error: unknown) => void
+}
 const key = new PluginKey<MarkdownServices>('markdownServices')
+export const refreshMarkdown = transactionMetadata<true>(key)
 
 export const markdownServicesPlugin = (services: MarkdownServices) =>
   new Plugin({
