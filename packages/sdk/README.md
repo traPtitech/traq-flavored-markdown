@@ -233,9 +233,10 @@ calling the backend and reply size before returning to the caller. Use
 Call `parser.checkOpen()` before invoking a request builder. Prepare the
 request before the backend call.
 Borrow the backend only inside the callback and return owned bytes. Decode
-the reply in the runtime after the call. For TFMB replies with an extra section,
-`binding.codec.decodeExtended(bytes, source)` returns the validated document
-and the section's bytes. Use `binding.codec.encode(document)` for a standalone
+the reply in the runtime after the call. For TFMR projections,
+`binding.codec.decodeProjection(bytes, source, includeDocument, resultCount, includeSyntax)`
+checks the requested sections and the result count. It returns the requested
+document and syntax plus the ordered results. Use `binding.codec.encode(document)` for a standalone
 frame. Decode custom response formats inside `decodeProtocol(context) { ... }`
 to report malformed data as `ProtocolException`. Keep backend calls and
 application callbacks outside that block so their own errors propagate.

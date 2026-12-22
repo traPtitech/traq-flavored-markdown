@@ -189,8 +189,8 @@ that survives the parser block. Standalone consumers receive a binary frame
 with the full source.
 The [traQ runtime](src/commonMain/kotlin/jp/traq/markdown/runtime/traq/internal/ProjectionCodec.kt)
 encodes the source and selected processing jobs into one JSON request.
-It validates and decodes the ordered results from a JSON reply or, when
-`ast()` is selected, from the last section of a TFMB frame. Selecting only
+It decodes ordered results from the last section of a TFMR reply. With
+`ast()` the first section holds the TFMB document. Selecting only
 `ast()` uses the ordinary parser.
 
 ## Build and test

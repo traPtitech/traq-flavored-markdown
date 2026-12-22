@@ -193,8 +193,9 @@ walks the tree to send existing documents to extractors and renderers.
 Parsing returns a document by default. When a block selects outputs, the
 traQ runtime batches the jobs in one call and requests a document only for
 `ast()`. It owns the request format, the order of the results and their
-JSON decoding. For combined replies the SDK decodes the TFMB document and
-passes the final section to the runtime as bytes.
+JSON decoding. For [TFMR replies](../packages/runtimes/traq/binary.md#composite-reply)
+the SDK checks the requested sections and result count. The document and
+syntax share a preorder index. Each native job receives one result in order.
 
 Workspace descriptors declare owners and permitted dependency directions.
 Actual npm, Cargo, and Go graphs are read separately. Package ordering and npm

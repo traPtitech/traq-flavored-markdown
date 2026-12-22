@@ -1,6 +1,6 @@
 # Binary document transport
 
-Each frame carries one immutable Markdown document. The parser, renderer,
+Each TFMB frame carries one immutable Markdown document. The parser, renderer,
 extractor and editor use the same zero-based preorder IDs. A node owns the
 half-open range from its ID through its exclusive subtree end. Advancing by
 one visits the next node in preorder. Advancing to the subtree end skips
@@ -11,11 +11,11 @@ Frames are transient values for a runtime and bindings built together.
 The [frame definition](../../protocol/frame.ts) drives the Rust,
 Go, Kotlin and TypeScript field offsets, sizes and marker tags. The contract hash
 includes this definition and the ordered payload layouts. The four-byte
-tag distinguishes documents from JSON on operations that can return either.
+tag distinguishes documents, composite replies and JSON envelopes.
 
-## Frame
+## Document frame
 
-All fixed-width integers are unsigned little-endian. The first 24 bytes
+All fixed-width integers are unsigned little-endian. The first 16 bytes
 describe the sections that follow in table order.
 
 | Offset | Size | Field                                                                              |
@@ -23,15 +23,31 @@ describe the sections that follow in table order.
 | 0      | 4    | ASCII `TFMB`                                                                       |
 | 4      | 4    | Node count N, followed after the header by N records of 20 bytes each              |
 | 8      | 4    | Payload section length in bytes                                                    |
-| 12     | 4    | Syntax section length in bytes, zero when absent                                   |
-| 16     | 4    | Original UTF-8 source length in bytes, or `0xffffffff` to reuse the request source |
-| 20     | 4    | JSON projection results array length in bytes, zero when absent                    |
+| 12     | 4    | Original UTF-8 source length in bytes, or `0xffffffff` to reuse the request source |
 
 The total must match the received byte length exactly. Wasm parse replies
 reuse the request source. Native replies and projections include it.
-A standalone frame for extraction or rendering includes the source and
-has zero syntax and results lengths. Configurations, errors and operations
-returning only projection results use UTF-8 JSON envelopes.
+A standalone frame for extraction or rendering includes the source.
+
+## Composite reply
+
+Syntax and projection operations return TFMR. The 16-byte header gives
+the byte lengths of three consecutive sections. A zero length omits that
+section. The header and sections must consume the complete response.
+
+| Offset | Size | Field                           |
+| ------ | ---- | ------------------------------- |
+| 0      | 4    | ASCII `TFMR`                    |
+| 4      | 4    | Complete TFMB document length   |
+| 8      | 4    | Binary syntax table length      |
+| 12     | 4    | UTF-8 JSON results array length |
+
+Syntax requires the document whose preorder IDs it uses. A syntax-only
+request includes both sections. Each projection request returns a results
+array in job order, including `[]` for an empty job list. It can request the
+document and its syntax in the same parse. A request for native results alone
+uses only the last section. Configuration and error replies use UTF-8 JSON
+envelopes. The output budget covers the header and all sections together.
 
 ## Records
 
@@ -90,8 +106,8 @@ order. A prefix additionally carries the column count and text string.
 
 ### Same-build transport and payload decoding
 
-The following local samples compare the packaged runtime at `830d2ff7` with
-the current implementation using the same 720-node input described below.
+These historical samples compare the packaged runtime at `830d2ff7` with
+the binary transport before the TFMR split on the same 720-node input.
 
 | Metric per call                |  Previous |   Current |
 | ------------------------------ | --------: | --------: |

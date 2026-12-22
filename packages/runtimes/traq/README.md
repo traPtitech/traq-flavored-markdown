@@ -44,15 +44,15 @@ as `internal_error`. The workspace's regular release profile aborts on panic.
    symbol. After a match, call `tfm_contract()` to read `contractId`, the
    grammar catalog and limits.
 2. Call `tfm_parser_create(NULL, 0, &parser)` for traQ v1. For a custom grammar,
-   pass the UTF-8 bytes and length of a grammar configuration such as
-   `{"recipe":{"plugins":["commonmark/core"],"before":[]},"edits":[]}`.
+   pass the UTF-8 bytes and length of a rule order and plugin selection, for
+   example `{"order":"commonmark","plugins":[{"plugin":"commonmark/core"}]}`.
    Success returns `{"ok":null}` and writes a new handle. Failure clears the handle.
 3. Pass the handle, a byte range and either `TFM_MODE_DOCUMENT` or
    `TFM_MODE_INLINE` to a parsing operation. Calls can share a live handle across
    threads. Input is borrowed only until the call returns.
-4. Read exactly `buffer.len` bytes from `buffer.data`. A successful response
-   containing a document starts with the four bytes `TFMB`. Other responses
-   contain UTF-8 JSON with one `ok` or `error` field.
+4. Read exactly `buffer.len` bytes from `buffer.data`. Standalone documents
+   start with `TFMB`. Syntax and projection replies start with `TFMR`.
+   JSON responses contain one `ok` or `error` field.
    Release each buffer once with `tfm_buffer_free(buffer)`, including errors and
    responses from creation and contract queries.
 5. After all calls finish, release the handle once with `tfm_parser_free(parser)`.
@@ -66,6 +66,7 @@ Both accept raw Markdown including embedded NUL bytes. Spans count UTF-8 bytes.
 {
   "source": "**hello** :stamp:",
   "ast": true,
+  "syntax": true,
   "jobs": [
     { "kind": "plainText", "options": {} },
     { "kind": "extract", "options": { "origin": "https://q.example.test" } },
@@ -75,9 +76,10 @@ Both accept raw Markdown including embedded NUL bytes. Spans count UTF-8 bytes.
 }
 ```
 
-The runtime parses once and returns results in job order. With `ast: true`,
-the final section of the frame holds the JSON results array. With `ast: false`,
-read the array from `ok.results`. All operations use the limits reported by
+The runtime parses once and returns the JSON results array in job order in the
+last section of a [TFMR reply](binary.md#composite-reply). Set `ast` to include
+the document. The optional `syntax` flag requires `ast: true` and adds source
+facts for the same document. All operations use the limits reported by
 `tfm_contract()`, including separate bounds for request bytes, Markdown source
 bytes and serialized response bytes.
 
