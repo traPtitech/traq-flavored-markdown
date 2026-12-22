@@ -32,8 +32,8 @@ version; future versions are added as new presets such as `traq::v2`.
 
 `bindings::grammar(name)` looks up a stored version and compiles the selected
 native preset on first use. The [v1 recipe](../../../../profiles/traq/recipes/v1.json)
-owns its plugin selections. Its [rule order](../../../../profiles/traq/recipes/order-v1.json)
-lists the precedence of each phase, including optional plugins.
+derives its plugin selection from CommonMark. Its [rule order](../../../../profiles/traq/recipes/order-v1.json)
+adds traQ rules to the standard order for each phase.
 
 `bindings::syntax_catalog()` supplies the plugin implementations, supported
 variants and named orders used by both native and SDK configurations. The

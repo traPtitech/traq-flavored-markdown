@@ -942,6 +942,7 @@ dependencies = [
  "markdown-extensions-syntax",
  "markdown-extensions-text",
  "markdown-parser",
+ "markdown-profile-recipes",
  "markdown-renderer",
  "markdown-runtime-grammar",
  "markdown-traq-contracts",

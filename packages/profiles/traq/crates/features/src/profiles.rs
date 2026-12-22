@@ -17,8 +17,7 @@ pub enum GrammarProfile {
 impl GrammarProfile {
     pub fn recipe(self) -> &'static GrammarConfiguration {
         static TRAQ_V1: LazyLock<GrammarConfiguration> = LazyLock::new(|| {
-            serde_json::from_str(include_str!("../../../recipes/v1.json"))
-                .expect("valid traQ v1 profile")
+            serde_json::from_str(include_str!("generated/v1.json")).expect("valid traQ v1 profile")
         });
 
         match self {
@@ -30,8 +29,10 @@ impl GrammarProfile {
     pub fn rule_order(self) -> RuleOrder {
         match self {
             Self::Commonmark => markdown_commonmark_features::rule_order(),
-            Self::TraqV1 => serde_json::from_str(include_str!("../../../recipes/order-v1.json"))
-                .expect("valid traQ v1 rule order"),
+            Self::TraqV1 => {
+                serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/order-v1.json")))
+                    .expect("valid traQ v1 rule order")
+            }
         }
     }
 

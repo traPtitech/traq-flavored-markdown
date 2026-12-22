@@ -55,6 +55,10 @@
     },
     {
       "owner": "profile-traq",
+      "path": "packages/profiles/traq/crates/features/src/generated/v1.json"
+    },
+    {
+      "owner": "profile-traq",
       "path": "packages/profiles/traq/go/v1.json"
     },
     {

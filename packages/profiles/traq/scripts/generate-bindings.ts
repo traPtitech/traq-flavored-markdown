@@ -4,21 +4,26 @@ import {
 } from '../../../../tools/contracts/emitters/source.ts'
 import { OutputManifest } from '../../../../tools/contracts/io/output-manifest.ts'
 import { kotlinSource } from '../../../../tools/workspace/paths.ts'
-import recipe from '../recipes/v1.json' with { type: 'json' }
+import commonmark from '../../commonmark/recipes/commonmark.json' with { type: 'json' }
+import v1 from '../recipes/v1.json' with { type: 'json' }
+import { deriveRecipe } from './recipes.ts'
 
 // Kotlin/Native has no classpath. Embed the same recipe used by the other hosts.
 export function planProfileBindings() {
+  const recipe = deriveRecipe(commonmark, v1)
+  const json = JSON.stringify(recipe, null, 2) + '\n'
   const quote = (value: string) => JSON.stringify(value).replaceAll('$', '\\$')
   const plugins = recipe.plugins.map(({ plugin, variant }) => {
-    const args = variant ? [plugin, variant] : [plugin]
+    const args = variant === undefined ? [plugin] : [plugin, variant]
     return `    Plugin(${args.map(quote).join(', ')}),`
   })
 
   return new OutputManifest()
+    .add('profile-traq', 'packages/profiles/traq/go/v1.json', json)
     .add(
       'profile-traq',
-      'packages/profiles/traq/go/v1.json',
-      JSON.stringify(recipe, null, 2) + '\n'
+      'packages/profiles/traq/crates/features/src/generated/v1.json',
+      json
     )
     .add(
       'profile-traq',

@@ -1,11 +1,20 @@
 # traQ Markdown profile
 
-Rust, TypeScript, Go and Kotlin share the [v1 selection](recipes/v1.json).
-It selects plugins and their variants under the named rule order `traq/v1`.
+Rust, TypeScript, Go and Kotlin share one [v1 recipe](recipes/v1.json).
+It starts from [CommonMark](../commonmark/recipes/commonmark.json), removes HTML
+and selects extensions and traQ plugins under the named rule order `traq/v1`.
 For example, `traq/spoiler` uses the `bang` variant for `!!hidden!!`.
-[The rule order](recipes/order-v1.json) lists rule paths separately for
-the block, inline and text phases. The parser uses the entries for the
-selected plugins, so argument order has no effect on precedence.
+
+Run `bun scripts/generate-bindings.ts profile-traq` after editing the selection.
+The generator applies `without` and `with` once for all four languages. To change
+a delimiter in a later version, derive that version from the previous selection
+and specify the new variant in `with`. Omitted variants keep their inherited value.
+
+Cargo builds the [v1 rule order](recipes/order-v1.json) on top of the
+[standard extensions](../commonmark/recipes/order-extensions.json).
+Each entry places rules before a named rule in the same phase or appends
+them at the end. Use `"move": true` to reposition inherited rules. The parser
+filters this order to the selected plugins.
 
 ## Select syntax
 

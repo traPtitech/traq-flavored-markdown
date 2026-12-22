@@ -19,7 +19,7 @@ selected node contracts.
 Rust, TypeScript, Go and Kotlin share the [traQ v1 selection](../../profiles/traq/recipes/v1.json).
 It specifies plugins, optional variants and the order name `traq/v1`.
 The [profile catalog](../../profiles/traq/crates/features/src/profiles.rs)
-maps that name to [the rules for each phase](../../profiles/traq/recipes/order-v1.json).
+maps that name to the standard order with [traQ insertions](../../profiles/traq/recipes/order-v1.json).
 
 The SDKs merge repeated selections by plugin name. Explicit variants take
 precedence over unspecified ones, and conflicting explicit variants fail

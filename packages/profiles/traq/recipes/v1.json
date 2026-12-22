@@ -1,9 +1,7 @@
 {
   "order": "traq/v1",
-  "plugins": [
-    {
-      "plugin": "commonmark/core"
-    },
+  "without": ["commonmark/html"],
+  "with": [
     {
       "plugin": "extensions/table"
     },
