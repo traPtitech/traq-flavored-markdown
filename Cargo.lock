@@ -427,6 +427,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-runtime"
+version = "0.1.0"
+dependencies = [
+ "markdown-parser",
+ "markdown-runtime-grammar",
+ "markdown-runtime-wire",
+ "serde_json",
+]
+
+[[package]]
 name = "markdown-runtime-abi-c"
 version = "0.1.0"
 dependencies = [
@@ -985,6 +995,7 @@ dependencies = [
  "markdown-commonmark-contracts",
  "markdown-extensions-contracts",
  "markdown-renderer",
+ "markdown-runtime",
  "markdown-runtime-wire",
  "markdown-traq-contracts",
  "schemars",

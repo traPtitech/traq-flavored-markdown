@@ -187,6 +187,11 @@ restrictions['traq-markdown-c-api'] = [
   'traq-markdown-wasm',
   'markdown-runtime-abi-wasm'
 ]
+restrictions['markdown-runtime'] = [
+  ...without(engines, 'markdown-parser', 'markdown-codec'),
+  ...abis,
+  ...assemblies
+]
 restrictions['markdown-runtime-grammar'] = [
   ...without(engines, 'markdown-parser'),
   ...abis,
