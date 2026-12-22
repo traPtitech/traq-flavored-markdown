@@ -3,8 +3,6 @@
 #![forbid(unsafe_code)]
 
 use markdown_definitions::FeatureContract;
-#[cfg(feature = "syntax")]
-use std::sync::LazyLock;
 
 #[cfg(feature = "syntax")]
 mod linkify;
@@ -41,12 +39,7 @@ pub struct FeatureDefinition {
 }
 
 #[cfg(feature = "syntax")]
-pub fn commonmark_syntax() -> &'static markdown_commonmark_syntax::Syntax {
-    static SYNTAX: LazyLock<markdown_commonmark_syntax::Syntax> =
-        LazyLock::new(markdown_commonmark_syntax::Syntax::default);
-
-    &SYNTAX
-}
+pub use markdown_commonmark_features::syntax as commonmark_syntax;
 
 #[cfg(feature = "text")]
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

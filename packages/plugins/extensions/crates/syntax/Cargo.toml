@@ -13,5 +13,8 @@ markdown-extensions-contracts = { path = "../contracts" }
 markdown-definitions.workspace = true
 regex = "=1.13.2"
 
+[dev-dependencies]
+markdown-commonmark-syntax.workspace = true
+
 [lints]
 workspace = true

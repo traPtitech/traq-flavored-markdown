@@ -16,25 +16,34 @@ pub enum GrammarProfile {
 #[cfg(feature = "syntax")]
 impl GrammarProfile {
     pub fn recipe(self) -> &'static GrammarConfiguration {
-        static COMMONMARK: LazyLock<GrammarConfiguration> = LazyLock::new(|| {
-            serde_json::from_str(include_str!("../../../recipes/commonmark.json"))
-                .expect("valid CommonMark profile")
-        });
         static TRAQ_V1: LazyLock<GrammarConfiguration> = LazyLock::new(|| {
             serde_json::from_str(include_str!("../../../recipes/v1.json"))
                 .expect("valid traQ v1 profile")
         });
 
         match self {
-            Self::Commonmark => &COMMONMARK,
+            Self::Commonmark => markdown_commonmark_features::recipe(),
             Self::TraqV1 => &TRAQ_V1,
+        }
+    }
+
+    pub fn rule_order(self) -> RuleOrder {
+        match self {
+            Self::Commonmark => markdown_commonmark_features::rule_order(),
+            Self::TraqV1 => serde_json::from_str(include_str!("../../../recipes/order-v1.json"))
+                .expect("valid traQ v1 rule order"),
         }
     }
 
     pub fn grammar_builder(
         self,
     ) -> Result<markdown_parser::GrammarBuilder, GrammarConfigurationError> {
-        self.recipe().builder(syntax_catalog())
+        let catalog = match self {
+            Self::Commonmark => markdown_commonmark_features::catalog(),
+            Self::TraqV1 => syntax_catalog(),
+        };
+
+        self.recipe().builder(catalog)
     }
 }
 
@@ -44,14 +53,11 @@ pub fn syntax_catalog() -> &'static Catalog {
         let mut catalog = Catalog::default();
 
         for feature in crate::all() {
-            let id = catalog.plugin((feature.syntax)());
-            let previous = catalog
-                .exports_mut()
-                .plugins
-                .entry(feature.export.group.into())
-                .or_default()
-                .insert(feature.export.member.into(), id);
-            assert!(previous.is_none(), "duplicate SDK feature export");
+            let id = catalog.export_plugin(
+                feature.export.group,
+                feature.export.member,
+                (feature.syntax)(),
+            );
 
             if feature.id == crate::FeatureId::Spoiler {
                 let bang = markdown_traq_syntax::spoiler::Delimiter::Bang.plugin();
@@ -61,16 +67,9 @@ pub fn syntax_catalog() -> &'static Catalog {
             }
         }
 
-        for (name, json) in [
-            (
-                "commonmark",
-                include_str!("../../../recipes/order-commonmark.json"),
-            ),
-            ("traq/v1", include_str!("../../../recipes/order-v1.json")),
-        ] {
-            let order: RuleOrder = serde_json::from_str(json).expect("valid rule order");
+        for profile in [GrammarProfile::Commonmark, GrammarProfile::TraqV1] {
             catalog
-                .register_order(name, order)
+                .register_order(&profile.recipe().order, profile.rule_order())
                 .expect("registered profile rules");
         }
 

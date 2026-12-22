@@ -104,6 +104,23 @@ impl Catalog {
         id
     }
 
+    pub fn export_plugin(&mut self, group: &str, member: &str, plugin: &SyntaxPlugin) -> PluginId {
+        let id = self.plugin(plugin);
+        let previous = self
+            .exports
+            .plugins
+            .entry(group.into())
+            .or_default()
+            .insert(member.into(), id);
+
+        assert!(
+            previous.is_none(),
+            "duplicate plugin export {group}/{member}"
+        );
+
+        id
+    }
+
     pub fn preset(
         &mut self,
         definition: &GrammarBuilder,

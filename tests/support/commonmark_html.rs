@@ -1,4 +1,4 @@
-//! Literal CommonMark spec rendering. Raw HTML is passed through only in tests.
+//! Literal rendering for CommonMark specification tests.
 use markdown_commonmark_contracts::*;
 use markdown_parser::{Children, Node};
 

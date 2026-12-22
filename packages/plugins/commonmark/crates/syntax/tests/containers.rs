@@ -1,4 +1,4 @@
-#[path = "support/html.rs"]
+#[path = "../../../../../../tests/support/commonmark_html.rs"]
 mod html;
 
 use markdown_commonmark_contracts::{CodeBlock, List, Paragraph};

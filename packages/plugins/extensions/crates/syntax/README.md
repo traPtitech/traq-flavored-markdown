@@ -1,12 +1,14 @@
 # markdown-extensions-syntax
 
 Provides independent plugins for math, tables, strikethrough, mark, and
-linkification. Add or remove each module's `plugin()` from a `GrammarBuilder`;
-the caller chooses its order relative to CommonMark rules.
+linkification. The caller chooses the order of plugins in a `GrammarBuilder`.
+Math, tables, strikethrough, and mark use nodes from the extensions contracts crate.
 
-Extension nodes come from the extensions contracts crate. Linkify emits
-CommonMark `Link` and `Text` nodes. Delimiter and URL handling share syntax
-helpers with CommonMark.
+## Linkification
+
+Linkify emits CommonMark `Link` nodes with a `Text` child for the label.
+The link spans the whole match, including any angle brackets. The label
+spans the original text inside the brackets.
 
 The linkify plugin recognizes bare email addresses and `http://`, `https://`, `ftp://`, and `//` URLs,
 including local hosts and IP addresses, and extends angle-bracket autolinks: `<trap.jp>` and

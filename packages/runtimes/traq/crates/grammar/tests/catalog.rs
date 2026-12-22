@@ -169,31 +169,22 @@ fn plugin_order_and_the_choice_of_default_variant_do_not_affect_v1() {
 
 #[test]
 fn the_same_selection_works_across_different_registration_ids() {
-    use traq_markdown_grammar::bindings::{Catalog, RuleOrder};
+    use traq_markdown_grammar::bindings::Catalog;
 
     let mut reversed = Catalog::default();
 
     for feature in traq_markdown_features::all().iter().rev() {
         let syntax = (feature.syntax)();
-        let id = reversed.plugin(syntax);
-
-        reversed
-            .exports_mut()
-            .plugins
-            .entry(feature.export.group.into())
-            .or_default()
-            .insert(feature.export.member.into(), id);
+        let id = reversed.export_plugin(feature.export.group, feature.export.member, syntax);
 
         if feature.id == traq_markdown_features::FeatureId::Spoiler {
             reversed.register_variant(id, "bang", syntax).unwrap();
         }
     }
 
-    let order: RuleOrder = serde_json::from_str(include_str!(
-        "../../../../../profiles/traq/recipes/order-v1.json"
-    ))
-    .unwrap();
-    reversed.register_order("traq/v1", order).unwrap();
+    reversed
+        .register_order("traq/v1", GrammarProfile::TraqV1.rule_order())
+        .unwrap();
 
     let selection = GrammarProfile::TraqV1.recipe();
     assert_ne!(

@@ -1,0 +1,19 @@
+[package]
+name = "markdown-commonmark-features"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "CommonMark grammar and rule order."
+
+[dependencies]
+markdown-commonmark-syntax.workspace = true
+markdown-parser.workspace = true
+markdown-runtime-grammar.workspace = true
+serde_json = "=1.0.154"
+
+[dev-dependencies]
+markdown-commonmark-contracts.workspace = true
+
+[lints]
+workspace = true

@@ -9,11 +9,15 @@ export const owners = {
   },
   'plugin-extensions': {
     directory: 'packages/plugins/extensions',
-    allows: ['core', 'syntax-support']
+    allows: ['core', 'syntax-support', 'plugin-commonmark']
   },
   'plugin-traq': {
     directory: 'packages/plugins/traq',
-    allows: ['core', 'syntax-support']
+    allows: ['core', 'syntax-support', 'plugin-commonmark']
+  },
+  'profile-commonmark': {
+    directory: 'packages/profiles/commonmark',
+    allows: ['core', 'protocol', 'plugin-commonmark']
   },
   'profile-traq': {
     directory: 'packages/profiles/traq',
@@ -24,6 +28,7 @@ export const owners = {
       'plugin-commonmark',
       'plugin-extensions',
       'plugin-traq',
+      'profile-commonmark',
       'sdk'
     ]
   },
@@ -38,6 +43,7 @@ export const owners = {
       'protocol',
       'syntax-support',
       'sdk',
+      'profile-commonmark',
       'profile-traq',
       'plugin-commonmark',
       'plugin-extensions',
@@ -90,12 +96,6 @@ export function allowsOwner(
     source === destination ||
     owners[source].allows.some(owner => owner === destination)
   )
-}
-
-export const crateDependencyExceptions: Readonly<
-  Record<string, readonly string[]>
-> = {
-  'markdown-extensions-syntax': ['markdown-commonmark-contracts']
 }
 
 /** Capability boundaries apply to every production crate, including plugin layers. */
@@ -160,6 +160,10 @@ restrictions['markdown-traq-extraction'] = [
 
 restrictions['traq-markdown'] = [...abis, ...transports, 'traq-markdown-wire']
 restrictions['traq-markdown-features'] = [...engines, ...assemblies]
+restrictions['markdown-commonmark-features'] = [
+  ...without(engines, 'markdown-parser'),
+  ...assemblies
+]
 
 restrictions['traq-markdown-grammar'] = [
   'markdown-codec',
