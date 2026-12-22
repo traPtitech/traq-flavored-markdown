@@ -2,7 +2,7 @@ module traq-markdown-example
 
 go 1.27.0
 
-require github.com/traPtitech/traq-flavored-markdown v0.4.7
+require github.com/traPtitech/traq-flavored-markdown v0.5.0
 
 require (
 	github.com/tetratelabs/wazero v1.12.0 // indirect

@@ -58,23 +58,23 @@
     },
     "packages/core": {
       "name": "@traq-flavored-markdown/core",
-      "version": "0.4.7",
+      "version": "0.5.0",
     },
     "packages/editor/core": {
       "name": "@traq-flavored-markdown/editor-core",
-      "version": "0.4.7",
+      "version": "0.5.0",
       "devDependencies": {
         "@traq-flavored-markdown/core": "workspace:*",
         "@traq-flavored-markdown/sdk": "workspace:*",
       },
       "peerDependencies": {
-        "@traq-flavored-markdown/core": "0.4.7",
-        "@traq-flavored-markdown/sdk": "0.4.7",
+        "@traq-flavored-markdown/core": "0.5.0",
+        "@traq-flavored-markdown/sdk": "0.5.0",
       },
     },
     "packages/editor/engine": {
       "name": "@traq-flavored-markdown/editor",
-      "version": "0.4.7",
+      "version": "0.5.0",
       "dependencies": {
         "@tiptap/core": "3.35.2",
         "@tiptap/pm": "3.35.2",
@@ -86,12 +86,12 @@
         "vitest": "5.1.2",
       },
       "peerDependencies": {
-        "@traq-flavored-markdown/editor-core": "0.4.7",
+        "@traq-flavored-markdown/editor-core": "0.5.0",
       },
     },
     "packages/editor/vue": {
       "name": "@traq-flavored-markdown/editor-vue",
-      "version": "0.4.7",
+      "version": "0.5.0",
       "devDependencies": {
         "@playwright/test": "1.65.2",
         "@tiptap/core": "3.35.2",
@@ -108,20 +108,20 @@
         "vue-tsc": "3.4.1",
       },
       "peerDependencies": {
-        "@traq-flavored-markdown/editor": "0.4.7",
-        "@traq-flavored-markdown/editor-core": "0.4.7",
+        "@traq-flavored-markdown/editor": "0.5.0",
+        "@traq-flavored-markdown/editor-core": "0.5.0",
         "vue": "^3.5.44",
       },
     },
     "packages/plugins/commonmark": {
       "name": "@traq-flavored-markdown/plugin-commonmark",
-      "version": "0.4.7",
+      "version": "0.5.0",
       "devDependencies": {
         "@traq-flavored-markdown/core": "workspace:*",
         "highlight.js": "11.12.0",
       },
       "peerDependencies": {
-        "@traq-flavored-markdown/core": "0.4.7",
+        "@traq-flavored-markdown/core": "0.5.0",
         "highlight.js": "11.12.0",
       },
       "optionalPeers": [
@@ -130,14 +130,14 @@
     },
     "packages/plugins/extensions": {
       "name": "@traq-flavored-markdown/plugin-extensions",
-      "version": "0.4.7",
+      "version": "0.5.0",
       "devDependencies": {
         "@traq-flavored-markdown/core": "workspace:*",
         "@types/katex": "0.16.8",
         "katex": "0.19.1",
       },
       "peerDependencies": {
-        "@traq-flavored-markdown/core": "0.4.7",
+        "@traq-flavored-markdown/core": "0.5.0",
         "katex": "0.19.1",
       },
       "optionalPeers": [
@@ -146,17 +146,17 @@
     },
     "packages/plugins/traq": {
       "name": "@traq-flavored-markdown/plugin-traq",
-      "version": "0.4.7",
+      "version": "0.5.0",
       "devDependencies": {
         "@traq-flavored-markdown/core": "workspace:*",
       },
       "peerDependencies": {
-        "@traq-flavored-markdown/core": "0.4.7",
+        "@traq-flavored-markdown/core": "0.5.0",
       },
     },
     "packages/profiles/traq": {
       "name": "@traq-flavored-markdown/profile-traq",
-      "version": "0.4.7",
+      "version": "0.5.0",
       "devDependencies": {
         "@traq-flavored-markdown/core": "workspace:*",
         "@traq-flavored-markdown/editor-core": "workspace:*",
@@ -166,24 +166,24 @@
         "@traq-flavored-markdown/sdk": "workspace:*",
       },
       "peerDependencies": {
-        "@traq-flavored-markdown/core": "0.4.7",
-        "@traq-flavored-markdown/editor-core": "0.4.7",
-        "@traq-flavored-markdown/plugin-commonmark": "0.4.7",
-        "@traq-flavored-markdown/plugin-extensions": "0.4.7",
-        "@traq-flavored-markdown/plugin-traq": "0.4.7",
-        "@traq-flavored-markdown/sdk": "0.4.7",
+        "@traq-flavored-markdown/core": "0.5.0",
+        "@traq-flavored-markdown/editor-core": "0.5.0",
+        "@traq-flavored-markdown/plugin-commonmark": "0.5.0",
+        "@traq-flavored-markdown/plugin-extensions": "0.5.0",
+        "@traq-flavored-markdown/plugin-traq": "0.5.0",
+        "@traq-flavored-markdown/sdk": "0.5.0",
       },
     },
     "packages/runtimes/traq": {
       "name": "@traq-flavored-markdown/traq",
-      "version": "0.4.7",
+      "version": "0.5.0",
       "dependencies": {
-        "@traq-flavored-markdown/core": "0.4.7",
-        "@traq-flavored-markdown/plugin-commonmark": "0.4.7",
-        "@traq-flavored-markdown/plugin-extensions": "0.4.7",
-        "@traq-flavored-markdown/plugin-traq": "0.4.7",
-        "@traq-flavored-markdown/profile-traq": "0.4.7",
-        "@traq-flavored-markdown/sdk": "0.4.7",
+        "@traq-flavored-markdown/core": "0.5.0",
+        "@traq-flavored-markdown/plugin-commonmark": "0.5.0",
+        "@traq-flavored-markdown/plugin-extensions": "0.5.0",
+        "@traq-flavored-markdown/plugin-traq": "0.5.0",
+        "@traq-flavored-markdown/profile-traq": "0.5.0",
+        "@traq-flavored-markdown/sdk": "0.5.0",
       },
       "devDependencies": {
         "@types/node": "26.6.12",
@@ -191,12 +191,12 @@
     },
     "packages/sdk": {
       "name": "@traq-flavored-markdown/sdk",
-      "version": "0.4.7",
+      "version": "0.5.0",
       "devDependencies": {
         "@traq-flavored-markdown/core": "workspace:*",
       },
       "peerDependencies": {
-        "@traq-flavored-markdown/core": "0.4.7",
+        "@traq-flavored-markdown/core": "0.5.0",
       },
     },
     "tools/corpus": {
