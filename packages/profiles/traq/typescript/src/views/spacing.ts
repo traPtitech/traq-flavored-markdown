@@ -1,4 +1,7 @@
-import type { RenderHandlers } from '@traq-flavored-markdown/core/renderer'
+import {
+  type RenderHandlers,
+  html
+} from '@traq-flavored-markdown/core/renderer'
 
 import type { definitions } from '../nodes.js'
 
@@ -11,12 +14,10 @@ export function configureSpacing(
   common.replace(definition, (_node, context) => {
     const content = context.renderChildren(children =>
       children.length
-        ? children.map(child => child.html).join('')
-        : xhtmlOut
-          ? '<br />\n'
-          : '<br>\n'
+        ? html.join(children.map(child => child.html))
+        : html.fragment(html.voidElement('br', {}, xhtmlOut), '\n')
     )
 
-    return '<blockquote>\n' + content + '</blockquote>\n'
+    return html.fragment(context.element('blockquote', {}, '\n', content), '\n')
   })
 }

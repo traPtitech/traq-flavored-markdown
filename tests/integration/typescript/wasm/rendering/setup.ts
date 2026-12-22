@@ -9,5 +9,6 @@ export const wasmBytes = await file(
 
 const runtime = await createRuntime(wasmBytes)
 const commonmark = runtime.compile(presets.commonmark)
-export const parser = runtime.compile(presets.traq.v1).withOutput(ast)
+export const grammar = runtime.compile(presets.traq.v1)
+export const parser = grammar.withOutput(ast)
 export const commonParser = () => commonmark.withOutput(ast)

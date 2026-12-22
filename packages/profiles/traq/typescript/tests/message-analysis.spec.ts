@@ -42,9 +42,13 @@ test('configure adds application handlers and replaces builtins', () => {
   })
   const customized = createHtmlRenderer({
     configure(handlers) {
-      handlers.add(annotation, () => '<mark>original</mark>')
-      handlers.replace(annotation, () => '<mark>updated</mark>')
-      handlers.replace(definitions.Text, () => '<b>text</b>')
+      handlers.add(annotation, (_, ctx) => ctx.element('mark', {}, 'original'))
+      handlers.replace(annotation, (_, ctx) =>
+        ctx.element('mark', {}, 'updated')
+      )
+      handlers.replace(definitions.Text, (_, ctx) =>
+        ctx.element('b', {}, 'text')
+      )
     }
   })
   expect(customized.render(document)).toBe('<mark>updated</mark>')
@@ -81,13 +85,15 @@ test('message preparation includes custom inline roles before validating builtin
     origin,
     configure({ standard, condensed }) {
       for (const handlers of [standard, condensed]) {
-        handlers.add(annotation, () => '<mark>custom</mark>')
+        handlers.add(annotation, (_, ctx) => ctx.element('mark', {}, 'custom'))
       }
     }
   })
 
-  expect(renderer.renderStandard(input)).toBe('<p><mark>custom</mark></p>\n')
-  expect(renderer.renderCondensed(input)).toBe('<mark>custom</mark>')
+  const configured = renderer.prepare(input)
+
+  expect(configured.renderStandard()).toBe('<p><mark>custom</mark></p>\n')
+  expect(configured.renderCondensed()).toBe('<mark>custom</mark>')
 })
 
 function text(value: string, start: number): Node {
@@ -192,9 +198,11 @@ test('message analysis suppresses trailing cards without changing the AST', () =
   const document = messageContext({ source, children: [paragraph] })
   const original = structuredClone(document.children)
 
-  expect(views.renderStandard(document)).toBe('<p>body</p>\n')
-  expect(views.renderCondensed(document)).toBe('body')
-  expect(views.resourceLinks(document)).toEqual([{ type: 'file', id }])
+  const prepared = views.prepare(document)
+
+  expect(prepared.renderStandard()).toBe('<p>body</p>\n')
+  expect(prepared.renderCondensed()).toBe('body')
+  expect(prepared.resourceLinks).toEqual([{ type: 'file', id }])
   expect(document.children).toEqual(original)
 })
 
@@ -224,9 +232,11 @@ test('rejected links remain visible and do not produce cards', () => {
     links: { validate: () => false }
   })
 
-  expect(rejected.renderStandard(document)).toContain(file)
-  expect(rejected.renderCondensed(document)).toContain(file)
-  expect(rejected.resourceLinks(document)).toEqual([])
+  const blocked = rejected.prepare(document)
+
+  expect(blocked.renderStandard()).toContain(file)
+  expect(blocked.renderCondensed()).toContain(file)
+  expect(blocked.resourceLinks).toEqual([])
 
   expect(endsWithStandaloneLink(document, origin, () => false)).toBe(false)
   expect(document.children).toEqual(original)
@@ -247,8 +257,10 @@ test('condensed labels come from an overlay while explicit links retain markup',
     ]
   })
 
-  const standard = views.renderStandard(document)
-  const condensed = views.renderCondensed(document)
+  const prepared = views.prepare(document)
+
+  const standard = prepared.renderStandard()
+  const condensed = prepared.renderCondensed()
   expect(standard).toContain('>file</a>')
   expect(condensed).toContain('>[[添付ファイル]]</a>')
   expect(condensed).not.toContain('>file</a>')
@@ -273,10 +285,14 @@ test('message consumers preserve owned input and reject invalid trees', () => {
   const owned = messageContext(document)
   ;(node.data as { value: string }).value = 'after'
 
-  expect(views.renderStandard(owned)).toBe('before')
-  expect(views.renderCondensed(owned)).toBe('before')
-  expect(views.renderStandard(messageContext(document))).toBe('after')
-  expect(views.renderCondensed(messageContext(document))).toBe('after')
+  const originalMessage = views.prepare(owned)
+
+  expect(originalMessage.renderStandard()).toBe('before')
+  expect(originalMessage.renderCondensed()).toBe('before')
+  const prepared = views.prepare(messageContext(document))
+
+  expect(prepared.renderStandard()).toBe('after')
+  expect(prepared.renderCondensed()).toBe('after')
 
   const children: Node[] = []
   const cycle: Node = {
@@ -289,6 +305,8 @@ test('message consumers preserve owned input and reject invalid trees', () => {
   children.push(cycle)
 
   expect(() =>
-    views.renderStandard(messageContext({ source: '', children: [cycle] }))
+    views
+      .prepare(messageContext({ source: '', children: [cycle] }))
+      .renderStandard()
   ).toThrow(/tree/)
 })

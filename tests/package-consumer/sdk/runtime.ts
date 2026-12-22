@@ -97,7 +97,7 @@ try {
 
   check(
     createHtmlRenderer({
-      math: { render: tex => '<math>' + tex + '</math>' }
+      math: { render: (tex, _display, ctx) => ctx.element('math', {}, tex) }
     }).render(parser.parseInline('$x$')) === '<math>x</math>',
     'Custom adapters should work without bundled dependencies'
   )

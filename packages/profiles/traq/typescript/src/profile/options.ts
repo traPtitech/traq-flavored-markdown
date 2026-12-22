@@ -2,7 +2,13 @@ import {
   validateLink as defaultLinkPolicy,
   validateImage as defaultStampPolicy
 } from '@traq-flavored-markdown/core/html'
-import type { RenderPlugin } from '@traq-flavored-markdown/core/renderer'
+import type {
+  Attributes,
+  HtmlContent,
+  HtmlSerializer,
+  RenderContext,
+  RenderPlugin
+} from '@traq-flavored-markdown/core/renderer'
 import type { HighlightResult } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import type {
   ReferenceResolver,
@@ -13,7 +19,14 @@ import { resourceLabels } from '../messages/labels.js'
 import { names } from '../nodes.js'
 import imageDomains from './image-domains.js'
 
-export interface HtmlRendererOptions {
+export type Serialization<T> = string extends T
+  ? { serialize?: HtmlSerializer<T> | undefined }
+  : { serialize: HtmlSerializer<T> }
+
+export type HtmlRendererOptions<T = string> = PresentationOptions &
+  Serialization<T>
+
+export interface PresentationOptions {
   configure?: RenderPlugin | undefined
   labels?:
     Partial<Record<keyof typeof resourceLabels, string | undefined>> | undefined
@@ -21,7 +34,7 @@ export interface HtmlRendererOptions {
   links?:
     | {
         validate?: ((destination: string) => boolean) | undefined
-        attributes?: Readonly<Record<string, string>> | undefined
+        attributes?: Attributes | undefined
       }
     | undefined
 
@@ -40,8 +53,15 @@ export interface HtmlRendererOptions {
 
   math?:
     | {
-        render?: ((tex: string, displayMode: boolean) => string) | undefined
-        renderCondensed?: ((tex: string) => string) | undefined
+        render?:
+          | ((
+              tex: string,
+              displayMode: boolean,
+              ctx: RenderContext
+            ) => HtmlContent)
+          | undefined
+        renderCondensed?:
+          ((tex: string, ctx: RenderContext) => HtmlContent) | undefined
       }
     | undefined
 
@@ -91,7 +111,8 @@ function resolveLinkPolicies(options: HtmlRendererOptions['links']) {
 }
 
 /** Resolve display policy once; explicit undefined has the same meaning as omission. */
-export function resolveOptions(options: HtmlRendererOptions = {}) {
+export function resolveOptions(options: HtmlRendererOptions<unknown> = {}) {
+  const condensed = options.math?.renderCondensed
   const customMath = options.math?.render
   const highlight = options.code?.highlight
   const resolveReference = options.references?.resolve
@@ -117,9 +138,12 @@ export function resolveOptions(options: HtmlRendererOptions = {}) {
     ...(resolveStamp ? { resolveStamp } : {}),
     isBlockSpacing: (node: { kind: string }) => node.kind === names.BlankLine,
     math: customMath,
-    condensedMath:
-      options.math?.renderCondensed ??
-      (customMath ? (tex: string) => customMath(tex, false) : undefined)
+    condensedMath: condensed
+      ? (tex: string, _display: boolean, ctx: RenderContext) =>
+          condensed(tex, ctx)
+      : customMath &&
+        ((tex: string, _display: boolean, ctx: RenderContext) =>
+          customMath(tex, false, ctx))
   }
 }
 

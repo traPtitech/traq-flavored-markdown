@@ -55,6 +55,22 @@ export function defineOutput<T, Methods extends object>(
   return output
 }
 
+/** Give a derived output profile-specific methods while preserving the shared input step. */
+export function deriveOutput<T, R, Methods extends object>(
+  input: Output<T>,
+  transform: (value: T) => R,
+  methods: Methods
+): Output<R> & Methods {
+  return defineOutput(
+    {
+      kind: 'map',
+      input: stepOf(input),
+      transform: value => transform(value as T)
+    },
+    methods
+  )
+}
+
 export function createAst<V extends NodeVariant>(
   schema: DocumentSchema<V>
 ): AstOutput<V> {

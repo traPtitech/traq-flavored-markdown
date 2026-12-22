@@ -37,7 +37,7 @@ test('requested AST, host rendering and native consumers share one parse', async
       ast,
       extraction: extractor,
       text: renderer,
-      html: ast.map(doc => htmlRenderer.render(doc))
+      html: htmlRenderer
     })
   )
 

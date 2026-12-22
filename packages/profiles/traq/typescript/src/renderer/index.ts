@@ -1,7 +1,8 @@
 import type { Document } from '@traq-flavored-markdown/core'
-import { validateLink as defaultLinkPolicy } from '@traq-flavored-markdown/core/html'
 import {
   type HtmlRenderer,
+  type HtmlSerializer,
+  RenderCache,
   type RenderHandlers,
   type RenderPlan,
   createRenderer
@@ -9,27 +10,33 @@ import {
 import { createHtmlPlugin as createCommonmark } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import { createHtmlPlugin as createExtensions } from '@traq-flavored-markdown/plugin-extensions/renderer'
 import { createHtmlPlugin as createTraq } from '@traq-flavored-markdown/plugin-traq/renderer'
+import type { Output } from '@traq-flavored-markdown/sdk'
+import { deriveOutput } from '@traq-flavored-markdown/sdk/spi'
 
-import { analyzeMessage } from '../messages/analysis.js'
-import { normalizeTraqOrigin } from '../messages/resource-links.js'
+import { ast } from '../ast.js'
 import { definitions } from '../nodes.js'
 import {
   type HtmlRendererOptions,
+  type PresentationOptions,
   type ResolvedOptions,
   resolveOptions
 } from '../profile/options.js'
 import { configureCondensed } from '../views/condensed.js'
-import { messageRenderPlan } from '../views/plan.js'
 import { configureSpacing } from '../views/spacing.js'
+import { createPreparation, messageOutput } from './message.js'
 import type {
-  MessageRenderOptions,
+  MessageOptions,
   MessageView,
-  MessageViewOptions,
-  PreparedMessage
+  MessageViewOptions
 } from './types.js'
 
 export type { HtmlRendererOptions } from '../profile/options.js'
+export { html } from '@traq-flavored-markdown/core/renderer'
 export type {
+  Attributes,
+  Html,
+  HtmlContent,
+  HtmlSerializer,
   HtmlRenderer,
   RenderPlugin,
   RenderHandlers,
@@ -38,6 +45,7 @@ export type {
   Handler
 } from '@traq-flavored-markdown/core/renderer'
 export type {
+  MessageOutput,
   MessageRenderOptions,
   MessageView,
   MessageViewOptions,
@@ -62,39 +70,59 @@ function install(
   if (condensed) configureCondensed(handlers, options)
 }
 
+type Serialized<T> = { serialize: HtmlSerializer<T> }
+type HtmlOutput<T> = HtmlRenderer<T> & Output<T>
+
+const identity = (markup: string) => markup
+const renderInput = () =>
+  ast.map(document => ({ document, cache: new RenderCache() }))
+
+function htmlOutput<T>(
+  renderer: HtmlRenderer,
+  serialize: HtmlSerializer<T>,
+  input = renderInput()
+): HtmlOutput<T> {
+  const render = (document: Document, plan?: RenderPlan) =>
+    serialize(renderer.render(document, plan))
+
+  return deriveOutput(
+    input,
+    ({ document, cache }) => render(document, { cache }),
+    { render }
+  )
+}
+
 export function createHtmlRenderer(
-  options: HtmlRendererOptions = {}
-): HtmlRenderer {
+  options?: HtmlRendererOptions
+): HtmlOutput<string>
+export function createHtmlRenderer<T>(
+  options: PresentationOptions & Serialized<T>
+): HtmlOutput<T>
+export function createHtmlRenderer(
+  options: HtmlRendererOptions<unknown> = {}
+): HtmlOutput<unknown> {
   const resolved = resolveOptions(options)
-  return createRenderer(handlers => {
+  const renderer = createRenderer(handlers => {
     install(handlers, resolved)
     options.configure?.(handlers)
   })
+
+  return htmlOutput(renderer, options.serialize ?? identity)
 }
 
+export function createMessageView(options: MessageViewOptions): MessageView
+export function createMessageView<T>(
+  options: MessageOptions & Serialized<T>
+): MessageView<T>
 export function createMessageView({
   origin,
   configure,
+  serialize = identity,
   ...options
-}: MessageViewOptions): MessageView {
-  const parsedOrigin = new URL(origin)
-  if (!['http:', 'https:'].includes(parsedOrigin.protocol)) {
-    throw new TypeError('Expected an HTTP(S) origin')
-  }
-
-  const resourceOrigin = normalizeTraqOrigin(origin)
-  const validate = options.links?.validate ?? defaultLinkPolicy
-  let activePolicy = validate
-
-  const resolved = resolveOptions({
-    ...options,
-    links: {
-      ...options.links,
-      validate: destination => activePolicy(destination)
-    }
-  })
-
+}: MessageViewOptions<unknown>): MessageView<unknown> {
+  const resolved = resolveOptions(options)
   let condensedView!: HtmlRenderer
+
   const standardView = createRenderer(standard => {
     install(standard, resolved)
     condensedView = createRenderer(condensed => {
@@ -103,77 +131,24 @@ export function createMessageView({
     })
   })
 
-  function render(
-    renderer: HtmlRenderer,
-    document: Document,
-    projection: RenderPlan | undefined,
-    policy: typeof validate
-  ) {
-    // An application handler may render another message synchronously.
-    const previous = activePolicy
-    activePolicy = policy
+  const prepare = createPreparation(
+    origin,
+    resolved,
+    standardView,
+    condensedView,
+    serialize
+  )
+  const input = renderInput()
+  const prepared = input.map(({ document, cache }) => prepare(document, cache))
 
-    try {
-      return renderer.render(document, projection)
-    } finally {
-      activePolicy = previous
-    }
-  }
-
-  function prepare(document: Document): PreparedMessage {
-    const decisions = new Map<string, boolean>()
-
-    function allows(destination: string) {
-      const previous = decisions.get(destination)
-      if (previous !== undefined) return previous
-
-      const allowed = validate(destination)
-      decisions.set(destination, allowed)
-      return allowed
-    }
-
-    const analysis = analyzeMessage(document, resourceOrigin, allows)
-    let defaults: ReturnType<typeof messageRenderPlan> | undefined
-
-    function plan(options?: MessageRenderOptions) {
-      if (options) return messageRenderPlan(analysis, resolved.labels, options)
-
-      defaults ??= messageRenderPlan(analysis, resolved.labels)
-      return defaults
-    }
-
-    const result: PreparedMessage = {
-      renderStandard(options) {
-        const { roots, omittedNodes } = plan(options)
-        return render(standardView, document, { roots, omittedNodes }, allows)
-      },
-      renderCondensed(options) {
-        return render(
-          condensedView,
-          document,
-          { ...plan(options), rootSeparator: ' ' },
-          allows
-        )
-      },
-      resourceLinks: analysis.resourceLinks,
-      endsWithStandaloneLink: analysis.endsWithStandaloneLink
-    }
-
-    return Object.freeze(result)
-  }
-
-  const renderer: HtmlRenderer = {
-    render: (document, plan) => render(standardView, document, plan, validate)
-  }
-
-  const view: MessageView = {
-    renderer: Object.freeze(renderer),
-    prepare,
-    renderStandard: document => prepare(document).renderStandard(),
-    renderCondensed: document => prepare(document).renderCondensed(),
-    resourceLinks: document => prepare(document).resourceLinks,
-    endsWithStandaloneLink: document => prepare(document).endsWithStandaloneLink
-  }
-
-  return Object.freeze(view)
+  return Object.freeze({
+    renderer: htmlOutput(standardView, serialize, input),
+    prepare: (document: Document) => prepare(document),
+    standard: messageOutput(prepared, 'renderStandard'),
+    condensed: messageOutput(prepared, 'renderCondensed'),
+    resourceLinks: prepared.map(message => message.resourceLinks),
+    endsWithStandaloneLink: prepared.map(
+      message => message.endsWithStandaloneLink
+    )
+  })
 }
