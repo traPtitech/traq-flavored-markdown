@@ -8,7 +8,12 @@ import {
 } from '@traq-flavored-markdown/editor-vue'
 import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import { dom } from '@traq-flavored-markdown/traq/adapters'
-import { createMarkdownServices } from '@traq-flavored-markdown/traq/editor'
+import {
+  createMarkdownServices,
+  createTraqReferences,
+  preview
+} from '@traq-flavored-markdown/traq/editor'
+import { definitions } from '@traq-flavored-markdown/traq/nodes'
 import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
 
 const runtime = await createRuntime()
@@ -34,6 +39,38 @@ const config = createEditorConfig<Task>({
 const editor = createEditor({ config, source: 'Review **changes**' })
 
 try {
+  const source = '**review** !{ "type":"user", "id":"a", "raw":"@A" }'
+  const markdown = createMarkdownServices({
+    parser,
+    renderer: view.renderer,
+    configure(handlers) {
+      handlers.replace(definitions.Strong, () => preview.mark('important'))
+    }
+  })
+
+  const references = createTraqReferences({ parser })
+  const draft = createEditor({
+    source,
+    config: createEditorConfig({ markdown, references })
+  })
+
+  try {
+    const { document } = draft.snapshot
+    const analysis = markdown.analyze(document.text)
+
+    if (
+      document.source !== source ||
+      document.text !== '**review** \uFFFC' ||
+      !analysis.nodes.some(
+        node => node.kind === 'style' && node.style === 'important'
+      )
+    ) {
+      throw new Error('Packed traQ editor integration failed')
+    }
+  } finally {
+    draft.dispose()
+  }
+
   type Props = Parameters<typeof MarkdownEditor<Task>>[0]
   const owned: Props = { modelValue: 'text', config }
   const external: Props = { editor }

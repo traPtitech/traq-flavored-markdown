@@ -1,28 +1,42 @@
 import type { HtmlRenderer } from '@traq-flavored-markdown/core/renderer'
-import type { Parser, SyntaxDocument } from '@traq-flavored-markdown/sdk'
 import {
   type InlinePreview,
   type MarkdownServices,
   createEditingAnalyzer
 } from '@traq-flavored-markdown/editor-core'
+import type { Parser, SyntaxDocument } from '@traq-flavored-markdown/sdk'
 
 import { type NodeVariant, names } from '../nodes.js'
-import { describeSource } from './source.js'
+import type { PreviewPlugin } from './preview.js'
+import { createSourceDescription, describeSource } from './source.js'
 
+export {
+  type Preview,
+  type PreviewHandlers,
+  type PreviewPlugin,
+  preview
+} from './preview.js'
 export { describeSource, isLiteralSource } from './source.js'
+export { createTraqReferences } from './references.js'
 export type { MarkdownServices } from '@traq-flavored-markdown/editor-core'
 
 /** The host owns both services and can share them across editor instances. */
 export function createMarkdownServices<Host>({
   parser,
-  renderer
+  renderer,
+  configure
 }: {
   parser: Pick<Parser<SyntaxDocument<NodeVariant>>, 'parse'>
   renderer: HtmlRenderer<InlinePreview<Host>>
+  configure?: PreviewPlugin
 }): MarkdownServices<Host> {
+  const describe = configure
+    ? createSourceDescription(configure)
+    : describeSource
+
   return Object.freeze({
     analyze: (source: string) =>
-      describeSource(analyzeForEditing(parser.parse(source))),
+      describe(analyzeForEditing(parser.parse(source))),
     render: (document, node) => renderer.render(document, { roots: [node] })
   } satisfies MarkdownServices<Host>)
 }

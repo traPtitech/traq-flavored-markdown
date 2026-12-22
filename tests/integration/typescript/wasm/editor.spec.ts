@@ -1,8 +1,13 @@
-import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import {
+  definitions,
+  names
+} from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { dom } from '@traq-flavored-markdown/profile-traq/adapters'
 import {
+  type PreviewHandlers,
   analyzeForEditing,
-  createMarkdownServices
+  createMarkdownServices,
+  preview
 } from '@traq-flavored-markdown/profile-traq/editor'
 import { ast } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
@@ -200,4 +205,69 @@ test('the final empty line remains literal only for an open root block', () => {
 
     expect(indented.lines.at(-1)!.literal).toBe(false)
   }
+})
+
+test('a preview configuration belongs to its services even when the parser shares a document', () => {
+  const source = '**abc** ![alt](https://example.com/image.png)'
+  const document = parser.parse(source)
+  const { renderer } = createMessageView({
+    origin: 'https://q.example.test',
+    serialize: dom()
+  })
+  const options = { parser: { parse: () => document }, renderer }
+  let captured!: PreviewHandlers
+  const custom = createMarkdownServices({
+    ...options,
+    configure(handlers) {
+      captured = handlers
+      handlers.replace(definitions.Strong, () => preview.mark('important'))
+      handlers.replace(definitions.Image, node => {
+        expect(node.data.destination).toBe('https://example.com/image.png')
+        return preview.source()
+      })
+    }
+  })
+
+  const result = custom.analyze(source)
+  expect(custom.analyze(source)).toBe(result)
+  expect(result.nodes).toMatchObject([{ kind: 'style', style: 'important' }])
+  expect(createMarkdownServices(options).analyze(source).nodes).toMatchObject([
+    { kind: 'style', style: 'strong' },
+    { kind: 'rendered-inline' }
+  ])
+
+  expect(() => captured.replace(definitions.Strong, preview.source)).toThrow(
+    /finished/
+  )
+  expect(() => preview.mark('bad name')).toThrow(/class name/)
+  expect(() =>
+    createMarkdownServices({
+      ...options,
+      configure: handlers =>
+        handlers.replace(definitions.Heading, () => preview.inline())
+    })
+  ).toThrow(/inline node/)
+})
+
+test('inline preview editing options are frozen when selected', () => {
+  const { renderer } = createMessageView({
+    origin: 'https://q.example.test',
+    serialize: dom()
+  })
+  const options = { deleteBackward: 'delete-grapheme' } as const
+  const services = createMarkdownServices({
+    parser,
+    renderer,
+    configure(handlers) {
+      handlers.replace(definitions.Strong, () => preview.inline(options))
+    }
+  })
+
+  const [node] = services.analyze('**abc**').nodes
+  if (node?.kind !== 'rendered-inline') {
+    throw new Error('Expected an inline preview')
+  }
+  expect(node.editing).toEqual(options)
+  expect(node.editing).not.toBe(options)
+  expect(Object.isFrozen(node.editing)).toBe(true)
 })
