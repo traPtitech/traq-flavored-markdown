@@ -48,6 +48,34 @@ fn commonmark_0_31_2_specification() {
 }
 
 #[test]
+fn inline_html_charges_the_scanned_prefix_on_matches_and_failures() {
+    let parser = parser();
+    let source = format!("text {}", "<b>x</b>".repeat(500));
+    let document = parser.parse(&source).unwrap();
+    let tag_count = document
+        .nodes()
+        .filter(|node| {
+            node.payload::<markdown_commonmark_contracts::HtmlInline>()
+                .is_some()
+        })
+        .count();
+
+    assert_eq!(tag_count, 1000);
+    parser
+        .parse(&format!("text {}", "<b<".repeat(1_000)))
+        .unwrap();
+
+    let source = format!("text {}", "<!--oops ".repeat(1_000));
+    assert!(matches!(
+        parser.parse(&source),
+        Err(markdown_parser::ParseError::ResourceLimit {
+            resource: markdown_parser::ParseResource::Work,
+            ..
+        })
+    ));
+}
+
+#[test]
 fn atx_heading_preserves_unicode_whitespace() {
     let parser = parser();
 
