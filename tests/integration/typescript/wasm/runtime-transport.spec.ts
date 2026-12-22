@@ -4,8 +4,9 @@ import {
   defineNode
 } from '@traq-flavored-markdown/core'
 import { schema } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { Grammar, MarkdownError } from '@traq-flavored-markdown/sdk'
+import { Grammar, MarkdownError, combine } from '@traq-flavored-markdown/sdk'
 import {
+  createAst,
   createRuntime as createRuntimeWithSchema,
   nativeOutput
 } from '@traq-flavored-markdown/sdk/spi'
@@ -163,7 +164,11 @@ function moduleBytes(
       code = constant(4096)
     } else if (name === 'contract_len') {
       code = constant(encoder.encode(contract).length)
-    } else if (name.startsWith('configure')) {
+    } else if (
+      name.startsWith('configure') ||
+      name === 'prepare_parser' ||
+      name === 'drop_parser'
+    ) {
       code = result(8192, configured)
     } else {
       code = reply === 'trap' ? [0x00] : result(16384, reply)
@@ -262,7 +267,7 @@ test('transport faults close one instance and preserve structured operation cont
     '{"error":{"code":"made_up","message":"bad"}}'
   ]) {
     const runtime = await createRuntime(moduleBytes(reply))
-    const parser = runtime.createParser(recipe)
+    const parser = runtime.compile(recipe).withOutput(createAst(runtime.schema))
 
     expect(thrown(() => parser.parse('x'))).toMatchObject({
       code: 'transport_error',
@@ -284,14 +289,16 @@ test('malformed syntax records reject the complete reply and close the instance'
       customSchema
     )
 
-    const parser = runtime.createParser(recipe)
+    const parser = runtime
+      .compile(recipe)
+      .withOutput(createAst(runtime.schema).withSyntax())
 
-    expect(thrown(() => parser.parseWithSyntax('x'))).toMatchObject({
+    expect(thrown(() => parser.parse('x'))).toMatchObject({
       code: 'transport_error',
       operation: 'parseWithSyntax'
     })
 
-    expect(thrown(() => parser.parseWithSyntax('again')).code).toBe('disposed')
+    expect(thrown(() => parser.parse('again')).code).toBe('disposed')
     runtime.dispose()
   }
 })
@@ -311,7 +318,7 @@ test('valid domain errors and host request errors leave the parser reusable', as
     moduleBytes(JSON.stringify({ error: detail }))
   )
 
-  const parser = runtime.createParser(recipe)
+  const parser = runtime.compile(recipe).withOutput(createAst(runtime.schema))
   expect(thrown(() => parser.parse('\ud800')).code).toBe('invalid_utf8')
   // @ts-expect-error Exercise a JavaScript caller with an invalid input type.
   expect(thrown(() => parser.parse(1)).code).toBe('invalid_request')
@@ -353,7 +360,7 @@ test('internal errors with resource diagnostics preserve the Wasm instance', asy
   const runtime = await createRuntime(
     moduleBytes(JSON.stringify({ error: detail }))
   )
-  const parser = runtime.createParser(recipe)
+  const parser = runtime.compile(recipe).withOutput(createAst(runtime.schema))
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const error = thrown(() => parser.parse('x'))
@@ -372,7 +379,10 @@ test('internal errors with resource diagnostics preserve the Wasm instance', asy
 test('successful values and contract mismatches are checked before reaching callers', async () => {
   const runtime = await createRuntime(moduleBytes(frame()))
 
-  expect(runtime.createParser(recipe).parse('x').source.text).toBe('x')
+  expect(
+    runtime.compile(recipe).withOutput(createAst(runtime.schema)).parse('x')
+      .source.text
+  ).toBe('x')
 
   runtime.dispose()
   await expect(createRuntime(moduleBytes('{}', 'stale'))).rejects.toMatchObject(
@@ -398,7 +408,7 @@ test('an artifact can declare its own memory and source limits under the same pr
   )
 
   try {
-    const parser = runtime.createParser(recipe)
+    const parser = runtime.compile(recipe).withOutput(createAst(runtime.schema))
     expect(parser.parse('x').source.text).toBe('x')
     expect(thrown(() => parser.parse('xx'))).toMatchObject({
       code: 'resource_limit',
@@ -455,12 +465,15 @@ test('reply limits count decoded UTF-8 bytes separately from field framing', asy
     )
 
   using exact = await open(3)
-  expect(exact.createParser(recipe).parse('x').children[0]?.data).toEqual({
+  expect(
+    exact.compile(recipe).withOutput(createAst(exact.schema)).parse('x')
+      .children[0]?.data
+  ).toEqual({
     value: '猫'
   })
 
   using over = await open(2)
-  const parser = over.createParser(recipe)
+  const parser = over.compile(recipe).withOutput(createAst(over.schema))
   expect(thrown(() => parser.parse('x')).code).toBe('transport_error')
   expect(thrown(() => parser.parse('x')).code).toBe('disposed')
 })
@@ -486,7 +499,10 @@ test('TFMB charges array slots and UTF-8 contents independently of fixed tags an
     )
 
   using reader = await open(reply, 4)
-  const document = reader.createParser(recipe).parse('x')
+  const document = reader
+    .compile(recipe)
+    .withOutput(createAst(reader.schema))
+    .parse('x')
   expect(document.children[0]?.data).toEqual({
     type: 'labels',
     alignments: ['center'],
@@ -494,7 +510,7 @@ test('TFMB charges array slots and UTF-8 contents independently of fixed tags an
   })
 
   using tooSmall = await open(reply, 3)
-  const parser = tooSmall.createParser(recipe)
+  const parser = tooSmall.compile(recipe).withOutput(createAst(tooSmall.schema))
   expect(thrown(() => parser.parse('x')).code).toBe('transport_error')
 
   using writer = await open('{"ok":"text"}', 4)
@@ -560,7 +576,7 @@ test('a parser-only runtime can use the application’s node contracts', async (
     )
     expect(runtime.capabilities.catalog.plugins).toEqual([])
 
-    const parser = runtime.createParser(recipe)
+    const parser = runtime.compile(recipe).withOutput(createAst(runtime.schema))
     const value: number | undefined = parser.parse('x').children[0]?.data.value
     expect(value).toBe(12)
     expect(thrown(() => processing.createMessageExtractor()).code).toBe(
@@ -630,11 +646,11 @@ test('the SDK runs a host-registered extension with its own response format', as
       ).code
     ).toBe('invalid_request')
 
-    const parser = runtime.createParser(recipe)
+    const grammar = runtime.compile(recipe)
     const wrongId = { ...extension, id: 'statistics-v2' }
     const baseConfigure = { ...configure, export: 'configure_grammar' }
-    const baseParse = {
-      name: 'projectStatistics',
+    const reserved = {
+      name: 'prepareStatistics',
       export: 'parse',
       input: 'json',
       params: ['i32']
@@ -648,20 +664,30 @@ test('the SDK runs a host-registered extension with its own response format', as
         thrown(() => runtime.openExtension(candidate, baseConfigure, {}))
       ).toMatchObject({ code, operation: baseConfigure.name })
 
-      const output = nativeOutput(
-        {
-          extension: candidate,
-          operation: baseParse,
-          request: {},
-          decode: value => value,
-          check: () => undefined
+      const output = nativeOutput({
+        extension: candidate,
+        operations: {
+          prepareParser: reserved,
+          parsePrepared: {
+            name: 'read',
+            export: 'render',
+            input: 'text',
+            params: ['i32', 'i32']
+          },
+          dropParser: {
+            name: 'drop',
+            export: 'render',
+            input: 'text',
+            params: ['i32']
+          }
         },
-        () => undefined
-      )
+        request: {},
+        decode: value => value
+      })
 
-      expect(thrown(() => parser.process('', { output }))).toMatchObject({
+      expect(thrown(() => grammar.withOutput(output))).toMatchObject({
         code,
-        operation: baseParse.name
+        operation: reserved.name
       })
     }
 
@@ -683,14 +709,14 @@ test('malformed successful documents are rejected before ownership and dispose t
       customSchema
     )
 
-    const parser = runtime.createParser(recipe)
+    const parser = runtime.compile(recipe).withOutput(createAst(runtime.schema))
     expect(thrown(() => parser.parse('x')).code).toBe('transport_error')
     expect(thrown(() => parser.parse('x')).code).toBe('disposed')
     runtime.dispose()
   }
 })
 
-test('process validates native results and shares the requested AST with host consumers', async () => {
+test('prepared parsing validates native results and shares the requested AST with host consumers', async () => {
   const extraction = {
     attachments: [],
     citations: [],
@@ -712,12 +738,18 @@ test('process validates native results and shares the requested AST with host co
     moduleBytes(composite(frame(), [], result.results))
   )
 
-  const outputs = runtime.createParser(recipe).process('x', {
-    references: runtime.createMessageExtractor().extract,
-    text: runtime.createPlainTextRenderer().render,
-    ast: doc => doc,
-    host: doc => doc
-  })
+  const ast = createAst(schema)
+  const outputs = runtime
+    .compile(recipe)
+    .withOutput(
+      combine({
+        references: runtime.createMessageExtractor(),
+        text: runtime.createPlainTextRenderer(),
+        ast,
+        host: ast.map(doc => doc)
+      })
+    )
+    .parse('x')
   expect(outputs.ast).toBe(outputs.host)
   expect(outputs.ast.children).toEqual(result.document.children)
   expect(outputs.references).toEqual(extraction)
@@ -735,15 +767,19 @@ test('process validates native results and shares the requested AST with host co
   ]) {
     const runtime = await createRuntime(moduleBytes(invalid))
 
-    const parser = runtime.createParser(recipe)
-    const outputs = {
-      references: runtime.createMessageExtractor().extract,
-      text: runtime.createPlainTextRenderer().render,
-      ast: (doc: unknown) => doc
-    }
-    const process = () => parser.process('x', outputs)
+    const grammar = runtime.compile(recipe)
+    const sibling = grammar.withOutput(ast)
+    const parser = grammar.withOutput(
+      combine({
+        references: runtime.createMessageExtractor(),
+        text: runtime.createPlainTextRenderer(),
+        ast
+      })
+    )
+    const process = () => parser.parse('x')
     expect(thrown(process).code).toBe('transport_error')
     expect(thrown(process).code).toBe('disposed')
+    expect(thrown(() => sibling.parse('x')).code).toBe('disposed')
     runtime.dispose()
   }
 })
@@ -753,15 +789,13 @@ test('a trap discards the affected instance and allows another request', async (
 
   try {
     const renderer = runtime.createPlainTextRenderer()
-    const parser = runtime.createParser(recipe)
+    const parser = runtime.compile(recipe).withOutput(renderer)
     const document = schema.createDocument({ source: '', children: [] })
     for (let call = 0; call < 2; call++) {
       expect(thrown(() => renderer.render(document)).code).toBe(
         'transport_error'
       )
-      expect(
-        thrown(() => parser.process('text', { text: renderer.render })).code
-      ).toBe('transport_error')
+      expect(thrown(() => parser.parse('text')).code).toBe('transport_error')
     }
   } finally {
     runtime.dispose()
@@ -801,7 +835,7 @@ test('host bounds requests before transport and preserves operation details on r
 
   const parsing = await createRuntime(moduleBytes(frame()))
 
-  const parser = parsing.createParser(recipe)
+  const parser = parsing.compile(recipe).withOutput(createAst(parsing.schema))
 
   for (const source of [
     'x'.repeat(documentLimits.sourceBytes + 1),

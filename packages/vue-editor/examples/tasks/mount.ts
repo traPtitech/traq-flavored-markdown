@@ -1,4 +1,9 @@
-import { type Runtime, createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import {
+  type Runtime,
+  ast,
+  createRuntime,
+  v1
+} from '@traq-flavored-markdown/traq'
 import { createMarkdownServices } from '@traq-flavored-markdown/traq/editor'
 import '@traq-flavored-markdown/traq/index.css'
 import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
@@ -13,7 +18,7 @@ export async function mount(root: Component) {
   try {
     runtime = await createRuntime()
     const markdown = createMarkdownServices({
-      parser: runtime.createParser(v1),
+      parser: runtime.compile(v1).withOutput(ast.withSyntax()),
       renderer: createHtmlRenderer()
     })
 

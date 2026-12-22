@@ -7,12 +7,14 @@ import {
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { createHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import type { ReferenceResolver } from '@traq-flavored-markdown/plugin-traq/renderer'
+import { createAst } from '@traq-flavored-markdown/sdk/spi'
 
 import * as rendering from '../../support/traq-markdown.ts'
 import { createRuntime, presets } from '../../support/traq-markdown.ts'
 
 const runtime = await createRuntime(new Uint8Array())
-const parser = runtime.createParser(presets.traq.v1)
+using grammar = runtime.compile(presets.traq.v1)
+using parser = grammar.withOutput(createAst(rendering.schema))
 const view = rendering.createHtmlRenderer()
 const result: string = view.render(parser.parse('text'))
 

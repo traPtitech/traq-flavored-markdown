@@ -6,7 +6,7 @@ import type {
 } from '@traq-flavored-markdown/core'
 
 import type { SyntaxMarker } from '../generated/protocol.js'
-import type { ParsedSyntax } from '../runtime/syntax.js'
+import type { SyntaxDocument } from '../runtime/syntax.js'
 
 /** Half-open offsets in the original JavaScript string, measured in UTF-16. */
 export interface EditorRange {
@@ -83,25 +83,24 @@ export interface EditingSyntax<V extends NodeVariant = NodeVariant> {
 export function createEditingAnalyzer<V extends NodeVariant>(
   syntax: EditingSyntax<V>
 ) {
-  const analyses = new WeakMap<ParsedSyntax<V>, EditorAnalysis<V>>()
+  const analyses = new WeakMap<SyntaxDocument<V>, EditorAnalysis<V>>()
 
   return function analyzeForEditing(
-    parsed: ParsedSyntax<V>
+    document: SyntaxDocument<V>
   ): EditorAnalysis<V> {
-    const cached = analyses.get(parsed)
+    const cached = analyses.get(document)
     if (cached) return cached
 
-    const result = analyze(parsed, syntax)
-    analyses.set(parsed, result)
+    const result = analyze(document, syntax)
+    analyses.set(document, result)
     return result
   }
 }
 
 function analyze<V extends NodeVariant>(
-  parsed: ParsedSyntax<V>,
+  document: SyntaxDocument<V>,
   syntax: EditingSyntax<V>
 ): EditorAnalysis<V> {
-  const { document } = parsed
   const source = document.source
 
   const range = (span: Readonly<{ start: number; end: number }>): EditorRange =>
@@ -124,9 +123,8 @@ function analyze<V extends NodeVariant>(
 
   const nodes: EditorNode<V>[] = []
 
-  for (let id = 0; id < document.nodeCount; id++) {
-    const node = document.nodeAt(id)
-    const facts = parsed.syntax.nodes[id]!.source
+  for (const node of document.walk()) {
+    const facts = document.syntaxFor(node)
     if (!facts) continue
 
     nodes.push(
@@ -321,15 +319,11 @@ function analyze<V extends NodeVariant>(
         Object.freeze({ ...line, containers: Object.freeze(line.containers) })
       )
     ),
-    detached: Object.freeze(parsed.syntax.detached.map(marker))
+    detached: Object.freeze(document.detachedMarkers.map(marker))
   })
 }
 
-export type {
-  NodeSyntax,
-  ParsedSyntax,
-  SyntaxTable
-} from '../runtime/syntax.js'
+export type { SyntaxDocument } from '../runtime/syntax.js'
 export type {
   SourceSyntax,
   SyntaxMarker,

@@ -1,10 +1,11 @@
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
 
 const origin = 'https://q.example.test'
 using runtime = await createRuntime()
 
-const parser = runtime.createParser(v1)
+using grammar = runtime.compile(v1)
+using parser = grammar.withOutput(ast)
 const view = createMessageView({ origin })
 
 const source = `**Release notes**\n${origin}/files/00000000-0000-0000-0000-000000000001`

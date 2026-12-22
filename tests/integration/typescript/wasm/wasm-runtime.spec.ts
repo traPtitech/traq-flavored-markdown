@@ -2,8 +2,15 @@ import { schema as commonmark } from '@traq-flavored-markdown/plugin-commonmark/
 import { syntax } from '@traq-flavored-markdown/plugin-commonmark/syntax'
 import { names } from '@traq-flavored-markdown/profile-traq/nodes'
 import { Grammar } from '@traq-flavored-markdown/sdk'
-import type { Parser } from '@traq-flavored-markdown/sdk'
-import { createRuntime as createRuntimeWithSchema } from '@traq-flavored-markdown/sdk/spi'
+import {
+  createAst,
+  createRuntime as createRuntimeWithSchema
+} from '@traq-flavored-markdown/sdk/spi'
+import {
+  type Document,
+  type Parser,
+  ast
+} from '@traq-flavored-markdown/traq/node'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
@@ -27,8 +34,11 @@ test('the SDK validates the packaged Wasm output with the application schema', a
   const runtime = await createRuntimeWithSchema(bytes, commonmark)
 
   try {
-    const common = runtime.createParser(Grammar.of('commonmark', syntax.core))
-    const traq = runtime.createParser(presets.traq.v1)
+    const commonAst = createAst(commonmark)
+    const common = runtime
+      .compile(Grammar.of('commonmark', syntax.core))
+      .withOutput(commonAst)
+    const traq = runtime.compile(presets.traq.v1).withOutput(commonAst)
 
     expect(common.parseInline(':stamp:').children[0]?.kind).toBe(names.Text)
     expect(captureError(() => traq.parseInline(':stamp:'))).toMatchObject({
@@ -42,7 +52,7 @@ test('the SDK validates the packaged Wasm output with the application schema', a
 
 test('failed requests do not poison later calls; resources remain bounded', async () => {
   const runtime = await createRuntime(bytes)
-  const core = runtime.createParser(presets.traq.v1)
+  const core = runtime.compile(presets.traq.v1).withOutput(ast)
 
   for (const [source, code] of [
     ['\ud800', 'invalid_utf8'],
@@ -135,7 +145,7 @@ test('artifact pairing, preset selection, disposal and isolated results', async 
         const r = await createRuntime(bad)
 
         try {
-          r.createParser(presets.traq.v1)
+          r.compile(presets.traq.v1)
         } finally {
           r.dispose()
         }
@@ -145,12 +155,10 @@ test('artifact pairing, preset selection, disposal and isolated results', async 
 
   const runtime = await createRuntime(bytes)
   // @ts-expect-error Exercise the runtime boundary for an unknown JavaScript preset.
-  expect(() => runtime.createParser('traq.invalid')).toThrow(
-    /invalid|expected/i
-  )
-  const traq = runtime.createParser(presets.traq.v1)
-  const common = runtime.createParser(presets.commonmark)
-  let replacement: Parser
+  expect(() => runtime.compile('traq.invalid')).toThrow(/invalid|expected/i)
+  const traq = runtime.compile(presets.traq.v1).withOutput(ast)
+  const common = runtime.compile(presets.commonmark).withOutput(ast)
+  let replacement: Parser<Document>
 
   try {
     const first = traq.parseInline(':stamp:')
@@ -175,7 +183,7 @@ test('artifact pairing, preset selection, disposal and isolated results', async 
     traq.dispose()
     expect(() => traq.parse('closed')).toThrow(/disposed/)
     expect(common.parse('still open').source.text).toBe('still open')
-    replacement = runtime.createParser(presets.traq.v1)
+    replacement = runtime.compile(presets.traq.v1).withOutput(ast)
 
     expect(replacement.parseInline(':stamp:').children[0]?.kind).toBe(
       names.Stamp
@@ -185,7 +193,9 @@ test('artifact pairing, preset selection, disposal and isolated results', async 
     runtime.dispose()
     expect(() => common.parse('closed')).toThrow(/disposed/)
     expect(() => replacement.parse('closed')).toThrow(/disposed/)
-    expect(() => runtime.createParser(presets.commonmark)).toThrow(/disposed/)
+    expect(() => runtime.compile(presets.commonmark).withOutput(ast)).toThrow(
+      /disposed/
+    )
     runtime.dispose()
   }
 })
@@ -381,7 +391,7 @@ test('evicted plans can be restored without displacing a recently used parser', 
 
 test('Go and TypeScript fixtures retain the Rust AST for blocks and inlines', async () => {
   const runtime = await createRuntime(bytes)
-  const parser = runtime.createParser(presets.traq.v1)
+  const parser = runtime.compile(presets.traq.v1).withOutput(ast)
 
   const commonmark = JSON.parse(
     await file(
@@ -452,7 +462,7 @@ test('Wasm input views respect their byte range and are copied before async work
   const pending = createRuntime(view)
   view.fill(0)
   const runtime = await pending
-  const parser = runtime.createParser(presets.traq.v1)
+  const parser = runtime.compile(presets.traq.v1).withOutput(ast)
 
   try {
     expect(parser.parse('copied').source.text).toBe('copied')

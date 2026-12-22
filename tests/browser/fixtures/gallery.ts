@@ -4,13 +4,13 @@ import {
   withDefaultAdapters
 } from '../../support/traq-markdown.ts'
 
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq/browser'
+import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq/browser'
 import 'katex/dist/katex.min.css'
 import 'highlight.js/styles/default.css'
 import '@traq-flavored-markdown/traq/index.css'
 
 const runtime = await createRuntime()
-const parser = runtime.createParser(v1)
+const parser = runtime.compile(v1).withOutput(ast)
 
 const renderer = createHtmlRenderer(
   withDefaultAdapters({

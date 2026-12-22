@@ -1,5 +1,5 @@
 import type { HtmlRenderer } from '@traq-flavored-markdown/core/renderer'
-import type { Parser } from '@traq-flavored-markdown/sdk'
+import type { Parser, SyntaxDocument } from '@traq-flavored-markdown/sdk'
 import {
   type MarkdownServices,
   createEditingAnalyzer
@@ -16,12 +16,12 @@ export function createMarkdownServices({
   parser,
   renderer
 }: {
-  parser: Pick<Parser<NodeVariant>, 'parseWithSyntax'>
+  parser: Pick<Parser<SyntaxDocument<NodeVariant>>, 'parse'>
   renderer: HtmlRenderer
 }): MarkdownServices {
   return Object.freeze({
     analyze: (source: string) =>
-      describeSource(analyzeForEditing(parser.parseWithSyntax(source))),
+      describeSource(analyzeForEditing(parser.parse(source))),
     render: (document, node) => renderer.render(document, { roots: [node] })
   } satisfies MarkdownServices)
 }

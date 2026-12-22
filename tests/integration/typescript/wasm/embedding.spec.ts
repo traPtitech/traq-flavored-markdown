@@ -1,8 +1,9 @@
 import {
+  ast,
+  combine,
   mentionsUser,
-  planReferenceEmbedding,
-  unembedReferences
-} from '@traq-flavored-markdown/traq/processing'
+  references
+} from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
@@ -41,107 +42,109 @@ const identities = {
 }
 
 test('embedding and restoration use Rust AST ranges without reparsing source text', async () => {
-  const runtime = await createProcessingRuntime(bytes)
-  const parser = runtime.createParser(presets.traq.v1)
+  using runtime = await createProcessingRuntime(bytes)
+  const grammar = runtime.compile(presets.traq.v1)
+  const parser = grammar.withOutput(ast)
   const extractor = runtime.createMessageExtractor({ origin: '' })
-  const process = (source: string) => extractor.extract(parser.parse(source))
-
-  const plan = (source: string) =>
-    parser.process(source, { plan: planReferenceEmbedding }).plan
-  const unembed = (source: string) =>
-    parser.process(source, { text: unembedReferences }).text
+  const extract = (source: string) => extractor.extract(parser.parse(source))
+  const plans = grammar.withOutput(references.embeddingPlan)
+  const restoredSource = grammar.withOutput(references.unembeddedSource)
 
   const embed = (source: string) =>
-    plan(source).apply(
-      (kind: string, name: string) =>
-        (identities as Record<string, Record<string, string>>)[kind]?.[name]
-    )
+    plans
+      .parse(source)
+      .apply(
+        (kind: string, name: string) =>
+          (identities as Record<string, Record<string, string>>)[kind]?.[name]
+      )
 
-  try {
-    for (const [source, expected] of fixtures) {
-      expect(embed(source)).toBe(expected)
-    }
-
-    const reference = `!${JSON.stringify({ type: 'user', raw: '@a', id: userId })}`
-
-    const preserved = [
-      '~~~\n@a\n~~~',
-      '> ```\n> @a\n> ```',
-      '    @a',
-      '[label @a](https://example.com/@a)',
-      '![alt @a](https://example.com/image.png)',
-      'info@trap.jp contact@midorimu.si',
-      '\\@a &#64;a \\#a',
-      reference,
-      `\`${reference}\``
-    ]
-
-    for (const source of preserved) {
-      expect(embed(source)).toBe(source)
-    }
-
-    expect(embed('info@trap.jp @a')).toBe(`info@trap.jp ${reference}`)
-
-    expect(embed('日本語😀 **@a**')).toBe(`日本語😀 **${reference}**`)
-
-    const escaped = embed('@a"b')
-    expect(unembed(escaped)).toBe('@a"b')
-
-    const linkedReference = '[label ' + reference + '](https://example.com)'
-
-    expect(unembed(linkedReference), '[label @a](https://example.com)').toBe(
-      '[label @a](https://example.com)'
-    )
-
-    for (const protectedSource of [
-      '\x60\x60\x60\n' + reference + '\n\x60\x60\x60',
-      '$$\n' + reference + '\n$$'
-    ]) {
-      expect(unembed(protectedSource), protectedSource).toBe(protectedSource)
-    }
-
-    const source = `日本語😀 ${reference} \`${reference}\` !!${reference}!!`
-    const { output, restored, candidates } = parser.process(source, {
-      output: extractor.extract,
-      restored: unembedReferences,
-      candidates: planReferenceEmbedding
-    })
-
-    expect(candidates.candidates).toEqual([])
-    expect(restored, `日本語😀 @a \`${reference}\` !!@a!!`).toBe(
-      `日本語😀 @a \`${reference}\` !!@a!!`
-    )
-
-    expect(mentionsUser(output.references, userId, [])).toBe(true)
-
-    expect(
-      mentionsUser(process(`\`${reference}\``).references, userId, [])
-    ).toBe(false)
-
-    const groupReference =
-      '!' + JSON.stringify({ type: 'group', raw: '@group', id: groupId })
-
-    expect(
-      mentionsUser(process(groupReference).references, userId, [groupId])
-    ).toBe(true)
-
-    expect(mentionsUser(process(groupReference).references, userId, [])).toBe(
-      false
-    )
-
-    expect(mentionsUser(process(reference).references, groupId, [])).toBe(false)
-
-    expect(
-      mentionsUser(process('!{invalid:json}').references, userId, [groupId])
-    ).toBe(false)
-
-    expect(mentionsUser(process('').references, userId, [groupId])).toBe(false)
-
-    const first = plan('@a hello')
-    const second = plan('@a there')
-    expect(first.apply(() => userId)).toBe(reference + ' hello')
-    expect(second.apply(() => userId)).toBe(reference + ' there')
-  } finally {
-    runtime.dispose()
+  for (const [source, expected] of fixtures) {
+    expect(embed(source)).toBe(expected)
   }
+
+  const reference = `!${JSON.stringify({ type: 'user', raw: '@a', id: userId })}`
+
+  const preserved = [
+    '~~~\n@a\n~~~',
+    '> ```\n> @a\n> ```',
+    '    @a',
+    '[label @a](https://example.com/@a)',
+    '![alt @a](https://example.com/image.png)',
+    'info@trap.jp contact@midorimu.si',
+    '\\@a &#64;a \\#a',
+    reference,
+    `\`${reference}\``
+  ]
+
+  for (const source of preserved) {
+    expect(embed(source)).toBe(source)
+  }
+
+  expect(embed('info@trap.jp @a')).toBe(`info@trap.jp ${reference}`)
+
+  expect(embed('日本語😀 **@a**')).toBe(`日本語😀 **${reference}**`)
+
+  const escaped = embed('@a"b')
+  expect(restoredSource.parse(escaped)).toBe('@a"b')
+
+  const linkedReference = '[label ' + reference + '](https://example.com)'
+
+  expect(
+    restoredSource.parse(linkedReference),
+    '[label @a](https://example.com)'
+  ).toBe('[label @a](https://example.com)')
+
+  for (const protectedSource of [
+    '\x60\x60\x60\n' + reference + '\n\x60\x60\x60',
+    '$$\n' + reference + '\n$$'
+  ]) {
+    expect(restoredSource.parse(protectedSource), protectedSource).toBe(
+      protectedSource
+    )
+  }
+
+  const source = `日本語😀 ${reference} \`${reference}\` !!${reference}!!`
+  const combined = grammar.withOutput(
+    combine({
+      output: extractor,
+      restored: references.unembeddedSource,
+      candidates: references.embeddingPlan
+    })
+  )
+  const { output, restored, candidates } = combined.parse(source)
+
+  expect(candidates.candidates).toEqual([])
+  expect(restored, `日本語😀 @a \`${reference}\` !!@a!!`).toBe(
+    `日本語😀 @a \`${reference}\` !!@a!!`
+  )
+
+  expect(mentionsUser(output.references, userId, [])).toBe(true)
+
+  expect(mentionsUser(extract(`\`${reference}\``).references, userId, [])).toBe(
+    false
+  )
+
+  const groupReference =
+    '!' + JSON.stringify({ type: 'group', raw: '@group', id: groupId })
+
+  expect(
+    mentionsUser(extract(groupReference).references, userId, [groupId])
+  ).toBe(true)
+
+  expect(mentionsUser(extract(groupReference).references, userId, [])).toBe(
+    false
+  )
+
+  expect(mentionsUser(extract(reference).references, groupId, [])).toBe(false)
+
+  expect(
+    mentionsUser(extract('!{invalid:json}').references, userId, [groupId])
+  ).toBe(false)
+
+  expect(mentionsUser(extract('').references, userId, [groupId])).toBe(false)
+
+  const first = plans.parse('@a hello')
+  const second = plans.parse('@a there')
+  expect(first.apply(() => userId)).toBe(reference + ' hello')
+  expect(second.apply(() => userId)).toBe(reference + ' there')
 })

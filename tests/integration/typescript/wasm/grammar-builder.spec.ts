@@ -2,7 +2,13 @@ import { defineVariant } from '@traq-flavored-markdown/core'
 import { syntax as commonmark } from '@traq-flavored-markdown/plugin-commonmark/syntax'
 import { syntax as extensions } from '@traq-flavored-markdown/plugin-extensions/syntax'
 import { syntax as traq } from '@traq-flavored-markdown/plugin-traq/syntax'
-import { Grammar, grammarOf, v1 } from '@traq-flavored-markdown/traq'
+import {
+  Grammar,
+  ast,
+  combine,
+  grammarOf,
+  v1
+} from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
@@ -24,16 +30,16 @@ test('a grammar is reusable across runtimes and detached from its wire snapshot'
 
   for (let index = 0; index < 2; index++) {
     using runtime = await createProcessingRuntime(bytes)
-    const parser = runtime.createParser(draft)
-    const parsed = parser.parseInlineWithSyntax(source)
-    expect(snapshot(parsed.document)).toEqual({ source, children })
-    expect(parsed.syntax.nodes[1]?.source?.markers).toEqual(markers)
+    const grammar = runtime.compile(draft)
+    const parsed = grammar.withOutput(ast.withSyntax()).parseInline(source)
+    expect(snapshot(parsed)).toEqual({ source, children })
+    expect(parsed.syntaxFor(parsed.children[1]!)?.markers).toEqual(markers)
 
-    const result = parser.processInline(source, {
-      ast: doc => doc,
-      text: runtime.createPlainTextRenderer().render
-    })
-    expect(result.ast.children).toEqual(parsed.document.children)
+    const result = grammar
+      .withOutput(combine({ ast, text: runtime.createPlainTextRenderer() }))
+      .parseInline(source)
+    expect(result.ast.children).toEqual(parsed.children)
+    expect(result.text).toBe('$x$ 日')
   }
 })
 
@@ -72,12 +78,11 @@ test('plugins regain their profile precedence when selected again', async () => 
     extensions.table
   )
   const sample = 'a | b\n--- | ---\n$x$ | y\n'
-  const expected = snapshot(runtime.createParser(v1).parse(sample))
+  const expected = snapshot(runtime.compile(v1).withOutput(ast).parse(sample))
 
   for (const grammar of [restored, custom, reordered]) {
-    expect(snapshot(runtime.createParser(grammar).parse(sample))).toEqual(
-      expected
-    )
+    using compiled = runtime.compile(grammar)
+    expect(snapshot(compiled.withOutput(ast).parse(sample))).toEqual(expected)
   }
 
   expect(
@@ -106,7 +111,7 @@ test('the catalog reports available orders and variants, with precise errors for
   ] as const) {
     let failure: unknown
     try {
-      runtime.createParser(grammar)
+      runtime.compile(grammar)
     } catch (error) {
       failure = error
     }

@@ -1,7 +1,7 @@
 import { v1 } from '@traq-flavored-markdown/profile-traq'
 import { names, schema } from '@traq-flavored-markdown/profile-traq/nodes'
 import { createRuntime as createGenericRuntime } from '@traq-flavored-markdown/sdk/spi'
-import { createRuntime } from '@traq-flavored-markdown/traq/browser'
+import { ast, createRuntime } from '@traq-flavored-markdown/traq/browser'
 import { expect, test } from 'bun:test'
 
 import { wasmBytes, wasmMetadata } from './artifact.ts'
@@ -38,10 +38,10 @@ test('browser runtime retries failed loads and only caches compatible Wasm', asy
 
   const [first, second] = await Promise.all([createRuntime(), createRuntime()])
   expect(first).not.toBe(second)
-  const parser = first.createParser(v1)
+  const parser = first.compile(v1).withOutput(ast)
   first.dispose()
   expect(() => parser.parse('x')).toThrow(/disposed/)
-  const live = second.createParser(v1)
+  const live = second.compile(v1).withOutput(ast)
   expect(live.parseInline('**x**').children[0]!.kind).toBe(names.Strong)
   second.dispose()
 })

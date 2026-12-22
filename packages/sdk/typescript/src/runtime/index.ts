@@ -5,17 +5,13 @@ import type {
 } from '@traq-flavored-markdown/core/spi'
 
 import { abiExports, operations } from '../generated/abi.js'
-import type { GrammarConfiguration } from '../generated/protocol.js'
-import { ParseReply } from './binary/reply.js'
+import { compileSession } from './compiled.js'
 import { MarkdownError } from './errors.js'
+import type { Grammar } from './grammar.js'
 import { encodeRequest } from './json.js'
 import { checkConfiguration, createRequestEncoder } from './operation-codecs.js'
-import { type ParserSession, processSource } from './process.js'
-import { bindSyntax } from './syntax.js'
 import { createTransport } from './transport.js'
 import type {
-  Outputs,
-  Parser,
   Runtime,
   RuntimeOptions,
   WasmExports,
@@ -128,11 +124,15 @@ export async function createRuntime<V extends NodeVariant>(
       )
     },
 
-    createParser(grammar) {
-      if (!grammar || typeof grammar.configuration !== 'function') {
-        throw new TypeError('Expected a Grammar')
-      }
-      return parser(grammar.configuration())
+    compile(grammar) {
+      return compileSession({
+        runtime,
+        transport: openGrammar(grammar),
+        limits: snapshotLimits,
+        decodeConfiguration,
+        decodeDocument,
+        requireExtensionExport
+      })
     },
 
     dispose() {
@@ -181,62 +181,22 @@ export async function createRuntime<V extends NodeVariant>(
     return exports
   }
 
-  function parser(configuration: GrammarConfiguration): Parser<V> {
-    const instance = instantiate(
-      assertOpen(operations.configureGrammar.name),
-      operations.configureGrammar,
-      configuration,
-      parserExports
-    )
-
-    const session: ParserSession<V> = {
-      runtime,
-      sourceBytes: metadata.limits.sourceBytes,
-      parse(source, mode) {
-        return instance.call(operations.parse, source, decodeDocument, mode)
-      },
-      project({ extension, operation }, request, decode, mode) {
-        requireExtensionExport(extension, operation)
-        return instance.call(operation, request, decode, mode)
-      },
-      decodeDocument
+  function openGrammar(grammar: Grammar) {
+    if (!grammar || typeof grammar.configuration !== 'function') {
+      throw new TypeError('Expected a Grammar')
     }
 
-    return Object.freeze({
-      parse: (source: string) => session.parse(source, 0),
-      parseInline: (source: string) => session.parse(source, 1),
-      process: <O extends Outputs<V>>(source: string, outputs: O) =>
-        processSource(session, source, 0, outputs),
-      processInline: <O extends Outputs<V>>(source: string, outputs: O) =>
-        processSource(session, source, 1, outputs),
-      [Symbol.dispose]: instance.dispose,
-      parseWithSyntax: (source: string) =>
-        instance.call(operations.parseWithSyntax, source, decodeSyntax, 0),
-      parseInlineWithSyntax: (source: string) =>
-        instance.call(operations.parseWithSyntax, source, decodeSyntax, 1),
-      dispose: instance.dispose
-    })
+    return instantiate(
+      assertOpen(operations.configureGrammar.name),
+      operations.configureGrammar,
+      grammar.configuration(),
+      parserExports
+    )
   }
 
   function decodeDocument(value: unknown) {
     if (!isDocument(value)) throw new TypeError('Malformed Wasm document')
     return schema.createDocument(value, { limits: snapshotLimits })
-  }
-
-  function decodeSyntax(value: unknown) {
-    if (
-      !(value instanceof ParseReply) ||
-      !value.document ||
-      !value.syntax ||
-      value.results
-    ) {
-      throw new TypeError('Malformed Wasm syntax result')
-    }
-
-    return bindSyntax(
-      schema.createDocument(value.document, { limits: snapshotLimits }),
-      value.syntax
-    )
   }
 
   function assertOpen(operation: string): WebAssembly.Module {
@@ -260,7 +220,7 @@ export async function createRuntime<V extends NodeVariant>(
     operation: WasmOperation<'json'> & { readonly params: readonly [] },
     options: unknown,
     exports: WasmExports
-  ): WasmSession {
+  ) {
     const snapshot = snapshotConfiguration(options)
     const instance = createTransport(
       module,

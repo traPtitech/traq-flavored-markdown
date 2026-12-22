@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { argv } from 'node:process'
 
 import {
+  ast,
+  combine,
   createRuntime,
   grammarOf,
-  planReferenceEmbedding,
-  unembedReferences,
+  references,
   v1
 } from '@traq-flavored-markdown/traq'
 import { analyzeForEditing } from '@traq-flavored-markdown/traq/editor'
@@ -43,7 +44,9 @@ const bytes = await readBytes(
 )
 
 const runtime = await createRuntime()
-const parser = runtime.createParser(v1)
+using grammar = runtime.compile(v1)
+using parser = grammar.withOutput(ast)
+using syntaxParser = grammar.withOutput(ast.withSyntax())
 const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
 
 const hash = [...digest]
@@ -59,16 +62,17 @@ try {
   const restoredGrammar = v1.without(extensions.math).with(extensions.math)
 
   deepStrictEqual(
-    runtime.createParser(restoredGrammar).parseInline(sample).children,
+    runtime.compile(restoredGrammar).withOutput(ast).parseInline(sample)
+      .children,
     parser.parseInline(sample).children
   )
   check(
-    runtime.createParser(custom).parseInline(sample).children[0]?.kind ===
-      'traq.spoiler',
+    runtime.compile(custom).withOutput(ast).parseInline(sample).children[0]
+      ?.kind === 'traq.spoiler',
     'The packed runtime must resolve named spoiler variants'
   )
 
-  const captured = parser.parseWithSyntax('😀 **hello**')
+  const captured = syntaxParser.parse('😀 **hello**')
   const editing = analyzeForEditing(captured)
 
   const strong = editing.nodes.find(
@@ -82,7 +86,7 @@ try {
   )
 
   check(
-    captured.syntaxFor(strong.node).source !== null,
+    captured.syntaxFor(strong.node)?.markers.length === 2,
     'Packed source facts did not bind to the document'
   )
 
@@ -124,10 +128,13 @@ try {
 
   const input =
     '@alice !{"type":"channel","id":"00000000-0000-0000-0000-000000000001","raw":"#general"}'
-  const { plan, restored } = parser.process(input, {
-    plan: planReferenceEmbedding,
-    restored: unembedReferences
-  })
+  using projections = grammar.withOutput(
+    combine({
+      plan: references.embeddingPlan,
+      restored: references.unembeddedSource
+    })
+  )
+  const { plan, restored } = projections.parse(input)
 
   check(
     plan.candidates[0]?.name === 'alice',

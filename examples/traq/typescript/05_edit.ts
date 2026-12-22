@@ -1,14 +1,14 @@
 import { planLineBreak } from '@traq-flavored-markdown/sdk/editor'
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import { analyzeForEditing } from '@traq-flavored-markdown/traq/editor'
 
 using runtime = await createRuntime()
 
-const parser = runtime.createParser(v1)
+const parser = runtime.compile(v1).withOutput(ast.withSyntax())
 const source = '> 12. item'
 const selection = { from: source.length, to: source.length }
 const plan = planLineBreak(source, selection, {
-  analyze: text => analyzeForEditing(parser.parseWithSyntax(text))
+  analyze: text => analyzeForEditing(parser.parse(text))
 })
 
 let next = source

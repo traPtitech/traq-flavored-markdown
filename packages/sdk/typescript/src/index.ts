@@ -1,15 +1,10 @@
 export { Grammar } from './runtime/grammar.js'
-export type {
-  Parser,
-  ParsedSyntax,
-  NativeOutput,
-  Outputs,
-  ProcessResult
-} from './runtime/types.js'
+export { combine, type AstOutput, type Output } from './runtime/output.js'
+export type { SyntaxDocument } from './runtime/syntax.js'
+export type { CompiledGrammar, Parser } from './runtime/compiled.js'
 export { MarkdownError } from './runtime/errors.js'
 export type { MarkdownErrorCode } from './runtime/errors.js'
 export type { ParsePhase } from './generated/abi.js'
-export type { NodeSyntax, SyntaxTable } from './runtime/syntax.js'
 export type {
   GrammarConfiguration,
   GrammarCatalog,

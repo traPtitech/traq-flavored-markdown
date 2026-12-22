@@ -1,46 +1,76 @@
 import type {
   DeepReadonly,
+  DocumentLimits,
+  DocumentSchema,
   Node,
   NodeVariant,
   Span
 } from '@traq-flavored-markdown/core'
-import type { Document } from '@traq-flavored-markdown/core'
+import { Document, type FlatInput } from '@traq-flavored-markdown/core/spi'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 
 import {
   type SourceSyntax,
   type SyntaxMarker,
+  type SyntaxRecords,
   type SyntaxSpan,
   isSyntaxRecords
 } from '../generated/protocol.js'
 
-export interface ParsedSyntax<V extends NodeVariant = NodeVariant> {
-  readonly document: Document<V>
-  readonly syntax: DeepReadonly<SyntaxTable>
-  syntaxFor(node: Node): DeepReadonly<NodeSyntax>
+export interface SyntaxDocument<
+  V extends NodeVariant = NodeVariant
+> extends Document<V> {
+  readonly detachedMarkers: readonly DeepReadonly<SyntaxMarker>[]
+  syntaxFor(node: Node): DeepReadonly<SourceSyntax> | undefined
 }
 
-export interface NodeSyntax {
-  readonly source: DeepReadonly<SourceSyntax> | null
+class OwnedSyntaxDocument<V extends NodeVariant>
+  extends Document<V>
+  implements SyntaxDocument<V>
+{
+  readonly #syntax: DeepReadonly<SyntaxRecords>
+
+  constructor(
+    flat: FlatInput,
+    schema: DocumentSchema<V>,
+    limits: Readonly<DocumentLimits>,
+    syntax: unknown
+  ) {
+    super(flat, { schema, limits })
+    this.#syntax = snapshotSyntax(this, syntax)
+  }
+
+  get detachedMarkers() {
+    return this.#syntax.detached
+  }
+
+  syntaxFor(node: Node) {
+    return this.#syntax.nodes[this.indexOf(node)] ?? undefined
+  }
 }
 
-export interface SyntaxTable {
-  readonly nodes: readonly NodeSyntax[]
-  readonly detached: readonly DeepReadonly<SyntaxMarker>[]
+export function createSyntaxDocument<V extends NodeVariant>(
+  flat: FlatInput,
+  schema: DocumentSchema<V>,
+  limits: Readonly<DocumentLimits>,
+  syntax: unknown
+): SyntaxDocument<V> {
+  return new OwnedSyntaxDocument(flat, schema, limits, syntax)
 }
 
-/** Bind source facts to the owned snapshot before returning a transport result. */
-export function bindSyntax<V extends NodeVariant>(
-  document: Document<V>,
+function snapshotSyntax(
+  document: Document,
   input: unknown
-): ParsedSyntax<V> {
-  if (!isSyntaxRecords(input)) throw new TypeError('Invalid syntax response')
-
-  const source = document.source
-
+): DeepReadonly<SyntaxRecords> {
   const fail = (): never => {
     throw new TypeError('Invalid syntax response')
   }
+
+  if (!isSyntaxRecords(input) || input.nodes.length !== document.nodeCount) {
+    return fail()
+  }
+
+  const source = document.source
 
   const span = (input: SyntaxSpan): Readonly<Span> => {
     source.assertSpan(input)
@@ -68,7 +98,7 @@ export function bindSyntax<V extends NodeVariant>(
 
     return Object.freeze({
       kind: input.kind,
-      spans: Object.freeze(input.spans.map(span)),
+      spans: Object.freeze(Array.from(input.spans, span)),
       ...(columns === undefined ? {} : { columns }),
       ...(text === undefined ? {} : { text })
     })
@@ -81,26 +111,13 @@ export function bindSyntax<V extends NodeVariant>(
     if (input === null) return null
 
     return Object.freeze({
-      content: Object.freeze(input.content.map(span)),
-      markers: Object.freeze(input.markers.map(marker))
+      content: Object.freeze(Array.from(input.content, span)),
+      markers: Object.freeze(Array.from(input.markers, marker))
     })
   }
 
-  if (input.nodes.length !== document.nodeCount) return fail()
-
-  const syntax = Object.freeze({
-    nodes: Object.freeze(
-      input.nodes.map(value => Object.freeze({ source: facts(value) }))
-    ),
-    detached: Object.freeze(input.detached.map(marker))
-  })
-
   return Object.freeze({
-    document,
-    syntax,
-
-    syntaxFor(node: Node) {
-      return syntax.nodes[document.indexOf(node)] ?? fail()
-    }
+    nodes: Object.freeze(Array.from(input.nodes, facts)),
+    detached: Object.freeze(Array.from(input.detached, marker))
   })
 }

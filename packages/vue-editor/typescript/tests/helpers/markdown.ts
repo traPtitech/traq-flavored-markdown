@@ -1,5 +1,5 @@
 import { createMarkdownServices } from '@traq-flavored-markdown/traq/editor'
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq/node'
+import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq/node'
 import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
 import { afterAll, vi } from 'vitest'
 
@@ -12,7 +12,7 @@ const runtime = await createRuntime()
 
 afterAll(() => runtime.dispose())
 
-export const markdownParser = runtime.createParser(v1)
+export const markdownParser = runtime.compile(v1).withOutput(ast.withSyntax())
 
 const renderer = createHtmlRenderer()
 const services = createMarkdownServices({ parser: markdownParser, renderer })

@@ -42,7 +42,7 @@ export async function frontendAdapters({
     }
   } = await import(Bun.pathToFileURL(baselinePackage).href)
 
-  const { createRuntime }: typeof CandidateSDK = await import(
+  const { createAst, createRuntime }: typeof CandidateSDK = await import(
     Bun.pathToFileURL(path.join(candidateDirectory, 'spi.js')).href
   )
 
@@ -75,7 +75,7 @@ export async function frontendAdapters({
   const runtime = await createRuntime(bytes, schema)
 
   try {
-    const parser = runtime.createParser(v1)
+    const parser = runtime.compile(v1).withOutput(createAst(schema))
 
     const withDefaultAdapters = createPresentationAdapters({
       createHighlighter,

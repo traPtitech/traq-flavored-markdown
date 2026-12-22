@@ -1,16 +1,17 @@
-import { createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 
 using runtime = await createRuntime()
 
-const parser = runtime.createParser(v1)
-const parsed = parser.parseInlineWithSyntax('**こんにちは**')
-const [strong] = parsed.document.children
+using grammar = runtime.compile(v1)
+using parser = grammar.withOutput(ast.withSyntax())
+const parsed = parser.parseInline('**こんにちは**')
+const [strong] = parsed.children
 if (!strong) throw new Error('Expected a strong emphasis node')
 
-const facts = parsed.syntaxFor(strong).source
+const facts = parsed.syntaxFor(strong)
 if (!facts) throw new Error('Expected source facts for strong emphasis')
 
-const source = parsed.document.source
+const source = parsed.source
 console.log(
   'Content:',
   facts.content.map(span => source.slice(span))
