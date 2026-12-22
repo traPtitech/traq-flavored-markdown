@@ -32,7 +32,7 @@ impl Output {
         self.bytes.clear();
     }
 
-    pub(super) fn binary(&mut self, data: Result<Vec<u8>, Error>) {
+    pub fn reply_binary(&mut self, data: Result<Vec<u8>, Error>) {
         match data {
             Ok(bytes) => self.bytes = bytes,
             Err(error) => {
@@ -46,7 +46,7 @@ impl Output {
         result: Result<markdown_ast::Document, Error>,
         include_source: bool,
     ) {
-        self.binary(result.and_then(|doc| crate::binary::encode(&doc, include_source)));
+        self.reply_binary(result.and_then(|doc| crate::binary::encode(&doc, include_source)));
     }
 
     pub fn reply_with_syntax(
@@ -54,7 +54,7 @@ impl Output {
         result: Result<traq_markdown_grammar::ParsedSyntax, Error>,
         include_source: bool,
     ) {
-        self.binary(
+        self.reply_binary(
             result.and_then(|parsed| crate::binary::encode_with_syntax(&parsed, include_source)),
         );
     }
@@ -147,7 +147,7 @@ mod tests {
         let mut io = Output::default();
         let mut value = "x".repeat(MAX_OUTPUT - prefix - br#"[""]"#.len());
 
-        io.binary(encode_projections(frame(), [Ok(&value)]));
+        io.reply_binary(encode_projections(frame(), [Ok(&value)]));
         assert_eq!(io.bytes.len(), MAX_OUTPUT);
         assert_eq!(
             serde_json::from_slice::<Vec<&str>>(&io.bytes[prefix..]).unwrap(),
@@ -156,13 +156,13 @@ mod tests {
 
         for _ in 0..2 {
             value.push('x');
-            io.binary(encode_projections(frame(), [Ok(&value)]));
+            io.reply_binary(encode_projections(frame(), [Ok(&value)]));
             let reply: serde_json::Value = serde_json::from_slice(&io.bytes).unwrap();
 
             assert_eq!(reply["error"]["resource"], "output_bytes");
         }
 
-        io.binary(encode_projections(
+        io.reply_binary(encode_projections(
             frame(),
             [Ok("first"), Err(Error::request("invalid job"))],
         ));

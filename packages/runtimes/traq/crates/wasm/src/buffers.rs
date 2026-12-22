@@ -1,8 +1,8 @@
 use markdown_runtime_wire::{Error, ErrorCode};
 use serde::Serialize;
 use std::cell::RefCell;
+use traq_markdown_wire::Output;
 use traq_markdown_wire::limits::MAX_INPUT;
-use traq_markdown_wire::{Output, PreparedProjections, ProjectionConsumers};
 
 #[derive(Default)]
 pub struct Buffers {
@@ -35,12 +35,8 @@ impl Buffers {
         self.output.reply_with_syntax(result, false);
     }
 
-    pub(super) fn reply_projections(
-        &mut self,
-        result: Result<PreparedProjections, Error>,
-        consumers: &mut ProjectionConsumers,
-    ) {
-        self.output.reply_projections(result, consumers);
+    pub(super) fn reply_binary(&mut self, result: Result<Vec<u8>, Error>) {
+        self.output.reply_binary(result);
     }
 
     pub(crate) fn output_len(&self) -> u32 {

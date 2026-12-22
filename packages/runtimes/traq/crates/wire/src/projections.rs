@@ -1,18 +1,21 @@
 use crate::{
-    abi::{self, DocumentProjection, DocumentProjections},
+    abi::{self, DocumentProjection, DocumentProjections, ProjectionOptions},
     binary::{self, ReplyDocument},
     grammar,
-    reply::Output,
+    limits::MAX_PROJECTION_JOBS,
 };
 use markdown_ast::Document;
 use markdown_runtime_wire::{Error, ParseMode};
 use serde::Serialize;
-use traq_markdown_grammar::{Grammar, ParsedSyntax};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Weak},
+};
+use traq_markdown_grammar::Grammar;
 use traq_markdown_processing::{
-    Result as ProcessingResult,
-    extraction::{MessageExtraction, MessageExtractor, MessageExtractorOptions},
+    extraction::{MessageExtraction, MessageExtractor},
     presets::traq::embedding::{self, ReferenceEmbeddingPlan},
-    rendering::{PlainTextRenderer, PlainTextRendererOptions},
+    rendering::PlainTextRenderer,
 };
 
 #[derive(Serialize)]
@@ -23,101 +26,170 @@ enum ProjectionResult {
     Text(String),
 }
 
-pub struct ProjectionConsumers {
-    extractors: ConsumerCache<MessageExtractorOptions, MessageExtractor>,
-    renderers: ConsumerCache<PlainTextRendererOptions, PlainTextRenderer>,
+enum Consumer {
+    Extract(MessageExtractor),
+    PlainText(PlainTextRenderer),
+    PlanReferenceEmbedding,
+    UnembedReferences,
 }
 
-impl Default for ProjectionConsumers {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl ProjectionConsumers {
-    pub const fn new() -> Self {
-        Self {
-            extractors: ConsumerCache::new(),
-            renderers: ConsumerCache::new(),
+impl Consumer {
+    fn prepare(job: &DocumentProjection) -> Result<Self, Error> {
+        match job {
+            DocumentProjection::Extract(options) => MessageExtractor::new(options.clone())
+                .map(Self::Extract)
+                .map_err(abi::processing_error),
+            DocumentProjection::PlainText(options) => PlainTextRenderer::new(options.clone())
+                .map(Self::PlainText)
+                .map_err(abi::processing_error),
+            DocumentProjection::PlanReferenceEmbedding => Ok(Self::PlanReferenceEmbedding),
+            DocumentProjection::UnembedReferences => Ok(Self::UnembedReferences),
         }
     }
 
-    fn project(
-        &mut self,
-        job: DocumentProjection,
-        document: &Document,
-    ) -> Result<ProjectionResult, Error> {
-        let result = match job {
-            DocumentProjection::Extract(options) => self
-                .extractors
-                .get_or_prepare(options, MessageExtractor::new)
-                .and_then(|extractor| extractor.extract(document))
+    fn project(&self, document: &Document) -> Result<ProjectionResult, Error> {
+        let result = match self {
+            Self::Extract(extractor) => extractor
+                .extract(document)
                 .map(|value| ProjectionResult::MessageExtraction(Box::new(value))),
-            DocumentProjection::PlainText(options) => self
-                .renderers
-                .get_or_prepare(options, PlainTextRenderer::new)
-                .and_then(|renderer| renderer.render(document))
-                .map(ProjectionResult::Text),
-            DocumentProjection::PlanReferenceEmbedding => {
+            Self::PlainText(renderer) => renderer.render(document).map(ProjectionResult::Text),
+            Self::PlanReferenceEmbedding => {
                 embedding::plan(document).map(ProjectionResult::ReferenceEmbeddingPlan)
             }
-            DocumentProjection::UnembedReferences => {
-                embedding::unembed(document).map(ProjectionResult::Text)
-            }
+            Self::UnembedReferences => embedding::unembed(document).map(ProjectionResult::Text),
         };
 
         result.map_err(abi::processing_error)
     }
 }
 
-// Each parser instance can see many configurations over its lifetime.
-const CACHED_OPTIONS_PER_CONSUMER: usize = 4;
+// One-shot requests can reuse recent consumers. Long-lived plans hold their own references.
+const RECENT_CONSUMERS: usize = 8;
 
-struct ConsumerCache<Options, Consumer> {
-    entries: Vec<(Options, Consumer)>,
+#[derive(Default)]
+pub struct ProjectionConsumers {
+    shared: HashMap<DocumentProjection, Weak<Consumer>>,
+    recent: Vec<Arc<Consumer>>,
 }
 
-impl<Options: Clone + Eq, Consumer> ConsumerCache<Options, Consumer> {
-    const fn new() -> Self {
-        Self {
-            entries: Vec::new(),
-        }
+impl ProjectionConsumers {
+    pub fn new() -> Self {
+        Self::default()
     }
 
-    fn get_or_prepare(
-        &mut self,
-        options: Options,
-        prepare: impl FnOnce(Options) -> ProcessingResult<Consumer>,
-    ) -> ProcessingResult<&Consumer> {
-        let index = self.entries.iter().position(|(key, _)| key == &options);
-        let index = match index {
-            Some(index) => index,
-            None => {
-                let consumer = prepare(options.clone())?;
-
-                if self.entries.len() == CACHED_OPTIONS_PER_CONSUMER {
-                    self.entries.pop();
-                }
-
-                self.entries.push((options, consumer));
-                self.entries.len() - 1
+    pub fn prepare(&mut self, options: ProjectionOptions) -> Result<ProjectionPlan, Error> {
+        let document = match (options.ast, options.syntax) {
+            (false, false) => DocumentOutput::Omit,
+            (true, false) => DocumentOutput::Plain,
+            (true, true) => DocumentOutput::WithSyntax,
+            (false, true) => {
+                let mut error = Error::request("syntax requires ast");
+                error.path = Some("$.syntax".into());
+                return Err(error);
             }
         };
 
-        self.entries[..=index].rotate_right(1);
+        self.shared
+            .retain(|_, consumer| consumer.strong_count() > 0);
 
-        Ok(&self.entries[0].1)
+        let mut distinct = HashSet::new();
+        let mut jobs = Vec::with_capacity(options.jobs.len());
+
+        for (index, job) in options.jobs.iter().enumerate() {
+            if distinct.insert(job) && distinct.len() > MAX_PROJECTION_JOBS {
+                let mut error = Error::limit("projection_jobs");
+                error.path = Some(format!("$.jobs[{index}]").into());
+                return Err(error);
+            }
+
+            let consumer = match self.shared.get(job).and_then(Weak::upgrade) {
+                Some(consumer) => consumer,
+                None => {
+                    let consumer = Arc::new(Consumer::prepare(job).map_err(|mut error| {
+                        error.path = Some(format!("$.jobs[{index}].options").into());
+                        error
+                    })?);
+
+                    self.shared.insert(job.clone(), Arc::downgrade(&consumer));
+                    consumer
+                }
+            };
+
+            if let Some(index) = self
+                .recent
+                .iter()
+                .position(|item| Arc::ptr_eq(item, &consumer))
+            {
+                self.recent[..=index].rotate_right(1);
+            } else {
+                self.recent.truncate(RECENT_CONSUMERS - 1);
+                self.recent.insert(0, Arc::clone(&consumer));
+            }
+
+            jobs.push(consumer);
+        }
+
+        Ok(ProjectionPlan {
+            document,
+            jobs,
+            consumer_count: distinct.len(),
+        })
     }
 }
 
-pub struct PreparedProjections {
-    input: ProjectionInput,
-    jobs: Vec<DocumentProjection>,
+pub struct ProjectionPlan {
+    document: DocumentOutput,
+    jobs: Vec<Arc<Consumer>>,
+    consumer_count: usize,
 }
 
-enum ProjectionInput {
-    Plain { document: Document, ast: bool },
-    WithSyntax(ParsedSyntax),
+enum DocumentOutput {
+    Omit,
+    Plain,
+    WithSyntax,
+}
+
+impl ProjectionPlan {
+    /// Repeated output slots share a single prepared consumer.
+    pub fn consumer_count(&self) -> usize {
+        self.consumer_count
+    }
+
+    pub fn execute(
+        &self,
+        grammar: &Grammar,
+        source: &str,
+        mode: ParseMode,
+    ) -> Result<Vec<u8>, Error> {
+        match self.document {
+            DocumentOutput::WithSyntax => {
+                let parsed = grammar::parse_with_syntax(grammar, source, mode)?;
+                self.encode(parsed.document(), Some(ReplyDocument::WithSyntax(&parsed)))
+            }
+            DocumentOutput::Omit | DocumentOutput::Plain => {
+                let document = grammar::parse(grammar, source, mode)?;
+                let frame = matches!(self.document, DocumentOutput::Plain)
+                    .then_some(ReplyDocument::Plain(&document));
+
+                self.encode(&document, frame)
+            }
+        }
+    }
+
+    fn encode(
+        &self,
+        document: &Document,
+        frame: Option<ReplyDocument<'_>>,
+    ) -> Result<Vec<u8>, Error> {
+        let results = self.jobs.iter().map(|job| job.project(document));
+        binary::encode_projections(frame, results)
+    }
+}
+
+impl ProjectionOptions {
+    pub fn decode(request: &str) -> Result<Self, Error> {
+        serde_json::from_str(request).map_err(Error::request)
+    }
 }
 
 impl DocumentProjections {
@@ -125,86 +197,159 @@ impl DocumentProjections {
         serde_json::from_str(request).map_err(Error::request)
     }
 
-    pub fn prepare(self, grammar: &Grammar, mode: ParseMode) -> Result<PreparedProjections, Error> {
-        let input = if self.syntax {
-            if !self.ast {
-                let mut error = Error::request("syntax requires ast");
-                error.path = Some("$.syntax".into());
-                return Err(error);
-            }
-
-            ProjectionInput::WithSyntax(grammar::parse_with_syntax(grammar, &self.source, mode)?)
-        } else {
-            ProjectionInput::Plain {
-                document: grammar::parse(grammar, &self.source, mode)?,
-                ast: self.ast,
-            }
-        };
-
-        Ok(PreparedProjections {
-            input,
-            jobs: self.jobs,
-        })
-    }
-}
-
-impl Output {
-    pub fn reply_projections(
-        &mut self,
-        result: Result<PreparedProjections, Error>,
+    pub fn execute(
+        self,
+        grammar: &Grammar,
+        mode: ParseMode,
         consumers: &mut ProjectionConsumers,
-    ) {
-        self.binary(result.and_then(|request| request.encode(consumers)));
-    }
-}
-
-impl PreparedProjections {
-    fn encode(self, consumers: &mut ProjectionConsumers) -> Result<Vec<u8>, Error> {
-        let (document, frame) = match &self.input {
-            ProjectionInput::Plain { document, ast } => {
-                (document, ast.then_some(ReplyDocument::Plain(document)))
-            }
-            ProjectionInput::WithSyntax(parsed) => {
-                (parsed.document(), Some(ReplyDocument::WithSyntax(parsed)))
-            }
+    ) -> Result<Vec<u8>, Error> {
+        let options = ProjectionOptions {
+            ast: self.ast,
+            syntax: self.syntax,
+            jobs: self.jobs,
         };
-        let results = self
-            .jobs
-            .into_iter()
-            .map(|job| consumers.project(job, document));
 
-        binary::encode_projections(frame, results)
+        consumers
+            .prepare(options)?
+            .execute(grammar, &self.source, mode)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use markdown_runtime_wire::ErrorCode;
+    use serde_json::json;
+    use traq_markdown_grammar::presets::traq::v1;
+    use traq_markdown_processing::extraction::MessageExtractorOptions;
+
+    fn options(jobs: serde_json::Value) -> ProjectionOptions {
+        ProjectionOptions::decode(&json!({"ast": false, "jobs": jobs}).to_string()).unwrap()
+    }
 
     #[test]
-    fn reuses_recent_consumers_and_evicts_only_after_successful_preparation() {
-        let mut cache = ConsumerCache::new();
+    fn prepared_outputs_survive_the_cache_and_accept_new_sources_and_modes() {
+        let request = r#"{
+            "ast": true,
+            "syntax": true,
+            "jobs": [{"kind":"plainText","options":{}}, {"kind":"unembedReferences"}]
+        }"#;
+        let plan = ProjectionConsumers::new()
+            .prepare(ProjectionOptions::decode(request).unwrap())
+            .unwrap();
+        let grammar = v1::grammar();
 
-        for key in 0..CACHED_OPTIONS_PER_CONSUMER {
-            assert_eq!(*cache.get_or_prepare(key, Ok).unwrap(), key);
+        for (mode, source, text) in [
+            (ParseMode::Document, "**first**", "first"),
+            (ParseMode::Inline, "**次**", "次"),
+        ] {
+            let parsed = grammar::parse_with_syntax(grammar, source, mode).unwrap();
+            let expected = binary::encode_projections(
+                Some(ReplyDocument::WithSyntax(&parsed)),
+                [Ok(text), Ok(source)],
+            )
+            .unwrap();
+            assert_eq!(plan.execute(grammar, source, mode).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn repeated_slots_and_live_plans_share_prepared_consumers() {
+        let mut consumers = ProjectionConsumers::new();
+        let request = || {
+            options(json!([
+                {"kind":"plainText","options":{}},
+                {"kind":"unembedReferences"},
+                {"kind":"plainText","options":{"whitespace":"collapse"}}
+            ]))
+        };
+        let first = consumers.prepare(request()).unwrap();
+
+        assert_eq!(first.consumer_count(), 2);
+        assert!(Arc::ptr_eq(&first.jobs[0], &first.jobs[2]));
+
+        for index in 0..RECENT_CONSUMERS {
+            let job = json!({"kind":"plainText","options":{"origin":format!("https://site{index}.example")}});
+            consumers.prepare(options(json!([job]))).unwrap();
         }
 
-        let rebuild = |key| Ok(key + 100);
-        assert_eq!(*cache.get_or_prepare(0, rebuild).unwrap(), 0);
+        let next = consumers.prepare(request()).unwrap();
+        assert!(Arc::ptr_eq(&first.jobs[0], &next.jobs[0]));
 
-        let new_key = CACHED_OPTIONS_PER_CONSUMER;
-        let failed = cache.get_or_prepare(new_key, |_| {
-            Err(traq_markdown_processing::Error::ResourceLimit {
-                resource: "origin_bytes",
-                limit: 2048,
+        let output = first
+            .execute(v1::grammar(), "**first**", ParseMode::Inline)
+            .unwrap();
+        let expected =
+            binary::encode_projections(None, [Ok("first"), Ok("**first**"), Ok("first")]).unwrap();
+        assert_eq!(output, expected);
+    }
+
+    #[test]
+    fn invalid_options_fail_before_parsing_and_preserve_other_plans() {
+        let mut consumers = ProjectionConsumers::new();
+        let valid = options(json!([{"kind":"extract","options":{}}]));
+        let plan = consumers.prepare(valid).unwrap();
+        let invalid = options(json!([
+            {"kind":"extract","options":{}},
+            {"kind":"plainText","options":{"origin":"x".repeat(2049)}}
+        ]));
+
+        let Err(error) = consumers.prepare(invalid) else {
+            panic!("oversized origin accepted");
+        };
+        assert!(matches!(error.code, ErrorCode::ResourceLimit));
+        assert_eq!(error.resource.as_deref(), Some("origin_bytes"));
+        assert_eq!(error.path.as_deref(), Some("$.jobs[1].options"));
+
+        let invalid =
+            ProjectionOptions::decode(r#"{"ast":false,"syntax":true,"jobs":[]}"#).unwrap();
+        let Err(error) = consumers.prepare(invalid) else {
+            panic!("syntax without document accepted");
+        };
+        assert_eq!(error.path.as_deref(), Some("$.syntax"));
+
+        let request = r#"{"source":"hello","ast":false,"jobs":[{"kind":"extract","options":{}}]}"#;
+        assert!(ProjectionOptions::decode(request).is_err());
+        let one_shot = DocumentProjections::decode(request)
+            .unwrap()
+            .execute(v1::grammar(), ParseMode::Document, &mut consumers)
+            .unwrap();
+        assert_eq!(
+            plan.execute(v1::grammar(), "hello", ParseMode::Document)
+                .unwrap(),
+            one_shot
+        );
+    }
+
+    #[test]
+    fn job_limit_counts_distinct_settings_including_stateless_jobs() {
+        let mut consumers = ProjectionConsumers::new();
+        let mut jobs = vec![DocumentProjection::PlanReferenceEmbedding; MAX_PROJECTION_JOBS];
+        jobs.push(DocumentProjection::UnembedReferences);
+        jobs.extend((0..MAX_PROJECTION_JOBS - 2).map(|index| {
+            DocumentProjection::Extract(MessageExtractorOptions {
+                origin: index.to_string(),
             })
-        });
+        }));
+        let options = |jobs| ProjectionOptions {
+            ast: false,
+            syntax: false,
+            jobs,
+        };
+        let plan = consumers.prepare(options(jobs.clone())).unwrap();
 
-        assert!(failed.is_err());
-        assert_eq!(cache.entries.len(), CACHED_OPTIONS_PER_CONSUMER);
+        assert_eq!(plan.consumer_count(), MAX_PROJECTION_JOBS);
+        assert_eq!(plan.jobs.len(), jobs.len());
 
-        assert_eq!(*cache.get_or_prepare(new_key, Ok).unwrap(), new_key);
-        assert_eq!(*cache.get_or_prepare(0, rebuild).unwrap(), 0);
-        assert_eq!(*cache.get_or_prepare(1, rebuild).unwrap(), 101);
+        jobs.push(DocumentProjection::PlainText(Default::default()));
+        let Err(error) = consumers.prepare(options(jobs)) else {
+            panic!("an extra distinct job was accepted");
+        };
+        assert!(matches!(error.code, ErrorCode::ResourceLimit));
+        assert_eq!(error.resource.as_deref(), Some("projection_jobs"));
+        assert_eq!(
+            error.path.unwrap().as_ref(),
+            format!("$.jobs[{}]", plan.jobs.len())
+        );
     }
 }

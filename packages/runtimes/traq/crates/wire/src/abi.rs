@@ -30,6 +30,16 @@ pub struct DocumentProjections {
 
 #[derive(serde::Deserialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectionOptions {
+    pub(crate) ast: bool,
+    #[serde(default)]
+    pub(crate) syntax: bool,
+    pub(crate) jobs: Vec<DocumentProjection>,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash, serde::Deserialize)]
+#[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(
     tag = "kind",
     content = "options",

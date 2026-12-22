@@ -29,6 +29,31 @@ preorder table and the optional syntax section. The runtime publishes the
 ordered payload layout with its contract metadata. See the [measurements](binary.md#measurements)
 for the change in transfer size and parsing time.
 
+### Prepared outputs in the Wasm processing extension
+
+One Wasm instance owns a compiled grammar. Each host parser keeps an immutable
+copy of its output settings and a positive signed 32-bit ID within that grammar.
+The host serializes calls on the instance through response validation.
+
+1. `prepare_parser(id)` takes `{"ast":true,"syntax":true,"jobs":[{"kind":"plainText","options":{}}]}`
+   as UTF-8 JSON. A successful preparation installs the plan and returns the
+   contract ID. A failed replacement leaves the previous plan usable.
+2. `parse_prepared(id, mode)` takes raw Markdown and returns a
+   [TFMR reply](binary.md#composite-reply). On `not_configured` after eviction
+   or instance recovery, prepare the same ID again and retry once.
+3. `drop_parser(id)` consumes an empty input and releases the cached plan.
+   Dropping an evicted plan succeeds. A successful grammar configuration
+   replaces the entire cache.
+
+Each plan supports 256 distinct native job configurations. Repeated settings
+share a prepared consumer and retain their requested positions in the results.
+Exceeding the limit reports `resource_limit` for `projection_jobs` at the first
+excess job. The same limit applies to one-shot Wasm and C projections.
+
+The cache retains the most recently used plans up to 32 entries, 1 MiB of
+total request sizes and 256 summed distinct-job counts. The host can retain
+more parsers since each parser owns the settings needed for recovery.
+
 ## Native C ABI
 
 Build the native static and dynamic libraries from the repository root with

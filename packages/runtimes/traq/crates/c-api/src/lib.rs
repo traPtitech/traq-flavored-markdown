@@ -265,9 +265,11 @@ pub unsafe extern "C" fn tfm_project_document(
             request_len,
             mode,
             |output, grammar, request, mode| {
-                let result = DocumentProjections::decode(request)
-                    .and_then(|request| request.prepare(grammar, mode));
-                output.reply_projections(result, &mut ProjectionConsumers::new());
+                let result = DocumentProjections::decode(request).and_then(|request| {
+                    request.execute(grammar, mode, &mut ProjectionConsumers::new())
+                });
+
+                output.reply_binary(result);
             },
         )
     }

@@ -1,4 +1,4 @@
 // Generated from the Rust wire contract. Do not edit.
 
 pub(crate) const CONTRACT_ID: &str =
-    "40d56dc29bae54acf1d4f849b869bd4d04ca9b750dc02c203e1bdca6304a7ffd";
+    "45c054177d13902e327dcb2409d8d5b9be557c878e8235aadd2a1b865a67ccbf";

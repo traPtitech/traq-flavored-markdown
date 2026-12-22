@@ -45,7 +45,12 @@ export async function planTraqBindings(input?: string) {
 
   const names = new Set<string>()
   for (const operation of Object.values(operations)) {
-    if (operation.configuration && operation.requestSchema) {
+    // Only standalone consumers expose their options as host types.
+    if (
+      operation.configuration &&
+      operation.params.length === 0 &&
+      operation.requestSchema
+    ) {
       names.add(operation.requestSchema)
     }
     if (operation.responseSchema) names.add(operation.responseSchema)

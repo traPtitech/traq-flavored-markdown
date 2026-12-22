@@ -49,6 +49,24 @@ document and its syntax in the same parse. A request for native results alone
 uses only the last section. Configuration and error replies use UTF-8 JSON
 envelopes. The output budget covers the header and all sections together.
 
+### Worked example
+
+For the inline source `**猫**`, a projection that requests the document,
+syntax and one plain-text job returns 105 bytes. Each group of four bytes
+in the header below is one field.
+
+```text
+54 46 4d 52    3f 00 00 00    13 00 00 00    07 00 00 00
+TFMR           document 63    syntax 19      results 7
+```
+
+The document starts at byte 16. Its own 16-byte TFMB header precedes two
+20-byte records and the seven source bytes. The strong node spans `[0, 7)`
+and its text child references the source at `[2, 5)`. The syntax table at
+byte 79 locates the opening and closing markers at `[0, 2)` and `[5, 7)`.
+The last seven bytes at offset 98 encode `["猫"]`. Requesting just the
+plain-text result reduces this reply to 23 bytes.
+
 ## Records
 
 | Offset | Size | Field                                       |

@@ -81,12 +81,26 @@ function moduleBytes(
   const section = (id: number, bytes: number[]) =>
     binary.push(id, ...leb(bytes.length), ...bytes)
 
-  section(1, [2, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f])
   const functions = processing
     ? [...parserFunctions, ...processingFunctions]
     : parserFunctions
+  const arities = [...new Set(functions.map(([, arity]) => arity))]
 
-  section(3, [functions.length, ...functions.map(([, arity]) => arity)])
+  // Every operation uses i32 arguments and returns one i32.
+  section(1, [
+    ...leb(arities.length),
+    ...arities.flatMap(arity => [
+      0x60,
+      ...leb(arity),
+      ...Array<number>(arity).fill(0x7f),
+      1,
+      0x7f
+    ])
+  ])
+  section(3, [
+    ...leb(functions.length),
+    ...functions.flatMap(([, arity]) => leb(arities.indexOf(arity)))
+  ])
 
   section(5, [1, 0, 1])
   section(6, [1, 0x7f, 1, 0x41, 0, 0x0b])

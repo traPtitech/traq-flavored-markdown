@@ -8,13 +8,19 @@ import (
 
 const inputBytes = 1048576
 
-const wasmContractID = "5ac663962a6ee1392a0c67bddb4b9ba49fd9b4a6104816c15ec02765f2bb55e3"
+const wasmContractID = "008de2b71b011d47bb11cd8956ec418ae31ed4c6bd3c7953eead97d8fc947330"
 
 var operationConfigureExtractor = binding.Operation{Name: "configureExtractor", Export: "configure_extractor", Input: "json", Params: []string{}, Result: "configuration", Configuration: true}
 
 var operationConfigureRenderer = binding.Operation{Name: "configureRenderer", Export: "configure_renderer", Input: "json", Params: []string{}, Result: "configuration", Configuration: true}
 
+var operationDropParser = binding.Operation{Name: "dropParser", Export: "drop_parser", Input: "text", Params: []string{"i32"}, Result: "configuration", Configuration: true}
+
 var operationExtract = binding.Operation{Name: "extract", Export: "extract", Input: "document", Params: []string{}, Result: "extraction", Configuration: false}
+
+var operationParsePrepared = binding.Operation{Name: "parsePrepared", Export: "parse_prepared", Input: "text", Params: []string{"i32", "i32"}, Result: "processing", Configuration: false}
+
+var operationPrepareParser = binding.Operation{Name: "prepareParser", Export: "prepare_parser", Input: "json", Params: []string{"i32"}, Result: "configuration", Configuration: true}
 
 var operationProjectDocument = binding.Operation{Name: "projectDocument", Export: "project_document", Input: "json", Params: []string{"i32"}, Result: "processing", Configuration: false}
 
@@ -22,7 +28,7 @@ var operationRender = binding.Operation{Name: "render", Export: "render", Input:
 
 const processingExtensionName = "traq.processing"
 
-const processingExtensionID = "3cac7786aa7a0c4b94d8f7d8972bbf610a51601ecc46430fab22783a59f75540"
+const processingExtensionID = "9757244b9f113d53efa717808392bc83a6f837ea0fd5b6dfae65da30b4d37475"
 
 // ProcessingExtension describes the Wasm contract for traQ processing.
 
@@ -33,7 +39,10 @@ func ProcessingExtension() binding.WasmExtension {
 		Exports: map[string]binding.Signature{
 			"configure_extractor": {Params: []string{}, Results: []string{"i32"}},
 			"configure_renderer":  {Params: []string{}, Results: []string{"i32"}},
+			"drop_parser":         {Params: []string{"i32"}, Results: []string{"i32"}},
 			"extract":             {Params: []string{}, Results: []string{"i32"}},
+			"parse_prepared":      {Params: []string{"i32", "i32"}, Results: []string{"i32"}},
+			"prepare_parser":      {Params: []string{"i32"}, Results: []string{"i32"}},
 			"project_document":    {Params: []string{"i32"}, Results: []string{"i32"}},
 			"render":              {Params: []string{}, Results: []string{"i32"}},
 		},
