@@ -2,6 +2,7 @@ import path from 'node:path'
 
 import { npmPackages } from './descriptor.ts'
 import { readPackageManifest } from './infrastructure/npm-manifest.ts'
+import { readNpmPack } from './infrastructure/npm-pack.ts'
 import { captureProcess, runProcess } from './infrastructure/process.ts'
 import { npmPackageGraph, readPackageManifests } from './package-graph.ts'
 import { type PackageName, packageNames, repositoryRoot } from './paths.ts'
@@ -179,14 +180,8 @@ const releasePorts: ReleasePorts = {
       '--ignore-scripts',
       '--dry-run'
     ])
-    const archive = (
-      JSON.parse(json) as { name: string; integrity?: string }[]
-    )[0]
-    if (!archive?.integrity || archive.name !== name) {
-      throw new Error('Cannot identify prepared package: ' + name)
-    }
 
-    return archive.integrity
+    return readNpmPack(json, name).integrity
   },
 
   async tagRevision(tag) {
