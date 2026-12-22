@@ -3,7 +3,6 @@ package markdown
 import (
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"testing"
 	"testing/synctest"
@@ -14,9 +13,9 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
-// Return a fixed response after a valid configuration, with the same Wasm
-// signature for parsing, syntax and projection. No parser implementation is involved.
-func replyParser(t *testing.T, reply []byte) *Parser {
+// Return a fixed response after a valid configuration, including the two-argument
+// prepared parse entry point. All configuration calls rewind the output pointer.
+func replyGrammar(t *testing.T, reply []byte) *CompiledGrammar {
 	t.Helper()
 	module := []byte{0, 97, 115, 109, 1, 0, 0, 0}
 	section := func(id byte, data []byte) {
@@ -24,27 +23,34 @@ func replyParser(t *testing.T, reply []byte) *Parser {
 		module = append(module, data...)
 	}
 
-	section(1, []byte{2, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f})
-	section(3, []byte{4, 1, 0, 0, 1})
+	section(1, []byte{3, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 2, 0x7f, 0x7f, 1, 0x7f})
+	section(3, []byte{6, 1, 0, 0, 1, 1, 2})
 	section(5, []byte{1, 0, 1})
 	section(6, []byte{1, 0x7f, 1, 0x41, 0, 0x0b})
-	exports := []byte{6, 6, 'm', 'e', 'm', 'o', 'r', 'y', 2, 0}
+	exports := []byte{9, 6, 'm', 'e', 'm', 'o', 'r', 'y', 2, 0}
 	signatures := map[string]wasm.Signature{}
-	for index, name := range []string{"input_ptr", "output_ptr", "configure_grammar", "parse", "parse_with_syntax"} {
+	indices := []byte{0, 1, 2, 3, 3, 4, 4, 5}
+	for index, name := range []string{"input_ptr", "output_ptr", "configure_grammar", "parse", "parse_with_syntax", "prepare_parser", "drop_parser", "parse_prepared"} {
 		exports = append(exports, byte(len(name)))
 		exports = append(exports, name...)
-		exports = append(exports, 0, byte(min(index, 3)))
+		exports = append(exports, 0, indices[index])
 		signatures[name] = abiExports[name]
 	}
+
+	for _, op := range []wasm.Operation{replyOps.Prepare, replyOps.Parse, replyOps.Drop} {
+		signatures[op.Export] = wasm.Signature{Params: op.Params, Results: []string{"i32"}}
+	}
+
 	section(7, exports)
 
 	config := []byte(`{"ok":{"contractId":"test"}}`)
-	code := []byte{4}
+	configure := []byte{0, 0x41, 0, 0x24, 0, 0x41, byte(len(config)), 0x0b}
+	parse := []byte{0, 0x41, byte(len(config)), 0x24, 0, 0x41, byte(len(reply)&127) | 128, byte(len(reply) >> 7), 0x0b}
+	code := []byte{6}
 	for _, body := range [][]byte{
-		{0, 0x41, 0x80, 8, 0x0b}, // input_ptr = 1024
-		{0, 0x23, 0, 0x0b},       // output_ptr = global 0
-		{0, 0x41, byte(len(config)), 0x0b},
-		{0, 0x41, byte(len(config)), 0x24, 0, 0x41, byte(len(reply)&127) | 128, byte(len(reply) >> 7), 0x0b},
+		{0, 0x41, 0x80, 8, 0x0b},
+		{0, 0x23, 0, 0x0b},
+		configure, parse, configure, parse,
 	} {
 		code = append(code, byte(len(body)))
 		code = append(code, body...)
@@ -72,12 +78,12 @@ func replyParser(t *testing.T, reply []byte) *Parser {
 		t.Fatal(err)
 	}
 
-	return &Parser{
-		instance:    instance,
-		layout:      layout,
-		payloads:    CombinePayloadFactories(),
-		sourceBytes: 1024,
-		extensions:  negotiatedExtensions{"test": {id: "test", exports: map[string]struct{}{"parse": {}}}},
+	return &CompiledGrammar{
+		instance: instance,
+		layout:   layout,
+		payloads: CombinePayloadFactories(),
+
+		extensions: negotiatedExtensions{"test": {id: "test", exports: map[string]struct{}{"prepare_parser": {}, "parse_prepared": {}, "drop_parser": {}}}},
 	}
 }
 
@@ -113,31 +119,136 @@ func replyFrame(document, syntax []byte, results string) contract.Reply {
 	return append(reply, results...)
 }
 
-func textProjection(target *string) Output {
-	return wasm.ProjectWasm(target, wasm.WasmExtension{Name: "test", ID: "test"},
-		wasm.Operation{Export: "parse", Result: "processing", Params: []string{"i32"}}, "test", nil,
+var replyOps = wasm.ParserOperations{
+	Prepare: wasm.Operation{Export: "prepare_parser", Input: "json", Params: []string{"i32"}, Result: "configuration", Configuration: true},
+	Parse:   wasm.Operation{Export: "parse_prepared", Input: "text", Params: []string{"i32", "i32"}, Result: "processing"},
+	Drop:    wasm.Operation{Export: "drop_parser", Input: "text", Params: []string{"i32"}, Result: "configuration", Configuration: true},
+}
+
+func textProjection() Output[string] {
+	return NativeOutput(wasm.WasmExtension{Name: "test", ID: "test"}, replyOps, "test", nil,
 		func(_ string, raw []byte) (string, error) { return decodeJSON[string](raw) })
+}
+
+func parserFor[T any](t *testing.T, g *CompiledGrammar, out OutputSource[T]) *Parser[T] {
+	t.Helper()
+	parser, err := g.WithOutput(t.Context(), out)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return parser
+}
+
+func TestRejectsInvalidParserOperationsBeforePreparing(t *testing.T) {
+	g := replyGrammar(t, replyFrame(nil, nil, `["ok"]`))
+	extension := wasm.WasmExtension{Name: "test", ID: "test"}
+	for _, tc := range []struct {
+		name   string
+		change func(*wasm.ParserOperations)
+	}{
+		{"swapped configuration operations", func(ops *wasm.ParserOperations) { ops.Prepare, ops.Drop = ops.Drop, ops.Prepare }},
+		{"duplicate exports", func(ops *wasm.ParserOperations) { ops.Drop.Export = ops.Prepare.Export }},
+		{"wrong export signatures", func(ops *wasm.ParserOperations) {
+			ops.Parse.Export, ops.Drop.Export = ops.Drop.Export, ops.Parse.Export
+		}},
+		{"invalid parameter type", func(ops *wasm.ParserOperations) { ops.Prepare.Params = []string{"i64"} }},
+		{"missing mode", func(ops *wasm.ParserOperations) { ops.Parse.Params = []string{"i32"} }},
+		{"invalid parse input", func(ops *wasm.ParserOperations) { ops.Parse.Input = "document" }},
+		{"invalid parse result", func(ops *wasm.ParserOperations) { ops.Parse.Result = "document" }},
+		{"invalid drop result", func(ops *wasm.ParserOperations) { ops.Drop.Result = "processing" }},
+		{"missing configuration check", func(ops *wasm.ParserOperations) { ops.Prepare.Configuration = false }},
+		{"parse as configuration", func(ops *wasm.ParserOperations) { ops.Parse.Configuration = true }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ops := replyOps
+			tc.change(&ops)
+			out := NativeOutput(extension, ops, "test", nil, func(string, []byte) (string, error) { return "", nil })
+			_, err := g.WithOutput(t.Context(), out)
+			var detail *Error
+			if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidRequest || detail.Operation != ops.Prepare.OperationName() {
+				t.Fatalf("expected invalid_request at preparation, got %v", err)
+			}
+		})
+	}
+
+	unknown := wasm.WasmExtension{Name: "unavailable", ID: "other"}
+	out := NativeOutput(unknown, wasm.ParserOperations{}, "test", nil, func(string, []byte) (string, error) { return "", nil })
+	_, err := g.WithOutput(t.Context(), out)
+	var detail *Error
+	if !errors.As(err, &detail) || detail.Code != ErrorCodeContractMismatch {
+		t.Fatalf("expected unavailable extension before operation validation, got %v", err)
+	}
+
+	got, err := parserFor(t, g, textProjection()).Parse(t.Context(), "x")
+	if err != nil || got != "ok" {
+		t.Fatalf("valid output after invalid operations: %q, %v", got, err)
+	}
+}
+
+func TestCloseDetachesPlanWhileHostStepsFinish(t *testing.T) {
+	g := replyGrammar(t, replyFrame(nil, nil, `["ok"]`))
+	var parser *Parser[string]
+	closeSelf := textProjection().Map(func(text string) (string, error) {
+		return text, parser.Close()
+	})
+	parser = parserFor(t, g, closeSelf.Map(func(text string) (string, error) {
+		return text + "!", nil
+	}))
+
+	if got, err := parser.Parse(t.Context(), "source"); err != nil || got != "ok!" {
+		t.Fatalf("in-flight parse: %q, %v", got, err)
+	}
+
+	if parser.plan.Load() != nil {
+		t.Fatal("closed parser retained its plan")
+	}
+
+	if err := parser.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := parser.ParseInline(t.Context(), "again")
+	var detail *Error
+	if got != "" || !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed {
+		t.Fatalf("parse after close: %q, %v", got, err)
+	}
+}
+
+func TestParserCloseDetachesPlanAfterGrammarShutdown(t *testing.T) {
+	g := replyGrammar(t, nil)
+	parser := parserFor(t, g, textProjection())
+	if err := g.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := parser.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if parser.plan.Load() != nil {
+		t.Fatal("parser retained the closed grammar")
+	}
 }
 
 func TestProjectionReplySections(t *testing.T) {
 	for _, withAST := range []bool{false, true} {
 		var frame []byte
-		var document *Document
-		var first, second string
-		outputs := []Output{textProjection(&first), textProjection(&second)}
-
+		var document Document
+		output := Combine(textProjection(), textProjection(), func(a, b string) (string, error) { return a + b, nil })
 		if withAST {
 			frame = emptyFrame()
-			outputs = append(outputs, AST(&document))
+			output = Combine(output, AST(), func(text string, doc Document) (string, error) { document = doc; return text, nil })
 		}
 
-		parser := replyParser(t, replyFrame(frame, nil, `["a","b"]`))
-		if err := parser.Process(t.Context(), "日", outputs...); err != nil {
+		g := replyGrammar(t, replyFrame(frame, nil, `["a","b"]`))
+		text, err := parserFor(t, g, output).Parse(t.Context(), "日")
+		if err != nil {
 			t.Fatal(err)
 		}
 
-		if first != "a" || second != "b" || (document != nil) != withAST || withAST && document.Source() != "日" {
-			t.Fatalf("ast=%t: projections = %q, %q, %v", withAST, first, second, document)
+		if text != "ab" || (document != nil) != withAST || withAST && document.Source() != "日" {
+			t.Fatalf("ast=%t: projections=%q, %v", withAST, text, document)
 		}
 	}
 }
@@ -145,35 +256,31 @@ func TestProjectionReplySections(t *testing.T) {
 func TestSyntaxReplyWithAndWithoutProjections(t *testing.T) {
 	syntax := []byte{1, 1, 0, 3, 0, 0}
 	for _, results := range []string{"", `["text"]`} {
-		parser := replyParser(t, replyFrame(singleNodeFrame(), syntax, results))
-		parser.payloads = func(string) Payload { return &replyPayload{} }
+		g := replyGrammar(t, replyFrame(singleNodeFrame(), syntax, results))
+		g.payloads = func(string) Payload { return &replyPayload{} }
 
-		var parsed *ParsedSyntax
-		var err error
-		if results == "" {
-			parsed, err = parser.ParseWithSyntax(t.Context(), "日")
-		} else {
-			var target string
-			var parts []json.RawMessage
-			jobs := []*wasm.Projection{wasm.Describe(textProjection(&target)).Native}
-			parsed, parts, err = parser.projectWasm(t.Context(), "日", parseDocumentMode, jobs, documentWithSyntax)
-			if err == nil && (len(parts) != 1 || string(parts[0]) != `"text"`) {
-				t.Fatalf("missing projection: %s", parts)
-			}
+		out := AST().WithSyntax()
+		if results != "" {
+			out = Combine(out, textProjection(), func(doc SyntaxDocument, text string) (SyntaxDocument, error) {
+				if text != "text" {
+					t.Fatalf("missing projection: %s", text)
+				}
+				return doc, nil
+			})
 		}
 
+		document, err := parserFor(t, g, out).Parse(t.Context(), "日")
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		document := parsed.Document()
 		node, _ := document.NodeAt(0)
-		record, ok := parsed.SyntaxFor(node)
+		record, ok := document.SyntaxFor(node)
 		if !ok || len(record.Content) != 1 || record.Content[0] != (SyntaxSpan{End: 3}) {
 			t.Fatalf("missing syntax: %+v", record)
 		}
 
-		encoded, err := parser.layout.Encode(document)
+		encoded, err := g.layout.Encode(document)
 		want := singleNodeFrame()
 		want.SetSource(3)
 		if err != nil || encoded != string(want)+"日" {
@@ -183,7 +290,7 @@ func TestSyntaxReplyWithAndWithoutProjections(t *testing.T) {
 }
 
 func TestEmptyProjectionResultsAreDistinctFromSyntaxOnly(t *testing.T) {
-	parser := replyParser(t, nil)
+	parser := replyGrammar(t, nil)
 	doc, syntax := emptyFrame(), []byte{0}
 	syntaxOnly := replyFrame(doc, syntax, "")
 
@@ -224,7 +331,7 @@ func TestEmptyProjectionResultsAreDistinctFromSyntaxOnly(t *testing.T) {
 }
 
 func TestParseReplyBoundaries(t *testing.T) {
-	parser := replyParser(t, nil)
+	parser := replyGrammar(t, nil)
 	read := func(raw []byte) error {
 		_, err := parser.readParseReply(raw, "日", documentWithSyntax, new(1))
 		return err
@@ -277,11 +384,10 @@ func TestParseReplyBoundaries(t *testing.T) {
 }
 
 func TestParseErrorsStillUseJSON(t *testing.T) {
-	parser := replyParser(t, []byte(`{"error":{"code":"invalid_request","message":"bad input"}}`))
-	var target string
-	_, docErr := parser.Parse(t.Context(), "")
-	_, syntaxErr := parser.ParseWithSyntax(t.Context(), "")
-	projectionErr := parser.Process(t.Context(), "", textProjection(&target))
+	parser := replyGrammar(t, []byte(`{"error":{"code":"invalid_request","message":"bad input"}}`))
+	_, docErr := parserFor(t, parser, AST()).Parse(t.Context(), "")
+	_, syntaxErr := parserFor(t, parser, AST().WithSyntax()).Parse(t.Context(), "")
+	_, projectionErr := parserFor(t, parser, textProjection()).Parse(t.Context(), "")
 
 	for _, err := range []error{docErr, syntaxErr, projectionErr} {
 		var detail *Error
@@ -292,20 +398,20 @@ func TestParseErrorsStillUseJSON(t *testing.T) {
 }
 
 func TestHostPayloadFailureDoesNotCloseParser(t *testing.T) {
-	parser := replyParser(t, singleNodeFrame())
+	parser := replyGrammar(t, singleNodeFrame())
 	var detail *Error
-	if _, err := parser.Parse(t.Context(), ""); !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidDocument {
+	if _, err := parserFor(t, parser, AST()).Parse(t.Context(), ""); !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidDocument {
 		t.Fatalf("missing payload factory: %v", err)
 	}
 
 	parser.payloads = func(string) Payload { return &replyPayload{} }
-	if _, err := parser.Parse(t.Context(), ""); err != nil {
+	if _, err := parserFor(t, parser, AST()).Parse(t.Context(), ""); err != nil {
 		t.Fatalf("parse after host failure: %v", err)
 	}
 }
 
 func TestCanceledPayloadBindingDoesNotPublishDocument(t *testing.T) {
-	parser := replyParser(t, singleNodeFrame())
+	parser := replyGrammar(t, singleNodeFrame())
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	parser.payloads = func(string) Payload {
@@ -313,26 +419,26 @@ func TestCanceledPayloadBindingDoesNotPublishDocument(t *testing.T) {
 		return &replyPayload{}
 	}
 
-	doc, err := parser.Parse(ctx, "")
+	doc, err := parserFor(t, parser, AST()).Parse(ctx, "")
 	var detail *Error
 	if doc != nil || !errors.Is(err, context.Canceled) || !errors.As(err, &detail) || detail.Code != ErrorCodeCanceled {
 		t.Fatalf("canceled binding: document=%v err=%v", doc, err)
 	}
 
-	if _, err := parser.Parse(t.Context(), ""); err != nil {
+	if _, err := parserFor(t, parser, AST()).Parse(t.Context(), ""); err != nil {
 		t.Fatalf("parse after canceled binding: %v", err)
 	}
 }
 
 func TestMalformedFrameDoesNotInvokePayloadFactory(t *testing.T) {
-	parser := replyParser(t, replyFrame(singleNodeFrame(), []byte{0, 1}, ""))
+	parser := replyGrammar(t, replyFrame(singleNodeFrame(), []byte{0, 1}, ""))
 	parser.payloads = func(string) Payload {
 		t.Fatal("malformed syntax reached the payload factory")
 		return nil
 	}
 
 	var detail *Error
-	if _, err := parser.ParseWithSyntax(t.Context(), ""); !errors.As(err, &detail) || detail.Code != ErrorCodeTransportError {
+	if _, err := parserFor(t, parser, AST().WithSyntax()).Parse(t.Context(), ""); !errors.As(err, &detail) || detail.Code != ErrorCodeTransportError {
 		t.Fatalf("malformed syntax: %v", err)
 	}
 }
@@ -341,22 +447,28 @@ func TestMalformedReplyClosesParser(t *testing.T) {
 	ctx := t.Context()
 	broken := emptyFrame()
 	broken.SetCount(1)
-	target := "unchanged"
-	projection := textProjection(&target)
-	parseSyntax := func(p *Parser) error { _, err := p.ParseInlineWithSyntax(ctx, ""); return err }
-	native := func(p *Parser) error { return p.Process(ctx, "", projection) }
-	mixed := func(p *Parser) error {
-		var document *Document
-		return p.ProcessInline(ctx, "", projection, AST(&document))
+	projection := textProjection().Map(func(text string) (string, error) {
+		t.Fatal("malformed reply reached host transformation")
+		return text, nil
+	})
+	parseSyntax := func(g *CompiledGrammar) error {
+		_, err := parserFor(t, g, AST().WithSyntax()).ParseInline(ctx, "")
+		return err
+	}
+	native := func(g *CompiledGrammar) error { _, err := parserFor(t, g, projection).Parse(ctx, ""); return err }
+	mixed := func(g *CompiledGrammar) error {
+		output := Combine(projection, AST(), func(s string, _ Document) (string, error) { return s, nil })
+		_, err := parserFor(t, g, output).ParseInline(ctx, "")
+		return err
 	}
 
 	for _, tc := range []struct {
 		name  string
 		reply []byte
-		call  func(*Parser) error
+		call  func(*CompiledGrammar) error
 	}{
-		{"truncated document", broken, func(p *Parser) error { _, err := p.Parse(ctx, ""); return err }},
-		{"wrapped document", replyFrame(emptyFrame(), nil, ""), func(p *Parser) error { _, err := p.Parse(ctx, ""); return err }},
+		{"truncated document", broken, func(p *CompiledGrammar) error { _, err := parserFor(t, p, AST()).Parse(ctx, ""); return err }},
+		{"wrapped document", replyFrame(emptyFrame(), nil, ""), func(p *CompiledGrammar) error { _, err := parserFor(t, p, AST()).Parse(ctx, ""); return err }},
 		{"bare syntax document", emptyFrame(), parseSyntax},
 		{"invalid syntax", replyFrame(emptyFrame(), []byte{1}, ""), parseSyntax},
 		{"absent syntax", replyFrame(emptyFrame(), nil, ""), parseSyntax},
@@ -365,6 +477,7 @@ func TestMalformedReplyClosesParser(t *testing.T) {
 		{"old JSON success", []byte(`{"ok":{"results":["a"]}}`), native},
 		{"native result count", replyFrame(nil, nil, "[]"), native},
 		{"native unexpected document", replyFrame(emptyFrame(), nil, `["a"]`), native},
+		{"wrong native type", replyFrame(nil, nil, "[3]"), native},
 		{"non-array results", replyFrame(nil, nil, `{"value":"a"}`), native},
 		{"duplicate field", replyFrame(nil, nil, `[{"x":1,"x":2}]`), native},
 		{"malformed string", replyFrame(nil, nil, `["\ud800"]`), native},
@@ -375,56 +488,66 @@ func TestMalformedReplyClosesParser(t *testing.T) {
 		{"truncated nested document", replyFrame(broken, nil, `["a"]`), mixed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			parser := replyParser(t, tc.reply)
+			parser := replyGrammar(t, tc.reply)
+			sibling := parserFor(t, parser, AST())
 			var detail *Error
-			if err := tc.call(parser); !errors.As(err, &detail) || detail.Code != ErrorCodeTransportError || target != "unchanged" {
-				t.Fatalf("malformed reply: %v, target: %q", err, target)
+			if err := tc.call(parser); !errors.As(err, &detail) || detail.Code != ErrorCodeTransportError {
+				t.Fatalf("malformed reply: %v", err)
 			}
-			if _, err := parser.Parse(ctx, ""); !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed {
+			if _, err := sibling.Parse(ctx, ""); !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed {
 				t.Fatalf("parser reused after malformed reply: %v", err)
 			}
 		})
 	}
 }
 
-func TestProcessCancellationDuringProjection(t *testing.T) {
+func TestCancellationDuringMap(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		parser := replyParser(t, emptyFrame())
+		grammar := replyGrammar(t, emptyFrame())
 		for expected, code := range map[error]ErrorCode{context.Canceled: ErrorCodeCanceled, context.DeadlineExceeded: ErrorCodeDeadlineExceeded} {
 			for _, last := range []bool{true, false} {
 				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-				count := 42
-				var document *Document
-				interrupt := Project(&count, func(*Document) (int, error) {
+				interrupt := AST().Map(func(Document) (int, error) {
 					if expected == context.Canceled {
 						cancel()
 					} else {
 						<-ctx.Done()
 					}
+
 					return 1, nil
 				})
-				outputs := []Output{interrupt, AST(&document)}
-				if last {
-					outputs[0], outputs[1] = outputs[1], outputs[0]
+				if !last {
+					interrupt = interrupt.Map(func(int) (int, error) { t.Fatal("ran after cancellation"); return 0, nil })
 				}
 
-				err := parser.Process(ctx, "", outputs...)
+				count, err := parserFor(t, grammar, interrupt).Parse(ctx, "")
 				cancel()
 				var detail *Error
-				if !errors.Is(err, expected) || !errors.As(err, &detail) || detail.Code != code || detail.Operation != operationParse.OperationName() || count != 42 || document != nil {
-					t.Errorf("cancellation %v (last=%t): count=%d doc=%v err=%v", expected, last, count, document, err)
+				if !errors.Is(err, expected) || !errors.As(err, &detail) || detail.Code != code || detail.Operation != operationParse.OperationName() || count != 0 {
+					t.Errorf("cancellation %v (last=%t): count=%d err=%v", expected, last, count, err)
 				}
 			}
 		}
-
-		failure := errors.New("caller error")
-		var count int
-		err := parser.Process(t.Context(), "", Project(&count, func(*Document) (int, error) { return 1, failure }))
-		if err != failure || count != 0 {
-			t.Fatalf("changed projection error or destination: %v, %d", err, count)
-		}
-		if _, err := parser.Parse(t.Context(), ""); err != nil {
-			t.Fatalf("parse after projection failure: %v", err)
-		}
 	})
+}
+
+func TestMapFailureIsLocalToOneParse(t *testing.T) {
+	failure := errors.New("caller error")
+	attempts := 0
+	parser := parserFor(t, replyGrammar(t, emptyFrame()), AST().Map(func(Document) (int, error) {
+		attempts++
+		if attempts == 1 {
+			return 42, failure
+		}
+
+		return attempts, nil
+	}))
+
+	if result, err := parser.Parse(t.Context(), ""); err != failure || result != 0 {
+		t.Fatalf("changed callback error or result: %v, %d", err, result)
+	}
+
+	if result, err := parser.Parse(t.Context(), ""); err != nil || result != 2 {
+		t.Fatalf("parse after callback failure: %v, %d", err, result)
+	}
 }

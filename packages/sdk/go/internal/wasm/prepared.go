@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 )
 
 // ParserOperations are the negotiated exports of the output extension.
@@ -11,6 +12,35 @@ type ParserOperations struct {
 	Prepare Operation
 	Parse   Operation
 	Drop    Operation
+}
+
+func (ops ParserOperations) validate(exports map[string]Signature) error {
+	if ops.Prepare.Export == ops.Parse.Export || ops.Prepare.Export == ops.Drop.Export || ops.Parse.Export == ops.Drop.Export {
+		return failure("invalid_request", "parser operations require distinct exports")
+	}
+
+	// Preparation and release have the same Wasm signature but accept different inputs.
+	for _, role := range []struct {
+		op            Operation
+		input, result string
+		arity         int
+	}{
+		{ops.Prepare, "json", "configuration", 1},
+		{ops.Parse, "text", "processing", 2},
+		{ops.Drop, "text", "configuration", 1},
+	} {
+		op := role.op
+		if op.Input != role.input || op.Result != role.result || op.Configuration != (role.result == "configuration") {
+			return failure("invalid_request", "invalid parser operation: "+op.Export)
+		}
+
+		signature, ok := exports[op.Export]
+		if !ok || len(op.Params) != role.arity || !slices.Equal(op.Params, signature.Params) || !slices.Equal(signature.Results, []string{"i32"}) {
+			return failure("invalid_request", "invalid parser operation signature: "+op.Export)
+		}
+	}
+
+	return nil
 }
 
 // PreparedParser shares the grammar's execution gate and survives module replacement.
@@ -22,6 +52,15 @@ type PreparedParser struct {
 	closed   bool
 }
 
+// DocumentParser shares the grammar gate without allocating a native plan ID.
+func (i *Instance) DocumentParser(ctx context.Context, operation Operation) (*PreparedParser, error) {
+	if err := i.CheckOpen(ctx); err != nil {
+		return nil, WithOperation(err, operation.OperationName())
+	}
+
+	return &PreparedParser{grammar: i, ops: ParserOperations{Parse: operation}}, nil
+}
+
 func (i *Instance) PrepareParser(ctx context.Context, ops ParserOperations, snapshot string) (parser *PreparedParser, err error) {
 	defer func() { err = WithOperation(err, ops.Prepare.OperationName()) }()
 
@@ -30,6 +69,10 @@ func (i *Instance) PrepareParser(ctx context.Context, ops ParserOperations, snap
 	}
 
 	defer i.unlock()
+
+	if err := ops.validate(i.runtime.artifact.Exports); err != nil {
+		return nil, err
+	}
 
 	// IDs outlive individual Wasm modules. Reusing one could alias an evicted plan.
 	if i.lastParserID >= math.MaxInt32 {
@@ -68,6 +111,15 @@ func ParsePrepared[T any](ctx context.Context, p *PreparedParser, source string,
 
 	if p.closed {
 		return result, failure(ErrorCodeDisposed, "prepared parser is closed")
+	}
+
+	if p.id == 0 {
+		raw, err := i.callConfigured(ctx, p.ops.Parse, source, mode)
+		if err != nil {
+			return result, err
+		}
+
+		return decodeSuccess(i, raw, decode)
 	}
 
 	raw, err := i.callConfigured(ctx, p.ops.Parse, source, uint64(p.id), mode)
@@ -110,7 +162,7 @@ func (p *PreparedParser) Close() error {
 	}
 
 	p.closed = true
-	if i.module == nil {
+	if p.id == 0 || i.module == nil {
 		return nil
 	}
 

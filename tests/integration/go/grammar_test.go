@@ -33,22 +33,12 @@ func TestGrammarDerivation(t *testing.T) {
 	}
 
 	ctx := t.Context()
-	runtime, err := traqruntime.NewRuntime(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer runtime.Close()
-
+	runtime := newRuntime(t)
 	draft := traqGrammar.Without(extensions.SyntaxMath)
-	parser, err := runtime.NewParser(ctx, draft)
-	if err != nil {
-		t.Fatal(err)
-	}
+	grammar := compileGrammar(t, runtime, draft)
+	parser := withOutput(t, grammar, markdown.AST().WithSyntax())
 
-	defer parser.Close()
-
-	parsed, err := parser.ParseInlineWithSyntax(ctx, fixture.Source)
+	parsed, err := parser.ParseInline(ctx, fixture.Source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,15 +48,15 @@ func TestGrammarDerivation(t *testing.T) {
 		Children []any  `json:"children"`
 	}
 
-	if err := json.Unmarshal(documentJSON(t, parsed.Document()), &wire); err != nil {
+	if err := json.Unmarshal(documentJSON(t, parsed), &wire); err != nil {
 		t.Fatal(err)
 	}
 
 	if wire.Source != fixture.Source || !reflect.DeepEqual(wire.Children, fixture.Children) {
-		t.Fatalf("unexpected AST: %s", string(documentJSON(t, parsed.Document())))
+		t.Fatalf("unexpected AST: %s", documentJSON(t, parsed))
 	}
 
-	node, _ := parsed.Document().NodeAt(1)
+	node, _ := parsed.NodeAt(1)
 	facts, ok := parsed.SyntaxFor(node)
 	if !ok || !reflect.DeepEqual(facts.Markers, fixture.Markers) {
 		t.Fatalf("unexpected source facts: %#v", facts)
@@ -79,18 +69,29 @@ func TestGrammarDerivation(t *testing.T) {
 
 	defer renderer.Close()
 
-	var processed *markdown.Document
-	var text string
-	err = parser.ProcessInline(ctx, fixture.Source, markdown.AST(&processed), renderer.Output(&text))
+	type rendered struct {
+		document markdown.Document
+		text     string
+	}
+
+	output := markdown.Combine(markdown.AST(), renderer, func(document markdown.Document, text string) (rendered, error) {
+		return rendered{document, text}, nil
+	})
+
+	processed, err := withOutput(t, grammar, output).ParseInline(ctx, fixture.Source)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if string(documentJSON(t, processed)) != string(documentJSON(t, parsed.Document())) {
-		t.Fatalf("collected AST used a different grammar: %s", string(documentJSON(t, processed)))
+	if string(documentJSON(t, processed.document)) != string(documentJSON(t, parsed)) {
+		t.Fatalf("collected AST used a different grammar: %s", documentJSON(t, processed.document))
 	}
 
-	if foreign, ok := processed.NodeAt(node.ID()); !ok {
+	if text, err := renderer.Render(ctx, parsed); err != nil || text != processed.text {
+		t.Fatalf("derived grammar rendered %q, want %q: %v", processed.text, text, err)
+	}
+
+	if foreign, ok := processed.document.NodeAt(node.ID()); !ok {
 		t.Fatal("missing processed node")
 	} else if _, ok := parsed.SyntaxFor(foreign); ok {
 		t.Fatal("accepted node from another document")
@@ -106,19 +107,14 @@ func TestGrammarDerivation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rebuilt, err := runtime.NewParser(ctx, core)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer rebuilt.Close()
+	rebuilt := withOutput(t, compileGrammar(t, runtime, core), markdown.AST())
 
 	document, err := rebuilt.ParseInline(ctx, fixture.Source)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if string(documentJSON(t, document)) != string(documentJSON(t, parsed.Document())) {
+	if string(documentJSON(t, document)) != string(documentJSON(t, parsed)) {
 		t.Fatalf("core grammar produced a different AST: %s", string(documentJSON(t, document)))
 	}
 }
@@ -130,7 +126,7 @@ func TestGrammarOrderAndVariants(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	defer runtime.Close()
+	t.Cleanup(func() { runtime.Close() })
 
 	catalog := runtime.Capabilities().Catalog
 	if !slices.Contains(catalog.Orders, "traq/v1") || !slices.Contains(catalog.Orders, "commonmark") {
@@ -158,12 +154,8 @@ func TestGrammarOrderAndVariants(t *testing.T) {
 		t.Fatal("traQ v1 must select the bang spoiler variant explicitly")
 	}
 
-	parser, err := runtime.NewParser(ctx, grammar)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer parser.Close()
+	compiled := compileGrammar(t, runtime, grammar)
+	parser := withOutput(t, compiled, tfm.AST())
 
 	document, err := parser.ParseInline(ctx, "!!secret!!")
 	if err != nil {
@@ -186,7 +178,7 @@ func TestGrammarOrderAndVariants(t *testing.T) {
 		{unknownOrder, "$.order"},
 		{grammar.With(traq.SyntaxSpoiler.Variant("unknown")), "$.plugins[1]"},
 	} {
-		_, err := runtime.NewParser(ctx, test.grammar)
+		_, err := runtime.Compile(ctx, test.grammar)
 		var failure *tfm.Error
 		if !errors.As(err, &failure) || failure.Code != tfm.ErrorCodeInvalidRequest || failure.Path != test.path {
 			t.Errorf("expected invalid selection at %s, got %v", test.path, err)

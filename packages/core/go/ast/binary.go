@@ -249,7 +249,12 @@ func (d *frameDecoder) scalar(key, value string) (payloadData, error) {
 }
 
 // Encode returns an immutable binary frame suitable for passing to Wasm.
-func (l *Layout) Encode(d *Document) (string, error) {
+func (l *Layout) Encode(view View) (string, error) {
+	if view == nil {
+		return "", malformed
+	}
+
+	d := view.tree()
 	if !d.IsValid() || l == nil {
 		return "", malformed
 	}

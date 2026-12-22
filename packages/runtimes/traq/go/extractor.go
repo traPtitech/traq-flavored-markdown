@@ -10,7 +10,7 @@ import (
 // MessageExtractor collects message text, references, attachments, and citations from a document.
 type MessageExtractor struct {
 	session *spi.WasmSession
-	options MessageExtractorOptions
+	nativeOutput[MessageExtraction]
 }
 
 // Close releases this extraction session.
@@ -32,20 +32,12 @@ func (r *Runtime) NewMessageExtractor(
 		return nil, err
 	}
 
-	return &MessageExtractor{session: session, options: options}, nil
-}
-
-// Output extracts message details in the parser’s processing batch.
-func (e *MessageExtractor) Output(target *MessageExtraction) markdown.Output {
-	if e == nil || e.session == nil {
-		return spi.FailedOutput(&markdown.Error{Code: markdown.ErrorCodeDisposed, Operation: operationProjectDocument.OperationName(), Message: "processor is closed"})
-	}
-	return project(target, "extract", e.options, e.session, decodeJSON[MessageExtraction])
+	return &MessageExtractor{session: session, nativeOutput: project("extract", options, session, decodeJSON[MessageExtraction])}, nil
 }
 
 // Extract extracts message details from a validated document.
-func (e *MessageExtractor) Extract(ctx context.Context, document *markdown.Document) (MessageExtraction, error) {
-	if !document.IsValid() {
+func (e *MessageExtractor) Extract(ctx context.Context, document markdown.Document) (MessageExtraction, error) {
+	if document == nil || !document.IsValid() {
 		return MessageExtraction{}, &markdown.Error{Code: markdown.ErrorCodeInvalidDocument, Message: "document is required", Operation: operationExtract.OperationName()}
 	}
 

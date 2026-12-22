@@ -1,15 +1,54 @@
 package integration
 
 import (
+	"context"
 	"os"
 	"testing"
 
 	commonmark "github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
 var traqGrammar = traqprofile.V1()
+
+func newRuntime(t *testing.T) *traqruntime.Runtime {
+	t.Helper()
+	runtime, err := traqruntime.NewRuntime(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { runtime.Close() })
+	return runtime
+}
+
+type compiler interface {
+	Compile(context.Context, markdown.Grammar) (*markdown.CompiledGrammar, error)
+}
+
+func compileGrammar(t *testing.T, runtime compiler, recipe markdown.Grammar) *markdown.CompiledGrammar {
+	t.Helper()
+	grammar, err := runtime.Compile(t.Context(), recipe)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { grammar.Close() })
+	return grammar
+}
+
+func withOutput[T any](t *testing.T, grammar *markdown.CompiledGrammar, output markdown.OutputSource[T]) *markdown.Parser[T] {
+	t.Helper()
+	parser, err := grammar.WithOutput(t.Context(), output)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { parser.Close() })
+	return parser
+}
 
 func commonMarkGrammar(t *testing.T) markdown.Grammar {
 	t.Helper()

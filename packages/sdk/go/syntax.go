@@ -1,27 +1,22 @@
 package markdown
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
 
-// ParsedSyntax contains the document and its source facts in AST preorder.
-type ParsedSyntax struct {
-	document *Document
-	syntax   SyntaxRecords
+// SyntaxDocument associates source markers with nodes of the same document.
+type SyntaxDocument interface {
+	Document
+	SyntaxFor(Node) (SourceSyntax, bool)
+	DetachedMarkers() []SyntaxMarker
 }
 
-// ParseWithSyntax parses Markdown and collects source facts.
-func (p *Parser) ParseWithSyntax(ctx context.Context, source string) (*ParsedSyntax, error) {
-	return p.parseFrame(ctx, source, parseDocumentMode, operationParseWithSyntax)
-}
-
-// ParseInlineWithSyntax parses inline Markdown and collects source facts.
-func (p *Parser) ParseInlineWithSyntax(ctx context.Context, source string) (*ParsedSyntax, error) {
-	return p.parseFrame(ctx, source, parseInlineMode, operationParseWithSyntax)
+type syntaxDocument struct {
+	Document
+	syntax SyntaxRecords
 }
 
 func readSyntax(raw []byte, count int) (SyntaxRecords, error) {

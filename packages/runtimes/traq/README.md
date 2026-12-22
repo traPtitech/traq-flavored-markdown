@@ -10,8 +10,8 @@ The module is compiled once. Each runtime owns its parsers and processors indepe
 Use `using` or call `dispose()` when the owner is released.
 
 Go applications import `github.com/traPtitech/traq-flavored-markdown` and call
-`tfm.NewRuntime(ctx)`. Use `runtime.NewParser(ctx, tfm.V1())` for the bundled
-grammar. The runtime owns the parser, renderer, and extractor sessions.
+`tfm.NewRuntime(ctx)`. Use `runtime.Compile(ctx, tfm.V1())` for the bundled
+grammar. Select an output with `grammar.WithOutput(ctx, tfm.AST())`.
 
 The [Kotlin Multiplatform binding](kotlin/README.md) uses the native C ABI on
 Android, iOS, and the JVM. Its Gradle build compiles and packages the Rust
@@ -174,11 +174,10 @@ captures the options, so disposing the original renderer or extractor leaves
 the parser usable. Disposing a grammar releases all its parsers. The runtime
 owns all grammars and standalone processors.
 
-Go's `parser.Parse(ctx, source)` and `parser.ParseInline(ctx, source)` return a
-document immediately. For multiple outputs, use
-`parser.Process(ctx, source, renderer.Output(&text), extractor.Output(&extraction))`.
-Add `tfm.AST(&document)` to receive the same tree used by host projections.
-Create all native processors in the same runtime as the parser.
+In Go, use `grammar.WithOutput(ctx, tfm.Combine(renderer, extractor, newMessage))`.
+The constructor receives the text and extraction and returns `(Message, error)`.
+Both `parser.Parse(ctx, source)` and `parser.ParseInline(ctx, source)` then return
+`(Message, error)`. Combine with `tfm.AST().WithSyntax()` to include source markers.
 
 For an existing AST, TypeScript renderers and extractors also accept a
 validated document directly. In Go, use `renderer.Render(ctx, document)` and
@@ -200,8 +199,8 @@ const embedded = plan.apply(resolve)
 const restored = restore.parse(embedded)
 ```
 
-In Go, request `tfm.PlanReferenceEmbedding(&plan)` and
-`tfm.UnembedReferences(&restored)` in a call to `parser.Process`.
+In Go, select `tfm.PlanReferenceEmbedding()` and `tfm.UnembedReferences()`
+with `grammar.WithOutput(ctx, output)` for the two passes.
 The plan retains the original source. Use `plan.Apply(resolve)` to resolve the
 candidates against that source and preserve all other bytes.
 

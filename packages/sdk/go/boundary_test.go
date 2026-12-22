@@ -59,20 +59,22 @@ func TestSDKSourceErrors(t *testing.T) {
 func TestZeroAndNilResources(t *testing.T) {
 	ctx := context.Background()
 	var nilRuntime *Runtime
-	var nilParser *Parser
+	var nilGrammar *CompiledGrammar
+	var nilParser *Parser[Document]
 
 	for _, resource := range []interface{ Close() error }{
-		nilRuntime, &Runtime{}, nilParser, &Parser{},
+		nilRuntime, &Runtime{}, nilGrammar, &CompiledGrammar{}, nilParser, &Parser[Document]{},
 	} {
 		if err := resource.Close(); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	_, constructErr := nilRuntime.NewParser(ctx, Grammar{})
+	_, constructErr := nilRuntime.Compile(ctx, Grammar{})
+	_, prepareErr := nilGrammar.WithOutput(ctx, AST())
 	_, parseErr := nilParser.Parse(ctx, "")
 
-	for _, err := range []error{constructErr, parseErr} {
+	for _, err := range []error{constructErr, prepareErr, parseErr} {
 		var detail *Error
 		if !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed {
 			t.Errorf("expected a disposed error, got %v", err)

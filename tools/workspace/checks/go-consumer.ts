@@ -26,7 +26,7 @@ async function checkGoConsumer(version: string, remote = false) {
       : `\nreplace ${module} => ${JSON.stringify(repositoryRoot.replaceAll('\\', '/'))}\n`
     await Bun.write(
       path.join(directory, 'go.mod'),
-      `module example.com/markdown-go-consumer\n\ngo 1.26.0\n\nrequire ${module} ${version}\n${replacement}`
+      `module example.com/markdown-go-consumer\n\ngo 1.27.0\n\nrequire ${module} ${version}\n${replacement}`
     )
     await Bun.write(
       path.join(directory, 'consumer_test.go'),
@@ -64,23 +64,45 @@ import (
 )
 
 func TestBundledRuntime(t *testing.T) {
-    ctx:=t.Context()
-    runtime,err:=tfm.NewRuntime(ctx)
-    if err!=nil{t.Fatal(err)}
+    ctx := t.Context()
+    runtime, err := tfm.NewRuntime(ctx)
+    if err != nil {
+        t.Fatal(err)
+    }
     defer runtime.Close()
 
-    parser,err:=runtime.NewParser(ctx,tfm.V1())
-    if err!=nil{t.Fatal(err)}
+    grammar, err := runtime.Compile(ctx, tfm.V1())
+    if err != nil {
+        t.Fatal(err)
+    }
 
-    document,err:=parser.ParseInline(ctx,"**outside workspace**")
-    if err!=nil{t.Fatal(err)}
-    if _,ok,err:=tfm.PayloadAs[commonmark.Strong](document.Children()[0]);!ok||err!=nil{t.Fatalf("strong: %v %v",ok,err)}
+    renderer, err := runtime.NewPlainTextRenderer(ctx, tfm.PlainTextRendererOptions{})
+    if err != nil {
+        t.Fatal(err)
+    }
 
-    renderer,err:=runtime.NewPlainTextRenderer(ctx,tfm.PlainTextRendererOptions{})
-    if err!=nil{t.Fatal(err)}
+    strong := tfm.AST().WithSyntax().Map(func(document tfm.SyntaxDocument) (bool, error) {
+        node := document.Children()[0]
+        _, found := document.SyntaxFor(node)
+        _, ok, err := tfm.PayloadAs[commonmark.Strong](node)
+        return found && ok, err
+    })
 
-    var text string
-    if err:=parser.Process(ctx,"**test**",renderer.Output(&text));err!=nil||text!="test"{t.Fatalf("render: %q %v",text,err)}
+    output := tfm.Combine(renderer, strong, func(text string, ok bool) (string, error) {
+        if !ok {
+            t.Error("missing strong payload or syntax")
+        }
+        return text, nil
+    })
+    parser, err := grammar.WithOutput(ctx, output)
+    if err != nil {
+        t.Fatal(err)
+    }
+
+    text, err := parser.ParseInline(ctx, "**outside workspace**")
+    if err != nil || text != "outside workspace" {
+        t.Fatalf("render: %q %v", text, err)
+    }
 }
 `
     )

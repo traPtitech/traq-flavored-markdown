@@ -30,7 +30,7 @@ regenerate them from the SDK parser contract.
 
 Applications can [select syntax](#customize-a-grammar) before opening a
 runtime. The bundled traQ runtime supplies the matching node contracts.
-Each parser compiles its grammar once and reuses it across documents.
+Compile a grammar once and reuse it across parsers and documents.
 
 ### TypeScript
 
@@ -71,7 +71,12 @@ func printStamps(ctx context.Context, source string) error {
     }
     defer runtime.Close()
 
-    parser, err := runtime.NewParser(ctx, tfm.V1())
+    grammar, err := runtime.Compile(ctx, tfm.V1())
+    if err != nil {
+        return err
+    }
+
+    parser, err := grammar.WithOutput(ctx, tfm.AST())
     if err != nil {
         return err
     }
@@ -96,24 +101,26 @@ func printStamps(ctx context.Context, source string) error {
 }
 ```
 
-`Parse` and `ParseInline` return an owned document. Navigate in preorder with
+Go 1.27 supports the type parameters on `WithOutput` and `Map`.
+`tfm.AST()` selects a read-only document. Navigate in preorder with
 `Nodes` or use `Children`, `Parent`, and `NextSibling`. Spans use UTF-8 byte
 offsets in the original source, including a leading BOM, CRLF, and NUL.
-`ParseWithSyntax` pairs `parsed.Document()` with source facts.
-`parsed.SyntaxFor(node)` checks that the node belongs to this document.
+`tfm.AST().WithSyntax()` selects a `SyntaxDocument` that also provides
+`SyntaxFor(node)` and `DetachedMarkers()`.
 
-For multiple results use [`Process` or `ProcessInline`](../../examples/traq/go/01_process/main.go).
-Native outputs run together in the parser's Wasm instance. `tfm.AST(&document)`
-and `tfm.Project(&count, countNodes)` share one host document. Output variables
-are assigned after all projections succeed. Callbacks run outside session locks.
+Use [`tfm.Combine`](../../examples/traq/go/01_process/main.go) for multiple results.
+`tfm.AST().Map(func(doc tfm.Document) (int, error) { return doc.NodeCount(), nil })`
+selects the node count. Each output runs once per parse, including shared inputs.
+Host callbacks run after Wasm validation and outside the grammar lock. A callback
+error stops evaluation and returns the original error with the zero value of the
+result type.
 
-Each Wasm instance serializes its calls. Create separate parsers from the
-same runtime for parallel parsing. Cancellation during execution and Wasm
-traps interrupt the call. The next request recreates the session from its
-configuration. Closing the runtime releases all its sessions. Existing
-documents remain usable.
+Each compiled grammar serializes its Wasm calls. Compile separate grammars for
+parallel execution. After cancellation or a trap the SDK restores the configured
+instance on demand. Closing a parser releases its plan, closing a grammar releases
+its parsers, and closing the runtime releases all sessions. Documents stay usable.
 
-Go failures expose `*tfm.Error` with a stable `Code` and optional `Resource`,
+Go SDK failures expose `*tfm.Error` with a stable `Code` and optional `Resource`,
 `Path`, `Offset`, `Span`, `Phase`, `Rule`, and `PayloadType`. Use `errors.As`
 to inspect them.
 
@@ -341,7 +348,7 @@ construction error.
 In [Go](../../examples/traq/go/03_grammar/main.go), derive a value with
 `tfm.V1().Without(extensions.SyntaxMath).With(traq.SyntaxSpoilerBang)`.
 `tfm.GrammarOf(commonmark.SyntaxCore, extensions.SyntaxMath)` returns a
-grammar and an error. Pass the grammar to `runtime.NewParser(ctx, grammar)`.
+grammar and an error. Pass the grammar to `runtime.Compile(ctx, grammar)`.
 For an explicit order use `markdown.GrammarOf("commonmark", commonmark.SyntaxCore)`
 from the Go SDK.
 

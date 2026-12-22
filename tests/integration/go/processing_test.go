@@ -10,27 +10,19 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
 func TestASTConsumers(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
+	runtime := newRuntime(t)
+	grammar := compileGrammar(t, runtime, traqGrammar)
+	parser := withOutput(t, grammar, markdown.AST())
 
-	runtime, err := traqruntime.NewRuntime(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer runtime.Close()
-
-	parser, err := runtime.NewParser(ctx, traqGrammar)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	parse := func(source string) *markdown.Document {
+	parse := func(source string) markdown.Document {
+		t.Helper()
 		doc, err := parser.Parse(ctx, source)
 
 		if err != nil {
@@ -117,16 +109,10 @@ func TestASTConsumers(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		check := func(document *markdown.Document) {
-			t.Helper()
-			result, err := extractor.Extract(ctx, document)
-
-			if err != nil || result.MessageMarkdown != "@alice @alice" {
-				t.Fatalf("source edits: %+v %v", result, err)
-			}
+		result, err := extractor.Extract(ctx, doc)
+		if err != nil || result.MessageMarkdown != "@alice @alice" {
+			t.Fatalf("source edits: %+v %v", result, err)
 		}
-
-		check(doc)
 	})
 
 	url := "https://q.example.test/files/" + id
@@ -140,11 +126,8 @@ func TestASTConsumers(t *testing.T) {
 		grammar    markdown.Grammar
 		commonmark bool
 	}{{common, true}, {traqGrammar, false}, {common, true}} {
-		p, err := runtime.NewParser(ctx, test.grammar)
-
-		if err != nil {
-			t.Fatal(err)
-		}
+		compiled := compileGrammar(t, runtime, test.grammar)
+		p := withOutput(t, compiled, markdown.AST())
 
 		doc, err := p.Parse(ctx, user+" !!secret!!")
 
@@ -172,11 +155,17 @@ func TestASTConsumers(t *testing.T) {
 			t.Fatalf("%+v %q", r, text)
 		}
 
-		p.Close()
+		compiled.Close()
 	}
 
-	if _, err := renderer.Render(ctx, &markdown.Document{}); err == nil {
-		t.Fatal("rendered invalid AST")
+	for _, invalid := range []markdown.Document{nil, &ast.Document{}} {
+		if _, err := renderer.Render(ctx, invalid); err == nil {
+			t.Fatal("rendered invalid AST")
+		}
+
+		if _, err := extractor.Extract(ctx, invalid); err == nil {
+			t.Fatal("extracted invalid AST")
+		}
 	}
 
 	if _, err := runtime.NewMessageExtractor(ctx, traqruntime.MessageExtractorOptions{Origin: strings.Repeat("x", 2049)}); err == nil {

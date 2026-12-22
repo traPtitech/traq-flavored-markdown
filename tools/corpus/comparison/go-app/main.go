@@ -62,12 +62,12 @@ func compare(planPath string) (err error) {
 
 	defer func() { err = errors.Join(err, runtime.Close()) }()
 
-	parser, err := runtime.NewParser(ctx, traqprofile.V1())
+	grammar, err := runtime.Compile(ctx, traqprofile.V1())
 	if err != nil {
 		return err
 	}
 
-	defer func() { err = errors.Join(err, parser.Close()) }()
+	defer func() { err = errors.Join(err, grammar.Close()) }()
 
 	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{Origin: plan.Origin})
 	if err != nil {
@@ -76,13 +76,18 @@ func compare(planPath string) (err error) {
 
 	defer func() { err = errors.Join(err, renderer.Close()) }()
 
+	parser, err := grammar.WithOutput(ctx, renderer)
+	if err != nil {
+		return err
+	}
+
+	defer func() { err = errors.Join(err, parser.Close()) }()
+
 	initialization := worker.Initialization{BeforeMS: beforeMS, AfterMS: float64(time.Since(started).Nanoseconds()) / 1e6}
 	baseline := func(source string) (string, error) { return before.Parse(source).NotificationText(), nil }
 
 	candidate := func(source string) (string, error) {
-		var text string
-		err := parser.Process(ctx, source, renderer.Output(&text))
-		return text, err
+		return parser.Parse(ctx, source)
 	}
 
 	result, err := worker.RunFiles(plan, baseline, candidate, initialization)

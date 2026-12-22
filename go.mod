@@ -1,6 +1,6 @@
 module github.com/traPtitech/traq-flavored-markdown
 
-go 1.26.0
+go 1.27.0
 
 require github.com/tetratelabs/wazero v1.12.0
 

@@ -44,7 +44,7 @@ func TestEmbeddingRejectsMalformedRepliesBeforeResolution(t *testing.T) {
 		plan, err := decodeEmbeddingPlan(source, raw)
 		var detail *markdown.Error
 
-		if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeTransportError || detail.Operation != operationProjectDocument.OperationName() {
+		if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeTransportError || detail.Operation != operationParsePrepared.OperationName() {
 			t.Errorf("expected malformed projection for %s, got %v", candidate, err)
 		}
 

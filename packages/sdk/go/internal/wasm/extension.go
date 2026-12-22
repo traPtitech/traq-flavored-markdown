@@ -2,6 +2,7 @@ package wasm
 
 import (
 	"context"
+
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 )
 
@@ -61,7 +62,7 @@ func CallExtension[T any](ctx context.Context, s *WasmSession, operation Operati
 }
 
 // CallDocument invokes a document consumer with the session's negotiated layout.
-func CallDocument[T any](ctx context.Context, s *WasmSession, operation Operation, document *ast.Document, decode func([]byte) (T, error), params ...uint64) (result T, err error) {
+func CallDocument[T any](ctx context.Context, s *WasmSession, operation Operation, document ast.View, decode func([]byte) (T, error), params ...uint64) (result T, err error) {
 	if s == nil {
 		return result, &Error{Code: ErrorCodeDisposed, Operation: operation.OperationName(), Message: "Wasm session is closed"}
 	}
@@ -72,4 +73,17 @@ func CallDocument[T any](ctx context.Context, s *WasmSession, operation Operatio
 	}
 
 	return CallExtension(ctx, s, operation, request, decode, params...)
+}
+
+// CheckOwner validates the session before the grammar takes its own snapshot.
+func (s *WasmSession) CheckOwner(ctx context.Context, grammar *Instance) error {
+	if err := s.CheckOpen(ctx); err != nil {
+		return err
+	}
+
+	if grammar == nil || s.instance.runtime != grammar.runtime {
+		return failure("invalid_request", "processor and grammar belong to different runtimes")
+	}
+
+	return nil
 }

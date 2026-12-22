@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -45,13 +46,7 @@ func compareGrammars(ctx context.Context, runtime *tfm.Runtime) error {
 		{"CommonMark with math", commonmarkWithMath, "$x^2$"},
 		{"With spoilers", commonmarkWithMath.With(traq.SyntaxSpoilerBang), "!!secret!!"},
 	} {
-		parser, err := runtime.NewParser(ctx, variant.grammar)
-		if err != nil {
-			return err
-		}
-
-		document, err := parser.ParseInline(ctx, variant.source)
-		parser.Close()
+		document, err := parseInline(ctx, runtime, variant.grammar, variant.source)
 		if err != nil {
 			return err
 		}
@@ -60,4 +55,20 @@ func compareGrammars(ctx context.Context, runtime *tfm.Runtime) error {
 	}
 
 	return nil
+}
+
+func parseInline(ctx context.Context, runtime *tfm.Runtime, recipe tfm.Grammar, source string) (document tfm.Document, err error) {
+	grammar, err := runtime.Compile(ctx, recipe)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { err = errors.Join(err, grammar.Close()) }()
+
+	parser, err := grammar.WithOutput(ctx, tfm.AST())
+	if err != nil {
+		return nil, err
+	}
+
+	return parser.ParseInline(ctx, source)
 }

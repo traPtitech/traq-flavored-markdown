@@ -13,10 +13,20 @@ func main() {
 	example.Run(process)
 }
 
+type message struct {
+	text       string
+	extraction tfm.MessageExtraction
+}
+
+func newMessage(text string, extraction tfm.MessageExtraction) (message, error) {
+	return message{text: text, extraction: extraction}, nil
+}
+
 func process(ctx context.Context, runtime *tfm.Runtime) error {
 	const origin = "https://q.example.test"
 	const source = "**Release notes**\n\n" + origin + "/files/00000000-0000-0000-0000-000000000001"
-	parser, err := runtime.NewParser(ctx, tfm.V1())
+
+	grammar, err := runtime.Compile(ctx, tfm.V1())
 	if err != nil {
 		return err
 	}
@@ -31,14 +41,19 @@ func process(ctx context.Context, runtime *tfm.Runtime) error {
 		return err
 	}
 
-	var extraction tfm.MessageExtraction
-	var plainText string
-	if err := parser.Process(ctx, source, extractor.Output(&extraction), renderer.Output(&plainText)); err != nil {
+	output := tfm.Combine(renderer, extractor, newMessage)
+	parser, err := grammar.WithOutput(ctx, output)
+	if err != nil {
 		return err
 	}
 
-	fmt.Println("Attachments:", extraction.Attachments)
-	fmt.Println("Plain text:", plainText)
+	result, err := parser.Parse(ctx, source)
+	if err != nil {
+		return err
+	}
+
+	fmt.Println("Attachments:", result.extraction.Attachments)
+	fmt.Println("Plain text:", result.text)
 
 	return nil
 }

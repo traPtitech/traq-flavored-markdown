@@ -39,8 +39,8 @@ func (r *Runtime) Capabilities() Capabilities {
 	return Capabilities{Catalog: c.Catalog, Limits: c.Limits, Processing: c.Supports(processingContract)}
 }
 
-func (r *Runtime) NewParser(ctx context.Context, grammar markdown.Grammar) (*markdown.Parser, error) {
-	return r.base().NewParser(ctx, grammar)
+func (r *Runtime) Compile(ctx context.Context, grammar markdown.Grammar) (*markdown.CompiledGrammar, error) {
+	return r.base().Compile(ctx, grammar)
 }
 
 // Close releases the runtime and all sessions.
@@ -75,6 +75,10 @@ type projectionRequest struct {
 	Options any    `json:"options,omitempty"`
 }
 
-func project[T any](target *T, kind string, options any, session *spi.WasmSession, decode func([]byte) (T, error)) markdown.Output {
-	return spi.ProjectWasm(target, processingContract, operationProjectDocument, projectionRequest{kind, options}, session, func(_ string, raw []byte) (T, error) { return decode(raw) })
+type nativeOutput[T any] = markdown.Output[T]
+
+var parserOperations = spi.ParserOperations{Prepare: operationPrepareParser, Parse: operationParsePrepared, Drop: operationDropParser}
+
+func project[T any](kind string, options any, session *spi.WasmSession, decode func([]byte) (T, error)) markdown.Output[T] {
+	return markdown.NativeOutput(processingContract, parserOperations, projectionRequest{kind, options}, session, func(_ string, raw []byte) (T, error) { return decode(raw) })
 }

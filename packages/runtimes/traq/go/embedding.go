@@ -3,7 +3,6 @@ package traqruntime
 import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
-	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
 
 type ReferenceEmbeddingPlan = traqprofile.ReferenceEmbeddingPlan
@@ -17,8 +16,8 @@ const (
 )
 
 // PlanReferenceEmbedding requests the ordered name lookups for reference embedding.
-func PlanReferenceEmbedding(target *ReferenceEmbeddingPlan) markdown.Output {
-	return spi.ProjectWasm(target, processingContract, operationProjectDocument,
+func PlanReferenceEmbedding() markdown.Output[ReferenceEmbeddingPlan] {
+	return markdown.NativeOutput(processingContract, parserOperations,
 		projectionRequest{Kind: "planReferenceEmbedding"}, nil, decodeEmbeddingPlan)
 }
 
@@ -51,15 +50,15 @@ func decodeEmbeddingPlan(source string, raw []byte) (ReferenceEmbeddingPlan, err
 func invalidEmbeddingPlan(cause error) *markdown.Error {
 	return &markdown.Error{
 		Code:      markdown.ErrorCodeTransportError,
-		Operation: operationProjectDocument.OperationName(),
+		Operation: operationParsePrepared.OperationName(),
 		Message:   "invalid reference embedding plan",
 		Cause:     cause,
 	}
 }
 
 // UnembedReferences restores the original reference labels.
-func UnembedReferences(target *string) markdown.Output {
-	return project(target, "unembedReferences", nil, nil, decodeText)
+func UnembedReferences() markdown.Output[string] {
+	return project("unembedReferences", nil, nil, decodeText)
 }
 
 // MentionsUser reports whether the extraction mentions a user or one of their groups.

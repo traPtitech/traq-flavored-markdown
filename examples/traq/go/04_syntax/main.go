@@ -13,18 +13,22 @@ func main() {
 }
 
 func inspectSyntax(ctx context.Context, runtime *tfm.Runtime) error {
-	parser, err := runtime.NewParser(ctx, tfm.V1())
+	grammar, err := runtime.Compile(ctx, tfm.V1())
 	if err != nil {
 		return err
 	}
 
-	parsed, err := parser.ParseInlineWithSyntax(ctx, "**こんにちは**")
+	parser, err := grammar.WithOutput(ctx, tfm.AST().WithSyntax())
 	if err != nil {
 		return err
 	}
 
-	document := parsed.Document()
-	facts, ok := parsed.SyntaxFor(document.Children()[0])
+	document, err := parser.ParseInline(ctx, "**こんにちは**")
+	if err != nil {
+		return err
+	}
+
+	facts, ok := document.SyntaxFor(document.Children()[0])
 	if !ok {
 		return fmt.Errorf("missing syntax for strong node")
 	}

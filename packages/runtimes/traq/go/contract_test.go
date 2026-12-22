@@ -34,7 +34,7 @@ func TestTraqRuntimeRequiresItsWasmContract(t *testing.T) {
 	}
 	defer custom.Close()
 
-	if _, err := custom.NewParser(t.Context(), traqprofile.V1()); err != nil {
+	if _, err := custom.Compile(t.Context(), traqprofile.V1()); err != nil {
 		t.Fatalf("generic SDK refused a self-consistent contract: %v", err)
 	}
 }

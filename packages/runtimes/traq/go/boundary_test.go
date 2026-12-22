@@ -84,11 +84,19 @@ func TestZeroAndNilResources(t *testing.T) {
 	}
 	defer runtime.Close()
 
-	parser, err := runtime.NewParser(ctx, traqprofile.V1())
+	grammar, err := runtime.Compile(ctx, traqprofile.V1())
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	defer grammar.Close()
+
+	parser, err := grammar.WithOutput(ctx, markdown.AST())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer parser.Close()
 	document, err := parser.Parse(ctx, "")
 	if err != nil {
 		t.Fatal(err)
