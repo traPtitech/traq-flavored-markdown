@@ -29,6 +29,17 @@ pub(super) fn path_end(text: &str, start: usize) -> usize {
         }
 
         if ch.is_whitespace() || ch.is_control() || "<>｜".contains(ch) {
+            // Leave an unescaped hard break for the inline parser.
+            if matches!(ch, '\n' | '\r') {
+                let slashes = text[start..position]
+                    .bytes()
+                    .rev()
+                    .take_while(|&byte| byte == b'\\')
+                    .count();
+
+                end -= slashes % 2;
+            }
+
             break;
         }
 
@@ -99,5 +110,25 @@ pub(super) fn path_end(text: &str, start: usize) -> usize {
         start
     } else {
         end
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::path_end;
+
+    #[test]
+    fn distinguishes_hard_breaks_from_path_backslashes() {
+        for newline in ["\n", "\r\n", "\r"] {
+            for count in 0..=4 {
+                let path = format!("/a{}{newline}b", "\\".repeat(count));
+
+                assert_eq!(path_end(&path, 0), 2 + count - count % 2);
+            }
+        }
+
+        for path in ["/a\\b", "/a\\"] {
+            assert_eq!(path_end(path, 0), path.len());
+        }
     }
 }

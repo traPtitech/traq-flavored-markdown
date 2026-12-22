@@ -37,6 +37,8 @@ scan, the link ends before the first unmatched opener. Terminal `_` and `-` are
 part of the URL, including in query strings and fragments. Other terminal punctuation follows
 GFM trimming: trailing `? ! . , : * ~` and semicolons are outside the link;
 interior punctuation, including `~` in `/~user/page`, is preserved.
+An unescaped backslash immediately before a line ending marks a Markdown
+hard break. Other backslashes in the path remain part of the URL.
 These parenthesis and underscore rules deliberately differ from GFM.
 Angle autolinks and explicit destinations preserve parentheses and terminal
 punctuation; use `<https://example.test/a(b)~>` to state the complete URL,
