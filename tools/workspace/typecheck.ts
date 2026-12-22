@@ -23,8 +23,8 @@ await $.cwd(
 const { graph } = await readNpmPackageGraph()
 
 for (const name of graph.order) {
-  // Production sources also compile without Bun or browser DOM globals.
-  if (name !== 'vue-editor') {
+  // Vue checks its single-file components with vue-tsc.
+  if (name !== 'editor-vue') {
     await $.cwd(
       repositoryRoot
     )`${Bun.argv[0]} run tools/workspace/tsc.ts -p ${packageRoot(name)}/typescript/tsconfig.build.json --noEmit`

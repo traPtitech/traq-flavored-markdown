@@ -45,6 +45,26 @@ test('public imports must satisfy both ownership and direct runtime declarations
   expect(() => check('../../../sdk/index.js')).toThrow('escapes')
 })
 
+test('the engine owns Tiptap and the Vue adapter owns the framework', () => {
+  const check = (owner: 'editor-engine' | 'editor-vue', name: string) =>
+    validateTypescriptDependency({
+      owner,
+      root: '/workspace/editor',
+      file: '/workspace/editor/typescript/src/index.ts',
+      specifier: name,
+      manifest: { name: owner, dependencies: { [name]: '*' } },
+      owners: new Map()
+    })
+
+  expect(() => check('editor-vue', 'vue')).not.toThrow()
+  expect(() => check('editor-engine', 'vue')).toThrow('UI dependency')
+
+  for (const name of ['@tiptap/core', 'prosemirror-view']) {
+    expect(() => check('editor-engine', name)).not.toThrow()
+    expect(() => check('editor-vue', name)).toThrow('outside the editor engine')
+  }
+})
+
 test('only the traQ Node entry can import the filesystem loader', () => {
   const root = path.resolve('runtime-traq')
   const check = (entry: string, specifier: string) =>
@@ -196,4 +216,27 @@ test('development imports use direct declarations and published entry points', (
   expect(() => check('@markdown/transitive')).toThrow('undeclared')
   expect(() => check('../elsewhere/private.js')).toThrow('escapes')
   expect(() => check('../../tests/support/helper.ts')).toThrow('escapes')
+})
+
+test('shared editor test helpers keep the engine source private', () => {
+  const root = path.resolve('packages/editor/vue')
+  const check = (specifier: string) =>
+    validateDevelopmentDependency({
+      root,
+      file: path.join(root, 'typescript/tests/component.test.ts'),
+      specifier,
+      manifest: { name: 'editor-vue' },
+      workspaceExports: new Map(),
+      fixturesRoot: path.resolve('tests/fixtures'),
+      sharedHelpers: path.resolve(
+        'packages/editor/engine/typescript/tests/helpers'
+      )
+    })
+
+  expect(() =>
+    check('../../../engine/typescript/tests/helpers/fixture.js')
+  ).not.toThrow()
+  expect(() => check('../../../engine/typescript/src/index.js')).toThrow(
+    'escapes'
+  )
 })

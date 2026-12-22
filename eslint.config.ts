@@ -43,7 +43,7 @@ export default [
   prettier,
   ...vuePlugin.configs['flat/essential'],
   {
-    files: ['packages/vue-editor/**/*.vue'],
+    files: ['packages/editor/vue/**/*.vue'],
     languageOptions: {
       parserOptions: { parser: tsParser },
       globals: globals.browser

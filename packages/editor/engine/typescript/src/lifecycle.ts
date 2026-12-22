@@ -1,0 +1,67 @@
+import type {
+  EditorAnalysisState,
+  EditorChange,
+  EditorConfig,
+  SuggestionController
+} from './types.js'
+
+export const modes = Object.freeze({
+  source: 'source',
+  inline: 'inline'
+} as const)
+export type EditorMode = (typeof modes)[keyof typeof modes]
+export type DocumentKey = string | number
+
+export interface EditorOptions<R = never> {
+  config?: EditorConfig<R>
+  source?: string
+  documentKey?: DocumentKey | undefined
+  readonly?: boolean
+  mode?: EditorMode
+  singleLine?: boolean
+  onError?(error: unknown): void
+  onChange?(change: EditorChange<R>): void
+}
+
+export interface EditorMountOptions<R = never> {
+  attributes?: Readonly<Record<string, string>>
+  mountReference?(
+    host: HTMLElement,
+    reference: R,
+    label: () => string
+  ): () => void
+  onKeyDown?(event: KeyboardEvent): void
+  onKeyUp?(event: KeyboardEvent): void
+  onBeforeInput?(event: InputEvent): void
+  onFocus?(): void
+  onBlur?(): void
+  onLayoutChange?(): void
+}
+
+export interface EditorMount {
+  setAttributes(attributes: Readonly<Record<string, string>>): void
+  dispose(): void
+}
+
+export interface EditorLifecycle<R = never> {
+  readonly element: HTMLElement | undefined
+  readonly disposed: boolean
+  readonly composing: boolean
+  readonly singleLine: boolean
+  readonly readonly: boolean
+  readonly mode: EditorMode
+  readonly analysis: EditorAnalysisState
+  readonly suggestions: SuggestionController<R>
+  /** Editing is available while mounted. Disposing the mount keeps the document and history. */
+  mount(host: HTMLElement, options?: EditorMountOptions<R>): EditorMount
+  setMode(mode: EditorMode): void
+  setReadonly(value: boolean): void
+  /** When detached, the next mount applies the latest source and document key. */
+  setSource(source: string, documentKey?: DocumentKey): void
+  focus(position?: 'end'): void
+  refreshMarkdown(): void
+  undo(): boolean
+  redo(): boolean
+  onChange(listener: (change: EditorChange<R>) => void): () => void
+  dispose(): void
+}

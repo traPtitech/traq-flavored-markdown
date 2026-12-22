@@ -1,0 +1,320 @@
+import { afterEach, expect, it, vi } from 'vitest'
+
+import {
+  type CreateEditorOptions,
+  type EditorChange,
+  type EditorEdit,
+  createEditor,
+  createKeymap,
+  createSuggestions,
+  selection,
+  suggestionsOf
+} from '../../src/index.js'
+import { markdownServices } from '../helpers/markdown.js'
+import {
+  type TestReference,
+  encodeReference,
+  referenceCodec
+} from '../helpers/references.js'
+
+const cleanup = new Set<() => void>()
+afterEach(() => {
+  for (const dispose of cleanup) dispose()
+  cleanup.clear()
+})
+
+function mounted<R = never>(options: CreateEditorOptions<R> = {}) {
+  const editor = createEditor(options)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const mount = editor.mount(host)
+  cleanup.add(() => {
+    editor.dispose()
+    host.remove()
+  })
+  return { editor, mount, host }
+}
+
+it('stages each operation against the current draft and emits a single undoable change', () => {
+  const changes: EditorChange[] = []
+  const { editor } = mounted({
+    source: 'cat',
+    onChange: event => changes.push(event)
+  })
+
+  editor.setSelection(selection.range(3, 0))
+  const before = editor.snapshot
+  expect(before.selection).toEqual({ anchor: 3, head: 0, from: 0, to: 3 })
+  changes.length = 0
+
+  let retained!: EditorEdit
+  expect(
+    editor.edit(edit => {
+      retained = edit
+      expect(edit.snapshot).toBe(before)
+      edit.replace(selection.cursor(0), '**')
+      expect(edit.snapshot.document.text).toBe('**cat')
+      edit.replace(selection.cursor(edit.snapshot.document.text.length), '**')
+      edit.setSelection(selection.range(5, 2))
+      expect(editor.snapshot).toBe(before)
+    })
+  ).toBe(true)
+
+  expect(editor.snapshot.document.source).toBe('**cat**')
+  expect(editor.snapshot.selection).toEqual(selection.range(5, 2))
+  expect(changes).toEqual([
+    { previous: before, current: editor.snapshot, origin: 'edit' }
+  ])
+  expect(() => retained.insert('x')).toThrow(/finished/)
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('cat')
+  expect(editor.snapshot.selection).toEqual(before.selection)
+  expect(editor.undo()).toBe(false)
+  expect(editor.redo()).toBe(true)
+  expect(changes.at(-1)?.origin).toBe('history')
+  expect(editor.snapshot.document.source).toBe('**cat**')
+})
+
+it('preserves the immutable document across caret moves and protects surrogate pairs', () => {
+  const { editor } = mounted({ source: 'a😀b' })
+  const initial = editor.snapshot
+  expect(Object.isFrozen(initial)).toBe(true)
+  expect(Object.isFrozen(initial.document.parts[0])).toBe(true)
+  editor.setSelection(selection.cursor(3))
+  expect(initial.document).toBe(editor.snapshot.document)
+  expect(() => editor.delete({ from: 1, to: 2 })).toThrow(RangeError)
+  expect(() => editor.setSelection(selection.cursor(2))).toThrow(RangeError)
+  expect(editor.delete({ from: 1, to: 3 })).toBe(true)
+  expect(editor.snapshot.document.text).toBe('ab')
+})
+
+it('re-encodes inserted references while retaining scanned source and projected offsets', () => {
+  const reference = { key: 'id', label: '猫' }
+  const canonical = encodeReference(reference)
+  const spelled = canonical.replaceAll('%7B', '%7b')
+  const { editor } = mounted<TestReference>({
+    source: 'a' + spelled + 'b',
+    config: { references: { codec: referenceCodec, label: item => item.label } }
+  })
+
+  expect(editor.snapshot.document.text).toBe('a\uFFFCb')
+  editor.setSelection(selection.cursor(2))
+  editor.insert({ type: 'reference', reference, originalSource: 'unrelated' })
+  expect(editor.snapshot.document.source).toBe('a' + spelled + canonical + 'b')
+  expect(editor.snapshot.document.text).toBe('a\uFFFC\uFFFCb')
+  expect(editor.snapshot.selection).toEqual(selection.cursor(3))
+})
+
+it('cancels a stale edit even if the initial selection is restored', async () => {
+  const { editor } = mounted({ source: 'abc' })
+  const initial = editor.snapshot.selection
+  const gate = Promise.withResolvers<void>()
+  let signal!: AbortSignal
+  const pending = editor.edit(async edit => {
+    signal = edit.signal
+    edit.insert('first')
+    await gate.promise
+    expect(edit.insert('late')).toBe(false)
+  })
+
+  editor.setSelection(selection.cursor(1))
+  editor.setSelection(initial)
+  expect(signal.aborted).toBe(true)
+  gate.resolve()
+  expect(await pending).toBe(false)
+  expect(editor.snapshot.document.text).toBe('abc')
+  expect(editor.undo()).toBe(false)
+})
+
+it('awaits a draft and commits line continuation and typing in one history event', async () => {
+  const { editor } = mounted({ config: { markdown: markdownServices } })
+  expect(
+    await editor.edit(async edit => {
+      edit.insert('- alpha')
+      await Promise.resolve()
+      edit.insertLineBreak()
+      edit.insert('beta')
+    })
+  ).toBe(true)
+
+  expect(editor.snapshot.document.source).toBe('- alpha\n- beta')
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('')
+  expect(editor.undo()).toBe(false)
+})
+
+it('discards throwing drafts and isolates the next edit', async () => {
+  const { editor } = mounted()
+  const fail = (edit: EditorEdit) => {
+    edit.insert('discard')
+    throw new Error('stop')
+  }
+  expect(() => editor.edit(fail)).toThrow('stop')
+  await expect(editor.edit(async edit => fail(edit))).rejects.toThrow('stop')
+  editor.insert('ok')
+  expect(editor.snapshot.document.source).toBe('ok')
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('')
+})
+
+it('keeps a document and history across mounts and separates document keys', async () => {
+  const onChange = vi.fn()
+  const { editor, host, mount } = mounted({ source: 'a', onChange })
+  editor.setSource('b')
+  expect(onChange.mock.lastCall?.[0].origin).toBe('external')
+  mount.dispose()
+  expect(editor.snapshot.document.source).toBe('b')
+  expect(editor.insert('ignored')).toBe(false)
+  expect(editor.undo()).toBe(false)
+
+  const again = editor.mount(host)
+  mount.dispose()
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('a')
+
+  editor.setSource('c')
+  const pending = editor.edit(async edit => {
+    await Promise.resolve()
+    edit.insert('old')
+  })
+
+  editor.setSource('c', 'another')
+  expect(await pending).toBe(false)
+  expect(editor.undo()).toBe(false)
+
+  again.dispose()
+  editor.setSource('other', 'third')
+  expect(editor.snapshot.document.source).toBe('c')
+  editor.mount(host)
+  expect(editor.snapshot.document.source).toBe('other')
+  expect(editor.undo()).toBe(false)
+  editor.dispose()
+  expect(() => editor.mount(host)).toThrow(/disposed/)
+})
+
+it('treats cancellation by the draft signal separately from failures in the callback', async () => {
+  const { editor } = mounted()
+  const pending = editor.edit(async edit => {
+    await Promise.resolve()
+    edit.signal.throwIfAborted()
+  })
+
+  editor.insert('a')
+  expect(await pending).toBe(false)
+
+  const failed = editor.edit(async () => {
+    await Promise.resolve()
+    throw new Error('other failure')
+  })
+
+  editor.insert('b')
+  await expect(failed).rejects.toThrow('other failure')
+})
+
+it('gives the active menu first refusal on Enter, then the application keymap', () => {
+  const app = vi.fn(() => true)
+  const { editor } = mounted({
+    source: '@',
+    config: {
+      suggestions: createSuggestions({
+        query: ({ text }) =>
+          text === '@'
+            ? {
+                range: { from: 0, to: 1 },
+                items: [
+                  { label: 'cat', parts: [{ type: 'text', text: 'cat' }] }
+                ]
+              }
+            : undefined
+      }),
+      keymap: createKeymap({ Enter: app })
+    }
+  })
+
+  const element = editor.element!
+  const key = () =>
+    element.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true
+      })
+    )
+  element.focus()
+  expect(suggestionsOf(editor).menu?.items[0]?.label).toBe('cat')
+  expect(key()).toBe(false)
+  expect(editor.snapshot.document.text).toBe('cat')
+  expect(app).not.toHaveBeenCalled()
+  expect(key()).toBe(false)
+  expect(app).toHaveBeenCalledOnce()
+})
+
+it('discards a stale completion and prevents an old menu from selecting after a focus change', async () => {
+  const gate = Promise.withResolvers<void>()
+  const { editor } = mounted({
+    config: {
+      suggestions: createSuggestions({
+        async query({ text }) {
+          if (text === '') await gate.promise
+          return {
+            range: { from: 0, to: text.length },
+            items: [{ label: text, parts: [{ type: 'text', text: 'result' }] }]
+          }
+        }
+      })
+    }
+  })
+
+  const menu = suggestionsOf(editor)
+  editor.element!.focus()
+  editor.insert('new')
+  await Promise.resolve()
+  const fresh = menu.menu!
+  expect(fresh.items[0]?.label).toBe('new')
+  gate.resolve()
+  await gate.promise
+  await Promise.resolve()
+  expect(menu.menu).toBe(fresh)
+  editor.element!.blur()
+  expect(menu.menu).toBeUndefined()
+  expect(fresh.select(0)).toBe(false)
+  expect(editor.snapshot.document.text).toBe('new')
+})
+
+it('defers a suggestion selected during composition until input settles', async () => {
+  const duringComposition = vi.fn(({ text }: { text: string }) => text === '@')
+  const { editor } = mounted({
+    source: '@',
+    config: {
+      suggestions: createSuggestions({
+        duringComposition,
+        query: ({ text }) =>
+          text === '@'
+            ? {
+                range: { from: 0, to: 1 },
+                items: [
+                  { label: 'cat', parts: [{ type: 'text', text: 'cat' }] }
+                ]
+              }
+            : undefined
+      })
+    }
+  })
+
+  const menu = suggestionsOf(editor)
+  const element = editor.element!
+  element.focus()
+  element.dispatchEvent(
+    new CompositionEvent('compositionstart', { bubbles: true })
+  )
+  menu.update()
+  expect(duringComposition).toHaveBeenCalled()
+  expect(menu.menu?.select(0)).toBe(true)
+  expect(editor.snapshot.document.text).toBe('@')
+  element.dispatchEvent(
+    new CompositionEvent('compositionend', { bubbles: true })
+  )
+  await vi.waitFor(() => expect(editor.snapshot.document.text).toBe('cat'))
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.text).toBe('@')
+})

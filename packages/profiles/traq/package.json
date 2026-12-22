@@ -58,6 +58,7 @@
   },
   "peerDependencies": {
     "@traq-flavored-markdown/core": "0.4.7",
+    "@traq-flavored-markdown/editor-core": "0.4.7",
     "@traq-flavored-markdown/plugin-commonmark": "0.4.7",
     "@traq-flavored-markdown/plugin-extensions": "0.4.7",
     "@traq-flavored-markdown/plugin-traq": "0.4.7",
@@ -65,6 +66,7 @@
   },
   "devDependencies": {
     "@traq-flavored-markdown/core": "workspace:*",
+    "@traq-flavored-markdown/editor-core": "workspace:*",
     "@traq-flavored-markdown/plugin-commonmark": "workspace:*",
     "@traq-flavored-markdown/plugin-extensions": "workspace:*",
     "@traq-flavored-markdown/plugin-traq": "workspace:*",

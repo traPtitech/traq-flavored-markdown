@@ -3,7 +3,7 @@ import type {
   InlinePreviewEditing,
   SourceAnalysis,
   SourceNode
-} from '@traq-flavored-markdown/sdk/editor'
+} from '@traq-flavored-markdown/editor-core'
 
 import { type NodeVariant, names } from '../nodes.js'
 

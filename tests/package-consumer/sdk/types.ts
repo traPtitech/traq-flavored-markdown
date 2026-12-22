@@ -1,4 +1,5 @@
 import type { Node as UnknownNode } from '@traq-flavored-markdown/core'
+import type { EditorPrefix } from '@traq-flavored-markdown/editor-core'
 import {
   type Reference,
   names
@@ -10,7 +11,6 @@ import {
 } from '@traq-flavored-markdown/profile-traq/editor'
 import type { NodeVariant } from '@traq-flavored-markdown/profile-traq/nodes'
 import type { Document } from '@traq-flavored-markdown/sdk'
-import type { EditorPrefix } from '@traq-flavored-markdown/sdk/editor'
 import {
   type EmbeddedKind,
   type MessageExtraction,

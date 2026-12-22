@@ -1,0 +1,158 @@
+import type { Editor, JSONContent } from '@tiptap/core'
+import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { assertEditorRange } from '@traq-flavored-markdown/editor-core'
+
+import type { InputPart, ReferenceCodec } from '../../types.js'
+import { editInput } from './editOperation.js'
+import { inputHistory } from './history.js'
+import { StoredReference, readReferenceAttrs } from './referenceAttrs.js'
+
+export const partsToInlineContent = <R>(
+  parts: readonly InputPart<R>[],
+  codec: ReferenceCodec<R> | undefined
+): JSONContent[] =>
+  parts.flatMap<JSONContent>(part => {
+    if (part.type === 'text') {
+      return part.text ? [{ type: 'text', text: part.text }] : []
+    }
+
+    if (!codec) throw new TypeError('Missing reference codec')
+
+    const source = part.originalSource ?? codec.encode(part.reference)
+    if (typeof source !== 'string' || !source) {
+      throw new TypeError('Expected a nonempty encoded reference')
+    }
+
+    return [
+      {
+        type: 'reference',
+        attrs: {
+          reference: new StoredReference(source, part.reference)
+        }
+      }
+    ]
+  })
+
+export const partsToContent = <R>(
+  parts: readonly InputPart<R>[],
+  codec: ReferenceCodec<R>
+): JSONContent => ({
+  type: 'doc',
+
+  content: [
+    {
+      type: 'paragraph',
+
+      content: partsToInlineContent(parts, codec)
+    }
+  ]
+})
+
+export function scanInput<R>(source: string, codec: ReferenceCodec<R>) {
+  const parts: InputPart<R>[] = []
+  let offset = 0
+
+  for (const match of codec.scan(source)) {
+    assertEditorRange(source, match)
+    const { from, to, reference } = match
+
+    if (from < offset || from === to) {
+      throw new RangeError('Expected ordered, nonempty reference ranges')
+    }
+
+    if (offset < from) {
+      parts.push({ type: 'text', text: source.slice(offset, from) })
+    }
+
+    parts.push({
+      type: 'reference',
+      reference,
+      originalSource: source.slice(from, to)
+    })
+
+    offset = to
+  }
+
+  if (offset < source.length) {
+    parts.push({ type: 'text', text: source.slice(offset) })
+  }
+
+  return parts
+}
+
+export function serializeInput<R>(
+  parts: readonly InputPart<R>[],
+  codec: ReferenceCodec<R>
+) {
+  return parts
+    .map(part =>
+      part.type === 'text'
+        ? part.text
+        : (part.originalSource ?? codec.encode(part.reference))
+    )
+    .join('')
+}
+
+export const sourceToContent = <R>(source: string, codec: ReferenceCodec<R>) =>
+  partsToContent(scanInput(source, codec), codec)
+
+export const contentToParts = <R = unknown>(
+  doc: ProseMirrorNode | Fragment
+): InputPart<R>[] => {
+  const parts: InputPart<R>[] = []
+
+  doc.descendants(node => {
+    if (node.isText) {
+      parts.push({ type: 'text', text: node.text ?? '' })
+    } else if (node.type.name === 'reference') {
+      parts.push({
+        type: 'reference',
+        ...readReferenceAttrs<R>(node)
+      })
+    }
+  })
+
+  return parts
+}
+
+export const readInputDocument = <R>(
+  editor: Editor,
+  codec: ReferenceCodec<R>
+) => serializeInput(contentToParts<R>(editor.state.doc), codec)
+
+export const loadInputDocument = (editor: Editor, content: JSONContent) => {
+  editor.commands.setContent(content, { emitUpdate: false })
+
+  if (inputHistory.spec.key) editor.unregisterPlugin(inputHistory.spec.key)
+
+  editor.registerPlugin(inputHistory)
+}
+
+export const replaceInputDocument = <R>(
+  editor: Editor,
+  source: string,
+  codec: ReferenceCodec<R>
+) => {
+  if (source === readInputDocument(editor, codec)) return false
+
+  const next = editor.schema.nodeFromJSON(sourceToContent(source, codec))
+  const from = editor.state.doc.content.findDiffStart(next.content)
+  const end = editor.state.doc.content.findDiffEnd(next.content)
+  if (from === null || !end) return false
+
+  const overlap = from - Math.min(end.a, end.b)
+  const to = end.a + Math.max(0, overlap)
+  const nextTo = end.b + Math.max(0, overlap)
+
+  editInput(editor, () => {
+    const transaction = editor.state.tr.replaceWith(
+      from,
+      to,
+      next.slice(from, nextTo).content
+    )
+
+    editor.view.dispatch(transaction.setMeta('preventUpdate', true))
+  })
+
+  return true
+}

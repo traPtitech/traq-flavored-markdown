@@ -29,7 +29,8 @@ export const owners = {
       'plugin-extensions',
       'plugin-traq',
       'profile-commonmark',
-      'sdk'
+      'sdk',
+      'editor-core'
     ]
   },
   sdk: {
@@ -60,9 +61,17 @@ export const owners = {
       'plugin-traq'
     ]
   },
-  'vue-editor': {
-    directory: 'packages/vue-editor',
+  'editor-core': {
+    directory: 'packages/editor/core',
     allows: ['core', 'sdk']
+  },
+  'editor-engine': {
+    directory: 'packages/editor/engine',
+    allows: ['editor-core']
+  },
+  'editor-vue': {
+    directory: 'packages/editor/vue',
+    allows: ['editor-core', 'editor-engine']
   }
 } as const
 
@@ -74,10 +83,12 @@ export const npmPackages = {
   'plugin-commonmark': 'plugin-commonmark',
   'plugin-extensions': 'plugin-extensions',
   'plugin-traq': 'plugin-traq',
-  'profile-traq': 'profile-traq',
   sdk: 'sdk',
+  'editor-core': 'editor-core',
+  'profile-traq': 'profile-traq',
   'runtime-traq': 'traq',
-  'vue-editor': 'vue-editor'
+  'editor-engine': 'editor',
+  'editor-vue': 'editor-vue'
 } as const satisfies Partial<Record<WorkspaceOwner, string>>
 
 export type PackageName = keyof typeof npmPackages

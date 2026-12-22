@@ -6,57 +6,9 @@ import {
 import { Document, FlatInput } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
-import { createEditingAnalyzer, planLineBreak } from '../../src/editor/index.js'
 import { createSyntaxDocument } from '../../src/runtime/syntax.js'
 
 const schema = new DocumentSchema([]).withUnknownNodes()
-
-test('source editing uses the application’s node roles and list syntax', () => {
-  const source = '@a item'
-  const kind = 'app.lettered_item'
-  const customSchema = new DocumentSchema([defineNode(kind, () => true)])
-  const flat = new FlatInput(source, [
-    {
-      parent: -1,
-      end: 1,
-      node: { kind, span: { start: 0, end: source.length }, data: {} }
-    }
-  ])
-  const parsed = createSyntaxDocument(flat, customSchema, documentLimits, {
-    nodes: [
-      {
-        content: [{ start: 3, end: 7 }],
-        markers: [
-          { kind: 'open', spans: [{ start: 0, end: 2 }] },
-          {
-            kind: 'prefix',
-            spans: [{ start: 0, end: 3 }],
-            columns: 3,
-            text: '@a '
-          }
-        ]
-      }
-    ],
-    detached: []
-  })
-  const analyze = createEditingAnalyzer({
-    role: node => (node.kind === kind ? 'list' : undefined),
-    quotePrefix: '| ',
-    listMarkers: () => ({ next: '@b', child: '@a' })
-  })
-
-  const cursor = source.length
-  const plan = planLineBreak(
-    source,
-    { from: cursor, to: cursor },
-    {
-      analyze: () => analyze(parsed)
-    }
-  )
-
-  expect(plan.changes).toEqual([{ from: cursor, to: cursor, text: '\n@b ' }])
-  expect(plan.completion?.child).toBe('   @a ')
-})
 
 function flatInput() {
   return new FlatInput('😀 **x**', [
@@ -93,28 +45,6 @@ function records() {
     detached: [{ kind: 'definition', spans: [{ start: 0, end: 4 }] }]
   }
 }
-
-test('editor ranges use UTF-16 and are cached by syntax document', () => {
-  const parse = () =>
-    createSyntaxDocument(flatInput(), schema, documentLimits, records())
-  const document = parse()
-  const analyze = createEditingAnalyzer({
-    role: () => undefined,
-    quotePrefix: '> ',
-    listMarkers: marker => ({ next: marker, child: marker })
-  })
-  const analysis = analyze(document)
-
-  expect(analysis.document).toBe(document)
-  expect(analyze(document)).toBe(analysis)
-  expect(analyze(parse())).not.toBe(analysis)
-  expect(analysis.nodes).toHaveLength(1)
-  expect(analysis.nodes[0]?.node).toBe(document.nodeAt(1))
-  expect(analysis.nodes[0]?.content).toEqual([{ from: 5, to: 6 }])
-  expect(analysis.detached).toEqual([
-    { kind: 'definition', ranges: [{ from: 0, to: 2 }] }
-  ])
-})
 
 test('a syntax document owns the nodes, facts and detached markers together', () => {
   const input = records()

@@ -1,11 +1,11 @@
+import { planIndent, planLineBreak } from '@traq-flavored-markdown/editor-core'
+import type { EditPlan } from '@traq-flavored-markdown/editor-core'
 import {
   analyzeForEditing,
   describeSource,
   isLiteralSource
 } from '@traq-flavored-markdown/profile-traq/editor'
 import { names } from '@traq-flavored-markdown/profile-traq/nodes'
-import { planIndent, planLineBreak } from '@traq-flavored-markdown/sdk/editor'
-import type { EditPlan } from '@traq-flavored-markdown/sdk/editor'
 import { ast } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { afterAll, expect, test } from 'bun:test'

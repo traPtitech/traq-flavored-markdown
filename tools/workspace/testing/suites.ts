@@ -30,6 +30,7 @@ export const suites = {
       'JavaScript and local test fixtures; no parser Wasm or Go process',
     include: [
       'packages/core/typescript/tests/**/*.spec.ts',
+      'packages/editor/core/typescript/tests/unit/**/*.spec.ts',
       'packages/plugins/*/typescript/tests/**/*.spec.ts',
       'packages/sdk/typescript/tests/**/*.spec.ts',
       'packages/profiles/traq/typescript/tests/**/*.spec.ts',

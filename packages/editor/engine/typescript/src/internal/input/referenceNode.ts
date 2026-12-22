@@ -1,0 +1,146 @@
+import { Node } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
+import {
+  type Command,
+  NodeSelection,
+  Plugin,
+  TextSelection
+} from '@tiptap/pm/state'
+
+import type { EditorMountOptions } from '../../lifecycle.js'
+import { compositionSafeShortcuts, isComposingInput } from './composition.js'
+import { readReferenceAttrs } from './referenceAttrs.js'
+import { syncInputSelection } from './selection.js'
+
+const reopenReference =
+  <R>(editText: (reference: R) => string): Command =>
+  (state, dispatch) => {
+    const { selection } = state
+
+    const node =
+      selection instanceof NodeSelection
+        ? selection.node
+        : selection.empty
+          ? selection.$from.nodeBefore
+          : null
+
+    if (node?.type.name !== 'reference') return false
+
+    if (dispatch) {
+      const from = selection.empty
+        ? selection.from - node.nodeSize
+        : selection.from
+
+      const text = editText(readReferenceAttrs<R>(node).reference)
+
+      // 再編集に戻す操作は、直前の補完確定とは独立して Undo できるようにする。
+      const tr = closeHistory(state.tr).insertText(
+        text,
+        from,
+        from + node.nodeSize
+      )
+
+      tr.setSelection(TextSelection.create(tr.doc, from + text.length))
+      dispatch(tr.scrollIntoView())
+    }
+
+    return true
+  }
+
+export const referenceNode = <R>(
+  label: (reference: R) => string,
+  isComposing?: () => boolean,
+  editText: (reference: R) => string = label,
+  mountReference?: EditorMountOptions<R>['mountReference']
+) =>
+  Node.create({
+    name: 'reference',
+    group: 'inline',
+    inline: true,
+    atom: true,
+    selectable: true,
+
+    addAttributes: () => ({
+      reference: { default: null }
+    }),
+
+    // クリップボードから参照を取り込む際は、検証済みのデータのみ許可する。
+    renderHTML: ({ node }) => [
+      'span',
+      { class: 'reference-token', contenteditable: 'false' },
+      label(readReferenceAttrs<R>(node).reference)
+    ],
+
+    renderText: ({ node }) => label(readReferenceAttrs<R>(node).reference),
+
+    addNodeView:
+      () =>
+      ({ node, view }) => {
+        const dom = view.dom.ownerDocument.createElement('span')
+        dom.className = 'reference-token'
+        dom.contentEditable = 'false'
+        const { reference } = readReferenceAttrs<R>(node)
+
+        if (mountReference) {
+          const destroy = mountReference(dom, reference, () => label(reference))
+          return { dom, destroy }
+        }
+
+        dom.textContent = label(reference)
+        return { dom }
+      },
+
+    addProseMirrorPlugins: () => [
+      new Plugin({
+        props: {
+          handleDOMEvents: {
+            beforeinput: (view, event) => {
+              if (
+                event.inputType !== 'deleteContentBackward' ||
+                !event.cancelable ||
+                isComposingInput(view, event, isComposing) ||
+                !view.editable ||
+                !reopenReference(editText)(
+                  syncInputSelection(view),
+                  view.dispatch
+                )
+              ) {
+                return false
+              }
+
+              event.preventDefault()
+              return true
+            }
+          }
+        }
+      })
+    ],
+
+    addKeyboardShortcuts() {
+      return compositionSafeShortcuts(
+        {
+          Backspace: () =>
+            reopenReference(editText)(
+              this.editor.state,
+              this.editor.view.dispatch
+            ),
+
+          Delete: () => {
+            const { selection, tr } = this.editor.state
+            const node = selection.$from.nodeAfter
+
+            if (!selection.empty || node?.type.name !== 'reference') {
+              return false
+            }
+
+            this.editor.view.dispatch(
+              tr.delete(selection.from, selection.from + node.nodeSize)
+            )
+
+            return true
+          }
+        },
+        isComposing
+      )
+    }
+  })

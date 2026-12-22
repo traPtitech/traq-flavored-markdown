@@ -1,0 +1,63 @@
+.markdown-editor {
+  min-width: 0;
+  overflow-y: auto;
+  cursor: text;
+}
+
+[data-tfm-editor] {
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: 1.5em;
+}
+
+[data-tfm-editor] p {
+  margin: 0;
+  white-space: pre-wrap;
+
+  unicode-bidi: plaintext;
+}
+
+[data-tfm-editor][data-tfm-empty='true']::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  color: var(--tfm-editor-placeholder-color, inherit);
+  opacity: var(--tfm-editor-placeholder-opacity, 0.5);
+  pointer-events: none;
+}
+
+[data-tfm-editor] .markdown-editor-vertical-caret {
+  display: inline;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+
+[data-tfm-editor] .ProseMirror-hideselection *::selection {
+  color: currentColor;
+}
+
+[data-tfm-editor] .markdown-input-container-guide {
+  display: inline-flex;
+  height: 1em;
+  vertical-align: -0.15em;
+  user-select: none;
+}
+
+[data-tfm-editor] .markdown-input-hidden {
+  font-size: 0;
+  line-height: 0;
+  white-space: normal;
+  padding: 0;
+  border: 0;
+}
+
+.markdown-editor-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

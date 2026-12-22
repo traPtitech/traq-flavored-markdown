@@ -1,0 +1,89 @@
+import { type EditorState, TextSelection } from '@tiptap/pm/state'
+
+import { selection } from '../selection.js'
+import type {
+  EditorContentValue,
+  EditorEdit,
+  EditorRange,
+  EditorSnapshot,
+  ReferenceCodec
+} from '../types.js'
+import { replaceInput } from './input/commands.js'
+import {
+  checkedDocumentRange,
+  toDocumentPosition
+} from './input/coordinates.js'
+import { applyMarkdownLineBreak } from './markdown/lineBreak.js'
+import type { createSnapshots } from './snapshot.js'
+
+export function createDraft<R>(
+  state: EditorState,
+  snapshot: ReturnType<typeof createSnapshots<R>>,
+  initial: EditorSnapshot<R>,
+  codec: ReferenceCodec<R>,
+  singleLine: boolean,
+  markdown: boolean,
+  signal: AbortSignal
+) {
+  // Only dispatch the finished transaction. Intermediate edits stay out of plugins and history.
+  const transaction = state.tr
+  let current = initial
+  let open = true
+
+  function active() {
+    if (signal.aborted) return false
+    if (!open) throw new Error('This edit has already finished')
+    return true
+  }
+
+  function changed() {
+    const previous = current
+    current = snapshot(transaction, current)
+    return current !== previous
+  }
+
+  function replace(range: EditorRange, value: EditorContentValue<R>) {
+    if (!active()) return false
+    const target = checkedDocumentRange(current.document.text, range)
+    return (
+      replaceInput(transaction, target, value, codec, singleLine) && changed()
+    )
+  }
+
+  const edit: EditorEdit<R> = {
+    signal,
+    get snapshot() {
+      return current
+    },
+    insert: value => replace(current.selection, value),
+    delete: (range = current.selection) => replace(range, ''),
+    replace,
+    setSelection({ anchor, head }) {
+      if (!active()) return false
+      checkedDocumentRange(current.document.text, selection.range(anchor, head))
+      transaction.setSelection(
+        TextSelection.create(
+          transaction.doc,
+          toDocumentPosition(anchor),
+          toDocumentPosition(head)
+        )
+      )
+      return changed()
+    },
+    insertLineBreak(options) {
+      if (!active() || singleLine) return false
+      if (!markdown) return replace(current.selection, '\n')
+
+      applyMarkdownLineBreak(state, transaction, options)
+      return changed()
+    }
+  }
+
+  return {
+    edit: Object.freeze(edit),
+    transaction,
+    close() {
+      open = false
+    }
+  }
+}

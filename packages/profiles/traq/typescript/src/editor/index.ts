@@ -4,13 +4,13 @@ import {
   type InlinePreview,
   type MarkdownServices,
   createEditingAnalyzer
-} from '@traq-flavored-markdown/sdk/editor'
+} from '@traq-flavored-markdown/editor-core'
 
 import { type NodeVariant, names } from '../nodes.js'
 import { describeSource } from './source.js'
 
 export { describeSource, isLiteralSource } from './source.js'
-export type { MarkdownServices } from '@traq-flavored-markdown/sdk/editor'
+export type { MarkdownServices } from '@traq-flavored-markdown/editor-core'
 
 /** The host owns both services and can share them across editor instances. */
 export function createMarkdownServices<Host>({

@@ -25,7 +25,7 @@ const byName = new Map(
 for (const owner of graph.order) {
   const manifest = manifests[owner]
 
-  if (owner === 'sdk' || owner === 'vue-editor') {
+  if (owner === 'sdk' || owner.startsWith('editor-')) {
     const dependencies = Object.keys({
       ...manifest.dependencies,
       ...manifest.peerDependencies
@@ -93,6 +93,11 @@ async function checkDevelopmentTree(
     const cwd = path.join(root, directory)
     if (!existsSync(cwd)) continue
 
+    const sharedHelpers =
+      root === packageRoot('editor-vue') && directory === 'typescript/tests'
+        ? path.join(packageRoot('editor-engine'), 'typescript/tests/helpers')
+        : undefined
+
     for await (const relative of new Bun.Glob('**/*.{ts,tsx,vue}').scan({
       cwd,
       onlyFiles: true
@@ -116,6 +121,7 @@ async function checkDevelopmentTree(
           specifier,
           manifest,
           workspaceExports,
+          sharedHelpers,
           fixturesRoot
         })
       }

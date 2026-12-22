@@ -47,14 +47,21 @@ export function validateTypescriptDependency(options: {
     fail('host runtime dependency in a public package: ' + specifier)
   }
 
+  const name = dependencyName(specifier)
+
   if (
-    owner !== 'vue-editor' &&
-    /^(?:vue$|@vueuse\/|@tiptap\/)/.test(specifier)
+    owner !== 'editor-vue' &&
+    (name === 'vue' || name.startsWith('@vue/') || name.startsWith('@vueuse/'))
   ) {
     fail('UI dependency in a portable package')
   }
 
-  const name = dependencyName(specifier)
+  if (
+    (name.startsWith('@tiptap/') || name.startsWith('prosemirror-')) &&
+    owner !== 'editor-engine'
+  ) {
+    fail('Editor implementation dependency outside the editor engine')
+  }
 
   const dependency = owners.get(name)
 
@@ -96,6 +103,7 @@ export function validateDevelopmentDependency({
   specifier,
   manifest,
   workspaceExports,
+  sharedHelpers,
   fixturesRoot
 }: {
   root: string
@@ -103,6 +111,7 @@ export function validateDevelopmentDependency({
   specifier: string
   manifest: NpmManifest
   workspaceExports: ReadonlyMap<string, readonly string[]>
+  sharedHelpers?: string | undefined
   fixturesRoot: string
 }): void {
   const clean = specifier.split('?')[0]!
@@ -111,8 +120,9 @@ export function validateDevelopmentDependency({
     const resolved = path.resolve(path.dirname(file), clean)
     const sharedFixture =
       path.extname(resolved) === '.json' && isWithin(fixturesRoot, resolved)
+    const sharedHelper = sharedHelpers && isWithin(sharedHelpers, resolved)
 
-    if (!isWithin(root, resolved) && !sharedFixture) {
+    if (!isWithin(root, resolved) && !sharedFixture && !sharedHelper) {
       throw new Error(file + ': import escapes package ownership: ' + specifier)
     }
 

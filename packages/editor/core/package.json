@@ -1,0 +1,44 @@
+{
+  "name": "@traq-flavored-markdown/editor-core",
+  "version": "0.4.7",
+  "description": "Markdown source analysis, reference projections and editing plans.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/traPtitech/traq-flavored-markdown.git",
+    "directory": "packages/editor/core"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "bun run build:ts",
+    "build:ts": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.build.json",
+    "test": "bun test ./typescript/tests",
+    "typecheck": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.json"
+  },
+  "peerDependencies": {
+    "@traq-flavored-markdown/core": "0.4.7",
+    "@traq-flavored-markdown/sdk": "0.4.7"
+  },
+  "devDependencies": {
+    "@traq-flavored-markdown/core": "workspace:*",
+    "@traq-flavored-markdown/sdk": "workspace:*"
+  }
+}

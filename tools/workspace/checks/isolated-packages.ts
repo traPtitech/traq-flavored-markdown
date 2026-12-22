@@ -10,45 +10,44 @@ const optionalEntries = new Set([
   '@traq-flavored-markdown/plugin-extensions/math'
 ])
 
+export async function installPacked(
+  directory: string,
+  dependencies: Record<string, string>,
+  overrides: Record<string, string>
+) {
+  await Bun.write(
+    path.join(directory, 'package.json'),
+    JSON.stringify({ private: true, type: 'module', dependencies, overrides })
+  )
+
+  await captureProcess(
+    process.platform === 'win32' ? 'npm.cmd' : 'npm',
+    [
+      'install',
+      '--ignore-scripts',
+      '--no-save',
+      '--no-audit',
+      '--no-fund',
+      '--registry=https://registry.npmjs.org'
+    ],
+    directory
+  )
+}
+
 /** Each consumer declares one public package; npm resolves its actual peer graph. */
 export async function checkIsolatedPackages(
   packages: {
     name: string
-    archive: string
     root: string
-  }[]
+  }[],
+  overrides: Record<string, string>
 ) {
-  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
-
-  const overrides = Object.fromEntries(
-    packages.map(item => [
-      item.name,
-      `file:${item.archive.replaceAll('\\', '/')}`
-    ])
-  )
-
   const check = async (item: (typeof packages)[number]) => {
     await withTempDirectory('markdown-isolated-', async directory => {
-      await Bun.write(
-        path.join(directory, 'package.json'),
-        JSON.stringify({
-          private: true,
-          type: 'module',
-          dependencies: { [item.name]: overrides[item.name] },
-          overrides
-        })
-      )
-
-      await captureProcess(
-        npm,
-        [
-          'install',
-          '--ignore-scripts',
-          '--no-audit',
-          '--no-fund',
-          '--registry=https://registry.npmjs.org'
-        ],
-        directory
+      await installPacked(
+        directory,
+        { [item.name]: overrides[item.name] },
+        overrides
       )
 
       const manifest = await readPackageManifest(
