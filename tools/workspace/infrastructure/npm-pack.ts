@@ -1,8 +1,9 @@
-import { isRecord, parseJson } from '../infrastructure/json.ts'
+import { isRecord, parseJson } from './json.ts'
 
 type PackedPackage = {
   name: string
   filename: string
+  integrity: string
   files: { path: string }[]
 }
 
@@ -15,13 +16,19 @@ export function readNpmPack(output: string, name: string): PackedPackage {
   const packed = isRecord(parsed)
     ? parsed[name]
     : items.find(result => isRecord(result) && result.name === name)
+
   if (
     !isRecord(packed) ||
     packed.name !== name ||
     typeof packed.filename !== 'string' ||
+    !packed.filename ||
     !Array.isArray(packed.files)
   ) {
     throw new Error(invalidPackage)
+  }
+
+  if (typeof packed.integrity !== 'string' || !packed.integrity.trim()) {
+    throw new Error(invalidPackage + ': missing integrity')
   }
 
   const rows: unknown[] = packed.files
@@ -33,5 +40,5 @@ export function readNpmPack(output: string, name: string): PackedPackage {
     return { path: file.path }
   })
 
-  return { name, filename: packed.filename, files }
+  return { name, filename: packed.filename, integrity: packed.integrity, files }
 }

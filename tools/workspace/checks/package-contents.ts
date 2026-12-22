@@ -1,12 +1,12 @@
 import path from 'node:path'
 
 import { jsonObject, jsonString, readJson } from '../infrastructure/json.ts'
+import { readNpmPack } from '../infrastructure/npm-pack.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { readNpmPackageGraph } from '../package-graph.ts'
 import { packageRoot, repositoryRoot, runtimeTraqRoot } from '../paths.ts'
 import { checkIsolatedPackages, installPacked } from './isolated-packages.ts'
-import { readNpmPack } from './npm-pack.ts'
 
 const capture = (command: string, args: string[], cwd: string) =>
   captureProcess(command, args, cwd, {
