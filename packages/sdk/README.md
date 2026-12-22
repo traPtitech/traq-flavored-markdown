@@ -132,129 +132,96 @@ or `ExpectedContractID` in Go to require a specific artifact contract.
 
 ### Kotlin Multiplatform
 
-Applications can depend on the [traQ runtime](../runtimes/traq/kotlin/README.md)
-in `commonMain`. It brings in `jp.traq.markdown:sdk` and provides the
-`withParser` entry point. Pass an immutable `Grammar` to reuse the same
-parser throughout a block.
+Add the [traQ runtime](../runtimes/traq/kotlin/README.md#use-from-another-project)
+to `commonMain`. It includes `jp.traq.markdown:sdk`. Compile the grammar once
+and select the result type with `withOutput`.
 
 ```kotlin
-import jp.traq.markdown.plugins.extensions.Syntax.MATH
 import jp.traq.markdown.profile.traq.v1
-import jp.traq.markdown.runtime.traq.withParser
+import jp.traq.markdown.runtime.traq.withRuntime
+import jp.traq.markdown.sdk.ast
 
-fun parseMessages(sources: List<String>) = withParser(v1.without(MATH)) {
-    sources.map { parse(it) }
-}
+fun parseMessages(sources: List<String>) =
+    withRuntime { runtime ->
+        val grammar = runtime.compile(v1)
+        val parser = grammar.withOutput(ast)
+        sources.map(parser::parse)
+    }
 ```
 
-Use `withParser(v1) { ... }` for the complete traQ profile. To select
-individual plugins, import `jp.traq.markdown.profile.traq.grammarOf` and
-pass `grammarOf(CORE, MATH)` to `withParser`. The [Kotlin example](../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt)
-compares all three grammars.
+`grammar.withOutput(output)` prepares a `Parser<T>` for an `Output<T>`.
+Both `parse(source)` and `parseInline(source)` return `T`. Select `ast` for a `Document`,
+`ast.withSyntax()` for a `SyntaxDocument`, or `ast.map { it.nodeCount }`
+for an `Int`. Use [`combine`](../runtimes/traq/kotlin/README.md#process-messages)
+to compute several results in a single parse.
 
-`withParser` infers the runtime type of the parser. Use `Parser<*>` in helpers
-that work with any runtime. A helper that selects traQ outputs takes
-`Parser<Traq>`, where `Traq` is defined in `jp.traq.markdown.runtime.traq`.
+A `SyntaxDocument` is a `Document`. Read its source markers with
+`document.syntaxFor(node)` and `document.detachedMarkers`. A node without
+syntax facts returns `null`. A node from another document raises
+`IllegalArgumentException`. Use `document.slice(span)` for UTF-8 byte ranges.
 
-`parse(source)` and `parseInline(source)` return a validated `Document`.
-The [traQ runtime](../runtimes/traq/kotlin/README.md#process-a-message-with-the-kotlin-dsl)
-provides overloads that take a trailing lambda. Select outputs together
-and read the selected values from the returned `ParseResult`. For example,
-`parse(source) { ast(); plainText() }` provides `requireDocument()` and
-`requirePlainText()`. Requiring an unselected output throws
-`IllegalStateException`. Use `Origin(baseUrl)` for a link origin.
-
-Use `parseWithSyntax` or `parseInlineWithSyntax` for a document and source
-markers. Syntax ranges and error spans use Core's UTF-8 `Span` type.
-Use `document.slice(span)` for syntax ranges and `parsed.syntaxFor(node)`
-to look up a node in the returned document. The result is null when there are no syntax facts
-for that node. Passing a node from a different snapshot is an error.
-`parsed.detachedMarkers` contains markers that belong to no individual node.
-
-Read the grammar catalog and resource limits from the runtime's top-level
-`capabilities` property. Import `jp.traq.markdown.profile.traq.schema` to
-build documents with the traQ schema. The [Core API](../core/README.md#kotlin-multiplatform)
-supports traversal and source edits after the parser block ends.
+`withRuntime` closes the runtime and its handles on exit. Documents remain
+available for [traversal and source edits](../core/README.md#kotlin-multiplatform).
+For a long-lived runtime, call `createRuntime()` and close it during teardown.
 
 #### Implementing a Kotlin runtime
 
 Depend on `jp.traq.markdown:sdk` and the schemas your runtime supports.
-Application code uses `jp.traq.markdown.sdk` and the runtime's DSL without
-opting in. Runtime implementations opt in to `jp.traq.markdown.sdk.spi`
-with `@OptIn(RuntimeImplementationApi::class)`. The Kotlin SDK works with UTF-8 and
-[TFMB](../runtimes/traq/binary.md) byte arrays. The backend owns library
-loading, ABI checks, memory access and cleanup of temporary buffers.
+Opt in to `jp.traq.markdown.sdk.spi.RuntimeImplementationApi` in the runtime
+implementation. Application code can use the public parser API directly.
 
-1. Define a public marker type for your runtime. Create a `RuntimeBinding<R, B>`
-   with that marker as `R` and your parser backend type as `B`. Supply a
-   `DocumentSchema`, the runtime's ordered payload layout and its input
-   and output limits. The binding derives TFMB
-   readers and writers from the [node schemas](../core/README.md#define-a-kotlin-node).
-   It checks field names, types, enum labels and variant tags against the
-   advertised layout before opening a backend. Use canonical node names in the
-   layout. Supply `catalog` to expose a read-only snapshot of the backend's
-   supported rule orders, plugins, variants and rules.
-   Aliases are accepted when constructing documents and resolve to the
-   canonical name before encoding. If the backend uses the
-   TFMB source text flag, pass the metadata's `SourceTextLayout(kind, field)`
-   as `sourceText` to `RuntimeBinding`.
-2. Implement `ParserBackend`. Return owned bytes from `parse` and
-   `parseWithSyntax`. Release the backend's resources in `close()`.
-3. Lend a `Parser<R>` to callers with `RuntimeBinding.withParser`. Declare
-   runtime-specific extensions on `Parser<R>` with your concrete marker.
-   Call `binding.encodeGrammar(grammar)` to encode the selection and check
-   its size before opening the backend.
+Create a `RuntimeBinding` with a `DocumentSchema`, the ordered payload
+layout and byte limits. The binding checks canonical node names and field
+shapes against the [node schemas](../core/README.md#define-a-kotlin-node).
+Supply `sourceText = SourceTextLayout(kind, field)` for a source-backed
+payload field and `catalog` for a read-only grammar catalog. Share this
+binding across independent runtime sessions.
 
 ```kotlin
 import jp.traq.markdown.sdk.Grammar
-import jp.traq.markdown.sdk.spi.ParserBackend
+import jp.traq.markdown.sdk.ast
+import jp.traq.markdown.sdk.spi.GrammarBackend
 import jp.traq.markdown.sdk.spi.RuntimeBinding
 import jp.traq.markdown.sdk.spi.RuntimeImplementationApi
 
-class ExampleRuntime private constructor()
-
 @OptIn(RuntimeImplementationApi::class)
 internal fun parseMessages(
-    binding: RuntimeBinding<ExampleRuntime, ParserBackend>,
-    open: (ByteArray) -> ParserBackend,
+    binding: RuntimeBinding,
+    open: (ByteArray) -> GrammarBackend,
     grammar: Grammar,
-    messages: List<String>,
-) = binding.withParser(open = { open(binding.encodeGrammar(grammar)) }) {
-    messages.map { parse(it) }
+    sources: List<String>,
+) = binding.openRuntime().use { session ->
+    val compiled = session.openGrammar { open(binding.encodeGrammar(grammar)) }
+    val parser = compiled.withOutput(ast)
+    sources.map(parser::parse)
 }
 ```
 
-The SDK serializes calls on each backend, decodes replies outside the lock
-and closes the backend when the block exits. If opening fails, the factory
-must release any resources it acquired before throwing.
+Implement `GrammarBackend` for one compiled grammar. Both parse methods
+accept UTF-8 source and a parse mode. Return owned bytes in the
+[binary format](../runtimes/traq/binary.md). Use TFMB for `parse` and
+TFMR with a document and syntax markers for `parseWithSyntax`.
+Return engine errors in the shared JSON envelope. Release native resources
+in `close()` and clean up partially opened handles if the factory fails.
 
-When exposing your own inline DSL, keep backend creation inside a non-inline
-factory. `binding.openParser` and `binding.openConsumer` return a
-`BackendSession` that the factory's caller must close. Borrow its value
-inside `use`, for example `session.use { it.value.parse(source) }`. Prefer
-`withParser` and `withConsumer` when the binding can manage the entire scope.
+- For native outputs, implement `GrammarBackend.prepare(options)`. The SDK
+  supplies the selected document and syntax flags and ordered jobs once.
+  The returned `PreparedBackend` accepts each source and mode and returns
+  a TFMR reply with the requested sections and ordered JSON results.
+- Use `binding.output(request, decode)` for a stateless job. For processing
+  existing documents, use `session.openConsumer { ... }` with a
+  `DocumentBackend`. The returned `DocumentConsumer` sends a standalone TFMB
+  frame from `consume(document)`. Its `output(request, decode)` method
+  binds a job to that session. Use `decodeReply` for a JSON envelope.
 
-For runtime-specific operations, use `binding.call(parser, request) { backend, bytes -> ... }`
-on the binding that opened the parser. The binding checks request size before
-calling the backend and reply size before returning to the caller. Use
-`binding.checkedInput(bytes)` to check options before opening a consumer.
-Call `parser.checkOpen()` before invoking a request builder. Prepare the
-request before the backend call.
-Borrow the backend only inside the callback and return owned bytes. Decode
-the reply in the runtime after the call. For TFMR projections,
-`binding.codec.decodeProjection(bytes, source, includeDocument, resultCount, includeSyntax)`
-checks the requested sections and the result count. It returns the requested
-document and syntax plus the ordered results. Use `binding.codec.encode(document)` for a standalone
-frame. Decode custom response formats inside `decodeProtocol(context) { ... }`
-to report malformed data as `ProtocolException`. Keep backend calls and
-application callbacks outside that block so their own errors propagate.
+The SDK serializes parsing and reply validation per grammar. Keep result
+decoders free of application callbacks. The SDK runs `map` and `combine`
+callbacks after releasing the grammar lock. A malformed parse reply raises
+`ProtocolException` and closes the affected grammar and its parsers.
 
-For standalone processing, `RuntimeBinding.withConsumer` lends a
-`DocumentConsumer` backed by a `DocumentBackend`. Its `consume(document)`
-sends a standalone TFMB frame and returns the backend's bytes. Runtimes
-using the shared JSON envelope can call `decodeReply` on those bytes.
 See the [in-memory backend test](kotlin/src/commonTest/kotlin/jp/traq/markdown/sdk/spi/RuntimeBindingTest.kt)
-for a complete example using a custom node type.
+for a custom schema and the [traQ runtime](../runtimes/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/runtime/traq/Sessions.kt)
+for native factories.
 
 ## Runtime extensions
 
@@ -354,7 +321,7 @@ from the Go SDK.
 
 In [Kotlin](../runtimes/traq/kotlin/README.md#select-a-grammar), use
 `v1.without(MATH).with(SPOILER_BANG)`, `grammarOf(CORE, MATH)` or
-`Grammar.of("commonmark", CORE)` with `withParser`.
+`Grammar.of("commonmark", CORE)` with `runtime.compile`.
 
 Inspect `runtime.capabilities.catalog` in TypeScript,
 `runtime.Capabilities().Catalog` in Go or `capabilities.catalog` in Kotlin

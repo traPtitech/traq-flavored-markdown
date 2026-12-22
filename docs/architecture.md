@@ -95,8 +95,9 @@ The runtime resolves names against its catalog and filters each phase's
 rule list to the selected plugins. Catalog-local numeric IDs link metadata
 records. Applications can prepare a grammar before loading a runtime.
 
-Rust applications can start with the same selection through `v1::parser()`
-or customize it through `v1::builder()`. The native `GrammarBuilder` also
+Rust applications use `compile(&v1())` and select typed outputs with
+`grammar.with_output(...)`. A tuple combines several outputs in one parse.
+Applications can customize syntax through `v1::builder()`. The native `GrammarBuilder` also
 supports application-defined plugins and rule precedence.
 
 ## Runtime boundaries
@@ -112,8 +113,8 @@ crate depends on the grammar and processing crates and has no host-specific stat
   Shared Rust signatures generate the parser's entry points and SDK contract.
   The traQ processing extension declares its signatures alongside the runtime.
 - `traq-markdown-c-api` exposes the [native C ABI](../packages/runtimes/traq/include/traq_markdown.h).
-  Each opaque parser handle owns an immutable grammar. Projection jobs use
-  call-local consumers. Standalone extraction and plain-text rendering use
+  A grammar handle parses documents with optional syntax. A prepared parser
+  retains the grammar and its native consumers across calls. Standalone extraction and plain-text rendering use
   independent, reusable handles and accept a serialized document without
   a live parser. Calls borrow host input and return independently owned buffers.
   The generated C header and library expose the same C ABI ID for callers to
@@ -143,57 +144,40 @@ the document payload limit and copy handwritten records and nested lists.
 The [traQ profile](../packages/profiles/traq/README.md) combines these
 schemas and exports `v1` and `grammarOf` using the SDK's `Grammar` type.
 The `Plugin` value lives in Core so plugin modules can declare typed syntax
-selections independently of the SDK. Applications can build and edit traQ
-documents without a native backend.
+selections independently of the SDK. The profile supplies the matching schema to the native binding.
 
 The [Kotlin SDK](../packages/sdk/README.md#kotlin-multiplatform) depends on
-Core. It exposes the parser and grammar values in `jp.traq.markdown.sdk`
-and the backend interfaces in `jp.traq.markdown.sdk.spi`. Runtime authors
-opt in to `RuntimeImplementationApi` to implement backends and run their own
-operations through `RuntimeBinding.call`. Parser clients use the runtime's DSL.
-Each `RuntimeBinding<R, B>` lends a `Parser<R>`. Its `call` callback receives
-the concrete backend type `B` after an identity check against the binding
-that opened the parser. The session pairs that binding with a handle of the
-same backend type.
-The runtime supplies the marker type `R`, so only `Parser<Traq>` accepts traQ
-processing extensions.
-The SDK handles protocol messages, TFMB frames and session lifetime. It derives
-TFMB readers and writers from explicit schema field names and checks them against
-the runtime's advertised layout before opening a session. Each binding
-owns a `DocumentCodec` for frame I/O and an optional immutable grammar
-catalog. The runtime calls `binding.encodeGrammar(grammar)` to serialize
-the selected plugins and check the request size before opening the parser.
-Malformed frames and replies raise `ProtocolException`. Structured backend
-errors propagate as `MarkdownException`.
+Core. Applications use `Grammar`, `Output<T>` and `Parser<T>` from
+`jp.traq.markdown.sdk`. Runtime authors opt in to `RuntimeImplementationApi`
+in `jp.traq.markdown.sdk.spi`. A `RuntimeBinding` checks the ordered payload
+layout against the schema and owns the document codec and grammar catalog.
+Each call to `openRuntime()` creates an independent session that owns its
+grammars and document processors. Each compiled grammar owns its parsers.
 
-[Runtime-traq](../packages/runtimes/traq/kotlin/README.md) combines the SDK
-and profile. It supplies the native backend and processing extensions.
-It checks the C ABI ID, wire contract ID and document limits. It passes
-the native contract's `sourceText` mapping to the SDK's document codec.
-The `parse` and `parseInline` builders register jobs in selection order.
-Each projection defines its wire kind, options and result decoder.
-The runtime returns a `ParseResult` whose `require…()` methods read selected
-outputs and report missing selections. Rust parses a document
-once per request and shares it across jobs. Only `ast()` requests the
-additional transfer and reconstruction of the document in Kotlin.
-The public `capabilities` property exposes the grammar catalog and limits.
+[Runtime-traq](../packages/runtimes/traq/kotlin/README.md) combines the SDK,
+profile and native backend. It checks the C ABI ID, wire contract ID and
+document limits. It passes the native contract's `sourceText` mapping to
+the SDK's document codec. The public `capabilities` property exposes the
+grammar catalog and limits.
 
-Each `withParser`, `withMessageExtractor` or `withPlainTextRenderer` block borrows
-one session. The SDK serializes calls and closes the backend on every exit
-using Kotlin's `use`. The inline entry points borrow a value from a
-`BackendSession`. Non-inline factories select the grammar, encode configuration
-and open native handles. Android and JVM use a shared JNI bridge and iOS uses
-Kotlin/Native cinterop. Both paths copy each reply and free the native buffer
-before returning. Decoding runs after the SDK releases the lock.
+`withRuntime` scopes the runtime with Kotlin's `use`. A call to
+`grammar.withOutput(output)` prepares the native jobs and orders the Kotlin
+transforms. Each call to `parse` or `parseInline` uses one Rust document for
+all jobs. The runtime transfers the tree to Kotlin when an output requests
+`ast` or `ast.withSyntax()`. Android and JVM share a JNI bridge. iOS uses
+Kotlin/Native cinterop. Both paths copy replies and free native buffers.
+
+The SDK serializes parsing and response validation per grammar. A malformed
+preparation or parse reply raises `ProtocolException` and closes the grammar and its parsers.
+Structured engine failures propagate as `MarkdownException`. Kotlin `map`
+and `combine` callbacks run after the SDK releases the grammar lock.
 
 Documents cross this boundary as [TFMB](../packages/runtimes/traq/binary.md).
 The reader checks parent and subtree ranges and feeds nodes directly into
 `schema.buildDocument`. Syntax facts follow the same preorder. The writer
 walks the tree to send existing documents to extractors and renderers.
-Parsing returns a document by default. When a block selects outputs, the
-traQ runtime batches the jobs in one call and requests a document only for
-`ast()`. It owns the request format, the order of the results and their
-JSON decoding. For [TFMR replies](../packages/runtimes/traq/binary.md#composite-reply)
+The SDK encodes jobs in evaluation order and the traQ runtime decodes each
+result according to its requested kind. For [TFMR replies](../packages/runtimes/traq/binary.md#composite-reply)
 the SDK checks the requested sections and result count. The document and
 syntax share a preorder index. Each native job receives one result in order.
 
@@ -277,11 +261,13 @@ own URL acceptance, image domains, raw HTML, spacing, and presentation adapters.
 The traQ `spacing` feature retains additional source blank lines; empty quote
 visibility belongs to presentation. It is not a legacy API compatibility layer.
 
-TypeScript parsers return a document immediately. With `process`, the output map selects native jobs and host callbacks. The traQ runtime parses once in the parser's
-Wasm session and runs the requested native consumers over that validated tree.
-The codec writes the AST into the response when a host consumer needs it or the
-caller requests it as an output. The traQ profile's renderer assembles the HTML
-handlers. Its `adapters` entry point supplies highlighting and math through
+TypeScript and Go compile a grammar once per Wasm instance. Each parser
+prepares a typed output plan. Native jobs share one tree and return a document
+when an output needs it. The SDK validates the reply before releasing the
+grammar lock and running host transforms. Reusing the same output inside a
+combined plan evaluates it once per parse.
+
+The traQ profile's renderer assembles the HTML handlers. Its `adapters` entry point supplies highlighting and math through
 optional plugin integrations.
 
 The contract ID covers wire semantics, including constraints, defaults, ordered
