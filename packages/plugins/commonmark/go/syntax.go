@@ -1,6 +1,8 @@
 package commonmark
 
+import "github.com/traPtitech/traq-flavored-markdown/packages/core/go/syntax"
+
 const (
-	SyntaxCore = "commonmark/core"
-	SyntaxHTML = "commonmark/html"
+	SyntaxCore syntax.Plugin = "commonmark/core"
+	SyntaxHTML syntax.Plugin = "commonmark/html"
 )

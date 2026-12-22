@@ -24,7 +24,7 @@ func newRuntime(t *testing.T) *traqruntime.Runtime {
 func TestProcessSharesDocument(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	parser, err := runtime.NewParser(ctx, traqRecipe)
+	parser, err := runtime.NewParser(ctx, traqGrammar)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestProcessSharesDocument(t *testing.T) {
 func TestProcessCommitsOnlyAfterSuccess(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	parser, err := runtime.NewParser(ctx, traqRecipe)
+	parser, err := runtime.NewParser(ctx, traqGrammar)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestProcessCommitsOnlyAfterSuccess(t *testing.T) {
 func TestNativeProcessingRequiresSameRuntime(t *testing.T) {
 	ctx := t.Context()
 	first, second := newRuntime(t), newRuntime(t)
-	parser, err := first.NewParser(ctx, traqRecipe)
+	parser, err := first.NewParser(ctx, traqGrammar)
 	if err != nil {
 		t.Fatal(err)
 	}

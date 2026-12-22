@@ -1,29 +1,79 @@
 package markdown
 
-import "testing"
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+)
 
-func TestGrammarOwnsInputsAndEdits(t *testing.T) {
-	recipe := GrammarRecipe{Plugins: []string{"base"}, Before: []RulePrecedence{{Rule: "rule"}}}
-	order := []RuleID{1, 2}
-	base := NewGrammar(recipe).WithPlugin("a").WithRuleOrder(order)
-	left, right := base.WithoutPlugin("a"), base.WithPlugin("b")
+func checkConfiguration(t *testing.T, grammar Grammar, want string) {
+	t.Helper()
 
-	recipe.Plugins[0] = "changed"
-	recipe.Before[0].Rule = "changed"
-	order[0] = 3
-	snapshot := left.Configuration()
-	snapshot.Recipe.Plugins[0] = "changed"
-	snapshot.Edits[0].AddPlugin.Plugin = "changed"
-	snapshot.Edits[1].SetRuleOrder.Order[0] = 4
+	got, err := json.Marshal(grammar.Configuration())
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	for _, grammar := range []Grammar{base, left, right} {
-		config := grammar.Configuration()
-		if config.Recipe.Plugins[0] != "base" || config.Recipe.Before[0].Rule != "rule" || config.Edits[0].AddPlugin.Plugin != "a" || config.Edits[1].SetRuleOrder.Order[0] != 1 {
-			t.Fatalf("grammar mutated: %+v", config)
+	if string(got) != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+}
+
+func TestGrammarOfNormalizesSelections(t *testing.T) {
+	const core, spoiler Plugin = "base/core", "custom/spoiler"
+	bang := spoiler.Variant("bang")
+
+	for _, selections := range [][]Selection{
+		{core, bang},
+		{spoiler, core, bang, core},
+		{bang, bang, core, spoiler},
+	} {
+		grammar, err := GrammarOf("example/v1", selections...)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		checkConfiguration(t, grammar, `{"order":"example/v1","plugins":[{"plugin":"base/core"},{"plugin":"custom/spoiler","variant":"bang"}]}`)
+	}
+
+	pipe := spoiler.Variant("pipe")
+	for _, selections := range [][]Selection{{bang, spoiler, pipe}, {pipe, bang}} {
+		_, err := GrammarOf("example/v1", selections...)
+		var detail *Error
+		if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidRequest {
+			t.Fatalf("expected a variant conflict, got %v", err)
+		}
+	}
+}
+
+func TestGrammarDerivationsOwnTheirSelections(t *testing.T) {
+	const spoiler Plugin = "custom/spoiler"
+	selections := []Selection{spoiler.Variant("bang")}
+	base, err := GrammarOf("example/v1", selections...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	selections[0] = Plugin("changed")
+	snapshot := base.Configuration()
+	snapshot.Plugins[0].Plugin = "changed"
+	*snapshot.Plugins[0].Variant.Value = "changed"
+
+	preserved := base.With(spoiler)
+	replaced := base.With(spoiler.Variant("pipe"))
+	removed := base.Without(spoiler).Without(spoiler)
+	restored := removed.With(spoiler)
+
+	for _, grammar := range []Grammar{base, preserved, replaced, removed, restored} {
+		if grammar.Order() != "example/v1" {
+			t.Fatalf("lost order %q", grammar.Order())
 		}
 	}
 
-	if len(base.Configuration().Edits) != 2 || left.Configuration().Edits[2].RemovePlugin == nil || right.Configuration().Edits[2].AddPlugin == nil {
-		t.Fatalf("derived grammars share edits")
-	}
+	const original = `{"order":"example/v1","plugins":[{"plugin":"custom/spoiler","variant":"bang"}]}`
+	checkConfiguration(t, base, original)
+	checkConfiguration(t, preserved, original)
+	checkConfiguration(t, replaced, `{"order":"example/v1","plugins":[{"plugin":"custom/spoiler","variant":"pipe"}]}`)
+	checkConfiguration(t, removed, `{"order":"example/v1","plugins":[]}`)
+	checkConfiguration(t, restored, `{"order":"example/v1","plugins":[{"plugin":"custom/spoiler"}]}`)
 }

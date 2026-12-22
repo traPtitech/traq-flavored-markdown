@@ -1,60 +1,61 @@
 package jp.traq.markdown.runtime.traq
 
-import jp.traq.markdown.core.*
-import jp.traq.markdown.core.schema.*
 import jp.traq.markdown.plugins.commonmark.Syntax.CORE
 import jp.traq.markdown.plugins.commonmark.Text
+import jp.traq.markdown.plugins.extensions.InlineMath
 import jp.traq.markdown.plugins.extensions.Syntax.MATH
+import jp.traq.markdown.plugins.traq.Spoiler
 import jp.traq.markdown.plugins.traq.Stamp
 import jp.traq.markdown.plugins.traq.Syntax
+import jp.traq.markdown.profile.traq.grammarOf
 import jp.traq.markdown.profile.traq.v1
-import jp.traq.markdown.runtime.traq.internal.*
 import jp.traq.markdown.sdk.*
-import jp.traq.markdown.sdk.spi.*
-import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class GrammarTest {
     @Test
-    fun explicitRecipeSupportsOptionalEdits() {
-        val source = ":wave:"
-        val standard = withParser(v1) { parseInline(source) }
-        assertIs<Stamp>(standard.children.single().payload)
-        assertContentEquals(
-            Native.binding.codec.encode(standard),
-            Native.binding.codec.encode(withParser(v1, configure = {}) { parseInline(source) }),
-        )
-        val literal = withParser(v1, configure = { removePlugin(Syntax.STAMP) }) { parseInline(source) }
-        assertIs<Text>(literal.children.single().payload)
+    fun removingAndRestoringMathPreservesTheOriginalGrammar() {
+        val source = "\$x\$"
+        val withoutMath = v1.without(MATH)
+        assertIs<Text>(withParser(withoutMath) { parseInline(source) }.children.single().payload)
+        assertIs<InlineMath>(withParser(withoutMath.with(MATH)) { parseInline(source) }.children.single().payload)
+        assertIs<InlineMath>(withParser(v1) { parseInline(source) }.children.single().payload)
     }
 
     @Test
-    fun configureAloneStartsWithoutPlugins() {
+    fun customGrammarsUseTheProfileRuleOrder() {
         val source = ":wave:"
-        val core = withParser(configure = { addPlugin(CORE) }) { parseInline(source) }
+        val core = withParser(grammarOf(CORE)) { parseInline(source) }
         assertIs<Text>(core.children.single().payload)
-        val explicit = withParser(GrammarRecipe.Empty, configure = { addPlugin(CORE) }) { parseInline(source) }
-        assertContentEquals(Native.binding.codec.encode(explicit), Native.binding.codec.encode(core))
-        val inline =
-            withParser(
-                configure = {
-                    addPlugin(CORE)
-                    addPlugin(Syntax.STAMP)
-                },
-            ) { parseInline(source) }
-        assertIs<Stamp>(inline.children.single().payload)
+
+        val custom = grammarOf(Syntax.STAMP, MATH, CORE)
+        withParser(custom) {
+            assertIs<Stamp>(parseInline(source).children.single().payload)
+            assertIs<InlineMath>(parseInline("\$x\$").children.single().payload)
+        }
     }
 
     @Test
-    fun rejectsCyclicRulePrecedenceBeforeOpeningTheSession() {
-        assertFailsWith<MarkdownException> {
-            withParser(v1, configure = {
-                val heading = blockRule(CORE, "heading")
-                val quote = blockRule(CORE, "quote")
-                before(heading, quote)
-                before(quote, heading)
-            }) { fail("Cycle must fail during grammar construction") }
+    fun v1UsesBangForSpoilers() {
+        withParser(v1) {
+            assertIs<Spoiler>(parseInline("!!secret!!").children.single().payload)
+            assertIs<Text>(parseInline("||secret||").children.single().payload)
         }
+    }
+
+    @Test
+    fun unsupportedOrdersAndVariantsFailBeforeOpeningTheParser() {
+        fun rejects(
+            grammar: Grammar,
+            path: String,
+        ) {
+            val failure = assertFailsWith<MarkdownException> { withParser(grammar) { fail("Unexpected parser") } }
+            assertEquals(ErrorCode.INVALID_REQUEST, failure.error.code)
+            assertEquals(path, failure.error.path)
+        }
+
+        rejects(Grammar.of("missing/order", CORE), "$.order")
+        rejects(grammarOf(CORE, Syntax.SPOILER.copy(variant = "missing")), "$.plugins[1]")
     }
 
     @Test
@@ -62,7 +63,7 @@ class GrammarTest {
         withParser(v1) {
             val outer = this
             val custom =
-                withParser(v1, configure = { removePlugin(Syntax.STAMP) }) {
+                withParser(v1.without(Syntax.STAMP)) {
                     assertIs<Text>(parseInline(":stamp:").children.single().payload)
                     assertEquals(
                         "commonmark.paragraph",
@@ -86,26 +87,28 @@ class GrammarTest {
         }
 
     @Test
-    fun resolvesNamedRulesAndProtectsTheSharedCatalog() {
+    fun catalogPublishesReadOnlyOrdersAndVariants() {
         val catalog = capabilities.catalog
-        val inline = catalog.rule(MATH, "math", ParsePhase.INLINE)
-        val block = catalog.rule(MATH, "math", ParsePhase.BLOCK)
-        assertNotEquals(block, inline)
+        assertContains(catalog.orders, v1.order)
+        val spoiler = catalog.pluginExports.single { "${it.group}/${it.member}" == Syntax.SPOILER.name }
+        assertEquals(listOf("bang"), spoiler.variants)
 
-        for (list in listOf(catalog.rules, catalog.plugins, catalog.groups, catalog.pluginExports, catalog.plugins.first().rules)) {
+        val lists =
+            listOf(
+                catalog.rules,
+                catalog.plugins,
+                catalog.groups,
+                catalog.orders,
+                catalog.pluginExports,
+                catalog.plugins.first().rules,
+                spoiler.variants,
+            )
+
+        for (list in lists) {
             val before = list.toList()
             assertTrue(before.isNotEmpty())
             if (list is MutableList<*>) assertFails { list.clear() }
             assertEquals(before, list)
-        }
-
-        withParser(configure = {
-            addPlugin(CORE)
-            addPlugin(MATH)
-            assertEquals(block, blockRule(MATH, "math"))
-            before(inlineRule(MATH, "math"), inlineRule(CORE, "code"))
-        }) {
-            assertEquals("extensions.inline_math", parseInline("\$x\$").children.single().kind)
         }
     }
 }

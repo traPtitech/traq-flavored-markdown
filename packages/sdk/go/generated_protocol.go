@@ -8,9 +8,10 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
 
-// GrammarCatalog A snapshot of the available building blocks. IDs are local to this catalog.
+// GrammarCatalog Available order and variant names travel across hosts. IDs are catalog-local.
 type GrammarCatalog struct {
 	Groups        []GroupSpec    `json:"groups"`
+	Orders        []string       `json:"orders"`
 	PluginExports []PluginExport `json:"pluginExports"`
 	Plugins       []PluginSpec   `json:"plugins"`
 	Rules         []RuleSpec     `json:"rules"`
@@ -25,7 +26,7 @@ func (value *GrammarCatalog) UnmarshalJSON(raw []byte) error {
 	type wire GrammarCatalog
 	var decoded wire
 
-	if err := contract.Fields(object, "groups", "pluginExports", "plugins", "rules"); err != nil {
+	if err := contract.Fields(object, "groups", "orders", "pluginExports", "plugins", "rules"); err != nil {
 		return err
 	}
 
@@ -41,6 +42,20 @@ func (value *GrammarCatalog) UnmarshalJSON(raw []byte) error {
 		}
 	} else {
 		return fmt.Errorf("missing required field %q", "groups")
+	}
+
+	if raw, present := object["orders"]; present {
+		if err := (func(raw json.RawMessage, value *[]string) error {
+			if err := contract.Array(raw, value, contract.Decode[string]); err != nil {
+				return err
+			}
+
+			return nil
+		})(raw, &decoded.Orders); err != nil {
+			return fmt.Errorf("field %q: %w", "orders", err)
+		}
+	} else {
+		return fmt.Errorf("missing required field %q", "orders")
 	}
 
 	if raw, present := object["pluginExports"]; present {
@@ -169,9 +184,10 @@ func (value *GroupSpec) UnmarshalJSON(raw []byte) error {
 
 // PluginExport represents the PluginExport contract.
 type PluginExport struct {
-	Group  string   `json:"group"`
-	ID     PluginID `json:"id"`
-	Member string   `json:"member"`
+	Group    string   `json:"group"`
+	ID       PluginID `json:"id"`
+	Member   string   `json:"member"`
+	Variants []string `json:"variants"`
 }
 
 func (value *PluginExport) UnmarshalJSON(raw []byte) error {
@@ -183,7 +199,7 @@ func (value *PluginExport) UnmarshalJSON(raw []byte) error {
 	type wire PluginExport
 	var decoded wire
 
-	if err := contract.Fields(object, "group", "id", "member"); err != nil {
+	if err := contract.Fields(object, "group", "id", "member", "variants"); err != nil {
 		return err
 	}
 
@@ -209,6 +225,20 @@ func (value *PluginExport) UnmarshalJSON(raw []byte) error {
 		}
 	} else {
 		return fmt.Errorf("missing required field %q", "member")
+	}
+
+	if raw, present := object["variants"]; present {
+		if err := (func(raw json.RawMessage, value *[]string) error {
+			if err := contract.Array(raw, value, contract.Decode[string]); err != nil {
+				return err
+			}
+
+			return nil
+		})(raw, &decoded.Variants); err != nil {
+			return fmt.Errorf("field %q: %w", "variants", err)
+		}
+	} else {
+		return fmt.Errorf("missing required field %q", "variants")
 	}
 
 	*value = PluginExport(decoded)
@@ -408,10 +438,10 @@ func (value *RuleSpec) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// GrammarConfiguration represents the GrammarConfiguration contract.
+// GrammarConfiguration A portable selection. The profile fixes the order independently of registration IDs.
 type GrammarConfiguration struct {
-	Edits  []GrammarEdit `json:"edits"`
-	Recipe GrammarRecipe `json:"recipe"`
+	Order   string            `json:"order"`
+	Plugins []PluginSelection `json:"plugins"`
 }
 
 func (value *GrammarConfiguration) UnmarshalJSON(raw []byte) error {
@@ -423,265 +453,21 @@ func (value *GrammarConfiguration) UnmarshalJSON(raw []byte) error {
 	type wire GrammarConfiguration
 	var decoded wire
 
-	if err := contract.Fields(object, "edits", "recipe"); err != nil {
+	if err := contract.Fields(object, "order", "plugins"); err != nil {
 		return err
 	}
 
-	if raw, present := object["edits"]; present {
-		if err := (func(raw json.RawMessage, value *[]GrammarEdit) error {
-			if err := contract.Array(raw, value, contract.Decode[GrammarEdit]); err != nil {
-				return err
-			}
-
-			return nil
-		})(raw, &decoded.Edits); err != nil {
-			return fmt.Errorf("field %q: %w", "edits", err)
+	if raw, present := object["order"]; present {
+		if err := (contract.Decode[string])(raw, &decoded.Order); err != nil {
+			return fmt.Errorf("field %q: %w", "order", err)
 		}
 	} else {
-		return fmt.Errorf("missing required field %q", "edits")
-	}
-
-	if raw, present := object["recipe"]; present {
-		if err := (contract.Decode[GrammarRecipe])(raw, &decoded.Recipe); err != nil {
-			return fmt.Errorf("field %q: %w", "recipe", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "recipe")
-	}
-
-	*value = GrammarConfiguration(decoded)
-	return nil
-}
-
-// GrammarEdit represents the GrammarEdit contract.
-type GrammarEdit struct {
-	AddPlugin      *GrammarEditAddPlugin
-	RemovePlugin   *GrammarEditRemovePlugin
-	MoveRuleBefore *GrammarEditMoveRuleBefore
-	SetRuleOrder   *GrammarEditSetRuleOrder
-}
-
-type GrammarEditAddPlugin struct {
-	Plugin string `json:"plugin"`
-}
-
-type GrammarEditRemovePlugin struct {
-	Plugin string `json:"plugin"`
-}
-
-type GrammarEditMoveRuleBefore struct {
-	Anchor RuleID `json:"anchor"`
-	Rule   RuleID `json:"rule"`
-}
-
-type GrammarEditSetRuleOrder struct {
-	Order []RuleID `json:"order"`
-}
-
-func (value *GrammarEdit) UnmarshalJSON(raw []byte) error {
-	object, err := contract.Object(raw)
-	if err != nil {
-		return err
-	}
-
-	var tag string
-	if err := contract.Decode(object["type"], &tag); err != nil {
-		return err
-	}
-
-	switch tag {
-	case "addPlugin":
-		var decoded GrammarEditAddPlugin
-
-		if err := contract.Fields(object, "type", "plugin"); err != nil {
-			return err
-		}
-
-		if raw, present := object["plugin"]; present {
-			if err := (contract.Decode[string])(raw, &decoded.Plugin); err != nil {
-				return fmt.Errorf("field %q: %w", "plugin", err)
-			}
-		} else {
-			return fmt.Errorf("missing required field %q", "plugin")
-		}
-
-		*value = GrammarEdit{AddPlugin: &decoded}
-		return nil
-
-	case "removePlugin":
-		var decoded GrammarEditRemovePlugin
-
-		if err := contract.Fields(object, "type", "plugin"); err != nil {
-			return err
-		}
-
-		if raw, present := object["plugin"]; present {
-			if err := (contract.Decode[string])(raw, &decoded.Plugin); err != nil {
-				return fmt.Errorf("field %q: %w", "plugin", err)
-			}
-		} else {
-			return fmt.Errorf("missing required field %q", "plugin")
-		}
-
-		*value = GrammarEdit{RemovePlugin: &decoded}
-		return nil
-
-	case "moveRuleBefore":
-		var decoded GrammarEditMoveRuleBefore
-
-		if err := contract.Fields(object, "type", "anchor", "rule"); err != nil {
-			return err
-		}
-
-		if raw, present := object["anchor"]; present {
-			if err := (contract.Decode[RuleID])(raw, &decoded.Anchor); err != nil {
-				return fmt.Errorf("field %q: %w", "anchor", err)
-			}
-		} else {
-			return fmt.Errorf("missing required field %q", "anchor")
-		}
-
-		if raw, present := object["rule"]; present {
-			if err := (contract.Decode[RuleID])(raw, &decoded.Rule); err != nil {
-				return fmt.Errorf("field %q: %w", "rule", err)
-			}
-		} else {
-			return fmt.Errorf("missing required field %q", "rule")
-		}
-
-		*value = GrammarEdit{MoveRuleBefore: &decoded}
-		return nil
-
-	case "setRuleOrder":
-		var decoded GrammarEditSetRuleOrder
-
-		if err := contract.Fields(object, "type", "order"); err != nil {
-			return err
-		}
-
-		if raw, present := object["order"]; present {
-			if err := (func(raw json.RawMessage, value *[]RuleID) error {
-				if err := contract.Array(raw, value, contract.Decode[RuleID]); err != nil {
-					return err
-				}
-
-				return nil
-			})(raw, &decoded.Order); err != nil {
-				return fmt.Errorf("field %q: %w", "order", err)
-			}
-		} else {
-			return fmt.Errorf("missing required field %q", "order")
-		}
-
-		*value = GrammarEdit{SetRuleOrder: &decoded}
-		return nil
-	}
-
-	return fmt.Errorf("unknown union tag %q", tag)
-}
-
-func (value GrammarEdit) MarshalJSON() ([]byte, error) {
-	count := 0
-
-	if value.AddPlugin != nil {
-		count++
-	}
-
-	if value.RemovePlugin != nil {
-		count++
-	}
-
-	if value.MoveRuleBefore != nil {
-		count++
-	}
-
-	if value.SetRuleOrder != nil {
-		count++
-	}
-
-	if count != 1 {
-		return nil, fmt.Errorf("union requires exactly one variant")
-	}
-
-	var raw []byte
-	var err error
-
-	if value.AddPlugin != nil {
-		raw, err = json.Marshal(struct {
-			Type string `json:"type"`
-			*GrammarEditAddPlugin
-		}{Type: "addPlugin", GrammarEditAddPlugin: value.AddPlugin})
-	}
-
-	if value.RemovePlugin != nil {
-		raw, err = json.Marshal(struct {
-			Type string `json:"type"`
-			*GrammarEditRemovePlugin
-		}{Type: "removePlugin", GrammarEditRemovePlugin: value.RemovePlugin})
-	}
-
-	if value.MoveRuleBefore != nil {
-		raw, err = json.Marshal(struct {
-			Type string `json:"type"`
-			*GrammarEditMoveRuleBefore
-		}{Type: "moveRuleBefore", GrammarEditMoveRuleBefore: value.MoveRuleBefore})
-	}
-
-	if value.SetRuleOrder != nil {
-		raw, err = json.Marshal(struct {
-			Type string `json:"type"`
-			*GrammarEditSetRuleOrder
-		}{Type: "setRuleOrder", GrammarEditSetRuleOrder: value.SetRuleOrder})
-	}
-
-	if err != nil {
-		return nil, err
-	}
-
-	var checked GrammarEdit
-	if err := json.Unmarshal(raw, &checked); err != nil {
-		return nil, err
-	}
-
-	return raw, nil
-}
-
-// GrammarRecipe An ordered set of plugins and precedence constraints resolved by the host's registry.
-type GrammarRecipe struct {
-	Before  []RulePrecedence `json:"before"`
-	Plugins []string         `json:"plugins"`
-}
-
-func (value *GrammarRecipe) UnmarshalJSON(raw []byte) error {
-	object, err := contract.Object(raw)
-	if err != nil {
-		return err
-	}
-
-	type wire GrammarRecipe
-	var decoded wire
-
-	if err := contract.Fields(object, "before", "plugins"); err != nil {
-		return err
-	}
-
-	if raw, present := object["before"]; present {
-		if err := (func(raw json.RawMessage, value *[]RulePrecedence) error {
-			if err := contract.Array(raw, value, contract.Decode[RulePrecedence]); err != nil {
-				return err
-			}
-
-			return nil
-		})(raw, &decoded.Before); err != nil {
-			return fmt.Errorf("field %q: %w", "before", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "before")
+		return fmt.Errorf("missing required field %q", "order")
 	}
 
 	if raw, present := object["plugins"]; present {
-		if err := (func(raw json.RawMessage, value *[]string) error {
-			if err := contract.Array(raw, value, contract.Decode[string]); err != nil {
+		if err := (func(raw json.RawMessage, value *[]PluginSelection) error {
+			if err := contract.Array(raw, value, contract.Decode[PluginSelection]); err != nil {
 				return err
 			}
 
@@ -693,55 +479,48 @@ func (value *GrammarRecipe) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "plugins")
 	}
 
-	*value = GrammarRecipe(decoded)
+	*value = GrammarConfiguration(decoded)
 	return nil
 }
 
-// RulePrecedence Both rule paths use the registered plugin name followed by the rule name.
-type RulePrecedence struct {
-	Anchor string     `json:"anchor"`
-	Phase  ParsePhase `json:"phase"`
-	Rule   string     `json:"rule"`
+// PluginSelection represents the PluginSelection contract.
+type PluginSelection struct {
+	Plugin  string                         `json:"plugin"`
+	Variant contract.NullableField[string] `json:"variant,omitzero"`
 }
 
-func (value *RulePrecedence) UnmarshalJSON(raw []byte) error {
+func (value *PluginSelection) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire RulePrecedence
+	type wire PluginSelection
 	var decoded wire
 
-	if err := contract.Fields(object, "anchor", "phase", "rule"); err != nil {
+	if err := contract.Fields(object, "plugin", "variant"); err != nil {
 		return err
 	}
 
-	if raw, present := object["anchor"]; present {
-		if err := (contract.Decode[string])(raw, &decoded.Anchor); err != nil {
-			return fmt.Errorf("field %q: %w", "anchor", err)
+	if raw, present := object["plugin"]; present {
+		if err := (contract.Decode[string])(raw, &decoded.Plugin); err != nil {
+			return fmt.Errorf("field %q: %w", "plugin", err)
 		}
 	} else {
-		return fmt.Errorf("missing required field %q", "anchor")
+		return fmt.Errorf("missing required field %q", "plugin")
 	}
 
-	if raw, present := object["phase"]; present {
-		if err := (contract.Decode[ParsePhase])(raw, &decoded.Phase); err != nil {
-			return fmt.Errorf("field %q: %w", "phase", err)
+	if raw, present := object["variant"]; present {
+		if err := (func(raw json.RawMessage, value **string) error {
+			return contract.Nullable(raw, value, contract.Decode[string])
+		})(raw, &decoded.Variant.Value); err != nil {
+			return fmt.Errorf("field %q: %w", "variant", err)
 		}
-	} else {
-		return fmt.Errorf("missing required field %q", "phase")
+
+		decoded.Variant.Present = true
 	}
 
-	if raw, present := object["rule"]; present {
-		if err := (contract.Decode[string])(raw, &decoded.Rule); err != nil {
-			return fmt.Errorf("field %q: %w", "rule", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "rule")
-	}
-
-	*value = RulePrecedence(decoded)
+	*value = PluginSelection(decoded)
 	return nil
 }
 

@@ -1,7 +1,7 @@
 // Generated from the Rust processing ABI. Do not edit.
 
 export const wasmContractId =
-  '2209c616c5c6fce13c2837b4b090dfb656ec1eafe7e8dc26cd20d5be99e095fe'
+  '96329b9b7c521d86be9b1f9edf253ec3d50397877c716da05c2948d216667f6c'
 
 export const operations = Object.freeze({
   configureExtractor: {

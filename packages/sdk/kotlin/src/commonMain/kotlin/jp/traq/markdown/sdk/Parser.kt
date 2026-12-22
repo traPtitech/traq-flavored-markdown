@@ -5,6 +5,9 @@ import jp.traq.markdown.core.Node
 import jp.traq.markdown.sdk.internal.ParserSession
 import jp.traq.markdown.sdk.spi.ParseMode
 
+@DslMarker
+annotation class MarkdownDsl
+
 class ParsedSyntax internal constructor(
     val document: Document,
     syntax: SyntaxRecords,

@@ -1,9 +1,11 @@
 package extensions
 
+import "github.com/traPtitech/traq-flavored-markdown/packages/core/go/syntax"
+
 const (
-	SyntaxMath          = "extensions/math"
-	SyntaxMark          = "extensions/mark"
-	SyntaxStrikethrough = "extensions/strikethrough"
-	SyntaxTable         = "extensions/table"
-	SyntaxLinkify       = "extensions/linkify"
+	SyntaxMath          syntax.Plugin = "extensions/math"
+	SyntaxMark          syntax.Plugin = "extensions/mark"
+	SyntaxStrikethrough syntax.Plugin = "extensions/strikethrough"
+	SyntaxTable         syntax.Plugin = "extensions/table"
+	SyntaxLinkify       syntax.Plugin = "extensions/linkify"
 )

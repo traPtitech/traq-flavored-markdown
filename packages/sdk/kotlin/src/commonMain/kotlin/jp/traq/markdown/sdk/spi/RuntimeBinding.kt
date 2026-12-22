@@ -2,9 +2,8 @@ package jp.traq.markdown.sdk.spi
 
 import jp.traq.markdown.core.Document
 import jp.traq.markdown.core.DocumentSchema
+import jp.traq.markdown.sdk.Grammar
 import jp.traq.markdown.sdk.GrammarCatalog
-import jp.traq.markdown.sdk.GrammarRecipe
-import jp.traq.markdown.sdk.GrammarScope
 import jp.traq.markdown.sdk.Parser
 import jp.traq.markdown.sdk.internal.*
 import jp.traq.markdown.sdk.snapshot
@@ -35,11 +34,7 @@ class RuntimeBinding<R : Any, B : ParserBackend>(
     /** Validate encoded options before opening a runtime-specific backend. */
     fun checkedInput(bytes: ByteArray): ByteArray = limits.checkedInput(bytes)
 
-    /** Encode an explicit recipe and its edits against this binding's catalog. */
-    fun encodeGrammar(
-        recipe: GrammarRecipe,
-        configure: (GrammarScope.() -> Unit)? = null,
-    ): ByteArray = checkedInput(encodeConfiguration(recipe, catalog, configure))
+    fun encodeGrammar(grammar: Grammar): ByteArray = checkedInput(encodeConfiguration(grammar))
 
     inline fun <T> withParser(
         noinline open: () -> B,

@@ -66,10 +66,10 @@ class SessionsTest {
     fun creationErrorsKeepTheirDetails() {
         val failure =
             assertFailsWith<MarkdownException> {
-                withParser(v1, configure = { addPlugin("missing") }) { fail("Unexpected parser") }
+                withParser(Grammar.of(v1.order, Plugin("missing"))) { fail("Unexpected parser") }
             }
         assertEquals(ErrorCode.INVALID_REQUEST, failure.error.code)
-        assertEquals("$.edits[0]", failure.error.path)
+        assertEquals("$.plugins[0]", failure.error.path)
         val origin = "x".repeat(2049)
         val error = assertFailsWith<MarkdownException> { withPlainTextRenderer(Origin(origin)) { fail("Unexpected renderer") } }
         assertEquals("origin_bytes", error.error.resource)

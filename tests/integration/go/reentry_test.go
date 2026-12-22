@@ -36,7 +36,7 @@ func TestPayloadFactoryMayReenterParser(t *testing.T) {
 	}
 	defer runtime.Close()
 
-	parser, err = runtime.NewParser(ctx, traqRecipe)
+	parser, err = runtime.NewParser(ctx, traqGrammar)
 	if err != nil {
 		t.Fatal(err)
 	}

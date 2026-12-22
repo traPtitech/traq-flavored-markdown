@@ -5,9 +5,10 @@ import type {
 import type { NodeVariant } from '@traq-flavored-markdown/profile-traq/nodes'
 import type { Parser as SdkParser } from '@traq-flavored-markdown/sdk'
 
-export { v1 } from '@traq-flavored-markdown/profile-traq'
+export { grammarOf, v1 } from '@traq-flavored-markdown/profile-traq'
 export {
   Grammar,
+  type Plugin,
   MarkdownError,
   type MarkdownErrorCode
 } from '@traq-flavored-markdown/sdk'

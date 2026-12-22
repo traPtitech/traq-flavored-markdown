@@ -27,7 +27,7 @@ test('the SDK validates the packaged Wasm output with the application schema', a
   const runtime = await createRuntimeWithSchema(bytes, commonmark)
 
   try {
-    const common = runtime.createParser(new Grammar().withPlugin(syntax.core))
+    const common = runtime.createParser(Grammar.of('commonmark', syntax.core))
     const traq = runtime.createParser(presets.traq.v1)
 
     expect(common.parseInline(':stamp:').children[0]?.kind).toBe(names.Text)
@@ -220,13 +220,8 @@ test('raw ABI validates UTF-8, grammar recipes and mode; linear memory is bounde
 
   expect(call('configure', 'traq.bad').error).toBeTruthy()
   expect(
-    call(
-      'configure',
-      JSON.stringify({
-        recipe: presets.traq.v1.configuration().recipe,
-        edits: []
-      })
-    ).ok.contractId
+    call('configure', JSON.stringify(presets.traq.v1.configuration())).ok
+      .contractId
   ).toBe(artifact.contractId)
 
   expect(call('parse', new Uint8Array([255])).error).toMatchObject({

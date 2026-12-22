@@ -9,6 +9,11 @@ import recipe from '../recipes/v1.json' with { type: 'json' }
 // Kotlin/Native has no classpath. Embed the same recipe used by the other hosts.
 export function planProfileBindings() {
   const quote = (value: string) => JSON.stringify(value).replaceAll('$', '\\$')
+  const plugins = recipe.plugins.map(({ plugin, variant }) => {
+    const args = variant ? [plugin, variant] : [plugin]
+    return `    Plugin(${args.map(quote).join(', ')}),`
+  })
+
   return new OutputManifest()
     .add(
       'profile-traq',
@@ -21,7 +26,7 @@ export function planProfileBindings() {
       sourceFile(
         '// Generated from the traQ v1 recipe. Do not edit.',
         "import { Grammar } from '@traq-flavored-markdown/sdk'",
-        'export const v1 = new Grammar(' + JSON.stringify(recipe) + ')'
+        `export const v1 = Grammar.of(${JSON.stringify(recipe.order)}, ...${JSON.stringify(recipe.plugins)})`
       )
     )
     .add(
@@ -33,21 +38,13 @@ export function planProfileBindings() {
           'package jp.traq.markdown.profile.traq'
         ),
         lines(
-          'import jp.traq.markdown.sdk.GrammarRecipe',
-          'import jp.traq.markdown.sdk.ParsePhase',
-          'import jp.traq.markdown.sdk.RulePrecedence'
+          'import jp.traq.markdown.sdk.Grammar',
+          'import jp.traq.markdown.sdk.Plugin'
         ),
         lines(
-          'val v1 = GrammarRecipe(',
-          '    plugins = buildList {',
-          recipe.plugins.map(plugin => `        add(${quote(plugin)})`),
-          '    },',
-          '    before = buildList {',
-          recipe.before.map(
-            ({ phase, rule, anchor }) =>
-              `        add(RulePrecedence(phase = ParsePhase.${phase.toUpperCase()}, rule = ${quote(rule)}, anchor = ${quote(anchor)}))`
-          ),
-          '    },',
+          'val v1 = Grammar.of(',
+          `    ${quote(recipe.order)},`,
+          plugins,
           ')'
         )
       )

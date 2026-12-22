@@ -45,11 +45,7 @@ function sdkOutputManifest(manifest: ParserManifest) {
         ids: ['GroupId', 'PluginId', 'RuleId'],
         spans: ['SyntaxSpan', 'ErrorSpan'],
         wireTypes: ['ErrorSpan'],
-        internal: ['GrammarConfiguration', 'GrammarEdit', 'SyntaxRecords'],
-        companions: {
-          GrammarRecipe:
-            'val Empty = GrammarRecipe(before = emptyList(), plugins = emptyList())'
-        }
+        internal: ['GrammarConfiguration', 'PluginSelection', 'SyntaxRecords']
       }
     )
   )

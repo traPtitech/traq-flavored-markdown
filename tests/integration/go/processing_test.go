@@ -24,7 +24,7 @@ func TestASTConsumers(t *testing.T) {
 
 	defer runtime.Close()
 
-	parser, err := runtime.NewParser(ctx, traqRecipe)
+	parser, err := runtime.NewParser(ctx, traqGrammar)
 
 	if err != nil {
 		t.Fatal(err)
@@ -135,11 +135,12 @@ func TestASTConsumers(t *testing.T) {
 		t.Fatalf("%q %v", text, err)
 	}
 
+	common := commonMarkGrammar(t)
 	for _, test := range []struct {
-		recipe     markdown.Grammar
+		grammar    markdown.Grammar
 		commonmark bool
-	}{{commonMarkRecipe, true}, {traqRecipe, false}, {commonMarkRecipe, true}} {
-		p, err := runtime.NewParser(ctx, test.recipe)
+	}{{common, true}, {traqGrammar, false}, {common, true}} {
+		p, err := runtime.NewParser(ctx, test.grammar)
 
 		if err != nil {
 			t.Fatal(err)

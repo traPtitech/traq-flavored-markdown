@@ -1,9 +1,11 @@
 package jp.traq.markdown.plugins.extensions
 
+import jp.traq.markdown.core.grammar.Plugin
+
 object Syntax {
-    const val MATH = "extensions/math"
-    const val MARK = "extensions/mark"
-    const val STRIKETHROUGH = "extensions/strikethrough"
-    const val TABLE = "extensions/table"
-    const val LINKIFY = "extensions/linkify"
+    val MATH = Plugin("extensions/math")
+    val MARK = Plugin("extensions/mark")
+    val STRIKETHROUGH = Plugin("extensions/strikethrough")
+    val TABLE = Plugin("extensions/table")
+    val LINKIFY = Plugin("extensions/linkify")
 }

@@ -24,13 +24,13 @@ func TestRuntimeOwnership(t *testing.T) {
 
 	defer runtime.Close()
 
-	traqParser, err := runtime.NewParser(ctx, traqRecipe)
+	traqParser, err := runtime.NewParser(ctx, traqGrammar)
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	common, err := runtime.NewParser(ctx, commonMarkRecipe)
+	common, err := runtime.NewParser(ctx, commonMarkGrammar(t))
 
 	if err != nil {
 		t.Fatal(err)
@@ -51,17 +51,22 @@ func TestRuntimeOwnership(t *testing.T) {
 		}
 	}
 
-	_, err = runtime.NewParser(ctx, markdown.Grammar{})
+	empty, err := traqprofile.GrammarOf()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = runtime.NewParser(ctx, empty)
 	var failure *markdown.Error
 	if !errors.As(err, &failure) || failure.Code != markdown.ErrorCodeInvalidRequest ||
 		failure.Message != "missing registration: text provider" {
-		t.Fatalf("expected the empty recipe to have no text provider, got %v", err)
+		t.Fatalf("expected the empty grammar to have no text provider, got %v", err)
 	}
 
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 
-	if parser, err := runtime.NewParser(canceled, traqRecipe); err == nil {
+	if parser, err := runtime.NewParser(canceled, traqGrammar); err == nil {
 		parser.Close()
 		t.Fatal("accepted canceled creation")
 	}
@@ -82,7 +87,7 @@ func TestRuntimeOwnership(t *testing.T) {
 
 		go func() {
 			defer wg.Done()
-			p, err := runtime.NewParser(ctx, traqRecipe)
+			p, err := runtime.NewParser(ctx, traqGrammar)
 			if err != nil {
 				t.Error(err)
 				return
@@ -110,7 +115,7 @@ func TestRuntimeOwnership(t *testing.T) {
 		t.Fatal("Runtime.Close left a parser open")
 	}
 
-	if _, err := runtime.NewParser(ctx, traqRecipe); err == nil {
+	if _, err := runtime.NewParser(ctx, traqGrammar); err == nil {
 		t.Fatal("closed Runtime created a parser")
 	}
 

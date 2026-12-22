@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
@@ -96,7 +97,7 @@ func TestZeroAndNilResources(t *testing.T) {
 	}
 	defer runtime.Close()
 
-	parser, err := runtime.NewParser(ctx, markdown.Grammar{}.WithPlugin("commonmark/core"))
+	parser, err := runtime.NewParser(ctx, traqprofile.V1())
 	if err != nil {
 		t.Fatal(err)
 	}

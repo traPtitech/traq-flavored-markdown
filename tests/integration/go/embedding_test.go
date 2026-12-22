@@ -52,7 +52,7 @@ func TestEmbeddingFixtures(t *testing.T) {
 		return id, ok
 	}
 
-	parser, err := runtime.NewParser(ctx, traqRecipe)
+	parser, err := runtime.NewParser(ctx, traqGrammar)
 
 	if err != nil {
 		t.Fatal(err)

@@ -13,9 +13,9 @@ func TestNegotiatesArtifactLimits(t *testing.T) {
 	runtime := &Runtime{extensions: make(negotiatedExtensions)}
 	metadata := fmt.Sprintf(`{
 		"contractId": "custom",
- "layout": [],
+		"layout": [],
 		"protocolId": %q,
-		"catalog": {"groups":[],"plugins":[],"rules":[],"pluginExports":[]},
+		"catalog": {"groups":[],"plugins":[],"rules":[],"pluginExports":[],"orders":[]},
 		"limits": {
 			"inputBytes": 512,
 			"outputBytes": 1024,

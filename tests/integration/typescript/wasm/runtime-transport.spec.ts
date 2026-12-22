@@ -31,7 +31,7 @@ const processingFunctions = Object.entries(processingExtension.exports).map(
   ([name, signature]) => [name, signature.params.length] as const
 )
 
-const recipe = new Grammar()
+const recipe = Grammar.of('test')
 const createRuntime = async (bytes: Uint8Array) => {
   const base = await createRuntimeWithSchema(bytes, schema, {
     extensions: [processingExtension]
@@ -118,7 +118,13 @@ function moduleBytes(
     contractId: 'fixture-runtime',
     protocolId: protocol,
     extensions,
-    catalog: { groups: [], plugins: [], rules: [], pluginExports: [] },
+    catalog: {
+      orders: ['test'],
+      groups: [],
+      plugins: [],
+      rules: [],
+      pluginExports: []
+    },
     limits: artifactLimits
   })
 

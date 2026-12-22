@@ -1,5 +1,6 @@
 import jp.traq.markdown.plugins.commonmark.Syntax.CORE
 import jp.traq.markdown.plugins.extensions.Syntax.MATH
+import jp.traq.markdown.profile.traq.grammarOf
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.capabilities
 import jp.traq.markdown.runtime.traq.withParser
@@ -10,15 +11,8 @@ fun compareGrammars() {
 
     val source = "\$x^2\$"
     val standard = withParser(v1) { parseInline(source) }
-    val withoutMath = withParser(v1, configure = { removePlugin(MATH) }) { parseInline(source) }
-    val commonMark =
-        withParser(
-            configure = {
-                addPlugin(CORE)
-                addPlugin(MATH)
-                before(inlineRule(MATH, "math"), inlineRule(CORE, "code"))
-            },
-        ) { parseInline(source) }
+    val withoutMath = withParser(v1.without(MATH)) { parseInline(source) }
+    val commonMark = withParser(grammarOf(CORE, MATH)) { parseInline(source) }
 
     println("traQ v1: ${standard.children.first().kind}")
     println("traQ v1 without math: ${withoutMath.children.first().kind}")

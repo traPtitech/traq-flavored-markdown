@@ -1,59 +1,101 @@
 package markdown
 
-import "slices"
+import (
+	"fmt"
+	"maps"
+	"slices"
 
-// Grammar owns a recipe and its ordered edits. The zero value is an empty grammar.
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/syntax"
+)
+
+type Plugin = syntax.Plugin
+type Selection = syntax.Selection
+
+// Grammar is an immutable selection of plugins under a profile's rule order.
 type Grammar struct {
-	recipe GrammarRecipe
-	edits  []GrammarEdit
+	order   string
+	plugins map[Plugin]pluginVariant
 }
 
-func NewGrammar(recipe GrammarRecipe) Grammar {
-	return Grammar{recipe: copyRecipe(recipe)}
+type pluginVariant struct {
+	name     string
+	explicit bool
 }
 
-func copyRecipe(recipe GrammarRecipe) GrammarRecipe {
-	return GrammarRecipe{
-		Plugins: append([]string{}, recipe.Plugins...),
-		Before:  append([]RulePrecedence{}, recipe.Before...),
+// GrammarOf combines selections in any order. Explicit variants must agree.
+func GrammarOf(order string, selections ...Selection) (Grammar, error) {
+	plugins := make(map[Plugin]pluginVariant, len(selections))
+
+	for _, selection := range selections {
+		if selection == nil {
+			return Grammar{}, &Error{Code: ErrorCodeInvalidRequest, Message: "missing plugin selection"}
+		}
+
+		plugin, name, explicit := selection.Syntax()
+		current := plugins[plugin]
+
+		if current.explicit {
+			if explicit && current.name != name {
+				return Grammar{}, &Error{
+					Code:    ErrorCodeInvalidRequest,
+					Message: fmt.Sprintf("conflicting variants for plugin %q", plugin),
+				}
+			}
+
+			continue
+		}
+
+		plugins[plugin] = pluginVariant{name: name, explicit: explicit}
 	}
+
+	return Grammar{order: order, plugins: plugins}, nil
 }
 
-func (g Grammar) with(edit GrammarEdit) Grammar {
-	g.edits = append(slices.Clip(g.edits), edit)
+// Order identifies the rule priority policy used for every derived grammar.
+func (g Grammar) Order() string { return g.order }
+
+// With preserves the current variant unless the selection specifies one.
+func (g Grammar) With(selection Selection) Grammar {
+	plugin, name, explicit := selection.Syntax()
+	next := pluginVariant{name: name, explicit: explicit}
+	if current, ok := g.plugins[plugin]; ok && (!explicit || current == next) {
+		return g
+	}
+
+	if g.plugins == nil {
+		g.plugins = make(map[Plugin]pluginVariant)
+	} else {
+		g.plugins = maps.Clone(g.plugins)
+	}
+
+	g.plugins[plugin] = next
 	return g
 }
 
-func (g Grammar) WithPlugin(plugin string) Grammar {
-	return g.with(GrammarEdit{AddPlugin: &GrammarEditAddPlugin{Plugin: plugin}})
-}
-
-func (g Grammar) WithoutPlugin(plugin string) Grammar {
-	return g.with(GrammarEdit{RemovePlugin: &GrammarEditRemovePlugin{Plugin: plugin}})
-}
-
-func (g Grammar) WithRuleBefore(rule, anchor RuleID) Grammar {
-	return g.with(GrammarEdit{MoveRuleBefore: &GrammarEditMoveRuleBefore{Rule: rule, Anchor: anchor}})
-}
-
-func (g Grammar) WithRuleOrder(order []RuleID) Grammar {
-	return g.with(GrammarEdit{SetRuleOrder: &GrammarEditSetRuleOrder{Order: append([]RuleID{}, order...)}})
-}
-
-// Configuration returns an independent snapshot, including each edit's arguments.
-func (g Grammar) Configuration() GrammarConfiguration {
-	edits := make([]GrammarEdit, len(g.edits))
-	for i, edit := range g.edits {
-		switch {
-		case edit.AddPlugin != nil:
-			edits[i].AddPlugin = new(*edit.AddPlugin)
-		case edit.RemovePlugin != nil:
-			edits[i].RemovePlugin = new(*edit.RemovePlugin)
-		case edit.MoveRuleBefore != nil:
-			edits[i].MoveRuleBefore = new(*edit.MoveRuleBefore)
-		case edit.SetRuleOrder != nil:
-			edits[i].SetRuleOrder = &GrammarEditSetRuleOrder{Order: slices.Clone(edit.SetRuleOrder.Order)}
-		}
+// Without removes both the plugin and its variant.
+func (g Grammar) Without(plugin Plugin) Grammar {
+	if _, ok := g.plugins[plugin]; !ok {
+		return g
 	}
-	return GrammarConfiguration{Recipe: copyRecipe(g.recipe), Edits: edits}
+
+	g.plugins = maps.Clone(g.plugins)
+	delete(g.plugins, plugin)
+	return g
+}
+
+// Configuration returns a detached snapshot ordered by plugin name.
+func (g Grammar) Configuration() GrammarConfiguration {
+	plugins := make([]PluginSelection, 0, len(g.plugins))
+
+	for _, plugin := range slices.Sorted(maps.Keys(g.plugins)) {
+		selection := PluginSelection{Plugin: string(plugin)}
+		if variant := g.plugins[plugin]; variant.explicit {
+			selection.Variant = contract.NullableField[string]{Present: true, Value: new(variant.name)}
+		}
+
+		plugins = append(plugins, selection)
+	}
+
+	return GrammarConfiguration{Order: g.order, Plugins: plugins}
 }

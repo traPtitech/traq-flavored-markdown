@@ -2,25 +2,17 @@ package jp.traq.markdown.runtime.traq
 
 import jp.traq.markdown.runtime.traq.internal.Native
 import jp.traq.markdown.runtime.traq.internal.nativeParser
-import jp.traq.markdown.sdk.GrammarRecipe
-import jp.traq.markdown.sdk.GrammarScope
+import jp.traq.markdown.sdk.Grammar
 import jp.traq.markdown.sdk.Parser
 import jp.traq.markdown.sdk.spi.BackendSession
 import jp.traq.markdown.sdk.spi.DocumentConsumer
 import kotlin.jvm.JvmSynthetic
 
-/** Reuse one parser built from [recipe] and any edits made by [configure]. */
+/** Reuse one parser built from [grammar] until [block] exits. */
 inline fun <T> withParser(
-    recipe: GrammarRecipe,
-    noinline configure: (GrammarScope.() -> Unit)? = null,
+    grammar: Grammar,
     block: Parser<Traq>.() -> T,
-): T = openParser(recipe, configure).use { it.value.block() }
-
-/** Build a grammar from scratch. Add CORE to supply the text provider. */
-inline fun <T> withParser(
-    noinline configure: GrammarScope.() -> Unit,
-    block: Parser<Traq>.() -> T,
-): T = withParser(GrammarRecipe.Empty, configure = configure, block = block)
+): T = openParser(grammar).use { it.value.block() }
 
 /** Borrow an extractor for existing documents until [block] exits. */
 inline fun <T> withMessageExtractor(
@@ -38,12 +30,9 @@ inline fun <T> withPlainTextRenderer(
 // Keep grammar selection and native implementation types out of inlined client code.
 @PublishedApi
 @JvmSynthetic
-internal fun openParser(
-    recipe: GrammarRecipe,
-    configure: (GrammarScope.() -> Unit)?,
-): BackendSession<Parser<Traq>> {
+internal fun openParser(grammar: Grammar): BackendSession<Parser<Traq>> {
     val binding = Native.binding
-    val configuration = binding.encodeGrammar(recipe, configure)
+    val configuration = binding.encodeGrammar(grammar)
     return binding.openParser { nativeParser(configuration) }
 }
 

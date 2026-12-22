@@ -1,43 +1,17 @@
-//! Named native grammars and SDK metadata owned by this distribution.
-mod bundled;
+//! The syntax catalog describes available implementations. Native presets are compiled on demand.
 pub use markdown_runtime_grammar::*;
+pub use traq_markdown_features::syntax_catalog;
 
-mod presets;
-use presets::PRESETS;
-pub use presets::preset_exports;
+use crate::presets;
 
-use std::sync::LazyLock;
-
-pub fn bundled() -> &'static Catalog {
-    static CATALOG: LazyLock<Catalog> = LazyLock::new(bundled::catalog_with_presets);
-    &CATALOG
-}
-
-pub fn syntax_catalog() -> &'static Catalog {
-    static CATALOG: LazyLock<Catalog> = LazyLock::new(bundled::catalog);
-    &CATALOG
-}
-
-/// Stable grammar identifiers and their compiled implementations.
-/// Package releases may add identifiers, but must preserve existing grammars.
-pub fn grammars() -> &'static std::collections::BTreeMap<String, crate::Grammar> {
-    static GRAMMARS: LazyLock<std::collections::BTreeMap<String, crate::Grammar>> =
-        LazyLock::new(|| {
-            PRESETS
-                .iter()
-                .map(|preset| (preset.name(), preset.grammar().clone()))
-                .collect()
-        });
-
-    &GRAMMARS
-}
-
-/// Resolve the exact stored identifier; unknown versions never use a fallback.
 pub fn grammar(version: &str) -> Result<crate::Grammar, UnknownPreset> {
-    grammars()
-        .get(version)
-        .cloned()
-        .ok_or_else(|| UnknownPreset(version.to_owned()))
+    let grammar = match version {
+        "commonmark" => presets::commonmark::grammar(),
+        "traq.v1" => presets::traq::v1::grammar(),
+        _ => return Err(UnknownPreset(version.to_owned())),
+    };
+
+    Ok(grammar.clone())
 }
 
 pub fn parser(version: &str) -> Result<crate::Parser, UnknownPreset> {

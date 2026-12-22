@@ -22,9 +22,8 @@ type Span = markdown.Span
 type SourceText = markdown.SourceText
 type SourceEdit = markdown.SourceEdit
 type Grammar = markdown.Grammar
-type GrammarRecipe = markdown.GrammarRecipe
-type RuleID = markdown.RuleID
-type RulePrecedence = markdown.RulePrecedence
+type Plugin = markdown.Plugin
+type Selection = markdown.Selection
 type Error = markdown.Error
 type ErrorCode = markdown.ErrorCode
 type ValidationError = markdown.ValidationError
@@ -68,7 +67,10 @@ func NewRuntime(ctx context.Context) (*Runtime, error) { return traqruntime.NewR
 // V1 selects the traQ v1 grammar.
 func V1() Grammar { return traqprofile.V1() }
 
-func NewGrammar(recipe GrammarRecipe) Grammar { return markdown.NewGrammar(recipe) }
+// GrammarOf combines plugins under the default traQ rule order.
+func GrammarOf(selections ...Selection) (Grammar, error) {
+	return traqprofile.GrammarOf(selections...)
+}
 
 func NewSourceText(source string) (SourceText, error) { return markdown.NewSourceText(source) }
 

@@ -8,32 +8,27 @@ class ParserLifetimeTest {
 
     @Test
     fun configurationFailurePreventsOpeningTheBackend() {
-        val failure = IllegalArgumentException("bad grammar")
-        assertSame(
-            failure,
-            assertFailsWith<IllegalArgumentException> {
+        val oversized = Grammar.of("test/v1", Plugin("x".repeat(1024)))
+        val failure =
+            assertFailsWith<MarkdownException> {
                 testBinding.withParser(open = {
-                    testBinding.encodeGrammar(GrammarRecipe.Empty) { throw failure }
+                    testBinding.encodeGrammar(oversized)
                     fail("Unexpected open")
                 }) {}
-            },
-        )
+            }
+        assertEquals(ErrorCode.RESOURCE_LIMIT, failure.error.code)
     }
 
     @Test
     fun reusesOneConfiguredSessionAcrossMessagesAndParseModes() {
         var opens = 0
         var closes = 0
-        var configurations = 0
+        val grammar = Grammar.of("test/v1", Plugin("test/core"))
         val call: TestCall = { _, _ -> emptyFrame() }
         testBinding.withParser(
             open = {
-                val configuration =
-                    testBinding.encodeGrammar(GrammarRecipe.Empty) {
-                        configurations++
-                        addPlugin("test")
-                    }
-                assertContains(configuration.decodeToString(), "test")
+                val configuration = testBinding.encodeGrammar(grammar)
+                assertContains(configuration.decodeToString(), "test/core")
                 opens++
                 TestBackend(call) { closes++ }
             },
@@ -41,7 +36,6 @@ class ParserLifetimeTest {
             assertEquals("one", parse("one").source)
             assertEquals("two", parse("two").source)
             assertEquals("three", parseInline("three").source)
-            assertEquals(1, configurations)
             assertEquals(1, opens)
             assertEquals(0, closes)
         }

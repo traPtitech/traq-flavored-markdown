@@ -1,0 +1,25 @@
+{
+  "block": [
+    "commonmark/core/definition",
+    "commonmark/core/blank",
+    "commonmark/core/fence",
+    "commonmark/core/indented",
+    "commonmark/html/html",
+    "commonmark/core/heading",
+    "commonmark/core/thematic",
+    "commonmark/core/quote",
+    "commonmark/core/list",
+    "commonmark/core/paragraph"
+  ],
+  "inline": [
+    "commonmark/core/escape",
+    "commonmark/core/code",
+    "commonmark/core/emphasis",
+    "commonmark/core/link",
+    "commonmark/core/autolink",
+    "commonmark/html/html",
+    "commonmark/core/entity",
+    "commonmark/core/newline"
+  ],
+  "text": []
+}

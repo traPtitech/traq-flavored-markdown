@@ -1,0 +1,4 @@
+{
+  "order": "commonmark",
+  "plugins": [{ "plugin": "commonmark/core" }, { "plugin": "commonmark/html" }]
+}

@@ -32,14 +32,14 @@ pub fn compile(source: &str) -> Result<Grammar, Error> {
     configuration
         .compile(traq_markdown_grammar::bindings::syntax_catalog())
         .map_err(|error| match error {
-            GrammarConfigurationError::Recipe(cause) => {
-                let mut error = Error::request(cause);
-                error.path = Some("$.recipe".into());
+            GrammarConfigurationError::Order(name) => {
+                let mut error = Error::request(format!("unknown rule order {name}"));
+                error.path = Some("$.order".into());
                 error
             }
-            GrammarConfigurationError::Edit { index, cause } => {
+            GrammarConfigurationError::Selection { index, cause } => {
                 let mut error = Error::request(cause);
-                error.path = Some(format!("$.edits[{index}]").into());
+                error.path = Some(format!("$.plugins[{index}]").into());
                 error
             }
             GrammarConfigurationError::Limit => {

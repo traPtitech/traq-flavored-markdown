@@ -80,7 +80,7 @@ fn main() {
         "src",
         "../grammar/src",
         "../grammar/Cargo.toml",
-        "../../../../profiles/traq/recipes/v1.json",
+        "../../../../profiles/traq/recipes",
         "../../../../profiles/traq/crates/features/src",
         "../../../../profiles/traq/crates/features/Cargo.toml",
         "../../../../syntax-support/src",

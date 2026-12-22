@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::{Value, json};
 
-const CORE_ONLY: &[u8] = br#"{"recipe":{"plugins":["commonmark/core"],"before":[]},"edits":[]}"#;
+const CORE_ONLY: &[u8] = br#"{"order":"commonmark","plugins":[{"plugin":"commonmark/core"}]}"#;
 
 fn bytes(buffer: TfmBuffer) -> Vec<u8> {
     assert!(!buffer.data.is_null());
@@ -286,7 +286,7 @@ fn standalone_calls_validate_the_document_and_recover_after_errors() {
 
 #[test]
 fn failed_creation_does_not_publish_a_handle() {
-    let invalid = br#"{"recipe":{"plugins":["commonmark/core"],"before":[]},"edits":[{"type":"addPlugin","plugin":"missing"}]}"#;
+    let invalid = br#"{"order":"traq/v1","plugins":[{"plugin":"missing"}]}"#;
     let mut slot = ptr::dangling_mut();
     unsafe {
         let reply = take(tfm_parser_create(
@@ -295,7 +295,7 @@ fn failed_creation_does_not_publish_a_handle() {
             &mut slot,
         ));
         assert_eq!(reply["error"]["code"], "invalid_request");
-        assert_eq!(reply["error"]["path"], "$.edits[0]");
+        assert_eq!(reply["error"]["path"], "$.plugins[0]");
         assert!(slot.is_null());
         for (data, len) in [(ptr::null(), 1), (invalid.as_ptr(), 0)] {
             let reply = take(tfm_parser_create(data, len, &mut slot));

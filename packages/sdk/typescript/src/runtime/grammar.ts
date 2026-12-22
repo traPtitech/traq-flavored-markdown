@@ -1,43 +1,65 @@
-import type {
-  GrammarConfiguration,
-  GrammarEdit,
-  GrammarRecipe
-} from '../generated/protocol.js'
+import type { Plugin } from '@traq-flavored-markdown/core'
 
-/** Each edit creates a new grammar that can be compiled independently. */
+import type { GrammarConfiguration } from '../generated/protocol.js'
+
+/** A selection and its profile's rule order, independent of any runtime. */
 export class Grammar {
-  readonly #configuration: GrammarConfiguration
+  readonly #plugins: ReadonlyMap<string, string | undefined>
+  readonly order: string
 
-  constructor(
-    recipe: GrammarRecipe = { plugins: [], before: [] },
-    edits: GrammarEdit[] = []
+  private constructor(
+    order: string,
+    plugins: ReadonlyMap<string, string | undefined>
   ) {
-    this.#configuration = structuredClone({ recipe, edits })
+    this.order = order
+    this.#plugins = plugins
     Object.freeze(this)
   }
 
+  static of(order: string, ...plugins: readonly Plugin[]): Grammar {
+    const selected = new Map<string, string | undefined>()
+
+    for (const { plugin, variant } of plugins) {
+      const current = selected.get(plugin)
+      if (
+        current !== undefined &&
+        variant !== undefined &&
+        current !== variant
+      ) {
+        throw new TypeError(`Conflicting variants for ${plugin}`)
+      }
+
+      selected.set(plugin, variant ?? current)
+    }
+
+    return new Grammar(order, selected)
+  }
+
+  with({ plugin, variant }: Plugin): Grammar {
+    if (
+      this.#plugins.has(plugin) &&
+      (variant === undefined || this.#plugins.get(plugin) === variant)
+    ) {
+      return this
+    }
+
+    return new Grammar(this.order, new Map(this.#plugins).set(plugin, variant))
+  }
+
+  without({ plugin }: Plugin): Grammar {
+    if (!this.#plugins.has(plugin)) return this
+
+    const selected = new Map(this.#plugins)
+    selected.delete(plugin)
+    return new Grammar(this.order, selected)
+  }
+
   configuration(): GrammarConfiguration {
-    return structuredClone(this.#configuration)
-  }
+    const plugins = [...this.#plugins.keys()].sort().map(plugin => {
+      const variant = this.#plugins.get(plugin)
+      return variant === undefined ? { plugin } : { plugin, variant }
+    })
 
-  #with(edit: GrammarEdit): Grammar {
-    const { recipe, edits } = this.#configuration
-    return new Grammar(recipe, [...edits, edit])
-  }
-
-  withPlugin(plugin: string): Grammar {
-    return this.#with({ type: 'addPlugin', plugin })
-  }
-
-  withoutPlugin(plugin: string): Grammar {
-    return this.#with({ type: 'removePlugin', plugin })
-  }
-
-  withRuleBefore(rule: number, anchor: number): Grammar {
-    return this.#with({ type: 'moveRuleBefore', rule, anchor })
-  }
-
-  withRuleOrder(order: readonly number[]): Grammar {
-    return this.#with({ type: 'setRuleOrder', order: [...order] })
+    return { order: this.order, plugins }
   }
 }

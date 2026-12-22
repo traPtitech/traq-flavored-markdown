@@ -20,7 +20,7 @@ class ParserTest {
                 assertFailsWith<MarkdownException> { parseInline(over) },
                 assertFailsWith<MarkdownException> { parseWithSyntax(over) },
                 assertFailsWith<MarkdownException> { parseInlineWithSyntax(over) },
-                assertFailsWith<MarkdownException> { testBinding.encodeGrammar(GrammarRecipe.Empty.copy(plugins = listOf(exact))) },
+                assertFailsWith<MarkdownException> { testBinding.encodeGrammar(Grammar.of("example/v1", Plugin(exact))) },
             )) {
                 assertEquals(ErrorCode.RESOURCE_LIMIT, error.error.code)
                 assertEquals("input_bytes", error.error.resource)

@@ -4,6 +4,7 @@ use markdown_parser::grammar::PluginGroup;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::Contribution;
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
@@ -49,6 +50,8 @@ pub struct PresetSpec {
 
 #[derive(Default)]
 pub struct Catalog {
+    orders: BTreeMap<String, super::RuleOrder>,
+    variants: HashMap<PluginId, BTreeMap<String, SyntaxPlugin>>,
     groups: Vec<(PluginGroup, GroupSpec)>,
     plugins: Vec<(SyntaxPlugin, PluginSpec)>,
     rules: Vec<Contribution>,
@@ -104,7 +107,7 @@ impl Catalog {
     pub fn preset(
         &mut self,
         definition: &GrammarBuilder,
-    ) -> Result<PresetId, crate::grammar::BuildError> {
+    ) -> Result<PresetId, markdown_parser::BuildError> {
         // Metadata registration validates the recipe without compiling dispatch
         // tables or invoking a preset parser for recognizer warmup.
         let resolved = definition.resolve()?;
@@ -144,8 +147,69 @@ impl Catalog {
         self.exports.plugins.get(group)?.get(member).copied()
     }
 
-    pub(super) fn registered_rule(&self, id: RuleId) -> Option<&Contribution> {
-        self.rules.get(id.0)
+    pub fn register_order(
+        &mut self,
+        name: &str,
+        order: super::RuleOrder,
+    ) -> Result<(), markdown_parser::BuildError> {
+        if self.orders.contains_key(name) {
+            return Err(markdown_parser::BuildError::Duplicate {
+                element: name.into(),
+            });
+        }
+
+        order.validate(self)?;
+        self.orders.insert(name.into(), order);
+        Ok(())
+    }
+
+    pub fn register_variant(
+        &mut self,
+        id: PluginId,
+        name: &str,
+        syntax: &SyntaxPlugin,
+    ) -> Result<(), markdown_parser::BuildError> {
+        let Some(default) = self.registered_plugin(id) else {
+            return Err(markdown_parser::BuildError::Missing {
+                element: name.into(),
+            });
+        };
+
+        if !syntax.same_declaration(default) || name.is_empty() {
+            return Err(markdown_parser::BuildError::Missing {
+                element: format!("variant {name} of {}", default.name()),
+            });
+        }
+
+        let variants = self.variants.entry(id).or_default();
+        if variants.contains_key(name) {
+            return Err(markdown_parser::BuildError::Duplicate {
+                element: name.into(),
+            });
+        }
+
+        variants.insert(name.into(), syntax.clone());
+        Ok(())
+    }
+
+    pub(super) fn order(&self, name: &str) -> Option<&super::RuleOrder> {
+        self.orders.get(name)
+    }
+
+    pub(super) fn variant(&self, id: PluginId, name: &str) -> Option<&SyntaxPlugin> {
+        self.variants.get(&id)?.get(name)
+    }
+
+    pub(super) fn variant_names(&self, id: PluginId) -> Vec<String> {
+        self.variants
+            .get(&id)
+            .into_iter()
+            .flat_map(|variants| variants.keys().cloned())
+            .collect()
+    }
+
+    pub(super) fn order_names(&self) -> Vec<String> {
+        self.orders.keys().cloned().collect()
     }
 
     fn group_specs(&self) -> Vec<GroupSpec> {

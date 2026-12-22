@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
@@ -43,7 +44,7 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 		t.Fatalf("expected an unavailable extension, got %v", err)
 	}
 
-	parser, err := runtime.NewParser(ctx, markdown.Grammar{}.WithPlugin("commonmark/core"))
+	parser, err := runtime.NewParser(ctx, traqprofile.V1())
 	if err != nil {
 		t.Fatal(err)
 	}

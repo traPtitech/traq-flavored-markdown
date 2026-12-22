@@ -12,8 +12,6 @@ export type { ParsePhase } from './generated/abi.js'
 export type { NodeSyntax, SyntaxTable } from './runtime/syntax.js'
 export type {
   GrammarConfiguration,
-  GrammarRecipe,
-  RulePrecedence,
   GrammarCatalog,
   GroupId,
   PluginId,
@@ -23,4 +21,9 @@ export type {
   SyntaxMarkerKind,
   SyntaxSpan
 } from './generated/protocol.js'
-export type { Document, Node, NodeVariant } from '@traq-flavored-markdown/core'
+export type {
+  Document,
+  Node,
+  NodeVariant,
+  Plugin
+} from '@traq-flavored-markdown/core'

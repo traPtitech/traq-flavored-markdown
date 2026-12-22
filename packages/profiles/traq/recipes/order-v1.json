@@ -1,0 +1,35 @@
+{
+  "block": [
+    "commonmark/core/definition",
+    "traq/spacing/blank",
+    "commonmark/core/blank",
+    "extensions/table/table",
+    "extensions/math/math",
+    "commonmark/core/fence",
+    "commonmark/core/indented",
+    "commonmark/html/html",
+    "commonmark/core/heading",
+    "commonmark/core/thematic",
+    "commonmark/core/quote",
+    "commonmark/core/list",
+    "commonmark/core/paragraph"
+  ],
+  "inline": [
+    "commonmark/core/escape",
+    "extensions/math/math",
+    "commonmark/core/code",
+    "traq/spoiler/spoiler",
+    "extensions/strikethrough/strikethrough",
+    "extensions/mark/mark",
+    "commonmark/core/emphasis",
+    "traq/references/json_reference",
+    "commonmark/core/link",
+    "commonmark/core/autolink",
+    "traq/stamp/stamp",
+    "extensions/linkify/linkify",
+    "commonmark/html/html",
+    "commonmark/core/entity",
+    "commonmark/core/newline"
+  ],
+  "text": ["extensions/linkify/linkify"]
+}

@@ -4,7 +4,7 @@ package markdown
 
 import binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 
-const protocolID = "0e2bbfa2d28b0ab31f1c3cfcb69944c195936777718c0806c0f713d160c8fc7f"
+const protocolID = "d19b25dd231788580e296bfe5ce85fccfe185284c6badca482e4f851543b8fa9"
 const (
 	maxMessageBytes    = 1048576
 	maxWasmMemoryPages = 512
