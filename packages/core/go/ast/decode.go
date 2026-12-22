@@ -40,9 +40,18 @@ type decoder struct {
 	factory func(string) Payload
 }
 
+func validSpan(source string, span, parent Span, previousEnd uint32) bool {
+	return span.Start <= span.End && span.Start >= parent.Start && span.End <= parent.End &&
+		span.Start >= previousEnd && IsBoundary(source, span.Start) && IsBoundary(source, span.End)
+}
+
+func invalidSpan(span Span, path string) error {
+	return &ValidationError{Path: path + ".span", Message: "span is outside its parent, overlaps a sibling, or splits UTF-8", Span: &span}
+}
+
 func (s *decoder) span(span, parent Span, end uint32, path string) error {
-	if span.Start > span.End || span.Start < parent.Start || span.End > parent.End || span.Start < end || !IsBoundary(s.source, span.Start) || !IsBoundary(s.source, span.End) {
-		return &ValidationError{Path: path + ".span", Message: "span is outside its parent, overlaps a sibling, or splits UTF-8", Span: &span}
+	if !validSpan(s.source, span, parent, end) {
+		return invalidSpan(span, path)
 	}
 
 	return nil
