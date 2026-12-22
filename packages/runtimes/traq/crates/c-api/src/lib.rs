@@ -19,12 +19,15 @@ use traq_markdown_processing::{
     self as processing, extraction::MessageExtractor, rendering::PlainTextRenderer,
 };
 use traq_markdown_wire::{
-    self as wire, DocumentProjections, Output, ProjectionConsumers, limits::MAX_INPUT,
+    self as wire, Output, ProjectionConsumers, ProjectionOptions, ProjectionPlan, limits::MAX_INPUT,
 };
 
 /// Opaque to the caller. All mutable parse state is local to each call.
+pub struct TfmGrammar(Grammar);
+
 pub struct TfmParser {
     grammar: Grammar,
+    plan: ProjectionPlan,
 }
 
 pub struct TfmExtractor(MessageExtractor);
@@ -137,28 +140,74 @@ unsafe fn free_handle<T>(handle: *mut T) {
 /// Success returns {"ok":null} and writes a new handle. Failure writes NULL.
 ///
 /// # Safety
-/// A non-null out_parser must point to a writable, aligned pointer slot distinct
+/// A non-null out_grammar must point to a writable, aligned pointer slot distinct
 /// from the configuration. Non-null input must be readable and immutable for
 /// configuration_len bytes for the duration of this call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tfm_parser_create(
+pub unsafe extern "C" fn tfm_grammar_create(
     configuration: *const u8,
     configuration_len: usize,
-    out_parser: *mut *mut TfmParser,
+    out_grammar: *mut *mut TfmGrammar,
 ) -> TfmBuffer {
     // SAFETY: The host supplies the input and output slot required by create_handle.
     unsafe {
         create_handle(
             configuration,
             configuration_len,
-            out_parser,
-            "out_parser is required",
+            out_grammar,
+            "out_grammar is required",
             |source| {
                 let grammar = match source {
                     Some(source) => wire::compile(source)?,
                     None => presets::traq::v1::grammar().clone(),
                 };
-                Ok(TfmParser { grammar })
+                Ok(TfmGrammar(grammar))
+            },
+        )
+    }
+}
+
+/// # Safety
+/// Pass NULL or a live grammar returned by tfm_grammar_create exactly once.
+/// Wait for calls using this grammar to finish. Prepared parsers remain usable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tfm_grammar_free(grammar: *mut TfmGrammar) {
+    // SAFETY: The host transfers exclusive ownership of the grammar.
+    unsafe { free_handle(grammar) };
+}
+
+/// Prepares an immutable parser from ProjectionOptions JSON with ast, optional
+/// syntax and ordered jobs. syntax=true requires ast=true.
+/// Success returns {"ok":null} and writes a new handle. Failure writes NULL.
+///
+/// # Safety
+/// Keep the grammar and options live and immutable for this call. A non-null
+/// out_parser must be a writable, aligned pointer slot distinct from both.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tfm_parser_create(
+    grammar: *const TfmGrammar,
+    options: *const u8,
+    options_len: usize,
+    out_parser: *mut *mut TfmParser,
+) -> TfmBuffer {
+    // SAFETY: The host keeps the grammar and input alive and supplies the output slot.
+    unsafe {
+        create_handle(
+            options,
+            options_len,
+            out_parser,
+            "out_parser is required",
+            |source| {
+                let grammar = grammar.as_ref().ok_or_else(Error::not_configured)?;
+                let source =
+                    source.ok_or_else(|| Error::request("projection options are required"))?;
+                let options = ProjectionOptions::decode(source)?;
+                let plan = ProjectionConsumers::new().prepare(options)?;
+
+                Ok(TfmParser {
+                    grammar: grammar.0.clone(),
+                    plan,
+                })
             },
         )
     }
@@ -174,20 +223,20 @@ pub unsafe extern "C" fn tfm_parser_free(parser: *mut TfmParser) {
 }
 
 /// # Safety
-/// A non-null parser must be live. Input must remain readable and unchanged
+/// A non-null handle must be live. Input must remain readable and unchanged
 /// throughout this call. Neither pointer is retained.
-unsafe fn with_parser(
-    parser: *const TfmParser,
+unsafe fn with_source<T>(
+    handle: *const T,
     data: *const u8,
     len: usize,
     mode: u32,
-    operation: impl FnOnce(&mut Output, &Grammar, &str, ParseMode),
+    operation: impl FnOnce(&mut Output, &T, &str, ParseMode),
 ) -> TfmBuffer {
     respond(|output| {
         // SAFETY: The host keeps the handle and byte range alive for this call.
-        let parser = unsafe { parser.as_ref() }.ok_or_else(Error::not_configured)?;
+        let handle = unsafe { handle.as_ref() }.ok_or_else(Error::not_configured)?;
         let source = unsafe { input(data, len)? };
-        operation(output, &parser.grammar, source, mode.try_into()?);
+        operation(output, handle, source, mode.try_into()?);
         Ok(())
     })
 }
@@ -196,23 +245,23 @@ unsafe fn with_parser(
 /// or TFM_MODE_INLINE. Returns a standalone TFMB document with UTF-8 byte spans.
 ///
 /// # Safety
-/// Keep the parser and source byte range live and immutable during this call.
+/// Keep the grammar and source byte range live and immutable during this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tfm_parse(
-    parser: *const TfmParser,
+    grammar: *const TfmGrammar,
     source: *const u8,
     source_len: usize,
     mode: u32,
 ) -> TfmBuffer {
-    // SAFETY: The host supplies the borrows required by with_parser.
+    // SAFETY: The host supplies the borrows required by with_source.
     unsafe {
-        with_parser(
-            parser,
+        with_source(
+            grammar,
             source,
             source_len,
             mode,
             |output, grammar, source, mode| {
-                output.reply_document(wire::parse(grammar, source, mode), true);
+                output.reply_document(wire::parse(&grammar.0, source, mode), true);
             },
         )
     }
@@ -222,54 +271,49 @@ pub unsafe extern "C" fn tfm_parse(
 /// Uses the same source and mode as tfm_parse.
 ///
 /// # Safety
-/// Keep the parser and source byte range live and immutable during this call.
+/// Keep the grammar and source byte range live and immutable during this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tfm_parse_with_syntax(
-    parser: *const TfmParser,
+    grammar: *const TfmGrammar,
     source: *const u8,
     source_len: usize,
     mode: u32,
 ) -> TfmBuffer {
-    // SAFETY: The host supplies the borrows required by with_parser.
+    // SAFETY: The host supplies the borrows required by with_source.
     unsafe {
-        with_parser(
-            parser,
+        with_source(
+            grammar,
             source,
             source_len,
             mode,
             |output, grammar, source, mode| {
-                output.reply_with_syntax(wire::parse_with_syntax(grammar, source, mode), true);
+                output.reply_with_syntax(wire::parse_with_syntax(&grammar.0, source, mode), true);
             },
         )
     }
 }
 
-/// Takes a DocumentProjections JSON request with source, ast, optional syntax and ordered jobs.
-/// Returns TFMR containing a JSON results array, including [] for zero jobs.
-/// ast=true includes a TFMB document. syntax=true requires ast=true and adds binary syntax.
+/// Parses raw UTF-8 Markdown in the given mode. Returns TFMR with the prepared
+/// document and syntax sections and a JSON results array, including [] for zero jobs.
 ///
 /// # Safety
-/// Keep the parser and request byte range live and immutable during this call.
+/// Keep the parser and source byte range live and immutable during this call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tfm_project_document(
+pub unsafe extern "C" fn tfm_parse_prepared(
     parser: *const TfmParser,
-    request: *const u8,
-    request_len: usize,
+    source: *const u8,
+    source_len: usize,
     mode: u32,
 ) -> TfmBuffer {
-    // SAFETY: The host supplies the borrows required by with_parser.
+    // SAFETY: The host supplies the borrows required by with_source.
     unsafe {
-        with_parser(
+        with_source(
             parser,
-            request,
-            request_len,
+            source,
+            source_len,
             mode,
-            |output, grammar, request, mode| {
-                let result = DocumentProjections::decode(request).and_then(|request| {
-                    request.execute(grammar, mode, &mut ProjectionConsumers::new())
-                });
-
-                output.reply_binary(result);
+            |output, parser, source, mode| {
+                output.reply_binary(parser.plan.execute(&parser.grammar, source, mode));
             },
         )
     }

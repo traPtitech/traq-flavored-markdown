@@ -26,6 +26,8 @@ test('the native contract identifies node schemas across Wasm builds', () => {
   changed.provenance.sourceFingerprint += '-new-build'
   changed.abi.operations.parse!.export = 'other_wasm_export'
   changed.abi.operations.parse!.params = []
+  delete changed.abi.operations.dropParser
+  delete changed.abi.operations.projectDocument
   changed.limits.memoryBytes *= 2
   expect(nativeContractId(changed)).toBe(baseline)
 
@@ -34,6 +36,20 @@ test('the native contract identifies node schemas across Wasm builds', () => {
   }
 
   expect(nativeContractId(changed)).not.toBe(baseline)
+})
+
+test('the native contract covers preparation and prepared execution', () => {
+  const baseline = nativeContractId(manifest)
+  const changed = structuredClone(manifest)
+  changed.processing.ProjectionOptions!.properties!.syntax = {
+    type: 'boolean',
+    default: true
+  }
+  expect(nativeContractId(changed)).not.toBe(baseline)
+
+  const incomplete = structuredClone(manifest)
+  delete incomplete.abi.operations.parsePrepared
+  expect(() => nativeContractId(incomplete)).toThrow('parsePrepared')
 })
 
 function example(s: Shape): unknown {

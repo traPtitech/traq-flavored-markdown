@@ -98,18 +98,12 @@ export function parserProtocolId(
   })
 }
 
-export function extensionProtocolId(
-  manifest: Pick<IdentityContract, 'abi' | 'directions' | 'processing'>,
-  names: ReadonlySet<string>
+export function operationSchemas(
+  manifest: Pick<IdentityContract, 'directions' | 'processing'>,
+  operations: Readonly<Record<string, Partial<Operation>>>
 ) {
-  const operations = Object.entries(manifest.abi.operations ?? {}).filter(
-    ([name]) => names.has(name)
-  )
-  const requiredExports = new Set(
-    operations.map(([name, operation]) => operation.export ?? name)
-  )
   const schemas = new Set(
-    operations.flatMap(([, operation]) =>
+    Object.values(operations).flatMap(operation =>
       [
         operation.requestSchema,
         operation.responseSchema,
@@ -117,16 +111,8 @@ export function extensionProtocolId(
       ].filter(name => name !== undefined)
     )
   )
-  const exports = (manifest.abi.exports ?? {}) as Record<string, unknown>
 
-  return semanticContractId({
-    abi: {
-      operations: Object.fromEntries(operations),
-      exports: Object.fromEntries(
-        Object.entries(exports).filter(([name]) => requiredExports.has(name))
-      )
-    },
-    nodes: {},
+  return {
     processing: Object.fromEntries(
       Object.entries(manifest.processing ?? {}).filter(([name]) =>
         schemas.has(name)
@@ -137,6 +123,34 @@ export function extensionProtocolId(
         schemas.has(name)
       )
     )
+  }
+}
+
+export function extensionProtocolId(
+  manifest: Pick<IdentityContract, 'abi' | 'directions' | 'processing'>,
+  names: ReadonlySet<string>
+) {
+  const operations = Object.fromEntries(
+    Object.entries(manifest.abi.operations ?? {}).filter(([name]) =>
+      names.has(name)
+    )
+  )
+  const requiredExports = new Set(
+    Object.entries(operations).map(
+      ([name, operation]) => operation.export ?? name
+    )
+  )
+  const exports = (manifest.abi.exports ?? {}) as Record<string, unknown>
+
+  return semanticContractId({
+    abi: {
+      operations,
+      exports: Object.fromEntries(
+        Object.entries(exports).filter(([name]) => requiredExports.has(name))
+      )
+    },
+    nodes: {},
+    ...operationSchemas(manifest, operations)
   })
 }
 

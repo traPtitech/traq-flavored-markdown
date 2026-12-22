@@ -48,7 +48,7 @@ The host serializes calls on the instance through response validation.
 Each plan supports 256 distinct native job configurations. Repeated settings
 share a prepared consumer and retain their requested positions in the results.
 Exceeding the limit reports `resource_limit` for `projection_jobs` at the first
-excess job. The same limit applies to one-shot Wasm and C projections.
+excess job. The same limit applies to one-shot Wasm projections and prepared C parsers.
 
 The cache retains the most recently used plans up to 32 entries, 1 MiB of
 total request sizes and 256 summed distinct-job counts. The host can retain
@@ -67,29 +67,32 @@ as `internal_error`. The workspace's regular release profile aborts on panic.
    `tfm_abi_id()` using `strcmp`. Stop with an ABI mismatch error if the IDs
    differ. For a dynamically loaded library, first require the `tfm_abi_id`
    symbol. After a match, call `tfm_contract()` to read `contractId`, the
-   grammar catalog and limits.
-2. Call `tfm_parser_create(NULL, 0, &parser)` for traQ v1. For a custom grammar,
+   grammar catalog and limits. Bindings built for a specific wire contract
+   must check `contractId` before opening any handle.
+2. Call `tfm_grammar_create(NULL, 0, &grammar)` for traQ v1. For a custom grammar,
    pass the UTF-8 bytes and length of a rule order and plugin selection, for
    example `{"order":"commonmark","plugins":[{"plugin":"commonmark/core"}]}`.
    Success returns `{"ok":null}` and writes a new handle. Failure clears the handle.
-3. Pass the handle, a byte range and either `TFM_MODE_DOCUMENT` or
-   `TFM_MODE_INLINE` to a parsing operation. Calls can share a live handle across
-   threads. Input is borrowed only until the call returns.
+3. Pass the grammar, a Markdown byte range and either `TFM_MODE_DOCUMENT` or
+   `TFM_MODE_INLINE` to `tfm_parse` for a standalone document or to
+   `tfm_parse_with_syntax` for a document with syntax. Both accept raw UTF-8
+   including embedded NUL bytes. Spans count UTF-8 bytes.
 4. Read exactly `buffer.len` bytes from `buffer.data`. Standalone documents
    start with `TFMB`. Syntax and projection replies start with `TFMR`.
    JSON responses contain one `ok` or `error` field.
    Release each buffer once with `tfm_buffer_free(buffer)`, including errors and
    responses from creation and contract queries.
-5. After all calls finish, release the handle once with `tfm_parser_free(parser)`.
-   Results remain valid until individually freed.
+5. After all calls using the grammar finish, release it once with
+   `tfm_grammar_free(grammar)`. Results remain valid until individually freed.
 
-`tfm_parse` returns a standalone document. `tfm_parse_with_syntax` includes the syntax section.
-Both accept raw Markdown including embedded NUL bytes. Spans count UTF-8 bytes.
-`tfm_project_document` accepts a JSON request such as
+### Prepare and reuse a parser
+
+To request several results from one parse, call
+`tfm_parser_create(grammar, options, options_len, &parser)` with UTF-8 JSON
+options such as
 
 ```json
 {
-  "source": "**hello** :stamp:",
   "ast": true,
   "syntax": true,
   "jobs": [
@@ -101,21 +104,34 @@ Both accept raw Markdown including embedded NUL bytes. Spans count UTF-8 bytes.
 }
 ```
 
-The runtime parses once and returns the JSON results array in job order in the
-last section of a [TFMR reply](binary.md#composite-reply). Set `ast` to include
+Creation validates the options and returns `{"ok":null}` with an independent
+parser handle. Failure clears the handle. Each parser keeps its compiled
+grammar and output settings, so the caller can free the grammar after preparation.
+
+Call `tfm_parse_prepared(parser, source, source_len, mode)` with raw Markdown
+as often as needed. The runtime parses once per call and returns the JSON results
+array in job order in the last section of a [TFMR reply](binary.md#composite-reply).
+An empty job list returns `[]`. Set `ast` to include
 the document. The optional `syntax` flag requires `ast: true` and adds source
 facts for the same document. All operations use the limits reported by
 `tfm_contract()`, including separate bounds for request bytes, Markdown source
 bytes and serialized response bytes.
+
+All native handles support concurrent reads. Inputs are borrowed until the
+call returns. Release the parser once with `tfm_parser_free(parser)` after all
+calls using that parser finish.
+
+### ABI and wire identity
 
 `TFM_ABI_ID` is the SHA-256 of the C declarations generated from the Rust FFI.
 `tfm_abi_id()` uses the C calling convention and returns a pointer valid for the
 lifetime of the loaded library. Use it before calling any operation that passes
 or returns `TfmBuffer`.
 
-`contractId` is the SHA-256 of the generated wire contract, including the
-frame definition, payload layouts, request and response schemas, node contracts,
-grammar catalog and limits. Exchange frames within a single build.
+`contractId` is the SHA-256 of the wire contract for the native operations,
+including the frame definition, payload layouts, request and response schemas,
+node contracts, grammar catalog and native limits. Exchange frames within a
+single build.
 
 ### Extract or render an existing AST
 
@@ -123,7 +139,7 @@ Use `tfm_extract` and `tfm_render` when the caller already has a document.
 Pass the `data` and `len` of a successful `tfm_parse` buffer directly. Each
 consumer validates the standalone frame and borrows it until the call returns.
 Keep the buffer alive until all readers finish. For multiple results from raw Markdown,
-`tfm_project_document` avoids the AST round trip.
+`tfm_parse_prepared` avoids the AST round trip.
 
 | Create a handle        | Example options                                               | Operation     | Value of `ok`                                               |
 | ---------------------- | ------------------------------------------------------------- | ------------- | ----------------------------------------------------------- |
