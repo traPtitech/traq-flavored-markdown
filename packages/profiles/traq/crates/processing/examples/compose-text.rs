@@ -1,6 +1,7 @@
 use markdown_renderer::RenderPresetBuilder;
 use markdown_renderer::Renderer;
 use markdown_traq_contracts::Spoiler;
+use traq_markdown_features::GrammarProfile;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = RenderPresetBuilder::new();
@@ -30,7 +31,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     builder.add(&spoiler)?;
     let customized = Renderer::new(&builder.build()?);
 
-    let parser = traq_markdown_grammar::presets::traq::v1::parser();
+    let parser = GrammarProfile::TraqV1
+        .grammar_builder()
+        .expect("valid v1 recipe")
+        .build_parser()?;
     let document = parser.parse("**こんにちは** !!秘密!! :stamp:")?;
     let original = original.render(&document).map_err(|error| error.code())?;
     let customized = customized.render(&document).map_err(|error| error.code())?;

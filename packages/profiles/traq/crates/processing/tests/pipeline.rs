@@ -1,5 +1,8 @@
+mod support;
+
 use markdown_extractor::Extractor;
 use markdown_renderer::Renderer;
+use traq_markdown_features::GrammarProfile;
 use traq_markdown_processing::{References, presets::traq};
 
 #[test]
@@ -8,7 +11,7 @@ fn processing_reuses_the_tree_and_names_its_whitespace_policy() {
         PlainTextRenderer, PlainTextRendererOptions, WhitespacePolicy,
     };
 
-    let document = traq_markdown_grammar::presets::traq::v1::parser()
+    let document = support::parser(GrammarProfile::TraqV1)
         .parse("hello\n\nworld")
         .unwrap();
 
@@ -31,7 +34,7 @@ fn processing_reuses_the_tree_and_names_its_whitespace_policy() {
 
 #[test]
 fn one_ast_supports_plain_text_and_reference_collection() {
-    let parser = traq_markdown_grammar::presets::traq::v1::parser();
+    let parser = support::parser(GrammarProfile::TraqV1);
     let renderer = Renderer::new(&traq::plain_text::preset("").unwrap());
     let extractor = Extractor::new(&traq::references::preset().unwrap());
     let id = "00000000-0000-0000-0000-000000000001";
@@ -66,7 +69,7 @@ fn one_ast_supports_plain_text_and_reference_collection() {
 
 #[test]
 fn preset_configuration_is_independent_and_bounded() {
-    let parser = traq_markdown_grammar::presets::traq::v1::parser();
+    let parser = support::parser(GrammarProfile::TraqV1);
     let source = "https://q.example.test/files/00000000-0000-0000-0000-000000000001";
     let document = parser.parse(&format!("<{source}>")).unwrap();
     let special = Renderer::new(&traq::plain_text::preset("https://q.example.test").unwrap());

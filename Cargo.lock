@@ -931,6 +931,7 @@ dependencies = [
  "markdown-commonmark-text",
  "markdown-extensions-text",
  "markdown-extractor",
+ "markdown-parser",
  "markdown-renderer",
  "markdown-traq-contracts",
  "markdown-traq-extraction",
@@ -939,7 +940,6 @@ dependencies = [
  "serde",
  "serde_json",
  "traq-markdown-features",
- "traq-markdown-grammar",
 ]
 
 [[package]]

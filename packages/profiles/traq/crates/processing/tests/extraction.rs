@@ -1,10 +1,13 @@
-use traq_markdown_grammar::Document;
-use traq_markdown_grammar::bindings;
-use traq_markdown_grammar::{DocumentBuilder, NodeInput, Span};
+mod support;
+
+use markdown_ast::{Document, DocumentBuilder, NodeInput, Span};
+use traq_markdown_features::GrammarProfile;
 use traq_markdown_processing::extraction::{MessageExtractor, MessageExtractorOptions};
 
 fn parse(source: &str) -> Document {
-    bindings::parser("traq.v1").unwrap().parse(source).unwrap()
+    support::parser(GrammarProfile::TraqV1)
+        .parse(source)
+        .unwrap()
 }
 
 #[test]
@@ -39,8 +42,7 @@ fn extractor_uses_supplied_ast_regardless_of_grammar() {
     let extractor = MessageExtractor::new(MessageExtractorOptions::default()).unwrap();
     let source = r#"!{"type":"user","id":"00000000-0000-0000-0000-000000000001","raw":"@alice"}"#;
 
-    let common = bindings::parser("commonmark")
-        .unwrap()
+    let common = support::parser(GrammarProfile::Commonmark)
         .parse(source)
         .unwrap();
 
@@ -102,7 +104,7 @@ fn invalid_ast_and_oversized_configuration_are_rejected() {
 fn source_edit_consumers_require_a_canonical_ast() {
     use traq_markdown_processing::presets::traq::embedding;
 
-    let parser = bindings::parser("traq.v1").unwrap();
+    let parser = support::parser(GrammarProfile::TraqV1);
 
     let user = |name: &str| {
         format!(r#"!{{"type":"user","id":"00000000-0000-0000-0000-000000000001","raw":"@{name}"}}"#)
@@ -222,7 +224,7 @@ fn aggregate_analysis_matches_the_standalone_policies() {
     let id = "00000000-0000-0000-0000-000000000001";
     let user = format!(r#"!{{"type":"user","id":"{id}","raw":"@alice"}}"#);
     let file = format!(r#"!{{"type":"file","id":"{id}"}}"#);
-    let parser = bindings::parser("traq.v1").unwrap();
+    let parser = support::parser(GrammarProfile::TraqV1);
 
     let aggregate = MessageExtractor::new(MessageExtractorOptions {
         origin: origin.into(),
@@ -264,7 +266,7 @@ fn aggregate_analysis_matches_the_standalone_policies() {
 #[test]
 fn custom_parser_limits_flow_through_validated_consumers() {
     use markdown_ast::{ValidationError, ValidationLimits};
-    use traq_markdown_grammar::ParseLimits;
+    use markdown_parser::ParseLimits;
     use traq_markdown_processing::presets::traq::{embedding, message};
     use traq_markdown_processing::rendering::{PlainTextRenderer, PlainTextRendererOptions};
 
@@ -275,12 +277,10 @@ fn custom_parser_limits_flow_through_validated_consumers() {
         ..ValidationLimits::default()
     };
 
-    let parser = bindings::parser("traq.v1")
-        .unwrap()
-        .with_limits(ParseLimits {
-            document: document_limits,
-            ..ParseLimits::default()
-        });
+    let parser = support::parser(GrammarProfile::TraqV1).with_limits(ParseLimits {
+        document: document_limits,
+        ..ParseLimits::default()
+    });
 
     let document = parser.parse(&source).unwrap();
 

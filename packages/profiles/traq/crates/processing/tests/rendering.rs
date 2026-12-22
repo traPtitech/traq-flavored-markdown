@@ -1,11 +1,13 @@
+mod support;
+
 use markdown_ast::{DocumentBuilder, NodeInput, Span};
 use markdown_commonmark_contracts::{Heading, Paragraph};
-use traq_markdown_grammar::bindings;
+use traq_markdown_features::GrammarProfile;
 use traq_markdown_processing::rendering::{PlainTextRenderer, PlainTextRendererOptions};
 
 #[test]
 fn plain_text_renderer_preserves_all_plain_text_fixtures() {
-    let parser = bindings::parser("traq.v1").unwrap();
+    let parser = support::parser(GrammarProfile::TraqV1);
 
     let renderer = PlainTextRenderer::new(PlainTextRendererOptions {
         origin: "https://q.example.test".into(),
@@ -36,17 +38,12 @@ fn plain_text_renderer_preserves_all_plain_text_fixtures() {
 fn rendering_depends_on_the_supplied_ast_not_a_grammar_version() {
     let renderer = PlainTextRenderer::new(PlainTextRendererOptions::default()).unwrap();
 
-    for version in ["commonmark", "traq.v1", "commonmark"] {
-        let document = bindings::parser(version)
-            .unwrap()
-            .parse("!!secret!!")
-            .unwrap();
-
-        let expected = if version == "commonmark" {
-            "!!secret!!"
-        } else {
-            "██████"
-        };
+    for (profile, expected) in [
+        (GrammarProfile::Commonmark, "!!secret!!"),
+        (GrammarProfile::TraqV1, "██████"),
+        (GrammarProfile::Commonmark, "!!secret!!"),
+    ] {
+        let document = support::parser(profile).parse("!!secret!!").unwrap();
 
         assert_eq!(renderer.render(&document).unwrap(), expected);
         assert_eq!(document.source(), "!!secret!!");
@@ -55,7 +52,7 @@ fn rendering_depends_on_the_supplied_ast_not_a_grammar_version() {
 
 #[test]
 fn plain_text_renderer_keeps_math_delimiters_and_explicit_link_destinations() {
-    let parser = bindings::parser("traq.v1").unwrap();
+    let parser = support::parser(GrammarProfile::TraqV1);
     let renderer = PlainTextRenderer::new(PlainTextRendererOptions::default()).unwrap();
 
     for (source, expected) in [

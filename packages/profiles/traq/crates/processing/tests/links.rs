@@ -1,4 +1,7 @@
+mod support;
+
 use markdown_renderer::Renderer;
+use traq_markdown_features::GrammarProfile;
 use traq_markdown_processing::presets::traq::{embedding, message, plain_text};
 
 const ID: &str = "00000000-0000-0000-0000-000000000001";
@@ -11,7 +14,7 @@ fn targets_are_independent_of_display_policy() {
         .map(|p| Renderer::new(&p))
         .unwrap();
 
-    let parser = traq_markdown_grammar::presets::traq::v1::parser();
+    let parser = support::parser(GrammarProfile::TraqV1);
 
     for (path, label) in [
         ("files", "[添付ファイル]"),
@@ -40,7 +43,7 @@ fn targets_are_independent_of_display_policy() {
 #[test]
 fn message_extraction_and_rendering_share_resource_labels() {
     let origin = "https://q.example.test";
-    let parser = traq_markdown_grammar::presets::traq::v1::parser();
+    let parser = support::parser(GrammarProfile::TraqV1);
     let extractor = message::Extractor::new(origin).unwrap();
     let renderer = Renderer::new(&plain_text::preset(origin).unwrap());
 
@@ -77,7 +80,7 @@ fn flatten(text: &str) -> String {
 #[test]
 fn bare_traq_resource_urls_keep_their_spelling_without_becoming_references() {
     let origin = "https://q.trap.jp";
-    let parser = traq_markdown_grammar::presets::traq::v1::parser();
+    let parser = support::parser(GrammarProfile::TraqV1);
     let extractor = message::Extractor::new(origin).unwrap();
     let renderer = Renderer::new(&plain_text::preset(origin).unwrap());
 
@@ -95,7 +98,7 @@ fn bare_traq_resource_urls_keep_their_spelling_without_becoming_references() {
 
 #[test]
 fn bare_urls_are_not_reference_embedding_candidates_even_across_formatting() {
-    let parser = traq_markdown_grammar::presets::traq::v1::parser();
+    let parser = support::parser(GrammarProfile::TraqV1);
 
     for source in [
         "https://example.com#a",
@@ -134,7 +137,7 @@ fn bare_urls_are_not_reference_embedding_candidates_even_across_formatting() {
 fn email_links_do_not_become_reference_embedding_candidates() {
     let source = "info@trap.jp contact@midorimu.si @alice";
 
-    let document = traq_markdown_grammar::presets::traq::v1::parser()
+    let document = support::parser(GrammarProfile::TraqV1)
         .parse_inline(source)
         .unwrap();
 
