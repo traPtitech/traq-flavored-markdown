@@ -13,6 +13,36 @@ import kotlin.test.*
 
 class ProjectionTest {
     @Test
+    fun projectsSyntaxAndAnOrderedResultArrayInBothModes() =
+        withParser(v1) {
+            val source = "**強調**"
+            val binding = Native.binding
+            val text = Projection.PlainText(PlainTextRendererOptions())
+
+            for (mode in ParseMode.entries) {
+                for (jobs in listOf(emptyList(), listOf(text))) {
+                    val request = encodeProjections(source, true, jobs, includeSyntax = true)
+                    val bytes = binding.call(this, request) { backend, input -> backend.project(input, mode) }
+                    val frame = binding.codec.decodeProjection(bytes, source, true, jobs.size, includeSyntax = true)
+                    val syntax = assertNotNull(frame.syntax)
+                    assertSame(frame.document, syntax.document)
+                    val strong =
+                        syntax.document
+                            .walk()
+                            .first { it.node.kind == "commonmark.strong" }
+                            .node
+                    assertNotNull(syntax.syntaxFor(strong))
+
+                    if (jobs.isEmpty()) {
+                        assertTrue(frame.results.isEmpty())
+                    } else {
+                        assertEquals("強調", decodeProjections(frame, jobs, source).requirePlainText())
+                    }
+                }
+            }
+        }
+
+    @Test
     fun returnsCombinedValuesAfterClosingTheParser() {
         val origin = "https://q.example.test"
         val file = "00000000-0000-0000-0000-000000000001"
@@ -170,21 +200,15 @@ class ProjectionTest {
             )
 
         for (invalid in invalidCandidates) {
-            val reply = """{"ok":{"results":[{"candidates":[$valid,$invalid]}]}}"""
-
-            assertFailsWith<ProtocolException> {
-                decodeProjections(reply.encodeToByteArray(), null, listOf(Projection.PlanReferenceEmbedding), "@é")
-            }
+            assertFailsWith<ProtocolException> { decodeCandidates("$valid,$invalid", "@é") }
         }
     }
 
     @Test
     fun preservesSourceBytesAndEscapesResolvedIdentifiers() {
         val source = "\uFEFF@a\r\n\u0000"
-        val reply = """{"ok":{"results":[{"candidates":[{"start":3,"end":5,"kind":"user","name":"a","raw":"@a"}]}]}}"""
-        val plan =
-            decodeProjections(reply.encodeToByteArray(), null, listOf(Projection.PlanReferenceEmbedding), source)
-                .requireReferenceEmbeddingPlan()
+        val candidate = """{"start":3,"end":5,"kind":"user","name":"a","raw":"@a"}"""
+        val plan = decodeCandidates(candidate, source)
 
         val id = "a&b<c>\u2028\\u2029"
         val expected = "\uFEFF" + """!{"type":"user","raw":"@a","id":"a&b<c>${'\u2028'}\\u2029"}""" + "\r\n\u0000"

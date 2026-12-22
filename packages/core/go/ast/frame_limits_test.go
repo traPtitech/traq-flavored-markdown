@@ -81,7 +81,7 @@ func checkFrameBoundary(t *testing.T, doc *Document, schema []byte, options Layo
 		t.Fatalf("encode at limit: %v", err)
 	}
 
-	reply, err := exact.Decode([]byte(frame), "", binaryFactory)
+	decoded, err := exact.Decode([]byte(frame), "", binaryFactory)
 	if err != nil {
 		t.Fatalf("decode at limit: %v", err)
 	}
@@ -102,7 +102,7 @@ func checkFrameBoundary(t *testing.T, doc *Document, schema []byte, options Layo
 		t.Fatal(err)
 	}
 
-	_, writeErr := smaller.Encode(reply.Document)
+	_, writeErr := smaller.Encode(decoded)
 	_, readErr := smaller.Decode([]byte(frame), "", binaryFactory)
 	for op, err := range map[string]error{"encode": writeErr, "decode": readErr} {
 		var validation *ValidationError

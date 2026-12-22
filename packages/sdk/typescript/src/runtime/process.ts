@@ -1,6 +1,6 @@
 import type { Document, NodeVariant } from '@traq-flavored-markdown/core'
-import { object } from '@traq-flavored-markdown/core/validation'
 
+import { ParseReply } from './binary/reply.js'
 import { MarkdownError } from './errors.js'
 import { checkInputBytes } from './transport.js'
 import type {
@@ -117,11 +117,10 @@ export function processSource<V extends NodeVariant, O extends Outputs<V>>(
       },
       value => {
         if (
-          !object(value) ||
-          !Array.isArray(value.results) ||
-          value.results.length !== native.length ||
-          Object.hasOwn(value, 'document') !== needsAst ||
-          Object.keys(value).length !== (needsAst ? 2 : 1)
+          !(value instanceof ParseReply) ||
+          value.results?.length !== native.length ||
+          Boolean(value.document) !== needsAst ||
+          value.syntax
         ) {
           throw new TypeError('Malformed Wasm document projections')
         }

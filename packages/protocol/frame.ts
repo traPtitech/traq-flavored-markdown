@@ -1,6 +1,7 @@
 /** Ordered fields and discriminants participate in every document protocol ID. */
 export const documentFormat = {
   magic: 'TFMB',
+  replyMagic: 'TFMR',
   byteOrder: 'little',
   integer: 'uleb128-u32',
   float: 'ieee754-f64',
@@ -11,8 +12,12 @@ export const documentFormat = {
     ['magic', 32],
     ['count', 32],
     ['payload', 32],
+    ['source', 32]
+  ],
+  reply: [
+    ['magic', 32],
+    ['document', 32],
     ['syntax', 32],
-    ['source', 32],
     ['results', 32]
   ],
   record: [
@@ -25,10 +30,11 @@ export const documentFormat = {
     ['offset', 32]
   ],
   markers: ['open', 'close', 'prefix', 'info', 'separator', 'definition'],
-  sections: ['records', 'payload', 'syntax', 'source', 'results']
+  sections: ['records', 'payload', 'source'],
+  replySections: ['document', 'syntax', 'results']
 } as const
 
-export function fields(name: 'header' | 'record') {
+export function fields(name: 'header' | 'record' | 'reply') {
   let size = 0
   const members = documentFormat[name].map(([key, bits]) => {
     const offset = size

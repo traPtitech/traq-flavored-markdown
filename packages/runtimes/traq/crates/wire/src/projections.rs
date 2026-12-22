@@ -1,12 +1,13 @@
 use crate::{
     abi::{self, DocumentProjection, DocumentProjections},
+    binary::{self, ReplyDocument},
     grammar,
-    reply::{Output, ReplyWriter},
+    reply::Output,
 };
 use markdown_ast::Document;
 use markdown_runtime_wire::{Error, ParseMode};
 use serde::Serialize;
-use traq_markdown_grammar::Grammar;
+use traq_markdown_grammar::{Grammar, ParsedSyntax};
 use traq_markdown_processing::{
     Result as ProcessingResult,
     extraction::{MessageExtraction, MessageExtractor, MessageExtractorOptions},
@@ -110,9 +111,13 @@ impl<Options: Clone + Eq, Consumer> ConsumerCache<Options, Consumer> {
 }
 
 pub struct PreparedProjections {
-    document: Document,
-    ast: bool,
+    input: ProjectionInput,
     jobs: Vec<DocumentProjection>,
+}
+
+enum ProjectionInput {
+    Plain { document: Document, ast: bool },
+    WithSyntax(ParsedSyntax),
 }
 
 impl DocumentProjections {
@@ -121,9 +126,23 @@ impl DocumentProjections {
     }
 
     pub fn prepare(self, grammar: &Grammar, mode: ParseMode) -> Result<PreparedProjections, Error> {
+        let input = if self.syntax {
+            if !self.ast {
+                let mut error = Error::request("syntax requires ast");
+                error.path = Some("$.syntax".into());
+                return Err(error);
+            }
+
+            ProjectionInput::WithSyntax(grammar::parse_with_syntax(grammar, &self.source, mode)?)
+        } else {
+            ProjectionInput::Plain {
+                document: grammar::parse(grammar, &self.source, mode)?,
+                ast: self.ast,
+            }
+        };
+
         Ok(PreparedProjections {
-            document: grammar::parse(grammar, &self.source, mode)?,
-            ast: self.ast,
+            input,
             jobs: self.jobs,
         })
     }
@@ -135,56 +154,27 @@ impl Output {
         result: Result<PreparedProjections, Error>,
         consumers: &mut ProjectionConsumers,
     ) {
-        let request = match result {
-            Ok(request) => request,
-            Err(error) => {
-                self.reply::<()>(&Err(error));
-                return;
-            }
-        };
-
-        let PreparedProjections {
-            document,
-            ast,
-            jobs,
-        } = request;
-
-        if ast {
-            let mut results = Vec::new();
-            let response =
-                write_results(&mut ReplyWriter(&mut results), &document, jobs, consumers)
-                    .and_then(|()| crate::binary::encode(&document, &results, true));
-
-            self.binary(response);
-        } else {
-            self.reply_with(|writer| {
-                writer.fragment(br#"{"results":"#)?;
-                write_results(writer, &document, jobs, consumers)?;
-                writer.fragment(b"}")
-            });
-        }
+        self.binary(result.and_then(|request| request.encode(consumers)));
     }
 }
 
-fn write_results(
-    writer: &mut ReplyWriter<'_>,
-    document: &Document,
-    jobs: Vec<DocumentProjection>,
-    consumers: &mut ProjectionConsumers,
-) -> Result<(), Error> {
-    writer.fragment(b"[")?;
+impl PreparedProjections {
+    fn encode(self, consumers: &mut ProjectionConsumers) -> Result<Vec<u8>, Error> {
+        let (document, frame) = match &self.input {
+            ProjectionInput::Plain { document, ast } => {
+                (document, ast.then_some(ReplyDocument::Plain(document)))
+            }
+            ProjectionInput::WithSyntax(parsed) => {
+                (parsed.document(), Some(ReplyDocument::WithSyntax(parsed)))
+            }
+        };
+        let results = self
+            .jobs
+            .into_iter()
+            .map(|job| consumers.project(job, document));
 
-    for (index, job) in jobs.into_iter().enumerate() {
-        let result = consumers.project(job, document)?;
-
-        if index != 0 {
-            writer.fragment(b",")?;
-        }
-
-        writer.value(&result)?;
+        binary::encode_projections(frame, results)
     }
-
-    writer.fragment(b"]")
 }
 
 #[cfg(test)]

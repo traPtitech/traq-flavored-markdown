@@ -3,11 +3,8 @@ package markdown
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"unicode/utf8"
 
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
@@ -43,7 +40,9 @@ func (p *Parser) process(ctx context.Context, source string, mode uint64, output
 		return &Error{Code: ErrorCodeInvalidRequest, Message: "at least one output is required"}
 	}
 
+	output := noDocument
 	var native []*wasm.Projection
+
 	for _, out := range outputs {
 		task := wasm.Describe(out)
 		if task.Err != nil {
@@ -52,30 +51,31 @@ func (p *Parser) process(ctx context.Context, source string, mode uint64, output
 
 		if task.Native != nil {
 			native = append(native, task.Native)
-		} else if task.Host == nil {
+		} else if task.Host != nil {
+			output = documentOnly
+		} else {
 			return &Error{Code: ErrorCodeInvalidRequest, Message: "an output requires a destination and projection"}
 		}
 	}
 
-	var doc *Document
+	var parsed *ParsedSyntax
 	var parts []json.RawMessage
 	var err error
 
+	operation := operationParse.OperationName()
 	if len(native) == 0 {
-		doc, err = p.parse(ctx, source, mode)
+		parsed, err = p.parseFrame(ctx, source, mode, operationParse)
 	} else {
-		doc, parts, err = p.projectWasm(ctx, source, mode, native, len(native) != len(outputs))
+		operation = native[0].Operation.OperationName()
+		parsed, parts, err = p.projectWasm(ctx, source, mode, native, output)
 	}
+
 	if err != nil {
 		return err
 	}
 
-	operation := operationParse.OperationName()
-	if len(native) != 0 {
-		operation = native[0].Operation.OperationName()
-	}
-
 	commit := make([]func(), len(outputs))
+
 	for i, out := range outputs {
 		if err := ctx.Err(); err != nil {
 			return wasm.WithOperation(err, operation)
@@ -83,7 +83,7 @@ func (p *Parser) process(ctx context.Context, source string, mode uint64, output
 
 		task := wasm.Describe(out)
 		if task.Host != nil {
-			commit[i], err = task.Host(doc)
+			commit[i], err = task.Host(parsed.document)
 		} else {
 			commit[i], err = task.Native.Decode(source, parts[0])
 			parts = parts[1:]
@@ -110,8 +110,8 @@ func (p *Parser) projectWasm(
 	source string,
 	mode uint64,
 	native []*wasm.Projection,
-	needsAST bool,
-) (doc *Document, parts []json.RawMessage, err error) {
+	output documentOutput,
+) (parsed *ParsedSyntax, parts []json.RawMessage, err error) {
 	first := native[0]
 	operation := first.Operation
 	defer func() { err = wasm.WithOperation(err, operation.OperationName()) }()
@@ -144,62 +144,26 @@ func (p *Parser) projectWasm(
 	request, err := json.Marshal(struct {
 		Source string `json:"source"`
 		AST    bool   `json:"ast"`
+		Syntax bool   `json:"syntax,omitempty"`
 		Jobs   []any  `json:"jobs"`
-	}{source, needsAST, jobs})
+	}{source, output != noDocument, output == documentWithSyntax, jobs})
 	if err != nil {
 		return nil, nil, &Error{Code: ErrorCodeInvalidRequest, Message: "invalid document projection input", Cause: err}
 	}
 
-	reply, err := wasm.CallDecoded(ctx, p.instance, operation, string(request), func(raw []byte) (projectionReply, error) {
-		return p.readProjectionReply(raw, source, needsAST, len(native))
+	reply, err := wasm.CallDecoded(ctx, p.instance, operation, string(request), func(raw []byte) (parseReply, error) {
+		return p.readParseReply(raw, source, output, new(len(native)))
 	}, mode)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	if reply.frame != nil {
-		doc, err = p.bindDocument(ctx, reply.frame)
+		parsed, err = p.bindDocument(ctx, reply)
 		if err != nil {
 			return nil, nil, err
 		}
 	}
 
-	return doc, reply.parts, nil
-}
-
-type projectionReply struct {
-	frame *ast.Frame
-	parts []json.RawMessage
-}
-
-func (p *Parser) readProjectionReply(raw []byte, source string, needsAST bool, count int) (projectionReply, error) {
-	var frame *ast.Frame
-	var results json.RawMessage
-
-	if needsAST {
-		parsed, err := p.layout.ReadFrame(raw, source)
-		if err != nil {
-			return projectionReply{}, err
-		}
-
-		if len(parsed.Syntax) != 0 || parsed.Source() != source || contract.ValidateJSON(parsed.Results) != nil {
-			return projectionReply{}, fmt.Errorf("invalid projection document")
-		}
-
-		frame, results = parsed, parsed.Results
-	} else {
-		reply, err := decodeJSON[map[string]json.RawMessage](raw)
-		if err != nil || len(reply) != 1 {
-			return projectionReply{}, fmt.Errorf("invalid projection reply")
-		}
-
-		results = reply["results"]
-	}
-
-	parts, err := decodeJSON[[]json.RawMessage](results)
-	if err != nil || len(parts) != count {
-		return projectionReply{}, fmt.Errorf("malformed Wasm document projections")
-	}
-
-	return projectionReply{frame: frame, parts: parts}, nil
+	return parsed, reply.parts, nil
 }

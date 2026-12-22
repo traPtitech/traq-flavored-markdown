@@ -7,7 +7,7 @@ class SyntaxTest {
     @Test
     fun protectsDecodedMarkersAndTheirSpans() {
         val marker = byteArrayOf(1, 0, 1, 0, 3)
-        val call: TestCall = { _, _ -> emptyFrame(syntax = marker) }
+        val call: TestCall = { _, _ -> replyFrame(document = emptyFrame(), syntax = marker) }
         val parsed = testBinding.withParser(open = { TestBackend(call) }) { parseWithSyntax("日") }
 
         val markers = parsed.detachedMarkers
@@ -33,7 +33,7 @@ class SyntaxTest {
             byteArrayOf(1, 6, 0), // Unknown tag.
             byteArrayOf(0, 1), // Trailing data.
         )) {
-            val call: TestCall = { _, _ -> emptyFrame(syntax = marker) }
+            val call: TestCall = { _, _ -> replyFrame(document = emptyFrame(), syntax = marker) }
             testBinding.withParser(open = { TestBackend(call) }) {
                 assertFailsWith<ProtocolException> { parseWithSyntax("日") }
             }

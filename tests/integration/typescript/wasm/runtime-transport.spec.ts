@@ -190,25 +190,38 @@ const customSchema = new DocumentSchema<Token>([
   )
 ])
 
-function frame(token = false, results?: unknown) {
-  const extra =
-    results === undefined
-      ? new Uint8Array()
-      : new TextEncoder().encode(JSON.stringify(results))
-  const bytes = new Uint8Array(24 + (token ? 21 : 0) + 1 + extra.length)
+function frame(token = false) {
+  const bytes = new Uint8Array(16 + (token ? 21 : 0) + 1)
   const view = new DataView(bytes.buffer)
   view.setUint32(0, 0x424d4654, true)
   view.setUint32(4, Number(token), true)
   view.setUint32(8, Number(token), true)
-  view.setUint32(16, 1, true)
-  view.setUint32(20, extra.length, true)
+  view.setUint32(12, 1, true)
+
   if (token) {
-    view.setUint16(26, 65535, true)
-    view.setUint16(28, 1, true)
-    view.setUint32(36, 1, true)
-    bytes[44] = 12
+    view.setUint16(18, 65535, true)
+    view.setUint16(20, 1, true)
+    view.setUint32(28, 1, true)
+    bytes[36] = 12
   }
-  bytes[bytes.length - 1 - extra.length] = 120
+
+  bytes[bytes.length - 1] = 120
+  return bytes
+}
+
+function composite(doc: Uint8Array, syntax: number[], results?: unknown) {
+  const extra =
+    results === undefined
+      ? new Uint8Array()
+      : new TextEncoder().encode(JSON.stringify(results))
+  const bytes = new Uint8Array(16 + doc.length + syntax.length + extra.length)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(0, 0x524d4654, true)
+  view.setUint32(4, doc.length, true)
+  view.setUint32(8, syntax.length, true)
+  view.setUint32(12, extra.length, true)
+  bytes.set(doc, 16)
+  bytes.set(syntax, 16 + doc.length)
   bytes.set(extra, bytes.length - extra.length)
   return bytes
 }
@@ -251,12 +264,7 @@ test('transport faults close one instance and preserve structured operation cont
 
 test('malformed syntax records reject the complete reply and close the instance', async () => {
   for (const syntax of [[0], [1, 1, 0, 2, 0, 0], [0, 0, 0]]) {
-    const doc = frame(true)
-    const reply = new Uint8Array(doc.length + syntax.length)
-    reply.set(doc.subarray(0, -1))
-    reply.set(syntax, doc.length - 1)
-    reply[reply.length - 1] = 120
-    new DataView(reply.buffer).setUint32(12, syntax.length, true)
+    const reply = composite(frame(true), syntax)
     const runtime = await createRuntimeWithSchema(
       moduleBytes(reply),
       customSchema
@@ -411,12 +419,12 @@ test('invalid source-backed fields are rejected when the module is opened', asyn
 })
 
 test('reply limits count decoded UTF-8 bytes separately from field framing', async () => {
-  const reply = new Uint8Array(49)
-  reply.set(frame(true).subarray(0, 44))
+  const reply = new Uint8Array(41)
+  reply.set(frame(true).subarray(0, 36))
   const view = new DataView(reply.buffer)
   view.setUint32(8, 4, true)
-  view.setUint16(24, 1, true)
-  reply.set([3, ...new TextEncoder().encode('猫x')], 44)
+  view.setUint16(16, 1, true)
+  reply.set([3, ...new TextEncoder().encode('猫x')], 36)
 
   const open = (payloadBytes: number) =>
     createRuntime(
@@ -446,12 +454,12 @@ test('reply limits count decoded UTF-8 bytes separately from field framing', asy
 test('TFMB charges array slots and UTF-8 contents independently of fixed tags and enum names', async () => {
   const labels = customSchema.withUnknownNodes()
   const payload = [1, 0, 3, ...new TextEncoder().encode('猫')]
-  const reply = new Uint8Array(44 + payload.length + 1)
-  reply.set(frame(true).subarray(0, 44))
+  const reply = new Uint8Array(36 + payload.length + 1)
+  reply.set(frame(true).subarray(0, 36))
   const view = new DataView(reply.buffer)
   view.setUint32(8, payload.length, true)
-  view.setUint16(24, 2, true)
-  reply.set([...payload, 120], 44)
+  view.setUint16(16, 2, true)
+  reply.set([...payload, 120], 36)
 
   const open = (reply: string | Uint8Array, payloadBytes: number) =>
     createRuntimeWithSchema(
@@ -653,7 +661,7 @@ test('the SDK runs a host-registered extension with its own response format', as
 })
 
 test('malformed successful documents are rejected before ownership and dispose the transport', async () => {
-  for (const offset of [4, 8, 12, 16, 20, 24, 26, 28, 30, 32, 36, 40, 44]) {
+  for (const offset of [4, 8, 12, 16, 18, 20, 22, 24, 28, 32, 36]) {
     const reply = frame(true)
     reply[offset] = reply[offset]! ^ 255
     const runtime = await createRuntimeWithSchema(
@@ -686,7 +694,9 @@ test('process validates native results and shares the requested AST with host co
     results: [extraction, 'x']
   }
 
-  const runtime = await createRuntime(moduleBytes(frame(false, result.results)))
+  const runtime = await createRuntime(
+    moduleBytes(composite(frame(), [], result.results))
+  )
 
   const outputs = runtime.createParser(recipe).process('x', {
     references: runtime.createMessageExtractor().extract,
@@ -702,13 +712,14 @@ test('process validates native results and shares the requested AST with host co
   runtime.dispose()
 
   for (const invalid of [
-    { ...result, document: null },
-    { ...result, results: [{}, 'x'] },
-    { ...result, results: [extraction, null] }
+    JSON.stringify({ ok: result }),
+    composite(new Uint8Array(), [], result.results),
+    composite(frame(), [0], result.results),
+    composite(frame(), [], [extraction]),
+    composite(frame(), [], [{}, 'x']),
+    composite(frame(), [], [extraction, null])
   ]) {
-    const runtime = await createRuntime(
-      moduleBytes(JSON.stringify({ ok: invalid }))
-    )
+    const runtime = await createRuntime(moduleBytes(invalid))
 
     const parser = runtime.createParser(recipe)
     const outputs = {

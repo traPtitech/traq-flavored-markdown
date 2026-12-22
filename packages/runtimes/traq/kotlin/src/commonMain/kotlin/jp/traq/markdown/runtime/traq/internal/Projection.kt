@@ -78,8 +78,8 @@ internal fun project(
     val request = encodeProjections(source, includeDocument, jobs)
     val binding = Native.binding
     val bytes = binding.call(parser, request) { backend, bytes -> backend.project(bytes, mode) }
-    val frame = if (includeDocument) binding.codec.decodeExtended(bytes, source) else null
-    return decodeProjections(frame?.extension ?: bytes, frame?.document, jobs, source)
+    val frame = binding.codec.decodeProjection(bytes, source, includeDocument, jobs.size)
+    return decodeProjections(frame, jobs, source)
 }
 
 private fun WireReferenceKind.toReferenceKind(): ReferenceKind =

@@ -8,6 +8,23 @@ import jp.traq.markdown.sdk.spi.*
 import kotlinx.serialization.json.*
 import kotlin.test.*
 
+private fun resultsFrame(json: String): ByteArray {
+    val results = json.encodeToByteArray()
+    val header = ByteArray(16)
+    "TFMR".encodeToByteArray().copyInto(header)
+    repeat(4) { i -> header[12 + i] = (results.size ushr (8 * i)).toByte() }
+    return header + results
+}
+
+internal fun decodeCandidates(
+    candidates: String,
+    source: String,
+): ReferenceEmbeddingPlan {
+    val bytes = resultsFrame("""[{"candidates":[$candidates]}]""")
+    val frame = Native.binding.codec.decodeProjection(bytes, source, includeDocument = false, resultCount = 1)
+    return decodeProjections(frame, listOf(Projection.PlanReferenceEmbedding), source).requireReferenceEmbeddingPlan()
+}
+
 class ProjectionCodecTest {
     @Test
     fun batchesSelectedOutputsOnceWithoutRequestingAnAst() {
@@ -19,6 +36,7 @@ class ProjectionCodecTest {
                 assertEquals(ParseMode.DOCUMENT, mode)
                 val request = Json.parseToJsonElement(bytes.decodeToString()).jsonObject
                 assertFalse(request.getValue("ast").jsonPrimitive.boolean)
+                assertFalse("syntax" in request)
                 val jobs = request.getValue("jobs").jsonArray
                 assertEquals(
                     listOf("extract", "plainText"),
@@ -30,7 +48,7 @@ class ProjectionCodecTest {
                 )
                 val info =
                     MessageExtraction(emptyList(), emptyList(), "hello", References(emptyList(), emptyList(), emptyList(), emptyList()))
-                """{"ok":{"results":[${Json.encodeToString(info)},"hello"]}}""".encodeToByteArray()
+                resultsFrame("""[${Json.encodeToString(info)},"hello"]""")
             }) {}
         val result =
             Native.binding.withParser(open = { session }) {
@@ -50,31 +68,40 @@ class ProjectionCodecTest {
     @Test
     fun rejectsReferenceCandidatesWithMismatchedSourceOrEmptyRanges() {
         for (end in listOf(0, 4)) {
-            val reply =
-                """{"ok":{"results":[{"candidates":[{"start":0,"end":$end,"kind":"user","name":"bob","raw":"@bob"}]}]}}"""
+            val candidate = """{"start":0,"end":$end,"kind":"user","name":"bob","raw":"@bob"}"""
+            assertFailsWith<ProtocolException> { decodeCandidates(candidate, "@ann") }
+        }
+    }
 
-            assertFailsWith<ProtocolException> {
-                decodeProjections(reply.encodeToByteArray(), null, listOf(Projection.PlanReferenceEmbedding), "@ann")
+    @Test
+    fun rejectsWrongResultCountsFormatsAndTypes() {
+        val unexpected: ParserCall = { _, _ -> error("Unexpected standalone parse") }
+
+        for (reply in listOf(
+            resultsFrame("[]"),
+            resultsFrame("""["hello","extra"]"""),
+            resultsFrame("""{"results":["hello"]}"""),
+            resultsFrame("[{}]"),
+            """{"ok":{"results":["hello"]}}""".encodeToByteArray(),
+        )) {
+            val call: ParserCall = { _, _ -> reply }
+            Native.binding.withParser(open = { NativeParser(unexpected, unexpected, call) {} }) {
+                assertFailsWith<ProtocolException> { parse("hello") { plainText() } }
             }
         }
     }
 
     @Test
-    fun rejectsUnexpectedDocumentOrResultCount() {
-        val unexpected: ParserCall = { _, _ -> error("Unexpected standalone parse") }
-        for (reply in listOf(
-            """{"results":[]}""",
-            """{"results":["hello"],"document":{"source":"","children":[]}}""",
-            """{"results":["hello"],"extra":true}""",
-            """{"results":null}""",
-            """{"results":[{}]}""",
-            """{}""",
-        )) {
-            val call: ParserCall = { _, _ -> """{"ok":$reply}""".encodeToByteArray() }
-            Native.binding.withParser(open = { NativeParser(unexpected, unexpected, call) {} }) {
-                assertFailsWith<ProtocolException> { parse("hello") { plainText() } }
-            }
+    fun syntaxRequestsRequireTheDocument() {
+        assertFailsWith<IllegalArgumentException> {
+            encodeProjections("text", false, emptyList(), includeSyntax = true)
         }
+
+        val request = encodeProjections("text", true, emptyList(), includeSyntax = true)
+        val fields = Json.parseToJsonElement(request.decodeToString()).jsonObject
+        assertTrue(fields.getValue("ast").jsonPrimitive.boolean)
+        assertTrue(fields.getValue("syntax").jsonPrimitive.boolean)
+        assertTrue(fields.getValue("jobs").jsonArray.isEmpty())
     }
 
     @Test
@@ -93,10 +120,8 @@ class ProjectionCodecTest {
 
     @Test
     fun rejectsCandidateOffsetsInsideAMultibyteCharacter() {
-        val reply = """{"ok":{"results":[{"candidates":[{"start":1,"end":3,"kind":"user","name":"a","raw":"@a"}]}]}}"""
-        assertFailsWith<ProtocolException> {
-            decodeProjections(reply.encodeToByteArray(), null, listOf(Projection.PlanReferenceEmbedding), "日")
-        }
+        val candidate = """{"start":1,"end":3,"kind":"user","name":"a","raw":"@a"}"""
+        assertFailsWith<ProtocolException> { decodeCandidates(candidate, "日") }
     }
 
     @Test
@@ -107,7 +132,7 @@ class ProjectionCodecTest {
             NativeParser(unexpected, unexpected, { _, mode ->
                 assertEquals(ParseMode.INLINE, mode)
                 calls++
-                """{"ok":{"results":["one","two"]}}""".encodeToByteArray()
+                resultsFrame("""["one","two"]""")
             }) {}
         Native.binding.withParser(open = { backend }) {
             val failure = IllegalArgumentException("aborted")

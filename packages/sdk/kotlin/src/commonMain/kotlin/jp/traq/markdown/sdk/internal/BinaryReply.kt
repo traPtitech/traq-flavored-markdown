@@ -1,0 +1,96 @@
+package jp.traq.markdown.sdk.internal
+
+import jp.traq.markdown.core.Document
+import jp.traq.markdown.sdk.*
+import jp.traq.markdown.sdk.spi.ProjectionReply
+import jp.traq.markdown.sdk.spi.checkedSpan
+import jp.traq.markdown.sdk.spi.decodeProtocol
+import jp.traq.markdown.sdk.spi.decodeReply
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonArray
+
+private val emptyResults = JsonArray(emptyList())
+
+internal fun BinaryLayout.checkResponse(
+    bytes: ByteArray,
+    magic: FrameField,
+    expected: Int,
+) {
+    limits.checkedOutput(bytes)
+    if (bytes.size >= 4 && magic.read(bytes) == expected) return
+
+    // Only top-level failures use the JSON envelope.
+    decodeReply(bytes)
+    error("Expected a binary response")
+}
+
+/** A null result count selects the syntax-only operation. A projection always carries an array, even for zero jobs. */
+internal fun BinaryLayout.readReply(
+    bytes: ByteArray,
+    original: String,
+    includeDocument: Boolean,
+    includeSyntax: Boolean,
+    resultCount: Int?,
+): ProjectionReply =
+    decodeProtocol("TFMR reply") {
+        checkResponse(bytes, Reply.magic, REPLY_MAGIC)
+        check(bytes.size >= Reply.SIZE)
+        val documentSize = Reply.document.read(bytes)
+        val syntaxSize = Reply.syntax.read(bytes)
+        val resultsSize = Reply.results.read(bytes)
+
+        check(documentSize >= 0 && (documentSize > 0) == includeDocument) { "Unexpected document section" }
+        check(syntaxSize >= 0 && (syntaxSize > 0) == includeSyntax) { "Unexpected syntax section" }
+        check(resultsSize >= 0 && (resultsSize > 0) == (resultCount != null)) { "Unexpected results section" }
+        check(Reply.SIZE.toLong() + documentSize + syntaxSize + resultsSize == bytes.size.toLong()) { "Invalid section sizes" }
+
+        val syntaxAt = Reply.SIZE + documentSize
+        val resultsAt = syntaxAt + syntaxSize
+        val document = if (includeDocument) readDocumentSection(bytes, original, Reply.SIZE, syntaxAt) else null
+        val syntax =
+            if (includeSyntax) {
+                val owner = checkNotNull(document)
+                ParsedSyntax(owner, FrameReader(bytes, syntaxAt, resultsAt).syntax(owner))
+            } else {
+                null
+            }
+
+        val results =
+            if (resultCount == null) {
+                emptyResults
+            } else {
+                ContractJson.parse(bytes, resultsAt).jsonArray.also {
+                    check(it.size == resultCount) { "Unexpected result count" }
+                }
+            }
+
+        ProjectionReply(document, syntax, results)
+    }
+
+private fun FrameReader.syntax(document: Document): SyntaxRecords {
+    val source = document.sourceText
+    val maxBytes = source.byteLength * 4
+
+    fun spans() =
+        list {
+            val span = checkedSpan(uint(), uint())
+            check(span in source) { "Invalid syntax span" }
+            span
+        }
+
+    fun readMarkers() =
+        list {
+            val kind = checkNotNull(markers.getOrNull(byte()))
+            val ranges = spans()
+            if (kind == SyntaxMarkerKind.PREFIX) {
+                val columns = uint()
+                check(columns <= maxBytes + 4) { "Invalid marker width" }
+                SyntaxMarker(kind = kind, spans = ranges, columns = columns, text = string(maxBytes))
+            } else {
+                SyntaxMarker(kind = kind, spans = ranges)
+            }
+        }
+
+    val nodes = List(document.nodeCount) { if (boolean()) SourceSyntax(spans(), readMarkers()) else null }
+    return SyntaxRecords(detached = readMarkers(), nodes = nodes).also { finish() }
+}

@@ -3,10 +3,10 @@ import type {
   DocumentSchema,
   NodeVariant
 } from '@traq-flavored-markdown/core/spi'
-import { fields, object } from '@traq-flavored-markdown/core/validation'
 
 import { abiExports, operations } from '../generated/abi.js'
 import type { GrammarConfiguration } from '../generated/protocol.js'
+import { ParseReply } from './binary/reply.js'
 import { MarkdownError } from './errors.js'
 import { encodeRequest } from './json.js'
 import { checkConfiguration, createRequestEncoder } from './operation-codecs.js'
@@ -224,7 +224,12 @@ export async function createRuntime<V extends NodeVariant>(
   }
 
   function decodeSyntax(value: unknown) {
-    if (!fields(value, { document: isDocument, syntax: object })) {
+    if (
+      !(value instanceof ParseReply) ||
+      !value.document ||
+      !value.syntax ||
+      value.results
+    ) {
       throw new TypeError('Malformed Wasm syntax result')
     }
 

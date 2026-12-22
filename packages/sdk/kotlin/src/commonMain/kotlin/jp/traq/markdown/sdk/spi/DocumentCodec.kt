@@ -6,7 +6,7 @@ import jp.traq.markdown.sdk.ParsedSyntax
 import jp.traq.markdown.sdk.internal.*
 import kotlinx.serialization.json.JsonArray
 
-/** TFMB operations bound to one schema and wire layout, independent of any open handle. */
+/** Document and reply operations bound to one schema and wire layout, independent of any open handle. */
 @RuntimeImplementationApi
 class DocumentCodec internal constructor(
     schema: DocumentSchema,
@@ -21,28 +21,33 @@ class DocumentCodec internal constructor(
     internal fun decode(
         bytes: ByteArray,
         source: String,
-    ): Document = binary.readFrame(bytes, source, FrameType.DOCUMENT).document
+    ): Document = binary.readFrame(bytes, source)
 
     internal fun decodeSyntax(
         bytes: ByteArray,
         source: String,
     ): ParsedSyntax {
-        val frame = binary.readFrame(bytes, source, FrameType.SYNTAX)
-        return ParsedSyntax(frame.document, checkNotNull(frame.syntax))
+        val reply = binary.readReply(bytes, source, includeDocument = true, includeSyntax = true, resultCount = null)
+        return checkNotNull(reply.syntax)
     }
 
-    /** Decode a document followed by an opaque, nonempty runtime section. */
-    fun decodeExtended(
+    /** Decode TFMR sections against the outputs selected in the projection request. */
+    fun decodeProjection(
         bytes: ByteArray,
         source: String,
-    ): ExtendedDocument {
-        val frame = binary.readFrame(bytes, source, FrameType.EXTENDED)
-        return ExtendedDocument(frame.document, checkNotNull(frame.extension))
+        includeDocument: Boolean,
+        resultCount: Int,
+        includeSyntax: Boolean = false,
+    ): ProjectionReply {
+        require(!includeSyntax || includeDocument) { "Syntax requires a document" }
+        require(resultCount >= 0) { "Negative result count" }
+        return binary.readReply(bytes, source, includeDocument, includeSyntax, resultCount)
     }
 }
 
 @RuntimeImplementationApi
-class ExtendedDocument internal constructor(
-    val document: Document,
-    val extension: ByteArray,
+class ProjectionReply internal constructor(
+    val document: Document?,
+    val syntax: ParsedSyntax?,
+    val results: JsonArray,
 )

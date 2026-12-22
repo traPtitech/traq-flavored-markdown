@@ -23,6 +23,8 @@ pub fn create_renderer(source: Option<&str>) -> Result<PlainTextRenderer, Error>
 pub struct DocumentProjections {
     pub(crate) source: String,
     pub(crate) ast: bool,
+    #[serde(default)]
+    pub(crate) syntax: bool,
     pub(crate) jobs: Vec<DocumentProjection>,
 }
 

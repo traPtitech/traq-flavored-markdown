@@ -23,6 +23,15 @@ fn word(bytes: &[u8], at: usize) -> usize {
     u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize
 }
 
+fn reply_sections(bytes: &[u8]) -> (&[u8], &[u8], &[u8]) {
+    assert!(bytes.starts_with(b"TFMR"));
+    let (document, rest) = bytes[16..].split_at(word(bytes, 4));
+    let (syntax, results) = rest.split_at(word(bytes, 8));
+    assert_eq!(results.len(), word(bytes, 12));
+
+    (document, syntax, results)
+}
+
 fn document(buffer: TfmBuffer) -> Document {
     wire::binary::decode(&bytes(buffer)).unwrap()
 }
@@ -83,12 +92,13 @@ fn buffers_outlive_inputs_other_calls_and_the_parser() {
         (document, syntax, empty)
     };
     let doc = bytes(document);
-    let syntax = bytes(syntax);
+    let response = bytes(syntax);
+    let (embedded, syntax, results) = reply_sections(&response);
 
     assert_eq!(wire::binary::decode(&doc).unwrap().source(), source);
-    assert_eq!(&syntax[..12], &doc[..12]);
-    assert!(word(&syntax, 12) > 0);
-    assert_eq!(syntax.len(), doc.len() + word(&syntax, 12));
+    assert_eq!(embedded, doc);
+    assert!(!syntax.is_empty());
+    assert!(results.is_empty());
     assert_eq!(wire::binary::decode(&bytes(empty)).unwrap().source(), "");
 }
 
@@ -116,11 +126,15 @@ fn handles_keep_independent_grammars_and_modes() {
 }
 
 #[test]
-fn projections_are_ordered_and_ast_is_optional() {
+fn ordered_projections_share_the_same_document_and_syntax_as_direct_parsing() {
     let parser = create(tfm_parser_create, None);
-    for ast in [false, true] {
+    let source = "**Hello** :stamp:";
+    let direct = bytes(unsafe { tfm_parse_with_syntax(parser, source.as_ptr(), source.len(), 0) });
+    let (expected_document, expected_syntax, _) = reply_sections(&direct);
+
+    for (ast, syntax) in [(false, false), (true, false), (true, true)] {
         let request = json!({
-            "source": "**Hello** :stamp:", "ast": ast,
+            "source": source, "ast": ast, "syntax": syntax,
             "jobs": [
                 {"kind": "plainText", "options": {}},
                 {"kind": "extract", "options": {}},
@@ -131,19 +145,35 @@ fn projections_are_ordered_and_ast_is_optional() {
         .to_string();
         let response =
             bytes(unsafe { tfm_project_document(parser, request.as_ptr(), request.len(), 0) });
-        let results: Value = if ast {
-            assert!(response.starts_with(wire::binary::MAGIC));
-            let length = word(&response, 20);
-            serde_json::from_slice(&response[response.len() - length..]).unwrap()
-        } else {
-            serde_json::from_slice::<Value>(&response).unwrap()["ok"]["results"].take()
-        };
+        let (document, facts, results) = reply_sections(&response);
+        assert_eq!(document, if ast { expected_document } else { &[] });
+        assert_eq!(facts, if syntax { expected_syntax } else { &[] });
 
+        let results: Value = serde_json::from_slice(results).unwrap();
         assert_eq!(results[0], "Hello :stamp:");
         assert_eq!(results[1]["messageMarkdown"], "**Hello** :stamp:");
         assert_eq!(results[2]["candidates"], json!([]));
         assert_eq!(results[3], "**Hello** :stamp:");
     }
+
+    unsafe { tfm_parser_free(parser) };
+}
+
+#[test]
+fn empty_projection_jobs_return_a_json_array_and_invalid_requests_return_errors() {
+    let parser = create(tfm_parser_create, None);
+    let empty = br#"{"source":"","ast":false,"jobs":[]}"#;
+    let response = bytes(unsafe { tfm_project_document(parser, empty.as_ptr(), empty.len(), 1) });
+    let (document, syntax, results) = reply_sections(&response);
+    assert!(document.is_empty());
+    assert!(syntax.is_empty());
+    assert_eq!(results, b"[]");
+
+    let missing_ast = br#"{"source":"","ast":false,"syntax":true,"jobs":[]}"#;
+    let reply =
+        take(unsafe { tfm_project_document(parser, missing_ast.as_ptr(), missing_ast.len(), 0) });
+    assert_eq!(reply["error"]["code"], "invalid_request");
+    assert_eq!(reply["error"]["path"], "$.syntax");
 
     let invalid = br#"{"source":"","ast":true,"jobs":[{"kind":"unknown"}]}"#;
     let reply = take(unsafe { tfm_project_document(parser, invalid.as_ptr(), invalid.len(), 0) });
@@ -166,8 +196,10 @@ fn standalone_consumers_match_projections_after_the_parser_is_freed() {
     })
     .to_string();
     let ast = bytes(unsafe { tfm_parse(parser, source.as_ptr(), source.len(), 0) });
-    let projected =
-        take(unsafe { tfm_project_document(parser, request.as_ptr(), request.len(), 0) });
+    let response =
+        bytes(unsafe { tfm_project_document(parser, request.as_ptr(), request.len(), 0) });
+    let (_, _, results) = reply_sections(&response);
+    let projected: Value = serde_json::from_slice(results).unwrap();
     unsafe { tfm_parser_free(parser) };
 
     let options = serde_json::to_vec(&options).unwrap();
@@ -181,7 +213,7 @@ fn standalone_consumers_match_projections_after_the_parser_is_freed() {
             let result = &extraction["ok"];
             assert_eq!(result["references"]["mentions"], json!([user]));
             if handle == extractor {
-                assert_eq!(result, &projected["ok"]["results"][0]);
+                assert_eq!(result, &projected[0]);
                 assert_eq!(result["attachments"], json!([file]));
                 assert_eq!(result["messageMarkdown"], "**@alice** [添付ファイル]");
             } else {
@@ -193,7 +225,7 @@ fn standalone_consumers_match_projections_after_the_parser_is_freed() {
         let text = tfm_render(renderer, ast.as_ptr(), ast.len());
         tfm_renderer_free(renderer);
         let text = take(text);
-        assert_eq!(text["ok"], projected["ok"]["results"][1]);
+        assert_eq!(text["ok"], projected[1]);
         assert_eq!(text["ok"], "@alice [添付ファイル]");
     }
 }
@@ -253,7 +285,7 @@ fn standalone_calls_validate_the_document_and_recover_after_errors() {
     let ast = bytes(unsafe { tfm_parse(parser, source.as_ptr(), source.len(), 0) });
     unsafe { tfm_parser_free(parser) };
     let mut invalid = ast.clone();
-    invalid[24 + 12..24 + 16].copy_from_slice(&100_u32.to_le_bytes());
+    invalid[16 + 12..16 + 16].copy_from_slice(&100_u32.to_le_bytes());
     let extractor = create(tfm_extractor_create, None);
     let renderer = create(tfm_renderer_create, Some(br#"{"whitespace":"preserve"}"#));
     let collapsed = create(tfm_renderer_create, None);

@@ -46,7 +46,7 @@ impl Output {
         result: Result<markdown_ast::Document, Error>,
         include_source: bool,
     ) {
-        self.binary(result.and_then(|doc| crate::binary::encode(&doc, &[], include_source)));
+        self.binary(result.and_then(|doc| crate::binary::encode(&doc, include_source)));
     }
 
     pub fn reply_with_syntax(
@@ -86,46 +86,6 @@ impl Output {
                 false
             }
         }
-    }
-
-    pub(super) fn reply_with(
-        &mut self,
-        write_body: impl FnOnce(&mut ReplyWriter<'_>) -> Result<(), Error>,
-    ) {
-        self.bytes.clear();
-        let mut writer = ReplyWriter(&mut self.bytes);
-        let result = (|| {
-            writer.fragment(br#"{"ok":"#)?;
-            write_body(&mut writer)?;
-            writer.fragment(b"}")
-        })();
-
-        if let Err(error) = result {
-            self.reply::<()>(&Err(error));
-        }
-    }
-}
-
-pub(super) struct ReplyWriter<'a>(pub(super) &'a mut Vec<u8>);
-
-impl ReplyWriter<'_> {
-    pub(super) fn fragment(&mut self, bytes: &'static [u8]) -> Result<(), Error> {
-        if bytes.len() > self.remaining() {
-            return Err(Error::limit("output_bytes"));
-        }
-
-        self.0.extend_from_slice(bytes);
-
-        Ok(())
-    }
-
-    pub(super) fn value<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
-        let remaining = self.remaining();
-        markdown_codec::write_json(&mut self.0, value, remaining).map_err(Error::encoding)
-    }
-
-    fn remaining(&self) -> usize {
-        MAX_OUTPUT - self.0.len()
     }
 }
 
@@ -176,28 +136,36 @@ mod tests {
     }
 
     #[test]
-    fn streamed_replies_include_the_envelope_in_the_budget_and_discard_partial_output() {
-        let mut io = Output::default();
-        let mut value = "x".repeat(MAX_OUTPUT - br#"{"ok":""}"#.len());
+    fn projection_budget_includes_document_and_syntax_and_discards_partial_output() {
+        use crate::binary::{ReplyDocument, encode_projections, encode_with_syntax};
 
-        io.reply_with(|writer| writer.value(&value));
+        let parsed = traq_markdown_grammar::presets::traq::v1::parser()
+            .parse_with_syntax("**a**")
+            .unwrap();
+        let frame = || Some(ReplyDocument::WithSyntax(&parsed));
+        let prefix = encode_with_syntax(&parsed, true).unwrap().len();
+        let mut io = Output::default();
+        let mut value = "x".repeat(MAX_OUTPUT - prefix - br#"[""]"#.len());
+
+        io.binary(encode_projections(frame(), [Ok(&value)]));
         assert_eq!(io.bytes.len(), MAX_OUTPUT);
         assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&io.bytes).unwrap()["ok"],
-            value
+            serde_json::from_slice::<Vec<&str>>(&io.bytes[prefix..]).unwrap(),
+            [value.as_str()]
         );
 
-        value.push('x');
-        io.reply_with(|writer| writer.value(&value));
-        let reply: serde_json::Value = serde_json::from_slice(&io.bytes).unwrap();
+        for _ in 0..2 {
+            value.push('x');
+            io.binary(encode_projections(frame(), [Ok(&value)]));
+            let reply: serde_json::Value = serde_json::from_slice(&io.bytes).unwrap();
 
-        assert_eq!(reply["error"]["resource"], "output_bytes");
+            assert_eq!(reply["error"]["resource"], "output_bytes");
+        }
 
-        io.reply_with(|writer| {
-            writer.fragment(b"[")?;
-            writer.value("first")?;
-            Err(Error::request("invalid job"))
-        });
+        io.binary(encode_projections(
+            frame(),
+            [Ok("first"), Err(Error::request("invalid job"))],
+        ));
         let reply: serde_json::Value = serde_json::from_slice(&io.bytes).unwrap();
 
         assert_eq!(reply["error"]["message"], "invalid job");

@@ -43,8 +43,8 @@ int main(int argc, char **argv) {
     tfm_parser_free(parser);
 
     check_reply(document, "TFMB");
-    check_reply(syntax, "TFMB");
-    check_reply(results, "TFMB");
+    check_reply(syntax, "TFMR");
+    check_reply(results, "TFMR");
     check_reply(invalid, "{\"error\":");
 
     check_reply(tfm_extractor_create(NULL, 0, &extractor), "{\"ok\":null}");

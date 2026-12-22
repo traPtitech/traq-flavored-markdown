@@ -190,7 +190,7 @@ test('artifact pairing, preset selection, disposal and isolated results', async 
   }
 })
 
-test('raw ABI validates UTF-8, grammar recipes and mode; linear memory is bounded', async () => {
+async function rawParser() {
   const { instance } = await WebAssembly.instantiate(bytes, {})
 
   const wasm = instance.exports as unknown as {
@@ -199,24 +199,39 @@ test('raw ABI validates UTF-8, grammar recipes and mode; linear memory is bounde
       memory: WebAssembly.Memory
       output_ptr: () => number
       parse: (mode: number) => number
+      parse_with_syntax: (mode: number) => number
+      project_document: (mode: number) => number
     },
     encoder = new TextEncoder(),
     decoder = new TextDecoder()
 
-  const call = (operation: string, input: string | Uint8Array, mode = 0) => {
+  const call = (
+    operation: 'configure' | 'parse' | 'parse_with_syntax' | 'project_document',
+    input: string | Uint8Array,
+    mode = 0
+  ) => {
     const encoded = typeof input === 'string' ? encoder.encode(input) : input
     const pointer = wasm.input_ptr(encoded.length)
     new Uint8Array(wasm.memory.buffer, pointer, encoded.length).set(encoded)
 
     const length =
-      operation === 'configure' ? wasm.configure_grammar() : wasm.parse(mode)
+      operation === 'configure'
+        ? wasm.configure_grammar()
+        : wasm[operation](mode)
 
     const bytes = new Uint8Array(wasm.memory.buffer, wasm.output_ptr(), length)
-    if (decoder.decode(bytes.subarray(0, 4)) === 'TFMB') {
+    if (['TFMB', 'TFMR'].includes(decoder.decode(bytes.subarray(0, 4)))) {
       return { binary: bytes.slice() }
     }
     return JSON.parse(decoder.decode(bytes))
   }
+
+  return { call, memory: wasm.memory }
+}
+
+test('raw ABI validates UTF-8, grammar recipes and mode and bounds linear memory', async () => {
+  const { call, memory } = await rawParser()
+  const encoder = new TextEncoder()
 
   expect(call('configure', 'traq.bad').error).toBeTruthy()
   expect(
@@ -230,9 +245,50 @@ test('raw ABI validates UTF-8, grammar recipes and mode; linear memory is bounde
 
   expect(call('parse', 'x', 99).error).toBeTruthy()
   expect(call('parse', 'ok').binary.slice(0, 4)).toEqual(encoder.encode('TFMB'))
-  const pages = wasm.memory.buffer.byteLength / 65536
-  expect(wasm.memory.grow(512 - pages)).toBe(pages)
-  expect(() => wasm.memory.grow(1)).toThrow(RangeError)
+  const pages = memory.buffer.byteLength / 65536
+  expect(memory.grow(512 - pages)).toBe(pages)
+  expect(() => memory.grow(1)).toThrow(RangeError)
+})
+
+test('syntax and native outputs use the same text in both parse modes', async () => {
+  const { call } = await rawParser()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  const source = '**猫** :stamp:'
+  const jobs = [{ kind: 'unembedReferences' }]
+  call('configure', JSON.stringify(presets.traq.v1.configuration()))
+
+  const project = (ast: boolean, mode: number) =>
+    call(
+      'project_document',
+      JSON.stringify({ source, ast, syntax: true, jobs }),
+      mode
+    )
+
+  const sections = (frame: Uint8Array) => {
+    const header = new DataView(frame.buffer, frame.byteOffset, frame.length)
+    expect(decoder.decode(frame.subarray(0, 4))).toBe('TFMR')
+    const documentEnd = 16 + header.getUint32(4, true)
+    const syntaxEnd = documentEnd + header.getUint32(8, true)
+    expect(syntaxEnd + header.getUint32(12, true)).toBe(frame.length)
+    expect(decoder.decode(frame.subarray(16, 20))).toBe('TFMB')
+
+    return {
+      syntax: frame.subarray(documentEnd, syntaxEnd),
+      results: decoder.decode(frame.subarray(syntaxEnd))
+    }
+  }
+
+  expect(project(false, 0).error.path).toBe('$.syntax')
+
+  for (const mode of [0, 1]) {
+    const direct = sections(call('parse_with_syntax', source, mode).binary)
+    const mixed = sections(project(true, mode).binary)
+
+    expect(direct.results).toBe('')
+    expect(direct.syntax.length).toBeGreaterThan(0)
+    expect(mixed.syntax).toEqual(direct.syntax)
+    expect(JSON.parse(mixed.results)).toEqual([source])
+  }
 })
 
 test('Go and TypeScript fixtures retain the Rust AST for blocks and inlines', async () => {

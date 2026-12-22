@@ -6,6 +6,7 @@ import "encoding/binary"
 
 const (
 	DocumentMagic  = 1112360532
+	ReplyMagic     = 1380795988
 	RootID         = 65535
 	ExternalSource = 4294967295
 	SourceText     = 1
@@ -20,7 +21,7 @@ func MarkerKind(tag byte) string {
 	return markerKinds[tag]
 }
 
-const HeaderSize = 24
+const HeaderSize = 16
 
 type Header []byte
 
@@ -30,12 +31,8 @@ func (b Header) Count() uint32       { return binary.LittleEndian.Uint32(b[4:]) 
 func (b Header) SetCount(v uint32)   { binary.LittleEndian.PutUint32(b[4:], v) }
 func (b Header) Payload() uint32     { return binary.LittleEndian.Uint32(b[8:]) }
 func (b Header) SetPayload(v uint32) { binary.LittleEndian.PutUint32(b[8:], v) }
-func (b Header) Syntax() uint32      { return binary.LittleEndian.Uint32(b[12:]) }
-func (b Header) SetSyntax(v uint32)  { binary.LittleEndian.PutUint32(b[12:], v) }
-func (b Header) Source() uint32      { return binary.LittleEndian.Uint32(b[16:]) }
-func (b Header) SetSource(v uint32)  { binary.LittleEndian.PutUint32(b[16:], v) }
-func (b Header) Results() uint32     { return binary.LittleEndian.Uint32(b[20:]) }
-func (b Header) SetResults(v uint32) { binary.LittleEndian.PutUint32(b[20:], v) }
+func (b Header) Source() uint32      { return binary.LittleEndian.Uint32(b[12:]) }
+func (b Header) SetSource(v uint32)  { binary.LittleEndian.PutUint32(b[12:], v) }
 
 const RecordSize = 20
 
@@ -55,3 +52,16 @@ func (b Record) EndByte() uint32       { return binary.LittleEndian.Uint32(b[12:
 func (b Record) SetEndByte(v uint32)   { binary.LittleEndian.PutUint32(b[12:], v) }
 func (b Record) Offset() uint32        { return binary.LittleEndian.Uint32(b[16:]) }
 func (b Record) SetOffset(v uint32)    { binary.LittleEndian.PutUint32(b[16:], v) }
+
+const ReplySize = 16
+
+type Reply []byte
+
+func (b Reply) Magic() uint32        { return binary.LittleEndian.Uint32(b[0:]) }
+func (b Reply) SetMagic(v uint32)    { binary.LittleEndian.PutUint32(b[0:], v) }
+func (b Reply) Document() uint32     { return binary.LittleEndian.Uint32(b[4:]) }
+func (b Reply) SetDocument(v uint32) { binary.LittleEndian.PutUint32(b[4:], v) }
+func (b Reply) Syntax() uint32       { return binary.LittleEndian.Uint32(b[8:]) }
+func (b Reply) SetSyntax(v uint32)   { binary.LittleEndian.PutUint32(b[8:], v) }
+func (b Reply) Results() uint32      { return binary.LittleEndian.Uint32(b[12:]) }
+func (b Reply) SetResults(v uint32)  { binary.LittleEndian.PutUint32(b[12:], v) }

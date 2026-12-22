@@ -22,8 +22,8 @@ typedef struct TfmParser TfmParser;
 typedef struct TfmRenderer TfmRenderer;
 
 /**
- * Each result owns len read-only bytes. AST replies begin with TFMB.
- * Other replies contain UTF-8 JSON with one ok or error field.
+ * Each result owns len read-only bytes. Documents begin with TFMB,
+ * composite replies with TFMR. JSON replies carry one ok or error field.
  * Results survive subsequent calls and handle destruction. Release every result,
  * including errors, exactly once with tfm_buffer_free. Never use free().
  */
@@ -97,7 +97,7 @@ struct TfmBuffer tfm_parse(const struct TfmParser *parser,
                            uint32_t mode);
 
 /**
- * Parses Markdown and returns TFMB with a syntax section.
+ * Parses Markdown and returns TFMR containing a TFMB document and binary syntax.
  * Uses the same source and mode as tfm_parse.
  *
  * # Safety
@@ -129,8 +129,9 @@ struct TfmBuffer tfm_parser_create(const uint8_t *configuration,
 void tfm_parser_free(struct TfmParser *parser);
 
 /**
- * Takes a DocumentProjections JSON request with source, ast and ordered jobs.
- * With ast=true, returns TFMB with a JSON results array in the last section.
+ * Takes a DocumentProjections JSON request with source, ast, optional syntax and ordered jobs.
+ * Returns TFMR containing a JSON results array, including [] for zero jobs.
+ * ast=true includes a TFMB document. syntax=true requires ast=true and adds binary syntax.
  *
  * # Safety
  * Keep the parser and request byte range live and immutable during this call.

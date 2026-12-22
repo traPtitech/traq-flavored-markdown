@@ -3,8 +3,8 @@
 
 pub use markdown_runtime_wire::ParseMode;
 
-/// Each result owns len read-only bytes. AST replies begin with TFMB.
-/// Other replies contain UTF-8 JSON with one ok or error field.
+/// Each result owns len read-only bytes. Documents begin with TFMB,
+/// composite replies with TFMR. JSON replies carry one ok or error field.
 /// Results survive subsequent calls and handle destruction. Release every result,
 /// including errors, exactly once with tfm_buffer_free. Never use free().
 #[repr(C)]

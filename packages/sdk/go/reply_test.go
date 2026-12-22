@@ -3,6 +3,7 @@ package markdown
 import (
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"testing"
 	"testing/synctest"
@@ -54,6 +55,7 @@ func replyParser(t *testing.T, reply []byte) *Parser {
 
 	rt, err := wasm.NewRuntime(t.Context(), module, wasm.Artifact{
 		ContractID: "test", InputBytes: 1024, OutputBytes: 1024, MemoryPages: 1, Exports: signatures,
+		DecodeError: decodeWireError,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -99,6 +101,196 @@ func singleNodeFrame() contract.Header {
 	return frame
 }
 
+func replyFrame(document, syntax []byte, results string) contract.Reply {
+	reply := make(contract.Reply, contract.ReplySize)
+	reply.SetMagic(contract.ReplyMagic)
+	reply.SetDocument(uint32(len(document)))
+	reply.SetSyntax(uint32(len(syntax)))
+	reply.SetResults(uint32(len(results)))
+
+	reply = append(reply, document...)
+	reply = append(reply, syntax...)
+	return append(reply, results...)
+}
+
+func textProjection(target *string) Output {
+	return wasm.ProjectWasm(target, wasm.WasmExtension{Name: "test", ID: "test"},
+		wasm.Operation{Export: "parse", Result: "processing", Params: []string{"i32"}}, "test", nil,
+		func(_ string, raw []byte) (string, error) { return decodeJSON[string](raw) })
+}
+
+func TestProjectionReplySections(t *testing.T) {
+	for _, withAST := range []bool{false, true} {
+		var frame []byte
+		var document *Document
+		var first, second string
+		outputs := []Output{textProjection(&first), textProjection(&second)}
+
+		if withAST {
+			frame = emptyFrame()
+			outputs = append(outputs, AST(&document))
+		}
+
+		parser := replyParser(t, replyFrame(frame, nil, `["a","b"]`))
+		if err := parser.Process(t.Context(), "日", outputs...); err != nil {
+			t.Fatal(err)
+		}
+
+		if first != "a" || second != "b" || (document != nil) != withAST || withAST && document.Source() != "日" {
+			t.Fatalf("ast=%t: projections = %q, %q, %v", withAST, first, second, document)
+		}
+	}
+}
+
+func TestSyntaxReplyWithAndWithoutProjections(t *testing.T) {
+	syntax := []byte{1, 1, 0, 3, 0, 0}
+	for _, results := range []string{"", `["text"]`} {
+		parser := replyParser(t, replyFrame(singleNodeFrame(), syntax, results))
+		parser.payloads = func(string) Payload { return &replyPayload{} }
+
+		var parsed *ParsedSyntax
+		var err error
+		if results == "" {
+			parsed, err = parser.ParseWithSyntax(t.Context(), "日")
+		} else {
+			var target string
+			var parts []json.RawMessage
+			jobs := []*wasm.Projection{wasm.Describe(textProjection(&target)).Native}
+			parsed, parts, err = parser.projectWasm(t.Context(), "日", parseDocumentMode, jobs, documentWithSyntax)
+			if err == nil && (len(parts) != 1 || string(parts[0]) != `"text"`) {
+				t.Fatalf("missing projection: %s", parts)
+			}
+		}
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		document := parsed.Document()
+		node, _ := document.NodeAt(0)
+		record, ok := parsed.SyntaxFor(node)
+		if !ok || len(record.Content) != 1 || record.Content[0] != (SyntaxSpan{End: 3}) {
+			t.Fatalf("missing syntax: %+v", record)
+		}
+
+		encoded, err := parser.layout.Encode(document)
+		want := singleNodeFrame()
+		want.SetSource(3)
+		if err != nil || encoded != string(want)+"日" {
+			t.Fatalf("forwarded frame contains response data: %x, %v", encoded, err)
+		}
+	}
+}
+
+func TestEmptyProjectionResultsAreDistinctFromSyntaxOnly(t *testing.T) {
+	parser := replyParser(t, nil)
+	doc, syntax := emptyFrame(), []byte{0}
+	syntaxOnly := replyFrame(doc, syntax, "")
+
+	reply, err := parser.readParseReply(syntaxOnly, "", documentWithSyntax, nil)
+	if err != nil || reply.parts != nil {
+		t.Fatalf("syntax-only reply: %v, %v", reply.parts, err)
+	}
+
+	if _, err := parser.readParseReply(replyFrame(doc, syntax, "[]"), "", documentWithSyntax, nil); err == nil {
+		t.Fatal("accepted a results array in a syntax-only reply")
+	}
+
+	for _, tc := range []struct {
+		output documentOutput
+		doc    []byte
+		syntax []byte
+	}{
+		{noDocument, nil, nil},
+		{documentOnly, doc, nil},
+		{documentWithSyntax, doc, syntax},
+	} {
+		read := func(results string) (parseReply, error) {
+			frame := replyFrame(tc.doc, tc.syntax, results)
+			return parser.readParseReply(frame, "", tc.output, new(0))
+		}
+
+		reply, err := read("[]")
+		if err != nil || reply.parts == nil || len(reply.parts) != 0 {
+			t.Fatalf("empty projection results: %v, %v", reply.parts, err)
+		}
+
+		for _, results := range []string{"", "null", "{}", "[1]"} {
+			if _, err := read(results); err == nil {
+				t.Errorf("accepted %q as an empty projection array", results)
+			}
+		}
+	}
+}
+
+func TestParseReplyBoundaries(t *testing.T) {
+	parser := replyParser(t, nil)
+	read := func(raw []byte) error {
+		_, err := parser.readParseReply(raw, "日", documentWithSyntax, new(1))
+		return err
+	}
+
+	doc := emptyFrame()
+	doc.SetSource(3)
+	doc = append(doc, "日"...)
+	frame := replyFrame(doc, []byte{0}, `["text"]`)
+	if err := read(frame); err != nil {
+		t.Fatal(err)
+	}
+
+	for end := range len(frame) {
+		if err := read(frame[:end]); err == nil {
+			t.Errorf("accepted truncation at %d", end)
+		}
+	}
+
+	if err := read(append(frame, 0)); err == nil {
+		t.Error("accepted trailing data")
+	}
+
+	for _, set := range []func(contract.Reply, uint32){
+		contract.Reply.SetMagic, contract.Reply.SetDocument, contract.Reply.SetSyntax, contract.Reply.SetResults,
+	} {
+		bad := replyFrame(doc, []byte{0}, `["text"]`)
+		set(bad, ^uint32(0))
+		if err := read(bad); err == nil {
+			t.Errorf("accepted corrupt header %x", bad[:contract.ReplySize])
+		}
+	}
+
+	for _, raw := range []contract.Reply{
+		replyFrame(nil, []byte{0}, `["text"]`),
+		replyFrame(doc, nil, `["text"]`),
+		replyFrame(doc, []byte{0}, ""),
+		replyFrame(doc, []byte{1, 5, 1, 1, 3}, `["text"]`),
+		replyFrame(doc, []byte{0}, `["first","extra"]`),
+		replyFrame(append(emptyFrame(), 0), []byte{0}, `["text"]`),
+	} {
+		if err := read(raw); err == nil {
+			t.Errorf("accepted invalid mixed response %x", raw)
+		}
+	}
+
+	if _, err := parser.readParseReply(frame, "月", documentWithSyntax, new(1)); err == nil {
+		t.Fatal("accepted another document's source")
+	}
+}
+
+func TestParseErrorsStillUseJSON(t *testing.T) {
+	parser := replyParser(t, []byte(`{"error":{"code":"invalid_request","message":"bad input"}}`))
+	var target string
+	_, docErr := parser.Parse(t.Context(), "")
+	_, syntaxErr := parser.ParseWithSyntax(t.Context(), "")
+	projectionErr := parser.Process(t.Context(), "", textProjection(&target))
+
+	for _, err := range []error{docErr, syntaxErr, projectionErr} {
+		var detail *Error
+		if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidRequest || detail.Message != "bad input" {
+			t.Errorf("expected recoverable JSON diagnostic: %v", err)
+		}
+	}
+}
+
 func TestHostPayloadFailureDoesNotCloseParser(t *testing.T) {
 	parser := replyParser(t, singleNodeFrame())
 	var detail *Error
@@ -133,9 +325,7 @@ func TestCanceledPayloadBindingDoesNotPublishDocument(t *testing.T) {
 }
 
 func TestMalformedFrameDoesNotInvokePayloadFactory(t *testing.T) {
-	frame := singleNodeFrame()
-	frame.SetSyntax(2)
-	parser := replyParser(t, append(frame, 0, 1))
+	parser := replyParser(t, replyFrame(singleNodeFrame(), []byte{0, 1}, ""))
 	parser.payloads = func(string) Payload {
 		t.Fatal("malformed syntax reached the payload factory")
 		return nil
@@ -151,33 +341,44 @@ func TestMalformedReplyClosesParser(t *testing.T) {
 	ctx := t.Context()
 	broken := emptyFrame()
 	broken.SetCount(1)
-	syntax := emptyFrame()
-	syntax.SetSyntax(1)
-	mixed := emptyFrame()
-	mixed.SetResults(2)
+	target := "unchanged"
+	projection := textProjection(&target)
+	parseSyntax := func(p *Parser) error { _, err := p.ParseInlineWithSyntax(ctx, ""); return err }
+	native := func(p *Parser) error { return p.Process(ctx, "", projection) }
+	mixed := func(p *Parser) error {
+		var document *Document
+		return p.ProcessInline(ctx, "", projection, AST(&document))
+	}
 
-	var target string
-	projection := wasm.ProjectWasm(&target, wasm.WasmExtension{Name: "test", ID: "test"},
-		wasm.Operation{Export: "parse", Result: "processing", Params: []string{"i32"}}, "test", nil,
-		func(string, []byte) (string, error) { return "unexpected", nil })
 	for _, tc := range []struct {
 		name  string
 		reply []byte
 		call  func(*Parser) error
 	}{
 		{"truncated document", broken, func(p *Parser) error { _, err := p.Parse(ctx, ""); return err }},
-		{"invalid syntax", append(syntax, 1), func(p *Parser) error { _, err := p.ParseInlineWithSyntax(ctx, ""); return err }},
-		{"native result count", []byte(`{"ok":{"results":[]}}`), func(p *Parser) error { return p.Process(ctx, "", projection) }},
-		{"mixed result count", append(mixed, '[', ']'), func(p *Parser) error {
-			var document *Document
-			return p.ProcessInline(ctx, "", projection, AST(&document))
-		}},
+		{"wrapped document", replyFrame(emptyFrame(), nil, ""), func(p *Parser) error { _, err := p.Parse(ctx, ""); return err }},
+		{"bare syntax document", emptyFrame(), parseSyntax},
+		{"invalid syntax", replyFrame(emptyFrame(), []byte{1}, ""), parseSyntax},
+		{"absent syntax", replyFrame(emptyFrame(), nil, ""), parseSyntax},
+		{"syntax without document", replyFrame(nil, []byte{0}, ""), parseSyntax},
+		{"unexpected results", replyFrame(emptyFrame(), []byte{0}, "[]"), parseSyntax},
+		{"old JSON success", []byte(`{"ok":{"results":["a"]}}`), native},
+		{"native result count", replyFrame(nil, nil, "[]"), native},
+		{"native unexpected document", replyFrame(emptyFrame(), nil, `["a"]`), native},
+		{"non-array results", replyFrame(nil, nil, `{"value":"a"}`), native},
+		{"duplicate field", replyFrame(nil, nil, `[{"x":1,"x":2}]`), native},
+		{"malformed string", replyFrame(nil, nil, `["\ud800"]`), native},
+		{"absent document", replyFrame(nil, nil, `["a"]`), mixed},
+		{"absent results", replyFrame(emptyFrame(), nil, ""), mixed},
+		{"unexpected syntax", replyFrame(emptyFrame(), []byte{0}, `["a"]`), mixed},
+		{"mixed result count", replyFrame(emptyFrame(), nil, "[]"), mixed},
+		{"truncated nested document", replyFrame(broken, nil, `["a"]`), mixed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			parser := replyParser(t, tc.reply)
 			var detail *Error
-			if err := tc.call(parser); !errors.As(err, &detail) || detail.Code != ErrorCodeTransportError {
-				t.Fatalf("malformed reply: %v", err)
+			if err := tc.call(parser); !errors.As(err, &detail) || detail.Code != ErrorCodeTransportError || target != "unchanged" {
+				t.Fatalf("malformed reply: %v, target: %q", err, target)
 			}
 			if _, err := parser.Parse(ctx, ""); !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed {
 				t.Fatalf("parser reused after malformed reply: %v", err)

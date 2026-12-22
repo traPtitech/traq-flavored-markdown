@@ -35,17 +35,17 @@ func TestLayoutRoundTrip(t *testing.T) {
 		t.Fatal("missing source reference")
 	}
 
-	reply, err := l.Decode([]byte(frame), "", binaryFactory)
+	decoded, err := l.Decode([]byte(frame), "", binaryFactory)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	var before, after any
-	if json.Unmarshal(raw, &before) != nil || json.Unmarshal(reply.Document.JSON(), &after) != nil || !reflect.DeepEqual(before, after) {
-		t.Fatal(string(reply.Document.JSON()))
+	if json.Unmarshal(raw, &before) != nil || json.Unmarshal(decoded.JSON(), &after) != nil || !reflect.DeepEqual(before, after) {
+		t.Fatal(string(decoded.JSON()))
 	}
 
-	cached, err := l.Encode(reply.Document)
+	cached, err := l.Encode(decoded)
 	if err != nil || cached != frame {
 		t.Fatal(err)
 	}
@@ -56,7 +56,15 @@ func TestLayoutRoundTrip(t *testing.T) {
 		}
 	}
 
-	for _, off := range []int{0, 4, 8, 12, 16, 20, 24, 26, 28, 30, 32, 36, 40, 46, 48, 50, 60, 64} {
+	offsets := []int{0, 4, 8, 12, headerSize + 2*recordSize}
+
+	for _, base := range []int{headerSize, headerSize + recordSize} {
+		for _, field := range []int{0, 2, 4, 6, 8, 12, 16} {
+			offsets = append(offsets, base+field)
+		}
+	}
+
+	for _, off := range offsets {
 		bad := bytes.Clone([]byte(frame))
 		bad[off] = 255
 		if bad[off] == frame[off] {
@@ -84,10 +92,10 @@ func FuzzBinaryFrame(f *testing.F) {
 	}
 
 	f.Add([]byte("TFMB"))
-	f.Add(append([]byte("TFMB"), make([]byte, 20)...))
+	f.Add(append([]byte("TFMB"), make([]byte, headerSize-4)...))
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		if reply, err := layout.Decode(raw, "", binaryFactory); err == nil {
-			frame, err := layout.Encode(reply.Document)
+		if decoded, err := layout.Decode(raw, "", binaryFactory); err == nil {
+			frame, err := layout.Encode(decoded)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -133,13 +141,13 @@ func TestBinaryScalarOwnership(t *testing.T) {
 			t.Fatal(err)
 		}
 		input := []byte(frame)
-		reply, err := layout.Decode(input, "", factory)
+		decoded, err := layout.Decode(input, "", factory)
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		clear(input)
-		node, _ := reply.Document.NodeAt(0)
+		node, _ := decoded.NodeAt(0)
 		if node.record().data.simple == nil {
 			t.Fatal("expected a scalar payload")
 		}

@@ -5,7 +5,7 @@ enum class ParseMode { DOCUMENT, INLINE }
 
 /**
  * One compiled grammar. The SDK serializes calls and closes the backend on scope exit.
- * Inputs are UTF-8. Return owned TFMB bytes or an encoded error reply.
+ * Inputs are UTF-8. Return owned TFMB documents, TFMR replies for syntax, or encoded errors.
  */
 @RuntimeImplementationApi
 interface ParserBackend : AutoCloseable {

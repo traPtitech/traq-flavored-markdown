@@ -11,9 +11,11 @@ import {
   protocolId,
   wasmPageBytes
 } from '../generated/artifact.js'
+import { magic, replyMagic } from '../generated/frame.js'
 import { type GrammarCatalog, isGrammarCatalog } from '../generated/protocol.js'
-import { magic, readReply } from './binary/document.js'
+import { readDocument } from './binary/document.js'
 import { type Layout, compileLayout } from './binary/fields.js'
+import { readReply } from './binary/reply.js'
 import { MarkdownError } from './errors.js'
 import type { WasmExports } from './types.js'
 
@@ -119,18 +121,25 @@ export class WasmInstance {
       throw new Error('Wasm output length is invalid')
     }
     const bytes = this.#memorySlice(output, length)
-    if (
-      length >= 4 &&
-      new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) ===
-        magic
-    ) {
-      return readReply(
-        bytes,
-        this.metadata.layout,
-        original ?? '',
-        this.metadata.limits
+    if (length >= 4) {
+      const tag = new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(
+        0,
+        true
       )
+
+      if (tag === magic || tag === replyMagic) {
+        const read = tag === magic ? readDocument : readReply
+        return {
+          ok: read(
+            bytes,
+            this.metadata.layout,
+            original ?? '',
+            this.metadata.limits
+          )
+        }
+      }
     }
+
     return JSON.parse(decoder.decode(bytes)) as unknown
   }
 

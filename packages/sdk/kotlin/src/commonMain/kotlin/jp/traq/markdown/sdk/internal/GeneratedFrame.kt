@@ -4,6 +4,7 @@ package jp.traq.markdown.sdk.internal
 import jp.traq.markdown.sdk.SyntaxMarkerKind
 
 internal const val MAGIC = 1112360532
+internal const val REPLY_MAGIC = 1380795988
 internal const val ROOT = 65535
 internal const val EXTERNAL_SOURCE = -1
 internal const val SOURCE_TEXT = 1
@@ -17,13 +18,11 @@ internal val markers = listOf(
 )
 
 internal object Header {
-    const val SIZE = 24
+    const val SIZE = 16
     val magic = FrameField(0, 4)
     val count = FrameField(4, 4)
     val payload = FrameField(8, 4)
-    val syntax = FrameField(12, 4)
-    val source = FrameField(16, 4)
-    val results = FrameField(20, 4)
+    val source = FrameField(12, 4)
 }
 
 internal object Record {
@@ -35,4 +34,12 @@ internal object Record {
     val startByte = FrameField(8, 4)
     val endByte = FrameField(12, 4)
     val offset = FrameField(16, 4)
+}
+
+internal object Reply {
+    const val SIZE = 16
+    val magic = FrameField(0, 4)
+    val document = FrameField(4, 4)
+    val syntax = FrameField(8, 4)
+    val results = FrameField(12, 4)
 }

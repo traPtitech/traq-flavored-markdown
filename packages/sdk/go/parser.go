@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
@@ -211,49 +210,28 @@ func (p *Parser) parseFrame(ctx context.Context, source string, mode uint64, ope
 		instance = p.instance
 	}
 
-	var syntax SyntaxRecords
-	frame, err := binding.CallDecoded(ctx, instance, operation, source, func(raw []byte) (*ast.Frame, error) {
-		frame, err := p.layout.ReadFrame(raw, source)
-		if err != nil {
-			return nil, err
-		}
-
-		if len(frame.Results) != 0 || frame.Source() != source {
-			return nil, contract.ErrBinary
-		}
-
+	reply, err := binding.CallDecoded(ctx, instance, operation, source, func(raw []byte) (parseReply, error) {
 		if operation.Result == "syntax" {
-			syntax, err = readSyntax(frame.Syntax, frame.NodeCount())
-			if err != nil {
-				return nil, err
-			}
-			if err := validateSyntax(frame, syntax); err != nil {
-				return nil, err
-			}
-		} else if len(frame.Syntax) != 0 {
-			return nil, contract.ErrBinary
+			return p.readParseReply(raw, source, documentWithSyntax, nil)
 		}
 
-		return frame, nil
+		frame, err := p.readDocument(raw, source)
+		return parseReply{frame: frame}, err
 	}, mode)
 	if err != nil {
 		return nil, err
 	}
 
-	document, err := p.bindDocument(ctx, frame)
-	if err != nil {
-		return nil, binding.WithOperation(err, operation.OperationName())
-	}
-
-	return &ParsedSyntax{document: document, syntax: syntax}, nil
+	parsed, err := p.bindDocument(ctx, reply)
+	return parsed, binding.WithOperation(err, operation.OperationName())
 }
 
-func (p *Parser) bindDocument(ctx context.Context, frame *ast.Frame) (*Document, error) {
+func (p *Parser) bindDocument(ctx context.Context, reply parseReply) (*ParsedSyntax, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 
-	document, err := frame.Bind(p.payloads)
+	document, err := reply.frame.Bind(p.payloads)
 	if err != nil {
 		return nil, binding.DocumentError(err)
 	}
@@ -262,5 +240,5 @@ func (p *Parser) bindDocument(ctx context.Context, frame *ast.Frame) (*Document,
 		return nil, err
 	}
 
-	return document, nil
+	return &ParsedSyntax{document: document, syntax: reply.syntax}, nil
 }

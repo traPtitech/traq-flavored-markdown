@@ -10,20 +10,12 @@ import (
 const headerSize = contract.HeaderSize
 const recordSize = contract.RecordSize
 
-// BinaryReply owns its document. The optional sections borrow the input until decoded.
-type BinaryReply struct {
-	Document        *Document
-	Syntax, Results []byte
-}
-
 // Frame holds structurally validated data before applying host payload factories.
-// Syntax and Results borrow the input until decoded.
 type Frame struct {
-	Syntax, Results []byte
-	source          string
-	nodes           []frameNode
-	layout          *Layout
-	encoded         string
+	source  string
+	nodes   []frameNode
+	layout  *Layout
+	encoded string
 }
 
 type frameNode struct {
@@ -83,16 +75,13 @@ type frameDecoder struct {
 }
 
 // Decode validates the preorder table and reconstructs the source omitted by parse replies.
-func (l *Layout) Decode(raw []byte, original string, factory func(string) Payload) (BinaryReply, error) {
+func (l *Layout) Decode(raw []byte, original string, factory func(string) Payload) (*Document, error) {
 	frame, err := l.ReadFrame(raw, original)
 	if err != nil {
-		return BinaryReply{}, err
+		return nil, err
 	}
-	doc, err := frame.Bind(factory)
-	if err != nil {
-		return BinaryReply{}, err
-	}
-	return BinaryReply{doc, frame.Syntax, frame.Results}, nil
+
+	return frame.Bind(factory)
 }
 
 // ReadFrame checks the wire format and negotiated limits without invoking host code.
@@ -110,9 +99,9 @@ func (l *Layout) ReadFrame(raw []byte, original string) (*Frame, error) {
 	r := contract.BinaryReader{Data: raw[headerSize:]}
 	table := r.Take(int(count) * recordSize)
 	payload := r.Take(int(header.Payload()))
-	syntax := r.Take(int(header.Syntax()))
 	sourceLen := header.Source()
 	source := original
+
 	if sourceLen != contract.ExternalSource {
 		if sourceLen > uint32(l.limits.SourceBytes) {
 			return nil, limit("$", "source_bytes")
@@ -121,8 +110,7 @@ func (l *Layout) ReadFrame(raw []byte, original string) (*Frame, error) {
 		source = string(r.Take(int(sourceLen)))
 	}
 
-	results := r.Take(int(header.Results()))
-	if r.Finish() != nil || len(results) > 0 && len(syntax) > 0 {
+	if r.Finish() != nil {
 		return nil, malformed
 	}
 
@@ -135,7 +123,7 @@ func (l *Layout) ReadFrame(raw []byte, original string) (*Frame, error) {
 	}
 
 	d := frameDecoder{
-		Frame: &Frame{source: source, nodes: make([]frameNode, 0, count), layout: l, Syntax: syntax, Results: results},
+		Frame: &Frame{source: source, nodes: make([]frameNode, 0, count), layout: l},
 		table: table, payload: payload,
 		budget: payloadBudget{remaining: l.limits.PayloadBytes, work: maxJSONBytes},
 	}
@@ -149,13 +137,14 @@ func (l *Layout) ReadFrame(raw []byte, original string) (*Frame, error) {
 	}
 
 	// Sessions with the same layout can forward the validated records verbatim.
-	size := headerSize + len(table) + len(payload)
-	frame := make([]byte, size, size+len(source))
-	copy(frame, raw[:size])
-	contract.Header(frame).SetSyntax(0)
-	contract.Header(frame).SetSource(uint32(len(source)))
-	contract.Header(frame).SetResults(0)
-	d.encoded = string(append(frame, source...))
+	if sourceLen == contract.ExternalSource {
+		frame := make([]byte, len(raw), len(raw)+len(source))
+		copy(frame, raw)
+		contract.Header(frame).SetSource(uint32(len(source)))
+		raw = append(frame, source...)
+	}
+
+	d.encoded = string(raw)
 	return d.Frame, nil
 }
 

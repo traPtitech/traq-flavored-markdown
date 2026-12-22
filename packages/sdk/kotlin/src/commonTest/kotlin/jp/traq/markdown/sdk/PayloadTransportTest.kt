@@ -31,12 +31,12 @@ class PayloadTransportTest {
         val original = build("日")
         val frame = layout.writeFrame(original)
         assertEquals(SOURCE_TEXT, Record.flags.read(frame, Header.SIZE))
-        val parsed = layout.readFrame(frame, "日", FrameType.DOCUMENT).document
+        val parsed = layout.readFrame(frame, "日")
         frame.fill(0)
         assertEquals(Text("日"), parsed.children.single().payload)
         val encoded = layout.writeFrame(build("new"))
         assertEquals(0, Record.flags.read(encoded, Header.SIZE))
-        val result = layout.readFrame(encoded, "日", FrameType.DOCUMENT).document
+        val result = layout.readFrame(encoded, "日")
         assertEquals(Text("new"), result.children.single().payload)
         assertEquals(Text("日"), parsed.children.single().payload)
     }
@@ -55,7 +55,7 @@ class PayloadTransportTest {
         val renamed = BinaryLayout(entries, TransferLimits(1024, 1024), schema)
         val original = this.schema.buildDocument(SourceText("x")) { node("custom.literal", Span(0, 1), Text("other")) }
         val bytes = layout.writeFrame(original)
-        val decoded = renamed.readFrame(bytes, "x", FrameType.DOCUMENT).document
+        val decoded = renamed.readFrame(bytes, "x")
         assertEquals(Renamed("other"), decoded.children.single().requirePayload<Renamed>())
         assertContentEquals(bytes, renamed.writeFrame(decoded))
     }
@@ -65,7 +65,7 @@ class PayloadTransportTest {
         val ordinary = BinaryLayout(entries, TransferLimits(1024, 1024), schema)
         val document = schema.buildDocument(SourceText("x")) { node("custom.literal", Span(0, 1), Text("x")) }
         assertEquals(0, Record.flags.read(ordinary.writeFrame(document), Header.SIZE))
-        assertFailsWith<ProtocolException> { ordinary.readFrame(layout.writeFrame(document), "x", FrameType.DOCUMENT) }
+        assertFailsWith<ProtocolException> { ordinary.readFrame(layout.writeFrame(document), "x") }
         assertFailsWith<IllegalArgumentException> {
             RuntimeBinding<TestRuntime, ParserBackend>(schema, entries, 1024, 1024, sourceText.copy(kind = "missing"))
         }
@@ -97,7 +97,7 @@ class PayloadTransportTest {
         val binary = BinaryLayout(entries, TransferLimits(1024, 1024), aliased)
         val document = aliased.buildDocument(SourceText("x")) { node(alias, Span(0, 1), Text("x")) }
         val bytes = binary.writeFrame(document)
-        val decoded = binary.readFrame(bytes, "x", FrameType.DOCUMENT).document
+        val decoded = binary.readFrame(bytes, "x")
         assertEquals(kind, decoded.children.single().kind)
         assertContentEquals(bytes, binary.writeFrame(decoded))
     }
@@ -159,7 +159,7 @@ class PayloadTransportTest {
                     node("styled", Span(0, 0), Styled(Detailed("red", true)))
                 }
 
-            val decoded = binary.readFrame(binary.writeFrame(document), "", FrameType.DOCUMENT).document
+            val decoded = binary.readFrame(binary.writeFrame(document), "")
             val style =
                 assertIs<Detailed>(
                     decoded.children
@@ -234,14 +234,14 @@ class PayloadTransportTest {
         assertEquals(
             label,
             binary
-                .readFrame(frame, "", FrameType.DOCUMENT)
-                .document.children
+                .readFrame(frame, "")
+                .children
                 .single()
                 .payload,
         )
         for (index in listOf(2, 6)) {
             val invalid = frame.copyOf().also { it[start + index] = 2 }
-            assertFailsWith<ProtocolException> { binary.readFrame(invalid, "", FrameType.DOCUMENT) }
+            assertFailsWith<ProtocolException> { binary.readFrame(invalid, "") }
         }
     }
 
@@ -286,13 +286,13 @@ class PayloadTransportTest {
         assertEquals(
             data,
             binary
-                .readFrame(frame, "", FrameType.DOCUMENT)
-                .document.children
+                .readFrame(frame, "")
+                .children
                 .single()
                 .payload,
         )
         val invalid = frame.dropLast(1).toByteArray() + byteArrayOf(-1, -1, -1, -1, 15)
         Header.payload.write(invalid, 5)
-        assertFailsWith<ProtocolException> { binary.readFrame(invalid, "", FrameType.DOCUMENT) }
+        assertFailsWith<ProtocolException> { binary.readFrame(invalid, "") }
     }
 }

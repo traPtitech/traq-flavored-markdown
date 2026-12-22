@@ -13,38 +13,13 @@ import {
   external,
   header,
   magic,
-  markers as markerKinds,
   record,
   root,
   sourceText
 } from '../../generated/frame.js'
 import { type Layout, Reader, Writer, decoder, invalid } from './fields.js'
 
-export { magic }
-
-function readSyntax(bytes: Uint8Array, count: number) {
-  const r = new Reader(bytes)
-  const spans = () => r.array(() => ({ start: r.uint(), end: r.uint() }))
-  const markers = () =>
-    r.array(() => {
-      const kind = markerKinds[r.byte()] ?? invalid()
-      const ranges = spans()
-
-      return kind === 'prefix'
-        ? { kind, spans: ranges, columns: r.uint(), text: r.string() }
-        : { kind, spans: ranges }
-    })
-
-  const nodes = Array.from({ length: count }, () =>
-    r.boolean() ? { content: spans(), markers: markers() } : null
-  )
-  const detached = markers()
-  r.finish()
-
-  return { nodes, detached }
-}
-
-export function readReply(
+export function readDocument(
   bytes: Uint8Array,
   layout: Layout,
   original: string,
@@ -61,14 +36,12 @@ export function readReply(
 
   const base = header.size + count * record.size
   const payloadEnd = base + header.payload(view)
-  const syntaxEnd = payloadEnd + header.syntax(view)
   const sourceLength = header.source(view)
-  const sourceEnd = syntaxEnd + (sourceLength === external ? 0 : sourceLength)
+  const sourceEnd = payloadEnd + (sourceLength === external ? 0 : sourceLength)
 
   if (
-    sourceEnd + header.results(view) !== bytes.length ||
-    (count === 0 && header.payload(view) !== 0) ||
-    (header.syntax(view) && header.results(view))
+    sourceEnd !== bytes.length ||
+    (count === 0 && header.payload(view) !== 0)
   ) {
     return invalid()
   }
@@ -76,7 +49,7 @@ export function readReply(
   const source = new SourceText(
     sourceLength === external
       ? original
-      : decoder.decode(bytes.subarray(syntaxEnd, sourceEnd))
+      : decoder.decode(bytes.subarray(payloadEnd, sourceEnd))
   )
 
   if (source.text !== original || source.byteLength > limits.sourceBytes) {
@@ -135,26 +108,7 @@ export function readReply(
     offset = next
   }
 
-  const document = new FlatInput(source.text, records)
-
-  if (header.syntax(view)) {
-    return {
-      ok: {
-        document,
-        syntax: readSyntax(bytes.subarray(payloadEnd, syntaxEnd), count)
-      }
-    }
-  }
-
-  if (header.results(view)) {
-    const results: unknown = JSON.parse(
-      decoder.decode(bytes.subarray(sourceEnd))
-    )
-
-    return { ok: { document, results } }
-  }
-
-  return { ok: document }
+  return new FlatInput(source.text, records)
 }
 
 export function writeDocument(
