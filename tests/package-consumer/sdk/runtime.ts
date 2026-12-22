@@ -4,6 +4,7 @@ import { argv } from 'node:process'
 
 import {
   createRuntime,
+  grammarOf,
   planReferenceEmbedding,
   unembedReferences,
   v1
@@ -11,6 +12,11 @@ import {
 import { analyzeForEditing } from '@traq-flavored-markdown/traq/editor'
 import { names } from '@traq-flavored-markdown/traq/nodes'
 import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
+import {
+  commonmark,
+  extensions,
+  traq
+} from '@traq-flavored-markdown/traq/syntax'
 
 const check = (condition: unknown, message: string) => {
   if (!condition) throw new Error(message)
@@ -48,6 +54,20 @@ const expectedHash = argv[2]
 check(hash === expectedHash, 'Packed Wasm hash does not match the contract')
 
 try {
+  const custom = grammarOf(traq.spoiler.bang, commonmark.core, traq.spoiler)
+  const sample = '!!hidden!! $x$'
+  const restoredGrammar = v1.without(extensions.math).with(extensions.math)
+
+  deepStrictEqual(
+    runtime.createParser(restoredGrammar).parseInline(sample).children,
+    parser.parseInline(sample).children
+  )
+  check(
+    runtime.createParser(custom).parseInline(sample).children[0]?.kind ===
+      'traq.spoiler',
+    'The packed runtime must resolve named spoiler variants'
+  )
+
   const captured = parser.parseWithSyntax('😀 **hello**')
   const editing = analyzeForEditing(captured)
 
