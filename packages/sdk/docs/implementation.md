@@ -132,9 +132,11 @@ or explicit `view.prepare(document)` creates a fresh cache. Each renderer passes
 the final markup to its serializer. DOM serializers defer mount callbacks to
 the host and own cleanup for each mounted element.
 
-`ast.withSyntax()` binds marker and content spans to owned nodes. The editor
-adapter translates UTF-8 spans to UTF-16 ranges against the exact text passed
-to the parser. The host owns the parser and renderer used for editing.
+`ast.withSyntax()` binds marker and content spans to owned nodes.
+[`editor-core`](../../editor/core) translates UTF-8 spans to UTF-16 ranges
+against the exact text passed to the parser. The traQ profile supplies
+`createMarkdownServices` to connect the host's parser and renderer to the
+editor. The host manages their lifetimes.
 
 ## Source, limits, and persistence
 

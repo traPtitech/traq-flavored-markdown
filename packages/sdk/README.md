@@ -261,15 +261,21 @@ Use `grammar.withOutput(ast.withSyntax())` to collect exact source facts.
 The resulting `SyntaxDocument` is an immutable document with marker spans in
 UTF-8 bytes, accessed through `syntaxFor(node)` and `detachedMarkers`.
 
-The `@traq-flavored-markdown/sdk/editor` entry point provides
-`createEditingAnalyzer`. Supply the functions that classify a node as a quote,
-list item, or literal block and choose list continuation markers. The analyzer
-translates the source facts into UTF-16 ranges and line contexts. Pass it to
-`planLineBreak` when planning a source edit. `planIndent` plans indentation edits.
+The [editor core](../editor/core) package
+(`@traq-flavored-markdown/editor-core`) provides `createEditingAnalyzer`.
+Supply functions that classify a node as a quote, list item or literal block
+and choose list continuation markers. The analyzer translates the source facts
+into UTF-16 ranges and line contexts. The [editing example](../../examples/traq/typescript/05_edit.ts)
+passes a callback that parses and analyzes the current text to `planLineBreak`.
+Use `planIndent` to plan indentation edits.
 
-For the standard traQ editing policy and semantic source regions, import
-`analyzeForEditing` and `describeSource` from
-`@traq-flavored-markdown/profile-traq/editor`.
+For traQ editing policy and semantic source regions, import `analyzeForEditing`
+and `describeSource` from `@traq-flavored-markdown/traq/editor`. The same entry
+point exports `createMarkdownServices({ parser, renderer })`. Pass a parser
+configured with `ast.withSyntax()` and `view.renderer` from
+`createMessageView({ origin, serialize: dom() })` to connect source analysis and
+previews to the [browser editor](../editor/engine) or its
+[Vue adapter](../editor/vue/README.md).
 
 ## Customize a grammar
 

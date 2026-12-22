@@ -277,7 +277,7 @@ content and marker ranges. A content or marker may have multiple ranges across r
 prefixes. Line contexts expose quote/list ancestry, actual prefixes, continuation
 strings, list marker spelling, missing indentation, and block-literal status.
 Prefix text preserves whole authored tabs and expresses partial tabs as spaces.
-The SDK supplies no CSS classes, DOM decorations, selection state, or IME policy.
+The browser editor owns selection, DOM decorations and IME handling.
 Repeated analysis of the same parsed snapshot reuses the result.
 
 `describeSource(editing)` describes source regions for styles, links, literals,
@@ -290,11 +290,64 @@ an editing policy that reveals source on a move from the boundary and deletes it
 closing character immediately on Backspace. The consuming editor chooses the DOM
 and styling. Hosts can describe custom node kinds using `editing.nodes`.
 
-Line breaks and indentation can be planned without an editor framework:
+### Configure the browser editor
+
+Pass a syntax parser and a renderer with a DOM serializer to the editor.
+Keep the parser and renderer alive for as long as the editor uses them.
 
 ```ts
+import {
+  createEditor,
+  createEditorConfig
+} from '@traq-flavored-markdown/editor'
+import '@traq-flavored-markdown/editor/style.css'
+import { dom } from '@traq-flavored-markdown/traq/adapters'
+import {
+  createMarkdownServices,
+  createTraqReferences,
+  preview
+} from '@traq-flavored-markdown/traq/editor'
+import { definitions } from '@traq-flavored-markdown/traq/nodes'
+import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+
+const view = createMessageView({
+  origin: 'https://q.example.test',
+  serialize: dom()
+})
+
+const markdown = createMarkdownServices({
+  parser: syntaxParser,
+  renderer: view.renderer,
+  configure(handlers) {
+    handlers.replace(definitions.Strong, () => preview.mark('important'))
+    handlers.replace(definitions.Image, () => preview.source())
+  }
+})
+
+const references = createTraqReferences({ parser: syntaxParser })
+const config = createEditorConfig({ markdown, references })
+const editor = createEditor({ config, source: '**hello**' })
+```
+
+Each configuration owns its preview handlers. The example applies
+`markdown-input-important` to strong text and leaves image syntax visible.
+Use `preview.inline()` to mount the renderer's output for an inline node.
+The renderer receives the parsed document and the node as its root.
+
+`createTraqReferences` accepts either an AST parser or a syntax parser. When
+loading source containing `!{`, it parses the message once to locate user,
+group and channel references. The editor keeps their original spelling.
+Supply `label(reference)` to look up a current display name for rendering
+and copying. Editing a reference or enclosing it in code or math restores
+the authored label.
+
+### Plan text edits
+
+Line breaks and indentation can be planned without an editor framework.
+
+```ts
+import { planIndent, planLineBreak } from '@traq-flavored-markdown/editor-core'
 import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
-import { planIndent, planLineBreak } from '@traq-flavored-markdown/sdk/editor'
 
 const source = '> 12. item'
 const selection = { from: source.length, to: source.length }

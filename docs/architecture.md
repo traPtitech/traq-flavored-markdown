@@ -23,10 +23,11 @@ one shared version.
 | `packages/sdk/kotlin`                                    | Kotlin parser API, runtime SPI, immutable grammars, session management and TFMB     |
 | `packages/profiles/traq/kotlin`                          | Combined traQ schema and v1 grammar                                                 |
 | `packages/runtimes/traq/kotlin`                          | Kotlin processing extensions and native backend                                     |
-| `packages/sdk/typescript/src/editor`                     | Source analysis and edit plans using application-supplied syntax roles              |
 | `packages/plugins/*/styles`                              | CSS required by each plugin's markup                                                |
 | `packages/sdk/scripts`                                   | Host contract generation                                                            |
-| `packages/vue-editor`                                    | Vue reference input, ProseMirror integration, composition and selection handling    |
+| `packages/editor/core`                                   | Source analysis, edit plans and Markdown service contracts                          |
+| `packages/editor/engine`                                 | Browser editor, Tiptap and ProseMirror integration, selection, input and previews   |
+| `packages/editor/vue`                                    | Vue components, editor lifecycle and suggestion menu                                |
 | `tools/contracts`                                        | Typed Rust contract exports, shared Go, TypeScript, and Kotlin generators and tests |
 | `tools/workspace`                                        | Build graph, dependency policy, checks, release, and process infrastructure         |
 | `scripts`                                                | Thin developer command entrypoints                                                  |
@@ -45,8 +46,9 @@ live in `typescript/src`; tests live in `typescript/tests`, beside the TypeScrip
 configuration files. Package tests may import their own internals. Consumers
 outside the package use its exports. TypeScript tests and examples declare
 development dependencies in their owning manifest, and may import shared JSON
-fixtures from `tests/fixtures`. Packages expose built JavaScript and
-declarations through their npm exports.
+fixtures from `tests/fixtures`. Vue component tests also share the fixtures in
+`packages/editor/engine/typescript/tests/helpers`. Packages expose built
+JavaScript and declarations through their npm exports.
 
 ```text
 runtime-traq (Go, TypeScript, Kotlin) ──> SDK ──> core
@@ -57,7 +59,9 @@ profile-traq ──> profile-commonmark
 SDK binding generation ──> protocol
 protocol ──> core
 profile-traq (Go, TypeScript, Kotlin) ──> SDK and plugin packages ──> core
-vue-editor ──> SDK
+profile-traq (TypeScript) ──> editor-core ──> SDK and core
+editor-engine (npm: editor) ──> editor-core, Tiptap and ProseMirror
+editor-vue ──> editor-engine, editor-core and Vue
 plugin-extensions, plugin-traq ──> plugin-commonmark
 plugin syntax crates ──> shared syntax conventions and core
 ```
@@ -245,14 +249,21 @@ Optional `parse_with_syntax` calls produce a parallel source-fact tree while the
 grammar recognizes content and markers. Wasm transfers those facts as a flat
 preorder table alongside the AST. The TypeScript boundary validates every record
 and source span, then binds immutable facts to the owned document's nodes.
-The `sdk/editor` adapter converts coordinates and derives line context from those
-facts and application-supplied syntax roles. The traQ profile provides roles and
-source descriptions for its plugins. The Vue editor consumes the host's source
-analysis and HTML rendering callbacks.
+
+The editor core converts UTF-8 spans to UTF-16 ranges and derives line context
+from the syntax roles supplied by the host. The traQ profile provides roles
+and source descriptions for its plugins. Its `createMarkdownServices` function
+connects the host's parser and renderer to the editor core's `MarkdownServices`
+interface.
+
+The browser engine consumes those services for editing and inline previews.
+It owns selection, composition, history and the mounted DOM. Vue components
+can create an editor from configuration or mount an existing editor. An
+application that passes in an editor retains responsibility for disposing of it.
 
 Go `Document` exposes read-only source, node, span, and child accessors. Payload
-decoding returns detached values. `BuildDocument` validates `NodeInput` subtrees
-and stores their payloads in the same preorder representation as the decoder.
+decoding returns detached values. The decoder validates the tree and retains
+its preorder representation behind the read-only interface.
 Rust's `DocumentBuilder` consumes `NodeInput` roots and validates them before
 returning a `Document`. Consumers borrow that document and reuse its validation facts.
 

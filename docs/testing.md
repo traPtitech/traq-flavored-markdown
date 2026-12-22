@@ -23,25 +23,29 @@ reasoned `allow` when a shared file legitimately differs across build targets.
 
 ## Choose the smallest useful check
 
-| Change                     | Check                                                                |
-| -------------------------- | -------------------------------------------------------------------- |
-| Formatting-only change     | `bun run format:check`                                               |
-| TypeScript implementation  | `bun run typecheck` and the relevant package test command            |
-| Rust contracts or grammar  | `bun run build`, review generated files, then `bun run check`        |
-| Go or Wasm behavior        | Build first, then run the affected Go tests                          |
-| Go module dependencies     | `bun run check:go-mod-tidy`                                          |
-| Go module distribution     | `bun run check:go-consumer` after building the SDK                   |
-| Go concurrency             | `go -C packages/sdk/go test -race ./...` with a supported C compiler |
-| Native Kotlin bindings     | [Gradle tests for JVM, Android, and iOS][kotlin-tests]               |
-| Published API or packaging | `bun run check:package`                                              |
-| Parser compatibility       | Fixture tests and, where appropriate, corpus comparison              |
-| HTML, CSS, or viewer state | `bun run test:browser` after building all packages                   |
+| Change                     | Check                                                                    |
+| -------------------------- | ------------------------------------------------------------------------ |
+| Formatting-only change     | `bun run format:check`                                                   |
+| TypeScript implementation  | `bun run typecheck` and the relevant package test command                |
+| Rust contracts or grammar  | `bun run build`, review generated files, then `bun run check`            |
+| Go or Wasm behavior        | Build first, then run the affected Go tests                              |
+| Go module dependencies     | `bun run check:go-mod-tidy`                                              |
+| Go module distribution     | `bun run check:go-consumer` after building the SDK                       |
+| Go concurrency             | `go -C packages/sdk/go test -race ./...` with a supported C compiler     |
+| Native Kotlin bindings     | [Gradle tests for JVM, Android, and iOS][kotlin-tests]                   |
+| Published API or packaging | `bun run check:package`                                                  |
+| Parser compatibility       | Fixture tests and, where appropriate, corpus comparison                  |
+| HTML, CSS, or viewer state | `bun run test:browser` after building all packages                       |
+| Browser editor or Vue      | `bun run test:editor`, `bun run test:vue` and `bun run test:vue:browser` |
 
 [kotlin-tests]: ../packages/runtimes/traq/kotlin/README.md#build-and-test
 
-`check:package` packs all six public packages into a temporary consumer and
-verifies public declarations, AST parsing, HTML, CSS, and the Wasm digest. It
-removes temporary files and archives after the run.
+`check:package` packs each public npm package and checks its exports in
+isolation. It verifies declarations, AST parsing, HTML, CSS and the Wasm
+digest. A separate Vue consumer installs only `vue`,
+`@traq-flavored-markdown/traq` and `@traq-flavored-markdown/editor-vue` as
+direct dependencies. It type-checks the component props and runs the editor
+with the bundled parser in Bun and Node.js.
 
 Go tests execute the built Wasm. If the artifact changes, use `-count=1` for an
 individual Go test invocation to avoid stale cache results.
@@ -67,20 +71,21 @@ Review their diffs and regenerate them from their sources.
 
 ## Resource-specific suites
 
-`bun run test:typescript` executes the following suites serially. Each can also
-be selected directly while iterating; the suite classifier is in
-`tools/workspace/testing/suites.ts`. Its include/exclude globs declare each suite's
-resources explicitly. Every discovered test must match exactly one suite;
-unclassified or overlapping files fail before any test runs. Keep package-level
+`bun run test:typescript` runs the unit, assembly, codegen, workspace and Wasm
+suites, followed by the editor engine and Vue tests. The Bun suite classifier
+in `tools/workspace/testing/suites.ts` uses include and exclude globs to declare
+the resources each suite needs. The runner checks that every discovered
+`.spec.ts` file matches exactly one suite before running tests. Keep package-level
 tests next to the package implementation. Put tests that assemble public packages in `tests/integration/typescript` or
 `tests/integration/go`, and package installation probes in
 `tests/package-consumer`. Choose the TypeScript suite according to the
 resources the test reads. CI also validates direct imports and workspace package
 exports in TypeScript tests and examples.
 
-The Vue editor's `.test.ts` files run separately in Vitest for SFC compilation
-and jsdom. Its browser suite uses the public package exports, while model and
-component unit tests can import private modules directly without publishing them.
+Editor core tests run in the Bun unit suite. Engine and Vue `.test.ts` files
+run in separate Vitest projects using jsdom. Vue component tests share the
+engine's test helpers and access its implementation through the public
+`@traq-flavored-markdown/editor` entry point.
 
 | Command                    | Required resources                                                                                |
 | -------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -92,7 +97,8 @@ component unit tests can import private modules directly without publishing them
 | `bun run test:corpus`      | Built TypeScript packages, synthetic streams, and injected adapters                               |
 | `bun run test:corpus:go`   | Independent Go worker plus synthetic SDK comparison after building Wasm                           |
 | `bun run test:browser`     | Built packages and Chromium; DOM, CSS, adapter and viewer interactions                            |
-| `bun run test:vue`         | Built SDK Wasm; editor model and Vue contracts in jsdom; part of `test:typescript`                |
+| `bun run test:editor`      | Built packages and runtime Wasm for editor model, input, history and preview tests in jsdom       |
+| `bun run test:vue`         | Built packages and runtime Wasm for Vue component tests in jsdom                                  |
 | `bun run test:vue:browser` | Built packages; task demo and editor selection/Undo/IME in three browsers and two mobile profiles |
 
 For the shortest independent loop, run `bun run build:typescript` and then
@@ -162,6 +168,6 @@ The native benchmark measures parse, syntax capture, codec, and processing stage
 separately. Go benchmarks cover wide/deep documents and repeated transport. These
 are manual comparison baselines; timings depend on the host.
 
-Vue's plain input model fixture and reference codec require only built TypeScript.
-Run `bun run --cwd packages/vue-editor test typescript/tests/model/editor.test.ts`
-for that loop. Markdown fixtures explicitly add the real Wasm parser and renderer.
+The engine's plain input model and reference codec require only built TypeScript.
+Run `bun run --cwd packages/editor/engine test typescript/tests/model/editor.test.ts`
+for that loop. Markdown fixtures add the real Wasm parser and renderer.

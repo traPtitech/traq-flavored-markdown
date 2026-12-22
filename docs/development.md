@@ -82,6 +82,11 @@ The root build pipeline:
 3. Builds the traQ Wasm artifact, JavaScript, declarations, and CSS, then writes
    `packages/runtimes/traq/dist/contract.json` with the artifact digest.
 
+The editor engine builds `base.css`, `theme.css` and `style.css`. The Vue adapter
+publishes the same styles under its own package name. After a workspace build,
+run `bun run --cwd packages/editor/vue dev` to serve the
+[task reference demo](../packages/editor/vue/examples/tasks).
+
 Generated sources are kept in each owner's `typescript/src/generated` and
 `go/generated_*.go` directories. Intermediate Rust contracts are under `target/`;
 distributable outputs are in each package's `dist/` directory. Changes to Rust
@@ -138,12 +143,12 @@ edges with the owner policy and explicit crate restrictions, so changing a
 package's dependencies cannot silently change its architectural permissions.
 
 `tsconfig.base.json` defines common language and strictness options.
-`tsconfig.portable.json` supplies browser-independent Web platform APIs without
-Bun or DOM globals; public package builds inherit it through
-`tsconfig.build.base.json`. `tsconfig.browser.json` adds DOM and JSX support,
-while `tsconfig.tooling.json` enables Bun for commands and tests. Root typecheck
-checks public production sources against their build configuration without
-emitting, then checks each package's tests. The corpus separately checks its
+`tsconfig.portable.json` supplies browser-independent Web platform APIs.
+The SDK and editor core use `tsconfig.build.base.json` for portable declarations.
+The editor engine adds DOM types. The Vue adapter uses `tsconfig.browser.json`
+with Vite and `vue-tsc` to build components and declarations.
+`tsconfig.tooling.json` enables Bun for commands and tests. Root typecheck
+checks public production sources and each package's tests. The corpus separately checks its
 browser viewer and all source/test files. `tools/workspace/tsc.ts` resolves the selected
 compiler independently of package depth.
 

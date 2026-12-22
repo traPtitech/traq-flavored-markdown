@@ -14,9 +14,11 @@ The public npm packages and the root Go module share one release version.
 | `@traq-flavored-markdown/plugin-extensions` | `packages/plugins/extensions` |
 | `@traq-flavored-markdown/plugin-traq`       | `packages/plugins/traq`       |
 | `@traq-flavored-markdown/sdk`               | `packages/sdk`                |
+| `@traq-flavored-markdown/editor-core`       | `packages/editor/core`        |
 | `@traq-flavored-markdown/profile-traq`      | `packages/profiles/traq`      |
 | `@traq-flavored-markdown/traq`              | `packages/runtimes/traq`      |
-| `@traq-flavored-markdown/vue-editor`        | `packages/vue-editor`         |
+| `@traq-flavored-markdown/editor`            | `packages/editor/engine`      |
+| `@traq-flavored-markdown/editor-vue`        | `packages/editor/vue`         |
 
 The Go module `github.com/traPtitech/traq-flavored-markdown` uses the repository
 tag `v<version>`. It includes `packages/runtimes/traq/go/parser.wasm` alongside
