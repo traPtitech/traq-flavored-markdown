@@ -51,12 +51,12 @@
     "@traq-flavored-markdown/editor": "workspace:*",
     "@traq-flavored-markdown/editor-core": "workspace:*",
     "@traq-flavored-markdown/traq": "workspace:*",
-    "@vitejs/plugin-vue": "6.1.1",
+    "@vitejs/plugin-vue": "6.1.2",
     "@vue/test-utils": "2.6.0",
     "jsdom": "31.0.1",
     "vite": "8.4.4",
     "vitest": "5.1.2",
-    "vue": "3.5.47",
+    "vue": "3.5.48",
     "vue-tsc": "3.4.3"
   }
 }
