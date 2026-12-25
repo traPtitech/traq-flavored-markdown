@@ -40,8 +40,8 @@
     "typecheck": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.json"
   },
   "dependencies": {
-    "@tiptap/core": "3.35.2",
-    "@tiptap/pm": "3.35.2"
+    "@tiptap/core": "3.35.3",
+    "@tiptap/pm": "3.35.3"
   },
   "peerDependencies": {
     "@traq-flavored-markdown/editor-core": "0.5.1"
