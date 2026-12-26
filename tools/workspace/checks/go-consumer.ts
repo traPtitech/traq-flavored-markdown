@@ -84,12 +84,7 @@ func TestBundledRuntime(t *testing.T) {
     }
     release(grammar.Close)
 
-    renderer, err := runtime.NewPlainTextRenderer(ctx, tfm.PlainTextRendererOptions{})
-    if err != nil {
-        t.Fatal(err)
-    }
-    release(renderer.Close)
-
+    plain := tfm.PlainText(tfm.PlainTextRendererOptions{})
     strong := tfm.AST().WithSyntax().Map(func(document tfm.SyntaxDocument) (bool, error) {
         node := document.Children()[0]
         _, found := document.SyntaxFor(node)
@@ -97,7 +92,7 @@ func TestBundledRuntime(t *testing.T) {
         return found && ok, err
     })
 
-    output := tfm.Combine(renderer, strong, func(text string, ok bool) (string, error) {
+    output := tfm.Combine(plain, strong, func(text string, ok bool) (string, error) {
         if !ok {
             t.Error("missing strong payload or syntax")
         }
@@ -109,9 +104,30 @@ func TestBundledRuntime(t *testing.T) {
     }
     release(parser.Close)
 
-    text, err := parser.ParseInline(ctx, "**outside workspace**")
+    const source = "**outside workspace**"
+    text, err := parser.ParseInline(ctx, source)
     if err != nil || text != "outside workspace" {
         t.Fatalf("render: %q %v", text, err)
+    }
+
+    reader, err := grammar.WithOutput(ctx, tfm.AST().WithSyntax())
+    if err != nil {
+        t.Fatal(err)
+    }
+    release(reader.Close)
+
+    doc, err := reader.ParseInline(ctx, source)
+    if err != nil {
+        t.Fatal(err)
+    }
+
+    processor, err := runtime.Prepare(ctx, output)
+    if err != nil {
+        t.Fatal(err)
+    }
+    release(processor.Close)
+    if result, err := processor.Process(ctx, doc); err != nil || result != text {
+        t.Fatalf("process: %q %v", result, err)
     }
 }
 `

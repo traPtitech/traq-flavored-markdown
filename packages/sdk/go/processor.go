@@ -36,7 +36,7 @@ func (r *Runtime) Prepare[T any](ctx context.Context, source OutputSource[T]) (p
 	plan := &processorPlan[T]{runtime: r, preparedOutput: output}
 	if len(jobs) > 0 {
 		ops := jobs[0].operations.Processor
-		snapshot, err := jobs.snapshot(ctx, r.runtime, r.extensions, noDocument, ops.Configure, ops.Process)
+		snapshot, err := jobs.snapshot(r.extensions, noDocument, ops.Configure, ops.Process)
 		if err != nil {
 			return nil, wasm.WithOperation(err, ops.Configure.OperationName())
 		}

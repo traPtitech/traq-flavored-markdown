@@ -69,14 +69,8 @@ func compare(planPath string) (err error) {
 
 	defer func() { err = errors.Join(err, grammar.Close()) }()
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{Origin: plan.Origin})
-	if err != nil {
-		return err
-	}
-
-	defer func() { err = errors.Join(err, renderer.Close()) }()
-
-	parser, err := grammar.WithOutput(ctx, renderer)
+	text := traqruntime.PlainText(traqruntime.PlainTextRendererOptions{Origin: plan.Origin})
+	parser, err := grammar.WithOutput(ctx, text)
 	if err != nil {
 		return err
 	}

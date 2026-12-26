@@ -33,23 +33,9 @@ func TestASTConsumers(t *testing.T) {
 		return doc
 	}
 
-	extractor, err := runtime.NewMessageExtractor(ctx, traqruntime.MessageExtractorOptions{Origin: "https://q.example.test"})
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{Origin: "https://q.example.test"})
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	plain, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
-
-	if err != nil {
-		t.Fatal(err)
-	}
+	extract := prepare(t, runtime, traqruntime.ExtractMessage(traqruntime.MessageExtractorOptions{Origin: "https://q.example.test"}))
+	render := prepare(t, runtime, traqruntime.PlainText(traqruntime.PlainTextRendererOptions{Origin: "https://q.example.test"}))
+	plain := prepare(t, runtime, traqruntime.PlainText(traqruntime.PlainTextRendererOptions{}))
 
 	raw, err := os.ReadFile("../../fixtures/traq/processing-plain-text.json")
 
@@ -72,7 +58,7 @@ func TestASTConsumers(t *testing.T) {
 	}
 
 	for _, fixture := range fixtures {
-		text, err := renderer.Render(ctx, parse(fixture.Source))
+		text, err := render.Process(ctx, parse(fixture.Source))
 
 		if err != nil || text != fixture.PlainText {
 			t.Fatalf("%s: got %q, want %q: %v", fixture.Name, text, fixture.PlainText, err)
@@ -85,13 +71,13 @@ func TestASTConsumers(t *testing.T) {
 	document := parse("**" + user + "** !!" + user + "!! `" + user + "`")
 	original := documentJSON(t, document)
 
-	result, err := extractor.Extract(ctx, document)
+	result, err := extract.Process(ctx, document)
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	text, err := renderer.Render(ctx, document)
+	text, err := render.Process(ctx, document)
 
 	if err != nil || text != "@alice ██████ "+user || !reflect.DeepEqual(result.References.Mentions, []string{id, id}) || !strings.HasPrefix(result.MessageMarkdown, "**@alice**") {
 		t.Fatalf("%+v %q %v", result, text, err)
@@ -110,7 +96,7 @@ func TestASTConsumers(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		result, err := extractor.Extract(ctx, doc)
+		result, err := extract.Process(ctx, doc)
 		if err != nil || result.MessageMarkdown != "@alice @alice" {
 			t.Fatalf("source edits: %+v %v", result, err)
 		}
@@ -118,7 +104,7 @@ func TestASTConsumers(t *testing.T) {
 
 	url := "https://q.example.test/files/" + id
 
-	if text, err := plain.Render(ctx, parse(url)); err != nil || text != url {
+	if text, err := plain.Process(ctx, parse(url)); err != nil || text != url {
 		t.Fatalf("%q %v", text, err)
 	}
 
@@ -136,13 +122,13 @@ func TestASTConsumers(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		r, err := extractor.Extract(ctx, doc)
+		r, err := extract.Process(ctx, doc)
 
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		text, err := renderer.Render(ctx, doc)
+		text, err := render.Process(ctx, doc)
 
 		if err != nil {
 			t.Fatal(err)
@@ -160,41 +146,41 @@ func TestASTConsumers(t *testing.T) {
 	}
 
 	for _, invalid := range []markdown.Document{nil, &ast.Document{}} {
-		if _, err := renderer.Render(ctx, invalid); err == nil {
+		if _, err := render.Process(ctx, invalid); err == nil {
 			t.Fatal("rendered invalid AST")
 		}
 
-		if _, err := extractor.Extract(ctx, invalid); err == nil {
+		if _, err := extract.Process(ctx, invalid); err == nil {
 			t.Fatal("extracted invalid AST")
 		}
 	}
 
-	if _, err := runtime.NewMessageExtractor(ctx, traqruntime.MessageExtractorOptions{Origin: strings.Repeat("x", 2049)}); err == nil {
+	if _, err := runtime.Prepare(ctx, traqruntime.ExtractMessage(traqruntime.MessageExtractorOptions{Origin: strings.Repeat("x", 2049)})); err == nil {
 		t.Fatal("accepted oversized origin")
 	}
 
-	if _, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{Origin: strings.Repeat("x", 2049)}); err == nil {
+	if _, err := runtime.Prepare(ctx, traqruntime.PlainText(traqruntime.PlainTextRendererOptions{Origin: strings.Repeat("x", 2049)})); err == nil {
 		t.Fatal("accepted oversized origin")
 	}
 
 	large := parse(strings.Repeat("x", 60000))
 
-	if r, err := extractor.Extract(ctx, large); err != nil || r.MessageMarkdown != large.Source() {
+	if r, err := extract.Process(ctx, large); err != nil || r.MessageMarkdown != large.Source() {
 		t.Fatalf("large AST: %v", err)
 	}
 
-	if text, err := renderer.Render(ctx, large); err != nil || text != large.Source() {
+	if text, err := render.Process(ctx, large); err != nil || text != large.Source() {
 		t.Fatalf("large AST: %v", err)
 	}
 
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 
-	if _, err := extractor.Extract(canceled, document); !errors.Is(err, context.Canceled) {
+	if _, err := extract.Process(canceled, document); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 
-	if _, err := renderer.Render(canceled, document); !errors.Is(err, context.Canceled) {
+	if _, err := render.Process(canceled, document); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 
@@ -207,12 +193,12 @@ func TestASTConsumers(t *testing.T) {
 			defer wg.Done()
 
 			for range 8 {
-				if r, err := extractor.Extract(ctx, document); err != nil || !reflect.DeepEqual(r, result) {
+				if r, err := extract.Process(ctx, document); err != nil || !reflect.DeepEqual(r, result) {
 					t.Errorf("concurrent extraction: %v", err)
 					return
 				}
 
-				if text, err := renderer.Render(ctx, document); err != nil || text != "@alice ██████ "+user {
+				if text, err := render.Process(ctx, document); err != nil || text != "@alice ██████ "+user {
 					t.Errorf("concurrent rendering: %v", err)
 					return
 				}
@@ -221,39 +207,39 @@ func TestASTConsumers(t *testing.T) {
 	}
 
 	wg.Wait()
-	extractor.Close()
-	extractor.Close()
+	extract.Close()
+	extract.Close()
 
-	if _, err := extractor.Extract(ctx, document); err == nil {
-		t.Fatal("closed extractor accepted document")
+	if _, err := extract.Process(ctx, document); err == nil {
+		t.Fatal("closed extraction processor accepted document")
 	}
 
-	if _, err := renderer.Render(ctx, document); err != nil {
+	if _, err := render.Process(ctx, document); err != nil {
 		t.Fatal(err)
 	}
 
-	renderer.Close()
-	renderer.Close()
+	render.Close()
+	render.Close()
 
-	if _, err := renderer.Render(ctx, document); err == nil {
-		t.Fatal("closed renderer accepted document")
+	if _, err := render.Process(ctx, document); err == nil {
+		t.Fatal("closed text processor accepted document")
 	}
 
-	if _, err := plain.Render(ctx, document); err != nil {
+	if _, err := plain.Process(ctx, document); err != nil {
 		t.Fatal(err)
 	}
 
 	runtime.Close()
 
-	if _, err := plain.Render(ctx, document); err == nil {
-		t.Fatal("runtime left renderer open")
+	if _, err := plain.Process(ctx, document); err == nil {
+		t.Fatal("runtime left text processor open")
 	}
 
-	if _, err := runtime.NewMessageExtractor(ctx, traqruntime.MessageExtractorOptions{}); err == nil {
+	if _, err := runtime.Prepare(ctx, traqruntime.ExtractMessage(traqruntime.MessageExtractorOptions{})); err == nil {
 		t.Fatal("closed runtime accepted creation")
 	}
 
-	if _, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{}); err == nil {
+	if _, err := runtime.Prepare(ctx, traqruntime.PlainText(traqruntime.PlainTextRendererOptions{})); err == nil {
 		t.Fatal("closed runtime accepted creation")
 	}
 }

@@ -51,10 +51,8 @@ const (
 	ErrorCodeDeadlineExceeded  = markdown.ErrorCodeDeadlineExceeded
 )
 
-type PlainTextRenderer = traqruntime.PlainTextRenderer
 type PlainTextRendererOptions = traqruntime.PlainTextRendererOptions
 type WhitespacePolicy = traqruntime.WhitespacePolicy
-type MessageExtractor = traqruntime.MessageExtractor
 type MessageExtractorOptions = traqruntime.MessageExtractorOptions
 type MessageExtraction = traqruntime.MessageExtraction
 type References = traqruntime.References

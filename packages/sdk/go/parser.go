@@ -62,7 +62,7 @@ func (g *CompiledGrammar) prepareNative(ctx context.Context, jobs projections, t
 	ops := jobs[0].operations.Parser
 	defer func() { err = wasm.WithOperation(err, ops.Prepare.OperationName()) }()
 
-	snapshot, err := jobs.snapshot(ctx, g.instance.Owner(), g.extensions, transfer, ops.Prepare, ops.Parse, ops.Drop)
+	snapshot, err := jobs.snapshot(g.extensions, transfer, ops.Prepare, ops.Parse, ops.Drop)
 	if err != nil {
 		return nil, err
 	}

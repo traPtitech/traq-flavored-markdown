@@ -53,13 +53,10 @@ func TestMapMayReenterAndCloseItsOwnParser(t *testing.T) {
 	grammar := compileGrammar(t, runtime, traqprofile.V1())
 	sibling := withOutput(t, grammar, markdown.AST())
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	textOutput := traqruntime.PlainText(traqruntime.PlainTextRendererOptions{})
 
 	var parser *markdown.Parser[string]
-	output := renderer.Map(func(text string) (string, error) {
+	output := textOutput.Map(func(text string) (string, error) {
 		if text == "inner" {
 			return text, nil
 		}

@@ -94,19 +94,14 @@ func TestGrammarDerivation(t *testing.T) {
 		t.Fatalf("unexpected source facts: %#v", facts)
 	}
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer renderer.Close()
+	textOutput := traqruntime.PlainText(traqruntime.PlainTextRendererOptions{})
 
 	type rendered struct {
 		document markdown.Document
 		text     string
 	}
 
-	output := markdown.Combine(markdown.AST(), renderer, func(document markdown.Document, text string) (rendered, error) {
+	output := markdown.Combine(markdown.AST(), textOutput, func(document markdown.Document, text string) (rendered, error) {
 		return rendered{document, text}, nil
 	})
 
@@ -119,7 +114,7 @@ func TestGrammarDerivation(t *testing.T) {
 		t.Fatalf("collected AST used a different grammar: %s", documentJSON(t, processed.document))
 	}
 
-	if text, err := renderer.Render(ctx, parsed); err != nil || text != processed.text {
+	if text, err := prepare(t, runtime, textOutput).Process(ctx, parsed); err != nil || text != processed.text {
 		t.Fatalf("derived grammar rendered %q, want %q: %v", processed.text, text, err)
 	}
 

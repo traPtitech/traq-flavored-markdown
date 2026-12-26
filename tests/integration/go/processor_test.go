@@ -105,15 +105,12 @@ func TestProcessorRecoveryReentryAndOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	textOutput := traqruntime.PlainText(traqruntime.PlainTextRendererOptions{})
 
 	failure := errors.New("caller error")
 	var processor *markdown.Processor[string]
 	attempts := 0
-	output := renderer.Map(func(text string) (string, error) {
+	output := textOutput.Map(func(text string) (string, error) {
 		attempts++
 		if attempts == 1 {
 			return "discard", failure
@@ -135,16 +132,8 @@ func TestProcessorRecoveryReentryAndOwnership(t *testing.T) {
 	})
 
 	processor = prepare(t, runtime, output.Map(func(text string) (string, error) { return text + "!", nil }))
-	sibling := prepare(t, runtime, renderer)
+	sibling := prepare(t, runtime, textOutput)
 	host := prepare(t, runtime, markdown.AST())
-
-	if err := renderer.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := runtime.Prepare(ctx, renderer); err == nil {
-		t.Fatal("prepared a new processor from a closed renderer")
-	}
 
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()

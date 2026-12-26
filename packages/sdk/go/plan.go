@@ -9,7 +9,7 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
 
-// The plan retains computations and decoder slots, never the consumers' original sessions.
+// Parsers and processors share the same decoder slots and host computations.
 type preparedOutput[T any] struct {
 	document documentOutput
 	decoders []func(string, []byte, []any) error
@@ -36,7 +36,7 @@ func prepareOutput[T any](source OutputSource[T]) (preparedOutput[T], projection
 
 type projections []projection
 
-func (jobs projections) snapshot(ctx context.Context, owner *wasm.Runtime, extensions negotiatedExtensions, transfer documentOutput, operations ...spi.Operation) (string, error) {
+func (jobs projections) snapshot(extensions negotiatedExtensions, transfer documentOutput, operations ...spi.Operation) (string, error) {
 	first := jobs[0]
 
 	for _, operation := range operations {
@@ -50,12 +50,6 @@ func (jobs projections) snapshot(ctx context.Context, owner *wasm.Runtime, exten
 	for i, job := range jobs {
 		if job.extension.Name != first.extension.Name || job.extension.ID != first.extension.ID || !reflect.DeepEqual(job.operations, first.operations) {
 			return "", &Error{Code: ErrorCodeInvalidRequest, Message: "incompatible document projections"}
-		}
-
-		if job.session != nil {
-			if err := job.session.CheckOwner(ctx, owner); err != nil {
-				return "", err
-			}
 		}
 
 		request, err := job.request()

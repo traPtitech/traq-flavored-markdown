@@ -6,7 +6,7 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
 
-// OutputSource allows a processor to provide an output by embedding Output[T].
+// OutputSource accepts an output or a selection such as ASTOutput.
 type OutputSource[T any] interface {
 	request() Output[T]
 }
@@ -148,14 +148,13 @@ type projection struct {
 	extension  spi.WasmExtension
 	operations spi.OutputOperations
 	request    func() (any, error)
-	session    *spi.WasmSession
 	decode     func(string, []byte, []any) error
 }
 
 // NativeOutput connects a runtime extension to the output planner.
 // The request validates its options before encoding. The wire decoder runs
 // under the session lock and must be pure.
-func NativeOutput[T any](extension spi.WasmExtension, operations spi.OutputOperations, request func() (any, error), session *spi.WasmSession, decode func(string, []byte) (T, error)) Output[T] {
+func NativeOutput[T any](extension spi.WasmExtension, operations spi.OutputOperations, request func() (any, error), decode func(string, []byte) (T, error)) Output[T] {
 	if request == nil || decode == nil {
 		return Output[T]{}
 	}
@@ -163,7 +162,7 @@ func NativeOutput[T any](extension spi.WasmExtension, operations spi.OutputOpera
 	return output(func(plan *outputPlan) (slot[T], error) {
 		index := slot[T](len(plan.slots))
 		plan.native = append(plan.native, projection{
-			extension: extension, operations: operations, request: request, session: session,
+			extension: extension, operations: operations, request: request,
 			decode: func(source string, raw []byte, values []any) error {
 				result, err := decode(source, raw)
 				if err != nil {

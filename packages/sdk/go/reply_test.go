@@ -139,7 +139,7 @@ var processOps = wasm.ProcessorOperations{
 func replyRequest() (any, error) { return "test", nil }
 
 func textProjection() Output[string] {
-	return NativeOutput(wasm.WasmExtension{Name: "test", ID: "test"}, spi.OutputOperations{Parser: replyOps, Processor: processOps}, replyRequest, nil,
+	return NativeOutput(wasm.WasmExtension{Name: "test", ID: "test"}, spi.OutputOperations{Parser: replyOps, Processor: processOps}, replyRequest,
 		func(_ string, raw []byte) (string, error) { return decodeJSON[string](raw) })
 }
 
@@ -176,7 +176,7 @@ func TestRejectsInvalidParserOperationsBeforePreparing(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ops := replyOps
 			tc.change(&ops)
-			out := NativeOutput(extension, spi.OutputOperations{Parser: ops}, replyRequest, nil, func(string, []byte) (string, error) { return "", nil })
+			out := NativeOutput(extension, spi.OutputOperations{Parser: ops}, replyRequest, func(string, []byte) (string, error) { return "", nil })
 			_, err := g.WithOutput(t.Context(), out)
 			var detail, cause *Error
 			if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidRequest || detail.Operation != "withOutput" ||
@@ -187,7 +187,7 @@ func TestRejectsInvalidParserOperationsBeforePreparing(t *testing.T) {
 	}
 
 	unknown := wasm.WasmExtension{Name: "unavailable", ID: "other"}
-	out := NativeOutput(unknown, spi.OutputOperations{}, replyRequest, nil, func(string, []byte) (string, error) { return "", nil })
+	out := NativeOutput(unknown, spi.OutputOperations{}, replyRequest, func(string, []byte) (string, error) { return "", nil })
 	_, err := g.WithOutput(t.Context(), out)
 	var detail *Error
 	if !errors.As(err, &detail) || detail.Code != ErrorCodeContractMismatch {
