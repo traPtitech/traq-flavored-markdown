@@ -2,6 +2,7 @@ import { deepStrictEqual } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { argv } from 'node:process'
 
+import { analyzeForEditing } from '@traq-flavored-markdown/editor-traq'
 import {
   ast,
   combine,
@@ -12,7 +13,6 @@ import {
   references,
   v1
 } from '@traq-flavored-markdown/traq'
-import { analyzeForEditing } from '@traq-flavored-markdown/traq/editor'
 import { names } from '@traq-flavored-markdown/traq/nodes'
 import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
 import {

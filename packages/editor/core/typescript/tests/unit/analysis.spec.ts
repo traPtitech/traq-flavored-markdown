@@ -5,10 +5,14 @@ import {
 } from '@traq-flavored-markdown/core'
 import type { DocumentSchema, Node } from '@traq-flavored-markdown/core'
 import { Document, FlatInput } from '@traq-flavored-markdown/core/spi'
-import type { SourceSyntax, SyntaxMarker } from '@traq-flavored-markdown/sdk'
 import { expect, test } from 'bun:test'
 
-import { createEditingAnalyzer, planLineBreak } from '../../src/index.js'
+import {
+  type SourceSyntax,
+  type SyntaxMarker,
+  createEditingAnalyzer,
+  planLineBreak
+} from '../../src/index.js'
 
 function fixture(
   flat: FlatInput,

@@ -12,7 +12,7 @@ import {
   createMarkdownServices,
   createTraqReferences,
   preview
-} from '@traq-flavored-markdown/traq/editor'
+} from '@traq-flavored-markdown/editor-traq'
 import { definitions } from '@traq-flavored-markdown/traq/nodes'
 import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
 

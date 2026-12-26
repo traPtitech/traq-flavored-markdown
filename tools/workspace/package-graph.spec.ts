@@ -27,13 +27,15 @@ test('dependency order and ownership follow the manifest graph', async () => {
     'profile-traq',
     'runtime-traq',
     'editor-engine',
+    'editor-traq',
     'editor-vue'
   ])
 
   expect(graph.allows('sdk', 'core')).toBe(true)
   expect(graph.allows('core', 'sdk')).toBe(false)
-  expect(graph.dependencies.get('editor-core')).toEqual(
-    new Set(['sdk', 'core'])
+  expect(graph.dependencies.get('editor-core')).toEqual(new Set(['core']))
+  expect(graph.dependencies.get('editor-traq')).toEqual(
+    new Set(['core', 'editor-core', 'profile-traq'])
   )
   expect(graph.dependencies.get('editor-engine')).toEqual(
     new Set(['editor-core'])
@@ -43,8 +45,12 @@ test('dependency order and ownership follow the manifest graph', async () => {
   )
   expect(graph.allows('editor-vue', 'core')).toBe(true)
   expect(graph.allows('editor-vue', 'profile-traq')).toBe(false)
-  expect(graph.allows('profile-traq', 'editor-core')).toBe(true)
+  expect(graph.allows('profile-traq', 'editor-core')).toBe(false)
   expect(graph.allows('profile-traq', 'editor-engine')).toBe(false)
+  expect(graph.allows('runtime-traq', 'editor-core')).toBe(false)
+  expect(graph.allows('editor-traq', 'editor-engine')).toBe(false)
+  expect(graph.allows('editor-traq', 'runtime-traq')).toBe(false)
+  expect(graph.allows('editor-engine', 'sdk')).toBe(false)
   const go = await readGoWorkspace()
   expect(go.map(module => module.directory)).toEqual([
     '.',
@@ -52,6 +58,28 @@ test('dependency order and ownership follow the manifest graph', async () => {
     'tests/integration/go'
   ])
   await validateGoOwnership()
+})
+
+test('only the traQ editor adapter connects editing and profile policy', async () => {
+  const { manifests } = await readNpmPackageGraph()
+
+  for (const [owner, dependency] of [
+    ['editor-core', 'sdk'],
+    ['editor-engine', 'profile-traq'],
+    ['editor-vue', 'editor-traq'],
+    ['editor-traq', 'editor-engine'],
+    ['editor-traq', 'runtime-traq'],
+    ['profile-traq', 'editor-core'],
+    ['runtime-traq', 'editor-core']
+  ] as const) {
+    const changed = structuredClone(manifests)
+    changed[owner].peerDependencies = {
+      ...changed[owner].peerDependencies,
+      [changed[dependency].name]: '0.1.7'
+    }
+
+    expect(() => npmPackageGraph(changed)).toThrow('upward npm dependency')
+  }
 })
 
 test('peer graph catches cycles and runtime coupling', async () => {

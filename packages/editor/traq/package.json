@@ -1,0 +1,45 @@
+{
+  "name": "@traq-flavored-markdown/editor-traq",
+  "version": "0.5.1",
+  "description": "traQ Markdown source analysis, inline references and preview rules for the editor.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/traPtitech/traq-flavored-markdown.git",
+    "directory": "packages/editor/traq"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "bun run build:ts",
+    "build:ts": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.build.json",
+    "typecheck": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.json"
+  },
+  "peerDependencies": {
+    "@traq-flavored-markdown/core": "0.5.1",
+    "@traq-flavored-markdown/editor-core": "0.5.1",
+    "@traq-flavored-markdown/profile-traq": "0.5.1"
+  },
+  "devDependencies": {
+    "@traq-flavored-markdown/core": "workspace:*",
+    "@traq-flavored-markdown/editor-core": "workspace:*",
+    "@traq-flavored-markdown/profile-traq": "workspace:*"
+  }
+}

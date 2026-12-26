@@ -1,14 +1,14 @@
 import type { Node as UnknownNode } from '@traq-flavored-markdown/core'
 import type { EditorPrefix } from '@traq-flavored-markdown/editor-core'
 import {
+  analyzeForEditing,
+  createMarkdownServices
+} from '@traq-flavored-markdown/editor-traq'
+import {
   type Reference,
   names
 } from '@traq-flavored-markdown/plugin-traq/nodes'
 import { dom } from '@traq-flavored-markdown/profile-traq/adapters'
-import {
-  analyzeForEditing,
-  createMarkdownServices
-} from '@traq-flavored-markdown/profile-traq/editor'
 import type { NodeVariant } from '@traq-flavored-markdown/profile-traq/nodes'
 import type { Document } from '@traq-flavored-markdown/sdk'
 import {

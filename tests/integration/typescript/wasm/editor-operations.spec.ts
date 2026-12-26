@@ -4,7 +4,7 @@ import {
   analyzeForEditing,
   describeSource,
   isLiteralSource
-} from '@traq-flavored-markdown/profile-traq/editor'
+} from '@traq-flavored-markdown/editor-traq'
 import { names } from '@traq-flavored-markdown/profile-traq/nodes'
 import { ast, v1 } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'

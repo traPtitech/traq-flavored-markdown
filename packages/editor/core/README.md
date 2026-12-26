@@ -11,8 +11,8 @@ The traQ profile supplies the container, list and literal rules.
 
 ```ts
 import { planLineBreak } from '@traq-flavored-markdown/editor-core'
+import { analyzeForEditing } from '@traq-flavored-markdown/editor-traq'
 import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
-import { analyzeForEditing } from '@traq-flavored-markdown/traq/editor'
 
 using runtime = await createRuntime()
 using grammar = runtime.compile(v1)

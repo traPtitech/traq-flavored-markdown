@@ -1,3 +1,4 @@
+import { createMarkdownServices } from '@traq-flavored-markdown/editor-traq'
 import '@traq-flavored-markdown/editor-vue/style.css'
 import {
   type Runtime,
@@ -6,7 +7,6 @@ import {
   v1
 } from '@traq-flavored-markdown/traq'
 import { dom } from '@traq-flavored-markdown/traq/adapters'
-import { createMarkdownServices } from '@traq-flavored-markdown/traq/editor'
 import '@traq-flavored-markdown/traq/index.css'
 import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
 import { type Component, createApp } from 'vue'

@@ -8,15 +8,33 @@ import type {
   ReferenceReplacement,
   SourceAnalysis
 } from '@traq-flavored-markdown/editor-core'
-import type { Reference } from '@traq-flavored-markdown/plugin-traq/nodes'
-import { MarkdownError, type Parser } from '@traq-flavored-markdown/sdk'
+import {
+  type NodeVariant,
+  definitions,
+  names
+} from '@traq-flavored-markdown/profile-traq/nodes'
 
-import { type NodeVariant, definitions, names } from '../nodes.js'
 import { isLiteralNode } from './source.js'
 
-type TraqReference = Readonly<Reference>
+type TraqReference = Readonly<
+  Extract<NodeVariant, { kind: typeof names.Reference }>['data']
+>
 
 const authoredLabel = (reference: TraqReference) => reference.label
+
+function isResourceLimit(cause: unknown) {
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    'code' in cause &&
+    cause.code === 'resource_limit' &&
+    'resource' in cause &&
+    typeof cause.resource === 'string' &&
+    cause.resource.length > 0 &&
+    'limit' in cause &&
+    Number.isSafeInteger(cause.limit)
+  )
+}
 
 function encode({ type, id, label }: TraqReference) {
   if (!definitions.Reference.validateData({ type, id, label })) {
@@ -68,7 +86,7 @@ export function createTraqReferences({
   parser,
   label = authoredLabel
 }: {
-  parser: Pick<Parser<Document<NodeVariant>>, 'parse'>
+  parser: { parse(source: string): Document<NodeVariant> }
   label?: (reference: TraqReference) => string
 }): EditorReferences<TraqReference> {
   const codec: ReferenceCodec<TraqReference> = {
@@ -80,7 +98,7 @@ export function createTraqReferences({
       try {
         document = parser.parse(source)
       } catch (cause) {
-        if (cause instanceof MarkdownError && cause.code === 'resource_limit') {
+        if (isResourceLimit(cause)) {
           return { deferred: true, cause }
         }
 

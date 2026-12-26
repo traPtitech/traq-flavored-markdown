@@ -48,6 +48,7 @@
   },
   "devDependencies": {
     "@traq-flavored-markdown/editor-core": "workspace:*",
+    "@traq-flavored-markdown/editor-traq": "workspace:*",
     "@traq-flavored-markdown/traq": "workspace:*",
     "jsdom": "31.0.1",
     "vitest": "5.1.2"

@@ -1,5 +1,5 @@
+import { createMarkdownServices } from '@traq-flavored-markdown/editor-traq'
 import { dom } from '@traq-flavored-markdown/traq/adapters'
-import { createMarkdownServices } from '@traq-flavored-markdown/traq/editor'
 import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq/node'
 import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
 import { afterAll, vi } from 'vitest'

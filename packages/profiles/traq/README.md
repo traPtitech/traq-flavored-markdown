@@ -250,7 +250,7 @@ An output selected with `ast.withSyntax()` returns an immutable
 `SyntaxDocument` containing parser-owned source facts:
 
 ```ts
-import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
+import { analyzeForEditing } from '@traq-flavored-markdown/editor-traq'
 import { createHtmlRenderer } from '@traq-flavored-markdown/profile-traq/renderer'
 
 using syntaxParser = grammar.withOutput(ast.withSyntax())
@@ -300,13 +300,13 @@ import {
   createEditor,
   createEditorConfig
 } from '@traq-flavored-markdown/editor'
-import '@traq-flavored-markdown/editor/style.css'
-import { dom } from '@traq-flavored-markdown/traq/adapters'
 import {
   createMarkdownServices,
   createTraqReferences,
   preview
-} from '@traq-flavored-markdown/traq/editor'
+} from '@traq-flavored-markdown/editor-traq'
+import '@traq-flavored-markdown/editor/style.css'
+import { dom } from '@traq-flavored-markdown/traq/adapters'
 import { definitions } from '@traq-flavored-markdown/traq/nodes'
 import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
 
@@ -353,7 +353,7 @@ Line breaks and indentation can be planned without an editor framework.
 
 ```ts
 import { planIndent, planLineBreak } from '@traq-flavored-markdown/editor-core'
-import { analyzeForEditing } from '@traq-flavored-markdown/profile-traq/editor'
+import { analyzeForEditing } from '@traq-flavored-markdown/editor-traq'
 
 const source = '> 12. item'
 const selection = { from: source.length, to: source.length }

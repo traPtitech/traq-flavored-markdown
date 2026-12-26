@@ -46,7 +46,10 @@ test('public imports must satisfy both ownership and direct runtime declarations
 })
 
 test('the engine owns Tiptap and the Vue adapter owns the framework', () => {
-  const check = (owner: 'editor-engine' | 'editor-vue', name: string) =>
+  const check = (
+    owner: 'editor-engine' | 'editor-traq' | 'editor-vue',
+    name: string
+  ) =>
     validateTypescriptDependency({
       owner,
       root: '/workspace/editor',
@@ -58,9 +61,13 @@ test('the engine owns Tiptap and the Vue adapter owns the framework', () => {
 
   expect(() => check('editor-vue', 'vue')).not.toThrow()
   expect(() => check('editor-engine', 'vue')).toThrow('UI dependency')
+  expect(() => check('editor-traq', 'vue')).toThrow('UI dependency')
 
   for (const name of ['@tiptap/core', 'prosemirror-view']) {
     expect(() => check('editor-engine', name)).not.toThrow()
+    expect(() => check('editor-traq', name)).toThrow(
+      'outside the editor engine'
+    )
     expect(() => check('editor-vue', name)).toThrow('outside the editor engine')
   }
 })

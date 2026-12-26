@@ -11,7 +11,7 @@ one shared version.
 | `packages/plugins/extensions`                            | Optional math, table, mark, strikethrough, and linkify features                     |
 | `packages/plugins/traq`                                  | traQ extension contracts, syntax, rendering, and extraction                         |
 | `packages/profiles/commonmark`                           | CommonMark grammar and rule orders for CommonMark and standard extensions           |
-| `packages/profiles/traq`                                 | traQ grammar, extraction, reference embedding, rendering, styles and editing policy |
+| `packages/profiles/traq`                                 | traQ grammar, extraction, reference embedding, rendering and styles                 |
 | `packages/core/crates/grammar`                           | Plugin selection, variants and rule ordering against a supplied catalog             |
 | `packages/protocol/crates/wire`                          | Shared parser messages and wire limit types                                         |
 | `packages/protocol/crates/abi-{c,wasm}`                  | C buffer layout and header generation, Wasm signatures and contract generation      |
@@ -28,6 +28,7 @@ one shared version.
 | `packages/sdk/scripts`                                   | Host contract generation                                                            |
 | `packages/editor/core`                                   | Source analysis, edit plans and Markdown service contracts                          |
 | `packages/editor/engine`                                 | Browser editor, Tiptap and ProseMirror integration, selection, input and previews   |
+| `packages/editor/traq`                                   | traQ syntax roles, source previews and reference handling for editors               |
 | `packages/editor/vue`                                    | Vue components, editor lifecycle and suggestion menu                                |
 | `tools/contracts`                                        | Typed Rust contract exports, shared Go, TypeScript, and Kotlin generators and tests |
 | `tools/workspace`                                        | Build graph, dependency policy, checks, release, and process infrastructure         |
@@ -61,7 +62,8 @@ profile-traq ──> profile-commonmark
 SDK binding generation ──> protocol
 protocol ──> core
 profile-traq (Go, TypeScript, Kotlin) ──> SDK and plugin packages ──> core
-profile-traq (TypeScript) ──> editor-core ──> SDK and core
+editor-core ──> core
+editor-traq ──> editor-core, profile-traq and core
 editor-engine (npm: editor) ──> editor-core, Tiptap and ProseMirror
 editor-vue ──> editor-engine, editor-core and Vue
 plugin-extensions, plugin-traq ──> plugin-commonmark
@@ -263,8 +265,8 @@ preorder table alongside the AST. The TypeScript boundary validates every record
 and source span, then binds immutable facts to the owned document's nodes.
 
 The editor core converts UTF-8 spans to UTF-16 ranges and derives line context
-from the syntax roles supplied by the host. The traQ profile provides roles
-and source descriptions for its plugins. Its `createMarkdownServices` function
+from the syntax roles supplied by the host. The `editor-traq` adapter provides
+roles and source descriptions for traQ. Its `createMarkdownServices` function
 connects the host's parser and renderer to the editor core's `MarkdownServices`
 interface.
 

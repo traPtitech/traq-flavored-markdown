@@ -1,15 +1,15 @@
 import {
-  definitions,
-  names
-} from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { dom } from '@traq-flavored-markdown/profile-traq/adapters'
-import {
   type PreviewHandlers,
   analyzeForEditing,
   createMarkdownServices,
   describeSource,
   preview
-} from '@traq-flavored-markdown/profile-traq/editor'
+} from '@traq-flavored-markdown/editor-traq'
+import {
+  definitions,
+  names
+} from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import { dom } from '@traq-flavored-markdown/profile-traq/adapters'
 import { ast, v1 } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { afterAll, expect, test } from 'bun:test'

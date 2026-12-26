@@ -16,8 +16,9 @@ const capture = (command: string, args: string[], cwd: string) =>
 const bun = Bun.argv[0]
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 
-const { graph, manifests } = await readNpmPackageGraph()
-const packageNames = graph.order
+const workspace = await readNpmPackageGraph()
+const { manifests } = workspace
+const packageNames = workspace.graph.order
 
 await withTempDirectory('markdown-packages-', async temporaryDirectory => {
   const archives: Record<string, string> = {}
@@ -68,6 +69,13 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
       if (/^(?:typescript|crates|go|tests|node_modules)\//.test(name)) {
         throw Error(repo + ': shipped source ' + name)
       }
+
+      if (
+        (repo === 'profile-traq' || repo === 'runtime-traq') &&
+        /^dist\/editor[./]/.test(name)
+      ) {
+        throw Error(repo + ': shipped editor code ' + name)
+      }
     }
 
     if (repo !== 'runtime-traq' && [...files].some(n => n.endsWith('.wasm'))) {
@@ -75,22 +83,15 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
     }
   }
 
-  await checkIsolatedPackages(
-    packageNames.map(owner => ({
-      name: manifests[owner].name,
-      root: packageRoot(owner)
-    })),
-    archives
-  )
-
-  await installPacked(temporaryDirectory, archives, archives)
-
   const tsc = path.join(
     path.dirname(
       Bun.fileURLToPath(import.meta.resolve('@typescript/native/package.json'))
     ),
     'bin/tsc'
   )
+
+  await checkIsolatedPackages(workspace, archives, tsc)
+  await installPacked(temporaryDirectory, archives, archives)
 
   for (const file of [
     'tests/support/markdown-host.ts',
@@ -169,6 +170,7 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
 
   await withTempDirectory('markdown-editor-', async directory => {
     const editor = manifests['editor-vue']
+    const adapter = manifests['editor-traq']
     const runtime = manifests['runtime-traq']
     await installPacked(
       directory,
@@ -178,6 +180,7 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
           'editor-vue devDependency vue'
         ),
         [runtime.name]: archives[runtime.name],
+        [adapter.name]: archives[adapter.name],
         [editor.name]: archives[editor.name]
       },
       archives

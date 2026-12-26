@@ -12,6 +12,7 @@ const names = {
   traq: '@traq-flavored-markdown/plugin-traq',
   sdk: '@traq-flavored-markdown/sdk',
   editorCore: '@traq-flavored-markdown/editor-core',
+  profile: '@traq-flavored-markdown/profile-traq',
   editor: '@traq-flavored-markdown/editor'
 }
 
@@ -34,16 +35,19 @@ const workspace = () => ({
     'plugin-traq': manifest(names.traq, {
       [names.core]: '0.1.0'
     }),
-    'profile-traq': manifest('@traq-flavored-markdown/profile-traq', {
-      [names.sdk]: '0.1.0',
-      [names.editorCore]: '0.1.0'
+    'profile-traq': manifest(names.profile, {
+      [names.sdk]: '0.1.0'
     }),
     'runtime-traq': manifest('@traq-flavored-markdown/traq', {
       [names.sdk]: '0.1.0'
     }),
     'editor-core': manifest(names.editorCore, {
+      [names.core]: '0.1.0'
+    }),
+    'editor-traq': manifest('@traq-flavored-markdown/editor-traq', {
       [names.core]: '0.1.0',
-      [names.sdk]: '0.1.0'
+      [names.editorCore]: '0.1.0',
+      [names.profile]: '0.1.0'
     }),
     'editor-engine': manifest(names.editor, {
       [names.editorCore]: '0.1.0'

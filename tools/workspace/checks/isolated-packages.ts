@@ -1,9 +1,10 @@
 import path from 'node:path'
 
 import { jsonObject } from '../infrastructure/json.ts'
-import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
+import type { readNpmPackageGraph } from '../package-graph.ts'
+import { type PackageName, repositoryRoot } from '../paths.ts'
 
 const optionalEntries = new Set([
   '@traq-flavored-markdown/plugin-commonmark/highlight',
@@ -34,28 +35,85 @@ export async function installPacked(
   )
 }
 
+type Workspace = Awaited<ReturnType<typeof readNpmPackageGraph>>
+
+async function checkInstalledDependencies(
+  directory: string,
+  owner: PackageName,
+  { graph, manifests }: Workspace
+) {
+  const excluded = graph.order
+    .filter(other => !graph.allows(owner, other))
+    .map(other => manifests[other].name)
+
+  if (!graph.allows(owner, 'editor-vue')) excluded.push('vue')
+  if (!graph.allows(owner, 'editor-engine')) {
+    excluded.push('@tiptap/core', '@tiptap/pm', 'prosemirror-view')
+  }
+
+  for (const name of excluded) {
+    const file = path.join(directory, 'node_modules', name, 'package.json')
+    if (await Bun.file(file).exists()) {
+      throw new Error(`${owner}: unexpected installed dependency ${name}`)
+    }
+  }
+}
+
+async function checkPortableConsumer(
+  directory: string,
+  owner: 'runtime-traq' | 'editor-traq',
+  compiler: string
+) {
+  const consumer = owner + '.ts'
+  await Bun.write(
+    path.join(directory, consumer),
+    Bun.file(path.join(repositoryRoot, 'tests/package-consumer', consumer))
+  )
+
+  await captureProcess(
+    Bun.argv[0],
+    [
+      compiler,
+      '--noEmit',
+      '--strict',
+      '--target',
+      'ES2022',
+      '--module',
+      'NodeNext',
+      '--lib',
+      owner === 'runtime-traq' ? 'ESNext,WebWorker' : 'ESNext',
+      consumer
+    ],
+    directory
+  )
+
+  await captureProcess('node', [consumer], directory)
+}
+
 /** Each consumer declares one public package; npm resolves its actual peer graph. */
 export async function checkIsolatedPackages(
-  packages: {
-    name: string
-    root: string
-  }[],
-  overrides: Record<string, string>
+  workspace: Workspace,
+  overrides: Record<string, string>,
+  compiler: string
 ) {
-  const check = async (item: (typeof packages)[number]) => {
+  const check = async (owner: PackageName) => {
+    const manifest = workspace.manifests[owner]
+
     await withTempDirectory('markdown-isolated-', async directory => {
       await installPacked(
         directory,
-        { [item.name]: overrides[item.name] },
+        { [manifest.name]: overrides[manifest.name] },
         overrides
       )
 
-      const manifest = await readPackageManifest(
-        path.join(item.root, 'package.json')
-      )
+      await checkInstalledDependencies(directory, owner, workspace)
+
+      if (owner === 'runtime-traq' || owner === 'editor-traq') {
+        await checkPortableConsumer(directory, owner, compiler)
+      }
 
       const entries = Object.entries(
-        jsonObject(manifest.exports, item.name + '.exports')
+        jsonObject(manifest.exports, manifest.name + '.exports')
       )
         .filter(
           ([, value]) =>
@@ -63,7 +121,7 @@ export async function checkIsolatedPackages(
             typeof value === 'object' &&
             ('import' in value || 'default' in value)
         )
-        .map(([entry]) => item.name + (entry === '.' ? '' : entry.slice(1)))
+        .map(([entry]) => manifest.name + (entry === '.' ? '' : entry.slice(1)))
         .filter(entry => !optionalEntries.has(entry))
 
       await Bun.write(
@@ -76,12 +134,12 @@ export async function checkIsolatedPackages(
       await captureProcess('node', ['consumer.mjs'], directory)
 
       console.log(
-        `[check:package] Isolated ${item.name}: ${entries.length} entries passed`
+        `[check:package] Isolated ${manifest.name}: ${entries.length} entries passed`
       )
     })
   }
 
-  const pending = packages.toReversed()
+  const pending = workspace.graph.order.toReversed()
   const results = await Promise.allSettled(
     Array.from({ length: Math.min(pending.length, 3) }, async () => {
       for (let item = pending.pop(); item; item = pending.pop()) {

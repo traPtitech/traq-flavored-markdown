@@ -2,13 +2,13 @@ import {
   type ReferenceCodec,
   partsToProjectedText
 } from '@traq-flavored-markdown/editor-core'
-import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { createTraqReferences } from '@traq-flavored-markdown/profile-traq/editor'
-import { ast, commonmark, v1 } from '@traq-flavored-markdown/traq'
 import {
   createMarkdownServices,
+  createTraqReferences,
   preview
-} from '@traq-flavored-markdown/traq/editor'
+} from '@traq-flavored-markdown/editor-traq'
+import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import { ast, commonmark, v1 } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { afterAll, expect, test } from 'bun:test'
 

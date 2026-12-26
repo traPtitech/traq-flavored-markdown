@@ -48,10 +48,6 @@
       "types": "./dist/nodes.d.ts",
       "import": "./dist/nodes.js"
     },
-    "./editor": {
-      "types": "./dist/editor.d.ts",
-      "import": "./dist/editor.js"
-    },
     "./adapters": {
       "types": "./dist/adapters.d.ts",
       "import": "./dist/adapters.js"

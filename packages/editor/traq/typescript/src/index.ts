@@ -2,11 +2,14 @@ import type { HtmlRenderer } from '@traq-flavored-markdown/core/renderer'
 import {
   type InlinePreview,
   type MarkdownServices,
+  type SyntaxDocument,
   createEditingAnalyzer
 } from '@traq-flavored-markdown/editor-core'
-import type { Parser, SyntaxDocument } from '@traq-flavored-markdown/sdk'
+import {
+  type NodeVariant,
+  names
+} from '@traq-flavored-markdown/profile-traq/nodes'
 
-import { type NodeVariant, names } from '../nodes.js'
 import type { PreviewPlugin } from './preview.js'
 import { createSourceDescription, describeSource } from './source.js'
 
@@ -26,7 +29,7 @@ export function createMarkdownServices<Host>({
   renderer,
   configure
 }: {
-  parser: Pick<Parser<SyntaxDocument<NodeVariant>>, 'parse'>
+  parser: { parse(source: string): SyntaxDocument<NodeVariant> }
   renderer: HtmlRenderer<InlinePreview<Host>>
   configure?: PreviewPlugin
 }): MarkdownServices<Host> {

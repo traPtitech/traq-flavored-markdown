@@ -300,7 +300,7 @@ passes a callback that parses and analyzes the current text to `planLineBreak`.
 Use `planIndent` to plan indentation edits.
 
 For traQ editing policy and semantic source regions, import `analyzeForEditing`
-and `describeSource` from `@traq-flavored-markdown/traq/editor`. The same entry
+and `describeSource` from `@traq-flavored-markdown/editor-traq`. The same entry
 point exports `createMarkdownServices({ parser, renderer })`. Pass a parser
 configured with `ast.withSyntax()` and `view.renderer` from
 `createMessageView({ origin, serialize: dom() })` to connect source analysis and

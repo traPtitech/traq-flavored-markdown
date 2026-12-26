@@ -34,11 +34,9 @@
     "typecheck": "bun run ../../../scripts/typecheck-package.ts"
   },
   "peerDependencies": {
-    "@traq-flavored-markdown/core": "0.5.1",
-    "@traq-flavored-markdown/sdk": "0.5.1"
+    "@traq-flavored-markdown/core": "0.5.1"
   },
   "devDependencies": {
-    "@traq-flavored-markdown/core": "workspace:*",
-    "@traq-flavored-markdown/sdk": "workspace:*"
+    "@traq-flavored-markdown/core": "workspace:*"
   }
 }

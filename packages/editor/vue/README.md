@@ -105,7 +105,7 @@ before mounting editors.
 ```ts
 import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import { dom } from '@traq-flavored-markdown/traq/adapters'
-import { createMarkdownServices } from '@traq-flavored-markdown/traq/editor'
+import { createMarkdownServices } from '@traq-flavored-markdown/editor-traq'
 import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
 
 const runtime = await createRuntime()

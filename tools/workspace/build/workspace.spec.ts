@@ -17,20 +17,15 @@ test('selective builds generate only artifacts reachable from the requested pack
     ['plugin-extensions', ['core']],
     ['plugin-traq', ['core']],
     ['sdk', ['core']],
-    ['editor-core', ['core', 'sdk']],
+    ['editor-core', ['core']],
     ['editor-engine', ['editor-core']],
+    ['editor-traq', ['core', 'editor-core', 'profile-traq']],
     ['editor-vue', ['editor-engine', 'editor-core']],
     [
       'profile-traq',
-      [
-        'sdk',
-        'editor-core',
-        'plugin-commonmark',
-        'plugin-extensions',
-        'plugin-traq'
-      ]
+      ['sdk', 'plugin-commonmark', 'plugin-extensions', 'plugin-traq']
     ],
-    ['runtime-traq', ['sdk']]
+    ['runtime-traq', ['sdk', 'profile-traq']]
   ])
 
   const calls: string[] = []
@@ -94,19 +89,29 @@ test('selective builds generate only artifacts reachable from the requested pack
   )
 
   expect(calls).not.toContain('typescript:profile-traq')
+  expect(calls).not.toContain('typescript:sdk')
+  expect(calls).not.toContain('typescript:editor-traq')
   expect(calls).not.toContain('wasm:runtime-traq')
 
   calls.length = 0
   await runTasks(tasks, ['build:profile-traq'])
 
   expect(calls).toContain('styles:plugin-traq')
-  expect(calls).toContain('typescript:editor-core')
+  expect(calls).not.toContain('typescript:editor-core')
   expect(calls).not.toContain('typescript:editor-engine')
 
   expect(calls.indexOf('styles:profile-traq')).toBeGreaterThan(
     calls.indexOf('styles:plugin-traq')
   )
 
+  expect(calls).not.toContain('wasm:runtime-traq')
+
+  calls.length = 0
+  await runTasks(tasks, ['build:editor-traq'])
+  expect(calls).toContain('typescript:profile-traq')
+  expect(calls).toContain('typescript:editor-core')
+  expect(calls).not.toContain('typescript:editor-engine')
+  expect(calls).not.toContain('typescript:editor-vue')
   expect(calls).not.toContain('wasm:runtime-traq')
 
   calls.length = 0
@@ -120,7 +125,9 @@ test('selective builds generate only artifacts reachable from the requested pack
     calls.indexOf('wasm:runtime-traq')
   )
 
-  expect(calls).not.toContain('styles:profile-traq')
+  expect(calls).toContain('styles:profile-traq')
+  expect(calls).not.toContain('typescript:editor-core')
+  expect(calls).not.toContain('typescript:editor-traq')
 })
 
 test('SDK build modules load without runtime sources or built workspace packages', async () => {

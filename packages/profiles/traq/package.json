@@ -2,7 +2,7 @@
   "name": "@traq-flavored-markdown/profile-traq",
   "version": "0.5.1",
   "type": "module",
-  "description": "The traQ Markdown grammar recipe, message rendering, and editing policy.",
+  "description": "The traQ Markdown grammar, document schema and message rendering policy.",
   "license": "MIT",
   "engines": {
     "node": ">=24"
@@ -29,10 +29,6 @@
       "types": "./dist/renderer/index.d.ts",
       "import": "./dist/renderer/index.js"
     },
-    "./editor": {
-      "types": "./dist/editor/index.d.ts",
-      "import": "./dist/editor/index.js"
-    },
     "./messages": {
       "types": "./dist/messages.d.ts",
       "import": "./dist/messages.js"
@@ -58,7 +54,6 @@
   },
   "peerDependencies": {
     "@traq-flavored-markdown/core": "0.5.1",
-    "@traq-flavored-markdown/editor-core": "0.5.1",
     "@traq-flavored-markdown/plugin-commonmark": "0.5.1",
     "@traq-flavored-markdown/plugin-extensions": "0.5.1",
     "@traq-flavored-markdown/plugin-traq": "0.5.1",
@@ -66,7 +61,6 @@
   },
   "devDependencies": {
     "@traq-flavored-markdown/core": "workspace:*",
-    "@traq-flavored-markdown/editor-core": "workspace:*",
     "@traq-flavored-markdown/plugin-commonmark": "workspace:*",
     "@traq-flavored-markdown/plugin-extensions": "workspace:*",
     "@traq-flavored-markdown/plugin-traq": "workspace:*",

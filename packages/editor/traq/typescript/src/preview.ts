@@ -1,7 +1,10 @@
 import type { DefinedNode, NodeDefinition } from '@traq-flavored-markdown/core'
 import type { InlinePreviewEditing } from '@traq-flavored-markdown/editor-core'
-
-import { type Node, definitions, schema } from '../nodes.js'
+import {
+  type Node,
+  definitions,
+  schema
+} from '@traq-flavored-markdown/profile-traq/nodes'
 
 export type Preview =
   | { readonly kind: 'source' }

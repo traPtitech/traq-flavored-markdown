@@ -4,8 +4,11 @@ import type {
   SourceAnalysis,
   SourceNode
 } from '@traq-flavored-markdown/editor-core'
+import {
+  type NodeVariant,
+  names
+} from '@traq-flavored-markdown/profile-traq/nodes'
 
-import { type NodeVariant, names } from '../nodes.js'
 import { type PreviewPlugin, configurePreviews } from './preview.js'
 
 export const isLiteralSource = (node: SourceNode) => isLiteralNode(node.node)

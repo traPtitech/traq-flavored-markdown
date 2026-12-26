@@ -28,8 +28,7 @@ export const owners = {
       'plugin-extensions',
       'plugin-traq',
       'profile-commonmark',
-      'sdk',
-      'editor-core'
+      'sdk'
     ]
   },
   sdk: {
@@ -61,11 +60,15 @@ export const owners = {
   },
   'editor-core': {
     directory: 'packages/editor/core',
-    allows: ['core', 'sdk']
+    allows: ['core']
   },
   'editor-engine': {
     directory: 'packages/editor/engine',
     allows: ['editor-core']
+  },
+  'editor-traq': {
+    directory: 'packages/editor/traq',
+    allows: ['core', 'editor-core', 'profile-traq']
   },
   'editor-vue': {
     directory: 'packages/editor/vue',
@@ -86,6 +89,7 @@ export const npmPackages = {
   'profile-traq': 'profile-traq',
   'runtime-traq': 'traq',
   'editor-engine': 'editor',
+  'editor-traq': 'editor-traq',
   'editor-vue': 'editor-vue'
 } as const satisfies Partial<Record<WorkspaceOwner, string>>
 
