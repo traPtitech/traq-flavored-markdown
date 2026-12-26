@@ -125,8 +125,9 @@ export async function createRuntime<V extends NodeVariant>(
       findExtensionExports(extension) !== undefined,
 
     openExtension(extension, configure, options) {
+      assertOpen(configure.name)
+
       return instantiate(
-        assertOpen(configure.name),
         configure,
         options,
         requireExtensionExport(extension, configure)
@@ -202,16 +203,11 @@ export async function createRuntime<V extends NodeVariant>(
       throw new TypeError('Expected a Grammar')
     }
 
-    const module = assertOpen('compile')
+    assertOpen('compile')
     const configuration = grammar.configuration()
 
     return runOperation('compile', () =>
-      instantiate(
-        module,
-        operations.configureGrammar,
-        configuration,
-        parserExports
-      )
+      instantiate(operations.configureGrammar, configuration, parserExports)
     )
   }
 
@@ -236,14 +232,15 @@ export async function createRuntime<V extends NodeVariant>(
   }
 
   function instantiate(
-    module: WebAssembly.Module,
     operation: WasmOperation<'json'> & { readonly params: readonly [] },
     options: unknown,
     exports: WasmExports
   ) {
     const snapshot = snapshotConfiguration(options)
+
+    // Reading caller-owned settings can dispose the runtime.
     const instance = createTransport(
-      module,
+      assertOpen(operation.name),
       encode,
       metadata,
       exports,
@@ -251,14 +248,14 @@ export async function createRuntime<V extends NodeVariant>(
       session => session.call(operation, snapshot, decodeConfiguration)
     )
 
+    instances.add(instance)
+
     try {
       instance.call(operation, snapshot, decodeConfiguration)
     } catch (error) {
       instance.dispose()
       throw error
     }
-
-    instances.add(instance)
 
     return instance
   }

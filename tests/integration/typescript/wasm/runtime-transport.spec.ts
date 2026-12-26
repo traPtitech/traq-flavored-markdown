@@ -255,6 +255,48 @@ const thrown = (run: () => unknown): MarkdownError => {
   throw new Error('Expected MarkdownError')
 }
 
+test('a runtime disposed while reading grammar configuration cannot open a session', async () => {
+  using runtime = await createRuntime(moduleBytes(frame()))
+  const grammar = new Proxy(recipe, {
+    get(target, key) {
+      if (key !== 'configuration') return Reflect.get(target, key)
+
+      return () => {
+        runtime.dispose()
+        return target.configuration()
+      }
+    }
+  })
+
+  expect(thrown(() => runtime.compile(grammar))).toMatchObject({
+    code: 'disposed',
+    operation: 'compile'
+  })
+})
+
+test('extension configuration cannot outlive a runtime disposed while snapshotting options', async () => {
+  using runtime = await createRuntime(moduleBytes(frame()))
+  const configure = {
+    name: 'configureRenderer',
+    export: 'configure_renderer',
+    input: 'json',
+    params: []
+  } as const
+  const options = new Proxy(
+    {},
+    {
+      ownKeys() {
+        runtime.dispose()
+        return []
+      }
+    }
+  )
+
+  expect(
+    thrown(() => runtime.openExtension(processingExtension, configure, options))
+  ).toMatchObject({ code: 'disposed', operation: 'configureRenderer' })
+})
+
 test('transport faults close one instance and preserve structured operation context', async () => {
   for (const reply of [
     'trap',
