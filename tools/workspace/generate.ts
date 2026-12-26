@@ -66,7 +66,7 @@ async function planBindings(packageName: PackageName, input?: string) {
     const { planProfileBindings } =
       await import('../../packages/profiles/traq/scripts/generate-bindings.ts')
     if (!input) throw new Error('Missing resolved traQ contract')
-    return planProfileBindings(await readJson(path.join(input, 'v1.json')))
+    return planProfileBindings(await readJson(path.join(input, 'recipes.json')))
   }
 
   if (!hasBindings(packageName)) {

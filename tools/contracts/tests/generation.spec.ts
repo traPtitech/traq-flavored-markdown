@@ -8,8 +8,29 @@ import { commonmarkSyntax } from '../emitters/commonmark-syntax.ts'
 import { goNodes } from '../emitters/go.ts'
 import { kotlinContracts } from '../emitters/kotlin.ts'
 import { nodeFiles } from '../emitters/nodes.ts'
+import { spoilerOptions } from '../emitters/spoiler-options.ts'
 import type { ContractShape } from '../model/ir.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
+
+test('spoiler delimiters map typed choices to the same portable variants', () => {
+  const bang = { marker: '!!', variant: 'bang' }
+  const other = { marker: '??', variant: 'question' }
+  const { typescript, go, kotlin } = spoilerOptions([bang, other])
+
+  expect(typescript).toContain('["!!"]: "bang"')
+  expect(typescript).toContain('["??"]: "question"')
+  expect(go).toContain('SpoilerBang SpoilerDelimiter = "bang"')
+  expect(kotlin).toContain('QUESTION("question")')
+
+  for (const invalid of [
+    [],
+    [bang, { ...other, marker: '!!' }],
+    [bang, { ...other, variant: 'bang' }],
+    [{ marker: '', variant: 'empty' }]
+  ]) {
+    expect(() => spoilerOptions(invalid)).toThrow()
+  }
+})
 
 test('public CommonMark declarations preserve syntax order and host naming', () => {
   const { typescript, go, kotlin } = commonmarkSyntax([

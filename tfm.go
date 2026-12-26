@@ -70,6 +70,12 @@ const (
 // NewRuntime opens the bundled Wasm artifact and owns all its processors.
 func NewRuntime(ctx context.Context) (*Runtime, error) { return traqruntime.NewRuntime(ctx) }
 
+// Minimal selects the text and paragraph rules.
+func Minimal() Grammar { return traqprofile.Minimal() }
+
+// CommonMark selects the full CommonMark grammar, including HTML.
+func CommonMark() Grammar { return traqprofile.CommonMark() }
+
 // V1 selects the traQ v1 grammar.
 func V1() Grammar { return traqprofile.V1() }
 

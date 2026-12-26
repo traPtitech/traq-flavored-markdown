@@ -6,6 +6,7 @@ import { goNodes as contractGoNodes } from '../../contracts/emitters/go.ts'
 import { kotlinContracts } from '../../contracts/emitters/kotlin.ts'
 import { nodeFiles } from '../../contracts/emitters/nodes.ts'
 import { block, lines, sourceFile } from '../../contracts/emitters/source.ts'
+import { spoilerOptions } from '../../contracts/emitters/spoiler-options.ts'
 import { readManifest, runCommand } from '../../contracts/io/io.ts'
 import { OutputManifest } from '../../contracts/io/output-manifest.ts'
 import {
@@ -187,13 +188,35 @@ async function generateContractGroup(
     typescript
   )
 
+  const root = path.relative(repositoryRoot, destination)
+
+  if (group === 'traq') {
+    const options = spoilerOptions(
+      await readJson(path.join(input, 'spoiler.json'))
+    )
+    plan.add(
+      packageName,
+      path.join(root, 'typescript/src/generated/spoiler.ts'),
+      options.typescript
+    )
+    plan.add(
+      packageName,
+      path.join(root, 'go/generated_spoiler.go'),
+      options.go
+    )
+    plan.add(
+      packageName,
+      kotlinSource(packageName, 'plugins/traq/GeneratedSpoiler.kt'),
+      options.kotlin
+    )
+  }
+
   if (group === 'commonmark') {
     const members = strings(
       await readJson(path.join(input, 'syntax.json')),
       'syntax'
     )
     const syntax = commonmarkSyntax(members)
-    const root = path.relative(repositoryRoot, destination)
 
     plan.add(
       packageName,

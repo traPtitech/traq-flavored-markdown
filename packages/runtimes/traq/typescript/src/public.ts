@@ -5,7 +5,13 @@ import type {
 import type { NodeVariant } from '@traq-flavored-markdown/profile-traq/nodes'
 import type { SyntaxDocument as SdkSyntaxDocument } from '@traq-flavored-markdown/sdk'
 
-export { ast, grammarOf, v1 } from '@traq-flavored-markdown/profile-traq'
+export {
+  ast,
+  commonmark,
+  grammarOf,
+  minimal,
+  v1
+} from '@traq-flavored-markdown/profile-traq'
 export {
   Grammar,
   combine,

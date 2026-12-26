@@ -59,23 +59,35 @@
     },
     {
       "owner": "plugin-traq",
+      "path": "packages/plugins/traq/go/generated_spoiler.go"
+    },
+    {
+      "owner": "plugin-traq",
       "path": "packages/plugins/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/plugins/traq/GeneratedNodes.kt"
+    },
+    {
+      "owner": "plugin-traq",
+      "path": "packages/plugins/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/plugins/traq/GeneratedSpoiler.kt"
     },
     {
       "owner": "plugin-traq",
       "path": "packages/plugins/traq/typescript/src/generated/nodes.ts"
     },
     {
-      "owner": "profile-traq",
-      "path": "packages/profiles/traq/go/v1.json"
+      "owner": "plugin-traq",
+      "path": "packages/plugins/traq/typescript/src/generated/spoiler.ts"
     },
     {
       "owner": "profile-traq",
-      "path": "packages/profiles/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/profile/traq/GeneratedRecipe.kt"
+      "path": "packages/profiles/traq/go/generated_recipes.go"
     },
     {
       "owner": "profile-traq",
-      "path": "packages/profiles/traq/typescript/src/generated/recipe.ts"
+      "path": "packages/profiles/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/profile/traq/GeneratedRecipes.kt"
+    },
+    {
+      "owner": "profile-traq",
+      "path": "packages/profiles/traq/typescript/src/generated/recipes.ts"
     },
     {
       "owner": "runtime-traq",
