@@ -99,6 +99,22 @@ class RuntimeBindingTest {
     }
 
     @Test
+    fun reportsSourceBytesOnlyAfterMeasuringUtf8() {
+        val limit = documentLimits.sourceBytes
+        val measured = "é".repeat(limit / 2) + "x"
+        val unknown = "é".repeat(limit + 1)
+
+        for (source in listOf(measured, unknown)) {
+            val checked = assertFailsWith<MarkdownException> { validateSource(source) }.error
+            val encoded = assertFailsWith<MarkdownException> { encodeSource(source) }.error
+            assertEquals(checked, encoded)
+            assertEquals("source_bytes", checked.resource)
+            assertEquals(limit.toLong(), checked.limit)
+            assertEquals(if (source == measured) limit + 1L else null, checked.actual)
+        }
+    }
+
+    @Test
     fun checksOptionsSourceAndReplySizeAtTheirOwnBoundaries() {
         val job = buildJsonObject { put("kind", "word") }
         val limit = projectionOptions(false, false, listOf(job)).size
@@ -126,13 +142,19 @@ class RuntimeBindingTest {
             val grammar = runtime.openGrammar { backend }
             val tooLarge = small.output(buildJsonObject { put("kind", "words") }) { _, _ -> Unit }
             val optionsError = assertFailsWith<MarkdownException> { grammar.withOutput(tooLarge) }
+            assertEquals("withOutput", optionsError.operation)
             assertEquals("input_bytes", optionsError.error.resource)
+            assertEquals(limit.toLong(), optionsError.error.limit)
+            assertEquals(limit + 1L, optionsError.error.actual)
             assertEquals(0, preparations)
 
             val parser = grammar.withOutput(output)
             val sourceError = assertFailsWith<MarkdownException> { parser.parse(source + "x") }
+            assertEquals("parse", sourceError.operation)
             assertEquals(ErrorCode.RESOURCE_LIMIT, sourceError.error.code)
             assertEquals("input_bytes", sourceError.error.resource)
+            assertEquals(limit.toLong(), sourceError.error.limit)
+            assertEquals(limit + 1L, sourceError.error.actual)
             assertEquals(0, calls)
             assertEquals(1, parser.parse(source))
             assertFailsWith<ProtocolException> { parser.parse(source) }

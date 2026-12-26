@@ -32,6 +32,9 @@ class NativeContractTest {
                 for (failure in failures) {
                     assertEquals(ErrorCode.RESOURCE_LIMIT, failure.error.code)
                     assertEquals("source_bytes", failure.error.resource)
+                    assertEquals(limit.toLong(), failure.error.limit)
+                    val actual = if (source.length <= limit) source.utf8ByteLength("$.source") else null
+                    assertEquals(actual, failure.error.actual)
                 }
             }
 

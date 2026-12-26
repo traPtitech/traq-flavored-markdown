@@ -1,6 +1,7 @@
 package jp.traq.markdown.sdk.internal
 
 import jp.traq.markdown.core.documentLimits
+import jp.traq.markdown.sdk.resourceLimit
 
 /** Fixed-width fields use little endian. Lengths in payloads use unsigned LEB128. */
 internal class FrameField(
@@ -107,13 +108,18 @@ internal class FrameWriter(
     start: Int,
     private val limit: Int,
 ) {
-    var bytes = ByteArray(start.also { checkInputSize(it.toLong(), limit) })
+    var bytes = ByteArray(start.also { checkCapacity(it.toLong()) })
         private set
     var size = start
         private set
 
+    // The remaining fields have not been encoded yet, so the final frame length is unknown.
+    private fun checkCapacity(required: Long) {
+        if (required > limit) resourceLimit("input_bytes", limit)
+    }
+
     private fun reserve(n: Int): Int {
-        checkInputSize(size.toLong() + n, limit)
+        checkCapacity(size.toLong() + n)
         val at = size
         size += n
         if (size > bytes.size) bytes = bytes.copyOf(maxOf(size, bytes.size * 2).coerceAtMost(limit))

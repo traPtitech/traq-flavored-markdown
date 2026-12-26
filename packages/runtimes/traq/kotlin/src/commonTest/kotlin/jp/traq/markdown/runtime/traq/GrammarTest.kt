@@ -88,7 +88,8 @@ class GrammarTest {
             path: String,
         ) {
             val failure = assertFailsWith<MarkdownException> { withRuntime { runtime -> runtime.compile(grammar) } }
-            assertEquals(ErrorCode.INVALID_REQUEST, failure.error.code)
+            assertEquals("compile", failure.operation)
+            assertEquals(ErrorCode.INVALID_GRAMMAR, failure.error.code)
             assertEquals(path, failure.error.path)
         }
 

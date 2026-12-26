@@ -20,7 +20,9 @@ class CompiledGrammar internal constructor(
     private val owner: RuntimeSession,
     private val handle: Handle<GrammarBackend>,
 ) : AutoCloseable {
-    fun <T> withOutput(output: Output<T>): Parser<T> {
+    fun <T> withOutput(output: Output<T>): Parser<T> = withOperation("withOutput") { prepare(output) }
+
+    private fun <T> prepare(output: Output<T>): Parser<T> {
         handle.checkOpen()
         val plan = OutputPlan(owner)
         val result = plan.prepare(output)
@@ -70,9 +72,14 @@ class Parser<T> internal constructor(
         mode: ParseMode,
     ): T {
         handle.checkOpen()
-        val input = encodeSource(source)
-        val finish = grammar.validated { handle.access { it.begin(input, source, mode) } }
+        val operation = if (mode == ParseMode.INLINE) "parseInline" else "parse"
+        val finish =
+            withOperation(operation) {
+                val input = encodeSource(source)
+                grammar.validated { handle.access { it.begin(input, source, mode) } }
+            }
 
+        // Host transformations own their failures, even when they invoke another parser.
         return finish()
     }
 
@@ -90,12 +97,34 @@ internal class Execution<T>(
     private val syntax = plan.syntax
     private val decoders = plan.decoders.toList()
     private val steps = plan.steps.toList()
+    private val backendOperation =
+        when {
+            decoders.isNotEmpty() -> "parsePrepared"
+            syntax -> "parseWithSyntax"
+            else -> "parse"
+        }
 
     fun begin(
         input: ByteArray,
         source: String,
         mode: ParseMode,
     ): () -> T {
+        val call = withOperation(backendOperation) { read(input, source, mode) }
+
+        return {
+            for (step in steps) {
+                step(call)
+            }
+
+            result.read(call)
+        }
+    }
+
+    private fun read(
+        input: ByteArray,
+        source: String,
+        mode: ParseMode,
+    ): Evaluation {
         val bytes = backend.parse(binding.checkedInput(input), mode)
         val codec = binding.codec
         val call = Evaluation(size)
@@ -111,13 +140,7 @@ internal class Execution<T>(
             }
         }
 
-        return {
-            for (step in steps) {
-                step(call)
-            }
-
-            result.read(call)
-        }
+        return call
     }
 
     override fun close() = backend.close()

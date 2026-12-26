@@ -61,6 +61,28 @@ class PayloadTransportTest {
     }
 
     @Test
+    fun frameDecodingChecksParentRulesFromTheReceivingSchema() {
+        val required =
+            nodeDefinition(
+                "structural",
+                Children.Leaf,
+                record(Text::literal, StringShape, ::Text),
+                parents = listOf("container"),
+            )
+        val strict = DocumentSchema(mapOf("custom.literal" to required))
+        val binary = BinaryLayout(entries, TransferLimits(1024, 1024), strict, sourceText)
+        val span = Span(1, 2)
+        val document = schema.buildDocument(SourceText("abc")) { node("custom.literal", span, Text("b")) }
+        val frame = layout.writeFrame(document)
+
+        val failure = assertFailsWith<ProtocolException> { binary.readFrame(frame, "abc") }
+        val cause = assertIs<ValidationError>(failure.cause)
+        assertEquals("$.children[0].kind", cause.path)
+        assertEquals(listOf(0L), cause.nodePath)
+        assertEquals(span, cause.span)
+    }
+
+    @Test
     fun sourceTextFlagRequiresExplicitOptInAndOneStringField() {
         val ordinary = BinaryLayout(entries, TransferLimits(1024, 1024), schema)
         val document = schema.buildDocument(SourceText("x")) { node("custom.literal", Span(0, 1), Text("x")) }
@@ -287,6 +309,27 @@ class PayloadTransportTest {
         val error = assertFailsWith<MarkdownException> { layout.writeFrame(document) }.error
         assertEquals(ErrorCode.INVALID_DOCUMENT, error.code)
         assertEquals("$.records[0].data", error.path)
+        assertEquals(listOf(0L), error.nodePath)
+    }
+
+    @Test
+    fun reportsTheTreePathAlongsideTheFlatRecordIndex() {
+        val definition = nodeDefinition<Text>("inline", Children.Any, record(Text::literal, StringShape, ::Text))
+        val schema = DocumentSchema(mapOf("custom.literal" to definition, "foreign" to definition))
+        val span = Span(0, 0)
+        val document =
+            schema.buildDocument(SourceText("")) {
+                node("custom.literal", span, Text(""))
+                node("custom.literal", span, Text("")) {
+                    node("custom.literal", span, Text(""))
+                    node("foreign", span, Text(""))
+                }
+            }
+
+        val error = assertFailsWith<MarkdownException> { layout.writeFrame(document) }.error
+        assertEquals("$.records[3].kind", error.path)
+        assertEquals(listOf(1L, 1L), error.nodePath)
+        assertEquals(span, error.span)
     }
 
     private data object Flag

@@ -48,7 +48,8 @@ class RuntimeSession internal constructor(
 ) : AutoCloseable {
     private val owner = Handle(AutoCloseable {}, limits)
 
-    fun openGrammar(open: () -> GrammarBackend): CompiledGrammar = CompiledGrammar(this, owner.child { open() })
+    fun openGrammar(open: () -> GrammarBackend): CompiledGrammar =
+        withOperation("compile") { CompiledGrammar(this, owner.child { open() }) }
 
     fun openConsumer(open: () -> DocumentBackend): DocumentConsumer = DocumentConsumer(this, owner.child { open() })
 

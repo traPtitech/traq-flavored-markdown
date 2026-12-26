@@ -83,5 +83,7 @@ class BinaryDocumentTest {
         val error = assertFailsWith<MarkdownException> { out.byte(0) }.error
         assertEquals(ErrorCode.RESOURCE_LIMIT, error.code)
         assertEquals("input_bytes", error.resource)
+        assertEquals(6L, error.limit)
+        assertNull(error.actual)
     }
 }

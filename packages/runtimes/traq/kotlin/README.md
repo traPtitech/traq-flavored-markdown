@@ -169,12 +169,18 @@ processors close. Each grammar serializes native calls. Kotlin transforms
 run after reply validation, outside the grammar lock.
 
 - `ValidationError` reports local source and document errors, including
-  invalid Unicode (`INVALID_UTF8`).
+  invalid Unicode (`INVALID_UTF8`) and invalid source edits (`INVALID_EDIT`).
 - `MarkdownException` reports engine errors and incompatible documents.
-  Inspect `error` for the code, path and resource limit.
+  Inspect `error.code`, `error.path` and `error.span`. When present,
+  `error.nodePath` lists zero-based child indices starting at the root.
 - `ProtocolException` reports malformed replies or incompatible contracts.
 - `IllegalArgumentException` reports invalid combinations, including outputs
   from another runtime. `IllegalStateException` reports closed handles.
+
+For `RESOURCE_LIMIT`, inspect `resource` and `limit` on the diagnostic.
+`actual` gives the measured usage when available. A failed `compile`,
+`withOutput`, `parse` or `parseInline` sets `operation` on `MarkdownException`
+and `ProtocolException`. The cause retains the backend operation.
 
 Import `jp.traq.markdown.runtime.traq.capabilities` for the grammar catalog
 and resource limits. For the native contract and transfer format, see
