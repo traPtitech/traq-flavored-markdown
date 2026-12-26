@@ -304,7 +304,7 @@ describe('arbitrary reference payloads', () => {
       '😀 [[task:017]]!'
     ])
 
-    expect(handle.snapshot.document.text).toBe('😀 \uFFFC!')
+    expect(handle.snapshot.document.projectedText).toBe('😀 \uFFFC!')
   })
 
   it('reopens authored text separately from its label and restores the atom through Undo', async () => {
@@ -334,7 +334,7 @@ describe('arbitrary reference payloads', () => {
     handle.setSelection(range)
     expect(handle.snapshot.selection).toEqual(range)
     expect(handle.snapshot.document).toMatchObject({
-      text: '😀 \uFFFC tail',
+      projectedText: '😀 \uFFFC tail',
       source: '😀 [[task:17]] tail'
     })
     expect(() => handle.setSelection(selection.range(1, 2))).toThrow(RangeError)
@@ -346,7 +346,7 @@ describe('arbitrary reference payloads', () => {
       '😀 [[task:17]] [[task:28]]'
     ])
 
-    expect(handle.snapshot.document.text).toBe('😀 \uFFFC \uFFFC')
+    expect(handle.snapshot.document.projectedText).toBe('😀 \uFFFC \uFFFC')
   })
 
   it('copies plain display text by default and consumes an explicit host clipboard codec', async () => {

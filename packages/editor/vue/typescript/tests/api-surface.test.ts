@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { effectScope, h, nextTick, ref } from 'vue'
 
 import { type Task, taskCodec } from '../../examples/tasks/tasks.js'
@@ -47,6 +47,69 @@ it('disposes an internal editor but only detaches an externally owned editor', a
   expect(next.text()).toBe('draft')
   next.unmount()
   editor.dispose()
+})
+
+it('forwards errors once from the active borrowed editor after a replacement', async () => {
+  const cause = new Error('cannot analyze this draft')
+  const analyze = vi.fn(() => {
+    throw cause
+  })
+
+  const failingEditor = (key: string) =>
+    createEditor({
+      document: { key, source: 'Draft' },
+      mode: 'source',
+      config: {
+        markdown: {
+          analyze,
+          render() {
+            throw new Error('Unexpected preview')
+          }
+        }
+      }
+    })
+
+  const first = failingEditor('one')
+  const second = failingEditor('two')
+  const onError = vi.fn()
+  const wrapper = mount(MarkdownEditor<never>, {
+    props: { editor: first, onError }
+  })
+
+  await nextTick()
+  expect(analyze).not.toHaveBeenCalled()
+  expect(first.analysis.status).toBe('failed')
+  await nextTick()
+  const initial = { operation: 'analysis', documentKey: 'one', cause }
+  expect(onError).toHaveBeenCalledExactlyOnceWith(initial)
+
+  await wrapper.setProps({ editor: second })
+  expect(second.analysis.status).toBe('failed')
+  await nextTick()
+  expect(onError).toHaveBeenLastCalledWith({
+    operation: 'analysis',
+    documentKey: 'two',
+    cause
+  })
+
+  const input = mount(EditorContent<never>, { props: { editor: first } })
+  await nextTick()
+  expect(input.emitted('error')).toEqual([[initial]])
+  expect(analyze).toHaveBeenCalledTimes(2)
+
+  first.openDocument({ key: 'next', source: 'Another draft' })
+  expect(first.analysis.status).toBe('failed')
+  await nextTick()
+  expect(input.emitted('error')).toEqual([
+    [initial],
+    [{ operation: 'analysis', documentKey: 'next', cause }]
+  ])
+
+  expect(onError).toHaveBeenCalledTimes(2)
+  input.unmount()
+  wrapper.unmount()
+  first.dispose()
+  second.dispose()
 })
 
 it('returns each normalized source once and ignores model echoes', async () => {

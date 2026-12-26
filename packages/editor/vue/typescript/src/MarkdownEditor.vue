@@ -17,6 +17,7 @@
       @focus="emit('focus')"
       @blur="emit('blur')"
       @layout-change="emit('layoutChange')"
+      @error="emit('error', $event)"
     >
       <template v-if="$slots.reference" #reference="token">
         <slot name="reference" v-bind="token" />
@@ -34,10 +35,11 @@
 import {
   type Editor,
   type EditorConfig,
+  type EditorErrorEvent,
   type EditorMode,
   modes
 } from '@traq-flavored-markdown/editor'
-import { computed, toRaw, watch } from 'vue'
+import { computed, onScopeDispose, toRaw, watch } from 'vue'
 
 import EditorContent from './EditorContent.vue'
 import SuggestionMenu from './SuggestionMenu.vue'
@@ -81,7 +83,7 @@ const emit = defineEmits<{
   focus: []
   blur: []
   layoutChange: []
-  error: [error: unknown]
+  error: [event: EditorErrorEvent]
 }>()
 
 const owned = props.editor
@@ -101,18 +103,37 @@ const owned = props.editor
         if (current.document.source !== input) {
           emit('update:modelValue', current.document.source)
         }
-      },
-      onError: error => emit('error', error)
+      }
     })
 
 if (owned) {
+  let pendingSource: string | undefined
+  onScopeDispose(
+    owned.onCompositionEnd(() => {
+      const source = pendingSource
+      pendingSource = undefined
+      if (source !== undefined) owned.replaceSource(source)
+    })
+  )
+
   watch(
     [() => props.modelValue, () => props.documentKey],
-    ([source, key], [, previousKey]) => {
-      if (key === previousKey) owned.replaceSource(source ?? '')
-      else owned.openDocument({ key, source: source ?? '' })
+    ([source = '', key]) => {
+      const current = owned.snapshot.document
+
+      if (key !== current.key) {
+        pendingSource = undefined
+        owned.openDocument({ key, source })
+        return
+      }
+
+      // A v-model echo must preserve an external edit queued during composition.
+      if (source === current.source) return
+      if (owned.composing) pendingSource = source
+      else owned.replaceSource(source)
     }
   )
+
   watch(
     () => props.mode,
     mode => owned.setMode(mode ?? modes.inline)

@@ -58,6 +58,11 @@ source. Keeping or omitting the key makes external changes undoable.
 When normalization changes the supplied source, the component emits the
 stored value once, including on initial mount.
 
+During IME composition, the component ignores echoes of its own edits and
+queues the latest external change to the current draft. It applies that
+change as one undoable replacement after composition settles. Switching
+`document-key` discards the queued change and detaches the old input.
+
 To retain an editor across component mounts, create it in a longer-lived
 Vue scope. Pass it to `<MarkdownEditor :editor="editor" />`, or place the
 input and suggestions independently.
@@ -97,26 +102,36 @@ ownership, use `createEditor(options)` and call `editor.dispose()` when done.
 Outside Vue, `editor.mount(host)` returns a handle whose `dispose()` detaches
 the input while retaining its history.
 
+Both `MarkdownEditor` and a standalone `EditorContent` emit `error` once per
+editor error, including when the host owns the editor. The handler receives
+an `EditorErrorEvent` with the failed `operation`, the active `documentKey`
+and the original `cause`. Each input releases its subscription when it
+detaches. For direct subscriptions, call the function returned by
+`editor.onError(listener)` to unsubscribe.
+
 ## Markdown services
 
 The host creates the parser and renderer. For the traQ profile, initialize them
 before mounting editors.
 
 ```ts
+import { createMarkdownServices } from '@traq-flavored-markdown/editor-traq'
 import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import { dom } from '@traq-flavored-markdown/traq/adapters'
-import { createMarkdownServices } from '@traq-flavored-markdown/editor-traq'
-import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+import { createMessageRenderers } from '@traq-flavored-markdown/traq/renderer'
 
 const runtime = await createRuntime()
 const grammar = runtime.compile(v1)
 const parser = grammar.withOutput(ast.withSyntax())
-const view = createMessageView({ origin: location.origin, serialize: dom() })
-const markdown = createMarkdownServices({ parser, renderer: view.renderer })
+const renderers = createMessageRenderers({ serialize: dom() })
+const markdown = createMarkdownServices({
+  parser,
+  renderer: renderers.standard
+})
 ```
 
 Pass `markdown` to one or more editors and call `runtime.dispose()` after all
-consumers unmount. Share `view.renderer` with message display, or use
+consumers unmount. Share `renderers.standard` with message display, or use
 `createHtmlRenderer({ serialize: dom() })` for a standalone editor.
 Pass the application's Trusted Types policy to `dom({ policy })` when required.
 
@@ -149,7 +164,8 @@ keeps the exact spelling of each match. `codec.encode(reference)` supplies
 the stored spelling and identity for new references.
 If a parser limit prevents scanning, the codec can return
 `{ deferred: true, cause }`. The editor keeps the original text and retries
-reference recognition after edits.
+reference recognition after edits. Read `editor.snapshot.document.deferredReferences`
+to inspect the cause while recognition is pending.
 
 `label(reference)` provides the display name and default clipboard text.
 Use the `#reference="{ reference, label }"` slot to customize the inside
@@ -167,8 +183,11 @@ stored value `😀 [[task:17]]` projects to `😀 \uFFFC`, with the atom at
 `{ from: 3, to: 4 }`. Invalid ranges and positions inside surrogate pairs raise
 `RangeError`.
 
-- `editor.snapshot.document` contains `source`, `text` and `parts`. Read
+- `editor.snapshot.document` contains `source`, `projectedText` and `parts`. Read
   `editor.snapshot.selection` for the current `anchor`, `head`, `from` and `to`.
+- Use `document.toStoredRange(range)` and `document.toProjectedRange(range)`
+  to convert between the two coordinate systems. They return `undefined` for
+  invalid boundaries, including an endpoint inside a stored reference.
 - `setSelection(selection.cursor(offset))` places the caret.
   `selection.range(anchor, head)` preserves the direction of a selection.
 - `insert(value)` replaces the selection with text, a part or an array of parts.
@@ -180,8 +199,7 @@ stored value `😀 [[task:17]]` projects to `😀 \uFFFC`, with the atom at
 
 The component accepts `readonly`, `placeholder`, `labelledBy`,
 `dir` and `role` props. It emits `keydown`, `keyup`, `beforeInput`, `focus`,
-`blur`, `layoutChange` and `error`. The former `/prosemirror` entry has been
-removed. Use editor commands and projected coordinates through the main entry.
+`blur`, `layoutChange` and `error`.
 
 ## Completion and clipboard
 
