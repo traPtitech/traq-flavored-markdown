@@ -12,7 +12,7 @@ import type {
   ReferenceCodec
 } from '../types.js'
 import { createDraft } from './draft.js'
-import { checkedDocumentRange } from './input/coordinates.js'
+import { checkedProjectedToDocumentRange } from './input/coordinates.js'
 import { createSnapshots } from './snapshot.js'
 
 interface ControllerOptions<R> {
@@ -165,7 +165,7 @@ export function createController<R>(access: ControllerOptions<R>) {
     setSelection: value => edit(change => change.setSelection(value)),
     insertLineBreak: options => edit(change => change.insertLineBreak(options)),
     coordsAt(position) {
-      const { from } = checkedDocumentRange(
+      const { from } = checkedProjectedToDocumentRange(
         current.document.projectedText,
         selection.cursor(position)
       )

@@ -4,8 +4,8 @@ import { planLineBreak } from '@traq-flavored-markdown/editor-core'
 
 import type { MarkdownLineBreakOptions } from '../../types.js'
 import {
-  inputRange,
-  projectedRange,
+  clampDocumentRange,
+  documentToProjectedRange,
   toDocumentPosition
 } from '../input/coordinates.js'
 import { editorTextBetween } from '../input/text.js'
@@ -44,7 +44,7 @@ export function applyMarkdownLineBreak(
   let probing = false
 
   try {
-    plan = planLineBreak(source, projectedRange(doc, selection), {
+    plan = planLineBreak(source, documentToProjectedRange(doc, selection), {
       ...options,
       analyze(text) {
         probing = text !== source
@@ -60,7 +60,7 @@ export function applyMarkdownLineBreak(
       services.reportError?.(cause, 'lineBreak')
     }
 
-    const { from, to } = inputRange(doc, selection)
+    const { from, to } = clampDocumentRange(doc, selection)
     const newline = /\r\n|\r|\n/.exec(source)?.[0] ?? '\n'
     return transaction.insertText(newline, from, to).scrollIntoView()
   }

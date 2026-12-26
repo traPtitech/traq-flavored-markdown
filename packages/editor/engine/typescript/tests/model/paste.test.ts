@@ -3,7 +3,7 @@ import { TextSelection } from '@tiptap/pm/state'
 import { expect, it, vi } from 'vitest'
 
 import { createPasteCommand } from '../../src/internal/input/commands.js'
-import { documentRange } from '../../src/internal/input/coordinates.js'
+import { checkedDocumentRange } from '../../src/internal/input/coordinates.js'
 import { redoInput, undoInput } from '../../src/internal/input/history.js'
 import { createPasteQueue } from '../../src/internal/input/paste.js'
 import {
@@ -57,7 +57,7 @@ function setup() {
   }
 }
 
-const caret = documentRange({ from: 1, to: 1 })
+const caret = checkedDocumentRange({ from: 1, to: 1 })
 
 it('undoes new typing before a pending paste even after the history discards old events', () => {
   const { view, pastes, read, undo } = setup()
@@ -108,7 +108,7 @@ it('re-encodes pasted references and redoes the committed result without invokin
 
 it('leaves the selection and history intact when conversion produces no content', async () => {
   const { view, pastes, read } = setup()
-  const range = documentRange({ from: 1, to: 2 })
+  const range = checkedDocumentRange({ from: 1, to: 2 })
   const selection = TextSelection.create(view.state.doc, range.from, range.to)
   view.dispatch(view.state.tr.setSelection(selection))
 

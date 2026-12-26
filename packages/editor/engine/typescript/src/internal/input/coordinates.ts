@@ -16,7 +16,7 @@ export const toDocumentPosition = (offset: number): DocumentPosition =>
 
 export const toEditorOffset = (position: number) => position - 1
 
-export const documentRange = (range: EditorRange): DocumentRange => {
+export const checkedDocumentRange = (range: EditorRange): DocumentRange => {
   if (
     !Number.isSafeInteger(range.from) ||
     !Number.isSafeInteger(range.to) ||
@@ -32,29 +32,37 @@ export const documentRange = (range: EditorRange): DocumentRange => {
   }
 }
 
-export const toDocumentRange = (range: ProjectedRange): DocumentRange =>
-  documentRange({
+export const projectedToDocumentRange = (
+  range: ProjectedRange
+): DocumentRange =>
+  checkedDocumentRange({
     from: toDocumentPosition(range.from),
     to: toDocumentPosition(range.to)
   })
 
 /** AllSelection includes the paragraph delimiters, which are outside the editable text. */
-export const inputRange = (doc: Node, range: EditorRange): DocumentRange => {
+export const clampDocumentRange = (
+  doc: Node,
+  range: EditorRange
+): DocumentRange => {
   const end = doc.content.size - 1
   const clamp = (position: number) => Math.min(end, Math.max(1, position))
 
-  return documentRange({ from: clamp(range.from), to: clamp(range.to) })
+  return checkedDocumentRange({ from: clamp(range.from), to: clamp(range.to) })
 }
 
-export const projectedRange = (
+export const documentToProjectedRange = (
   doc: Node,
   range: EditorRange
 ): ProjectedRange => {
-  const { from, to } = inputRange(doc, range)
+  const { from, to } = clampDocumentRange(doc, range)
   return Object.freeze({ from: toEditorOffset(from), to: toEditorOffset(to) })
 }
 
-export const checkedDocumentRange = (text: string, range: ProjectedRange) => {
+export const checkedProjectedToDocumentRange = (
+  text: string,
+  range: ProjectedRange
+) => {
   assertEditorRange(text, range)
-  return toDocumentRange(range)
+  return projectedToDocumentRange(range)
 }

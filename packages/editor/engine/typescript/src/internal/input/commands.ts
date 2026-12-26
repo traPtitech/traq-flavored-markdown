@@ -7,7 +7,7 @@ import type {
   InputPart,
   ReferenceCodec
 } from '../../types.js'
-import { type DocumentRange, inputRange } from './coordinates.js'
+import { type DocumentRange, clampDocumentRange } from './coordinates.js'
 import { partsToInlineContent } from './document.js'
 
 /** An empty paste or completion must preserve the text it would replace. */
@@ -59,7 +59,7 @@ export function replaceInput<R>(
   const fragment = Fragment.fromArray(
     nodes.map(node => schema.nodeFromJSON(node))
   )
-  const selected = inputRange(transaction.doc, transaction.selection)
+  const selected = clampDocumentRange(transaction.doc, transaction.selection)
   const atSelection = selected.from === from && selected.to === to
 
   transaction.replaceWith(from, to, fragment)

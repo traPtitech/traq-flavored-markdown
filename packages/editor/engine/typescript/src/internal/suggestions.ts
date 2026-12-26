@@ -12,7 +12,7 @@ import type {
 } from '../types.js'
 import type { CaptureError } from './editorEvents.js'
 import { hasInsertion } from './input/commands.js'
-import { projectedRange } from './input/coordinates.js'
+import { documentToProjectedRange } from './input/coordinates.js'
 import { editorTextBetween } from './input/text.js'
 
 interface Request<R> {
@@ -168,7 +168,7 @@ export function createSuggestionController<R>(options: {
     const { doc, selection } = editor.state
     const query = {
       text: editorTextBetween(doc),
-      selection: projectedRange(doc, selection)
+      selection: documentToProjectedRange(doc, selection)
     }
 
     // A later edit may restore the same text and selection. Only this request can commit.

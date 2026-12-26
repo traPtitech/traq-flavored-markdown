@@ -11,7 +11,7 @@ import type { PasteContent } from '../../clipboard.js'
 import type { InputPart } from '../../types.js'
 import type { CaptureError } from '../editorEvents.js'
 import { hasInsertion } from './commands.js'
-import { type DocumentRange, documentRange } from './coordinates.js'
+import { type DocumentRange, checkedDocumentRange } from './coordinates.js'
 import { editInput } from './editOperation.js'
 
 interface PendingPaste<R> {
@@ -111,9 +111,9 @@ export function createPasteQueue<R>(options: {
         // Stay before intervening typing, but follow an earlier paste at this caret.
         if (from === to) {
           const position = step.map(from, follow ? 1 : -1)
-          request.range = documentRange({ from: position, to: position })
+          request.range = checkedDocumentRange({ from: position, to: position })
         } else {
-          request.range = documentRange({
+          request.range = checkedDocumentRange({
             from: step.map(from, 1),
             to: step.map(to, -1)
           })

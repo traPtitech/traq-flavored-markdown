@@ -6,8 +6,8 @@ import {
 
 import type { ProjectedRange } from '../../types.js'
 import {
+  projectedToDocumentRange,
   toDocumentPosition,
-  toDocumentRange,
   toEditorOffset
 } from '../input/coordinates.js'
 import { adjacentPosition } from '../input/graphemes.js'
@@ -73,9 +73,9 @@ export const retainMarkdownSource = (
   const retained: ProjectedRange[] = []
 
   for (const range of opened) {
-    const documentRange = toDocumentRange(range)
-    const from = transaction.mapping.mapResult(documentRange.from, 1)
-    const to = transaction.mapping.mapResult(documentRange.to, -1)
+    const mappedRange = projectedToDocumentRange(range)
+    const from = transaction.mapping.mapResult(mappedRange.from, 1)
+    const to = transaction.mapping.mapResult(mappedRange.to, -1)
 
     if (
       from.deletedAcross ||

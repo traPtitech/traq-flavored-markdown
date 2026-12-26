@@ -12,7 +12,7 @@ import type {
   ProjectedRange,
   StoredRange
 } from '../types.js'
-import { projectedRange } from './input/coordinates.js'
+import { documentToProjectedRange } from './input/coordinates.js'
 import { contentToParts, storedPartText } from './input/document.js'
 import { DeferredReferences } from './input/referenceAttrs.js'
 
@@ -132,7 +132,7 @@ export function createSnapshots<R>(key?: DocumentKey) {
     previous?: EditorSnapshot<R>
   ): EditorSnapshot<R> {
     const document = documentFor(state.doc)
-    const { from, to } = projectedRange(state.doc, state.selection)
+    const { from, to } = documentToProjectedRange(state.doc, state.selection)
     const { anchor, head } =
       state.selection.anchor > state.selection.head
         ? { anchor: to, head: from }

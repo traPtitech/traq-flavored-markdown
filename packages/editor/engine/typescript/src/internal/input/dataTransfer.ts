@@ -5,7 +5,7 @@ import type { EditorClipboard } from '../../clipboard.js'
 import { partsToDisplayText } from '../../projection.js'
 import type { EditorSnapshot } from '../../types.js'
 import type { CaptureError } from '../editorEvents.js'
-import { type DocumentRange, inputRange } from './coordinates.js'
+import { type DocumentRange, clampDocumentRange } from './coordinates.js'
 import { contentToParts } from './document.js'
 import { editInput } from './editOperation.js'
 import type { createPasteQueue } from './paste.js'
@@ -102,7 +102,7 @@ export const inputDataTransfer = <R>(options: {
 
       event.preventDefault()
       const { doc, selection } = syncInputSelection(view)
-      transfer(view, data, inputRange(doc, selection))
+      transfer(view, data, clampDocumentRange(doc, selection))
       return true
     },
 
@@ -117,7 +117,11 @@ export const inputDataTransfer = <R>(options: {
 
       if (position === undefined) return false
 
-      const range = inputRange(view.state.doc, { from: position, to: position })
+      const range = clampDocumentRange(view.state.doc, {
+        from: position,
+        to: position
+      })
+
       event.preventDefault()
       transfer(view, data, range)
       return true
