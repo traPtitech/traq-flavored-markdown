@@ -19,21 +19,11 @@ export interface WasmProjection<T> {
   extension: Pick<WasmExtension, 'name' | 'id'>
   operations: PreparedOperations
   request: unknown
-  runtime?: Runtime
   decode(value: unknown, source: string): T
-  check?(): void
 }
 
-export function nativeOutput<T>(projection: WasmProjection<T>): Output<T>
-export function nativeOutput<T, Methods extends object>(
-  projection: WasmProjection<T>,
-  methods: Methods
-): Output<T> & Methods
-export function nativeOutput<T>(
-  projection: WasmProjection<T>,
-  methods: object = {}
-) {
-  return defineOutput<T, object>({ kind: 'native', projection }, methods)
+export function nativeOutput<T>(projection: WasmProjection<T>): Output<T> {
+  return defineOutput<T, object>({ kind: 'native', projection }, {})
 }
 
 export interface OutputSession {
@@ -52,9 +42,7 @@ export function prepareJobs(
   const { extension, operations } = native[0]!
 
   for (const job of native) {
-    job.check?.()
     if (
-      (job.runtime && job.runtime !== session.runtime) ||
       job.extension.name !== extension.name ||
       job.extension.id !== extension.id ||
       required.some(

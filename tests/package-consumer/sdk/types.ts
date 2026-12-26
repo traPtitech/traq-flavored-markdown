@@ -98,10 +98,10 @@ declare const storedGrammarVersion: string
 
 // @ts-expect-error A Grammar instance is required.
 runtime.compile(storedGrammarVersion)
-const extractor = runtime.createMessageExtractor({ origin: '' })
-const output: MessageExtraction = extractor.extract(document)
-const renderer = runtime.createPlainTextRenderer({ whitespace: 'preserve' })
-const rendered: string = renderer.render(document)
+const extractor = extractMessage({ origin: '' })
+const output: MessageExtraction = runtime.prepare(extractor).process(document)
+const renderer = plainText({ whitespace: 'preserve' })
+const rendered: string = runtime.prepare(renderer).process(document)
 
 const processed = grammar.withOutput(projections).parse('text')
 using processor: Processor<typeof processed> = runtime.prepare(projections)
@@ -121,7 +121,7 @@ void wrongResult
 // @ts-expect-error Symbol keys cannot be represented by the output dictionary.
 combine({ text: renderer, [Symbol()]: extractor })
 // @ts-expect-error Plain functions are not outputs.
-combine({ text: renderer.render })
+combine({ text: processor.process })
 // @ts-expect-error Output maps must be synchronous.
 ast.map(async doc => doc.nodeCount)
 // @ts-expect-error Promise-returning callbacks are not synchronous.
@@ -151,7 +151,6 @@ if (
   snapshotNode.data.effects.animations.push('rotate')
 }
 
-runtime.createMessageExtractor({})
 const mentions: string[] = output.references.mentions
 const browserRuntime = await createBrowserRuntime()
 using browserGrammar = browserRuntime.compile(v1)
@@ -167,15 +166,14 @@ const browserOptions: PlainTextRendererOptions = { whitespace: 'preserve' }
 const embeddedKind: EmbeddedKind | undefined =
   output.references.embeddings[0]?.type
 schema.validate(browserDocument)
-browserRuntime.createPlainTextRenderer(browserOptions)
+browserRuntime.prepare(plainText(browserOptions))
 void [browserSyntax, embeddedKind]
 
-browserRuntime.createMessageExtractor({ origin: '' })
-browserRuntime.createPlainTextRenderer({})
+browserRuntime.prepare(extractMessage({ origin: '' }))
 void [mentions, rendered, customHtml, processedText, markdown, embedded]
 browserRuntime.dispose()
 // @ts-expect-error Extractor has no host AST parsing API
 extractor.parse('x')
 // @ts-expect-error MessageExtractorOptions are generated from Rust.
-runtime.createMessageExtractor({ origin: 4 })
+extractMessage({ origin: 4 })
 runtime.dispose()

@@ -101,16 +101,16 @@ test('standalone processing settings fail at definition with the public operatio
 test('combined outputs share one syntax document and one extraction per parse', async () => {
   using runtime = await createRuntime()
   using grammar = runtime.compile(v1)
-  using renderer = runtime.createPlainTextRenderer({})
-  using extractor = runtime.createMessageExtractor()
+  const textOutput = plainText({})
+  const extraction = extractMessage()
   using parser = grammar.withOutput(
     combine({
-      text: renderer,
-      extraction: extractor,
+      text: textOutput,
+      extraction: extraction,
       doc: ast,
       syntax: ast.withSyntax(),
       n: ast.map(doc => doc.nodeCount),
-      nested: combine({ extraction: extractor })
+      nested: combine({ extraction: extraction })
     })
   )
 
@@ -134,10 +134,10 @@ test('combined outputs share one syntax document and one extraction per parse', 
 test('one output plan runs independently on source and existing documents', async () => {
   using runtime = await createRuntime()
   using grammar = runtime.compile(v1)
-  using renderer = runtime.createPlainTextRenderer()
-  using extractor = runtime.createMessageExtractor()
+  const textOutput = plainText()
+  const extraction = extractMessage()
   let calls = 0
-  const text = renderer.map(value => {
+  const text = textOutput.map(value => {
     calls++
     return value
   })
@@ -145,8 +145,8 @@ test('one output plan runs independently on source and existing documents', asyn
     document: ast,
     syntax: ast.withSyntax(),
     text,
-    extraction: extractor,
-    nested: combine({ text, extraction: extractor }),
+    extraction: extraction,
+    nested: combine({ text, extraction: extraction }),
     plan: references.embeddingPlan
   })
 
@@ -155,8 +155,6 @@ test('one output plan runs independently on source and existing documents', asyn
   const source = '**猫** @alice'
   const parsed = parser.parse(source)
   grammar.dispose()
-  renderer.dispose()
-  extractor.dispose()
 
   const result = processor.process(parsed.document)
   expect(result.document).toBe(parsed.document)
@@ -182,12 +180,12 @@ test('missing syntax fails before any transform and leaves the processor reusabl
   using grammar = runtime.compile(v1)
   using plain = grammar.withOutput(ast)
   using captured = grammar.withOutput(ast.withSyntax())
-  using renderer = runtime.createPlainTextRenderer()
+  const textOutput = plainText()
   const calls: string[] = []
 
   using processor = runtime.prepare(
     combine({
-      text: renderer.map(value => calls.push(value)),
+      text: textOutput.map(value => calls.push(value)),
       document: ast.withSyntax()
     })
   )
@@ -207,7 +205,7 @@ test('processor transforms can reenter, fail and dispose without affecting sibli
   using runtime = await createRuntime()
   using grammar = runtime.compile(v1)
   using reader = grammar.withOutput(ast)
-  using renderer = runtime.createPlainTextRenderer()
+  const textOutput = plainText()
   const bad = reader.parse('bad')
   const outer = reader.parse('**outer**')
   const inner = reader.parse('inner')
@@ -216,7 +214,7 @@ test('processor transforms can reenter, fail and dispose without affecting sibli
     'application'
   )
   const calls: string[] = []
-  const mapped = renderer.map((value): string => {
+  const mapped = textOutput.map((value): string => {
     if (value === 'bad') throw problem
     if (value === 'inner') return value
 
@@ -231,7 +229,7 @@ test('processor transforms can reenter, fail and dispose without affecting sibli
       return value
     })
   )
-  using sibling = runtime.prepare(renderer)
+  using sibling = runtime.prepare(textOutput)
   using host = runtime.prepare(ast)
 
   expect(failure(() => processor.process(bad))).toBe(problem)
@@ -292,15 +290,15 @@ test('the preparation limit counts distinct settings within one plan', async () 
   using runtime = await createRuntime()
   using grammar = runtime.compile(v1)
   const outputs = Array.from({ length: 256 }, (_, i) =>
-    runtime.createPlainTextRenderer({ origin: `https://${i}.example` })
+    plainText({ origin: `https://${i}.example` })
   )
   const jobs = Object.fromEntries(outputs.map((output, i) => [i, output]))
-  const repeated = runtime.createPlainTextRenderer({
+  const repeated = plainText({
     origin: 'https://0.example'
   })
   using parser = grammar.withOutput(combine({ ...jobs, repeated }))
 
-  const extra = runtime.createMessageExtractor()
+  const extra = extractMessage()
   const error = failure(() => grammar.withOutput(combine({ ...jobs, extra })))
   expect(error).toMatchObject({
     code: 'resource_limit',
@@ -326,9 +324,9 @@ test('the preparation limit counts distinct settings within one plan', async () 
 test('a map can reenter its grammar and close its parser while later maps finish', async () => {
   using runtime = await createRuntime()
   using grammar = runtime.compile(v1)
-  using renderer = runtime.createPlainTextRenderer()
-  using sibling = grammar.withOutput(renderer)
-  const output = renderer
+  const textOutput = plainText()
+  using sibling = grammar.withOutput(textOutput)
+  const output = textOutput
     .map((text): string => {
       const nested = sibling.parseInline('**inner**')
       parser.dispose()
@@ -342,21 +340,20 @@ test('a map can reenter its grammar and close its parser while later maps finish
   expect(sibling.parse('still open')).toBe('still open')
 })
 
-test('runtime ownership is checked at preparation and disposal leaves results usable', async () => {
+test('only prepared instances belong to their runtime and returned documents stay usable', async () => {
+  const shared = plainText()
   using runtime = await createRuntime()
   using other = await createRuntime()
-  using foreign = other.createPlainTextRenderer()
   using grammar = runtime.compile(v1)
-  expectCode(
-    () => grammar.withOutput(combine({ ast, foreign })),
-    'invalid_request'
-  )
-  expect(
-    failure(() => runtime.prepare(combine({ ast, foreign })))
-  ).toMatchObject({
-    code: 'invalid_request',
-    operation: 'prepare'
-  })
+  using processor = other.prepare(shared)
+  using sibling = grammar.withOutput(shared)
+  const document = grammar.withOutput(ast).parse('**shared**')
+  expect(processor.process(document)).toBe('shared')
+
+  other.dispose()
+  expectCode(() => processor.process(document), 'disposed')
+  expect(sibling.parse('**open**')).toBe('open')
+  expect(runtime.prepare(shared).process(document)).toBe('shared')
 
   using parser = grammar.withOutput(ast.withSyntax())
   const result = parser.parseInline('**saved**')
@@ -373,17 +370,16 @@ test('runtime ownership is checked at preparation and disposal leaves results us
   expect(result.syntaxFor(result.children[0]!)?.markers).toHaveLength(2)
 })
 
-test('evicted plans restore their settings after the original renderer is disposed', async () => {
+test('evicted plans restore their own output settings', async () => {
   using runtime = await createRuntime()
   using grammar = runtime.compile(v1)
-  using renderer = runtime.createPlainTextRenderer({ whitespace: 'preserve' })
-  using parser = grammar.withOutput(renderer)
-  renderer.dispose()
+  const textOutput = plainText({ whitespace: 'preserve' })
+  using parser = grammar.withOutput(textOutput)
   expect(parser.parse('a\n\nb')).toContain('\n')
 
   // Keep the next 32 plans alive to evict the first from the native cache.
   const siblings = Array.from({ length: 32 }, () =>
-    grammar.withOutput(runtime.createPlainTextRenderer())
+    grammar.withOutput(plainText())
   )
 
   expect(siblings[0]!.parse('a\n\nb')).toBe('a b')

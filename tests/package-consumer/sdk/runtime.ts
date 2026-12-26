@@ -114,16 +114,13 @@ try {
     'Custom adapters should work without bundled dependencies'
   )
 
-  const extractor = runtime.createMessageExtractor({ origin: '' })
+  using processor = runtime.prepare(output)
+  const hello = processor.process(parser.parse('**hello**'))
 
-  check(
-    runtime.createPlainTextRenderer().render(parser.parse('**hello**')) ===
-      'hello',
-    'Packed native text renderer failed'
-  )
+  check(hello.text === 'hello', 'Packed native text renderer failed')
 
   deepStrictEqual(
-    extractor.extract(parser.parse('**hello**')),
+    hello.extraction,
     {
       messageMarkdown: '**hello**',
       attachments: [],
@@ -142,7 +139,6 @@ try {
     '@alice !{"type":"channel","id":"00000000-0000-0000-0000-000000000001","raw":"#general"}'
   using projections = grammar.withOutput(output)
   const { plan, restored, text, extraction } = projections.parse(input)
-  using processor = runtime.prepare(output)
   const processed = processor.process(parser.parse(input))
   deepStrictEqual(processed.text, text)
   deepStrictEqual(processed.extraction, extraction)

@@ -2,16 +2,19 @@ import {
   type NodeVariant,
   schema
 } from '@traq-flavored-markdown/profile-traq/nodes'
-import { compileRuntime, createRuntime } from '@traq-flavored-markdown/sdk/spi'
+import {
+  type Runtime,
+  compileRuntime,
+  createRuntime
+} from '@traq-flavored-markdown/sdk/spi'
 
 import { wasmContractId } from './generated/abi.js'
-import {
-  type TraqRuntime,
-  attachProcessing,
-  processingExtension
-} from './processing.js'
+import { processingExtension } from './processing.js'
 
-export type BundledRuntime = TraqRuntime<NodeVariant>
+export type BundledRuntime = Pick<
+  Runtime<NodeVariant>,
+  'capabilities' | 'compile' | 'prepare' | 'dispose' | typeof Symbol.dispose
+>
 
 export async function createBundledRuntime(
   wasm: Uint8Array | WebAssembly.Module
@@ -28,8 +31,7 @@ export async function createBundledRuntime(
       return runtime.capabilities
     },
     dispose: runtime.dispose,
-    [Symbol.dispose]: runtime.dispose,
-    ...attachProcessing(runtime)
+    [Symbol.dispose]: runtime.dispose
   })
 }
 

@@ -10,6 +10,7 @@ import {
   commonmark,
   grammarOf,
   minimal,
+  plainText,
   v1
 } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
@@ -41,7 +42,7 @@ test('a grammar is reusable across runtimes and detached from its wire snapshot'
     expect(parsed.syntaxFor(parsed.children[1]!)?.markers).toEqual(markers)
 
     const result = grammar
-      .withOutput(combine({ ast, text: runtime.createPlainTextRenderer() }))
+      .withOutput(combine({ ast, text: plainText() }))
       .parseInline(source)
     expect(result.ast.children).toEqual(parsed.children)
     expect(result.text).toBe('$x$ 日')

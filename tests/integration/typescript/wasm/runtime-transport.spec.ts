@@ -12,7 +12,7 @@ import {
   nativeOutput
 } from '@traq-flavored-markdown/sdk/spi'
 import {
-  attachProcessing,
+  extractMessage,
   plainText,
   processingExtension
 } from '@traq-flavored-markdown/traq/processing'
@@ -35,13 +35,8 @@ const processingFunctions = Object.entries(processingExtension.exports).map(
 )
 
 const recipe = Grammar.of('test')
-const createRuntime = async (bytes: Uint8Array) => {
-  const base = await createRuntimeWithSchema(bytes, schema, {
-    extensions: [processingExtension]
-  })
-
-  return Object.freeze({ ...base, ...attachProcessing(base) })
-}
+const createRuntime = (bytes: Uint8Array) =>
+  createRuntimeWithSchema(bytes, schema, { extensions: [processingExtension] })
 
 // A tiny module reproduces the packaged ABI with deterministic replies and traps.
 function moduleBytes(
@@ -548,8 +543,8 @@ test('TFMB charges array slots and UTF-8 contents independently of fixed tags an
   const parser = tooSmall.compile(recipe).withOutput(createAst(tooSmall.schema))
   expect(thrown(() => parser.parse('x')).code).toBe('transport_error')
 
-  using writer = await open('{"ok":"text"}', 4)
-  const renderer = attachProcessing(writer).createPlainTextRenderer()
+  using writer = await open(composite(new Uint8Array(), [], ['text']), 4)
+  using renderer = writer.prepare(plainText())
   const oversized = createDocument({
     schema: labels,
     input: {
@@ -564,22 +559,28 @@ test('TFMB charges array slots and UTF-8 contents independently of fixed tags an
     }
   })
 
-  expect(thrown(() => renderer.render(oversized))).toMatchObject({
+  expect(thrown(() => renderer.process(oversized))).toMatchObject({
     code: 'resource_limit',
     resource: 'payload_bytes',
-    operation: 'render'
+    operation: 'process'
   })
-  expect(renderer.render(document)).toBe('text')
+  expect(renderer.process(document)).toBe('text')
 })
 
 test('outgoing documents follow the advertised limits without closing the runtime', async () => {
   const document = { sourceBytes: 3, nodes: 1, payloadBytes: 3, depth: 1 }
-  const bytes = moduleBytes('{"ok":"text"}', protocolId, true, undefined, {
-    ...limits,
-    document
-  })
+  const bytes = moduleBytes(
+    composite(new Uint8Array(), [], ['text']),
+    protocolId,
+    true,
+    undefined,
+    {
+      ...limits,
+      document
+    }
+  )
   using runtime = await createRuntime(bytes)
-  const renderer = runtime.createPlainTextRenderer()
+  using renderer = runtime.prepare(plainText())
 
   expect(runtime.capabilities.limits).toMatchObject(document)
 
@@ -590,7 +591,7 @@ test('outgoing documents follow the advertised limits without closing the runtim
   })
 
   const render = (value: string) =>
-    renderer.render(
+    renderer.process(
       createDocument({
         schema,
         input: { source: '猫', children: [text(value)] }
@@ -609,7 +610,6 @@ test('a parser-only runtime can use the application’s node contracts', async (
   const runtime = await createRuntimeWithSchema(bytes, customSchema, {
     extensions: [processingExtension]
   })
-  const processing = attachProcessing(runtime)
 
   try {
     expect(runtime.capabilities.extensions).not.toContain(
@@ -623,7 +623,7 @@ test('a parser-only runtime can use the application’s node contracts', async (
     expect(processor.process(document)).toBe(document)
     const value: number | undefined = document.children[0]?.data.value
     expect(value).toBe(12)
-    expect(thrown(() => processing.createMessageExtractor()).code).toBe(
+    expect(thrown(() => runtime.prepare(extractMessage())).code).toBe(
       'contract_mismatch'
     )
     const output = plainText()
@@ -745,7 +745,6 @@ test('the SDK runs a host-registered extension with its own response format', as
   try {
     expect(runtime.supportsExtension(extension)).toBe(true)
     expect(runtime.supportsExtension(processingExtension)).toBe(false)
-    expect(runtime).not.toHaveProperty('createMessageExtractor')
     const session = runtime.openExtension(extension, configure, {})
     const result = session.call(statistics, '# Heading', value => {
       if (
@@ -872,8 +871,8 @@ test('prepared parsing validates native results and shares the requested AST wit
     .compile(recipe)
     .withOutput(
       combine({
-        references: runtime.createMessageExtractor(),
-        text: runtime.createPlainTextRenderer(),
+        references: extractMessage(),
+        text: plainText(),
         ast,
         host: ast.map(doc => doc)
       })
@@ -900,8 +899,8 @@ test('prepared parsing validates native results and shares the requested AST wit
     const sibling = grammar.withOutput(ast)
     const parser = grammar.withOutput(
       combine({
-        references: runtime.createMessageExtractor(),
-        text: runtime.createPlainTextRenderer(),
+        references: extractMessage(),
+        text: plainText(),
         ast
       })
     )
@@ -926,7 +925,7 @@ test('processors accept only native result sections and isolate malformed replie
     composite(new Uint8Array(), [], [null])
   ]) {
     using runtime = await createRuntime(moduleBytes(invalid))
-    using renderer = runtime.createPlainTextRenderer()
+    const renderer = plainText()
     let calls = 0
     const ast = createAst(schema)
     const output = combine({ document: ast.map(() => calls++), text: renderer })
@@ -949,7 +948,7 @@ test('a trap discards the affected instance and allows another request', async (
   const runtime = await createRuntime(moduleBytes('trap'))
 
   try {
-    const renderer = runtime.createPlainTextRenderer()
+    const renderer = plainText()
     const parser = runtime.compile(recipe).withOutput(renderer)
     using processor = runtime.prepare(renderer)
     const document = createDocument({
@@ -957,9 +956,6 @@ test('a trap discards the affected instance and allows another request', async (
       input: { source: '', children: [] }
     })
     for (let call = 0; call < 2; call++) {
-      expect(thrown(() => renderer.render(document)).code).toBe(
-        'transport_error'
-      )
       expect(thrown(() => parser.parse('text')).code).toBe('transport_error')
       expect(thrown(() => processor.process(document))).toMatchObject({
         code: 'transport_error',
@@ -973,8 +969,10 @@ test('a trap discards the affected instance and allows another request', async (
 
 test('host bounds requests before transport and preserves operation details on reusable instances', async () => {
   expect(documentLimits).toEqual(coreDocumentLimits)
-  const runtime = await createRuntime(moduleBytes('{"ok":"rendered"}'))
-  const renderer = runtime.createPlainTextRenderer()
+  const runtime = await createRuntime(
+    moduleBytes(composite(new Uint8Array(), [], ['rendered']))
+  )
+  using renderer = runtime.prepare(plainText())
   let reads = 0
 
   const document = Object.defineProperty({ children: [] }, 'source', {
@@ -986,19 +984,19 @@ test('host bounds requests before transport and preserves operation details on r
     }
   })
 
-  expect(thrown(() => renderer.render(document as never))).toMatchObject({
+  expect(thrown(() => renderer.process(document as never))).toMatchObject({
     code: 'invalid_document',
-    operation: 'render'
+    operation: 'process'
   })
 
   expect(reads).toBe(0)
 
   expect(
-    thrown(() => renderer.render({ source: '\ud800', children: [] } as never))
-  ).toMatchObject({ code: 'invalid_document', operation: 'render' })
+    thrown(() => renderer.process({ source: '\ud800', children: [] } as never))
+  ).toMatchObject({ code: 'invalid_document', operation: 'process' })
 
   expect(
-    renderer.render(
+    renderer.process(
       createDocument({ schema, input: { source: '', children: [] } })
     )
   ).toBe('rendered')

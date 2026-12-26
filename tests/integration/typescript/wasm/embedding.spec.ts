@@ -2,6 +2,7 @@ import {
   type ReferenceKind,
   ast,
   combine,
+  extractMessage,
   mentionsUser,
   references,
   v1
@@ -43,8 +44,9 @@ test('embedding and restoration use Rust AST ranges without reparsing source tex
   using runtime = await createProcessingRuntime(bytes)
   const grammar = runtime.compile(v1)
   const parser = grammar.withOutput(ast)
-  const extractor = runtime.createMessageExtractor({ origin: '' })
-  const extract = (source: string) => extractor.extract(parser.parse(source))
+  const extractor = extractMessage()
+  using processor = runtime.prepare(extractor)
+  const extract = (source: string) => processor.process(parser.parse(source))
   const plans = grammar.withOutput(references.embeddingPlan)
   const restoredSource = grammar.withOutput(references.unembeddedSource)
 

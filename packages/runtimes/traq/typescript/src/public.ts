@@ -41,10 +41,8 @@ export {
   references
 } from './processing.js'
 export type {
-  MessageExtractor,
   MessageExtraction,
   MessageExtractorOptions,
-  PlainTextRenderer,
   PlainTextRendererOptions,
   ReferenceEmbeddingPlan,
   ReferenceEmbeddingCandidate,

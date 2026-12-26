@@ -1,9 +1,6 @@
 import { schema } from '@traq-flavored-markdown/profile-traq/nodes'
 import { createRuntime as runtime } from '@traq-flavored-markdown/sdk/spi'
-import {
-  attachProcessing,
-  processingExtension
-} from '@traq-flavored-markdown/traq/processing'
+import { processingExtension } from '@traq-flavored-markdown/traq/processing'
 
 export {
   analyzeMessage,
@@ -26,18 +23,7 @@ export type {
 } from '@traq-flavored-markdown/profile-traq/renderer'
 
 export const createRuntime = (bytes: Uint8Array) => runtime(bytes, schema)
-export const createProcessingRuntime = async (bytes: Uint8Array) => {
-  const base = await runtime(bytes, schema, {
-    extensions: [processingExtension]
-  })
-
-  return Object.freeze({
-    ...base,
-    get capabilities() {
-      return base.capabilities
-    },
-    ...attachProcessing(base)
-  })
-}
+export const createProcessingRuntime = (bytes: Uint8Array) =>
+  runtime(bytes, schema, { extensions: [processingExtension] })
 
 export const isKnownNode = schema.isKnownNode.bind(schema)
