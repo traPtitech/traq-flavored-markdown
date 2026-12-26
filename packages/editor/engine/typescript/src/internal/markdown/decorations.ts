@@ -37,7 +37,7 @@ export const buildMarkdownDecorations = (
   let anchor: PreviewDecorations['anchor']
 
   const replacements = preview.formats
-    .filter(format => format.kind === 'rendered-inline')
+    .filter(format => format.kind === 'rendered')
     .sort((a, b) => a.from - b.from || b.to - a.to)
 
   // A closed outer preview already renders its entire subtree.
@@ -115,11 +115,10 @@ export const buildMarkdownDecorations = (
   for (const format of preview.formats) {
     const active =
       format.kind === 'text-style' &&
-      format.style === 'spoiler' &&
+      format.revealWhenActive === true &&
       markdownSourceActive(preview, state.selection, format)
 
-    const widget =
-      format.kind === 'rendered-inline' ? widgets.get(format) : undefined
+    const widget = format.kind === 'rendered' ? widgets.get(format) : undefined
     const sourceVisible = widget === undefined
 
     const cached = reusable ? previous.decorationCache.get(format) : undefined
@@ -190,10 +189,7 @@ export const buildMarkdownDecorations = (
       continue
     }
 
-    if (
-      format.content.from < format.content.to &&
-      format.kind !== 'rendered-inline'
-    ) {
+    if (format.content.from < format.content.to && format.kind !== 'rendered') {
       // 引用の色や水平線は全体に適用し、文字の装飾だけをガイドの範囲から外す。
       const ranges =
         (format.kind === 'container' && format.container.quoteDepth > 0) ||
@@ -217,8 +213,14 @@ export const buildMarkdownDecorations = (
       }
     }
 
-    for (const syntax of format.syntax) {
-      if (sourceVisible && format.kind === 'rendered-inline') continue
+    // A block covers its whole subtree while mounted. Its delimiters alone
+    // are syntax guides when the user moves inside it.
+    const guides = widget ? [format.content] : format.syntax
+
+    for (const syntax of guides) {
+      if (sourceVisible && format.kind === 'rendered' && !format.block) {
+        continue
+      }
 
       if (syntax.from < syntax.to) {
         decorations.push(
@@ -236,7 +238,7 @@ export const buildMarkdownDecorations = (
       }
     }
 
-    if (widget && format.kind === 'rendered-inline') {
+    if (widget && format.kind === 'rendered') {
       decorations.push(markdownWidget(format, widget, services.reportError))
     }
 

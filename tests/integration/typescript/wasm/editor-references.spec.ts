@@ -5,6 +5,7 @@ import {
 import {
   createMarkdownServices,
   createTraqReferences,
+  definePreviewPlugin,
   preview
 } from '@traq-flavored-markdown/editor-traq'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
@@ -151,9 +152,11 @@ test('normalization restores authored labels inside code and math regardless of 
         throw new Error('Unexpected preview')
       }
     },
-    configure(handlers) {
-      handlers.replace(definitions.InlineCode, preview.source)
-    }
+    plugins: [
+      definePreviewPlugin(handlers => {
+        handlers.replace(definitions.InlineCode, preview.source)
+      })
+    ]
   })
 
   const analysis = services.analyze(partsToProjectedText(parts))

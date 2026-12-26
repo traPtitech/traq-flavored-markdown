@@ -13,28 +13,30 @@ export interface InlinePreviewEditing {
   readonly deleteBackward?: 'reveal-source' | 'delete-grapheme'
 }
 
+export type SourcePreview =
+  | {
+      readonly kind: 'rendered-inline'
+      readonly editing?: InlinePreviewEditing
+    }
+  | { readonly kind: 'rendered-block' }
+  | {
+      readonly kind: 'style'
+      readonly className: string
+      readonly revealWhenActive?: boolean
+    }
+
 /** Editor presentation roles selected by the application's source analyzer. */
 export type SourceNode = SourceNodeBase &
   (
+    | { readonly kind: 'literal'; readonly className: string }
     | {
-        readonly kind:
-          | 'code'
-          | 'code-block'
-          | 'math'
-          | 'math-block'
-          | 'table'
-          | 'rule'
-          | 'list-marker'
+        readonly kind: 'source-only'
+        readonly className: string
+        readonly allowChildStyles?: boolean
       }
-    | {
-        readonly kind: 'rendered-inline'
-        readonly editing?: InlinePreviewEditing
-      }
+    | { readonly kind: 'rule' | 'list-marker' }
+    | SourcePreview
     | { readonly kind: 'heading'; readonly level: number }
-    | {
-        readonly kind: 'style'
-        readonly style: string
-      }
     | { readonly kind: 'link'; readonly href: string }
     | {
         readonly kind: 'container'
@@ -49,14 +51,14 @@ export type SourceAnalysis = Readonly<{
   nodes: readonly SourceNode[]
 }>
 
-export interface InlinePreview<Host> {
+export interface MountablePreview<Host> {
   /** Equal keys allow reuse of both the markup and its mounted behavior. */
   readonly key?: string
   mount(host: Host): { dispose(): void }
 }
 
-/** Borrowed services for source-aware editors and inline previews. */
+/** Borrowed services for source-aware editors and mountable previews. */
 export interface MarkdownServices<Host> {
   analyze(source: string): SourceAnalysis
-  render(document: Document, node: Node): InlinePreview<Host>
+  render(document: Document, node: Node): MountablePreview<Host>
 }

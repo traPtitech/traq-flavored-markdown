@@ -1,30 +1,39 @@
 import type { DefinedNode, NodeDefinition } from '@traq-flavored-markdown/core'
-import type { InlinePreviewEditing } from '@traq-flavored-markdown/editor-core'
+import type {
+  InlinePreviewEditing,
+  SourcePreview
+} from '@traq-flavored-markdown/editor-core'
 import {
   type Node,
   definitions,
   schema
 } from '@traq-flavored-markdown/profile-traq/nodes'
 
-export type Preview =
-  | { readonly kind: 'source' }
-  | { readonly kind: 'style'; readonly style: string }
-  | {
-      readonly kind: 'rendered-inline'
-      readonly editing?: InlinePreviewEditing
-    }
+export type Preview = { readonly kind: 'source' } | SourcePreview
 
 const source = Object.freeze({ kind: 'source' } as const)
+const block = Object.freeze({ kind: 'rendered-block' } as const)
 const inline = Object.freeze({ kind: 'rendered-inline' } as const)
 
 export const preview = Object.freeze({
   source: () => source,
-  mark(name: string) {
-    if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(name)) {
+  block: () => block,
+  mark({
+    className,
+    revealWhenActive = false
+  }: {
+    className: string
+    revealWhenActive?: boolean
+  }) {
+    if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(className)) {
       throw new TypeError('Expected a preview class name')
     }
 
-    return Object.freeze({ kind: 'style', style: name } as const)
+    return Object.freeze({
+      kind: 'style',
+      className,
+      revealWhenActive
+    } as const)
   },
   inline(editing?: InlinePreviewEditing) {
     if (!editing) return inline
@@ -43,14 +52,22 @@ export interface PreviewHandlers {
   ): void
 }
 
-export type PreviewPlugin = (handlers: PreviewHandlers) => void
+const registrationsKey = Symbol('preview registrations')
+type Registration = readonly [string, (node: Node) => Preview]
+
+export interface PreviewPlugin {
+  readonly [registrationsKey]: readonly Registration[]
+}
 
 const defaults = new Map<string, Preview>([
-  [definitions.Strong.kind, preview.mark('strong')],
-  [definitions.Emphasis.kind, preview.mark('emphasis')],
-  [definitions.Strikethrough.kind, preview.mark('strike')],
-  [definitions.Mark.kind, preview.mark('highlight')],
-  [definitions.Spoiler.kind, preview.mark('spoiler')],
+  [definitions.Strong.kind, preview.mark({ className: 'strong' })],
+  [definitions.Emphasis.kind, preview.mark({ className: 'emphasis' })],
+  [definitions.Strikethrough.kind, preview.mark({ className: 'strike' })],
+  [definitions.Mark.kind, preview.mark({ className: 'highlight' })],
+  [
+    definitions.Spoiler.kind,
+    preview.mark({ className: 'spoiler', revealWhenActive: true })
+  ],
   [definitions.Image.kind, preview.inline()],
   [
     definitions.Stamp.kind,
@@ -61,8 +78,10 @@ const defaults = new Map<string, Preview>([
   ]
 ])
 
-export function configurePreviews(configure?: PreviewPlugin) {
-  const overrides = new Map<string, (node: Node) => Preview>()
+export function definePreviewPlugin(
+  configure: (handlers: PreviewHandlers) => void
+): PreviewPlugin {
+  const registrations: Registration[] = []
   let open = true
 
   const handlers: PreviewHandlers = {
@@ -76,19 +95,36 @@ export function configurePreviews(configure?: PreviewPlugin) {
         throw new TypeError('Unknown preview definition: ' + definition.kind)
       }
 
-      if (definition.structure.role !== 'inline') {
-        throw new TypeError('Expected an inline node: ' + definition.kind)
+      const { kind, structure } = definition
+      const select = (node: Node) => {
+        const result = handler(node as DefinedNode<D>)
+
+        if (result.kind === 'rendered-inline' && structure.role !== 'inline') {
+          throw new TypeError('Expected an inline node: ' + kind)
+        }
+
+        if (result.kind === 'rendered-block' && structure.role !== 'block') {
+          throw new TypeError('Expected a block node: ' + kind)
+        }
+
+        return result
       }
 
-      overrides.set(definition.kind, node => handler(node as DefinedNode<D>))
+      registrations.push(Object.freeze([kind, select] as const))
     }
   }
 
   try {
-    configure?.(Object.freeze(handlers))
+    configure(Object.freeze(handlers))
   } finally {
     open = false
   }
+
+  return Object.freeze({ [registrationsKey]: Object.freeze(registrations) })
+}
+
+export function configurePreviews(plugins: readonly PreviewPlugin[] = []) {
+  const overrides = new Map(plugins.flatMap(plugin => plugin[registrationsKey]))
 
   return (node: Node) => {
     const override = overrides.get(node.kind)

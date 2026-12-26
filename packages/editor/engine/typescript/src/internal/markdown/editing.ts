@@ -18,7 +18,7 @@ export type MarkdownEditingState = {
   focused: boolean
   composing: boolean
   formats: readonly MarkdownFormat[]
-  widgets: readonly Extract<MarkdownFormat, { kind: 'rendered-inline' }>[]
+  widgets: readonly Extract<MarkdownFormat, { kind: 'rendered' }>[]
   revealed: ProjectedRange[]
 }
 
@@ -50,7 +50,7 @@ export const markdownSourceRangesAt = (
   formats
     .filter(
       format =>
-        format.kind === 'rendered-inline' &&
+        format.kind === 'rendered' &&
         position >= toDocumentPosition(format.from) &&
         position <= toDocumentPosition(format.to)
     )
@@ -65,7 +65,7 @@ export const retainMarkdownSource = (
   const opened = previous.revealed.concat(
     previous.formats.filter(
       format =>
-        format.kind === 'rendered-inline' &&
+        format.kind === 'rendered' &&
         markdownSourceActive(previous, oldState.selection, format)
     )
   )

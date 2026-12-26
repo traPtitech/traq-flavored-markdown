@@ -19,7 +19,7 @@ export type MarkdownFormat = FormatBase &
   (
     | {
         readonly kind: 'text-style'
-        readonly style?: string
+        readonly revealWhenActive?: boolean
         readonly replacement?: never
         readonly container?: never
       }
@@ -29,7 +29,8 @@ export type MarkdownFormat = FormatBase &
         readonly container?: never
       }
     | {
-        readonly kind: 'rendered-inline'
+        readonly kind: 'rendered'
+        readonly block: boolean
         readonly editing?: InlinePreviewEditing
 
         readonly replacement: Readonly<{
@@ -81,8 +82,8 @@ const toFormat = (
       return {
         ...base,
         kind: 'text-style',
-        style: node.style,
-        classSuffix: node.style
+        revealWhenActive: node.revealWhenActive ?? false,
+        classSuffix: node.className
       }
 
     case 'heading':
@@ -95,29 +96,31 @@ const toFormat = (
     case 'link':
       return { ...base, kind: 'text-style', classSuffix: 'link' }
 
-    case 'code':
-    case 'code-block':
-      return { ...base, kind: 'literal', classSuffix: node.kind }
+    case 'literal':
+      return { ...base, kind: 'literal', classSuffix: node.className }
 
-    case 'math':
-    case 'math-block':
-    case 'table':
+    case 'source-only':
       return {
         ...base,
         content: { from, to },
-        syntax: node.kind === 'table' ? [] : [{ from, to }],
+        syntax: node.allowChildStyles ? [] : [{ from, to }],
         kind: 'source-only',
-        classSuffix: node.kind
+        classSuffix: node.className
       }
 
     case 'rendered-inline':
+    case 'rendered-block':
       return {
         ...base,
         content: { from, to },
-        syntax: [{ from, to }],
-        kind: 'rendered-inline',
-        classSuffix: 'rendered',
-        ...(node.editing ? { editing: node.editing } : {}),
+        syntax: node.kind === 'rendered-block' ? syntax : [{ from, to }],
+        kind: 'rendered',
+        block: node.kind === 'rendered-block',
+        classSuffix:
+          node.kind === 'rendered-block' ? 'rendered-block' : 'rendered',
+        ...(node.kind === 'rendered-inline' && node.editing
+          ? { editing: node.editing }
+          : {}),
         replacement: {
           text: source.slice(from, to),
           document,

@@ -92,23 +92,30 @@ function describe(
           })
           break
         case names.InlineCode:
-          nodes.push({ ...base, kind: 'code' })
+          nodes.push({ ...base, kind: 'literal', className: 'code' })
           break
         case names.CodeBlock:
-          nodes.push({ ...base, kind: 'code-block' })
+          nodes.push({ ...base, kind: 'literal', className: 'code-block' })
           break
         case names.InlineMath:
-          nodes.push({ ...base, kind: 'math' })
+          nodes.push({ ...base, kind: 'source-only', className: 'math' })
           break
         case names.BlockMath:
           nodes.push({
             ...base,
-            kind: 'math-block'
+            kind: 'source-only',
+            className: 'math-block'
           })
 
           break
         case names.Table:
-          nodes.push({ ...base, kind: 'table' })
+          nodes.push({
+            ...base,
+            kind: 'source-only',
+            className: 'table',
+            allowChildStyles: true
+          })
+
           break
         case names.ThematicBreak:
           nodes.push({ ...base, kind: 'rule' })
@@ -130,8 +137,8 @@ function describe(
   })
 }
 
-export function createSourceDescription(configure?: PreviewPlugin) {
-  const select = configurePreviews(configure)
+export function createSourceDescription(plugins?: readonly PreviewPlugin[]) {
+  const select = configurePreviews(plugins)
   const descriptions = new WeakMap<
     EditorAnalysis<NodeVariant>,
     SourceAnalysis

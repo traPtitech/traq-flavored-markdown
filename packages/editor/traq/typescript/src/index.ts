@@ -1,7 +1,7 @@
 import type { HtmlRenderer } from '@traq-flavored-markdown/core/renderer'
 import {
-  type InlinePreview,
   type MarkdownServices,
+  type MountablePreview,
   type SyntaxDocument,
   createEditingAnalyzer
 } from '@traq-flavored-markdown/editor-core'
@@ -17,6 +17,7 @@ export {
   type Preview,
   type PreviewHandlers,
   type PreviewPlugin,
+  definePreviewPlugin,
   preview
 } from './preview.js'
 export { describeSource, isLiteralSource } from './source.js'
@@ -27,14 +28,14 @@ export type { MarkdownServices } from '@traq-flavored-markdown/editor-core'
 export function createMarkdownServices<Host>({
   parser,
   renderer,
-  configure
+  plugins
 }: {
   parser: { parse(source: string): SyntaxDocument<NodeVariant> }
-  renderer: HtmlRenderer<InlinePreview<Host>>
-  configure?: PreviewPlugin
+  renderer: HtmlRenderer<MountablePreview<Host>>
+  plugins?: readonly PreviewPlugin[]
 }): MarkdownServices<Host> {
-  const describe = configure
-    ? createSourceDescription(configure)
+  const describe = plugins?.length
+    ? createSourceDescription(plugins)
     : describeSource
 
   return Object.freeze({

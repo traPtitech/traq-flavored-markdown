@@ -14,10 +14,11 @@ export type {
 } from './syntax.js'
 
 export type {
-  InlinePreview,
+  MountablePreview,
   InlinePreviewEditing,
   MarkdownServices,
   SourceAnalysis,
+  SourcePreview,
   SourceNode
 } from './source.js'
 export type { IndentOptions } from './operations.js'
