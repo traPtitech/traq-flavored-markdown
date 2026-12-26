@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Build-time expansion of rule order changes for CommonMark profiles."
+description = "Build-time expansion of plugin selections and rule orders for CommonMark profiles."
 
 [dependencies]
 serde = { version = "=1.0.229", features = ["derive"] }

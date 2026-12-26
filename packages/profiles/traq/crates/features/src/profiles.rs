@@ -17,7 +17,8 @@ pub enum GrammarProfile {
 impl GrammarProfile {
     pub fn recipe(self) -> &'static GrammarConfiguration {
         static TRAQ_V1: LazyLock<GrammarConfiguration> = LazyLock::new(|| {
-            serde_json::from_str(include_str!("generated/v1.json")).expect("valid traQ v1 profile")
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/v1.json")))
+                .expect("valid traQ v1 profile")
         });
 
         match self {

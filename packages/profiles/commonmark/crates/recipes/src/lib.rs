@@ -1,8 +1,17 @@
-//! Expand a profile's precedence once at build time.
+//! Expand profile selections and rule precedence once at build time.
 #![forbid(unsafe_code)]
+
+mod recipe;
+pub use recipe::Recipe;
 
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, env, fs, path::PathBuf};
+
+fn write(filename: &str, value: &impl Serialize) {
+    let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
+    fs::write(output.join(filename), serde_json::to_vec(value).unwrap())
+        .expect("write expanded profile");
+}
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -71,9 +80,7 @@ impl Order {
     }
 
     pub fn write(&self, filename: &str) {
-        let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
-        fs::write(output.join(filename), serde_json::to_vec(self).unwrap())
-            .expect("write expanded rule order");
+        write(filename, self);
     }
 }
 
