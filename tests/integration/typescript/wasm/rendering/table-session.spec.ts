@@ -1,4 +1,4 @@
-import { DocumentSchema } from '@traq-flavored-markdown/core'
+import { createDocumentSchema } from '@traq-flavored-markdown/core'
 import { html } from '@traq-flavored-markdown/core/renderer'
 import {
   definitions as commonDefinitions,
@@ -58,8 +58,10 @@ test('table rows and cells participate in ancestry, handler replacement and rend
 
 test('both message views use the canonical table with a custom schema', () => {
   const document = parser.parse('| head |\n| - |\n| body |')
-  const schema = new DocumentSchema<NodeVariant>(Object.values(sdkDefinitions))
-  const input = schema.createDocument(document)
+  const schema = createDocumentSchema<NodeVariant>({
+    definitions: Object.values(sdkDefinitions)
+  })
+  const input = schema.validate(document)
   const view = createMessageView({ origin: 'https://q.example.test' })
   const message = view.prepare(input)
 

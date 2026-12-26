@@ -1,10 +1,20 @@
-import type { Node, NodeVariant } from '../ast.js'
-import { dataField, utf8ByteLength } from '../boundary.js'
+import type { Node, NodeVariant, Span } from '../ast.js'
+import { utf8ByteLength } from '../boundary.js'
 import { JsonBoundaryError, JsonSnapshot } from '../bounded-json.js'
-import { type DocumentLimits, documentLimits } from '../document.js'
+import type { DocumentLimits } from '../document.js'
 import { DocumentValidationError } from '../errors.js'
+import { documentLimits } from '../generated/limits.js'
 import { SourceText } from '../source.js'
-import type { DocumentTree, NodeInput } from '../spi.js'
+import type { DocumentTree } from '../spi.js'
+import {
+  type FlatInput,
+  type SiblingReader,
+  documentField,
+  plainRecord,
+  readDocumentInput
+} from './readers.js'
+
+export { FlatInput, type FlatRecord } from './readers.js'
 
 export type Location<Variant extends NodeVariant = NodeVariant> = {
   readonly ancestors: readonly Node<Variant>[]
@@ -12,85 +22,29 @@ export type Location<Variant extends NodeVariant = NodeVariant> = {
   readonly path: string
 }
 
-function plainRecord(
-  value: unknown,
-  path: string,
-  fields: readonly string[]
-): asserts value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new DocumentValidationError('Expected a JSON document object', {
-      path
-    })
-  }
-
-  const prototype = Object.getPrototypeOf(value)
-  if (prototype !== Object.prototype && prototype !== null) {
-    throw new DocumentValidationError('Expected a JSON document object', {
-      path
-    })
-  }
-
-  for (const key in value) {
-    if (!Object.hasOwn(value, key)) continue
-
-    if (!fields.includes(key)) {
-      throw new DocumentValidationError(
-        'Unexpected document property: ' + key.slice(0, 80),
-        { path }
-      )
-    }
-
-    documentField(value, key, path)
-  }
-}
-
-function documentField(value: object, key: string, path = '$'): unknown {
-  try {
-    return dataField(value, key)
-  } catch (cause) {
-    throw new DocumentValidationError('JSON accessors are not supported', {
-      path: path + '.' + key,
-      cause
-    })
-  }
-}
-
-function payloadFailure(cause: unknown): never {
+function payloadFailure(
+  cause: unknown,
+  limits: { bytes: number; depth: number; values: number }
+): never {
   if (!(cause instanceof JsonBoundaryError)) throw cause
 
-  const resource =
-    cause.reason === 'bytes'
-      ? 'payload_bytes'
-      : cause.reason === 'depth'
-        ? 'payload_depth'
-        : cause.reason === 'values'
-          ? 'payload_values'
-          : undefined
+  const detail = { path: cause.path, cause }
+  const { reason } = cause
 
-  const message =
-    cause.reason === 'bytes'
-      ? 'Document payload byte limit exceeded'
-      : cause.message
+  if (reason === 'bytes' || reason === 'depth' || reason === 'values') {
+    const message =
+      reason === 'bytes'
+        ? 'Document payload byte limit exceeded'
+        : cause.message
 
-  throw new DocumentValidationError(message, {
-    path: cause.path,
-    resource,
-    cause
-  })
-}
+    throw new DocumentValidationError(message, {
+      ...detail,
+      resource: `payload_${reason}`,
+      limit: limits[reason]
+    })
+  }
 
-export interface FlatRecord {
-  readonly node: NodeInput
-  readonly parent: number
-  readonly end: number
-}
-
-/** Preorder input supplied by a document codec. IDs belong to this snapshot. */
-export class FlatInput {
-  constructor(
-    readonly source: string,
-    readonly records: readonly FlatRecord[]
-  ) {}
+  throw new DocumentValidationError(cause.message, detail)
 }
 
 export function readDocumentLimits(
@@ -127,44 +81,16 @@ export function readDocumentLimits(
   }
 }
 
-export function snapshotDocument(
-  document: DocumentTree | FlatInput,
-  limits: Readonly<DocumentLimits>
-) {
-  const ids = new WeakMap<object, number>()
-  const records: { node: Node; parent: number; end: number; index: number }[] =
-    []
-  const bound = readDocumentLimits(limits)
-
-  const flat =
-    document instanceof FlatInput
-      ? documentField(document, 'records')
-      : undefined
-
-  if (document instanceof FlatInput && !Array.isArray(flat)) {
-    throw new DocumentValidationError('Invalid flat records')
-  }
-
-  const table = Array.isArray(flat) ? flat : undefined
-
-  if (!table) plainRecord(document, '$', ['source', 'children'])
-  const source = documentField(document, 'source')
-  const children = table ? [] : documentField(document, 'children')
-
-  if (typeof source !== 'string') {
-    throw new DocumentValidationError('Invalid document source', {
-      path: '$.source'
-    })
-  }
-
+function snapshotSource(source: string, limit: number) {
   try {
-    if (
-      source.length > bound.sourceBytes ||
-      utf8ByteLength(source) > bound.sourceBytes
-    ) {
+    const actual = source.length > limit ? undefined : utf8ByteLength(source)
+
+    if (actual === undefined || actual > limit) {
       throw new DocumentValidationError('Document source byte limit', {
         path: '$.source',
-        resource: 'source_bytes'
+        resource: 'source_bytes',
+        limit,
+        actual
       })
     }
   } catch (cause) {
@@ -176,197 +102,186 @@ export function snapshotDocument(
     })
   }
 
-  const sourceText = new SourceText(source)
+  return new SourceText(source)
+}
 
-  if (!Array.isArray(children)) {
-    throw new DocumentValidationError('Invalid document children', {
-      path: '$.children'
-    })
+interface Siblings {
+  readonly reader: SiblingReader
+  readonly parent: number
+  readonly path: string
+  readonly children: Node[]
+  readonly end: number
+  previousEnd: number
+}
+
+function snapshotSpan(
+  input: unknown,
+  path: string,
+  siblings: Siblings,
+  source: SourceText
+): Readonly<Span> {
+  plainRecord(input, path, ['start', 'end'])
+
+  const start = documentField(input, 'start', path)
+  const end = documentField(input, 'end', path)
+
+  if (
+    typeof start !== 'number' ||
+    typeof end !== 'number' ||
+    start < siblings.previousEnd ||
+    end < start ||
+    end > siblings.end ||
+    !source.isBoundary(start) ||
+    !source.isBoundary(end)
+  ) {
+    throw new DocumentValidationError('Invalid document span', { path })
   }
 
-  const payloads = new JsonSnapshot({
+  return Object.freeze({ start, end })
+}
+
+export function snapshotDocument(
+  document: DocumentTree | FlatInput,
+  limits: Readonly<DocumentLimits>
+) {
+  const bound = readDocumentLimits(limits)
+  const input = readDocumentInput(document)
+  const source = snapshotSource(input.source, bound.sourceBytes)
+  const ids = new WeakMap<object, number>()
+  const records: { node: Node; parent: number; end: number; index: number }[] =
+    []
+
+  const payloadLimits = {
     bytes: bound.payloadBytes,
     depth: documentLimits.depth,
     values: Math.max(documentLimits.payloadBytes, bound.payloadBytes)
-  })
+  }
+  const payloads = new JsonSnapshot(payloadLimits)
 
-  const empty = Object.freeze([])
-  let count = 0
-  let maxDepth = 0
+  const stack: Siblings[] = []
+  const empty: Node[] = []
+  Object.freeze(empty)
+  let remainingNodes = bound.nodes
+  let depth = 0
 
-  const copy = (
-    nodes: readonly unknown[],
-    start: number,
-    end: number,
+  function enter(
+    reader: SiblingReader | undefined,
     parent: number,
-    depth: number,
-    parentPath: string,
-    until = table?.length ?? 0
-  ): Node[] => {
-    const length = nodes.length
-    if (depth >= bound.depth && (length || (table && records.length < until))) {
+    path: string,
+    span: Readonly<Span>
+  ) {
+    if (!reader) return empty
+
+    if (stack.length >= bound.depth) {
       throw new DocumentValidationError('Document depth limit', {
-        path: parentPath,
-        resource: 'depth'
+        path,
+        resource: 'depth',
+        limit: bound.depth,
+        actual: stack.length + 1
       })
     }
 
-    if ((table?.length ?? length) > bound.nodes - count) {
+    if (reader.reservation > remainingNodes) {
       throw new DocumentValidationError('Document node limit', {
-        path: parentPath,
-        resource: 'nodes'
+        path,
+        resource: 'nodes',
+        limit: bound.nodes,
+        actual: bound.nodes - remainingNodes + reader.reservation
       })
     }
 
-    if (!table) count += length
-    let previousEnd = start
-    const result: Node[] = []
+    remainingNodes -= reader.reservation
+    const children: Node[] = []
 
-    for (
-      let index = 0;
-      table ? records.length < until : index < length;
-      index++
-    ) {
-      const path = `${parentPath}.children[${index}]`
-      maxDepth = Math.max(maxDepth, depth + 1)
+    stack.push({
+      reader,
+      parent,
+      path,
+      children,
+      previousEnd: span.start,
+      end: span.end
+    })
 
-      const id = records.length
-      let node: unknown
-      let stop = id + 1
-
-      if (table) {
-        const row = documentField(table, String(id), '$.records')
-        plainRecord(row, path, ['parent', 'end', 'node'])
-        const subtreeEnd = documentField(row, 'end', path)
-
-        if (
-          documentField(row, 'parent', path) !== parent ||
-          typeof subtreeEnd !== 'number' ||
-          !Number.isSafeInteger(subtreeEnd) ||
-          subtreeEnd <= id ||
-          subtreeEnd > until
-        ) {
-          throw new DocumentValidationError('Invalid flat subtree', { path })
-        }
-
-        stop = subtreeEnd
-        node = documentField(row, 'node', path)
-        plainRecord(node, path, ['kind', 'span', 'data'])
-      } else {
-        node = documentField(nodes, String(index), parentPath + '.children')
-        plainRecord(node, path, ['kind', 'span', 'data', 'children'])
-      }
-
-      const wireKind = documentField(node, 'kind', path)
-      const originalSpan = documentField(node, 'span', path)
-      if (
-        typeof wireKind !== 'string' ||
-        !Object.hasOwn(node, 'data') ||
-        !originalSpan
-      ) {
-        throw new DocumentValidationError('Invalid document node', { path })
-      }
-
-      if (!wireKind.isWellFormed()) {
-        throw new DocumentValidationError(
-          'Text contains an unpaired surrogate',
-          { path: path + '.kind' }
-        )
-      }
-
-      plainRecord(originalSpan, path + '.span', ['start', 'end'])
-
-      const spanStart = documentField(originalSpan, 'start', path + '.span')
-      const spanEnd = documentField(originalSpan, 'end', path + '.span')
-
-      if (
-        typeof spanStart !== 'number' ||
-        typeof spanEnd !== 'number' ||
-        spanStart < previousEnd ||
-        spanEnd < spanStart ||
-        spanEnd > end ||
-        !sourceText.isBoundary(spanStart) ||
-        !sourceText.isBoundary(spanEnd)
-      ) {
-        throw new DocumentValidationError('Invalid document span', {
-          path: path + '.span'
-        })
-      }
-
-      const span = { start: spanStart, end: spanEnd }
-
-      if (ids.has(node)) {
-        throw new DocumentValidationError('Document nodes must form a tree', {
-          path
-        })
-      }
-
-      ids.set(node, id)
-      previousEnd = span.end
-      const children = table
-        ? stop > id + 1
-          ? []
-          : undefined
-        : documentField(node, 'children', path)
-      if (children !== undefined && !Array.isArray(children)) {
-        throw new DocumentValidationError('Invalid document children', {
-          path: path + '.children'
-        })
-      }
-
-      let data: unknown
-
-      try {
-        data = payloads.snapshot(
-          documentField(node, 'data', path),
-          path + '.data'
-        )
-      } catch (cause) {
-        payloadFailure(cause)
-      }
-
-      const snapshot: Node = {
-        kind: wireKind,
-        span: Object.freeze(span),
-        data,
-        children: empty
-      }
-      ids.set(snapshot, id)
-      const record = { node: snapshot, parent, end: id + 1, index }
-      records.push(record)
-
-      if (children !== undefined) {
-        const nested = copy(
-          children,
-          span.start,
-          span.end,
-          id,
-          depth + 1,
-          path,
-          stop
-        )
-
-        record.end = records.length
-        Object.defineProperty(snapshot, 'children', {
-          value: nested,
-          enumerable: true
-        })
-      }
-
-      result.push(Object.freeze(snapshot))
-    }
-
-    Object.freeze(result)
-    return result
+    depth = Math.max(depth, stack.length)
+    return children
   }
 
-  const roots = copy(children, 0, sourceText.byteLength, -1, 0, '$')
+  const roots = enter(input.roots, -1, '$', {
+    start: 0,
+    end: source.byteLength
+  })
+
+  while (stack.length) {
+    const siblings = stack[stack.length - 1]!
+    const { reader, parent, children } = siblings
+    const index = children.length
+    const id = records.length
+    const path = `${siblings.path}.children[${index}]`
+    const next = reader.read(path, index, id, parent)
+
+    if (!next) {
+      Object.freeze(children)
+      if (parent >= 0) records[parent]!.end = id
+
+      stack.pop()
+      continue
+    }
+
+    const { node } = next
+    const kind = documentField(node, 'kind', path)
+    const originalSpan = documentField(node, 'span', path)
+    if (
+      typeof kind !== 'string' ||
+      !Object.hasOwn(node, 'data') ||
+      !originalSpan
+    ) {
+      throw new DocumentValidationError('Invalid document node', { path })
+    }
+
+    if (!kind.isWellFormed()) {
+      throw new DocumentValidationError('Text contains an unpaired surrogate', {
+        path: path + '.kind'
+      })
+    }
+
+    const span = snapshotSpan(originalSpan, path + '.span', siblings, source)
+    siblings.previousEnd = span.end
+
+    if (ids.has(node)) {
+      throw new DocumentValidationError('Document nodes must form a tree', {
+        path
+      })
+    }
+
+    let data: unknown
+
+    try {
+      data = payloads.snapshot(
+        documentField(node, 'data', path),
+        path + '.data'
+      )
+    } catch (cause) {
+      payloadFailure(cause, payloadLimits)
+    }
+
+    const snapshot = Object.freeze({
+      kind,
+      span,
+      data,
+      children: enter(next.children, id, path, span)
+    })
+
+    ids.set(node, id)
+    ids.set(snapshot, id)
+    records.push({ node: snapshot, parent, end: id + 1, index })
+    children.push(snapshot)
+  }
 
   return {
     children: roots,
-    depth: maxDepth,
+    depth,
     payloadBytes: payloads.byteLength,
-    source: sourceText,
+    source,
     ids,
     records
   }

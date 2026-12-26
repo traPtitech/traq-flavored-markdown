@@ -86,7 +86,7 @@ void [trusted, mounted, invalidOptions]
 declare const openDocument: Document
 const openResult: string = view.render(openDocument)
 
-const annotation = defineNode('custom::annotation', () => true)
+const annotation = defineNode({ kind: 'custom::annotation', data: () => true })
 const custom: RenderPlugin = handlers => {
   createHtmlPlugin()(handlers)
   handlers.add(annotation, (_node, context) => context.renderChildren())

@@ -23,7 +23,7 @@ connect the DOM hook to the serializer. `katex` is an optional peer dependency.
 
 Import `@traq-flavored-markdown/plugin-extensions/index.css` for the base markup
 styles. KaTeX users also import `katex/dist/katex.min.css`. Generated `/nodes`
-exports `schema`. Validate raw trees with `schema.createDocument(input)`.
+exports `schema`. Use `schema.validate(document)` to obtain a checked view before rendering.
 
 Table column alignments belong to the table. Header rows and body rows are
 distinct node kinds, and cells derive their presentation from the table and

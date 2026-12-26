@@ -3,7 +3,7 @@ import * as extensions from '@traq-flavored-markdown/plugin-extensions/nodes'
 import * as traq from '@traq-flavored-markdown/plugin-traq/nodes'
 import {
   type Node as AstNode,
-  DocumentSchema
+  createDocumentSchema
 } from '@traq-flavored-markdown/core'
 
 export type NodeVariant =
@@ -23,6 +23,6 @@ export const names = Object.freeze({
   ...traq.names
 })
 
-export const schema = new DocumentSchema<NodeVariant>(
-  Object.values(definitions)
-)
+export const schema = createDocumentSchema<NodeVariant>({
+  definitions: Object.values(definitions)
+})

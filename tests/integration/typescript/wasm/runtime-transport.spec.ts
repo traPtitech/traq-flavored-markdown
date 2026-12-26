@@ -1,8 +1,9 @@
 import {
-  DocumentSchema,
   documentLimits as coreDocumentLimits,
+  createDocumentSchema,
   defineNode
 } from '@traq-flavored-markdown/core'
+import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { schema } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { Grammar, MarkdownError, combine } from '@traq-flavored-markdown/sdk'
 import {
@@ -198,16 +199,18 @@ function moduleBytes(
 }
 
 type Token = { kind: 'example.token'; data: { value: number } }
-const customSchema = new DocumentSchema<Token>([
-  defineNode(
-    'example.token',
-    (value): value is Token['data'] =>
-      typeof value === 'object' &&
-      value !== null &&
-      'value' in value &&
-      typeof value.value === 'number'
-  )
-])
+const customSchema = createDocumentSchema<Token>({
+  definitions: [
+    defineNode({
+      kind: 'example.token',
+      data: (value): value is Token['data'] =>
+        typeof value === 'object' &&
+        value !== null &&
+        'value' in value &&
+        typeof value.value === 'number'
+    })
+  ]
+})
 
 function frame(token = false) {
   const bytes = new Uint8Array(16 + (token ? 21 : 0) + 1)
@@ -515,15 +518,18 @@ test('TFMB charges array slots and UTF-8 contents independently of fixed tags an
 
   using writer = await open('{"ok":"text"}', 4)
   const renderer = attachProcessing(writer).createPlainTextRenderer()
-  const oversized = labels.createDocument({
-    source: 'x',
-    children: [
-      {
-        kind: 'example.labels',
-        span: { start: 0, end: 1 },
-        data: { type: 'labels', alignments: ['center', 'left'], value: '猫' }
-      }
-    ]
+  const oversized = createDocument({
+    schema: labels,
+    input: {
+      source: 'x',
+      children: [
+        {
+          kind: 'example.labels',
+          span: { start: 0, end: 1 },
+          data: { type: 'labels', alignments: ['center', 'left'], value: '猫' }
+        }
+      ]
+    }
   })
 
   expect(thrown(() => renderer.render(oversized))).toMatchObject({
@@ -553,7 +559,10 @@ test('outgoing documents follow the advertised limits without closing the runtim
 
   const render = (value: string) =>
     renderer.render(
-      schema.createDocument({ source: '猫', children: [text(value)] })
+      createDocument({
+        schema,
+        input: { source: '猫', children: [text(value)] }
+      })
     )
 
   expect(thrown(() => render('猫!'))).toMatchObject({
@@ -790,7 +799,10 @@ test('a trap discards the affected instance and allows another request', async (
   try {
     const renderer = runtime.createPlainTextRenderer()
     const parser = runtime.compile(recipe).withOutput(renderer)
-    const document = schema.createDocument({ source: '', children: [] })
+    const document = createDocument({
+      schema,
+      input: { source: '', children: [] }
+    })
     for (let call = 0; call < 2; call++) {
       expect(thrown(() => renderer.render(document)).code).toBe(
         'transport_error'
@@ -829,7 +841,9 @@ test('host bounds requests before transport and preserves operation details on r
   ).toMatchObject({ code: 'invalid_document', operation: 'render' })
 
   expect(
-    renderer.render(schema.createDocument({ source: '', children: [] }))
+    renderer.render(
+      createDocument({ schema, input: { source: '', children: [] } })
+    )
   ).toBe('rendered')
   runtime.dispose()
 

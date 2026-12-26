@@ -1,5 +1,6 @@
 import { defineNode } from '@traq-flavored-markdown/core'
 import { createRenderer } from '@traq-flavored-markdown/core/renderer'
+import { createDocument } from '@traq-flavored-markdown/core/spi'
 import {
   definitions,
   names,
@@ -18,15 +19,18 @@ const view = (options: TraqHtmlOptions = {}) =>
   createRenderer(createHtmlPlugin(options))
 
 const leaf = (kind: string, data: unknown, source = '') =>
-  schema.createDocument({
-    source,
-    children: [
-      {
-        kind,
-        data,
-        span: { start: 0, end: new TextEncoder().encode(source).length }
-      }
-    ]
+  createDocument({
+    schema,
+    input: {
+      source,
+      children: [
+        {
+          kind,
+          data,
+          span: { start: 0, end: new TextEncoder().encode(source).length }
+        }
+      ]
+    }
   })
 
 const stamp = (
@@ -193,9 +197,13 @@ test('standalone reference handlers use caller labels and reject unsafe links', 
 })
 
 test('standalone spoiler handlers dispatch validated children and apply overlays', () => {
-  const text = defineNode('app.text', () => true, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  const text = defineNode({
+    kind: 'app.text',
+    data: () => true,
+    structure: {
+      role: 'inline',
+      children: { kind: 'leaf' }
+    }
   })
 
   const renderer = createRenderer(handlers => {
@@ -212,9 +220,10 @@ test('standalone spoiler handlers dispatch validated children and apply overlays
     span: { start: 0, end: 1 }
   }
 
-  const document = schema
-    .extend([text])
-    .createDocument({ source: 'x', children: [spoiler] })
+  const document = createDocument({
+    schema: schema.extend({ definitions: [text] }),
+    input: { source: 'x', children: [spoiler] }
+  })
   expect(renderer.render(document)).toBe('<span class="spoiler">x</span>')
 
   expect(

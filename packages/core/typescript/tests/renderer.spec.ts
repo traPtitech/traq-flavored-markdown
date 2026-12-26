@@ -6,18 +6,22 @@ import {
 } from '@traq-flavored-markdown/core/renderer'
 import {
   Document,
-  DocumentSchema,
+  createDocument,
+  createDocumentSchema,
   defineNode
 } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
-const text = defineNode('text', value => typeof value === 'string')
-const schema = new DocumentSchema([text])
+const text = defineNode({
+  kind: 'text',
+  data: value => typeof value === 'string'
+})
+const schema = createDocumentSchema({ definitions: [text] })
 const raw = {
   source: '<x>',
   children: [{ kind: 'text', span: { start: 0, end: 3 }, data: '<x>' }]
 }
-const document = schema.createDocument(raw)
+const document = createDocument({ schema, input: raw })
 const basic: RenderPlugin = handlers => handlers.add(text, node => node.data)
 
 test('plugins configure independent renderers and wrappers delegate to the previous handler', () => {
@@ -56,10 +60,7 @@ test('configuration closes even on errors and enforces handler identity', () => 
   expect(() =>
     createRenderer(handlers => {
       basic(handlers)
-      handlers.replace(
-        defineNode('text', () => true),
-        () => ''
-      )
+      handlers.replace(defineNode({ kind: 'text', data: () => true }), () => '')
     })
   ).toThrow(/Conflicting/)
   expect(() =>

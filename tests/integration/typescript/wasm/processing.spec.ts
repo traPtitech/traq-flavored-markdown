@@ -1,3 +1,4 @@
+import { createDocument } from '@traq-flavored-markdown/core/spi'
 import {
   type Document,
   type Output,
@@ -135,7 +136,10 @@ test('native Wasm operations follow the shared cross-language structure contract
 
   for (const fixture of structureFixtures) {
     const document = () =>
-      schema.withUnknownNodes().createDocument(fixture.document)
+      createDocument({
+        schema: schema.withUnknownNodes(),
+        input: fixture.document
+      })
 
     for (const operation of [
       () => extractor.extract(document()),
@@ -214,9 +218,9 @@ test('processing rejects malformed sibling spans without poisoning the extractor
   }
 
   for (const candidate of [reordered, duplicated, crossing]) {
-    expect(() => extractor.extract(schema.createDocument(candidate))).toThrow(
-      /span/
-    )
+    expect(() =>
+      extractor.extract(createDocument({ schema, input: candidate }))
+    ).toThrow(/span/)
   }
 
   expect(extractor.extract(document).messageMarkdown).toBe('@alice @bob')

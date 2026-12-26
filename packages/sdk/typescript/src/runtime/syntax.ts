@@ -1,4 +1,5 @@
 import type {
+  SyntaxDocument as CoreSyntaxDocument,
   DeepReadonly,
   DocumentLimits,
   DocumentSchema,
@@ -17,12 +18,8 @@ import {
   isSyntaxRecords
 } from '../generated/protocol.js'
 
-export interface SyntaxDocument<
-  V extends NodeVariant = NodeVariant
-> extends Document<V> {
-  readonly detachedMarkers: readonly DeepReadonly<SyntaxMarker>[]
-  syntaxFor(node: Node): DeepReadonly<SourceSyntax> | undefined
-}
+export type SyntaxDocument<V extends NodeVariant = NodeVariant> =
+  CoreSyntaxDocument<V, DeepReadonly<SourceSyntax>, DeepReadonly<SyntaxMarker>>
 
 class OwnedSyntaxDocument<V extends NodeVariant>
   extends Document<V>
@@ -31,12 +28,12 @@ class OwnedSyntaxDocument<V extends NodeVariant>
   readonly #syntax: DeepReadonly<SyntaxRecords>
 
   constructor(
-    flat: FlatInput,
+    input: FlatInput,
     schema: DocumentSchema<V>,
     limits: Readonly<DocumentLimits>,
     syntax: unknown
   ) {
-    super(flat, { schema, limits })
+    super(input, { schema, limits })
     this.#syntax = snapshotSyntax(this, syntax)
   }
 
@@ -81,9 +78,11 @@ function snapshotSyntax(
     const columns = input.columns ?? undefined
     const text = input.text ?? undefined
 
-    if (
-      input.kind === 'prefix' &&
-      (columns === undefined || text === undefined)
+    if (input.kind === 'prefix') {
+      if (columns === undefined || text === undefined) return fail()
+    } else if (
+      Object.hasOwn(input, 'columns') ||
+      Object.hasOwn(input, 'text')
     ) {
       return fail()
     }

@@ -2,7 +2,8 @@ import {
   Document,
   type DocumentLimits,
   type DocumentSchema,
-  DocumentValidationError
+  DocumentValidationError,
+  createDocument
 } from '@traq-flavored-markdown/core/spi'
 import { fields, object, string } from '@traq-flavored-markdown/core/validation'
 
@@ -42,7 +43,7 @@ export function createRequestEncoder(
     const cached = documentRequests.get(input)
     if (cached !== undefined) return cached
 
-    const context = schema.createDocument(input, { limits: snapshotLimits })
+    const context = createDocument({ schema, input, limits: snapshotLimits })
     let encoded: Uint8Array
 
     try {

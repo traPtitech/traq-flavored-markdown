@@ -1,4 +1,5 @@
 import {
+  arrayOf,
   boolean,
   fields,
   nullable,
@@ -65,10 +66,8 @@ function validateMessageExtraction(value: unknown): boolean {
     fields(
       value,
       {
-        attachments: (value: unknown) =>
-          Array.isArray(value) && value.every(string),
-        citations: (value: unknown) =>
-          Array.isArray(value) && value.every(string),
+        attachments: arrayOf(string),
+        citations: arrayOf(string),
         messageMarkdown: string,
         references: validateReferences
       },
@@ -92,14 +91,10 @@ function validateReferences(value: unknown): boolean {
     fields(
       value,
       {
-        channelLinks: (value: unknown) =>
-          Array.isArray(value) && value.every(string),
-        embeddings: (value: unknown) =>
-          Array.isArray(value) && value.every(validateEmbeddedInfo),
-        groupMentions: (value: unknown) =>
-          Array.isArray(value) && value.every(string),
-        mentions: (value: unknown) =>
-          Array.isArray(value) && value.every(string)
+        channelLinks: arrayOf(string),
+        embeddings: arrayOf(validateEmbeddedInfo),
+        groupMentions: arrayOf(string),
+        mentions: arrayOf(string)
       },
       {}
     ))(value)
@@ -126,11 +121,7 @@ function validateReferenceEmbeddingPlan(value: unknown): boolean {
   return ((value: unknown) =>
     fields(
       value,
-      {
-        candidates: (value: unknown) =>
-          Array.isArray(value) &&
-          value.every(validateReferenceEmbeddingCandidate)
-      },
+      { candidates: arrayOf(validateReferenceEmbeddingCandidate) },
       {}
     ))(value)
 }

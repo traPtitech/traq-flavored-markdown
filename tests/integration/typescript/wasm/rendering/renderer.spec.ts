@@ -1,10 +1,11 @@
 import * as common from '@traq-flavored-markdown/plugin-commonmark/renderer'
-import { DocumentSchema, defineNode } from '@traq-flavored-markdown/core'
+import { createDocumentSchema, defineNode } from '@traq-flavored-markdown/core'
 import {
   type RenderHandlers,
   createRenderer,
   html
 } from '@traq-flavored-markdown/core/renderer'
+import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
 import {
   definitions,
@@ -66,17 +67,23 @@ test('a renderer can add a handler for a node from another grammar', () => {
 })
 
 test('custom definitions belong to both the document schema and the renderer', () => {
-  const annotation = defineNode('external::annotation', () => true)
-  const extended = schema.extend([annotation])
-  const document = extended.createDocument({
-    source: '<annotation>',
-    children: [
-      {
-        kind: annotation.kind,
-        data: {},
-        span: { start: 0, end: 12 }
-      }
-    ]
+  const annotation = defineNode({
+    kind: 'external::annotation',
+    data: () => true
+  })
+  const extended = schema.extend({ definitions: [annotation] })
+  const document = createDocument({
+    schema: extended,
+    input: {
+      source: '<annotation>',
+      children: [
+        {
+          kind: annotation.kind,
+          data: {},
+          span: { start: 0, end: 12 }
+        }
+      ]
+    }
   })
 
   function install(handlers: RenderHandlers) {
@@ -91,7 +98,7 @@ test('custom definitions belong to both the document schema and the renderer', (
   const view = createHtmlRenderer({ configure: install })
   const bold = parser.parseInline('**bold**')
   expect(() => view.render(bold)).toThrow(/schema/)
-  expect(view.render(extended.createDocument(bold))).toBe('<b>bold</b>')
+  expect(view.render(extended.validate(bold))).toBe('<b>bold</b>')
   expect(view.render(document)).toBe('<mark>&lt;annotation&gt;</mark>')
 
   const messages = createMessageView({
@@ -110,7 +117,7 @@ test('custom definitions belong to both the document schema and the renderer', (
 
 test('configuration rejects ambiguous handlers and closes after setup', () => {
   const text = definitions.Text
-  const other = defineNode(text.kind, () => true)
+  const other = defineNode({ kind: text.kind, data: () => true })
   let captured!: RenderHandlers
   const view = createRenderer(handlers => {
     captured = handlers
@@ -182,15 +189,18 @@ test('empty renderers escape source without implicitly enabling CommonMark', () 
   const view = createRenderer(() => {})
   expect(view.render(parser.parse('**bold**'))).toBe('**bold**')
   const source = '<script>日本語</script>'
-  const document = new DocumentSchema().withUnknownNodes().createDocument({
-    source,
-    children: [
-      {
-        kind: 'unknown',
-        data: {},
-        span: { start: 0, end: new TextEncoder().encode(source).length }
-      }
-    ]
+  const document = createDocument({
+    schema: createDocumentSchema().withUnknownNodes(),
+    input: {
+      source,
+      children: [
+        {
+          kind: 'unknown',
+          data: {},
+          span: { start: 0, end: new TextEncoder().encode(source).length }
+        }
+      ]
+    }
   })
 
   expect(view.render(document)).toBe('&lt;script&gt;日本語&lt;/script&gt;')
@@ -251,7 +261,10 @@ test('CommonMark owns link policy and rejects malformed known payloads', () => {
 
   expect(
     renderer.render(
-      schema.createDocument({ source: link.source.text, children: [unsafe] })
+      createDocument({
+        schema,
+        input: { source: link.source.text, children: [unsafe] }
+      })
     )
   ).toBe('label')
 
@@ -261,7 +274,10 @@ test('CommonMark owns link policy and rejects malformed known payloads', () => {
   const forged = { ...title, data: { level: '1 onclick="alert(1)"' } }
 
   expect(() =>
-    schema.createDocument({ source: heading.source.text, children: [forged] })
+    createDocument({
+      schema,
+      input: { source: heading.source.text, children: [forged] }
+    })
   ).toThrow(/Invalid node payload/)
 })
 

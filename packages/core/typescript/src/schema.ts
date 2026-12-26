@@ -1,28 +1,55 @@
-import { Document, type DocumentLimits } from './document.js'
+import type { DeepReadonly, NodeVariant } from './ast.js'
+import {
+  type Document,
+  type SyntaxDocument,
+  assertCompatible,
+  selectSchema,
+  validateSnapshot
+} from './document.js'
 import { DocumentValidationError } from './errors.js'
 import {
   type NodeDefinition,
-  type NodeStructure,
   defineNode,
   isOwnedDefinition,
   validateStructure
 } from './nodes.js'
-import type { DeepReadonly, DocumentInput, NodeVariant } from './spi.js'
+
+export type { DocumentSchema }
+
+interface SchemaOptions<Definition extends NodeDefinition> {
+  readonly definitions: Iterable<Definition>
+}
+
+type VariantOf<D> = D extends NodeDefinition<infer Variant> ? Variant : never
+
+export function createDocumentSchema<Definition extends NodeDefinition>(
+  options: SchemaOptions<Definition>
+): DocumentSchema<VariantOf<Definition>>
+export function createDocumentSchema<Variant extends NodeVariant = never>(
+  options?: Partial<SchemaOptions<NodeDefinition<Variant>>>
+): DocumentSchema<Variant>
+export function createDocumentSchema({
+  definitions
+}: Partial<SchemaOptions<NodeDefinition>> = {}): DocumentSchema {
+  return new DocumentSchema(definitions)
+}
 
 /** Immutable node contracts, selected independently from render handlers. */
-export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
+class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
   readonly #definitions: ReadonlyMap<string, NodeDefinition>
-  readonly #structures: ReadonlyMap<string, NodeStructure>
   #unknown: 'preserve' | 'reject' = 'reject'
 
   constructor(definitions: Iterable<NodeDefinition<Variant>> = []) {
     const contracts = new Map<string, NodeDefinition>()
-    const structures = new Map<string, NodeStructure>()
 
     for (const input of definitions) {
       const definition = isOwnedDefinition(input)
         ? input
-        : defineNode(input.kind, input.validateData, input.structure)
+        : defineNode({
+            kind: input.kind,
+            data: input.validateData.bind(input),
+            structure: input.structure
+          })
 
       const previous = contracts.get(definition.kind)
       if (previous && previous !== definition) {
@@ -32,11 +59,9 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
       }
 
       contracts.set(definition.kind, definition)
-      structures.set(definition.kind, definition.structure)
     }
 
     this.#definitions = contracts
-    this.#structures = structures
     Object.freeze(this)
   }
 
@@ -56,13 +81,15 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
   }
 
   /** Add application contracts without changing the original schema. */
-  extend<Additional extends NodeVariant>(
-    definitions: Iterable<NodeDefinition<Additional>>
-  ): DocumentSchema<Variant | Additional> {
-    const extended = new DocumentSchema<Variant | Additional>([
+  extend<Definition extends NodeDefinition>({
+    definitions
+  }: SchemaOptions<Definition>): DocumentSchema<
+    Variant | VariantOf<Definition>
+  > {
+    const extended = new DocumentSchema<Variant | VariantOf<Definition>>([
       ...this.#definitions.values(),
       ...definitions
-    ] as NodeDefinition<Variant | Additional>[])
+    ] as NodeDefinition<Variant | VariantOf<Definition>>[])
 
     extended.#unknown = this.#unknown
     return extended
@@ -75,19 +102,7 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
     return open
   }
 
-  /** Validate and own external input, or reuse an already owned document. */
-  createDocument(
-    input: DocumentInput,
-    options: { limits?: Readonly<DocumentLimits> | undefined } = {}
-  ): Document<Variant> {
-    if (input instanceof Document) {
-      return input.withSchema(this, options.limits)
-    }
-
-    return new Document(input, { ...options, schema: this })
-  }
-
-  assertCompatible(other: DocumentSchema): void {
+  [assertCompatible](other: DocumentSchema): void {
     for (const [kind, definition] of this.#definitions) {
       const previous = other.#definitions.get(kind)
       if (
@@ -100,8 +115,16 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
     }
   }
 
-  /** Called only after the document has been snapshotted and source-checked. */
-  validate(context: Document): void {
+  /** Return a view whose available definitions belong to this schema. */
+  validate<Facts, Marker>(
+    document: SyntaxDocument<NodeVariant, Facts, Marker>
+  ): SyntaxDocument<Variant, Facts, Marker>
+  validate(document: Document): Document<Variant>
+  validate(document: Document): Document<Variant> {
+    return document[selectSchema](this)
+  }
+
+  [validateSnapshot](context: Document): void {
     for (const node of context.walk()) {
       const definition = this.#definitions.get(node.kind)
       const path = () => context.location(node).path
@@ -109,7 +132,8 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
       if (!definition) {
         if (this.#unknown === 'reject') {
           throw new DocumentValidationError('Unknown node kind: ' + node.kind, {
-            path: path()
+            path: path(),
+            span: node.span
           })
         }
 
@@ -121,12 +145,18 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
           throw new DocumentValidationError(
             'Invalid node payload: ' + node.kind,
             {
-              path: path() + '.data'
+              path: path() + '.data',
+              span: node.span
             }
           )
         }
 
-        validateStructure(node, this.#structures)
+        validateStructure(
+          context,
+          node,
+          definition.structure,
+          this.#definitions
+        )
       } catch (cause) {
         if (cause instanceof DocumentValidationError) throw cause
 
@@ -134,12 +164,9 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
           cause instanceof Error
             ? cause.message
             : 'Invalid node structure: ' + node.kind,
-          { path: path(), cause }
+          { path: path(), span: node.span, cause }
         )
       }
     }
   }
 }
-
-/** Grammar-independent snapshots accept opaque nodes without assigning payload types. */
-export const opaqueDocumentSchema = new DocumentSchema().withUnknownNodes()

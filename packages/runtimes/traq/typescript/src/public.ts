@@ -16,7 +16,11 @@ export {
   MarkdownError,
   type MarkdownErrorCode
 } from '@traq-flavored-markdown/sdk'
-export { SourceText, type Span } from '@traq-flavored-markdown/core'
+export {
+  SourceEditError,
+  SourceText,
+  type Span
+} from '@traq-flavored-markdown/core'
 
 export type { NodeVariant }
 export type Document = CoreDocument<NodeVariant>

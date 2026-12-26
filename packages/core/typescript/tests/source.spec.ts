@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import sourceFixtures from '../../../../tests/fixtures/source-spans.json' with { type: 'json' }
 import type { Node } from '../src/ast.js'
 import { Document } from '../src/document.js'
+import { SourceEditError } from '../src/errors.js'
 import { SourceText } from '../src/source.js'
 
 test('UTF-8 and UTF-16 offsets roundtrip scalar boundaries and preserve original spelling', () => {
@@ -100,6 +101,38 @@ test('source operations reject invalid UTF-8 boundaries and conflicting edits', 
       { span: { start: 3, end: 4 }, text: 'two' }
     ])
   ).toThrow(/Overlapping or unordered/)
+})
+
+test('edit diagnostics retain the failing index and byte span across mutations', () => {
+  const source = new SourceText('猫x')
+
+  for (const [span, text, code] of [
+    [{ start: 1, end: 3 }, '', 'invalid_edit'],
+    [{ start: 0, end: 3 }, '', 'invalid_edit'],
+    [{ start: 3, end: 4 }, '\ud800', 'invalid_utf8']
+  ] as const) {
+    let failure: unknown
+    const original = { ...span }
+
+    try {
+      source.replace([
+        { span: { start: 0, end: 3 }, text: '犬' },
+        { span: original, text }
+      ])
+    } catch (error) {
+      failure = error
+    }
+
+    Object.assign(original, { start: 99 })
+    expect(failure).toBeInstanceOf(SourceEditError)
+    expect(failure).toMatchObject({
+      code,
+      operation: 'replace',
+      index: 1,
+      span
+    })
+    expect(source.text).toBe('猫x')
+  }
 })
 
 test('document contexts own snapshots without freezing or trusting mutable caller nodes', () => {

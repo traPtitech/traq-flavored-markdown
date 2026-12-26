@@ -1,7 +1,8 @@
 import { html } from '@traq-flavored-markdown/core/renderer'
-import type {
-  DocumentTree as Document,
-  NodeInput as Node
+import {
+  type DocumentTree as Document,
+  type NodeInput as Node,
+  createDocument
 } from '@traq-flavored-markdown/core/spi'
 import { names, schema } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { expect, test } from 'bun:test'
@@ -20,7 +21,7 @@ test('empty highlighted HTML is explicit while undefined selects escaped source'
     ]
   }
 
-  const input = schema.createDocument(document)
+  const input = createDocument({ schema, input: document })
   expect(
     createHtmlRenderer({
       highlight: () => ({ content: '' })
@@ -66,13 +67,13 @@ test('display defaults resolve undefined before HTML and link handlers run', () 
 
   expect(
     createHtmlRenderer({ rawHtml: undefined }).render(
-      schema.createDocument(raw)
+      createDocument({ schema, input: raw })
     )
   ).toBe('&lt;script&gt;evil()&lt;/script&gt;')
 
   expect(
     createHtmlRenderer({ rawHtml: 'passthrough' }).render(
-      schema.createDocument(raw)
+      createDocument({ schema, input: raw })
     )
   ).toBe(source)
 
@@ -96,7 +97,7 @@ test('display defaults resolve undefined before HTML and link handlers run', () 
 
   expect(
     createHtmlRenderer({ validateLink: undefined }).render(
-      schema.createDocument(unsafe)
+      createDocument({ schema, input: unsafe })
     )
   ).toBe('x')
 })
@@ -127,7 +128,7 @@ test('rejected images use the link policy and escape their labels and attributes
     createHtmlRenderer({
       validateImage: () => false,
       linkAttributes: { target: '_blank', rel: 'noopener' }
-    }).render(schema.createDocument(document))
+    }).render(createDocument({ schema, input: document }))
   ).toBe(
     '<a href="https://example.test/a.png?a=1&amp;b=2" title="a&quot;b" target="_blank" rel="noopener">&lt;image&gt;&amp;</a>'
   )
@@ -136,14 +137,14 @@ test('rejected images use the link policy and escape their labels and attributes
     createHtmlRenderer({
       validateImage: () => false,
       linkAttributes: { HREF: 'javascript:bad' }
-    }).render(schema.createDocument(document))
+    }).render(createDocument({ schema, input: document }))
   ).toThrow(/Conflicting HTML attribute/)
 
   expect(
     createHtmlRenderer({
       validateImage: () => false,
       validateLink: () => false
-    }).render(schema.createDocument(document))
+    }).render(createDocument({ schema, input: document }))
   ).toBe('&lt;image&gt;&amp;')
 })
 
@@ -189,7 +190,7 @@ test('a rejected image inside a link keeps the enclosing destination even when i
     createHtmlRenderer({
       validateImage: () => false,
       validateLink: url => url === destination
-    }).render(schema.createDocument(document))
+    }).render(createDocument({ schema, input: document }))
   ).toBe(`<a href="${destination}">badge</a>`)
 })
 
@@ -238,7 +239,7 @@ test('list layout uses visible children and applies item replacement through ren
 
   const view = createHtmlRenderer()
 
-  const owned = schema.createDocument(document)
+  const owned = createDocument({ schema, input: document })
   const items = owned.children[0]!.children
   expect(view.render(owned)).toBe(
     '<ol start="3">\n<li>a</li>\n<li>b</li>\n</ol>\n'

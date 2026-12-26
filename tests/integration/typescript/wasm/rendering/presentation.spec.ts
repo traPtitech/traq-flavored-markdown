@@ -1,3 +1,4 @@
+import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
 import * as rendering from '../../../../support/traq-markdown.ts'
@@ -237,9 +238,12 @@ test('the document schema rejects forged table alignment metadata', () => {
   const table = document.children[0]!
   const forged = { ...table, data: { alignments: ['left;position:fixed'] } }
   expect(() =>
-    rendering.schema.createDocument({
-      source: document.source.text,
-      children: [forged]
+    createDocument({
+      schema: rendering.schema,
+      input: {
+        source: document.source.text,
+        children: [forged]
+      }
     })
   ).toThrow(/Invalid node payload/)
 })

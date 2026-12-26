@@ -9,13 +9,32 @@ export { JsonSnapshot, encodeJson, JsonBoundaryError } from './bounded-json.js'
 export type { JsonLimits, JsonFailure } from './bounded-json.js'
 export type Check = (value: unknown) => boolean
 type Checked<C> = C extends (value: unknown) => value is infer T ? T : unknown
-type Shape<S> = { [K in keyof S]: Checked<S[K]> }
+export type Shape<S> = { [K in keyof S]: Checked<S[K]> }
 
 export const string = (value: unknown): value is string =>
   typeof value === 'string'
 
 export const boolean = (value: unknown): value is boolean =>
   typeof value === 'boolean'
+
+function checkOwn(value: object, key: PropertyKey, check: Check): boolean {
+  const field = Object.getOwnPropertyDescriptor(value, key)
+  return field !== undefined && 'value' in field && check(field.value)
+}
+
+export function arrayOf<C extends Check>(check: C, min = 0, max = Infinity) {
+  return (value: unknown): value is Checked<C>[] => {
+    if (!Array.isArray(value) || value.length < min || value.length > max) {
+      return false
+    }
+
+    for (let index = 0; index < value.length; index++) {
+      if (!checkOwn(value, index, check)) return false
+    }
+
+    return true
+  }
+}
 
 export const uint = (value: unknown): value is number =>
   typeof value === 'number' &&
@@ -46,13 +65,14 @@ export function fields<
 ): value is Shape<R> & Partial<Shape<O>> {
   return (
     object(value) &&
-    Object.entries(required).every(
-      ([key, check]) => Object.hasOwn(value, key) && check(value[key])
+    Object.entries(required).every(([key, check]) =>
+      checkOwn(value, key, check)
     ) &&
-    Object.entries(value).every(
-      ([key, item]) =>
-        Object.hasOwn(required, key) ||
-        (Object.hasOwn(optional, key) && (optional[key]?.(item) ?? false))
+    Object.entries(optional).every(
+      ([key, check]) => !(key in value) || checkOwn(value, key, check)
+    ) &&
+    Object.keys(value).every(
+      key => Object.hasOwn(required, key) || Object.hasOwn(optional, key)
     )
   )
 }

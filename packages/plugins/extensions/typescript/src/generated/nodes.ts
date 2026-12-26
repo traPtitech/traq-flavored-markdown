@@ -1,10 +1,11 @@
 // Generated from Rust node payload types. Do not edit.
 import {
   type DeepReadonly,
-  DocumentSchema,
+  createDocumentSchema,
   defineNode
 } from '@traq-flavored-markdown/core'
 import {
+  arrayOf,
   boolean,
   fields,
   nullable,
@@ -85,16 +86,9 @@ function validateStrikethrough(value: unknown): value is Strikethrough {
 
 function validateTable(value: unknown): value is Table {
   return ((value: unknown) =>
-    fields(
-      value,
-      {
-        alignments: (value: unknown) =>
-          Array.isArray(value) &&
-          value.every(nullable(validateAlignment)) &&
-          value.length >= 1
-      },
-      {}
-    ))(value)
+    fields(value, { alignments: arrayOf(nullable(validateAlignment), 1) }, {}))(
+    value
+  )
 }
 
 function validateAlignment(value: unknown): boolean {
@@ -113,48 +107,77 @@ export const names = Object.freeze({
 } as const)
 
 export const definitions = Object.freeze({
-  BlockMath: defineNode(names.BlockMath, validateBlockMath, {
-    role: 'block',
-    children: { kind: 'leaf' }
+  BlockMath: defineNode({
+    kind: names.BlockMath,
+    data: validateBlockMath,
+    structure: { role: 'block', children: { kind: 'leaf' } }
   }),
-  Cell: defineNode(names.Cell, validateCell, {
-    role: 'structural',
-    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  Cell: defineNode({
+    kind: names.Cell,
+    data: validateCell,
+    structure: {
+      role: 'structural',
+      children: { kind: 'roles', roles: ['inline'], nonempty: false },
+      parents: ['extensions.header_row', 'extensions.row']
+    }
   }),
-  HeaderRow: defineNode(names.HeaderRow, validateHeaderRow, {
-    role: 'structural',
-    children: { kind: 'types', types: ['extensions.cell'], nonempty: true }
+  HeaderRow: defineNode({
+    kind: names.HeaderRow,
+    data: validateHeaderRow,
+    structure: {
+      role: 'structural',
+      children: { kind: 'types', types: ['extensions.cell'], nonempty: true },
+      parents: ['extensions.table']
+    }
   }),
-  InlineMath: defineNode(names.InlineMath, validateInlineMath, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  InlineMath: defineNode({
+    kind: names.InlineMath,
+    data: validateInlineMath,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
   }),
-  Mark: defineNode(names.Mark, validateMark, {
-    role: 'inline',
-    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  Mark: defineNode({
+    kind: names.Mark,
+    data: validateMark,
+    structure: {
+      role: 'inline',
+      children: { kind: 'roles', roles: ['inline'], nonempty: false }
+    }
   }),
-  Row: defineNode(names.Row, validateRow, {
-    role: 'structural',
-    children: { kind: 'types', types: ['extensions.cell'], nonempty: true }
+  Row: defineNode({
+    kind: names.Row,
+    data: validateRow,
+    structure: {
+      role: 'structural',
+      children: { kind: 'types', types: ['extensions.cell'], nonempty: true },
+      parents: ['extensions.table']
+    }
   }),
-  Strikethrough: defineNode(names.Strikethrough, validateStrikethrough, {
-    role: 'inline',
-    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  Strikethrough: defineNode({
+    kind: names.Strikethrough,
+    data: validateStrikethrough,
+    structure: {
+      role: 'inline',
+      children: { kind: 'roles', roles: ['inline'], nonempty: false }
+    }
   }),
-  Table: defineNode(names.Table, validateTable, {
-    role: 'block',
-    children: {
-      kind: 'sequence',
-      prefix: ['extensions.header_row'],
-      rest: 'extensions.row',
-      arityField: 'alignments'
+  Table: defineNode({
+    kind: names.Table,
+    data: validateTable,
+    structure: {
+      role: 'block',
+      children: {
+        kind: 'sequence',
+        prefix: ['extensions.header_row'],
+        rest: 'extensions.row',
+        arityField: 'alignments'
+      }
     }
   })
 })
 
-export const schema = new DocumentSchema<NodeVariant>(
-  Object.values(definitions)
-)
+export const schema = createDocumentSchema<NodeVariant>({
+  definitions: Object.values(definitions)
+})
 
 // Check this payload only; children can still contain unknown nodes.
 export function isKnownNode<T extends { kind: string; data: unknown }>(

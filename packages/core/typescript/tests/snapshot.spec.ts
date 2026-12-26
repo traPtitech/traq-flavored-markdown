@@ -1,0 +1,144 @@
+import {
+  Document,
+  FlatInput,
+  type FlatRecord,
+  type NodeInput,
+  documentLimits
+} from '@traq-flavored-markdown/core/spi'
+import { expect, test } from 'bun:test'
+
+const node = (start = 0, end = 0) => ({
+  kind: 'part',
+  span: { start, end },
+  data: 'é'
+})
+
+function inputs(children: NodeInput[]) {
+  const parent = node(0, 4)
+
+  return [
+    { source: '猫ab', children: [{ ...parent, children }] },
+    new FlatInput('猫ab', [
+      { node: parent, parent: -1, end: children.length + 1 },
+      ...children.map((node, index) => ({ node, parent: 0, end: index + 2 }))
+    ])
+  ]
+}
+
+test('tree and flat readers share depth, node and cumulative payload budgets', () => {
+  const limits = { depth: 2, nodes: 3, payloadBytes: 6, sourceBytes: 5 }
+
+  for (const input of inputs([node(0, 3), node(3, 4)])) {
+    const document = new Document(input, { limits })
+    expect(document.nodeCount).toBe(3)
+    expect(document.subtreeEnd(document.nodeAt(0))).toBe(3)
+    expect(document.parentOf(document.nodeAt(2))).toBe(document.nodeAt(0))
+    expect(Object.isFrozen(document.children)).toBe(true)
+    expect(Object.isFrozen(document.children[0]!.children)).toBe(true)
+
+    for (const [key, resource] of [
+      ['depth', 'depth'],
+      ['nodes', 'nodes'],
+      ['payloadBytes', 'payload_bytes'],
+      ['sourceBytes', 'source_bytes']
+    ] as const) {
+      expect(
+        () =>
+          new Document(input, { limits: { ...limits, [key]: limits[key] - 1 } })
+      ).toThrow(expect.objectContaining({ code: 'resource_limit', resource }))
+    }
+  }
+})
+
+test('tree and flat readers reject invalid spans and shared node identities', () => {
+  const shared = node()
+
+  for (const [children, reason] of [
+    [[node(0, 1)], /span/],
+    [[node(0, 5)], /span/],
+    [[node(0, 3), node(0, 4)], /span/],
+    [[shared, shared], /tree/]
+  ] as const) {
+    for (const input of inputs([...children])) {
+      expect(() => new Document(input)).toThrow(reason)
+    }
+  }
+})
+
+test('deep documents are bounded by the configured depth independently of the call stack', () => {
+  const depth = 4096
+  const limits = { ...documentLimits, depth }
+  const records: FlatRecord[] = []
+  let children: NodeInput[] = []
+
+  for (let index = 0; index < depth; index++) {
+    records.push({ node: node(), parent: index - 1, end: depth })
+    children = [{ ...node(), children }]
+  }
+
+  for (const input of [{ source: '', children }, new FlatInput('', records)]) {
+    const document = new Document(input, { limits })
+    expect(document.nodeCount).toBe(depth)
+    expect(document.subtreeEnd(document.nodeAt(0))).toBe(depth)
+  }
+})
+
+test('oversized arrays fail the node budget before reading any entries', () => {
+  const size = documentLimits.nodes + 1
+
+  for (const input of [
+    { source: '', children: new Array<NodeInput>(size) },
+    {
+      source: '',
+      children: [{ ...node(), children: new Array<NodeInput>(size - 1) }]
+    },
+    new FlatInput('', new Array<FlatRecord>(size))
+  ]) {
+    expect(() => new Document(input)).toThrow(/node limit/)
+  }
+})
+
+test('flat rows stay inside the active subtree and keep the immediate parent', () => {
+  for (const [parent, end] of [
+    [-1, 2],
+    [0, 3]
+  ] as const) {
+    const input = new FlatInput('', [
+      { node: node(), parent: -1, end: 2 },
+      { node: node(), parent, end },
+      { node: node(), parent: -1, end: 3 }
+    ])
+
+    expect(() => new Document(input)).toThrow(
+      expect.objectContaining({ path: '$.children[0].children[0]' })
+    )
+  }
+})
+
+test('flat input fields and array entries never invoke accessors', () => {
+  let reads = 0
+  const descriptor = {
+    get() {
+      reads++
+      return 0
+    },
+    enumerable: true
+  }
+  const row = { node: node(), parent: -1, end: 1 }
+
+  for (const input of [
+    Object.defineProperty(new FlatInput('', [row]), 'records', descriptor),
+    new FlatInput('', Object.defineProperty([row], '0', descriptor)),
+    new FlatInput('', [Object.defineProperty({ ...row }, 'end', descriptor)]),
+    new FlatInput('', [
+      Object.defineProperty({ ...row }, 'parent', descriptor)
+    ]),
+    new FlatInput('', [
+      { ...row, node: Object.defineProperty(node(), 'data', descriptor) }
+    ])
+  ]) {
+    expect(() => new Document(input)).toThrow(/accessors/)
+  }
+
+  expect(reads).toBe(0)
+})

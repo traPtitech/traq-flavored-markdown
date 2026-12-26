@@ -1,8 +1,9 @@
 import { defineNode } from '@traq-flavored-markdown/core'
 import { createRenderer, html } from '@traq-flavored-markdown/core/renderer'
-import type {
-  DocumentTree as Document,
-  NodeInput as Node
+import {
+  type DocumentTree as Document,
+  type NodeInput as Node,
+  createDocument
 } from '@traq-flavored-markdown/core/spi'
 import {
   definitions,
@@ -51,9 +52,13 @@ function document(): Document {
 test('table nodes share dispatch, ancestry, column alignment and node-bound plans', () => {
   const ancestry: string[][] = []
 
-  const textDefinition = defineNode('text', () => true, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  const textDefinition = defineNode({
+    kind: 'text',
+    data: () => true,
+    structure: {
+      role: 'inline',
+      children: { kind: 'leaf' }
+    }
   })
 
   const view = createRenderer(handlers => {
@@ -69,7 +74,10 @@ test('table nodes share dispatch, ancestry, column alignment and node-bound plan
       )
     )
   })
-  const input = schema.extend([textDefinition]).createDocument(document())
+  const input = createDocument({
+    schema: schema.extend({ definitions: [textDefinition] }),
+    input: document()
+  })
   const table = input.children[0]!
   const [header, body] = table.children
   const cell = header?.children[0]
@@ -105,7 +113,7 @@ test('custom math adapters are optional and missing adapters preserve escaped so
   }
 
   expect(
-    createRenderer(createHtmlPlugin()).render(schema.createDocument(input))
+    createRenderer(createHtmlPlugin()).render(createDocument({ schema, input }))
   ).toBe('$&lt;x&gt;$')
 
   const seen: unknown[][] = []
@@ -117,14 +125,14 @@ test('custom math adapters are optional and missing adapters preserve escaped so
     }
   })
 
-  expect(createRenderer(custom).render(schema.createDocument(input))).toBe(
+  expect(createRenderer(custom).render(createDocument({ schema, input }))).toBe(
     '<span class="formula">&lt;x&gt;</span>'
   )
 
   expect(seen).toEqual([['<x>', false]])
 
   const text = createHtmlPlugin({ math: () => '<math />' })
-  expect(createRenderer(text).render(schema.createDocument(input))).toBe(
+  expect(createRenderer(text).render(createDocument({ schema, input }))).toBe(
     '&lt;math /&gt;'
   )
 })
@@ -135,15 +143,18 @@ test('KaTeX global definitions stay within the expression being rendered', () =>
   const renderer = createRenderer(createHtmlPlugin({ math }))
   const render = (tex: string) => {
     const source = '$' + tex + '$'
-    const document = schema.createDocument({
-      source,
-      children: [
-        {
-          kind: names.InlineMath,
-          data: { tex },
-          span: { start: 0, end: source.length }
-        }
-      ]
+    const document = createDocument({
+      schema,
+      input: {
+        source,
+        children: [
+          {
+            kind: names.InlineMath,
+            data: { tex },
+            span: { start: 0, end: source.length }
+          }
+        ]
+      }
     })
     return renderer.render(document)
   }

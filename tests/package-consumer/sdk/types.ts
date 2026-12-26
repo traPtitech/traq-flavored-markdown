@@ -151,7 +151,7 @@ void browserSyntax.detachedMarkers
 const browserOptions: PlainTextRendererOptions = { whitespace: 'preserve' }
 const embeddedKind: EmbeddedKind | undefined =
   output.references.embeddings[0]?.type
-schema.createDocument(browserDocument)
+schema.validate(browserDocument)
 browserRuntime.createPlainTextRenderer(browserOptions)
 void [browserSyntax, embeddedKind]
 

@@ -1,3 +1,4 @@
+import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { parseResourceLink } from '@traq-flavored-markdown/profile-traq/messages'
 import { ast, combine } from '@traq-flavored-markdown/traq'
 import { expect, test } from 'bun:test'
@@ -304,9 +305,12 @@ test('traQ condensed flattens full-document block structure and break nodes', ()
   expect(
     view
       .prepare(
-        schema.withUnknownNodes().createDocument({
-          source: '<unknown>',
-          children: [{ kind: 'custom', span: { start: 0, end: 9 }, data: {} }]
+        createDocument({
+          schema: schema.withUnknownNodes(),
+          input: {
+            source: '<unknown>',
+            children: [{ kind: 'custom', span: { start: 0, end: 9 }, data: {} }]
+          }
         })
       )
       .renderCondensed()

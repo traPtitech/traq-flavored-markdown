@@ -1,6 +1,7 @@
 import type { NodeVariant, Span } from './ast.js'
-import type { Document } from './document.js'
+import { Document, type DocumentLimits, selectSchema } from './document.js'
 import type { FlatInput } from './document/snapshot.js'
+import type { DocumentSchema } from './schema.js'
 
 export * from './ast.js'
 export { Document, type DocumentOptions } from './document.js'
@@ -17,3 +18,18 @@ export interface DocumentTree {
 }
 
 export type DocumentInput = DocumentTree | Document | FlatInput
+
+/** Validate decoded input and share ownership with an existing snapshot. */
+export function createDocument<Variant extends NodeVariant>({
+  input,
+  schema,
+  limits
+}: {
+  readonly input: DocumentInput
+  readonly schema: DocumentSchema<Variant>
+  readonly limits?: Readonly<DocumentLimits> | undefined
+}): Document<Variant> {
+  if (input instanceof Document) return input[selectSchema](schema, limits)
+
+  return new Document(input, { schema, limits })
+}

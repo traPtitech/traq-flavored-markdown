@@ -83,8 +83,9 @@ Kotlin string indices and byte boundaries. `replace` takes ordered, disjoint
 edits in the original coordinates. Parse the resulting source to recompute
 spans and payloads, as in the [source editing example](../../examples/traq/kotlin/src/commonMain/kotlin/06_edit_source.kt).
 
-Catch `ValidationError` to inspect `code`, `path`, optional `resource` and
-`span`. The shared limits are available in `documentLimits`.
+Catch `ValidationError` to inspect `code`, `path` and the available `nodePath`
+and `span`. A resource failure carries `resource`, `limit` and, when measured,
+`actual`. The shared limits are available in `documentLimits`.
 
 Codecs that inspect schema fields or construct records from untyped values
 must opt in to `jp.traq.markdown.core.schema.SchemaIntrospectionApi`.
@@ -157,13 +158,41 @@ usable after the parser is released. Leaves expose an empty `children` array.
   and `nextSiblingOf(node)` check membership in the document.
 - `document.source.slice(span)` reads a half-open range of UTF-8 bytes.
   `utf16Range(span)` and `byteSpan(range)` translate boundaries for string editing.
+- `document.source.replace(edits)` reports a `SourceEditError` with the edit
+  index and byte span for invalid ranges, ordering or replacement text.
 - `document.matches(node, definition)` narrows the selected node while its descendants
   retain their own payload types.
 
-Codec and extension authors can import input types from `@traq-flavored-markdown/core/spi`.
-`applicationSchema.createDocument(rawDocument)` validates and freezes a snapshot.
-The same schema can reuse its validation. A different schema checks the full tree,
-including the roles that child definitions assign to nodes.
+Use a schema to validate a parsed document against the application's node definitions.
+
+```ts
+import { createDocumentSchema, defineNode } from '@traq-flavored-markdown/core'
+import { string } from '@traq-flavored-markdown/core/validation'
+
+const badge = defineNode({
+  kind: 'app.badge',
+  data: { label: string },
+  structure: { role: 'inline', children: 'leaf' }
+})
+
+const badgeSchema = createDocumentSchema({ definitions: [badge] })
+const appSchema = profileSchema.extend({ definitions: [badge] })
+const checked = appSchema.validate(document)
+```
+
+The independent `badgeSchema` accepts only badges. The extended schema checks
+the full tree against profile and application definitions, including child
+roles and any required direct parents. The checked view shares its source,
+node identities and traversal order with the original document. Each view
+retains its own set of validated definitions.
+
+`DocumentValidationError` carries a field path and, for node failures, the
+sequence of child indices in `nodePath`. Limit errors report `resource` and
+`limit`, including a zero limit. `actual` is present when the amount was measured.
+
+Codec and runtime authors can import `createDocument` from
+`@traq-flavored-markdown/core/spi`. Call `createDocument({ input, schema, limits })`
+to validate decoded tree or flat input and own an immutable snapshot.
 
 `createRenderer(configure)` calls a `RenderPlugin` with a handler registry.
 Use `handlers.add(definition, handler)`, `replace`, `wrap` and `attributes` during configuration.

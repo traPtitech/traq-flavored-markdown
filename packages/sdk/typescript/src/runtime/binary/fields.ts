@@ -133,7 +133,8 @@ export class Writer {
 interface Field {
   read(r: Reader): unknown
   write(w: Writer, value: unknown): void
-  tag?: string
+  literal?: string
+  tag?: { name: string; value: string }
 }
 
 function field(shape: unknown, depth = 0): Field {
@@ -187,13 +188,13 @@ function field(shape: unknown, depth = 0): Field {
   if (!object(shape) || Object.keys(shape).length !== 1) return invalid()
 
   if (typeof shape.literal === 'string') {
-    const tag = shape.literal
+    const literal = shape.literal
 
     return {
-      tag,
-      read: () => tag,
+      literal,
+      read: () => literal,
       write: (_, v) => {
-        if (v !== tag) invalid()
+        if (v !== literal) invalid()
       }
     }
   }
@@ -242,6 +243,7 @@ function field(shape: unknown, depth = 0): Field {
         !Array.isArray(entry) ||
         entry.length !== 2 ||
         typeof entry[0] !== 'string' ||
+        !entry[0] ||
         entry[0] === '__proto__' ||
         names.has(entry[0])
       ) {
@@ -251,10 +253,12 @@ function field(shape: unknown, depth = 0): Field {
       names.add(entry[0])
       return [entry[0], nested(entry[1])] as const
     })
-    const tag = fields.find(([name]) => name === 'type')?.[1].tag
+    const tags = fields.flatMap(([name, item]) =>
+      item.literal === undefined ? [] : [{ name, value: item.literal }]
+    )
 
     return {
-      ...(tag !== undefined ? { tag } : {}),
+      ...(tags.length === 1 && { tag: tags[0]! }),
       read(r) {
         const data: Record<string, unknown> = {}
         for (const [name, item] of fields) data[name] = item.read(r)
@@ -272,12 +276,27 @@ function field(shape: unknown, depth = 0): Field {
 
   if (Array.isArray(shape.choice)) {
     const items = shape.choice.map(nested)
+    const discriminator = items[0]?.tag?.name
+    if (!discriminator) return invalid()
+
+    const indices = new Map<string, number>()
+
+    for (const [index, { tag }] of items.entries()) {
+      if (!tag?.value || tag.name !== discriminator || indices.has(tag.value)) {
+        return invalid()
+      }
+
+      indices.set(tag.value, index)
+    }
 
     return {
       read: r => (items[r.uint()] ?? invalid()).read(r),
       write(w, v) {
-        if (!object(v) || typeof v.type !== 'string') return invalid()
-        const index = items.findIndex(item => item.tag === v.type)
+        if (!object(v) || !Object.hasOwn(v, discriminator)) return invalid()
+        const tag = v[discriminator]
+        if (typeof tag !== 'string') return invalid()
+
+        const index = indices.get(tag) ?? invalid()
         w.uint(index)
         items[index]!.write(w, v)
       }

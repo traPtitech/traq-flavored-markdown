@@ -25,10 +25,10 @@ export type Node<Kind extends NodeVariant = NodeVariant> =
 export type { Location } from './document/snapshot.js'
 export { SourceText } from './source.js'
 export type { SourceEdit } from './source.js'
-export type { Document } from './document.js'
+export type { Document, SyntaxDocument } from './document.js'
 export { documentLimits, type DocumentLimits } from './document.js'
-export { DocumentSchema } from './schema.js'
-export { DocumentValidationError } from './errors.js'
+export { createDocumentSchema, type DocumentSchema } from './schema.js'
+export { DocumentValidationError, SourceEditError } from './errors.js'
 export { defineNode } from './nodes.js'
 export { definePlugin, defineVariant, type Plugin } from './plugin.js'
 export type {

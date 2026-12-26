@@ -1,8 +1,9 @@
 import { createRenderer, html } from '@traq-flavored-markdown/core/renderer'
 import {
   Document,
-  DocumentSchema,
   type NodeInput,
+  createDocument,
+  createDocumentSchema,
   defineNode,
   documentLimits
 } from '@traq-flavored-markdown/core/spi'
@@ -11,30 +12,30 @@ import { expect, test } from 'bun:test'
 import type { Node } from '../src/ast.js'
 
 test('rendering a link label propagates link context through descendants within one call', () => {
-  const anchor = defineNode('anchor', () => true)
-  const wrapper = defineNode('wrapper', () => true)
-  const reset = defineNode('reset', () => true)
-  const value = defineNode('value', () => true)
-  const document = new DocumentSchema([
-    anchor,
-    wrapper,
-    reset,
-    value
-  ]).createDocument({
-    source: 'x',
-    children: [
-      ['anchor', 'wrapper', 'reset', 'value'].reduceRight<
-        NodeInput | undefined
-      >(
-        (child, kind) => ({
-          kind,
-          data: {},
-          span: { start: 0, end: 1 },
-          children: child ? [child] : []
-        }),
-        undefined
-      )!
-    ]
+  const anchor = defineNode({ kind: 'anchor', data: () => true })
+  const wrapper = defineNode({ kind: 'wrapper', data: () => true })
+  const reset = defineNode({ kind: 'reset', data: () => true })
+  const value = defineNode({ kind: 'value', data: () => true })
+  const document = createDocument({
+    schema: createDocumentSchema({
+      definitions: [anchor, wrapper, reset, value]
+    }),
+    input: {
+      source: 'x',
+      children: [
+        ['anchor', 'wrapper', 'reset', 'value'].reduceRight<
+          NodeInput | undefined
+        >(
+          (child, kind) => ({
+            kind,
+            data: {},
+            span: { start: 0, end: 1 },
+            children: child ? [child] : []
+          }),
+          undefined
+        )!
+      ]
+    }
   })
 
   const view = createRenderer(handlers => {
@@ -55,7 +56,7 @@ test('rendering a link label propagates link context through descendants within 
 
 test('every render plan node must belong to the document before dispatch', () => {
   let calls = 0
-  const text = defineNode('text', () => true)
+  const text = defineNode({ kind: 'text', data: () => true })
   const view = createRenderer(handlers =>
     handlers.add(text, () => {
       calls++
@@ -66,9 +67,9 @@ test('every render plan node must belong to the document before dispatch', () =>
     source: 'x',
     children: [{ kind: 'text', data: {}, span: { start: 0, end: 1 } }]
   }
-  const schema = new DocumentSchema([text])
-  const document = schema.createDocument(input)
-  const foreign = schema.createDocument(input).nodeAt(0)
+  const schema = createDocumentSchema({ definitions: [text] })
+  const document = createDocument({ schema, input })
+  const foreign = createDocument({ schema, input }).nodeAt(0)
 
   for (const plan of [
     { roots: [foreign] },
@@ -83,16 +84,19 @@ test('every render plan node must belong to the document before dispatch', () =>
 
 test('typed handlers reuse the documents validated payload and snapshot', () => {
   let validations = 0
-  const text = defineNode('text', (value): value is { value: string } => {
-    validations++
-    return (
-      !!value &&
-      typeof value === 'object' &&
-      'value' in value &&
-      typeof value.value === 'string'
-    )
+  const text = defineNode({
+    kind: 'text',
+    data: (value): value is { value: string } => {
+      validations++
+      return (
+        !!value &&
+        typeof value === 'object' &&
+        'value' in value &&
+        typeof value.value === 'string'
+      )
+    }
   })
-  const schema = new DocumentSchema([text])
+  const schema = createDocumentSchema({ definitions: [text] })
   const view = createRenderer(handlers =>
     handlers.add(text, node => node.data.value)
   )
@@ -102,24 +106,27 @@ test('typed handlers reuse the documents validated payload and snapshot', () => 
     span: { start: 0, end: 0 }
   }
   const input = { source: '', children: [node] }
-  const document = schema.createDocument(input)
+  const document = createDocument({ schema, input })
 
   expect(view.render(document)).toBe('&lt;猫&gt;')
   node.data.value = 'edited'
   expect(view.render(document)).toBe('&lt;猫&gt;')
   expect(validations).toBe(1)
-  expect(view.render(schema.createDocument(input))).toBe('edited')
+  expect(view.render(createDocument({ schema, input }))).toBe('edited')
   expect(() =>
-    schema.createDocument({
-      ...input,
-      children: [{ ...node, data: { value: 42 } }]
+    createDocument({
+      schema,
+      input: {
+        ...input,
+        children: [{ ...node, data: { value: 42 } }]
+      }
     })
   ).toThrow(/Invalid node payload/)
 })
 
 test('subtree rendering keeps ancestry and escapes replacement text', () => {
-  const container = defineNode('container', () => true)
-  const text = defineNode('text', () => true)
+  const container = defineNode({ kind: 'container', data: () => true })
+  const text = defineNode({ kind: 'text', data: () => true })
   const view = createRenderer(handlers => {
     handlers.add(container, (_node, ctx) =>
       html.fragment('[', ctx.renderChildren(), ']')
@@ -133,9 +140,14 @@ test('subtree rendering keeps ancestry and escapes replacement text', () => {
 
   const span = { start: 0, end: 0 }
   const child = { kind: 'text', data: {}, span }
-  const document = new DocumentSchema([container, text]).createDocument({
-    source: '',
-    children: [{ kind: 'container', data: {}, span, children: [child] }]
+  const document = createDocument({
+    schema: createDocumentSchema({
+      definitions: [container, text]
+    }),
+    input: {
+      source: '',
+      children: [{ kind: 'container', data: {}, span, children: [child] }]
+    }
   })
   expect(view.render(document, { roots: [document.nodeAt(1)] })).toBe(
     'container0'
@@ -209,9 +221,12 @@ test('limits are finite integers and payload allocations are bounded before vali
   let validations = 0
 
   const definitions = [
-    defineNode('text', () => {
-      validations++
-      return true
+    defineNode({
+      kind: 'text',
+      data: () => {
+        validations++
+        return true
+      }
     })
   ]
 
@@ -226,7 +241,7 @@ test('limits are finite integers and payload allocations are bounded before vali
       new Document(
         { source: '', children: [node] },
         {
-          schema: new DocumentSchema(definitions),
+          schema: createDocumentSchema({ definitions }),
           limits: {
             ...documentLimits,
             payloadBytes: 32
@@ -240,7 +255,7 @@ test('limits are finite integers and payload allocations are bounded before vali
       new Document(
         { source: '', children: [{ ...node, data: new Array(1000) }] },
         {
-          schema: new DocumentSchema(definitions),
+          schema: createDocumentSchema({ definitions }),
           limits: { ...documentLimits, payloadBytes: 32 }
         }
       )
@@ -351,20 +366,25 @@ test('validation callbacks cannot change captured kinds, spans or expand schedul
   const context = new Document(
     { source: 'x', children },
     {
-      schema: new DocumentSchema([
-        defineNode('text', () => {
-          node.kind = 'changed'
-          node.span.end = 1000
+      schema: createDocumentSchema({
+        definitions: [
+          defineNode({
+            kind: 'text',
+            data: () => {
+              node.kind = 'changed'
+              node.span.end = 1000
 
-          children.push({
-            kind: 'foreign',
-            data: {},
-            span: { start: 0, end: 1 }
+              children.push({
+                kind: 'foreign',
+                data: {},
+                span: { start: 0, end: 1 }
+              })
+
+              return true
+            }
           })
-
-          return true
-        })
-      ])
+        ]
+      })
     }
   )
 
@@ -377,32 +397,36 @@ test('a schema captures a changing external declaration before consumers run', (
   let reads = 0
 
   const declaration = {
-    ...defineNode('text', () => false),
+    ...defineNode({ kind: 'text', data: () => false }),
 
     get kind() {
       return ++reads === 1 ? 'text' : 'different'
     }
   }
 
-  const schema = new DocumentSchema([declaration])
+  const schema = createDocumentSchema({ definitions: [declaration] })
 
   expect(() =>
-    schema.createDocument({
-      source: '',
-      children: [{ kind: 'text', data: {}, span: { start: 0, end: 0 } }]
+    createDocument({
+      schema,
+      input: {
+        source: '',
+        children: [{ kind: 'text', data: {}, span: { start: 0, end: 0 } }]
+      }
     })
   ).toThrow(/Invalid node payload/)
   expect(reads).toBe(1)
 })
 
 test('parent distances are positive integers counted from the immediate parent', () => {
-  const ancestor = defineNode('ancestor', () => true)
-  const leaf = defineNode('child', () => true)
+  const ancestor = defineNode({ kind: 'ancestor', data: () => true })
+  const leaf = defineNode({ kind: 'child', data: () => true })
   const renderer = createRenderer(handlers => {
     handlers.add(ancestor, (_node, ctx) => ctx.renderChildren())
     handlers.add(leaf, (_node, ctx) => {
-      expect(ctx.parent(ancestor, 1)).toBe(ctx.ancestors[1])
-      expect(ctx.parent(ancestor, 2)).toBe(ctx.ancestors[0])
+      expect(ctx.ancestors[1]).toBe(ctx.parent(ancestor, 1))
+      expect(ctx.ancestors[0]).toBe(ctx.parent(ancestor, 2))
+
       for (const distance of [0, -1, 1.5, NaN, Infinity, 3]) {
         expect(ctx.parent(ancestor, distance)).toBeUndefined()
       }
@@ -414,9 +438,14 @@ test('parent distances are positive integers counted from the immediate parent',
   const child = { kind: 'child', data: {}, span: { start: 0, end: 1 } }
   const inner = { ...child, kind: 'ancestor', children: [child] }
   const outer = { ...inner, children: [inner] }
-  const document = new DocumentSchema([ancestor, leaf]).createDocument({
-    source: 'x',
-    children: [outer]
+  const document = createDocument({
+    schema: createDocumentSchema({
+      definitions: [ancestor, leaf]
+    }),
+    input: {
+      source: 'x',
+      children: [outer]
+    }
   })
   expect(renderer.render(document)).toBe('child')
 })

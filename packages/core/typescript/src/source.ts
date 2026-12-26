@@ -1,5 +1,6 @@
 import type { Span } from './ast.js'
 import { utf8ByteLength } from './boundary.js'
+import { SourceEditError } from './errors.js'
 
 export interface SourceEdit {
   span: Span
@@ -34,15 +35,17 @@ export class SourceText {
     return byte !== undefined && (byte & 0xc0) !== 0x80
   }
 
+  #validSpan(span: Span): boolean {
+    return (
+      !!span &&
+      span.start <= span.end &&
+      this.isBoundary(span.start) &&
+      this.isBoundary(span.end)
+    )
+  }
+
   assertSpan(span: Span): void {
-    if (
-      !span ||
-      span.end < span.start ||
-      !this.isBoundary(span.start) ||
-      !this.isBoundary(span.end)
-    ) {
-      throw new TypeError('Invalid source UTF-8 span')
-    }
+    if (!this.#validSpan(span)) throw new TypeError('Invalid source UTF-8 span')
   }
 
   slice(span: Span): string {
@@ -126,22 +129,52 @@ export class SourceText {
   /** Apply ordered, disjoint byte edits while preserving all other source bytes. */
   replace(edits: Iterable<SourceEdit>): string {
     let position = 0
+    let index = 0
     const output: string[] = []
 
-    for (const { span, text } of edits) {
-      this.assertSpan(span)
+    for (const edit of edits) {
+      const span = edit?.span
+      const text = edit?.text
+
+      if (!this.#validSpan(span)) {
+        throw new SourceEditError(
+          'Invalid source UTF-8 span',
+          'invalid_edit',
+          index,
+          span
+        )
+      }
 
       if (span.start < position) {
-        throw new TypeError('Overlapping or unordered source edits')
+        throw new SourceEditError(
+          'Overlapping or unordered source edits',
+          'invalid_edit',
+          index,
+          span
+        )
       }
 
       if (typeof text !== 'string') {
-        throw new TypeError('Invalid replacement text')
+        throw new SourceEditError(
+          'Invalid replacement text',
+          'invalid_edit',
+          index,
+          span
+        )
       }
 
-      utf8ByteLength(text)
+      if (!text.isWellFormed()) {
+        throw new SourceEditError(
+          'Replacement text contains an unpaired surrogate',
+          'invalid_utf8',
+          index,
+          span
+        )
+      }
+
       output.push(this.slice({ start: position, end: span.start }), text)
       position = span.end
+      index++
     }
 
     output.push(this.slice({ start: position, end: this.byteLength }))

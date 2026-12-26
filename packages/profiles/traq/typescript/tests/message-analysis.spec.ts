@@ -1,5 +1,9 @@
 import { defineNode } from '@traq-flavored-markdown/core'
-import type { NodeInput as Node } from '@traq-flavored-markdown/core/spi'
+import {
+  type DocumentTree,
+  type NodeInput as Node,
+  createDocument
+} from '@traq-flavored-markdown/core/spi'
 import {
   definitions,
   names
@@ -12,7 +16,8 @@ import { createHtmlRenderer, createMessageView } from '../src/renderer/index.js'
 import { messageRenderPlan } from '../src/views/plan.js'
 
 const permissiveSchema = schema.withUnknownNodes()
-const messageContext = permissiveSchema.createDocument.bind(permissiveSchema)
+const messageContext = (input: DocumentTree) =>
+  createDocument({ schema: permissiveSchema, input })
 const origin = 'https://q.example.test'
 const id = '00000000-0000-0000-0000-000000000001'
 const file = `${origin}/files/${id}`
@@ -35,10 +40,13 @@ test('empty quote presentation still honors a node-bound child replacement', () 
 })
 
 test('configure adds application handlers and replaces builtins', () => {
-  const annotation = defineNode('annotation', () => true)
-  const document = schema.extend([annotation]).createDocument({
-    source: '*',
-    children: [{ kind: 'annotation', data: {}, span: { start: 0, end: 1 } }]
+  const annotation = defineNode({ kind: 'annotation', data: () => true })
+  const document = createDocument({
+    schema: schema.extend({ definitions: [annotation] }),
+    input: {
+      source: '*',
+      children: [{ kind: 'annotation', data: {}, span: { start: 0, end: 1 } }]
+    }
   })
   const customized = createHtmlRenderer({
     configure(handlers) {
@@ -54,31 +62,39 @@ test('configure adds application handlers and replaces builtins', () => {
   expect(customized.render(document)).toBe('<mark>updated</mark>')
   expect(
     customized.render(
-      schema
-        .extend([annotation])
-        .createDocument({ source: 'x', children: [text('x', 0)] })
+      createDocument({
+        schema: schema.extend({ definitions: [annotation] }),
+        input: { source: 'x', children: [text('x', 0)] }
+      })
     )
   ).toBe('<b>text</b>')
 })
 
 test('message preparation includes custom inline roles before validating builtin parents', () => {
-  const annotation = defineNode('app.annotation', () => true, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  const annotation = defineNode({
+    kind: 'app.annotation',
+    data: () => true,
+    structure: {
+      role: 'inline',
+      children: { kind: 'leaf' }
+    }
   })
 
-  const input = schema.extend([annotation]).createDocument({
-    source: '',
-    children: [
-      {
-        kind: names.Paragraph,
-        data: {},
-        span: { start: 0, end: 0 },
-        children: [
-          { kind: annotation.kind, data: {}, span: { start: 0, end: 0 } }
-        ]
-      }
-    ]
+  const input = createDocument({
+    schema: schema.extend({ definitions: [annotation] }),
+    input: {
+      source: '',
+      children: [
+        {
+          kind: names.Paragraph,
+          data: {},
+          span: { start: 0, end: 0 },
+          children: [
+            { kind: annotation.kind, data: {}, span: { start: 0, end: 0 } }
+          ]
+        }
+      ]
+    }
   })
 
   const renderer = createMessageView({
@@ -265,7 +281,7 @@ test('condensed labels come from an overlay while explicit links retain markup',
   expect(condensed).toContain('>[[添付ファイル]]</a>')
   expect(condensed).not.toContain('>file</a>')
 
-  const context = messageContext(document)
+  const context = permissiveSchema.validate(document)
   const analysis = messageRenderPlan(analyzeMessage(context, origin))
 
   analysis.childText.set(

@@ -1,4 +1,8 @@
-import { FlatInput, documentLimits } from '@traq-flavored-markdown/core/spi'
+import {
+  FlatInput,
+  createDocument,
+  documentLimits
+} from '@traq-flavored-markdown/core/spi'
 import type {
   DocumentSchema,
   NodeVariant
@@ -196,7 +200,7 @@ export async function createRuntime<V extends NodeVariant>(
 
   function decodeDocument(value: unknown) {
     if (!isDocument(value)) throw new TypeError('Malformed Wasm document')
-    return schema.createDocument(value, { limits: snapshotLimits })
+    return createDocument({ schema, input: value, limits: snapshotLimits })
   }
 
   function assertOpen(operation: string): WebAssembly.Module {
