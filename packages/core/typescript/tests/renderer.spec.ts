@@ -2,6 +2,7 @@ import {
   type RenderHandlers,
   type RenderPlugin,
   createRenderer,
+  defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
 import {
@@ -36,6 +37,37 @@ test('plugins configure independent renderers and wrappers delegate to the previ
   expect(custom.render(document)).toBe('<b><span>updated &amp;</span></b>')
   expect(plain.render(document)).toBe('&lt;x&gt;')
   expect(plain.render(document)).toBe('&lt;x&gt;')
+})
+
+test('defined plugins snapshot changes and replay them against each target', () => {
+  let retained!: RenderHandlers
+  const attributes = { class: 'original' }
+  const plugin = defineRenderPlugin(handlers => {
+    retained = handlers
+    handlers.wrap(text, (_node, ctx, next) => ctx.element('b', {}, next()))
+    handlers.attributes(text, attributes)
+  })
+
+  attributes.class = 'updated'
+  expect(() => retained.replace(text, () => '')).toThrow(/finished/)
+  expect(() => createRenderer(plugin)).toThrow(/Missing/)
+
+  for (const value of ['standard', 'condensed']) {
+    const renderer = createRenderer(handlers => {
+      handlers.add(text, () => value)
+      plugin(handlers)
+    })
+
+    expect(renderer.render(document)).toBe(`<b class="original">${value}</b>`)
+  }
+
+  expect(() =>
+    defineRenderPlugin(handlers => {
+      retained = handlers
+      throw new Error('abort')
+    })
+  ).toThrow('abort')
+  expect(() => basic(retained)).toThrow(/finished/)
 })
 
 test('configuration closes even on errors and enforces handler identity', () => {

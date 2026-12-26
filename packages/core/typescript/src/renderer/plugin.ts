@@ -37,6 +37,44 @@ export interface RenderHandlers {
   ): void
 }
 
+/** Capture the ordered changes once, then apply them to each renderer's own handlers. */
+export function defineRenderPlugin(configure: RenderPlugin): RenderPlugin {
+  const changes: RenderPlugin[] = []
+  let open = true
+
+  function record(change: RenderPlugin) {
+    if (!open) throw new TypeError('Renderer configuration has finished')
+    changes.push(change)
+  }
+
+  const handlers: RenderHandlers = {
+    add(definition, handler) {
+      record(target => target.add(definition, handler))
+    },
+    replace(definition, handler) {
+      record(target => target.replace(definition, handler))
+    },
+    wrap(definition, handler) {
+      record(target => target.wrap(definition, handler))
+    },
+    attributes(definition, extra) {
+      const snapshot =
+        typeof extra === 'function' ? extra : mergeAttributes({}, extra)
+      record(target => target.attributes(definition, snapshot))
+    }
+  }
+
+  try {
+    configure(Object.freeze(handlers))
+  } finally {
+    open = false
+  }
+
+  return target => {
+    for (const change of changes) change(target)
+  }
+}
+
 function constantAttributes(values: Attributes) {
   const attributes = mergeAttributes({}, values)
   return () => attributes

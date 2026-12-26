@@ -45,6 +45,7 @@ export type {
   Fallback
 } from './types.js'
 export type { RenderHandlers, RenderPlugin } from './plugin.js'
+export { defineRenderPlugin } from './plugin.js'
 
 export function createRenderer(
   configure: RenderPlugin,
