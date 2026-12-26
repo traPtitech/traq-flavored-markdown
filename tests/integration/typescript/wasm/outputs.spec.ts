@@ -1,4 +1,12 @@
 import {
+  Document,
+  createDocumentSchema
+} from '@traq-flavored-markdown/core/spi'
+import {
+  type NodeVariant,
+  schema
+} from '@traq-flavored-markdown/profile-traq/nodes'
+import {
   MarkdownError,
   type PlainTextRendererOptions,
   ast,
@@ -199,6 +207,53 @@ test('missing syntax fails before any transform and leaves the processor reusabl
   const document = captured.parse('**captured**')
   expect(processor.process(document).document).toBe(document)
   expect(calls).toEqual(['captured'])
+})
+
+test('syntax outputs require SDK records and preserve them across schema views and runtimes', async () => {
+  class CustomSyntax extends Document<NodeVariant> {
+    get detachedMarkers() {
+      return ['definition']
+    }
+
+    syntaxFor() {
+      return this.source.text
+    }
+  }
+
+  using first = await createRuntime()
+  using grammar = first.compile(v1)
+  using parser = grammar.withOutput(ast.withSyntax())
+  const document = parser.parseInline('**captured**')
+  first.dispose()
+
+  using second = await createRuntime()
+  using tree = second.prepare(ast)
+  const calls: string[] = []
+  using syntax = second.prepare(
+    ast.withSyntax().map(value => {
+      calls.push(value.source.text)
+      return value
+    })
+  )
+
+  const custom = new CustomSyntax(document, { schema })
+  const alternate = createDocumentSchema().withUnknownNodes()
+  expect(tree.process(custom)).toBe(custom)
+
+  for (const input of [custom, alternate.validate(custom)]) {
+    expect(failure(() => syntax.process(input))).toMatchObject({
+      code: 'invalid_document',
+      operation: 'process'
+    })
+  }
+
+  expect(calls).toEqual([])
+  expect(syntax.process(document)).toBe(document)
+  const view = syntax.process(alternate.validate(document))
+  const node = document.nodeAt(0)
+  expect(view.syntaxFor(node)).toBe(document.syntaxFor(node))
+  expect(view.detachedMarkers).toBe(document.detachedMarkers)
+  expect(calls).toEqual(['**captured**', '**captured**'])
 })
 
 test('processor transforms can reenter, fail and dispose without affecting sibling plans', async () => {

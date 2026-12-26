@@ -8,7 +8,8 @@ export {
   Document,
   type DocumentInput,
   type DocumentOptions,
-  hasSyntax
+  hasSyntax,
+  syntaxOwner
 } from './document.js'
 export {
   type DocumentTree,

@@ -1,8 +1,9 @@
-import { type Document, hasSyntax } from '@traq-flavored-markdown/core/spi'
+import type { Document } from '@traq-flavored-markdown/core/spi'
 
 import { MarkdownError, runOperation } from './errors.js'
 import { type OutputSession, decodeProjections, prepareJobs } from './native.js'
 import { type Output, planOutput } from './output.js'
+import { requireSyntax } from './syntax.js'
 import { checkedInput } from './transport.js'
 
 export interface Processor<T> extends Disposable {
@@ -70,17 +71,12 @@ export function prepareProcessor<T>(
 
   function process(input: Document): T {
     checkOpen()
-    const document = checkedInput('process', () => validateDocument(input))
 
-    if (syntax && !hasSyntax(document)) {
-      throw new MarkdownError(
-        {
-          code: 'missing_syntax',
-          message: 'Output requires a document with syntax'
-        },
-        'process'
-      )
-    }
+    const document = checkedInput('process', () => {
+      const validated = validateDocument(input)
+      if (syntax) requireSyntax(validated)
+      return validated
+    })
 
     // A schema validator can dispose a host-only processor too.
     checkOpen()

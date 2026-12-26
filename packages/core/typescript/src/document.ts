@@ -282,6 +282,12 @@ class SyntaxView<V extends NodeVariant, Facts, Marker>
 {
   readonly #owner: SyntaxDocument<NodeVariant, Facts, Marker>
 
+  static ownerOf<Facts, Marker>(
+    input: SyntaxDocument<NodeVariant, Facts, Marker>
+  ): SyntaxDocument<NodeVariant, Facts, Marker> {
+    return input instanceof SyntaxView ? input.#owner : input
+  }
+
   constructor(
     input: SyntaxDocument<NodeVariant, Facts, Marker>,
     schema: DocumentSchema<V>
@@ -289,7 +295,7 @@ class SyntaxView<V extends NodeVariant, Facts, Marker>
     super(input, { schema })
 
     // Repeated validation should retain only the original syntax owner.
-    this.#owner = input instanceof SyntaxView ? input.#owner : input
+    this.#owner = SyntaxView.ownerOf(input)
   }
 
   get detachedMarkers() {
@@ -300,3 +306,6 @@ class SyntaxView<V extends NodeVariant, Facts, Marker>
     return this.#owner.syntaxFor(node)
   }
 }
+
+/** Identify the runtime that supplied the syntax, even through schema views. */
+export const syntaxOwner = SyntaxView.ownerOf

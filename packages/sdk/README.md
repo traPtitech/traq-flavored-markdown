@@ -76,6 +76,11 @@ for (const node of document.walk()) {
 from one parse. See the [processing example](../../examples/traq/typescript/01_process.ts).
 Runtime owners with a framework lifecycle can call `dispose()` during teardown.
 
+For `ast.withSyntax()`, pass a document parsed with syntax by this SDK.
+The processor accepts syntax from other runtime instances and preserves it
+across schema validation. Custom syntax formats report `invalid_document`.
+Use `ast` to process the tree independently of its syntax format.
+
 ### Go
 
 The root package `tfm` includes the traQ Wasm artifact and all three bundled grammars.

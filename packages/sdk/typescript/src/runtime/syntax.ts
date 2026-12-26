@@ -7,7 +7,12 @@ import type {
   NodeVariant,
   Span
 } from '@traq-flavored-markdown/core'
-import { Document, type FlatInput } from '@traq-flavored-markdown/core/spi'
+import {
+  Document,
+  type FlatInput,
+  hasSyntax,
+  syntaxOwner
+} from '@traq-flavored-markdown/core/spi'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 
 import {
@@ -17,6 +22,7 @@ import {
   type SyntaxSpan,
   isSyntaxRecords
 } from '../generated/protocol.js'
+import { MarkdownError } from './errors.js'
 
 export type SyntaxDocument<V extends NodeVariant = NodeVariant> =
   CoreSyntaxDocument<V, DeepReadonly<SourceSyntax>, DeepReadonly<SyntaxMarker>>
@@ -26,6 +32,10 @@ class OwnedSyntaxDocument<V extends NodeVariant>
   implements SyntaxDocument<V>
 {
   readonly #syntax: DeepReadonly<SyntaxRecords>
+
+  static owns(document: Document) {
+    return #syntax in document
+  }
 
   constructor(
     input: FlatInput,
@@ -43,6 +53,22 @@ class OwnedSyntaxDocument<V extends NodeVariant>
 
   syntaxFor(node: Node) {
     return this.#syntax.nodes[this.indexOf(node)] ?? undefined
+  }
+}
+
+export function requireSyntax(document: Document) {
+  if (!hasSyntax(document)) {
+    throw new MarkdownError({
+      code: 'missing_syntax',
+      message: 'Output requires a document with syntax'
+    })
+  }
+
+  if (!OwnedSyntaxDocument.owns(syntaxOwner(document))) {
+    throw new MarkdownError({
+      code: 'invalid_document',
+      message: 'Output requires syntax validated by this SDK'
+    })
   }
 }
 
