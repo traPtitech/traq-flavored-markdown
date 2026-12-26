@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import type { Progress, Query, QueryResult } from '../data/query.ts'
 import type { ReportRepository } from '../data/repository.ts'
@@ -12,58 +12,9 @@ export function useReportQuery(
   repository: ReportRepository,
   query: Query
 ): QueryState {
-  const {
-    profile,
-    search,
-    ignoreWhitespace,
-    ignoreCase,
-    ignoreLinkedImages,
-    ignoreHtmlSerialization,
-    ignoreKatexErrors,
-    ignoreLinkPolicy,
-    ignoreNestedLinks,
-    excludeBots,
-    category,
-    onlyReview,
-    page
-  } = query
-
-  const request = useMemo(
-    () => ({
-      profile,
-      search,
-      ignoreWhitespace,
-      ignoreCase,
-      ignoreLinkedImages,
-      ignoreHtmlSerialization,
-      ignoreKatexErrors,
-      ignoreLinkPolicy,
-      ignoreNestedLinks,
-      excludeBots,
-      category,
-      onlyReview,
-      page
-    }),
-    [
-      profile,
-      search,
-      ignoreWhitespace,
-      ignoreCase,
-      ignoreLinkedImages,
-      ignoreHtmlSerialization,
-      ignoreKatexErrors,
-      ignoreLinkPolicy,
-      ignoreNestedLinks,
-      excludeBots,
-      category,
-      onlyReview,
-      page
-    ]
-  )
-
   const [state, setState] = useState<{
     repository: ReportRepository
-    request: Query
+    query: Query
     value: QueryState
   }>()
 
@@ -71,11 +22,11 @@ export function useReportQuery(
     const controller = new AbortController()
 
     const publish = (value: QueryState) => {
-      if (!controller.signal.aborted) setState({ repository, request, value })
+      if (!controller.signal.aborted) setState({ repository, query, value })
     }
 
     void repository
-      .query(request, controller.signal, progress =>
+      .query(query, controller.signal, progress =>
         publish({ status: 'loading', progress })
       )
       .then(result => publish({ status: 'ready', result }))
@@ -87,9 +38,9 @@ export function useReportQuery(
       )
 
     return () => controller.abort()
-  }, [repository, request])
+  }, [repository, query])
 
-  return state?.repository === repository && state.request === request
+  return state?.repository === repository && state.query === query
     ? state.value
     : { status: 'loading' }
 }

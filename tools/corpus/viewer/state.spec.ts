@@ -2,6 +2,39 @@ import { expect, test } from 'bun:test'
 
 import { initialViewerState, viewerReducer } from './state.ts'
 
+test('unchanged filters, normalized pages and presentation changes keep the active request', () => {
+  for (const action of [
+    { type: 'profile', profile: 'render' },
+    { type: 'search' },
+    { type: 'category', category: 'all' },
+    { type: 'review', only: false },
+    { type: 'whitespace', ignore: false },
+    { type: 'case', ignore: false },
+    { type: 'htmlSerialization', ignore: false },
+    { type: 'bots', exclude: false },
+    { type: 'page', page: 99, totalPages: 1 },
+    { type: 'draft', text: 'not submitted' },
+    { type: 'output', view: 'raw' }
+  ] as const) {
+    expect(viewerReducer(initialViewerState, action).query).toBe(
+      initialViewerState.query
+    )
+  }
+
+  const draft = viewerReducer(initialViewerState, {
+    type: 'draft',
+    text: 'needle'
+  })
+
+  const reset = viewerReducer(draft, { type: 'profile', profile: 'render' })
+  expect(reset.searchDraft).toBe('')
+  expect(reset.query).toBe(draft.query)
+
+  const searched = viewerReducer(draft, { type: 'search' })
+  expect(searched.query).not.toBe(draft.query)
+  expect(viewerReducer(searched, { type: 'search' })).toBe(searched)
+})
+
 test('category and review transitions reset the page while retaining the other query dimensions', () => {
   const paged = viewerReducer(initialViewerState, {
     type: 'page',
@@ -62,17 +95,8 @@ test('search, profile, and filter changes reset pagination as one state transiti
   state = viewerReducer(state, { type: 'search' })
 
   expect(state.query).toEqual({
-    profile: 'render',
-    search: 'find me',
-    page: 1,
-    ignoreWhitespace: false,
-    ignoreCase: false,
-    ignoreLinkedImages: false,
-    ignoreHtmlSerialization: false,
-    ignoreKatexErrors: false,
-    ignoreLinkPolicy: false,
-    ignoreNestedLinks: false,
-    excludeBots: false
+    ...initialViewerState.query,
+    search: 'find me'
   })
 
   state = viewerReducer(state, { type: 'page', page: 2, totalPages: 4 })
@@ -85,16 +109,9 @@ test('search, profile, and filter changes reset pagination as one state transiti
   expect(state.searchDraft).toBe('')
 
   expect(state.query).toEqual({
+    ...initialViewerState.query,
     profile: 'plainText',
-    search: '',
-    page: 1,
     ignoreWhitespace: true,
-    ignoreCase: true,
-    ignoreLinkedImages: false,
-    ignoreHtmlSerialization: false,
-    ignoreKatexErrors: false,
-    ignoreLinkPolicy: false,
-    ignoreNestedLinks: false,
-    excludeBots: false
+    ignoreCase: true
   })
 })

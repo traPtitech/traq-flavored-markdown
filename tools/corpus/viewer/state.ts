@@ -1,6 +1,6 @@
 import type { ClassificationSelection } from '../protocol/classification.ts'
 import type { ProfileId } from '../protocol/report.ts'
-import { type Query, normalizePage } from './data/query.ts'
+import { type Query, initialQuery, normalizePage } from './data/query.ts'
 
 export type OutputView = 'rendered' | 'raw'
 
@@ -11,19 +11,7 @@ type ViewerState = {
 }
 
 export const initialViewerState: ViewerState = {
-  query: {
-    profile: 'render',
-    search: '',
-    ignoreWhitespace: false,
-    ignoreCase: false,
-    ignoreLinkedImages: false,
-    ignoreHtmlSerialization: false,
-    ignoreKatexErrors: false,
-    ignoreLinkPolicy: false,
-    ignoreNestedLinks: false,
-    excludeBots: false,
-    page: 1
-  },
+  query: initialQuery,
   searchDraft: '',
   outputView: 'rendered'
 }
@@ -41,78 +29,62 @@ type ViewerAction =
   | { type: 'category'; category: ClassificationSelection }
   | { type: 'review'; only: boolean }
 
-/** Every query transition keeps pagination valid before a request is started. */
+/** Query identity is the trigger for cancelling and starting a report request. */
+function updateQuery(
+  state: ViewerState,
+  changes: Partial<Query>,
+  searchDraft = state.searchDraft
+): ViewerState {
+  const patch = { page: 1, ...changes }
+  const keys = Object.keys(patch) as (keyof Query)[]
+  const changed = keys.some(key => patch[key] !== state.query[key])
+  if (!changed && searchDraft === state.searchDraft) return state
+
+  return {
+    ...state,
+    searchDraft,
+    query: changed ? { ...state.query, ...patch } : state.query
+  }
+}
+
 export function viewerReducer(
   state: ViewerState,
   action: ViewerAction
 ): ViewerState {
   switch (action.type) {
-    case 'category':
-      return {
-        ...state,
-        query: { ...state.query, category: action.category, page: 1 }
-      }
-
-    case 'review':
-      return {
-        ...state,
-        query: { ...state.query, onlyReview: action.only, page: 1 }
-      }
-
-    case 'profile':
-      return {
-        ...state,
-        searchDraft: '',
-        query: { ...state.query, profile: action.profile, search: '', page: 1 }
-      }
-
     case 'draft':
       return { ...state, searchDraft: action.text }
 
-    case 'search':
-      return {
-        ...state,
-        query: { ...state.query, search: state.searchDraft, page: 1 }
-      }
-
-    case 'whitespace':
-      return {
-        ...state,
-        query: { ...state.query, ignoreWhitespace: action.ignore, page: 1 }
-      }
-
-    case 'case':
-      return {
-        ...state,
-        query: { ...state.query, ignoreCase: action.ignore, page: 1 }
-      }
-
-    case 'htmlSerialization':
-      return {
-        ...state,
-        query: {
-          ...state.query,
-          ignoreHtmlSerialization: action.ignore,
-          page: 1
-        }
-      }
-
-    case 'bots':
-      return {
-        ...state,
-        query: { ...state.query, excludeBots: action.exclude, page: 1 }
-      }
-
-    case 'page':
-      return {
-        ...state,
-        query: {
-          ...state.query,
-          page: normalizePage(action.page, action.totalPages)
-        }
-      }
-
     case 'output':
       return { ...state, outputView: action.view }
+
+    case 'profile':
+      return updateQuery(state, { profile: action.profile, search: '' }, '')
+
+    case 'search':
+      return updateQuery(state, { search: state.searchDraft })
+
+    case 'category':
+      return updateQuery(state, { category: action.category })
+
+    case 'review':
+      return updateQuery(state, { onlyReview: action.only })
+
+    case 'whitespace':
+      return updateQuery(state, { ignoreWhitespace: action.ignore })
+
+    case 'case':
+      return updateQuery(state, { ignoreCase: action.ignore })
+
+    case 'htmlSerialization':
+      return updateQuery(state, { ignoreHtmlSerialization: action.ignore })
+
+    case 'bots':
+      return updateQuery(state, { excludeBots: action.exclude })
+
+    case 'page':
+      return updateQuery(state, {
+        page: normalizePage(action.page, action.totalPages)
+      })
   }
 }

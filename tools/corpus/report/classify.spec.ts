@@ -17,8 +17,8 @@ import {
   fixtureMetadata,
   fixtureRows
 } from '../testing/fixtures.ts'
+import { initialQuery } from '../viewer/data/query.ts'
 import { ReportRepository } from '../viewer/data/repository.ts'
-import { initialViewerState } from '../viewer/state.ts'
 import { aggregateDifferences } from './aggregate.ts'
 import { classifyDifference } from './classify.ts'
 
@@ -902,7 +902,7 @@ test('category counts and review filtering compose with search, authors, paginat
     }
   )
 
-  const base = initialViewerState.query
+  const base = initialQuery
   const images = await repository.query({ ...base, category: 'image' })
   expect(images.totalHits).toBe(2)
   expect(images.classificationCounts.image).toEqual({ total: 2, review: 1 })

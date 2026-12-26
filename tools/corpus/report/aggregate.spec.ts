@@ -1,18 +1,106 @@
 import { expect, test } from 'bun:test'
 
 import type { DifferenceRow } from '../protocol/comparison.ts'
+import {
+  differenceFilters,
+  filterCombinations,
+  filterResultBit,
+  selectedFilters
+} from '../protocol/filters.ts'
 import { parseReport } from '../protocol/report.ts'
 import {
   fixtureHtmlSerialization,
   fixtureLinkedImage,
   fixtureMetadata,
+  fixtureNestedLink,
   fixtureRows
 } from '../testing/fixtures.ts'
+import { initialQuery } from '../viewer/data/query.ts'
 import {
   ReportRepository,
   readEmbeddedReport
 } from '../viewer/data/repository.ts'
 import { aggregateDifferences, reportDocument } from './aggregate.ts'
+import { differenceFilterMask } from './filter.ts'
+
+test('CLI exclusions and report queries agree on all 127 combinations, including repeated masks', async () => {
+  const rows = [
+    fixtureRows[0],
+    fixtureLinkedImage,
+    fixtureHtmlSerialization,
+    fixtureNestedLink,
+    fixtureRows[1],
+    fixtureRows[0]
+  ].map((row, index) => ({ ...row, index }))
+
+  const aggregate = await aggregateDifferences(
+    (async function* () {
+      yield* rows
+    })()
+  )
+
+  const metadata = {
+    ...fixtureMetadata(aggregate.counts, aggregate.pageSize, rows.length),
+    filters: aggregate.filters
+  }
+
+  const repository = new ReportRepository(
+    parseReport(metadata, aggregate.payload),
+    async () => rows
+  )
+
+  const masks = rows.map(row => differenceFilterMask(row))
+  const names = Object.keys(
+    differenceFilters
+  ) as (keyof typeof differenceFilters)[]
+
+  expect(names).toHaveLength(127)
+  expect(aggregate.filters.render.masks.length).toBeLessThan(rows.length)
+
+  for (const selection of filterCombinations) {
+    const enabled = Object.fromEntries(
+      selectedFilters(selection).map(filter => [filter.query, true])
+    )
+
+    const bit = filterResultBit(selection)
+    const name = names.find(name => differenceFilters[name] === bit)!
+    const remaining = rows.filter((_, i) => !(masks[i] & bit))
+    const result = await repository.query({ ...initialQuery, ...enabled })
+
+    expect(aggregate.excluded.render[name]).toBe(rows.length - remaining.length)
+    expect(result.rows).toEqual(remaining)
+  }
+})
+
+test('report validation rejects legacy strings, corrupt dictionaries and invalid row references', async () => {
+  const aggregate = await aggregateDifferences(
+    (async function* () {
+      yield* fixtureRows
+    })()
+  )
+
+  const metadata = fixtureMetadata(aggregate.counts)
+  const validate = (render: unknown) =>
+    parseReport(
+      { ...metadata, filters: { ...metadata.filters, render } },
+      aggregate.payload
+    )
+
+  for (const width of [1, 2, 4, 8, 16, 32]) {
+    expect(() => validate('0'.repeat(width * aggregate.counts.render))).toThrow(
+      'Invalid ReportMetadata.filters.render'
+    )
+  }
+
+  for (const invalid of [
+    { masks: ['g'], rows: [0, 0] },
+    { masks: [(1n << 127n).toString(16)], rows: [0, 0] },
+    { masks: ['0'], rows: [0, 1] },
+    { masks: ['0'], rows: [0] }
+  ]) {
+    expect(() => validate(invalid)).toThrow('Invalid report profile')
+  }
+})
 
 test('aggregation, validation, filtering and cached querying share the same run outcomes', async () => {
   const aggregate = await aggregateDifferences(
@@ -71,16 +159,9 @@ test('aggregation, validation, filtering and cached querying share the same run 
   })
 
   const query = {
-    profile: 'render' as const,
+    ...initialQuery,
     search: 'beta',
     ignoreWhitespace: true,
-    ignoreCase: false,
-    ignoreLinkedImages: false,
-    ignoreHtmlSerialization: false,
-    ignoreKatexErrors: false,
-    ignoreLinkPolicy: false,
-    ignoreNestedLinks: false,
-    excludeBots: false,
     page: 99
   }
 
@@ -122,17 +203,8 @@ test('query cancellation cannot publish a partially scanned filter index', async
   })
 
   const query = {
-    profile: 'render' as const,
-    search: 'beta',
-    ignoreWhitespace: false,
-    ignoreCase: false,
-    ignoreLinkedImages: false,
-    ignoreHtmlSerialization: false,
-    ignoreKatexErrors: false,
-    ignoreLinkPolicy: false,
-    ignoreNestedLinks: false,
-    excludeBots: false,
-    page: 1
+    ...initialQuery,
+    search: 'beta'
   }
 
   await expect(repository.query(query, abort.signal)).rejects.toThrow()
@@ -196,17 +268,9 @@ test('case and whitespace filters compose with cached queries without decoding e
   })
 
   const query = {
-    profile: 'render' as const,
-    search: '',
+    ...initialQuery,
     ignoreWhitespace: true,
-    ignoreCase: true,
-    ignoreLinkedImages: false,
-    ignoreHtmlSerialization: false,
-    ignoreKatexErrors: false,
-    ignoreLinkPolicy: false,
-    ignoreNestedLinks: false,
-    excludeBots: false,
-    page: 1
+    ignoreCase: true
   }
 
   const first = await repository.query(query)
@@ -303,31 +367,6 @@ test('linked-image indexes preserve mixed differences and compose all filter com
     aggregate.payload
   )
 
-  expect(() =>
-    parseReport(
-      {
-        ...data.metadata,
-        filters: { ...data.metadata.filters, render: '0'.repeat(rows.length) }
-      },
-      data.payload
-    )
-  ).toThrow('Invalid report profile')
-
-  for (const invalid of ['8000', '00gg', 'f000']) {
-    expect(() =>
-      parseReport(
-        {
-          ...data.metadata,
-          filters: {
-            ...data.metadata.filters,
-            render: invalid.repeat(rows.length)
-          }
-        },
-        data.payload
-      )
-    ).toThrow('Invalid report profile')
-  }
-
   let decodes = 0
 
   const repository = new ReportRepository(data, async encoded => {
@@ -339,17 +378,10 @@ test('linked-image indexes preserve mixed differences and compose all filter com
   })
 
   const query = {
-    profile: 'render' as const,
-    search: '',
+    ...initialQuery,
     ignoreWhitespace: true,
     ignoreCase: true,
-    ignoreLinkedImages: true,
-    ignoreHtmlSerialization: false,
-    ignoreKatexErrors: false,
-    ignoreLinkPolicy: false,
-    ignoreNestedLinks: false,
-    excludeBots: false,
-    page: 1
+    ignoreLinkedImages: true
   }
 
   expect((await repository.query(query)).rows.map(row => row.index)).toEqual([
@@ -396,7 +428,7 @@ test('linked-image indexes preserve mixed differences and compose all filter com
   ).toEqual([4])
 })
 
-test('HTML spelling filters compose with cached search and reject the previous index width', async () => {
+test('HTML spelling filters compose with cached search', async () => {
   const rows: DifferenceRow[] = (
     [
       fixtureHtmlSerialization,
@@ -428,16 +460,6 @@ test('HTML spelling filters compose with cached search and reject the previous i
     aggregate.payload
   )
 
-  expect(() =>
-    parseReport(
-      {
-        ...data.metadata,
-        filters: { ...data.metadata.filters, render: '00'.repeat(rows.length) }
-      },
-      data.payload
-    )
-  ).toThrow('Invalid report profile')
-
   let decodes = 0
 
   const repository = new ReportRepository(data, async encoded => {
@@ -449,17 +471,8 @@ test('HTML spelling filters compose with cached search and reject the previous i
   })
 
   const query = {
-    profile: 'render' as const,
-    search: '',
-    ignoreWhitespace: false,
-    ignoreCase: false,
-    ignoreLinkedImages: false,
-    ignoreHtmlSerialization: true,
-    ignoreKatexErrors: false,
-    ignoreLinkPolicy: false,
-    ignoreNestedLinks: false,
-    excludeBots: false,
-    page: 1
+    ...initialQuery,
+    ignoreHtmlSerialization: true
   }
 
   expect((await repository.query(query)).rows.map(row => row.index)).toEqual([

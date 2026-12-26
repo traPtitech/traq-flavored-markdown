@@ -13,7 +13,7 @@ import {
   profilesFor,
   runSummarySchema
 } from './comparison.ts'
-import { validFilterMasks } from './filters.ts'
+import { filterIndexSchema, validFilterMasks } from './filters.ts'
 import { isMessageId } from './message-id.ts'
 import {
   type Infer,
@@ -27,12 +27,7 @@ import {
   string
 } from './schema.ts'
 
-export {
-  differenceFilters,
-  encodeFilterMasks,
-  filterMaskAt,
-  filterMaskWidth
-} from './filters.ts'
+export { differenceFilters, encodeFilterMasks } from './filters.ts'
 
 export { byProfile, profileIds, profilesFor }
 
@@ -56,7 +51,7 @@ export function parseReportRow(value: unknown): ReportRow {
 const metadataSchema = object('ReportMetadata', {
   messages: count,
   counts: keyedRecord(count, profileIds),
-  filters: keyedRecord(string, profileIds),
+  filters: keyedRecord(filterIndexSchema, profileIds),
   authors: keyedRecord(string, profileIds),
   results: keyedRecord(profileResultSchema, frontendProfileIds, ['plainText']),
   run: runSummarySchema,

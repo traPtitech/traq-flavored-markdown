@@ -1,6 +1,10 @@
 import type { AuthorKind } from '../protocol/authors.ts'
 import { encodeClassification } from '../protocol/classification.ts'
 import {
+  type FilterIndex,
+  decodeFilterDictionary
+} from '../protocol/filters.ts'
+import {
   type ProfileId,
   type ReportMetadata,
   type ReportPayload,
@@ -14,6 +18,22 @@ import {
 } from '../protocol/report.ts'
 import { classifyDifference } from './classify.ts'
 import { differenceFilterMask } from './filter.ts'
+
+function exclusionCounts(index: FilterIndex) {
+  const masks = decodeFilterDictionary(index)
+  const frequency = masks.map(() => 0)
+  for (const id of index.rows) frequency[id]++
+
+  return Object.fromEntries(
+    Object.entries(differenceFilters).map(([filter, bit]) => [
+      filter,
+      masks.reduce(
+        (total, mask, id) => (mask & bit ? total + frequency[id] : total),
+        0
+      )
+    ])
+  ) as Record<keyof typeof differenceFilters, number>
+}
 
 export async function aggregateDifferences(
   rows: AsyncIterable<ReportRow>,
@@ -66,25 +86,8 @@ export async function aggregateDifferences(
 
   for (const mode of profileIds) flush(mode)
 
-  const filters = byProfile(() => ''),
-    excluded = byProfile(
-      () =>
-        Object.fromEntries(
-          Object.keys(differenceFilters).map(filter => [filter, 0])
-        ) as Record<keyof typeof differenceFilters, number>
-    )
-
-  for (const mode of profileIds) {
-    filters[mode] = encodeFilterMasks(filterMasks[mode])
-
-    for (const filter of Object.keys(
-      differenceFilters
-    ) as (keyof typeof differenceFilters)[]) {
-      excluded[mode][filter] = filterMasks[mode].filter(
-        value => value & differenceFilters[filter]
-      ).length
-    }
-  }
+  const filters = byProfile(profile => encodeFilterMasks(filterMasks[profile]))
+  const excluded = byProfile(profile => exclusionCounts(filters[profile]))
 
   return {
     payload,
