@@ -11,15 +11,23 @@ Its position is the path `app/badges/badge` in its phase's order. Variants
 share the same public rule IDs, phases, block fallback, and providers. Numeric
 handles belong to one catalog and serve as local references.
 
-A `GrammarConfiguration` selects an order and plugins by name.
+Use `Grammar::of(order, plugins)` to create an immutable grammar. Repeated
+selections of the same plugin keep an explicit variant. Conflicting explicit
+variants report the index of the conflicting selection. Use `with`, `without`
+and `with_order` to derive independent grammars from a shared base.
+
+`grammar.configuration()` exposes the resulting `GrammarConfiguration` with
+keys sorted by name. Hosts decoding a request validate the original array
+directly so that limits and diagnostics refer to the caller's input.
+
 The catalog expands each plugin's `require` declarations before applying the
 profile order. A shared provider contributes its own rule IDs and appears in
 the plugin metadata. Only explicit exports are selectable by name.
 
-`configuration.builder(&catalog)` resolves the selection against the
+`grammar.builder(&catalog)` resolves the selection against the
 registered implementations. It keeps the requested order within each phase
 and checks that every selected rule has a position.
-`configuration.compile(&catalog)` additionally builds the dispatch tables
+`grammar.compile(&catalog)` additionally builds the dispatch tables
 used by [markdown-parser](../parser/README.md).
 
 The [traQ profile](../../../profiles/traq/crates/features/src/profiles.rs)
