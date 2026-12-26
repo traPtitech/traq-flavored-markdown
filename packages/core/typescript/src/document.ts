@@ -3,7 +3,8 @@ import { type DocumentLimits, readDocumentLimits } from './document/limits.js'
 import {
   type DocumentSnapshot,
   type Location,
-  locationAt,
+  nodePathAt,
+  positionAt,
   snapshotDocument
 } from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
@@ -29,6 +30,8 @@ export interface SyntaxDocument<
   readonly detachedMarkers: readonly Marker[]
   syntaxFor(node: Node): Facts | undefined
 }
+
+export const nodePosition = Symbol('nodePosition')
 
 const validating = new WeakSet<DocumentSnapshot>()
 
@@ -153,10 +156,17 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   }
 
   location(value: Node): Location<Variant> {
-    return locationAt(
-      this.#snapshot.records,
-      this.indexOf(value)
-    ) as Location<Variant>
+    const { records } = this.#snapshot
+    const id = this.indexOf(value)
+
+    return Object.freeze({
+      ...positionAt(records, id),
+      path: nodePathAt(records, id)
+    }) as Location<Variant>
+  }
+
+  [nodePosition](value: Node) {
+    return positionAt(this.#snapshot.records, this.indexOf(value))
   }
 
   hasDefinition(definition: NodeDefinition): boolean {

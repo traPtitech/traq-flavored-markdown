@@ -451,6 +451,23 @@ test('a derived document cannot hide records from schema or limit checks', () =>
   ).toThrow(expect.objectContaining({ resource: 'nodes', limit: 1, actual: 2 }))
 })
 
+test('explicit locations keep the full path and ordered, immutable ancestors', () => {
+  const first = node('paragraph', [node('text')])
+  const second = node('paragraph', [node('text'), node('text')])
+  const document = new Document({ source: '', children: [first, second] })
+  const root = document.children[1]!
+  const location = document.location(root.children[1]!)
+
+  expect(location).toEqual({
+    ancestors: [root],
+    index: 1,
+    path: '$.children[1].children[1]'
+  })
+  expect(Object.isFrozen(location)).toBe(true)
+  expect(Object.isFrozen(location.ancestors)).toBe(true)
+  expect(document.location(root).path).toBe('$.children[1]')
+})
+
 test('parent constraints and diagnostics use the stored tree even in a derived view', () => {
   class ProjectedDocument extends Document {
     override parentOf() {

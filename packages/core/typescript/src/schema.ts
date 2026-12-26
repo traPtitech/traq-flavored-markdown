@@ -1,5 +1,5 @@
 import type { Document, SyntaxDocument } from './document.js'
-import { type SnapshotRecord, locationAt } from './document/snapshot.js'
+import { type SnapshotRecord, nodePathAt } from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
 import {
   type NodeDefinition,
@@ -134,7 +134,7 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
       if (!definition) {
         if (schema.#unknown === 'reject') {
           throw new DocumentValidationError('Unknown node kind: ' + node.kind, {
-            path: locationAt(records, id).path,
+            path: nodePathAt(records, id),
             span: node.span
           })
         }
@@ -147,7 +147,7 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
           throw new DocumentValidationError(
             'Invalid node payload: ' + node.kind,
             {
-              path: locationAt(records, id).path + '.data',
+              path: nodePathAt(records, id) + '.data',
               span: node.span
             }
           )
@@ -166,7 +166,7 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
           cause instanceof Error
             ? cause.message
             : 'Invalid node structure: ' + node.kind,
-          { path: locationAt(records, id).path, span: node.span, cause }
+          { path: nodePathAt(records, id), span: node.span, cause }
         )
       }
     }

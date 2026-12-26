@@ -23,27 +23,29 @@ interface BuildingRecord {
 
 export type SnapshotRecord = Readonly<BuildingRecord>
 
-/** Materialize a path only for callers requesting a location or reporting a failure. */
-export function locationAt(
-  records: readonly SnapshotRecord[],
-  id: number
-): Location {
+export function nodePathAt(records: readonly SnapshotRecord[], id: number) {
+  let path = ''
+
+  while (id >= 0) {
+    const record = records[id]!
+    path = '.children[' + record.index + ']' + path
+    id = record.parent
+  }
+
+  return '$' + path
+}
+
+export function positionAt(records: readonly SnapshotRecord[], id: number) {
   const record = records[id]!
   const ancestors: Node[] = []
-  let path = '.children[' + record.index + ']'
 
   for (let parent = record.parent; parent >= 0;) {
     const ancestor = records[parent]!
     ancestors.push(ancestor.node)
-    path = '.children[' + ancestor.index + ']' + path
     parent = ancestor.parent
   }
 
-  return Object.freeze({
-    ancestors: Object.freeze(ancestors.reverse()),
-    index: record.index,
-    path: '$' + path
-  })
+  return { ancestors: Object.freeze(ancestors.reverse()), index: record.index }
 }
 
 function payloadFailure(
