@@ -9,12 +9,7 @@ struct ExternalInline;
 
 impl NodeData for ExternalInline {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Inline,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Inline) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -27,12 +22,7 @@ struct ExternalBlock;
 
 impl NodeData for ExternalBlock {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Block,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Block) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -46,6 +36,45 @@ fn span() -> Span {
 
 fn paragraph() -> NodeInput {
     NodeInput::leaf(span(), Paragraph {})
+}
+
+#[test]
+fn list_items_require_a_direct_list_parent_while_inline_roots_are_valid() {
+    let item = NodeInput::new(span(), ListItem {}, vec![paragraph()]);
+    assert!(item.validate().is_ok());
+
+    let root = DocumentBuilder::from_nodes(String::new(), vec![item.clone()])
+        .finish()
+        .unwrap_err();
+
+    assert_eq!(root.kind, ValidationErrorKind::InvalidNode);
+    assert_eq!(root.path, [0]);
+    assert_eq!(
+        root.payload.unwrap().actual.as_deref(),
+        Some("document root")
+    );
+
+    let foreign = NodeInput::new(span(), ExternalBlock, vec![item]);
+    let error = DocumentBuilder::from_nodes(String::new(), vec![foreign])
+        .finish()
+        .unwrap_err();
+
+    assert_eq!(error.kind, ValidationErrorKind::InvalidNode);
+    assert_eq!(error.path, [0, 0]);
+    assert_eq!(error.payload_type, Some(std::any::type_name::<ListItem>()));
+    assert_eq!(error.span, Some(span()));
+
+    let inline = NodeInput::leaf(
+        span(),
+        Text {
+            value: "plain".into(),
+        },
+    );
+    assert!(
+        DocumentBuilder::from_nodes(String::new(), vec![inline])
+            .finish()
+            .is_ok()
+    );
 }
 
 #[test]

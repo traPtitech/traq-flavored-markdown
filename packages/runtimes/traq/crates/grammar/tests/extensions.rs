@@ -18,12 +18,7 @@ struct BlockNote {
 
 impl NodeData for BlockNote {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Block,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Block) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -38,12 +33,7 @@ struct InlineNote {
 
 impl NodeData for InlineNote {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Inline,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Inline) }
     }
 
     fn payload_bytes(&self) -> usize {

@@ -113,11 +113,28 @@ fn custom_payload_validation_cannot_bypass_the_declared_structure() {
 }
 
 #[test]
+fn hand_written_parent_constraints_reject_empty_and_aliased_sets() {
+    use markdown_ast::{NodeStructure, PayloadType};
+    type Alias = Container;
+    const REPEATED: &[PayloadType] = &[PayloadType::of::<Container>(), PayloadType::of::<Alias>()];
+
+    for parents in [&[] as &[PayloadType], REPEATED] {
+        let structure = NodeStructure {
+            parents: Some(parents),
+            ..NodeStructure::opaque()
+        };
+
+        assert!(structure.parent_types().is_err());
+    }
+}
+
+#[test]
 fn child_arity_validation_rejects_mismatched_payload_types_without_panicking() {
     use markdown_ast::{ChildArity, ChildStructure, NodeStructure, PayloadType};
 
     let structure = NodeStructure {
         role: NodeRole::Block,
+        parents: None,
         children: ChildStructure::Sequence {
             prefix: vec![],
             rest: PayloadType::of::<Container>(),
@@ -152,6 +169,7 @@ fn generic_structures_borrow_const_metadata_for_each_payload_type() {
         const {
             &NodeStructure {
                 role: NodeRole::Block,
+                parents: None,
                 children: ChildStructure::Types {
                     types: Cow::Borrowed(&[PayloadType::of::<T>()]),
                     nonempty: true,

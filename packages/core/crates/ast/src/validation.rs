@@ -164,7 +164,7 @@ pub(crate) fn validate(
         return Err(ValidationError::document(ValidationErrorKind::Nodes));
     }
 
-    let mut stack = vec![(roots, root, 0usize)];
+    let mut stack = vec![(roots, None::<&NodeInput>, 0usize)];
     let mut path = vec![];
 
     while let Some((children, parent, index)) = stack.last_mut() {
@@ -176,8 +176,9 @@ pub(crate) fn validate(
 
         let node = &children[*index];
 
+        let parent_span = parent.map_or(root, NodeInput::span);
         let previous_end = if *index == 0 {
-            parent.start
+            parent_span.start
         } else {
             children[*index - 1].span.end
         };
@@ -190,7 +191,10 @@ pub(crate) fn validate(
             return Err(failure(ValidationErrorKind::Depth));
         }
 
-        if !node.span.is_valid_child_of(*parent, previous_end, source) {
+        if !node
+            .span
+            .is_valid_child_of(parent_span, previous_end, source)
+        {
             return Err(failure(ValidationErrorKind::InvalidSpan));
         }
 
@@ -200,7 +204,11 @@ pub(crate) fn validate(
             .filter(|bytes| *bytes <= limits.payload_bytes)
             .ok_or_else(|| failure(ValidationErrorKind::PayloadBytes))?;
 
-        if let Err(payload) = node.validate() {
+        if let Err(payload) = node
+            .payload
+            .validate_parent(*parent)
+            .and_then(|()| node.validate())
+        {
             let mut error = failure(ValidationErrorKind::InvalidNode);
             error.payload = Some(payload);
 
@@ -218,7 +226,7 @@ pub(crate) fn validate(
         if node.children.is_empty() {
             path.pop();
         } else {
-            stack.push((&node.children, node.span, 0));
+            stack.push((&node.children, Some(node), 0));
         }
     }
 

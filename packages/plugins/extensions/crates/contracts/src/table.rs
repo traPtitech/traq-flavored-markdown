@@ -20,19 +20,19 @@ pub struct Table {
     pub alignments: Vec<Option<Alignment>>,
 }
 
-#[markdown_definitions::node(role = Structural, child_type = Cell, nonempty)]
+#[markdown_definitions::node(role = Structural, parents(Table), child_type = Cell, nonempty)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HeaderRow {}
 
-#[markdown_definitions::node(role = Structural, child_type = Cell, nonempty)]
+#[markdown_definitions::node(role = Structural, parents(Table), child_type = Cell, nonempty)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Row {}
 
-#[markdown_definitions::node(role = Structural, children = Inline)]
+#[markdown_definitions::node(role = Structural, parents(Row, HeaderRow), children = Inline)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -42,6 +42,7 @@ fn table_structure() -> &'static markdown_ast::NodeStructure {
     static STRUCTURE: std::sync::LazyLock<markdown_ast::NodeStructure> =
         std::sync::LazyLock::new(|| markdown_ast::NodeStructure {
             role: NodeRole::Block,
+            parents: None,
             children: markdown_ast::ChildStructure::Sequence {
                 prefix: vec![markdown_ast::PayloadType::of::<HeaderRow>()],
                 rest: markdown_ast::PayloadType::of::<Row>(),

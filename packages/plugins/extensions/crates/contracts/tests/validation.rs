@@ -37,6 +37,32 @@ fn table(rows: Vec<NodeInput>) -> DocumentBuilder {
 }
 
 #[test]
+fn rows_and_cells_require_their_direct_containers() {
+    for detached in [cell(), row(true, vec![cell()]), row(false, vec![cell()])] {
+        let payload_type = detached.payload_type_name();
+        assert!(detached.validate().is_ok());
+
+        let root = DocumentBuilder::from_nodes(String::new(), vec![detached.clone()])
+            .finish()
+            .unwrap_err();
+
+        assert_eq!(root.kind, ValidationErrorKind::InvalidNode);
+        assert_eq!(root.path, [0]);
+        assert_eq!(root.payload_type, Some(payload_type));
+
+        let foreign = NodeInput::new(span(), ExternalBlock, vec![detached]);
+        let error = DocumentBuilder::from_nodes(String::new(), vec![foreign])
+            .finish()
+            .unwrap_err();
+
+        assert_eq!(error.kind, ValidationErrorKind::InvalidNode);
+        assert_eq!(error.path, [0, 0]);
+        assert_eq!(error.payload_type, Some(payload_type));
+        assert_eq!(error.span, Some(span()));
+    }
+}
+
+#[test]
 fn tables_have_one_header_and_columns_are_defined_once() {
     let header = || row(true, vec![cell(), cell()]);
     let body = || row(false, vec![cell(), cell()]);
@@ -99,12 +125,7 @@ struct ExternalInline;
 
 impl NodeData for ExternalInline {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Inline,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Inline) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -117,12 +138,7 @@ struct ExternalBlock;
 
 impl NodeData for ExternalBlock {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Block,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Block) }
     }
 
     fn payload_bytes(&self) -> usize {

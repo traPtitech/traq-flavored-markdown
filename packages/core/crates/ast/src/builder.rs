@@ -50,7 +50,7 @@ impl NodeInput {
         self.payload.payload_bytes()
     }
 
-    /// Run this node's type-owned check.
+    /// Check the payload and its immediate children. The document builder checks placement.
     pub fn validate(&self) -> Result<(), crate::PayloadError> {
         self.payload.validate(&self.children)
     }

@@ -12,10 +12,7 @@ struct Heading { level: u8 }
 
 impl NodeData for Heading {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Block, children: markdown_ast::ChildStructure::Any,
-        };
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Block) }
     }
     fn payload_bytes(&self) -> usize { 0 }
     fn validate_payload(&self, _children: &[NodeInput]) -> Result<(), markdown_ast::PayloadError> {
@@ -79,6 +76,13 @@ codec registrations or handlers. The structure contract is always checked before
 the custom `validate_payload` hook, so a custom validator cannot bypass it.
 The `markdown_definitions::node` attribute derives the ordinary implementation
 and field accounting; `markdown_definitions::payload` handles nested data.
+
+Use `#[markdown_definitions::node(role = Structural, parents(Row, HeaderRow), children = Inline)]`
+to restrict a cell to a direct child of either row type. The equivalent
+`NodeStructure::parents` field holds a nonempty slice of distinct `PayloadType`
+values. With `parents: None`, a node can also appear at the document root,
+including an inline fragment. `NodeInput::validate()` checks a detached node's
+payload and child shape. The builder checks placement in the complete tree.
 
 Use `DocumentBuilder::new(source)` and `push` to append roots in source order.
 If the roots are already available, `DocumentBuilder::from_nodes(source, roots)`

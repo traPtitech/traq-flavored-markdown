@@ -72,21 +72,24 @@ pub fn expand(mut item: DeriveInput, options: Option<NodeOptions>) -> syn::Resul
             #name #arguments: ::core::any::Any + ::core::clone::Clone + ::core::cmp::PartialEq + ::core::fmt::Debug + ::core::marker::Send + ::core::marker::Sync
         ));
 
-        // Concrete children are checked in the method body. Add a bound for
-        // generic children, but never make a recursive node's implementation
-        // depend on the very NodeData implementation being generated.
-        if let Some(child) = options.child_type()
-            && !item.generics.params.is_empty()
-            && !child.is_ident("Self")
-            && child
-                .segments
-                .last()
-                .is_some_and(|segment| segment.ident != *name)
-        {
-            node_generics
-                .make_where_clause()
-                .predicates
-                .push(parse_quote!(#child: #ast::NodeData));
+        // Concrete types are checked in the method body. Recursive references
+        // must not depend on the NodeData implementation being generated.
+        if !item.generics.params.is_empty() {
+            for payload in options.referenced_types() {
+                if payload.is_ident("Self")
+                    || payload
+                        .segments
+                        .last()
+                        .is_some_and(|segment| segment.ident == *name)
+                {
+                    continue;
+                }
+
+                node_generics
+                    .make_where_clause()
+                    .predicates
+                    .push(parse_quote!(#payload: #ast::NodeData));
+            }
         }
 
         let (node_implementation, node_arguments, node_clause) = node_generics.split_for_impl();
@@ -174,6 +177,10 @@ mod tests {
             "role = Inline, role = Block",
             "role = Inline, unknown = Block",
             "structure = custom, role = Inline",
+            "structure = custom, parents(List)",
+            "role = Structural, parents()",
+            "role = Structural, parents(List), parents(Table)",
+            "role = Structural, parents(Row, Row)",
             "role = Inline, children = Inline, child_type = Text",
             "role = Inline, nonempty",
         ] {
@@ -184,6 +191,8 @@ mod tests {
             "role = Inline",
             "role = Block, children = Inline",
             "role = Block, child_type = Item, nonempty",
+            "role = Structural, parents(Row, crate::HeaderRow), children = Inline",
+            "role = Structural, parents(List,)",
             "structure = custom",
         ] {
             assert!(syn::parse_str::<NodeOptions>(valid).is_ok(), "{valid}");

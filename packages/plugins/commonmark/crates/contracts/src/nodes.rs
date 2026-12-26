@@ -97,7 +97,7 @@ pub enum BulletMarker {
     Asterisk,
 }
 
-#[markdown_definitions::node(role = Structural, children = Block)]
+#[markdown_definitions::node(role = Structural, parents(List), children = Block)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

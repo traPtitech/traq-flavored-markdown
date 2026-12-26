@@ -24,12 +24,7 @@ struct Text(String);
 
 impl NodeData for Text {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Inline,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Inline) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -42,12 +37,7 @@ struct Invalid;
 
 impl NodeData for Invalid {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Opaque,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Opaque) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -461,12 +451,7 @@ fn final_validation_stops_at_the_remaining_work_budget() {
 
     impl NodeData for Counted {
         fn structure() -> &'static markdown_ast::NodeStructure {
-            static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-                role: NodeRole::Opaque,
-                children: markdown_ast::ChildStructure::Any,
-            };
-
-            &STRUCTURE
+            const { &markdown_ast::NodeStructure::any(NodeRole::Opaque) }
         }
 
         fn payload_bytes(&self) -> usize {
