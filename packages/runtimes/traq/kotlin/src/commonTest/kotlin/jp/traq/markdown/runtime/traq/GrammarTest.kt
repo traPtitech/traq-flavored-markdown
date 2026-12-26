@@ -1,6 +1,8 @@
 package jp.traq.markdown.runtime.traq
 
+import jp.traq.markdown.plugins.commonmark.Strong
 import jp.traq.markdown.plugins.commonmark.Syntax.CORE
+import jp.traq.markdown.plugins.commonmark.Syntax.EMPHASIS
 import jp.traq.markdown.plugins.commonmark.Text
 import jp.traq.markdown.plugins.extensions.InlineMath
 import jp.traq.markdown.plugins.extensions.Syntax.MATH
@@ -13,19 +15,36 @@ import jp.traq.markdown.sdk.*
 import kotlin.test.*
 
 class GrammarTest {
+    private fun TraqRuntime.inlinePayload(
+        recipe: Grammar,
+        source: String,
+    ) = compile(recipe).use { grammar ->
+        val document = grammar.withOutput(ast).parseInline(source)
+        document.children.single().payload
+    }
+
     @Test
     fun removingAndRestoringMathPreservesTheOriginalGrammar() {
         withRuntime { runtime ->
-            fun payload(recipe: Grammar) =
-                runtime.compile(recipe).use { grammar ->
-                    val document = grammar.withOutput(ast).parseInline("\$x\$")
-                    document.children.single().payload
-                }
-
+            val source = "\$x\$"
             val withoutMath = v1.without(MATH)
-            assertIs<Text>(payload(withoutMath))
-            assertIs<InlineMath>(payload(withoutMath.with(MATH)))
-            assertIs<InlineMath>(payload(v1))
+            assertIs<Text>(runtime.inlinePayload(withoutMath, source))
+            assertIs<InlineMath>(runtime.inlinePayload(withoutMath.with(MATH), source))
+            assertIs<InlineMath>(runtime.inlinePayload(v1, source))
+        }
+    }
+
+    @Test
+    fun emphasisCanBeSelectedIndependentlyOfOtherCommonMarkSyntax() {
+        withRuntime { runtime ->
+            val source = "**hello**"
+            val core = grammarOf(CORE)
+            assertIs<Text>(runtime.inlinePayload(core, source))
+            assertIs<Strong>(runtime.inlinePayload(core.with(EMPHASIS), source))
+
+            val plain = v1.without(EMPHASIS)
+            assertIs<Text>(runtime.inlinePayload(plain, source))
+            assertIs<Strong>(runtime.inlinePayload(plain.with(EMPHASIS), source))
         }
     }
 

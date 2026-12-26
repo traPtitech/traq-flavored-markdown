@@ -1,7 +1,8 @@
 import { ast } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 
-import { createRuntime, presets } from '../../../../support/traq-markdown.ts'
+import { createRuntime } from '../../../../support/traq-markdown.ts'
+import { presets } from '../presets.ts'
 
 export const wasmBytes = await file(
   new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))

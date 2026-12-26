@@ -10,7 +10,8 @@ import { ast } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { afterAll, expect, test } from 'bun:test'
 
-import { createRuntime, presets } from '../../../support/traq-markdown.ts'
+import { createRuntime } from '../../../support/traq-markdown.ts'
+import { presets } from './presets.ts'
 
 const runtime = await createRuntime(
   await file(

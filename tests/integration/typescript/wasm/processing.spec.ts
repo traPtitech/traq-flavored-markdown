@@ -13,9 +13,9 @@ import plainTextFixtures from '../../../fixtures/traq/processing-plain-text.json
 import {
   createHtmlRenderer,
   createProcessingRuntime,
-  presets,
   schema
 } from '../../../support/traq-markdown.ts'
+import { presets } from './presets.ts'
 
 const bytes = await file(
   new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))

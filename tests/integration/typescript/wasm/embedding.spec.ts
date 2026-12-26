@@ -9,10 +9,8 @@ import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
 import fixtures from '../../../fixtures/traq/embedding.json' with { type: 'json' }
-import {
-  createProcessingRuntime,
-  presets
-} from '../../../support/traq-markdown.ts'
+import { createProcessingRuntime } from '../../../support/traq-markdown.ts'
+import { presets } from './presets.ts'
 
 const bytes = await file(
   new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))

@@ -1,6 +1,4 @@
-import { v1 } from '@traq-flavored-markdown/profile-traq'
 import { schema } from '@traq-flavored-markdown/profile-traq/nodes'
-import { Grammar } from '@traq-flavored-markdown/sdk'
 import { createRuntime as runtime } from '@traq-flavored-markdown/sdk/spi'
 import {
   attachProcessing,
@@ -25,14 +23,6 @@ export type {
   MessageViewOptions
 } from '@traq-flavored-markdown/profile-traq/renderer'
 
-export const presets = {
-  commonmark: Grammar.of(
-    'commonmark',
-    { plugin: 'commonmark/core' },
-    { plugin: 'commonmark/html' }
-  ),
-  traq: { v1 }
-}
 export const createRuntime = (bytes: Uint8Array) => runtime(bytes, schema)
 export const createProcessingRuntime = async (bytes: Uint8Array) => {
   const base = await runtime(bytes, schema, {

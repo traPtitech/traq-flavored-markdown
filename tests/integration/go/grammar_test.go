@@ -107,15 +107,25 @@ func TestGrammarDerivation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rebuilt := withOutput(t, compileGrammar(t, runtime, core), markdown.AST())
+	plain := withOutput(t, compileGrammar(t, runtime, core), markdown.AST())
+	text, err := plain.ParseInline(ctx, fixture.Source)
+	if err != nil {
+		t.Fatal(err)
+	}
 
+	if children := text.Children(); len(children) != 1 || children[0].Kind() != commonmark.TextName {
+		t.Fatalf("core interpreted emphasis: %s", documentJSON(t, text))
+	}
+
+	emphasis := core.With(commonmark.SyntaxEmphasis)
+	rebuilt := withOutput(t, compileGrammar(t, runtime, emphasis), markdown.AST())
 	document, err := rebuilt.ParseInline(ctx, fixture.Source)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	if string(documentJSON(t, document)) != string(documentJSON(t, parsed)) {
-		t.Fatalf("core grammar produced a different AST: %s", string(documentJSON(t, document)))
+		t.Fatalf("core with emphasis produced a different AST: %s", documentJSON(t, document))
 	}
 }
 

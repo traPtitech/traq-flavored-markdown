@@ -14,12 +14,9 @@ import {
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
-import {
-  createRuntime,
-  isKnownNode,
-  presets
-} from '../../../support/traq-markdown.ts'
+import { createRuntime, isKnownNode } from '../../../support/traq-markdown.ts'
 import { wasmMetadata as artifact, wasmBytes as bytes } from './artifact.ts'
+import { presets } from './presets.ts'
 import { snapshot } from './snapshot.ts'
 
 const captureError = (run: () => unknown) => {

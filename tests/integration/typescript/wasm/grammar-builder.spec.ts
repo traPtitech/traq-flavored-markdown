@@ -1,4 +1,5 @@
 import { defineVariant } from '@traq-flavored-markdown/core'
+import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { syntax as commonmark } from '@traq-flavored-markdown/plugin-commonmark/syntax'
 import { syntax as extensions } from '@traq-flavored-markdown/plugin-extensions/syntax'
 import { syntax as traq } from '@traq-flavored-markdown/plugin-traq/syntax'
@@ -13,6 +14,7 @@ import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
 import { createProcessingRuntime } from '../../../support/traq-markdown.ts'
+import { presets } from './presets.ts'
 import { snapshot } from './snapshot.ts'
 
 const bytes = await file(
@@ -64,6 +66,84 @@ test('grammarOf merges repeated plugins and preserves explicit choices in any or
   expect(first.without(spoiler).with(spoiler).configuration()).toEqual(
     grammarOf(commonmark.core, spoiler).configuration()
   )
+})
+
+test('the CommonMark recipe, public plugins and Wasm catalog agree', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  const plugins = Object.values(commonmark)
+    .map(({ plugin }) => plugin)
+    .sort()
+  const exported = runtime.capabilities.catalog.pluginExports
+    .filter(({ group }) => group === 'commonmark')
+    .map(({ group, member }) => `${group}/${member}`)
+    .sort()
+
+  expect(exported).toEqual(plugins)
+
+  const recipe = presets.commonmark.configuration()
+  expect(recipe.plugins.map(({ plugin }) => plugin)).toEqual(plugins)
+
+  const inherited = v1
+    .configuration()
+    .plugins.map(({ plugin }) => plugin)
+    .filter(plugin => plugin.startsWith('commonmark/'))
+
+  expect(inherited).toEqual(
+    plugins.filter(plugin => plugin !== commonmark.html.plugin)
+  )
+})
+
+test('the heading plugin enables ATX and Setext headings independently of other syntax', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  const core = grammarOf(commonmark.core)
+  const withoutHeadings = v1.without(commonmark.heading)
+  const sample = '## ATX\n\nSetext\n===\n'
+
+  for (const grammar of [core, withoutHeadings]) {
+    using compiled = runtime.compile(grammar)
+    using parser = compiled.withOutput(ast)
+    expect(parser.parse(sample).children.map(node => node.kind)).toEqual([
+      names.Paragraph,
+      names.Paragraph
+    ])
+  }
+
+  const restored = withoutHeadings.with(commonmark.heading)
+  expect(restored.configuration()).toEqual(v1.configuration())
+
+  for (const grammar of [core.with(commonmark.heading), restored]) {
+    using compiled = runtime.compile(grammar)
+    using parser = compiled.withOutput(ast)
+    expect(
+      parser.parse(sample).children.map(({ kind, data }) => [kind, data])
+    ).toEqual([
+      [names.Heading, { level: 2 }],
+      [names.Heading, { level: 1 }]
+    ])
+  }
+})
+
+test('links and images can be selected separately', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  const core = grammarOf(commonmark.core)
+  const link = '[label](/page)'
+  const image = '![a [nested] label](/image)'
+
+  using links = runtime.compile(core.with(commonmark.link))
+  using linkParser = links.withOutput(ast)
+  expect(linkParser.parseInline(link).children[0]?.kind).toBe(names.Link)
+  expect(
+    linkParser.parseInline(image).children.map(node => node.kind)
+  ).not.toContain(names.Image)
+
+  using images = runtime.compile(core.with(commonmark.image))
+  using imageParser = images.withOutput(ast)
+  expect(imageParser.parseInline(link).children.map(node => node.kind)).toEqual(
+    [names.Text]
+  )
+  expect(
+    imageParser.parseInline(image).children.map(node => node.kind)
+  ).toEqual([names.Image])
 })
 
 test('plugins regain their profile precedence when selected again', async () => {
