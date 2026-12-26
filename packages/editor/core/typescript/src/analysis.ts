@@ -4,13 +4,9 @@ import type {
   Node,
   NodeVariant
 } from '@traq-flavored-markdown/core'
-import type { SyntaxDocument, SyntaxMarker } from '@traq-flavored-markdown/sdk'
 
-/** Half-open offsets in the original JavaScript string, measured in UTF-16. */
-export interface EditorRange {
-  readonly from: number
-  readonly to: number
-}
+import type { EditorRange } from './coordinates.js'
+import type { SyntaxDocument, SyntaxMarker } from './syntax.js'
 
 export type EditorPrefix = {
   readonly kind: 'prefix'

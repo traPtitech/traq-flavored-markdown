@@ -35,7 +35,7 @@ function origin(transaction: Transaction): EditorChange['origin'] {
 }
 
 export function createController<R>(access: ControllerOptions<R>) {
-  let snapshots = createSnapshots(access.codec, access.documentKey)
+  let snapshots = createSnapshots<R>(access.documentKey)
   const pending = new Set<AbortController>()
   let current: EditorSnapshot<R>
 
@@ -156,7 +156,7 @@ export function createController<R>(access: ControllerOptions<R>) {
     insertLineBreak: options => edit(change => change.insertLineBreak(options)),
     coordsAt(position) {
       const { from } = checkedDocumentRange(
-        current.document.text,
+        current.document.projectedText,
         selection.cursor(position)
       )
       return access.editor().view.coordsAtPos(from)
@@ -177,7 +177,7 @@ export function createController<R>(access: ControllerOptions<R>) {
       }
     },
     open(key: DocumentKey | undefined) {
-      snapshots = createSnapshots(access.codec, key)
+      snapshots = createSnapshots<R>(key)
       publish(snapshots(access.editor().state), 'external')
     },
     invalidate

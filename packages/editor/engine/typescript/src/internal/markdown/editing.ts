@@ -4,7 +4,7 @@ import {
   type Transaction
 } from '@tiptap/pm/state'
 
-import type { SourceRange } from '../../types.js'
+import type { ProjectedRange } from '../../types.js'
 import {
   toDocumentPosition,
   toDocumentRange,
@@ -19,13 +19,13 @@ export type MarkdownEditingState = {
   composing: boolean
   formats: readonly MarkdownFormat[]
   widgets: readonly Extract<MarkdownFormat, { kind: 'rendered-inline' }>[]
-  revealed: SourceRange[]
+  revealed: ProjectedRange[]
 }
 
-type SourceEdit = { transaction: Transaction; revealed?: SourceRange[] }
+type SourceEdit = { transaction: Transaction; revealed?: ProjectedRange[] }
 type Direction = 'backward' | 'forward'
 
-const containsRange = (first: SourceRange, second: SourceRange) =>
+const containsRange = (first: ProjectedRange, second: ProjectedRange) =>
   first.from <= second.from && first.to >= second.to
 
 export const markdownSourceActive = (
@@ -60,7 +60,7 @@ export const retainMarkdownSource = (
   previous: MarkdownEditingState,
   oldState: EditorState,
   transaction: Transaction
-): SourceRange[] => {
+): ProjectedRange[] => {
   // 原文を置換して表示する装飾だけを保持し、親の引用や表から別のセルまで開かない。
   const opened = previous.revealed.concat(
     previous.formats.filter(
@@ -70,7 +70,7 @@ export const retainMarkdownSource = (
     )
   )
 
-  const retained: SourceRange[] = []
+  const retained: ProjectedRange[] = []
 
   for (const range of opened) {
     const documentRange = toDocumentRange(range)

@@ -53,8 +53,11 @@ it('stages each operation against the current draft and emits a single undoable 
       retained = edit
       expect(edit.snapshot).toBe(before)
       edit.replace(selection.cursor(0), '**')
-      expect(edit.snapshot.document.text).toBe('**cat')
-      edit.replace(selection.cursor(edit.snapshot.document.text.length), '**')
+      expect(edit.snapshot.document.projectedText).toBe('**cat')
+      edit.replace(
+        selection.cursor(edit.snapshot.document.projectedText.length),
+        '**'
+      )
       edit.setSelection(selection.range(5, 2))
       expect(editor.snapshot).toBe(before)
     })
@@ -85,7 +88,7 @@ it('preserves the immutable document across caret moves and protects surrogate p
   expect(() => editor.delete({ from: 1, to: 2 })).toThrow(RangeError)
   expect(() => editor.setSelection(selection.cursor(2))).toThrow(RangeError)
   expect(editor.delete({ from: 1, to: 3 })).toBe(true)
-  expect(editor.snapshot.document.text).toBe('ab')
+  expect(editor.snapshot.document.projectedText).toBe('ab')
 })
 
 it('re-encodes inserted references while retaining scanned source and projected offsets', () => {
@@ -97,11 +100,11 @@ it('re-encodes inserted references while retaining scanned source and projected 
     config: { references: { codec: referenceCodec, label: item => item.label } }
   })
 
-  expect(editor.snapshot.document.text).toBe('a\uFFFCb')
+  expect(editor.snapshot.document.projectedText).toBe('a\uFFFCb')
   editor.setSelection(selection.cursor(2))
   editor.insert({ type: 'reference', reference, originalSource: 'unrelated' })
   expect(editor.snapshot.document.source).toBe('a' + spelled + canonical + 'b')
-  expect(editor.snapshot.document.text).toBe('a\uFFFC\uFFFCb')
+  expect(editor.snapshot.document.projectedText).toBe('a\uFFFC\uFFFCb')
   expect(editor.snapshot.selection).toEqual(selection.cursor(3))
 })
 
@@ -122,7 +125,7 @@ it('cancels a stale edit even if the initial selection is restored', async () =>
   expect(signal.aborted).toBe(true)
   gate.resolve()
   expect(await pending).toBe(false)
-  expect(editor.snapshot.document.text).toBe('abc')
+  expect(editor.snapshot.document.projectedText).toBe('abc')
   expect(editor.undo()).toBe(false)
 })
 
@@ -361,7 +364,7 @@ it('gives the active menu first refusal on Enter, then the application keymap', 
   element.focus()
   expect(suggestionsOf(editor).menu?.items[0]?.label).toBe('cat')
   expect(key()).toBe(false)
-  expect(editor.snapshot.document.text).toBe('cat')
+  expect(editor.snapshot.document.projectedText).toBe('cat')
   expect(app).not.toHaveBeenCalled()
   expect(key()).toBe(false)
   expect(app).toHaveBeenCalledOnce()
@@ -396,7 +399,7 @@ it('discards a stale completion and prevents an old menu from selecting after a 
   editor.element!.blur()
   expect(menu.menu).toBeUndefined()
   expect(fresh.select(0)).toBe(false)
-  expect(editor.snapshot.document.text).toBe('new')
+  expect(editor.snapshot.document.projectedText).toBe('new')
 })
 
 it('defers a suggestion selected during composition until input settles', async () => {
@@ -428,11 +431,13 @@ it('defers a suggestion selected during composition until input settles', async 
   menu.update()
   expect(duringComposition).toHaveBeenCalled()
   expect(menu.menu?.select(0)).toBe(true)
-  expect(editor.snapshot.document.text).toBe('@')
+  expect(editor.snapshot.document.projectedText).toBe('@')
   element.dispatchEvent(
     new CompositionEvent('compositionend', { bubbles: true })
   )
-  await vi.waitFor(() => expect(editor.snapshot.document.text).toBe('cat'))
+  await vi.waitFor(() =>
+    expect(editor.snapshot.document.projectedText).toBe('cat')
+  )
   expect(editor.undo()).toBe(true)
-  expect(editor.snapshot.document.text).toBe('@')
+  expect(editor.snapshot.document.projectedText).toBe('@')
 })

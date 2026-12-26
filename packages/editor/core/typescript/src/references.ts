@@ -1,4 +1,4 @@
-import type { EditorRange } from './analysis.js'
+import type { StoredRange } from './coordinates.js'
 import type { SourceAnalysis } from './source.js'
 
 export type InputPart<R = never> =
@@ -10,7 +10,7 @@ export type InputPart<R = never> =
       readonly originalSource?: string
     }
 
-export interface ReferenceMatch<R> extends EditorRange {
+export interface ReferenceMatch<R> extends StoredRange {
   readonly reference: R
 }
 

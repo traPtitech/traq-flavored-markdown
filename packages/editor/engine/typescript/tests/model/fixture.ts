@@ -32,8 +32,7 @@ export const createInputEditor = (
   return editor
 }
 
-export const readSource = (editor: Editor) =>
-  readInputDocument(editor, referenceCodec)
+export const readSource = (editor: Editor) => readInputDocument(editor)
 
 export const pressKey = (
   editor: Editor,

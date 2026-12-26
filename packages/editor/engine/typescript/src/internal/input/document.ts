@@ -111,23 +111,16 @@ export function sourceToContent<R>(source: string, codec: ReferenceCodec<R>) {
   return partsToContent(parts, codec)
 }
 
-export function serializeInput<R>(
-  parts: readonly InputPart<R>[],
-  codec: ReferenceCodec<R>
-) {
-  return parts
-    .map(part =>
-      part.type === 'text'
-        ? part.text
-        : (part.originalSource ?? codec.encode(part.reference))
-    )
-    .join('')
-}
+// A reference's spelling is fixed when its atom enters the editor.
+type DocumentPart<R> = Required<InputPart<R>>
+
+export const storedPartText = <R>(part: DocumentPart<R>) =>
+  part.type === 'text' ? part.text : part.originalSource
 
 export const contentToParts = <R = unknown>(
   doc: ProseMirrorNode | Fragment
-): InputPart<R>[] => {
-  const parts: InputPart<R>[] = []
+): DocumentPart<R>[] => {
+  const parts: DocumentPart<R>[] = []
 
   doc.descendants(node => {
     if (node.isText) {
@@ -143,10 +136,8 @@ export const contentToParts = <R = unknown>(
   return parts
 }
 
-export const readInputDocument = <R>(
-  editor: Editor,
-  codec: ReferenceCodec<R>
-) => serializeInput(contentToParts<R>(editor.state.doc), codec)
+export const readInputDocument = (editor: Editor) =>
+  contentToParts(editor.state.doc).map(storedPartText).join('')
 
 export const prepareInputDocument = (editor: Editor, content: JSONContent) => {
   const doc = editor.schema.nodeFromJSON(content)
@@ -169,7 +160,7 @@ export const replaceInputDocument = <R>(
   source: string,
   codec: ReferenceCodec<R>
 ) => {
-  if (source === readInputDocument(editor, codec)) return false
+  if (source === readInputDocument(editor)) return false
 
   const next = editor.schema.nodeFromJSON(sourceToContent(source, codec))
   const from = editor.state.doc.content.findDiffStart(next.content)

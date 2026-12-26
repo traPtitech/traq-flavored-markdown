@@ -1,4 +1,5 @@
-import type { EditorLine, EditorRange } from './analysis.js'
+import type { EditorLine } from './analysis.js'
+import { type EditorRange, assertEditorRange } from './coordinates.js'
 
 /** One replacement in the original UTF-16 source. Edits are ordered and disjoint. */
 export interface TextEdit extends EditorRange {
@@ -24,27 +25,6 @@ export interface LineBreakOptions {
   ) => Readonly<{ lines: readonly EditorLine[] }>
 
   readonly continueItem?: boolean
-}
-
-/** Check a range against the exact UTF-16 text being edited. */
-export const assertEditorRange = (source: string, selection: EditorRange) => {
-  const boundary = (value: number) =>
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= source.length &&
-    !(
-      value > 0 &&
-      value < source.length &&
-      /[\uD800-\uDBFF]/.test(source[value - 1] ?? '') &&
-      /[\uDC00-\uDFFF]/.test(source[value] ?? '')
-    )
-  if (
-    !boundary(selection.from) ||
-    !boundary(selection.to) ||
-    selection.from > selection.to
-  ) {
-    throw new RangeError('Invalid source selection')
-  }
 }
 
 const freeze = (plan: EditPlan): EditPlan =>

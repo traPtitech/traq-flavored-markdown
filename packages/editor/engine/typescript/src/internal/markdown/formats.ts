@@ -6,13 +6,13 @@ import type {
   Node
 } from '@traq-flavored-markdown/editor-core'
 
-import type { SourceRange } from '../../types.js'
+import type { ProjectedRange } from '../../types.js'
 
-type FormatBase = SourceRange & {
+type FormatBase = ProjectedRange & {
   readonly classSuffix: string
-  readonly syntax: readonly SourceRange[]
-  readonly content: SourceRange
-  readonly contentRanges?: readonly SourceRange[]
+  readonly syntax: readonly ProjectedRange[]
+  readonly content: ProjectedRange
+  readonly contentRanges?: readonly ProjectedRange[]
 }
 
 export type MarkdownFormat = FormatBase &

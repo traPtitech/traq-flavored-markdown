@@ -1,9 +1,10 @@
 import type {
-  EditorRange,
   EditorReferences,
   MarkdownServices as EditorServices,
   InputPart,
-  LineBreakOptions
+  LineBreakOptions,
+  ProjectedRange,
+  StoredRange
 } from '@traq-flavored-markdown/editor-core'
 
 import type { EditorClipboard } from './clipboard.js'
@@ -17,9 +18,11 @@ export type {
   EditorRange,
   EditorReferences,
   InputPart,
+  ProjectedRange,
   ReferenceCodec,
   ReferenceMatch,
-  ReferenceReplacement
+  ReferenceReplacement,
+  StoredRange
 } from '@traq-flavored-markdown/editor-core'
 
 export type MarkdownServices = EditorServices<HTMLElement>
@@ -32,18 +35,21 @@ export type EditorAnalysisState =
     }
   | { readonly status: 'failed'; readonly error: unknown; retry(): boolean }
 
-export type SourceRange = EditorRange
 export type MarkdownLineBreakOptions = Pick<LineBreakOptions, 'continueItem'>
 
 export interface EditorDocument<R = never> {
   readonly key: DocumentKey | undefined
   readonly deferredReferences?: { readonly cause: unknown }
   readonly source: string
-  readonly text: string
+  readonly projectedText: string
   readonly parts: readonly InputPart<R>[]
+  /** Convert valid UTF-16 boundaries in the projection to saved source boundaries. */
+  toStoredRange(range: ProjectedRange): StoredRange | undefined
+  /** A position inside a saved reference has no unique projected boundary. */
+  toProjectedRange(range: StoredRange): ProjectedRange | undefined
 }
 
-export interface EditorSelection extends EditorRange {
+export interface EditorSelection extends ProjectedRange {
   readonly anchor: number
   readonly head: number
 }
@@ -64,8 +70,8 @@ export type EditorContentValue<R> =
 
 export interface EditCommands<R> {
   insert(value: EditorContentValue<R>): boolean
-  replace(range: EditorRange, value: EditorContentValue<R>): boolean
-  delete(range?: EditorRange): boolean
+  replace(range: ProjectedRange, value: EditorContentValue<R>): boolean
+  delete(range?: ProjectedRange): boolean
   setSelection(selection: EditorSelection): boolean
   insertLineBreak(options?: MarkdownLineBreakOptions): boolean
 }
@@ -109,7 +115,7 @@ export interface SuggestionController<R> {
 
 export interface SuggestionQuery {
   readonly text: string
-  readonly selection: EditorRange
+  readonly selection: ProjectedRange
   readonly signal: AbortSignal
 }
 
@@ -120,7 +126,7 @@ export interface SuggestionItem<R> {
 
 export interface SuggestionResult<R> {
   /** Half-open UTF-16 offsets into the query text. */
-  readonly range: EditorRange
+  readonly range: ProjectedRange
   readonly items: readonly SuggestionItem<R>[]
 }
 
