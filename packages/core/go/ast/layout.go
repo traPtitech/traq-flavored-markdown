@@ -22,6 +22,7 @@ type LayoutOptions struct {
 
 // Layout describes the ordered payload fields negotiated with one runtime.
 type Layout struct {
+	identity   *layoutIdentity
 	sourceText SourceTextLayout
 	limits     Limits
 	kinds      []field
@@ -59,7 +60,7 @@ func CompileLayout(raw []byte, options LayoutOptions) (*Layout, error) {
 	limits.Nodes = min(limits.Nodes, maxDocumentNodes)
 	limits.Depth = min(limits.Depth, maxDocumentDepth)
 
-	l := &Layout{sourceText: options.SourceText, limits: limits, kinds: kinds, ids: make(map[string]uint16, len(kinds))}
+	l := &Layout{identity: new(layoutIdentity), sourceText: options.SourceText, limits: limits, kinds: kinds, ids: make(map[string]uint16, len(kinds))}
 
 	for i, k := range kinds {
 		l.ids[k.name] = uint16(i)

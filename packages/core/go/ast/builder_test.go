@@ -40,7 +40,7 @@ func BuildDocument(source string, factory func(string) Payload, roots ...NodeInp
 		return nil, err
 	}
 
-	return &Document{source: source, records: builder.records}, nil
+	return &Document{source: source, records: builder.records, payloadTypes: builder.payloadTypes}, nil
 }
 
 type documentBuilder struct {
