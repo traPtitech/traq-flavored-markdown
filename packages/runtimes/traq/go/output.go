@@ -11,13 +11,13 @@ import (
 
 // PlainText selects plain text with the given rendering options.
 func PlainText(options PlainTextRendererOptions) markdown.Output[string] {
-	job := DocumentProjection{PlainText: &DocumentProjectionPlainText{Options: options}}
+	job := wireDocumentProjection{PlainText: &wireDocumentProjectionPlainText{Options: options}}
 	return project(job, decodeText)
 }
 
 // ExtractMessage selects message text, references, attachments, and citations.
 func ExtractMessage(options MessageExtractorOptions) markdown.Output[MessageExtraction] {
-	job := DocumentProjection{Extract: &DocumentProjectionExtract{Options: options}}
+	job := wireDocumentProjection{Extract: &wireDocumentProjectionExtract{Options: options}}
 	return project(job, decodeJSON[MessageExtraction])
 }
 
@@ -61,7 +61,7 @@ var outputOperations = spi.OutputOperations{
 }
 
 // Validate before encoding/json can replace invalid UTF-8 with U+FFFD.
-func (job DocumentProjection) request() (any, error) {
+func (job wireDocumentProjection) request() (any, error) {
 	switch {
 	case job.PlainText != nil:
 		return job, validateOrigin(job.PlainText.Options.Origin)
@@ -72,6 +72,6 @@ func (job DocumentProjection) request() (any, error) {
 	}
 }
 
-func project[T any](job DocumentProjection, decode func([]byte) (T, error)) markdown.Output[T] {
+func project[T any](job wireDocumentProjection, decode func([]byte) (T, error)) markdown.Output[T] {
 	return markdown.NativeOutput(processingContract, outputOperations, job.request, func(_ string, raw []byte) (T, error) { return decode(raw) })
 }

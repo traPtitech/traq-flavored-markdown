@@ -73,6 +73,8 @@ export async function planTraqBindings(input?: string) {
     goPackage: 'traqruntime',
     goRoots: roots,
     goNames: {
+      ProjectionOptions: 'wireProjectionOptions',
+      DocumentProjection: 'wireDocumentProjection',
       ReferenceEmbeddingPlan: 'wireReferenceEmbeddingPlan',
       ReferenceEmbeddingCandidate: 'wireReferenceEmbeddingCandidate',
       ReferenceKind: 'wireReferenceKind'

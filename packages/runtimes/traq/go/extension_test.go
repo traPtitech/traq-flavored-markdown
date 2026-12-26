@@ -72,7 +72,7 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 	} {
 		ops := outputOperations
 		ops.Parser.Prepare = check.operation
-		job := DocumentProjection{PlainText: &DocumentProjectionPlainText{}}
+		job := wireDocumentProjection{PlainText: &wireDocumentProjectionPlainText{}}
 		output := markdown.NativeOutput(check.extension, ops, job.request, func(_ string, raw []byte) (string, error) { return decodeText(raw) })
 		_, err := grammar.WithOutput(ctx, output)
 		var detail, cause *markdown.Error

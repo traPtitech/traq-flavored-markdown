@@ -14,9 +14,9 @@ func TestConfigurationBoundsBeforeEncodingAndInstantiation(t *testing.T) {
 	// Both outputs must enforce the input limit before JSON serialization.
 	origin := strings.Repeat("x", inputBytes+1)
 
-	for _, job := range []DocumentProjection{
-		{Extract: &DocumentProjectionExtract{Options: MessageExtractorOptions{Origin: origin}}},
-		{PlainText: &DocumentProjectionPlainText{Options: PlainTextRendererOptions{Origin: origin}}},
+	for _, job := range []wireDocumentProjection{
+		{Extract: &wireDocumentProjectionExtract{Options: MessageExtractorOptions{Origin: origin}}},
+		{PlainText: &wireDocumentProjectionPlainText{Options: PlainTextRendererOptions{Origin: origin}}},
 	} {
 		_, err := job.request()
 		var detail *markdown.Error

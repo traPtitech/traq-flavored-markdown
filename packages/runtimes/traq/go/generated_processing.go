@@ -344,20 +344,20 @@ func (value WhitespacePolicy) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
-// ProjectionOptions represents the ProjectionOptions contract.
-type ProjectionOptions struct {
-	Ast    bool                 `json:"ast"`
-	Jobs   []DocumentProjection `json:"jobs"`
-	Syntax bool                 `json:"syntax,omitempty"`
+// wireProjectionOptions represents the ProjectionOptions contract.
+type wireProjectionOptions struct {
+	Ast    bool                     `json:"ast"`
+	Jobs   []wireDocumentProjection `json:"jobs"`
+	Syntax bool                     `json:"syntax,omitempty"`
 }
 
-func (value *ProjectionOptions) UnmarshalJSON(raw []byte) error {
+func (value *wireProjectionOptions) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire ProjectionOptions
+	type wire wireProjectionOptions
 	var decoded wire
 
 	if err := contract.Fields(object, "ast", "jobs", "syntax"); err != nil {
@@ -373,8 +373,8 @@ func (value *ProjectionOptions) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["jobs"]; present {
-		if err := (func(raw json.RawMessage, value *[]DocumentProjection) error {
-			if err := contract.Array(raw, value, contract.Decode[DocumentProjection]); err != nil {
+		if err := (func(raw json.RawMessage, value *[]wireDocumentProjection) error {
+			if err := contract.Array(raw, value, contract.Decode[wireDocumentProjection]); err != nil {
 				return err
 			}
 
@@ -396,33 +396,33 @@ func (value *ProjectionOptions) UnmarshalJSON(raw []byte) error {
 		}
 	}
 
-	*value = ProjectionOptions(decoded)
+	*value = wireProjectionOptions(decoded)
 	return nil
 }
 
-// DocumentProjection represents the DocumentProjection contract.
-type DocumentProjection struct {
-	Extract                *DocumentProjectionExtract
-	PlainText              *DocumentProjectionPlainText
-	PlanReferenceEmbedding *DocumentProjectionPlanReferenceEmbedding
-	UnembedReferences      *DocumentProjectionUnembedReferences
+// wireDocumentProjection represents the DocumentProjection contract.
+type wireDocumentProjection struct {
+	Extract                *wireDocumentProjectionExtract
+	PlainText              *wireDocumentProjectionPlainText
+	PlanReferenceEmbedding *wireDocumentProjectionPlanReferenceEmbedding
+	UnembedReferences      *wireDocumentProjectionUnembedReferences
 }
 
-type DocumentProjectionExtract struct {
+type wireDocumentProjectionExtract struct {
 	Options MessageExtractorOptions `json:"options"`
 }
 
-type DocumentProjectionPlainText struct {
+type wireDocumentProjectionPlainText struct {
 	Options PlainTextRendererOptions `json:"options"`
 }
 
-type DocumentProjectionPlanReferenceEmbedding struct {
+type wireDocumentProjectionPlanReferenceEmbedding struct {
 }
 
-type DocumentProjectionUnembedReferences struct {
+type wireDocumentProjectionUnembedReferences struct {
 }
 
-func (value *DocumentProjection) UnmarshalJSON(raw []byte) error {
+func (value *wireDocumentProjection) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
@@ -435,7 +435,7 @@ func (value *DocumentProjection) UnmarshalJSON(raw []byte) error {
 
 	switch tag {
 	case "extract":
-		var decoded DocumentProjectionExtract
+		var decoded wireDocumentProjectionExtract
 
 		if err := contract.Fields(object, "kind", "options"); err != nil {
 			return err
@@ -449,11 +449,11 @@ func (value *DocumentProjection) UnmarshalJSON(raw []byte) error {
 			return fmt.Errorf("missing required field %q", "options")
 		}
 
-		*value = DocumentProjection{Extract: &decoded}
+		*value = wireDocumentProjection{Extract: &decoded}
 		return nil
 
 	case "plainText":
-		var decoded DocumentProjectionPlainText
+		var decoded wireDocumentProjectionPlainText
 
 		if err := contract.Fields(object, "kind", "options"); err != nil {
 			return err
@@ -467,34 +467,34 @@ func (value *DocumentProjection) UnmarshalJSON(raw []byte) error {
 			return fmt.Errorf("missing required field %q", "options")
 		}
 
-		*value = DocumentProjection{PlainText: &decoded}
+		*value = wireDocumentProjection{PlainText: &decoded}
 		return nil
 
 	case "planReferenceEmbedding":
-		var decoded DocumentProjectionPlanReferenceEmbedding
+		var decoded wireDocumentProjectionPlanReferenceEmbedding
 
 		if err := contract.Fields(object, "kind"); err != nil {
 			return err
 		}
 
-		*value = DocumentProjection{PlanReferenceEmbedding: &decoded}
+		*value = wireDocumentProjection{PlanReferenceEmbedding: &decoded}
 		return nil
 
 	case "unembedReferences":
-		var decoded DocumentProjectionUnembedReferences
+		var decoded wireDocumentProjectionUnembedReferences
 
 		if err := contract.Fields(object, "kind"); err != nil {
 			return err
 		}
 
-		*value = DocumentProjection{UnembedReferences: &decoded}
+		*value = wireDocumentProjection{UnembedReferences: &decoded}
 		return nil
 	}
 
 	return fmt.Errorf("unknown union tag %q", tag)
 }
 
-func (value DocumentProjection) MarshalJSON() ([]byte, error) {
+func (value wireDocumentProjection) MarshalJSON() ([]byte, error) {
 	count := 0
 
 	if value.Extract != nil {
@@ -523,36 +523,36 @@ func (value DocumentProjection) MarshalJSON() ([]byte, error) {
 	if value.Extract != nil {
 		raw, err = json.Marshal(struct {
 			Kind string `json:"kind"`
-			*DocumentProjectionExtract
-		}{Kind: "extract", DocumentProjectionExtract: value.Extract})
+			*wireDocumentProjectionExtract
+		}{Kind: "extract", wireDocumentProjectionExtract: value.Extract})
 	}
 
 	if value.PlainText != nil {
 		raw, err = json.Marshal(struct {
 			Kind string `json:"kind"`
-			*DocumentProjectionPlainText
-		}{Kind: "plainText", DocumentProjectionPlainText: value.PlainText})
+			*wireDocumentProjectionPlainText
+		}{Kind: "plainText", wireDocumentProjectionPlainText: value.PlainText})
 	}
 
 	if value.PlanReferenceEmbedding != nil {
 		raw, err = json.Marshal(struct {
 			Kind string `json:"kind"`
-			*DocumentProjectionPlanReferenceEmbedding
-		}{Kind: "planReferenceEmbedding", DocumentProjectionPlanReferenceEmbedding: value.PlanReferenceEmbedding})
+			*wireDocumentProjectionPlanReferenceEmbedding
+		}{Kind: "planReferenceEmbedding", wireDocumentProjectionPlanReferenceEmbedding: value.PlanReferenceEmbedding})
 	}
 
 	if value.UnembedReferences != nil {
 		raw, err = json.Marshal(struct {
 			Kind string `json:"kind"`
-			*DocumentProjectionUnembedReferences
-		}{Kind: "unembedReferences", DocumentProjectionUnembedReferences: value.UnembedReferences})
+			*wireDocumentProjectionUnembedReferences
+		}{Kind: "unembedReferences", wireDocumentProjectionUnembedReferences: value.UnembedReferences})
 	}
 
 	if err != nil {
 		return nil, err
 	}
 
-	var checked DocumentProjection
+	var checked wireDocumentProjection
 	if err := json.Unmarshal(raw, &checked); err != nil {
 		return nil, err
 	}

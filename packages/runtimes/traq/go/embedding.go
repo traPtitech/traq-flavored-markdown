@@ -17,7 +17,7 @@ const (
 
 // PlanReferenceEmbedding requests the ordered name lookups for reference embedding.
 func PlanReferenceEmbedding() markdown.Output[ReferenceEmbeddingPlan] {
-	job := DocumentProjection{PlanReferenceEmbedding: &DocumentProjectionPlanReferenceEmbedding{}}
+	job := wireDocumentProjection{PlanReferenceEmbedding: &wireDocumentProjectionPlanReferenceEmbedding{}}
 	return markdown.NativeOutput(processingContract, outputOperations, job.request, decodeEmbeddingPlan)
 }
 
@@ -57,7 +57,7 @@ func invalidEmbeddingPlan(cause error) *markdown.Error {
 
 // UnembedReferences restores the original reference labels.
 func UnembedReferences() markdown.Output[string] {
-	job := DocumentProjection{UnembedReferences: &DocumentProjectionUnembedReferences{}}
+	job := wireDocumentProjection{UnembedReferences: &wireDocumentProjectionUnembedReferences{}}
 	return project(job, decodeText)
 }
 
