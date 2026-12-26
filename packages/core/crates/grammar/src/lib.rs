@@ -13,7 +13,6 @@
 #![forbid(unsafe_code)]
 
 mod catalog;
-mod exports;
 mod ids;
 mod metadata;
 mod order;
@@ -21,10 +20,9 @@ mod recipe;
 mod selection;
 
 pub use catalog::{
-    Catalog, CatalogBuilder, CatalogDescription, GroupSpec, PluginSpec, PresetSpec, RuleSpec,
+    Catalog, CatalogBuilder, CatalogDescription, CatalogExports, GroupSpec, PluginSpec, RuleSpec,
 };
-pub use exports::{CatalogExports, ExportEntry, ExportTree};
-pub use ids::{GroupId, PluginId, PresetId, RuleId};
+pub use ids::{GroupId, PluginId, RuleId};
 pub use metadata::{GrammarCatalog, PluginExport};
 pub use order::{PhaseOrder, RuleOrder};
 pub use recipe::{GrammarConfiguration, GrammarConfigurationError, PluginSelection};

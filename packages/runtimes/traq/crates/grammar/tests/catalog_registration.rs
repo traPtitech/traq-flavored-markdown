@@ -1,15 +1,9 @@
 use markdown_definitions::PluginDeclaration as Declaration;
-use markdown_parser::GrammarBuilder;
 use markdown_parser::NodeData;
 use markdown_parser::NodeRole;
-use markdown_parser::Parser;
 use markdown_parser::SyntaxPlugin;
 use markdown_parser::grammar::RuleId;
 use markdown_parser::rules::block::{BlockRule, BlockStart};
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
-};
 use traq_markdown_grammar::bindings::CatalogBuilder;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -34,58 +28,13 @@ fn line_fallback() -> BlockRule {
 }
 
 #[test]
-fn registration_is_atomic_and_does_not_invoke_the_text_provider() {
-    let calls = Arc::new(AtomicUsize::new(0));
-    let count = calls.clone();
-    let mut plugin = SyntaxPlugin::new(&Declaration::new("text"));
-
-    plugin.text(move |value| {
-        count.fetch_add(1, Ordering::Relaxed);
-        Text(value)
-    });
-
+fn repeated_plugin_registration_reuses_the_same_id() {
     let mut catalog = CatalogBuilder::new();
-    let index = catalog.plugin(&plugin);
+    let plugin = SyntaxPlugin::new(&Declaration::new("text"));
+    let id = catalog.plugin(&plugin);
 
-    assert_eq!(catalog.plugin(&plugin), index);
-    assert!(catalog.preset(&GrammarBuilder::new()).is_err());
-
-    let mut builder = GrammarBuilder::new();
-    builder.add(&plugin).unwrap();
-    assert!(catalog.preset(&builder).is_err());
-
-    let mut blocks = SyntaxPlugin::new(&Declaration::new("blocks"));
-    blocks.add(line_fallback());
-    builder.add(&blocks).unwrap();
-
-    catalog.preset(&builder).unwrap();
-
-    let mut expected = CatalogBuilder::new();
-    expected.preset(&builder).unwrap();
-
-    assert_eq!(calls.load(Ordering::Relaxed), 0);
-    let grammar = builder.build().unwrap();
-
-    let mut other = SyntaxPlugin::new(&Declaration::new("another"));
-    other.text(Text);
-    builder.add(&other).unwrap();
-    assert!(catalog.preset(&builder).is_err());
-
-    assert_eq!(
-        catalog.build().unwrap().describe(),
-        expected.build().unwrap().describe()
-    );
-
-    assert_eq!(calls.load(Ordering::Relaxed), 0);
-
-    let doc = Parser::new(&grammar).parse_inline("hello").unwrap();
-
-    assert_eq!(calls.load(Ordering::Relaxed), 1);
-
-    assert_eq!(
-        doc.children().next().unwrap().payload::<Text>(),
-        Some(&Text("hello".into()))
-    );
+    assert_eq!(catalog.plugin(&plugin), id);
+    assert_eq!(catalog.build().unwrap().describe().plugins.len(), 1);
 }
 
 #[test]

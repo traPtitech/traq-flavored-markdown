@@ -44,6 +44,36 @@ fn plugin() -> SyntaxPlugin {
 }
 
 #[test]
+fn resolving_and_compiling_rules_does_not_invoke_the_text_provider() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let mut plugin = SyntaxPlugin::new(&Declaration::new("text"));
+
+    plugin.text(move |value| {
+        count.fetch_add(1, Ordering::Relaxed);
+        Text(value)
+    });
+    plugin.add(line_fallback());
+
+    let mut builder = GrammarBuilder::new();
+    builder.add(&plugin).unwrap();
+    let rules = builder.resolve().unwrap().compile();
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+
+    let doc = Parser::new(&rules).parse_inline("hello").unwrap();
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        doc.first_child().unwrap().payload::<Text>(),
+        Some(&Text("hello".into()))
+    );
+}
+
+#[test]
 fn a_text_provider_and_ordinary_rules_need_a_fallback_for_document_parsing() {
     let mut builder = GrammarBuilder::new();
     builder.add(&text_plugin()).unwrap();

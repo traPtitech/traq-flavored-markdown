@@ -1,5 +1,5 @@
-use super::{Catalog, CatalogDescription, GroupSpec, PluginSpec, PresetSpec, RuleSpec};
-use crate::{CatalogExports, GroupId, PluginId, PresetId, RuleId, RuleOrder};
+use super::{Catalog, CatalogDescription, GroupSpec, PluginSpec, RuleSpec};
+use crate::{CatalogExports, GroupId, PluginId, RuleId, RuleOrder};
 use markdown_parser::{
     BuildError, GrammarBuilder, ParsePhase, SyntaxPlugin, grammar::PluginGroup, rules::SyntaxRule,
 };
@@ -13,7 +13,6 @@ pub struct CatalogBuilder {
     groups: Vec<(PluginGroup, GroupSpec)>,
     plugins: Vec<(SyntaxPlugin, PluginSpec)>,
     rules: Vec<SyntaxRule>,
-    presets: Vec<PresetSpec>,
     exports: CatalogExports,
 }
 
@@ -92,23 +91,6 @@ impl CatalogBuilder {
             .insert(member.into(), id);
 
         Ok(id)
-    }
-
-    pub fn preset(&mut self, definition: &GrammarBuilder) -> Result<PresetId, BuildError> {
-        // Metadata registration validates the recipe without compiling dispatch
-        // tables or invoking a preset parser for recognizer warmup.
-        let resolved = definition.resolve()?;
-        let description = resolved.describe();
-        let plugins = resolved.plugins().map(|p| self.plugin(p)).collect();
-        let order = resolved.rules().map(|(_, rule)| self.rule(rule)).collect();
-
-        self.presets.push(PresetSpec {
-            plugins,
-            order,
-            description,
-        });
-
-        Ok(PresetId(self.presets.len() - 1))
     }
 
     fn rule(&mut self, rule: &SyntaxRule) -> RuleId {
@@ -196,7 +178,6 @@ impl CatalogBuilder {
                     phase: rule.phase(),
                 })
                 .collect(),
-            presets: self.presets,
             exports: self.exports,
         };
 

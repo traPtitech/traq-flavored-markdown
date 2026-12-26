@@ -1,7 +1,7 @@
 mod builder;
 pub use builder::CatalogBuilder;
 
-use super::{CatalogExports, GroupId, PluginId, RuleId, RuleOrder};
+use super::{GroupId, PluginId, RuleId, RuleOrder};
 use markdown_parser::SyntaxPlugin;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -39,13 +39,10 @@ pub struct RuleSpec {
     pub phase: markdown_parser::ParsePhase,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PresetSpec {
-    pub description: String,
-    pub plugins: Vec<PluginId>,
-    pub order: Vec<RuleId>,
+pub struct CatalogExports {
+    pub plugins: BTreeMap<String, BTreeMap<String, PluginId>>,
 }
 
 /// Immutable syntax implementations and validated profile orders.
@@ -101,6 +98,5 @@ pub struct CatalogDescription {
     pub groups: Vec<GroupSpec>,
     pub plugins: Vec<PluginSpec>,
     pub rules: Vec<RuleSpec>,
-    pub presets: Vec<PresetSpec>,
     pub exports: CatalogExports,
 }

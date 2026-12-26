@@ -12,4 +12,3 @@ macro_rules! identifier {
 identifier!(GroupId);
 identifier!(PluginId);
 identifier!(RuleId);
-identifier!(PresetId);
