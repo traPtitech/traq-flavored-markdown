@@ -40,8 +40,17 @@ func TestGrammarOfNormalizesSelections(t *testing.T) {
 	for _, selections := range [][]Selection{{bang, spoiler, pipe}, {pipe, bang}} {
 		_, err := GrammarOf("example/v1", selections...)
 		var detail *Error
-		if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidRequest {
+		if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidGrammar {
 			t.Fatalf("expected a variant conflict, got %v", err)
+		}
+	}
+
+	if _, err := GrammarOf("example/v1", nil); err == nil {
+		t.Fatal("accepted a missing plugin selection")
+	} else {
+		var detail *Error
+		if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidGrammar {
+			t.Fatalf("expected invalid_grammar, got %v", err)
 		}
 	}
 }

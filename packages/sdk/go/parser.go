@@ -21,18 +21,19 @@ type Parser[T any] struct {
 
 // Each call keeps the plan it started with, even when a host callback closes the parser.
 type parsePlan[T any] struct {
-	grammar   *CompiledGrammar
-	native    *wasm.PreparedParser
-	operation string
-	document  documentOutput
-	decoders  []func(string, []byte, []any) error
-	steps     []func(*evaluation) error
-	size      int
-	result    slot[T]
+	grammar  *CompiledGrammar
+	native   *wasm.PreparedParser
+	document documentOutput
+	decoders []func(string, []byte, []any) error
+	steps    []func(*evaluation) error
+	size     int
+	result   slot[T]
 }
 
 // WithOutput prepares the native configuration and orders host computations once.
-func (g *CompiledGrammar) WithOutput[T any](ctx context.Context, source OutputSource[T]) (*Parser[T], error) {
+func (g *CompiledGrammar) WithOutput[T any](ctx context.Context, source OutputSource[T]) (parser *Parser[T], err error) {
+	defer func() { err = wasm.WithOperation(err, "withOutput") }()
+
 	if g == nil || g.instance == nil {
 		return nil, &Error{Code: ErrorCodeDisposed, Message: "grammar is closed"}
 	}
@@ -50,11 +51,8 @@ func (g *CompiledGrammar) WithOutput[T any](ctx context.Context, source OutputSo
 			op = operationParseWithSyntax
 		}
 
-		prepared.operation = op.OperationName()
 		prepared.native, err = g.instance.DocumentParser(ctx, op)
 	} else {
-		ops := plan.native[0].operations
-		prepared.operation = ops.Parse.OperationName()
 		prepared.native, err = g.prepareNative(ctx, plan)
 		if err == nil {
 			for _, job := range plan.native {
@@ -67,7 +65,7 @@ func (g *CompiledGrammar) WithOutput[T any](ctx context.Context, source OutputSo
 		return nil, err
 	}
 
-	parser := &Parser[T]{}
+	parser = &Parser[T]{}
 	parser.plan.Store(prepared)
 	return parser, nil
 }
@@ -145,8 +143,13 @@ func (p *Parser[T]) ParseInline(ctx context.Context, source string) (T, error) {
 
 func (p *parsePlan[T]) parse(ctx context.Context, source string, mode uint64) (T, error) {
 	var zero T
+	operation := "parse"
+	if mode == parseInlineMode {
+		operation = "parseInline"
+	}
+
 	if p == nil {
-		return zero, &Error{Code: ErrorCodeDisposed, Message: "parser is closed"}
+		return zero, &Error{Code: ErrorCodeDisposed, Operation: operation, Message: "parser is closed"}
 	}
 
 	call := evaluation{values: make([]any, p.size)}
@@ -154,18 +157,18 @@ func (p *parsePlan[T]) parse(ctx context.Context, source string, mode uint64) (T
 		return p.decode(raw, source, call.values)
 	})
 	if err != nil {
-		return zero, err
+		return zero, wasm.WithOperation(err, operation)
 	}
 
 	// Payload factories and user callbacks may close or reenter this grammar.
 	if err := ctx.Err(); err != nil {
-		return zero, wasm.WithOperation(err, p.operation)
+		return zero, wasm.WithOperation(err, operation)
 	}
 
 	if reply.frame != nil {
 		document, err := reply.frame.Bind(p.grammar.payloads)
 		if err != nil {
-			return zero, wasm.WithOperation(wasm.DocumentError(err), p.operation)
+			return zero, wasm.WithOperation(wasm.DocumentError(err), operation)
 		}
 
 		call.document = document
@@ -176,7 +179,7 @@ func (p *parsePlan[T]) parse(ctx context.Context, source string, mode uint64) (T
 
 	for _, step := range p.steps {
 		if err := ctx.Err(); err != nil {
-			return zero, wasm.WithOperation(err, p.operation)
+			return zero, wasm.WithOperation(err, operation)
 		}
 
 		if err := step(&call); err != nil {
@@ -185,7 +188,7 @@ func (p *parsePlan[T]) parse(ctx context.Context, source string, mode uint64) (T
 	}
 
 	if err := ctx.Err(); err != nil {
-		return zero, wasm.WithOperation(err, p.operation)
+		return zero, wasm.WithOperation(err, operation)
 	}
 
 	return p.result.read(call.values), nil

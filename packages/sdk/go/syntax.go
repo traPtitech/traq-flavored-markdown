@@ -89,8 +89,8 @@ func validateSyntax(frame *ast.Frame, syntax SyntaxRecords) error {
 		for _, marker := range markers {
 			columns := marker.Columns.Value
 			text := marker.Text.Value
-			if marker.Kind == SyntaxMarkerKindPrefix && (columns == nil || text == nil) {
-				return fmt.Errorf("prefix marker is missing columns or text")
+			if err := validateMarkerFields(marker); err != nil {
+				return err
 			}
 
 			maxBytes := len(source.String()) * 4
@@ -121,4 +121,16 @@ func validateSyntax(frame *ast.Frame, syntax SyntaxRecords) error {
 	}
 
 	return checkMarkers(syntax.Detached)
+}
+
+func validateMarkerFields(marker SyntaxMarker) error {
+	if marker.Kind == SyntaxMarkerKindPrefix {
+		if !marker.Columns.Present || !marker.Text.Present || marker.Columns.Value == nil || marker.Text.Value == nil {
+			return fmt.Errorf("prefix marker is missing columns or text")
+		}
+	} else if marker.Columns.Present || marker.Text.Present || marker.Columns.Value != nil || marker.Text.Value != nil {
+		return fmt.Errorf("unexpected prefix fields on %s marker", marker.Kind)
+	}
+
+	return nil
 }

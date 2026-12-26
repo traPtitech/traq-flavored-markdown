@@ -179,8 +179,9 @@ func TestGrammarOrderAndVariants(t *testing.T) {
 		{grammar.With(traq.SyntaxSpoiler.Variant("unknown")), "$.plugins[1]"},
 	} {
 		_, err := runtime.Compile(ctx, test.grammar)
-		var failure *tfm.Error
-		if !errors.As(err, &failure) || failure.Code != tfm.ErrorCodeInvalidRequest || failure.Path != test.path {
+		var failure, cause *tfm.Error
+		if !errors.As(err, &failure) || failure.Code != tfm.ErrorCodeInvalidGrammar || failure.Path != test.path ||
+			failure.Operation != "compile" || !errors.As(failure.Cause, &cause) || cause.Operation != "configureGrammar" {
 			t.Errorf("expected invalid selection at %s, got %v", test.path, err)
 		}
 	}

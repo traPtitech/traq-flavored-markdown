@@ -265,7 +265,7 @@ func (r *Runtime) newInstance(ctx context.Context, operation Operation, config s
 	}
 
 	if len(config) > r.artifact.InputBytes {
-		return nil, resource("input_bytes")
+		return nil, ResourceLimit("input_bytes", r.artifact.InputBytes, uint64(len(config)))
 	}
 
 	instance := &Instance{runtime: r, configure: operation, config: config, gate: make(chan struct{}, 1)}
@@ -485,7 +485,7 @@ func (i *Instance) call(ctx context.Context, operation Operation, input string, 
 	}
 
 	if len(input) > limit {
-		return nil, resource(resourceName)
+		return nil, ResourceLimit(resourceName, limit, uint64(len(input)))
 	}
 
 	if operation.Input != "document" && !utf8.ValidString(input) {

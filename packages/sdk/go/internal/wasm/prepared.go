@@ -76,7 +76,7 @@ func (i *Instance) PrepareParser(ctx context.Context, ops ParserOperations, snap
 
 	// IDs outlive individual Wasm modules. Reusing one could alias an evicted plan.
 	if i.lastParserID >= math.MaxInt32 {
-		return nil, resource("parser_ids")
+		return nil, ResourceLimit("parser_ids", math.MaxInt32, uint64(i.lastParserID)+1)
 	}
 
 	i.lastParserID++

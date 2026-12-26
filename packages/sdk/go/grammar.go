@@ -29,7 +29,7 @@ func GrammarOf(order string, selections ...Selection) (Grammar, error) {
 
 	for _, selection := range selections {
 		if selection == nil {
-			return Grammar{}, &Error{Code: ErrorCodeInvalidRequest, Message: "missing plugin selection"}
+			return Grammar{}, &Error{Code: ErrorCodeInvalidGrammar, Message: "missing plugin selection"}
 		}
 
 		plugin, name, explicit := selection.Syntax()
@@ -38,7 +38,7 @@ func GrammarOf(order string, selections ...Selection) (Grammar, error) {
 		if current.explicit {
 			if explicit && current.name != name {
 				return Grammar{}, &Error{
-					Code:    ErrorCodeInvalidRequest,
+					Code:    ErrorCodeInvalidGrammar,
 					Message: fmt.Sprintf("conflicting variants for plugin %q", plugin),
 				}
 			}

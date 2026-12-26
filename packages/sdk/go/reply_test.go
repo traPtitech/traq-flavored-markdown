@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -165,8 +166,9 @@ func TestRejectsInvalidParserOperationsBeforePreparing(t *testing.T) {
 			tc.change(&ops)
 			out := NativeOutput(extension, ops, "test", nil, func(string, []byte) (string, error) { return "", nil })
 			_, err := g.WithOutput(t.Context(), out)
-			var detail *Error
-			if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidRequest || detail.Operation != ops.Prepare.OperationName() {
+			var detail, cause *Error
+			if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidRequest || detail.Operation != "withOutput" ||
+				!errors.As(detail.Cause, &cause) || cause.Operation != ops.Prepare.OperationName() {
 				t.Fatalf("expected invalid_request at preparation, got %v", err)
 			}
 		})
@@ -210,7 +212,7 @@ func TestCloseDetachesPlanWhileHostStepsFinish(t *testing.T) {
 
 	got, err := parser.ParseInline(t.Context(), "again")
 	var detail *Error
-	if got != "" || !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed {
+	if got != "" || !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed || detail.Operation != "parseInline" {
 		t.Fatalf("parse after close: %q, %v", got, err)
 	}
 }
@@ -384,15 +386,27 @@ func TestParseReplyBoundaries(t *testing.T) {
 }
 
 func TestParseErrorsStillUseJSON(t *testing.T) {
-	parser := replyGrammar(t, []byte(`{"error":{"code":"invalid_request","message":"bad input"}}`))
+	parser := replyGrammar(t, []byte(`{"error":{"code":"invalid_rule_output","message":"bad output","nodePath":[0,1],"path":"$.children[0].children[1]","phase":"inline","rule":"custom"}}`))
 	_, docErr := parserFor(t, parser, AST()).Parse(t.Context(), "")
-	_, syntaxErr := parserFor(t, parser, AST().WithSyntax()).Parse(t.Context(), "")
+	_, syntaxErr := parserFor(t, parser, AST().WithSyntax()).ParseInline(t.Context(), "")
 	_, projectionErr := parserFor(t, parser, textProjection()).Parse(t.Context(), "")
 
-	for _, err := range []error{docErr, syntaxErr, projectionErr} {
-		var detail *Error
-		if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidRequest || detail.Message != "bad input" {
-			t.Errorf("expected recoverable JSON diagnostic: %v", err)
+	for _, tc := range []struct {
+		err       error
+		operation string
+		internal  string
+	}{
+		{docErr, "parse", ""},
+		{syntaxErr, "parseInline", operationParseWithSyntax.OperationName()},
+		{projectionErr, "parse", replyOps.Parse.OperationName()},
+	} {
+		var detail, cause *Error
+		if !errors.As(tc.err, &detail) || detail.Code != ErrorCodeInvalidRuleOutput || detail.Operation != tc.operation ||
+			detail.Message != "bad output" || detail.Phase != "inline" || detail.Rule != "custom" ||
+			detail.Path != "$.children[0].children[1]" || !slices.Equal(detail.NodePath, []uint32{0, 1}) {
+			t.Errorf("expected recoverable JSON diagnostic: %#v", detail)
+		} else if tc.internal != "" && (!errors.As(detail.Cause, &cause) || cause.Operation != tc.internal) {
+			t.Errorf("expected %s in the cause: %#v", tc.internal, cause)
 		}
 	}
 }
@@ -400,7 +414,8 @@ func TestParseErrorsStillUseJSON(t *testing.T) {
 func TestHostPayloadFailureDoesNotCloseParser(t *testing.T) {
 	parser := replyGrammar(t, singleNodeFrame())
 	var detail *Error
-	if _, err := parserFor(t, parser, AST()).Parse(t.Context(), ""); !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidDocument {
+	if _, err := parserFor(t, parser, AST()).Parse(t.Context(), ""); !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidDocument ||
+		detail.Operation != "parse" || detail.Path == "" || !slices.Equal(detail.NodePath, []uint32{0}) {
 		t.Fatalf("missing payload factory: %v", err)
 	}
 
@@ -471,6 +486,7 @@ func TestMalformedReplyClosesParser(t *testing.T) {
 		{"wrapped document", replyFrame(emptyFrame(), nil, ""), func(p *CompiledGrammar) error { _, err := parserFor(t, p, AST()).Parse(ctx, ""); return err }},
 		{"bare syntax document", emptyFrame(), parseSyntax},
 		{"invalid syntax", replyFrame(emptyFrame(), []byte{1}, ""), parseSyntax},
+		{"missing limit", []byte(`{"error":{"code":"resource_limit","message":"too large","resource":"nodes"}}`), parseSyntax},
 		{"absent syntax", replyFrame(emptyFrame(), nil, ""), parseSyntax},
 		{"syntax without document", replyFrame(nil, []byte{0}, ""), parseSyntax},
 		{"unexpected results", replyFrame(emptyFrame(), []byte{0}, "[]"), parseSyntax},

@@ -3,6 +3,7 @@ package wasm
 import (
 	"context"
 	"errors"
+	"math"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 )
@@ -26,7 +27,10 @@ type Error struct {
 	Code        ErrorCode  `json:"code"`
 	Message     string     `json:"message"`
 	Resource    string     `json:"resource,omitempty"`
+	Limit       *uint32    `json:"limit,omitempty"`
+	Actual      *uint32    `json:"actual,omitempty"`
 	Path        string     `json:"path,omitempty"`
+	NodePath    []uint32   `json:"nodePath,omitzero"`
 	Offset      *uint32    `json:"offset,omitempty"`
 	Span        *ast.Span  `json:"span,omitempty"`
 	Phase       ParsePhase `json:"phase,omitempty"`
@@ -76,12 +80,28 @@ func WithOperation(err error, operation string) error {
 	return &Error{Code: code, Message: err.Error(), Operation: operation, Cause: err}
 }
 
-func resource(name string) *Error {
-	return &Error{Code: "resource_limit", Message: name + " limit exceeded", Resource: name}
+// ResourceLimit preserves the negotiated limit even if the host measurement
+// exceeds the range of the wire counter.
+func ResourceLimit(name string, maximum int, actual uint64) *Error {
+	detail := &Error{Code: "resource_limit", Message: name + " limit exceeded", Resource: name, Limit: new(uint32(maximum))}
+	if actual <= math.MaxUint32 {
+		detail.Actual = new(uint32(actual))
+	}
+
+	return detail
 }
 
 // DocumentError preserves structured validation diagnostics and their original cause.
 func DocumentError(err error) error {
+	return validationError(err, "invalid_document")
+}
+
+// EditError classifies invalid replacements independently from document reads.
+func EditError(err error) error {
+	return validationError(err, "invalid_edit")
+}
+
+func validationError(err error, code ErrorCode) error {
 	if err == nil {
 		return nil
 	}
@@ -89,16 +109,19 @@ func DocumentError(err error) error {
 	var validation *ast.ValidationError
 
 	if errors.As(err, &validation) {
-		code := ErrorCode("invalid_document")
 		switch {
-		case validation.Resource != "":
+		case validation.Resource != "" && validation.Limit != nil:
 			code = "resource_limit"
 		case errors.Is(validation, ast.ErrInvalidUTF8):
 			code = "invalid_utf8"
 		}
 
-		return &Error{Code: code, Message: validation.Message, Path: validation.Path, Resource: validation.Resource, Span: validation.Span, Cause: err}
+		return &Error{
+			Code: code, Message: validation.Message, Cause: err,
+			Path: validation.Path, NodePath: validation.NodePath, Span: validation.Span,
+			Resource: validation.Resource, Limit: validation.Limit, Actual: validation.Actual,
+		}
 	}
 
-	return causedFailure("invalid_document", err)
+	return causedFailure(code, err)
 }

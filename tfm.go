@@ -32,18 +32,21 @@ type ErrorCode = markdown.ErrorCode
 type ValidationError = markdown.ValidationError
 
 const (
-	ErrorCodeInvalidUTF8      = markdown.ErrorCodeInvalidUTF8
-	ErrorCodeInvalidRequest   = markdown.ErrorCodeInvalidRequest
-	ErrorCodeInvalidDocument  = markdown.ErrorCodeInvalidDocument
-	ErrorCodeInvalidMode      = markdown.ErrorCodeInvalidMode
-	ErrorCodeNotConfigured    = markdown.ErrorCodeNotConfigured
-	ErrorCodeResourceLimit    = markdown.ErrorCodeResourceLimit
-	ErrorCodeInternalError    = markdown.ErrorCodeInternalError
-	ErrorCodeDisposed         = markdown.ErrorCodeDisposed
-	ErrorCodeTransportError   = markdown.ErrorCodeTransportError
-	ErrorCodeContractMismatch = markdown.ErrorCodeContractMismatch
-	ErrorCodeCanceled         = markdown.ErrorCodeCanceled
-	ErrorCodeDeadlineExceeded = markdown.ErrorCodeDeadlineExceeded
+	ErrorCodeInvalidUTF8       = markdown.ErrorCodeInvalidUTF8
+	ErrorCodeInvalidRequest    = markdown.ErrorCodeInvalidRequest
+	ErrorCodeInvalidGrammar    = markdown.ErrorCodeInvalidGrammar
+	ErrorCodeInvalidRuleOutput = markdown.ErrorCodeInvalidRuleOutput
+	ErrorCodeInvalidDocument   = markdown.ErrorCodeInvalidDocument
+	ErrorCodeInvalidEdit       = markdown.ErrorCodeInvalidEdit
+	ErrorCodeInvalidMode       = markdown.ErrorCodeInvalidMode
+	ErrorCodeNotConfigured     = markdown.ErrorCodeNotConfigured
+	ErrorCodeResourceLimit     = markdown.ErrorCodeResourceLimit
+	ErrorCodeInternalError     = markdown.ErrorCodeInternalError
+	ErrorCodeDisposed          = markdown.ErrorCodeDisposed
+	ErrorCodeTransportError    = markdown.ErrorCodeTransportError
+	ErrorCodeContractMismatch  = markdown.ErrorCodeContractMismatch
+	ErrorCodeCanceled          = markdown.ErrorCodeCanceled
+	ErrorCodeDeadlineExceeded  = markdown.ErrorCodeDeadlineExceeded
 )
 
 type PlainTextRenderer = traqruntime.PlainTextRenderer

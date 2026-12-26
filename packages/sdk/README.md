@@ -120,9 +120,11 @@ parallel execution. After cancellation or a trap the SDK restores the configured
 instance on demand. Closing a parser releases its plan, closing a grammar releases
 its parsers, and closing the runtime releases all sessions. Documents stay usable.
 
-Go SDK failures expose `*tfm.Error` with a stable `Code` and optional `Resource`,
-`Path`, `Offset`, `Span`, `Phase`, `Rule`, and `PayloadType`. Use `errors.As`
-to inspect them.
+Use `errors.As` to inspect a Go SDK failure as `*tfm.Error`. Its `Code` identifies
+the failure and `Operation` names the public call. Resource errors include
+`Resource` and `Limit`, with `Actual` when measured. Location and rule diagnostics
+can include `Path`, `NodePath`, `Offset`, `Span`, `Phase`, `Rule`, and `PayloadType`.
+Use `errors.Unwrap` to inspect the underlying cause.
 
 The SDK checks the shared parser protocol ID and reads the module's grammar
 catalog. The module's own contract ID binds configured sessions to that
@@ -309,7 +311,7 @@ for (const selection of [custom, coreWithMath, coreOnly]) {
 }
 ```
 
-Include `commonmark.core` to supply the text provider. The selected order
+Include `commonmark.core` to supply the text provider and paragraph fallback. The selected order
 determines precedence independently of the argument order. Each constructor
 merges repeated selections of the same plugin. An explicit variant wins over
 an unspecified one. Two different explicit variants for one plugin cause a

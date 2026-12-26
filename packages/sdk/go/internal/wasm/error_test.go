@@ -4,19 +4,28 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
+	"slices"
 	"testing"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 )
 
 func TestHostErrorsRetainCausesAndOperations(t *testing.T) {
-	cause := &ast.ValidationError{Path: "$.children", Message: "invalid children", Resource: "nodes"}
+	cause := &ast.ValidationError{
+		Path: "$.children", NodePath: []uint32{2, 0}, Message: "invalid children",
+		Resource: "nodes", Limit: new(uint32(0)), Actual: new(uint32(1)),
+	}
 	wrapped := WithOperation(DocumentError(cause), "extract")
 	var validation *ast.ValidationError
 	var detail *Error
 
 	if !errors.Is(wrapped, cause) || !errors.As(wrapped, &validation) || !errors.As(wrapped, &detail) || detail.Operation != "extract" || detail.Code != "resource_limit" {
 		t.Fatal(wrapped)
+	}
+
+	if detail.Path != cause.Path || !slices.Equal(detail.NodePath, cause.NodePath) {
+		t.Fatalf("missing document location: %#v", detail)
 	}
 
 	changed := WithOperation(wrapped, "render")
@@ -36,6 +45,17 @@ func TestHostErrorsRetainCausesAndOperations(t *testing.T) {
 
 	if fields["Operation"] != nil || fields["Cause"] != nil {
 		t.Fatal("host context escaped to wire JSON")
+	}
+
+	if fields["limit"] != float64(0) || fields["actual"] != float64(1) {
+		t.Fatalf("lost limit details: %s", raw)
+	}
+}
+
+func TestUnrepresentableHostMeasurementsDoNotWrap(t *testing.T) {
+	detail := ResourceLimit("input_bytes", 17, math.MaxUint32+1)
+	if detail.Actual != nil || detail.Limit == nil || *detail.Limit != 17 {
+		t.Fatalf("unexpected diagnostic: %#v", detail)
 	}
 }
 

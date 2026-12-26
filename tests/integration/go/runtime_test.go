@@ -51,7 +51,7 @@ func TestRuntimeOwnership(t *testing.T) {
 
 	_, err = runtime.Compile(ctx, empty)
 	var failure *markdown.Error
-	if !errors.As(err, &failure) || failure.Code != markdown.ErrorCodeInvalidRequest ||
+	if !errors.As(err, &failure) || failure.Code != markdown.ErrorCodeInvalidGrammar ||
 		failure.Message != "missing registration: text provider" {
 		t.Fatalf("expected the empty grammar to have no text provider, got %v", err)
 	}

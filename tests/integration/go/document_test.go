@@ -78,7 +78,8 @@ func TestValidatedSnapshotsAcrossConsumers(t *testing.T) {
 	} else {
 		var typed *markdown.Error
 
-		if !errors.As(err, &typed) || typed.Code != "resource_limit" || typed.Resource != "origin_bytes" {
+		if !errors.As(err, &typed) || typed.Code != "resource_limit" || typed.Resource != "origin_bytes" ||
+			typed.Limit == nil || *typed.Limit != 2048 || typed.Actual == nil || *typed.Actual != 2049 {
 			t.Fatal(err)
 		}
 	}

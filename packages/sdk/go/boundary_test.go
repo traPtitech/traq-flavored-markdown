@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
@@ -43,16 +45,33 @@ func TestSDKSourceErrors(t *testing.T) {
 
 	_, sliceErr := source.Slice(Span{Start: 1, End: 2})
 	_, replaceErr := source.Replace([]SourceEdit{{Span: Span{End: 2}, Text: "\xff"}})
+	_, boundaryErr := source.Replace([]SourceEdit{{Span: Span{Start: 1, End: 2}}})
+	_, overlapErr := source.Replace([]SourceEdit{{Span: Span{End: 2}}, {Span: Span{End: 2}}})
 
 	for _, check := range []struct {
 		err  error
 		code ErrorCode
-	}{{sliceErr, ErrorCodeInvalidDocument}, {replaceErr, ErrorCodeInvalidUTF8}} {
+	}{
+		{sliceErr, ErrorCodeInvalidDocument},
+		{replaceErr, ErrorCodeInvalidUTF8},
+		{boundaryErr, ErrorCodeInvalidEdit},
+		{overlapErr, ErrorCodeInvalidEdit},
+	} {
 		var detail *Error
 		var validation *ValidationError
 		if !errors.As(check.err, &detail) || detail.Code != check.code || !errors.As(check.err, &validation) {
 			t.Errorf("expected SDK error %s with AST details, got %v", check.code, check.err)
 		}
+	}
+}
+
+func TestSDKSourceLimitReportsUTF8Bytes(t *testing.T) {
+	limit := ast.DefaultLimits().SourceBytes
+	_, err := NewSourceText(strings.Repeat("é", limit/2+1))
+	var detail *Error
+	if !errors.As(err, &detail) || detail.Code != ErrorCodeResourceLimit || detail.Resource != "source_bytes" ||
+		detail.Limit == nil || *detail.Limit != uint32(limit) || detail.Actual == nil || *detail.Actual != uint32(limit/2+1)*2 {
+		t.Fatalf("expected source byte diagnostics, got %#v", err)
 	}
 }
 
@@ -74,10 +93,10 @@ func TestZeroAndNilResources(t *testing.T) {
 	_, prepareErr := nilGrammar.WithOutput(ctx, AST())
 	_, parseErr := nilParser.Parse(ctx, "")
 
-	for _, err := range []error{constructErr, prepareErr, parseErr} {
+	for operation, err := range map[string]error{"compile": constructErr, "withOutput": prepareErr, "parse": parseErr} {
 		var detail *Error
-		if !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed {
-			t.Errorf("expected a disposed error, got %v", err)
+		if !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed || detail.Operation != operation {
+			t.Errorf("expected a disposed error for %s, got %#v", operation, err)
 		}
 	}
 }

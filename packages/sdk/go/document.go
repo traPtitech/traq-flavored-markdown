@@ -55,7 +55,7 @@ func (s SourceText) Slice(span Span) (string, error) {
 // Replace applies ordered, disjoint edits to the original source.
 func (s SourceText) Replace(edits []SourceEdit) (string, error) {
 	text, err := ast.SourceText(s).Replace(edits)
-	return text, binding.DocumentError(err)
+	return text, binding.EditError(err)
 }
 
 type DocumentLimits = ast.Limits
