@@ -2,6 +2,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { hasErrorCode } from '../../workspace/infrastructure/errors.ts'
+import { gofmtPath } from '../../workspace/infrastructure/go.ts'
 import { isRecord, readJson } from '../../workspace/infrastructure/json.ts'
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import {
@@ -169,6 +170,8 @@ export async function applyOutputManifest(
   )
 
   await withTempDirectory('generated-output-', async staging => {
+    const changed = []
+
     for (const output of outputs) {
       let source = output.source
 
@@ -180,7 +183,7 @@ export async function applyOutputManifest(
       }
 
       if (output.path.endsWith('.go')) {
-        const formatter = Bun.spawn(['gofmt'], {
+        const formatter = Bun.spawn([await gofmtPath()], {
           stdin: new Blob([source]),
           stdout: 'pipe',
           stderr: 'pipe'
@@ -196,10 +199,18 @@ export async function applyOutputManifest(
         source = formatted
       }
 
+      // Cargo tracks generated Rust inputs by timestamp.
+      const current = Bun.file(destination(root, output.path))
+
+      if ((await current.exists()) && (await current.text()) === source) {
+        continue
+      }
+
       await Bun.write(destination(staging, output.path), source)
+      changed.push(output)
     }
 
-    for (const output of outputs) {
+    for (const output of changed) {
       const target = destination(root, output.path)
       await mkdir(path.dirname(target), { recursive: true })
 
@@ -230,10 +241,13 @@ export async function applyOutputManifest(
     ].sort((a, b) => a.path.localeCompare(b.path, 'en'))
   }
 
-  await writeFile(
-    path.join(root, outputIndex),
-    JSON.stringify(index, null, 2) + '\n'
-  )
+  const file = path.join(root, outputIndex)
+  const source = JSON.stringify(index, null, 2) + '\n'
+  const current = Bun.file(file)
+
+  if (!(await current.exists()) || (await current.text()) !== source) {
+    await writeFile(file, source)
+  }
 
   return outputs.map(output => destination(root, output.path))
 }

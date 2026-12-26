@@ -1,3 +1,4 @@
+import { stat, utimes } from 'node:fs/promises'
 import path from 'node:path'
 
 import { expect, test } from 'bun:test'
@@ -6,8 +7,31 @@ import { withTempDirectory } from '../../workspace/infrastructure/temp-directory
 import {
   OutputManifest,
   applyOutputManifest,
+  outputIndex,
   readOutputIndex
 } from '../io/output-manifest.ts'
+
+test('repeated generation keeps timestamps on unchanged compiler inputs', async () => {
+  await withTempDirectory('manifest-stable-', async root => {
+    const plan = new OutputManifest().add(
+      'core',
+      'generated.rs',
+      '// generated\n'
+    )
+    await applyOutputManifest(root, plan)
+
+    const paths = ['generated.rs', outputIndex].map(file =>
+      path.join(root, file)
+    )
+    for (const file of paths) await utimes(file, 1000, 1000)
+
+    await applyOutputManifest(root, plan)
+
+    for (const file of paths) {
+      expect((await stat(file)).mtimeMs).toBe(1000000)
+    }
+  })
+})
 
 test('output replacement removes retired managed files and preserves user files', async () => {
   await withTempDirectory('manifest-test-', async root => {
