@@ -30,10 +30,12 @@ export function createEditorConfig<R = never>(
 export function createSuggestions<R = never>(
   options: EditorSuggestions<R>
 ): EditorSuggestions<R> {
-  const { duringComposition } = options
+  const { duringComposition, onConfirm, keymap } = options
 
   return Object.freeze({
     query: options.query.bind(options),
+    ...(onConfirm && { onConfirm: onConfirm.bind(options) }),
+    ...(keymap && { keymap: keymap.bind(options) }),
     ...(duringComposition !== undefined && {
       duringComposition:
         typeof duringComposition === 'function'

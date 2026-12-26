@@ -15,7 +15,6 @@ export {
   type EditorMount,
   type EditorMountOptions
 } from './lifecycle.js'
-export { suggestionsOf } from './internal/suggestions.js'
 export type * from './types.js'
 export {
   referencePlaceholder,

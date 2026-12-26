@@ -1,26 +1,26 @@
 import type { Editor } from '@tiptap/core'
+import { assertEditorRange } from '@traq-flavored-markdown/editor-core'
 
+import { createKeymap } from '../config.js'
 import type {
+  EditorEdit,
   EditorSuggestions,
-  InputPart,
   Editor as MarkdownEditor,
-  SuggestionController,
+  SuggestionConfirmation,
   SuggestionMenuState,
   SuggestionResult
 } from '../types.js'
 import type { CaptureError } from './editorEvents.js'
-import {
-  type DocumentRange,
-  checkedDocumentRange,
-  projectedRange
-} from './input/coordinates.js'
-import { editInput } from './input/editOperation.js'
+import { hasInsertion } from './input/commands.js'
+import { projectedRange } from './input/coordinates.js'
 import { editorTextBetween } from './input/text.js'
 
-export function suggestionsOf<R>(
-  editor: MarkdownEditor<R>
-): SuggestionController<R> {
-  return editor.suggestions
+interface Request<R> {
+  provider: EditorSuggestions<R>
+  controller: AbortController
+  text: string
+  atTarget(): boolean
+  report(cause: unknown): void
 }
 
 export function createSuggestionController<R>(options: {
@@ -28,39 +28,135 @@ export function createSuggestionController<R>(options: {
   editor: () => Editor | undefined
   readonly: () => boolean
   isComposing: () => boolean
-  insertParts: (parts: readonly InputPart<R>[], range: DocumentRange) => void
+  confirm: (
+    callback: (edit: EditorEdit<R>) => unknown
+  ) => boolean | Promise<boolean>
   captureError: CaptureError
 }) {
   const listeners = new Set<
     (value: SuggestionMenuState<R> | undefined) => void
   >()
   let menu: SuggestionMenuState<R> | undefined
-  let pending: AbortController | undefined
+  let pending: Request<R> | undefined
   let deferred: (() => boolean) | undefined
 
   function publish(value: SuggestionMenuState<R> | undefined) {
     if (menu === value) return
 
     menu = value && Object.freeze(value)
-    for (const listener of listeners) listener(menu)
+
+    for (const listener of [...listeners]) {
+      if (menu !== value) return
+      if (listeners.has(listener)) listener(value)
+    }
   }
 
-  function hide() {
+  function close() {
+    const visible = !!menu
     const request = pending
     pending = undefined
     deferred = undefined
     publish(undefined)
-    request?.abort()
+    request?.controller.abort()
+    return visible
+  }
+
+  function activate(index: number) {
+    if (!menu || !Number.isInteger(index) || !menu.items[index]) return false
+
+    if (menu.activeIndex !== index) {
+      deferred = undefined
+      publish({ ...menu, activeIndex: index })
+    }
+
+    return true
+  }
+
+  function move(delta: number) {
+    if (!menu) return false
+    const count = menu.items.length
+    return activate((menu.activeIndex + delta + count) % count)
+  }
+
+  const previous = () => move(-1)
+  const next = () => move(1)
+
+  function confirm(index?: number) {
+    return menu?.confirm(index ?? menu.activeIndex) ?? false
+  }
+
+  function current(request: Request<R>) {
+    return pending === request && request.atTarget()
+  }
+
+  function commit(
+    request: Request<R>,
+    choice: Omit<SuggestionConfirmation<R>, 'edit'>
+  ) {
+    if (!current(request) || options.isComposing()) return false
+
+    close()
+
+    // Closing the menu or aborting the query can itself trigger an edit.
+    if (pending || !request.atTarget()) return false
+
+    const { provider, report } = request
+
+    try {
+      if (!provider.onConfirm && !hasInsertion(choice.item.parts)) return false
+
+      const result = options.confirm(edit => {
+        if (provider.onConfirm) return provider.onConfirm({ edit, ...choice })
+        return edit.replace(choice.range, choice.item.parts)
+      })
+
+      if (typeof result !== 'boolean') void result.catch(report)
+      return true
+    } catch (cause) {
+      report(cause)
+      return false
+    }
+  }
+
+  function show(request: Request<R>, result: SuggestionResult<R> | undefined) {
+    if (!current(request) || !result?.items.length) return
+
+    const { from, to } = result.range
+    const range = Object.freeze({ from, to })
+    assertEditorRange(request.text, range)
+    const items = Object.freeze([...result.items])
+
+    publish({
+      items,
+      activeIndex: 0,
+      confirm(index) {
+        const item = items[index]
+        if (!item || !current(request)) return false
+
+        const accept = () => commit(request, { range, index, item })
+        if (!options.isComposing()) return accept()
+
+        deferred = accept
+        return true
+      }
+    })
+  }
+
+  function fail(request: Request<R>, cause: unknown) {
+    if (!current(request)) return
+    close()
+    request.report(cause)
   }
 
   function update() {
-    hide()
+    close()
 
     const editor = options.editor()
-    const suggestions = options.suggestions
+    const provider = options.suggestions
 
     if (
-      !suggestions ||
+      pending ||
+      !provider ||
       !editor ||
       editor.isDestroyed ||
       !editor.isFocused ||
@@ -75,128 +171,93 @@ export function createSuggestionController<R>(options: {
       selection: projectedRange(doc, selection)
     }
 
-    const request = new AbortController()
-    const report = options.captureError('suggestions')
+    // A later edit may restore the same text and selection. Only this request can commit.
+    const request: Request<R> = {
+      provider,
+      controller: new AbortController(),
+      text: query.text,
+      report: options.captureError('suggestions'),
+      atTarget: () =>
+        !editor.isDestroyed &&
+        editor.isFocused &&
+        editor.state.doc === doc &&
+        editor.state.selection.eq(selection) &&
+        !options.readonly()
+    }
+
     pending = request
 
-    // A later edit may restore the same text and selection. Only this request can commit.
-    const current = () =>
-      pending === request &&
-      !editor.isDestroyed &&
-      editor.isFocused &&
-      editor.state.doc === doc &&
-      editor.state.selection.eq(selection) &&
-      !options.readonly()
-
-    const { text } = query
-    const show = (result: SuggestionResult<R> | undefined) => {
-      if (!current() || !result?.items.length) return
-
-      const range = checkedDocumentRange(text, result.range)
-      const items = Object.freeze([...result.items])
-
-      publish({
-        items,
-        activeIndex: 0,
-        select(index) {
-          const item = items[index]
-          if (!item || !current()) return false
-
-          const commit = () => {
-            if (!current() || options.isComposing()) return false
-
-            hide()
-
-            try {
-              editInput(editor, () => options.insertParts(item.parts, range))
-              return true
-            } catch (error) {
-              report(error)
-              return false
-            }
-          }
-
-          if (!options.isComposing()) return commit()
-
-          deferred = commit
-          return true
-        }
-      })
-    }
-
-    const fail = (error: unknown) => {
-      if (!current()) return
-      hide()
-      report(error)
-    }
-
     try {
-      const duringComposition = suggestions.duringComposition
+      const duringComposition = provider.duringComposition
       const allowed =
         !options.isComposing() ||
         (typeof duringComposition === 'function'
-          ? duringComposition.call(suggestions, query)
+          ? duringComposition.call(provider, query)
           : duringComposition)
 
-      if (!current()) return
+      if (!current(request)) return
 
       if (!allowed) {
-        hide()
+        close()
         return
       }
 
-      const result = suggestions.query({
+      const result = provider.query({
         ...query,
-        signal: request.signal
+        signal: request.controller.signal
       })
 
       if (result && 'then' in result) {
-        void result.then(show).catch(fail)
+        void result
+          .then(value => show(request, value))
+          .catch(cause => fail(request, cause))
       } else {
-        show(result)
+        show(request, result)
       }
-    } catch (error) {
-      fail(error)
+    } catch (cause) {
+      fail(request, cause)
     }
   }
 
-  function onKeyDown(event: KeyboardEvent) {
-    const current = menu
-    if (event.key === 'Escape') {
-      hide()
-      return !!current
+  const defaultKeymap = createKeymap<R>({
+    ArrowDown: next,
+    ArrowUp: previous,
+    Tab: next,
+    'Shift+Tab': previous,
+    Escape: close,
+    Enter() {
+      confirm()
+      return true
     }
+  })
 
-    if (
-      !current ||
-      event.ctrlKey ||
-      event.altKey ||
-      event.metaKey ||
-      event.shiftKey
-    ) {
+  function onKeyDown(event: KeyboardEvent, editor: MarkdownEditor<R>) {
+    if (!menu) {
+      if (event.key === 'Escape') close()
       return false
     }
 
-    if (event.key === 'Enter' || event.key === 'Tab') {
-      return current.select(current.activeIndex)
+    const suggestions = options.suggestions
+    if (!suggestions?.keymap) return defaultKeymap(event, editor)
+
+    const request = pending
+    const report = options.captureError('suggestions')
+
+    try {
+      return suggestions.keymap(event, editor)
+    } catch (cause) {
+      if (pending === request) close()
+      report(cause)
+      return true
     }
-
-    const delta =
-      event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
-    if (!delta) return false
-
-    const count = current.items.length
-    publish({
-      ...current,
-      activeIndex: (current.activeIndex + delta + count) % count
-    })
-    return true
   }
 
   function settle() {
     const commit = deferred
     deferred = undefined
-    if (!commit?.()) update()
+
+    if (commit) commit()
+    else update()
   }
 
   return {
@@ -210,8 +271,16 @@ export function createSuggestionController<R>(options: {
       }
     },
     update,
-    hide,
+    next,
+    previous,
+    activate,
+    confirm,
+    close,
     settle,
-    onKeyDown
+    onKeyDown,
+    dispose() {
+      close()
+      listeners.clear()
+    }
   }
 }

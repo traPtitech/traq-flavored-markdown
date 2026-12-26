@@ -7,8 +7,7 @@ import {
   createEditor,
   createKeymap,
   createSuggestions,
-  selection,
-  suggestionsOf
+  selection
 } from '../../src/index.js'
 import { markdownServices } from '../helpers/markdown.js'
 import {
@@ -202,7 +201,7 @@ it('isolates a late IME commit and queued suggestions from a reopened draft', as
   old.focus()
   old.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
   editor.suggestions.update()
-  expect(editor.suggestions.menu?.select(0)).toBe(true)
+  expect(editor.suggestions.menu?.confirm(0)).toBe(true)
 
   editor.openDocument({ key: 'same', source: 'new' })
   expect(editor.element).not.toBe(old)
@@ -393,7 +392,7 @@ it('gives the active menu first refusal on Enter, then the application keymap', 
       })
     )
   element.focus()
-  expect(suggestionsOf(editor).menu?.items[0]?.label).toBe('cat')
+  expect(editor.suggestions.menu?.items[0]?.label).toBe('cat')
   expect(key()).toBe(false)
   expect(editor.snapshot.document.projectedText).toBe('cat')
   expect(app).not.toHaveBeenCalled()
@@ -417,7 +416,7 @@ it('discards a stale completion and prevents an old menu from selecting after a 
     }
   })
 
-  const menu = suggestionsOf(editor)
+  const menu = editor.suggestions
   editor.element!.focus()
   editor.insert('new')
   await Promise.resolve()
@@ -429,7 +428,7 @@ it('discards a stale completion and prevents an old menu from selecting after a 
   expect(menu.menu).toBe(fresh)
   editor.element!.blur()
   expect(menu.menu).toBeUndefined()
-  expect(fresh.select(0)).toBe(false)
+  expect(fresh.confirm(0)).toBe(false)
   expect(editor.snapshot.document.projectedText).toBe('new')
 })
 
@@ -453,7 +452,7 @@ it('defers a suggestion selected during composition until input settles', async 
     }
   })
 
-  const menu = suggestionsOf(editor)
+  const menu = editor.suggestions
   const element = editor.element!
   element.focus()
   element.dispatchEvent(
@@ -461,7 +460,7 @@ it('defers a suggestion selected during composition until input settles', async 
   )
   menu.update()
   expect(duringComposition).toHaveBeenCalled()
-  expect(menu.menu?.select(0)).toBe(true)
+  expect(menu.menu?.confirm(0)).toBe(true)
   expect(editor.snapshot.document.projectedText).toBe('@')
   element.dispatchEvent(
     new CompositionEvent('compositionend', { bubbles: true })

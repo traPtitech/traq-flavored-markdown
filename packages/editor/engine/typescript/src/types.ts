@@ -101,7 +101,8 @@ export type CreateEditorOptions<R = never> = EditorOptions<R>
 export interface SuggestionMenuState<R> {
   readonly items: readonly SuggestionItem<R>[]
   readonly activeIndex: number
-  select(index: number): boolean
+  /** Confirm only if this query is still current. */
+  confirm(index: number): boolean
 }
 
 export interface SuggestionController<R> {
@@ -109,7 +110,12 @@ export interface SuggestionController<R> {
   subscribe(
     listener: (menu: SuggestionMenuState<R> | undefined) => void
   ): () => void
-  hide(): void
+  next(): boolean
+  previous(): boolean
+  activate(index: number): boolean
+  /** Returns whether the confirmation was accepted, including deferred work. */
+  confirm(index?: number): boolean
+  close(): boolean
   update(): void
 }
 
@@ -130,12 +136,23 @@ export interface SuggestionResult<R> {
   readonly items: readonly SuggestionItem<R>[]
 }
 
+export interface SuggestionConfirmation<R> {
+  readonly edit: EditorEdit<R>
+  readonly range: ProjectedRange
+  readonly item: SuggestionItem<R>
+  readonly index: number
+}
+
 export interface EditorSuggestions<R> {
   readonly duringComposition?:
     boolean | ((query: Omit<SuggestionQuery, 'signal'>) => boolean)
   query(
     input: SuggestionQuery
   ): SuggestionResult<R> | undefined | Promise<SuggestionResult<R> | undefined>
+  /** Replace the default edit.replace(range, item.parts) in one undoable draft. */
+  onConfirm?(confirmation: SuggestionConfirmation<R>): unknown
+  /** Replaces the menu bindings. Unhandled keys reach the editor keymap. */
+  readonly keymap?: EditorKeymap<R>
 }
 
 export interface EditorConfig<R = never> {

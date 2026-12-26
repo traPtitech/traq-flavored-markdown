@@ -10,6 +10,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import type { PasteContent } from '../../clipboard.js'
 import type { InputPart } from '../../types.js'
 import type { CaptureError } from '../editorEvents.js'
+import { hasInsertion } from './commands.js'
 import { type DocumentRange, documentRange } from './coordinates.js'
 import { editInput } from './editOperation.js'
 
@@ -192,7 +193,7 @@ export function createPasteQueue<R>(options: {
       const parts: readonly InputPart<R>[] =
         typeof value === 'string' ? [{ type: 'text', text: value }] : value
 
-      if (parts.some(part => part.type === 'reference' || part.text)) {
+      if (hasInsertion(parts)) {
         request.parts = parts
       } else {
         pending.delete(request)

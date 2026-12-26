@@ -2,7 +2,7 @@ import { closeHistory, undoDepth } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import { expect, it, vi } from 'vitest'
 
-import { createInputCommands } from '../../src/internal/input/commands.js'
+import { createPasteCommand } from '../../src/internal/input/commands.js'
 import { documentRange } from '../../src/internal/input/coordinates.js'
 import { redoInput, undoInput } from '../../src/internal/input/history.js'
 import { createPasteQueue } from '../../src/internal/input/paste.js'
@@ -26,12 +26,13 @@ function setup() {
     readonly: () => false
   }
 
-  const commands = createInputCommands({
-    ...access,
-    singleLine: () => false,
-    codec: referenceCodec
-  })
-  const pasteParts = vi.fn(commands.pasteParts)
+  const pasteParts = vi.fn(
+    createPasteCommand({
+      ...access,
+      singleLine: () => false,
+      codec: referenceCodec
+    })
+  )
   const onError = vi.fn()
   const pastes = createPasteQueue<TestReference>({
     ...access,

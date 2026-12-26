@@ -34,6 +34,9 @@ function origin(transaction: Transaction): EditorChange['origin'] {
   return 'input'
 }
 
+export const isSuggestionEdit = (transaction: Transaction) =>
+  transaction.getMeta('tfmEdit') === 'suggestion'
+
 export function createController<R>(access: ControllerOptions<R>) {
   let snapshots = createSnapshots<R>(access.documentKey)
   const pending = new Set<AbortController>()
@@ -63,6 +66,13 @@ export function createController<R>(access: ControllerOptions<R>) {
   function edit(callback: (edit: EditorEdit<R>) => unknown): boolean
   function edit(
     callback: (edit: EditorEdit<R>) => unknown
+  ): boolean | Promise<boolean> {
+    return applyEdit(callback, 'edit')
+  }
+
+  function applyEdit(
+    callback: (edit: EditorEdit<R>) => unknown,
+    kind: 'edit' | 'suggestion'
   ): boolean | Promise<boolean> {
     const editor = access.editor()
     if (editor.isDestroyed || access.readonly() || access.isComposing()) {
@@ -110,7 +120,7 @@ export function createController<R>(access: ControllerOptions<R>) {
       }
 
       if (transaction.docChanged) closeHistory(transaction)
-      editor.view.dispatch(transaction.setMeta('tfmEdit', true))
+      editor.view.dispatch(transaction.setMeta('tfmEdit', kind))
 
       if (transaction.docChanged && !editor.isDestroyed) {
         editor.view.dispatch(closeHistory(editor.state.tr))
@@ -165,6 +175,8 @@ export function createController<R>(access: ControllerOptions<R>) {
 
   return {
     commands,
+    confirm: (callback: (edit: EditorEdit<R>) => unknown) =>
+      applyEdit(callback, 'suggestion'),
     initialize() {
       current = snapshots(access.editor().state)
     },

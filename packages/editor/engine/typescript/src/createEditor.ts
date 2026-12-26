@@ -1,10 +1,10 @@
 import { Editor as TiptapEditor } from '@tiptap/core'
 
 import { plainText } from './config.js'
-import { createController } from './internal/controller.js'
+import { createController, isSuggestionEdit } from './internal/controller.js'
 import { inputExtensions } from './internal/editor.js'
 import { createEditorEvents } from './internal/editorEvents.js'
-import { createInputCommands } from './internal/input/commands.js'
+import { createPasteCommand } from './internal/input/commands.js'
 import { createCompositionTracker } from './internal/input/compositionTracker.js'
 import { inputDataTransfer } from './internal/input/dataTransfer.js'
 import {
@@ -82,17 +82,10 @@ export function createEditor<R = never>(
     }
   })
   const { isComposing } = composition
-  const commands = createInputCommands<R>({ ...access, codec })
   const pastes = createPasteQueue<R>({
     ...access,
     isComposing,
-    pasteParts: commands.pasteParts
-  })
-  const suggestions = createSuggestionController<R>({
-    ...access,
-    suggestions: config.suggestions,
-    isComposing,
-    insertParts: commands.insertParts
+    pasteParts: createPasteCommand<R>({ ...access, codec })
   })
   const controller = createController<R>({
     ...access,
@@ -102,6 +95,12 @@ export function createEditor<R = never>(
     markdown,
     onChange: events.changes.emit
   })
+  const suggestions = createSuggestionController<R>({
+    ...access,
+    suggestions: config.suggestions,
+    isComposing,
+    confirm: controller.confirm
+  })
 
   const inputEvents = createInputEventHandlers({
     isIOS: isIOS(),
@@ -109,7 +108,10 @@ export function createEditor<R = never>(
     isComposing,
     isCompositionKeyEvent: composition.isCompositionKeyEvent,
     handleKeyAction(event) {
-      if (suggestions.onKeyDown(event) || config.keymap?.(event, engine)) {
+      if (
+        suggestions.onKeyDown(event, engine) ||
+        config.keymap?.(event, engine)
+      ) {
         return true
       }
 
@@ -119,7 +121,7 @@ export function createEditor<R = never>(
     insertLineBreak: controller.commands.insertLineBreak,
     startComposition: composition.start,
     endComposition: composition.end,
-    hideSuggestions: suggestions.hide,
+    hideSuggestions: suggestions.close,
     onKeyUp: event => dom.events?.onKeyUp?.(event),
     onBeforeInput: event => dom.events?.onBeforeInput?.(event)
   })
@@ -201,15 +203,18 @@ export function createEditor<R = never>(
       pastes.map(transaction)
       for (const appended of appendedTransactions) pastes.map(appended)
 
-      if (
-        transaction.docChanged ||
-        transaction.selectionSet ||
-        appendedTransactions.some(tr => tr.docChanged || tr.selectionSet)
-      ) {
-        suggestions.update()
-      }
-
+      const state = tiptap.state
       controller.update(transaction)
+
+      if (
+        state === tiptap.state &&
+        (transaction.docChanged ||
+          transaction.selectionSet ||
+          appendedTransactions.some(tr => tr.docChanged || tr.selectionSet))
+      ) {
+        if (isSuggestionEdit(transaction)) suggestions.close()
+        else suggestions.update()
+      }
     },
     onUpdate: () => dom.events?.onLayoutChange?.(),
     onFocus() {
@@ -219,13 +224,13 @@ export function createEditor<R = never>(
     },
     onBlur() {
       dom.setRuntime({ focused: false })
-      suggestions.hide()
+      suggestions.close()
       dom.events?.onBlur?.()
     }
   })
 
   function cancelPending() {
-    suggestions.hide()
+    suggestions.close()
     pastes.cancelAll()
   }
 
@@ -263,7 +268,7 @@ export function createEditor<R = never>(
 
     if (!replaceInputDocument(tiptap, source, codec)) return
 
-    suggestions.hide()
+    suggestions.close()
     dom.events?.onLayoutChange?.()
   }
 
@@ -354,6 +359,7 @@ export function createEditor<R = never>(
       }
 
       events.dispose()
+      suggestions.dispose()
       tiptap.destroy()
     }
   }
