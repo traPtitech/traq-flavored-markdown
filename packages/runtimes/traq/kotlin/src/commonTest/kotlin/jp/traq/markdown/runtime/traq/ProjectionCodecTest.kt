@@ -22,8 +22,9 @@ internal fun decodeCandidates(
 ): ReferenceEmbeddingPlan {
     val bytes = resultsFrame("""[{"candidates":[$candidates]}]""")
     val frame = Native.binding.codec.decodeProjection(bytes, source, includeDocument = false, resultCount = 1)
+
     return decodeProtocol("reference candidates") {
-        Projection.PlanReferenceEmbedding.decode(frame.results.single(), source)
+        decodeReferenceEmbedding(frame.results.single(), source)
     }
 }
 

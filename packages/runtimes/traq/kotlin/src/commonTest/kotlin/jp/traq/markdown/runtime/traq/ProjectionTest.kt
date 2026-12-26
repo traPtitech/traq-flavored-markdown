@@ -80,7 +80,7 @@ class ProjectionTest {
     fun preparedHandlesRetainSyntaxAndOrderedResultsAcrossModes() {
         val codec = Native.binding.codec
         val source = "**強調**"
-        val text = Projection.PlainText(PlainTextRendererOptions())
+        val text = DocumentProjection.PlainText(PlainTextRendererOptions())
 
         for (jobs in listOf(emptyList(), listOf(text.encode()))) {
             val options = projectionOptions(includeDocument = true, includeSyntax = true, jobs = jobs)
@@ -104,7 +104,7 @@ class ProjectionTest {
                     if (jobs.isEmpty()) {
                         assertTrue(frame.results.isEmpty())
                     } else {
-                        assertEquals("強調", text.decode(frame.results.single(), source))
+                        assertEquals("強調", Json.decodeFromJsonElement<String>(frame.results.single()))
                     }
                 }
             }
