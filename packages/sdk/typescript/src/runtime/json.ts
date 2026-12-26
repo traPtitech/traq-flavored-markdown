@@ -3,9 +3,18 @@ import {
   encodeJson
 } from '@traq-flavored-markdown/core/validation'
 
+import { maxMessageBytes } from '../generated/artifact.js'
 import { MarkdownError } from './errors.js'
 
 const maxRequestDepth = 256
+
+/** Capture wire values once so preparation and recovery never read caller-owned options again. */
+export function snapshotConfiguration(
+  options: unknown,
+  byteLimit: number = maxMessageBytes
+): unknown {
+  return JSON.parse(encodeRequest(options, byteLimit))
+}
 
 /** The host boundary selects wire semantics and maps shared diagnostics to SDK errors. */
 export function encodeRequest(value: unknown, byteLimit: number): string {

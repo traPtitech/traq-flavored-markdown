@@ -12,8 +12,9 @@ import { abiExports, operations } from '../generated/abi.js'
 import { compileSession } from './compiled.js'
 import { MarkdownError, runOperation } from './errors.js'
 import type { Grammar } from './grammar.js'
-import { encodeRequest } from './json.js'
-import { checkConfiguration, createRequestEncoder } from './operation-codecs.js'
+import { snapshotConfiguration as snapshotRequest } from './json.js'
+import { checkConfiguration, createRequestCodecs } from './operation-codecs.js'
+import { prepareProcessor } from './processor.js'
 import { createTransport } from './transport.js'
 import type {
   Runtime,
@@ -96,7 +97,11 @@ export async function createRuntime<V extends NodeVariant>(
     payloadBytes: documentLimits.payloadBytes
   }
 
-  const encode = createRequestEncoder(schema, metadata, snapshotLimits)
+  const { encode, validateDocument } = createRequestCodecs(
+    schema,
+    metadata,
+    snapshotLimits
+  )
   const decodeConfiguration = (value: unknown) =>
     checkConfiguration(value, metadata.contractId)
 
@@ -137,6 +142,13 @@ export async function createRuntime<V extends NodeVariant>(
         decodeDocument,
         requireExtensionExport
       })
+    },
+
+    prepare(output) {
+      return prepareProcessor(
+        { runtime, validateDocument, requireExtensionExport },
+        output
+      )
     },
 
     dispose() {
@@ -220,8 +232,7 @@ export async function createRuntime<V extends NodeVariant>(
   }
 
   function snapshotConfiguration(options: unknown): unknown {
-    // Recovery must replay the same wire data without reading host accessors.
-    return JSON.parse(encodeRequest(options, metadata.limits.inputBytes))
+    return snapshotRequest(options, metadata.limits.inputBytes)
   }
 
   function instantiate(

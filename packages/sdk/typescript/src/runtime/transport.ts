@@ -2,7 +2,7 @@ import { DocumentValidationError } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 
 import { MarkdownError } from './errors.js'
-import { type createRequestEncoder, decodeReply } from './operation-codecs.js'
+import { type createRequestCodecs, decodeReply } from './operation-codecs.js'
 import type {
   WasmArguments,
   WasmExports,
@@ -17,7 +17,7 @@ export type Transport = WasmSession & { readonly active: boolean }
 /** Request failures preserve the instance. Traps discard its Wasm state. */
 export function createTransport(
   module: WebAssembly.Module,
-  encode: ReturnType<typeof createRequestEncoder>,
+  encode: ReturnType<typeof createRequestCodecs>['encode'],
   metadata: RuntimeMetadata,
   exports: WasmExports,
   onDispose: (transport: WasmSession) => void,
@@ -107,42 +107,9 @@ export function createTransport(
       )
     }
 
-    let source: string | Uint8Array
-
-    try {
-      source = encode(descriptor.input, input)
-    } catch (cause) {
-      if (cause instanceof MarkdownError) throw cause.withOperation(operation)
-
-      if (cause instanceof DocumentValidationError) {
-        const location = {
-          path: cause.path,
-          span: cause.span,
-          nodePath: cause.nodePath,
-          message: cause.message
-        }
-
-        throw new MarkdownError(
-          cause.resource && cause.limit !== undefined
-            ? {
-                ...location,
-                code: 'resource_limit',
-                limit: cause.limit,
-                actual: cause.actual,
-                resource: cause.resource
-              }
-            : { ...location, code: 'invalid_document' },
-          operation,
-          cause
-        )
-      }
-
-      throw new MarkdownError(
-        { code: 'invalid_request', message: 'Invalid request input' },
-        operation,
-        cause
-      )
-    }
+    const source = checkedInput(operation, () =>
+      encode(descriptor.input, input)
+    )
 
     const { inputBytes, sourceBytes } = metadata.limits
     const sourceInput = descriptor.input === 'text' && sourceBytes <= inputBytes
@@ -212,6 +179,43 @@ export function createTransport(
 
     if ('error' in reply) throw new MarkdownError(reply.error, operation)
     return reply.ok
+  }
+}
+
+export function checkedInput<T>(operation: string, read: () => T): T {
+  try {
+    return read()
+  } catch (cause) {
+    if (cause instanceof MarkdownError) throw cause.withOperation(operation)
+
+    if (cause instanceof DocumentValidationError) {
+      const location = {
+        path: cause.path,
+        span: cause.span,
+        nodePath: cause.nodePath,
+        message: cause.message
+      }
+
+      throw new MarkdownError(
+        cause.resource && cause.limit !== undefined
+          ? {
+              ...location,
+              code: 'resource_limit',
+              limit: cause.limit,
+              actual: cause.actual,
+              resource: cause.resource
+            }
+          : { ...location, code: 'invalid_document' },
+        operation,
+        cause
+      )
+    }
+
+    throw new MarkdownError(
+      { code: 'invalid_request', message: 'Invalid request input' },
+      operation,
+      cause
+    )
   }
 }
 

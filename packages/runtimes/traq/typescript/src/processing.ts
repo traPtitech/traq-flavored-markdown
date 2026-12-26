@@ -5,7 +5,8 @@ import {
   type Runtime,
   type WasmOperation,
   type WasmSession,
-  nativeOutput
+  nativeOutput,
+  snapshotConfiguration
 } from '@traq-flavored-markdown/sdk/spi'
 
 import {
@@ -14,6 +15,7 @@ import {
   processingLimits
 } from './generated/abi.js'
 import {
+  type DocumentProjection,
   type MessageExtraction,
   type MessageExtractorOptions,
   type PlainTextRendererOptions,
@@ -43,6 +45,45 @@ export type {
 const documentProjection = {
   extension: processingExtension,
   operations
+}
+
+interface Consumer<T> {
+  name: string
+  kind: Extract<DocumentProjection, { options: unknown }>['kind']
+  configure: WasmOperation<'json'> & { readonly params: readonly [] }
+  operation: WasmOperation<'document'> & { readonly params: readonly [] }
+  validate(value: unknown): value is { origin?: string }
+  decode(value: unknown): T
+}
+
+const extraction: Consumer<MessageExtraction> = {
+  name: 'extractMessage',
+  kind: 'extract',
+  configure: operations.configureExtractor,
+  operation: operations.extract,
+  validate: isMessageExtractorOptions,
+  decode: decodeExtraction
+}
+
+const rendering: Consumer<string> = {
+  name: 'plainText',
+  kind: 'plainText',
+  configure: operations.configureRenderer,
+  operation: operations.render,
+  validate: isPlainTextRendererOptions,
+  decode: decodeText
+}
+
+export function plainText(
+  options: PlainTextRendererOptions = {}
+): Output<string> {
+  return nativeOutput(configureProjection(rendering, options))
+}
+
+export function extractMessage(
+  options: MessageExtractorOptions = {}
+): Output<MessageExtraction> {
+  return nativeOutput(configureProjection(extraction, options))
 }
 
 export const references = Object.freeze({
@@ -76,7 +117,7 @@ export interface TraqProcessing {
 
 export type TraqRuntime<V extends NodeVariant = NodeVariant> = Pick<
   Runtime<V>,
-  'capabilities' | 'compile' | 'dispose' | typeof Symbol.dispose
+  'capabilities' | 'compile' | 'prepare' | 'dispose' | typeof Symbol.dispose
 > &
   TraqProcessing
 
@@ -85,12 +126,8 @@ export function attachProcessing(runtime: Runtime): TraqProcessing {
     createMessageExtractor(options = {}) {
       const { projection, run, dispose } = bindConsumer(
         runtime,
-        operations.configureExtractor,
-        operations.extract,
-        'extract',
-        options,
-        isMessageExtractorOptions,
-        decodeExtraction
+        extraction,
+        options
       )
       return nativeOutput(projection, {
         extract: run,
@@ -101,12 +138,8 @@ export function attachProcessing(runtime: Runtime): TraqProcessing {
     createPlainTextRenderer(options = {}) {
       const { projection, run, dispose } = bindConsumer(
         runtime,
-        operations.configureRenderer,
-        operations.render,
-        'plainText',
-        options,
-        isPlainTextRendererOptions,
-        decodeText
+        rendering,
+        options
       )
       return nativeOutput(projection, {
         render: run,
@@ -119,31 +152,27 @@ export function attachProcessing(runtime: Runtime): TraqProcessing {
   return Object.freeze(processing)
 }
 
-function bindConsumer<T>(
-  runtime: Runtime,
-  configure: WasmOperation<'json'> & { readonly params: readonly [] },
-  operation: WasmOperation<'document'> & { readonly params: readonly [] },
-  kind: string,
-  input: { origin?: string },
-  validate: (options: unknown) => options is { origin?: string },
-  decode: (value: unknown) => T
+function configureProjection<T>(
+  consumer: Consumer<T>,
+  input: unknown,
+  runtime?: Runtime
 ) {
-  runtime.checkOpen(configure.name)
-  if (!runtime.supportsExtension(processingExtension)) {
-    throw new MarkdownError(
-      {
-        code: 'contract_mismatch',
-        message: 'Wasm processing extension is unavailable'
-      },
-      configure.name
-    )
+  const operation = runtime ? consumer.configure.name : consumer.name
+  let options: unknown
+
+  try {
+    options = runtime
+      ? runtime.snapshotConfiguration(input)
+      : snapshotConfiguration(input)
+  } catch (cause) {
+    if (cause instanceof MarkdownError) throw cause.withOperation(operation)
+    throw cause
   }
 
-  const options = runtime.snapshotConfiguration(input)
-  if (!validate(options)) {
+  if (!consumer.validate(options)) {
     throw new MarkdownError(
       { code: 'invalid_request', message: 'Invalid processing options' },
-      configure.name
+      operation
     )
   }
 
@@ -158,10 +187,35 @@ function bindConsumer<T>(
         actual: originBytes,
         message: 'Origin byte limit exceeded'
       },
+      operation
+    )
+  }
+
+  return {
+    ...documentProjection,
+    request: { kind: consumer.kind, options },
+    decode: consumer.decode
+  }
+}
+
+function bindConsumer<T>(
+  runtime: Runtime,
+  consumer: Consumer<T>,
+  input: unknown
+) {
+  const { configure, operation } = consumer
+  runtime.checkOpen(configure.name)
+  if (!runtime.supportsExtension(processingExtension)) {
+    throw new MarkdownError(
+      {
+        code: 'contract_mismatch',
+        message: 'Wasm processing extension is unavailable'
+      },
       configure.name
     )
   }
 
+  const configured = configureProjection(consumer, input, runtime)
   let session: WasmSession | undefined
   let disposed = false
 
@@ -176,17 +230,19 @@ function bindConsumer<T>(
   }
 
   const projection = {
-    ...documentProjection,
+    ...configured,
     runtime,
-    request: { kind, options },
-    decode,
     check
   }
 
   function run(document: Document) {
     check()
-    session ??= runtime.openExtension(processingExtension, configure, options)
-    return session.call(operation, document, decode)
+    session ??= runtime.openExtension(
+      processingExtension,
+      configure,
+      configured.request.options
+    )
+    return session.call(operation, document, configured.decode)
   }
 
   function dispose() {

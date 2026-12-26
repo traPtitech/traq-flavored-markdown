@@ -23,6 +23,7 @@ export async function createBundledRuntime(
 
   return Object.freeze({
     compile: runtime.compile,
+    prepare: runtime.prepare,
     get capabilities() {
       return runtime.capabilities
     },

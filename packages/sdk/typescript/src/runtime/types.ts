@@ -8,6 +8,8 @@ import type {
 import type { GrammarCatalog } from '../generated/protocol.js'
 import type { CompiledGrammar } from './compiled.js'
 import type { Grammar } from './grammar.js'
+import type { Output } from './output.js'
+import type { Processor } from './processor.js'
 import type { RuntimeMetadata } from './wasm-instance.js'
 
 export type WasmExports = Readonly<
@@ -75,6 +77,7 @@ export interface Runtime<
   readonly schema: DocumentSchema<V>
   snapshotConfiguration(options: unknown): unknown
   compile(grammar: Grammar): CompiledGrammar
+  prepare<T>(output: Output<T>): Processor<T>
   supportsExtension(extension: Pick<WasmExtension, 'name' | 'id'>): boolean
   openExtension(
     extension: Pick<WasmExtension, 'name' | 'id'>,

@@ -256,7 +256,7 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   }
 }
 
-function hasSyntax(
+export function hasSyntax(
   document: Document
 ): document is SyntaxDocument<NodeVariant, unknown, unknown> {
   return (

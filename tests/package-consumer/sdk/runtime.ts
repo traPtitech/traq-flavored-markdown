@@ -6,7 +6,9 @@ import {
   ast,
   combine,
   createRuntime,
+  extractMessage,
   grammarOf,
+  plainText,
   references,
   v1
 } from '@traq-flavored-markdown/traq'
@@ -43,6 +45,12 @@ const bytes = await readBytes(
   new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
 )
 
+const output = combine({
+  extraction: extractMessage(),
+  text: plainText(),
+  plan: references.embeddingPlan,
+  restored: references.unembeddedSource
+})
 const runtime = await createRuntime()
 using grammar = runtime.compile(v1)
 using parser = grammar.withOutput(ast)
@@ -132,13 +140,14 @@ try {
 
   const input =
     '@alice !{"type":"channel","id":"00000000-0000-0000-0000-000000000001","raw":"#general"}'
-  using projections = grammar.withOutput(
-    combine({
-      plan: references.embeddingPlan,
-      restored: references.unembeddedSource
-    })
-  )
-  const { plan, restored } = projections.parse(input)
+  using projections = grammar.withOutput(output)
+  const { plan, restored, text, extraction } = projections.parse(input)
+  using processor = runtime.prepare(output)
+  const processed = processor.process(parser.parse(input))
+  deepStrictEqual(processed.text, text)
+  deepStrictEqual(processed.extraction, extraction)
+  deepStrictEqual(processed.plan.candidates, plan.candidates)
+  deepStrictEqual(processed.restored, restored)
 
   check(
     plan.candidates[0]?.name === 'alice',

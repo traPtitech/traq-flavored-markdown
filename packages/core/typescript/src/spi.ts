@@ -7,7 +7,8 @@ export * from './ast.js'
 export {
   Document,
   type DocumentInput,
-  type DocumentOptions
+  type DocumentOptions,
+  hasSyntax
 } from './document.js'
 export {
   type DocumentTree,

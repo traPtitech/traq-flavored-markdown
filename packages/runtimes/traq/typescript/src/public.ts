@@ -18,6 +18,7 @@ export {
   type CompiledGrammar,
   type Output,
   type Parser,
+  type Processor,
   type Plugin,
   MarkdownError,
   type MarkdownErrorCode
@@ -33,7 +34,12 @@ export type Document = CoreDocument<NodeVariant>
 export type SyntaxDocument = SdkSyntaxDocument<NodeVariant>
 export type Node = CoreNode<NodeVariant>
 export type { BundledRuntime as Runtime } from './bundled.js'
-export { mentionsUser, references } from './processing.js'
+export {
+  extractMessage,
+  mentionsUser,
+  plainText,
+  references
+} from './processing.js'
 export type {
   MessageExtractor,
   MessageExtraction,

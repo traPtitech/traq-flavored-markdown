@@ -1,13 +1,20 @@
-import type { Document, DocumentLimits } from '@traq-flavored-markdown/core/spi'
+import type {
+  Document,
+  DocumentLimits,
+  FlatInput
+} from '@traq-flavored-markdown/core/spi'
 
 import { operations } from '../generated/abi.js'
-import { ParseReply } from './binary/reply.js'
 import { MarkdownError, runOperation } from './errors.js'
-import type { WasmProjection } from './native.js'
+import {
+  type OutputSession,
+  type Results,
+  decodeProjections,
+  prepareJobs
+} from './native.js'
 import { type Output, planOutput } from './output.js'
 import { createSyntaxDocument } from './syntax.js'
 import type { Transport } from './transport.js'
-import type { Runtime, WasmExtension, WasmOperation } from './types.js'
 
 export interface Parser<T> extends Disposable {
   parse(source: string): T
@@ -20,51 +27,11 @@ export interface CompiledGrammar extends Disposable {
   dispose(): void
 }
 
-interface Session {
-  runtime: Runtime
+interface Session extends OutputSession {
   transport: Transport
   limits: Readonly<DocumentLimits>
   decodeConfiguration(value: unknown): void
   decodeDocument(value: unknown): Document
-  requireExtensionExport(
-    extension: Pick<WasmExtension, 'name' | 'id'>,
-    operation: WasmOperation
-  ): void
-}
-
-interface Results {
-  values: unknown[]
-  document?: Document | undefined
-}
-
-function preparedOperations(
-  session: Session,
-  native: WasmProjection<unknown>[]
-) {
-  const first = native[0]!
-  const prepared = first.operations
-
-  for (const job of native) {
-    job.check?.()
-    if (
-      (job.runtime && job.runtime !== session.runtime) ||
-      job.extension.name !== first.extension.name ||
-      job.extension.id !== first.extension.id ||
-      job.operations.prepareParser.export !== prepared.prepareParser.export ||
-      job.operations.parsePrepared.export !== prepared.parsePrepared.export ||
-      job.operations.dropParser.export !== prepared.dropParser.export
-    ) {
-      throw new MarkdownError({
-        code: 'invalid_request',
-        message: 'Incompatible prepared output'
-      })
-    }
-  }
-
-  session.requireExtensionExport(first.extension, prepared.prepareParser)
-  session.requireExtensionExport(first.extension, prepared.parsePrepared)
-  session.requireExtensionExport(first.extension, prepared.dropParser)
-  return prepared
 }
 
 export function compileSession(session: Session): CompiledGrammar {
@@ -78,44 +45,28 @@ export function compileSession(session: Session): CompiledGrammar {
     const { ast, syntax, native } = plan
     let closed = false
 
-    function decode(value: unknown, source: string): Results {
-      if (
-        !(value instanceof ParseReply) ||
-        Boolean(value.document) !== ast ||
-        Boolean(value.syntax) !== syntax ||
-        (native.length
-          ? value.results?.length !== native.length
-          : value.results !== undefined)
-      ) {
-        throw new TypeError('Malformed Wasm parse reply')
-      }
+    const requested = ast
+      ? {
+          syntax,
+          decode: (input: FlatInput, records: unknown) =>
+            syntax
+              ? createSyntaxDocument(input, runtime.schema, limits, records)
+              : decodeDocument(input)
+        }
+      : undefined
 
-      let document: Document | undefined
-      if (value.document) {
-        document = syntax
-          ? createSyntaxDocument(
-              value.document,
-              runtime.schema,
-              limits,
-              value.syntax
-            )
-          : decodeDocument(value.document)
-      }
-
-      const values = native.map((job, index) =>
-        job.decode(value.results![index], source)
-      )
-      return { values, document }
-    }
+    const decode = (value: unknown, source: string) =>
+      decodeProjections(value, source, native, requested)
 
     function prepare() {
       if (!native.length) return
-      const ops = preparedOperations(session, native)
-      const snapshot = runtime.snapshotConfiguration({
-        ast,
-        syntax,
-        jobs: native.map(job => job.request)
-      })
+
+      const { operations: ops, jobs } = prepareJobs(session, native, [
+        'prepareParser',
+        'parsePrepared',
+        'dropParser'
+      ])
+      const snapshot = runtime.snapshotConfiguration({ ast, syntax, jobs })
 
       const maxId = 0x7fffffff
 

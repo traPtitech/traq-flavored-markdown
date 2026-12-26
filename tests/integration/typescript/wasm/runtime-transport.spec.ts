@@ -13,6 +13,7 @@ import {
 } from '@traq-flavored-markdown/sdk/spi'
 import {
   attachProcessing,
+  plainText,
   processingExtension
 } from '@traq-flavored-markdown/traq/processing'
 import { expect, test } from 'bun:test'
@@ -617,14 +618,94 @@ test('a parser-only runtime can use the application’s node contracts', async (
     expect(runtime.capabilities.catalog.plugins).toEqual([])
 
     const parser = runtime.compile(recipe).withOutput(createAst(runtime.schema))
-    const value: number | undefined = parser.parse('x').children[0]?.data.value
+    const document = parser.parse('x')
+    using processor = runtime.prepare(createAst(customSchema))
+    expect(processor.process(document)).toBe(document)
+    const value: number | undefined = document.children[0]?.data.value
     expect(value).toBe(12)
     expect(thrown(() => processing.createMessageExtractor()).code).toBe(
       'contract_mismatch'
     )
+    const output = plainText()
+    expect(thrown(() => runtime.prepare(output))).toMatchObject({
+      code: 'contract_mismatch',
+      operation: 'prepare'
+    })
+    expect(
+      thrown(() => runtime.compile(recipe).withOutput(output))
+    ).toMatchObject({
+      code: 'contract_mismatch',
+      operation: 'withOutput'
+    })
   } finally {
     runtime.dispose()
   }
+})
+
+test('host outputs validate the input schema and limits without transferring a document', async () => {
+  const bytes = moduleBytes(
+    'trap',
+    protocolId,
+    false,
+    {},
+    {
+      ...limits,
+      inputBytes: 1,
+      document: { ...documentLimits, sourceBytes: 1 }
+    }
+  )
+  using runtime = await createRuntimeWithSchema(bytes, schema)
+  const calls: string[] = []
+  using processor = runtime.prepare(
+    createAst(schema).map(document => {
+      calls.push(document.source.text)
+      return document
+    })
+  )
+
+  expect(() => runtime.prepare(createAst(customSchema))).toThrow(
+    /different schema/
+  )
+  const unknown = createDocument({
+    schema: customSchema,
+    input: {
+      source: 'x',
+      children: [
+        {
+          kind: 'example.token',
+          span: { start: 0, end: 1 },
+          data: { value: 3 }
+        }
+      ]
+    }
+  })
+  const large = createDocument({
+    schema,
+    input: { source: '猫', children: [] }
+  })
+  expect(thrown(() => processor.process(unknown))).toMatchObject({
+    code: 'invalid_document',
+    operation: 'process',
+    path: '$.children[0]'
+  })
+  expect(thrown(() => processor.process(large))).toMatchObject({
+    code: 'resource_limit',
+    operation: 'process',
+    resource: 'source_bytes',
+    limit: 1,
+    actual: 3
+  })
+  expect(thrown(() => processor.process({} as never)).code).toBe(
+    'invalid_document'
+  )
+  expect(calls).toEqual([])
+
+  const document = createDocument({
+    schema,
+    input: { source: 'x', children: [] }
+  })
+  expect(processor.process(document)).toBe(document)
+  expect(calls).toEqual(['x'])
 })
 
 test('the SDK runs a host-registered extension with its own response format', async () => {
@@ -707,6 +788,8 @@ test('the SDK runs a host-registered extension with its own response format', as
       const output = nativeOutput({
         extension: candidate,
         operations: {
+          configureProcessor: baseConfigure,
+          process: { ...statistics, input: 'document' },
           prepareParser: reserved,
           parsePrepared: {
             name: 'read',
@@ -729,6 +812,11 @@ test('the SDK runs a host-registered extension with its own response format', as
         code,
         operation: 'withOutput',
         cause: { code, operation: reserved.name }
+      })
+      expect(thrown(() => runtime.prepare(output))).toMatchObject({
+        code,
+        operation: 'prepare',
+        cause: { code, operation: baseConfigure.name }
       })
     }
 
@@ -825,12 +913,45 @@ test('prepared parsing validates native results and shares the requested AST wit
   }
 })
 
+test('processors accept only native result sections and isolate malformed replies', async () => {
+  const document = createDocument({
+    schema,
+    input: { source: 'x', children: [] }
+  })
+
+  for (const invalid of [
+    JSON.stringify({ ok: ['x'] }),
+    composite(frame(), [], ['x']),
+    composite(new Uint8Array(), [], []),
+    composite(new Uint8Array(), [], [null])
+  ]) {
+    using runtime = await createRuntime(moduleBytes(invalid))
+    using renderer = runtime.createPlainTextRenderer()
+    let calls = 0
+    const ast = createAst(schema)
+    const output = combine({ document: ast.map(() => calls++), text: renderer })
+    using first = runtime.prepare(output)
+    using second = runtime.prepare(output)
+    using host = runtime.prepare(ast)
+
+    expect(thrown(() => first.process(document))).toMatchObject({
+      code: 'transport_error',
+      operation: 'process'
+    })
+    expect(thrown(() => first.process({} as never)).code).toBe('disposed')
+    expect(thrown(() => second.process(document)).code).toBe('transport_error')
+    expect(calls).toBe(0)
+    expect(host.process(document)).toBe(document)
+  }
+})
+
 test('a trap discards the affected instance and allows another request', async () => {
   const runtime = await createRuntime(moduleBytes('trap'))
 
   try {
     const renderer = runtime.createPlainTextRenderer()
     const parser = runtime.compile(recipe).withOutput(renderer)
+    using processor = runtime.prepare(renderer)
     const document = createDocument({
       schema,
       input: { source: '', children: [] }
@@ -840,6 +961,10 @@ test('a trap discards the affected instance and allows another request', async (
         'transport_error'
       )
       expect(thrown(() => parser.parse('text')).code).toBe('transport_error')
+      expect(thrown(() => processor.process(document))).toMatchObject({
+        code: 'transport_error',
+        operation: 'process'
+      })
     }
   } finally {
     runtime.dispose()

@@ -5,6 +5,8 @@ import {
   ast,
   combine,
   commonmark,
+  extractMessage,
+  plainText,
   v1
 } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
@@ -69,17 +71,54 @@ test('requested AST, host rendering and native consumers share one parse', async
   expect(documents.parse(source).source.text).toBe(source)
 })
 
+test('a processor uses the supplied tree and preserves syntax across compatible views', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  using renderer = runtime.createPlainTextRenderer()
+  using processor = runtime.prepare(combine({ document: ast, text: renderer }))
+  const input = createDocument({
+    schema,
+    input: {
+      source: 'source',
+      children: [
+        {
+          kind: 'commonmark.text',
+          span: { start: 0, end: 6 },
+          data: { value: 'replacement' }
+        }
+      ]
+    }
+  })
+
+  const result = processor.process(input)
+  expect(result.document).toBe(input)
+  expect(result.text).toBe('replacement')
+
+  using grammar = runtime.compile(v1)
+  using parser = grammar.withOutput(ast.withSyntax())
+  const original = parser.parseInline('**kept**')
+  const compatible = schema.withUnknownNodes().validate(original)
+  using syntax = runtime.prepare(ast.withSyntax())
+  const restored = syntax.process(compatible)
+  expect(restored.children).toBe(original.children)
+  expect(restored.syntaxFor(original.children[0]!)).toBe(
+    original.syntaxFor(original.children[0]!)
+  )
+})
+
 test('plain-text rendering matches the shared traQ v1 fixtures', async () => {
+  const options = { origin: 'https://q.example.test' }
+  const output = plainText(options)
   using runtime = await createProcessingRuntime(bytes)
   const parser = runtime.compile(v1).withOutput(ast)
-  const renderer = runtime.createPlainTextRenderer({
-    origin: 'https://q.example.test'
-  })
+  using renderer = runtime.createPlainTextRenderer(options)
+  using processor = runtime.prepare(output)
 
   expect(plainTextFixtures).toHaveLength(787)
 
-  for (const { name, source, plainText } of plainTextFixtures) {
-    expect(renderer.render(parser.parse(source)), name).toBe(plainText)
+  for (const { name, source, plainText: expected } of plainTextFixtures) {
+    const document = parser.parse(source)
+    expect(renderer.render(document), name).toBe(expected)
+    expect(processor.process(document), name).toBe(expected)
   }
 })
 
@@ -107,6 +146,8 @@ test('combined native results share a size budget and recover from overflow', as
 
   const once = grammar.withOutput(combine(aliases))
   expect(once.parse(source)['17']).toBe(source)
+  using reader = grammar.withOutput(ast)
+  const document = reader.parse(source)
 
   for (const includeDocument of [false, true]) {
     const outputs: Record<string, Output<unknown>> = {}
@@ -120,9 +161,20 @@ test('combined native results share a size budget and recover from overflow', as
 
     if (includeDocument) outputs.ast = ast
 
-    using parser = grammar.withOutput(combine(outputs))
+    const output = combine(outputs)
+    using parser = grammar.withOutput(output)
     expect(() => parser.parse(source)).toThrow(/output_bytes/)
     expect(parser.parse('**after**')['0']).toBe('after')
+
+    using processor = runtime.prepare(output)
+    if (includeDocument) {
+      // An existing document takes no space in the result frame.
+      expect(processor.process(document).ast).toBe(document)
+    } else {
+      expect(() => processor.process(document)).toThrow(/output_bytes/)
+    }
+
+    expect(processor.process(reader.parse('**after**'))['0']).toBe('after')
   }
 })
 
@@ -131,6 +183,9 @@ test('native Wasm operations follow the shared cross-language structure contract
 
   const extractor = runtime.createMessageExtractor()
   const renderer = runtime.createPlainTextRenderer()
+  using processor = runtime.prepare(
+    combine({ extraction: extractor, text: renderer })
+  )
 
   for (const fixture of structureFixtures) {
     const document = () =>
@@ -141,7 +196,8 @@ test('native Wasm operations follow the shared cross-language structure contract
 
     for (const operation of [
       () => extractor.extract(document()),
-      () => renderer.render(document())
+      () => renderer.render(document()),
+      () => processor.process(document())
     ]) {
       if (fixture.valid) {
         expect(operation, fixture.name).not.toThrow()
@@ -347,6 +403,8 @@ test('processor configuration rejects accessors without evaluating them', async 
     }
   }
 
+  expect(() => plainText(options)).toThrow(/accessors/)
+  expect(() => extractMessage(options)).toThrow(/accessors/)
   expect(() => runtime.createMessageExtractor(options)).toThrow(/accessors/)
   expect(() => runtime.createPlainTextRenderer(options)).toThrow(/accessors/)
   expect(reads).toBe(0)

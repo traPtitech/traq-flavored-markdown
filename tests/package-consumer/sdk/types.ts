@@ -17,12 +17,15 @@ import {
   type Output,
   type Parser,
   type PlainTextRendererOptions,
+  type Processor,
   type ReferenceEmbeddingPlan,
   type SyntaxDocument,
   type Document as TraqDocument,
   ast,
   combine,
   createRuntime,
+  extractMessage,
+  plainText,
   references,
   v1
 } from '@traq-flavored-markdown/traq'
@@ -33,6 +36,17 @@ import {
   isKnownNode,
   schema
 } from '../../support/markdown-host.ts'
+
+const projections = combine({
+  document: ast,
+  text: plainText({ whitespace: 'preserve' }),
+  extraction: extractMessage({ origin: '' }),
+  plan: references.embeddingPlan
+})
+// @ts-expect-error The standalone text output requires a supported whitespace policy.
+plainText({ whitespace: 'unknown' })
+// @ts-expect-error Whitespace policy belongs to plain text.
+extractMessage({ whitespace: 'preserve' })
 
 const runtime = await createRuntime()
 using grammar = runtime.compile(v1)
@@ -87,18 +101,16 @@ runtime.compile(storedGrammarVersion)
 const extractor = runtime.createMessageExtractor({ origin: '' })
 const output: MessageExtraction = extractor.extract(document)
 const renderer = runtime.createPlainTextRenderer({ whitespace: 'preserve' })
-const plainText: string = renderer.render(document)
+const rendered: string = renderer.render(document)
 
-const processed = grammar
-  .withOutput(
-    combine({
-      document: ast,
-      text: renderer,
-      extraction: extractor,
-      plan: references.embeddingPlan
-    })
-  )
-  .parse('text')
+const processed = grammar.withOutput(projections).parse('text')
+using processor: Processor<typeof processed> = runtime.prepare(projections)
+const fromDocument: typeof processed = processor.process(document)
+// @ts-expect-error A processor takes a validated document.
+processor.process('text')
+// @ts-expect-error A processor has no source parser.
+processor.parse('text')
+void fromDocument
 const processedText: string = processed.text
 const jobs: Record<string, Output<unknown>> = { text: renderer }
 const dynamic = grammar.withOutput(combine(jobs)).parse('text')
@@ -121,7 +133,7 @@ const embedded: string = plan.apply(() => undefined)
 
 // @ts-expect-error Output names are inferred from the requested operations.
 void processed.other
-// @ts-expect-error Native operations run through the parser.
+// @ts-expect-error Native operations require a prepared parser or processor.
 references.embeddingPlan(snapshot)
 
 const customHtml: string = composeHtml({ math: { render: tex => tex } }).render(
@@ -147,6 +159,9 @@ using browserParser = browserGrammar.withOutput(ast)
 const browserDocument: TraqDocument = browserParser.parse('text')
 using browserSyntaxParser = browserGrammar.withOutput(ast.withSyntax())
 const browserSyntax: SyntaxDocument = browserSyntaxParser.parse('text')
+using browserProcessor = browserRuntime.prepare(ast.withSyntax())
+const preserved: SyntaxDocument = browserProcessor.process(browserSyntax)
+void preserved
 void browserSyntax.detachedMarkers
 const browserOptions: PlainTextRendererOptions = { whitespace: 'preserve' }
 const embeddedKind: EmbeddedKind | undefined =
@@ -157,7 +172,7 @@ void [browserSyntax, embeddedKind]
 
 browserRuntime.createMessageExtractor({ origin: '' })
 browserRuntime.createPlainTextRenderer({})
-void [mentions, plainText, customHtml, processedText, markdown, embedded]
+void [mentions, rendered, customHtml, processedText, markdown, embedded]
 browserRuntime.dispose()
 // @ts-expect-error Extractor has no host AST parsing API
 extractor.parse('x')

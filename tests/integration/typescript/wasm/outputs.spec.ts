@@ -1,8 +1,12 @@
 import {
   MarkdownError,
+  type PlainTextRendererOptions,
   ast,
   combine,
   createRuntime,
+  extractMessage,
+  plainText,
+  references,
   v1
 } from '@traq-flavored-markdown/traq/node'
 import { expect, test } from 'bun:test'
@@ -22,6 +26,77 @@ function expectCode(run: () => unknown, code: MarkdownError['code']) {
   expect(error).toBeInstanceOf(MarkdownError)
   expect(error).toMatchObject({ code })
 }
+
+test('standalone outputs snapshot their settings and outlive the runtimes using them', async () => {
+  const origin = 'https://q.example.test'
+  const textOptions: PlainTextRendererOptions = {
+    origin,
+    whitespace: 'preserve'
+  }
+  const messageOptions = { origin }
+  const text = plainText(textOptions)
+  const extraction = extractMessage(messageOptions)
+  const output = combine({
+    text,
+    length: text.map(value => value.length),
+    extraction,
+    nested: combine({ extraction }),
+    document: ast
+  })
+  textOptions.whitespace = 'collapse'
+  messageOptions.origin = ''
+
+  using first = await createRuntime()
+  using grammar = first.compile(v1)
+  using parser = grammar.withOutput(output)
+  const source = `**猫**\n\nphoto\n\n<${origin}/files/00000000-0000-0000-0000-000000000001>`
+  const parsed = parser.parse(source)
+  expect(parsed.text).toContain('\n')
+  expect(parsed.extraction.attachments).toHaveLength(1)
+  expect(parsed.nested.extraction).toBe(parsed.extraction)
+  expect(parsed.length).toBe(parsed.text.length)
+  first.dispose()
+
+  using second = await createRuntime()
+  using processor = second.prepare(output)
+  const processed = processor.process(parsed.document)
+  expect(processed).toEqual(parsed)
+  expect(processed.document).toBe(parsed.document)
+  expect(processed.nested.extraction).toBe(processed.extraction)
+  expect(processed.extraction).not.toBe(parsed.extraction)
+})
+
+test('standalone processing settings fail at definition with the public operation', () => {
+  for (const [operation, create] of [
+    ['plainText', plainText],
+    ['extractMessage', extractMessage]
+  ] as const) {
+    expect(failure(() => create({ origin: '猫'.repeat(683) }))).toMatchObject({
+      operation,
+      code: 'resource_limit',
+      resource: 'origin_bytes',
+      limit: 2048,
+      actual: 2049
+    })
+    expect(failure(() => create({ origin: '\ud800' }))).toMatchObject({
+      operation,
+      code: 'invalid_utf8'
+    })
+    expect(failure(() => create({ extra: true } as never))).toMatchObject({
+      operation,
+      code: 'invalid_request'
+    })
+  }
+
+  expectCode(
+    () => plainText({ whitespace: 'unknown' } as never),
+    'invalid_request'
+  )
+  expectCode(
+    () => extractMessage({ whitespace: 'preserve' } as never),
+    'invalid_request'
+  )
+})
 
 test('combined outputs share one syntax document and one extraction per parse', async () => {
   using runtime = await createRuntime()
@@ -54,6 +129,123 @@ test('combined outputs share one syntax document and one extraction per parse', 
   const next = parser.parse('[ref]: https://example.com')
   expect(next.syntax.detachedMarkers[0]?.kind).toBe('definition')
   expect(next.extraction).not.toBe(result.extraction)
+})
+
+test('one output plan runs independently on source and existing documents', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  using renderer = runtime.createPlainTextRenderer()
+  using extractor = runtime.createMessageExtractor()
+  let calls = 0
+  const text = renderer.map(value => {
+    calls++
+    return value
+  })
+  const output = combine({
+    document: ast,
+    syntax: ast.withSyntax(),
+    text,
+    extraction: extractor,
+    nested: combine({ text, extraction: extractor }),
+    plan: references.embeddingPlan
+  })
+
+  using parser = grammar.withOutput(output)
+  using processor = runtime.prepare(output)
+  const source = '**猫** @alice'
+  const parsed = parser.parse(source)
+  grammar.dispose()
+  renderer.dispose()
+  extractor.dispose()
+
+  const result = processor.process(parsed.document)
+  expect(result.document).toBe(parsed.document)
+  expect(result.syntax).toBe(parsed.syntax)
+  expect(result.text).toBe(parsed.text)
+  expect(result.nested.text).toBe(result.text)
+  expect(result.extraction).toEqual(parsed.extraction)
+  expect(result.nested.extraction).toBe(result.extraction)
+  expect(result.extraction).not.toBe(parsed.extraction)
+  expect(processor.process(parsed.document).extraction).not.toBe(
+    result.extraction
+  )
+  expect(calls).toBe(3)
+
+  runtime.dispose()
+  expect(result.plan.apply(() => undefined)).toBe(source)
+  expect(result.document.source.text).toBe(source)
+  expect(result.extraction.messageMarkdown).toBe(source)
+})
+
+test('missing syntax fails before any transform and leaves the processor reusable', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  using plain = grammar.withOutput(ast)
+  using captured = grammar.withOutput(ast.withSyntax())
+  using renderer = runtime.createPlainTextRenderer()
+  const calls: string[] = []
+
+  using processor = runtime.prepare(
+    combine({
+      text: renderer.map(value => calls.push(value)),
+      document: ast.withSyntax()
+    })
+  )
+
+  expect(failure(() => processor.process(plain.parse('plain')))).toMatchObject({
+    code: 'missing_syntax',
+    operation: 'process'
+  })
+  expect(calls).toEqual([])
+
+  const document = captured.parse('**captured**')
+  expect(processor.process(document).document).toBe(document)
+  expect(calls).toEqual(['captured'])
+})
+
+test('processor transforms can reenter, fail and dispose without affecting sibling plans', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  using reader = grammar.withOutput(ast)
+  using renderer = runtime.createPlainTextRenderer()
+  const bad = reader.parse('bad')
+  const outer = reader.parse('**outer**')
+  const inner = reader.parse('inner')
+  const problem = new MarkdownError(
+    { code: 'invalid_request', message: 'mapping failed' },
+    'application'
+  )
+  const calls: string[] = []
+  const mapped = renderer.map((value): string => {
+    if (value === 'bad') throw problem
+    if (value === 'inner') return value
+
+    const nested = processor.process(inner)
+    processor.dispose()
+    return value + '/' + nested
+  })
+
+  using processor = runtime.prepare(
+    mapped.map(value => {
+      calls.push(value)
+      return value
+    })
+  )
+  using sibling = runtime.prepare(renderer)
+  using host = runtime.prepare(ast)
+
+  expect(failure(() => processor.process(bad))).toBe(problem)
+  expect(calls).toEqual([])
+  expect(processor.process(outer)).toBe('outer/inner')
+  expect(calls).toEqual(['inner', 'outer/inner'])
+  expectCode(() => processor.process(outer), 'disposed')
+  expect(sibling.process(inner)).toBe('inner')
+  expect(host.process(outer)).toBe(outer)
+
+  runtime.dispose()
+  expectCode(() => host.process(outer), 'disposed')
+  expectCode(() => sibling.process(inner), 'disposed')
+  expectCode(() => runtime.prepare(ast), 'disposed')
 })
 
 test('nested maps evaluate once, preserve the thrown value and stop the batch', async () => {
@@ -118,6 +310,16 @@ test('the preparation limit counts distinct settings within one plan', async () 
     operation: 'withOutput',
     path: '$.jobs[256]'
   })
+  expect(
+    failure(() => runtime.prepare(combine({ ...jobs, extra })))
+  ).toMatchObject({
+    code: 'resource_limit',
+    resource: 'projection_jobs',
+    limit: 256,
+    actual: 257,
+    operation: 'prepare',
+    path: '$.jobs[256]'
+  })
   expect(parser.parse('**ok**').repeated).toBe('ok')
 })
 
@@ -149,6 +351,12 @@ test('runtime ownership is checked at preparation and disposal leaves results us
     () => grammar.withOutput(combine({ ast, foreign })),
     'invalid_request'
   )
+  expect(
+    failure(() => runtime.prepare(combine({ ast, foreign })))
+  ).toMatchObject({
+    code: 'invalid_request',
+    operation: 'prepare'
+  })
 
   using parser = grammar.withOutput(ast.withSyntax())
   const result = parser.parseInline('**saved**')
