@@ -1,16 +1,35 @@
 use super::{Error, Output, PreparedOutput, SyntaxDocument};
 use markdown_parser::Document;
 use std::{
-    any::{Any, TypeId, type_name},
+    any::Any,
     collections::HashMap,
-    ptr,
+    hash::{Hash, Hasher},
+    sync::Arc,
 };
+
+// The plan owns each token until all outputs are prepared, even if the handle was moved.
+#[derive(Clone)]
+struct SharedId(Arc<()>);
+
+impl PartialEq for SharedId {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for SharedId {}
+
+impl Hash for SharedId {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        Arc::as_ptr(&self.0).hash(state);
+    }
+}
 
 #[derive(Default)]
 pub struct Preparation {
     pub(super) syntax: bool,
     uses: Vec<usize>,
-    borrowed: HashMap<(usize, &'static str, TypeId), usize>,
+    slots: HashMap<SharedId, usize>,
 }
 
 impl Preparation {
@@ -62,45 +81,54 @@ impl Evaluation {
     }
 }
 
-/// Slots hold only the values that will be used again in this parse.
-pub struct Shared<P> {
-    slot: usize,
-    first: Option<P>,
+/// An explicit handle for reusing one output across a composite result.
+#[derive(Clone)]
+pub struct Shared<O> {
+    id: SharedId,
+    output: O,
 }
 
-impl<O> Output for &O
+impl<O> Shared<O> {
+    pub(super) fn new(output: O) -> Self {
+        Self {
+            id: SharedId(Arc::new(())),
+            output,
+        }
+    }
+}
+
+impl<O> Output for Shared<O>
 where
-    O: Output + Clone,
+    O: Output,
     O::Value: Clone + 'static,
 {
     type Value = O::Value;
-    type Prepared = Shared<O::Prepared>;
+    type Prepared = PreparedShared<O::Prepared>;
 
     fn prepare(self, plan: &mut Preparation) -> Result<Self::Prepared, Error> {
-        // Addresses are compared only while all borrowed inputs are alive. A tuple
-        // and its first element can occupy the same address.
-        let key = (
-            ptr::from_ref(self).addr(),
-            type_name::<O>(),
-            TypeId::of::<O::Value>(),
-        );
-        if let Some(&slot) = plan.borrowed.get(&key) {
+        if let Some(&slot) = plan.slots.get(&self.id) {
             plan.uses[slot] += 1;
-            return Ok(Shared { slot, first: None });
+            return Ok(PreparedShared { slot, first: None });
         }
 
         let slot = plan.uses.len();
-        plan.borrowed.insert(key, slot);
+        plan.slots.insert(self.id, slot);
         plan.uses.push(1);
 
-        Ok(Shared {
+        Ok(PreparedShared {
             slot,
-            first: Some(self.clone().prepare(plan)?),
+            first: Some(self.output.prepare(plan)?),
         })
     }
 }
 
-impl<P> PreparedOutput for Shared<P>
+/// Slots hold only the values that will be used again in this parse.
+pub struct PreparedShared<P> {
+    slot: usize,
+    first: Option<P>,
+}
+
+impl<P> PreparedOutput for PreparedShared<P>
 where
     P: PreparedOutput,
     P::Value: Clone + 'static,

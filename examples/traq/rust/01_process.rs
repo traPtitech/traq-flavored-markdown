@@ -19,7 +19,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..PlainTextRendererOptions::default()
     })?;
 
-    let parser = grammar.with_output((&renderer, &extractor))?;
+    let parser = grammar.with_output((renderer, extractor))?;
     let (text, message) = parser.parse(&source)?;
 
     println!("Message Markdown: {}", message.message_markdown);

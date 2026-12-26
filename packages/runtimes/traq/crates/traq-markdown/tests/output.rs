@@ -26,24 +26,64 @@ fn parsers_own_borrowed_consumer_settings_and_share_the_compiled_grammar() {
 }
 
 #[test]
-fn each_borrowed_output_runs_once_per_parse_across_maps_and_nested_tuples() {
+fn each_shared_output_runs_once_per_parse_across_maps_and_nested_tuples() {
     let grammar = compile(&v1()).unwrap();
-    let calls = Cell::new(0);
-    let count = ast().map(|document| {
-        calls.set(calls.get() + 1);
-        document.node_count()
-    });
-    let double = (&count).map(|value| value * 2);
+    let counts = Cell::new(0);
+    let doubles = Cell::new(0);
+    let count = ast()
+        .map(|document| {
+            counts.set(counts.get() + 1);
+            document.node_count()
+        })
+        .shared();
+    let double = count
+        .clone()
+        .map(|value| {
+            doubles.set(doubles.get() + 1);
+            value * 2
+        })
+        .shared();
+
     let parser = grammar
-        .with_output((&count, (&double, &count), &double))
+        .with_output((count.clone(), (double.clone(), count), double))
         .unwrap();
 
-    drop(double);
-    drop(count);
     assert_eq!(parser.parse_inline("x").unwrap(), (1, (2, 1), 2));
-    assert_eq!(calls.get(), 1);
+    assert_eq!((counts.get(), doubles.get()), (1, 1));
+
     assert_eq!(parser.parse("x").unwrap(), (2, (4, 2), 4));
-    assert_eq!(calls.get(), 2);
+    assert_eq!((counts.get(), doubles.get()), (2, 2));
+}
+
+#[test]
+fn borrowing_and_cloning_settings_keep_evaluations_independent() {
+    let grammar = compile(&v1()).unwrap();
+    let calls = Cell::new(0);
+    let next = ast().map(|_| {
+        calls.set(calls.get() + 1);
+        calls.get()
+    });
+
+    let parser = grammar.with_output((&next, &next, next.clone())).unwrap();
+    assert_eq!(parser.parse("x").unwrap(), (1, 2, 3));
+}
+
+#[test]
+fn separate_shared_handles_have_independent_results_even_with_identical_settings() {
+    let grammar = compile(&v1()).unwrap();
+    let calls = Cell::new(0);
+    let next = ast().map(|_| {
+        calls.set(calls.get() + 1);
+        calls.get()
+    });
+
+    let first = next.clone().shared();
+    let second = next.shared();
+    let parser = grammar
+        .with_output((first.clone(), second.clone(), first, second))
+        .unwrap();
+
+    assert_eq!(parser.parse("x").unwrap(), (1, 2, 1, 2));
 }
 
 #[test]
@@ -57,16 +97,50 @@ fn distinct_mappings_with_the_same_result_type_remain_independent() {
 }
 
 #[test]
-fn moved_outputs_allow_non_clone_results_and_borrowed_captures() {
+fn borrowed_zero_sized_outputs_can_occupy_the_same_address() {
+    #[derive(Clone)]
+    struct Sample<F>(F);
+
+    impl<F: Fn() -> u32> Output for Sample<F> {
+        type Value = u32;
+        type Prepared = Self;
+
+        fn prepare(self, _: &mut Preparation) -> Result<Self, Error> {
+            Ok(self)
+        }
+    }
+
+    impl<F: Fn() -> u32> PreparedOutput for Sample<F> {
+        type Value = u32;
+
+        fn evaluate(&self, _: &mut Evaluation) -> Result<u32, Error> {
+            Ok((self.0)())
+        }
+    }
+
+    let grammar = compile(&v1()).unwrap();
+    let pair = (Sample(|| 1), Sample(|| 2));
+    let borrowed = grammar.with_output((&pair.0, &pair.1)).unwrap();
+    let moved = grammar.with_output(pair).unwrap();
+
+    assert_eq!(borrowed.parse("x").unwrap(), (1, 2));
+    assert_eq!(moved.parse("x").unwrap(), (1, 2));
+}
+
+#[test]
+fn ordinary_outputs_allow_non_clone_results_and_borrowed_captures() {
     struct Owned<'a>(&'a str, usize);
 
     let label = String::from("nodes");
     let grammar = compile(&v1()).unwrap();
     let output = ast().map(|document| Owned(&label, document.node_count()));
-    let parser = grammar.with_output(output).unwrap();
-    let Owned(name, count) = parser.parse("hello").unwrap();
+    let borrowed = grammar.with_output(&output).unwrap();
+    let moved = grammar.with_output(output).unwrap();
 
-    assert_eq!((name, count), ("nodes", 2));
+    for parser in [borrowed, moved] {
+        let Owned(name, count) = parser.parse("hello").unwrap();
+        assert_eq!((name, count), ("nodes", 2));
+    }
 }
 
 #[test]
@@ -137,8 +211,11 @@ impl PreparedOutput for FailsOnEmpty {
 fn failures_keep_the_typed_cause_skip_later_outputs_and_allow_reuse() {
     let grammar = compile(&v1()).unwrap();
     let calls = Cell::new(0);
+    let source = ast().map(|doc| doc.source().to_owned()).shared();
     let next = ast().map(|_| calls.set(calls.get() + 1));
-    let parser = grammar.with_output((FailsOnEmpty, next)).unwrap();
+    let parser = grammar
+        .with_output((source.clone(), FailsOnEmpty, source, next))
+        .unwrap();
     let error = parser.parse("").unwrap_err();
 
     assert!(matches!(error, Error::Output(_)));
@@ -149,6 +226,8 @@ fn failures_keep_the_typed_cause_skip_later_outputs_and_allow_reuse() {
     ));
     assert_eq!(calls.get(), 0);
 
-    parser.parse("again").unwrap();
+    let (first, (), repeated, ()) = parser.parse("again").unwrap();
+    assert_eq!(first, "again");
+    assert_eq!(repeated, first);
     assert_eq!(calls.get(), 1);
 }

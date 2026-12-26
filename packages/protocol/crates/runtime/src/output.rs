@@ -42,19 +42,37 @@ impl error::Error for Error {
     }
 }
 
-/// Move an output into a parser or borrow it to share its result within each parse.
-/// Borrowing requires a cloneable output with a `Clone + 'static` value.
+/// A parser owns its output settings. Borrowing clones the settings at preparation time.
+/// Each occurrence runs independently unless it shares a handle from [`Output::shared`].
 pub trait Output: Sized {
     type Value;
     type Prepared: PreparedOutput<Value = Self::Value>;
 
     fn prepare(self, plan: &mut Preparation) -> Result<Self::Prepared, Error>;
 
+    /// Clones of this handle evaluate the output once per parse.
+    /// Each call to `shared` creates an independent handle.
+    fn shared(self) -> Shared<Self>
+    where
+        Self::Value: Clone + 'static,
+    {
+        Shared::new(self)
+    }
+
     fn map<T, F: Fn(Self::Value) -> T>(self, transform: F) -> Mapped<Self, F> {
         Mapped {
             input: self,
             transform: Arc::new(transform),
         }
+    }
+}
+
+impl<O: Output + Clone> Output for &O {
+    type Value = O::Value;
+    type Prepared = O::Prepared;
+
+    fn prepare(self, plan: &mut Preparation) -> Result<Self::Prepared, Error> {
+        self.clone().prepare(plan)
     }
 }
 
