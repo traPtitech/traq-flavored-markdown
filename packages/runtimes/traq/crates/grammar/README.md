@@ -3,12 +3,11 @@
 The typed grammar distribution layer. It combines CommonMark, extensions, and traQ
 extensions; their individual syntax crates own the rules themselves.
 
-`traq-markdown-features` joins each feature's shared declaration, native payload
-types, SDK export member, implementation factories, and profile membership.
-The grammar presets and exported plugin catalog select entries from that table;
-their typed rule precedence belongs to the selected grammar profile. Both native presets reuse
-one CommonMark syntax instance. The `syntax` Cargo feature keeps this assembly
-independent of renderer implementations.
+`traq-markdown-features` combines the [feature table](../../../../profiles/traq/crates/features/src/table.rs)
+with the individual CommonMark syntax plugins that share the core node contracts.
+The selected grammar profile determines rule precedence. Both native presets
+reuse one CommonMark syntax instance. The `syntax` Cargo feature keeps this
+assembly independent of renderer implementations.
 
 ```rust
 use traq_markdown_grammar::Parser;

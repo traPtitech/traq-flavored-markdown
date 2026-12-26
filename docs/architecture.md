@@ -79,6 +79,9 @@ the node kind and field that can borrow original source text in TFMB frames.
 
 The [Standard Runtime](../packages/runtimes/standard/README.md) defaults to the
 [CommonMark selection](../packages/profiles/commonmark/recipes/commonmark.json).
+`commonmark/core` supplies text nodes, blank lines, the paragraph fallback
+and the block policy. The recipe selects each additional syntax feature,
+including headings, emphasis and raw HTML, as a separate plugin.
 Extensions and traQ plugins can reuse CommonMark contracts and syntax.
 For example, linkify constructs CommonMark `Link` and `Text` nodes directly.
 
@@ -96,9 +99,11 @@ Constructors merge repeated plugins, prefer an explicit variant over
 an unspecified one and reject conflicting explicit variants. Each host sends
 [a configuration](../packages/sdk/docs/implementation.md#grammar-configuration)
 with the order name and one entry per plugin, sorted by plugin name.
-The runtime resolves names against its catalog and filters each phase's
-rule list to the selected plugins. Catalog-local numeric IDs link metadata
-records. Applications can prepare a grammar before loading a runtime.
+The runtime resolves names against its catalog and includes the plugins'
+required providers before filtering each phase's rule list. For example,
+`commonmark/link` and `commonmark/image` share one `commonmark/references`
+provider for reference definitions and closing brackets. Catalog-local numeric
+IDs link metadata records. Applications can prepare a grammar before loading a runtime.
 
 Rust applications use `compile(&v1())` and select typed outputs with
 `grammar.with_output(...)`. A tuple combines several outputs in one parse.

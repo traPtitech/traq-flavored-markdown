@@ -10,25 +10,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     draft.remove_plugin(math::plugin())?;
     let without_math = CompiledGrammar::new(&draft.build()?);
 
-    let mut draft = GrammarBuilder::new();
-    draft.add(&commonmark::Syntax::new().core)?;
-    draft.add(math::plugin())?;
-    let core_with_math = CompiledGrammar::new(&draft.build()?);
+    let syntax = commonmark::Syntax::new();
+    let mut core = GrammarBuilder::new();
+    core.add(&syntax.core)?;
 
-    for (label, grammar) in [
-        ("traQ v1", standard),
-        ("traQ v1 without math", without_math),
-        ("Core with math", core_with_math),
+    let mut with_math = core.clone();
+    with_math.add(math::plugin())?;
+
+    let mut with_emphasis = core;
+    with_emphasis.add(&syntax.emphasis)?;
+
+    let core_with_math = CompiledGrammar::new(&with_math.build()?);
+    let core_with_emphasis = CompiledGrammar::new(&with_emphasis.build()?);
+
+    for (label, grammar, source) in [
+        ("traQ v1", standard, "$x^2$"),
+        ("traQ v1 without math", without_math, "$x^2$"),
+        ("Core with math", core_with_math, "$x^2$"),
+        ("Core with emphasis", core_with_emphasis, "**hello**"),
     ] {
-        let document = grammar.with_output(ast())?.parse_inline("$x^2$")?;
-        let is_math = document
-            .children()
-            .next()
-            .unwrap()
-            .payload::<math::InlineMath>()
-            .is_some();
-
-        println!("{label}: inline math = {is_math}");
+        let document = grammar.with_output(ast())?.parse_inline(source)?;
+        let node = document.children().next().unwrap();
+        println!("{label}: {}", node.payload_type_name());
     }
 
     Ok(())

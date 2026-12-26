@@ -301,22 +301,30 @@ import {
 const custom = v1.without(extensions.math).with(traq.spoiler.bang)
 const coreWithMath = grammarOf(commonmark.core, extensions.math)
 const coreOnly = Grammar.of('commonmark', commonmark.core)
+const coreWithEmphasis = coreOnly.with(commonmark.emphasis)
 
 using runtime = await createRuntime()
-for (const selection of [custom, coreWithMath, coreOnly]) {
+for (const selection of [custom, coreWithMath, coreOnly, coreWithEmphasis]) {
   using grammar = runtime.compile(selection)
   using parser = grammar.withOutput(ast)
   console.log(
-    parser.parseInline('$x$ !!hidden!!').children.map(node => node.kind)
+    parser
+      .parseInline('$x$ !!hidden!! **bold**')
+      .children.map(node => node.kind)
   )
 }
 ```
 
-Include `commonmark.core` to supply the text provider and paragraph fallback. The selected order
-determines precedence independently of the argument order. Each constructor
-merges repeated selections of the same plugin. An explicit variant wins over
-an unspecified one. Two different explicit variants for one plugin cause a
-construction error.
+Include `commonmark.core` for text, blank lines and paragraphs. The order
+name determines rule precedence independently of the argument order.
+For example, `coreOnly` uses the `commonmark` order and treats `**bold**` as
+text. Adding `commonmark.emphasis` turns it into a `commonmark.strong` node.
+Selecting `commonmark.link` or `commonmark.image` automatically enables their
+shared reference definitions.
+
+Each constructor merges repeated selections of the same plugin. An explicit
+variant wins over an unspecified one. Two different explicit variants for one
+plugin cause a construction error.
 
 - `with(traq.spoiler)` adds the default variant or keeps the current selection.
 - `with(traq.spoiler.bang)` explicitly selects `!!hidden!!` syntax.

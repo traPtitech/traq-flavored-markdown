@@ -6,8 +6,10 @@ owns public usage examples.
 ## Ownership and generated contracts
 
 Rust owns grammar composition, parsing, typed payloads, and semantic validation.
-[The feature table](../../profiles/traq/crates/features/src/table.rs) joins each feature's shared
-declarations, node contracts and implementation factories. The traQ profile
+[The feature table](../../profiles/traq/crates/features/src/table.rs) joins
+node contracts and implementation factories. CommonMark syntax plugins such as
+`commonmark/heading` share the core node contracts and register separately in
+the [syntax catalog](../../profiles/traq/crates/features/src/profiles.rs). The traQ profile
 defines its syntax and plain-text selections independently. Optional Cargo
 features keep the parser and renderer dependencies separate. The profile also
 owns the frozen TLD policy passed to the configurable link recognizer.
@@ -40,9 +42,11 @@ produces this configuration.
 The [grammar compiler in Rust](../../core/crates/grammar/src/recipe.rs)
 resolves the order and each selection in the runtime's catalog. It rejects unknown
 names, unsupported variants and duplicate plugin entries in the request.
-It filters each phase's ordered rules to the selected plugins and checks
-that the resulting order covers their rules. Numeric IDs identify records
-within a catalog. The configuration uses stable names throughout.
+The compiler adds required providers, filters each phase's ordered rules to
+the resulting plugins and checks that the order covers their rules. For example,
+a host selects `commonmark/link` or `commonmark/image` and the compiler adds
+`commonmark/references` once. Numeric IDs identify records within a catalog.
+The configuration uses stable names throughout.
 
 ### Document contracts
 

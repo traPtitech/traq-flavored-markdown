@@ -14,7 +14,7 @@ Cargo builds the [v1 rule order](recipes/order-v1.json) on top of the
 [standard extensions](../commonmark/recipes/order-extensions.json).
 Each entry places rules before a named rule in the same phase or appends
 them at the end. Use `"move": true` to reposition inherited rules. The parser
-filters this order to the selected plugins.
+filters this order to the selected plugins and their required providers.
 
 ## Select syntax
 
@@ -28,6 +28,12 @@ variant selection and how to choose a different order.
 | [TypeScript](../../../examples/traq/typescript/03_grammar.ts)               | `v1`          | `grammarOf(commonmark.core, extensions.math)`                                 |
 | [Go](../../../examples/traq/go/03_grammar/main.go)                          | `tfm.V1()`    | `grammar, err := tfm.GrammarOf(commonmark.SyntaxCore, extensions.SyntaxMath)` |
 | [Kotlin](../../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt) | `v1`          | `grammarOf(CORE, MATH)`                                                       |
+
+CommonMark core supplies text, blank lines and paragraphs. Select additional
+features such as `commonmark/heading` or `commonmark/emphasis` individually.
+Selecting either `commonmark/link` or `commonmark/image` includes their shared
+reference definitions automatically. The separate `traq/references` plugin
+parses traQ's JSON references.
 
 In [Rust](../../../examples/traq/rust/03_grammar.rs), `v1::parser()` uses the
 compiled profile. Use `v1::builder()` to customize its plugins or

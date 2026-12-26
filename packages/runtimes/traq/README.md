@@ -70,8 +70,9 @@ as `internal_error`. The workspace's regular release profile aborts on panic.
    grammar catalog and limits. Bindings built for a specific wire contract
    must check `contractId` before opening any handle.
 2. Call `tfm_grammar_create(NULL, 0, &grammar)` for traQ v1. For a custom grammar,
-   pass the UTF-8 bytes and length of a rule order and plugin selection, for
-   example `{"order":"commonmark","plugins":[{"plugin":"commonmark/core"}]}`.
+   pass the UTF-8 bytes and length of a rule order and plugin selection.
+   For text, blank lines and paragraphs only, use
+   `{"order":"commonmark","plugins":[{"plugin":"commonmark/core"}]}`.
    Success returns `{"ok":null}` and writes a new handle. Failure clears the handle.
 3. Pass the grammar, a Markdown byte range and either `TFM_MODE_DOCUMENT` or
    `TFM_MODE_INLINE` to `tfm_parse` for a standalone document or to
