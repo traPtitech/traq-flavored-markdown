@@ -4,7 +4,7 @@ use markdown_parser::NodeData;
 use markdown_parser::NodeRole;
 use markdown_parser::Parser;
 use markdown_parser::SyntaxPlugin;
-use markdown_parser::rules::block::BlockRule;
+use markdown_parser::rules::block::{BlockRule, BlockStart};
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -25,7 +25,11 @@ impl NodeData for Text {
 }
 
 fn line_fallback() -> BlockRule {
-    BlockRule::fallback(|input, _| input.leaf(input.start + 1, Text(input.current().into()).into()))
+    BlockRule::fallback(|input, _| {
+        input
+            .leaf(input.start + 1, Text(input.current().into()).into())
+            .map(BlockStart::Complete)
+    })
 }
 
 #[test]

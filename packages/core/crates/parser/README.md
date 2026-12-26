@@ -11,7 +11,7 @@ use markdown_parser::NodeData;
 use markdown_parser::NodeRole;
 use markdown_parser::Parser;
 use markdown_parser::SyntaxPlugin;
-use markdown_parser::rules::block::BlockRule;
+use markdown_parser::rules::block::{BlockRule, BlockStart};
 
 #[derive(Debug, Clone, PartialEq)]
 struct Text(String);
@@ -27,6 +27,7 @@ let mut plugin = SyntaxPlugin::new(&declaration);
 plugin.text(Text);
 plugin.add(BlockRule::fallback(|input, _| {
     input.leaf(input.start + 1, Text(input.current().into()).into())
+        .map(BlockStart::Complete)
 }));
 
 let mut builder = GrammarBuilder::new();
@@ -84,7 +85,7 @@ represented as spaces, so consumers can construct continuation prefixes.
 Accepted definitions without AST nodes appear in `ParsedSyntax::detached`.
 Rules construct facts with `SourceView::syntax` or `prefix_syntax`, then attach
 them with `InlineMatch::leaf_with_syntax`, `DraftNode::with_syntax`, or
-`BlockMatch::with_detached_markers` for detached markers from `SourceView::syntax_markers`.
+`CompletedBlock::with_detached_markers` for detached markers from `SourceView::syntax_markers`.
 During ordinary parsing these helpers return no source facts. `captures_syntax()` lets rules avoid optional preparation.
 Delimiter pairing and bracket resolution record their accepted markers directly;
 no second parser or source heuristic reconstructs those decisions. Captured
@@ -133,21 +134,25 @@ order through `grammar.rules()`.
 
 ## Starting a block
 
-`BlockRule::new(start)` registers a single start function. Return `Ok(None)`
-to try the next rule. A successful start chooses how to finish the block.
-The fallback receives the same input and returns `Result<BlockMatch, ParseError>`
-to handle every remaining line.
+`BlockRule::new(start)` takes a function returning
+`Result<Option<BlockStart>, ParseError>`. Return `Ok(None)` to try the next
+rule. The fallback returns `Result<BlockStart, ParseError>` to handle every
+remaining line.
 
-- `BlockMatch::node(end, node)` and `BlockMatch::ignore(end)` complete the match
-  within the lines that have a confirmed container prefix.
-- `BlockMatch::leaf(finish)` lets a leaf such as a paragraph consume continuation
-  lines. Check `input.is_continuation(line)` to distinguish an omitted prefix.
-- `BlockMatch::container(finish)` lets child rules decide how many lines belong
-  to the container. Use `input.prefixed` for a repeated line prefix or
-  `input.children` for a custom projection such as a list item.
+- `BlockStart::Complete(block)` accepts a `CompletedBlock` within the lines
+  that have a confirmed container prefix. Use `BlockStart::node` or
+  `BlockStart::ignore` for simple cases.
+- `BlockStart::leaf(finish)` lets a paragraph or other leaf consume continuation
+  lines. Check `input.is_continuation(line)` to identify an omitted prefix.
+- `BlockStart::container(finish)` gives the callback a `ContainerInput`.
+  Use `input.prefixed` for a repeated line prefix or `input.children` for a
+  custom projection such as a list item. The returned `ChildBlocks` reports
+  the number of accepted lines through `consumed_lines()`.
 
-Each finish callback returns a complete match. During resolution, the parser
-applies accepted definitions and detached syntax markers in document order.
-Use `on_accept` to update parse state when the rule is accepted.
+Both callbacks return `Result<CompletedBlock, ParseError>`. Attach state updates
+with `CompletedBlock::on_accept` and detached markers with
+`CompletedBlock::with_detached_markers`. The parser checks the end line before
+applying these effects in document order, parent before children.
+
 Use `input.is_first_line()` to identify the start of a container. Sibling
 containers can share the same projected source and line index.

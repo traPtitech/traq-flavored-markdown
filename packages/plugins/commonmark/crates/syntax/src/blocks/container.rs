@@ -1,5 +1,5 @@
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::{BlockInput, DraftNode, LineIndex};
+use markdown_parser::rules::block::{ContainerInput, DraftNode, LineIndex};
 use markdown_parser::source::ViewRange;
 use markdown_parser::{AnyPayload, ParseError};
 
@@ -17,7 +17,7 @@ impl ContainerBody {
 
     pub fn finish(
         mut self,
-        input: &BlockInput<'_>,
+        input: &ContainerInput<'_>,
         start: LineIndex,
         mut end: LineIndex,
         payload: AnyPayload,

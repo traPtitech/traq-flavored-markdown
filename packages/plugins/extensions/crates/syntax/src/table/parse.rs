@@ -1,17 +1,14 @@
 use super::{Alignment, Cell, HeaderRow, Row, Table, cells};
-use markdown_parser::rules::block::LineIndex;
 use markdown_syntax::Interrupt;
 
 use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::BlockInput;
-use markdown_parser::rules::block::BlockMatch;
-use markdown_parser::rules::block::DraftNode;
+use markdown_parser::rules::block::{BlockInput, BlockStart, DraftNode, LineIndex};
 
 pub(super) fn parse(
     input: &BlockInput<'_>,
     budget: &mut Budget,
-) -> Result<Option<BlockMatch>, ParseError> {
+) -> Result<Option<BlockStart>, ParseError> {
     let first = input.start;
 
     let Some(align) = (first + 1 < input.lines.end())
@@ -46,7 +43,7 @@ pub(super) fn parse(
         budget,
     )?);
 
-    Ok(Some(BlockMatch::node(end, node)))
+    Ok(Some(BlockStart::node(end, node)))
 }
 
 fn row(

@@ -7,7 +7,7 @@ use markdown_parser::ParsePhase;
 use markdown_parser::Parser;
 use markdown_parser::SyntaxPlugin;
 use markdown_parser::grammar::{Block, Inline, RuleId, Text as TextPhase};
-use markdown_parser::rules::block::BlockRule;
+use markdown_parser::rules::block::{BlockRule, BlockStart};
 use markdown_parser::rules::inline::{InlineMatch, InlineRule, TextRule};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -30,7 +30,11 @@ fn text_plugin() -> SyntaxPlugin {
 }
 
 fn line_fallback() -> BlockRule {
-    BlockRule::fallback(|input, _| input.leaf(input.start + 1, Text(input.current().into()).into()))
+    BlockRule::fallback(|input, _| {
+        input
+            .leaf(input.start + 1, Text(input.current().into()).into())
+            .map(BlockStart::Complete)
+    })
 }
 
 fn plugin() -> SyntaxPlugin {

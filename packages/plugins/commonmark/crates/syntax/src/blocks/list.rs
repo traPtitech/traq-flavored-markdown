@@ -2,24 +2,26 @@ use super::container::ContainerBody;
 use super::{Interrupt, markers::*};
 use markdown_commonmark_contracts::{BulletMarker, List, ListItem, ListKind, OrderedDelimiter};
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::{BlockInput, BlockMatch, DraftNode, LineIndex, ResolvedBlock};
+use markdown_parser::rules::block::{
+    BlockInput, BlockStart, CompletedBlock, ContainerInput, DraftNode, LineIndex, ResolvedBlock,
+};
 use markdown_parser::source::ViewRange;
 use markdown_parser::{AnyPayload, ParseError};
 
 pub(super) fn parse(
     input: &BlockInput<'_>,
     _budget: &mut Budget,
-) -> Result<Option<BlockMatch>, ParseError> {
+) -> Result<Option<BlockStart>, ParseError> {
     Ok(item(input.current())
         .filter(|_| !thematic(input.current()))
-        .map(|marker| BlockMatch::container(move |input, budget| finish(input, marker, budget))))
+        .map(|marker| BlockStart::container(move |input, budget| finish(input, marker, budget))))
 }
 
 fn finish(
-    input: &BlockInput<'_>,
+    input: &ContainerInput<'_>,
     mut marker: Marker,
     budget: &mut Budget,
-) -> Result<BlockMatch, ParseError> {
+) -> Result<CompletedBlock, ParseError> {
     let source = input.source;
     let lines = input.lines;
     let kind = list_kind(&marker);
@@ -102,7 +104,7 @@ fn finish(
 
     node.finish = Some(finish_list);
 
-    Ok(BlockMatch::node(i, node))
+    Ok(CompletedBlock::node(i, node))
 }
 
 fn same_list(marker: &Marker, other: &Marker) -> bool {

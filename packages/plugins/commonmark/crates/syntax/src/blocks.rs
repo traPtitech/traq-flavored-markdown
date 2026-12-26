@@ -8,7 +8,7 @@ mod policy;
 pub mod quote;
 
 use markdown_parser::grammar::{Block, RuleId};
-use markdown_parser::rules::block::{BlockMatch, BlockRule};
+use markdown_parser::rules::block::{BlockRule, BlockStart};
 pub use markdown_syntax::Interrupt;
 
 pub(super) struct CommonmarkBlocks;
@@ -33,8 +33,7 @@ pub(crate) fn rules() -> Rules {
             .identified_by(RuleId::new("commonmark/core", "definition")),
 
         blank: BlockRule::new(|input, _| {
-            Ok(markers::blank(input.current())
-                .then(|| markdown_parser::rules::block::BlockMatch::ignore(input.start + 1)))
+            Ok(markers::blank(input.current()).then(|| BlockStart::ignore(input.start + 1)))
         })
         .identified_by(RuleId::new("commonmark/core", "blank"))
         .interrupts(|probe| markers::blank(probe.line)),
@@ -70,7 +69,7 @@ pub(crate) fn rules() -> Rules {
 
         paragraph: BlockRule::fallback(|input, _| {
             let setext = input.has_rule(HEADING);
-            Ok(BlockMatch::leaf(move |input, budget| {
+            Ok(BlockStart::leaf(move |input, budget| {
                 paragraph::finish(input, budget, setext)
             }))
         })

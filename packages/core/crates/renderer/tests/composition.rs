@@ -45,13 +45,15 @@ fn document<T: NodeData>(value: T) -> markdown_ast::Document {
 
 #[test]
 fn parser_and_renderer_use_one_declaration_and_borrow_the_same_ast() {
-    use markdown_parser::rules::block::BlockRule;
+    use markdown_parser::rules::block::{BlockRule, BlockStart};
 
     let declaration = Declaration::new("shared text");
     let mut syntax = markdown_parser::SyntaxPlugin::new(&declaration);
     syntax.text(|_| Text);
     syntax.add(BlockRule::fallback(|input, _| {
-        input.leaf(input.start + 1, Text.into())
+        input
+            .leaf(input.start + 1, Text.into())
+            .map(BlockStart::Complete)
     }));
 
     let mut grammar = markdown_parser::GrammarBuilder::new();

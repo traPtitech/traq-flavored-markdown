@@ -1,9 +1,7 @@
 use super::BlockMath;
 use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::BlockInput;
-use markdown_parser::rules::block::LineIndex;
-use markdown_parser::rules::block::{BlockMatch, DraftNode};
+use markdown_parser::rules::block::{BlockInput, BlockStart, DraftNode, LineIndex};
 
 pub(super) fn opening(line: &str) -> Option<usize> {
     let text = line.trim_start_matches(' ');
@@ -18,7 +16,7 @@ fn closing(line: &str) -> Option<&str> {
 pub(super) fn parse(
     input: &BlockInput<'_>,
     budget: &mut Budget,
-) -> Result<Option<BlockMatch>, ParseError> {
+) -> Result<Option<BlockStart>, ParseError> {
     let Some(offset) = opening(input.current()) else {
         return Ok(None);
     };
@@ -58,7 +56,7 @@ pub(super) fn parse(
     )
     .with_syntax(source.syntax(&body, &markers, budget)?);
 
-    Ok(Some(BlockMatch::node(end, node)))
+    Ok(Some(BlockStart::node(end, node)))
 }
 
 fn multiline_tex(

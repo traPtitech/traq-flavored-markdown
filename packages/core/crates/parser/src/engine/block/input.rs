@@ -1,4 +1,4 @@
-use super::{BlockInput, BlockMatch, DraftContent, DraftNode, LineIndex};
+use super::{BlockInput, CompletedBlock, DraftContent, DraftNode, LineIndex};
 use crate::{AnyPayload, ParseError, Span, engine::source::SourceView};
 use std::ops::Range;
 
@@ -36,14 +36,14 @@ impl BlockInput<'_> {
         end: LineIndex,
         payload: AnyPayload,
         content: DraftContent,
-    ) -> Result<BlockMatch, ParseError> {
-        Ok(BlockMatch::node(
+    ) -> Result<CompletedBlock, ParseError> {
+        Ok(CompletedBlock::node(
             end,
             DraftNode::new(self.span_until(end)?, payload, content),
         ))
     }
 
-    pub fn leaf(&self, end: LineIndex, payload: AnyPayload) -> Result<BlockMatch, ParseError> {
+    pub fn leaf(&self, end: LineIndex, payload: AnyPayload) -> Result<CompletedBlock, ParseError> {
         self.matched(end, payload, DraftContent::Leaf)
     }
 
@@ -52,7 +52,7 @@ impl BlockInput<'_> {
         end: LineIndex,
         payload: AnyPayload,
         body: Range<LineIndex>,
-    ) -> Result<BlockMatch, ParseError> {
+    ) -> Result<CompletedBlock, ParseError> {
         self.matched(end, payload, DraftContent::Blocks(self.body(body)?))
     }
 }

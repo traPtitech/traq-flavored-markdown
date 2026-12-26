@@ -9,8 +9,9 @@ use markdown_parser::Parser;
 use markdown_parser::Span;
 use markdown_parser::SyntaxPlugin;
 use markdown_parser::ValidationLimits;
-use markdown_parser::rules::block::BlockMatch;
 use markdown_parser::rules::block::BlockRule;
+use markdown_parser::rules::block::BlockStart;
+use markdown_parser::rules::block::CompletedBlock;
 use markdown_parser::rules::block::DraftContent;
 use markdown_parser::rules::inline::InlineAction;
 use markdown_parser::rules::inline::InlineMatch;
@@ -58,8 +59,11 @@ impl NodeData for Invalid {
 fn plugin() -> SyntaxPlugin {
     let mut plugin = SyntaxPlugin::new(&Declaration::new("test"));
     plugin.text(Text);
+
     plugin.add(BlockRule::fallback(|input, _| {
-        input.leaf(input.start + 1, Text(input.current().into()).into())
+        input
+            .leaf(input.start + 1, Text(input.current().into()).into())
+            .map(BlockStart::Complete)
     }));
 
     plugin
@@ -132,7 +136,7 @@ fn malformed_rule_results_report_the_rule_phase_source_position_and_cause() {
     let mut implementation = plugin();
 
     implementation.add(
-        BlockRule::new(|input, _| Ok(Some(BlockMatch::ignore(input.start)))).named("empty-block"),
+        BlockRule::new(|input, _| Ok(Some(BlockStart::ignore(input.start)))).named("empty-block"),
     );
 
     let error = parser(&implementation).parse("text").unwrap_err();
@@ -155,8 +159,17 @@ fn one_block_start_can_choose_an_immediate_match_leaf_or_container() {
 
     implementation.add(BlockRule::new(move |input, _| {
         let line = input.current().to_owned();
-        let result = match line.as_str() {
-            ">" => BlockMatch::container(|body, budget| {
+        let observed = Arc::clone(&observed);
+
+        let observe = move |block: CompletedBlock| {
+            block.on_accept(move |_, _| {
+                observed.lock().unwrap().push(line);
+                Ok(())
+            })
+        };
+
+        let start = match input.current() {
+            ">" => BlockStart::container(move |body, budget| {
                 body.prefixed(
                     Text("container".into()).into(),
                     |input, line| {
@@ -168,19 +181,16 @@ fn one_block_start_can_choose_an_immediate_match_leaf_or_container() {
                     },
                     budget,
                 )
+                .map(observe)
             }),
-            "continue" => BlockMatch::leaf(|body, _| {
+            "continue" => BlockStart::leaf(move |body, _| {
                 assert!(body.is_continuation(LineIndex::new(2)));
-                Ok(BlockMatch::ignore(body.lines.end()))
+                Ok(observe(CompletedBlock::ignore(body.lines.end())))
             }),
-            _ => BlockMatch::ignore(input.start + 1),
+            _ => BlockStart::Complete(observe(CompletedBlock::ignore(input.start + 1))),
         };
 
-        let observed = Arc::clone(&observed);
-        Ok(Some(result.on_accept(move |_, _| {
-            observed.lock().unwrap().push(line);
-            Ok(())
-        })))
+        Ok(Some(start))
     }));
 
     let document = parser(&implementation).parse(">\n>continue\ntail").unwrap();
@@ -189,23 +199,95 @@ fn one_block_start_can_choose_an_immediate_match_leaf_or_container() {
 }
 
 #[test]
-fn unfinished_block_callbacks_report_the_start_rule() {
+fn completed_blocks_preserve_callback_and_detached_marker_order() {
+    use markdown_parser::syntax::{MarkerKind, SyntaxMarker};
+    use std::sync::{Arc, Mutex};
+
+    fn marker(start: usize) -> SyntaxMarker {
+        SyntaxMarker::Marker {
+            kind: MarkerKind::Definition,
+            spans: vec![Span {
+                start,
+                end: start + 1,
+            }],
+        }
+    }
+
+    let accepted = Arc::new(Mutex::new(Vec::new()));
+    let observed = Arc::clone(&accepted);
     let mut implementation = plugin();
 
-    implementation.add(
-        BlockRule::new(|_, _| {
-            Ok(Some(BlockMatch::leaf(|_, _| {
-                Ok(BlockMatch::container(|_, _| unreachable!()))
-            })))
-        })
-        .named("unfinished"),
-    );
+    implementation.add(BlockRule::new(move |_, _| {
+        let first = Arc::clone(&observed);
+        let second = Arc::clone(&observed);
 
-    let error = parser(&implementation).parse("text").unwrap_err();
-    assert!(matches!(
-        error,
-        ParseError::InvalidRuleOutput { rule: Some(ref name), .. } if name == "unfinished"
-    ));
+        Ok(Some(BlockStart::leaf(move |body, _| {
+            let end = body.start + 1;
+            let start = body.span_until(end)?.start;
+
+            Ok(CompletedBlock::ignore(end)
+                .on_accept(move |_, _| {
+                    first.lock().unwrap().push(start);
+                    Ok(())
+                })
+                .with_detached_markers(vec![marker(start)])
+                .on_accept(move |_, _| {
+                    second.lock().unwrap().push(start + 1);
+                    Ok(())
+                })
+                .with_detached_markers(vec![marker(start + 1)]))
+        })))
+    }));
+
+    let parsed = parser(&implementation).parse_with_syntax("ab\ncd").unwrap();
+    assert_eq!(parsed.document().node_count(), 0);
+    assert_eq!(*accepted.lock().unwrap(), [0, 1, 3, 4]);
+    assert_eq!(
+        parsed.detached(),
+        [marker(0), marker(1), marker(3), marker(4)]
+    );
+}
+
+#[test]
+fn non_advancing_finishes_report_the_start_rule_at_the_original_position() {
+    for container in [false, true] {
+        let mut implementation = plugin();
+
+        implementation.add(
+            BlockRule::new(move |input, _| {
+                if input.current() != "stuck" {
+                    return Ok(None);
+                }
+
+                let completed = CompletedBlock::ignore(input.start)
+                    .on_accept(|_, _| panic!("non-advancing block accepted"));
+
+                let start = if container {
+                    BlockStart::container(move |_, _| Ok(completed))
+                } else {
+                    BlockStart::leaf(move |_, _| Ok(completed))
+                };
+
+                Ok(Some(start))
+            })
+            .named("stalled-finish"),
+        );
+
+        let error = parser(&implementation).parse("日\r\nstuck").unwrap_err();
+
+        assert!(
+            matches!(
+                error,
+                ParseError::InvalidRuleOutput {
+                    phase: markdown_parser::ParsePhase::Block,
+                    rule: Some(ref name),
+                    position: 5,
+                    ref reason,
+                } if name == "stalled-finish" && reason.contains("must advance")
+            ),
+            "{error:?}"
+        );
+    }
 }
 
 #[test]
@@ -390,27 +472,23 @@ fn source_helpers_reject_invalid_ranges() {
     for mode in 0..3 {
         let mut plugin = plugin();
 
-        plugin.add(BlockRule::new(move |input, _| match mode {
-            0 => input
-                .leaf(input.start, Text(String::new()).into())
-                .map(Some),
-
-            1 => input
-                .blocks(
+        plugin.add(BlockRule::new(move |input, _| {
+            let completed = match mode {
+                0 => input.leaf(input.start, Text(String::new()).into()),
+                1 => input.blocks(
                     input.lines.end() + 1,
                     Text(String::new()).into(),
                     input.start..input.start,
-                )
-                .map(Some),
-
-            _ => input
-                .blocks(
+                ),
+                _ => input.blocks(
                     markdown_parser::rules::block::LineIndex::new(1),
                     Text(String::new()).into(),
                     markdown_parser::rules::block::LineIndex::new(0)
                         ..markdown_parser::rules::block::LineIndex::new(99),
-                )
-                .map(Some),
+                ),
+            }?;
+
+            Ok(Some(BlockStart::Complete(completed)))
         }));
 
         assert!(matches!(
@@ -428,19 +506,21 @@ fn accepted_block_matches_share_parse_scoped_state_with_inline_rules() {
         if let Some(value) = input.current().strip_prefix("def:") {
             let value = value.to_owned();
 
-            return Ok(Some(BlockMatch::ignore(input.start + 1).on_accept(
-                move |state, _| {
-                    state.get_or_default::<CustomState>().0.get_or_insert(value);
-                    Ok(())
-                },
-            )));
+            let definition = CompletedBlock::ignore(input.start + 1).on_accept(move |state, _| {
+                state.get_or_default::<CustomState>().0.get_or_insert(value);
+                Ok(())
+            });
+
+            return Ok(Some(BlockStart::Complete(definition)));
         }
 
-        Ok(Some(input.matched(
+        let completed = input.matched(
             input.start + 1,
             Text("container".into()).into(),
             DraftContent::Inline(input.body(input.start..input.start + 1)?),
-        )?))
+        )?;
+
+        Ok(Some(BlockStart::Complete(completed)))
     }));
 
     plugin.add(InlineRule::new(b"x", |input, _| {
@@ -501,12 +581,12 @@ fn rejected_block_matches_do_not_commit_state() {
         move |input, _| {
             let commits = Arc::clone(&commits);
 
-            Ok(Some(BlockMatch::ignore(input.start).on_accept(
-                move |_, _| {
-                    commits.fetch_add(1, Ordering::Relaxed);
-                    Ok(())
-                },
-            )))
+            let completed = CompletedBlock::ignore(input.start).on_accept(move |_, _| {
+                commits.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            });
+
+            Ok(Some(BlockStart::Complete(completed)))
         }
     }));
 
@@ -523,9 +603,10 @@ fn accepted_block_commits_obey_the_work_budget() {
     let mut plugin = plugin();
 
     plugin.add(BlockRule::new(|input, _| {
-        Ok(Some(
-            BlockMatch::ignore(input.start + 1).on_accept(|_, budget| budget.spend(10)),
-        ))
+        let completed =
+            CompletedBlock::ignore(input.start + 1).on_accept(|_, budget| budget.spend(10));
+
+        Ok(Some(BlockStart::Complete(completed)))
     }));
 
     let result = parser(&plugin)

@@ -1,6 +1,6 @@
 use markdown_commonmark_contracts::{CodeBlock, List, Paragraph, Text};
 use markdown_commonmark_syntax::Syntax;
-use markdown_parser::rules::block::{BlockMatch, BlockRule};
+use markdown_parser::rules::block::{BlockRule, BlockStart};
 use markdown_parser::{GrammarBuilder, ParseError, ParseLimits, ParseResource, Parser};
 
 fn parser() -> Parser {
@@ -51,7 +51,7 @@ fn rejected_blank_line_lookahead_still_spends_work() {
         Ok(input
             .current()
             .is_empty()
-            .then(|| BlockMatch::ignore(input.lines.end())))
+            .then(|| BlockStart::ignore(input.lines.end())))
     });
 
     syntax.plugin.add(&drain);

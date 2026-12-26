@@ -4,7 +4,7 @@ use markdown_parser::NodeData;
 use markdown_parser::NodeRole;
 use markdown_parser::Parser;
 use markdown_parser::SyntaxPlugin;
-use markdown_parser::rules::block::BlockRule;
+use markdown_parser::rules::block::{BlockRule, BlockStart};
 use markdown_parser::rules::inline::InlineMatch;
 use markdown_parser::rules::inline::InlineRule;
 use markdown_parser::rules::inline::TextMatch;
@@ -66,16 +66,16 @@ fn note_block() -> BlockRule {
             return Ok(None);
         }
 
-        Ok(Some(
-            input.blocks(
-                end + 1,
-                BlockNote {
-                    title: title.into(),
-                }
-                .into(),
-                input.start + 1..end,
-            )?,
-        ))
+        let block = input.blocks(
+            end + 1,
+            BlockNote {
+                title: title.into(),
+            }
+            .into(),
+            input.start + 1..end,
+        )?;
+
+        Ok(Some(BlockStart::Complete(block)))
     })
     .interrupts(|probe| probe.line.starts_with(":::note "))
 }

@@ -1,7 +1,7 @@
 use super::prefix::PrefixCache;
 use super::{
-    BlockEnd, BlockInput, BlockMatch, DraftContent, DraftNode, Following, LineIndex, Lines,
-    ResolvedBlock, ResolvedContent,
+    BlockInput, BlockStart, CompletedBlock, ContainerInput, DraftContent, DraftNode, Following,
+    LineIndex, Lines, ResolvedBlock, ResolvedContent,
 };
 
 use crate::{
@@ -64,7 +64,7 @@ fn tokenize(
 
 /// Accepted child matches retain their commits until their parent is accepted.
 pub struct ChildBlocks {
-    matches: Vec<BlockMatch>,
+    matches: Vec<CompletedBlock>,
     metadata: ParseState,
     consumed_lines: usize,
 }
@@ -110,7 +110,7 @@ impl ChildBlocks {
     }
 }
 
-impl BlockInput<'_> {
+impl ContainerInput<'_> {
     /// Project one range per child line. A continuation index marks a line
     /// where starting a new child would cross the enclosing block's boundary.
     pub fn children(
@@ -122,8 +122,7 @@ impl BlockInput<'_> {
         let depth = self.depth + 1;
         budget.nesting(depth)?;
 
-        if !self.container
-            || continuations.first() == Some(&LineIndex::new(0))
+        if continuations.first() == Some(&LineIndex::new(0))
             || continuations
                 .last()
                 .is_some_and(|index| index.get() >= ranges.len())
@@ -172,7 +171,6 @@ fn scan(
         grammar,
         depth,
         continuations,
-        container: false,
         prefixes: &PrefixCache::default(),
     };
 
@@ -218,8 +216,8 @@ pub(super) fn scan_from(
         budget.token()?;
         input.start = position;
 
-        let (found, end) = match_block(&input, budget)?;
-        position = end;
+        let found = match_block(&input, budget)?;
+        position = found.end;
 
         if found.following == Following::Policy
             && let Some(policy) = input.grammar.block_policy()
@@ -251,14 +249,11 @@ pub(super) fn scan_from(
     })
 }
 
-fn match_block(
-    input: &BlockInput<'_>,
-    budget: &mut Budget,
-) -> Result<(BlockMatch, LineIndex), ParseError> {
+fn match_block(input: &BlockInput<'_>, budget: &mut Budget) -> Result<CompletedBlock, ParseError> {
     // An immediate match may inspect only lines belonging to this container.
     // Only the accepted rule can continue into a line with a missing prefix.
     let bounded;
-    let start = if let Some(&limit) = input
+    let start_input = if let Some(&limit) = input
         .continuations
         .first()
         .filter(|&&line| line < input.lines.end())
@@ -285,50 +280,22 @@ fn match_block(
         let invalid =
             |reason| ParseError::invalid_rule(ParsePhase::Block, entry.name(), position, reason);
 
-        let Some(mut found) = entry.parse(&start, budget).map_err(at_rule)? else {
+        let Some(start) = entry.parse(&start_input, budget).map_err(at_rule)? else {
             continue;
         };
 
-        let limit = match found.end {
-            BlockEnd::Complete(_) => start.lines.end(),
-            BlockEnd::Leaf(_) | BlockEnd::Container(_) => input.lines.end(),
+        let (block, limit) = match start {
+            BlockStart::Complete(block) => (block, start_input.lines.end()),
+            BlockStart::Leaf(finish) => {
+                (finish(input, budget).map_err(at_rule)?, input.lines.end())
+            }
+            BlockStart::Container(finish) => (
+                finish(&ContainerInput(*input), budget).map_err(at_rule)?,
+                input.lines.end(),
+            ),
         };
 
-        let container = matches!(found.end, BlockEnd::Container(_));
-
-        if let BlockEnd::Container(finish) | BlockEnd::Leaf(finish) = found.end {
-            let mut result = finish(
-                &BlockInput {
-                    container,
-                    ..*input
-                },
-                budget,
-            )
-            .map_err(at_rule)?;
-
-            if !found.commits.is_empty() {
-                found.commits.append(&mut result.commits);
-                result.commits = found.commits;
-            }
-
-            if !found.detached_markers.is_empty() {
-                found.detached_markers.append(&mut result.detached_markers);
-                result.detached_markers = found.detached_markers;
-            }
-
-            if found.following == Following::Preserve {
-                result.following = Following::Preserve;
-            }
-
-            found = result;
-        }
-
-        let BlockEnd::Complete(end) = found.end else {
-            return Err(invalid(
-                "an open block must finish with a complete match".to_owned(),
-            ));
-        };
-
+        let end = block.end;
         if end <= input.start || end > limit {
             return Err(invalid(format!(
                 "block match must advance from {:?} within {limit:?}; got {end:?}",
@@ -336,7 +303,7 @@ fn match_block(
             )));
         }
 
-        return Ok((found, end));
+        return Ok(block);
     }
 
     Err(ParseError::InternalError)

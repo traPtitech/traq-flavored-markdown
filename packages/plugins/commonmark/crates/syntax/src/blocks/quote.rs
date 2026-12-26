@@ -1,15 +1,15 @@
 use super::{Interrupt, markers::*};
 use markdown_commonmark_contracts::Blockquote;
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::{BlockInput, BlockMatch, LineIndex, LinePrefix};
+use markdown_parser::rules::block::{BlockInput, BlockStart, LineIndex, LinePrefix};
 use markdown_parser::{AnyPayload, ParseError};
 
 pub fn parse(
     input: &BlockInput<'_>,
     _budget: &mut Budget,
-) -> Result<Option<BlockMatch>, ParseError> {
+) -> Result<Option<BlockStart>, ParseError> {
     Ok(quote(input.current()).map(|_| {
-        BlockMatch::container(|input, budget| {
+        BlockStart::container(|input, budget| {
             input.prefixed(AnyPayload::new(Blockquote {}), prefix, budget)
         })
     }))
