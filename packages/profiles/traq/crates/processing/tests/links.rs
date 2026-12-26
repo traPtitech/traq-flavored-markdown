@@ -1,6 +1,7 @@
 mod support;
 
 use markdown_renderer::Renderer;
+use markdown_traq_contracts::ReferenceKind;
 use traq_markdown_features::GrammarProfile;
 use traq_markdown_processing::presets::traq::{embedding, message, plain_text};
 
@@ -97,6 +98,40 @@ fn bare_traq_resource_urls_keep_their_spelling_without_becoming_references() {
 }
 
 #[test]
+fn reference_candidates_resume_after_markdown_boundaries() {
+    let parser = support::parser(GrammarProfile::TraqV1);
+
+    for protected in [
+        "[source](https://example.org)",
+        "[source](/x)",
+        "[@inside](https://example.org/@path)",
+        "![@alt](https://example.org/img.png)",
+        "[![@alt](https://example.org/@img)](https://example.org/@path)",
+        "`https://example.org/@code`",
+        "example.org/@path`code`",
+        "<https://example.org/@path>",
+    ] {
+        for separator in ["", "、", " "] {
+            let source = format!("{protected}{separator}@alice");
+            let document = parser.parse(&source).unwrap();
+            let plan = embedding::plan(&document).unwrap();
+
+            assert_eq!(
+                plan.candidates.iter().map(|c| c.kind).collect::<Vec<_>>(),
+                [ReferenceKind::User, ReferenceKind::Group],
+                "{source}"
+            );
+
+            for candidate in plan.candidates {
+                assert_eq!(candidate.raw, "@alice", "{source}");
+                assert_eq!(candidate.span.start, source.len() - "@alice".len());
+                assert_eq!(candidate.span.end, source.len());
+            }
+        }
+    }
+}
+
+#[test]
 fn bare_urls_are_not_reference_embedding_candidates_even_across_formatting() {
     let parser = support::parser(GrammarProfile::TraqV1);
 
@@ -111,6 +146,8 @@ fn bare_urls_are_not_reference_embedding_candidates_even_across_formatting() {
         ">https://example.com/@alice",
         "==example.com/@alice==",
         "接続先https://example.com/@alice",
+        "[source](/x)example.org/**path**/@alice",
+        "`code`example.org/#a",
     ] {
         let document = parser.parse_inline(source).unwrap();
 

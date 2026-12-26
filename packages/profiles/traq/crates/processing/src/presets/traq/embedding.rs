@@ -1,8 +1,9 @@
 //! traQ editing policy over a parsed document. Identity lookup belongs to the caller.
 use markdown_ast::Span;
-use markdown_commonmark_contracts::{Image, Link, Text};
+use markdown_commonmark_contracts::{CodeBlock, Image, InlineCode, Link, LinkForm, Text};
 use markdown_traq_contracts::{Embedding, Reference, ReferenceKind};
 use serde::Serialize;
+use std::ops::Range;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
@@ -47,7 +48,7 @@ pub fn plan(document: &markdown_ast::Document) -> crate::Result<ReferenceEmbeddi
 
     let mut candidates = collector.candidates;
     candidates.sort_by_key(|candidate| candidate.span.start);
-    exclude_url_candidates(document.source(), &mut candidates);
+    exclude_url_candidates(document.source(), &collector.boundaries, &mut candidates);
 
     Ok(ReferenceEmbeddingPlan { candidates })
 }
@@ -63,6 +64,7 @@ pub fn unembed(document: &markdown_ast::Document) -> crate::Result<String> {
 #[derive(Default)]
 struct CandidateCollector {
     candidates: Vec<ReferenceEmbeddingCandidate>,
+    boundaries: Vec<Span>,
 }
 
 impl<'a> markdown_extractor::Collector<'a> for CandidateCollector {
@@ -78,8 +80,30 @@ impl<'a> markdown_extractor::Collector<'a> for CandidateCollector {
         context: markdown_extractor::AnalysisContext<'a>,
         allow_embedding: &bool,
     ) -> crate::Result<bool> {
+        if !allow_embedding {
+            return Ok(false);
+        }
+
         let node = context.visit.node;
-        if *allow_embedding && node.payload::<Text>().is_some() {
+
+        if let Some(link) = node.payload::<Link>() {
+            // Linkify may consume only part of a bare URL split by formatting.
+            if link.form != LinkForm::Linkify {
+                self.boundaries.push(node.span());
+            }
+
+            return Ok(false);
+        }
+
+        if node.payload::<Image>().is_some()
+            || node.payload::<InlineCode>().is_some()
+            || node.payload::<CodeBlock>().is_some()
+        {
+            self.boundaries.push(node.span());
+            return Ok(false);
+        }
+
+        if node.payload::<Text>().is_some() {
             collect(
                 context.source,
                 node.span().start,
@@ -88,9 +112,7 @@ impl<'a> markdown_extractor::Collector<'a> for CandidateCollector {
             );
         }
 
-        Ok(*allow_embedding
-            && node.payload::<Link>().is_none()
-            && node.payload::<Image>().is_none())
+        Ok(true)
     }
 }
 
@@ -121,17 +143,41 @@ impl<'a> markdown_extractor::Collector<'a> for UnembedCollector<'a> {
     }
 }
 
-// Scheme-less URL-like text can remain outside link nodes. Replacing fragments
-// or path components with references would corrupt it. Inspect original tokens
-// so this protection also covers URLs split across formatting nodes.
-fn exclude_url_candidates(source: &str, candidates: &mut Vec<ReferenceEmbeddingCandidate>) {
+// Scan the original spelling across formatting nodes, but never extend a URL
+// through an explicit link, an image or code into adjacent prose.
+fn exclude_url_candidates(
+    source: &str,
+    boundaries: &[Span],
+    candidates: &mut Vec<ReferenceEmbeddingCandidate>,
+) {
     if candidates.is_empty() {
         return;
     }
 
-    let mut offset = 0;
+    let mut start = 0;
     let mut urls = Vec::new();
 
+    for span in boundaries {
+        collect_urls(&source[start..span.start], start, &mut urls);
+        start = span.end;
+    }
+
+    collect_urls(&source[start..], start, &mut urls);
+
+    let mut urls = urls.into_iter().peekable();
+
+    candidates.retain(|candidate| {
+        let position = candidate.span.start;
+
+        while urls.peek().is_some_and(|range| range.end <= position) {
+            urls.next();
+        }
+
+        urls.peek().is_none_or(|range| !range.contains(&position))
+    });
+}
+
+fn collect_urls(source: &str, mut offset: usize, urls: &mut Vec<Range<usize>>) {
     for token in source.split_inclusive(char::is_whitespace) {
         let trimmed_end = token.trim_end_matches(char::is_whitespace);
         let value = trimmed_end
@@ -149,18 +195,6 @@ fn exclude_url_candidates(source: &str, candidates: &mut Vec<ReferenceEmbeddingC
 
         offset += token.len();
     }
-
-    let mut urls = urls.into_iter().peekable();
-
-    candidates.retain(|candidate| {
-        let position = candidate.span.start;
-
-        while urls.peek().is_some_and(|range| range.end <= position) {
-            urls.next();
-        }
-
-        urls.peek().is_none_or(|range| !range.contains(&position))
-    });
 }
 
 fn url_start(value: &str) -> Option<usize> {
