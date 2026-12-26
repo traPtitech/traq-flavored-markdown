@@ -173,8 +173,16 @@ impl CatalogBuilder {
     }
 
     /// Resolve orders after all plugins have been registered, in any order.
-    pub fn build(self) -> Result<Catalog, BuildError> {
-        self.validate_exports()?;
+    pub fn build(mut self) -> Result<Catalog, BuildError> {
+        let registered = self.validate_exports()?;
+
+        for order in self.orders.values() {
+            order.validate(&registered)?;
+        }
+
+        for plugin in registered.plugins() {
+            self.plugin(plugin);
+        }
 
         let (plugins, specs) = self.plugins.into_iter().unzip();
         let description = CatalogDescription {
@@ -192,26 +200,23 @@ impl CatalogBuilder {
             exports: self.exports,
         };
 
-        let catalog = Catalog {
+        Ok(Catalog {
             description,
             plugins,
             variants: self.variants,
             orders: self.orders,
-        };
-
-        for order in catalog.orders.values() {
-            order.validate(&catalog)?;
-        }
-
-        Ok(catalog)
+        })
     }
 
-    fn validate_exports(&self) -> Result<(), BuildError> {
+    fn validate_exports(&self) -> Result<GrammarBuilder, BuildError> {
+        let mut registered = GrammarBuilder::new();
+
         for (group, members) in &self.exports.plugins {
             for (member, id) in members {
                 let path = format!("{group}/{member}");
                 let (default, _) = &self.plugins[id.0];
                 let contract = plugin_contract(default, &path)?;
+                registered.add(default)?;
 
                 let Some(variants) = self.variants.get(id) else {
                     continue;
@@ -219,7 +224,9 @@ impl CatalogBuilder {
 
                 // All variants share one public rule order and provider description.
                 for (name, variant) in variants {
-                    if plugin_contract(variant, &path)? != contract {
+                    if plugin_contract(variant, &path)? != contract
+                        || !same_requirements(default, variant)
+                    {
                         return Err(BuildError::Missing {
                             element: format!(
                                 "matching rules and providers for {path} variant {name}"
@@ -230,8 +237,32 @@ impl CatalogBuilder {
             }
         }
 
-        Ok(())
+        // Shared providers participate in rule orders without becoming selectable exports.
+        for provider in registered
+            .plugins()
+            .filter(|plugin| registered.registration(plugin).is_none())
+        {
+            if let Some(first) = provider.rules().first() {
+                let (path, _) = first.key().ok_or_else(|| BuildError::Missing {
+                    element: format!("public rule ID for provider {}", provider.name()),
+                })?;
+
+                plugin_contract(provider, path)?;
+            }
+        }
+
+        Ok(registered)
     }
+}
+
+fn same_requirements(left: &SyntaxPlugin, right: &SyntaxPlugin) -> bool {
+    left.requirements().len() == right.requirements().len()
+        && left.requirements().iter().all(|provider| {
+            right
+                .requirements()
+                .iter()
+                .any(|other| provider.same(other))
+        })
 }
 
 #[derive(PartialEq, Eq)]

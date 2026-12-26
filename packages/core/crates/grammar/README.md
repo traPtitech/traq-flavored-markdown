@@ -12,6 +12,9 @@ share the same public rule IDs, phases, block fallback, and providers. Numeric
 handles belong to one catalog and serve as local references.
 
 A `GrammarConfiguration` selects an order and plugins by name.
+The catalog expands each plugin's `require` declarations before applying the
+profile order. A shared provider contributes its own rule IDs and appears in
+the plugin metadata. Only explicit exports are selectable by name.
 
 `configuration.builder(&catalog)` resolves the selection against the
 registered implementations. It keeps the requested order within each phase

@@ -53,6 +53,44 @@ fn rejected_exports_leave_both_the_name_and_registration_ids_intact() {
 }
 
 #[test]
+fn shared_rules_have_an_order_but_cannot_be_selected_by_their_internal_key() {
+    use markdown_grammar::{GrammarConfiguration, GrammarConfigurationError, PluginSelection};
+
+    let provider = SyntaxPlugin::from_rule(
+        &PluginDeclaration::new("shared"),
+        InlineRule::new(b"]", |_, _| Ok(None)).identified_by(RuleId::new("custom/shared", "close")),
+    );
+
+    let mut notes = syntax(&PluginDeclaration::new("notes"));
+    notes.require(&provider);
+
+    let mut builder = CatalogBuilder::new();
+    builder.export_plugin("custom", "notes", &notes).unwrap();
+    let mut order = order();
+    order.inline.push("custom/shared/close".into());
+    builder.register_order("v1", order).unwrap();
+    let catalog = builder.build().unwrap();
+
+    let mut selection = GrammarConfiguration {
+        order: "v1".into(),
+        plugins: vec![PluginSelection {
+            plugin: "custom/notes".into(),
+            variant: None,
+        }],
+    };
+
+    assert_eq!(selection.builder(&catalog).unwrap().rule_count(), 2);
+    assert_eq!(catalog.describe().plugins.len(), 2);
+    assert_eq!(GrammarCatalog::from(&catalog).plugin_exports.len(), 1);
+
+    selection.plugins[0].plugin = "custom/shared".into();
+    assert!(matches!(
+        selection.builder(&catalog),
+        Err(GrammarConfigurationError::Selection { index: 0, .. })
+    ));
+}
+
+#[test]
 fn profile_orders_can_precede_their_plugin_declarations() {
     let mut builder = CatalogBuilder::new();
     builder.register_order("v1", order()).unwrap();

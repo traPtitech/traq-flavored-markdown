@@ -3,7 +3,7 @@ use markdown_parser::{
     BuildError, CompiledRules, GrammarBuilder, ParsePhase, SyntaxPlugin, rules::SyntaxRule,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -130,7 +130,8 @@ impl RuleOrder {
         .flat_map(|(phase, paths)| paths.iter().map(move |path| (phase, path.as_str())))
     }
 
-    pub(super) fn validate(&self, catalog: &Catalog) -> Result<(), BuildError> {
+    pub(super) fn validate(&self, registered: &GrammarBuilder) -> Result<(), BuildError> {
+        let available = indexed_rules(registered);
         let mut seen = HashSet::new();
 
         for (phase, path) in self.paths() {
@@ -140,12 +141,9 @@ impl RuleOrder {
                 });
             }
 
-            let (owner, name) = split(path)?;
-            let plugin = catalog
-                .plugin_export(owner)
-                .and_then(|id| catalog.registered_plugin(id))
-                .ok_or_else(|| missing(owner))?;
-            resolve(plugin, owner, name, phase)?;
+            if !available.contains_key(&(phase, split(path)?)) {
+                return Err(missing(path));
+            }
         }
 
         Ok(())
@@ -156,16 +154,17 @@ impl RuleOrder {
         selected: &BTreeMap<&str, &SyntaxPlugin>,
     ) -> Result<GrammarBuilder, BuildError> {
         let mut builder = GrammarBuilder::new();
+
         for plugin in selected.values() {
             builder.add(plugin)?;
         }
 
+        let active = indexed_rules(&builder);
         let mut order = Vec::with_capacity(builder.rule_count());
 
         for (phase, path) in self.paths() {
-            let (owner, name) = split(path)?;
-            if let Some(plugin) = selected.get(owner) {
-                order.push(resolve(plugin, owner, name, phase)?.clone());
+            if let Some(&rule) = active.get(&(phase, split(path)?)) {
+                order.push(rule.clone());
             }
         }
 
@@ -174,21 +173,18 @@ impl RuleOrder {
     }
 }
 
-fn split(path: &str) -> Result<(&str, &str), BuildError> {
-    path.rsplit_once('/').ok_or_else(|| missing(path))
+type RuleKey<'a> = (ParsePhase, (&'a str, &'a str));
+
+fn indexed_rules(builder: &GrammarBuilder) -> HashMap<RuleKey<'_>, &SyntaxRule> {
+    builder
+        .plugins()
+        .flat_map(SyntaxPlugin::rules)
+        .filter_map(|rule| rule.key().map(|key| ((rule.phase(), key), rule)))
+        .collect()
 }
 
-fn resolve<'a>(
-    plugin: &'a SyntaxPlugin,
-    owner: &str,
-    name: &str,
-    phase: ParsePhase,
-) -> Result<&'a SyntaxRule, BuildError> {
-    plugin
-        .rules()
-        .iter()
-        .find(|rule| rule.phase() == phase && rule.key() == Some((owner, name)))
-        .ok_or_else(|| missing(&format!("{owner}/{name}")))
+fn split(path: &str) -> Result<(&str, &str), BuildError> {
+    path.rsplit_once('/').ok_or_else(|| missing(path))
 }
 
 fn missing(element: &str) -> BuildError {
