@@ -7,9 +7,9 @@ and share the resulting read-only `Catalog` across selections.
 
 Import `markdown_parser::grammar::RuleId` for typed public IDs. A rule registered with
 `RuleId::new("app/badges", "badge")` belongs to the `app/badges` export.
-Its position is the path `app/badges/badge` in its phase's order. Variants
-share the same public rule IDs, phases, block fallback, and providers. Numeric
-handles such as `markdown_grammar::RuleId` belong to one catalog.
+Each phase stores typed IDs in precedence order. Variants share the same
+public rule IDs, phases, block fallback, and providers. Numeric handles
+such as `markdown_grammar::RuleId` belong to one catalog.
 
 Use `RuleOrder::default()` and edit each phase through `block()`, `inline()`
 or `text()`. Each accepts matching rule IDs for `append`, `before` and

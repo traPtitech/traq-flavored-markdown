@@ -15,11 +15,12 @@ fn syntax(declaration: &PluginDeclaration) -> SyntaxPlugin {
 }
 
 fn order() -> RuleOrder {
-    RuleOrder {
-        block: vec![],
-        inline: vec!["custom/notes/note".into()],
-        text: vec![],
-    }
+    let mut order = RuleOrder::default();
+    order
+        .inline()
+        .append([RuleId::new("custom/notes", "note")])
+        .unwrap();
+    order
 }
 
 #[test]
@@ -67,7 +68,10 @@ fn shared_rules_have_an_order_but_cannot_be_selected_by_their_internal_key() {
     let mut builder = CatalogBuilder::new();
     builder.export_plugin("custom", "notes", &notes).unwrap();
     let mut order = order();
-    order.inline.push("custom/shared/close".into());
+    order
+        .inline()
+        .append([RuleId::new("custom/shared", "close")])
+        .unwrap();
     builder.register_order("v1", order).unwrap();
     let catalog = builder.build().unwrap();
 
@@ -104,22 +108,25 @@ fn profile_orders_can_precede_their_plugin_declarations() {
 }
 
 #[test]
-fn unresolved_and_duplicate_rule_paths_fail_when_the_catalog_is_built() {
+fn unresolved_rules_fail_when_the_catalog_is_built() {
     let mut missing = CatalogBuilder::new();
     missing.register_order("v1", order()).unwrap();
     assert!(matches!(missing.build(), Err(BuildError::Missing { .. })));
+}
 
-    let mut duplicate = CatalogBuilder::new();
-    let notes = syntax(&PluginDeclaration::new("notes"));
-    duplicate.export_plugin("custom", "notes", &notes).unwrap();
-
+#[test]
+fn duplicate_rules_fail_before_changing_the_order() {
     let mut repeated = order();
-    repeated.inline.push(repeated.inline[0].clone());
-    duplicate.register_order("v1", repeated).unwrap();
-    assert!(matches!(
-        duplicate.build(),
-        Err(BuildError::Duplicate { .. })
-    ));
+    let note = RuleId::new("custom/notes", "note");
+    let other = RuleId::new("custom/notes", "other");
+
+    for additions in [[other, note], [other, other]] {
+        assert!(matches!(
+            repeated.inline().append(additions),
+            Err(BuildError::Duplicate { .. })
+        ));
+        assert_eq!(repeated, order());
+    }
 }
 
 #[test]

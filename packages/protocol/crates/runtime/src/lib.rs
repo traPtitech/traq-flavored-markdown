@@ -94,14 +94,10 @@ mod tests {
         assert!(matches!(error.code, ErrorCode::InvalidGrammar));
         assert_eq!(error.path.as_deref(), Some("$.order"));
 
-        let order = RuleOrder {
-            block: vec![],
-            inline: vec![],
-            text: vec![],
-        };
-
         let mut builder = CatalogBuilder::new();
-        builder.register_order("example/v1", order).unwrap();
+        builder
+            .register_order("example/v1", RuleOrder::default())
+            .unwrap();
         let catalog = builder.build().unwrap();
 
         let error = compile(&catalog, request).unwrap_err();

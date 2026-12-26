@@ -83,18 +83,18 @@ mod tests {
         let base = standard().unwrap();
         let mut next = base.clone();
 
-        next.inline()
-            .move_before(
-                RuleId::new("commonmark/escape", "escape"),
-                [RuleId::new("extensions/math", "math"), EMPHASIS],
-            )
-            .unwrap();
+        let math = RuleId::new("extensions/math", "math");
+        let escape = RuleId::new("commonmark/escape", "escape");
+        let link = RuleId::new("commonmark/link", "link");
 
-        assert_eq!(next.inline[0], "extensions/math/math");
-        assert_eq!(next.inline[1], "commonmark/emphasis/emphasis");
-        assert_eq!(base.inline[0], "commonmark/escape/escape");
-        assert_eq!(next.block, base.block);
-        assert_eq!(next.inline.len(), base.inline.len());
+        next.inline().move_before(escape, [math, EMPHASIS]).unwrap();
+
+        assert_ne!(next, base);
+        assert_eq!(base, standard().unwrap());
+
+        next.inline().move_before(CODE, [math]).unwrap();
+        next.inline().move_before(link, [EMPHASIS]).unwrap();
+        assert_eq!(next, base);
     }
 
     #[test]

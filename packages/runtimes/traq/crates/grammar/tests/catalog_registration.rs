@@ -56,14 +56,14 @@ fn recipe_checks_the_fallback_against_the_selected_block_rules() {
     builder.export_plugin("custom", "core", &core).unwrap();
     builder.export_plugin("custom", "extra", &extra).unwrap();
 
-    let order = RuleOrder {
-        block: vec![
-            "custom/core/paragraph".into(),
-            "custom/extra/heading".into(),
-        ],
-        inline: vec![],
-        text: vec![],
-    };
+    let mut order = RuleOrder::default();
+    order
+        .block()
+        .append([
+            RuleId::new("custom/core", "paragraph"),
+            RuleId::new("custom/extra", "heading"),
+        ])
+        .unwrap();
 
     builder.register_order("custom", order).unwrap();
     let catalog = builder.build().unwrap();

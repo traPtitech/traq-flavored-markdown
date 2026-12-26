@@ -3,17 +3,14 @@ use markdown_parser::{
     grammar::{Block, Inline, RuleId, Text},
     rules::SyntaxRule,
 };
-use std::{
-    collections::{BTreeMap, HashMap, HashSet},
-    marker::PhantomData,
-};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Each phase lists the complete precedence for a profile, including optional plugins.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct RuleOrder {
-    pub block: Vec<String>,
-    pub inline: Vec<String>,
-    pub text: Vec<String>,
+    block: Vec<RuleId<Block>>,
+    inline: Vec<RuleId<Inline>>,
+    text: Vec<RuleId<Text>>,
 }
 
 impl RuleOrder {
@@ -29,30 +26,23 @@ impl RuleOrder {
         PhaseOrder::new(ParsePhase::Text, &mut self.text)
     }
 
-    fn paths(&self) -> impl Iterator<Item = (ParsePhase, &str)> {
-        [
-            (ParsePhase::Block, &self.block),
-            (ParsePhase::Inline, &self.inline),
-            (ParsePhase::Text, &self.text),
-        ]
-        .into_iter()
-        .flat_map(|(phase, paths)| paths.iter().map(move |path| (phase, path.as_str())))
+    fn keys(&self) -> impl Iterator<Item = RuleKey> {
+        fn phase_keys<P>(phase: ParsePhase, rules: &[RuleId<P>]) -> impl Iterator<Item = RuleKey> {
+            rules.iter().map(move |id| (phase, (id.plugin, id.name)))
+        }
+
+        phase_keys(ParsePhase::Block, &self.block)
+            .chain(phase_keys(ParsePhase::Inline, &self.inline))
+            .chain(phase_keys(ParsePhase::Text, &self.text))
     }
 
     pub(super) fn validate(&self, registered: &GrammarBuilder) -> Result<(), BuildError> {
         let available = indexed_rules(registered);
-        let mut seen = HashSet::new();
 
-        for (phase, path) in self.paths() {
-            if !seen.insert((phase, path)) {
-                return Err(BuildError::Duplicate {
-                    element: path.into(),
-                });
-            }
-
-            if !available.contains_key(&(phase, split(path)?)) {
+        for key @ (phase, (plugin, name)) in self.keys() {
+            if !available.contains_key(&key) {
                 return Err(BuildError::Missing {
-                    element: path.into(),
+                    element: format!("{phase} rule {plugin}/{name}"),
                 });
             }
         }
@@ -71,13 +61,11 @@ impl RuleOrder {
         }
 
         let active = indexed_rules(&builder);
-        let mut order = Vec::with_capacity(builder.rule_count());
-
-        for (phase, path) in self.paths() {
-            if let Some(&rule) = active.get(&(phase, split(path)?)) {
-                order.push(rule.clone());
-            }
-        }
+        let order: Vec<_> = self
+            .keys()
+            .filter_map(|key| active.get(&key).copied())
+            .cloned()
+            .collect();
 
         builder.reorder(&order)?;
         Ok(builder)
@@ -94,21 +82,16 @@ impl RuleOrder {
 /// ```
 pub struct PhaseOrder<'a, P> {
     phase: ParsePhase,
-    paths: &'a mut Vec<String>,
-    marker: PhantomData<fn() -> P>,
+    rules: &'a mut Vec<RuleId<P>>,
 }
 
 impl<'a, P> PhaseOrder<'a, P> {
-    fn new(phase: ParsePhase, paths: &'a mut Vec<String>) -> Self {
-        Self {
-            phase,
-            paths,
-            marker: PhantomData,
-        }
+    fn new(phase: ParsePhase, rules: &'a mut Vec<RuleId<P>>) -> Self {
+        Self { phase, rules }
     }
 
     pub fn append(&mut self, rules: impl IntoIterator<Item = RuleId<P>>) -> Result<(), BuildError> {
-        self.insert(self.paths.len(), rules)
+        self.insert(self.rules.len(), rules)
     }
 
     pub fn before(
@@ -116,8 +99,7 @@ impl<'a, P> PhaseOrder<'a, P> {
         anchor: RuleId<P>,
         rules: impl IntoIterator<Item = RuleId<P>>,
     ) -> Result<(), BuildError> {
-        let anchor = self.path(anchor)?;
-        let index = self.position(&anchor)?;
+        let index = self.position(anchor)?;
         self.insert(index, rules)
     }
 
@@ -127,63 +109,59 @@ impl<'a, P> PhaseOrder<'a, P> {
         anchor: RuleId<P>,
         rules: impl IntoIterator<Item = RuleId<P>>,
     ) -> Result<(), BuildError> {
-        let anchor = self.path(anchor)?;
-        let index = self.position(&anchor)?;
-        let paths = self.batch(rules)?;
+        let index = self.position(anchor)?;
+        let rules = self.batch(rules)?;
 
-        for path in &paths {
-            if path == &anchor {
+        for &rule in &rules {
+            if rule == anchor {
                 return Err(BuildError::PrecedenceCycle { phase: self.phase });
             }
 
-            self.position(path)?;
+            self.position(rule)?;
         }
 
-        let moved: HashSet<_> = paths.iter().collect();
-        let destination = self.paths[..index]
+        let moved: HashSet<_> = rules.iter().copied().collect();
+        let destination = self.rules[..index]
             .iter()
-            .filter(|path| !moved.contains(*path))
+            .filter(|rule| !moved.contains(rule))
             .count();
 
-        self.paths.retain(|path| !moved.contains(path));
-        self.paths.splice(destination..destination, paths);
+        self.rules.retain(|rule| !moved.contains(rule));
+        self.rules.splice(destination..destination, rules);
         Ok(())
     }
 
-    fn position(&self, path: &str) -> Result<usize, BuildError> {
-        self.paths
+    fn position(&self, rule: RuleId<P>) -> Result<usize, BuildError> {
+        self.rules
             .iter()
-            .position(|candidate| candidate == path)
+            .position(|candidate| *candidate == rule)
             .ok_or_else(|| BuildError::Missing {
-                element: format!("{} rule {path}", self.phase),
+                element: format!("{} rule {}/{}", self.phase, rule.plugin, rule.name),
             })
     }
 
-    fn path(&self, rule: RuleId<P>) -> Result<String, BuildError> {
-        if rule.plugin.is_empty() || rule.name.is_empty() || rule.name.contains('/') {
-            return Err(BuildError::Missing {
-                element: format!("valid {} rule ID for {rule:?}", self.phase),
-            });
-        }
-
-        Ok(format!("{}/{}", rule.plugin, rule.name))
-    }
-
-    fn batch(&self, rules: impl IntoIterator<Item = RuleId<P>>) -> Result<Vec<String>, BuildError> {
+    fn batch(
+        &self,
+        rules: impl IntoIterator<Item = RuleId<P>>,
+    ) -> Result<Vec<RuleId<P>>, BuildError> {
         let mut seen = HashSet::new();
-        let mut paths = Vec::new();
+        let mut batch = Vec::new();
 
         for rule in rules {
-            let path = self.path(rule)?;
-
-            if !seen.insert(rule) {
-                return Err(self.duplicate(&path));
+            if rule.plugin.is_empty() || rule.name.is_empty() || rule.name.contains('/') {
+                return Err(BuildError::Missing {
+                    element: format!("valid {} rule ID for {rule:?}", self.phase),
+                });
             }
 
-            paths.push(path);
+            if !seen.insert(rule) {
+                return Err(self.duplicate(rule));
+            }
+
+            batch.push(rule);
         }
 
-        Ok(paths)
+        Ok(batch)
     }
 
     fn insert(
@@ -191,37 +169,31 @@ impl<'a, P> PhaseOrder<'a, P> {
         index: usize,
         rules: impl IntoIterator<Item = RuleId<P>>,
     ) -> Result<(), BuildError> {
-        let paths = self.batch(rules)?;
+        let rules = self.batch(rules)?;
 
-        if let Some(duplicate) = paths.iter().find(|path| self.paths.contains(path)) {
+        if let Some(&duplicate) = rules.iter().find(|rule| self.rules.contains(rule)) {
             return Err(self.duplicate(duplicate));
         }
 
-        self.paths.splice(index..index, paths);
+        self.rules.splice(index..index, rules);
         Ok(())
     }
 
-    fn duplicate(&self, path: &str) -> BuildError {
+    fn duplicate(&self, rule: RuleId<P>) -> BuildError {
         BuildError::Duplicate {
-            element: format!("{} rule {path}", self.phase),
+            element: format!("{} rule {}/{}", self.phase, rule.plugin, rule.name),
         }
     }
 }
 
-type RuleKey<'a> = (ParsePhase, (&'a str, &'a str));
+type RuleKey = (ParsePhase, (&'static str, &'static str));
 
-fn indexed_rules(builder: &GrammarBuilder) -> HashMap<RuleKey<'_>, &SyntaxRule> {
+fn indexed_rules(builder: &GrammarBuilder) -> HashMap<RuleKey, &SyntaxRule> {
     builder
         .plugins()
         .flat_map(SyntaxPlugin::rules)
         .filter_map(|rule| rule.key().map(|key| ((rule.phase(), key), rule)))
         .collect()
-}
-
-fn split(path: &str) -> Result<(&str, &str), BuildError> {
-    path.rsplit_once('/').ok_or_else(|| BuildError::Missing {
-        element: path.into(),
-    })
 }
 
 #[cfg(test)]
@@ -236,15 +208,7 @@ mod tests {
         order.block().append([a, b, c, d]).unwrap();
         order.block().move_before(c, [d, a]).unwrap();
 
-        assert_eq!(
-            order.block,
-            [
-                "custom/block/b",
-                "custom/block/d",
-                "custom/block/a",
-                "custom/block/c"
-            ]
-        );
+        assert_eq!(order.block, [b, d, a, c]);
     }
 
     #[test]
