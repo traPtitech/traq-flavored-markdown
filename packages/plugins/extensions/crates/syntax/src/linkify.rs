@@ -43,10 +43,8 @@ fn inline_rule() -> InlineRule {
                 return Ok(None);
             }
 
-            let length = recognize::scan_len(input.tail());
-            budget.spend(length)?;
-
-            let Some(found) = recognize::bare_at(input.source.text(), input.position.get(), length)
+            let Some(found) =
+                recognize::bare_at(input.source.text(), input.position.get(), budget)?
             else {
                 return Ok(None);
             };

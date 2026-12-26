@@ -1,6 +1,34 @@
-pub(super) fn path_end(text: &str, start: usize) -> usize {
+use markdown_parser::ParseError;
+
+// A failed probe can extend past the path. Even a successful one must be
+// scanned again to balance parentheses inside the quoted segment.
+fn closing_quote(
+    tail: &str,
+    quote: char,
+    spend: &mut impl FnMut(usize) -> Result<(), ParseError>,
+) -> Result<Option<usize>, ParseError> {
+    for (offset, ch) in tail.char_indices() {
+        spend(ch.len_utf8())?;
+
+        if ch == quote {
+            return Ok((offset > 0).then_some(offset));
+        }
+
+        if ch.is_whitespace() || ch.is_control() {
+            break;
+        }
+    }
+
+    Ok(None)
+}
+
+pub(super) fn path_end(
+    text: &str,
+    start: usize,
+    mut spend: impl FnMut(usize) -> Result<(), ParseError>,
+) -> Result<usize, ParseError> {
     if !text[start..].starts_with(['/', '?', '#']) {
-        return start;
+        return Ok(start);
     }
 
     let mut end = start;
@@ -8,6 +36,7 @@ pub(super) fn path_end(text: &str, start: usize) -> usize {
     let mut quoted_until = 0;
 
     for (offset, ch) in text[start..].char_indices() {
+        spend(ch.len_utf8())?;
         let position = start + offset;
 
         // Count only brackets inside this URL, not an enclosing prose opener.
@@ -37,6 +66,7 @@ pub(super) fn path_end(text: &str, start: usize) -> usize {
                     .take_while(|&byte| byte == b'\\')
                     .count();
 
+                spend(slashes)?;
                 end -= slashes % 2;
             }
 
@@ -46,10 +76,7 @@ pub(super) fn path_end(text: &str, start: usize) -> usize {
         if ch == '"' || ch == '\'' {
             let tail = &text[position + 1..];
 
-            if let Some(close) = tail.find(|c: char| c == ch || c.is_whitespace() || c.is_control())
-                && close > 0
-                && tail.as_bytes()[close] == ch as u8
-            {
+            if let Some(close) = closing_quote(tail, ch, &mut spend)? {
                 quoted_until = position + close + 2;
             } else if ch == '"'
                 || !tail
@@ -86,11 +113,16 @@ pub(super) fn path_end(text: &str, start: usize) -> usize {
     // identifiers. Other prose/formatting punctuation follows GFM trimming;
     // interior tildes remain URL text. Explicit links bypass this scan.
     while let Some(last) = text[start..end].chars().next_back() {
+        spend(last.len_utf8())?;
+
         if last == ';' {
             // Inspect only the final alphanumeric run, so a long run of
             // semicolons cannot repeatedly scan the entire path.
             let suffix = &text[start..end - 1];
-            if let Some(index) = suffix.rfind(|ch: char| !ch.is_ascii_alphanumeric())
+            let boundary = suffix.rfind(|ch: char| !ch.is_ascii_alphanumeric());
+            spend(suffix.len() - boundary.unwrap_or(0))?;
+
+            if let Some(index) = boundary
                 && suffix.as_bytes()[index] == b'&'
                 && index + 1 < suffix.len()
             {
@@ -107,15 +139,33 @@ pub(super) fn path_end(text: &str, start: usize) -> usize {
     }
 
     if end == start + 1 && !text[start..].starts_with('/') {
-        start
+        Ok(start)
     } else {
-        end
+        Ok(end)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::path_end;
+    fn path_end(path: &str) -> usize {
+        super::path_end(path, 0, |_| Ok(())).unwrap()
+    }
+
+    #[test]
+    fn path_work_includes_discarded_bytes_and_quote_probes() {
+        for path in ["/a(未完", "/a\"未完", "/a&amp;"] {
+            let mut work = 0;
+
+            let end = super::path_end(path, 0, |bytes| {
+                work += bytes;
+                Ok(())
+            })
+            .unwrap();
+
+            assert_eq!(&path[..end], "/a");
+            assert!(work >= path.len(), "{path}: {work}");
+        }
+    }
 
     #[test]
     fn distinguishes_hard_breaks_from_path_backslashes() {
@@ -123,12 +173,12 @@ mod tests {
             for count in 0..=4 {
                 let path = format!("/a{}{newline}b", "\\".repeat(count));
 
-                assert_eq!(path_end(&path, 0), 2 + count - count % 2);
+                assert_eq!(path_end(&path), 2 + count - count % 2);
             }
         }
 
         for path in ["/a\\b", "/a\\"] {
-            assert_eq!(path_end(path, 0), path.len());
+            assert_eq!(path_end(path), path.len());
         }
     }
 }
