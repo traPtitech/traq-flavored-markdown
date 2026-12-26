@@ -36,8 +36,10 @@ function mount(source: string) {
   return editor
 }
 
-it('recovers references and a backward selection in the shortening edit and its history', () => {
+it('recovers references and a backward selection in the shortening edit and its history', async () => {
   const editor = mount(oversized)
+  const onError = vi.fn()
+  editor.onError(onError)
   const initial = editor.snapshot
   expect(initial.document.source).toBe(oversized)
   expect(initial.document.projectedText).toBe(oversized)
@@ -47,6 +49,13 @@ it('recovers references and a backward selection in the shortening edit and its 
     code: 'resource_limit'
   })
   expect(editor.analysis.status).toBe('failed')
+  await Promise.resolve()
+
+  expect(onError).toHaveBeenCalledExactlyOnceWith({
+    operation: 'analysis',
+    documentKey: 'first',
+    cause: expect.objectContaining({ code: 'resource_limit' })
+  })
 
   editor.edit(edit => {
     edit.delete({ from: atLimit.length, to: oversized.length })
@@ -195,7 +204,10 @@ it('only retries explicitly deferred scans and propagates application failures',
   expect(scan).toHaveBeenCalledTimes(3)
 
   const previous = editor.snapshot
+  const onError = vi.fn()
+  editor.onError(onError)
   expect(() => editor.replaceSource('bad')).toThrow(failure)
   expect(() => editor.openDocument({ source: 'bad' })).toThrow(failure)
+  expect(onError).not.toHaveBeenCalled()
   expect(editor.snapshot).toBe(previous)
 })

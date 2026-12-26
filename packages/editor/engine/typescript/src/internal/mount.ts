@@ -115,6 +115,9 @@ export function createEditorMount<R>(options: {
     get mounted() {
       return !!active
     },
+    get current() {
+      return active
+    },
     get element() {
       return active ? options.editor().view.dom : undefined
     },

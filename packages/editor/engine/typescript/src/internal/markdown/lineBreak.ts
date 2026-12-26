@@ -9,12 +9,21 @@ import {
   toDocumentPosition
 } from '../input/coordinates.js'
 import { editorTextBetween } from '../input/text.js'
-import { analyzeEditorProbe } from './analysis.js'
+import { analyzeEditorProbe, currentAnalysisFailure } from './analysis.js'
 import { markdownListMetadata } from './listInput.js'
 import { applyMarkdownPlan } from './operations.js'
 import { requireMarkdownServices } from './services.js'
 
 export type { MarkdownLineBreakOptions } from '../../types.js'
+
+function isResourceLimit(cause: unknown) {
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    'code' in cause &&
+    cause.code === 'resource_limit'
+  )
+}
 
 export const markdownLineBreak = (
   state: EditorState,
@@ -32,14 +41,25 @@ export function applyMarkdownLineBreak(
   const source = editorTextBetween(doc)
   const services = requireMarkdownServices(state)
   let plan
+  let probing = false
 
   try {
     plan = planLineBreak(source, projectedRange(doc, selection), {
       ...options,
-      analyze: text => analyzeEditorProbe(doc, text, services.analyze)
+      analyze(text) {
+        probing = text !== source
+        return analyzeEditorProbe(doc, text, services.analyze)
+      }
     })
-  } catch {
-    // A continuation probe can exceed the parser limit even on a valid document.
+  } catch (cause) {
+    // The full document has its own cached failure and notification. Only
+    // a continuation probe can exceed the limit on an otherwise valid draft.
+    const reported =
+      doc === state.doc && currentAnalysisFailure(doc, services.analyze)
+    if (!reported && !(probing && isResourceLimit(cause))) {
+      services.reportError?.(cause, 'lineBreak')
+    }
+
     const { from, to } = inputRange(doc, selection)
     const newline = /\r\n|\r|\n/.exec(source)?.[0] ?? '\n'
     return transaction.insertText(newline, from, to).scrollIntoView()

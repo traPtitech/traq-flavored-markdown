@@ -37,7 +37,7 @@ function setup() {
     ...access,
     pasteParts,
     isComposing: () => false,
-    onError
+    captureError: () => onError
   })
 
   editor.on('transaction', ({ transaction, appendedTransactions }) => {

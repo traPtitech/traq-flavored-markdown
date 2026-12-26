@@ -147,13 +147,15 @@ it('awaits a draft and commits line continuation and typing in one history event
 })
 
 it('discards throwing drafts and isolates the next edit', async () => {
-  const { editor } = mounted()
+  const onError = vi.fn()
+  const { editor } = mounted({ onError })
   const fail = (edit: EditorEdit) => {
     edit.insert('discard')
     throw new Error('stop')
   }
   expect(() => editor.edit(fail)).toThrow('stop')
   await expect(editor.edit(async edit => fail(edit))).rejects.toThrow('stop')
+  expect(onError).not.toHaveBeenCalled()
   editor.insert('ok')
   expect(editor.snapshot.document.source).toBe('ok')
   expect(editor.undo()).toBe(true)
@@ -195,6 +197,8 @@ it('isolates a late IME commit and queued suggestions from a reopened draft', as
   })
 
   const old = editor.element!
+  const onCompositionEnd = vi.fn()
+  editor.onCompositionEnd(onCompositionEnd)
   old.focus()
   old.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
   editor.suggestions.update()
@@ -207,10 +211,37 @@ it('isolates a late IME commit and queued suggestions from a reopened draft', as
   old.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
   await new Promise(resolve => setTimeout(resolve, 5))
 
+  expect(onCompositionEnd).not.toHaveBeenCalled()
   expect(editor.snapshot.document.source).toBe('new')
   expect(editor.undo()).toBe(false)
   expect(editor.insert('ok ')).toBe(true)
   expect(editor.snapshot.document.source).toBe('ok new')
+})
+
+it('notifies composition subscribers after ordinary editing is available again', async () => {
+  const { editor } = mounted()
+  const settled = vi.fn(() => editor.replaceSource('external'))
+  const unsubscribe = editor.onCompositionEnd(settled)
+  const compose = () => {
+    const element = editor.element!
+    element.dispatchEvent(
+      new CompositionEvent('compositionstart', { bubbles: true })
+    )
+    element.dispatchEvent(
+      new CompositionEvent('compositionend', { bubbles: true })
+    )
+  }
+
+  compose()
+  expect(settled).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce())
+  expect(editor.snapshot.document.source).toBe('external')
+  expect(editor.undo()).toBe(true)
+
+  unsubscribe()
+  compose()
+  await vi.waitFor(() => expect(editor.composing).toBe(false))
+  expect(settled).toHaveBeenCalledOnce()
 })
 
 it('expires queued analysis errors and retries when reopening the same key', async () => {

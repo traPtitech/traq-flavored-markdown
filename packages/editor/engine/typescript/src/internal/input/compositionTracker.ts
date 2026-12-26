@@ -50,9 +50,12 @@ export function createCompositionTracker(options: {
 
       // DOM の取り込みが終わるまで、compositionend 後も編集コマンドを抑止する。
       timer = setTimeout(() => {
-        timer = undefined
+        const ending = timer
         pending = false
         options.onChange(false)
+        if (timer !== ending) return
+
+        timer = undefined
         options.onSettled()
       }, 0)
     }

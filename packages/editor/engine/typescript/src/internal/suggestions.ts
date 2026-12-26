@@ -8,6 +8,7 @@ import type {
   SuggestionMenuState,
   SuggestionResult
 } from '../types.js'
+import type { CaptureError } from './editorEvents.js'
 import {
   type DocumentRange,
   checkedDocumentRange,
@@ -28,7 +29,7 @@ export function createSuggestionController<R>(options: {
   readonly: () => boolean
   isComposing: () => boolean
   insertParts: (parts: readonly InputPart<R>[], range: DocumentRange) => void
-  onError: (error: unknown) => void
+  captureError: CaptureError
 }) {
   const listeners = new Set<
     (value: SuggestionMenuState<R> | undefined) => void
@@ -74,16 +75,8 @@ export function createSuggestionController<R>(options: {
       selection: projectedRange(doc, selection)
     }
 
-    const duringComposition = suggestions.duringComposition
-    const allowed =
-      !options.isComposing() ||
-      (typeof duringComposition === 'function'
-        ? duringComposition.call(suggestions, query)
-        : duringComposition)
-
-    if (!allowed) return
-
     const request = new AbortController()
+    const report = options.captureError('suggestions')
     pending = request
 
     // A later edit may restore the same text and selection. Only this request can commit.
@@ -113,8 +106,14 @@ export function createSuggestionController<R>(options: {
             if (!current() || options.isComposing()) return false
 
             hide()
-            editInput(editor, () => options.insertParts(item.parts, range))
-            return true
+
+            try {
+              editInput(editor, () => options.insertParts(item.parts, range))
+              return true
+            } catch (error) {
+              report(error)
+              return false
+            }
           }
 
           if (!options.isComposing()) return commit()
@@ -128,10 +127,24 @@ export function createSuggestionController<R>(options: {
     const fail = (error: unknown) => {
       if (!current()) return
       hide()
-      options.onError(error)
+      report(error)
     }
 
     try {
+      const duringComposition = suggestions.duringComposition
+      const allowed =
+        !options.isComposing() ||
+        (typeof duringComposition === 'function'
+          ? duringComposition.call(suggestions, query)
+          : duringComposition)
+
+      if (!current()) return
+
+      if (!allowed) {
+        hide()
+        return
+      }
+
       const result = suggestions.query({
         ...query,
         signal: request.signal

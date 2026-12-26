@@ -10,6 +10,7 @@ export {
   modes,
   type DocumentKey,
   type EditorDocumentInput,
+  type EditorErrorEvent,
   type EditorMode,
   type EditorMount,
   type EditorMountOptions

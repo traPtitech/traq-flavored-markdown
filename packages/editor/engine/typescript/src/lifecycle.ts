@@ -17,13 +17,26 @@ export interface EditorDocumentInput {
   readonly source: string
 }
 
+export interface EditorErrorEvent {
+  readonly operation:
+    | 'analysis'
+    | 'preview'
+    | 'lineBreak'
+    | 'suggestions'
+    | 'copy'
+    | 'paste'
+    | 'files'
+  readonly documentKey: DocumentKey | undefined
+  readonly cause: unknown
+}
+
 export interface EditorOptions<R = never> {
   config?: EditorConfig<R>
   document?: EditorDocumentInput
   readonly?: boolean
   mode?: EditorMode
   singleLine?: boolean
-  onError?(error: unknown): void
+  onError?(event: EditorErrorEvent): void
   onChange?(change: EditorChange<R>): void
 }
 
@@ -69,5 +82,8 @@ export interface EditorLifecycle<R = never> {
   undo(): boolean
   redo(): boolean
   onChange(listener: (change: EditorChange<R>) => void): () => void
+  onError(listener: (event: EditorErrorEvent) => void): () => void
+  /** Fires after the browser has committed the composed text. */
+  onCompositionEnd(listener: () => void): () => void
   dispose(): void
 }

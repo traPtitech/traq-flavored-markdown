@@ -12,18 +12,22 @@ export function createAnalysisAccess(options: {
   editor: () => Editor
   services: MarkdownServices | undefined
   isComposing: () => boolean
+  generation: () => object
 }) {
-  const reported = new WeakSet<object>()
+  const reported = new WeakMap<object, object>()
   const analyze = options.services?.analyze
 
   function reportFailure() {
-    if (!analyze) return
-    const { state } = options.editor()
-    const failure = currentAnalysisFailure(state.doc, analyze)
-    if (!failure || reported.has(failure)) return
+    const editor = options.editor()
+    if (!analyze || editor.isDestroyed) return
 
-    reported.add(failure)
-    getMarkdownServices(state)?.reportError?.(failure.error)
+    const { state } = editor
+    const failure = currentAnalysisFailure(state.doc, analyze)
+    const generation = options.generation()
+    if (!failure || reported.get(failure) === generation) return
+
+    reported.set(failure, generation)
+    getMarkdownServices(state)?.reportError?.(failure.error, 'analysis')
   }
 
   function refresh() {
@@ -46,6 +50,7 @@ export function createAnalysisAccess(options: {
     }
 
     reportFailure()
+    const generation = options.generation()
 
     return {
       status: 'failed',
@@ -53,6 +58,7 @@ export function createAnalysisAccess(options: {
       retry() {
         if (
           editor.isDestroyed ||
+          generation !== options.generation() ||
           options.isComposing() ||
           editor.state.doc !== doc ||
           currentAnalysisFailure(doc, analyze) !== result

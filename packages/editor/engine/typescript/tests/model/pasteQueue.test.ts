@@ -296,7 +296,11 @@ describe('paste reservations', () => {
     })
 
     editor.element!.dispatchEvent(event)
-    expect(onError).toHaveBeenCalledWith(error)
+    expect(onError).toHaveBeenCalledExactlyOnceWith({
+      operation: 'files',
+      documentKey: undefined,
+      cause: error
+    })
     expect(events).toEqual(['files', 'paste'])
     expect(editor.snapshot.document.source).toBe('bodyX')
   })
