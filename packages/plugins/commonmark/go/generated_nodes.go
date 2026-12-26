@@ -981,7 +981,7 @@ func (*ListItem) NodeKind() string { return ListItemName }
 func (*ListItem) DecodeScalar(key, value string) bool { return key == "" && value == "" }
 
 func (*ListItem) NodeStructure() ast.NodeStructure {
-	return ast.NodeStructure{Role: "structural", Children: ast.ChildStructure{Kind: "roles", Roles: []string{"block"}, Nonempty: false}}
+	return ast.NodeStructure{Role: "structural", Parents: []string{"commonmark.list"}, Children: ast.ChildStructure{Kind: "roles", Roles: []string{"block"}, Nonempty: false}}
 }
 
 const ParagraphName = "commonmark.paragraph"

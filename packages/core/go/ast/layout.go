@@ -29,9 +29,11 @@ type Layout struct {
 }
 
 type field struct {
-	name, kind, tag string
-	members         []field
-	variants        []string
+	name, kind    string
+	literal       string
+	discriminator string
+	members       []field
+	variants      []string
 }
 
 func CompileLayout(raw []byte, options LayoutOptions) (*Layout, error) {
@@ -135,12 +137,12 @@ func compileField(schema any, depth int) (field, error) {
 
 		switch kind {
 		case "literal":
-			tag, ok := v.(string)
+			literal, ok := v.(string)
 			if !ok {
 				return field{}, malformed
 			}
 
-			f.tag = tag
+			f.literal = literal
 		case "object":
 			fields, err := namedFields(v, depth)
 			if err != nil {
@@ -148,12 +150,6 @@ func compileField(schema any, depth int) (field, error) {
 			}
 
 			f.members = fields
-
-			for _, m := range fields {
-				if m.name == "type" {
-					f.tag = m.tag
-				}
-			}
 		case "array", "nullable":
 			member, err := compileField(v, depth+1)
 			if err != nil {
@@ -161,7 +157,9 @@ func compileField(schema any, depth int) (field, error) {
 			}
 
 			f.members = []field{member}
-		case "choice", "variants":
+		case "choice":
+			return compileChoice(v, depth)
+		case "variants":
 			list, ok := v.([]any)
 			if !ok || len(list) == 0 {
 				return field{}, malformed
@@ -169,16 +167,6 @@ func compileField(schema any, depth int) (field, error) {
 
 			for _, item := range list {
 				tag, ok := item.(string)
-				if kind == "choice" {
-					m, err := compileField(item, depth+1)
-					if err != nil || m.tag == "" {
-						return field{}, malformed
-					}
-
-					tag, ok = m.tag, true
-					f.members = append(f.members, m)
-				}
-
 				if !ok {
 					return field{}, malformed
 				}
@@ -195,19 +183,66 @@ func compileField(schema any, depth int) (field, error) {
 	return field{}, malformed
 }
 
+func compileChoice(schema any, depth int) (field, error) {
+	items, ok := schema.([]any)
+	if !ok || len(items) == 0 {
+		return field{}, malformed
+	}
+
+	choice := field{kind: "choice"}
+	seen := make(map[string]bool, len(items))
+
+	for _, item := range items {
+		branch, err := compileField(item, depth+1)
+		if err != nil || branch.kind != "object" {
+			return field{}, malformed
+		}
+
+		var tag string
+
+		for _, member := range branch.members {
+			if member.kind != "literal" {
+				continue
+			}
+
+			if tag != "" || member.literal == "" || seen[member.literal] {
+				return field{}, malformed
+			}
+
+			if choice.discriminator != "" && choice.discriminator != member.name {
+				return field{}, malformed
+			}
+
+			choice.discriminator = member.name
+			tag = member.literal
+		}
+
+		if tag == "" {
+			return field{}, malformed
+		}
+
+		seen[tag] = true
+		choice.variants = append(choice.variants, tag)
+		choice.members = append(choice.members, branch)
+	}
+
+	return choice, nil
+}
+
 // Logical payload bytes count strings and array slots. Layout names and
 // zero-width fields still cost work when expanding a compact binary frame.
 type payloadBudget struct {
-	remaining int
-	work      int
+	maximum int
+	used    int
+	work    int
 }
 
 func (b *payloadBudget) charge(n int) error {
-	if n > b.remaining {
-		return limit("$", "payload_bytes")
+	if n > b.maximum-b.used {
+		return limit("$", "payload_bytes", b.maximum, uint64(b.used)+uint64(n))
 	}
 
-	b.remaining -= n
+	b.used += n
 	return nil
 }
 
@@ -242,8 +277,8 @@ func (f field) read(r *contract.BinaryReader, budget *payloadBudget) any {
 			return math.Float64frombits(order.Uint64(b))
 		}
 	case "literal":
-		budget.expand(r, len(f.tag))
-		return f.tag
+		budget.expand(r, len(f.literal))
+		return f.literal
 	case "object":
 		if len(f.members) > budget.work {
 			r.Err = malformed
@@ -330,7 +365,7 @@ func (f field) write(out []byte, v any, budget *payloadBudget) ([]byte, error) {
 			return append(out, 0), nil
 		}
 	case "literal":
-		if v == f.tag {
+		if v == f.literal {
 			return out, nil
 		}
 	case "nullable":
@@ -384,7 +419,7 @@ func (f field) write(out []byte, v any, budget *payloadBudget) ([]byte, error) {
 		tag, ok := v.(string)
 		if f.kind == "choice" {
 			obj, _ := v.(map[string]any)
-			tag, ok = obj["type"].(string)
+			tag, ok = obj[f.discriminator].(string)
 		}
 
 		index := slices.Index(f.variants, tag)

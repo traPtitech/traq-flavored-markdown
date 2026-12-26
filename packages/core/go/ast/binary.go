@@ -28,6 +28,14 @@ type frameNode struct {
 func (f *Frame) NodeCount() int { return len(f.nodes) }
 func (f *Frame) Source() string { return f.source }
 
+func (f *Frame) nodeError(id int, err error) error {
+	return atNode(err, id, func(i int) int { return f.nodes[i].end })
+}
+
+func (d *Document) nodeError(id int, err error) error {
+	return atNode(err, id, func(i int) int { return d.records[i].end })
+}
+
 // Bind runs the host's payload and child policies without holding a Wasm session.
 func (f *Frame) Bind(factory func(string) Payload) (*Document, error) {
 	if f == nil || f.layout == nil || factory == nil {
@@ -35,32 +43,32 @@ func (f *Frame) Bind(factory func(string) Payload) (*Document, error) {
 	}
 
 	d := decoder{factory: factory, source: f.source, records: make([]record, 0, len(f.nodes))}
-	if _, err := d.bindChildren(f.nodes, -1); err != nil {
+	if _, err := d.bindChildren(f, -1, len(f.nodes)); err != nil {
 		return nil, err
 	}
 
 	return &Document{records: d.records, source: f.source, layout: f.layout, frame: f.encoded}, nil
 }
 
-func (d *decoder) bindChildren(nodes []frameNode, parent int) ([]nodeShape, error) {
+func (d *decoder) bindChildren(frame *Frame, parent, end int) ([]nodeShape, error) {
 	var shapes []nodeShape
-	for len(d.records) < len(nodes) {
+	for len(d.records) < end {
 		id := len(d.records)
-		node := nodes[id]
+		node := frame.nodes[id]
 		path := fmt.Sprintf("$.nodes[%d]", id)
 		payload, err := d.push(parent, node.kind, node.span, node.data, path)
 		if err != nil {
-			return nil, err
+			return nil, frame.nodeError(id, err)
 		}
 
-		children, err := d.bindChildren(nodes[:node.end], id)
+		children, err := d.bindChildren(frame, id, node.end)
 		if err != nil {
 			return nil, err
 		}
 
 		shape, err := d.close(id, payload, children, path)
 		if err != nil {
-			return nil, err
+			return nil, frame.nodeError(id, err)
 		}
 		shapes = append(shapes, shape)
 	}
@@ -93,7 +101,7 @@ func (l *Layout) ReadFrame(raw []byte, original string) (*Frame, error) {
 	header := contract.Header(raw)
 	count := header.Count()
 	if count > uint32(l.limits.Nodes) {
-		return nil, limit("$", "nodes")
+		return nil, limit("$", "nodes", l.limits.Nodes, uint64(count))
 	}
 
 	r := contract.BinaryReader{Data: raw[headerSize:]}
@@ -104,7 +112,7 @@ func (l *Layout) ReadFrame(raw []byte, original string) (*Frame, error) {
 
 	if sourceLen != contract.ExternalSource {
 		if sourceLen > uint32(l.limits.SourceBytes) {
-			return nil, limit("$", "source_bytes")
+			return nil, limit("$", "source_bytes", l.limits.SourceBytes, uint64(sourceLen))
 		}
 
 		source = string(r.Take(int(sourceLen)))
@@ -115,7 +123,7 @@ func (l *Layout) ReadFrame(raw []byte, original string) (*Frame, error) {
 	}
 
 	if len(source) > l.limits.SourceBytes {
-		return nil, limit("$", "source_bytes")
+		return nil, limit("$", "source_bytes", l.limits.SourceBytes, uint64(len(source)))
 	}
 
 	if err := ValidateSource(source); err != nil {
@@ -125,7 +133,7 @@ func (l *Layout) ReadFrame(raw []byte, original string) (*Frame, error) {
 	d := frameDecoder{
 		Frame: &Frame{source: source, nodes: make([]frameNode, 0, count), layout: l},
 		table: table, payload: payload,
-		budget: payloadBudget{remaining: l.limits.PayloadBytes, work: maxJSONBytes},
+		budget: payloadBudget{maximum: l.limits.PayloadBytes, work: maxJSONBytes},
 	}
 
 	if err := d.children(-1, int(count), Span{End: uint32(len(source))}, 1); err != nil {
@@ -150,7 +158,7 @@ func (l *Layout) ReadFrame(raw []byte, original string) (*Frame, error) {
 
 func (d *frameDecoder) children(parent, end int, bounds Span, depth int) error {
 	if depth > d.layout.limits.Depth && len(d.nodes) < end {
-		return limit("$", "depth")
+		return d.nodeError(len(d.nodes), limit("$", "depth", d.layout.limits.Depth, uint64(depth)))
 	}
 
 	previous := bounds.Start
@@ -172,7 +180,7 @@ func (d *frameDecoder) children(parent, end int, bounds Span, depth int) error {
 		}
 
 		if !validSpan(d.source, span, bounds, previous) {
-			return invalidSpan(span, fmt.Sprintf("$.nodes[%d]", id))
+			return d.nodeError(id, invalidSpan(span, fmt.Sprintf("$.nodes[%d]", id)))
 		}
 
 		previous = span.End
@@ -188,7 +196,7 @@ func (d *frameDecoder) children(parent, end int, bounds Span, depth int) error {
 		kind := d.layout.kinds[index]
 		raw, err := d.data(kind, flags, span, d.payload[d.offset:next])
 		if err != nil {
-			return err
+			return d.nodeError(id, err)
 		}
 
 		d.offset = next
@@ -264,10 +272,10 @@ func (l *Layout) Encode(view View) (string, error) {
 	}
 
 	if len(d.source) > l.limits.SourceBytes {
-		return "", limit("$", "source_bytes")
+		return "", limit("$", "source_bytes", l.limits.SourceBytes, uint64(len(d.source)))
 	}
 	if len(d.records) > l.limits.Nodes {
-		return "", limit("$", "nodes")
+		return "", limit("$", "nodes", l.limits.Nodes, uint64(len(d.records)))
 	}
 
 	base := headerSize + recordSize*len(d.records)
@@ -276,14 +284,14 @@ func (l *Layout) Encode(view View) (string, error) {
 	contract.Header(out).SetCount(uint32(len(d.records)))
 	contract.Header(out).SetSource(uint32(len(d.source)))
 
-	budget := payloadBudget{remaining: l.limits.PayloadBytes}
+	budget := payloadBudget{maximum: l.limits.PayloadBytes}
 	var ancestors []int
 	for id, node := range d.records {
 		for len(ancestors) > 0 && ancestors[len(ancestors)-1] == id {
 			ancestors = ancestors[:len(ancestors)-1]
 		}
 		if len(ancestors) >= l.limits.Depth {
-			return "", limit("$", "depth")
+			return "", d.nodeError(id, limit("$", "depth", l.limits.Depth, uint64(len(ancestors)+1)))
 		}
 		if node.end > id+1 {
 			ancestors = append(ancestors, node.end)
@@ -291,7 +299,7 @@ func (l *Layout) Encode(view View) (string, error) {
 
 		index, ok := l.ids[node.kind]
 		if !ok {
-			return "", invalid("$.kind", "unsupported node: "+node.kind)
+			return "", d.nodeError(id, invalid("$.kind", "unsupported node: "+node.kind))
 		}
 
 		entry := contract.Record(out[headerSize+id*recordSize:])
@@ -308,7 +316,7 @@ func (l *Layout) Encode(view View) (string, error) {
 
 		if node.kind == l.sourceText.Kind && len(data) == 1 && data[l.sourceText.Field] == d.source[node.span.Start:node.span.End] {
 			if err := budget.charge(int(node.span.End - node.span.Start)); err != nil {
-				return "", err
+				return "", d.nodeError(id, err)
 			}
 
 			entry.SetFlags(contract.SourceText)
@@ -318,7 +326,7 @@ func (l *Layout) Encode(view View) (string, error) {
 		var err error
 		out, err = l.kinds[index].write(out, data, &budget)
 		if err != nil {
-			return "", err
+			return "", d.nodeError(id, err)
 		}
 	}
 

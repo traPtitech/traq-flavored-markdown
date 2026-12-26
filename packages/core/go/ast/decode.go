@@ -1,37 +1,52 @@
 package ast
 
-import "reflect"
+import (
+	"reflect"
+	"slices"
+)
 
-func (s *decoder) push(parent int, kind string, span Span, data payloadData, path string) (Payload, error) {
+func (s *decoder) push(parent int, kind string, span Span, data payloadData, path string) (boundPayload, error) {
 	if s.factory == nil {
-		return nil, invalid(path+".kind", "node factory is required")
+		return boundPayload{}, invalid(path+".kind", "node factory is required")
 	}
 
 	payload := s.factory(kind)
 	if payload == nil || nilValue(reflect.ValueOf(payload)) {
-		return nil, invalid(path+".kind", "unsupported node: "+kind)
+		return boundPayload{}, &ValidationError{Path: path + ".kind", Message: "unsupported node: " + kind, Span: &span}
 	}
 
 	if err := data.decode(payload); err != nil {
-		return nil, invalid(path+".data", err.Error())
+		return boundPayload{}, invalid(path+".data", err.Error())
 	}
 
 	if named, ok := payload.(interface{ NodeKind() string }); ok && named.NodeKind() != kind {
-		return nil, invalid(path+".kind", "payload kind mismatch")
+		return boundPayload{}, invalid(path+".kind", "payload kind mismatch")
+	}
+
+	bound := bindPayload(payload)
+
+	if parents := bound.structure.Parents; parents != nil {
+		if parent < 0 {
+			return boundPayload{}, &ValidationError{Path: path + ".kind", Message: kind + " requires a parent", Span: &span}
+		}
+
+		if actual := s.records[parent].kind; !slices.Contains(parents, actual) {
+			return boundPayload{}, &ValidationError{Path: path + ".kind", Message: "invalid parent " + actual + " for " + kind, Span: &span}
+		}
 	}
 
 	s.records = append(s.records, record{parent: parent, kind: kind, span: span, data: data, payloadType: reflect.TypeOf(payload)})
-	return payload, nil
+	return bound, nil
 }
 
-func (s *decoder) close(id int, payload Payload, children []nodeShape, path string) (nodeShape, error) {
+func (s *decoder) close(id int, payload boundPayload, children []nodeShape, path string) (nodeShape, error) {
 	node := &s.records[id]
-	if err := validateChildStructure(payload, node.span, children, path); err != nil {
+	if err := payload.validateChildren(node.span, children, path); err != nil {
 		return nodeShape{}, err
 	}
 
 	node.end = len(s.records)
-	return shapeOf(node.kind, payload, len(children)), nil
+	return nodeShape{kind: node.kind, role: payload.structure.Role, children: len(children)}, nil
 }
 
 type decoder struct {

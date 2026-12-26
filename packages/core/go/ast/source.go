@@ -64,7 +64,7 @@ func (s SourceText) Replace(edits []SourceEdit) (string, error) {
 // ValidateSource checks the source byte limit and UTF-8 encoding.
 func ValidateSource(source string) error {
 	if len(source) > maxSourceBytes {
-		return limit("$.source", "source_bytes")
+		return limit("$.source", "source_bytes", maxSourceBytes, uint64(len(source)))
 	}
 
 	if !utf8.ValidString(source) {

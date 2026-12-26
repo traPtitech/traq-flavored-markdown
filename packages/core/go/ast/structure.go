@@ -6,6 +6,8 @@ import "slices"
 type NodeStructure struct {
 	Role     string
 	Children ChildStructure
+	// Parents restricts the immediate parent by kind. A nil slice permits roots and any parent.
+	Parents []string
 }
 
 type ChildStructure struct {
@@ -18,7 +20,7 @@ type ChildStructure struct {
 	HasArity bool
 }
 
-// StructuredPayload supplies a node's role and child constraints for document validation.
+// StructuredPayload supplies a node's role and structural constraints for document validation.
 type StructuredPayload interface {
 	Payload
 	NodeStructure() NodeStructure
@@ -30,22 +32,22 @@ type nodeShape struct {
 	children int
 }
 
-func shapeOf(kind string, payload Payload, childCount int) nodeShape {
-	role := "opaque"
-	if metadata, ok := payload.(StructuredPayload); ok {
-		role = metadata.NodeStructure().Role
-	}
-
-	return nodeShape{kind: kind, role: role, children: childCount}
+type boundPayload struct {
+	data      Payload
+	structure NodeStructure
 }
 
-func validateChildStructure(data Payload, span Span, children []nodeShape, path string) error {
-	payload, known := data.(StructuredPayload)
-	if !known {
-		return nil
+func bindPayload(payload Payload) boundPayload {
+	structure := NodeStructure{Role: "opaque", Children: ChildStructure{Kind: "any"}}
+	if metadata, ok := payload.(StructuredPayload); ok {
+		structure = metadata.NodeStructure()
 	}
 
-	policy := payload.NodeStructure().Children
+	return boundPayload{data: payload, structure: structure}
+}
+
+func (payload boundPayload) validateChildren(span Span, children []nodeShape, path string) error {
+	policy := payload.structure.Children
 
 	invalidChildren := func() error {
 		return &ValidationError{Path: path + ".children", Span: &span, Message: "children do not match the node structural contract"}
@@ -86,7 +88,7 @@ func validateChildStructure(data Payload, span Span, children []nodeShape, path 
 		arity := -1
 
 		if policy.HasArity {
-			counter, ok := data.(interface{ ChildArity() int })
+			counter, ok := payload.data.(interface{ ChildArity() int })
 			if !ok {
 				return invalidChildren()
 			}
