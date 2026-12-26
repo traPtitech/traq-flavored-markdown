@@ -10,7 +10,7 @@ impl BlockInput<'_> {
         }
 
         self.source
-            .span_for(self.lines[self.start].start..self.lines[end - 1].end)
+            .source_span(self.lines[self.start].start..self.lines[end - 1].end)
     }
 
     /// Select body lines, including an empty body at any valid line boundary.

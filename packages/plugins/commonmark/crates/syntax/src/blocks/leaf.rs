@@ -236,7 +236,7 @@ pub(super) fn atx(
     Ok(Some(BlockMatch::node(
         input.start + 1,
         DraftNode::inline(
-            source.span_for(line.start..line.end)?,
+            source.source_span(line.start..line.end)?,
             AnyPayload::new(markdown_commonmark_contracts::Heading { level }),
             view,
         )
@@ -263,7 +263,7 @@ pub(super) fn thematic_break(
     Ok(Some(BlockMatch::node(
         input.start + 1,
         DraftNode::leaf(
-            input.source.span_for(line.start..line.end)?,
+            input.source.source_span(line.start..line.end)?,
             AnyPayload::new(markdown_commonmark_contracts::ThematicBreak { marker }),
         )
         .with_syntax(input.source.syntax(

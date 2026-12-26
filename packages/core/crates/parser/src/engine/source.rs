@@ -66,7 +66,7 @@ impl SourceView {
         for range in content {
             facts
                 .content
-                .extend(self.mapped_source_spans(range.clone(), Some(budget))?);
+                .extend(self.map_fragments(range.clone(), Some(budget))?);
         }
 
         facts.markers = self.syntax_markers(markers, budget)?;
@@ -87,7 +87,7 @@ impl SourceView {
         }
 
         for (kind, range) in markers {
-            let spans = self.mapped_source_spans(range.clone(), Some(budget))?;
+            let spans = self.map_fragments(range.clone(), Some(budget))?;
 
             if !spans.is_empty() {
                 result.push(SyntaxMarker::Marker { kind: *kind, spans });
@@ -109,7 +109,7 @@ impl SourceView {
 
         if let Some(syntax) = &mut syntax {
             for prefix in prefixes {
-                let spans = self.mapped_source_spans(prefix.clone(), Some(budget))?;
+                let spans = self.map_fragments(prefix.clone(), Some(budget))?;
 
                 if !spans.is_empty() {
                     syntax.markers.push(super::syntax::SyntaxMarker::Prefix {
@@ -134,11 +134,21 @@ impl SourceView {
 
     /// Convert checked scanner byte indexes into view coordinates.
     pub fn range(&self, range: Range<usize>) -> Result<ViewRange, ParseError> {
+        let range = ViewOffset::new(range.start)..ViewOffset::new(range.end);
+        self.check_range(&range)?;
+
+        Ok(range)
+    }
+
+    fn check_range(&self, range: &ViewRange) -> Result<(), ParseError> {
         if range.start > range.end {
             return Err(ParseError::InternalError);
         }
 
-        Ok(self.offset(range.start)?..self.offset(range.end)?)
+        self.offset(range.start.get())?;
+        self.offset(range.end.get())?;
+
+        Ok(())
     }
 
     pub fn source_offset(&self, position: ViewOffset) -> Result<SourceOffset, ParseError> {
@@ -193,35 +203,29 @@ impl SourceView {
         }
     }
 
-    pub fn span_for(&self, range: ViewRange) -> Result<Span, ParseError> {
-        let range = range.start.get()..range.end.get();
-        if range.start > range.end
-            || !self.text().is_char_boundary(range.start)
-            || !self.text().is_char_boundary(range.end)
-        {
-            return Err(ParseError::InternalError);
-        }
+    /// Map both boundaries to the original source, including any skipped prefixes between them.
+    pub fn source_span(&self, range: ViewRange) -> Result<Span, ParseError> {
+        self.check_range(&range)?;
 
-        Ok(self.span(range.start, range.end))
+        Ok(self.span(range.start.get(), range.end.get()))
     }
 
-    /// Original UTF-8 byte spans contributing to a view range. Unlike
-    /// `span_for`, this excludes source removed between joined fragments.
+    /// Original UTF-8 byte spans contributing to a view range, excluding skipped prefixes.
     ///
     /// Spans follow view order. Successive, forward source spans that touch or
     /// overlap are coalesced. An empty range returns no spans. A normalized
     /// character maps to its entire original spelling (for example CRLF or
     /// NUL); any part of an expanded tab maps to the whole original tab.
-    pub fn source_spans(&self, range: ViewRange) -> Result<Vec<Span>, ParseError> {
-        self.mapped_source_spans(range, None)
+    pub fn source_fragments(&self, range: ViewRange) -> Result<Vec<Span>, ParseError> {
+        self.map_fragments(range, None)
     }
 
-    fn mapped_source_spans(
+    fn map_fragments(
         &self,
         range: ViewRange,
         budget: Option<&mut Budget>,
     ) -> Result<Vec<Span>, ParseError> {
-        self.span_for(range.clone())?;
+        self.check_range(&range)?;
 
         self.backing.origins.spans(
             self.range.start + range.start.get()..self.range.start + range.end.get(),
@@ -249,7 +253,7 @@ impl SourceView {
 
     pub fn join(&self, ranges: &[ViewRange]) -> Result<Self, ParseError> {
         for range in ranges {
-            self.span_for(range.clone())?;
+            self.check_range(range)?;
         }
 
         Ok(self.select(ranges))

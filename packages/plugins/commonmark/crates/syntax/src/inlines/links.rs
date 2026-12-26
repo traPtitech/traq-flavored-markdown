@@ -163,7 +163,7 @@ pub fn autolink(
     };
 
     let children = vec![NodeInput::leaf(
-        input.source.span_for(pos + 1..end)?,
+        input.source.source_span(pos + 1..end)?,
         markdown_commonmark_contracts::Text {
             value: url::label(value),
         },

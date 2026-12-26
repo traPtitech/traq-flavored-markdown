@@ -54,25 +54,21 @@ uses the same `ValidationLimits` as codecs and AST consumers. Its defaults are
 `ParseLimits::work` is specific to parsing. Consumers borrow the finished `&Document`.
 `Document::check_limits` applies new limits to the stored validation statistics.
 
-Inline and text rules exchange `ViewOffset` and `ViewRange`; block rules receive
-`LineIndex` values and typed view ranges for their lines. `SourceView::span_for`
-maps those ranges to original UTF-8 source spans, preserving CRLF, NUL, tab, and
-container transformations. `SourceView::range` and `offset` check raw byte indexes
-at scanner boundaries. Original `SourceOffset` values cannot be used as match
-endpoints. Cursor advancement and accepted matches still validate UTF-8 boundaries
-and charge the shared work budget.
+Inline and text rules exchange `ViewOffset` and `ViewRange`. Block rules receive
+`LineIndex` values and typed view ranges for their lines. `SourceView::range` and
+`offset` check raw byte indexes at scanner boundaries. Cursor advancement and
+accepted matches validate UTF-8 boundaries and charge the shared work budget.
 
-`SourceView::source_spans(range)` returns the original UTF-8 byte spans that
-actually contribute to a view range. It excludes removed quote/list prefixes and
-table escapes, even after nested selections. Successive forward spans that touch
-or overlap are coalesced; otherwise they remain in view order. An empty range
-has no contributing source. CRLF and NUL normalization retain their complete
-original spelling, and any selected part of an expanded tab refers to the whole
-original tab. These spans describe source coverage, not decoded display text.
-`span_for` and `source_offset` keep their existing boundary mapping for AST
-envelopes and diagnostics. A joined boundary can therefore include a removed
-prefix in an AST envelope while `source_spans` excludes it. Internally, exact
-origins use compact linear/replacement segments shared by contiguous subviews.
+Use `SourceView::source_span(range)` for the single original UTF-8 byte interval
+between the mapped endpoints of an AST node or diagnostic. Use
+`SourceView::source_fragments(range)` for the bytes that contributed to the
+selection. For example, selecting `a\nb` inside `> a\n> b` gives a single span
+covering `a\n> b` and two fragments covering `a\n` and `b`.
+
+Fragments follow view order. Successive forward spans that touch or overlap
+coalesce. An empty range yields no fragments. CRLF and NUL normalization retain
+their complete original spelling, and any selected part of an expanded tab
+refers to the whole original tab.
 
 `Parser::parse_with_syntax` and `parse_inline_with_syntax` return a `ParsedSyntax`
 that owns its document and source facts. For a node in `parsed.document()`,

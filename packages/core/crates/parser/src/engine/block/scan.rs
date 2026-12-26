@@ -277,7 +277,7 @@ fn match_block(
     };
 
     let offset = input.lines[input.start].start;
-    let position = input.source.span_for(offset..offset)?.start;
+    let position = input.source.source_offset(offset)?.get();
 
     for entry in input.grammar.block_rules() {
         budget.spend(1)?;

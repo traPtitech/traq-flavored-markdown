@@ -22,7 +22,7 @@ fn rules_can_read_exact_origins_after_real_container_and_table_transformations()
                 input.source.text().into(),
                 input
                     .source
-                    .source_spans(input.source.range(0..input.source.text().len())?)?,
+                    .source_fragments(input.source.range(0..input.source.text().len())?)?,
             ));
 
             // Observe without claiming syntax or changing the parsed document.

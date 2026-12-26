@@ -76,7 +76,7 @@ fn row(
     }
 
     Ok(DraftNode::nodes(
-        source.span_for(line.start..line.end)?,
+        source.source_span(line.start..line.end)?,
         if header {
             markdown_parser::AnyPayload::new(HeaderRow {})
         } else {
@@ -98,7 +98,7 @@ fn cell(input: &BlockInput<'_>, range: std::ops::Range<usize>) -> Result<DraftNo
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(DraftNode::inline(
-        source.span_for(source.range(start..end)?)?,
+        source.source_span(source.range(start..end)?)?,
         markdown_parser::AnyPayload::new(Cell {}),
         source.join(&pieces)?,
     ))

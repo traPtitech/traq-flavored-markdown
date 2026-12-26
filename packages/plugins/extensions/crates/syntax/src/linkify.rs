@@ -52,7 +52,7 @@ fn inline_rule() -> InlineRule {
             };
 
             let range = input.source.range(found.start..found.end)?;
-            let span = input.source.span_for(range.clone())?;
+            let span = input.source.source_span(range.clone())?;
             let (payload, label) =
                 make_link(LinkForm::Linkify, found.destination, span, found.label);
 
@@ -91,7 +91,7 @@ fn inline_rule() -> InlineRule {
             return Ok(None);
         };
 
-        let span = input.source.span_for(start..end)?;
+        let span = input.source.source_span(start..end)?;
         let (payload, label) = make_link(LinkForm::Autolink, destination, span, value.into());
 
         Ok(Some(InlineMatch {
@@ -125,7 +125,7 @@ fn text_rule(pattern: Regex) -> TextRule {
             .map(|found| {
                 let start = input.range.start + found.start;
                 let end = input.range.start + found.end;
-                let span = input.source.span_for(start..end)?;
+                let span = input.source.source_span(start..end)?;
                 let (payload, label) =
                     make_link(LinkForm::Linkify, found.destination, span, found.label);
 
