@@ -29,11 +29,11 @@ impl From<&Catalog> for GrammarCatalog {
         let plugin_exports = description
             .exports
             .plugins
-            .into_iter()
+            .iter()
             .flat_map(|(group, members)| {
-                members.into_iter().map(move |(member, id)| PluginExport {
+                members.iter().map(move |(member, &id)| PluginExport {
                     group: group.clone(),
-                    member,
+                    member: member.clone(),
                     id,
                     variants: catalog.variant_names(id),
                 })
@@ -42,9 +42,9 @@ impl From<&Catalog> for GrammarCatalog {
 
         Self {
             orders: catalog.order_names(),
-            groups: description.groups,
-            plugins: description.plugins,
-            rules: description.rules,
+            groups: description.groups.clone(),
+            plugins: description.plugins.clone(),
+            rules: description.rules.clone(),
             plugin_exports,
         }
     }

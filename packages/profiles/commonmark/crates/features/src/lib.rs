@@ -2,8 +2,8 @@
 #![forbid(unsafe_code)]
 
 use markdown_commonmark_syntax::{Syntax, html};
-use markdown_grammar::{Catalog, GrammarConfiguration, RuleOrder};
-use markdown_parser::{CompiledRules, GrammarBuilder, Parser};
+use markdown_grammar::{Catalog, CatalogBuilder, GrammarConfiguration, RuleOrder};
+use markdown_parser::{BuildError, CompiledRules, GrammarBuilder, Parser};
 use std::sync::LazyLock;
 
 pub fn syntax() -> &'static Syntax {
@@ -26,21 +26,21 @@ pub fn rule_order() -> RuleOrder {
         .expect("valid CommonMark rule order")
 }
 
-pub fn register(catalog: &mut Catalog) {
-    catalog.export_plugin("commonmark", "core", &syntax().plugin);
-    catalog.export_plugin("commonmark", "html", html::plugin());
-    catalog
-        .register_order(&recipe().order, rule_order())
-        .expect("registered CommonMark rules");
+pub fn register(builder: &mut CatalogBuilder) -> Result<(), BuildError> {
+    builder.export_plugin("commonmark", "core", &syntax().plugin)?;
+    builder.export_plugin("commonmark", "html", html::plugin())?;
+    builder.register_order(&recipe().order, rule_order())
+}
+
+fn build_catalog() -> Result<Catalog, BuildError> {
+    let mut builder = CatalogBuilder::new();
+    register(&mut builder)?;
+    builder.build()
 }
 
 pub fn catalog() -> &'static Catalog {
-    static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
-        let mut catalog = Catalog::default();
-        register(&mut catalog);
-
-        catalog
-    });
+    static CATALOG: LazyLock<Catalog> =
+        LazyLock::new(|| build_catalog().expect("valid CommonMark catalog"));
 
     &CATALOG
 }

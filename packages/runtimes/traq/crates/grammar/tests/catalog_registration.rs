@@ -9,7 +9,7 @@ use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
 };
-use traq_markdown_grammar::bindings::Catalog;
+use traq_markdown_grammar::bindings::CatalogBuilder;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Text(String);
@@ -43,20 +43,15 @@ fn registration_is_atomic_and_does_not_invoke_the_text_provider() {
         Text(value)
     });
 
-    let mut catalog = Catalog::default();
+    let mut catalog = CatalogBuilder::new();
     let index = catalog.plugin(&plugin);
 
     assert_eq!(catalog.plugin(&plugin), index);
-
-    let before = catalog.describe();
-
     assert!(catalog.preset(&GrammarBuilder::new()).is_err());
-    assert_eq!(catalog.describe(), before);
 
     let mut builder = GrammarBuilder::new();
     builder.add(&plugin).unwrap();
     assert!(catalog.preset(&builder).is_err());
-    assert_eq!(catalog.describe(), before);
 
     let mut blocks = SyntaxPlugin::new(&Declaration::new("blocks"));
     blocks.add(line_fallback());
@@ -64,9 +59,21 @@ fn registration_is_atomic_and_does_not_invoke_the_text_provider() {
 
     catalog.preset(&builder).unwrap();
 
-    assert_eq!(calls.load(Ordering::Relaxed), 0);
+    let mut expected = CatalogBuilder::new();
+    expected.preset(&builder).unwrap();
 
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
     let grammar = builder.build().unwrap();
+
+    let mut other = SyntaxPlugin::new(&Declaration::new("another"));
+    other.text(Text);
+    builder.add(&other).unwrap();
+    assert!(catalog.preset(&builder).is_err());
+
+    assert_eq!(
+        catalog.build().unwrap().describe(),
+        expected.build().unwrap().describe()
+    );
 
     assert_eq!(calls.load(Ordering::Relaxed), 0);
 
@@ -78,15 +85,6 @@ fn registration_is_atomic_and_does_not_invoke_the_text_provider() {
         doc.children().next().unwrap().payload::<Text>(),
         Some(&Text("hello".into()))
     );
-
-    let mut other = SyntaxPlugin::new(&Declaration::new("another"));
-    other.text(Text);
-    builder.add(&other).unwrap();
-
-    let before = catalog.describe();
-
-    assert!(catalog.preset(&builder).is_err());
-    assert_eq!(catalog.describe(), before);
 }
 
 #[test]
@@ -103,9 +101,9 @@ fn recipe_checks_the_fallback_against_the_selected_block_rules() {
     let mut extra = SyntaxPlugin::new(&Declaration::new("extra"));
     extra.add(BlockRule::new(|_, _| Ok(None)).named("heading"));
 
-    let mut catalog = Catalog::default();
-    catalog.export_plugin("custom", "core", &core);
-    catalog.export_plugin("custom", "extra", &extra);
+    let mut builder = CatalogBuilder::new();
+    builder.export_plugin("custom", "core", &core).unwrap();
+    builder.export_plugin("custom", "extra", &extra).unwrap();
 
     let order = RuleOrder {
         block: vec![
@@ -115,7 +113,9 @@ fn recipe_checks_the_fallback_against_the_selected_block_rules() {
         inline: vec![],
         text: vec![],
     };
-    catalog.register_order("custom", order).unwrap();
+
+    builder.register_order("custom", order).unwrap();
+    let catalog = builder.build().unwrap();
 
     let mut recipe = GrammarConfiguration {
         order: "custom".into(),

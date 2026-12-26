@@ -2,7 +2,8 @@
 #![forbid(unsafe_code)]
 
 use markdown_extensions_syntax::{linkify, mark, math, strikethrough, table};
-use markdown_grammar::{Catalog, RuleOrder};
+use markdown_grammar::{Catalog, CatalogBuilder, RuleOrder};
+use markdown_parser::BuildError;
 use std::sync::LazyLock;
 
 pub use markdown_commonmark_features::{grammar, parser};
@@ -23,30 +24,30 @@ pub fn compile(grammar: &Grammar) -> Result<CompiledGrammar, GrammarConfiguratio
     CompiledGrammar::compile(catalog(), grammar)
 }
 
+fn build_catalog() -> Result<Catalog, BuildError> {
+    let mut builder = CatalogBuilder::new();
+    markdown_commonmark_features::register(&mut builder)?;
+
+    let linkify = linkify::Syntax::with_tld_pattern(linkify::TldPattern::default());
+    builder.export_plugin("extensions", "math", math::plugin())?;
+    builder.export_plugin("extensions", "mark", mark::plugin())?;
+    builder.export_plugin("extensions", "strikethrough", strikethrough::plugin())?;
+    builder.export_plugin("extensions", "table", table::plugin())?;
+    builder.export_plugin("extensions", "linkify", &linkify.plugin)?;
+
+    let order: RuleOrder = serde_json::from_str(include_str!(concat!(
+        env!("OUT_DIR"),
+        "/order-standard.json"
+    )))
+    .expect("valid standard rule order");
+    builder.register_order("standard", order)?;
+
+    builder.build()
+}
+
 pub fn catalog() -> &'static Catalog {
-    static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
-        let mut catalog = Catalog::default();
-        markdown_commonmark_features::register(&mut catalog);
-
-        let linkify = linkify::Syntax::with_tld_pattern(linkify::TldPattern::default());
-        catalog.export_plugin("extensions", "math", math::plugin());
-        catalog.export_plugin("extensions", "mark", mark::plugin());
-        catalog.export_plugin("extensions", "strikethrough", strikethrough::plugin());
-        catalog.export_plugin("extensions", "table", table::plugin());
-        catalog.export_plugin("extensions", "linkify", &linkify.plugin);
-
-        let order: RuleOrder = serde_json::from_str(include_str!(concat!(
-            env!("OUT_DIR"),
-            "/order-standard.json"
-        )))
-        .expect("valid standard rule order");
-
-        catalog
-            .register_order("standard", order)
-            .expect("registered standard rules");
-
-        catalog
-    });
+    static CATALOG: LazyLock<Catalog> =
+        LazyLock::new(|| build_catalog().expect("valid standard catalog"));
 
     &CATALOG
 }

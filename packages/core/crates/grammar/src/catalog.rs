@@ -1,8 +1,8 @@
-use super::{CatalogExports, GroupId, PluginId, PresetId, RuleId};
-use markdown_parser::GrammarBuilder;
-use markdown_parser::grammar::PluginGroup;
-use markdown_parser::grammar::SyntaxPlugin;
-use markdown_parser::rules::SyntaxRule;
+mod builder;
+pub use builder::CatalogBuilder;
+
+use super::{CatalogExports, GroupId, PluginId, RuleId, RuleOrder};
+use markdown_parser::SyntaxPlugin;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -48,168 +48,33 @@ pub struct PresetSpec {
     pub order: Vec<RuleId>,
 }
 
-#[derive(Default)]
+/// Immutable syntax implementations and validated profile orders.
 pub struct Catalog {
-    orders: BTreeMap<String, super::RuleOrder>,
+    description: CatalogDescription,
+    plugins: Vec<SyntaxPlugin>,
     variants: HashMap<PluginId, BTreeMap<String, SyntaxPlugin>>,
-    groups: Vec<(PluginGroup, GroupSpec)>,
-    plugins: Vec<(SyntaxPlugin, PluginSpec)>,
-    rules: Vec<SyntaxRule>,
-    presets: Vec<PresetSpec>,
-    exports: CatalogExports,
+    orders: BTreeMap<String, RuleOrder>,
 }
 
 impl Catalog {
+    pub fn describe(&self) -> &CatalogDescription {
+        &self.description
+    }
+
     pub fn exports(&self) -> &CatalogExports {
-        &self.exports
-    }
-
-    pub fn exports_mut(&mut self) -> &mut CatalogExports {
-        &mut self.exports
-    }
-
-    fn group(&mut self, group: &PluginGroup) -> GroupId {
-        if let Some(index) = self.groups.iter().position(|(g, _)| g == group) {
-            return GroupId(index);
-        }
-
-        let parent = group.parent().map(|parent| self.group(parent));
-        let spec = GroupSpec {
-            parent,
-            name: group.name().to_owned(),
-        };
-
-        self.groups.push((group.clone(), spec));
-        GroupId(self.groups.len() - 1)
-    }
-
-    pub fn plugin(&mut self, plugin: &SyntaxPlugin) -> PluginId {
-        if let Some(index) = self.plugins.iter().position(|(p, _)| p.same(plugin)) {
-            return PluginId(index);
-        }
-
-        let group = plugin.namespace().map(|group| self.group(group));
-        let rules = plugin.rules().iter().map(|rule| self.rule(rule)).collect();
-
-        let id = PluginId(self.plugins.len());
-        let spec = PluginSpec {
-            group,
-            name: plugin.name().to_owned(),
-            rules,
-            text_provider: plugin.has_text_provider().then_some(id),
-            block_policy: plugin.has_block_policy().then_some(id),
-        };
-
-        self.plugins.push((plugin.clone(), spec));
-        id
-    }
-
-    pub fn export_plugin(&mut self, group: &str, member: &str, plugin: &SyntaxPlugin) -> PluginId {
-        let id = self.plugin(plugin);
-        let previous = self
-            .exports
-            .plugins
-            .entry(group.into())
-            .or_default()
-            .insert(member.into(), id);
-
-        assert!(
-            previous.is_none(),
-            "duplicate plugin export {group}/{member}"
-        );
-
-        id
-    }
-
-    pub fn preset(
-        &mut self,
-        definition: &GrammarBuilder,
-    ) -> Result<PresetId, markdown_parser::BuildError> {
-        // Metadata registration validates the recipe without compiling dispatch
-        // tables or invoking a preset parser for recognizer warmup.
-        let resolved = definition.resolve()?;
-        let description = resolved.describe();
-        let plugins = definition.plugins().map(|p| self.plugin(p)).collect();
-        let order = resolved.rules().map(|(_, rule)| self.rule(rule)).collect();
-
-        self.presets.push(PresetSpec {
-            plugins,
-            order,
-            description,
-        });
-
-        Ok(PresetId(self.presets.len() - 1))
-    }
-
-    fn rule(&mut self, rule: &SyntaxRule) -> RuleId {
-        if let Some(index) = self
-            .rules
-            .iter()
-            .position(|registered| registered.same(rule))
-        {
-            return RuleId(index);
-        }
-
-        let id = RuleId(self.rules.len());
-        self.rules.push(rule.clone());
-        id
+        &self.description.exports
     }
 
     pub(super) fn registered_plugin(&self, id: PluginId) -> Option<&SyntaxPlugin> {
-        self.plugins.get(id.0).map(|(plugin, _)| plugin)
+        self.plugins.get(id.0)
     }
 
     pub(super) fn plugin_export(&self, name: &str) -> Option<PluginId> {
         let (group, member) = name.split_once('/')?;
-        self.exports.plugins.get(group)?.get(member).copied()
+        self.exports().plugins.get(group)?.get(member).copied()
     }
 
-    pub fn register_order(
-        &mut self,
-        name: &str,
-        order: super::RuleOrder,
-    ) -> Result<(), markdown_parser::BuildError> {
-        if self.orders.contains_key(name) {
-            return Err(markdown_parser::BuildError::Duplicate {
-                element: name.into(),
-            });
-        }
-
-        order.validate(self)?;
-        self.orders.insert(name.into(), order);
-        Ok(())
-    }
-
-    pub fn register_variant(
-        &mut self,
-        id: PluginId,
-        name: &str,
-        syntax: &SyntaxPlugin,
-    ) -> Result<(), markdown_parser::BuildError> {
-        let Some(default) = self.registered_plugin(id) else {
-            return Err(markdown_parser::BuildError::Missing {
-                element: name.into(),
-            });
-        };
-
-        if !syntax.same_declaration(default) || name.is_empty() {
-            return Err(markdown_parser::BuildError::Missing {
-                element: format!("variant {name} of {}", default.name()),
-            });
-        }
-
-        let variants = self.variants.entry(id).or_default();
-        if variants.contains_key(name) {
-            return Err(markdown_parser::BuildError::Duplicate {
-                element: name.into(),
-            });
-        }
-
-        variants.insert(name.into(), syntax.clone());
-        Ok(())
-    }
-
-    pub(super) fn order(&self, name: &str) -> Option<&super::RuleOrder> {
+    pub(super) fn order(&self, name: &str) -> Option<&RuleOrder> {
         self.orders.get(name)
     }
 
@@ -227,35 +92,6 @@ impl Catalog {
 
     pub(super) fn order_names(&self) -> Vec<String> {
         self.orders.keys().cloned().collect()
-    }
-
-    fn group_specs(&self) -> Vec<GroupSpec> {
-        self.groups.iter().map(|(_, spec)| spec.clone()).collect()
-    }
-
-    pub fn describe(&self) -> CatalogDescription {
-        let rules = self
-            .rules
-            .iter()
-            .map(|r| RuleSpec {
-                name: r.name().map(str::to_owned),
-                phase: r.phase(),
-            })
-            .collect::<Vec<_>>();
-
-        let plugins = self
-            .plugins
-            .iter()
-            .map(|(_, spec)| spec.clone())
-            .collect::<Vec<_>>();
-
-        CatalogDescription {
-            groups: self.group_specs(),
-            plugins,
-            rules,
-            presets: self.presets.clone(),
-            exports: self.exports.clone(),
-        }
     }
 }
 

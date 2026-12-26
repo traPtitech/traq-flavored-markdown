@@ -1,7 +1,9 @@
 //! Profile policy owns feature selection and versioned rule precedence.
 
 #[cfg(feature = "syntax")]
-use markdown_grammar::{Catalog, GrammarConfiguration, GrammarConfigurationError, RuleOrder};
+use markdown_grammar::{
+    Catalog, CatalogBuilder, GrammarConfiguration, GrammarConfigurationError, RuleOrder,
+};
 #[cfg(feature = "syntax")]
 use std::sync::LazyLock;
 
@@ -48,33 +50,33 @@ impl GrammarProfile {
 }
 
 #[cfg(feature = "syntax")]
+fn build_syntax_catalog() -> Result<Catalog, markdown_parser::BuildError> {
+    let mut builder = CatalogBuilder::new();
+
+    for feature in crate::all() {
+        let id = builder.export_plugin(
+            feature.export.group,
+            feature.export.member,
+            (feature.syntax)(),
+        )?;
+
+        if feature.id == crate::FeatureId::Spoiler {
+            let bang = markdown_traq_syntax::spoiler::Delimiter::Bang.plugin();
+            builder.register_variant(id, "bang", bang)?;
+        }
+    }
+
+    for profile in [GrammarProfile::Commonmark, GrammarProfile::TraqV1] {
+        builder.register_order(&profile.recipe().order, profile.rule_order())?;
+    }
+
+    builder.build()
+}
+
+#[cfg(feature = "syntax")]
 pub fn syntax_catalog() -> &'static Catalog {
-    static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
-        let mut catalog = Catalog::default();
-
-        for feature in crate::all() {
-            let id = catalog.export_plugin(
-                feature.export.group,
-                feature.export.member,
-                (feature.syntax)(),
-            );
-
-            if feature.id == crate::FeatureId::Spoiler {
-                let bang = markdown_traq_syntax::spoiler::Delimiter::Bang.plugin();
-                catalog
-                    .register_variant(id, "bang", bang)
-                    .expect("valid spoiler variant");
-            }
-        }
-
-        for profile in [GrammarProfile::Commonmark, GrammarProfile::TraqV1] {
-            catalog
-                .register_order(&profile.recipe().order, profile.rule_order())
-                .expect("registered profile rules");
-        }
-
-        catalog
-    });
+    static CATALOG: LazyLock<Catalog> =
+        LazyLock::new(|| build_syntax_catalog().expect("valid traQ syntax catalog"));
 
     &CATALOG
 }

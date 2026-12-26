@@ -73,11 +73,11 @@ fn parse_syntax(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use markdown_grammar::RuleOrder;
+    use markdown_grammar::{CatalogBuilder, RuleOrder};
 
     #[test]
     fn compile_distinguishes_malformed_json_and_excessive_selections() {
-        let catalog = Catalog::default();
+        let catalog = CatalogBuilder::new().build().unwrap();
         let error = compile(&catalog, "{").unwrap_err();
         assert!(matches!(error.code, ErrorCode::InvalidRequest));
 
@@ -95,10 +95,10 @@ mod tests {
 
     #[test]
     fn compile_reports_unknown_order_and_plugin_paths() {
-        let mut catalog = Catalog::default();
+        let empty = CatalogBuilder::new().build().unwrap();
         let request = r#"{"order":"example/v1","plugins":[{"plugin":"example/missing"}]}"#;
 
-        let error = compile(&catalog, request).unwrap_err();
+        let error = compile(&empty, request).unwrap_err();
         assert!(matches!(error.code, ErrorCode::InvalidGrammar));
         assert_eq!(error.path.as_deref(), Some("$.order"));
 
@@ -107,7 +107,10 @@ mod tests {
             inline: vec![],
             text: vec![],
         };
-        catalog.register_order("example/v1", order).unwrap();
+
+        let mut builder = CatalogBuilder::new();
+        builder.register_order("example/v1", order).unwrap();
+        let catalog = builder.build().unwrap();
 
         let error = compile(&catalog, request).unwrap_err();
         assert!(matches!(error.code, ErrorCode::InvalidGrammar));

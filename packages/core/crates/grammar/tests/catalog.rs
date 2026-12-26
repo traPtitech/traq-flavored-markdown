@@ -1,0 +1,117 @@
+use markdown_definitions::PluginDeclaration;
+use markdown_grammar::{CatalogBuilder, GrammarCatalog, RuleOrder};
+use markdown_parser::rules::inline::{InlineRule, TextRule};
+use markdown_parser::{BuildError, SyntaxPlugin};
+
+fn syntax(declaration: &PluginDeclaration) -> SyntaxPlugin {
+    SyntaxPlugin::from_rule(
+        declaration,
+        InlineRule::new(b"!", |_, _| Ok(None)).named("note"),
+    )
+}
+
+fn order() -> RuleOrder {
+    RuleOrder {
+        block: vec![],
+        inline: vec!["custom/notes/note".into()],
+        text: vec![],
+    }
+}
+
+#[test]
+fn rejected_exports_leave_both_the_name_and_registration_ids_intact() {
+    let mut builder = CatalogBuilder::new();
+    let original = syntax(&PluginDeclaration::new("notes"));
+    let other = syntax(&PluginDeclaration::new("other"));
+    let id = builder.export_plugin("custom", "notes", &original).unwrap();
+
+    assert!(matches!(
+        builder.export_plugin("custom", "notes", &other),
+        Err(BuildError::Duplicate { .. })
+    ));
+
+    for (group, member) in [
+        ("", "other"),
+        ("custom", ""),
+        ("custom/sub", "other"),
+        ("custom", "sub/other"),
+    ] {
+        assert!(builder.export_plugin(group, member, &other).is_err());
+    }
+
+    let catalog = builder.build().unwrap();
+    let description = catalog.describe();
+
+    assert_eq!(description.plugins.len(), 1);
+    assert_eq!(description.rules.len(), 1);
+    assert_eq!(description.plugins[id.0].name, "notes");
+    assert_eq!(catalog.exports().plugins["custom"]["notes"], id);
+}
+
+#[test]
+fn profile_orders_can_precede_their_plugin_declarations() {
+    let mut builder = CatalogBuilder::new();
+    builder.register_order("v1", order()).unwrap();
+    let notes = syntax(&PluginDeclaration::new("notes"));
+    builder.export_plugin("custom", "notes", &notes).unwrap();
+
+    let catalog = builder.build().unwrap();
+    assert_eq!(GrammarCatalog::from(&catalog).orders, ["v1"]);
+}
+
+#[test]
+fn unresolved_and_duplicate_rule_paths_fail_when_the_catalog_is_built() {
+    let mut missing = CatalogBuilder::new();
+    missing.register_order("v1", order()).unwrap();
+    assert!(matches!(missing.build(), Err(BuildError::Missing { .. })));
+
+    let mut duplicate = CatalogBuilder::new();
+    let notes = syntax(&PluginDeclaration::new("notes"));
+    duplicate.export_plugin("custom", "notes", &notes).unwrap();
+
+    let mut repeated = order();
+    repeated.inline.push(repeated.inline[0].clone());
+    duplicate.register_order("v1", repeated).unwrap();
+    assert!(matches!(
+        duplicate.build(),
+        Err(BuildError::Duplicate { .. })
+    ));
+}
+
+#[test]
+fn variants_must_expose_the_same_rules_in_the_same_phases() {
+    let mut builder = CatalogBuilder::new();
+    let declaration = PluginDeclaration::new("notes");
+    let id = builder
+        .export_plugin("custom", "notes", &syntax(&declaration))
+        .unwrap();
+    let alternate =
+        SyntaxPlugin::from_rule(&declaration, TextRule::new(|_, _| Ok(())).named("note"));
+
+    builder
+        .register_variant(id, "alternate", &alternate)
+        .unwrap();
+
+    assert!(matches!(
+        builder.build(),
+        Err(BuildError::Missing { element }) if element.contains("custom/notes variant alternate")
+    ));
+}
+
+#[test]
+fn a_rule_name_can_be_shared_between_phases_but_must_be_unique_within_one() {
+    let mut notes = syntax(&PluginDeclaration::new("notes"));
+    notes.add(TextRule::new(|_, _| Ok(())).named("note"));
+
+    let mut valid = CatalogBuilder::new();
+    valid.export_plugin("custom", "notes", &notes).unwrap();
+    valid.build().unwrap();
+
+    notes.add(TextRule::new(|_, _| Ok(())).named("note"));
+    let mut invalid = CatalogBuilder::new();
+    invalid.export_plugin("custom", "notes", &notes).unwrap();
+    assert!(matches!(
+        invalid.build(),
+        Err(BuildError::DuplicateName { .. })
+    ));
+}
