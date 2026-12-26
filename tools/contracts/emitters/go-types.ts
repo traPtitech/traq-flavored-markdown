@@ -129,6 +129,8 @@ const importPaths = {
   contract:
     'github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract',
   ast: 'github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast',
+  syntax:
+    'github.com/traPtitech/traq-flavored-markdown/packages/core/go/syntax',
   traq: 'github.com/traPtitech/traq-flavored-markdown/packages/plugins/traq/go',
   binding:
     'github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm'

@@ -4,11 +4,45 @@ import {
   arrayLimits,
   contractValues
 } from '../../../packages/plugins/traq/typescript/src/generated/nodes.js'
+import { commonmarkSyntax } from '../emitters/commonmark-syntax.ts'
 import { goNodes } from '../emitters/go.ts'
 import { kotlinContracts } from '../emitters/kotlin.ts'
 import { nodeFiles } from '../emitters/nodes.ts'
 import type { ContractShape } from '../model/ir.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
+
+test('public CommonMark declarations preserve syntax order and host naming', () => {
+  const { typescript, go, kotlin } = commonmarkSyntax([
+    'core',
+    'thematic',
+    'html'
+  ])
+
+  for (const source of [typescript, go, kotlin]) {
+    expect(source.match(/commonmark\/[a-z]+/g)).toEqual([
+      'commonmark/core',
+      'commonmark/thematic',
+      'commonmark/html'
+    ])
+  }
+
+  expect(typescript).toContain('export const syntax = Object.freeze({')
+  expect(typescript).toContain('thematic: definePlugin("commonmark/thematic")')
+  expect(go).toContain('SyntaxHTML syntax.Plugin = "commonmark/html"')
+  expect(kotlin).toContain('val THEMATIC = Plugin("commonmark/thematic")')
+})
+
+test('invalid CommonMark exports fail before source generation', () => {
+  expect(() => commonmarkSyntax([])).toThrow(
+    'Missing CommonMark syntax exports'
+  )
+  expect(() => commonmarkSyntax(['core', 'html', 'core'])).toThrow(
+    'Conflicting Go identifier SyntaxCore'
+  )
+  expect(() => commonmarkSyntax(['core', 'not/a/member'])).toThrow(
+    'Invalid CommonMark syntax member'
+  )
+})
 
 test('Kotlin numeric defaults preserve the declared type', () => {
   const double = {

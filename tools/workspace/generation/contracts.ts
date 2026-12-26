@@ -1,5 +1,6 @@
 import path from 'node:path'
 
+import { commonmarkSyntax } from '../../contracts/emitters/commonmark-syntax.ts'
 import { goFrame } from '../../contracts/emitters/frame.ts'
 import { goNodes as contractGoNodes } from '../../contracts/emitters/go.ts'
 import { kotlinContracts } from '../../contracts/emitters/kotlin.ts'
@@ -13,11 +14,13 @@ import {
   nodeGroup,
   nodeGroups
 } from '../../contracts/model/groups.ts'
+import { strings } from '../../contracts/model/input.ts'
 import type { ResolvedSchema } from '../../contracts/model/ir.ts'
 import {
   parseCoreManifest,
   parseNodeManifest
 } from '../../contracts/model/manifest.ts'
+import { readJson } from '../infrastructure/json.ts'
 import {
   cargoTargetDirectory,
   kotlinSource,
@@ -183,6 +186,27 @@ async function generateContractGroup(
     ),
     typescript
   )
+
+  if (group === 'commonmark') {
+    const members = strings(
+      await readJson(path.join(input, 'syntax.json')),
+      'syntax'
+    )
+    const syntax = commonmarkSyntax(members)
+    const root = path.relative(repositoryRoot, destination)
+
+    plan.add(
+      packageName,
+      path.join(root, 'typescript/src/syntax.ts'),
+      syntax.typescript
+    )
+    plan.add(packageName, path.join(root, 'go/syntax.go'), syntax.go)
+    plan.add(
+      packageName,
+      kotlinSource(packageName, 'plugins/commonmark/Syntax.kt'),
+      syntax.kotlin
+    )
+  }
 
   return plan
 }

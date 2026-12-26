@@ -23,11 +23,23 @@
     },
     {
       "owner": "plugin-commonmark",
+      "path": "packages/plugins/commonmark/go/syntax.go"
+    },
+    {
+      "owner": "plugin-commonmark",
       "path": "packages/plugins/commonmark/kotlin/src/commonMain/kotlin/jp/traq/markdown/plugins/commonmark/GeneratedNodes.kt"
     },
     {
       "owner": "plugin-commonmark",
+      "path": "packages/plugins/commonmark/kotlin/src/commonMain/kotlin/jp/traq/markdown/plugins/commonmark/Syntax.kt"
+    },
+    {
+      "owner": "plugin-commonmark",
       "path": "packages/plugins/commonmark/typescript/src/generated/nodes.ts"
+    },
+    {
+      "owner": "plugin-commonmark",
+      "path": "packages/plugins/commonmark/typescript/src/syntax.ts"
     },
     {
       "owner": "plugin-extensions",
