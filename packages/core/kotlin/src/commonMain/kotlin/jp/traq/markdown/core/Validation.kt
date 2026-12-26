@@ -7,15 +7,40 @@ class ValidationError(
     val code: Code = Code.INVALID_DOCUMENT,
     val resource: String? = null,
     val span: Span? = null,
+    val limit: Long? = null,
+    val actual: Long? = null,
+    val nodePath: List<Long>? = null,
     cause: Throwable? = null,
 ) : IllegalArgumentException("$path: $message", cause) {
-    enum class Code { INVALID_DOCUMENT, INVALID_UTF8, RESOURCE_LIMIT }
+    enum class Code { INVALID_DOCUMENT, INVALID_EDIT, INVALID_UTF8, RESOURCE_LIMIT }
+
+    private val detail = message
+
+    init {
+        if (code == Code.RESOURCE_LIMIT) {
+            require(!resource.isNullOrEmpty() && limit != null && limit >= 0) { "Expected resource and limit" }
+            require(actual == null || actual >= 0) { "Invalid resource usage" }
+        }
+    }
+
+    internal fun atNode(indices: List<Long>): ValidationError =
+        ValidationError(path, detail, code, resource, span, limit, actual, nodePath = indices, cause = this)
 }
 
 internal fun limit(
     path: String,
     resource: String,
-): Nothing = throw ValidationError(path, "$resource limit exceeded", ValidationError.Code.RESOURCE_LIMIT, resource)
+    limit: Int,
+    actual: Long? = null,
+): Nothing =
+    throw ValidationError(
+        path,
+        "$resource limit exceeded",
+        ValidationError.Code.RESOURCE_LIMIT,
+        resource,
+        limit = limit.toLong(),
+        actual = actual,
+    )
 
 internal inline fun <T> validateAt(
     path: String,

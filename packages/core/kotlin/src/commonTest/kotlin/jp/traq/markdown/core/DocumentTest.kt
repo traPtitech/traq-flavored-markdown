@@ -59,6 +59,7 @@ class DocumentTest {
                 }
             }
         assertEquals("$.children[0].children[0].span", error.path)
+        assertEquals(listOf(0L, 0L), error.nodePath)
     }
 
     @Test
@@ -131,6 +132,18 @@ class DocumentTest {
         val unicode = failure { node("labels", span, Labels(listOf("\uD800"))) }
         assertEquals(ValidationError.Code.INVALID_UTF8, unicode.code)
         assertEquals("$.children[0].data", unicode.path)
+
+        val nested =
+            failure {
+                group()
+                group {
+                    group()
+                    group()
+                    node("unknown", Span(0, 0), Group)
+                }
+            }
+        assertEquals("$.children[1].children[2].kind", nested.path)
+        assertEquals(listOf(1L, 2L), nested.nodePath)
     }
 
     @Test
@@ -144,7 +157,11 @@ class DocumentTest {
         fun build(depth: Int) = schema.buildDocument(SourceText("")) { nested(depth) }
 
         assertEquals(documentLimits.depth, build(documentLimits.depth).nodeCount)
-        assertEquals("depth", assertFailsWith<ValidationError> { build(documentLimits.depth + 1) }.resource)
+        val depth = assertFailsWith<ValidationError> { build(documentLimits.depth + 1) }
+        assertEquals("depth", depth.resource)
+        assertEquals(documentLimits.depth.toLong(), depth.limit)
+        assertEquals(documentLimits.depth + 1L, depth.actual)
+        assertEquals(List(documentLimits.depth + 1) { 0L }, depth.nodePath)
 
         val error =
             assertFailsWith<ValidationError> {
@@ -153,5 +170,8 @@ class DocumentTest {
                 }
             }
         assertEquals("nodes", error.resource)
+        assertEquals(documentLimits.nodes.toLong(), error.limit)
+        assertEquals(documentLimits.nodes + 1L, error.actual)
+        assertEquals(listOf(documentLimits.nodes.toLong()), error.nodePath)
     }
 }

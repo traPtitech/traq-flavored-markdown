@@ -2,15 +2,17 @@ package jp.traq.markdown.core.schema
 
 import jp.traq.markdown.core.*
 
-/** A typed payload and child policy registered under one node kind. */
+/** A typed payload and structural policies registered under one node kind. */
 class NodeDefinition
     @PublishedApi
     internal constructor(
         internal val role: String,
         children: Children,
         internal val payload: RecordShape<out Payload>,
+        parents: List<String>?,
         internal val arity: ((Payload) -> Int)?,
     ) {
+        internal val parents = parents?.toList()
         internal val children =
             when (children) {
                 Children.Any, Children.Leaf -> children
@@ -22,17 +24,22 @@ class NodeDefinition
         internal fun detachedPayload(stored: Payload): Payload = if (payload.needsCopy) payload.copyChecked(stored) else stored
     }
 
-/** Register the payload shape together with the structural rules for a node kind. */
+/**
+ * Register the payload shape and structural rules for a node kind.
+ * A non-null [parents] list requires an immediate parent with one of those canonical kinds.
+ */
 inline fun <reified T : Payload> nodeDefinition(
     role: String,
     children: Children,
     payload: RecordShape<T>,
+    parents: List<String>? = null,
     noinline arity: ((T) -> Int)? = null,
 ): NodeDefinition =
     NodeDefinition(
         role,
         children,
         payload,
+        parents,
         arity?.let { count -> { count(it as T) } },
     )
 

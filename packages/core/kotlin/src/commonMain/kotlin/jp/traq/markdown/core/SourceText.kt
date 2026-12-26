@@ -19,9 +19,10 @@ class SourceText(
     val byteLength: Int get() = bytes.size
 
     init {
-        if (text.length > documentLimits.sourceBytes) limit("$.source", "source_bytes")
+        val maxBytes = documentLimits.sourceBytes
+        if (text.length > maxBytes) limit("$.source", "source_bytes", maxBytes)
         bytes = text.utf8("$.source")
-        if (byteLength > documentLimits.sourceBytes) limit("$.source", "source_bytes")
+        if (byteLength > maxBytes) limit("$.source", "source_bytes", maxBytes, byteLength.toLong())
     }
 
     override fun toString(): String = text
@@ -32,8 +33,11 @@ class SourceText(
 
     operator fun contains(span: Span): Boolean = span.start <= span.end && isBoundary(span.start) && isBoundary(span.end)
 
-    private fun checkSpan(span: Span) {
-        if (span !in this) throw ValidationError("$.span", "Span is outside source or splits UTF-8", span = span)
+    private fun checkSpan(
+        span: Span,
+        code: ValidationError.Code = ValidationError.Code.INVALID_DOCUMENT,
+    ) {
+        if (span !in this) throw ValidationError("$.span", "Span is outside source or splits UTF-8", code, span = span)
     }
 
     fun slice(span: Span): String {
@@ -69,9 +73,15 @@ class SourceText(
             var position = 0
             for ([span, replacement] in edits) {
                 if (span.start < position) {
-                    throw ValidationError("$.edits", "Source edits must be ordered and disjoint", span = span)
+                    throw ValidationError(
+                        "$.edits",
+                        "Source edits must be ordered and disjoint",
+                        ValidationError.Code.INVALID_EDIT,
+                        span = span,
+                    )
                 }
-                checkSpan(span)
+
+                checkSpan(span, ValidationError.Code.INVALID_EDIT)
                 replacement.utf8("$.edits")
                 append(slice(Span(position, span.start)))
                 append(replacement)
