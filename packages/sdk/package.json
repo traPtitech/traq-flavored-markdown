@@ -38,7 +38,7 @@
     "generate:bindings": "bun run scripts/generate-bindings.ts",
     "test": "bun test ./typescript/tests",
     "test:go": "go -C go test -count=1 ./...",
-    "typecheck": "bun run ../../scripts/tsc.ts -p typescript/tsconfig.json"
+    "typecheck": "bun run ../../scripts/typecheck-package.ts"
   },
   "devDependencies": {
     "@traq-flavored-markdown/core": "workspace:*"

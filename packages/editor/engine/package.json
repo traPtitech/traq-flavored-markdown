@@ -37,7 +37,7 @@
     "build:ts": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.build.json",
     "build:styles": "bun build typescript/src/base.css typescript/src/theme.css typescript/src/style.css --outdir dist",
     "test": "vitest run",
-    "typecheck": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.json"
+    "typecheck": "bun run ../../../scripts/typecheck-package.ts"
   },
   "dependencies": {
     "@tiptap/core": "3.35.2",
