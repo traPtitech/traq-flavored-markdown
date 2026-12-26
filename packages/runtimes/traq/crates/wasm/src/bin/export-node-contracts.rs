@@ -14,19 +14,20 @@ mod tests;
 mod compatibility_tests;
 
 use markdown_contract_export::{
-    ArtifactContract, Direction, GrammarCatalogContract, Input, Operation, Output, Provenance,
-    WasmExport, schema, write,
+    ArtifactContract, GrammarCatalogContract, Input, Operation, Output, Provenance, WasmExport,
+    write,
 };
 use markdown_runtime_abi_wasm::{
     WasmLimits,
     contracts::{ParserContract, parser_contract},
 };
-use schemars::generate::Contract;
+use std::{fs, path::Path};
+use traq_markdown_features::GrammarProfile;
 use traq_markdown_grammar::bindings::{GrammarCatalog, syntax_catalog};
 use traq_markdown_processing::extraction::{MessageExtraction, MessageExtractorOptions};
 use traq_markdown_processing::presets::traq::embedding::ReferenceEmbeddingPlan;
 use traq_markdown_processing::rendering::PlainTextRendererOptions;
-use traq_markdown_wire::nodes;
+use traq_markdown_wire::{DocumentProjections, ProjectionOptions, nodes};
 
 mod exports {
     use markdown_contract_export::wasm_export_descriptors;
@@ -38,64 +39,61 @@ fn main() -> markdown_contract_export::Result<()> {
     let directory = std::env::args_os()
         .nth(1)
         .ok_or("Pass the output directory")?;
+    let directory = Path::new(&directory);
+    let recipe = GrammarProfile::TraqV1.recipe();
+    recipe.builder(syntax_catalog())?.resolve()?;
+
+    write(directory, &artifact_contract()?)?;
+    fs::write(
+        directory.join("v1.json"),
+        serde_json::to_vec_pretty(recipe)?,
+    )?;
+    Ok(())
+}
+
+fn artifact_contract() -> markdown_contract_export::Result<
+    ArtifactContract<WasmLimits, traq_markdown_wire::SourceTextLayout>,
+> {
     // Check that metadata and codec registrations agree before writing bindings.
     let _ = nodes::codec();
 
+    let mut parser = parser_contract()?;
+    parser.request::<MessageExtractorOptions>("MessageExtractorOptions")?;
+    parser.request::<PlainTextRendererOptions>("PlainTextRendererOptions")?;
+    parser.request::<DocumentProjections>("DocumentProjections")?;
+    parser.request::<ProjectionOptions>("ProjectionOptions")?;
+    parser.response::<MessageExtraction>("MessageExtraction")?;
+    parser.response::<ReferenceEmbeddingPlan>("ReferenceEmbeddingPlan")?;
+    parser.response::<String>("Text")?;
+
     let ParserContract {
+        document_format,
         abi,
-        mut directions,
-        mut schemas,
+        schemas,
         grammar_catalog,
-    } = parser_contract()?;
-
-    directions.extend([
-        ("MessageExtractorOptions".into(), Direction::Request),
-        ("PlainTextRendererOptions".into(), Direction::Request),
-        ("MessageExtraction".into(), Direction::Response),
-        ("ReferenceEmbeddingPlan".into(), Direction::Response),
-        ("Text".into(), Direction::Response),
-        ("DocumentProjections".into(), Direction::Request),
-        ("ProjectionOptions".into(), Direction::Request),
-    ]);
-
-    schemas.extend([
-        (
-            "MessageExtractorOptions".into(),
-            schema::<MessageExtractorOptions>(Contract::Deserialize),
-        ),
-        (
-            "PlainTextRendererOptions".into(),
-            schema::<PlainTextRendererOptions>(Contract::Deserialize),
-        ),
-        (
-            "MessageExtraction".into(),
-            schema::<MessageExtraction>(Contract::Serialize),
-        ),
-        (
-            "ReferenceEmbeddingPlan".into(),
-            schema::<ReferenceEmbeddingPlan>(Contract::Serialize),
-        ),
-        ("Text".into(), schema::<String>(Contract::Serialize)),
-        (
-            "DocumentProjections".into(),
-            schema::<traq_markdown_wire::DocumentProjections>(Contract::Deserialize),
-        ),
-        (
-            "ProjectionOptions".into(),
-            schema::<traq_markdown_wire::ProjectionOptions>(Contract::Deserialize),
-        ),
-    ]);
+    } = parser;
 
     let operations = processing_operations();
-    let manifest = ArtifactContract {
-        source_text: traq_markdown_wire::binary::SOURCE_TEXT_LAYOUT,
+    Ok(ArtifactContract {
+        document_format,
+        source_text: traq_markdown_wire::SOURCE_TEXT_LAYOUT,
         processing_operations: operations.iter().map(|(name, _)| *name).collect(),
+        processing_limits: [
+            (
+                "originBytes",
+                traq_markdown_processing::MAX_ORIGIN_BYTES.try_into()?,
+            ),
+            (
+                "projectionJobs",
+                traq_markdown_wire::limits::MAX_PROJECTION_JOBS.try_into()?,
+            ),
+        ]
+        .into(),
         contract_id: env!("MARKDOWN_CONTRACT_ID").into(),
         provenance: Provenance {
             source_fingerprint: env!("MARKDOWN_SOURCE_FINGERPRINT").into(),
         },
         abi: abi.with_operations(operations)?,
-        directions,
         processing: schemas,
         grammar_catalog: GrammarCatalogContract {
             schema: grammar_catalog,
@@ -105,10 +103,8 @@ fn main() -> markdown_contract_export::Result<()> {
             wire: traq_markdown_wire::limits::metadata(),
             memory_bytes: memory::MEMORY_BYTES,
         },
-        nodes: node_metadata::export()?.nodes,
-    };
-
-    write(directory, &manifest)
+        payloads: node_metadata::export()?.resolve()?,
+    })
 }
 
 fn projection_operation(export: WasmExport, input: Input) -> Operation {

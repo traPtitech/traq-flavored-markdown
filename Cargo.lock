@@ -342,6 +342,7 @@ dependencies = [
  "markdown-ast",
  "markdown-commonmark-contracts",
  "markdown-extensions-contracts",
+ "markdown-runtime-frame",
  "markdown-traq-contracts",
  "schemars",
  "serde",
@@ -461,7 +462,6 @@ dependencies = [
  "markdown-runtime-wire",
  "schemars",
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -922,6 +922,7 @@ name = "traq-markdown-c-api"
 version = "0.1.0"
 dependencies = [
  "markdown-runtime-abi-c",
+ "markdown-runtime-frame",
  "markdown-runtime-wire",
  "serde",
  "serde_json",
@@ -1006,11 +1007,8 @@ dependencies = [
  "markdown-commonmark-contracts",
  "markdown-contract-export",
  "markdown-definitions",
- "markdown-extensions-contracts",
  "markdown-runtime-abi-wasm",
  "markdown-runtime-wire",
- "markdown-traq-contracts",
- "schemars",
  "serde",
  "serde_json",
  "traq-markdown-features",
@@ -1026,9 +1024,11 @@ dependencies = [
  "markdown-ast",
  "markdown-codec",
  "markdown-commonmark-contracts",
+ "markdown-contract-export",
  "markdown-extensions-contracts",
  "markdown-renderer",
  "markdown-runtime",
+ "markdown-runtime-frame",
  "markdown-runtime-wire",
  "markdown-traq-contracts",
  "schemars",

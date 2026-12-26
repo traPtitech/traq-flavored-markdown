@@ -1,5 +1,5 @@
 use super::{Result, Writer};
-use crate::generated_frame as tag;
+use markdown_runtime_frame::Marker;
 use traq_markdown_grammar::{MarkerKind, ParsedSyntax, Span, SyntaxMarker};
 
 fn spans(out: &mut Writer, values: &[Span]) -> Result<()> {
@@ -23,12 +23,12 @@ fn markers(out: &mut Writer, values: &[SyntaxMarker]) -> Result<()> {
                 spans: ranges,
             } => {
                 out.byte(match kind {
-                    MarkerKind::Open => tag::OPEN,
-                    MarkerKind::Close => tag::CLOSE,
-                    MarkerKind::Info => tag::INFO,
-                    MarkerKind::Separator => tag::SEPARATOR,
-                    MarkerKind::Definition => tag::DEFINITION,
-                })?;
+                    MarkerKind::Open => Marker::Open,
+                    MarkerKind::Close => Marker::Close,
+                    MarkerKind::Info => Marker::Info,
+                    MarkerKind::Separator => Marker::Separator,
+                    MarkerKind::Definition => Marker::Definition,
+                } as u8)?;
 
                 spans(out, ranges)?;
             }
@@ -38,7 +38,7 @@ fn markers(out: &mut Writer, values: &[SyntaxMarker]) -> Result<()> {
                 columns,
                 text,
             } => {
-                out.byte(tag::PREFIX)?;
+                out.byte(Marker::Prefix as u8)?;
                 spans(out, ranges)?;
                 out.count(*columns)?;
                 out.string(text)?;

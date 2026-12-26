@@ -1,18 +1,10 @@
-use traq_markdown_wire::selected_node_catalogs;
+use markdown_contract_export::{NodeManifest, Result};
+use std::collections::HashSet;
 
-pub(crate) fn export() -> markdown_contract_export::Result<markdown_contract_export::NodeManifest> {
-    let mut exporter = markdown_contract_export::NodeExporter::default();
+pub(crate) fn export() -> Result<NodeManifest> {
+    let manifest = traq_markdown_wire::node_contracts()?;
 
-    macro_rules! register {
-        ($group:literal; $($ty:ty => $kind:literal),+ $(,)?) => {
-            $(exporter.register::<$ty>($group, $kind)?;)*
-        };
-    }
-
-    selected_node_catalogs!(register);
-    let manifest = exporter.finish()?;
-
-    let expected: std::collections::HashSet<_> = traq_markdown_features::all()
+    let expected: HashSet<_> = traq_markdown_features::all()
         .iter()
         .flat_map(|feature| {
             feature
@@ -23,7 +15,7 @@ pub(crate) fn export() -> markdown_contract_export::Result<markdown_contract_exp
         })
         .collect();
 
-    let actual: std::collections::HashSet<_> = manifest.nodes.keys().map(String::as_str).collect();
+    let actual: HashSet<_> = manifest.nodes.keys().map(String::as_str).collect();
     if actual != expected {
         return Err("SDK feature payloads and exported node contracts differ".into());
     }

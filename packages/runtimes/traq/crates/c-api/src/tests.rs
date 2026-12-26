@@ -1,4 +1,5 @@
 use super::*;
+use markdown_runtime_frame::{REPLY_MAGIC, header, record, reply};
 use serde_json::{Value, json};
 
 const CORE_ONLY: &[u8] = br#"{"order":"commonmark","plugins":[{"plugin":"commonmark/core"}]}"#;
@@ -19,15 +20,11 @@ fn take(buffer: TfmBuffer) -> Value {
     serde_json::from_slice(&bytes(buffer)).unwrap()
 }
 
-fn word(bytes: &[u8], at: usize) -> usize {
-    u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize
-}
-
 fn reply_sections(bytes: &[u8]) -> (&[u8], &[u8], &[u8]) {
-    assert!(bytes.starts_with(b"TFMR"));
-    let (document, rest) = bytes[16..].split_at(word(bytes, 4));
-    let (syntax, results) = rest.split_at(word(bytes, 8));
-    assert_eq!(results.len(), word(bytes, 12));
+    assert_eq!(reply::MAGIC.get_bytes(bytes), *REPLY_MAGIC);
+    let (document, rest) = bytes[reply::SIZE..].split_at(reply::DOCUMENT.get(bytes));
+    let (syntax, results) = rest.split_at(reply::SYNTAX.get(bytes));
+    assert_eq!(results.len(), reply::RESULTS.get(bytes));
 
     (document, syntax, results)
 }
@@ -389,7 +386,7 @@ fn standalone_calls_validate_the_document_and_recover_after_errors() {
     let ast = bytes(unsafe { tfm_parse(grammar, source.as_ptr(), source.len(), 0) });
     unsafe { tfm_grammar_free(grammar) };
     let mut invalid = ast.clone();
-    invalid[16 + 12..16 + 16].copy_from_slice(&100_u32.to_le_bytes());
+    record::END_BYTE.put(&mut invalid[header::SIZE..], 100);
     let extractor = create(tfm_extractor_create, None);
     let renderer = create(tfm_renderer_create, Some(br#"{"whitespace":"preserve"}"#));
     let collapsed = create(tfm_renderer_create, None);

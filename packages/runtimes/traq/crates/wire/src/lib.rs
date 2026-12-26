@@ -3,19 +3,32 @@
 #![forbid(unsafe_code)]
 
 mod abi;
-pub mod binary;
-mod generated_frame;
-mod generated_layout;
-mod grammar;
 pub mod limits;
 mod node_catalog;
 pub mod nodes;
-mod projections;
-mod reply;
 
 pub use abi::{
-    DocumentProjections, ProjectionOptions, create_extractor, create_renderer, processing_error,
+    DocumentProjections, ProjectionOptions, SOURCE_TEXT_LAYOUT, SourceTextLayout, create_extractor,
+    create_renderer, processing_error,
 };
+
+#[cfg(feature = "contracts")]
+mod node_export;
+#[cfg(feature = "contracts")]
+pub use node_export::node_contracts;
+
+#[cfg(feature = "runtime")]
+pub mod binary;
+#[cfg(feature = "runtime")]
+mod grammar;
+#[cfg(feature = "runtime")]
+mod projections;
+#[cfg(feature = "runtime")]
+mod reply;
+
+#[cfg(feature = "runtime")]
 pub use grammar::{compile, parse, parse_with_syntax};
+#[cfg(feature = "runtime")]
 pub use projections::{ProjectionConsumers, ProjectionPlan};
+#[cfg(feature = "runtime")]
 pub use reply::{Output, source};

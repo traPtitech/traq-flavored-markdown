@@ -1,26 +1,14 @@
-use super::{Reader, Result, Writer, invalid};
-use serde::{Deserialize, Serialize};
+use super::{Layout, Reader, Result, Writer, invalid};
 use serde_json::Value;
 use std::sync::LazyLock;
 
 pub static KINDS: LazyLock<Vec<(String, Layout)>> = LazyLock::new(|| {
-    serde_json::from_str(crate::generated_layout::LAYOUT).expect("generated AST layout")
+    serde_json::from_str(include_str!(concat!(
+        env!("OUT_DIR"),
+        "/payload-layout.json"
+    )))
+    .expect("validated AST layout")
 });
-
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Layout {
-    String,
-    Boolean,
-    Uint,
-    Float,
-    Literal(String),
-    Variants(Vec<String>),
-    Nullable(Box<Self>),
-    Array(Box<Self>),
-    Object(Vec<(String, Self)>),
-    Choice(Vec<Self>),
-}
 
 // Empty records and literal fields can consume zero encoded bytes.
 pub(super) struct ElementBudget {
@@ -42,23 +30,14 @@ impl ElementBudget {
     }
 }
 
-impl Layout {
-    fn tag(&self) -> Option<&str> {
-        let Self::Object(fields) = self else {
-            return None;
-        };
+pub(super) trait PayloadCodec {
+    fn write(&self, w: &mut Writer, value: &Value) -> Result<()>;
+    fn read(&self, r: &mut Reader<'_>, elements: &mut ElementBudget) -> Result<Value>;
+    fn minimum_bytes(&self) -> usize;
+}
 
-        fields.iter().find_map(|(name, layout)| match layout {
-            Self::Literal(value) if name == "type" => Some(value.as_str()),
-            _ => None,
-        })
-    }
-
-    pub(super) fn empty(&self) -> bool {
-        matches!(self, Self::Object(fields) if fields.is_empty())
-    }
-
-    pub(super) fn write(&self, w: &mut Writer, v: &Value) -> Result<()> {
+impl PayloadCodec for Layout {
+    fn write(&self, w: &mut Writer, v: &Value) -> Result<()> {
         match self {
             Self::String => w.string(v.as_str().ok_or_else(invalid)?)?,
             Self::Boolean => w.byte(u8::from(v.as_bool().ok_or_else(invalid)?))?,
@@ -103,10 +82,13 @@ impl Layout {
                 }
             }
             Self::Choice(items) => {
-                let tag = v["type"].as_str().ok_or_else(invalid)?;
                 let index = items
                     .iter()
-                    .position(|item| item.tag() == Some(tag))
+                    .position(|item| {
+                        item.choice_tag().is_some_and(|(name, tag)| {
+                            v.get(name).and_then(Value::as_str) == Some(tag)
+                        })
+                    })
                     .ok_or_else(invalid)?;
 
                 w.count(index)?;
@@ -132,7 +114,7 @@ impl Layout {
         }
     }
 
-    pub(super) fn read(&self, r: &mut Reader<'_>, elements: &mut ElementBudget) -> Result<Value> {
+    fn read(&self, r: &mut Reader<'_>, elements: &mut ElementBudget) -> Result<Value> {
         Ok(match self {
             Self::String => Value::String(r.string()?.to_owned()),
             Self::Boolean => Value::Bool(r.boolean()?),
@@ -193,6 +175,61 @@ impl Layout {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn choices_use_the_shared_literal_and_preserve_branch_indices() {
+        for name in ["type", "kind"] {
+            let shape = json!({"choice": [
+                {"object": [[name, {"literal": "plain"}]]},
+                {"object": [["flag", "boolean"], [name, {"literal": "active"}]]}
+            ]});
+            let layout: Layout = serde_json::from_value(shape.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&layout).unwrap(), shape);
+
+            let value = json!({(name): "active", "flag": true});
+            let mut writer = Writer(vec![]);
+            layout.write(&mut writer, &value).unwrap();
+            assert_eq!(writer.0, [1, 1]);
+            assert_eq!(
+                layout
+                    .read(&mut Reader(&writer.0), &mut ElementBudget::new(0))
+                    .unwrap(),
+                value
+            );
+            assert!(
+                layout
+                    .write(&mut Writer(vec![]), &json!({(name): "other"}))
+                    .is_err()
+            );
+            assert!(
+                layout
+                    .read(&mut Reader(&[2]), &mut ElementBudget::new(0))
+                    .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn choices_require_one_consistent_and_unique_literal_per_object() {
+        let plain = json!({"object": [["kind", {"literal": "plain"}]]});
+
+        for choice in [
+            json!([]),
+            json!([{"literal": "plain"}]),
+            json!([{"object": [["kind", "string"]]}]),
+            json!([{"object": [["kind", {"literal": ""}]]}]),
+            json!([{"object": [["kind", {"literal": "a"}], ["kind", "string"]]}]),
+            json!([{"object": [["kind", {"literal": "a"}], ["type", {"literal": "b"}]]}]),
+            json!([plain, {"object": [["type", {"literal": "active"}]]}]),
+            json!([plain, plain]),
+            json!([{"object": [["nested", plain]]}]),
+        ] {
+            assert!(
+                serde_json::from_value::<Layout>(json!({"choice": choice})).is_err(),
+                "{choice}"
+            );
+        }
+    }
 
     #[test]
     fn zero_width_arrays_share_an_element_budget() {

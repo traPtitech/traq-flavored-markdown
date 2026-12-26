@@ -5,6 +5,50 @@ use markdown_definitions::WireTypeKey;
 use serde_json::Value;
 
 #[test]
+fn exported_contracts_preserve_local_definitions_and_operation_directions() {
+    use markdown_contract_export::ExportContract;
+    use serde_json::json;
+
+    let parser = crate::parser_contract().unwrap();
+    parser.validate().unwrap();
+    let artifact = crate::artifact_contract().unwrap();
+    artifact.validate().unwrap();
+    let parser = serde_json::to_value(parser).unwrap();
+    let artifact = serde_json::to_value(artifact).unwrap();
+
+    assert_eq!(parser["abi"]["error"], artifact["abi"]["error"]);
+    assert_eq!(
+        parser["grammarCatalog"],
+        artifact["grammarCatalog"]["schema"]
+    );
+    assert_eq!(artifact["abi"]["error"]["name"], "Error");
+    assert_eq!(
+        artifact["grammarCatalog"]["schema"]["name"],
+        "GrammarCatalog"
+    );
+    assert_eq!(artifact["processing"]["Text"]["name"], "Text");
+    assert_eq!(
+        artifact["processing"]["Text"]["directions"],
+        json!(["response"])
+    );
+    assert_eq!(
+        parser["schemas"]["GrammarConfiguration"]["directions"],
+        json!(["request"])
+    );
+    assert!(artifact.get("directions").is_none());
+
+    for (name, schema) in parser["schemas"].as_object().unwrap() {
+        assert_eq!(schema, &artifact["processing"][name]);
+    }
+    for node in artifact["nodes"].as_object().unwrap().values() {
+        let schema = &node["schema"];
+        assert!(schema["definitions"].is_array());
+        assert!(schema["shape"]["kind"].is_string());
+        assert!(schema.get("directions").is_none());
+    }
+}
+
+#[test]
 fn edited_grammar_matches_native_builder_and_shared_host_fixture() {
     use traq_markdown_grammar::{Parser, bindings::syntax_catalog, presets, syntax::extensions};
 
@@ -106,11 +150,14 @@ fn exported_types_cover_public_fixtures_and_roundtrip_the_native_tree() {
                 )
                 .unwrap();
 
-            let bytes = traq_markdown_wire::binary::encode(&document, true).unwrap();
-            assert_eq!(
-                traq_markdown_wire::binary::decode(&bytes).unwrap(),
-                document
-            );
+            #[cfg(feature = "runtime")]
+            {
+                let bytes = traq_markdown_wire::binary::encode(&document, true).unwrap();
+                assert_eq!(
+                    traq_markdown_wire::binary::decode(&bytes).unwrap(),
+                    document
+                );
+            }
 
             let json = nodes::codec().encode(&document).unwrap();
 

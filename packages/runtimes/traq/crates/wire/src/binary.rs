@@ -1,37 +1,27 @@
 //! TFMB documents and TFMR replies share one preorder index for nodes and source facts.
 mod layout;
-pub use layout::Layout;
+pub use markdown_runtime_frame::Layout;
 mod syntax;
 
 use crate::{
+    SOURCE_TEXT_LAYOUT,
     limits::{MAX_INPUT, MAX_OUTPUT},
     nodes::codec,
 };
-use layout::{ElementBudget, KINDS};
+use layout::{ElementBudget, KINDS, PayloadCodec};
 use markdown_ast::{AnyPayload, Document, DocumentBuilder, NodeInput, Span, ValidationLimits};
 use markdown_commonmark_contracts::Text;
 use markdown_runtime_wire::{Error, ErrorCode};
 use std::sync::LazyLock;
 use traq_markdown_grammar::ParsedSyntax;
 
-use crate::generated_frame::{
-    EXTERNAL_SOURCE, ROOT, SOURCE_TEXT, header, header::SIZE as HEADER, record,
+use markdown_runtime_frame::{
+    EXTERNAL_SOURCE, ROOT, SOURCE_TEXT, compare_utf16, header, header::SIZE as HEADER, record,
     record::SIZE as RECORD, reply,
 };
-pub use crate::generated_frame::{MAGIC, REPLY_MAGIC};
+pub use markdown_runtime_frame::{MAGIC, REPLY_MAGIC};
 
 type Result<T> = std::result::Result<T, Error>;
-
-#[derive(serde::Serialize)]
-pub struct SourceTextLayout {
-    pub kind: &'static str,
-    pub field: &'static str,
-}
-
-pub const SOURCE_TEXT_LAYOUT: SourceTextLayout = SourceTextLayout {
-    kind: "commonmark.text",
-    field: "value",
-};
 
 pub fn layout() -> &'static [(String, Layout)] {
     LazyLock::force(&KINDS).as_slice()
@@ -123,29 +113,6 @@ impl<'a> Reader<'a> {
     }
 }
 
-// The caller bounds the complete header or record before reading individual fields.
-pub(crate) struct Field<const N: usize>(pub(crate) usize);
-
-impl Field<2> {
-    fn get(self, bytes: &[u8]) -> u16 {
-        u16::from_le_bytes(bytes[self.0..self.0 + 2].try_into().unwrap())
-    }
-
-    fn put(self, bytes: &mut [u8], value: u16) {
-        bytes[self.0..self.0 + 2].copy_from_slice(&value.to_le_bytes());
-    }
-}
-
-impl Field<4> {
-    fn get(self, bytes: &[u8]) -> usize {
-        u32::from_le_bytes(bytes[self.0..self.0 + 4].try_into().unwrap()) as usize
-    }
-
-    fn put(self, bytes: &mut [u8], value: usize) {
-        bytes[self.0..self.0 + 4].copy_from_slice(&(value as u32).to_le_bytes());
-    }
-}
-
 /// The caller may supply the original source separately for a parse response.
 pub fn encode(document: &Document, include_source: bool) -> Result<Vec<u8>> {
     let mut out = Writer(Vec::new());
@@ -196,7 +163,7 @@ fn encode_reply(
     write_results: impl FnOnce(&mut Writer) -> Result<()>,
 ) -> Result<Vec<u8>> {
     let mut out = Writer(vec![0; reply::SIZE]);
-    reply::MAGIC.put(&mut out.0, u32::from_le_bytes(*REPLY_MAGIC) as usize);
+    reply::MAGIC.put_bytes(&mut out.0, *REPLY_MAGIC);
 
     let syntax = match document {
         None => None,
@@ -240,7 +207,7 @@ fn write_document(out: &mut Writer, document: &Document, include_source: bool) -
     }
 
     out.0.resize(base, 0);
-    header::MAGIC.put(&mut out.0[start..], u32::from_le_bytes(*MAGIC) as usize);
+    header::MAGIC.put_bytes(&mut out.0[start..], *MAGIC);
     header::COUNT.put(&mut out.0[start..], count);
 
     for node in document.nodes() {
@@ -248,7 +215,7 @@ fn write_document(out: &mut Writer, document: &Document, include_source: bool) -
             .payload_for_encoding(node.data())
             .ok_or_else(invalid)?;
         let kind = KINDS
-            .binary_search_by(|(key, _)| key.as_str().cmp(name))
+            .binary_search_by(|(key, _)| compare_utf16(key, name))
             .map_err(|_| invalid())?;
         let layout = &KINDS[kind].1;
         let span = node.span();
@@ -262,7 +229,7 @@ fn write_document(out: &mut Writer, document: &Document, include_source: bool) -
             } else {
                 out.string(&text.value)?;
             }
-        } else if !layout.empty() {
+        } else if !layout.is_empty_object() {
             layout.write(out, &serde_json::to_value(data).map_err(|_| invalid())?)?;
         }
 
@@ -338,9 +305,7 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
     let mut input = Reader(bytes);
     let header = input.take(HEADER)?;
 
-    if header::MAGIC.get(header) != u32::from_le_bytes(*MAGIC) as usize
-        || header::SOURCE.get(header) == EXTERNAL_SOURCE
-    {
+    if header::MAGIC.get_bytes(header) != *MAGIC || header::SOURCE.get(header) == EXTERNAL_SOURCE {
         return Err(invalid());
     }
 
@@ -471,6 +436,23 @@ mod tests {
     use traq_markdown_grammar::presets;
 
     #[test]
+    fn decode_preserves_node_limits_and_nested_record_locations() {
+        let document = presets::traq::v1::parser().parse("**text**").unwrap();
+        let mut bytes = encode(&document, true).unwrap();
+        record::KIND.put(&mut bytes[HEADER + RECORD..], u16::MAX);
+        let error = decode(&bytes).unwrap_err();
+        assert_eq!(error.node_path.as_deref(), Some([0, 0].as_slice()));
+        assert_eq!(error.path.as_deref(), Some("$.children[0].children[0]"));
+
+        let nodes = ValidationLimits::default().nodes;
+        header::COUNT.put(&mut bytes, nodes + 1);
+        let error = decode(&bytes).unwrap_err();
+        assert_eq!(error.resource.as_deref(), Some("nodes"));
+        assert_eq!(error.limit, Some(nodes as u32));
+        assert_eq!(error.actual, Some(nodes as u32 + 1));
+    }
+
+    #[test]
     fn rejects_truncation_and_inconsistent_topology() {
         let doc = presets::traq::v1::parser()
             .parse("**日😀** :stamp:")
@@ -483,18 +465,18 @@ mod tests {
         }
 
         for at in [
-            0,
-            4,
-            8,
-            12,
-            HEADER,
-            HEADER + 2,
-            HEADER + 4,
-            HEADER + 6,
-            HEADER + 8,
-            HEADER + 12,
-            HEADER + 16,
-            HEADER + RECORD + 2,
+            header::MAGIC.offset(),
+            header::COUNT.offset(),
+            header::PAYLOAD.offset(),
+            header::SOURCE.offset(),
+            HEADER + record::KIND.offset(),
+            HEADER + record::PARENT.offset(),
+            HEADER + record::END.offset(),
+            HEADER + record::FLAGS.offset(),
+            HEADER + record::START_BYTE.offset(),
+            HEADER + record::END_BYTE.offset(),
+            HEADER + record::OFFSET.offset(),
+            HEADER + RECORD + record::PARENT.offset(),
         ] {
             let mut broken = bytes.clone();
             broken[at] ^= 0xff;

@@ -1,4 +1,6 @@
 //! A Rust-owned parser with a small, language-neutral host ABI.
+#![cfg(feature = "runtime")]
+
 mod buffers;
 mod contract;
 mod exports;

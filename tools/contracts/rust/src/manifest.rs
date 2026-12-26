@@ -1,18 +1,45 @@
-use crate::StructureContract;
+use crate::{ContractSchema, StructureContract};
+use markdown_runtime_frame::{DOCUMENT_FORMAT, DocumentFormat, Layout};
+use schemars::{JsonSchema, generate::Contract};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 #[derive(Debug, Serialize)]
 pub struct NodeContract {
     pub group: String,
-    pub schema: Value,
+    pub schema: ContractSchema,
     pub structure: StructureContract,
 }
 
 #[derive(Debug, Serialize)]
 pub struct NodeManifest {
     pub nodes: BTreeMap<String, NodeContract>,
+}
+
+/// The node definitions and their binary kind IDs are resolved as a unit.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedNodes {
+    nodes: BTreeMap<String, NodeContract>,
+    payload_layout: Vec<(String, Layout)>,
+}
+
+impl NodeManifest {
+    pub fn resolve(self) -> crate::Result<ResolvedNodes> {
+        let payload_layout = crate::payload_layout(&self.nodes)?;
+
+        Ok(ResolvedNodes {
+            nodes: self.nodes,
+            payload_layout,
+        })
+    }
+}
+
+impl ResolvedNodes {
+    pub fn payload_layout(&self) -> &[(String, Layout)] {
+        &self.payload_layout
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -42,8 +69,19 @@ impl From<markdown_ast::ValidationLimits> for DocumentLimits {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CoreContract {
+    pub document_format: &'static DocumentFormat,
     pub limits: DocumentLimits,
+}
+
+impl Default for CoreContract {
+    fn default() -> Self {
+        Self {
+            document_format: &DOCUMENT_FORMAT,
+            limits: markdown_ast::ValidationLimits::default().into(),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -81,7 +119,7 @@ pub enum Output {
     Syntax,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WasmType {
     I32,
@@ -148,6 +186,30 @@ macro_rules! wasm_export_descriptors {
 }
 
 impl Operation {
+    pub(crate) fn validate(
+        &self,
+        path: &str,
+        exports: &BTreeMap<String, Signature>,
+    ) -> crate::Result<()> {
+        if self.configuration != matches!(self.result, Output::Configuration) {
+            return Err(format!("{path}.configuration: inconsistent operation result").into());
+        }
+
+        let name = self.export.name;
+        let Some(signature) = exports.get(name) else {
+            return Err(format!("{path}.export: missing export {name}").into());
+        };
+
+        if signature.params != self.export.params
+            || signature.results != self.export.results
+            || signature.results != [WasmType::I32]
+        {
+            return Err(format!("{path}.export: invalid signature for {name}").into());
+        }
+
+        Ok(())
+    }
+
     #[must_use]
     pub fn request_schema(mut self, name: &str) -> Self {
         self.request_schema = Some(name.into());
@@ -179,12 +241,12 @@ pub struct Signature {
 pub struct AbiContract {
     pub operations: BTreeMap<String, Operation>,
     pub exports: BTreeMap<String, Signature>,
-    pub error: Value,
+    pub error: ContractSchema,
 }
 
 impl AbiContract {
     pub fn buffered<'a>(
-        error: Value,
+        error: ContractSchema,
         transport: impl IntoIterator<Item = WasmExport>,
         operations: impl IntoIterator<Item = (&'a str, Operation)>,
     ) -> crate::Result<Self> {
@@ -229,7 +291,7 @@ impl AbiContract {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Direction {
     Request,
@@ -237,22 +299,92 @@ pub enum Direction {
 }
 
 #[derive(Debug, Serialize)]
+pub struct OperationSchema {
+    #[serde(flatten)]
+    pub schema: ContractSchema,
+    pub directions: BTreeSet<Direction>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParserContract {
+    pub document_format: &'static DocumentFormat,
+    pub abi: AbiContract,
+    pub schemas: BTreeMap<String, OperationSchema>,
+    pub grammar_catalog: ContractSchema,
+}
+
+impl ParserContract {
+    pub fn new(abi: AbiContract, grammar_catalog: ContractSchema) -> Self {
+        Self {
+            document_format: &DOCUMENT_FORMAT,
+            abi,
+            schemas: BTreeMap::new(),
+            grammar_catalog,
+        }
+    }
+
+    pub fn request<T: JsonSchema>(&mut self, name: &str) -> crate::Result<()> {
+        self.register::<T>(name, Direction::Request)
+    }
+
+    pub fn response<T: JsonSchema>(&mut self, name: &str) -> crate::Result<()> {
+        self.register::<T>(name, Direction::Response)
+    }
+
+    fn register<T: JsonSchema>(&mut self, name: &str, direction: Direction) -> crate::Result<()> {
+        let contract = match direction {
+            Direction::Request => Contract::Deserialize,
+            Direction::Response => Contract::Serialize,
+        };
+
+        let path = format!("$.schemas.{name}");
+        let schema = ContractSchema::of::<T>(contract, &path, Some(name))?;
+
+        match self.schemas.entry(name.into()) {
+            Entry::Vacant(entry) => {
+                entry.insert(OperationSchema {
+                    schema,
+                    directions: BTreeSet::from([direction]),
+                });
+            }
+            Entry::Occupied(mut entry) => {
+                let previous = entry.get_mut();
+                if previous.directions.contains(&direction) {
+                    return Err(format!("{path}: duplicate {direction:?} registration").into());
+                }
+
+                if previous.schema != schema {
+                    return Err(format!("{path}: conflicting contract {name}").into());
+                }
+
+                previous.directions.insert(direction);
+            }
+        }
+
+        Ok(())
+    }
+}
+
+#[derive(Debug, Serialize)]
 pub struct GrammarCatalogContract {
-    pub schema: Value,
+    pub schema: ContractSchema,
     pub value: Value,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactContract<Limits, SourceText> {
+    pub document_format: &'static DocumentFormat,
     pub source_text: SourceText,
     pub processing_operations: Vec<&'static str>,
+    pub processing_limits: BTreeMap<&'static str, u32>,
     pub contract_id: String,
     pub provenance: Provenance,
     pub abi: AbiContract,
-    pub directions: BTreeMap<String, Direction>,
-    pub processing: BTreeMap<String, Value>,
+    pub processing: BTreeMap<String, OperationSchema>,
     pub grammar_catalog: GrammarCatalogContract,
     pub limits: Limits,
-    pub nodes: BTreeMap<String, NodeContract>,
+    #[serde(flatten)]
+    pub payloads: ResolvedNodes,
 }
