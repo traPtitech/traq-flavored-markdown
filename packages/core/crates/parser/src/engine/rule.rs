@@ -122,8 +122,4 @@ impl<T: Clone> Rule<T> {
     pub(super) fn same(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.implementation, &other.implementation)
     }
-
-    pub(super) fn description(&self) -> String {
-        self.name().unwrap_or("<anonymous rule>").into()
-    }
 }

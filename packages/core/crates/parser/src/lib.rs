@@ -27,7 +27,7 @@ pub mod grammar {
 
 /// Extension-facing rule inputs, matches, and per-parse state.
 pub mod rules {
-    pub use crate::engine::{Budget, Contribution, ParseState, Rule};
+    pub use crate::engine::{Budget, ParseState, Rule, SyntaxRule};
     pub use crate::engine::{block, inline};
 }
 

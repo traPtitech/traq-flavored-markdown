@@ -74,7 +74,7 @@ pub fn plugin() -> &'static SyntaxPlugin {
 mod tests {
     use super::*;
     use markdown_parser::GrammarBuilder;
-    use markdown_parser::rules::Contribution;
+    use markdown_parser::rules::SyntaxRule;
 
     #[test]
     fn default_plugin_and_precedence_anchor_share_the_bang_rule() {
@@ -82,7 +82,7 @@ mod tests {
         assert!(std::ptr::eq(inline_rule(), Delimiter::Bang.inline_rule()));
 
         for delimiter in [Delimiter::Bang, Delimiter::Pipe] {
-            let rule = Contribution::from(delimiter.inline_rule());
+            let rule = SyntaxRule::from(delimiter.inline_rule());
             assert!(delimiter.plugin().rules()[0].same(&rule));
         }
     }

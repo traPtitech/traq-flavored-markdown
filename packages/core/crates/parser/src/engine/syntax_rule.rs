@@ -4,50 +4,51 @@ use super::{
     inline::{InlineRule, TextRule},
 };
 
+/// A rule in a plugin or grammar that groups multiple parsing phases.
 #[derive(Clone)]
-pub enum Contribution {
+pub enum SyntaxRule {
     Inline(InlineRule),
     Block(BlockRule),
     Text(TextRule),
 }
 
-impl From<InlineRule> for Contribution {
+impl From<InlineRule> for SyntaxRule {
     fn from(rule: InlineRule) -> Self {
         Self::Inline(rule)
     }
 }
 
-impl From<BlockRule> for Contribution {
+impl From<BlockRule> for SyntaxRule {
     fn from(rule: BlockRule) -> Self {
         Self::Block(rule)
     }
 }
 
-impl From<TextRule> for Contribution {
+impl From<TextRule> for SyntaxRule {
     fn from(rule: TextRule) -> Self {
         Self::Text(rule)
     }
 }
 
-impl From<&InlineRule> for Contribution {
+impl From<&InlineRule> for SyntaxRule {
     fn from(rule: &InlineRule) -> Self {
         Self::Inline(rule.clone())
     }
 }
 
-impl From<&BlockRule> for Contribution {
+impl From<&BlockRule> for SyntaxRule {
     fn from(rule: &BlockRule) -> Self {
         Self::Block(rule.clone())
     }
 }
 
-impl From<&TextRule> for Contribution {
+impl From<&TextRule> for SyntaxRule {
     fn from(rule: &TextRule) -> Self {
         Self::Text(rule.clone())
     }
 }
 
-impl Contribution {
+impl SyntaxRule {
     pub(super) fn key(&self) -> Option<(&'static str, &'static str)> {
         match self {
             Self::Inline(rule) => rule.id().map(|id| id.key()),
@@ -58,9 +59,9 @@ impl Contribution {
 
     pub fn name(&self) -> Option<&str> {
         match self {
-            Self::Inline(r) => r.name(),
-            Self::Block(r) => r.name(),
-            Self::Text(r) => r.name(),
+            Self::Inline(rule) => rule.name(),
+            Self::Block(rule) => rule.name(),
+            Self::Text(rule) => rule.name(),
         }
     }
 
@@ -82,10 +83,6 @@ impl Contribution {
     }
 
     pub(super) fn description(&self) -> String {
-        match self {
-            Self::Inline(r) => r.description(),
-            Self::Block(r) => r.description(),
-            Self::Text(r) => r.description(),
-        }
+        self.name().unwrap_or("<anonymous rule>").into()
     }
 }

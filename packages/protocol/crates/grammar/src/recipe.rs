@@ -1,6 +1,6 @@
 use super::Catalog;
 use markdown_parser::{
-    BuildError, Grammar, GrammarBuilder, ParsePhase, SyntaxPlugin, rules::Contribution,
+    BuildError, Grammar, GrammarBuilder, ParsePhase, SyntaxPlugin, rules::SyntaxRule,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -182,7 +182,7 @@ fn resolve<'a>(
     plugin: &'a SyntaxPlugin,
     path: &str,
     phase: ParsePhase,
-) -> Result<&'a Contribution, BuildError> {
+) -> Result<&'a SyntaxRule, BuildError> {
     let (_, name) = split(path)?;
     let mut rules = plugin
         .rules()

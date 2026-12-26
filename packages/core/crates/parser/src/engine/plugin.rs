@@ -1,5 +1,5 @@
 use super::{
-    Contribution, PluginGroup,
+    PluginGroup, SyntaxRule,
     block::BlockRule,
     inline::{InlineRule, TextRule},
 };
@@ -11,7 +11,7 @@ pub(super) type TextFactory = Arc<dyn Fn(String) -> AnyPayload + Send + Sync>;
 
 #[derive(Clone, Default)]
 struct Definition {
-    rules: Vec<Contribution>,
+    rules: Vec<SyntaxRule>,
     text_factory: Option<TextFactory>,
     block_policy: Option<Arc<dyn super::block::BlockPolicy>>,
 }
@@ -35,7 +35,7 @@ impl SyntaxPlugin {
     /// A plugin implementing one rule and no parser context providers.
     pub fn from_rule(
         declaration: &markdown_definitions::PluginDeclaration,
-        rule: impl Into<Contribution>,
+        rule: impl Into<SyntaxRule>,
     ) -> Self {
         let mut plugin = Self::new(declaration);
         plugin.add(rule);
@@ -62,7 +62,7 @@ impl SyntaxPlugin {
         self.declaration.namespace()
     }
 
-    pub fn rules(&self) -> &[Contribution] {
+    pub fn rules(&self) -> &[SyntaxRule] {
         &self.definition.rules
     }
 
@@ -125,7 +125,7 @@ impl SyntaxPlugin {
         self
     }
 
-    pub fn add(&mut self, rule: impl Into<Contribution>) -> &mut Self {
+    pub fn add(&mut self, rule: impl Into<SyntaxRule>) -> &mut Self {
         Arc::make_mut(&mut self.definition).rules.push(rule.into());
         self
     }
@@ -144,7 +144,7 @@ impl SyntaxPlugin {
 
     pub fn inline_rules(&self) -> impl Iterator<Item = &InlineRule> {
         self.definition.rules.iter().filter_map(|r| {
-            if let Contribution::Inline(r) = r {
+            if let SyntaxRule::Inline(r) = r {
                 Some(r)
             } else {
                 None
@@ -154,7 +154,7 @@ impl SyntaxPlugin {
 
     pub fn block_rules(&self) -> impl Iterator<Item = &BlockRule> {
         self.definition.rules.iter().filter_map(|r| {
-            if let Contribution::Block(r) = r {
+            if let SyntaxRule::Block(r) = r {
                 Some(r)
             } else {
                 None
@@ -164,7 +164,7 @@ impl SyntaxPlugin {
 
     pub fn text_rules(&self) -> impl Iterator<Item = &TextRule> {
         self.definition.rules.iter().filter_map(|r| {
-            if let Contribution::Text(r) = r {
+            if let SyntaxRule::Text(r) = r {
                 Some(r)
             } else {
                 None

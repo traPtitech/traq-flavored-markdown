@@ -1,5 +1,5 @@
 use super::{
-    Contribution, GrammarBuilder, RuleId, SyntaxPlugin,
+    GrammarBuilder, RuleId, SyntaxPlugin, SyntaxRule,
     block::{BlockDefinition, BlockRule},
     inline::{InlineRule, TextRule},
 };
@@ -36,9 +36,9 @@ impl Grammar {
 
         for (_, rule) in resolved.rules() {
             match rule {
-                Contribution::Inline(rule) => inline.push(rule.clone()),
-                Contribution::Block(rule) => block.push(rule.clone()),
-                Contribution::Text(rule) => text.push(rule.clone()),
+                SyntaxRule::Inline(rule) => inline.push(rule.clone()),
+                SyntaxRule::Block(rule) => block.push(rule.clone()),
+                SyntaxRule::Text(rule) => text.push(rule.clone()),
             }
         }
 
@@ -105,7 +105,7 @@ impl Grammar {
         self.data.definition.plugins()
     }
 
-    pub fn rules(&self) -> impl ExactSizeIterator<Item = (&SyntaxPlugin, &Contribution)> {
+    pub fn rules(&self) -> impl ExactSizeIterator<Item = (&SyntaxPlugin, &SyntaxRule)> {
         self.data.definition.ordered_rules(&self.data.order)
     }
 

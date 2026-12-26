@@ -2,7 +2,7 @@ use super::{CatalogExports, GroupId, PluginId, PresetId, RuleId};
 use markdown_parser::GrammarBuilder;
 use markdown_parser::grammar::PluginGroup;
 use markdown_parser::grammar::SyntaxPlugin;
-use markdown_parser::rules::Contribution;
+use markdown_parser::rules::SyntaxRule;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -54,7 +54,7 @@ pub struct Catalog {
     variants: HashMap<PluginId, BTreeMap<String, SyntaxPlugin>>,
     groups: Vec<(PluginGroup, GroupSpec)>,
     plugins: Vec<(SyntaxPlugin, PluginSpec)>,
-    rules: Vec<Contribution>,
+    rules: Vec<SyntaxRule>,
     presets: Vec<PresetSpec>,
     exports: CatalogExports,
 }
@@ -141,7 +141,7 @@ impl Catalog {
         Ok(PresetId(self.presets.len() - 1))
     }
 
-    fn rule(&mut self, rule: &Contribution) -> RuleId {
+    fn rule(&mut self, rule: &SyntaxRule) -> RuleId {
         if let Some(index) = self
             .rules
             .iter()

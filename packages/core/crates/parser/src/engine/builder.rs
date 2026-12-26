@@ -1,13 +1,13 @@
 use super::rule::{RuleId, RulePhase};
-use super::{BuildError, Contribution, Grammar, ParsePhase, SyntaxPlugin, rule::Rule};
+use super::{BuildError, Grammar, ParsePhase, SyntaxPlugin, SyntaxRule, rule::Rule};
 use markdown_definitions::RegistrationHandle;
 use std::collections::BinaryHeap;
 
 #[derive(Clone, Default)]
 pub struct GrammarBuilder {
     registrations: Vec<RegisteredPlugin>,
-    rules: Vec<(SyntaxPlugin, Contribution)>,
-    precedence: Vec<(Contribution, Contribution)>,
+    rules: Vec<(SyntaxPlugin, SyntaxRule)>,
+    precedence: Vec<(SyntaxRule, SyntaxRule)>,
 }
 
 #[derive(Clone)]
@@ -24,7 +24,7 @@ pub struct ResolvedGrammar<'a> {
 }
 
 impl ResolvedGrammar<'_> {
-    pub fn rules(&self) -> impl ExactSizeIterator<Item = (&SyntaxPlugin, &Contribution)> {
+    pub fn rules(&self) -> impl ExactSizeIterator<Item = (&SyntaxPlugin, &SyntaxRule)> {
         self.definition.ordered_rules(&self.order)
     }
 
@@ -156,9 +156,9 @@ impl GrammarBuilder {
         anchor: &Rule<T>,
     ) -> Result<&mut Self, BuildError>
     where
-        for<'a> Contribution: From<&'a Rule<T>>,
+        for<'a> SyntaxRule: From<&'a Rule<T>>,
     {
-        let (rule, anchor) = (Contribution::from(rule), Contribution::from(anchor));
+        let (rule, anchor) = (SyntaxRule::from(rule), SyntaxRule::from(anchor));
 
         self.index(&rule)?;
         self.index(&anchor)?;
@@ -203,7 +203,7 @@ impl GrammarBuilder {
         self.rules.len()
     }
 
-    fn index(&self, rule: &Contribution) -> Result<usize, BuildError> {
+    fn index(&self, rule: &SyntaxRule) -> Result<usize, BuildError> {
         self.rules
             .iter()
             .position(|(_, existing)| existing.same(rule))
@@ -214,10 +214,10 @@ impl GrammarBuilder {
 
     /// Both exact orders and partial constraints must respect the same mandatory edges.
     fn block_precedence(
-        rules: &[(SyntaxPlugin, Contribution)],
+        rules: &[(SyntaxPlugin, SyntaxRule)],
     ) -> Result<impl Iterator<Item = (usize, usize)>, BuildError> {
         let blocks = rules.iter().enumerate().filter_map(|(index, (_, rule))| {
-            if let Contribution::Block(block) = rule {
+            if let SyntaxRule::Block(block) = rule {
                 Some((index, block))
             } else {
                 None
@@ -291,7 +291,7 @@ impl GrammarBuilder {
         Ok(order)
     }
 
-    pub fn rules(&self) -> Result<impl Iterator<Item = &Contribution>, BuildError> {
+    pub fn rules(&self) -> Result<impl Iterator<Item = &SyntaxRule>, BuildError> {
         Ok(self
             .ordered_indices()?
             .into_iter()
@@ -309,7 +309,7 @@ impl GrammarBuilder {
     pub(super) fn ordered_rules<'a>(
         &'a self,
         order: &'a [usize],
-    ) -> impl ExactSizeIterator<Item = (&'a SyntaxPlugin, &'a Contribution)> {
+    ) -> impl ExactSizeIterator<Item = (&'a SyntaxPlugin, &'a SyntaxRule)> {
         order.iter().map(|&index| {
             let (plugin, rule) = &self.rules[index];
             (plugin, rule)
@@ -317,7 +317,7 @@ impl GrammarBuilder {
     }
 
     /// Select an exact order satisfying all existing constraints atomically.
-    pub fn reorder(&mut self, order: &[Contribution]) -> Result<&mut Self, BuildError> {
+    pub fn reorder(&mut self, order: &[SyntaxRule]) -> Result<&mut Self, BuildError> {
         if order.len() != self.rules.len() {
             return Err(BuildError::Missing {
                 element: "complete registered rule order".into(),
