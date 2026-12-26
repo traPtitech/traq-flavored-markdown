@@ -161,11 +161,12 @@ restores the configuration. Malformed responses close the affected session.
 
 ## Analysis and presentation
 
-`grammar.withOutput(combine(outputs))` prepares native jobs and synchronous
-host transformations. Native jobs must be associated with the parser's runtime.
-Rust parses once, evaluates the native jobs and returns the AST only when a host
-callback requests it. The host binds the reply to the original Markdown,
-validates its structure and passes the same document to every callback.
+Applications can reuse an output definition across compatible runtimes.
+`grammar.withOutput(output)` prepares native jobs and synchronous host
+transformations. Rust parses once and returns a tree when an output requests
+one. The host validates the reply against the original Markdown and shares
+the document among callbacks. For an existing tree, `runtime.prepare(output)`
+creates a processor that evaluates the same jobs on the supplied document.
 
 The traQ profile derives message outputs from a single AST input. The SDK
 evaluates shared input steps once per parse, even inside nested combinations.

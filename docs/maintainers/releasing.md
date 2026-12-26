@@ -56,8 +56,10 @@ bun run release -- v0.1.8 --inspect
 Go requirements including the example, and `go.work` replacements. It does not
 commit, tag, or publish. The lower-level `scripts/release-go.ts` commands remain
 available for isolated module diagnostics. `bun run check` verifies generated
-sources, semantic contract identity, source provenance, matching Wasm bytes,
-and a temporary Go consumer with `GOWORK=off`.
+sources and compares the ABI, semantic contract and source fingerprint of the
+tracked Go Wasm with a fresh build. Binary hashes can differ across toolchains.
+A temporary Go consumer with `GOWORK=off` loads the tracked Wasm, compiles v1,
+parses a message, processes an existing document and closes the handles.
 
 ## Normal release
 

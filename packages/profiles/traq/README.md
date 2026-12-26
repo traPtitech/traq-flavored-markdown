@@ -111,7 +111,8 @@ Use `prepared.renderStandard()`, `prepared.renderCondensed({ omitTrailingLinks: 
 the full document or a subtree, use `renderers.standard.render(document, { roots: [node] })`.
 Use `renderers.standard.output` or `createHtmlRenderer().output` to include a
 complete rendering in `combine(...)` or `grammar.withOutput(...)`.
-For attachments, citations and references, use `runtime.createMessageExtractor({ origin })`.
+For attachments, citations and references, add `extractMessage({ origin })`
+to the combined output.
 
 ### Customize HTML
 

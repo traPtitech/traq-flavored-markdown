@@ -174,11 +174,9 @@ during shutdown. Closing a runtime closes its grammars and processors.
 Closing a grammar closes its parsers. You can close a single parser and
 continue using others that share its grammar.
 
-The standalone `plainText` and `extractMessage` definitions can be reused
-across runtimes. A renderer or extractor created by a specific runtime
-can also serve as an output in that runtime. Prepared parsers and processors
-keep their settings after the original consumer closes. Kotlin transformations
-run after reply validation, outside the session lock.
+Reuse `plainText` and `extractMessage` definitions across parsers, processors
+and runtimes. Kotlin transformations run after reply validation, outside
+the session lock.
 
 - `ValidationError` reports local source and document errors, including
   invalid Unicode (`INVALID_UTF8`) and invalid source edits (`INVALID_EDIT`).
@@ -186,8 +184,8 @@ run after reply validation, outside the session lock.
   Inspect `error.code`, `error.path` and `error.span`. When present,
   `error.nodePath` lists zero-based child indices starting at the root.
 - `ProtocolException` reports malformed replies or incompatible contracts.
-- `IllegalArgumentException` reports invalid combinations, including outputs
-  from another runtime. `IllegalStateException` reports closed handles.
+- `IllegalArgumentException` reports invalid combinations.
+  `IllegalStateException` reports closed handles.
 
 For `RESOURCE_LIMIT`, inspect `resource` and `limit` on the diagnostic.
 `actual` gives the measured usage when available. A failed `compile`,

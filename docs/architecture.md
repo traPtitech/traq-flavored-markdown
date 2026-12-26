@@ -130,9 +130,10 @@ crate depends on the grammar and processing crates and has no host-specific stat
   The traQ processing extension declares its signatures alongside the runtime.
 - `traq-markdown-c-api` exposes the [native C ABI](../packages/runtimes/traq/include/traq_markdown.h).
   A grammar handle parses documents with optional syntax. A prepared parser
-  retains the grammar and its native consumers across calls. Standalone extraction and plain-text rendering use
-  independent, reusable handles and accept a serialized document without
-  a live parser. Calls borrow host input and return independently owned buffers.
+  retains the grammar and its native jobs across calls. A processor runs those
+  jobs on a serialized document. The C ABI also exposes independent handles for
+  extraction and plain-text rendering. Calls borrow host input and return
+  independently owned buffers.
   The generated C header and library expose the same C ABI ID for callers to
   compare before passing handles or buffers. The native runtime reports its
   wire contract ID, payload layout and shared resource limits.
@@ -200,8 +201,9 @@ the SDK checks the requested sections and result count. The document and
 syntax share a preorder index. Each native job receives one result in order.
 
 Workspace descriptors declare owners and permitted dependency directions.
-Actual npm, Cargo, and Go graphs are read separately. Package ordering and npm
-peer dependencies do not implicitly define cross-language ownership rules.
+The checks read npm, Cargo and Go graphs and inspect Gradle's production
+source sets. Cross-language ownership rules are independent of package order
+and npm peer dependencies.
 
 Plugin-owned feature catalogs are the single source of payload membership and
 contract metadata. The traQ profile selects public exports, factories and
