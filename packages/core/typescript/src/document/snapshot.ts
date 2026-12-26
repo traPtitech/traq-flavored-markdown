@@ -1,20 +1,12 @@
-import type { Node, NodeVariant, Span } from '../ast.js'
 import { utf8ByteLength } from '../boundary.js'
 import { JsonBoundaryError, JsonSnapshot } from '../bounded-json.js'
-import type { DocumentLimits } from '../document.js'
 import { DocumentValidationError } from '../errors.js'
 import { documentLimits } from '../generated/limits.js'
 import { SourceText } from '../source.js'
-import type { DocumentTree } from '../spi.js'
-import {
-  type FlatInput,
-  type SiblingReader,
-  documentField,
-  plainRecord,
-  readDocumentInput
-} from './readers.js'
-
-export { FlatInput, type FlatRecord } from './readers.js'
+import type { Node, NodeVariant, Span } from '../tree.js'
+import { type DecodedDocument, documentField, plainRecord } from './input.js'
+import { type DocumentLimits, readDocumentLimits } from './limits.js'
+import { type SiblingReader, readDocumentInput } from './readers.js'
 
 export type Location<Variant extends NodeVariant = NodeVariant> = {
   readonly ancestors: readonly Node<Variant>[]
@@ -79,40 +71,6 @@ function payloadFailure(
   throw new DocumentValidationError(cause.message, detail)
 }
 
-export function readDocumentLimits(
-  limits: Readonly<DocumentLimits>
-): DocumentLimits {
-  plainRecord(limits, '$.limits', [
-    'sourceBytes',
-    'payloadBytes',
-    'nodes',
-    'depth'
-  ])
-
-  const limit = (name: keyof DocumentLimits) => {
-    const value = documentField(limits, name, '$.limits')
-    if (
-      typeof value !== 'number' ||
-      !Number.isSafeInteger(value) ||
-      value < 0
-    ) {
-      throw new DocumentValidationError(
-        'Document limits must be finite nonnegative integers',
-        { path: '$.limits.' + name }
-      )
-    }
-
-    return value
-  }
-
-  return {
-    sourceBytes: limit('sourceBytes'),
-    payloadBytes: limit('payloadBytes'),
-    nodes: limit('nodes'),
-    depth: limit('depth')
-  }
-}
-
 function snapshotSource(source: string, limit: number) {
   try {
     const actual = source.length > limit ? undefined : utf8ByteLength(source)
@@ -172,10 +130,19 @@ function snapshotSpan(
   return Object.freeze({ start, end })
 }
 
+export interface DocumentSnapshot {
+  readonly source: SourceText
+  readonly children: readonly Node[]
+  readonly records: readonly SnapshotRecord[]
+  readonly ids: Pick<WeakMap<Node, number>, 'get'>
+  readonly depth: number
+  readonly payloadBytes: number
+}
+
 export function snapshotDocument(
-  document: DocumentTree | FlatInput,
+  document: DecodedDocument,
   limits: Readonly<DocumentLimits>
-) {
+): DocumentSnapshot {
   const bound = readDocumentLimits(limits)
   const input = readDocumentInput(document)
   const source = snapshotSource(input.source, bound.sourceBytes)

@@ -1,63 +1,10 @@
-import { dataField } from '../boundary.js'
 import { DocumentValidationError } from '../errors.js'
-import type { DocumentTree, NodeInput } from '../spi.js'
-
-export interface FlatRecord {
-  readonly node: NodeInput
-  readonly parent: number
-  readonly end: number
-}
-
-/** Preorder input supplied by a document codec. IDs belong to this snapshot. */
-export class FlatInput {
-  constructor(
-    readonly source: string,
-    readonly records: readonly FlatRecord[]
-  ) {}
-}
-
-export function plainRecord(
-  value: unknown,
-  path: string,
-  fields: readonly string[]
-): asserts value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new DocumentValidationError('Expected a JSON document object', {
-      path
-    })
-  }
-
-  const prototype = Object.getPrototypeOf(value)
-  if (prototype !== Object.prototype && prototype !== null) {
-    throw new DocumentValidationError('Expected a JSON document object', {
-      path
-    })
-  }
-
-  for (const key in value) {
-    if (!Object.hasOwn(value, key)) continue
-
-    if (!fields.includes(key)) {
-      throw new DocumentValidationError(
-        'Unexpected document property: ' + key.slice(0, 80),
-        { path }
-      )
-    }
-
-    documentField(value, key, path)
-  }
-}
-
-export function documentField(value: object, key: string, path = '$'): unknown {
-  try {
-    return dataField(value, key)
-  } catch (cause) {
-    throw new DocumentValidationError('JSON accessors are not supported', {
-      path: path + '.' + key,
-      cause
-    })
-  }
-}
+import {
+  type DecodedDocument,
+  FlatInput,
+  documentField,
+  plainRecord
+} from './input.js'
 
 interface InputNode {
   readonly node: Record<string, unknown>
@@ -146,7 +93,7 @@ function flatReader(
   }
 }
 
-export function readDocumentInput(document: DocumentTree | FlatInput) {
+export function readDocumentInput(document: DecodedDocument) {
   if (!(document instanceof FlatInput)) {
     plainRecord(document, '$', ['source', 'children'])
   }

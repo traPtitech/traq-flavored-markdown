@@ -1,4 +1,4 @@
-import type { Span } from './ast.js'
+import type { Span } from './tree.js'
 
 /** Invalid byte range or replacement in an ordered source edit sequence. */
 export class SourceEditError extends TypeError {

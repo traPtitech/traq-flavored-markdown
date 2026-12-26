@@ -1,9 +1,9 @@
-import type { DeepReadonly, Node, NodeVariant } from './ast.js'
+import type { DecodedDocument } from './document/input.js'
+import { type DocumentLimits, readDocumentLimits } from './document/limits.js'
 import {
-  type FlatInput,
+  type DocumentSnapshot,
   type Location,
   locationAt,
-  readDocumentLimits,
   snapshotDocument
 } from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
@@ -11,16 +11,9 @@ import { documentLimits } from './generated/limits.js'
 import type { NodeDefinition } from './nodes.js'
 import { DocumentSchema, selectSchema } from './schema.js'
 import type { SourceText } from './source.js'
-import type { DocumentInput, DocumentTree } from './spi.js'
+import type { DeepReadonly, Node, NodeVariant } from './tree.js'
 
-export { documentLimits } from './generated/limits.js'
-
-export interface DocumentLimits {
-  sourceBytes: number
-  payloadBytes: number
-  nodes: number
-  depth: number
-}
+export type DocumentInput = DecodedDocument | Document
 
 export interface DocumentOptions<Variant extends NodeVariant = NodeVariant> {
   schema?: DocumentSchema<Variant> | undefined
@@ -37,13 +30,13 @@ export interface SyntaxDocument<
   syntaxFor(node: Node): Facts | undefined
 }
 
-const validating = new WeakSet<ReturnType<typeof snapshotDocument>>()
+const validating = new WeakSet<DocumentSnapshot>()
 
 /** One schema's view of an immutable snapshot shared by all readers. */
 export class Document<Variant extends NodeVariant = NodeVariant> {
   readonly children: readonly Node<Variant>[]
   readonly source: SourceText
-  readonly #snapshot: ReturnType<typeof snapshotDocument>
+  readonly #snapshot: DocumentSnapshot
   readonly #schema: DocumentSchema | undefined
 
   constructor(
@@ -52,7 +45,7 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   )
 
   constructor(
-    document: DocumentTree | FlatInput,
+    document: DecodedDocument,
     ...options: NodeVariant extends Variant
       ? [options?: Omit<DocumentOptions<Variant>, 'schema'>]
       : never
@@ -92,8 +85,7 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
     }
 
     this.#schema = schema
-    this.children = this.#snapshot
-      .children as unknown as readonly Node<Variant>[]
+    this.children = this.#snapshot.children as readonly Node<Variant>[]
     this.source = this.#snapshot.source
 
     Object.freeze(this)

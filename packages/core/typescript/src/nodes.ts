@@ -1,7 +1,5 @@
-import type { DeepReadonly, Node, NodeVariant } from './ast.js'
+import type { DeepReadonly, Node, NodeVariant } from './tree.js'
 import { type Check, type Shape, fields, object } from './validation.js'
-
-export type { NodeVariant } from './ast.js'
 
 export type NodeRole = 'block' | 'inline' | 'structural' | 'opaque'
 

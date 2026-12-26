@@ -1,6 +1,6 @@
-import type { Span } from './ast.js'
 import { utf8ByteLength } from './boundary.js'
 import { SourceEditError } from './errors.js'
+import type { Span } from './tree.js'
 
 export interface SourceEdit {
   span: Span

@@ -1,4 +1,3 @@
-import type { DeepReadonly, NodeVariant } from './ast.js'
 import type { Document, SyntaxDocument } from './document.js'
 import { type SnapshotRecord, locationAt } from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
@@ -8,6 +7,7 @@ import {
   isOwnedDefinition,
   validateStructure
 } from './nodes.js'
+import type { DeepReadonly, NodeVariant } from './tree.js'
 
 export const selectSchema = Symbol('selectSchema')
 
