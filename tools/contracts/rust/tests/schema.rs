@@ -79,16 +79,20 @@ fn references_preserve_declaration_order_and_resolve_tagged_aliases() {
 }
 
 #[test]
-fn folds_an_identically_named_reference_into_its_root() {
+fn folding_a_definition_into_its_root_preserves_other_references_to_it() {
     let schema = resolved(json!({
         "title":"Root", "$ref":"#/$defs/Root",
-        "$defs":{"Root":{"type":"integer","format":"uint8"}}
+        "$defs":{
+            "Root":{"type":"integer","format":"uint8"},
+            "Alias":{"$ref":"#/$defs/Root"}
+        }
     }));
 
     assert_eq!(
         schema,
         json!({
-            "name":"Root","shape":{"kind":"integer","format":"uint8","min":0,"max":255},"definitions":[]
+            "name":"Root","shape":{"kind":"integer","format":"uint8","min":0,"max":255},
+            "definitions":[{"name":"Alias","shape":{"kind":"reference","name":"Root"}}]
         })
     );
 }
@@ -139,6 +143,28 @@ fn lengths_support_the_full_javascript_safe_integer_range() {
     let oversized = json!({"type":"array", "items":{"type":"string"}, "maxItems":SAFE + 1});
     let error = ContractSchema::from_schema(&oversized, "$.contract", Some("Root")).unwrap_err();
     assert!(error.to_string().contains("$.contract.maxItems"));
+}
+
+#[test]
+fn nullable_literals_and_enums_require_an_explicit_null_alternative() {
+    for (keyword, value, expected) in [
+        ("const", json!("a"), json!({"kind":"literal","value":"a"})),
+        ("enum", json!(["a"]), json!({"kind":"enum","values":["a"]})),
+    ] {
+        let combined = json!({"type":["string","null"], (keyword):value});
+        let error = ContractSchema::from_schema(&combined, "$.contract", Some("Root"))
+            .unwrap_err()
+            .to_string();
+
+        assert!(error.contains(&format!("$.contract.{keyword}")), "{error}");
+
+        let schema = resolved(json!({
+            "title":"Root",
+            "anyOf":[{"type":"string", (keyword):value}, {"type":"null"}]
+        }));
+
+        assert_eq!(schema["shape"], json!({"kind":"nullable","inner":expected}));
+    }
 }
 
 #[test]

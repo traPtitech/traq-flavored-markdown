@@ -28,7 +28,37 @@ impl<'a> Resolver<'a> {
             });
         }
 
-        match schema.get("type") {
+        let kind = schema.get("type");
+
+        // Literal constraints apply to the entire value, including a possible null.
+        if let Some(value) = schema.get("const") {
+            keys(schema, path, &["type", "const"])?;
+
+            if let Some(text) = value.as_str()
+                && kind.is_none_or(|kind| kind == "string")
+            {
+                return Ok(Shape::Literal {
+                    value: text.to_owned(),
+                });
+            }
+
+            return Err(format!("{path}.const: expected a string literal").into());
+        }
+
+        if let Some(values) = schema.get("enum") {
+            keys(schema, path, &["type", "enum"])?;
+            let values = unique_strings(values, &format!("{path}.enum"))?;
+
+            if kind.and_then(Value::as_str) != Some("string") || values.is_empty() {
+                return Err(format!("{path}.enum: expected a nonempty string enum").into());
+            }
+
+            return Ok(Shape::Enum {
+                values: values.into_iter().map(str::to_owned).collect(),
+            });
+        }
+
+        match kind {
             Some(types @ Value::Array(_)) => {
                 let (inner, _) = nullable_pair(types, path, |v| v == "null")?;
 
@@ -41,33 +71,6 @@ impl<'a> Resolver<'a> {
     }
 
     fn typed(&mut self, schema: &'a Value, kind: Option<&Value>, path: &str) -> Result<Shape> {
-        if let Some(value) = schema.get("const") {
-            keys(schema, path, &["type", "const"])?;
-
-            if let Some(text) = value.as_str()
-                && kind.is_none_or(|kind| kind == "string")
-            {
-                return Ok(Shape::Literal {
-                    value: text.to_owned(),
-                });
-            }
-
-            return Err(format!("{path}: expected a string literal").into());
-        }
-
-        if let Some(values) = schema.get("enum") {
-            keys(schema, path, &["type", "enum"])?;
-            let values = unique_strings(values, &format!("{path}.enum"))?;
-
-            if kind.and_then(Value::as_str) != Some("string") || values.is_empty() {
-                return Err(format!("{path}: expected a nonempty string enum").into());
-            }
-
-            return Ok(Shape::Enum {
-                values: values.into_iter().map(str::to_owned).collect(),
-            });
-        }
-
         match kind.and_then(Value::as_str) {
             Some("boolean") => {
                 keys(schema, path, &["type"])?;

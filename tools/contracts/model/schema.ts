@@ -72,7 +72,10 @@ export function inspectSchema(schema: ResolvedSchema, path = schema.name) {
   const root = expand(schema.shape)
   const referenced = [...resolved.keys()]
 
-  // The generator also emits definitions outside the root's reachable graph.
+  // Unused declarations can name a definition folded into the root.
+  local.set(schema.name, schema)
+  resolved.set(schema.name, root)
+
   for (const name of local.keys()) follow(name)
 
   return { root, referenced }

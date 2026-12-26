@@ -107,6 +107,8 @@ test('references are local, acyclic and reachable only through the root', () => 
 
   for (const invalid of [
     { ...value, shape: ref('Missing') },
+    { ...value, shape: ref('Root') },
+    schema('Root', ref('Alias'), [{ name: 'Alias', shape: ref('Root') }]),
     {
       ...value,
       definitions: [
@@ -134,8 +136,34 @@ test('references are local, acyclic and reachable only through the root', () => 
   }
 })
 
+test('unused aliases can refer to a definition folded into the root', () => {
+  const value = schema('Root', uint('uint8'), [
+    { name: 'Alias', shape: ref('Root') }
+  ])
+
+  expect(inspectSchema(parseSchema(value, '$.root'))).toEqual({
+    root: uint('uint8'),
+    referenced: []
+  })
+})
+
 const variant = (field: string, tag: string) =>
   object({ [field]: { kind: 'literal', value: tag } })
+
+test('unused unions can use the root as a named discriminator value', () => {
+  const value = schema('Tag', { kind: 'literal', value: 'ok' }, [
+    {
+      name: 'Result',
+      shape: {
+        kind: 'union',
+        discriminator: 'kind',
+        variants: [object({ kind: ref('Tag') }), variant('kind', 'failure')]
+      }
+    }
+  ])
+
+  expect(inspectSchema(value).referenced).toEqual([])
+})
 
 test('variant and tag aliases leave named fields intact for host declarations', () => {
   const union = {
