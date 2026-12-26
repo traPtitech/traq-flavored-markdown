@@ -599,6 +599,45 @@ fn rejected_block_matches_do_not_commit_state() {
 }
 
 #[test]
+fn block_bodies_cannot_replay_definitions_from_adjacent_lines() {
+    for body_start in [0, 2] {
+        let mut implementation = plugin();
+
+        implementation.add(
+            BlockRule::new(move |input, _| {
+                if input.current() == "def" {
+                    return Ok(Some(BlockStart::ignore(input.start + 1)));
+                }
+
+                let first = markdown_parser::rules::block::LineIndex::new(body_start);
+                let block = input.blocks(
+                    input.start + 1,
+                    Text("outer".into()).into(),
+                    first..first + 1,
+                )?;
+
+                Ok(Some(BlockStart::Complete(block)))
+            })
+            .named("outer"),
+        );
+
+        let error = parser(&implementation)
+            .parse("def\nouter\ndef")
+            .unwrap_err();
+
+        assert!(matches!(
+            error,
+            ParseError::InvalidRuleOutput {
+                phase: markdown_parser::ParsePhase::Block,
+                rule: Some(ref name),
+                position: 4,
+                ..
+            } if name == "outer"
+        ));
+    }
+}
+
+#[test]
 fn accepted_block_commits_obey_the_work_budget() {
     let mut plugin = plugin();
 

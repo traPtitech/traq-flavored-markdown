@@ -53,6 +53,11 @@ impl BlockInput<'_> {
         payload: AnyPayload,
         body: Range<LineIndex>,
     ) -> Result<CompletedBlock, ParseError> {
+        // Definitions may update parser state without producing a node whose span we can check.
+        if body.start < self.start || body.end > end {
+            return Err(ParseError::InternalError);
+        }
+
         self.matched(end, payload, DraftContent::Blocks(self.body(body)?))
     }
 }
