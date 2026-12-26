@@ -229,6 +229,102 @@ fn invalid_payload_diagnostics_keep_the_original_tree_location() {
 }
 
 #[test]
+fn unmatched_scalars_charge_their_utf8_bytes_and_share_one_literal_token() {
+    let source = "aé日😀";
+    let scalars = source.chars().count();
+
+    for try_rule in [false, true] {
+        let mut implementation = plugin();
+
+        if try_rule {
+            implementation.add(InlineRule::new(b"", |_, _| Ok(None)).named("declined"));
+        }
+
+        let parser = parser(&implementation);
+        let scan_work = source.len() + scalars * (1 + usize::from(try_rule));
+        let limits = ParseLimits {
+            tokens: 1,
+            work: scan_work - 1,
+            ..ParseLimits::default()
+        };
+
+        let error = parser
+            .clone()
+            .with_limits(limits)
+            .parse_inline(source)
+            .unwrap_err();
+
+        assert!(matches!(
+            error,
+            ParseError::ResourceLimit {
+                resource: markdown_parser::ParseResource::Work,
+                limit,
+                actual: Some(actual),
+                validation: None,
+            } if limit == limits.work && actual == scan_work
+        ));
+
+        // Building one text token and validating its node each cost one more unit.
+        let document = parser
+            .with_limits(ParseLimits {
+                work: scan_work + 2,
+                ..limits
+            })
+            .parse_inline(source)
+            .unwrap();
+
+        assert_eq!(document.node_count(), 1);
+        let node = document.first_child().unwrap();
+
+        assert_eq!(
+            node.span(),
+            Span {
+                start: 0,
+                end: source.len()
+            }
+        );
+        assert_eq!(node.payload::<Text>(), Some(&Text(source.into())));
+    }
+}
+
+#[test]
+fn invalid_actions_after_unmatched_text_report_the_rule_that_accepted() {
+    let mut implementation = plugin();
+    implementation.add(InlineRule::new(b"", |_, _| Ok(None)).named("declined"));
+
+    implementation.add(
+        InlineRule::new(b"!", |input, _| {
+            Ok(Some(InlineMatch {
+                end: input.position + 1,
+                action: InlineAction::TrimmedNode {
+                    trim: 1,
+                    payload: Text("!".into()).into(),
+                    syntax: None,
+                },
+            }))
+        })
+        .named("split-scalar"),
+    );
+
+    let error = parser(&implementation)
+        .parse_inline("😀\r\n日!")
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            ParseError::InvalidRuleOutput {
+                phase: markdown_parser::ParsePhase::Inline,
+                rule: Some(ref name),
+                position: 9,
+                ..
+            } if name == "split-scalar"
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn unsuccessful_rules_still_consume_the_work_budget() {
     let mut plugin = plugin();
 

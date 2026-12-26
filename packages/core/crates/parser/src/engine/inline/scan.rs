@@ -102,26 +102,21 @@ pub(in crate::engine) fn parse(
 
     while state.position < source.text().len() {
         state.budget.spend(1)?;
-        let (key, result) = find_match(&mut state, grammar, parse_state)?;
-        let rule = key.map(|key| &grammar.inline_rules()[key]);
+
+        let Some((rule_index, result)) = find_match(&mut state, grammar, parse_state)? else {
+            apply::unmatched(&mut state)?;
+            continue;
+        };
+
+        let rule_name = grammar.inline_rules()[rule_index].name();
         let position = source.source_offset(source.offset(state.position)?)?.get();
 
         validate_match(source, state.position, &result).map_err(|reason| {
-            ParseError::invalid_rule(
-                ParsePhase::Inline,
-                rule.and_then(|rule| rule.name()),
-                position,
-                reason,
-            )
+            ParseError::invalid_rule(ParsePhase::Inline, rule_name, position, reason)
         })?;
 
-        apply::matched(&mut state, key.unwrap_or(0), result).map_err(|error| {
-            error.at_rule(
-                ParsePhase::Inline,
-                rule.and_then(|rule| rule.name()),
-                position,
-            )
-        })?;
+        apply::matched(&mut state, rule_index, result)
+            .map_err(|error| error.at_rule(ParsePhase::Inline, rule_name, position))?;
     }
 
     delimiters::balance(&mut state.tokens, &mut state.delimiters, state.budget)?;
@@ -134,12 +129,12 @@ fn find_match(
     state: &mut State<'_, '_>,
     grammar: &Grammar,
     parse_state: &ParseState,
-) -> Result<(Option<usize>, InlineMatch), ParseError> {
+) -> Result<Option<(usize, InlineMatch)>, ParseError> {
     let candidates = grammar.inline_candidates(state.source.text().as_bytes()[state.position]);
 
-    for &key in candidates {
+    for &rule_index in candidates {
         state.budget.spend(1)?;
-        let rule = &grammar.inline_rules()[key];
+        let rule = &grammar.inline_rules()[rule_index];
 
         let input = InlineInput {
             source: state.source,
@@ -157,26 +152,17 @@ fn find_match(
             },
         };
 
-        let position = state
-            .source
-            .source_offset(state.source.offset(state.position)?)?
-            .get();
+        let position = state.source.source_offset(input.position)?.get();
+
         if let Some(result) = rule
             .parse(&input, state.budget)
             .map_err(|error| error.at_rule(ParsePhase::Inline, rule.name(), position))?
         {
-            return Ok((Some(key), result));
+            return Ok(Some((rule_index, result)));
         }
     }
 
-    let end = state.position
-        + state.source.text()[state.position..]
-            .chars()
-            .next()
-            .ok_or(ParseError::InternalError)?
-            .len_utf8();
-
-    Ok((None, InlineMatch::literal(state.source.offset(end)?)))
+    Ok(None)
 }
 
 fn validate_match(
