@@ -43,16 +43,32 @@ rendering.createHtmlRenderer({ images: { validate: () => true, domains: [] } })
 
 const messageOptions: rendering.MessageViewOptions = {
   origin: 'https://q.example.test',
-  configure({ standard, condensed }) {
-    standard.wrap(definitions.Strong, (_node, _context, next) => next())
-    condensed.replace(definitions.Strong, (_node, context) =>
-      context.renderChildren()
-    )
-  }
+  renderers: rendering.createMessageRenderers({
+    plugins: {
+      standard: [
+        handlers =>
+          handlers.wrap(definitions.Strong, (_node, _context, next) => next())
+      ],
+      condensed: [
+        handlers =>
+          handlers.replace(definitions.Strong, (_node, context) =>
+            context.renderChildren()
+          )
+      ]
+    }
+  })
 }
 
 const messageView: rendering.MessageView =
   rendering.createMessageView(messageOptions)
+
+const rich = rendering.createMessageRenderers(
+  rendering.withDefaultAdapters({
+    serialize: dom(),
+    plugins: { shared: [rendering.defineRenderPlugin(() => {})] }
+  })
+)
+rich.standard.render(parser.parse('text')).mount(document.body)
 
 const message = messageView.prepare(parser.parse('text'))
 const messageHtml: string = message.renderStandard()
@@ -67,21 +83,21 @@ const trustedOptions: rendering.HtmlRendererOptions<Trusted> = {
   serialize: trustedHTML(policy)
 }
 const trusted: Trusted = grammar
-  .withOutput(rendering.createHtmlRenderer(trustedOptions))
+  .withOutput(rendering.createHtmlRenderer(trustedOptions).output)
   .parse('test')
 
 const domOptions: rendering.MessageViewOptions<RenderedContent<Trusted>> = {
   origin: messageOptions.origin,
-  serialize: dom({ policy })
+  renderers: rendering.createMessageRenderers({ serialize: dom({ policy }) })
 }
 const domView = rendering.createMessageView(domOptions)
 const mounted: RenderedContent<Trusted> = grammar
-  .withOutput(domView.standard)
+  .withOutput(domView.standard())
   .parse('test')
 // @ts-expect-error A non-string result requires its serializer.
-const invalidOptions: rendering.MessageViewOptions<Trusted> = {
-  origin: messageOptions.origin
-}
+const invalidOptions: rendering.MessageViewOptions<Trusted> = messageOptions
+// @ts-expect-error Renderers expose their output as a separate definition.
+grammar.withOutput(view)
 void [trusted, mounted, invalidOptions]
 
 declare const openDocument: Document
@@ -115,9 +131,11 @@ rendering.createHtmlRenderer({
   references: { resolve },
   math: { render: tex => tex },
   code: { highlight: code => ({ content: code }) },
-  configure(handlers) {
-    handlers.wrap(definitions.Link, (_node, _context, next) => next())
-  }
+  plugins: [
+    handlers => {
+      handlers.wrap(definitions.Link, (_node, _context, next) => next())
+    }
+  ]
 })
 
 declare const context: RenderContext

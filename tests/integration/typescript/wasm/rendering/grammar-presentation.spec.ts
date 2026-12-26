@@ -129,7 +129,10 @@ test('empty quote visibility belongs to traQ presentation without synthetic AST 
     '<blockquote>\n<br>\n</blockquote>\n'
   )
 
-  const view = traq.createMessageView({ origin: 'https://q.example.test' })
+  const view = traq.createMessageView({
+    origin: 'https://q.example.test',
+    renderers: traq.createMessageRenderers()
+  })
   const message = view.prepare(document)
 
   expect(message.renderStandard()).toBe('<blockquote>\n<br>\n</blockquote>\n')
@@ -139,11 +142,13 @@ test('empty quote visibility belongs to traQ presentation without synthetic AST 
   expect(
     traq
       .createHtmlRenderer({
-        configure(handlers) {
-          handlers.replace(definitions.Blockquote, (_node, ctx) =>
-            ctx.element('aside', {})
-          )
-        }
+        plugins: [
+          handlers => {
+            handlers.replace(definitions.Blockquote, (_node, ctx) =>
+              ctx.element('aside', {})
+            )
+          }
+        ]
       })
       .render(document)
   ).toBe('<aside></aside>')
@@ -357,7 +362,9 @@ test('image alt links never create message cards and rendering leaves the AST in
     )
 
     const snapshot = structuredClone(document.children)
-    const message = traq.createMessageView({ origin }).prepare(document)
+    const message = traq
+      .createMessageView({ origin, renderers: traq.createMessageRenderers() })
+      .prepare(document)
 
     expect(message.resourceLinks).toEqual([])
     message.renderStandard()
@@ -388,7 +395,10 @@ test('additional blank lines retain source ranges and trailing-card presentation
   expect(document.source.slice(blanks[0]!.span)).toBe('\n')
   const origin = 'https://q.example.test'
   const file = origin + '/files/00000000-0000-0000-0000-000000000001'
-  const view = traq.createMessageView({ origin })
+  const view = traq.createMessageView({
+    origin,
+    renderers: traq.createMessageRenderers()
+  })
 
   const message = view.prepare(parser.parse('a\n' + file + '\n\n\n'))
   expect(message.renderStandard()).toBe('<p>a</p>\n')

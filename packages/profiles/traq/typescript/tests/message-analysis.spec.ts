@@ -12,7 +12,11 @@ import { expect, test } from 'bun:test'
 
 import { analyzeMessage, endsWithStandaloneLink } from '../src/messages.js'
 import { schema } from '../src/nodes.js'
-import { createHtmlRenderer, createMessageView } from '../src/renderer/index.js'
+import {
+  createHtmlRenderer,
+  createMessageRenderers,
+  createMessageView
+} from '../src/renderer/index.js'
 import { messageRenderPlan } from '../src/views/plan.js'
 
 const permissiveSchema = schema.withUnknownNodes()
@@ -21,7 +25,7 @@ const messageContext = (input: DocumentTree) =>
 const origin = 'https://q.example.test'
 const id = '00000000-0000-0000-0000-000000000001'
 const file = `${origin}/files/${id}`
-const views = createMessageView({ origin })
+const views = createMessageView({ origin, renderers: createMessageRenderers() })
 
 test('empty quote presentation still honors a node-bound child replacement', () => {
   const quote = {
@@ -49,15 +53,19 @@ test('configure adds application handlers and replaces builtins', () => {
     }
   })
   const customized = createHtmlRenderer({
-    configure(handlers) {
-      handlers.add(annotation, (_, ctx) => ctx.element('mark', {}, 'original'))
-      handlers.replace(annotation, (_, ctx) =>
-        ctx.element('mark', {}, 'updated')
-      )
-      handlers.replace(definitions.Text, (_, ctx) =>
-        ctx.element('b', {}, 'text')
-      )
-    }
+    plugins: [
+      handlers => {
+        handlers.add(annotation, (_, ctx) =>
+          ctx.element('mark', {}, 'original')
+        )
+        handlers.replace(annotation, (_, ctx) =>
+          ctx.element('mark', {}, 'updated')
+        )
+        handlers.replace(definitions.Text, (_, ctx) =>
+          ctx.element('b', {}, 'text')
+        )
+      }
+    ]
   })
   expect(customized.render(document)).toBe('<mark>updated</mark>')
   expect(
@@ -99,11 +107,17 @@ test('message preparation includes custom inline roles before validating builtin
 
   const renderer = createMessageView({
     origin,
-    configure({ standard, condensed }) {
-      for (const handlers of [standard, condensed]) {
-        handlers.add(annotation, (_, ctx) => ctx.element('mark', {}, 'custom'))
+    renderers: createMessageRenderers({
+      plugins: {
+        shared: [
+          handlers => {
+            handlers.add(annotation, (_, ctx) =>
+              ctx.element('mark', {}, 'custom')
+            )
+          }
+        ]
       }
-    }
+    })
   })
 
   const configured = renderer.prepare(input)
@@ -146,20 +160,24 @@ test('nested rendering restores the outer link decisions', () => {
   let allowed = true
   let nested = false
   let inner: string | undefined
-  const view = createMessageView({
-    origin,
+  const renderers = createMessageRenderers({
     links: { validate: () => allowed },
-    configure({ standard }) {
-      standard.wrap(definitions.Link, (_node, _ctx, next) => {
-        if (!nested) {
-          nested = true
-          inner = view.renderer.render(document)
-        }
+    plugins: {
+      standard: [
+        standard => {
+          standard.wrap(definitions.Link, (_node, _ctx, next) => {
+            if (!nested) {
+              nested = true
+              inner = renderers.standard.render(document)
+            }
 
-        return next()
-      })
+            return next()
+          })
+        }
+      ]
     }
   })
+  const view = createMessageView({ origin, renderers })
 
   const outer = view.prepare(document)
   allowed = false
@@ -245,7 +263,7 @@ test('rejected links remain visible and do not produce cards', () => {
 
   const rejected = createMessageView({
     origin,
-    links: { validate: () => false }
+    renderers: createMessageRenderers({ links: { validate: () => false } })
   })
 
   const blocked = rejected.prepare(document)

@@ -24,10 +24,18 @@ export type Serialization<T> = string extends T
   : { serialize: HtmlSerializer<T> }
 
 export type HtmlRendererOptions<T = string> = PresentationOptions &
-  Serialization<T>
+  Serialization<T> & { plugins?: readonly RenderPlugin[] }
+
+export type MessageRendererOptions<T = string> = PresentationOptions &
+  Serialization<T> & {
+    plugins?: {
+      shared?: readonly RenderPlugin[]
+      standard?: readonly RenderPlugin[]
+      condensed?: readonly RenderPlugin[]
+    }
+  }
 
 export interface PresentationOptions {
-  configure?: RenderPlugin | undefined
   labels?:
     Partial<Record<keyof typeof resourceLabels, string | undefined>> | undefined
 
@@ -92,7 +100,7 @@ function validateImage(value: string, domains: ReadonlySet<string>) {
   }
 }
 
-function resolveLinkPolicies(options: HtmlRendererOptions['links']) {
+function resolveLinkPolicies(options: PresentationOptions['links']) {
   const validateLink = options?.validate ?? defaultLinkPolicy
   const hostAttributes: Readonly<Record<string, string>> = {}
 
@@ -100,10 +108,12 @@ function resolveLinkPolicies(options: HtmlRendererOptions['links']) {
   return {
     standard: {
       validateLink,
-      linkAttributes: options?.attributes ?? {
-        target: '_blank',
-        rel: 'nofollow noopener noreferrer'
-      }
+      linkAttributes: options?.attributes
+        ? { ...options.attributes }
+        : {
+            target: '_blank',
+            rel: 'nofollow noopener noreferrer'
+          }
     },
     reference: { validateLink, linkAttributes: hostAttributes },
     condensedImage: { validateLink, linkAttributes: hostAttributes }
@@ -111,7 +121,7 @@ function resolveLinkPolicies(options: HtmlRendererOptions['links']) {
 }
 
 /** Resolve display policy once; explicit undefined has the same meaning as omission. */
-export function resolveOptions(options: HtmlRendererOptions<unknown> = {}) {
+export function resolveOptions(options: PresentationOptions = {}) {
   const condensed = options.math?.renderCondensed
   const customMath = options.math?.render
   const highlight = options.code?.highlight

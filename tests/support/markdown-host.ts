@@ -13,6 +13,8 @@ export { definitions, schema } from '@traq-flavored-markdown/profile-traq/nodes'
 export { createRuntime as createBrowserRuntime } from '@traq-flavored-markdown/traq/browser'
 export {
   createHtmlRenderer,
+  createMessageRenderers,
+  defineRenderPlugin,
   createMessageView
 } from '@traq-flavored-markdown/profile-traq/renderer'
 

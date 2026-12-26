@@ -13,6 +13,7 @@ import { expect, test } from 'bun:test'
 
 import {
   createHtmlRenderer,
+  createMessageRenderers,
   createMessageView,
   definitions as sdkDefinitions
 } from '../../../../support/traq-markdown.ts'
@@ -27,19 +28,21 @@ test('table rows and cells participate in ancestry, handler replacement and rend
   const ancestry: string[][] = []
 
   const view = createHtmlRenderer({
-    configure(handlers) {
-      handlers.wrap(commonDefinitions.Text, (_node, context, next) => {
-        ancestry.push(context.ancestors.map(parent => parent.kind))
-        return next()
-      })
+    plugins: [
+      handlers => {
+        handlers.wrap(commonDefinitions.Text, (_node, context, next) => {
+          ancestry.push(context.ancestors.map(parent => parent.kind))
+          return next()
+        })
 
-      handlers.replace(definitions.Row, (_node, ctx) =>
-        html.fragment(
-          ctx.element('tr', { class: 'custom' }, ctx.renderChildren()),
-          '\n'
+        handlers.replace(definitions.Row, (_node, ctx) =>
+          html.fragment(
+            ctx.element('tr', { class: 'custom' }, ctx.renderChildren()),
+            '\n'
+          )
         )
-      )
-    }
+      }
+    ]
   })
 
   expect(view.render(document)).toContain('<tr class="custom">')
@@ -62,7 +65,10 @@ test('both message views use the canonical table with a custom schema', () => {
     definitions: Object.values(sdkDefinitions)
   })
   const input = schema.validate(document)
-  const view = createMessageView({ origin: 'https://q.example.test' })
+  const view = createMessageView({
+    origin: 'https://q.example.test',
+    renderers: createMessageRenderers()
+  })
   const message = view.prepare(input)
 
   expect(message.renderStandard()).toContain('<th>head</th>')

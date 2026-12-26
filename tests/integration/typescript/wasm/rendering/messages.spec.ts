@@ -5,7 +5,10 @@ import { expect, test } from 'bun:test'
 
 import {
   createHtmlRenderer,
+  createMessageRenderers,
   createMessageView,
+  defineRenderPlugin,
+  definitions,
   schema,
   withDefaultAdapters
 } from '../../../../support/traq-markdown.ts'
@@ -18,7 +21,8 @@ const origin = 'https://q.example.test',
 const file = origin + '/files/' + fileId,
   quote = origin + '/messages/' + messageId
 
-const view = createMessageView(withDefaultAdapters({ origin }))
+const renderers = createMessageRenderers(withDefaultAdapters())
+const view = createMessageView({ origin, renderers })
 
 test('image alt projects the same child replacements and omissions as a link label', () => {
   const document = parser.parseInline('![a **b** c](https://trap.jp/)')
@@ -84,7 +88,6 @@ test('message views share the original tree and use the current link policy', ()
     'condensed',
     'endsWithStandaloneLink',
     'prepare',
-    'renderer',
     'resourceLinks',
     'standard'
   ])
@@ -103,7 +106,7 @@ test('message views share the original tree and use the current link policy', ()
   let allow = true
   const renderer = createMessageView({
     origin,
-    links: { validate: () => allow }
+    renderers: createMessageRenderers({ links: { validate: () => allow } })
   })
   const configured = renderer.prepare(document)
 
@@ -182,9 +185,7 @@ test('bare traQ resource URLs remain inline links', () => {
   const resourceOrigin = 'https://q.trap.jp'
   const url = resourceOrigin + '/files/' + fileId
   const document = parser.parse(url.slice('https://'.length))
-  const renderer = createMessageView(
-    withDefaultAdapters({ origin: resourceOrigin })
-  )
+  const renderer = createMessageView({ origin: resourceOrigin, renderers })
 
   const configured = renderer.prepare(document)
 
@@ -260,8 +261,10 @@ test('resource extraction retains each visible link in source order', () => {
   }
 
   expect(
-    createMessageView({ origin: origin + '///' }).prepare(parser.parse(file))
-      .resourceLinks
+    createMessageView({
+      origin: origin + '///',
+      renderers: createMessageRenderers()
+    }).prepare(parser.parse(file)).resourceLinks
   ).toEqual([{ type: 'file', id: fileId }])
 })
 
@@ -402,12 +405,14 @@ test('a prepared message shares link decisions and preserves repeated links', ()
   let allowed = true
   const messages = createMessageView({
     origin,
-    links: {
-      validate() {
-        calls++
-        return allowed
+    renderers: createMessageRenderers({
+      links: {
+        validate() {
+          calls++
+          return allowed
+        }
       }
-    }
+    })
   })
 
   const document = parser.parse(`[first](${file})\n${file}`)
@@ -448,7 +453,7 @@ test('the prepared view chooses a trailing suffix without changing its resources
   }
 
   expect(message.resourceLinks).toHaveLength(2)
-  expect(view.renderer.render(document)).toBe(
+  expect(renderers.standard.render(document)).toBe(
     message.renderStandard({ omitTrailingLinks: [] })
   )
 })
@@ -507,8 +512,7 @@ test('trailing card omission stops at the first line containing other content', 
 test('message outputs share each decision for one parse, including nested compositions and syntax', () => {
   let allowed = true
   const calls: string[] = []
-  const view = createMessageView({
-    origin,
+  const renderers = createMessageRenderers({
     links: {
       validate(url) {
         calls.push(url)
@@ -518,15 +522,16 @@ test('message outputs share each decision for one parse, including nested compos
     serialize: markup => ({ markup })
   })
 
+  const view = createMessageView({ origin, renderers })
   const omit: ('file' | 'message')[] = []
-  const visible = view.standard.withOptions({ omitTrailingLinks: omit })
+  const visible = view.standard({ omitTrailingLinks: omit })
   omit.push('file')
 
   using parser = grammar.withOutput(
     combine({
-      normal: view.standard,
-      preview: view.condensed,
-      full: view.renderer,
+      normal: view.standard(),
+      preview: view.condensed(),
+      full: renderers.standard.output,
       visible,
       detail: combine({
         links: view.resourceLinks,
@@ -559,6 +564,61 @@ test('message outputs share each decision for one parse, including nested compos
   expect(calls).toEqual([file, file])
 })
 
+test('one renderer pair can serve several origins with independent message analysis', () => {
+  const shared = defineRenderPlugin(handlers => {
+    handlers.replace(definitions.Strong, (_, ctx) => ctx.renderChildren())
+  })
+  const pair = createMessageRenderers({
+    plugins: {
+      shared: [shared],
+      standard: [
+        handlers =>
+          handlers.wrap(definitions.Strong, (_, ctx, next) =>
+            ctx.element('b', {}, next())
+          )
+      ],
+      condensed: [
+        handlers =>
+          handlers.wrap(definitions.Strong, (_, ctx, next) =>
+            ctx.element('i', {}, next())
+          )
+      ]
+    }
+  })
+
+  const own = createMessageView({ origin, renderers: pair })
+  const foreign = createMessageView({
+    origin: 'https://other.example',
+    renderers: pair
+  })
+  const document = parser.parse('**test**\n' + file)
+
+  expect(own.prepare(document).renderStandard()).toBe('<p><b>test</b></p>\n')
+  expect(own.prepare(document).renderCondensed()).toBe('<i>test</i>')
+  expect(foreign.prepare(document).resourceLinks).toEqual([
+    {
+      type: 'url',
+      form: 'linkify',
+      destination: { kind: 'absolute', url: file }
+    }
+  ])
+  expect(pair.standard.render(document)).toContain(file)
+})
+
+test('card omission preserves paragraph boundaries and distinguishes intentional line breaks', () => {
+  for (const [source, standard, condensed] of [
+    [file, '<p></p>\n', ''],
+    ['text\n\n' + file, '<p>text</p>\n<p></p>\n', 'text '],
+    ['text  \n' + file, '<p>text</p>\n', 'text']
+  ] as const) {
+    const prepared = view.prepare(parser.parse(source))
+
+    expect(prepared.renderStandard()).toBe(standard)
+    expect(prepared.renderCondensed()).toBe(condensed)
+    expect(prepared.renderStandard({ omitTrailingLinks: [] })).toContain(file)
+  }
+})
+
 test('a standalone HTML output serializes the complete document once', () => {
   const markup: string[] = []
   const renderer = createHtmlRenderer({
@@ -567,7 +627,9 @@ test('a standalone HTML output serializes the complete document once', () => {
       return { html }
     }
   })
-  using parser = grammar.withOutput(combine({ one: renderer, two: renderer }))
+  using parser = grammar.withOutput(
+    combine({ one: renderer.output, two: renderer.output })
+  )
   const result = parser.parseInline('**hi** &')
   expect(result.one).toBe(result.two)
   expect(result.one.html).toBe('<strong>hi</strong> &amp;')

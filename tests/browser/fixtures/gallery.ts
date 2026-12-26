@@ -9,6 +9,7 @@ import 'katex/dist/katex.min.css'
 
 import {
   createHtmlRenderer,
+  createMessageRenderers,
   createMessageView,
   withDefaultAdapters
 } from '../../support/traq-markdown.ts'
@@ -36,8 +37,8 @@ const append = (
   gallery.append(section)
   if (typeof content === 'string') section.textContent = content
   else {
-content.mount(section)
-}
+    content.mount(section)
+  }
   return section
 }
 
@@ -63,7 +64,7 @@ for (const [id, source] of Object.entries(samples)) {
 
 const messages = createMessageView({
   origin: 'https://q.example.test',
-  ...withDefaultAdapters({ serialize: dom() })
+  renderers: createMessageRenderers(withDefaultAdapters({ serialize: dom() }))
 })
 
 const message = parser.parse(

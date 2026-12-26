@@ -1,6 +1,9 @@
 import type { createMathRenderer as mathFactory } from '@traq-flavored-markdown/plugin-extensions/math'
 
-import type { HtmlRendererOptions } from '../profile/options.js'
+import type {
+  HtmlRendererOptions,
+  MessageRendererOptions
+} from '../profile/options.js'
 import type { DomSerializer } from './dom.js'
 
 export { dom, trustedHTML } from './dom.js'
@@ -13,7 +16,7 @@ export type {
   RenderedContent
 } from './dom.js'
 
-type Options = HtmlRendererOptions<unknown>
+type Options = HtmlRendererOptions<unknown> | MessageRendererOptions<unknown>
 type Highlight = NonNullable<NonNullable<Options['code']>['highlight']>
 type MathOptions = NonNullable<Options['math']>
 type DefaultAdapters = {

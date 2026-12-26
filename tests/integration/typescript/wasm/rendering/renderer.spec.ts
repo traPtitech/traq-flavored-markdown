@@ -18,6 +18,7 @@ import MarkdownIt from 'markdown-it'
 
 import {
   createHtmlRenderer,
+  createMessageRenderers,
   createMessageView,
   schema
 } from '../../../../support/traq-markdown.ts'
@@ -95,7 +96,7 @@ test('custom definitions belong to both the document schema and the renderer', (
     )
   }
 
-  const view = createHtmlRenderer({ configure: install })
+  const view = createHtmlRenderer({ plugins: [install] })
   const bold = parser.parseInline('**bold**')
   expect(() => view.render(bold)).toThrow(/schema/)
   expect(view.render(extended.validate(bold))).toBe('<b>bold</b>')
@@ -103,10 +104,15 @@ test('custom definitions belong to both the document schema and the renderer', (
 
   const messages = createMessageView({
     origin: 'https://q.example.test',
-    configure({ standard, condensed }) {
-      install(standard)
-      condensed.add(annotation, (node, context) => context.fallback(node))
-    }
+    renderers: createMessageRenderers({
+      plugins: {
+        standard: [install],
+        condensed: [
+          handlers =>
+            handlers.add(annotation, (node, context) => context.fallback(node))
+        ]
+      }
+    })
   })
 
   const prepared = messages.prepare(document)
@@ -155,9 +161,11 @@ test('custom HTML handlers escape text attributes and preserve rendered children
   )
 
   const invalid = createHtmlRenderer({
-    configure(handlers) {
-      handlers.replace(definitions.Strong, () => [] as unknown as string)
-    }
+    plugins: [
+      handlers => {
+        handlers.replace(definitions.Strong, () => [] as unknown as string)
+      }
+    ]
   })
 
   expect(() => invalid.render(parser.parse('**x**'))).toThrow(
@@ -168,11 +176,13 @@ test('custom HTML handlers escape text attributes and preserve rendered children
 
 test('fallback replacement keeps other extensions and does not require a store', () => {
   const view = createHtmlRenderer({
-    configure(handlers) {
-      handlers.replace(traqDefinitions.Stamp, (node, context) =>
-        context.fallback(node)
-      )
-    }
+    plugins: [
+      handlers => {
+        handlers.replace(traqDefinitions.Stamp, (node, context) =>
+          context.fallback(node)
+        )
+      }
+    ]
   })
 
   expect(view.render(parser.parse(':stamp: ==marked=='))).toBe(
@@ -346,9 +356,11 @@ test('direct HTML rendering escapes attributes, image text, and fence info', () 
 test('highlighting escapes the pre class and applies plugins to the main element', () => {
   const renderer = createHtmlRenderer({
     code: { highlight: createHighlighter({ preClass: 'code" data-x="value' }) },
-    configure(handlers) {
-      handlers.attributes(definitions.CodeBlock, { class: 'copyable' })
-    }
+    plugins: [
+      handlers => {
+        handlers.attributes(definitions.CodeBlock, { class: 'copyable' })
+      }
+    ]
   })
 
   expect(renderer.render(parser.parse('```text\n<&\n```'))).toBe(
@@ -368,11 +380,13 @@ test('a highlighter supplies content and a replacement controls the whole code b
   )
 
   const block = createHtmlRenderer({
-    configure(handlers) {
-      handlers.replace(definitions.CodeBlock, (_node, ctx) =>
-        ctx.element('pre', {}, 'custom')
-      )
-    }
+    plugins: [
+      handlers => {
+        handlers.replace(definitions.CodeBlock, (_node, ctx) =>
+          ctx.element('pre', {}, 'custom')
+        )
+      }
+    ]
   })
 
   expect(block.render(document)).toBe('<pre>custom</pre>')

@@ -68,6 +68,7 @@ try {
   }
 
   const messages = rendering.createMessageView({
+    renderers: rendering.createMessageRenderers(),
     origin: 'https://q.example.test'
   })
 

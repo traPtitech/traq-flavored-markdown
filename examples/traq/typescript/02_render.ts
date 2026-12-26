@@ -1,16 +1,20 @@
 import { combine, createRuntime, v1 } from '@traq-flavored-markdown/traq'
-import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+import {
+  createMessageRenderers,
+  createMessageView
+} from '@traq-flavored-markdown/traq/renderer'
 
 const origin = 'https://q.example.test'
 using runtime = await createRuntime()
 
 using grammar = runtime.compile(v1)
-const view = createMessageView({ origin })
+const renderers = createMessageRenderers()
+const view = createMessageView({ origin, renderers })
 
 using parser = grammar.withOutput(
   combine({
-    standard: view.standard,
-    condensed: view.condensed.withOptions({ omitTrailingLinks: [] }),
+    standard: view.standard(),
+    condensed: view.condensed({ omitTrailingLinks: [] }),
     links: view.resourceLinks
   })
 )
