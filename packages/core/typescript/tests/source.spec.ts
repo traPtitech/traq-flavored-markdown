@@ -38,6 +38,18 @@ test('UTF-8 and UTF-16 offsets roundtrip scalar boundaries and preserve original
   expect(new SourceText('').utf16Offset(0)).toBe(0)
 })
 
+test('offset conversions use private tables even when a subclass defines offsets', () => {
+  class ExtendedSource extends SourceText {
+    offsets() {
+      throw new Error('Unexpected call to subclass offsets')
+    }
+  }
+
+  const source = new ExtendedSource('猫😀')
+  expect(source.utf16Offset(3)).toBe(1)
+  expect(source.byteOffset(3)).toBe(7)
+})
+
 test('source operations follow the shared cross-language byte contract', () => {
   for (const fixture of sourceFixtures) {
     const source = new SourceText(fixture.source)
