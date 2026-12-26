@@ -65,52 +65,16 @@ fn inline_rule() -> InlineRule {
             }));
         }
 
-        let start = input.position + 1;
-        let mut end = start;
-        let source = input.source.text();
+        markdown_syntax::delimiters::angle_autolink(input, budget, |value, span| {
+            let destination = recognize::destination(value)?;
 
-        while end.get() < source.len() && source.as_bytes()[end.get()] != b'>' {
-            budget.spend(1)?;
-
-            if source.as_bytes()[end.get()] <= 32 || source.as_bytes()[end.get()] == b'<' {
-                return Ok(None);
-            }
-
-            end += 1;
-        }
-
-        if end.get() == source.len() {
-            return Ok(None);
-        }
-
-        let value = &source[start.get()..end.get()];
-
-        let Some(destination) = recognize::destination(value) else {
-            return Ok(None);
-        };
-
-        let span = input.source.source_span(start..end)?;
-        let (payload, label) = make_link(LinkForm::Autolink, destination, span, value.into());
-
-        Ok(Some(InlineMatch {
-            end: end + 1,
-            action: InlineAction::Node {
-                syntax: input.source.syntax(
-                    &[start..end],
-                    &[
-                        (
-                            markdown_parser::syntax::MarkerKind::Open,
-                            input.position..start,
-                        ),
-                        (markdown_parser::syntax::MarkerKind::Close, end..end + 1),
-                    ],
-                    budget,
-                )?,
-                payload,
-                children: vec![label],
-                inhibit_brackets: true,
-            },
-        }))
+            Some(make_link(
+                LinkForm::Autolink,
+                destination,
+                span,
+                value.into(),
+            ))
+        })
     })
     .identified_by(RuleId::new("extensions/linkify", "linkify"))
 }

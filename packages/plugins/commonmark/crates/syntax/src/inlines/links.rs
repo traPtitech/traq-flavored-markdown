@@ -164,68 +164,30 @@ pub fn autolink(
     input: &InlineInput<'_>,
     budget: &mut Budget,
 ) -> Result<Option<InlineMatch>, ParseError> {
-    let source = &input.source.text();
-    let pos = input.position;
+    markdown_syntax::delimiters::angle_autolink(input, budget, |value, span| {
+        let (kind, destination) = if email(value) {
+            (LinkDestinationKind::Email, format!("mailto:{value}"))
+        } else if valid_scheme(value) {
+            (LinkDestinationKind::Absolute, value.into())
+        } else {
+            return None;
+        };
 
-    let mut end = pos + 1;
+        let link = markdown_commonmark_contracts::Link {
+            destination: LinkDestination {
+                kind,
+                url: url::encode(&destination),
+            },
+            title: None,
+            form: LinkForm::Autolink,
+        };
 
-    while end.get() < source.len() && source.as_bytes()[end.get()] != b'>' {
-        budget.spend(1)?;
-
-        if source.as_bytes()[end.get()] <= 32 || source.as_bytes()[end.get()] == b'<' {
-            return Ok(None);
-        }
-
-        end += 1;
-    }
-
-    if end.get() == source.len() {
-        return Ok(None);
-    }
-
-    let value = &source[(pos + 1).get()..end.get()];
-    let email = email(value);
-
-    if !email && !valid_scheme(value) {
-        return Ok(None);
-    }
-
-    let (kind, destination) = if email {
-        (LinkDestinationKind::Email, format!("mailto:{value}"))
-    } else {
-        (LinkDestinationKind::Absolute, value.into())
-    };
-
-    let children = vec![NodeInput::leaf(
-        input.source.source_span(pos + 1..end)?,
-        markdown_commonmark_contracts::Text {
+        let label = markdown_commonmark_contracts::Text {
             value: url::label(value),
-        },
-    )];
+        };
 
-    Ok(Some(InlineMatch {
-        end: end + 1,
-        action: InlineAction::Node {
-            syntax: input.source.syntax(
-                &[pos + 1..end],
-                &[
-                    (markdown_parser::syntax::MarkerKind::Open, pos..pos + 1),
-                    (markdown_parser::syntax::MarkerKind::Close, end..end + 1),
-                ],
-                budget,
-            )?,
-            payload: AnyPayload::new(markdown_commonmark_contracts::Link {
-                destination: LinkDestination {
-                    kind,
-                    url: url::encode(&destination),
-                },
-                title: None,
-                form: LinkForm::Autolink,
-            }),
-            children,
-            inhibit_brackets: true,
-        },
-    }))
+        Some((AnyPayload::new(link), NodeInput::leaf(span, label)))
+    })
 }
 
 fn valid_scheme(value: &str) -> bool {
