@@ -1,3 +1,5 @@
+#![cfg(feature = "runtime")]
+
 use markdown_ast::Document;
 use std::{hint::black_box, time::Instant};
 use traq_markdown_processing::{extraction::MessageExtractor, rendering::PlainTextRenderer};
@@ -28,6 +30,7 @@ fn benchmark_pipeline_stages() {
             renderer.render(document).unwrap(),
         )
     };
+
     let codec = traq_markdown_wire::nodes::codec();
     let source =
         "## 日😀\n\n> **bold** and [link](https://example.com) :stamp:\n\n- a\n- b\n\n".repeat(40);

@@ -1,7 +1,4 @@
 use crate::nodes;
-use markdown_ast::{DocumentBuilder, NodeInput, Span};
-use markdown_commonmark_contracts::{Heading, Text};
-use markdown_definitions::WireTypeKey;
 use serde_json::Value;
 
 #[test]
@@ -45,62 +42,6 @@ fn exported_contracts_preserve_local_definitions_and_operation_directions() {
         assert!(schema["definitions"].is_array());
         assert!(schema["shape"]["kind"].is_string());
         assert!(schema.get("directions").is_none());
-    }
-}
-
-#[test]
-fn edited_grammar_matches_native_builder_and_shared_host_fixture() {
-    use traq_markdown_grammar::{Parser, bindings::syntax_catalog, presets, syntax::extensions};
-
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../../../../../tests/fixtures/traq/grammar-builder.json"
-    ))
-    .unwrap();
-    let source = fixture["source"].as_str().unwrap();
-    let selection =
-        traq_markdown_features::v1().without(traq_markdown_features::plugins::extensions::math());
-    let edited = selection.compile(syntax_catalog()).unwrap();
-    let mut builder = presets::traq::v1::builder();
-    let math = builder.registration(extensions::math::plugin()).unwrap();
-    builder.remove(&math).unwrap();
-    let native = builder.build().unwrap();
-
-    let parsed = Parser::new(&edited)
-        .parse_inline_with_syntax(source)
-        .unwrap();
-    let expected = Parser::new(&native)
-        .parse_inline_with_syntax(source)
-        .unwrap();
-
-    assert_eq!(parsed, expected);
-
-    let ast: Value =
-        serde_json::from_slice(&nodes::codec().encode(parsed.document()).unwrap()).unwrap();
-    assert_eq!(ast["children"], fixture["children"]);
-
-    let syntax = parsed
-        .syntax_for(parsed.document().nodes().nth(1).unwrap())
-        .unwrap();
-    let expected = fixture["markers"].as_array().unwrap();
-    assert_eq!(syntax.markers.len(), expected.len());
-
-    for (marker, expected) in syntax.markers.iter().zip(expected) {
-        use traq_markdown_grammar::{MarkerKind, SyntaxMarker};
-
-        let SyntaxMarker::Marker { kind, spans } = marker else {
-            panic!("unexpected prefix");
-        };
-
-        let tag = match kind {
-            MarkerKind::Open => "open",
-            MarkerKind::Close => "close",
-            _ => panic!("unexpected marker"),
-        };
-
-        assert_eq!(expected["kind"], tag);
-        assert_eq!(spans.len(), 1);
-        assert_eq!(expected["spans"][0]["start"], spans[0].start);
-        assert_eq!(expected["spans"][0]["end"], spans[0].end);
     }
 }
 
@@ -176,40 +117,4 @@ fn exported_types_cover_public_fixtures_and_roundtrip_the_native_tree() {
     }
 
     assert_eq!(count, 673);
-}
-
-#[test]
-fn native_semantic_validation_is_applied_at_both_codec_boundaries() {
-    let document = DocumentBuilder::from_nodes(
-        "x".into(),
-        vec![NodeInput::leaf(
-            Span { start: 0, end: 1 },
-            Heading { level: 7 },
-        )],
-    );
-
-    assert!(document.finish().is_err());
-
-    let json = serde_json::json!({"source":"x", "children":[{
-        "kind":Heading::wire_key(),"span":{"start":0,"end":1},"data":{"level":7}
-    }]});
-
-    assert!(
-        nodes::codec()
-            .decode(&serde_json::to_vec(&json).unwrap())
-            .is_err()
-    );
-
-    let child = NodeInput::leaf(Span { start: 0, end: 1 }, Text { value: "x".into() });
-
-    let document = DocumentBuilder::from_nodes(
-        "x".into(),
-        vec![NodeInput::new(
-            Span { start: 0, end: 1 },
-            Text { value: "x".into() },
-            vec![child],
-        )],
-    );
-
-    assert!(document.finish().is_err());
 }

@@ -11,9 +11,6 @@ mod processing_exports;
 mod projections;
 mod rendering;
 
-#[cfg(test)]
-mod benchmarks;
-
 use buffers::IO;
 use traq_markdown_wire as wire;
 

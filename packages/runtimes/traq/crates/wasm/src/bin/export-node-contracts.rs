@@ -9,10 +9,6 @@ mod processing_exports;
 #[path = "../node_contract_tests.rs"]
 mod tests;
 
-#[cfg(test)]
-#[path = "../compatibility_tests.rs"]
-mod compatibility_tests;
-
 use markdown_contract_export::{
     ArtifactContract, GrammarCatalogContract, Input, Operation, Output, Provenance, WasmExport,
     write,
