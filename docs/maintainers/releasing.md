@@ -17,6 +17,7 @@ The public npm packages and the root Go module share one release version.
 | `@traq-flavored-markdown/editor-core`       | `packages/editor/core`        |
 | `@traq-flavored-markdown/profile-traq`      | `packages/profiles/traq`      |
 | `@traq-flavored-markdown/traq`              | `packages/runtimes/traq`      |
+| `@traq-flavored-markdown/editor-traq`       | `packages/editor/traq`        |
 | `@traq-flavored-markdown/editor`            | `packages/editor/engine`      |
 | `@traq-flavored-markdown/editor-vue`        | `packages/editor/vue`         |
 

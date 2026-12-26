@@ -282,7 +282,7 @@ wire details are also retained in `cause`.
 
 ## HTML and source editing
 
-Use `createHtmlRenderer({ configure })` from `@traq-flavored-markdown/traq/renderer`
+Use `createHtmlRenderer({ plugins })` from `@traq-flavored-markdown/traq/renderer`
 for standalone HTML. Use [message outputs](../profiles/traq/README.md#render-a-message)
 to share link decisions across views, select DOM or Trusted Types serialization,
 or compose a [custom renderer](../core/README.md#typescript-and-go).
@@ -302,8 +302,8 @@ Use `planIndent` to plan indentation edits.
 For traQ editing policy and semantic source regions, import `analyzeForEditing`
 and `describeSource` from `@traq-flavored-markdown/editor-traq`. The same entry
 point exports `createMarkdownServices({ parser, renderer })`. Pass a parser
-configured with `ast.withSyntax()` and `view.renderer` from
-`createMessageView({ origin, serialize: dom() })` to connect source analysis and
+configured with `ast.withSyntax()` and `renderers.standard` from
+`const renderers = createMessageRenderers({ serialize: dom() })` to connect source analysis and
 previews to the [browser editor](../editor/engine) or its
 [Vue adapter](../editor/vue/README.md).
 

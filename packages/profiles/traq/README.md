@@ -58,28 +58,36 @@ types, schema and typed `Syntax` constants.
 import { combine, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import '@traq-flavored-markdown/traq/index.css'
 import { definitions } from '@traq-flavored-markdown/traq/nodes'
-import { createMessageView, html } from '@traq-flavored-markdown/traq/renderer'
+import {
+  createMessageRenderers,
+  createMessageView,
+  defineRenderPlugin,
+  html
+} from '@traq-flavored-markdown/traq/renderer'
 
 using runtime = await createRuntime()
 using grammar = runtime.compile(v1)
-const view = createMessageView({
-  origin: 'https://q.example.test',
-  configure({ standard, condensed }) {
-    for (const handlers of [standard, condensed]) {
-      handlers.attributes(definitions.Link, { class: 'message-link' })
-    }
-
-    standard.wrap(definitions.Strong, (_node, _ctx, next) =>
-      html.element('span', { class: 'important' }, next())
-    )
-    condensed.replace(definitions.Strong, (_node, ctx) => ctx.renderChildren())
-  }
+const links = defineRenderPlugin(handlers => {
+  handlers.attributes(definitions.Link, { class: 'message-link' })
 })
+const important = defineRenderPlugin(handlers => {
+  handlers.wrap(definitions.Strong, (_node, _ctx, next) =>
+    html.element('span', { class: 'important' }, next())
+  )
+})
+const plain = defineRenderPlugin(handlers => {
+  handlers.replace(definitions.Strong, (_node, ctx) => ctx.renderChildren())
+})
+
+const renderers = createMessageRenderers({
+  plugins: { shared: [links], standard: [important], condensed: [plain] }
+})
+const view = createMessageView({ origin: 'https://q.example.test', renderers })
 
 using parser = grammar.withOutput(
   combine({
-    body: view.standard,
-    preview: view.condensed.withOptions({ omitTrailingLinks: [] }),
+    body: view.standard(),
+    preview: view.condensed({ omitTrailingLinks: [] }),
     links: view.resourceLinks,
     endsWithLink: view.endsWithStandaloneLink
   })
@@ -91,7 +99,7 @@ The [renderer example](../../../examples/traq/typescript/02_render.ts) selects
 several outputs from one view. Each parse checks the link policy once per URL
 and shares the decision across those outputs. A later parse checks again.
 
-Both views omit consecutive file and message links at the end of a message
+By default both views omit consecutive file and message links at the end of a message
 when each link occupies its own line. Explicit Markdown links and links that
 share a line with text stay in the body. Set `omitTrailingLinks: []` to keep all
 links. The resource list includes omitted links and preserves repeated
@@ -100,16 +108,19 @@ occurrences in source order. It skips images, spoilers and code.
 For an existing document, call `const prepared = view.prepare(document)`.
 Use `prepared.renderStandard()`, `prepared.renderCondensed({ omitTrailingLinks: [] })`,
 `prepared.resourceLinks` and `prepared.endsWithStandaloneLink`. To render
-the full document or a subtree, use `view.renderer.render(document, { roots: [node] })`.
-Both `view.renderer` and `createHtmlRenderer()` also work as parser outputs.
+the full document or a subtree, use `renderers.standard.render(document, { roots: [node] })`.
+Use `renderers.standard.output` or `createHtmlRenderer().output` to include a
+complete rendering in `combine(...)` or `grammar.withOutput(...)`.
 For attachments, citations and references, use `runtime.createMessageExtractor({ origin })`.
 
 ### Customize HTML
 
-`createHtmlRenderer({ configure(handlers) { … } })` configures a single renderer.
-`createMessageView` passes two independent registries to `configure`. The built-in
-handlers are ready when the callback starts. Apply shared changes first, then
-specialize each view. Each registration uses a node definition to infer its payload.
+`defineRenderPlugin` captures registrations once in declaration order.
+Pass plugins to `createHtmlRenderer({ plugins: [links] })` for standalone
+rendering. `createMessageRenderers` applies shared plugins to both renderers
+before applying the plugins for each display. Reuse the pair across message
+views with different origins. Each registration uses a definition to infer
+the node payload.
 
 - `handlers.add` registers a new definition. Extend the document schema with the same definition.
 - `handlers.replace` supplies a new implementation for an existing node kind.
@@ -133,7 +144,10 @@ elements. Use `handlers.replace(definitions.CodeBlock, …)` for a custom struct
 
 ```ts
 import { dom } from '@traq-flavored-markdown/traq/adapters'
-import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+import {
+  createMessageRenderers,
+  createMessageView
+} from '@traq-flavored-markdown/traq/renderer'
 
 function renderMessages<T>(
   origin: string,
@@ -145,7 +159,8 @@ function renderMessages<T>(
     return () => host.removeEventListener('click', onClick)
   })
 
-  return createMessageView({ origin, serialize })
+  const renderers = createMessageRenderers({ serialize })
+  return createMessageView({ origin, renderers })
 }
 ```
 
@@ -172,7 +187,10 @@ import {
   createPresentationAdapters,
   dom
 } from '@traq-flavored-markdown/traq/adapters'
-import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+import {
+  createMessageRenderers,
+  createMessageView
+} from '@traq-flavored-markdown/traq/renderer'
 
 const withAdapters = createPresentationAdapters({
   createHighlighter,
@@ -183,7 +201,10 @@ function createRichMessages<T>(
   origin: string,
   policy: { createHTML(markup: string): T }
 ) {
-  return createMessageView(withAdapters({ origin, serialize: dom({ policy }) }))
+  const renderers = createMessageRenderers(
+    withAdapters({ serialize: dom({ policy }) })
+  )
+  return createMessageView({ origin, renderers })
 }
 ```
 
@@ -246,136 +267,7 @@ stamps and their effects. Animation keyframes use the `tfm-stamp-` prefix.
 
 ## Editing source
 
-An output selected with `ast.withSyntax()` returns an immutable
-`SyntaxDocument` containing parser-owned source facts:
-
-```ts
-import { analyzeForEditing } from '@traq-flavored-markdown/editor-traq'
-import { createHtmlRenderer } from '@traq-flavored-markdown/profile-traq/renderer'
-
-using syntaxParser = grammar.withOutput(ast.withSyntax())
-const parsed = syntaxParser.parse('> **hello**')
-const editing = analyzeForEditing(parsed)
-const renderer = createHtmlRenderer()
-const entry = editing.nodes.find(
-  entry => entry.node.kind === 'commonmark.strong'
-)!
-const html = renderer.render(parsed, { roots: [entry.node] })
-```
-
-The document can be passed to renderers and extractors directly. Original-byte
-facts are available through `parsed.syntaxFor(node)` and `parsed.detachedMarkers`;
-foreign nodes are rejected. Facts and the accompanying AST are immutable owned
-snapshots. The native Rust parser exposes the same path as `parse_with_syntax`
-and `parse_inline_with_syntax`. Ordinary parsing skips syntax capture.
-
-`analyzeForEditing` reuses the captured facts and returns `nodes`, `lines`, and
-`detached` definition markers. All editing ranges use half-open UTF-16
-`{ from, to }` coordinates into the original input string. Nodes retain their
-original AST identity and envelope range for subtree rendering, plus separate
-content and marker ranges. A content or marker may have multiple ranges across removed container
-prefixes. Line contexts expose quote/list ancestry, actual prefixes, continuation
-strings, list marker spelling, missing indentation, and block-literal status.
-Prefix text preserves whole authored tabs and expresses partial tabs as spaces.
-The browser editor owns selection, DOM decorations and IME handling.
-Repeated analysis of the same parsed snapshot reuses the result.
-
-`describeSource(editing)` describes source regions for styles, links, literals,
-headings, tables, line containers, and inline previews such as images and stamps.
-Each region retains its `node`, an envelope `range`, and separate `content`
-and `markers` range arrays. In particular, multiline content across quote/list prefixes remains
-disjoint. This view omits a block's final line ending from its display envelope;
-the original facts remain available in `editing.nodes`. The stamp preview carries
-an editing policy that reveals source on a move from the boundary and deletes its
-closing character immediately on Backspace. The consuming editor chooses the DOM
-and styling. Hosts can describe custom node kinds using `editing.nodes`.
-
-### Configure the browser editor
-
-Pass a syntax parser and a renderer with a DOM serializer to the editor.
-Keep the parser and renderer alive for as long as the editor uses them.
-
-```ts
-import {
-  createEditor,
-  createEditorConfig
-} from '@traq-flavored-markdown/editor'
-import {
-  createMarkdownServices,
-  createTraqReferences,
-  preview
-} from '@traq-flavored-markdown/editor-traq'
-import '@traq-flavored-markdown/editor/style.css'
-import { dom } from '@traq-flavored-markdown/traq/adapters'
-import { definitions } from '@traq-flavored-markdown/traq/nodes'
-import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
-
-const view = createMessageView({
-  origin: 'https://q.example.test',
-  serialize: dom()
-})
-
-const markdown = createMarkdownServices({
-  parser: syntaxParser,
-  renderer: view.renderer,
-  configure(handlers) {
-    handlers.replace(definitions.Strong, () => preview.mark('important'))
-    handlers.replace(definitions.Image, () => preview.source())
-  }
-})
-
-const references = createTraqReferences({ parser: syntaxParser })
-const config = createEditorConfig({ markdown, references })
-const editor = createEditor({ config, document: { source: '**hello**' } })
-```
-
-Each configuration owns its preview handlers. The example applies
-`markdown-input-important` to strong text and leaves image syntax visible.
-Use `preview.inline()` to mount the renderer's output for an inline node.
-The renderer receives the parsed document and the node as its root.
-
-`createTraqReferences` accepts either an AST parser or a syntax parser. When
-loading source containing `!{`, it parses the message once to locate user,
-group and channel references. The editor keeps their original spelling.
-Supply `label(reference)` to look up a current display name for rendering
-and copying. Editing a reference or enclosing it in code or math restores
-the authored label.
-
-If the parser reaches a resource limit, `references.codec.scan(source)`
-returns `{ deferred: true, cause }` with the original `MarkdownError`.
-The editor keeps the source editable as text and retries after edits. When
-the full message fits within the limit, references reappear in the same
-Undo step as the edit. Other parser errors propagate to the caller.
-
-### Plan text edits
-
-Line breaks and indentation can be planned without an editor framework.
-
-```ts
-import { planIndent, planLineBreak } from '@traq-flavored-markdown/editor-core'
-import { analyzeForEditing } from '@traq-flavored-markdown/editor-traq'
-
-const source = '> 12. item'
-const selection = { from: source.length, to: source.length }
-const plan = planLineBreak(source, selection, {
-  analyze: text => analyzeForEditing(syntaxParser.parse(text))
-})
-// plan inserts "\n> 13. " and places the selection after that prefix.
-// continueItem: true keeps the current list item (a soft line break).
-const indentation = planIndent(source, { from: 0, to: source.length })
-```
-
-Each immutable plan contains ordered, disjoint `changes` in the **original**
-UTF-16 source and a `selection` in the **resulting** source. Apply changes from
-last to first, or map their positions through the editor's transactions. A list
-break may also return `completion`, including resulting prefix coordinates and
-continuation/child spellings for editor-specific follow-up keys. CRLF/CR line
-endings are preserved. Invalid ranges, including surrogate-pair interiors, throw
-`RangeError`. Reference atoms, selection direction, Undo boundaries, composition,
-and DOM updates belong to the integrating editor.
-
-`SourceText.utf16Offset(byteOffset)` and `byteOffset(utf16Offset)` provide cached
-coordinate conversion; invalid UTF-8 boundaries and positions inside surrogate
-pairs are rejected. CRLF, NUL, and BOM remain in the original string. If an editor
-projects reference chips to `U+FFFC`, parse that projected string for editing;
-mapping chips to serialized message JSON remains an editor concern.
+The [traQ editor services](../../editor/traq/README.md) connect a syntax
+parser and a mountable renderer to the browser editor. They also provide
+line and container analysis for planning text edits and a codec for traQ
+references. Install `@traq-flavored-markdown/editor-traq` for these features.

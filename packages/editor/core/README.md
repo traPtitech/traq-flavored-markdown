@@ -7,7 +7,7 @@ can also run in a worker or on the server.
 ## Plan an edit
 
 Use a parser with `ast.withSyntax()` when an operation needs Markdown context.
-The traQ profile supplies the container, list and literal rules.
+The [traQ adapter](../traq) supplies the container, list and literal rules.
 
 ```ts
 import { planLineBreak } from '@traq-flavored-markdown/editor-core'

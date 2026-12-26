@@ -270,10 +270,13 @@ roles and source descriptions for traQ. Its `createMarkdownServices` function
 connects the host's parser and renderer to the editor core's `MarkdownServices`
 interface.
 
-The browser engine consumes those services for editing and inline previews.
-It owns selection, composition, history and the mounted DOM. Vue components
-can create an editor from configuration or mount an existing editor. An
-application that passes in an editor retains responsibility for disposing of it.
+The browser engine uses these services for editing and previews. It owns selection, composition, history and the mounted DOM.
+Each snapshot maps between UTF-16 positions in the stored source and the
+projected text, where references occupy one code unit. Each document opening
+starts a fresh history and cancels old work, including when the key is reused.
+
+Vue components can create an editor from configuration or mount an existing
+editor. Applications own the lifetime of editors they pass to Vue.
 
 Go `Document` exposes read-only source, node, span, and child accessors. Payload
 decoding returns detached values. The decoder validates the tree and retains

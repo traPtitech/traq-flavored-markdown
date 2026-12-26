@@ -15,7 +15,9 @@ editor.setSelection(selection.range(3, 0))
 editor.edit(edit => {
   const { from, to } = edit.snapshot.selection
 
-  edit.insert('**' + edit.snapshot.document.text.slice(from, to) + '**')
+  edit.insert(
+    '**' + edit.snapshot.document.projectedText.slice(from, to) + '**'
+  )
   edit.setSelection(selection.range(to + 2, from + 2))
 })
 
@@ -33,13 +35,18 @@ Call `editor.dispose()` at the end of the draft's lifetime.
 
 ## Editing and display
 
-- `snapshot.document.source` is the stored string. `text` counts each reference
+- `snapshot.document.source` is the stored string. `projectedText` counts each reference
   as one U+FFFC code unit. `parts` retains the text and reference values.
 - If scanning is deferred, `snapshot.document.deferredReferences.cause`
   records the original reason until recognition succeeds.
-- Use half-open UTF-16 positions in `text` for editing and selection.
+- Use half-open UTF-16 positions in `projectedText` for editing and selection.
   `selection.range(anchor, head)` preserves direction. `selection.cursor(at)`
   creates a collapsed selection.
+- `document.toStoredRange(selection)` returns the corresponding `StoredRange`.
+  `document.toProjectedRange(stored)` returns a `ProjectedRange`. Both return
+  `undefined` for invalid boundaries, including offsets inside surrogate pairs.
+  A position inside the stored spelling of a reference also has no projection.
+  In `😀 [[task:17]]`, the stored range `[3, 14)` projects to `[3, 4)`.
 - Each draft operation updates `edit.snapshot` immediately. A single successful
   `edit` commits one transaction. Await asynchronous edits and pass
   `edit.signal` into cancellable work. A stale document or selection aborts
@@ -48,20 +55,54 @@ Call `editor.dispose()` at the end of the draft's lifetime.
 - Subscribe with `editor.onChange(({ previous, current, origin }) => …)`.
   Compare the documents to distinguish cursor movement from text changes.
 - Add Markdown services via `createEditorConfig({ markdown, references })`.
-  The [traQ profile](../../profiles/traq/README.md#editing-source) provides both.
+  The [traQ adapter](../traq/README.md) provides both.
   Use `modes.source` or `modes.inline` to switch the presentation.
   `editor.analysis.status` is `unavailable`, `pending`, `ready` or `failed`.
   A failed result offers `retry()` for the current document.
+- `editor.onError(({ operation, documentKey, cause }) => …)` subscribes to
+  failures in analysis, previews, suggestions and clipboard operations.
+  Call the returned function to unsubscribe. Direct edits and document
+  changes surface exceptions to the caller.
 
 ## Input extensions
 
-Use `createSuggestions` to return a replacement range and candidate parts.
+Use `createSuggestions` to define a query that returns a replacement range
+and candidate parts.
 The query receives projected text, the current selection and an abort signal.
 Set `duringComposition` to a boolean or predicate. Selecting a candidate while
 composing waits for confirmation and rechecks the active query.
-`suggestionsOf(editor)` exposes the menu and a subscription for custom UI.
-`createKeymap` maps key names such as `Ctrl+Enter` to actions. The active
-suggestion menu gets the first chance to handle unmodified Enter.
+`editor.suggestions` exposes the menu and a subscription for custom UI.
+Use `next()`, `previous()` or `activate(index)` to move the highlight,
+`confirm()` to insert the active option and `close()` to dismiss the list.
+For a click handler, use `menu.confirm(index)` so a stale menu cannot insert
+an item from a newer query.
+
+Up and Down cycle through candidates, as do Shift+Tab and Tab. Enter confirms
+the selection and Escape closes the menu. Replace the menu bindings with
+`suggestions.keymap`. Unhandled keys reach the editor's `keymap`.
+Use `onConfirm` to group the replacement and any follow-up edits into one
+Undo step.
+
+```ts
+import { createKeymap, createSuggestions } from '@traq-flavored-markdown/editor'
+
+const suggestions = createSuggestions({
+  query({ selection }) {
+    return {
+      range: selection,
+      items: [{ label: 'Hello', parts: [{ type: 'text', text: 'Hello' }] }]
+    }
+  },
+  keymap: createKeymap({
+    Tab: (_event, editor) => editor.suggestions.confirm(),
+    Escape: (_event, editor) => editor.suggestions.close()
+  }),
+  onConfirm({ edit, range, item }) {
+    edit.replace(range, item.parts)
+    edit.insert(' ')
+  }
+})
+```
 
 `createClipboard` accepts separate `copy`, `paste` and `files` callbacks.
 Read custom clipboard data during the event and validate it before returning

@@ -177,7 +177,7 @@ the host and own cleanup for each mounted element.
 
 `ast.withSyntax()` binds marker and content spans to owned nodes.
 [`editor-core`](../../editor/core) translates UTF-8 spans to UTF-16 ranges
-against the exact text passed to the parser. The traQ profile supplies
+against the exact text passed to the parser. The [traQ editing adapter](../../editor/traq) supplies
 `createMarkdownServices` to connect the host's parser and renderer to the
 editor. The host manages their lifetimes.
 

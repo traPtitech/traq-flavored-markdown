@@ -17,8 +17,8 @@ by language within each package.
 | [packages/sdk](packages/sdk/README.md)                               | Host bindings and grammar configuration                          | `@traq-flavored-markdown/sdk`               |
 | [packages/runtimes/traq](packages/runtimes/traq/README.md)           | Bundled traQ WebAssembly, native C ABI, and host bindings        | `@traq-flavored-markdown/traq`              |
 | [packages/editor/core](packages/editor/core/README.md)               | Source analysis, edit plans and Markdown service contracts       | `@traq-flavored-markdown/editor-core`       |
-| [packages/editor/engine](packages/editor/engine/README.md)           | Browser editor, selection, history and inline previews           | `@traq-flavored-markdown/editor`            |
-| [packages/editor/traq](packages/editor/traq/README.md)               | traQ syntax roles, inline previews and reference handling        | `@traq-flavored-markdown/editor-traq`       |
+| [packages/editor/engine](packages/editor/engine/README.md)           | Browser editor, selection, history and previews                  | `@traq-flavored-markdown/editor`            |
+| [packages/editor/traq](packages/editor/traq/README.md)               | traQ syntax roles, previews and reference handling               | `@traq-flavored-markdown/editor-traq`       |
 | [packages/editor/vue](packages/editor/vue/README.md)                 | Vue components and composables for the editor                    | `@traq-flavored-markdown/editor-vue`        |
 
 ## Install from npm
@@ -39,14 +39,18 @@ import {
   plainText,
   v1
 } from '@traq-flavored-markdown/traq'
-import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+import {
+  createMessageRenderers,
+  createMessageView
+} from '@traq-flavored-markdown/traq/renderer'
 
 const origin = 'https://q.example.test'
-const view = createMessageView({ origin })
+const renderers = createMessageRenderers()
+const view = createMessageView({ origin, renderers })
 const output = combine({
   text: plainText({ origin }),
   extraction: extractMessage({ origin }),
-  html: view.standard,
+  html: view.standard(),
   links: view.resourceLinks,
   nodeCount: ast.map(document => document.nodeCount)
 })
