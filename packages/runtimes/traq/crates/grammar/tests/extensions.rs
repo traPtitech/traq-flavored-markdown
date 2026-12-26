@@ -97,12 +97,12 @@ fn note_inline() -> InlineRule {
 }
 
 fn note_text() -> TextRule {
-    TextRule::new(|input, _| {
+    TextRule::new(|input, matches| {
         let Some(offset) = input.text().find("NOTE") else {
-            return Ok(vec![]);
+            return Ok(());
         };
 
-        Ok(vec![TextMatch {
+        matches.emit(TextMatch {
             start: input.range.start + offset,
             end: input.range.start + offset + 4,
             payload: InlineNote {
@@ -110,7 +110,7 @@ fn note_text() -> TextRule {
             }
             .into(),
             children: vec![],
-        }])
+        })
     })
 }
 

@@ -1,11 +1,8 @@
 use super::{apply, delimiters, text, token::*, tree};
 
-use crate::{
-    AnyPayload, NodeInput,
-    engine::{
-        Budget, CompiledRules, ParseError, ParsePhase, ParseState,
-        source::{SourceView, ViewOffset, ViewRange},
-    },
+use crate::engine::{
+    Budget, CompiledRules, ParseError, ParsePhase, ParseState,
+    source::{SourceView, ViewOffset},
 };
 
 use std::any::Any;
@@ -27,25 +24,6 @@ impl InlineInput<'_> {
     pub fn state<T: Any>(&self) -> Option<&T> {
         self.state.get::<T>()
     }
-}
-
-pub struct TextInput<'a> {
-    pub source: &'a SourceView,
-    pub range: ViewRange,
-    pub after_decoded_text: bool,
-}
-
-impl TextInput<'_> {
-    pub fn text(&self) -> &str {
-        &self.source[self.range.clone()]
-    }
-}
-
-pub struct TextMatch {
-    pub start: ViewOffset,
-    pub end: ViewOffset,
-    pub payload: AnyPayload,
-    pub children: Vec<NodeInput>,
 }
 
 pub(super) struct State<'a, 'b> {

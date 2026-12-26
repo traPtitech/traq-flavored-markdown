@@ -8,6 +8,7 @@ mod text;
 mod token;
 mod tree;
 
+pub use scan::InlineInput;
 pub(super) use scan::parse;
-pub use scan::{InlineInput, TextInput, TextMatch};
+pub use text::{TextInput, TextMatch, TextMatches};
 pub use token::{BracketInfo, DelimiterPolicy, DelimiterRun, InlineAction, InlineMatch, Pairing};

@@ -1,4 +1,4 @@
-use super::{InlineInput, InlineMatch, TextInput, TextMatch};
+use super::{InlineInput, InlineMatch, TextInput, TextMatches};
 use crate::engine::{Budget, ParseError, Rule};
 use std::sync::Arc;
 
@@ -41,7 +41,7 @@ impl InlineRule {
 }
 
 type TextParser =
-    dyn Fn(&TextInput<'_>, &mut Budget) -> Result<Vec<TextMatch>, ParseError> + Send + Sync;
+    dyn Fn(&TextInput<'_>, &mut TextMatches<'_>) -> Result<(), ParseError> + Send + Sync;
 
 #[derive(Clone)]
 pub struct TextDefinition {
@@ -53,7 +53,7 @@ pub type TextRule = Rule<TextDefinition>;
 impl TextRule {
     pub fn new<F>(parse: F) -> Self
     where
-        F: Fn(&TextInput<'_>, &mut Budget) -> Result<Vec<TextMatch>, ParseError>
+        F: Fn(&TextInput<'_>, &mut TextMatches<'_>) -> Result<(), ParseError>
             + Send
             + Sync
             + 'static,
@@ -66,8 +66,8 @@ impl TextRule {
     pub(super) fn parse(
         &self,
         input: &TextInput<'_>,
-        budget: &mut Budget,
-    ) -> Result<Vec<TextMatch>, ParseError> {
-        (self.implementation().parse)(input, budget)
+        matches: &mut TextMatches<'_>,
+    ) -> Result<(), ParseError> {
+        (self.implementation().parse)(input, matches)
     }
 }

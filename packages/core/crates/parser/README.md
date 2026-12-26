@@ -64,6 +64,15 @@ accepted matches validate UTF-8 boundaries and charge the shared work budget.
 `InlineMatch::decoded_text(end, value)` supplies the final text for an escape or
 character reference. The parser joins adjacent text before creating a node.
 
+Each `TextRule` receives the literal runs left by preceding rules. Call
+`matches.emit(found)?` for each nonempty `TextMatch` in source order. Its
+`start` and `end` are offsets in the view, so add `input.range.start` to
+indexes into `input.text()`. Adjacent matches are valid. Each emission checks
+the range, overlap, UTF-8 boundaries, and token and child-node limits before
+the next candidate. The parser charges the length of each run. Use
+`matches.spend(bytes)?` for extra scans and `matches.reserve_payload(bytes)?`
+before copying expanded data. The first failed operation fails the parse.
+
 Use `SourceView::source_span(range)` for the single original UTF-8 byte interval
 between the mapped endpoints of an AST node or diagnostic. Use
 `SourceView::source_fragments(range)` for the bytes that contributed to the

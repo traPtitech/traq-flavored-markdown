@@ -1,14 +1,145 @@
 use super::{
     apply::children_budget,
     rules::TextRule,
-    scan::TextInput,
     token::{Token, TokenKind},
 };
 
 use crate::{
-    ParseError,
-    engine::{Budget, CompiledRules, ParsePhase, source::SourceView},
+    AnyPayload, NodeInput, ParseError,
+    engine::{
+        Budget, CompiledRules, ParsePhase,
+        source::{SourceView, ViewOffset, ViewRange},
+        syntax::ParsedNodes,
+    },
 };
+
+pub struct TextInput<'a> {
+    pub source: &'a SourceView,
+    pub range: ViewRange,
+    pub after_decoded_text: bool,
+}
+
+impl TextInput<'_> {
+    pub fn text(&self) -> &str {
+        &self.source[self.range.clone()]
+    }
+}
+
+pub struct TextMatch {
+    pub start: ViewOffset,
+    pub end: ViewOffset,
+    pub payload: AnyPayload,
+    pub children: Vec<NodeInput>,
+}
+
+/// Receives ordered matches for one literal run. The first failure ends the run.
+pub struct TextMatches<'a> {
+    input: &'a TextInput<'a>,
+    rule: Option<&'a str>,
+    position: usize,
+    cursor: usize,
+    tokens: &'a mut Vec<Token>,
+    budget: &'a mut Budget,
+    failure: Option<ParseError>,
+}
+
+impl TextMatches<'_> {
+    /// Charge extra work such as lookahead, including rejected candidates.
+    pub fn spend(&mut self, work: usize) -> Result<(), ParseError> {
+        self.attempt(|output| output.budget.spend(work))
+    }
+
+    /// Reserve expanded payload bytes before copying them into a match.
+    pub fn reserve_payload(&mut self, bytes: usize) -> Result<(), ParseError> {
+        self.attempt(|output| output.budget.reserve_payload(bytes))
+    }
+
+    /// Emit a nonempty match in view coordinates, after all preceding matches.
+    pub fn emit(&mut self, found: TextMatch) -> Result<(), ParseError> {
+        self.attempt(|output| output.push(found))
+    }
+
+    fn attempt(
+        &mut self,
+        action: impl FnOnce(&mut Self) -> Result<(), ParseError>,
+    ) -> Result<(), ParseError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+
+        action(self).inspect_err(|error| self.failure = Some(error.clone()))
+    }
+
+    fn push(&mut self, found: TextMatch) -> Result<(), ParseError> {
+        let start = found.start.get();
+        let end = found.end.get();
+        let source = self.input.source;
+
+        if start < self.cursor
+            || start >= end
+            || found.end > self.input.range.end
+            || !source.text().is_char_boundary(start)
+            || !source.text().is_char_boundary(end)
+        {
+            return Err(ParseError::invalid_rule(
+                ParsePhase::Text,
+                self.rule,
+                self.position,
+                format!(
+                    "text match {start}..{end} must follow {}, stay within {}, and use UTF-8 boundaries",
+                    self.cursor, self.input.range.end
+                ),
+            ));
+        }
+
+        if self.cursor < start {
+            self.budget.token()?;
+            self.push_literal(start);
+        }
+
+        self.budget.token()?;
+        children_budget(&found.children, self.budget)?;
+
+        let children =
+            ParsedNodes::from_nodes(found.children, source.captures_syntax(), self.budget)?;
+
+        self.tokens.push(Token {
+            start,
+            end,
+            kind: TokenKind::Atom(found.payload, children, None),
+        });
+
+        self.cursor = end;
+
+        Ok(())
+    }
+
+    fn push_literal(&mut self, end: usize) {
+        self.tokens.push(Token {
+            start: self.cursor,
+            end,
+            kind: TokenKind::Literal(self.input.source.text()[self.cursor..end].into()),
+        });
+    }
+
+    fn finish(mut self, token: Token, parsed: Result<(), ParseError>) -> Result<(), ParseError> {
+        self.failure
+            .take()
+            .map_or(parsed, Err)
+            .map_err(|error| error.at_rule(ParsePhase::Text, self.rule, self.position))?;
+
+        // The final literal reuses the original token's budget.
+        if self.cursor < token.end {
+            if self.cursor == token.start {
+                self.tokens.push(token);
+            } else {
+                self.push_literal(token.end);
+            }
+        }
+
+        Ok(())
+    }
+}
 
 pub(super) fn process(
     tokens: Vec<Token>,
@@ -80,81 +211,18 @@ fn process_rule(
             after_decoded_text,
         };
 
-        let position = source.source_offset(input.range.start)?.get();
+        let mut matches = TextMatches {
+            input: &input,
+            rule: entry.name(),
+            position: source.source_offset(input.range.start)?.get(),
+            cursor: token.start,
+            tokens: &mut result,
+            budget,
+            failure: None,
+        };
 
-        let matches = entry
-            .parse(&input, budget)
-            .map_err(|error| error.at_rule(ParsePhase::Text, entry.name(), position))?;
-
-        if matches.is_empty() {
-            if token.start < token.end {
-                result.push(token);
-            }
-
-            after_decoded_text = false;
-            continue;
-        }
-
-        let mut begin = token.start;
-
-        for found in matches {
-            let start = found.start.get();
-            let end = found.end.get();
-            if start < begin
-                || start >= end
-                || end > token.end
-                || !source.text().is_char_boundary(start)
-                || !source.text().is_char_boundary(end)
-            {
-                return Err(ParseError::invalid_rule(
-                    ParsePhase::Text,
-                    entry.name(),
-                    position,
-                    format!(
-                        "text match {}..{} must follow {begin}, stay within {}, and use UTF-8 boundaries",
-                        start, end, token.end
-                    ),
-                ));
-            }
-
-            if start > begin {
-                budget.token()?;
-
-                result.push(Token {
-                    start: begin,
-                    end: start,
-                    kind: TokenKind::Literal(source.text()[begin..start].into()),
-                });
-            }
-
-            budget.token()?;
-            children_budget(&found.children, budget)?;
-
-            result.push(Token {
-                start,
-                end,
-                kind: TokenKind::Atom(
-                    found.payload,
-                    crate::engine::syntax::ParsedNodes::from_nodes(
-                        found.children,
-                        source.captures_syntax(),
-                        budget,
-                    )?,
-                    None,
-                ),
-            });
-
-            begin = end;
-        }
-
-        if begin < token.end {
-            result.push(Token {
-                start: begin,
-                end: token.end,
-                kind: TokenKind::Literal(source.text()[begin..token.end].into()),
-            });
-        }
-
+        let parsed = entry.parse(&input, &mut matches);
+        matches.finish(token, parsed)?;
         after_decoded_text = false;
     }
 
@@ -169,7 +237,7 @@ mod tests {
     fn unmatched_text_drops_zero_width_tokens() {
         let source = SourceView::new("a");
         let mut budget = Budget::new(Default::default());
-        let rule = TextRule::new(|_, _| Ok(vec![]));
+        let rule = TextRule::new(|_, _| Ok(()));
 
         let tokens = vec![
             Token {

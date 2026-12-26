@@ -116,25 +116,45 @@ fn inline_rule() -> InlineRule {
 }
 
 fn text_rule(pattern: Regex) -> TextRule {
-    TextRule::new(move |input, budget| {
-        recognize::bare_urls(input.text(), &pattern, budget)?
-            .into_iter()
-            .filter(|found| !(input.after_decoded_text && found.start == 0))
-            .map(|found| {
-                let start = input.range.start + found.start;
-                let end = input.range.start + found.end;
-                let span = input.source.source_span(start..end)?;
-                let (payload, label) =
-                    make_link(LinkForm::Linkify, found.destination, span, found.label);
+    TextRule::new(move |input, matches| {
+        let text = input.text();
+        let mut occupied = 0;
 
-                Ok(TextMatch {
-                    start,
-                    end,
-                    payload,
-                    children: vec![label],
-                })
-            })
-            .collect()
+        for candidate in pattern.captures_iter(text) {
+            let authority = candidate.get_match();
+
+            if authority.start() < occupied {
+                continue;
+            }
+
+            matches.spend(authority.len())?;
+            let Some(found) =
+                recognize::bare_match(text, candidate, 0, |work| matches.spend(work))?
+            else {
+                continue;
+            };
+
+            occupied = found.end;
+
+            if input.after_decoded_text && found.start == 0 {
+                continue;
+            }
+
+            let start = input.range.start + found.start;
+            let end = input.range.start + found.end;
+            let span = input.source.source_span(start..end)?;
+            let (payload, label) =
+                make_link(LinkForm::Linkify, found.destination, span, found.label);
+
+            matches.emit(TextMatch {
+                start,
+                end,
+                payload,
+                children: vec![label],
+            })?;
+        }
+
+        Ok(())
     })
     .identified_by(RuleId::new("extensions/linkify", "linkify"))
 }

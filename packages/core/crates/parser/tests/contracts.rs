@@ -821,3 +821,209 @@ fn final_validation_stops_at_the_remaining_work_budget() {
 
     assert_eq!(CHECKS.load(Ordering::Relaxed), 30);
 }
+
+mod text_rules {
+    use super::{InlineMatch, InlineRule, ParseError, ParseLimits, Text, parser, plugin};
+    use markdown_parser::rules::inline::{TextMatch, TextRule};
+    use markdown_parser::source::ViewRange;
+    use markdown_parser::{ParsePhase, ParseResource};
+
+    fn atom(range: ViewRange, value: &str) -> TextMatch {
+        TextMatch {
+            start: range.start,
+            end: range.end,
+            payload: Text(value.into()).into(),
+            children: vec![],
+        }
+    }
+
+    fn exceeded(resource: ParseResource, limit: usize, actual: usize) -> ParseError {
+        ParseError::ResourceLimit {
+            resource,
+            limit,
+            actual: Some(actual),
+            validation: None,
+        }
+    }
+
+    #[test]
+    fn each_match_and_preceding_gap_cost_one_additional_token() {
+        let mut syntax = plugin();
+
+        syntax.add(TextRule::new(|input, matches| {
+            for (index, _) in input.text().match_indices('X') {
+                let start = input.range.start + index;
+                matches.emit(atom(start..start + 1, "match"))?;
+            }
+
+            Ok(())
+        }));
+
+        let parser = parser(&syntax);
+
+        let limited = |tokens| {
+            parser.clone().with_limits(ParseLimits {
+                tokens,
+                ..ParseLimits::default()
+            })
+        };
+
+        let cases = [
+            ("ab", 1),
+            ("X", 2),
+            ("Xb", 2),
+            ("aX", 3),
+            ("aXb", 3),
+            ("XX", 3),
+        ];
+
+        for (source, required) in cases {
+            limited(required).parse_inline(source).unwrap();
+            let error = limited(required - 1).parse_inline(source).unwrap_err();
+            assert_eq!(
+                error,
+                exceeded(ParseResource::Tokens, required - 1, required),
+                "{source:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn token_exhaustion_stops_the_rule_during_emission() {
+        let mut syntax = plugin();
+
+        syntax.add(TextRule::new(|input, matches| {
+            let start = input.range.start;
+            matches.emit(atom(start..start + 1, "first"))?;
+            matches.emit(atom(start + 1..input.range.end, "second"))?;
+            panic!("rule continued after exhausting the token budget")
+        }));
+
+        let parser = parser(&syntax).with_limits(ParseLimits {
+            tokens: 2,
+            ..ParseLimits::default()
+        });
+
+        let error = parser.parse_inline("ab").unwrap_err();
+        assert_eq!(error, exceeded(ParseResource::Tokens, 2, 3));
+    }
+
+    #[test]
+    fn ignored_spending_errors_preserve_the_first_excess() {
+        let mut syntax = plugin();
+
+        syntax.add(TextRule::new(|input, matches| {
+            let _ = matches.spend(10);
+            let _ = matches.spend(20);
+            let _ = matches.emit(atom(input.range.start..input.range.start, "invalid"));
+            Ok(())
+        }));
+
+        let parser = parser(&syntax).with_limits(ParseLimits {
+            work: 8,
+            ..ParseLimits::default()
+        });
+
+        // One scalar visit, three bytes of advancement and three bytes of text input.
+        let error = parser.parse_inline("日").unwrap_err();
+        assert_eq!(error, exceeded(ParseResource::Work, 8, 17));
+    }
+
+    #[test]
+    fn ignored_invalid_ranges_report_the_rule_and_original_literal_start() {
+        // Byte offsets within "!a日b!". The first match, when present, covers 日.
+        let cases = [
+            (false, 0, 1),
+            (false, 6, 7),
+            (false, 1, 1),
+            (false, 6, 1),
+            (false, 3, 6),
+            (false, 1, 3),
+            (true, 1, 2),
+            (true, 2, 5),
+            (true, 2, 6),
+        ];
+
+        for (after_match, start, end) in cases {
+            let mut syntax = plugin();
+
+            syntax.add(InlineRule::new(b"!", |input, _| {
+                Ok(Some(InlineMatch::leaf(
+                    input.position + 1,
+                    Text("!".into()).into(),
+                )))
+            }));
+
+            syntax.add(
+                TextRule::new(move |input, matches| {
+                    if input.text() != "a日b" {
+                        return Ok(());
+                    }
+
+                    let base = input.range.start - 1;
+
+                    if after_match {
+                        matches.emit(atom(base + 2..base + 5, "日"))?;
+                    }
+
+                    let _ = matches.emit(atom(base + start..base + end, "invalid"));
+                    let _ = matches.spend(usize::MAX);
+                    Ok(())
+                })
+                .named("bad-text"),
+            );
+
+            let error = parser(&syntax).parse_inline("日\r\n!a日b!").unwrap_err();
+
+            assert!(
+                matches!(
+                    error,
+                    ParseError::InvalidRuleOutput {
+                        phase: ParsePhase::Text,
+                        rule: Some(ref name),
+                        position: 6,
+                        ..
+                    } if name == "bad-text"
+                ),
+                "{start}..{end}, after_match={after_match}: {error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn later_rules_see_only_literal_gaps_and_their_decoded_text_boundary() {
+        let mut syntax = plugin();
+
+        syntax.add(InlineRule::new(b"~", |input, _| {
+            Ok(Some(InlineMatch::decoded_text(
+                input.position + 1,
+                "X".into(),
+            )))
+        }));
+
+        syntax.add(TextRule::new(|input, matches| {
+            assert_eq!(input.text(), "aXb");
+            assert!(input.after_decoded_text);
+            let start = input.range.start + 1;
+            matches.emit(atom(start..start + 1, "first"))
+        }));
+
+        syntax.add(TextRule::new(|input, matches| {
+            let label = match (input.text(), input.after_decoded_text) {
+                ("a", true) => "left",
+                ("b", false) => "right",
+                other => panic!("unexpected literal {other:?}"),
+            };
+
+            matches.emit(atom(input.range.clone(), label))
+        }));
+
+        let document = parser(&syntax).parse_inline("~aXb").unwrap();
+        let values = document
+            .children()
+            .map(|node| node.payload::<Text>().unwrap().0.as_str())
+            .collect::<Vec<_>>();
+
+        assert_eq!(values, ["X", "left", "first", "right"]);
+    }
+}

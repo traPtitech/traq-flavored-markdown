@@ -69,39 +69,14 @@ pub(super) fn bare_at(
         return Ok(None);
     }
 
-    bare_match(text, candidate, position, budget)
+    bare_match(text, candidate, position, |work| budget.spend(work))
 }
 
-pub(super) fn bare_urls(
-    text: &str,
-    pattern: &Regex,
-    budget: &mut Budget,
-) -> Result<Vec<Match>, ParseError> {
-    let mut occupied = 0;
-    let mut matches = vec![];
-
-    for candidate in pattern.captures_iter(text) {
-        let authority = candidate.get_match();
-        if authority.start() < occupied {
-            continue;
-        }
-
-        budget.spend(authority.len())?;
-
-        if let Some(found) = bare_match(text, candidate, 0, budget)? {
-            occupied = found.end;
-            matches.push(found);
-        }
-    }
-
-    Ok(matches)
-}
-
-fn bare_match(
+pub(super) fn bare_match(
     text: &str,
     candidate: regex::Captures<'_>,
     offset: usize,
-    budget: &mut Budget,
+    mut spend: impl FnMut(usize) -> Result<(), ParseError>,
 ) -> Result<Option<Match>, ParseError> {
     let matched = candidate.get_match();
     let start = offset + matched.start();
@@ -183,7 +158,7 @@ fn bare_match(
 
     if text[end..].starts_with('.') {
         let tail = text[end..].trim_start_matches('.');
-        budget.spend(text[end..].len() - tail.len())?;
+        spend(text[end..].len() - tail.len())?;
 
         if tail.starts_with('-') || !TERMINATOR.is_match(tail) {
             return Ok(None);
@@ -193,7 +168,7 @@ fn bare_match(
     let end = if email {
         end
     } else {
-        path_end(text, end, |work| budget.spend(work))?
+        path_end(text, end, spend)?
     };
     let raw = &text[start..end];
 

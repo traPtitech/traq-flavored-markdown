@@ -221,7 +221,7 @@ fn accepted_exact_order_is_the_compiled_order_even_with_later_non_block_rules() 
     let fallback = line_fallback();
     let ordinary = BlockRule::new(|_, _| Ok(None));
     let inline = InlineRule::new(b"x", |_, _| Ok(None));
-    let text = TextRule::new(|_, _| Ok(vec![]));
+    let text = TextRule::new(|_, _| Ok(()));
     syntax.add(&fallback).add(&text).add(&inline).add(&ordinary);
 
     let mut builder = GrammarBuilder::new();
@@ -337,7 +337,7 @@ fn identical_rule_addresses_can_be_ordered_independently_in_each_phase() {
         syntax.add(BlockRule::new(|_, _| Ok(None)).identified_by(RuleId::new("custom", name)));
         syntax
             .add(InlineRule::new(b"x", |_, _| Ok(None)).identified_by(RuleId::new("custom", name)));
-        syntax.add(TextRule::new(|_, _| Ok(vec![])).identified_by(RuleId::new("custom", name)));
+        syntax.add(TextRule::new(|_, _| Ok(())).identified_by(RuleId::new("custom", name)));
     }
 
     let mut builder = GrammarBuilder::new();
