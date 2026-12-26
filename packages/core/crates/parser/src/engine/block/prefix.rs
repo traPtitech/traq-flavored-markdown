@@ -115,7 +115,7 @@ impl BlockInput<'_> {
             prefixes: &projection.nested,
         };
         let children = scan_from(child, budget)?;
-        let stop = offset + children.len();
+        let stop = offset + children.consumed_lines();
         let stop = if stop >= projection.lines.len() {
             projection.ranges.len()
         } else {

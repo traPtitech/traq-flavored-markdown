@@ -66,17 +66,13 @@ fn tokenize(
 pub struct ChildBlocks {
     matches: Vec<BlockMatch>,
     metadata: ParseState,
-    consumed: usize,
+    consumed_lines: usize,
 }
 
 impl ChildBlocks {
     /// Number of projected source lines accepted by the children.
-    pub fn len(&self) -> usize {
-        self.consumed
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.consumed == 0
+    pub fn consumed_lines(&self) -> usize {
+        self.consumed_lines
     }
 
     pub fn into_content(self) -> DraftContent {
@@ -150,10 +146,10 @@ impl BlockInput<'_> {
 
         let mut children = scan(&view, self.grammar, budget, depth, continuations)?;
         if continuations
-            .binary_search(&LineIndex::new(children.consumed))
+            .binary_search(&LineIndex::new(children.consumed_lines))
             .is_err()
         {
-            children.consumed = ranges.len();
+            children.consumed_lines = ranges.len();
         }
 
         Ok(children)
@@ -251,7 +247,7 @@ pub(super) fn scan_from(
     Ok(ChildBlocks {
         matches,
         metadata,
-        consumed: position - input.first,
+        consumed_lines: position - input.first,
     })
 }
 
