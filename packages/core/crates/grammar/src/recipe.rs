@@ -1,9 +1,7 @@
 use super::Catalog;
-use markdown_parser::{
-    BuildError, CompiledRules, GrammarBuilder, ParsePhase, SyntaxPlugin, rules::SyntaxRule,
-};
+use markdown_parser::{BuildError, CompiledRules, GrammarBuilder};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,83 +106,6 @@ impl GrammarConfiguration {
 
         order.builder(&selected).map_err(Error::Build)
     }
-}
-
-/// Each phase lists the complete precedence for a profile, including optional plugins.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RuleOrder {
-    pub block: Vec<String>,
-    pub inline: Vec<String>,
-    pub text: Vec<String>,
-}
-
-impl RuleOrder {
-    fn paths(&self) -> impl Iterator<Item = (ParsePhase, &str)> {
-        [
-            (ParsePhase::Block, &self.block),
-            (ParsePhase::Inline, &self.inline),
-            (ParsePhase::Text, &self.text),
-        ]
-        .into_iter()
-        .flat_map(|(phase, paths)| paths.iter().map(move |path| (phase, path.as_str())))
-    }
-
-    pub(super) fn validate(&self, registered: &GrammarBuilder) -> Result<(), BuildError> {
-        let available = indexed_rules(registered);
-        let mut seen = HashSet::new();
-
-        for (phase, path) in self.paths() {
-            if !seen.insert((phase, path)) {
-                return Err(BuildError::Duplicate {
-                    element: path.into(),
-                });
-            }
-
-            if !available.contains_key(&(phase, split(path)?)) {
-                return Err(missing(path));
-            }
-        }
-
-        Ok(())
-    }
-
-    fn builder(
-        &self,
-        selected: &BTreeMap<&str, &SyntaxPlugin>,
-    ) -> Result<GrammarBuilder, BuildError> {
-        let mut builder = GrammarBuilder::new();
-
-        for plugin in selected.values() {
-            builder.add(plugin)?;
-        }
-
-        let active = indexed_rules(&builder);
-        let mut order = Vec::with_capacity(builder.rule_count());
-
-        for (phase, path) in self.paths() {
-            if let Some(&rule) = active.get(&(phase, split(path)?)) {
-                order.push(rule.clone());
-            }
-        }
-
-        builder.reorder(&order)?;
-        Ok(builder)
-    }
-}
-
-type RuleKey<'a> = (ParsePhase, (&'a str, &'a str));
-
-fn indexed_rules(builder: &GrammarBuilder) -> HashMap<RuleKey<'_>, &SyntaxRule> {
-    builder
-        .plugins()
-        .flat_map(SyntaxPlugin::rules)
-        .filter_map(|rule| rule.key().map(|key| ((rule.phase(), key), rule)))
-        .collect()
-}
-
-fn split(path: &str) -> Result<(&str, &str), BuildError> {
-    path.rsplit_once('/').ok_or_else(|| missing(path))
 }
 
 fn missing(element: &str) -> BuildError {

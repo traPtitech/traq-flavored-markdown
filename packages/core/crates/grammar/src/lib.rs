@@ -16,6 +16,7 @@ mod catalog;
 mod exports;
 mod ids;
 mod metadata;
+mod order;
 mod recipe;
 mod selection;
 
@@ -25,5 +26,6 @@ pub use catalog::{
 pub use exports::{CatalogExports, ExportEntry, ExportTree};
 pub use ids::{GroupId, PluginId, PresetId, RuleId};
 pub use metadata::{GrammarCatalog, PluginExport};
-pub use recipe::{GrammarConfiguration, GrammarConfigurationError, PluginSelection, RuleOrder};
+pub use order::{PhaseOrder, RuleOrder};
+pub use recipe::{GrammarConfiguration, GrammarConfigurationError, PluginSelection};
 pub use selection::{Grammar, Plugin};
