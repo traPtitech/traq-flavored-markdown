@@ -29,9 +29,10 @@ pub(super) fn escape(
             )))
         }
 
-        Some(c) if c.is_ascii_punctuation() => {
-            Ok(Some(InlineMatch::text(pos + 2, (c as char).to_string())))
-        }
+        Some(c) if c.is_ascii_punctuation() => Ok(Some(InlineMatch::decoded_text(
+            pos + 2,
+            (c as char).to_string(),
+        ))),
 
         _ => Ok(None),
     }
@@ -75,7 +76,10 @@ pub(super) fn entity(
     };
 
     budget.spend(length)?;
-    Ok(Some(InlineMatch::text(input.position + length, value)))
+    Ok(Some(InlineMatch::decoded_text(
+        input.position + length,
+        value,
+    )))
 }
 
 pub(super) fn code(

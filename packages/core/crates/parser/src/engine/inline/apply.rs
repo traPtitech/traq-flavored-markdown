@@ -37,7 +37,9 @@ pub(super) fn matched(
 
     match found.action {
         InlineAction::Literal => state.literal(end)?,
-        InlineAction::Text(value) => state.push(start, end, TokenKind::Decoded(value))?,
+        InlineAction::DecodedText(value) => {
+            state.push(start, end, TokenKind::DecodedText(value))?
+        }
 
         InlineAction::Node {
             payload,
@@ -138,7 +140,7 @@ fn apply_trimmed_node(
     if trim > 0 {
         let Some(Token {
             end: previous_end,
-            kind: TokenKind::Text(value),
+            kind: TokenKind::Literal(value),
             ..
         }) = state.tokens.last_mut()
         else {

@@ -8,7 +8,7 @@ use markdown_parser::Parser;
 use markdown_parser::SyntaxPlugin;
 use markdown_parser::grammar::{Block, Inline, RuleId, Text as TextPhase};
 use markdown_parser::rules::block::BlockRule;
-use markdown_parser::rules::inline::{InlineRule, TextRule};
+use markdown_parser::rules::inline::{InlineMatch, InlineRule, TextRule};
 
 #[derive(Debug, Clone, PartialEq)]
 struct Text(String);
@@ -238,9 +238,7 @@ fn mutation_and_rejected_changes_preserve_existing_snapshots() {
     let mut plugin = plugin();
 
     let rule = InlineRule::new(b"x", |input, _| {
-        Ok(Some(markdown_parser::rules::inline::InlineMatch::literal(
-            input.position + 1,
-        )))
+        Ok(Some(InlineMatch::literal(input.position + 1)))
     });
 
     plugin.add(&rule);
@@ -264,7 +262,7 @@ fn mutation_and_rejected_changes_preserve_existing_snapshots() {
     );
 
     plugin.add(InlineRule::new(b"y", |input, _| {
-        Ok(Some(markdown_parser::rules::inline::InlineMatch::text(
+        Ok(Some(InlineMatch::decoded_text(
             input.position + 1,
             "changed".into(),
         )))
@@ -373,8 +371,6 @@ fn identical_rule_addresses_can_be_ordered_independently_in_each_phase() {
 
 #[test]
 fn before_id_resolves_the_current_implementation_after_re_registration() {
-    use markdown_parser::rules::inline::InlineMatch;
-
     let first = RuleId::<Inline>::new("custom", "replacement");
     let second = RuleId::<Inline>::new("custom", "default");
     let mut base = plugin();
@@ -393,7 +389,10 @@ fn before_id_resolves_the_current_implementation_after_re_registration() {
         let mut replacement = SyntaxPlugin::new(&declaration);
         replacement.add(
             InlineRule::new(b"x", move |input, _| {
-                Ok(Some(InlineMatch::text(input.position + 1, value.into())))
+                Ok(Some(InlineMatch::decoded_text(
+                    input.position + 1,
+                    value.into(),
+                )))
             })
             .identified_by(first),
         );

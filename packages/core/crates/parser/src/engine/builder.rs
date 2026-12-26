@@ -20,7 +20,7 @@ struct RegisteredPlugin {
 pub struct ResolvedGrammar<'a> {
     definition: &'a GrammarBuilder,
     pub(super) order: Vec<usize>,
-    pub(super) make_text: super::plugin::TextFactory,
+    pub(super) text_factory: super::plugin::TextFactory,
 }
 
 impl ResolvedGrammar<'_> {
@@ -301,7 +301,7 @@ impl GrammarBuilder {
     pub fn resolve(&self) -> Result<ResolvedGrammar<'_>, BuildError> {
         Ok(ResolvedGrammar {
             definition: self,
-            make_text: self.validate()?,
+            text_factory: self.validate()?,
             order: self.ordered_indices()?,
         })
     }
@@ -393,7 +393,7 @@ impl GrammarBuilder {
 
         let mut providers = self.plugins().filter_map(|p| p.text_factory());
 
-        let make_text = providers
+        let text_factory = providers
             .next()
             .ok_or_else(|| BuildError::Missing {
                 element: "text provider".into(),
@@ -427,7 +427,7 @@ impl GrammarBuilder {
             });
         }
 
-        Ok(make_text)
+        Ok(text_factory)
     }
 
     pub fn build_parser(self) -> Result<super::Parser, BuildError> {

@@ -50,7 +50,7 @@ pub enum InlineAction {
     Literal,
 
     /// Decoded display text. Bypasses text rules and joins adjacent text before node creation.
-    Text(String),
+    DecodedText(String),
 
     Node {
         payload: AnyPayload,
@@ -83,10 +83,10 @@ pub enum InlineAction {
 }
 
 impl InlineMatch {
-    pub fn text(end: ViewOffset, value: String) -> Self {
+    pub fn decoded_text(end: ViewOffset, value: String) -> Self {
         Self {
             end,
-            action: InlineAction::Text(value),
+            action: InlineAction::DecodedText(value),
         }
     }
 
@@ -126,8 +126,8 @@ pub struct BracketInfo {
 }
 
 pub(super) enum TokenKind {
-    Text(String),
-    Decoded(String),
+    Literal(String),
+    DecodedText(String),
     Marker(String),
     Atom(
         AnyPayload,

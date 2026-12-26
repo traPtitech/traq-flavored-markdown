@@ -50,7 +50,7 @@ pub struct TextMatch {
 
 pub(super) struct State<'a, 'b> {
     pub source: &'a SourceView,
-    pub make_text: &'a crate::engine::plugin::TextFactory,
+    pub text_factory: &'a crate::engine::plugin::TextFactory,
     pub budget: &'b mut Budget,
     pub position: usize,
     pub tokens: Vec<Token>,
@@ -70,14 +70,14 @@ impl State<'_, '_> {
 
         if let Some(Token {
             end: previous_end,
-            kind: TokenKind::Text(previous),
+            kind: TokenKind::Literal(previous),
             ..
         }) = self.tokens.last_mut()
         {
             previous.push_str(value);
             *previous_end = end;
         } else {
-            self.push(self.position, end, TokenKind::Text(value.into()))?;
+            self.push(self.position, end, TokenKind::Literal(value.into()))?;
         }
 
         Ok(())
@@ -92,7 +92,7 @@ pub(in crate::engine) fn parse(
 ) -> Result<crate::engine::syntax::ParsedNodes, ParseError> {
     let mut state = State {
         source,
-        make_text: grammar.text_factory(),
+        text_factory: grammar.text_factory(),
         budget,
         position: 0,
         tokens: vec![],
@@ -122,7 +122,7 @@ pub(in crate::engine) fn parse(
     delimiters::balance(&mut state.tokens, &mut state.delimiters, state.budget)?;
 
     let tokens = text::process(state.tokens, source, grammar, state.budget)?;
-    tree::build(tokens, source, state.make_text, state.budget)
+    tree::build(tokens, source, state.text_factory, state.budget)
 }
 
 fn find_match(
@@ -144,7 +144,7 @@ fn find_match(
             inside_brackets: !state.brackets.is_empty(),
             trailing_text: match state.tokens.last() {
                 Some(Token {
-                    kind: TokenKind::Text(value),
+                    kind: TokenKind::Literal(value),
                     ..
                 }) => value,
 

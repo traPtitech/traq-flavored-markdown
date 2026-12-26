@@ -18,7 +18,7 @@ struct Compilation {
     block_ids: std::collections::HashSet<RuleId<BlockDefinition>>,
     text: Vec<TextRule>,
     block_policy: Option<std::sync::Arc<dyn super::block::BlockPolicy>>,
-    make_text: super::plugin::TextFactory,
+    text_factory: super::plugin::TextFactory,
     dispatch: [Vec<usize>; 256],
 }
 
@@ -57,7 +57,7 @@ impl Grammar {
         Ok(Self {
             data: std::sync::Arc::new(Compilation {
                 order: resolved.order,
-                make_text: resolved.make_text,
+                text_factory: resolved.text_factory,
                 definition,
                 inline,
                 block_ids: block.iter().filter_map(BlockRule::id).collect(),
@@ -86,7 +86,7 @@ impl Grammar {
     }
 
     pub(super) fn text_factory(&self) -> &super::plugin::TextFactory {
-        &self.data.make_text
+        &self.data.text_factory
     }
 
     pub(super) fn block_policy(&self) -> Option<&dyn super::block::BlockPolicy> {

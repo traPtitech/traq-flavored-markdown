@@ -59,6 +59,10 @@ Inline and text rules exchange `ViewOffset` and `ViewRange`. Block rules receive
 `offset` check raw byte indexes at scanner boundaries. Cursor advancement and
 accepted matches validate UTF-8 boundaries and charge the shared work budget.
 
+`InlineMatch::literal(end)` keeps the matched bytes available to text rules.
+`InlineMatch::decoded_text(end, value)` supplies the final text for an escape or
+character reference. The parser joins adjacent text before creating a node.
+
 Use `SourceView::source_span(range)` for the single original UTF-8 byte interval
 between the mapped endpoints of an AST node or diagnostic. Use
 `SourceView::source_fragments(range)` for the bytes that contributed to the

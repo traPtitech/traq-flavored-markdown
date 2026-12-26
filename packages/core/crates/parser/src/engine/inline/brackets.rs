@@ -28,7 +28,7 @@ pub(super) fn close(
     let children = tree::build(
         state.tokens.split_off(bracket.token + 1),
         state.source,
-        state.make_text,
+        state.text_factory,
         state.budget,
     )?;
 

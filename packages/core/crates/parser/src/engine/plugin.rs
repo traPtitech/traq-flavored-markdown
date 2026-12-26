@@ -12,7 +12,7 @@ pub(super) type TextFactory = Arc<dyn Fn(String) -> AnyPayload + Send + Sync>;
 #[derive(Clone, Default)]
 struct Definition {
     rules: Vec<Contribution>,
-    text: Option<TextFactory>,
+    text_factory: Option<TextFactory>,
     block_policy: Option<Arc<dyn super::block::BlockPolicy>>,
 }
 
@@ -47,7 +47,7 @@ impl SyntaxPlugin {
     }
 
     pub(super) fn text_factory(&self) -> Option<&TextFactory> {
-        self.definition.text.as_ref()
+        self.definition.text_factory.as_ref()
     }
 
     pub(super) fn sequence_policy(&self) -> Option<&Arc<dyn super::block::BlockPolicy>> {
@@ -67,14 +67,14 @@ impl SyntaxPlugin {
     }
 
     pub fn has_text_provider(&self) -> bool {
-        self.definition.text.is_some()
+        self.text_factory().is_some()
     }
 
     pub fn has_block_policy(&self) -> bool {
         self.definition.block_policy.is_some()
     }
 
-    /// Inherit only ordinary-text construction, never block-sequence behavior.
+    /// Inherit the ordinary-text factory.
     pub fn inherit_text_from(
         &mut self,
         source: &SyntaxPlugin,
@@ -85,16 +85,14 @@ impl SyntaxPlugin {
             });
         }
 
-        let provider =
-            source
-                .definition
-                .text
-                .clone()
-                .ok_or_else(|| super::BuildError::Missing {
-                    element: "text provider".into(),
-                })?;
+        let text_factory = source
+            .text_factory()
+            .ok_or_else(|| super::BuildError::Missing {
+                element: "text provider".into(),
+            })?;
 
-        Arc::make_mut(&mut self.definition).text = Some(provider);
+        Arc::make_mut(&mut self.definition).text_factory = Some(text_factory.clone());
+
         Ok(self)
     }
 
@@ -138,7 +136,7 @@ impl SyntaxPlugin {
         &mut self,
         make: impl Fn(String) -> T + Send + Sync + 'static,
     ) -> &mut Self {
-        Arc::make_mut(&mut self.definition).text =
+        Arc::make_mut(&mut self.definition).text_factory =
             Some(Arc::new(move |value| AnyPayload::new(make(value))));
 
         self

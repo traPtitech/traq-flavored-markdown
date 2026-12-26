@@ -30,17 +30,17 @@ fn join_text_tokens(tokens: Vec<Token>) -> Vec<Token> {
 
     for mut token in tokens {
         if let TokenKind::Marker(value) = token.kind {
-            token.kind = TokenKind::Text(value);
+            token.kind = TokenKind::Literal(value);
         }
 
         if matches!(token.kind, TokenKind::Empty) {
             continue;
         }
 
-        if let TokenKind::Text(value) = &token.kind
+        if let TokenKind::Literal(value) = &token.kind
             && let Some(Token {
                 end,
-                kind: TokenKind::Text(previous),
+                kind: TokenKind::Literal(previous),
                 ..
             }) = joined.last_mut()
             && *end == token.start
@@ -66,8 +66,8 @@ fn process_rule(
     let mut after_decoded_text = false;
 
     for token in tokens {
-        let TokenKind::Text(ref value) = token.kind else {
-            after_decoded_text = matches!(token.kind, TokenKind::Decoded(_));
+        let TokenKind::Literal(ref value) = token.kind else {
+            after_decoded_text = matches!(token.kind, TokenKind::DecodedText(_));
             result.push(token);
             continue;
         };
@@ -123,7 +123,7 @@ fn process_rule(
                 result.push(Token {
                     start: begin,
                     end: start,
-                    kind: TokenKind::Text(source.text()[begin..start].into()),
+                    kind: TokenKind::Literal(source.text()[begin..start].into()),
                 });
             }
 
@@ -151,7 +151,7 @@ fn process_rule(
             result.push(Token {
                 start: begin,
                 end: token.end,
-                kind: TokenKind::Text(source.text()[begin..token.end].into()),
+                kind: TokenKind::Literal(source.text()[begin..token.end].into()),
             });
         }
 
@@ -175,12 +175,12 @@ mod tests {
             Token {
                 start: 0,
                 end: 1,
-                kind: TokenKind::Text("a".into()),
+                kind: TokenKind::Literal("a".into()),
             },
             Token {
                 start: 1,
                 end: 1,
-                kind: TokenKind::Text(String::new()),
+                kind: TokenKind::Literal(String::new()),
             },
         ];
 
@@ -190,7 +190,7 @@ mod tests {
             [Token {
                 start: 0,
                 end: 1,
-                kind: TokenKind::Text(value),
+                kind: TokenKind::Literal(value),
             }] if value == "a"
         ));
     }
