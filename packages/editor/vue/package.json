@@ -46,8 +46,8 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
-    "@tiptap/core": "3.35.2",
-    "@tiptap/pm": "3.35.2",
+    "@tiptap/core": "3.35.3",
+    "@tiptap/pm": "3.35.3",
     "@traq-flavored-markdown/editor": "workspace:*",
     "@traq-flavored-markdown/editor-core": "workspace:*",
     "@traq-flavored-markdown/traq": "workspace:*",
