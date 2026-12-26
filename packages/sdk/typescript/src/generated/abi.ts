@@ -30,6 +30,7 @@ export type ErrorCode =
   | 'invalid_rule_output'
   | 'invalid_edit'
   | 'invalid_document'
+  | 'missing_syntax'
   | 'invalid_mode'
   | 'not_configured'
   | 'resource_limit'
@@ -96,6 +97,7 @@ function validateErrorCode(value: unknown): boolean {
     'invalid_rule_output',
     'invalid_edit',
     'invalid_document',
+    'missing_syntax',
     'invalid_mode',
     'not_configured',
     'resource_limit',

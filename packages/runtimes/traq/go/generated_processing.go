@@ -344,6 +344,222 @@ func (value WhitespacePolicy) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(value))
 }
 
+// ProjectionOptions represents the ProjectionOptions contract.
+type ProjectionOptions struct {
+	Ast    bool                 `json:"ast"`
+	Jobs   []DocumentProjection `json:"jobs"`
+	Syntax bool                 `json:"syntax,omitempty"`
+}
+
+func (value *ProjectionOptions) UnmarshalJSON(raw []byte) error {
+	object, err := contract.Object(raw)
+	if err != nil {
+		return err
+	}
+
+	type wire ProjectionOptions
+	var decoded wire
+
+	if err := contract.Fields(object, "ast", "jobs", "syntax"); err != nil {
+		return err
+	}
+
+	if raw, present := object["ast"]; present {
+		if err := (contract.Decode[bool])(raw, &decoded.Ast); err != nil {
+			return fmt.Errorf("field %q: %w", "ast", err)
+		}
+	} else {
+		return fmt.Errorf("missing required field %q", "ast")
+	}
+
+	if raw, present := object["jobs"]; present {
+		if err := (func(raw json.RawMessage, value *[]DocumentProjection) error {
+			if err := contract.Array(raw, value, contract.Decode[DocumentProjection]); err != nil {
+				return err
+			}
+
+			return nil
+		})(raw, &decoded.Jobs); err != nil {
+			return fmt.Errorf("field %q: %w", "jobs", err)
+		}
+	} else {
+		return fmt.Errorf("missing required field %q", "jobs")
+	}
+
+	if raw, present := object["syntax"]; present {
+		if err := (contract.Decode[bool])(raw, &decoded.Syntax); err != nil {
+			return fmt.Errorf("field %q: %w", "syntax", err)
+		}
+	} else {
+		if err := (contract.Decode[bool])(json.RawMessage("false"), &decoded.Syntax); err != nil {
+			return err
+		}
+	}
+
+	*value = ProjectionOptions(decoded)
+	return nil
+}
+
+// DocumentProjection represents the DocumentProjection contract.
+type DocumentProjection struct {
+	Extract                *DocumentProjectionExtract
+	PlainText              *DocumentProjectionPlainText
+	PlanReferenceEmbedding *DocumentProjectionPlanReferenceEmbedding
+	UnembedReferences      *DocumentProjectionUnembedReferences
+}
+
+type DocumentProjectionExtract struct {
+	Options MessageExtractorOptions `json:"options"`
+}
+
+type DocumentProjectionPlainText struct {
+	Options PlainTextRendererOptions `json:"options"`
+}
+
+type DocumentProjectionPlanReferenceEmbedding struct {
+}
+
+type DocumentProjectionUnembedReferences struct {
+}
+
+func (value *DocumentProjection) UnmarshalJSON(raw []byte) error {
+	object, err := contract.Object(raw)
+	if err != nil {
+		return err
+	}
+
+	var tag string
+	if err := contract.Decode(object["kind"], &tag); err != nil {
+		return err
+	}
+
+	switch tag {
+	case "extract":
+		var decoded DocumentProjectionExtract
+
+		if err := contract.Fields(object, "kind", "options"); err != nil {
+			return err
+		}
+
+		if raw, present := object["options"]; present {
+			if err := (contract.Decode[MessageExtractorOptions])(raw, &decoded.Options); err != nil {
+				return fmt.Errorf("field %q: %w", "options", err)
+			}
+		} else {
+			return fmt.Errorf("missing required field %q", "options")
+		}
+
+		*value = DocumentProjection{Extract: &decoded}
+		return nil
+
+	case "plainText":
+		var decoded DocumentProjectionPlainText
+
+		if err := contract.Fields(object, "kind", "options"); err != nil {
+			return err
+		}
+
+		if raw, present := object["options"]; present {
+			if err := (contract.Decode[PlainTextRendererOptions])(raw, &decoded.Options); err != nil {
+				return fmt.Errorf("field %q: %w", "options", err)
+			}
+		} else {
+			return fmt.Errorf("missing required field %q", "options")
+		}
+
+		*value = DocumentProjection{PlainText: &decoded}
+		return nil
+
+	case "planReferenceEmbedding":
+		var decoded DocumentProjectionPlanReferenceEmbedding
+
+		if err := contract.Fields(object, "kind"); err != nil {
+			return err
+		}
+
+		*value = DocumentProjection{PlanReferenceEmbedding: &decoded}
+		return nil
+
+	case "unembedReferences":
+		var decoded DocumentProjectionUnembedReferences
+
+		if err := contract.Fields(object, "kind"); err != nil {
+			return err
+		}
+
+		*value = DocumentProjection{UnembedReferences: &decoded}
+		return nil
+	}
+
+	return fmt.Errorf("unknown union tag %q", tag)
+}
+
+func (value DocumentProjection) MarshalJSON() ([]byte, error) {
+	count := 0
+
+	if value.Extract != nil {
+		count++
+	}
+
+	if value.PlainText != nil {
+		count++
+	}
+
+	if value.PlanReferenceEmbedding != nil {
+		count++
+	}
+
+	if value.UnembedReferences != nil {
+		count++
+	}
+
+	if count != 1 {
+		return nil, fmt.Errorf("union requires exactly one variant")
+	}
+
+	var raw []byte
+	var err error
+
+	if value.Extract != nil {
+		raw, err = json.Marshal(struct {
+			Kind string `json:"kind"`
+			*DocumentProjectionExtract
+		}{Kind: "extract", DocumentProjectionExtract: value.Extract})
+	}
+
+	if value.PlainText != nil {
+		raw, err = json.Marshal(struct {
+			Kind string `json:"kind"`
+			*DocumentProjectionPlainText
+		}{Kind: "plainText", DocumentProjectionPlainText: value.PlainText})
+	}
+
+	if value.PlanReferenceEmbedding != nil {
+		raw, err = json.Marshal(struct {
+			Kind string `json:"kind"`
+			*DocumentProjectionPlanReferenceEmbedding
+		}{Kind: "planReferenceEmbedding", DocumentProjectionPlanReferenceEmbedding: value.PlanReferenceEmbedding})
+	}
+
+	if value.UnembedReferences != nil {
+		raw, err = json.Marshal(struct {
+			Kind string `json:"kind"`
+			*DocumentProjectionUnembedReferences
+		}{Kind: "unembedReferences", DocumentProjectionUnembedReferences: value.UnembedReferences})
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	var checked DocumentProjection
+	if err := json.Unmarshal(raw, &checked); err != nil {
+		return nil, err
+	}
+
+	return raw, nil
+}
+
 // wireReferenceEmbeddingPlan represents the ReferenceEmbeddingPlan contract.
 type wireReferenceEmbeddingPlan struct {
 	Candidates []wireReferenceEmbeddingCandidate `json:"candidates"`

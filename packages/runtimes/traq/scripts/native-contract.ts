@@ -11,6 +11,8 @@ const nativeOperations = [
   'parseWithSyntax',
   'prepareParser',
   'parsePrepared',
+  'configureProcessor',
+  'process',
   'configureExtractor',
   'extract',
   'configureRenderer',

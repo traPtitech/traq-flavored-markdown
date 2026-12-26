@@ -122,6 +122,15 @@ All native handles support concurrent reads. Inputs are borrowed until the
 call returns. Release the parser once with `tfm_parser_free(parser)` after all
 calls using that parser finish.
 
+### Process an existing document
+
+Call `tfm_processor_create(options, options_len, &processor)` with the same
+ordered jobs and both `ast` and `syntax` set to false. Pass a standalone
+[TFMB](binary.md) document to `tfm_process(processor, document, document_len)`.
+The processor evaluates the supplied tree and returns just the results section
+of a TFMR reply. The host retains the original tree and any syntax records.
+Release the handle with `tfm_processor_free(processor)` after its last call.
+
 ### ABI and wire identity
 
 `TFM_ABI_ID` is the SHA-256 of the C declarations generated from the Rust FFI.

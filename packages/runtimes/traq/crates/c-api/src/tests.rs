@@ -168,6 +168,56 @@ fn ordered_projections_share_the_same_document_and_syntax_as_direct_parsing() {
 }
 
 #[test]
+fn processor_reuses_the_supplied_tree_and_recovers_from_bad_input() {
+    let options =
+        br#"{"ast":false,"jobs":[{"kind":"plainText","options":{}},{"kind":"unembedReferences"}]}"#;
+    let processor = create(tfm_processor_create, Some(options));
+    let source = "**hello**";
+
+    for (grammar, expected) in [(Some(CORE_ONLY), source), (None, "hello")] {
+        let grammar = create(tfm_grammar_create, grammar);
+        let frame = unsafe {
+            let frame = bytes(tfm_parse(grammar, source.as_ptr(), source.len(), 1));
+            tfm_grammar_free(grammar);
+            frame
+        };
+
+        let error = take(unsafe { tfm_process(processor, frame.as_ptr(), 3) });
+        assert_eq!(error["error"]["code"], "invalid_document");
+
+        let reply = bytes(unsafe { tfm_process(processor, frame.as_ptr(), frame.len()) });
+        let (document, syntax, results) = reply_sections(&reply);
+        assert!(document.is_empty() && syntax.is_empty());
+        assert_eq!(
+            serde_json::from_slice::<Value>(results).unwrap(),
+            json!([expected, source])
+        );
+    }
+
+    unsafe { tfm_processor_free(processor) };
+}
+
+#[test]
+fn processors_reject_document_requests_and_require_a_live_handle() {
+    for (request, path) in [
+        (r#"{"ast":true,"jobs":[]}"#, "$.ast"),
+        (r#"{"ast":false,"syntax":true,"jobs":[]}"#, "$.syntax"),
+    ] {
+        let mut processor = ptr::dangling_mut();
+        let error =
+            take(unsafe { tfm_processor_create(request.as_ptr(), request.len(), &mut processor) });
+
+        assert!(processor.is_null());
+        assert_eq!(error["error"]["code"], "invalid_request");
+        assert_eq!(error["error"]["path"], path);
+    }
+
+    let error = take(unsafe { tfm_process(ptr::null(), ptr::null(), 0) });
+    assert_eq!(error["error"]["code"], "not_configured");
+    unsafe { tfm_processor_free(ptr::null_mut()) };
+}
+
+#[test]
 fn prepared_parsers_own_their_grammar_and_options_and_accept_new_inputs() {
     let grammar = create(tfm_grammar_create, Some(CORE_ONLY));
     let mut options = br#"{"ast":true,"jobs":[]}"#.to_vec();

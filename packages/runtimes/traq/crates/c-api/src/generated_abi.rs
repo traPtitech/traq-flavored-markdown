@@ -1,4 +1,4 @@
 // Generated from the Rust C ABI. Do not edit.
 
 pub(crate) const ABI_ID: &std::ffi::CStr =
-    c"757273be1e35146f0cf2feeb6e31dd1322f987f553d4bad72ab37402ceb5a464";
+    c"ebe0c7d21d8df49a147e8bda4cba6b73e6b705fce75d880266371c7196ae6ec0";

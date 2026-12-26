@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #define TFM_MODE_DOCUMENT 0u
 #define TFM_MODE_INLINE 1u
-#define TFM_ABI_ID "757273be1e35146f0cf2feeb6e31dd1322f987f553d4bad72ab37402ceb5a464"
+#define TFM_ABI_ID "ebe0c7d21d8df49a147e8bda4cba6b73e6b705fce75d880266371c7196ae6ec0"
 
 typedef struct TfmExtractor TfmExtractor;
 
@@ -20,6 +20,8 @@ typedef struct TfmExtractor TfmExtractor;
 typedef struct TfmGrammar TfmGrammar;
 
 typedef struct TfmParser TfmParser;
+
+typedef struct TfmProcessor TfmProcessor;
 
 typedef struct TfmRenderer TfmRenderer;
 
@@ -162,6 +164,36 @@ struct TfmBuffer tfm_parser_create(const struct TfmGrammar *grammar,
  * All calls using this parser must have completed before freeing it.
  */
 void tfm_parser_free(struct TfmParser *parser);
+
+/**
+ * Evaluates one standalone TFMB document and returns a TFMR results section.
+ *
+ * # Safety
+ * Keep the processor and document byte range live and immutable during this call.
+ */
+struct TfmBuffer tfm_process(const struct TfmProcessor *processor,
+                             const uint8_t *document,
+                             size_t document_len);
+
+/**
+ * Prepares ordered jobs for existing TFMB documents. Pass ProjectionOptions
+ * JSON with ast=false and syntax=false. Success writes a new handle and
+ * returns {"ok":null}. Failure writes NULL.
+ *
+ * # Safety
+ * Keep options readable and immutable during this call. A non-null out_processor
+ * must be a writable, aligned pointer slot distinct from options.
+ */
+struct TfmBuffer tfm_processor_create(const uint8_t *options,
+                                      size_t options_len,
+                                      struct TfmProcessor **out_processor);
+
+/**
+ * # Safety
+ * Pass NULL or a live processor returned by tfm_processor_create exactly once,
+ * after all calls using it have completed.
+ */
+void tfm_processor_free(struct TfmProcessor *processor);
 
 /**
  * Consumes a standalone TFMB document and returns plain text as a JSON string in ok.

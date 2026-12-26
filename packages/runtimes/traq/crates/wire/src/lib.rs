@@ -29,6 +29,6 @@ mod reply;
 #[cfg(feature = "runtime")]
 pub use grammar::{compile, parse, parse_with_syntax};
 #[cfg(feature = "runtime")]
-pub use projections::{ProjectionConsumers, ProjectionPlan};
+pub use projections::{DocumentProcessor, ProjectionConsumers, ProjectionPlan};
 #[cfg(feature = "runtime")]
 pub use reply::{Output, source};

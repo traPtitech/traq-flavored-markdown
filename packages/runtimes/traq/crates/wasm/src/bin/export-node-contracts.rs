@@ -125,7 +125,7 @@ fn projection_operation(export: WasmExport, input: Input) -> Operation {
         .projection_response("unembedReferences", "Text")
 }
 
-fn processing_operations() -> [(&'static str, Operation); 8] {
+fn processing_operations() -> [(&'static str, Operation); 10] {
     [
         (
             "configureExtractor",
@@ -148,6 +148,16 @@ fn processing_operations() -> [(&'static str, Operation); 8] {
         (
             "render",
             exports::render().operation(Input::Document, Output::Text),
+        ),
+        (
+            "configureProcessor",
+            exports::configure_processor()
+                .operation(Input::Json, Output::Configuration)
+                .request_schema("ProjectionOptions"),
+        ),
+        (
+            "process",
+            projection_operation(exports::process(), Input::Document),
         ),
         (
             "projectDocument",

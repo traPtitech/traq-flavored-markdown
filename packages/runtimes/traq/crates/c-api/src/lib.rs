@@ -15,9 +15,7 @@ use std::{
     ptr, slice,
 };
 use traq_markdown_grammar::{CompiledRules, Document, presets};
-use traq_markdown_processing::{
-    self as processing, extraction::MessageExtractor, rendering::PlainTextRenderer,
-};
+use traq_markdown_processing::{extraction::MessageExtractor, rendering::PlainTextRenderer};
 use traq_markdown_wire::{
     self as wire, Output, ProjectionConsumers, ProjectionOptions, ProjectionPlan, limits::MAX_INPUT,
 };
@@ -41,6 +39,8 @@ impl TfmGrammar {
         })
     }
 }
+
+pub struct TfmProcessor(wire::DocumentProcessor);
 
 pub struct TfmExtractor(MessageExtractor);
 
@@ -328,19 +328,80 @@ pub unsafe extern "C" fn tfm_parse_prepared(
 
 /// # Safety
 /// Keep the consumer and document byte range live and immutable during this call.
-unsafe fn with_document<T, R: serde::Serialize>(
+unsafe fn with_document<T>(
     consumer: *const T,
     data: *const u8,
     len: usize,
-    operation: impl FnOnce(&T, &Document) -> processing::Result<R>,
+    operation: impl FnOnce(&mut Output, &T, &Document),
 ) -> TfmBuffer {
     respond(|output| {
         // SAFETY: The host keeps the handle and byte range alive for this call.
         let consumer = unsafe { consumer.as_ref() }.ok_or_else(Error::not_configured)?;
         let document = wire::binary::decode(unsafe { input_bytes(data, len)? })?;
-        output.reply(&operation(consumer, &document).map_err(wire::processing_error));
+        operation(output, consumer, &document);
         Ok(())
     })
+}
+
+/// Prepares ordered jobs for existing TFMB documents. Pass ProjectionOptions
+/// JSON with ast=false and syntax=false. Success writes a new handle and
+/// returns {"ok":null}. Failure writes NULL.
+///
+/// # Safety
+/// Keep options readable and immutable during this call. A non-null out_processor
+/// must be a writable, aligned pointer slot distinct from options.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tfm_processor_create(
+    options: *const u8,
+    options_len: usize,
+    out_processor: *mut *mut TfmProcessor,
+) -> TfmBuffer {
+    // SAFETY: The host supplies the input and output slot required by create_handle.
+    unsafe {
+        create_handle(
+            options,
+            options_len,
+            out_processor,
+            "out_processor is required",
+            |source| {
+                let source =
+                    source.ok_or_else(|| Error::request("projection options are required"))?;
+                wire::DocumentProcessor::prepare(source).map(TfmProcessor)
+            },
+        )
+    }
+}
+
+/// Evaluates one standalone TFMB document and returns a TFMR results section.
+///
+/// # Safety
+/// Keep the processor and document byte range live and immutable during this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tfm_process(
+    processor: *const TfmProcessor,
+    document: *const u8,
+    document_len: usize,
+) -> TfmBuffer {
+    // SAFETY: The host supplies the borrows required by with_document.
+    unsafe {
+        with_document(
+            processor,
+            document,
+            document_len,
+            |output, processor, document| {
+                output.reply_binary(processor.0.process(document));
+            },
+        )
+    }
+}
+
+/// # Safety
+/// Pass NULL or a live processor returned by tfm_processor_create exactly once,
+/// after all calls using it have completed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tfm_processor_free(processor: *mut TfmProcessor) {
+    // SAFETY: The host transfers exclusive ownership of the processor.
+    unsafe { free_handle(processor) };
 }
 
 /// Pass (NULL, 0) for defaults or a UTF-8 JSON options object with "origin".
@@ -380,9 +441,19 @@ pub unsafe extern "C" fn tfm_extract(
 ) -> TfmBuffer {
     // SAFETY: The host supplies the borrows required by with_document.
     unsafe {
-        with_document(extractor, document, document_len, |extractor, document| {
-            extractor.0.extract(document)
-        })
+        with_document(
+            extractor,
+            document,
+            document_len,
+            |output, extractor, document| {
+                output.reply(
+                    &extractor
+                        .0
+                        .extract(document)
+                        .map_err(wire::processing_error),
+                );
+            },
+        )
     }
 }
 
@@ -432,9 +503,14 @@ pub unsafe extern "C" fn tfm_render(
 ) -> TfmBuffer {
     // SAFETY: The host supplies the borrows required by with_document.
     unsafe {
-        with_document(renderer, document, document_len, |renderer, document| {
-            renderer.0.render(document)
-        })
+        with_document(
+            renderer,
+            document,
+            document_len,
+            |output, renderer, document| {
+                output.reply(&renderer.0.render(document).map_err(wire::processing_error));
+            },
+        )
     }
 }
 

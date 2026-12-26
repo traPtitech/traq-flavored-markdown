@@ -89,13 +89,23 @@ impl ProjectionConsumers {
             }
         };
 
+        Ok(ProjectionPlan {
+            document,
+            processor: self.prepare_jobs(&options.jobs)?,
+        })
+    }
+
+    fn prepare_jobs(
+        &mut self,
+        requests: &[DocumentProjection],
+    ) -> Result<DocumentProcessor, Error> {
         self.shared
             .retain(|_, consumer| consumer.strong_count() > 0);
 
         let mut distinct = HashSet::new();
-        let mut jobs = Vec::with_capacity(options.jobs.len());
+        let mut jobs = Vec::with_capacity(requests.len());
 
-        for (index, job) in options.jobs.iter().enumerate() {
+        for (index, job) in requests.iter().enumerate() {
             if distinct.insert(job) && distinct.len() > MAX_PROJECTION_JOBS {
                 let mut error =
                     Error::limit("projection_jobs", MAX_PROJECTION_JOBS, Some(distinct.len()));
@@ -130,8 +140,7 @@ impl ProjectionConsumers {
             jobs.push(consumer);
         }
 
-        Ok(ProjectionPlan {
-            document,
+        Ok(DocumentProcessor {
             jobs,
             consumer_count: distinct.len(),
         })
@@ -140,6 +149,10 @@ impl ProjectionConsumers {
 
 pub struct ProjectionPlan {
     document: DocumentOutput,
+    processor: DocumentProcessor,
+}
+
+pub struct DocumentProcessor {
     jobs: Vec<Arc<Consumer>>,
     consumer_count: usize,
 }
@@ -153,7 +166,7 @@ enum DocumentOutput {
 impl ProjectionPlan {
     /// Repeated output slots share a single prepared consumer.
     pub fn consumer_count(&self) -> usize {
-        self.consumer_count
+        self.processor.consumer_count
     }
 
     pub fn execute(
@@ -165,16 +178,35 @@ impl ProjectionPlan {
         match self.document {
             DocumentOutput::WithSyntax => {
                 let parsed = grammar::parse_with_syntax(grammar, source, mode)?;
-                self.encode(parsed.document(), Some(ReplyDocument::WithSyntax(&parsed)))
+                self.processor
+                    .encode(parsed.document(), Some(ReplyDocument::WithSyntax(&parsed)))
             }
             DocumentOutput::Omit | DocumentOutput::Plain => {
                 let document = grammar::parse(grammar, source, mode)?;
                 let frame = matches!(self.document, DocumentOutput::Plain)
                     .then_some(ReplyDocument::Plain(&document));
 
-                self.encode(&document, frame)
+                self.processor.encode(&document, frame)
             }
         }
+    }
+}
+
+impl DocumentProcessor {
+    pub fn prepare(request: &str) -> Result<Self, Error> {
+        let options = ProjectionOptions::decode(request)?;
+
+        if options.ast || options.syntax {
+            let mut error = Error::request("document processing returns only job results");
+            error.path = Some(if options.ast { "$.ast" } else { "$.syntax" }.into());
+            return Err(error);
+        }
+
+        ProjectionConsumers::new().prepare_jobs(&options.jobs)
+    }
+
+    pub fn process(&self, document: &Document) -> Result<Vec<u8>, Error> {
+        self.encode(document, None)
     }
 
     fn encode(
@@ -267,7 +299,10 @@ mod tests {
         let first = consumers.prepare(request()).unwrap();
 
         assert_eq!(first.consumer_count(), 2);
-        assert!(Arc::ptr_eq(&first.jobs[0], &first.jobs[2]));
+        assert!(Arc::ptr_eq(
+            &first.processor.jobs[0],
+            &first.processor.jobs[2]
+        ));
 
         for index in 0..RECENT_CONSUMERS {
             let job = json!({"kind":"plainText","options":{"origin":format!("https://site{index}.example")}});
@@ -275,7 +310,10 @@ mod tests {
         }
 
         let next = consumers.prepare(request()).unwrap();
-        assert!(Arc::ptr_eq(&first.jobs[0], &next.jobs[0]));
+        assert!(Arc::ptr_eq(
+            &first.processor.jobs[0],
+            &next.processor.jobs[0]
+        ));
 
         let output = first
             .execute(v1::grammar(), "**first**", ParseMode::Inline)
@@ -342,7 +380,7 @@ mod tests {
         let plan = consumers.prepare(options(jobs.clone())).unwrap();
 
         assert_eq!(plan.consumer_count(), MAX_PROJECTION_JOBS);
-        assert_eq!(plan.jobs.len(), jobs.len());
+        assert_eq!(plan.processor.jobs.len(), jobs.len());
 
         jobs.push(DocumentProjection::PlainText(Default::default()));
         let Err(error) = consumers.prepare(options(jobs)) else {
@@ -354,7 +392,7 @@ mod tests {
         assert_eq!(error.actual, Some(MAX_PROJECTION_JOBS as u32 + 1));
         assert_eq!(
             error.path.as_deref().unwrap(),
-            format!("$.jobs[{}]", plan.jobs.len())
+            format!("$.jobs[{}]", plan.processor.jobs.len())
         );
     }
 }

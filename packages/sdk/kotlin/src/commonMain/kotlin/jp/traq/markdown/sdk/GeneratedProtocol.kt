@@ -165,6 +165,7 @@ enum class ErrorCode {
     @SerialName("invalid_rule_output") INVALID_RULE_OUTPUT,
     @SerialName("invalid_edit") INVALID_EDIT,
     @SerialName("invalid_document") INVALID_DOCUMENT,
+    @SerialName("missing_syntax") MISSING_SYNTAX,
     @SerialName("invalid_mode") INVALID_MODE,
     @SerialName("not_configured") NOT_CONFIGURED,
     @SerialName("resource_limit") RESOURCE_LIMIT,

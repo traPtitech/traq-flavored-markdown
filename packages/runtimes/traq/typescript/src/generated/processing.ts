@@ -44,6 +44,28 @@ export type PlainTextRendererOptions = {
 
 export type WhitespacePolicy = 'preserve' | 'collapse'
 
+export type ProjectionOptions = {
+  ast: boolean
+  jobs: Array<DocumentProjection>
+  syntax?: boolean
+}
+
+export type DocumentProjection =
+  | {
+      kind: 'extract'
+      options: MessageExtractorOptions
+    }
+  | {
+      kind: 'plainText'
+      options: PlainTextRendererOptions
+    }
+  | {
+      kind: 'planReferenceEmbedding'
+    }
+  | {
+      kind: 'unembedReferences'
+    }
+
 export type ReferenceEmbeddingPlan = {
   /**
    * Ordered lookup attempts. A successful attempt consumes its source range.
@@ -117,6 +139,40 @@ function validateWhitespacePolicy(value: unknown): boolean {
   return oneOf('preserve', 'collapse')(value)
 }
 
+function validateProjectionOptions(value: unknown): boolean {
+  return ((value: unknown) =>
+    fields(
+      value,
+      { ast: boolean, jobs: arrayOf(validateDocumentProjection) },
+      { syntax: boolean }
+    ))(value)
+}
+
+function validateDocumentProjection(value: unknown): boolean {
+  return ((value: unknown) =>
+    [
+      (value: unknown) =>
+        fields(
+          value,
+          { kind: oneOf('extract'), options: validateMessageExtractorOptions },
+          {}
+        ),
+      (value: unknown) =>
+        fields(
+          value,
+          {
+            kind: oneOf('plainText'),
+            options: validatePlainTextRendererOptions
+          },
+          {}
+        ),
+      (value: unknown) =>
+        fields(value, { kind: oneOf('planReferenceEmbedding') }, {}),
+      (value: unknown) =>
+        fields(value, { kind: oneOf('unembedReferences') }, {})
+    ].filter(check => check(value)).length === 1)(value)
+}
+
 function validateReferenceEmbeddingPlan(value: unknown): boolean {
   return ((value: unknown) =>
     fields(
@@ -164,6 +220,10 @@ export const isMessageExtractorOptions = (
 export const isPlainTextRendererOptions = (
   value: unknown
 ): value is PlainTextRendererOptions => validatePlainTextRendererOptions(value)
+
+export const isProjectionOptions = (
+  value: unknown
+): value is ProjectionOptions => validateProjectionOptions(value)
 
 export const isReferenceEmbeddingPlan = (
   value: unknown

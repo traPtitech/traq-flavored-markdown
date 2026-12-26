@@ -49,7 +49,7 @@ export async function planTraqBindings(input?: string) {
   const names = new Set<string>()
 
   for (const operation of Object.values(operations)) {
-    // Only standalone consumers expose their options as host types.
+    // Shared configuration requests can also describe a batch of document jobs.
     if (
       operation.configuration &&
       operation.params.length === 0 &&
@@ -86,7 +86,12 @@ export async function planTraqBindings(input?: string) {
         'ReferenceEmbeddingCandidate',
         'ReferenceKind'
       ],
-      internal: ['MessageExtractorOptions', 'PlainTextRendererOptions']
+      internal: [
+        'MessageExtractorOptions',
+        'PlainTextRendererOptions',
+        'ProjectionOptions',
+        'DocumentProjection'
+      ]
     })
   )
 

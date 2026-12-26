@@ -37,6 +37,7 @@ pub enum ErrorCode {
     InvalidRuleOutput,
     InvalidEdit,
     InvalidDocument,
+    MissingSyntax,
     InvalidMode,
     NotConfigured,
     ResourceLimit,

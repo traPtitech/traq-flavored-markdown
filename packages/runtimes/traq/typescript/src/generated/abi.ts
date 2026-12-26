@@ -1,7 +1,7 @@
 // Generated from the Rust processing ABI. Do not edit.
 
 export const wasmContractId =
-  '7b9835270f963bbc713e94ec649b4c6a6494021bc1800d1a5cd9b13c8f3aa735'
+  '2725f7f76467cee073938d460230ee2f0c52622745dd13bfa24f709a34caf604'
 
 export const processingLimits = Object.freeze({
   originBytes: 2048,
@@ -17,6 +17,15 @@ export const operations = Object.freeze({
     result: 'configuration',
     configuration: true,
     requestSchema: 'MessageExtractorOptions'
+  },
+  configureProcessor: {
+    name: 'configureProcessor',
+    export: 'configure_processor',
+    input: 'json',
+    params: [],
+    result: 'configuration',
+    configuration: true,
+    requestSchema: 'ProjectionOptions'
   },
   configureRenderer: {
     name: 'configureRenderer',
@@ -67,6 +76,20 @@ export const operations = Object.freeze({
     configuration: true,
     requestSchema: 'ProjectionOptions'
   },
+  process: {
+    name: 'process',
+    export: 'process',
+    input: 'document',
+    params: [],
+    result: 'processing',
+    configuration: false,
+    projectionResponses: {
+      extract: 'MessageExtraction',
+      plainText: 'Text',
+      planReferenceEmbedding: 'ReferenceEmbeddingPlan',
+      unembedReferences: 'Text'
+    }
+  },
   projectDocument: {
     name: 'projectDocument',
     export: 'project_document',
@@ -94,14 +117,16 @@ export const operations = Object.freeze({
 
 export const processingExtension = Object.freeze({
   name: 'traq.processing',
-  id: 'e71f6a09346da7b794e9a26741c024100e4b1cc6e70e8bc0395a0648639a0de3',
+  id: '731efb302c233382a8f0967684abd1930483eb189eebcbe81a3c51211d92b9af',
   exports: {
     configure_extractor: { params: [], results: ['i32'] },
+    configure_processor: { params: [], results: ['i32'] },
     configure_renderer: { params: [], results: ['i32'] },
     drop_parser: { params: ['i32'], results: ['i32'] },
     extract: { params: [], results: ['i32'] },
     parse_prepared: { params: ['i32', 'i32'], results: ['i32'] },
     prepare_parser: { params: ['i32'], results: ['i32'] },
+    process: { params: [], results: ['i32'] },
     project_document: { params: ['i32'], results: ['i32'] },
     render: { params: [], results: ['i32'] }
   }

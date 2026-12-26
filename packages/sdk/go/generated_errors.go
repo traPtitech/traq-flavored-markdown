@@ -195,6 +195,7 @@ const (
 	errorCodeInvalidRuleOutput errorCode = "invalid_rule_output"
 	errorCodeInvalidEdit       errorCode = "invalid_edit"
 	errorCodeInvalidDocument   errorCode = "invalid_document"
+	errorCodeMissingSyntax     errorCode = "missing_syntax"
 	errorCodeInvalidMode       errorCode = "invalid_mode"
 	errorCodeNotConfigured     errorCode = "not_configured"
 	errorCodeResourceLimit     errorCode = "resource_limit"
@@ -207,7 +208,7 @@ func (value *errorCode) UnmarshalJSON(raw []byte) error {
 		return err
 	}
 
-	if err := contract.Enum(decoded, "invalid_utf8", "invalid_request", "invalid_grammar", "invalid_rule_output", "invalid_edit", "invalid_document", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
+	if err := contract.Enum(decoded, "invalid_utf8", "invalid_request", "invalid_grammar", "invalid_rule_output", "invalid_edit", "invalid_document", "missing_syntax", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
 		return err
 	}
 
@@ -216,7 +217,7 @@ func (value *errorCode) UnmarshalJSON(raw []byte) error {
 }
 
 func (value errorCode) MarshalJSON() ([]byte, error) {
-	if err := contract.Enum(string(value), "invalid_utf8", "invalid_request", "invalid_grammar", "invalid_rule_output", "invalid_edit", "invalid_document", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
+	if err := contract.Enum(string(value), "invalid_utf8", "invalid_request", "invalid_grammar", "invalid_rule_output", "invalid_edit", "invalid_document", "missing_syntax", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
 		return nil, err
 	}
 
@@ -326,6 +327,7 @@ const (
 	ErrorCodeInvalidRuleOutput = ErrorCode("invalid_rule_output")
 	ErrorCodeInvalidEdit       = ErrorCode("invalid_edit")
 	ErrorCodeInvalidDocument   = ErrorCode("invalid_document")
+	ErrorCodeMissingSyntax     = ErrorCode("missing_syntax")
 	ErrorCodeInvalidMode       = ErrorCode("invalid_mode")
 	ErrorCodeNotConfigured     = ErrorCode("not_configured")
 	ErrorCodeResourceLimit     = ErrorCode("resource_limit")
