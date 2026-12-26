@@ -14,7 +14,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     ptr, slice,
 };
-use traq_markdown_grammar::{Document, Grammar, presets};
+use traq_markdown_grammar::{CompiledRules, Document, presets};
 use traq_markdown_processing::{
     self as processing, extraction::MessageExtractor, rendering::PlainTextRenderer,
 };
@@ -23,10 +23,10 @@ use traq_markdown_wire::{
 };
 
 /// Opaque to the caller. All mutable parse state is local to each call.
-pub struct TfmGrammar(Grammar);
+pub struct TfmGrammar(CompiledRules);
 
 pub struct TfmParser {
-    grammar: Grammar,
+    grammar: CompiledRules,
     plan: ProjectionPlan,
 }
 

@@ -1,6 +1,6 @@
 use super::Catalog;
 use markdown_parser::{
-    BuildError, Grammar, GrammarBuilder, ParsePhase, SyntaxPlugin, rules::SyntaxRule,
+    BuildError, CompiledRules, GrammarBuilder, ParsePhase, SyntaxPlugin, rules::SyntaxRule,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -54,7 +54,7 @@ impl std::error::Error for GrammarConfigurationError {
 }
 
 impl GrammarConfiguration {
-    pub fn compile(&self, catalog: &Catalog) -> Result<Grammar, GrammarConfigurationError> {
+    pub fn compile(&self, catalog: &Catalog) -> Result<CompiledRules, GrammarConfigurationError> {
         self.builder(catalog)?
             .build()
             .map_err(GrammarConfigurationError::Build)

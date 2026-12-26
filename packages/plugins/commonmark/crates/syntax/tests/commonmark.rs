@@ -22,7 +22,7 @@ fn heading_selection_controls_both_atx_and_setext_but_not_thematic_breaks() {
     let mut builder = GrammarBuilder::new();
     builder.add(&base).unwrap();
 
-    let parser = Parser::new(&builder.clone().build().unwrap());
+    let parser = Parser::new(&builder.build().unwrap());
 
     for source in ["# abc", "abc\n===", "abc\n---"] {
         let document = parser.parse(source).unwrap();
@@ -38,7 +38,7 @@ fn heading_selection_controls_both_atx_and_setext_but_not_thematic_breaks() {
     }
 
     builder.add(&thematic).unwrap();
-    let parser = Parser::new(&builder.clone().build().unwrap());
+    let parser = Parser::new(&builder.build().unwrap());
     let split = parser.parse("abc\n---").unwrap();
     assert_eq!(split.children().count(), 2);
     assert!(
@@ -52,7 +52,7 @@ fn heading_selection_controls_both_atx_and_setext_but_not_thematic_breaks() {
 
     for _ in 0..2 {
         let registered = builder.add(&heading).unwrap();
-        let parser = Parser::new(&builder.clone().build().unwrap());
+        let parser = Parser::new(&builder.build().unwrap());
 
         for (source, expected) in [("# abc", 1), ("abc\n===", 1), ("abc\n---", 2)] {
             let document = parser.parse(source).unwrap();
@@ -62,7 +62,7 @@ fn heading_selection_controls_both_atx_and_setext_but_not_thematic_breaks() {
         }
 
         builder.remove(&registered).unwrap();
-        let parser = Parser::new(&builder.clone().build().unwrap());
+        let parser = Parser::new(&builder.build().unwrap());
         let plain = parser.parse("abc\n===").unwrap();
         assert!(
             plain

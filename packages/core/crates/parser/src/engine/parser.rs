@@ -1,5 +1,5 @@
 use super::{
-    Budget, Grammar, ParseError, ParseLimits, ParseResource, ParseState, block, inline,
+    Budget, CompiledRules, ParseError, ParseLimits, ParseResource, ParseState, block, inline,
     source::SourceView,
     syntax::{ParsedSyntax, SyntaxCapture, SyntaxTable},
 };
@@ -7,7 +7,7 @@ use markdown_ast::{Document, DocumentBuilder, ValidationErrorKind, ValidationLim
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Parser {
-    grammar: Grammar,
+    rules: CompiledRules,
     limits: ParseLimits,
 }
 
@@ -17,9 +17,9 @@ enum Mode {
 }
 
 impl Parser {
-    pub fn new(grammar: &Grammar) -> Self {
+    pub fn new(rules: &CompiledRules) -> Self {
         Self {
-            grammar: grammar.clone(),
+            rules: rules.clone(),
             limits: ParseLimits::default(),
         }
     }
@@ -54,7 +54,7 @@ impl Parser {
         mode: Mode,
         mut capture: SyntaxCapture,
     ) -> Result<ParsedSyntax, ParseError> {
-        let grammar = &self.grammar;
+        let rules = &self.rules;
 
         if source.len() > self.limits.document.source_bytes {
             return Err(ParseError::limit(
@@ -74,8 +74,8 @@ impl Parser {
         let mut state = ParseState::default();
 
         let children = match mode {
-            Mode::Inline => inline::parse(&view, grammar, &mut budget, &state)?,
-            Mode::Document => block::parse(&view, grammar, &mut budget, &mut state, &mut capture)?,
+            Mode::Inline => inline::parse(&view, rules, &mut budget, &state)?,
+            Mode::Document => block::parse(&view, rules, &mut budget, &mut state, &mut capture)?,
         };
 
         let (nodes, syntax) = children.into_parts(capture.enabled())?;

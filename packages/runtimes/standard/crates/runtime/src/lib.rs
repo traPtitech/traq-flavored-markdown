@@ -51,6 +51,6 @@ pub fn catalog() -> &'static Catalog {
     &CATALOG
 }
 
-pub fn compile_json(source: &str) -> Result<markdown_parser::Grammar, WireError> {
+pub fn compile_json(source: &str) -> Result<markdown_parser::CompiledRules, WireError> {
     markdown_runtime::compile(catalog(), source)
 }

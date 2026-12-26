@@ -1,6 +1,6 @@
 use super::{Error, Evaluation, Output, Preparation, PreparedOutput, SyntaxDocument};
 use markdown_grammar::{Catalog, GrammarConfiguration, GrammarConfigurationError};
-use markdown_parser::{Grammar, ParseLimits, Parser as NativeParser};
+use markdown_parser::{CompiledRules, ParseLimits, Parser as NativeParser};
 use markdown_runtime_wire::ParseMode;
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ impl CompiledGrammar {
         Ok(Self::new(&configuration.compile(catalog)?))
     }
 
-    pub fn new(grammar: &Grammar) -> Self {
+    pub fn new(grammar: &CompiledRules) -> Self {
         Self {
             parser: NativeParser::new(grammar),
         }

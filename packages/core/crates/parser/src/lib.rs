@@ -4,7 +4,7 @@
 
 mod engine;
 pub use engine::{ParseError, ParseLimits, ParsePhase, ParseResource, Parser};
-pub use grammar::{BuildError, Grammar, GrammarBuilder, SyntaxPlugin};
+pub use grammar::{BuildError, CompiledRules, GrammarBuilder, SyntaxPlugin};
 
 pub type Result<T> = std::result::Result<T, ParseError>;
 pub type BuildResult<T> = std::result::Result<T, BuildError>;
@@ -16,12 +16,14 @@ pub use markdown_ast::{
 
 pub use markdown_definitions::RegistrationHandle;
 
-/// Grammar composition and shared implementation snapshots.
+/// Rule composition and shared implementation snapshots.
 pub mod grammar {
     pub use crate::engine::RuleId;
     pub use crate::engine::block::BlockDefinition as Block;
     pub use crate::engine::inline::{InlineDefinition as Inline, TextDefinition as Text};
-    pub use crate::engine::{BuildError, Grammar, GrammarBuilder, ResolvedGrammar, SyntaxPlugin};
+    pub use crate::engine::{
+        BuildError, CompiledRules, GrammarBuilder, ResolvedRules, SyntaxPlugin,
+    };
     pub use markdown_definitions::{PluginDeclaration, PluginGroup};
 }
 

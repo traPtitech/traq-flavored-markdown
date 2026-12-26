@@ -11,7 +11,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Weak},
 };
-use traq_markdown_grammar::Grammar;
+use traq_markdown_grammar::CompiledRules;
 use traq_markdown_processing::{
     extraction::{MessageExtraction, MessageExtractor},
     presets::traq::embedding::{self, ReferenceEmbeddingPlan},
@@ -158,7 +158,7 @@ impl ProjectionPlan {
 
     pub fn execute(
         &self,
-        grammar: &Grammar,
+        grammar: &CompiledRules,
         source: &str,
         mode: ParseMode,
     ) -> Result<Vec<u8>, Error> {
@@ -200,7 +200,7 @@ impl DocumentProjections {
 
     pub fn execute(
         self,
-        grammar: &Grammar,
+        grammar: &CompiledRules,
         mode: ParseMode,
         consumers: &mut ProjectionConsumers,
     ) -> Result<Vec<u8>, Error> {

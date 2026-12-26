@@ -3,7 +3,7 @@ use super::{apply, delimiters, text, token::*, tree};
 use crate::{
     AnyPayload, NodeInput,
     engine::{
-        Budget, Grammar, ParseError, ParsePhase, ParseState,
+        Budget, CompiledRules, ParseError, ParsePhase, ParseState,
         source::{SourceView, ViewOffset, ViewRange},
     },
 };
@@ -86,13 +86,13 @@ impl State<'_, '_> {
 
 pub(in crate::engine) fn parse(
     source: &SourceView,
-    grammar: &Grammar,
+    rules: &CompiledRules,
     budget: &mut Budget,
     parse_state: &ParseState,
 ) -> Result<crate::engine::syntax::ParsedNodes, ParseError> {
     let mut state = State {
         source,
-        text_factory: grammar.text_factory(),
+        text_factory: rules.text_factory(),
         budget,
         position: 0,
         tokens: vec![],
@@ -103,12 +103,12 @@ pub(in crate::engine) fn parse(
     while state.position < source.text().len() {
         state.budget.spend(1)?;
 
-        let Some((rule_index, result)) = find_match(&mut state, grammar, parse_state)? else {
+        let Some((rule_index, result)) = find_match(&mut state, rules, parse_state)? else {
             apply::unmatched(&mut state)?;
             continue;
         };
 
-        let rule_name = grammar.inline_rules()[rule_index].name();
+        let rule_name = rules.inline_rules()[rule_index].name();
         let position = source.source_offset(source.offset(state.position)?)?.get();
 
         validate_match(source, state.position, &result).map_err(|reason| {
@@ -121,20 +121,20 @@ pub(in crate::engine) fn parse(
 
     delimiters::balance(&mut state.tokens, &mut state.delimiters, state.budget)?;
 
-    let tokens = text::process(state.tokens, source, grammar, state.budget)?;
+    let tokens = text::process(state.tokens, source, rules, state.budget)?;
     tree::build(tokens, source, state.text_factory, state.budget)
 }
 
 fn find_match(
     state: &mut State<'_, '_>,
-    grammar: &Grammar,
+    rules: &CompiledRules,
     parse_state: &ParseState,
 ) -> Result<Option<(usize, InlineMatch)>, ParseError> {
-    let candidates = grammar.inline_candidates(state.source.text().as_bytes()[state.position]);
+    let candidates = rules.inline_candidates(state.source.text().as_bytes()[state.position]);
 
     for &rule_index in candidates {
         state.budget.spend(1)?;
-        let rule = &grammar.inline_rules()[rule_index];
+        let rule = &rules.inline_rules()[rule_index];
 
         let input = InlineInput {
             source: state.source,

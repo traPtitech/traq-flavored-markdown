@@ -4,10 +4,10 @@
 pub mod output;
 
 use markdown_grammar::{Catalog, GrammarConfiguration, GrammarConfigurationError};
-use markdown_parser::{Document, Grammar, ParseError, Parser, syntax::ParsedSyntax};
+use markdown_parser::{CompiledRules, Document, ParseError, Parser, syntax::ParsedSyntax};
 use markdown_runtime_wire::{Error, ErrorCode, ParseMode};
 
-pub fn compile(catalog: &Catalog, source: &str) -> Result<Grammar, Error> {
+pub fn compile(catalog: &Catalog, source: &str) -> Result<CompiledRules, Error> {
     let configuration: GrammarConfiguration =
         serde_json::from_str(source).map_err(Error::request)?;
 
@@ -40,7 +40,7 @@ fn configuration_error(error: GrammarConfigurationError) -> Error {
     }
 }
 
-pub fn parse(grammar: &Grammar, source: &str, mode: ParseMode) -> Result<Document, Error> {
+pub fn parse(grammar: &CompiledRules, source: &str, mode: ParseMode) -> Result<Document, Error> {
     parse_document(&Parser::new(grammar), source, mode).map_err(Error::from)
 }
 
@@ -52,7 +52,7 @@ fn parse_document(parser: &Parser, source: &str, mode: ParseMode) -> Result<Docu
 }
 
 pub fn parse_with_syntax(
-    grammar: &Grammar,
+    grammar: &CompiledRules,
     source: &str,
     mode: ParseMode,
 ) -> Result<ParsedSyntax, Error> {

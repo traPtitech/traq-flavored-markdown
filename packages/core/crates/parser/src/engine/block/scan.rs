@@ -8,7 +8,7 @@ use super::{
 use crate::{
     ParseError,
     engine::{
-        Budget, Grammar, ParsePhase, ParseState, inline,
+        Budget, CompiledRules, ParsePhase, ParseState, inline,
         source::{SourceView, ViewRange},
         syntax::SyntaxCapture,
     },
@@ -25,7 +25,7 @@ struct BlockBatch {
 
 pub(in crate::engine) fn parse(
     source: &SourceView,
-    grammar: &Grammar,
+    rules: &CompiledRules,
     budget: &mut Budget,
     state: &mut ParseState,
     capture: &mut SyntaxCapture,
@@ -40,11 +40,11 @@ pub(in crate::engine) fn parse(
         source
     };
 
-    let batch = tokenize(source, grammar, budget, state, capture, 0)?;
+    let batch = tokenize(source, rules, budget, state, capture, 0)?;
 
     resolve_inlines(
         batch.nodes,
-        grammar,
+        rules,
         budget,
         state,
         0,
@@ -54,13 +54,13 @@ pub(in crate::engine) fn parse(
 
 fn tokenize(
     source: &SourceView,
-    grammar: &Grammar,
+    rules: &CompiledRules,
     budget: &mut Budget,
     state: &mut ParseState,
     capture: &mut SyntaxCapture,
     depth: usize,
 ) -> Result<BlockBatch, ParseError> {
-    scan(source, grammar, budget, depth, &[])?.resolve(grammar, budget, state, capture, depth)
+    scan(source, rules, budget, depth, &[])?.resolve(rules, budget, state, capture, depth)
 }
 
 struct AcceptedBlock {
@@ -88,7 +88,7 @@ impl ChildBlocks {
 
     fn resolve(
         self,
-        grammar: &Grammar,
+        rules: &CompiledRules,
         budget: &mut Budget,
         state: &mut ParseState,
         capture: &mut SyntaxCapture,
@@ -111,9 +111,7 @@ impl ChildBlocks {
             }
 
             if let Some(node) = block.node {
-                nodes.push(resolve_blocks(
-                    node, grammar, budget, state, capture, depth,
-                )?);
+                nodes.push(resolve_blocks(node, rules, budget, state, capture, depth)?);
             }
         }
 
@@ -157,7 +155,7 @@ impl ContainerInput<'_> {
             }
         }
 
-        let mut children = scan(&view, self.grammar, budget, depth, continuations)?;
+        let mut children = scan(&view, self.rules, budget, depth, continuations)?;
         if continuations
             .binary_search(&LineIndex::new(children.consumed_lines))
             .is_err()
@@ -171,7 +169,7 @@ impl ContainerInput<'_> {
 
 fn scan(
     source: &SourceView,
-    grammar: &Grammar,
+    rules: &CompiledRules,
     budget: &mut Budget,
     depth: usize,
     continuations: &[LineIndex],
@@ -182,7 +180,7 @@ fn scan(
         lines: Lines::new(&lines),
         start: LineIndex::new(0),
         first: LineIndex::new(0),
-        grammar,
+        rules,
         depth,
         continuations,
         prefixes: &PrefixCache::default(),
@@ -234,7 +232,7 @@ pub(super) fn scan_from(
         position = accepted.block.end;
 
         if accepted.block.following == Following::Policy
-            && let Some(policy) = input.grammar.block_policy()
+            && let Some(policy) = input.rules.block_policy()
         {
             let next = policy.after_match(&input, position, &mut metadata)?;
 
@@ -288,7 +286,7 @@ fn match_block(input: &BlockInput<'_>, budget: &mut Budget) -> Result<AcceptedBl
     let offset = input.lines[input.start].start;
     let position = input.source.source_offset(offset)?.get();
 
-    for entry in input.grammar.block_rules() {
+    for entry in input.rules.block_rules() {
         budget.spend(1)?;
         let at_rule = |error: ParseError| error.at_rule(ParsePhase::Block, entry.name(), position);
         let invalid =
@@ -335,7 +333,7 @@ fn match_block(input: &BlockInput<'_>, budget: &mut Budget) -> Result<AcceptedBl
 
 fn resolve_blocks(
     draft: DraftNode,
-    grammar: &Grammar,
+    rules: &CompiledRules,
     budget: &mut Budget,
     state: &mut ParseState,
     capture: &mut SyntaxCapture,
@@ -361,13 +359,13 @@ fn resolve_blocks(
                 syntax = source.syntax(&[source.range(0..source.text().len())?], &[], budget)?;
             }
 
-            let batch = tokenize(&source, grammar, budget, state, capture, depth + 1)?;
+            let batch = tokenize(&source, rules, budget, state, capture, depth + 1)?;
             metadata = batch.metadata;
             ResolvedContent::Nodes(batch.nodes)
         }
 
         DraftContent::Parsed(children) => {
-            let batch = children.resolve(grammar, budget, state, capture, depth + 1)?;
+            let batch = children.resolve(rules, budget, state, capture, depth + 1)?;
             metadata = batch.metadata;
             ResolvedContent::Nodes(batch.nodes)
         }
@@ -378,7 +376,7 @@ fn resolve_blocks(
             for child in children {
                 resolved.push(resolve_blocks(
                     child,
-                    grammar,
+                    rules,
                     budget,
                     state,
                     capture,
@@ -401,7 +399,7 @@ fn resolve_blocks(
 
 fn resolve_inlines(
     drafts: Vec<ResolvedBlock>,
-    grammar: &Grammar,
+    rules: &CompiledRules,
     budget: &mut Budget,
     state: &ParseState,
     depth: usize,
@@ -416,11 +414,11 @@ fn resolve_inlines(
             ResolvedContent::Leaf => crate::engine::syntax::ParsedNodes::new(capture),
 
             ResolvedContent::Inline(source) => {
-                inline::parse(&source.restore_tabs(), grammar, budget, state)?
+                inline::parse(&source.restore_tabs(), rules, budget, state)?
             }
 
             ResolvedContent::Nodes(children) => {
-                resolve_inlines(children, grammar, budget, state, depth + 1, capture)?
+                resolve_inlines(children, rules, budget, state, depth + 1, capture)?
             }
         };
 

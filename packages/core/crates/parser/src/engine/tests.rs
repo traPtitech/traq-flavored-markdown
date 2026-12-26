@@ -47,11 +47,18 @@ fn shared_declaration_hierarchy_survives_its_original_owners() {
     let mut builder = GrammarBuilder::new();
     builder.add(&plugin).unwrap();
 
-    let grammar = builder.build().unwrap();
+    let resolved = builder.resolve().unwrap();
 
-    assert!(grammar.describe().contains("generic/github/links"));
+    assert!(resolved.describe().contains("generic/github/links"));
 
-    let doc = Parser::new(&grammar).parse_inline("ordinary text").unwrap();
+    let rules = resolved.compile();
+    assert_eq!(rules, rules.clone());
+    assert_ne!(rules, builder.build().unwrap());
+
+    drop(builder);
+    drop(plugin);
+
+    let doc = Parser::new(&rules).parse_inline("ordinary text").unwrap();
 
     assert_eq!(
         doc.children().next().unwrap().payload::<Text>(),
@@ -89,13 +96,13 @@ fn duplicate_checks_use_the_selected_shared_namespaces() {
         .add(&SyntaxPlugin::new(&nested.plugin("base")))
         .unwrap();
 
-    assert!(builder.clone().build().is_ok());
+    assert!(builder.build().is_ok());
 
     // A separate, identically named root is a different symbol, and conflicts
     // only once it is actually included in the composition.
     let other = Declaration::group("generic");
 
-    assert!(builder.clone().build().is_ok());
+    assert!(builder.build().is_ok());
 
     builder
         .add(&SyntaxPlugin::new(&other.plugin("another")))

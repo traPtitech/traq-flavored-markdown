@@ -1,5 +1,5 @@
 use super::rule::{RuleId, RulePhase};
-use super::{BuildError, Grammar, ParsePhase, SyntaxPlugin, SyntaxRule, rule::Rule};
+use super::{BuildError, CompiledRules, ParsePhase, SyntaxPlugin, SyntaxRule, rule::Rule};
 use markdown_definitions::RegistrationHandle;
 use std::collections::BinaryHeap;
 
@@ -17,19 +17,28 @@ struct RegisteredPlugin {
 }
 
 /// A validated order tied to the exact plugin registrations it was resolved against.
-pub struct ResolvedGrammar<'a> {
+pub struct ResolvedRules<'a> {
     definition: &'a GrammarBuilder,
-    pub(super) order: Vec<usize>,
+    order: Vec<usize>,
     pub(super) text_factory: super::plugin::TextFactory,
 }
 
-impl ResolvedGrammar<'_> {
+impl ResolvedRules<'_> {
+    pub fn plugins(&self) -> impl ExactSizeIterator<Item = &SyntaxPlugin> + Clone {
+        self.definition.plugins()
+    }
+
     pub fn rules(&self) -> impl ExactSizeIterator<Item = (&SyntaxPlugin, &SyntaxRule)> {
         self.definition.ordered_rules(&self.order)
     }
 
     pub fn describe(&self) -> String {
         self.definition.describe_order(&self.order)
+    }
+
+    #[must_use]
+    pub fn compile(self) -> CompiledRules {
+        CompiledRules::new(self)
     }
 }
 
@@ -298,15 +307,15 @@ impl GrammarBuilder {
             .map(|i| &self.rules[i].1))
     }
 
-    pub fn resolve(&self) -> Result<ResolvedGrammar<'_>, BuildError> {
-        Ok(ResolvedGrammar {
+    pub fn resolve(&self) -> Result<ResolvedRules<'_>, BuildError> {
+        Ok(ResolvedRules {
             definition: self,
             text_factory: self.validate()?,
             order: self.ordered_indices()?,
         })
     }
 
-    pub(super) fn ordered_rules<'a>(
+    fn ordered_rules<'a>(
         &'a self,
         order: &'a [usize],
     ) -> impl ExactSizeIterator<Item = (&'a SyntaxPlugin, &'a SyntaxRule)> {
@@ -361,7 +370,7 @@ impl GrammarBuilder {
         Ok(self.describe_order(&self.ordered_indices()?))
     }
 
-    pub(super) fn describe_order(&self, order: &[usize]) -> String {
+    fn describe_order(&self, order: &[usize]) -> String {
         let mut lines = vec![];
 
         for plugin in self.plugins() {
@@ -430,11 +439,11 @@ impl GrammarBuilder {
         Ok(text_factory)
     }
 
-    pub fn build_parser(self) -> Result<super::Parser, BuildError> {
+    pub fn build_parser(&self) -> Result<super::Parser, BuildError> {
         Ok(super::Parser::new(&self.build()?))
     }
 
-    pub fn build(self) -> Result<Grammar, BuildError> {
-        Grammar::compile(self)
+    pub fn build(&self) -> Result<CompiledRules, BuildError> {
+        Ok(self.resolve()?.compile())
     }
 }

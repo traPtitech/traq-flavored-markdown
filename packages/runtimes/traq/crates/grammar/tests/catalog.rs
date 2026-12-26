@@ -8,15 +8,25 @@ use traq_markdown_grammar::presets;
 fn bundled_recipes_match_native_presets() {
     let catalog = syntax_catalog();
 
-    for (profile, expected) in [
-        (GrammarProfile::Commonmark, presets::commonmark::grammar()),
-        (GrammarProfile::TraqV1, presets::traq::v1::grammar()),
+    for (profile, preset, native) in [
+        (
+            GrammarProfile::Commonmark,
+            presets::commonmark::builder(),
+            presets::commonmark::parser(),
+        ),
+        (
+            GrammarProfile::TraqV1,
+            presets::traq::v1::builder(),
+            presets::traq::v1::parser(),
+        ),
     ] {
         let json = serde_json::to_string(profile.recipe()).unwrap();
         let configuration: GrammarConfiguration = serde_json::from_str(&json).unwrap();
-        let grammar = configuration.compile(catalog).unwrap();
+        let builder = configuration.builder(catalog).unwrap();
 
-        assert_eq!(grammar.describe(), expected.describe());
+        assert_eq!(builder.describe().unwrap(), preset.describe().unwrap());
+
+        let parser = Parser::new(&configuration.compile(catalog).unwrap());
 
         for source in [
             "**text** <i>x</i>",
@@ -24,10 +34,7 @@ fn bundled_recipes_match_native_presets() {
             "- item\n\t- child",
             "!{\"type\":\"user\",\"id\":\"u\",\"raw\":\"@u\"}",
         ] {
-            assert_eq!(
-                Parser::new(&grammar).parse(source).unwrap(),
-                Parser::new(expected).parse(source).unwrap()
-            );
+            assert_eq!(parser.parse(source).unwrap(), native.parse(source).unwrap());
         }
     }
 }
@@ -75,13 +82,8 @@ fn named_grammars_share_native_compilations() {
     for (name, native) in expected {
         let selected = bindings::grammar(name).unwrap();
 
-        assert_eq!(selected.plugins().len(), native.plugins().len());
-
-        assert!(
-            selected
-                .plugins()
-                .zip(native.plugins())
-                .all(|(selected, native)| std::ptr::eq(selected, native)),
+        assert_eq!(
+            &selected, native,
             "{name} must reuse the native compilation"
         );
     }
@@ -89,9 +91,11 @@ fn named_grammars_share_native_compilations() {
 
 #[test]
 fn traq_v1_resolves_the_full_rule_order() {
-    let grammar = presets::traq::v1::grammar();
+    let builder = presets::traq::v1::builder();
+    let resolved = builder.resolve().unwrap();
+
     let order = |phase: ParsePhase| {
-        grammar
+        resolved
             .rules()
             .filter(|(_, rule)| rule.phase() == phase)
             .map(|(plugin, rule)| {
@@ -145,13 +149,24 @@ fn traq_v1_resolves_the_full_rule_order() {
 #[test]
 fn plugin_order_and_the_choice_of_default_variant_do_not_affect_v1() {
     let mut selection = GrammarProfile::TraqV1.recipe().clone();
-    let expected = presets::traq::v1::grammar();
     let catalog = syntax_catalog();
+    let source = "!!x!! **y**";
+    let expected_rules = presets::traq::v1::builder().describe().unwrap();
+    let expected_document = presets::traq::v1::parser().parse_inline(source).unwrap();
+
+    let check = |configuration: &GrammarConfiguration| {
+        let builder = configuration.builder(catalog).unwrap();
+        let resolved = builder.resolve().unwrap();
+        assert_eq!(resolved.describe(), expected_rules);
+
+        let parser = Parser::new(&resolved.compile());
+        assert_eq!(parser.parse_inline(source).unwrap(), expected_document);
+    };
 
     selection.plugins.reverse();
+
     for _ in 0..selection.plugins.len() {
-        let grammar = selection.compile(catalog).unwrap();
-        assert_eq!(grammar.describe(), expected.describe());
+        check(&selection);
         selection.plugins.rotate_left(1);
     }
 
@@ -159,12 +174,7 @@ fn plugin_order_and_the_choice_of_default_variant_do_not_affect_v1() {
         item.variant = None;
     }
 
-    let grammar = selection.compile(catalog).unwrap();
-    assert_eq!(grammar.describe(), expected.describe());
-    assert_eq!(
-        Parser::new(&grammar).parse_inline("!!x!! **y**").unwrap(),
-        Parser::new(expected).parse_inline("!!x!! **y**").unwrap(),
-    );
+    check(&selection);
 }
 
 #[test]
@@ -191,9 +201,15 @@ fn the_same_selection_works_across_different_registration_ids() {
         reversed.exports().plugins,
         syntax_catalog().exports().plugins
     );
+
+    let reordered = selection.builder(&reversed).unwrap();
+    let original = selection.builder(syntax_catalog()).unwrap();
+    assert_eq!(reordered.describe().unwrap(), original.describe().unwrap());
+
+    let source = "!!secret!! ==mark== :stamp:";
     assert_eq!(
-        selection.compile(&reversed).unwrap().describe(),
-        selection.compile(syntax_catalog()).unwrap().describe()
+        reordered.build_parser().unwrap().parse(source).unwrap(),
+        original.build_parser().unwrap().parse(source).unwrap()
     );
 }
 

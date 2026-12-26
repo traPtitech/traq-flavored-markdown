@@ -6,7 +6,7 @@ mod rule;
 mod scan;
 mod start;
 
-use super::{Grammar, ParseError, ParseState, source::SourceView};
+use super::{CompiledRules, ParseError, ParseState, source::SourceView};
 pub use draft::{DraftContent, DraftNode, ResolvedBlock};
 pub use lines::{LineIndex, Lines};
 pub use prefix::LinePrefix;
@@ -44,7 +44,7 @@ pub struct BlockInput<'a> {
     pub lines: Lines<'a>,
     pub start: LineIndex,
     first: LineIndex,
-    grammar: &'a Grammar,
+    rules: &'a CompiledRules,
     depth: usize,
     continuations: &'a [LineIndex],
     prefixes: &'a prefix::PrefixCache,
@@ -72,7 +72,7 @@ impl<'a> std::ops::Deref for ContainerInput<'a> {
 impl BlockInput<'_> {
     /// Query a cooperating rule by its public ID, including after plugin composition.
     pub fn has_rule(&self, id: super::RuleId<BlockDefinition>) -> bool {
-        self.grammar.has_block_rule(id)
+        self.rules.has_block_rule(id)
     }
 
     /// The source mapping may be shared by sibling containers.
@@ -110,7 +110,7 @@ impl BlockInput<'_> {
             context: &context,
         };
 
-        self.grammar
+        self.rules
             .block_rules()
             .iter()
             .any(|rule| rule.can_interrupt(&probe))

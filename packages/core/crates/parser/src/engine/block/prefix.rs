@@ -104,7 +104,7 @@ impl ContainerInput<'_> {
             lines: Lines::new(&projection.lines),
             start: LineIndex::new(offset),
             first: LineIndex::new(offset),
-            grammar: self.grammar,
+            rules: self.rules,
             depth: self.depth + 1,
             continuations: &projection.continuations,
             prefixes: &projection.nested,

@@ -3,7 +3,7 @@
 
 use markdown_commonmark_syntax::{Syntax, html};
 use markdown_grammar::{Catalog, GrammarConfiguration, RuleOrder};
-use markdown_parser::{Grammar, GrammarBuilder, Parser};
+use markdown_parser::{CompiledRules, GrammarBuilder, Parser};
 use std::sync::LazyLock;
 
 pub fn syntax() -> &'static Syntax {
@@ -51,8 +51,8 @@ pub fn builder() -> GrammarBuilder {
         .expect("valid CommonMark profile")
 }
 
-pub fn grammar() -> &'static Grammar {
-    static GRAMMAR: LazyLock<Grammar> =
+pub fn grammar() -> &'static CompiledRules {
+    static GRAMMAR: LazyLock<CompiledRules> =
         LazyLock::new(|| builder().build().expect("valid CommonMark profile"));
 
     &GRAMMAR

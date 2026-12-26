@@ -66,7 +66,7 @@ fn registration_is_atomic_and_does_not_invoke_the_text_provider() {
 
     assert_eq!(calls.load(Ordering::Relaxed), 0);
 
-    let grammar = builder.clone().build().unwrap();
+    let grammar = builder.build().unwrap();
 
     assert_eq!(calls.load(Ordering::Relaxed), 0);
 

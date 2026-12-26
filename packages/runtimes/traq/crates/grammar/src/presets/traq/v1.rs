@@ -1,4 +1,4 @@
-use crate::{Grammar, GrammarBuilder, Parser, syntax::commonmark};
+use crate::{CompiledRules, GrammarBuilder, Parser, syntax::commonmark};
 use std::sync::LazyLock;
 
 pub fn commonmark_syntax() -> &'static commonmark::Syntax {
@@ -15,8 +15,8 @@ pub fn builder() -> GrammarBuilder {
         .expect("valid profile definition")
 }
 
-pub fn grammar() -> &'static Grammar {
-    static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| {
+pub fn grammar() -> &'static CompiledRules {
+    static GRAMMAR: LazyLock<CompiledRules> = LazyLock::new(|| {
         let grammar = builder().build().expect("valid V1 profile");
 
         // Product-specific lazy recognizers are warmed here, never in the generic hosts.

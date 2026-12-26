@@ -127,10 +127,11 @@ fails the build. Removing a plugin drops constraints involving its rules.
 Placing the fallback before another block rule or reversing a `before` edge
 rejects the order and preserves the builder's previous state.
 
-`builder.resolve()?` validates the definition and resolves its order once.
-Use `resolved.rules()` to inspect each plugin and rule together or
-`resolved.describe()` for diagnostics. Compiled grammars expose the same
-order through `grammar.rules()`.
+`builder.resolve()?` returns `ResolvedRules` bound to the current registrations.
+Use `resolved.rules()` to inspect each plugin and rule together and
+`resolved.describe()` for diagnostics. Call `resolved.compile()` to turn that
+order into shared `CompiledRules` for `Parser::new`. The parser can outlive
+the builder. `builder.build()?` combines resolution and compilation.
 
 ## Starting a block
 

@@ -51,7 +51,7 @@ fn a_text_provider_and_ordinary_rules_need_a_fallback_for_document_parsing() {
     let missing = BuildError::Missing {
         element: "block fallback".into(),
     };
-    assert_eq!(builder.clone().build().unwrap_err(), missing);
+    assert_eq!(builder.build().unwrap_err(), missing);
 
     let mut blocks = SyntaxPlugin::new(&Declaration::new("ordinary"));
     blocks.add(BlockRule::new(|_, _| Ok(None)));
@@ -61,8 +61,9 @@ fn a_text_provider_and_ordinary_rules_need_a_fallback_for_document_parsing() {
     let mut fallback = SyntaxPlugin::new(&Declaration::new("lines"));
     fallback.add(line_fallback());
     let registration = builder.add(&fallback).unwrap();
-    let grammar = builder.clone().build().unwrap();
-    let parser = Parser::new(&grammar);
+    let resolved = builder.resolve().unwrap();
+    let original = resolved.describe();
+    let parser = Parser::new(&resolved.compile());
 
     for document in [
         parser.parse("abc").unwrap(),
@@ -75,9 +76,9 @@ fn a_text_provider_and_ordinary_rules_need_a_fallback_for_document_parsing() {
     }
 
     builder.remove(&registration).unwrap();
-    assert_eq!(builder.clone().build().unwrap_err(), missing);
+    assert_eq!(builder.build().unwrap_err(), missing);
     builder.add(&fallback).unwrap();
-    assert_eq!(builder.build().unwrap().describe(), grammar.describe());
+    assert_eq!(builder.resolve().unwrap().describe(), original);
 }
 
 #[test]
@@ -88,7 +89,7 @@ fn a_grammar_with_a_fallback_requires_exactly_one_text_provider() {
     let mut builder = GrammarBuilder::new();
     builder.add(&fallback).unwrap();
     assert_eq!(
-        builder.clone().build().unwrap_err(),
+        builder.build().unwrap_err(),
         BuildError::Missing {
             element: "text provider".into()
         }
@@ -149,7 +150,8 @@ fn rejecting_an_exact_order_preserves_the_registered_rules_and_constraints() {
     let mut builder = GrammarBuilder::new();
     let handle = builder.add(&syntax).unwrap();
     builder.before(&second, &first).unwrap();
-    let original = builder.clone().build().unwrap();
+    let snapshot = builder.clone();
+    let original = snapshot.resolve().unwrap();
 
     let invalid = [
         (&first).into(),
@@ -227,10 +229,10 @@ fn accepted_exact_order_is_the_compiled_order_even_with_later_non_block_rules() 
     let order = [ordinary.into(), fallback.into(), inline.into(), text.into()];
     builder.reorder(&order).unwrap();
 
-    let grammar = builder.build().unwrap();
-    assert_eq!(grammar.rules().len(), order.len());
+    let resolved = builder.resolve().unwrap();
+    assert_eq!(resolved.rules().len(), order.len());
     assert!(
-        grammar
+        resolved
             .rules()
             .zip(&order)
             .all(|((_, rule), requested)| rule.same(requested))
@@ -250,7 +252,10 @@ fn mutation_and_rejected_changes_preserve_existing_snapshots() {
     let mut builder = GrammarBuilder::new();
     let registration = builder.add(&plugin).unwrap();
 
-    let original = builder.clone().build().unwrap();
+    let resolved = builder.resolve().unwrap();
+    let description = resolved.describe();
+    let original = resolved.compile();
+
     let mut duplicate = SyntaxPlugin::new(&Declaration::new("duplicate"));
     duplicate.add(&rule);
 
@@ -260,10 +265,7 @@ fn mutation_and_rejected_changes_preserve_existing_snapshots() {
 
     assert!(builder.before(&rule, &missing).is_err());
 
-    assert_eq!(
-        builder.clone().build().unwrap().describe(),
-        original.describe()
-    );
+    assert_eq!(builder.resolve().unwrap().describe(), description);
 
     plugin.add(InlineRule::new(b"y", |input, _| {
         Ok(Some(InlineMatch::decoded_text(
@@ -324,7 +326,7 @@ fn duplicate_rule_ids_across_plugins_reject_the_entire_registration() {
     assert!(builder.registration(&conflicting).is_none());
     assert_eq!(builder.registration(&original), Some(handle));
     assert_eq!(builder.rule_count(), count);
-    assert_eq!(builder.build().unwrap().describe(), before);
+    assert_eq!(builder.resolve().unwrap().describe(), before);
 }
 
 #[test]
@@ -359,9 +361,9 @@ fn identical_rule_addresses_can_be_ordered_independently_in_each_phase() {
         )
         .unwrap();
 
-    let grammar = builder.build().unwrap();
+    let resolved = builder.resolve().unwrap();
     let order = |phase| {
-        grammar
+        resolved
             .rules()
             .filter(|(_, rule)| rule.phase() == phase)
             .filter_map(|(_, rule)| rule.name())

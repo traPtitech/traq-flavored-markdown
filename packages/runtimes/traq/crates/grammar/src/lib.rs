@@ -13,7 +13,7 @@ pub mod syntax {
 
 pub use markdown_parser::syntax::{MarkerKind, ParsedSyntax, SourceSyntax, SyntaxMarker};
 pub use markdown_parser::{
-    AnyPayload, BuildError, Document, DocumentBuilder, Grammar, GrammarBuilder, Node, NodeId,
+    AnyPayload, BuildError, CompiledRules, Document, DocumentBuilder, GrammarBuilder, Node, NodeId,
     NodeInput, NodeRole, ParseError, ParseLimits, ParsePhase, ParseResource, Parser, Span,
     SyntaxPlugin, ValidationLimits, grammar, rules, source,
 };

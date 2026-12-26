@@ -16,11 +16,19 @@ fn contains<T: NodeData>(document: &Document) -> bool {
 
 #[test]
 fn default_grammar_is_the_commonmark_profile() {
-    let request = serde_json::to_string(markdown_commonmark_features::recipe()).unwrap();
+    let configuration = commonmark();
+    let builder = configuration.builder(catalog()).unwrap();
+    let preset = markdown_commonmark_features::builder();
+    assert_eq!(builder.describe().unwrap(), preset.describe().unwrap());
+
+    let request = serde_json::to_string(&configuration).unwrap();
     let compiled = compile_json(&request).unwrap();
     let document = parser().parse(SAMPLE).unwrap();
 
-    assert_eq!(compiled.describe(), grammar().describe());
+    assert_eq!(
+        parse(grammar(), SAMPLE, ParseMode::Document).unwrap(),
+        document
+    );
     assert_eq!(
         parse(&compiled, SAMPLE, ParseMode::Document).unwrap(),
         document

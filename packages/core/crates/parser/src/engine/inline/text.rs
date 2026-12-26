@@ -7,18 +7,18 @@ use super::{
 
 use crate::{
     ParseError,
-    engine::{Budget, Grammar, ParsePhase, source::SourceView},
+    engine::{Budget, CompiledRules, ParsePhase, source::SourceView},
 };
 
 pub(super) fn process(
     tokens: Vec<Token>,
     source: &SourceView,
-    grammar: &Grammar,
+    rules: &CompiledRules,
     budget: &mut Budget,
 ) -> Result<Vec<Token>, ParseError> {
     let mut joined = join_text_tokens(tokens);
 
-    for entry in grammar.text_rules() {
+    for entry in rules.text_rules() {
         joined = process_rule(joined, source, entry, budget)?;
     }
 
