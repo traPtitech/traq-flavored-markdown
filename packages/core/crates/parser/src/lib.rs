@@ -16,6 +16,15 @@ pub use markdown_ast::{
 
 pub use markdown_definitions::RegistrationHandle;
 
+/// Node declarations and payload contracts for syntax plugins.
+pub mod nodes {
+    pub use markdown_ast::{
+        ChildArity, ChildStructure, NodeData, NodeInput, NodeRole, NodeStructure, PayloadError,
+        PayloadFields, PayloadLength, PayloadType,
+    };
+    pub use markdown_definitions::{WireTypeKey, node, payload};
+}
+
 /// Rule composition and shared implementation snapshots.
 pub mod grammar {
     pub use crate::engine::RuleId;

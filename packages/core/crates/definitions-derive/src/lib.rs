@@ -1,4 +1,4 @@
-//! Implementation of markdown_definitions::WireTypeKey; use that crate's re-export.
+//! Node, payload and wire type macros for the public declarations and parser APIs.
 #![forbid(unsafe_code)]
 use proc_macro::TokenStream;
 use proc_macro_crate::{FoundCrate, crate_name};
@@ -42,19 +42,34 @@ pub fn wire_type(input: TokenStream) -> TokenStream {
         .into()
 }
 
-fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
-    let path = match crate_name("markdown-definitions") {
-        Ok(FoundCrate::Itself) => quote!(::markdown_definitions),
-
-        Ok(FoundCrate::Name(name)) => {
-            let name = syn::Ident::new(&name, proc_macro2::Span::call_site());
-            quote!(::#name)
-        }
-
-        Err(error) => return Err(syn::Error::new_spanned(&input.ident, error)),
+fn dependency(package: &str) -> Result<syn::Ident, proc_macro_crate::Error> {
+    let name = match crate_name(package)? {
+        FoundCrate::Itself => package.replace('-', "_"),
+        FoundCrate::Name(name) => name,
     };
 
+    Ok(syn::Ident::new(&name, proc_macro2::Span::call_site()))
+}
+
+// A syntax plugin can import the node API through its parser dependency alone.
+fn node_api(package: &str, item: &syn::Ident) -> syn::Result<proc_macro2::TokenStream> {
+    if let Ok(direct) = dependency(package) {
+        return Ok(quote!(::#direct));
+    }
+
+    let parser = dependency("markdown-parser").map_err(|error| {
+        syn::Error::new_spanned(
+            item,
+            format!("expected {package} or markdown-parser: {error}"),
+        )
+    })?;
+
+    Ok(quote!(::#parser::nodes))
+}
+
+fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     let name = &input.ident;
+    let path = node_api("markdown-definitions", name)?;
     let mut key: Option<LitStr> = None;
 
     for attribute in &input.attrs {

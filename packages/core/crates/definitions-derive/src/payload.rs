@@ -8,24 +8,9 @@ mod options;
 use constraints::field_constraints;
 pub use options::NodeOptions;
 
-fn ast_path() -> syn::Result<TokenStream> {
-    use proc_macro_crate::{FoundCrate, crate_name};
-
-    match crate_name("markdown-ast") {
-        Ok(FoundCrate::Itself) => Ok(quote!(::markdown_ast)),
-
-        Ok(FoundCrate::Name(name)) => {
-            let name = Ident::new(&name, proc_macro2::Span::call_site());
-            Ok(quote!(::#name))
-        }
-
-        Err(error) => Err(syn::Error::new(proc_macro2::Span::call_site(), error)),
-    }
-}
-
 pub fn expand(mut item: DeriveInput, options: Option<NodeOptions>) -> syn::Result<TokenStream> {
-    let ast = ast_path()?;
     let name = &item.ident;
+    let ast = super::node_api("markdown-ast", name)?;
 
     let (heap, validation) = match &mut item.data {
         Data::Struct(data) => field_operations(&mut data.fields, &ast, None)?,

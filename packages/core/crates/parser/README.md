@@ -4,25 +4,21 @@ The grammar-independent parsing core. It executes rules, tracks source spans,
 handles delimiters, composes grammars, and enforces resource limits. It contains
 no CommonMark or traQ grammar, node contracts, or codec dependency.
 
-```rust
-use markdown_definitions::PluginDeclaration as Declaration;
-use markdown_parser::GrammarBuilder;
-use markdown_parser::NodeData;
-use markdown_parser::NodeRole;
-use markdown_parser::Parser;
-use markdown_parser::SyntaxPlugin;
-use markdown_parser::rules::block::{BlockRule, BlockStart};
+A custom syntax plugin can depend on `markdown-parser` alone. The `nodes`
+module supplies `#[node]` for syntax nodes, `#[payload]` for their nested data,
+and `WireTypeKey` for types registered with a codec.
 
+```rust
+use markdown_parser::grammar::PluginDeclaration;
+use markdown_parser::nodes::node;
+use markdown_parser::rules::block::{BlockRule, BlockStart};
+use markdown_parser::{GrammarBuilder, SyntaxPlugin};
+
+#[node(role = Inline)]
 #[derive(Debug, Clone, PartialEq)]
 struct Text(String);
-impl NodeData for Text {
-    fn structure() -> &'static markdown_ast::NodeStructure {
-        const { &markdown_ast::NodeStructure::any(NodeRole::Inline) }
-    }
-    fn payload_bytes(&self) -> usize { self.0.len() }
-}
 
-let declaration = Declaration::new("text");
+let declaration = PluginDeclaration::new("text");
 let mut plugin = SyntaxPlugin::new(&declaration);
 plugin.text(Text);
 plugin.add(BlockRule::fallback(|input, _| {
@@ -32,7 +28,7 @@ plugin.add(BlockRule::fallback(|input, _| {
 
 let mut builder = GrammarBuilder::new();
 builder.add(&plugin)?;
-let parser = Parser::new(&builder.build()?);
+let parser = builder.build_parser()?;
 
 let lines = parser.parse("one\ntwo")?;
 assert_eq!(lines.children().count(), 2);
@@ -45,10 +41,10 @@ assert_eq!(document.first_child().unwrap().payload::<Text>(), Some(&Text("hello"
 Implementations are created from shared declarations. Editing a plugin after it
 is registered creates a new snapshot; existing grammars and parsers do not
 change. Every grammar requires exactly one plain-text provider and one block
-fallback so it supports both document and inline parsing. Every external plugin node
-implements `NodeData::structure` and `NodeData::payload_bytes` so existing block and
-inline containers can validate it and its owned payload is budgeted. Nodes do
-not need serde or codec registration. Completed ASTs are validated against data,
+fallback so it supports both document and inline parsing. The `node` macro
+derives `NodeData::structure` and `NodeData::payload_bytes` to validate child
+placement and account for owned data. See the [node declarations](../definitions/README.md)
+for field constraints and handwritten implementations. Completed ASTs are validated against data,
 span, sibling order, depth, node count, and payload size. `ParseLimits::document`
 uses the same `ValidationLimits` as codecs and AST consumers. Its defaults are
 65,536 source bytes, 8 MiB of payload, 16,384 nodes, and depth 64;
