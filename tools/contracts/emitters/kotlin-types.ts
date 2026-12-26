@@ -186,12 +186,8 @@ export function definition(
   companion?: string
 ): string {
   const visibility = internal ? 'internal ' : ''
+
   switch (shape.kind) {
-    case 'string':
-      if (shape.minLength !== undefined || shape.maxLength !== undefined) {
-        throw new Error('Unsupported bounded Kotlin string alias: ' + name)
-      }
-      return `${visibility}typealias ${name} = String`
     case 'object':
       return lines(
         serializable && '@Serializable',
@@ -217,6 +213,11 @@ export function definition(
       )
     }
     default:
+      // Kotlin type aliases have no initializer to enforce value constraints.
+      if (constraints(name, shape).length) {
+        throw new Error('Unsupported constrained Kotlin type alias: ' + name)
+      }
+
       return `${visibility}typealias ${name} = ${type(shape)}`
   }
 }

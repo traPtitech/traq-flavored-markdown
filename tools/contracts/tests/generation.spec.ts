@@ -278,9 +278,39 @@ test('Kotlin string constraints count Unicode scalars, including nested values',
   expect(kotlin).toContain('require(text.unicodeScalarCount() in 2L..2L)')
   expect(kotlin).toContain('require(it.unicodeScalarCount() >= 1)')
   expect(kotlin).toContain('require(it.unicodeScalarCount() <= 0)')
-  expect(() =>
-    kotlinContracts('sdk', [schema('Name', { kind: 'string', minLength: 1 })])
-  ).toThrow('Unsupported bounded Kotlin string alias: Name')
+})
+
+test('Kotlin rejects type aliases that would drop value constraints', () => {
+  const shapes: ContractShape[] = [
+    uint('uint8', 0, 6),
+    { kind: 'number', min: 0, max: 1 },
+    { kind: 'string', minLength: 1 },
+    { kind: 'array', items: { kind: 'string' }, maxItems: 2 },
+    { kind: 'nullable', inner: { kind: 'array', items: uint('uint16') } }
+  ]
+
+  for (const shape of shapes) {
+    const result = schema('Result', object({ score: ref('Score') }), [
+      { name: 'Score', shape }
+    ])
+
+    expect(() => kotlinContracts('sdk', [result])).toThrow(
+      'Unsupported constrained Kotlin type alias: Score'
+    )
+  }
+})
+
+test('Kotlin preserves unconstrained aliases and references to checked types', () => {
+  const kotlin = kotlinContracts('sdk', [
+    schema('ReferenceIdentity', { kind: 'string' }),
+    schema('Scores', { kind: 'array', items: ref('Score') }, [
+      { name: 'Score', shape: object({ value: uint('uint8', 0, 6) }) }
+    ])
+  ])
+
+  expect(kotlin).toContain('typealias ReferenceIdentity = String')
+  expect(kotlin).toContain('require(value >= 0 && value <= 6)')
+  expect(kotlin).toContain('typealias Scores = kotlin.collections.List<Score>')
 })
 
 test('Kotlin catalog IDs are distinct uint32 values on the wire', () => {
