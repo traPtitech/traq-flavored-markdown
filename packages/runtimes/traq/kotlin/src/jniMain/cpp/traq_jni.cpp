@@ -124,32 +124,4 @@ JNIEXPORT jbyteArray JNICALL JNI(parsePrepared)(JNIEnv *env, jobject, jlong hand
     return parseInput(env, handle, input, inlines, tfm_parse_prepared);
 }
 
-JNIEXPORT jbyteArray JNICALL JNI(createExtractor)(JNIEnv *env, jobject, jbyteArray input, jlongArray out) {
-    return create(env, input, out, tfm_extractor_create, tfm_extractor_free);
-}
-
-JNIEXPORT void JNICALL JNI(freeExtractor)(JNIEnv *, jobject, jlong handle) {
-    tfm_extractor_free(reinterpret_cast<TfmExtractor *>(handle));
-}
-
-JNIEXPORT jbyteArray JNICALL JNI(extract)(JNIEnv *env, jobject, jlong handle, jbyteArray input) {
-    return invoke(env, input, [&](const uint8_t *bytes, size_t size) {
-        return tfm_extract(reinterpret_cast<TfmExtractor *>(handle), bytes, size);
-    });
-}
-
-JNIEXPORT jbyteArray JNICALL JNI(createRenderer)(JNIEnv *env, jobject, jbyteArray input, jlongArray out) {
-    return create(env, input, out, tfm_renderer_create, tfm_renderer_free);
-}
-
-JNIEXPORT void JNICALL JNI(freeRenderer)(JNIEnv *, jobject, jlong handle) {
-    tfm_renderer_free(reinterpret_cast<TfmRenderer *>(handle));
-}
-
-JNIEXPORT jbyteArray JNICALL JNI(render)(JNIEnv *env, jobject, jlong handle, jbyteArray input) {
-    return invoke(env, input, [&](const uint8_t *bytes, size_t size) {
-        return tfm_render(reinterpret_cast<TfmRenderer *>(handle), bytes, size);
-    });
-}
-
 } // extern "C"

@@ -9,6 +9,8 @@ import jp.traq.markdown.plugins.traq.ReferenceKind
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.Origin
 import jp.traq.markdown.runtime.traq.capabilities
+import jp.traq.markdown.runtime.traq.extractMessage
+import jp.traq.markdown.runtime.traq.plainText
 import jp.traq.markdown.runtime.traq.references
 import jp.traq.markdown.runtime.traq.withRuntime
 import jp.traq.markdown.sdk.*
@@ -30,7 +32,7 @@ class CompatibilityTest {
         val result =
             withRuntime { runtime ->
                 val grammar = runtime.compile(v1)
-                val output = combine(ast, runtime.createPlainTextRenderer(), ::Pair)
+                val output = combine(ast, plainText(), ::Pair)
                 preview(grammar.withOutput(output))
             }
 
@@ -41,8 +43,8 @@ class CompatibilityTest {
         val summary: Pair<String, List<String>> =
             withRuntime { runtime ->
                 val grammar = runtime.compile(v1)
-                val renderer = runtime.createPlainTextRenderer(origin)
-                val attachments = runtime.createMessageExtractor(origin).map { it.attachments }
+                val renderer = plainText(origin)
+                val attachments = extractMessage(origin).map { it.attachments }
                 grammar.withOutput(combine(renderer, attachments, ::Pair)).parse("**hello**")
             }
 
@@ -50,7 +52,7 @@ class CompatibilityTest {
 
         withRuntime { runtime ->
             val grammar = runtime.compile(v1)
-            val renderer = runtime.createPlainTextRenderer()
+            val renderer = plainText()
             assertEquals("hello", grammar.withOutput(renderer).parse("**hello**"))
 
             val text = SourceText("😀 @alice")
@@ -175,13 +177,13 @@ class CompatibilityTest {
     fun plainTextFromOwnedDocuments() =
         withRuntime { runtime ->
             val parser = runtime.compile(v1).withOutput(ast)
-            val renderer = runtime.createPlainTextRenderer(Origin("https://q.example.test"))
+            val renderer = plainText(Origin("https://q.example.test"))
             val fixtures = cases("traq/processing-plain-text")
             assertEquals(787, fixtures.size)
 
             for (case in fixtures) {
                 val document = parser.parse(case.string("source"))
-                assertEquals(case.string("plainText"), renderer.render(document), case.string("name"))
+                assertEquals(case.string("plainText"), runtime.prepare(renderer).process(document), case.string("name"))
             }
         }
 }

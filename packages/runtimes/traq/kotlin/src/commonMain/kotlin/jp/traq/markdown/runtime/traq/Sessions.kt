@@ -20,18 +20,5 @@ class TraqRuntime internal constructor(
 
     fun <T> prepare(output: Output<T>): Processor<T> = session.prepare(output, ::nativeProcessor)
 
-    fun createMessageExtractor(origin: Origin = Origin("")): MessageExtractor {
-        val consumer = session.openConsumer { Native.extractor(origin.value) }
-        return MessageExtractor(consumer, MessageExtractorOptions(origin.value))
-    }
-
-    fun createPlainTextRenderer(
-        origin: Origin = Origin(""),
-        whitespace: WhitespacePolicy = WhitespacePolicy.COLLAPSE,
-    ): PlainTextRenderer {
-        val consumer = session.openConsumer { Native.renderer(origin.value, whitespace) }
-        return PlainTextRenderer(consumer, PlainTextRendererOptions(origin.value, whitespace))
-    }
-
     override fun close() = session.close()
 }

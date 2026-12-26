@@ -67,9 +67,8 @@ class ProjectionCodecTest {
 
         Native.binding.openRuntime().use { runtime ->
             val grammar = runtime.openGrammar { session }
-            val traq = TraqRuntime(runtime)
-            val extractor = traq.createMessageExtractor()
-            val text = traq.createPlainTextRenderer()
+            val extractor = extractMessage()
+            val text = plainText()
             val parser = grammar.withOutput(combine(combine(extractor, text, ::Pair), extractor, ::Pair))
             assertEquals(1, preparations)
             assertEquals(0, calls)
@@ -104,7 +103,7 @@ class ProjectionCodecTest {
         )) {
             Native.binding.openRuntime().use { runtime ->
                 val grammar = runtime.openGrammar { preparedGrammar { { _, _ -> reply } } }
-                val parser = grammar.withOutput(TraqRuntime(runtime).createPlainTextRenderer())
+                val parser = grammar.withOutput(plainText())
                 assertFailsWith<ProtocolException> { parser.parse("hello") }
             }
         }
@@ -157,7 +156,7 @@ class ProjectionCodecTest {
             val failure = IllegalArgumentException("aborted")
             var laterCalls = 0
             val text =
-                runtime.createPlainTextRenderer().map {
+                plainText().map {
                     if (it == "map") throw failure
                     it
                 }

@@ -33,17 +33,7 @@ internal actual fun nativeGrammar(configuration: ByteArray?): NativeGrammar =
         )
     }
 
-internal actual fun nativeExtractor(options: ByteArray): DocumentBackend =
-    create({ Jni.createExtractor(options, it) }, Jni::freeExtractor) { handle, release ->
-        NativeConsumer(release) { bytes -> Jni.extract(handle, bytes) }
-    }
-
 internal actual fun nativeProcessor(options: ByteArray): DocumentBackend =
     create({ Jni.createProcessor(options, it) }, Jni::freeProcessor) { handle, release ->
         NativeConsumer(release) { bytes -> Jni.process(handle, bytes) }
-    }
-
-internal actual fun nativeRenderer(options: ByteArray): DocumentBackend =
-    create({ Jni.createRenderer(options, it) }, Jni::freeRenderer) { handle, release ->
-        NativeConsumer(release) { bytes -> Jni.render(handle, bytes) }
     }

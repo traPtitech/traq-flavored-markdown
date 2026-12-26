@@ -26,10 +26,10 @@ class DocumentTest {
         val edited = withRuntime { runtime -> runtime.compile(v1).withOutput(ast.withSyntax()).parse(source) }
 
         withRuntime { runtime ->
-            val renderer = runtime.createPlainTextRenderer()
-            assertEquals("one", renderer.render(original))
-            assertEquals("日本語", renderer.render(edited))
-            assertEquals("日本語", runtime.createMessageExtractor().extract(edited).messageMarkdown)
+            val renderer = plainText()
+            assertEquals("one", runtime.prepare(renderer).process(original))
+            assertEquals("日本語", runtime.prepare(renderer).process(edited))
+            assertEquals("日本語", runtime.prepare(extractMessage()).process(edited).messageMarkdown)
         }
     }
 
@@ -100,19 +100,19 @@ class DocumentTest {
                 DocumentSchema(mapOf("app.text" to nodeDefinition<Text>("inline", Children.Leaf, record(Text::value, StringShape, ::Text))))
             val foreign = custom.buildDocument(SourceText("a")) { node("app.text", Span(0, 1), Text("a")) }
 
-            val extractor = runtime.createMessageExtractor()
-            val error = assertFailsWith<MarkdownException> { extractor.extract(foreign) }.error
+            val extractor = extractMessage()
+            val error = assertFailsWith<MarkdownException> { runtime.prepare(extractor).process(foreign) }.error
             assertEquals(ErrorCode.INVALID_DOCUMENT, error.code)
             assertEquals("$.records[0].kind", error.path)
-            assertEquals(document.source, extractor.extract(document).messageMarkdown)
-            assertEquals("three", extractor.extract(other).messageMarkdown)
+            assertEquals(document.source, runtime.prepare(extractor).process(document).messageMarkdown)
+            assertEquals("three", runtime.prepare(extractor).process(other).messageMarkdown)
 
-            val renderer = runtime.createPlainTextRenderer()
-            assertFailsWith<MarkdownException> { renderer.render(foreign) }
-            assertEquals("one two", renderer.render(document))
-            assertEquals("three", renderer.render(other))
+            val renderer = plainText()
+            assertFailsWith<MarkdownException> { runtime.prepare(renderer).process(foreign) }
+            assertEquals("one two", runtime.prepare(renderer).process(document))
+            assertEquals("three", runtime.prepare(renderer).process(other))
 
-            val preserved = runtime.createPlainTextRenderer(whitespace = WhitespacePolicy.PRESERVE)
-            assertContains(preserved.render(document), '\n')
+            val preserved = plainText(whitespace = WhitespacePolicy.PRESERVE)
+            assertContains(runtime.prepare(preserved).process(document), '\n')
         }
 }

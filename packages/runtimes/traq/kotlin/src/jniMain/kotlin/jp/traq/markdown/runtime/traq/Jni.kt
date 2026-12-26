@@ -61,28 +61,4 @@ internal object Jni {
         source: ByteArray,
         inline: Boolean,
     ): ByteArray
-
-    external fun createExtractor(
-        options: ByteArray,
-        out: LongArray,
-    ): ByteArray
-
-    external fun freeExtractor(handle: Long)
-
-    external fun extract(
-        handle: Long,
-        document: ByteArray,
-    ): ByteArray
-
-    external fun createRenderer(
-        options: ByteArray,
-        out: LongArray,
-    ): ByteArray
-
-    external fun freeRenderer(handle: Long)
-
-    external fun render(
-        handle: Long,
-        document: ByteArray,
-    ): ByteArray
 }
