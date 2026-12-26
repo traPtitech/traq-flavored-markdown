@@ -140,12 +140,12 @@ impl RuleOrder {
                 });
             }
 
-            let (owner, _) = split(path)?;
+            let (owner, name) = split(path)?;
             let plugin = catalog
                 .plugin_export(owner)
                 .and_then(|id| catalog.registered_plugin(id))
                 .ok_or_else(|| missing(owner))?;
-            resolve(plugin, path, phase)?;
+            resolve(plugin, owner, name, phase)?;
         }
 
         Ok(())
@@ -163,9 +163,9 @@ impl RuleOrder {
         let mut order = Vec::with_capacity(builder.rule_count());
 
         for (phase, path) in self.paths() {
-            let (owner, _) = split(path)?;
+            let (owner, name) = split(path)?;
             if let Some(plugin) = selected.get(owner) {
-                order.push(resolve(plugin, path, phase)?.clone());
+                order.push(resolve(plugin, owner, name, phase)?.clone());
             }
         }
 
@@ -180,23 +180,15 @@ fn split(path: &str) -> Result<(&str, &str), BuildError> {
 
 fn resolve<'a>(
     plugin: &'a SyntaxPlugin,
-    path: &str,
+    owner: &str,
+    name: &str,
     phase: ParsePhase,
 ) -> Result<&'a SyntaxRule, BuildError> {
-    let (_, name) = split(path)?;
-    let mut rules = plugin
+    plugin
         .rules()
         .iter()
-        .filter(|rule| rule.phase() == phase && rule.name() == Some(name));
-    let rule = rules.next().ok_or_else(|| missing(path))?;
-
-    if rules.next().is_some() {
-        return Err(BuildError::Duplicate {
-            element: path.into(),
-        });
-    }
-
-    Ok(rule)
+        .find(|rule| rule.phase() == phase && rule.key() == Some((owner, name)))
+        .ok_or_else(|| missing(&format!("{owner}/{name}")))
 }
 
 fn missing(element: &str) -> BuildError {

@@ -1,12 +1,16 @@
 use markdown_definitions::PluginDeclaration;
 use markdown_grammar::{CatalogBuilder, GrammarCatalog, RuleOrder};
+use markdown_parser::grammar::RuleId;
+use markdown_parser::rules::block::BlockRule;
 use markdown_parser::rules::inline::{InlineRule, TextRule};
 use markdown_parser::{BuildError, SyntaxPlugin};
 
 fn syntax(declaration: &PluginDeclaration) -> SyntaxPlugin {
     SyntaxPlugin::from_rule(
         declaration,
-        InlineRule::new(b"!", |_, _| Ok(None)).named("note"),
+        InlineRule::new(b"!", |_, _| Ok(None))
+            .identified_by(RuleId::new("custom/notes", "note"))
+            .named("note marker"),
     )
 }
 
@@ -56,7 +60,9 @@ fn profile_orders_can_precede_their_plugin_declarations() {
     builder.export_plugin("custom", "notes", &notes).unwrap();
 
     let catalog = builder.build().unwrap();
-    assert_eq!(GrammarCatalog::from(&catalog).orders, ["v1"]);
+    let metadata = GrammarCatalog::from(&catalog);
+    assert_eq!(metadata.orders, ["v1"]);
+    assert_eq!(metadata.rules[0].name.as_deref(), Some("note"));
 }
 
 #[test]
@@ -85,8 +91,10 @@ fn variants_must_expose_the_same_rules_in_the_same_phases() {
     let id = builder
         .export_plugin("custom", "notes", &syntax(&declaration))
         .unwrap();
-    let alternate =
-        SyntaxPlugin::from_rule(&declaration, TextRule::new(|_, _| Ok(())).named("note"));
+    let alternate = SyntaxPlugin::from_rule(
+        &declaration,
+        TextRule::new(|_, _| Ok(())).identified_by(RuleId::new("custom/notes", "note")),
+    );
 
     builder
         .register_variant(id, "alternate", &alternate)
@@ -101,17 +109,70 @@ fn variants_must_expose_the_same_rules_in_the_same_phases() {
 #[test]
 fn a_rule_name_can_be_shared_between_phases_but_must_be_unique_within_one() {
     let mut notes = syntax(&PluginDeclaration::new("notes"));
-    notes.add(TextRule::new(|_, _| Ok(())).named("note"));
+    notes.add(TextRule::new(|_, _| Ok(())).identified_by(RuleId::new("custom/notes", "note")));
 
     let mut valid = CatalogBuilder::new();
     valid.export_plugin("custom", "notes", &notes).unwrap();
     valid.build().unwrap();
 
-    notes.add(TextRule::new(|_, _| Ok(())).named("note"));
+    notes.add(TextRule::new(|_, _| Ok(())).identified_by(RuleId::new("custom/notes", "note")));
     let mut invalid = CatalogBuilder::new();
     invalid.export_plugin("custom", "notes", &notes).unwrap();
     assert!(matches!(
         invalid.build(),
         Err(BuildError::DuplicateName { .. })
     ));
+}
+
+#[test]
+fn variants_preserve_the_fallback_rule() {
+    let mut builder = CatalogBuilder::new();
+    let declaration = PluginDeclaration::new("core");
+    let paragraph = RuleId::new("custom/core", "paragraph");
+    let fallback = BlockRule::fallback(|_, _| unreachable!()).identified_by(paragraph);
+    let ordinary = BlockRule::new(|_, _| Ok(None)).identified_by(paragraph);
+    let default = SyntaxPlugin::from_rule(&declaration, fallback);
+    let alternate = SyntaxPlugin::from_rule(&declaration, ordinary);
+
+    let id = builder.export_plugin("custom", "core", &default).unwrap();
+    builder
+        .register_variant(id, "alternate", &alternate)
+        .unwrap();
+
+    assert!(matches!(builder.build(), Err(BuildError::Missing { .. })));
+}
+
+#[test]
+fn diagnostic_name_conflicts_are_detected_even_with_distinct_ids() {
+    let mut builder = CatalogBuilder::new();
+    let mut notes = syntax(&PluginDeclaration::new("notes"));
+    notes.add(
+        InlineRule::new(b"?", |_, _| Ok(None))
+            .identified_by(RuleId::new("custom/notes", "question"))
+            .named("note marker"),
+    );
+
+    builder.export_plugin("custom", "notes", &notes).unwrap();
+
+    assert!(matches!(
+        builder.build(),
+        Err(BuildError::DuplicateName { .. })
+    ));
+}
+
+#[test]
+fn an_export_requires_its_own_public_rule_ids() {
+    let declaration = PluginDeclaration::new("notes");
+    let label = InlineRule::new(b"!", |_, _| Ok(None)).named("note");
+    let other = label
+        .clone()
+        .identified_by(RuleId::new("custom/other", "note"));
+
+    for rule in [label, other] {
+        let mut builder = CatalogBuilder::new();
+        let notes = SyntaxPlugin::from_rule(&declaration, rule);
+        builder.export_plugin("custom", "notes", &notes).unwrap();
+
+        assert!(matches!(builder.build(), Err(BuildError::Missing { .. })));
+    }
 }

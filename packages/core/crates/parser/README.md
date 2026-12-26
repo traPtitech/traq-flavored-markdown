@@ -101,9 +101,9 @@ no second parser or source heuristic reconstructs those decisions. Captured
 facts are checked against the original UTF-8 source and charged to the parse
 work budget. Only the syntax entry points collect these records.
 
-Profiles use [`markdown_grammar::Catalog`](../grammar/README.md) to register
-implementations, variants and named rule orders. Applications select a preset
-from their distribution package.
+Profiles register implementations, variants, and named rule orders with
+[`markdown_grammar::CatalogBuilder`](../grammar/README.md). Applications use
+the resulting catalog to compile selections from their distribution package.
 
 The parser’s optional `serde` and `contracts` features serialize parser phases
 and export their schema. Distribution bindings own the transport and error
@@ -120,8 +120,9 @@ supplies checked source coordinates. The parser execution engine is private.
 ## Rule precedence
 
 `GrammarBuilder::before` adds a constraint between rules in the same phase.
-Give a rule a public address with `.identified_by(RuleId::new("app", "badge"))`.
+Give a rule a public address with `.identified_by(RuleId::new("app/badges", "badge"))`.
 The plugin key, phase and rule name together identify one registered rule.
+Use `.named(...)` for its diagnostic label.
 Use `builder.before_id(first, second)?` to select the current implementations
 of two addresses. The phase type (`Block`, `Inline` or `Text`) is checked at
 compile time. A block callback can query `input.has_rule(id)` to coordinate

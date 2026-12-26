@@ -51,7 +51,7 @@ impl BlockRule {
         })
     }
 
-    pub(in crate::engine) fn is_fallback(&self) -> bool {
+    pub fn is_fallback(&self) -> bool {
         self.implementation().fallback
     }
 

@@ -4,6 +4,7 @@ use markdown_parser::NodeData;
 use markdown_parser::NodeRole;
 use markdown_parser::Parser;
 use markdown_parser::SyntaxPlugin;
+use markdown_parser::grammar::RuleId;
 use markdown_parser::rules::block::{BlockRule, BlockStart};
 use std::sync::{
     Arc,
@@ -96,10 +97,11 @@ fn recipe_checks_the_fallback_against_the_selected_block_rules() {
 
     let mut core = SyntaxPlugin::new(&Declaration::new("core"));
     core.text(Text);
-    core.add(line_fallback().named("paragraph"));
+    core.add(line_fallback().identified_by(RuleId::new("custom/core", "paragraph")));
 
     let mut extra = SyntaxPlugin::new(&Declaration::new("extra"));
-    extra.add(BlockRule::new(|_, _| Ok(None)).named("heading"));
+    extra
+        .add(BlockRule::new(|_, _| Ok(None)).identified_by(RuleId::new("custom/extra", "heading")));
 
     let mut builder = CatalogBuilder::new();
     builder.export_plugin("custom", "core", &core).unwrap();

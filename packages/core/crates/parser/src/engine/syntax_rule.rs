@@ -49,7 +49,8 @@ impl From<&TextRule> for SyntaxRule {
 }
 
 impl SyntaxRule {
-    pub(super) fn key(&self) -> Option<(&'static str, &'static str)> {
+    /// The plugin and rule components of the public ID within this rule's phase.
+    pub fn key(&self) -> Option<(&'static str, &'static str)> {
         match self {
             Self::Inline(rule) => rule.id().map(|id| id.key()),
             Self::Block(rule) => rule.id().map(|id| id.key()),

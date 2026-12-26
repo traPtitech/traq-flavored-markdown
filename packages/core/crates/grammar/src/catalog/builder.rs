@@ -115,7 +115,7 @@ impl CatalogBuilder {
         if let Some(index) = self
             .rules
             .iter()
-            .position(|registered| registered.same(rule))
+            .position(|registered| registered.same(rule) && registered.key() == rule.key())
         {
             return RuleId(index);
         }
@@ -184,7 +184,7 @@ impl CatalogBuilder {
                 .rules
                 .iter()
                 .map(|rule| RuleSpec {
-                    name: rule.name().map(str::to_owned),
+                    name: rule.key().map(|(_, name)| name.to_owned()),
                     phase: rule.phase(),
                 })
                 .collect(),
@@ -211,7 +211,7 @@ impl CatalogBuilder {
             for (member, id) in members {
                 let path = format!("{group}/{member}");
                 let (default, _) = &self.plugins[id.0];
-                let rules = exported_rules(default, &path)?;
+                let contract = plugin_contract(default, &path)?;
 
                 let Some(variants) = self.variants.get(id) else {
                     continue;
@@ -219,10 +219,7 @@ impl CatalogBuilder {
 
                 // All variants share one public rule order and provider description.
                 for (name, variant) in variants {
-                    if exported_rules(variant, &path)? != rules
-                        || variant.has_text_provider() != default.has_text_provider()
-                        || variant.has_block_policy() != default.has_block_policy()
-                    {
+                    if plugin_contract(variant, &path)? != contract {
                         return Err(BuildError::Missing {
                             element: format!(
                                 "matching rules and providers for {path} variant {name}"
@@ -237,29 +234,51 @@ impl CatalogBuilder {
     }
 }
 
-fn exported_rules<'a>(
-    plugin: &'a SyntaxPlugin,
-    path: &str,
-) -> Result<HashSet<(ParsePhase, &'a str)>, BuildError> {
-    let mut keys = HashSet::new();
+#[derive(PartialEq, Eq)]
+struct PluginContract {
+    rules: HashSet<(ParsePhase, &'static str)>,
+    fallback: Option<&'static str>,
+    text_provider: bool,
+    block_policy: bool,
+}
+
+fn plugin_contract(plugin: &SyntaxPlugin, path: &str) -> Result<PluginContract, BuildError> {
+    plugin.validate_rule_names()?;
+
+    let mut rules = HashSet::new();
+    let mut fallback = None;
 
     for rule in plugin.rules() {
-        let Some(name) = rule
-            .name()
-            .filter(|name| !name.is_empty() && !name.contains('/'))
+        let Some((_, name)) = rule
+            .key()
+            .filter(|&(owner, name)| owner == path && !name.is_empty() && !name.contains('/'))
         else {
             return Err(BuildError::Missing {
-                element: format!("public {} rule name in {path}", rule.phase()),
+                element: format!("public {} rule ID owned by {path}", rule.phase()),
             });
         };
 
-        if !keys.insert((rule.phase(), name)) {
+        if !rules.insert((rule.phase(), name)) {
             return Err(BuildError::DuplicateName {
                 scope: format!("{path} / {}", rule.phase()),
                 name: name.into(),
             });
         }
+
+        if let SyntaxRule::Block(block) = rule
+            && block.is_fallback()
+            && fallback.replace(name).is_some()
+        {
+            return Err(BuildError::Duplicate {
+                element: format!("block fallback in {path}"),
+            });
+        }
     }
 
-    Ok(keys)
+    Ok(PluginContract {
+        rules,
+        fallback,
+        text_provider: plugin.has_text_provider(),
+        block_policy: plugin.has_block_policy(),
+    })
 }
