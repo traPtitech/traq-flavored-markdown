@@ -35,6 +35,8 @@ Call `editor.dispose()` at the end of the draft's lifetime.
 
 - `snapshot.document.source` is the stored string. `text` counts each reference
   as one U+FFFC code unit. `parts` retains the text and reference values.
+- If scanning is deferred, `snapshot.document.deferredReferences.cause`
+  records the original reason until recognition succeeds.
 - Use half-open UTF-16 positions in `text` for editing and selection.
   `selection.range(anchor, head)` preserves direction. `selection.cursor(at)`
   creates a collapsed selection.

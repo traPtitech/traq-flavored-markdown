@@ -1,5 +1,19 @@
 import type { Node } from '@tiptap/pm/model'
 
+// Keep arbitrary errors, including cycles, out of ProseMirror's attribute comparisons.
+export class DeferredReferences {
+  readonly #cause: unknown
+
+  constructor(cause: unknown) {
+    this.#cause = cause
+    Object.freeze(this)
+  }
+
+  get cause() {
+    return this.#cause
+  }
+}
+
 // ProseMirror compares enumerable attributes recursively. Only the codec's
 // spelling participates in that comparison, even for cyclic or private data.
 export class StoredReference<R> {

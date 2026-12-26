@@ -4,11 +4,12 @@ import type {
   EditorReferences,
   InputPart,
   ReferenceCodec,
+  ReferenceMatch,
   ReferenceReplacement,
   SourceAnalysis
 } from '@traq-flavored-markdown/editor-core'
 import type { Reference } from '@traq-flavored-markdown/plugin-traq/nodes'
-import type { Parser } from '@traq-flavored-markdown/sdk'
+import { MarkdownError, type Parser } from '@traq-flavored-markdown/sdk'
 
 import { type NodeVariant, definitions, names } from '../nodes.js'
 import { isLiteralNode } from './source.js'
@@ -71,19 +72,33 @@ export function createTraqReferences({
   label?: (reference: TraqReference) => string
 }): EditorReferences<TraqReference> {
   const codec: ReferenceCodec<TraqReference> = {
-    *scan(source) {
-      if (!source.includes('!{')) return
+    scan(source) {
+      if (!source.includes('!{')) return []
 
-      const document = parser.parse(source)
+      let document: Document<NodeVariant>
+
+      try {
+        document = parser.parse(source)
+      } catch (cause) {
+        if (cause instanceof MarkdownError && cause.code === 'resource_limit') {
+          return { deferred: true, cause }
+        }
+
+        throw cause
+      }
+
+      const matches: ReferenceMatch<TraqReference>[] = []
 
       for (const node of document.walk()) {
         if (node.kind !== names.Reference) continue
 
-        yield {
+        matches.push({
           ...document.source.utf16Range(node.span),
           reference: node.data
-        }
+        })
       }
+
+      return matches
     },
     encode
   }

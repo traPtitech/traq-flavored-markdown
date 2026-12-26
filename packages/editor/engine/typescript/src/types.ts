@@ -37,6 +37,7 @@ export type MarkdownLineBreakOptions = Pick<LineBreakOptions, 'continueItem'>
 
 export interface EditorDocument<R = never> {
   readonly key: DocumentKey | undefined
+  readonly deferredReferences?: { readonly cause: unknown }
   readonly source: string
   readonly text: string
   readonly parts: readonly InputPart<R>[]

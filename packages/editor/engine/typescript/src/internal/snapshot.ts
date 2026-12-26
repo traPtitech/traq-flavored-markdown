@@ -11,6 +11,7 @@ import type {
 } from '../types.js'
 import { projectedRange } from './input/coordinates.js'
 import { contentToParts, serializeInput } from './input/document.js'
+import { DeferredReferences } from './input/referenceAttrs.js'
 
 export function createSnapshots<R>(
   codec: ReferenceCodec<R>,
@@ -25,8 +26,12 @@ export function createSnapshots<R>(
     const parts = Object.freeze(
       contentToParts<R>(doc).map(part => Object.freeze(part))
     )
+    const deferred: unknown = doc.firstChild?.attrs.deferredReferences
     const value = Object.freeze({
       key,
+      ...(deferred instanceof DeferredReferences && {
+        deferredReferences: deferred
+      }),
       source: serializeInput(parts, codec),
       text: partsToProjectedText(parts),
       parts

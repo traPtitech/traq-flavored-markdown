@@ -15,8 +15,15 @@ export interface ReferenceMatch<R> extends EditorRange {
 }
 
 export interface ReferenceCodec<R> {
-  /** Ordered, disjoint, nonempty UTF-16 ranges in the original source. */
-  scan(source: string): Iterable<ReferenceMatch<R>>
+  /**
+   * Ordered, disjoint, nonempty UTF-16 ranges in the original source.
+   * Defer to keep the source editable as text and retry after an edit.
+   */
+  scan(
+    source: string
+  ):
+    | Iterable<ReferenceMatch<R>>
+    | { readonly deferred: true; readonly cause: unknown }
   /** The saved spelling of a newly inserted reference. */
   encode(reference: R): string
 }

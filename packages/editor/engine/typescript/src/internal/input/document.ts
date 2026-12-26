@@ -3,11 +3,15 @@ import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
 import { assertEditorRange } from '@traq-flavored-markdown/editor-core'
 
-import type { InputPart, ReferenceCodec } from '../../types.js'
+import type { InputPart, ReferenceCodec, ReferenceMatch } from '../../types.js'
 import { refreshMarkdown } from '../markdown/services.js'
 import { editInput } from './editOperation.js'
 import { inputLifecycleKey, inputLifecycleMetadata } from './lifecycle.js'
-import { StoredReference, readReferenceAttrs } from './referenceAttrs.js'
+import {
+  DeferredReferences,
+  StoredReference,
+  readReferenceAttrs
+} from './referenceAttrs.js'
 
 export const partsToInlineContent = <R>(
   parts: readonly InputPart<R>[],
@@ -37,24 +41,27 @@ export const partsToInlineContent = <R>(
 
 export const partsToContent = <R>(
   parts: readonly InputPart<R>[],
-  codec: ReferenceCodec<R>
+  codec: ReferenceCodec<R>,
+  deferredReferences: DeferredReferences | null = null
 ): JSONContent => ({
   type: 'doc',
-
   content: [
     {
       type: 'paragraph',
-
+      attrs: { deferredReferences },
       content: partsToInlineContent(parts, codec)
     }
   ]
 })
 
 export function scanInput<R>(source: string, codec: ReferenceCodec<R>) {
-  const parts: InputPart<R>[] = []
+  const result = codec.scan(source)
+  if ('deferred' in result) return result
+
+  const matches: ReferenceMatch<R>[] = []
   let offset = 0
 
-  for (const match of codec.scan(source)) {
+  for (const match of result) {
     assertEditorRange(source, match)
     const { from, to, reference } = match
 
@@ -62,6 +69,28 @@ export function scanInput<R>(source: string, codec: ReferenceCodec<R>) {
       throw new RangeError('Expected ordered, nonempty reference ranges')
     }
 
+    matches.push({ from, to, reference })
+    offset = to
+  }
+
+  return matches
+}
+
+export function sourceToContent<R>(source: string, codec: ReferenceCodec<R>) {
+  const matches = scanInput(source, codec)
+
+  if ('deferred' in matches) {
+    return partsToContent(
+      [{ type: 'text', text: source }],
+      codec,
+      new DeferredReferences(matches.cause)
+    )
+  }
+
+  const parts: InputPart<R>[] = []
+  let offset = 0
+
+  for (const { from, to, reference } of matches) {
     if (offset < from) {
       parts.push({ type: 'text', text: source.slice(offset, from) })
     }
@@ -79,7 +108,7 @@ export function scanInput<R>(source: string, codec: ReferenceCodec<R>) {
     parts.push({ type: 'text', text: source.slice(offset) })
   }
 
-  return parts
+  return partsToContent(parts, codec)
 }
 
 export function serializeInput<R>(
@@ -94,9 +123,6 @@ export function serializeInput<R>(
     )
     .join('')
 }
-
-export const sourceToContent = <R>(source: string, codec: ReferenceCodec<R>) =>
-  partsToContent(scanInput(source, codec), codec)
 
 export const contentToParts = <R = unknown>(
   doc: ProseMirrorNode | Fragment

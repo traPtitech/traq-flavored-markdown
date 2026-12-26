@@ -341,6 +341,12 @@ Supply `label(reference)` to look up a current display name for rendering
 and copying. Editing a reference or enclosing it in code or math restores
 the authored label.
 
+If the parser reaches a resource limit, `references.codec.scan(source)`
+returns `{ deferred: true, cause }` with the original `MarkdownError`.
+The editor keeps the source editable as text and retries after edits. When
+the full message fits within the limit, references reappear in the same
+Undo step as the edit. Other parser errors propagate to the caller.
+
 ### Plan text edits
 
 Line breaks and indentation can be planned without an editor framework.

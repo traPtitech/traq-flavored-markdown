@@ -149,6 +149,7 @@ export function createEditor<R = never>(
     element: null,
     injectCSS: false,
     extensions: inputExtensions<R>({
+      ...(config.references && { codec }),
       label: reference => references.label(reference),
       singleLine,
       undoPending: pastes.undoPending,
