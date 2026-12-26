@@ -224,12 +224,21 @@ restrictions['markdown-runtime-grammar'] = [
   ...abis,
   ...assemblies
 ]
+restrictions['markdown-runtime-frame'] = [
+  ...engines,
+  ...abis,
+  ...assemblies,
+  'markdown-runtime',
+  'markdown-runtime-grammar',
+  'markdown-runtime-wire'
+]
 restrictions['markdown-runtime-wire'] = [
   ...without(engines, 'markdown-parser', 'markdown-codec'),
   'markdown-runtime-grammar',
   ...abis,
   ...assemblies
 ]
+
 for (const name of abis) {
   restrictions[name] = [
     ...without(engines, 'markdown-parser', 'markdown-codec'),

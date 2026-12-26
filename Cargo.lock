@@ -465,6 +465,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-runtime-frame"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "markdown-runtime-grammar"
 version = "0.1.0"
 dependencies = [

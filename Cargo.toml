@@ -19,6 +19,7 @@ members = [
   "packages/plugins/traq/crates/syntax",
   "packages/plugins/traq/crates/text",
   "packages/protocol/crates/abi-c",
+  "packages/protocol/crates/frame",
   "packages/protocol/crates/grammar",
   "packages/protocol/crates/abi-wasm",
   "packages/protocol/crates/runtime",
@@ -47,6 +48,7 @@ publish = false
 [workspace.dependencies]
 markdown-runtime = { path = "packages/protocol/crates/runtime" }
 markdown-runtime-abi-c = { path = "packages/protocol/crates/abi-c" }
+markdown-runtime-frame = { path = "packages/protocol/crates/frame" }
 markdown-runtime-grammar = { path = "packages/protocol/crates/grammar" }
 markdown-runtime-abi-wasm = { path = "packages/protocol/crates/abi-wasm" }
 markdown-runtime-wire = { path = "packages/protocol/crates/wire" }

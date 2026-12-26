@@ -21,6 +21,8 @@ test('core and every plugin layer reject capabilities belonging to another stage
     ['traq-markdown-grammar', 'traq-markdown-processing'],
     ['traq-markdown-processing', 'traq-markdown-wire'],
     ['traq-markdown-wire', 'traq-markdown-wasm'],
+    ['markdown-runtime-frame', 'markdown-parser'],
+    ['markdown-runtime-frame', 'markdown-runtime-wire'],
     ['markdown-runtime-wire', 'markdown-runtime-abi-wasm'],
     ['markdown-runtime-wire', 'markdown-runtime-abi-c'],
     ['markdown-runtime-abi-c', 'markdown-runtime-abi-wasm'],
