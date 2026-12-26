@@ -94,9 +94,14 @@ export type NpmManifest = {
   peerDependencies?: Record<string, string>
 }
 
-export function npmPackageGraph(
-  manifests: Record<PackageName, NpmManifest>
-): DependencyGraph<PackageName> {
+type WorkspaceDependency = {
+  section: 'peerDependencies' | 'dependencies'
+  name: string
+  version: string
+  target: PackageName
+}
+
+export function npmPackageGraph(manifests: Record<PackageName, NpmManifest>) {
   const names = new Map<string, PackageName>()
 
   for (const owner of packageNames) {
@@ -108,45 +113,56 @@ export function npmPackageGraph(
     names.set(name, owner)
   }
 
+  const declarations = new Map<PackageName, readonly WorkspaceDependency[]>()
+
+  for (const owner of packageNames) {
+    const dependencies: WorkspaceDependency[] = []
+
+    for (const section of ['peerDependencies', 'dependencies'] as const) {
+      for (const [name, version] of Object.entries(
+        manifests[owner][section] ?? {}
+      )) {
+        const target = names.get(name)
+
+        if (target) {
+          dependencies.push({ section, name, version, target })
+        } else if (name.startsWith('@traq-flavored-markdown/')) {
+          throw new Error(
+            `${owner}: unknown workspace dependency in ${section}: ${name}`
+          )
+        }
+      }
+    }
+
+    declarations.set(owner, dependencies)
+  }
+
+  const workspaceDependencies = (owner: PackageName) =>
+    declarations.get(owner) ?? []
+
   const graph = dependencyGraph(
     packageNames.map(
       owner =>
         [
           owner,
-          Object.keys({
-            ...manifests[owner].peerDependencies,
-            ...manifests[owner].dependencies
-          }).flatMap(name => {
-            const dependency = names.get(name)
-            if (dependency) return [dependency]
-
-            if (name.startsWith('@traq-flavored-markdown/')) {
-              throw new Error(`Unknown workspace peer: ${name}`)
-            }
-
-            return []
-          })
+          workspaceDependencies(owner).map(dependency => dependency.target)
         ] as const
     )
   )
 
   for (const owner of packageNames) {
-    const declared = graph.dependencies.get(owner) ?? []
-
-    for (const dependency of declared) {
-      if (dependency === owner || !allowsOwner(owner, dependency)) {
-        throw new Error(`${owner}: upward npm dependency ${dependency}`)
+    for (const { target, section } of workspaceDependencies(owner)) {
+      if (target === owner || !allowsOwner(owner, target)) {
+        throw new Error(`${owner}: upward npm dependency ${target}`)
       }
-    }
 
-    for (const name of Object.keys(manifests[owner].dependencies ?? {})) {
-      if (owner !== 'runtime-traq' && names.has(name)) {
+      if (owner !== 'runtime-traq' && section === 'dependencies') {
         throw new Error(`${owner}: internal packages must be peer dependencies`)
       }
     }
   }
 
-  return graph
+  return { ...graph, workspaceDependencies }
 }
 
 export async function readPackageManifests(root = repositoryRoot) {

@@ -82,7 +82,7 @@ test('only the traQ editor adapter connects editing and profile policy', async (
   }
 })
 
-test('peer graph catches cycles and runtime coupling', async () => {
+test('workspace graph catches cycles and runtime coupling', async () => {
   const { manifests } = await readNpmPackageGraph()
   const copy = () => structuredClone(manifests)
   const runtime = copy()
@@ -97,7 +97,10 @@ test('peer graph catches cycles and runtime coupling', async () => {
     '@traq-flavored-markdown/missing': '0.1.7'
   }
 
-  expect(() => npmPackageGraph(runtime)).toThrow('Unknown workspace peer')
+  expect(() => npmPackageGraph(runtime)).toThrow(
+    'unknown workspace dependency in dependencies: @traq-flavored-markdown/missing'
+  )
+
   const cycle = copy()
   cycle.core.peerDependencies = { '@traq-flavored-markdown/sdk': '0.1.7' }
   expect(() => npmPackageGraph(cycle)).toThrow('Circular package dependency')

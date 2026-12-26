@@ -5,7 +5,7 @@ import { readPackageManifest } from './infrastructure/npm-manifest.ts'
 import { readNpmPack } from './infrastructure/npm-pack.ts'
 import { captureProcess, runProcess } from './infrastructure/process.ts'
 import { npmPackageGraph, readPackageManifests } from './package-graph.ts'
-import { type PackageName, packageNames, repositoryRoot } from './paths.ts'
+import { type PackageName, repositoryRoot } from './paths.ts'
 import { runGoRelease } from './release-go.ts'
 import {
   type ReleasePorts,
@@ -63,15 +63,6 @@ const validVersion = (version: string) => {
   }
 }
 
-const internalDependencies = (manifest: Manifest, workspace: Workspace) =>
-  (['peerDependencies', 'dependencies'] as const).flatMap(section =>
-    Object.entries(manifest[section] ?? {}).flatMap(([dependency, version]) =>
-      packageNames.some(owner => workspace.packages[owner].name === dependency)
-        ? [{ section, dependency, version }]
-        : []
-    )
-  )
-
 export const parseRelease = (args: string[]): Release => {
   const [label, ...options] = args
   const version = label?.startsWith('v') ? label.slice(1) : undefined
@@ -125,9 +116,14 @@ export const validateWorkspace = (workspace: Workspace, version?: string) => {
       )
     }
 
-    const peers = internalDependencies(manifest, workspace)
-    if (version !== undefined && peers.some(peer => peer.version !== version)) {
-      throw new Error(`${name} peer dependencies do not match the release`)
+    if (version === undefined) continue
+
+    for (const dependency of graph.workspaceDependencies(name)) {
+      if (dependency.version !== version) {
+        throw new Error(
+          `${name} ${dependency.section}.${dependency.name} is ${dependency.version}, expected ${version}`
+        )
+      }
     }
   }
 
@@ -306,14 +302,10 @@ export const runRelease = async (args: string[]) => {
       '--allow-same-version'
     ])
 
-    for (const name of graph.order) {
-      const fields = internalDependencies(
-        workspace.packages[name],
-        workspace
-      ).map(
-        ({ section, dependency }) =>
-          section + '.' + dependency + '=' + release.version
-      )
+    for (const owner of graph.order) {
+      const fields = graph
+        .workspaceDependencies(owner)
+        .map(({ section, name }) => `${section}.${name}=${release.version}`)
 
       if (fields.length) {
         await run([
@@ -321,7 +313,7 @@ export const runRelease = async (args: string[]) => {
           'pkg',
           'set',
           ...fields,
-          `--workspace=${workspace.packages[name].name}`
+          `--workspace=${workspace.packages[owner].name}`
         ])
       }
     }

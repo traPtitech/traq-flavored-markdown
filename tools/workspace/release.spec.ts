@@ -87,7 +87,7 @@ test('release labels are strict and choose the dist-tag', () => {
   )
 })
 
-test('workspace validation rejects version and peer mismatches', () => {
+test('workspace validation identifies mismatched versions and dependency sections', () => {
   expect(() => validateWorkspace(workspace(), '0.1.0')).not.toThrow()
   const versionMismatch = workspace()
   versionMismatch.packages.sdk.version = '0.1.1'
@@ -101,10 +101,19 @@ test('workspace validation rejects version and peer mismatches', () => {
   peerMismatch.packages['profile-traq'].peerDependencies![names.sdk] = '0.1.1'
 
   expect(() => validateWorkspace(peerMismatch, '0.1.0')).toThrow(
-    'peer dependencies'
+    'profile-traq peerDependencies.@traq-flavored-markdown/sdk is 0.1.1, expected 0.1.0'
   )
 
   expect(() => validateWorkspace(peerMismatch)).not.toThrow()
+
+  const runtimeMismatch = workspace()
+  runtimeMismatch.packages['runtime-traq'].dependencies = {
+    [names.core]: '0.1.2'
+  }
+
+  expect(() => validateWorkspace(runtimeMismatch, '0.1.0')).toThrow(
+    'runtime-traq dependencies.@traq-flavored-markdown/core is 0.1.2, expected 0.1.0'
+  )
 
   const extraPeer = workspace()
   extraPeer.packages['plugin-commonmark'].peerDependencies![names.sdk] = '0.1.0'
@@ -114,7 +123,7 @@ test('workspace validation rejects version and peer mismatches', () => {
   )
 })
 
-test('repository root keeps package versions and peers synchronized', async () => {
+test('repository root keeps package and workspace dependency versions synchronized', async () => {
   const root = (await Bun.file(
     path.join(repositoryRoot, 'package.json')
   ).json()) as Manifest
