@@ -23,6 +23,7 @@ pub enum SourceError {
     ResourceLimit {
         resource: &'static str,
         limit: usize,
+        actual: Option<usize>,
     },
 }
 
@@ -60,9 +61,10 @@ impl<'a> SourceText<'a> {
         edits: &[SourceEdit<'_>],
         limit: usize,
     ) -> Result<String, SourceError> {
-        let resource = || SourceError::ResourceLimit {
+        let resource = |actual| SourceError::ResourceLimit {
             resource: "output_bytes",
             limit,
+            actual,
         };
 
         let mut position = 0;
@@ -78,22 +80,25 @@ impl<'a> SourceText<'a> {
                 });
             }
 
-            length = length
+            let total = length
                 .checked_add(edit.span.start - position)
-                .and_then(|length| length.checked_add(edit.text.len()))
+                .and_then(|length| length.checked_add(edit.text.len()));
+            length = total
                 .filter(|length| *length <= limit)
-                .ok_or_else(resource)?;
+                .ok_or_else(|| resource(total))?;
 
             position = edit.span.end;
         }
 
-        length = length
-            .checked_add(self.byte_len() - position)
+        let total = length.checked_add(self.byte_len() - position);
+        length = total
             .filter(|length| *length <= limit)
-            .ok_or_else(resource)?;
+            .ok_or_else(|| resource(total))?;
 
         let mut output = String::new();
-        output.try_reserve_exact(length).map_err(|_| resource())?;
+        output
+            .try_reserve_exact(length)
+            .map_err(|_| resource(None))?;
         position = 0;
 
         for edit in edits {
@@ -120,7 +125,9 @@ impl std::fmt::Display for SourceError {
                 span.start, span.end
             ),
 
-            Self::ResourceLimit { resource, limit } => write!(f, "{resource} limit: {limit}"),
+            Self::ResourceLimit {
+                resource, limit, ..
+            } => write!(f, "{resource} limit: {limit}"),
         }
     }
 }
@@ -271,7 +278,8 @@ mod tests {
             source.replace_with_limit(&[], 3),
             Err(SourceError::ResourceLimit {
                 resource: "output_bytes",
-                limit: 3
+                limit: 3,
+                actual: Some(4)
             })
         ));
 

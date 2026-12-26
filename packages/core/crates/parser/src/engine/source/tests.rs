@@ -591,13 +591,15 @@ fn syntax_mapping_charges_every_visited_origin_before_coalescing() {
             assert_eq!(spans, &[crate::Span { start: 0, end: 3 }]);
         }
 
-        assert_eq!(
+        assert!(matches!(
             capture(),
             Err(ParseError::ResourceLimit {
                 resource: ParseResource::Work,
                 limit: 6,
-            })
-        );
+                actual: Some(actual),
+                ..
+            }) if actual > 6
+        ));
     }
 }
 

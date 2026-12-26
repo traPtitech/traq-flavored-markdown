@@ -3,13 +3,14 @@
 use markdown_commonmark_contracts::{Link, LinkDestinationKind, LinkForm};
 use markdown_traq_contracts::ReferenceId;
 
-const MAX_ORIGIN_BYTES: usize = 2048;
+pub const MAX_ORIGIN_BYTES: usize = 2048;
 
 fn validate_origin(origin: &str) -> crate::Result<()> {
     if origin.len() > MAX_ORIGIN_BYTES {
         Err(crate::Error::ResourceLimit {
             resource: "origin_bytes",
             limit: MAX_ORIGIN_BYTES,
+            actual: Some(origin.len()),
         })
     } else {
         Ok(())

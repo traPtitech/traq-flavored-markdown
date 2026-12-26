@@ -50,6 +50,7 @@ pub fn write_json<W: Write, T: Serialize + ?Sized>(
             Error::new(ErrorKind::ResourceLimit {
                 resource: "json_bytes",
                 limit,
+                actual: None,
             })
         } else {
             error.into()

@@ -97,7 +97,8 @@ impl ProjectionConsumers {
 
         for (index, job) in options.jobs.iter().enumerate() {
             if distinct.insert(job) && distinct.len() > MAX_PROJECTION_JOBS {
-                let mut error = Error::limit("projection_jobs");
+                let mut error =
+                    Error::limit("projection_jobs", MAX_PROJECTION_JOBS, Some(distinct.len()));
                 error.path = Some(format!("$.jobs[{index}]").into());
                 return Err(error);
             }
@@ -299,6 +300,8 @@ mod tests {
         };
         assert!(matches!(error.code, ErrorCode::ResourceLimit));
         assert_eq!(error.resource.as_deref(), Some("origin_bytes"));
+        assert_eq!(error.limit, Some(2048));
+        assert_eq!(error.actual, Some(2049));
         assert_eq!(error.path.as_deref(), Some("$.jobs[1].options"));
 
         let invalid =
@@ -347,8 +350,10 @@ mod tests {
         };
         assert!(matches!(error.code, ErrorCode::ResourceLimit));
         assert_eq!(error.resource.as_deref(), Some("projection_jobs"));
+        assert_eq!(error.limit, Some(MAX_PROJECTION_JOBS as u32));
+        assert_eq!(error.actual, Some(MAX_PROJECTION_JOBS as u32 + 1));
         assert_eq!(
-            error.path.unwrap().as_ref(),
+            error.path.as_deref().unwrap(),
             format!("$.jobs[{}]", plan.jobs.len())
         );
     }

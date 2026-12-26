@@ -200,6 +200,7 @@ impl PreparedOutput for FailsOnEmpty {
             return Err(Error::output(ProcessingError::ResourceLimit {
                 resource: "fixture",
                 limit: 1,
+                actual: None,
             }));
         }
 

@@ -39,7 +39,9 @@ pub struct ValidationError {
     pub path: Vec<usize>,
     pub span: Option<Span>,
     pub payload_type: Option<&'static str>,
-    pub payload: Option<PayloadError>,
+    pub payload: Option<Box<PayloadError>>,
+    pub limit: Option<usize>,
+    pub actual: Option<usize>,
 }
 
 impl ValidationError {
@@ -50,6 +52,8 @@ impl ValidationError {
             span: None,
             payload_type: None,
             payload: None,
+            limit: None,
+            actual: None,
         }
     }
 
@@ -59,8 +63,14 @@ impl ValidationError {
             path,
             span: Some(node.span),
             payload_type: Some(node.payload_type_name()),
-            payload: None,
+            ..Self::document(kind)
         }
+    }
+
+    fn exceeded(mut self, limit: usize, actual: Option<usize>) -> Self {
+        self.limit = Some(limit);
+        self.actual = actual;
+        self
     }
 
     pub fn code(&self) -> &'static str {
@@ -102,7 +112,7 @@ impl std::fmt::Display for ValidationError {
 
 impl std::error::Error for ValidationError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        self.payload.as_ref().map(|error| error as _)
+        self.payload.as_deref().map(|error| error as _)
     }
 }
 
@@ -133,7 +143,7 @@ impl ValidationStats {
             (self.depth, limits.depth, ValidationErrorKind::Depth),
         ] {
             if actual > limit {
-                return Err(ValidationError::document(kind));
+                return Err(ValidationError::document(kind).exceeded(limit, Some(actual)));
             }
         }
 
@@ -161,7 +171,8 @@ pub(crate) fn validate(
     // One frame per depth. Charge child count before visiting or allocating.
     let mut scheduled = roots.len();
     if scheduled > limits.nodes {
-        return Err(ValidationError::document(ValidationErrorKind::Nodes));
+        return Err(ValidationError::document(ValidationErrorKind::Nodes)
+            .exceeded(limits.nodes, Some(scheduled)));
     }
 
     let mut stack = vec![(roots, None::<&NodeInput>, 0usize)];
@@ -175,8 +186,8 @@ pub(crate) fn validate(
         }
 
         let node = &children[*index];
-
         let parent_span = parent.map_or(root, NodeInput::span);
+
         let previous_end = if *index == 0 {
             parent_span.start
         } else {
@@ -188,7 +199,9 @@ pub(crate) fn validate(
         let failure = |kind| ValidationError::node(kind, node, path.clone());
 
         if path.len() > limits.depth {
-            return Err(failure(ValidationErrorKind::Depth));
+            return Err(
+                failure(ValidationErrorKind::Depth).exceeded(limits.depth, Some(path.len()))
+            );
         }
 
         if !node
@@ -198,11 +211,12 @@ pub(crate) fn validate(
             return Err(failure(ValidationErrorKind::InvalidSpan));
         }
 
-        stats.payload_bytes = stats
-            .payload_bytes
-            .checked_add(node.payload_bytes())
+        let total = stats.payload_bytes.checked_add(node.payload_bytes());
+        stats.payload_bytes = total
             .filter(|bytes| *bytes <= limits.payload_bytes)
-            .ok_or_else(|| failure(ValidationErrorKind::PayloadBytes))?;
+            .ok_or_else(|| {
+                failure(ValidationErrorKind::PayloadBytes).exceeded(limits.payload_bytes, total)
+            })?;
 
         if let Err(payload) = node
             .payload
@@ -210,13 +224,14 @@ pub(crate) fn validate(
             .and_then(|()| node.validate())
         {
             let mut error = failure(ValidationErrorKind::InvalidNode);
-            error.payload = Some(payload);
+            error.payload = Some(Box::new(payload));
 
             return Err(error);
         }
 
         if node.children.len() > limits.nodes - scheduled {
-            return Err(failure(ValidationErrorKind::Nodes));
+            return Err(failure(ValidationErrorKind::Nodes)
+                .exceeded(limits.nodes, scheduled.checked_add(node.children.len())));
         }
 
         scheduled += node.children.len();

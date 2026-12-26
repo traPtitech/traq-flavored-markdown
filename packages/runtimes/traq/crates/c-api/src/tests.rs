@@ -374,6 +374,8 @@ fn consumer_creation_rejects_bad_options_and_clears_output_slots() {
         ));
         assert_eq!(reply["error"]["code"], "resource_limit");
         assert_eq!(reply["error"]["resource"], "origin_bytes");
+        assert_eq!(reply["error"]["limit"], 2048);
+        assert_eq!(reply["error"]["actual"], 2049);
         assert!(renderer.is_null());
         tfm_extractor_free(extractor);
         tfm_renderer_free(renderer);
@@ -428,7 +430,7 @@ fn failed_creation_does_not_publish_a_handle() {
             invalid.len(),
             &mut slot,
         ));
-        assert_eq!(reply["error"]["code"], "invalid_request");
+        assert_eq!(reply["error"]["code"], "invalid_grammar");
         assert_eq!(reply["error"]["path"], "$.plugins[0]");
         assert!(slot.is_null());
         for (data, len) in [(ptr::null(), 1), (invalid.as_ptr(), 0)] {
@@ -466,6 +468,8 @@ fn invalid_calls_preserve_error_details_and_allow_reuse() {
             let error = take(tfm_parse(grammar, bytes.as_ptr(), bytes.len(), 0));
             assert_eq!(error["error"]["code"], "resource_limit");
             assert_eq!(error["error"]["resource"], resource);
+            assert_eq!(error["error"]["limit"], bytes.len() - 1);
+            assert_eq!(error["error"]["actual"], bytes.len());
         }
         assert_eq!(document(tfm_parse(grammar, ptr::null(), 0, 0)).source(), "");
         tfm_grammar_free(grammar);

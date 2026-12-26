@@ -34,6 +34,8 @@ pub enum ParseError {
     ResourceLimit {
         resource: ParseResource,
         limit: usize,
+        actual: Option<usize>,
+        validation: Option<Box<ValidationError>>,
     },
     /// A plugin broke its parser-output contract. Position is an original
     /// source byte offset, so diagnostics remain useful for normalized views.
@@ -52,7 +54,8 @@ impl ParseError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::ResourceLimit { .. } => "resource_limit",
-            Self::InvalidRuleOutput { .. } | Self::InternalError => "internal_error",
+            Self::InvalidRuleOutput { .. } => "invalid_rule_output",
+            Self::InternalError => "internal_error",
             Self::InvalidDocument(error) => error.code(),
         }
     }
@@ -68,14 +71,21 @@ impl ParseError {
     pub fn validation(&self) -> Option<&ValidationError> {
         match self {
             Self::InvalidDocument(error) => Some(error),
+            Self::ResourceLimit { validation, .. } => validation.as_deref(),
             _ => None,
         }
     }
 
-    pub(super) fn limit(resource: ParseResource, limits: ParseLimits) -> Self {
+    pub(super) fn limit(
+        resource: ParseResource,
+        limits: ParseLimits,
+        actual: Option<usize>,
+    ) -> Self {
         Self::ResourceLimit {
             resource,
             limit: resource.limit(limits),
+            actual,
+            validation: None,
         }
     }
 
@@ -110,7 +120,9 @@ impl ParseError {
 impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::ResourceLimit { resource, limit } => {
+            Self::ResourceLimit {
+                resource, limit, ..
+            } => {
                 write!(f, "{} limit: {limit}", resource.as_str())
             }
 
@@ -139,10 +151,7 @@ impl std::fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::InvalidDocument(error) => Some(error),
-            _ => None,
-        }
+        self.validation().map(|error| error as _)
     }
 }
 
@@ -173,6 +182,8 @@ mod error_tests {
             span: Some(Span { start: 1, end: 3 }),
             payload_type: Some("text"),
             payload: None,
+            limit: None,
+            actual: None,
         });
 
         let ParseError::InvalidDocument(validation) = &error else {
@@ -237,16 +248,7 @@ impl Budget {
     }
 
     pub fn spend(&mut self, work: usize) -> Result<(), ParseError> {
-        self.work = self
-            .work
-            .checked_add(work)
-            .ok_or_else(|| ParseError::limit(ParseResource::Work, self.limits))?;
-
-        if self.work > self.limits.work {
-            return Err(ParseError::limit(ParseResource::Work, self.limits));
-        }
-
-        Ok(())
+        ParseResource::Work.charge(&mut self.work, work, self.limits)
     }
 
     pub(super) fn remaining_work(&self) -> usize {
@@ -256,44 +258,29 @@ impl Budget {
     /// Reserve expanded bytes before copying a confirmed match, e.g. a shared
     /// link target. Final validation independently counts all payload fields.
     pub fn reserve_payload(&mut self, bytes: usize) -> Result<(), ParseError> {
-        self.reserved_payload = self
-            .reserved_payload
-            .checked_add(bytes)
-            .filter(|&total| total <= self.limits.document.payload_bytes)
-            .ok_or_else(|| ParseError::limit(ParseResource::PayloadBytes, self.limits))?;
+        let total = self.reserved_payload.checked_add(bytes);
+        self.reserved_payload = total
+            .filter(|&n| n <= self.limits.document.payload_bytes)
+            .ok_or_else(|| ParseError::limit(ParseResource::PayloadBytes, self.limits, total))?;
         Ok(())
     }
 
     pub fn token(&mut self) -> Result<(), ParseError> {
-        self.tokens = self
-            .tokens
-            .checked_add(1)
-            .ok_or_else(|| ParseError::limit(ParseResource::Tokens, self.limits))?;
-
-        if self.tokens > self.limits.tokens {
-            return Err(ParseError::limit(ParseResource::Tokens, self.limits));
-        }
-
-        Ok(())
+        ParseResource::Tokens.charge(&mut self.tokens, 1, self.limits)
     }
 
     /// Charge a final AST node before it is inserted into an output vector.
     pub fn node(&mut self) -> Result<(), ParseError> {
-        self.nodes = self
-            .nodes
-            .checked_add(1)
-            .ok_or_else(|| ParseError::limit(ParseResource::Nodes, self.limits))?;
-
-        if self.nodes > self.limits.document.nodes {
-            return Err(ParseError::limit(ParseResource::Nodes, self.limits));
-        }
-
-        Ok(())
+        ParseResource::Nodes.charge(&mut self.nodes, 1, self.limits)
     }
 
     pub fn nesting(&self, depth: usize) -> Result<(), ParseError> {
         if depth > self.limits.nesting {
-            return Err(ParseError::limit(ParseResource::Nesting, self.limits));
+            return Err(ParseError::limit(
+                ParseResource::Nesting,
+                self.limits,
+                Some(depth),
+            ));
         }
 
         Ok(())
@@ -314,7 +301,24 @@ pub enum ParseResource {
 }
 
 impl ParseResource {
-    fn limit(self, limits: ParseLimits) -> usize {
+    fn charge(
+        self,
+        current: &mut usize,
+        amount: usize,
+        limits: ParseLimits,
+    ) -> Result<(), ParseError> {
+        *current = current
+            .checked_add(amount)
+            .ok_or_else(|| ParseError::limit(self, limits, None))?;
+
+        if *current > self.limit(limits) {
+            return Err(ParseError::limit(self, limits, Some(*current)));
+        }
+
+        Ok(())
+    }
+
+    pub(super) fn limit(self, limits: ParseLimits) -> usize {
         match self {
             Self::SourceBytes => limits.document.source_bytes,
             Self::PayloadBytes => limits.document.payload_bytes,

@@ -27,7 +27,7 @@ pub struct GrammarConfiguration {
 pub enum GrammarConfigurationError {
     Order(String),
     Selection { index: usize, cause: BuildError },
-    Limit,
+    Limit { limit: usize, actual: usize },
     Build(BuildError),
 }
 
@@ -38,7 +38,7 @@ impl std::fmt::Display for GrammarConfigurationError {
             Self::Selection { index, cause } => {
                 write!(f, "invalid plugin at index {index}: {cause}")
             }
-            Self::Limit => f.write_str("grammar configuration limit exceeded"),
+            Self::Limit { .. } => f.write_str("grammar configuration limit exceeded"),
             Self::Build(cause) => cause.fmt(f),
         }
     }
@@ -48,7 +48,7 @@ impl std::error::Error for GrammarConfigurationError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Selection { cause, .. } | Self::Build(cause) => Some(cause),
-            Self::Order(_) | Self::Limit => None,
+            Self::Order(_) | Self::Limit { .. } => None,
         }
     }
 }
@@ -63,8 +63,12 @@ impl GrammarConfiguration {
     pub fn builder(&self, catalog: &Catalog) -> Result<GrammarBuilder, GrammarConfigurationError> {
         use GrammarConfigurationError as Error;
 
-        if self.plugins.len() > 256 {
-            return Err(Error::Limit);
+        const MAX_PLUGINS: usize = 256;
+        if self.plugins.len() > MAX_PLUGINS {
+            return Err(Error::Limit {
+                limit: MAX_PLUGINS,
+                actual: self.plugins.len(),
+            });
         }
 
         let order = catalog

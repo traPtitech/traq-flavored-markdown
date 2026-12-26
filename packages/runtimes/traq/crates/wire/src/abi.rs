@@ -58,13 +58,13 @@ pub fn processing_error(error: traq_markdown_processing::Error) -> Error {
         return Error::validation(validation);
     }
 
-    if let Some(resource) = error.resource() {
-        return Error::limit(resource);
+    if let Some((resource, limit, actual)) = error.resource_limit() {
+        return Error::limit(resource, limit, actual);
     }
 
     let code = match error.category() {
         traq_markdown_processing::ErrorCategory::InvalidDocument => ErrorCode::InvalidDocument,
-        traq_markdown_processing::ErrorCategory::ResourceLimit => ErrorCode::ResourceLimit,
+        traq_markdown_processing::ErrorCategory::InvalidEdit => ErrorCode::InvalidEdit,
         _ => ErrorCode::InternalError,
     };
 
@@ -72,9 +72,11 @@ pub fn processing_error(error: traq_markdown_processing::Error) -> Error {
 
     match error {
         traq_markdown_processing::Error::InvalidEdit { span }
-        | traq_markdown_processing::Error::OverlappingEdits { span, .. } => {
-            reply.span = wire_span(span)
-        }
+        | traq_markdown_processing::Error::OverlappingEdits { span, .. }
+        | traq_markdown_processing::Error::Source(
+            markdown_ast::SourceError::InvalidSpan { span }
+            | markdown_ast::SourceError::OverlappingEdits { span, .. },
+        ) => reply.span = wire_span(span),
 
         _ => {}
     }
@@ -95,6 +97,8 @@ mod tests {
             span: Some(Span { start: 3, end: 7 }),
             payload_type: Some("example::Heading"),
             payload: None,
+            limit: None,
+            actual: None,
         };
 
         for error in [
@@ -107,8 +111,34 @@ mod tests {
             assert_eq!(wire["code"], "invalid_document");
             assert_eq!(wire["payloadType"], "example::Heading");
             assert_eq!(wire["path"], "$.children[1].children[2]");
+            assert_eq!(wire["nodePath"], serde_json::json!([1, 2]));
             assert_eq!(wire["span"], serde_json::json!({"start": 3, "end": 7}));
         }
+    }
+
+    #[test]
+    fn processing_preserves_renderer_limits_and_edit_locations() {
+        let error = processing_error(
+            markdown_renderer::Error::ResourceLimit {
+                resource: "work_bytes",
+                limit: 7,
+                actual: Some(9),
+            }
+            .into(),
+        );
+
+        assert!(matches!(error.code, ErrorCode::ResourceLimit));
+        assert_eq!(error.resource.as_deref(), Some("work_bytes"));
+        assert_eq!(error.limit, Some(7));
+        assert_eq!(error.actual, Some(9));
+
+        let error = processing_error(traq_markdown_processing::Error::InvalidEdit {
+            span: Span { start: 4, end: 9 },
+        });
+
+        assert!(matches!(error.code, ErrorCode::InvalidEdit));
+        let span = error.span.as_ref().unwrap();
+        assert_eq!((span.start, span.end), (4, 9));
     }
 
     #[test]
@@ -117,10 +147,14 @@ mod tests {
         let json_message = json_error.to_string();
         let reply = Error::document(json_error.into());
 
-        assert!(matches!(reply.code, ErrorCode::InvalidDocument));
+        assert!(matches!(reply.code, ErrorCode::InvalidRequest));
         assert_eq!(reply.message.matches(&json_message).count(), 1);
         assert!(reply.message.ends_with(&json_message));
         assert_ne!(reply.message, json_message);
+
+        let shape_error = serde_json::from_str::<bool>("42").unwrap_err();
+        let reply = Error::document(shape_error.into());
+        assert!(matches!(reply.code, ErrorCode::InvalidDocument));
 
         let handler = markdown_renderer::Error::Handler {
             message: "custom handler detail".into(),

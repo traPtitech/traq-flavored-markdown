@@ -7,7 +7,7 @@ use crate::{
     limits::{MAX_INPUT, MAX_OUTPUT},
     nodes::codec,
 };
-use layout::KINDS;
+use layout::{ElementBudget, KINDS};
 use markdown_ast::{AnyPayload, Document, DocumentBuilder, NodeInput, Span, ValidationLimits};
 use markdown_commonmark_contracts::Text;
 use markdown_runtime_wire::{Error, ErrorCode};
@@ -46,7 +46,11 @@ struct Writer(Vec<u8>);
 impl Writer {
     fn bytes(&mut self, bytes: &[u8]) -> Result<()> {
         if bytes.len() > MAX_OUTPUT - self.0.len() {
-            return Err(Error::limit("output_bytes"));
+            return Err(Error::limit(
+                "output_bytes",
+                MAX_OUTPUT,
+                self.0.len().checked_add(bytes.len()),
+            ));
         }
 
         self.0.extend_from_slice(bytes);
@@ -178,7 +182,8 @@ pub(super) fn encode_projections<T: serde::Serialize>(
             }
 
             let remaining = MAX_OUTPUT - out.0.len();
-            markdown_codec::write_json(&mut out.0, &value, remaining).map_err(Error::encoding)?;
+            markdown_codec::write_json(&mut out.0, &value, remaining)
+                .map_err(|error| Error::encoding(error, MAX_OUTPUT))?;
         }
 
         out.byte(b']')
@@ -231,7 +236,7 @@ fn write_document(out: &mut Writer, document: &Document, include_source: bool) -
     let records = start + HEADER;
     let base = records + count * RECORD;
     if base > MAX_OUTPUT {
-        return Err(Error::limit("output_bytes"));
+        return Err(Error::limit("output_bytes", MAX_OUTPUT, Some(base)));
     }
 
     out.0.resize(base, 0);
@@ -295,7 +300,7 @@ fn payload(
     source: &str,
     span: Span,
     bytes: &[u8],
-    remaining_elements: &mut usize,
+    elements: &mut ElementBudget,
 ) -> Result<AnyPayload> {
     let (name, layout) = KINDS
         .get(record::KIND.get(record) as usize)
@@ -306,7 +311,7 @@ fn payload(
             value: input.string()?.to_owned(),
         }),
         0 => codec()
-            .decode_payload(name, layout.read(&mut input, remaining_elements)?)
+            .decode_payload(name, layout.read(&mut input, elements)?)
             .map_err(Error::document)?,
         SOURCE_TEXT if name == SOURCE_TEXT_LAYOUT.kind => AnyPayload::new(Text {
             value: source
@@ -327,7 +332,7 @@ fn payload(
 /// Consumer inputs are standalone documents with an embedded source.
 pub fn decode(bytes: &[u8]) -> Result<Document> {
     if bytes.len() > MAX_INPUT {
-        return Err(Error::limit("input_bytes"));
+        return Err(Error::limit("input_bytes", MAX_INPUT, Some(bytes.len())));
     }
 
     let mut input = Reader(bytes);
@@ -343,7 +348,7 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
     let count = header::COUNT.get(header);
 
     if count > limits.nodes {
-        return Err(Error::limit("nodes"));
+        return Err(Error::limit("nodes", limits.nodes, Some(count)));
     }
 
     let records = input.take(count * RECORD)?;
@@ -352,7 +357,11 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
         std::str::from_utf8(input.take(header::SOURCE.get(header))?).map_err(|_| invalid())?;
 
     if source.len() > limits.source_bytes {
-        return Err(Error::limit("source_bytes"));
+        return Err(Error::limit(
+            "source_bytes",
+            limits.source_bytes,
+            Some(source.len()),
+        ));
     }
 
     if !input.0.is_empty() || (count == 0 && !payloads.is_empty()) {
@@ -371,7 +380,8 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
     let mut stack: Vec<Frame> = Vec::new();
     let mut offset = 0;
     let mut total = 0usize;
-    let mut remaining_elements = limits.payload_bytes;
+    let mut elements = ElementBudget::new(limits.payload_bytes);
+    let mut roots = 0;
 
     for (i, record) in records.as_chunks::<RECORD>().0.iter().enumerate() {
         let parent = stack.last().map_or(ROOT, |p| p.index);
@@ -385,14 +395,26 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
             return Err(invalid());
         }
 
-        if stack.len() >= limits.depth {
-            return Err(Error::limit("depth"));
-        }
-
         let span = Span {
             start: record::START_BYTE.get(record),
             end: record::END_BYTE.get(record),
         };
+
+        let at_node = |mut error: Error| {
+            let path: Vec<_> = std::iter::once(roots)
+                .chain(stack.iter().map(|frame| frame.children.len()))
+                .collect();
+            error.span = markdown_runtime_wire::wire_span(span);
+            error.at_node(&path)
+        };
+
+        if stack.len() >= limits.depth {
+            return Err(at_node(Error::limit(
+                "depth",
+                limits.depth,
+                Some(stack.len() + 1),
+            )));
+        }
 
         let next = if i + 1 == count {
             payloads.len()
@@ -404,15 +426,18 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
             record,
             source,
             span,
-            payloads.get(offset..next).ok_or_else(invalid)?,
-            &mut remaining_elements,
-        )?;
+            payloads
+                .get(offset..next)
+                .ok_or_else(|| at_node(invalid()))?,
+            &mut elements,
+        )
+        .map_err(at_node)?;
 
         offset = next;
-        total = total
-            .checked_add(data.payload_bytes())
+        let actual = total.checked_add(data.payload_bytes());
+        total = actual
             .filter(|n| *n <= limits.payload_bytes)
-            .ok_or_else(|| Error::limit("payload_bytes"))?;
+            .ok_or_else(|| at_node(Error::limit("payload_bytes", limits.payload_bytes, actual)))?;
 
         stack.push(Frame {
             index: i as u16,
@@ -430,6 +455,7 @@ pub fn decode(bytes: &[u8]) -> Result<Document> {
                 parent.children.push(node);
             } else {
                 builder.push(node);
+                roots += 1;
             }
         }
     }

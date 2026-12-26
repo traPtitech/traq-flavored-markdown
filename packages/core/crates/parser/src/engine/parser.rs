@@ -57,7 +57,11 @@ impl Parser {
         let grammar = &self.grammar;
 
         if source.len() > self.limits.document.source_bytes {
-            return Err(ParseError::limit(ParseResource::SourceBytes, self.limits));
+            return Err(ParseError::limit(
+                ParseResource::SourceBytes,
+                self.limits,
+                Some(source.len()),
+            ));
         }
 
         let mut view = SourceView::new(source);
@@ -83,22 +87,33 @@ impl Parser {
                 nodes: self.limits.document.nodes.min(remaining_work),
                 ..self.limits.document
             })
-            .map_err(|error| match error.kind {
-                ValidationErrorKind::SourceBytes => {
-                    ParseError::limit(ParseResource::SourceBytes, self.limits)
-                }
-                ValidationErrorKind::PayloadBytes => {
-                    ParseError::limit(ParseResource::PayloadBytes, self.limits)
-                }
+            .map_err(|error| {
+                let resource = match error.kind {
+                    ValidationErrorKind::SourceBytes => ParseResource::SourceBytes,
+                    ValidationErrorKind::PayloadBytes => ParseResource::PayloadBytes,
+                    ValidationErrorKind::Nodes if remaining_work <= self.limits.document.nodes => {
+                        ParseResource::Work
+                    }
+                    ValidationErrorKind::Nodes => ParseResource::Nodes,
+                    ValidationErrorKind::Depth => ParseResource::Depth,
+                    _ => return ParseError::InvalidDocument(error),
+                };
 
-                ValidationErrorKind::Nodes if remaining_work <= self.limits.document.nodes => {
-                    ParseError::limit(ParseResource::Work, self.limits)
+                // Final node validation consumes the remainder of the parser work budget.
+                let actual = if resource == ParseResource::Work {
+                    error
+                        .actual
+                        .and_then(|nodes| (self.limits.work - remaining_work).checked_add(nodes))
+                } else {
+                    error.actual
+                };
+
+                ParseError::ResourceLimit {
+                    resource,
+                    limit: resource.limit(self.limits),
+                    actual,
+                    validation: Some(Box::new(error)),
                 }
-
-                ValidationErrorKind::Nodes => ParseError::limit(ParseResource::Nodes, self.limits),
-                ValidationErrorKind::Depth => ParseError::limit(ParseResource::Depth, self.limits),
-
-                _ => ParseError::InvalidDocument(error),
             })?;
 
         budget.spend(document.node_count())?;

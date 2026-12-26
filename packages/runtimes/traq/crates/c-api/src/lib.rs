@@ -77,7 +77,7 @@ unsafe fn input<'a>(data: *const u8, len: usize) -> Result<&'a str, Error> {
 
 unsafe fn input_bytes<'a>(data: *const u8, len: usize) -> Result<&'a [u8], Error> {
     if len > MAX_INPUT {
-        return Err(Error::limit("input_bytes"));
+        return Err(Error::limit("input_bytes", MAX_INPUT, Some(len)));
     }
 
     if len == 0 {

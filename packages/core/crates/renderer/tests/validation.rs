@@ -318,7 +318,8 @@ fn writer_charges_each_byte_once_through_deep_wrappers_and_bounds_captures() {
         captured.render(&document),
         Err(Error::ResourceLimit {
             resource: "work_bytes",
-            limit: 5
+            limit: 5,
+            actual: Some(10)
         })
     ));
 }

@@ -15,6 +15,7 @@ pub enum Error {
     ResourceLimit {
         resource: &'static str,
         limit: usize,
+        actual: Option<usize>,
     },
     Handler {
         message: String,
@@ -68,7 +69,9 @@ impl std::fmt::Display for Error {
             Self::Registration(_) => f.write_str("render handler registration failed"),
             Self::UnsupportedNode { payload_type } => write!(f, "unsupported node: {payload_type}"),
             Self::InvalidPayload { expected } => write!(f, "expected payload {expected}"),
-            Self::ResourceLimit { resource, limit } => write!(f, "{resource} limit: {limit}"),
+            Self::ResourceLimit {
+                resource, limit, ..
+            } => write!(f, "{resource} limit: {limit}"),
             Self::Handler { message } => f.write_str(message),
         }
     }

@@ -10,6 +10,7 @@ pub enum Error {
     ResourceLimit {
         resource: &'static str,
         limit: usize,
+        actual: Option<usize>,
     },
     InvalidEdit {
         span: Span,
@@ -24,6 +25,7 @@ pub enum Error {
 #[non_exhaustive]
 pub enum ErrorCategory {
     InvalidDocument,
+    InvalidEdit,
     ResourceLimit,
     Internal,
 }
@@ -44,14 +46,17 @@ impl Error {
                 }
             }
 
-            Self::ResourceLimit { .. } | Self::Rendering(Render::ResourceLimit { .. }) => {
+            Self::ResourceLimit { .. }
+            | Self::Rendering(Render::ResourceLimit { .. })
+            | Self::Source(markdown_ast::SourceError::ResourceLimit { .. }) => {
                 ErrorCategory::ResourceLimit
             }
 
-            Self::Source(_)
-            | Self::InvalidEdit { .. }
-            | Self::OverlappingEdits { .. }
-            | Self::Rendering(Render::InvalidPayload { .. } | Render::UnsupportedNode { .. })
+            Self::Source(_) | Self::InvalidEdit { .. } | Self::OverlappingEdits { .. } => {
+                ErrorCategory::InvalidEdit
+            }
+
+            Self::Rendering(Render::InvalidPayload { .. } | Render::UnsupportedNode { .. })
             | Self::Extraction(Extract::InvalidPayload { .. }) => ErrorCategory::InvalidDocument,
 
             Self::Rendering(Render::Registration(_) | Render::Handler { .. })
@@ -72,13 +77,31 @@ impl Error {
     }
 
     pub fn resource(&self) -> Option<&'static str> {
-        match self {
-            Self::ResourceLimit { resource, .. }
-            | Self::Rendering(markdown_renderer::Error::ResourceLimit { resource, .. }) => {
-                Some(resource)
-            }
+        self.resource_limit().map(|(resource, _, _)| resource)
+    }
 
-            _ => self.validation().and_then(ValidationError::resource),
+    pub fn resource_limit(&self) -> Option<(&'static str, usize, Option<usize>)> {
+        match self {
+            Self::ResourceLimit {
+                resource,
+                limit,
+                actual,
+            }
+            | Self::Source(markdown_ast::SourceError::ResourceLimit {
+                resource,
+                limit,
+                actual,
+            })
+            | Self::Rendering(markdown_renderer::Error::ResourceLimit {
+                resource,
+                limit,
+                actual,
+            }) => Some((resource, *limit, *actual)),
+
+            _ => {
+                let error = self.validation()?;
+                Some((error.resource()?, error.limit?, error.actual))
+            }
         }
     }
 
@@ -87,7 +110,8 @@ impl Error {
             Self::Validation(error) => error.code(),
             Self::Rendering(error) => error.code(),
             Self::Extraction(error) => error.code(),
-            Self::ResourceLimit { .. } => "resource_limit",
+            Self::ResourceLimit { .. }
+            | Self::Source(markdown_ast::SourceError::ResourceLimit { .. }) => "resource_limit",
             Self::InvalidEdit { .. } | Self::Source(_) => "invalid_edit",
             Self::OverlappingEdits { .. } => "overlapping_edits",
         }
@@ -109,9 +133,15 @@ impl From<markdown_ast::SourceError> for Error {
                 Self::OverlappingEdits { span, previous_end }
             }
 
-            markdown_ast::SourceError::ResourceLimit { resource, limit } => {
-                Self::ResourceLimit { resource, limit }
-            }
+            markdown_ast::SourceError::ResourceLimit {
+                resource,
+                limit,
+                actual,
+            } => Self::ResourceLimit {
+                resource,
+                limit,
+                actual,
+            },
 
             error => Self::Source(error),
         }
@@ -137,7 +167,9 @@ impl std::fmt::Display for Error {
             Self::Source(_) => f.write_str("source editing failed"),
             Self::Rendering(_) => f.write_str("plain-text rendering failed"),
             Self::Extraction(_) => f.write_str("message extraction failed"),
-            Self::ResourceLimit { resource, limit } => write!(f, "{resource} limit: {limit}"),
+            Self::ResourceLimit {
+                resource, limit, ..
+            } => write!(f, "{resource} limit: {limit}"),
 
             Self::InvalidEdit { span } => {
                 write!(f, "invalid source edit at {}..{}", span.start, span.end)
@@ -177,7 +209,9 @@ mod tests {
             path: vec![0, 2],
             span: Some(Span { start: 3, end: 5 }),
             payload_type: Some("heading"),
-            payload: Some(PayloadError::new("level from 1 to 6").actual("0")),
+            payload: Some(Box::new(PayloadError::new("level from 1 to 6").actual("0"))),
+            limit: None,
+            actual: None,
         }));
 
         let Error::Rendering(rendering) = &error else {

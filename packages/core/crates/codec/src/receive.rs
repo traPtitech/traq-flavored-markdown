@@ -52,7 +52,7 @@ pub(crate) fn decode(
 
 fn check_json_limit(json: &[u8], limits: CodecLimits) -> CodecResult<()> {
     if json.len() > limits.json_bytes {
-        return Err(limit("json_bytes", limits.json_bytes));
+        return Err(limit("json_bytes", limits.json_bytes, Some(json.len())));
     }
 
     Ok(())
@@ -62,7 +62,11 @@ fn decode_source(fields: &mut Fields<'_>, limits: CodecLimits) -> CodecResult<St
     let source: String = Deserialize::deserialize(fields.take("source")?)?;
 
     if source.len() > limits.document.source_bytes {
-        return Err(limit("source_bytes", limits.document.source_bytes));
+        return Err(limit(
+            "source_bytes",
+            limits.document.source_bytes,
+            Some(source.len()),
+        ));
     }
 
     Ok(source)
@@ -98,12 +102,11 @@ impl State<'_> {
         let payload = (self.decode_payload)(&kind_key, fields)
             .map_err(|error| error.at(&self.path, Some(span)))?;
 
-        self.payload_bytes = self
-            .payload_bytes
-            .checked_add(payload.payload_bytes())
+        let total = self.payload_bytes.checked_add(payload.payload_bytes());
+        self.payload_bytes = total
             .filter(|bytes| *bytes <= self.limits.document.payload_bytes)
             .ok_or_else(|| {
-                limit("payload_bytes", self.limits.document.payload_bytes)
+                limit("payload_bytes", self.limits.document.payload_bytes, total)
                     .at(&self.path, Some(span))
             })?;
 
@@ -113,11 +116,18 @@ impl State<'_> {
 
     fn check_limits(&self, depth: usize) -> CodecResult<()> {
         if self.count >= self.limits.document.nodes {
-            return Err(limit("nodes", self.limits.document.nodes).at(&self.path, None));
+            return Err(limit(
+                "nodes",
+                self.limits.document.nodes,
+                self.count.checked_add(1),
+            )
+            .at(&self.path, None));
         }
 
         if depth > self.limits.document.depth {
-            return Err(limit("depth", self.limits.document.depth).at(&self.path, None));
+            return Err(
+                limit("depth", self.limits.document.depth, Some(depth)).at(&self.path, None)
+            );
         }
 
         Ok(())
@@ -224,6 +234,10 @@ impl<'de> Visitor<'de> for Children<'_, '_> {
     }
 }
 
-fn limit(resource: &'static str, limit: usize) -> CodecError {
-    CodecError::new(ErrorKind::ResourceLimit { resource, limit })
+fn limit(resource: &'static str, limit: usize, actual: Option<usize>) -> CodecError {
+    CodecError::new(ErrorKind::ResourceLimit {
+        resource,
+        limit,
+        actual,
+    })
 }

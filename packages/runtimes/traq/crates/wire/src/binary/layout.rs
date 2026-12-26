@@ -22,6 +22,26 @@ pub enum Layout {
     Choice(Vec<Self>),
 }
 
+// Empty records and literal fields can consume zero encoded bytes.
+pub(super) struct ElementBudget {
+    limit: usize,
+    used: usize,
+}
+
+impl ElementBudget {
+    pub(super) fn new(limit: usize) -> Self {
+        Self { limit, used: 0 }
+    }
+
+    fn charge(&mut self, count: usize) -> Result<()> {
+        let actual = self.used.checked_add(count);
+        self.used = actual.filter(|&n| n <= self.limit).ok_or_else(|| {
+            markdown_runtime_wire::Error::limit("payload_bytes", self.limit, actual)
+        })?;
+        Ok(())
+    }
+}
+
 impl Layout {
     fn tag(&self) -> Option<&str> {
         let Self::Object(fields) = self else {
@@ -112,7 +132,7 @@ impl Layout {
         }
     }
 
-    pub(super) fn read(&self, r: &mut Reader<'_>, remaining_elements: &mut usize) -> Result<Value> {
+    pub(super) fn read(&self, r: &mut Reader<'_>, elements: &mut ElementBudget) -> Result<Value> {
         Ok(match self {
             Self::String => Value::String(r.string()?.to_owned()),
             Self::Boolean => Value::Bool(r.boolean()?),
@@ -130,7 +150,7 @@ impl Layout {
             }
             Self::Nullable(inner) => {
                 if r.boolean()? {
-                    inner.read(r, remaining_elements)?
+                    inner.read(r, elements)?
                 } else {
                     Value::Null
                 }
@@ -138,10 +158,7 @@ impl Layout {
             Self::Array(item) => {
                 let length = r.var()? as usize;
 
-                // Empty records and literal fields can consume zero bytes.
-                *remaining_elements = remaining_elements
-                    .checked_sub(length)
-                    .ok_or_else(|| markdown_runtime_wire::Error::limit("payload_bytes"))?;
+                elements.charge(length)?;
 
                 if length.saturating_mul(item.minimum_bytes()) > r.0.len() {
                     return Err(invalid());
@@ -150,7 +167,7 @@ impl Layout {
                 let mut values = Vec::new();
 
                 for _ in 0..length {
-                    values.push(item.read(r, remaining_elements)?);
+                    values.push(item.read(r, elements)?);
                 }
 
                 Value::Array(values)
@@ -159,7 +176,7 @@ impl Layout {
                 let mut data = serde_json::Map::new();
 
                 for (name, field) in fields {
-                    data.insert(name.clone(), field.read(r, remaining_elements)?);
+                    data.insert(name.clone(), field.read(r, elements)?);
                 }
 
                 Value::Object(data)
@@ -167,7 +184,7 @@ impl Layout {
             Self::Choice(items) => items
                 .get(r.var()? as usize)
                 .ok_or_else(invalid)?
-                .read(r, remaining_elements)?,
+                .read(r, elements)?,
         })
     }
 }
@@ -180,7 +197,7 @@ mod tests {
     #[test]
     fn zero_width_arrays_share_an_element_budget() {
         let flags = Layout::Array(Box::new(Layout::Object(vec![])));
-        let mut remaining = 2;
+        let mut remaining = ElementBudget::new(2);
 
         for (encoded, expected) in [(0, json!([])), (2, json!([{}, {}]))] {
             let mut writer = Writer(vec![]);
@@ -192,10 +209,15 @@ mod tests {
             );
         }
 
-        assert!(flags.read(&mut Reader(&[1]), &mut remaining).is_err());
+        let error = flags.read(&mut Reader(&[1]), &mut remaining).unwrap_err();
+        assert_eq!(error.limit, Some(2));
+        assert_eq!(error.actual, Some(3));
         assert!(
             flags
-                .read(&mut Reader(&[255, 255, 255, 255, 15]), &mut 2)
+                .read(
+                    &mut Reader(&[255, 255, 255, 255, 15]),
+                    &mut ElementBudget::new(2)
+                )
                 .is_err()
         );
     }
@@ -208,7 +230,7 @@ mod tests {
         ])));
 
         let mut input = Reader(&[2, 0, 0]);
-        assert!(pair.read(&mut input, &mut 2).is_err());
+        assert!(pair.read(&mut input, &mut ElementBudget::new(2)).is_err());
         assert_eq!(input.0, [0, 0]);
     }
 }
