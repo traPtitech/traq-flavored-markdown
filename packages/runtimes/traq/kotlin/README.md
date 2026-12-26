@@ -112,27 +112,30 @@ fun embed(source: String, lookupId: (ReferenceKind, String) -> String?): String 
 
 ## Select a grammar
 
-The traQ profile exports the immutable `v1` grammar. To change it, use
-`with` or `without`. To select individual plugins under the same rule order,
-use `grammarOf` and include `CORE` for ordinary text.
+The traQ profile exports three immutable grammars. Start from `minimal`
+to add features to plain text and paragraphs, or from `v1` to customize
+traQ messages. Both use the `traq/v1` rule order. Use `commonmark` for
+full CommonMark syntax, including HTML, under the `commonmark` order.
 
 ```kotlin
-import jp.traq.markdown.plugins.commonmark.Syntax.CORE
 import jp.traq.markdown.plugins.extensions.Syntax.MATH
-import jp.traq.markdown.plugins.traq.Syntax.SPOILER_BANG
-import jp.traq.markdown.profile.traq.grammarOf
+import jp.traq.markdown.plugins.traq.SpoilerDelimiter
+import jp.traq.markdown.plugins.traq.SpoilerOptions
+import jp.traq.markdown.plugins.traq.Syntax
+import jp.traq.markdown.profile.traq.minimal
 import jp.traq.markdown.profile.traq.v1
 
 val withoutMath = v1.without(MATH)
-val minimal = grammarOf(CORE, MATH)
-val custom = minimal.with(SPOILER_BANG)
+val spoiler = Syntax.spoiler(SpoilerOptions(delimiter = SpoilerDelimiter.BANG))
+val custom = minimal.with(MATH).with(spoiler)
 ```
 
 Pass a selection to `runtime.compile(custom)` as in the
 [grammar example](../../../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt).
-An explicit variant takes precedence over the default.
-`without` removes the plugin and its settings. Conflicting explicit variants
-in `grammarOf` throw `IllegalArgumentException`.
+Calling `with(Syntax.spoiler())` preserves an existing delimiter or uses
+the default for a new selection. `without(Syntax.spoiler())` removes the
+plugin and its settings. Conflicting explicit variants in `grammarOf`
+throw `IllegalArgumentException`.
 
 ## Process existing documents
 

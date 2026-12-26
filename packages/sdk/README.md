@@ -54,7 +54,7 @@ Runtime owners with a framework lifecycle can call `dispose()` during teardown.
 
 ### Go
 
-The root package `tfm` includes the traQ Wasm artifact and the v1 grammar.
+The root package `tfm` includes the traQ Wasm artifact and all three bundled grammars.
 
 ```go
 import (
@@ -283,28 +283,48 @@ previews to the [browser editor](../editor/engine) or its
 ## Customize a grammar
 
 An immutable grammar pairs a named rule order with a selection of plugins.
-The traQ profile exports `v1` and `grammarOf` from both
+The traQ profile provides three starting points.
+
+| TypeScript and Kotlin | Go                 | Rule order   | Selection                                                |
+| --------------------- | ------------------ | ------------ | -------------------------------------------------------- |
+| `minimal`             | `tfm.Minimal()`    | `traq/v1`    | Text, blank lines and paragraphs                         |
+| `commonmark`          | `tfm.CommonMark()` | `commonmark` | All CommonMark features, including HTML                  |
+| `v1`                  | `tfm.V1()`         | `traq/v1`    | CommonMark without HTML, plus extensions and traQ syntax |
+
+TypeScript exports these values and `grammarOf` from both
 `@traq-flavored-markdown/traq` and `@traq-flavored-markdown/profile-traq`.
 Use `grammarOf` to select just the plugins you need under the `traq/v1`
 rule order. The SDK's `Grammar.of` also accepts other orders supported by
 the target runtime.
 
 ```ts
-import { Grammar } from '@traq-flavored-markdown/sdk'
-import { ast, createRuntime, grammarOf, v1 } from '@traq-flavored-markdown/traq'
 import {
+  ast,
   commonmark,
+  createRuntime,
+  minimal,
+  v1
+} from '@traq-flavored-markdown/traq'
+import {
+  commonmark as commonmarkSyntax,
   extensions,
   traq
 } from '@traq-flavored-markdown/traq/syntax'
 
-const custom = v1.without(extensions.math).with(traq.spoiler.bang)
-const coreWithMath = grammarOf(commonmark.core, extensions.math)
-const coreOnly = Grammar.of('commonmark', commonmark.core)
-const coreWithEmphasis = coreOnly.with(commonmark.emphasis)
+const custom = v1
+  .without(extensions.math)
+  .with(traq.spoiler({ delimiter: '!!' }))
+const coreWithMath = minimal.with(extensions.math)
+const coreWithEmphasis = minimal.with(commonmarkSyntax.emphasis)
 
 using runtime = await createRuntime()
-for (const selection of [custom, coreWithMath, coreOnly, coreWithEmphasis]) {
+for (const selection of [
+  minimal,
+  coreWithEmphasis,
+  coreWithMath,
+  commonmark,
+  custom
+]) {
   using grammar = runtime.compile(selection)
   using parser = grammar.withOutput(ast)
   console.log(
@@ -315,31 +335,32 @@ for (const selection of [custom, coreWithMath, coreOnly, coreWithEmphasis]) {
 }
 ```
 
-Include `commonmark.core` for text, blank lines and paragraphs. The order
-name determines rule precedence independently of the argument order.
-For example, `coreOnly` uses the `commonmark` order and treats `**bold**` as
-text. Adding `commonmark.emphasis` turns it into a `commonmark.strong` node.
-Selecting `commonmark.link` or `commonmark.image` automatically enables their
-shared reference definitions.
+The named order determines rule precedence independently of argument order.
+`minimal` treats `**bold**` as text. Adding `commonmarkSyntax.emphasis`
+turns it into a `commonmark.strong` node. Selecting `commonmarkSyntax.link`
+or `commonmarkSyntax.image` automatically enables their shared reference
+definitions. Start from `minimal` or `v1` to add extensions such as math,
+which require the `traq/v1` order in the bundled runtime.
 
 Each constructor merges repeated selections of the same plugin. An explicit
 variant wins over an unspecified one. Two different explicit variants for one
 plugin cause a construction error.
 
-- `with(traq.spoiler)` adds the default variant or keeps the current selection.
-- `with(traq.spoiler.bang)` explicitly selects `!!hidden!!` syntax.
-- `without(traq.spoiler)` removes the plugin and its settings. Adding it back
+- `with(traq.spoiler())` adds the default variant or keeps the current selection.
+- `with(traq.spoiler({ delimiter: '!!' }))` explicitly selects `!!hidden!!` syntax.
+- `without(traq.spoiler())` removes the plugin and its settings. Adding it back
   without a variant uses the runtime default.
 
 In [Go](../../examples/traq/go/03_grammar/main.go), derive a value with
-`tfm.V1().Without(extensions.SyntaxMath).With(traq.SyntaxSpoilerBang)`.
+`tfm.Minimal().With(traq.SyntaxSpoiler(traq.SpoilerOptions{Delimiter: traq.SpoilerBang}))`.
 `tfm.GrammarOf(commonmark.SyntaxCore, extensions.SyntaxMath)` returns a
 grammar and an error. Pass the grammar to `runtime.Compile(ctx, grammar)`.
 For an explicit order use `markdown.GrammarOf("commonmark", commonmark.SyntaxCore)`
 from the Go SDK.
 
 In [Kotlin](../runtimes/traq/kotlin/README.md#select-a-grammar), use
-`v1.without(MATH).with(SPOILER_BANG)`, `grammarOf(CORE, MATH)` or
+`minimal.with(Syntax.spoiler(SpoilerOptions(delimiter = SpoilerDelimiter.BANG)))`,
+`grammarOf(CORE, MATH)` or
 `Grammar.of("commonmark", CORE)` with `runtime.compile`.
 
 Inspect `runtime.capabilities.catalog` in TypeScript,

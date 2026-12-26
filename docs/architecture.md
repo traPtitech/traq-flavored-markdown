@@ -10,7 +10,7 @@ one shared version.
 | `packages/plugins/commonmark`                            | CommonMark contracts, syntax, and rendering                                         |
 | `packages/plugins/extensions`                            | Optional math, table, mark, strikethrough, and linkify features                     |
 | `packages/plugins/traq`                                  | traQ extension contracts, syntax, rendering, and extraction                         |
-| `packages/profiles/commonmark`                           | CommonMark grammar and build-time rule ordering for derived profiles                |
+| `packages/profiles/commonmark`                           | CommonMark grammar and rule orders for CommonMark and standard extensions           |
 | `packages/profiles/traq`                                 | traQ grammar, extraction, reference embedding, rendering, styles and editing policy |
 | `packages/core/crates/grammar`                           | Plugin selection, variants and rule ordering against a supplied catalog             |
 | `packages/protocol/crates/wire`                          | Shared parser messages and wire limit types                                         |
@@ -21,7 +21,7 @@ one shared version.
 | `packages/sdk/typescript/src/runtime`, `packages/sdk/go` | ABI transport, processor lifecycle, and artifact selection                          |
 | `packages/core/kotlin`                                   | Generic Kotlin document model, source editing and schema validation                 |
 | `packages/sdk/kotlin`                                    | Kotlin parser API, runtime SPI, immutable grammars, session management and TFMB     |
-| `packages/profiles/traq/kotlin`                          | Combined traQ schema and v1 grammar                                                 |
+| `packages/profiles/traq/kotlin`                          | Combined traQ schema and bundled grammar values                                     |
 | `packages/runtimes/traq/kotlin`                          | Kotlin processing extensions and native backend                                     |
 | `packages/plugins/*/styles`                              | CSS required by each plugin's markup                                                |
 | `packages/sdk/scripts`                                   | Host contract generation                                                            |
@@ -77,24 +77,25 @@ the node kind and field that can borrow original source text in TFMB frames.
 
 ## Grammar selection and rule order
 
-The [Standard Runtime](../packages/runtimes/standard/README.md) defaults to the
-[CommonMark selection](../packages/profiles/commonmark/recipes/commonmark.json).
-`commonmark/core` supplies text nodes, blank lines, the paragraph fallback
-and the block policy. The recipe selects each additional syntax feature,
-including headings, emphasis and raw HTML, as a separate plugin.
-Extensions and traQ plugins can reuse CommonMark contracts and syntax.
-For example, linkify constructs CommonMark `Link` and `Text` nodes directly.
+Rust defines three immutable grammar values for the traQ distribution.
 
-The [traQ v1 selection](../packages/profiles/traq/recipes/v1.json) removes HTML
-and adds plugins to CommonMark. The binding generator expands this recipe for
-all four languages. Cargo builds each phase's order from the
-[CommonMark rules](../packages/profiles/commonmark/recipes/order.json),
-[standard extensions](../packages/profiles/commonmark/recipes/order-extensions.json)
-and [traQ rules](../packages/profiles/traq/recipes/order-v1.json).
-For example, v1 selects the `bang` variant of `traq/spoiler` and places its
-inline rule before strikethrough.
+- `minimal` selects `commonmark/core` under the `traq/v1` order. The core
+  supplies text, blank lines, the paragraph fallback and the block policy.
+- [`commonmark`](../packages/profiles/commonmark/crates/features/src/lib.rs)
+  selects all CommonMark features, including HTML, under the `commonmark`
+  order. This is the [standard runtime](../packages/runtimes/standard/README.md) default.
+- [`v1`](../packages/profiles/traq/crates/features/src/profiles.rs) derives
+  from CommonMark, removes HTML and adds extensions and traQ plugins under
+  the `traq/v1` order.
 
-The TypeScript, Go and Kotlin SDKs expose immutable grammar values.
+The [CommonMark profile](../packages/profiles/commonmark/crates/features/src/order.rs)
+orders rules by phase and derives the standard extension order. The traQ
+profile inserts its rules into that order, placing the spoiler rule before
+strikethrough, for example. Plugins can reuse CommonMark contracts and syntax.
+Linkify constructs CommonMark `Link` and `Text` nodes directly.
+
+The [profile generator](../packages/profiles/traq/scripts/generate-bindings.ts)
+publishes the same selections in TypeScript, Go and Kotlin.
 Constructors merge repeated plugins, prefer an explicit variant over
 an unspecified one and reject conflicting explicit variants. Each host sends
 [a configuration](../packages/sdk/docs/implementation.md#grammar-configuration)
@@ -107,8 +108,8 @@ IDs link metadata records. Applications can prepare a grammar before loading a r
 
 Rust applications use `compile(&v1())` and select typed outputs with
 `grammar.with_output(...)`. A tuple combines several outputs in one parse.
-Applications can customize syntax through `v1::builder()`. The native `GrammarBuilder` also
-supports application-defined plugins and rule precedence.
+Applications can derive a grammar with `with` and `without`. The native
+`GrammarBuilder` also supports application-defined plugins and rule precedence.
 
 ## Runtime boundaries
 
@@ -152,7 +153,7 @@ types, typed `node` builders, field declarations, child policies and syntax
 constants. Core uses the field declarations to validate Unicode, enforce
 the document payload limit and copy handwritten records and nested lists.
 The [traQ profile](../packages/profiles/traq/README.md) combines these
-schemas and exports `v1` and `grammarOf` using the SDK's `Grammar` type.
+schemas and exports `minimal`, `commonmark`, `v1` and `grammarOf` using the SDK's `Grammar` type.
 The `Plugin` value lives in Core so plugin modules can declare typed syntax
 selections independently of the SDK. The profile supplies the matching schema to the native binding.
 
@@ -291,7 +292,7 @@ The contract ID covers wire semantics, including constraints, defaults, ordered
 ABI parameters, limits and the grammar catalog's supported order and variant
 names. Documentation and generated type display names do not affect it.
 The Wasm source fingerprint covers implementation inputs, including the
-plugin selections and rule-order files. The artifact digest identifies the
+Rust modules that define plugin selections and rule order. The artifact digest identifies the
 exact bytes. Runtime limits and linker memory use shared native definitions.
 Host limits and wire error decoders are generated from those contracts.
 

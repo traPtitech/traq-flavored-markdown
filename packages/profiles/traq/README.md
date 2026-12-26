@@ -1,33 +1,28 @@
 # traQ Markdown profile
 
-Rust, TypeScript, Go and Kotlin share one [v1 recipe](recipes/v1.json).
-It starts from [CommonMark](../commonmark/recipes/commonmark.json), removes HTML
-and selects extensions and traQ plugins under the named rule order `traq/v1`.
-For example, `traq/spoiler` uses the `bang` variant for `!!hidden!!`.
+Rust defines three immutable grammar values shared by all four languages.
+The [CommonMark profile](../commonmark/crates/features/src/lib.rs) supplies
+the core and full CommonMark selections. The [traQ profile](crates/features/src/profiles.rs)
+derives `v1` from CommonMark by removing HTML and adding extensions and traQ
+plugins. For example, `traq/spoiler` uses `!!` to delimit hidden text.
 
-Run `bun run generate` after editing the selection.
-The generator applies `without` and `with` once for all four languages. To change
-a delimiter in a later version, derive that version from the previous selection
-and specify the new variant in `with`. Omitted variants keep their inherited value.
-
-Cargo builds the [v1 rule order](recipes/order-v1.json) on top of the
-[standard extensions](../commonmark/recipes/order-extensions.json).
-Each entry places rules before a named rule in the same phase or appends
-them at the end. Use `"move": true` to reposition inherited rules. The parser
-filters this order to the selected plugins and their required providers.
+The traQ rule order extends the [standard order](../commonmark/crates/features/src/order.rs)
+with phase-specific rules. The compiler filters this order to the selected
+plugins and their required providers. Run `bun run generate` after changing
+the Rust definitions to update the host bindings and bundled Wasm.
 
 ## Select syntax
 
-The SDKs expose immutable grammar values that can be prepared before
-opening a runtime. Start with v1 or select a subset under the same rule
-order. The [SDK guide](../../sdk/README.md#customize-a-grammar) covers
-variant selection and how to choose a different order.
+Choose a grammar before opening a runtime. Both `minimal` and `v1` use the
+`traq/v1` order. The full `commonmark` selection includes HTML and uses
+the `commonmark` order.
 
-| Language                                                                    | Start with v1 | Select CommonMark core and math                                               |
-| --------------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------- |
-| [TypeScript](../../../examples/traq/typescript/03_grammar.ts)               | `v1`          | `grammarOf(commonmark.core, extensions.math)`                                 |
-| [Go](../../../examples/traq/go/03_grammar/main.go)                          | `tfm.V1()`    | `grammar, err := tfm.GrammarOf(commonmark.SyntaxCore, extensions.SyntaxMath)` |
-| [Kotlin](../../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt) | `v1`          | `grammarOf(CORE, MATH)`                                                       |
+| Language                                                                    | Core only       | Full CommonMark    | traQ v1    | Core with math                              |
+| --------------------------------------------------------------------------- | --------------- | ------------------ | ---------- | ------------------------------------------- |
+| [Rust](../../../examples/traq/rust/03_grammar.rs)                           | `minimal()`     | `commonmark()`     | `v1()`     | `minimal().with(extensions::math())`        |
+| [TypeScript](../../../examples/traq/typescript/03_grammar.ts)               | `minimal`       | `commonmark`       | `v1`       | `minimal.with(extensions.math)`             |
+| [Go](../../../examples/traq/go/03_grammar/main.go)                          | `tfm.Minimal()` | `tfm.CommonMark()` | `tfm.V1()` | `tfm.Minimal().With(extensions.SyntaxMath)` |
+| [Kotlin](../../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt) | `minimal`       | `commonmark`       | `v1`       | `minimal.with(MATH)`                        |
 
 CommonMark core supplies text, blank lines and paragraphs. Select additional
 features such as `commonmark/heading` or `commonmark/emphasis` individually.
@@ -35,14 +30,13 @@ Selecting either `commonmark/link` or `commonmark/image` includes their shared
 reference definitions automatically. The separate `traq/references` plugin
 parses traQ's JSON references.
 
-In [Rust](../../../examples/traq/rust/03_grammar.rs), `v1::parser()` uses the
-compiled profile. Use `v1::builder()` to customize its plugins or
-`GrammarBuilder::new()` to assemble your own rule set. The Rust profile
-also supplies the TLD policy for link recognition.
+The [SDK guide](../../sdk/README.md#customize-a-grammar) covers plugin options
+and custom selections. In Rust, pass a selection to `traq_markdown::compile`.
+The Rust profile also supplies the TLD policy for link recognition.
 
 ## Use the document schema
 
-TypeScript exports `v1` and `grammarOf` from both
+TypeScript exports all three grammars and `grammarOf` from both
 `@traq-flavored-markdown/profile-traq` and `@traq-flavored-markdown/traq`.
 The profile's `/nodes` entry point supplies the bundled document schema.
 Applications can also compose node definitions from individual plugins
@@ -53,7 +47,7 @@ The Wasm module's `sourceText` metadata tells the TypeScript and Go SDKs
 which field can borrow text from the original source.
 
 In Kotlin Multiplatform, `jp.traq.markdown:profile-traq` exports `schema`,
-`v1` and `grammarOf` in `jp.traq.markdown.profile.traq`. The schema combines
+the three grammars and `grammarOf` in `jp.traq.markdown.profile.traq`. The schema combines
 `plugin-commonmark`, `plugin-extensions` and `plugin-traq` for building and
 validating documents without a native parser. Each plugin owns its payload
 types, schema and typed `Syntax` constants.

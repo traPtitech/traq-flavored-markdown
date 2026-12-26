@@ -18,10 +18,18 @@ selected node contracts.
 
 ### Grammar configuration
 
-Rust, TypeScript, Go and Kotlin share the [traQ v1 selection](../../profiles/traq/recipes/v1.json).
-It specifies plugins, optional variants and the order name `traq/v1`.
-The [profile catalog](../../profiles/traq/crates/features/src/profiles.rs)
-maps that name to the standard order with [traQ insertions](../../profiles/traq/recipes/order-v1.json).
+Rust defines the [CommonMark selection](../../profiles/commonmark/crates/features/src/lib.rs)
+and the [CommonMark and standard rule orders](../../profiles/commonmark/crates/features/src/order.rs).
+The [traQ profile](../../profiles/traq/crates/features/src/profiles.rs) extends
+the standard order with traQ rules. Both `minimal` (core only) and `v1`
+use this `traq/v1` order. The full `commonmark` selection uses the
+`commonmark` order.
+
+The [Rust exporter](../../runtimes/traq/crates/wasm/src/bin/export-node-contracts.rs)
+resolves all three selections against the runtime catalog and writes their
+configurations to `recipes.json`. The [profile generator](../../profiles/traq/scripts/generate-bindings.ts)
+turns those configurations into immutable grammar values for TypeScript, Go
+and Kotlin.
 
 The SDKs merge repeated selections by plugin name. Explicit variants take
 precedence over unspecified ones, and conflicting explicit variants fail

@@ -136,8 +136,9 @@ After changing a Rust contract, run `bun run generate`, review the generated dif
 then run `bun run check`. The SDK generator exports the shared parser contract
 to `target/parser-contract/contracts.json` through the `markdown-runtime-abi-wasm`
 crate. The traQ runtime generator exports its assembled contract separately to
-`target/node-contracts/contracts.json`. The same export resolves the profile
-to `v1.json` for all host bindings. The build checks each requested package's
+`target/node-contracts/contracts.json`. The same export writes the minimal,
+CommonMark and traQ v1 selections to `recipes.json` for the host bindings.
+The build checks each requested package's
 bindings in a temporary directory. Use `generate:bindings` for source-only work.
 
 ## Workspace layout and dependencies
