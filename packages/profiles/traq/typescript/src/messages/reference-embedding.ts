@@ -27,11 +27,16 @@ export function bindReferenceEmbedding(
   input: readonly ReferenceEmbeddingCandidate[]
 ): ReferenceEmbeddingPlan {
   const text = new SourceText(source)
+  let previousStart = 0
 
   // Validate the complete plan before calling application resolvers.
-  const candidates = input.map(({ start, end, raw, name, kind }) => {
+  const candidates = Array.from(input, ({ start, end, raw, name, kind }) => {
     try {
-      if (end <= start || text.slice({ start, end }) !== raw) {
+      if (
+        start < previousStart ||
+        end <= start ||
+        text.slice({ start, end }) !== raw
+      ) {
         throw new TypeError('Invalid candidate')
       }
 
@@ -44,6 +49,7 @@ export function bindReferenceEmbedding(
       throw new TypeError('Embedding plan does not match source')
     }
 
+    previousStart = start
     return Object.freeze({ start, end, raw, name, kind })
   })
 

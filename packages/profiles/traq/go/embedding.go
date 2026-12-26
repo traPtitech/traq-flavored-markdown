@@ -49,6 +49,10 @@ func BindReferenceEmbedding(source string, candidates []ReferenceEmbeddingCandid
 	owned := slices.Clone(candidates)
 
 	for i, candidate := range owned {
+		if i > 0 && candidate.Start < owned[i-1].Start {
+			return ReferenceEmbeddingPlan{}, fmt.Errorf("reference candidate %d is out of source order", i)
+		}
+
 		raw, err := text.Slice(candidate.span())
 		if err != nil || raw == "" || raw != candidate.Raw {
 			return ReferenceEmbeddingPlan{}, fmt.Errorf("reference candidate %d does not match its source", i)

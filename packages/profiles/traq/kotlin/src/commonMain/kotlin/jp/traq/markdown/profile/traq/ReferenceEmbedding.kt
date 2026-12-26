@@ -22,11 +22,16 @@ class ReferenceEmbeddingPlan internal constructor(
     val candidates = buildList { addAll(candidates) }
 
     init {
+        var previousStart = 0
+
         for (candidate in this.candidates) {
             val span = candidate.span
+            check(span.start >= previousStart) { "Reference candidates are out of source order" }
             check(span.start < span.end && span in source && source.slice(span) == candidate.raw) {
                 "Reference candidate does not match its source"
             }
+
+            previousStart = span.start
         }
     }
 

@@ -43,3 +43,40 @@ func TestEmbeddingRejectsInvalidSourceAndLookups(t *testing.T) {
 		}
 	}
 }
+
+func TestEmbeddingRequiresSourceOrderBeforeResolution(t *testing.T) {
+	first := ReferenceEmbeddingCandidate{End: 2, Kind: ReferenceKindUser, Name: "a", Raw: "@a"}
+	second := ReferenceEmbeddingCandidate{Start: 3, End: 5, Kind: ReferenceKindUser, Name: "b", Raw: "@b"}
+
+	if _, err := BindReferenceEmbedding("@a @b", []ReferenceEmbeddingCandidate{second, first}); err == nil {
+		t.Fatal("accepted a reversed embedding plan")
+	}
+}
+
+func TestEmbeddingTriesAlternativesInOrderUntilOneSucceeds(t *testing.T) {
+	candidates := []ReferenceEmbeddingCandidate{
+		{End: 5, Kind: ReferenceKindUser, Name: "a日", Raw: "@a日"},
+		{End: 5, Kind: ReferenceKindGroup, Name: "a日", Raw: "@a日"},
+		{End: 2, Kind: ReferenceKindUser, Name: "a", Raw: "@a"},
+	}
+
+	plan, err := BindReferenceEmbedding("@a日", candidates)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var tried []ReferenceKind
+
+	result, err := plan.Apply(func(kind ReferenceKind, name string) (string, bool) {
+		tried = append(tried, kind)
+		return "id", kind == ReferenceKindGroup
+	})
+
+	if err != nil || result != `!{"type":"group","raw":"@a日","id":"id"}` {
+		t.Fatalf("unexpected embedding: %q %v", result, err)
+	}
+
+	if len(tried) != 2 || tried[0] != ReferenceKindUser || tried[1] != ReferenceKindGroup {
+		t.Fatalf("unexpected lookups: %v", tried)
+	}
+}

@@ -72,6 +72,21 @@ test('all candidates are validated before any resolver, including overlapping al
   expect(tried).toEqual(['user'])
 })
 
+test('out-of-order candidates fail before any lookup', () => {
+  const first = { ...candidate, start: 0, end: 2 }
+  const second = { ...candidate, start: 3, end: 5, raw: '@b', name: 'b' }
+  let calls = 0
+
+  expect(() =>
+    bindReferenceEmbedding('@a @b', [second, first]).apply(() => {
+      calls++
+      return 'id'
+    })
+  ).toThrow(/does not match source/)
+
+  expect(calls).toBe(0)
+})
+
 test('resolvers operate on the validated plan even if they mutate the caller copy', () => {
   const source = '@a @b'
 
