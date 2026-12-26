@@ -156,3 +156,9 @@ applying these effects in document order, parent before children.
 
 Use `input.is_first_line()` to identify the start of a container. Sibling
 containers can share the same projected source and line index.
+
+Use `DraftNode::after_children(span, payload, children, update)` when a parent
+depends on its children. The callback receives the typed parent payload by
+mutable reference and the resolved child blocks as a shared slice. For example,
+the CommonMark list rule reads each item's spacing metadata to decide whether
+the list is tight. The parser validates the resulting payload with the document.

@@ -96,13 +96,12 @@ fn finish(
         marker = sibling;
     }
 
-    let mut node = DraftNode::nodes(
+    let node = DraftNode::after_children(
         input.span_until(i)?,
-        AnyPayload::new(List { kind, tight }),
+        List { kind, tight },
         children,
+        apply_item_spacing,
     );
-
-    node.finish = Some(finish_list);
 
     Ok(CompletedBlock::node(i, node))
 }
@@ -227,14 +226,11 @@ fn unindent_blank_continuations(
     Ok(())
 }
 
-fn finish_list(node: &mut ResolvedBlock) {
-    let loose = node.children().iter().any(|item| {
-        item.metadata
-            .get::<super::policy::BlockSpacing>()
+fn apply_item_spacing(list: &mut List, items: &[ResolvedBlock]) {
+    let loose = items.iter().any(|item| {
+        item.metadata::<super::policy::BlockSpacing>()
             .is_some_and(|spacing| spacing.loose)
     });
 
-    if let Some(list) = node.payload.downcast_mut::<List>() {
-        list.tight &= !loose;
-    }
+    list.tight &= !loose;
 }

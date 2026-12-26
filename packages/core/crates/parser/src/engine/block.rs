@@ -7,7 +7,7 @@ mod scan;
 mod start;
 
 use super::{Grammar, ParseError, ParseState, source::SourceView};
-pub use draft::{DraftContent, DraftNode, ResolvedBlock, ResolvedContent};
+pub use draft::{DraftContent, DraftNode, ResolvedBlock};
 pub use lines::{LineIndex, Lines};
 pub use prefix::LinePrefix;
 pub use rule::{BlockDefinition, BlockRule};

@@ -1,7 +1,8 @@
+use super::draft::ResolvedContent;
 use super::prefix::PrefixCache;
 use super::{
     BlockInput, BlockStart, CompletedBlock, ContainerInput, DraftContent, DraftNode, Following,
-    LineIndex, Lines, ResolvedBlock, ResolvedContent,
+    LineIndex, Lines, ResolvedBlock,
 };
 
 use crate::{
@@ -389,19 +390,13 @@ fn resolve_blocks(
         }
     };
 
-    let mut node = ResolvedBlock {
+    Ok(ResolvedBlock {
         span: draft.span,
-        payload: draft.payload,
+        payload: draft.payload.resolve(content.children()),
         content,
         metadata,
         syntax,
-    };
-
-    if let Some(finish) = draft.finish {
-        finish(&mut node);
-    }
-
-    Ok(node)
+    })
 }
 
 fn resolve_inlines(

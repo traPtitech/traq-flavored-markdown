@@ -13,6 +13,7 @@ use markdown_parser::rules::block::BlockRule;
 use markdown_parser::rules::block::BlockStart;
 use markdown_parser::rules::block::CompletedBlock;
 use markdown_parser::rules::block::DraftContent;
+use markdown_parser::rules::block::DraftNode;
 use markdown_parser::rules::inline::InlineAction;
 use markdown_parser::rules::inline::InlineMatch;
 use markdown_parser::rules::inline::InlineRule;
@@ -288,6 +289,61 @@ fn non_advancing_finishes_report_the_start_rule_at_the_original_position() {
             "{error:?}"
         );
     }
+}
+
+#[test]
+fn typed_parent_payloads_see_finalized_children_before_document_validation() {
+    let mut implementation = plugin();
+
+    implementation.add(BlockRule::new(|input, _| {
+        let end = input.start + 1;
+        let span = input.span_until(end)?;
+        let leaf = DraftNode::leaf(span, Text("leaf".into()).into());
+        let inner = DraftNode::after_children(
+            span,
+            Text("inner".into()),
+            vec![leaf],
+            |parent, children| {
+                parent.0.push_str(&children[0].payload::<Text>().unwrap().0);
+            },
+        );
+
+        let outer = DraftNode::after_children(
+            span,
+            Text("outer".into()),
+            vec![inner],
+            move |parent, children| {
+                assert_eq!(children[0].span(), span);
+                assert_eq!(children[0].children().len(), 1);
+                parent.0.push_str(&children[0].payload::<Text>().unwrap().0);
+            },
+        );
+
+        Ok(Some(BlockStart::node(end, outer)))
+    }));
+
+    let parser = parser(&implementation);
+    let document = parser.parse("x").unwrap();
+    let outer = document.first_child().unwrap();
+
+    assert_eq!(outer.payload::<Text>().unwrap().0, "outerinnerleaf");
+    assert_eq!(
+        outer.first_child().unwrap().payload::<Text>().unwrap().0,
+        "innerleaf"
+    );
+
+    let limits = ParseLimits {
+        document: ValidationLimits {
+            payload_bytes: "outerinnerleaf".len(),
+            ..ValidationLimits::default()
+        },
+        ..ParseLimits::default()
+    };
+
+    assert!(matches!(
+        parser.with_limits(limits).parse("x"),
+        Err(ParseError::ResourceLimit { resource, .. }) if resource.as_str() == "payload_bytes"
+    ));
 }
 
 #[test]
