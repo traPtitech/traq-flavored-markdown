@@ -2,13 +2,14 @@ import type { DeepReadonly, Node, NodeVariant } from './ast.js'
 import {
   type FlatInput,
   type Location,
+  locationAt,
   readDocumentLimits,
   snapshotDocument
 } from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
 import { documentLimits } from './generated/limits.js'
 import type { NodeDefinition } from './nodes.js'
-import type { DocumentSchema } from './schema.js'
+import { DocumentSchema, selectSchema } from './schema.js'
 import type { SourceText } from './source.js'
 import type { DocumentInput, DocumentTree } from './spi.js'
 
@@ -36,10 +37,6 @@ export interface SyntaxDocument<
   syntaxFor(node: Node): Facts | undefined
 }
 
-export const validateSnapshot = Symbol('validateSnapshot')
-export const selectSchema = Symbol('selectSchema')
-export const assertCompatible = Symbol('assertCompatible')
-
 const validating = new WeakSet<ReturnType<typeof snapshotDocument>>()
 
 /** One schema's view of an immutable snapshot shared by all readers. */
@@ -65,32 +62,39 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
     document: DocumentInput,
     { schema, limits }: DocumentOptions<Variant> = {}
   ) {
-    this.#schema = schema
+    let previous: DocumentSchema | undefined
 
     if (document instanceof Document) {
       if (limits !== undefined) document.#checkLimits(limits)
-      if (document.#schema) schema?.[assertCompatible](document.#schema)
 
+      previous = document.#schema
       this.#snapshot = document.#snapshot
     } else {
       this.#snapshot = snapshotDocument(document, limits ?? documentLimits)
     }
 
-    this.children = this.#snapshot
-      .children as unknown as readonly Node<Variant>[]
-    this.source = this.#snapshot.source
-
     if (validating.has(this.#snapshot)) {
       throw new DocumentValidationError('Document validation is not reentrant')
     }
 
-    validating.add(this.#snapshot)
+    if (schema !== undefined) {
+      validating.add(this.#snapshot)
 
-    try {
-      schema?.[validateSnapshot](this)
-    } finally {
-      validating.delete(this.#snapshot)
+      try {
+        DocumentSchema.validateSnapshot(
+          schema,
+          this.#snapshot.records,
+          previous
+        )
+      } finally {
+        validating.delete(this.#snapshot)
+      }
     }
+
+    this.#schema = schema
+    this.children = this.#snapshot
+      .children as unknown as readonly Node<Variant>[]
+    this.source = this.#snapshot.source
 
     Object.freeze(this)
   }
@@ -105,6 +109,10 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   }
 
   indexOf(value: Node): number {
+    return this.#indexOf(value)
+  }
+
+  #indexOf(value: Node): number {
     const id = this.#snapshot.ids.get(value)
     if (id === undefined) {
       throw new TypeError('Node does not belong to this document')
@@ -153,24 +161,10 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   }
 
   location(value: Node): Location<Variant> {
-    const row = this.#snapshot.records[this.indexOf(value)]!
-    const ancestors: Node<Variant>[] = []
-    let path = '.children[' + row.index + ']'
-
-    for (
-      let id = row.parent;
-      id >= 0;
-      id = this.#snapshot.records[id]!.parent
-    ) {
-      ancestors.push(this.nodeAt(id))
-      path = '.children[' + this.#snapshot.records[id]!.index + ']' + path
-    }
-
-    return Object.freeze({
-      ancestors: Object.freeze(ancestors.reverse()),
-      index: row.index,
-      path: '$' + path
-    })
+    return locationAt(
+      this.#snapshot.records,
+      this.indexOf(value)
+    ) as Location<Variant>
   }
 
   hasDefinition(definition: NodeDefinition): boolean {
@@ -182,13 +176,13 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
     node: Node,
     definition: NodeDefinition<Selected>
   ): node is Node & DeepReadonly<Selected> {
-    if (this.node(node) !== node) {
+    if (this.#snapshot.records[this.#indexOf(node)]!.node !== node) {
       throw new DocumentValidationError(
         'Only owned snapshot nodes can be narrowed'
       )
     }
 
-    if (!this.hasDefinition(definition)) {
+    if (!this.#schema?.hasDefinition(definition)) {
       throw new DocumentValidationError(
         'Node contract has not been validated: ' + definition.kind
       )
@@ -212,39 +206,40 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
 
   #checkLimits(limits: Readonly<DocumentLimits>) {
     const bound = readDocumentLimits(limits)
+    const { source, records, payloadBytes, depth } = this.#snapshot
 
-    if (this.source.byteLength > bound.sourceBytes) {
+    if (source.byteLength > bound.sourceBytes) {
       throw new DocumentValidationError('Document source byte limit', {
         path: '$.source',
         resource: 'source_bytes',
         limit: bound.sourceBytes,
-        actual: this.source.byteLength
+        actual: source.byteLength
       })
     }
 
-    if (this.nodeCount > bound.nodes) {
+    if (records.length > bound.nodes) {
       throw new DocumentValidationError('Document node limit', {
         resource: 'nodes',
         limit: bound.nodes,
-        actual: this.nodeCount
+        actual: records.length
       })
     }
 
-    if (this.#snapshot.depth > bound.depth) {
+    if (depth > bound.depth) {
       throw new DocumentValidationError('Document depth limit', {
         resource: 'depth',
         limit: bound.depth,
-        actual: this.#snapshot.depth
+        actual: depth
       })
     }
 
-    if (this.#snapshot.payloadBytes > bound.payloadBytes) {
+    if (payloadBytes > bound.payloadBytes) {
       throw new DocumentValidationError(
         'Document payload byte limit exceeded',
         {
           resource: 'payload_bytes',
           limit: bound.payloadBytes,
-          actual: this.#snapshot.payloadBytes
+          actual: payloadBytes
         }
       )
     }

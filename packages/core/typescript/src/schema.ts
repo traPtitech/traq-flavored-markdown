@@ -1,11 +1,6 @@
 import type { DeepReadonly, NodeVariant } from './ast.js'
-import {
-  type Document,
-  type SyntaxDocument,
-  assertCompatible,
-  selectSchema,
-  validateSnapshot
-} from './document.js'
+import type { Document, SyntaxDocument } from './document.js'
+import { type SnapshotRecord, locationAt } from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
 import {
   type NodeDefinition,
@@ -14,7 +9,7 @@ import {
   validateStructure
 } from './nodes.js'
 
-export type { DocumentSchema }
+export const selectSchema = Symbol('selectSchema')
 
 interface SchemaOptions<Definition extends NodeDefinition> {
   readonly definitions: Iterable<Definition>
@@ -35,7 +30,7 @@ export function createDocumentSchema({
 }
 
 /** Immutable node contracts, selected independently from render handlers. */
-class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
+export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
   readonly #definitions: ReadonlyMap<string, NodeDefinition>
   #unknown: 'preserve' | 'reject' = 'reject'
 
@@ -102,7 +97,7 @@ class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
     return open
   }
 
-  [assertCompatible](other: DocumentSchema): void {
+  #assertCompatible(other: DocumentSchema): void {
     for (const [kind, definition] of this.#definitions) {
       const previous = other.#definitions.get(kind)
       if (
@@ -124,15 +119,22 @@ class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
     return document[selectSchema](this)
   }
 
-  [validateSnapshot](context: Document): void {
-    for (const node of context.walk()) {
-      const definition = this.#definitions.get(node.kind)
-      const path = () => context.location(node).path
+  static validateSnapshot(
+    schema: DocumentSchema,
+    records: readonly SnapshotRecord[],
+    previous?: DocumentSchema
+  ): void {
+    const definitions = schema.#definitions
+    if (previous) schema.#assertCompatible(previous)
+
+    for (let id = 0; id < records.length; id++) {
+      const { node, parent } = records[id]!
+      const definition = definitions.get(node.kind)
 
       if (!definition) {
-        if (this.#unknown === 'reject') {
+        if (schema.#unknown === 'reject') {
           throw new DocumentValidationError('Unknown node kind: ' + node.kind, {
-            path: path(),
+            path: locationAt(records, id).path,
             span: node.span
           })
         }
@@ -145,17 +147,17 @@ class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
           throw new DocumentValidationError(
             'Invalid node payload: ' + node.kind,
             {
-              path: path() + '.data',
+              path: locationAt(records, id).path + '.data',
               span: node.span
             }
           )
         }
 
         validateStructure(
-          context,
           node,
+          parent < 0 ? undefined : records[parent]!.node.kind,
           definition.structure,
-          this.#definitions
+          definitions
         )
       } catch (cause) {
         if (cause instanceof DocumentValidationError) throw cause
@@ -164,7 +166,7 @@ class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
           cause instanceof Error
             ? cause.message
             : 'Invalid node structure: ' + node.kind,
-          { path: path(), span: node.span, cause }
+          { path: locationAt(records, id).path, span: node.span, cause }
         )
       }
     }

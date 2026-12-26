@@ -22,6 +22,38 @@ export type Location<Variant extends NodeVariant = NodeVariant> = {
   readonly path: string
 }
 
+interface BuildingRecord {
+  readonly node: Node
+  readonly parent: number
+  readonly index: number
+  end: number
+}
+
+export type SnapshotRecord = Readonly<BuildingRecord>
+
+/** Materialize a path only for callers requesting a location or reporting a failure. */
+export function locationAt(
+  records: readonly SnapshotRecord[],
+  id: number
+): Location {
+  const record = records[id]!
+  const ancestors: Node[] = []
+  let path = '.children[' + record.index + ']'
+
+  for (let parent = record.parent; parent >= 0;) {
+    const ancestor = records[parent]!
+    ancestors.push(ancestor.node)
+    path = '.children[' + ancestor.index + ']' + path
+    parent = ancestor.parent
+  }
+
+  return Object.freeze({
+    ancestors: Object.freeze(ancestors.reverse()),
+    index: record.index,
+    path: '$' + path
+  })
+}
+
 function payloadFailure(
   cause: unknown,
   limits: { bytes: number; depth: number; values: number }
@@ -148,8 +180,7 @@ export function snapshotDocument(
   const input = readDocumentInput(document)
   const source = snapshotSource(input.source, bound.sourceBytes)
   const ids = new WeakMap<object, number>()
-  const records: { node: Node; parent: number; end: number; index: number }[] =
-    []
+  const records: BuildingRecord[] = []
 
   const payloadLimits = {
     bytes: bound.payloadBytes,

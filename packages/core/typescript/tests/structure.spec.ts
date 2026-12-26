@@ -3,7 +3,8 @@ import {
   FlatInput,
   createDocument,
   createDocumentSchema,
-  defineNode
+  defineNode,
+  documentLimits
 } from '@traq-flavored-markdown/core/spi'
 import type {
   NodeInput as Node,
@@ -415,6 +416,61 @@ test('definition metadata is copied and mutable structural definitions are reval
   expect(() =>
     createDocumentSchema({ definitions: [external] }).validate(context)
   ).toThrow(/payload/)
+})
+
+test('a derived document cannot hide records from schema or limit checks', () => {
+  class FilteredDocument extends Document {
+    override walk() {
+      return super.walk([])
+    }
+
+    override get nodeCount() {
+      return 0
+    }
+  }
+
+  const input = { source: '', children: [node('wrapper', [node('unknown')])] }
+  const schema = createDocumentSchema({
+    definitions: [defineNode({ kind: 'wrapper', data: valid })]
+  })
+
+  expect(() => new FilteredDocument(input, { schema })).toThrow(
+    expect.objectContaining({
+      path: '$.children[0].children[0]',
+      nodePath: [0, 0]
+    })
+  )
+
+  const filtered = new FilteredDocument(input)
+  expect(() =>
+    createDocument({
+      input: filtered,
+      schema: schema.withUnknownNodes(),
+      limits: { ...documentLimits, nodes: 1 }
+    })
+  ).toThrow(expect.objectContaining({ resource: 'nodes', limit: 1, actual: 2 }))
+})
+
+test('parent constraints and diagnostics use the stored tree even in a derived view', () => {
+  class ProjectedDocument extends Document {
+    override parentOf() {
+      return this.nodeAt(0)
+    }
+
+    override location(): never {
+      throw new Error('Location is unavailable in this view')
+    }
+  }
+
+  const schema = createDocumentSchema({ definitions })
+  const input = {
+    source: '',
+    children: [node('list', [node('item')]), node('item')]
+  }
+
+  expect(() => new ProjectedDocument(input, { schema })).toThrow(
+    expect.objectContaining({ path: '$.children[1]', nodePath: [1] })
+  )
 })
 
 test('reentrant validators cannot drop a structure while leaving its cached identity', () => {

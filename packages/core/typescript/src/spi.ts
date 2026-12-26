@@ -1,7 +1,7 @@
 import type { NodeVariant, Span } from './ast.js'
-import { Document, type DocumentLimits, selectSchema } from './document.js'
+import { Document, type DocumentLimits } from './document.js'
 import type { FlatInput } from './document/snapshot.js'
-import type { DocumentSchema } from './schema.js'
+import { type DocumentSchema, selectSchema } from './schema.js'
 
 export * from './ast.js'
 export { Document, type DocumentOptions } from './document.js'
@@ -29,6 +29,8 @@ export function createDocument<Variant extends NodeVariant>({
   readonly schema: DocumentSchema<Variant>
   readonly limits?: Readonly<DocumentLimits> | undefined
 }): Document<Variant> {
+  if (schema === undefined) throw new TypeError('Expected a document schema')
+
   if (input instanceof Document) return input[selectSchema](schema, limits)
 
   return new Document(input, { schema, limits })

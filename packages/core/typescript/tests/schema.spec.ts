@@ -1,8 +1,10 @@
 import { createRenderer } from '@traq-flavored-markdown/core/renderer'
 import {
   Document,
+  type DocumentSchema,
   DocumentValidationError,
   FlatInput,
+  type Node,
   createDocument,
   createDocumentSchema,
   defineNode,
@@ -110,6 +112,22 @@ test('node paths stop at the payload even when a property looks like a tree inde
   expect(failure.nodePath).toEqual([1, 12])
   expect(Object.isFrozen(failure.nodePath)).toBe(true)
   expect(new DocumentValidationError('Source').nodePath).toBeUndefined()
+})
+
+test('the SPI requires a schema even for empty documents and existing views', () => {
+  const input = { source: '', children: [] }
+  const document = new Document(input)
+
+  for (const candidate of [undefined, null, false, {}]) {
+    const schema = candidate as DocumentSchema
+
+    expect(() => createDocument({ input, schema })).toThrow(TypeError)
+    expect(() => createDocument({ input: document, schema })).toThrow(TypeError)
+
+    if (candidate !== undefined) {
+      expect(() => new Document(input, { schema })).toThrow(TypeError)
+    }
+  }
 })
 
 test('owned documents retain their identity under compatible runtime limits', () => {
@@ -319,6 +337,37 @@ test('cached narrowing accepts only the owned snapshot, never the mutable source
   const snapshot = context.node(input)
   expect(context.matches(snapshot, text)).toBe(true)
   expect(snapshot.data).toBe('before')
+})
+
+test('narrowing relies on snapshot ownership and the validated schema in derived views', () => {
+  class ProjectedDocument extends Document {
+    override node(value: Node) {
+      return value
+    }
+
+    override hasDefinition() {
+      return true
+    }
+  }
+
+  const text = defineNode({
+    kind: 'text',
+    data: (value): value is string => typeof value === 'string'
+  })
+
+  const input = {
+    kind: 'text',
+    data: 42,
+    span: { start: 0, end: 0 },
+    children: []
+  }
+
+  const document = new ProjectedDocument({ source: '', children: [input] })
+
+  expect(() => document.matches(input, text)).toThrow(/owned snapshot/)
+  expect(() => document.matches(document.nodeAt(0), text)).toThrow(
+    /not been validated/
+  )
 })
 
 test('preorder IDs resolve the same children, parents and sibling boundaries', () => {

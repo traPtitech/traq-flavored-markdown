@@ -1,4 +1,4 @@
-import type { DeepReadonly, Document, Node, NodeVariant } from './ast.js'
+import type { DeepReadonly, Node, NodeVariant } from './ast.js'
 import { type Check, type Shape, fields, object } from './validation.js'
 
 export type { NodeVariant } from './ast.js'
@@ -230,20 +230,18 @@ export type DefinedNode<D extends NodeDefinition> =
 
 /** Evaluate the same placement constraints used by native and generated consumers. */
 export function validateStructure(
-  document: Document,
   node: Node,
+  parentKind: string | undefined,
   { parents, children: rule }: NodeStructure,
   definitions: ReadonlyMap<string, NodeDefinition>
 ): void {
-  if (parents) {
-    const parent = document.parentOf(node)
-    if (
-      !parent ||
-      !definitions.has(parent.kind) ||
-      !parents.includes(parent.kind)
-    ) {
-      throw new TypeError('Invalid node parent: ' + node.kind)
-    }
+  if (
+    parents &&
+    (parentKind === undefined ||
+      !definitions.has(parentKind) ||
+      !parents.includes(parentKind))
+  ) {
+    throw new TypeError('Invalid node parent: ' + node.kind)
   }
 
   if (rule.kind === 'any') return
