@@ -10,14 +10,12 @@ import {
 import { emitContractValidators } from '../../../../tools/contracts/emitters/typescript-validators.ts'
 import { emitTypeScriptDeclarations } from '../../../../tools/contracts/emitters/typescript.ts'
 import {
-  type Direction,
-  normalizeContracts
+  type ResolvedSchema,
+  contractModule
 } from '../../../../tools/contracts/model/ir.ts'
-import type { RawSchema } from '../../../../tools/contracts/model/schema.ts'
 
 export function processingFiles(
-  schemas: Record<string, RawSchema>,
-  directions: Readonly<Record<string, Direction>> = {},
+  schemas: Record<string, ResolvedSchema>,
   {
     catalogSchema,
     goNames,
@@ -25,7 +23,7 @@ export function processingFiles(
     goRoots = Object.keys(schemas),
     name = 'processing'
   }: {
-    catalogSchema?: RawSchema | undefined
+    catalogSchema?: ResolvedSchema | undefined
     goNames?: Record<string, string>
     goPackage?: string
     goRoots?: readonly string[]
@@ -33,18 +31,19 @@ export function processingFiles(
   } = {}
 ) {
   const catalog = catalogSchema ? [catalogSchema] : []
-  const contracts = normalizeContracts(
-    [...catalog, ...Object.values(schemas)],
-    directions
-  )
+  const contracts = contractModule([...catalog, ...Object.values(schemas)])
 
-  const goContracts = normalizeContracts(
-    [
-      ...catalog,
-      ...goRoots.flatMap(name => (schemas[name] ? [schemas[name]] : []))
-    ],
-    directions
-  )
+  const goContracts = contractModule([
+    ...catalog,
+    ...goRoots.map(name => {
+      if (!Object.hasOwn(schemas, name)) {
+        throw new Error('Missing Go contract: ' + name)
+      }
+
+      return schemas[name]!
+    })
+  ])
+
   return new Map([
     [
       `typescript/src/generated/${name}.ts`,
@@ -58,7 +57,7 @@ export function processingFiles(
           '@traq-flavored-markdown/core/validation'
         ),
         contracts.roots.map(
-          name =>
+          ({ name }) =>
             `export const is${name} = (value: unknown): value is ${name} => validate${name}(value)`
         )
       )

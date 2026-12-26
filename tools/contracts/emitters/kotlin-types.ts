@@ -1,4 +1,8 @@
-import { type ContractField, type ContractShape } from '../model/ir.ts'
+import type {
+  ContractField,
+  ContractShape,
+  taggedVariants
+} from '../model/ir.ts'
 import { lines, sections } from './source.ts'
 
 export const quote = (value: string) =>
@@ -6,6 +10,18 @@ export const quote = (value: string) =>
 export const indent = (value: string) => value.replace(/^(?=.)/gm, '    ')
 export const typeName = (name: string) =>
   name === 'List' ? 'MarkdownList' : name
+
+export function checkKotlinNames(names: string[], scope: string) {
+  const seen = new Set<string>()
+
+  for (const name of names) {
+    if (seen.has(name)) {
+      throw new Error(`Conflicting Kotlin ${scope}: ${name}`)
+    }
+
+    seen.add(name)
+  }
+}
 
 export function enumName(value: string) {
   const markers: Record<string, string> = {
@@ -27,6 +43,7 @@ export function enumName(value: string) {
 
 export function type(shape: ContractShape): string {
   switch (shape.kind) {
+    case 'literal':
     case 'string':
       return 'String'
     case 'boolean':
@@ -59,17 +76,20 @@ function parameter(field: ContractField) {
   ) {
     return declaration + ' = null'
   }
+  const value = shape.kind === 'nullable' ? shape.inner : shape
+
   if (typeof field.default === 'string') {
-    if (shape.kind === 'reference') {
-      return declaration + ' = ' + shape.name + '.' + enumName(field.default)
+    if (value.kind === 'reference') {
+      return declaration + ' = ' + value.name + '.' + enumName(field.default)
     }
-    if (shape.kind === 'string') {
+
+    if (value.kind === 'string' || value.kind === 'literal') {
       return declaration + ' = ' + quote(field.default)
     }
   }
+
   if (typeof field.default === 'number') {
     const literal = Object.is(field.default, -0) ? '-0' : String(field.default)
-    const value = shape.kind === 'nullable' ? shape.inner : shape
 
     if (value.kind === 'number' && !/[.e]/i.test(literal)) {
       return declaration + ' = ' + literal + '.0'
@@ -93,6 +113,8 @@ function constraints(name: string, shape: ContractShape): string[] {
   }
 
   switch (shape.kind) {
+    case 'literal':
+      return [`require(${name} == ${quote(shape.value)})`]
     case 'string': {
       const { minLength, maxLength } = shape
       if (minLength === undefined && maxLength === undefined) return []
@@ -157,7 +179,7 @@ export function variantClass(tag: string) {
 
 export function definition(
   name: string,
-  shape: ContractShape,
+  shape: Exclude<ContractShape, { kind: 'union' }>,
   payload: boolean,
   internal: boolean,
   serializable: boolean,
@@ -176,15 +198,17 @@ export function definition(
         visibility +
           dataClass(name, shape.fields, payload ? 'Payload' : '', companion)
       )
+    case 'literal':
     case 'enum': {
-      const names = shape.values.map(enumName)
-      if (new Set(names).size !== names.length) {
-        throw new Error('Conflicting Kotlin enum names in ' + name)
-      }
+      const values = shape.kind === 'literal' ? [shape.value] : shape.values
+      const names = values.map(enumName)
+
+      checkKotlinNames(names, 'enum names in ' + name)
+
       return lines(
         serializable && '@Serializable',
         `${visibility}enum class ${name} {`,
-        shape.values.map((v, i) =>
+        values.map((v, i) =>
           serializable
             ? `    @SerialName(${quote(v)}) ${names[i]},`
             : `    ${names[i]},`
@@ -192,40 +216,44 @@ export function definition(
         '}'
       )
     }
-    case 'union': {
-      if (shape.discriminator !== 'type') {
-        throw new Error('Expected a tagged Kotlin union: ' + name)
-      }
-      const variants = shape.variants.map(variant => {
-        if (variant.kind !== 'object') {
-          throw new Error('Expected a Kotlin union object')
-        }
-        const tag = variant.fields.find(f => f.name === 'type')?.shape
-        if (
-          tag?.kind !== 'literal' ||
-          !/^[a-z][a-zA-Z0-9_]*$/.test(tag.value)
-        ) {
-          throw new Error('Invalid Kotlin union tag')
-        }
-        const variantName = variantClass(tag.value)
-        return lines(
-          serializable && '@Serializable',
-          serializable && `@SerialName(${quote(tag.value)})`,
-          dataClass(
-            variantName,
-            variant.fields.filter(f => f.name !== 'type'),
-            name
-          )
-        )
-      })
-      return lines(
-        serializable && '@Serializable',
-        `${visibility}sealed interface ${name} {`,
-        indent(sections(variants)),
-        '}'
-      )
-    }
     default:
       return `${visibility}typealias ${name} = ${type(shape)}`
   }
+}
+
+export function unionDefinition(
+  name: string,
+  discriminator: string,
+  variants: ReturnType<typeof taggedVariants>,
+  internal: boolean,
+  serializable: boolean
+): string {
+  const visibility = internal ? 'internal ' : ''
+  const names = variants.map(({ tag }) => variantClass(tag))
+  checkKotlinNames(names, 'variant names in ' + name)
+
+  const branches = variants.map(({ tag, fields }, index) => {
+    if (!/^[a-z][a-zA-Z0-9_]*$/.test(tag)) {
+      throw new Error('Invalid Kotlin union tag')
+    }
+
+    return lines(
+      serializable && '@Serializable',
+      serializable && `@SerialName(${quote(tag)})`,
+      dataClass(names[index]!, fields, name)
+    )
+  })
+
+  return lines(
+    serializable && '@Serializable',
+    serializable &&
+      discriminator !== 'type' &&
+      lines(
+        '@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)',
+        `@kotlinx.serialization.json.JsonClassDiscriminator(${quote(discriminator)})`
+      ),
+    `${visibility}sealed interface ${name} {`,
+    indent(sections(branches)),
+    '}'
+  )
 }

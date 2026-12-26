@@ -13,11 +13,11 @@ import {
   nodeGroup,
   nodeGroups
 } from '../../contracts/model/groups.ts'
+import type { ResolvedSchema } from '../../contracts/model/ir.ts'
 import {
   parseCoreManifest,
   parseNodeManifest
 } from '../../contracts/model/manifest.ts'
-import type { RawSchema } from '../../contracts/model/schema.ts'
 import {
   cargoTargetDirectory,
   kotlinSource,
@@ -46,7 +46,10 @@ export async function planCoreContracts() {
     input
   ])
 
-  const { limits } = await readManifest(input, parseCoreManifest)
+  const { documentFormat, limits } = await readManifest(
+    input,
+    parseCoreManifest
+  )
   const plan = new OutputManifest()
 
   plan.add(
@@ -93,7 +96,11 @@ export async function planCoreContracts() {
     )
   )
 
-  plan.add('core', 'packages/core/go/contract/generated_frame.go', goFrame())
+  plan.add(
+    'core',
+    'packages/core/go/contract/generated_frame.go',
+    goFrame(documentFormat)
+  )
   return plan
 }
 
@@ -103,6 +110,7 @@ async function generateContractGroup(
 ) {
   const destination = packageOutputRoot(packageName)
   const metadata = nodeGroup(group)
+
   if (metadata.owner !== packageName) {
     throw new Error(
       `Node contract group ${group} does not belong to ${packageName}`
@@ -130,9 +138,9 @@ async function generateContractGroup(
   assertNodeGroup(group, manifest.nodes)
   const goPath = path.join(destination, metadata.goGeneratedPath)
 
-  const entries: [string, RawSchema][] = Object.entries(manifest.nodes).map(
-    ([key, node]) => [key, node.schema]
-  )
+  const entries: [string, ResolvedSchema][] = Object.entries(
+    manifest.nodes
+  ).map(([key, node]) => [key, node.schema])
 
   const plan = new OutputManifest()
 
@@ -162,6 +170,7 @@ async function generateContractGroup(
   )
 
   const typescript = nodeFiles(manifest).get(`${group}.ts`)
+
   if (typescript === undefined) {
     throw new Error('Missing TypeScript node group: ' + group)
   }

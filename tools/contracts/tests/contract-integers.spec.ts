@@ -8,27 +8,52 @@ import { withTempDirectory } from '../../workspace/infrastructure/temp-directory
 import { packageRoot } from '../../workspace/paths.ts'
 import { goPayload } from '../emitters/go.ts'
 import { emitTypeScriptValidators } from '../emitters/typescript-validators.ts'
-import { type IntegerShape, shape } from '../model/schema.ts'
+import { parseSchema } from '../model/read-schema.ts'
+import { object, schema, uint } from './fixtures.ts'
 
 const validationModule = pathToFileURL(
   path.join(packageRoot('core'), 'typescript', 'src', 'validation.ts')
 ).href
 
-test('generated numeric payload validators retain Rust integer bounds', async () => {
-  for (const [format, maximum] of [
-    ['uint8', 255],
-    ['uint32', 0xffffffff]
-  ] as const) {
-    const schema = {
-      title: 'Numeric',
-      type: 'object',
-      additionalProperties: false,
-      properties: { value: { type: 'integer', format, minimum: 0, maximum } },
-      required: ['value']
+const integerFormats = [
+  ['uint8', 255],
+  ['uint16', 65535],
+  ['uint32', 0xffffffff]
+] as const
+
+test('resolved integer contracts require bounds within the declared format', () => {
+  for (const [format, maximum] of integerFormats) {
+    const count = schema('Count', uint(format))
+    expect(parseSchema(count, 'count').shape).toEqual({
+      kind: 'integer',
+      format,
+      min: 0,
+      max: maximum
+    })
+
+    for (const shape of [
+      { kind: 'integer', format, min: 0 },
+      uint(format, -1),
+      uint(format, 0, maximum + 1),
+      uint(format, 1, 0),
+      uint(format, 0, 0.5),
+      { ...uint(format), multipleOf: 2 }
+    ]) {
+      expect(() => parseSchema({ ...count, shape }, 'count')).toThrow()
     }
+  }
+})
+
+test('generated numeric payload validators retain Rust integer bounds', async () => {
+  for (const [format, maximum] of integerFormats) {
+    const numeric = schema('Numeric', object({ value: uint(format) }))
+    const bounded = schema('Bounded', object({ value: uint(format, 0, 6) }))
 
     const generated = emitTypeScriptValidators(
-      [['example::Numeric', schema]],
+      [
+        ['example::Numeric', numeric],
+        ['example::Bounded', bounded]
+      ],
       validationModule,
       pathToFileURL(
         path.join(packageRoot('core'), 'typescript', 'src', 'ast.ts')
@@ -52,59 +77,37 @@ test('generated numeric payload validators retain Rust integer bounds', async ()
         expect(validate({ value })).toBe(true)
       }
 
-      for (const value of [
-        -1,
-        Number(maximum) + 1,
-        0.5,
-        null,
-        '1',
-        NaN,
-        Infinity
-      ]) {
+      for (const value of [-1, maximum + 1, 0.5, null, '1', NaN, Infinity]) {
         expect(validate({ value })).toBe(false)
       }
 
       expect(validate({})).toBe(false)
       expect(validate({ value: 1, extra: 1 })).toBe(false)
 
-      expect(goPayload('example::Numeric', schema).source).toMatch(
+      expect(goPayload('example::Numeric', numeric).source).toMatch(
         new RegExp('Value ' + format)
       )
 
-      expect(
-        (shape({ ...schema.properties.value, maximum: 6 }) as IntegerShape).max
-      ).toBe(6)
-
-      expect(() =>
-        shape({ ...schema.properties.value, multipleOf: 2 })
-      ).toThrow(/Unsupported schema keyword/)
-
-      const withoutMaximum: { maximum?: string | number } = {
-        ...schema.properties.value
-      }
-
-      delete withoutMaximum.maximum
-      expect((shape(withoutMaximum) as IntegerShape).max).toBe(maximum)
+      const validateBounded = definitions.Bounded.validateData
+      expect(validateBounded({ value: 6 })).toBe(true)
+      expect(validateBounded({ value: 7 })).toBe(false)
     })
   }
 })
 
 test('generated payload validators check array items', async () => {
-  const schema = {
-    title: 'EffectsData',
-    type: 'object',
-    additionalProperties: false,
-    properties: {
+  const effects = schema(
+    'EffectsData',
+    object({
       animations: {
-        type: 'array',
-        items: { type: 'string', enum: ['rotate', 'rotate-inv'] }
+        kind: 'array',
+        items: { kind: 'enum', values: ['rotate', 'rotate-inv'] }
       }
-    },
-    required: ['animations']
-  }
+    })
+  )
 
   const source = emitTypeScriptValidators(
-    [['example::EffectsData', schema]],
+    [['example::EffectsData', effects]],
     validationModule,
     pathToFileURL(path.join(packageRoot('core'), 'typescript', 'src', 'ast.ts'))
       .href

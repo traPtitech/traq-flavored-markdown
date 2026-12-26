@@ -1,42 +1,34 @@
 import { expect, test } from 'bun:test'
 
-import type { RawSchema } from '../../../tools/contracts/model/schema.ts'
+import {
+  object,
+  operationSchema,
+  ref
+} from '../../../tools/contracts/tests/fixtures.ts'
 import { processingFiles } from './codegen/processing.ts'
 
 test('Rust processing options and nested results generate without host changes', () => {
-  const object = (
-    title: string,
-    properties: Record<string, RawSchema>
-  ): RawSchema => ({
-    title,
-    type: 'object',
-    additionalProperties: false,
-    properties,
-    required: Object.keys(properties),
-    $defs: undefined as Record<string, RawSchema> | undefined
-  })
-
-  const details = object('Details', {
-    labels: { type: 'array', items: { type: 'string' } }
-  })
-
-  const options = object('ExtractorOptions', {
-    compact: { type: 'boolean' },
-    details: { $ref: '#/$defs/Details' }
-  })
-
-  options.$defs = { Details: details }
-
-  const output = object('Extraction', {
-    details: { $ref: '#/$defs/Details' },
-    batches: { type: 'array', items: { $ref: '#/$defs/Details' } }
-  })
-
-  output.$defs = { Details: details }
+  const details = {
+    name: 'Details',
+    shape: object({ labels: { kind: 'array', items: { kind: 'string' } } })
+  }
 
   const schemas = {
-    ExtractorOptions: options,
-    Extraction: output
+    ExtractorOptions: operationSchema(
+      'ExtractorOptions',
+      object({ compact: { kind: 'boolean' }, details: ref('Details') }),
+      'request',
+      [details]
+    ),
+    Extraction: operationSchema(
+      'Extraction',
+      object({
+        details: ref('Details'),
+        batches: { kind: 'array', items: ref('Details') }
+      }),
+      'response',
+      [details]
+    )
   }
 
   const files = processingFiles(schemas)
@@ -51,24 +43,40 @@ test('Rust processing options and nested results generate without host changes',
   expect(ts).toMatch(/"batches": Array<Details>/)
   expect(ts!.match(/export type Details/g)).toHaveLength(1)
 
-  output.$defs = {
-    Details: object('Details', { other: { type: 'boolean' } })
-  }
+  expect(() => processingFiles(schemas, { goRoots: ['Missing'] })).toThrow(
+    'Missing Go contract: Missing'
+  )
+
+  schemas.Extraction.definitions = [
+    { name: 'Details', shape: object({ other: { kind: 'boolean' } }) }
+  ]
 
   expect(() => processingFiles(schemas)).toThrow(/Conflicting contract/)
 })
 
 test('Go processing emits local enum contracts when generating optional fields', () => {
   const files = processingFiles({
-    ExtractorOptions: {
-      title: 'ExtractorOptions',
-      type: 'object',
-      additionalProperties: false,
-      properties: { kind: { $ref: '#/$defs/ReferenceKind', default: 'user' } },
-      $defs: {
-        ReferenceKind: { type: 'string', enum: ['user', 'group', 'channel'] }
-      }
-    }
+    ExtractorOptions: operationSchema(
+      'ExtractorOptions',
+      {
+        kind: 'object',
+        fields: [
+          {
+            name: 'kind',
+            shape: ref('ReferenceKind'),
+            required: false,
+            default: 'user'
+          }
+        ]
+      },
+      'request',
+      [
+        {
+          name: 'ReferenceKind',
+          shape: { kind: 'enum', values: ['user', 'group', 'channel'] }
+        }
+      ]
+    )
   })
 
   const go = files.get('go/generated_processing.go')!
@@ -76,4 +84,19 @@ test('Go processing emits local enum contracts when generating optional fields',
   expect(go).toContain('Kind ReferenceKind')
   expect(go).toContain('kind,omitempty')
   expect(go).not.toContain('packages/plugins/')
+})
+
+test('request and response uses share one generated declaration', () => {
+  const files = processingFiles({
+    Message: operationSchema('Message', object({ text: { kind: 'string' } }), [
+      'request',
+      'response'
+    ])
+  })
+
+  const go = files.get('go/generated_processing.go')!
+  const ts = files.get('typescript/src/generated/processing.ts')!
+  expect(go.match(/type Message struct/g)).toHaveLength(1)
+  expect(ts.match(/export type Message =/g)).toHaveLength(1)
+  expect(ts.match(/export const isMessage =/g)).toHaveLength(1)
 })

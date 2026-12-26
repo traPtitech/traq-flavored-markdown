@@ -1,13 +1,30 @@
-import { isRecord } from '../../workspace/infrastructure/json.ts'
-import type { Direction } from './ir.ts'
-import { type RawSchema, type Shape, shape } from './schema.ts'
+import { type PayloadLayout, parsePayloadLayout } from './binary.ts'
+import { type DocumentFormat, parseDocumentFormat } from './frame.ts'
+import {
+  boolean,
+  entries,
+  integer,
+  invalid,
+  positive,
+  record,
+  string,
+  strings
+} from './input.ts'
+import {
+  type Direction,
+  type OperationSchema,
+  type ResolvedSchema,
+  contractModule
+} from './ir.ts'
+import { parseOperationSchema, parseSchema } from './read-schema.ts'
+import { inspectSchema } from './schema.ts'
 import type { NodeRole, NodeStructure } from './structure.ts'
 
 export const wasmPageBytes = 65_536
 
 type NodeContract = {
   group: string
-  schema: RawSchema
+  schema: ResolvedSchema
   structure: NodeStructure
 }
 
@@ -51,17 +68,20 @@ export type Operation = {
 type Abi = {
   operations: Record<string, Operation>
   exports: Record<string, Signature>
-  error: RawSchema
+  error: ResolvedSchema
 }
 
 export type ParserManifest = {
+  documentFormat: DocumentFormat
   abi: Abi
-  schemas: Record<string, RawSchema>
-  directions: Record<string, Direction>
-  grammarCatalog: RawSchema
+  schemas: Record<string, OperationSchema>
+  grammarCatalog: ResolvedSchema
 }
 
-type ProtocolManifest = Pick<ParserManifest, 'abi' | 'schemas' | 'directions'>
+type ProtocolManifest = Pick<
+  ParserManifest,
+  'documentFormat' | 'abi' | 'schemas'
+>
 
 export type ArtifactMetadata = {
   contractId: string
@@ -75,40 +95,14 @@ export type ArtifactMetadata = {
 
 export type ArtifactManifest = ArtifactMetadata &
   NodeManifest & {
+    documentFormat: DocumentFormat
+    payloadLayout: PayloadLayout
     abi: Abi
     processingOperations: string[]
-    processing: Record<string, RawSchema>
-    directions: Record<string, Direction>
-    grammarCatalog?: { schema: RawSchema; value: Record<string, unknown> }
+    processingLimits: Record<string, number>
+    processing: Record<string, OperationSchema>
+    grammarCatalog?: { schema: ResolvedSchema; value: Record<string, unknown> }
   }
-
-function invalid(path: string): never {
-  throw new TypeError('Invalid contract manifest: ' + path)
-}
-
-function record(value: unknown, path: string): Record<string, unknown> {
-  if (!isRecord(value)) invalid(path)
-  return value
-}
-
-function string(value: unknown, path: string): string {
-  if (typeof value !== 'string') invalid(path)
-  return value
-}
-
-function integer(value: unknown, path: string): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    invalid(path)
-  }
-
-  return value
-}
-
-function positive(value: unknown, path: string): number {
-  const result = integer(value, path)
-  if (result === 0) invalid(path)
-  return result
-}
 
 function wasmTypes(value: unknown, path: string): WasmType[] {
   return strings(value, path).map((type, index) => {
@@ -130,41 +124,6 @@ function operationResult(value: unknown, path: string): OperationResult {
   }
 
   return value
-}
-
-function boolean(value: unknown, path: string): boolean {
-  if (typeof value !== 'boolean') invalid(path)
-  return value
-}
-
-function strings(value: unknown, path: string): string[] {
-  if (!Array.isArray(value)) invalid(path)
-  return value.map((entry, index) => string(entry, `${path}[${index}]`))
-}
-
-function entries<T>(
-  value: unknown,
-  path: string,
-  parse: (value: unknown, path: string) => T
-): Record<string, T> {
-  return Object.fromEntries(
-    Object.entries(record(value, path)).map(([key, entry]) => [
-      key,
-      parse(entry, `${path}.${key}`)
-    ])
-  )
-}
-
-function schema(value: unknown, path: string): RawSchema {
-  const result = record(value, path)
-
-  try {
-    shape(result)
-  } catch (cause) {
-    throw new TypeError('Invalid contract schema: ' + path, { cause })
-  }
-
-  return result
 }
 
 const nodeRoles = ['block', 'inline', 'structural', 'opaque'] as const
@@ -220,7 +179,20 @@ function structure(value: unknown, path: string): NodeStructure {
       invalid(path + '.children.kind')
   }
 
-  return { role: role(input.role, path + '.role'), children: result }
+  const placement = { role: role(input.role, path + '.role'), children: result }
+  if (input.parents === undefined) return placement
+
+  const parents = strings(input.parents, path + '.parents')
+
+  if (
+    !parents.length ||
+    parents.some(parent => !parent) ||
+    new Set(parents).size !== parents.length
+  ) {
+    invalid(path + '.parents')
+  }
+
+  return { ...placement, parents: parents.sort() }
 }
 
 export function parseNodeManifest(value: unknown): NodeManifest {
@@ -232,7 +204,7 @@ export function parseNodeManifest(value: unknown): NodeManifest {
 
       return {
         group: string(node.group, path + '.group'),
-        schema: schema(node.schema, path + '.schema'),
+        schema: parseSchema(node.schema, path + '.schema'),
         structure: structure(node.structure, path + '.structure')
       }
     })
@@ -293,8 +265,9 @@ function parseProtocol(
 ): ProtocolManifest {
   const abi = record(input.abi, '$.abi')
   const result: ProtocolManifest = {
+    documentFormat: parseDocumentFormat(input.documentFormat),
     abi: {
-      error: schema(abi.error, '$.abi.error'),
+      error: parseSchema(abi.error, '$.abi.error'),
       operations: entries(abi.operations, '$.abi.operations', (value, path) => {
         const operation = record(value, path)
 
@@ -311,6 +284,7 @@ function parseProtocol(
           operation.configuration,
           path + '.configuration'
         )
+
         if (configuration !== (result === 'configuration')) {
           invalid(path + '.configuration')
         }
@@ -358,11 +332,11 @@ function parseProtocol(
         }
       })
     },
-    schemas: entries(input[schemaField], '$.' + schemaField, schema),
-    directions: entries(input.directions, '$.directions', (value, path) => {
-      if (value !== 'request' && value !== 'response') invalid(path)
-      return value
-    })
+    schemas: entries(
+      input[schemaField],
+      '$.' + schemaField,
+      parseOperationSchema
+    )
   }
 
   for (const [name, operation] of Object.entries(result.abi.operations)) {
@@ -378,12 +352,7 @@ function parseProtocol(
     }
   }
 
-  validateOperationSchemas(
-    result.abi.operations,
-    result.schemas,
-    result.directions,
-    schemaField
-  )
+  validateOperationSchemas(result.abi.operations, result.schemas, schemaField)
 
   return result
 }
@@ -393,23 +362,25 @@ export function parseParserManifest(value: unknown): ParserManifest {
 
   return {
     ...parseProtocol(input, 'schemas'),
-    grammarCatalog: schema(input.grammarCatalog, '$.grammarCatalog')
+    grammarCatalog: parseSchema(input.grammarCatalog, '$.grammarCatalog')
   }
 }
 
 export function parseArtifactManifest(value: unknown): ArtifactManifest {
   const input = record(value, '$')
   const metadata = parseArtifactMetadata(input)
-  const { abi, schemas, directions } = parseProtocol(input, 'processing')
+  const { documentFormat, abi, schemas } = parseProtocol(input, 'processing')
   const processingOperations = strings(
     input.processingOperations,
     '$.processingOperations'
   )
   const seen = new Set<string>()
+
   for (const name of processingOperations) {
     if (!Object.hasOwn(abi.operations, name) || seen.has(name)) {
       invalid('$.processingOperations')
     }
+
     seen.add(name)
   }
 
@@ -418,90 +389,93 @@ export function parseArtifactManifest(value: unknown): ArtifactManifest {
       ? undefined
       : record(input.grammarCatalog, '$.grammarCatalog')
 
+  const { nodes } = parseNodeManifest(input)
+
   return {
     ...metadata,
-    ...parseNodeManifest(input),
+    nodes,
+    payloadLayout: parsePayloadLayout(input.payloadLayout, nodes),
+    documentFormat,
     ...(catalog && {
       grammarCatalog: {
-        schema: schema(catalog.schema, '$.grammarCatalog.schema'),
+        schema: parseSchema(catalog.schema, '$.grammarCatalog.schema'),
         value: record(catalog.value, '$.grammarCatalog.value')
       }
     }),
     abi,
     processingOperations,
-    processing: schemas,
-    directions
+    processingLimits: entries(
+      input.processingLimits,
+      '$.processingLimits',
+      (value, path) => {
+        const limit = integer(value, path)
+        if (limit > 0xffffffff) invalid(path)
+        return limit
+      }
+    ),
+    processing: schemas
   }
 }
 
-/** Every exported processing type must describe an operation or a reachable helper. */
-export function validateOperationSchemas(
-  operations: Readonly<
-    Record<
-      string,
-      Pick<
-        Operation,
-        'requestSchema' | 'responseSchema' | 'projectionResponses'
-      >
-    >
-  >,
-  processing: Readonly<Record<string, RawSchema>>,
-  directions: Readonly<Record<string, Direction>>,
+type OperationUses = Readonly<
+  Record<
+    string,
+    Pick<Operation, 'requestSchema' | 'responseSchema' | 'projectionResponses'>
+  >
+>
+
+type OperationSchemas = Readonly<Record<string, OperationSchema>>
+
+/** Protocol subsets keep just the registrations reachable from their operation signatures. */
+export function selectOperationSchemas(
+  operations: OperationUses,
+  schemas: OperationSchemas,
   schemaField = 'processing'
-): void {
-  for (const name of new Set([
-    ...Object.keys(processing),
-    ...Object.keys(directions)
-  ])) {
-    if (!Object.hasOwn(processing, name) || !Object.hasOwn(directions, name)) {
-      invalid(`$.directions.${name}`)
-    }
+): Record<string, OperationSchema> {
+  const reached = new Map<string, Set<Direction>>()
+  const references = new Map<string, string[]>()
+
+  for (const [name, schema] of Object.entries(schemas)) {
+    if (schema.name !== name) invalid(`$.${schemaField}.${name}.name`)
   }
 
-  const reached = new Set<string>()
+  contractModule(Object.values(schemas))
 
-  function visit(value: Shape, direction: Direction): void {
-    if (value.name && Object.hasOwn(processing, value.name)) {
-      if (directions[value.name] !== direction) {
-        invalid(`$.directions.${value.name}`)
-      }
-
-      reached.add(value.name)
-    }
-
-    switch (value.kind) {
-      case 'nullable':
-        visit(value.inner, direction)
-        break
-
-      case 'array':
-        visit(value.items, direction)
-        break
-
-      case 'object':
-        for (const field of value.fields) visit(field.shape, direction)
-        break
-
-      case 'union':
-        for (const variant of value.variants) visit(variant, direction)
-        break
-    }
-  }
-
-  function visitSchema(reference: string, direction: Direction, path: string) {
+  function mark(name: string, direction: Direction, path: string) {
     if (
-      !Object.hasOwn(processing, reference) ||
-      directions[reference] !== direction
+      !Object.hasOwn(schemas, name) ||
+      !schemas[name]!.directions.includes(direction)
     ) {
       invalid(path)
     }
 
-    reached.add(reference)
-    visit(shape(processing[reference]), direction)
+    const directions = reached.get(name) ?? new Set<Direction>()
+    directions.add(direction)
+    reached.set(name, directions)
+  }
+
+  function visitSchema(name: string, direction: Direction, path: string) {
+    mark(name, direction, path)
+
+    let helpers = references.get(name)
+    if (!helpers) {
+      helpers = inspectSchema(
+        schemas[name]!,
+        `$.${schemaField}.${name}`
+      ).referenced
+      references.set(name, helpers)
+    }
+
+    for (const helper of helpers) {
+      if (Object.hasOwn(schemas, helper)) {
+        mark(helper, direction, `$.${schemaField}.${helper}.directions`)
+      }
+    }
   }
 
   for (const [name, operation] of Object.entries(operations)) {
     const path = `$.abi.operations.${name}`
+
     for (const direction of ['request', 'response'] as const) {
       const field = `${direction}Schema` as const
       const reference = operation[field]
@@ -517,9 +491,33 @@ export function validateOperationSchemas(
     }
   }
 
-  for (const name of Object.keys(processing)) {
-    if (!reached.has(name)) {
+  return Object.fromEntries(
+    Object.entries(schemas).flatMap(([name, schema]) => {
+      const used = reached.get(name)
+      if (!used) return []
+
+      const directions = schema.directions.filter(direction =>
+        used.has(direction)
+      )
+      return [[name, { ...schema, directions }]]
+    })
+  )
+}
+
+export function validateOperationSchemas(
+  operations: OperationUses,
+  schemas: OperationSchemas,
+  schemaField = 'processing'
+): void {
+  const selected = selectOperationSchemas(operations, schemas, schemaField)
+
+  for (const [name, schema] of Object.entries(schemas)) {
+    if (!Object.hasOwn(selected, name)) {
       invalid(`$.${schemaField}.${name}: unreachable operation schema`)
+    }
+
+    if (schema.directions.length !== selected[name]!.directions.length) {
+      invalid(`$.${schemaField}.${name}.directions: unused direction`)
     }
   }
 }
@@ -538,6 +536,11 @@ function parseDocumentLimits(
   }
 }
 
-export function parseCoreManifest(value: unknown): { limits: DocumentLimits } {
-  return { limits: parseDocumentLimits(record(value, '$').limits) }
+export function parseCoreManifest(value: unknown) {
+  const input = record(value, '$')
+
+  return {
+    documentFormat: parseDocumentFormat(input.documentFormat),
+    limits: parseDocumentLimits(input.limits)
+  }
 }

@@ -55,10 +55,6 @@
     },
     {
       "owner": "profile-traq",
-      "path": "packages/profiles/traq/crates/features/src/generated/v1.json"
-    },
-    {
-      "owner": "profile-traq",
       "path": "packages/profiles/traq/go/v1.json"
     },
     {
@@ -76,14 +72,6 @@
     {
       "owner": "runtime-traq",
       "path": "packages/runtimes/traq/crates/c-api/src/generated_contract.rs"
-    },
-    {
-      "owner": "runtime-traq",
-      "path": "packages/runtimes/traq/crates/wire/src/generated_frame.rs"
-    },
-    {
-      "owner": "runtime-traq",
-      "path": "packages/runtimes/traq/crates/wire/src/generated_layout.rs"
     },
     {
       "owner": "runtime-traq",

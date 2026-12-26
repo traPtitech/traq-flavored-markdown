@@ -51,8 +51,8 @@ A document is `{ source, children }`; a node is
 source. Node identities are independent of Rust type names and package paths.
 CommonMark, optional extensions, and traQ contracts have separate owners.
 Generated TypeScript `NodeDefinition` values combine kind, payload validator, role,
-and child-structure constraints;
-the profile publishes their wire union. The TypeScript host assembles its
+allowed children and required direct parents. The profile publishes their wire
+union. The TypeScript host assembles its
 `DocumentSchema` from the selected definitions and the Go host supplies the
 selected payload factories.
 
@@ -62,14 +62,15 @@ contracts; response schemas use serialization contracts. Unsupported constraints
 and generated-name collisions fail generation. Output manifests define the
 managed source files, so generation and stale-output checks use the same plan.
 
-Payload guards alone do not validate tree shape or source spans. TypeScript
-`Document` checks and owns an immutable snapshot before analysis or
-rendering against an independent `DocumentSchema`. Parsing and processing return
-this owner by default. Rust uses `Document` and borrows it as `&Document`; Go's
-`Document` retains a read-only tree and checked wire snapshot. These values allow consumers to reuse the
-boundary guarantee. User-owned mutable trees are not frozen or cached by identity.
-Known parent constraints apply to custom nodes as well; custom TypeScript nodes
-must declare their role before the context is validated. The Wasm wire codec
+TypeScript codecs use `createDocument({ input, schema, limits })` from the core
+SPI to validate spans, payloads and tree structure and own an immutable snapshot.
+Parsing and processing return a typed view. Calling `schema.validate(document)`
+checks that snapshot against another set of definitions and preserves node
+identity and syntax records. Each view retains its own validation result.
+Custom node declarations supply roles for parent constraints. A node with
+required parents must have a known direct parent of an allowed kind, even in an
+open schema. Rust borrows a `Document` as `&Document`. Go retains a read-only
+tree and checked wire snapshot. The Wasm wire codec
 accepts the SDK's closed set of built-in contracts.
 
 ## Artifact identity and transport
@@ -79,14 +80,44 @@ shared operations, argument shapes, required exports, and schemas for host bindi
 The traQ Wasm exporter uses that contract alongside the concrete node contracts,
 grammar catalog, and traQ processing schemas. During assembly it verifies that
 its parser contract matches the SDK contract. The TypeScript transport and core
-Go binding use the generated descriptors. Each reply has exactly one outcome: `{ ok: value }` or
-`{ error: { code, message, resource?, path?, offset?, span?, phase?, rule?, payloadType? } }`.
-The generated error schema validates both host decoders; rule failures retain
-their parser phase, registered rule, payload type, and source location.
+Go binding use the generated descriptors. Each reply contains either `ok` or
+`error`. Errors carry a code and message. The generated contract also supports
+`path`, `nodePath`, `offset`, `span`, `phase`, `rule` and `payloadType`.
+`nodePath` is a sequence of zero-based child indices, independent of payload
+fields. The public operation identifies the caller's entry point, with the
+underlying runtime operation preserved in the cause when it differs.
+
+Every `resource_limit` reports a nonempty `resource` and a numeric `limit`.
+A measured `actual` is optional because a reader can stop before scanning an
+entire input. A limit of zero is meaningful. The traQ processing extension
+includes its origin byte and projection job limits in its contract identity.
+
+Grammar selection failures use `invalid_grammar`, malformed request data uses
+`invalid_request`, and rule violations use `invalid_rule_output`. An invalid
+source edit uses `invalid_edit`. Errors from host output mappings propagate
+directly to the caller.
 
 The [SDK binding generator](../scripts/codegen/abi.ts) defines the host ceilings
 and emits them for both TypeScript and Go. Each binding applies those ceilings
 alongside the limits advertised by the Wasm artifact.
+
+The [frame declarations](../../protocol/crates/frame/src/lib.rs) define the
+ordered fields and marker tags for TFMB documents and TFMR replies. Rust
+derives typed field accessors from these declarations. The core, parser and
+artifact exporters include the same `documentFormat` for host code generation
+and contract identity.
+
+Each operation names its request, response and projection result schemas.
+The [Rust registry](../../../tools/contracts/rust/src/manifest.rs) records
+both directions when a type has the same declaration for reading and writing.
+Each protocol selects the directions used by its operations, including those
+of transitively referenced helper types. The binding generators emit each
+shared declaration once.
+
+The Rust payload resolver assigns kind IDs and field positions from the
+selected node catalogs. The wire build embeds its result from Cargo's
+`OUT_DIR`. Assembly checks the exported `payloadLayout` against the host
+schemas and the actual layout embedded in Wasm.
 
 The semantic contract ID covers the ABI, node and processing schemas,
 binary layout, `sourceText` mapping, grammar catalog and limits. The catalog includes supported order names

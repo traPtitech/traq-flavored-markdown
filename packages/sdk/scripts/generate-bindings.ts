@@ -24,7 +24,7 @@ import { processingFiles } from './codegen/processing.ts'
 import { exportParserContract } from './parser-contract.ts'
 
 function sdkOutputManifest(manifest: ParserManifest) {
-  const files = processingFiles(manifest.schemas, manifest.directions, {
+  const files = processingFiles(manifest.schemas, {
     name: 'protocol',
     catalogSchema: manifest.grammarCatalog
   })
@@ -39,7 +39,7 @@ function sdkOutputManifest(manifest: ParserManifest) {
       [
         manifest.grammarCatalog,
         ...Object.values(manifest.schemas),
-        { ...manifest.abi.error, title: 'MarkdownError' }
+        { ...manifest.abi.error, name: 'MarkdownError' }
       ],
       {
         ids: ['GroupId', 'PluginId', 'RuleId'],
@@ -53,9 +53,12 @@ function sdkOutputManifest(manifest: ParserManifest) {
   plan.add(
     'sdk',
     kotlinSource('sdk', 'sdk/internal/GeneratedFrame.kt'),
-    kotlinFrame()
+    kotlinFrame(manifest.documentFormat)
   )
-  files.set('typescript/src/generated/frame.ts', tsFrame())
+  files.set(
+    'typescript/src/generated/frame.ts',
+    tsFrame(manifest.documentFormat)
+  )
 
   for (const [name, source] of files) {
     plan.add(

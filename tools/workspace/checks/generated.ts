@@ -115,17 +115,22 @@ export async function checkGenerated(
 
     const changes = generatedChanges(source, expected)
     if (changes.length) {
-      throw new Error(`Generated files are out of date:\n${changes.join('\n')}`)
+      throw new Error(
+        `Generated files are out of date:\n${changes.join('\n')}\nRun bun run generate.`
+      )
     }
   })
 }
 
 /** Check exactly one artifact owner, including added and retired outputs. */
-export function checkGeneratedOwner(owner: PackageName) {
+export function checkGeneratedOwner(
+  owner: PackageName,
+  generate = generateBindings
+) {
   if (!hasBindings(owner)) return Promise.resolve()
 
   return checkGenerated(
-    outputRoot => generateBindings(owner, undefined, outputRoot),
+    outputRoot => generate(owner, undefined, outputRoot),
     undefined,
     repositoryRoot,
     owner

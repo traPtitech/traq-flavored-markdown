@@ -13,7 +13,7 @@ import {
 } from '../../../../tools/contracts/emitters/source.ts'
 import { emitContractValidators } from '../../../../tools/contracts/emitters/typescript-validators.ts'
 import { emitTypeScriptDeclarations } from '../../../../tools/contracts/emitters/typescript.ts'
-import { normalizeContracts } from '../../../../tools/contracts/model/ir.ts'
+import { contractModule } from '../../../../tools/contracts/model/ir.ts'
 import {
   type ParserManifest,
   wasmPageBytes
@@ -34,8 +34,8 @@ export function abiFiles(manifest: ParserManifest) {
     ])
   )
   const { exports } = manifest.abi
-  const error = { ...manifest.abi.error, title: 'WireError' }
-  const contracts = normalizeContracts([error], { WireError: 'response' })
+  const error = { ...manifest.abi.error, name: 'WireError' }
+  const contracts = contractModule([error])
   const codes = contracts.definitions.get('ErrorCode')?.shape
   if (codes?.kind !== 'enum') {
     throw new Error('ABI must define ErrorCode as a string enum')
@@ -119,7 +119,7 @@ export function abiFiles(manifest: ParserManifest) {
           collapseNullable: true
         }),
         goFragment(errorAliases(codes.values, phases.values), ['binding']),
-        goFragment(wireErrorDecoder(), ['json', 'binding', 'ast'])
+        goFragment(wireErrorDecoder(), ['json', 'binding', 'ast', 'fmt'])
       )
     )
   )
@@ -174,10 +174,15 @@ function wireErrorDecoder() {
           'return nil, err'
         )
       ),
-      'result := &binding.Error{Code:ErrorCode(value.Code), Message:value.Message, Offset:value.Offset}',
+      'result := &binding.Error{Code:ErrorCode(value.Code), Message:value.Message, Offset:value.Offset, Limit:value.Limit, Actual:value.Actual}',
       strings.map(name =>
         block(`if value.${name} != nil {`, `result.${name} = *value.${name}`)
       ),
+      block(
+        'if result.Code == ErrorCodeResourceLimit && (result.Resource == "" || result.Limit == nil) {',
+        'return nil, fmt.Errorf("resource_limit requires resource and limit")'
+      ),
+      block('if value.NodePath != nil {', 'result.NodePath = *value.NodePath'),
       block(
         'if value.Phase != nil {',
         'result.Phase = ParsePhase(*value.Phase)'

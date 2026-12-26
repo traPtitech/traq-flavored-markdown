@@ -6,7 +6,8 @@ import { $ } from 'bun'
 import { readManifest } from '../../../../tools/contracts/io/io.ts'
 import {
   parseArtifactManifest,
-  parseParserManifest
+  parseParserManifest,
+  selectOperationSchemas
 } from '../../../../tools/contracts/model/manifest.ts'
 import { isRecord } from '../../../../tools/workspace/infrastructure/json.ts'
 import {
@@ -102,11 +103,9 @@ export function assertNoHostPaths(bytes: Uint8Array) {
   }
 }
 
-export async function buildWasm() {
+export async function buildWasm(contracts: string) {
   const [manifest, parser] = await Promise.all([
-    exportNodeContracts().then(directory =>
-      readManifest(directory, parseArtifactManifest)
-    ),
+    readManifest(contracts, parseArtifactManifest),
     readManifest(parserContractDirectory(), parseParserManifest)
   ])
   if (manifest.contractId !== semanticContractId(manifest)) {
@@ -114,14 +113,18 @@ export async function buildWasm() {
   }
 
   const protocolId = parserProtocolId(parser)
+  const operations = selectEntries(
+    manifest.abi.operations,
+    parser.abi.operations
+  )
   const runtimeParser = {
+    documentFormat: manifest.documentFormat,
     abi: {
       ...manifest.abi,
-      operations: selectEntries(manifest.abi.operations, parser.abi.operations),
+      operations,
       exports: selectEntries(manifest.abi.exports, parser.abi.exports)
     },
-    schemas: selectEntries(manifest.processing, parser.schemas),
-    directions: selectEntries(manifest.directions, parser.directions)
+    schemas: selectOperationSchemas(operations, manifest.processing)
   }
   if (
     protocolId !== parserProtocolId(runtimeParser) ||
@@ -132,14 +135,15 @@ export async function buildWasm() {
     )
   }
 
+  const processingId = extensionProtocolId(
+    manifest,
+    new Set(manifest.processingOperations)
+  )
   await cargo({
     CARGO_ENCODED_RUSTFLAGS: await wasmRustFlags(),
     MARKDOWN_CONTRACT_ID: manifest.contractId,
     MARKDOWN_PROTOCOL_ID: protocolId,
-    MARKDOWN_PROCESSING_ID: extensionProtocolId(
-      manifest,
-      new Set(manifest.processingOperations)
-    )
+    MARKDOWN_PROCESSING_ID: processingId
   })`cargo build --locked --release --target wasm32-unknown-unknown -p traq-markdown-wasm`
 
   const wasm = path.join(
@@ -149,9 +153,15 @@ export async function buildWasm() {
     'traq_markdown_wasm.wasm'
   )
 
-  assertNoHostPaths(await Bun.file(wasm).bytes())
+  const bytes = await Bun.file(wasm).bytes()
+  assertNoHostPaths(bytes)
   const { readWasmMetadata } = await import('./wasm-contract.ts')
-  const metadata = await readWasmMetadata(await Bun.file(wasm).bytes())
+  const abi = {
+    exports: manifest.abi.exports,
+    processingId,
+    payloadLayout: manifest.payloadLayout
+  }
+  const metadata = await readWasmMetadata(bytes, abi)
   if (
     metadata.contractId !== manifest.contractId ||
     metadata.protocolId !== protocolId ||
@@ -165,7 +175,7 @@ export async function buildWasm() {
     )
   }
 
-  return wasm
+  return { bytes, abi }
 }
 
 function selectEntries<T>(
@@ -179,9 +189,9 @@ function selectEntries<T>(
 
 export async function exportNodeContracts() {
   const contracts = nodeContractsDirectory()
-  await cargo()`cargo run --locked --release -p traq-markdown-wasm --features contracts --bin export-node-contracts -- ${contracts}`
+  await cargo()`cargo run --locked --release -p traq-markdown-wasm --no-default-features --features contracts --bin export-node-contracts -- ${contracts}`
   const file = path.join(contracts, 'contracts.json')
-  const manifest = await Bun.file(file).json()
+  const manifest = await readManifest(contracts, parseArtifactManifest)
   manifest.contractId = semanticContractId(manifest)
   await Bun.write(file, JSON.stringify(manifest, null, 2) + '\n')
   return contracts

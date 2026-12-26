@@ -3,14 +3,29 @@ import {
   sourceFile
 } from '../../../../tools/contracts/emitters/source.ts'
 import { OutputManifest } from '../../../../tools/contracts/io/output-manifest.ts'
+import {
+  jsonArray,
+  jsonObject,
+  jsonString
+} from '../../../../tools/workspace/infrastructure/json.ts'
 import { kotlinSource } from '../../../../tools/workspace/paths.ts'
-import commonmark from '../../commonmark/recipes/commonmark.json' with { type: 'json' }
-import v1 from '../recipes/v1.json' with { type: 'json' }
-import { deriveRecipe } from './recipes.ts'
+
+function parseRecipe(input: unknown) {
+  const recipe = jsonObject(input, 'v1')
+  const plugins = jsonArray(recipe.plugins, 'v1.plugins').map((item, index) => {
+    const selection = jsonObject(item, `v1.plugins[${index}]`)
+    const plugin = jsonString(selection.plugin, 'plugin')
+    if (selection.variant === undefined) return { plugin }
+
+    return { plugin, variant: jsonString(selection.variant, 'variant') }
+  })
+
+  return { order: jsonString(recipe.order, 'v1.order'), plugins }
+}
 
 // Kotlin/Native has no classpath. Embed the same recipe used by the other hosts.
-export function planProfileBindings() {
-  const recipe = deriveRecipe(commonmark, v1)
+export function planProfileBindings(input: unknown) {
+  const recipe = parseRecipe(input)
   const json = JSON.stringify(recipe, null, 2) + '\n'
   const quote = (value: string) => JSON.stringify(value).replaceAll('$', '\\$')
   const plugins = recipe.plugins.map(({ plugin, variant }) => {
@@ -20,11 +35,6 @@ export function planProfileBindings() {
 
   return new OutputManifest()
     .add('profile-traq', 'packages/profiles/traq/go/v1.json', json)
-    .add(
-      'profile-traq',
-      'packages/profiles/traq/crates/features/src/generated/v1.json',
-      json
-    )
     .add(
       'profile-traq',
       'packages/profiles/traq/typescript/src/generated/recipe.ts',

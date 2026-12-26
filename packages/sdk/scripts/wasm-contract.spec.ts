@@ -52,3 +52,22 @@ test('bundled Wasm check rejects a stale contract ID', async () => {
     'Bundled Go Wasm contract is out of date'
   )
 })
+
+test('the bundled layout is checked even when its declared ID is unchanged', async () => {
+  const wasm = await Bun.file(
+    path.join(runtimeTraqRoot, 'go', 'parser.wasm')
+  ).bytes()
+  const stale = new Uint8Array(wasm)
+  const kind = '["commonmark.blockquote",{"object":[]}]'
+  const offset = Buffer.from(stale).indexOf(kind)
+  expect(offset).toBeGreaterThanOrEqual(0)
+  stale.set(
+    new TextEncoder().encode(kind.replace('blockquote', 'Blockquote')),
+    offset
+  )
+
+  expect(await readWasmMetadata(stale)).toEqual(await readWasmMetadata(wasm))
+  await expect(assertBundledWasmMatches(wasm, stale)).rejects.toThrow(
+    'Bundled Go Wasm contract is out of date'
+  )
+})

@@ -1,4 +1,8 @@
-import { type RawSchema, type Shape, shape } from './schema.ts'
+import { isDeepStrictEqual } from 'node:util'
+
+import { invalid } from './input.ts'
+import type { ResolvedSchema } from './ir.ts'
+import { type Shape, expandSchema } from './schema.ts'
 
 export type Layout =
   | 'string'
@@ -7,10 +11,12 @@ export type Layout =
   | 'float'
   | { nullable: Layout }
   | { array: Layout }
-  | { object: [string, Layout][] }
-  | { choice: Layout[] }
+  | { object: readonly (readonly [string, Layout])[] }
+  | { choice: readonly Layout[] }
   | { literal: string }
-  | { variants: string[] }
+  | { variants: readonly string[] }
+
+export type PayloadLayout = readonly (readonly [kind: string, layout: Layout])[]
 
 export function layout(value: Shape): Layout {
   switch (value.kind) {
@@ -60,10 +66,11 @@ export function layout(value: Shape): Layout {
       const variants = value.variants.map(variant => {
         const tag =
           variant.kind === 'object' &&
-          variant.fields.find(field => field.name === 'type')?.shape
+          variant.fields.find(field => field.name === value.discriminator)
+            ?.shape
 
         if (!tag || tag.kind !== 'literal') {
-          throw new Error('Binary union needs a type discriminator')
+          throw new Error('Binary union needs a literal discriminator')
         }
 
         return { tag: tag.value, layout: layout(variant) }
@@ -78,9 +85,28 @@ export function layout(value: Shape): Layout {
   }
 }
 
-/** Array indices are kind IDs. Only schema semantics determine their order. */
-export function binaryLayout(nodes: Record<string, { schema: RawSchema }>) {
-  return Object.keys(nodes)
-    .sort()
-    .map(kind => [kind, layout(shape(nodes[kind]!.schema))] as const)
+/** Check that host codecs can use the exact kind IDs and fields exported by Rust. */
+export function parsePayloadLayout(
+  value: unknown,
+  nodes: Record<string, { schema: ResolvedSchema }>
+): PayloadLayout {
+  const names = Object.keys(nodes).sort()
+
+  if (
+    !Array.isArray(value) ||
+    value.length !== names.length ||
+    names.length > 65536
+  ) {
+    invalid('$.payloadLayout')
+  }
+
+  for (const [id, name] of names.entries()) {
+    const expected = layout(expandSchema(nodes[name]!.schema))
+
+    if (!isDeepStrictEqual(value[id], [name, expected])) {
+      invalid('$.payloadLayout[' + id + ']')
+    }
+  }
+
+  return value as PayloadLayout
 }

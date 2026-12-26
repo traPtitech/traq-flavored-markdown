@@ -5,16 +5,20 @@ import { expect, test } from 'bun:test'
 
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import { repositoryRoot } from '../../workspace/paths.ts'
-import {
-  emitGoDeclarations,
-  goContract,
-  goFile,
-  goNodes,
-  mergeGo
-} from '../emitters/go.ts'
+import { emitGoDeclarations, goFile, goNodes } from '../emitters/go.ts'
 import { runCommand } from '../io/io.ts'
-import { normalizeContracts } from '../model/ir.ts'
-import type { RawSchema } from '../model/schema.ts'
+import { OutputManifest, applyOutputManifest } from '../io/output-manifest.ts'
+import {
+  type ContractField,
+  type ContractShape,
+  type ResolvedSchema,
+  contractModule
+} from '../model/ir.ts'
+import { object, ref, schema, uint } from './fixtures.ts'
+
+function declarations(...schemas: ResolvedSchema[]) {
+  return emitGoDeclarations(contractModule(schemas))
+}
 
 async function writeModule(directory: string) {
   const root = repositoryRoot.replaceAll('\\', '/')
@@ -33,26 +37,34 @@ async function writeModule(directory: string) {
   )
 }
 
+test('the output writer supports generic methods from the workspace Go toolchain', async () => {
+  await withTempDirectory('gofmt-', async root => {
+    const file = 'example.go'
+    const source =
+      'package example\ntype S struct{}\nfunc (s S) Map[T any](v T)T{return v}'
+
+    await applyOutputManifest(
+      root,
+      new OutputManifest().add('sdk', file, source)
+    )
+
+    expect(await Bun.file(path.join(root, file)).text()).toContain(
+      'func (s S) Map[T any](v T) T { return v }'
+    )
+  })
+})
+
 test('named scalar contracts preserve strict decoding and bounded round trips', async () => {
-  const schemas: RawSchema[] = [
-    { title: 'Identity', type: 'string', minLength: 1, maxLength: 2 },
-    {
-      title: 'Count',
-      type: 'integer',
-      format: 'uint8',
-      minimum: 1,
-      maximum: 3
-    },
-    { title: 'Enabled', type: 'boolean' }
-  ]
+  const scalars = declarations(
+    schema('Identity', { kind: 'string', minLength: 1, maxLength: 2 }),
+    schema('Count', uint('uint8', 1, 3)),
+    schema('Enabled', { kind: 'boolean' })
+  )
 
   await withTempDirectory('go-scalars-', async directory => {
     await writeModule(directory)
 
-    await write(
-      `${directory}/contract.go`,
-      goFile('contract', emitGoDeclarations(normalizeContracts(schemas)))
-    )
+    await write(`${directory}/contract.go`, goFile('contract', scalars))
 
     await write(
       `${directory}/contract_test.go`,
@@ -81,95 +93,68 @@ func TestScalars(t *testing.T) {
 }, 60_000)
 
 test('string enums retain their values in named Go types', () => {
-  expect(
-    goContract({
-      title: 'LookupKind',
-      type: 'string',
-      enum: ['user', 'group']
-    }).source
-  ).toContain('type LookupKind string')
+  const { source } = declarations(
+    schema('LookupKind', { kind: 'enum', values: ['user', 'group'] }),
+    schema('StampAnimation', { kind: 'enum', values: ['rotate', 'rotate-inv'] })
+  )
 
-  expect(
-    goContract({
-      title: 'LookupKind',
-      type: 'string',
-      enum: ['user', 'group']
-    }).source
-  ).toContain('LookupKindGroup LookupKind = "group"')
-
-  expect(
-    goContract({
-      title: 'StampAnimation',
-      type: 'string',
-      enum: ['rotate', 'rotate-inv']
-    }).source
-  ).toContain('StampAnimationRotateInv StampAnimation = "rotate-inv"')
+  expect(source).toContain('type LookupKind string')
+  expect(source).toContain('LookupKindGroup LookupKind = "group"')
+  expect(source).toContain(
+    'StampAnimationRotateInv StampAnimation = "rotate-inv"'
+  )
 })
 
 test('Go emission carries imports and rejects colliding generated names', () => {
-  const definition = goContract({
-    title: 'Mode',
-    type: 'string',
-    enum: ['fmt.Error', 'ast.Node']
-  })
+  const definition = declarations(
+    schema('Mode', { kind: 'enum', values: ['fmt.Error', 'ast.Node'] })
+  )
 
   expect([...definition.imports].sort()).toEqual(['contract', 'json'])
   expect(goFile('contract', definition)).not.toContain('"fmt"')
 
   expect(() =>
-    goContract({
-      title: 'Collision',
-      type: 'object',
-      additionalProperties: false,
-      properties: { url: { type: 'string' }, URL: { type: 'string' } }
-    })
+    declarations(
+      schema(
+        'Collision',
+        object({ url: { kind: 'string' }, URL: { kind: 'string' } }, [
+          'url',
+          'URL'
+        ])
+      )
+    )
   ).toThrow('Conflicting Go identifier URL')
 
   expect(() =>
-    emitGoDeclarations(
-      normalizeContracts([
-        { title: 'Mode', type: 'string', enum: ['value'] },
-        { title: 'ModeValue', type: 'string' }
-      ])
+    declarations(
+      schema('Mode', { kind: 'enum', values: ['value'] }),
+      schema('ModeValue', { kind: 'string' })
     )
   ).toThrow('Conflicting Go identifier ModeValue')
 })
 
 test('generated Go contracts enforce object and enum schemas while decoding', async () => {
-  const schema: RawSchema = {
-    title: 'Envelope',
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-      kind: { $ref: '#/$defs/LookupKind' },
-      nested: { $ref: '#/$defs/Nested' },
-      entries: { type: 'array', items: { type: 'string' } },
-      optional: { type: 'boolean' }
-    },
-    required: ['kind', 'nested', 'entries'],
-    $defs: {
-      LookupKind: { type: 'string', enum: ['user', 'group'] },
-      Nested: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          count: {
-            type: 'integer',
-            format: 'uint8',
-            minimum: 0,
-            maximum: 255
-          }
-        },
-        required: ['count']
-      }
-    }
-  }
-
-  const definitions = Object.entries(schema.$defs ?? {}).map(
-    ([name, definition]) => goContract({ ...definition, title: name }, schema)
+  const envelope = schema(
+    'Envelope',
+    object(
+      {
+        kind: ref('LookupKind'),
+        nested: ref('Nested'),
+        entries: { kind: 'array', items: { kind: 'string' } },
+        optional: { kind: 'boolean' }
+      },
+      ['optional']
+    ),
+    [
+      {
+        name: 'LookupKind',
+        shape: { kind: 'enum', values: ['user', 'group'] }
+      },
+      { name: 'Nested', shape: object({ count: uint('uint8') }) }
+    ]
   )
 
-  const source = goFile('contract', mergeGo(...definitions, goContract(schema)))
+  const source = goFile('contract', declarations(envelope))
 
   const cases = [
     ['{"kind":"user","nested":{"count":255},"entries":[]}', true],
@@ -214,130 +199,128 @@ test('generated Go contracts enforce object and enum schemas while decoding', as
   })
 }, 60_000)
 
-test('tagged Rust unions generate typed Go variants and strict round trips', async () => {
-  const schema: RawSchema = {
-    title: 'StampData',
-    type: 'object',
-    additionalProperties: false,
-    properties: { kind: { $ref: '#/$defs/StampKind' } },
-    required: ['kind'],
-    $defs: {
-      StampKind: {
-        oneOf: [
-          {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              type: { type: 'string', const: 'normal' },
-              name: { type: 'string' }
-            },
-            required: ['type', 'name']
-          },
-          {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              type: { type: 'string', const: 'hex_color' },
-              name: { type: 'string' },
-              rgb: {
-                type: 'integer',
-                format: 'uint32',
-                minimum: 0,
-                maximum: 0xffffffff
-              }
-            },
-            required: ['type', 'name', 'rgb']
-          }
-        ]
-      }
-    }
-  }
+for (const tag of ['type', 'kind']) {
+  test(`tagged Rust unions round-trip in Go with ${tag} as the discriminator`, async () => {
+    const stamp = schema('StampData', object({ kind: ref('StampKind') }), [
+      {
+        name: 'StampKind',
+        shape: {
+          kind: 'union',
+          discriminator: tag,
+          variants: [
+            object({
+              [tag]: { kind: 'literal', value: 'normal' },
+              name: { kind: 'string' }
+            }),
+            ref('ColorAlias')
+          ]
+        }
+      },
+      { name: 'ColorAlias', shape: ref('ColorVariant') },
+      {
+        name: 'ColorVariant',
+        shape: object({
+          [tag]: ref('TagAlias'),
+          name: { kind: 'string' },
+          rgb: uint()
+        })
+      },
+      { name: 'TagAlias', shape: ref('HexColorTag') },
+      { name: 'HexColorTag', shape: { kind: 'literal', value: 'hex_color' } }
+    ])
 
-  const source = goFile(
-    'contract',
-    mergeGo(
-      goContract({ ...schema.$defs!.StampKind, title: 'StampKind' }, schema),
-      goContract(schema)
+    const source = goFile('contract', declarations(stamp))
+    expect(source).toContain('type ColorAlias = ColorVariant')
+    expect(source).toContain('type TagAlias = HexColorTag')
+
+    expect(goNodes([['example::StampData', stamp]], 'traq')).toContain(
+      'type StampKindHexColor struct'
     )
-  )
 
-  expect(goNodes([['example::StampData', schema]], 'traq')).toContain(
-    'type StampKindHexColor struct'
-  )
-
-  const testSource = `package contract
+    const color = JSON.stringify({ [tag]: 'hex_color', name: 'x', rgb: 7 })
+    const testSource = `package contract
 import ("encoding/json"; "testing")
 func TestStampKind(t *testing.T) {
  for _, raw := range []string{
-  "{\\"kind\\":{\\"type\\":\\"invalid\\",\\"name\\":\\"x\\"}}",
-  "{\\"kind\\":{\\"type\\":\\"normal\\"}}",
-  "{\\"kind\\":{\\"type\\":\\"normal\\",\\"name\\":\\"x\\",\\"rgb\\":0}}",
-  "{\\"kind\\":{\\"type\\":\\"hex_color\\",\\"name\\":\\"x\\",\\"rgb\\":4294967296}}",
+  "{\\"kind\\":{\\"${tag}\\":\\"invalid\\",\\"name\\":\\"x\\"}}",
+  "{\\"kind\\":{\\"${tag}\\":\\"normal\\"}}",
+  "{\\"kind\\":{\\"${tag}\\":\\"normal\\",\\"name\\":\\"x\\",\\"rgb\\":0}}",
+  "{\\"kind\\":{\\"${tag}\\":\\"hex_color\\",\\"name\\":\\"x\\",\\"rgb\\":4294967296}}",
  } {
   if err := json.Unmarshal([]byte(raw), new(StampData)); err == nil { t.Errorf("accepted %s", raw) }
  }
+ var alias ColorAlias
+ if err := json.Unmarshal([]byte(${JSON.stringify(color)}), &alias); err != nil { t.Fatal(err) }
+ var original ColorVariant = alias
+ if original.RGB != 7 { t.Fatalf("lost referenced color: %#v", original) }
+ if _, err := json.Marshal(TagAlias("invalid")); err == nil { t.Fatal("accepted invalid tag alias") }
+
  var stamp StampData
- if err := json.Unmarshal([]byte("{\\"kind\\":{\\"type\\":\\"hex_color\\",\\"name\\":\\"x\\",\\"rgb\\":0}}"), &stamp); err != nil { t.Fatal(err) }
+ if err := json.Unmarshal([]byte("{\\"kind\\":{\\"${tag}\\":\\"hex_color\\",\\"name\\":\\"x\\",\\"rgb\\":0}}"), &stamp); err != nil { t.Fatal(err) }
  if stamp.Kind.HexColor == nil || stamp.Kind.HexColor.RGB != 0 { t.Fatalf("unexpected variant: %#v", stamp.Kind) }
  raw, err := json.Marshal(stamp)
  if err != nil { t.Fatal(err) }
- if string(raw) != "{\\"kind\\":{\\"type\\":\\"hex_color\\",\\"name\\":\\"x\\",\\"rgb\\":0}}" { t.Fatalf("wrong round trip: %s", raw) }
+ if string(raw) != "{\\"kind\\":{\\"${tag}\\":\\"hex_color\\",\\"name\\":\\"x\\",\\"rgb\\":0}}" { t.Fatalf("wrong round trip: %s", raw) }
 }
 `
 
-  await withTempDirectory('go-union-', async directory => {
-    await writeModule(directory)
-    await write(`${directory}/contract.go`, source)
-    await write(`${directory}/contract_test.go`, testSource)
-    await runCommand(['go', 'test', './...'], directory)
-  })
-}, 60_000)
+    await withTempDirectory('go-union-', async directory => {
+      await writeModule(directory)
+      await write(`${directory}/contract.go`, source)
+      await write(`${directory}/contract_test.go`, testSource)
+      await runCommand(['go', 'test', './...'], directory)
+    })
+  }, 60_000)
+}
 
 test('request defaults omit invalid enum zeros and preserve valid explicit zero values', async () => {
-  const schema: RawSchema = {
-    title: 'Request',
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-      origin: { type: 'string', default: '' },
-      label: { type: 'string', default: 'fallback' },
-      enabled: { type: 'boolean', default: true },
-      whitespace: { $ref: '#/$defs/Whitespace', default: 'collapse' },
-      emptyChoice: { $ref: '#/$defs/EmptyChoice', default: 'fallback' },
-      inline: {
-        type: 'string',
-        enum: ['collapse', 'preserve'],
-        default: 'collapse'
-      },
-      literal: { type: 'string', const: 'fixed', default: 'fixed' },
-      count: {
-        type: 'integer',
-        format: 'uint16',
-        minimum: 0,
-        maximum: 10,
-        default: 2
-      },
-      percentage: {
-        type: 'number',
-        format: 'double',
-        minimum: 0,
-        maximum: 100
-      },
-      nullable: { type: ['string', 'null'] }
-    },
-    required: ['percentage'],
-    $defs: {
-      Whitespace: { type: 'string', enum: ['collapse', 'preserve'] },
-      EmptyChoice: { type: 'string', enum: ['', 'fallback'] }
-    }
+  const withDefault = (
+    name: string,
+    shape: ContractShape,
+    value: unknown
+  ): ContractField => ({ name, required: false, shape, default: value })
+
+  const whitespace: ContractShape = {
+    kind: 'enum',
+    values: ['collapse', 'preserve']
   }
+  const request = schema(
+    'Request',
+    {
+      kind: 'object',
+      fields: [
+        withDefault('origin', { kind: 'string' }, ''),
+        withDefault('label', { kind: 'string' }, 'fallback'),
+        withDefault('enabled', { kind: 'boolean' }, true),
+        withDefault('whitespace', ref('Whitespace'), 'collapse'),
+        withDefault('emptyChoice', ref('EmptyChoice'), 'fallback'),
+        withDefault('inline', whitespace, 'collapse'),
+        withDefault('literal', { kind: 'literal', value: 'fixed' }, 'fixed'),
+        withDefault('count', uint('uint16', 0, 10), 2),
+        {
+          name: 'percentage',
+          required: true,
+          shape: { kind: 'number', min: 0, max: 100 }
+        },
+        {
+          name: 'nullable',
+          required: false,
+          shape: { kind: 'nullable', inner: { kind: 'string' } }
+        }
+      ]
+    },
+    [
+      { name: 'Whitespace', shape: whitespace },
+      { name: 'EmptyChoice', shape: { kind: 'enum', values: ['', 'fallback'] } }
+    ]
+  )
 
   await withTempDirectory('go-defaults-', async directory => {
     await writeModule(directory)
 
     await write(
       `${directory}/contract.go`,
-      goFile('contract', emitGoDeclarations(normalizeContracts([schema])))
+      goFile('contract', declarations(request))
     )
 
     await write(
@@ -378,13 +361,7 @@ func TestRequest(t *testing.T) {
 }, 60_000)
 
 test('direct generated decoders reject duplicate keys and lossy Unicode repairs', async () => {
-  const schema: RawSchema = {
-    title: 'Text',
-    type: 'object',
-    additionalProperties: false,
-    properties: { value: { type: 'string' } },
-    required: ['value']
-  }
+  const text = schema('Text', object({ value: { kind: 'string' } }))
 
   const invalid = [
     String.raw`{"value":"a","value":"b"}`,
@@ -407,7 +384,7 @@ test('direct generated decoders reject duplicate keys and lossy Unicode repairs'
 
     await write(
       `${directory}/contract.go`,
-      goFile('contract', goContract(schema))
+      goFile('contract', declarations(text))
     )
 
     await write(
@@ -433,18 +410,15 @@ func TestDirectDecoder(t *testing.T) {
 }, 60_000)
 
 test('generated Go string bounds count Unicode scalars and preserve one-sided and zero bounds', async () => {
-  const schema: RawSchema = {
-    title: 'Text',
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-      value: { type: 'string', minLength: 2, maxLength: 2 },
-      lower: { type: 'string', minLength: 2 },
-      upper: { type: 'string', maxLength: 2 },
-      empty: { type: 'string', maxLength: 0 }
-    },
-    required: ['value', 'lower', 'upper', 'empty']
-  }
+  const text = schema(
+    'Text',
+    object({
+      value: { kind: 'string', minLength: 2, maxLength: 2 },
+      lower: { kind: 'string', minLength: 2 },
+      upper: { kind: 'string', maxLength: 2 },
+      empty: { kind: 'string', maxLength: 0 }
+    })
+  )
 
   const fields = { lower: '日😀字', upper: '', empty: '' }
 
@@ -484,7 +458,7 @@ test('generated Go string bounds count Unicode scalars and preserve one-sided an
 
     await write(
       directory + '/contract.go',
-      goFile('contract', goContract(schema))
+      goFile('contract', declarations(text))
     )
 
     await write(directory + '/contract_test.go', testSource)

@@ -2,9 +2,11 @@ import {
   type ContractDefinition,
   type ContractModule,
   type ContractShape,
-  normalizeContracts
+  type ResolvedSchema,
+  contractModule,
+  taggedVariants
 } from '../model/ir.ts'
-import { type RawSchema, quoted as q } from '../model/schema.ts'
+import { quoted as q } from '../model/schema.ts'
 import { decodeFields, decoder } from './go-decode.ts'
 import { GoNames, enumName, fieldName } from './go-names.ts'
 import {
@@ -83,26 +85,12 @@ function unionDeclaration(
   useImports(context, 'json', 'fmt', 'contract')
 
   const discriminator = shape.discriminator
-  if (!discriminator) {
-    throw new Error('Go unions require a string type tag: ' + name)
-  }
+  const tagField = fieldName(discriminator)
 
-  const variants = shape.variants.map(variant => {
-    if (variant.kind !== 'object') {
-      throw new Error('Go unions require tagged object variants: ' + name)
-    }
-
-    const tag = variant.fields.find(field => field.name === discriminator)
-    if (!tag || tag.shape.kind !== 'literal') {
-      throw new Error('Go unions require a string type tag: ' + name)
-    }
-
-    return {
-      tag: tag.shape.value,
-      member: enumName(tag.shape.value),
-      fields: variant.fields.filter(field => field !== tag)
-    }
-  })
+  const variants = taggedVariants(shape, context.definitions).map(variant => ({
+    ...variant,
+    member: enumName(variant.tag)
+  }))
 
   const members = new GoNames(name)
 
@@ -151,7 +139,7 @@ function unionDeclaration(
     'if count != 1 { return nil, fmt.Errorf("union requires exactly one variant") }',
     lines('var raw []byte', 'var err error'),
     variants.map(variant => {
-      const tagged = `struct { Type string \`json:"type"\`; *${name}${variant.member} }{Type: ${q(variant.tag)}, ${name}${variant.member}: value.${variant.member}}`
+      const tagged = `struct { ${tagField} string \`json:"${discriminator}"\`; *${name}${variant.member} }{${tagField}: ${q(variant.tag)}, ${name}${variant.member}: value.${variant.member}}`
 
       return `if value.${variant.member} != nil { raw, err = json.Marshal(${tagged}) }`
     }),
@@ -189,6 +177,10 @@ function emitGoDefinition(definition: ContractDefinition, context: GoContext) {
 }
 
 function emitGoType(name: string, value: ContractShape, context: GoContext) {
+  if (value.kind === 'reference') {
+    return `type ${name} = ${goType(value, context)}`
+  }
+
   if (value.kind === 'object') {
     const names = new GoNames(name)
     names.add('UnmarshalJSON')
@@ -288,38 +280,17 @@ export function emitGoDeclarations(
   )
 }
 
-export function rootDefinition(
-  module: ContractModule,
-  index = 0
-): ContractDefinition {
-  const root = module.roots[index]
-  const definition =
-    root === undefined ? undefined : module.definitions.get(root)
-  if (!definition) throw new Error('Missing normalized contract root: ' + index)
-  return definition
-}
-
-export function goContract(schema: RawSchema, root = schema) {
-  const module = normalizeContracts([schema], {}, root)
-
-  const definition = rootDefinition(module)
-  return emitFragment(module, context =>
-    sourceFile(emitGoDefinition(definition, context))
-  )
-}
-
-export function goPayload(wireName: string, schema: RawSchema) {
-  const module = normalizeContracts([schema])
-  const definition = rootDefinition(module)
-  if (definition.shape.kind !== 'object') {
+export function goPayload(wireName: string, schema: ResolvedSchema) {
+  if (schema.shape.kind !== 'object') {
     throw new Error('Payload must be object')
   }
-  const name = typeName(definition.name)
 
-  return emitFragment(module, context =>
+  const name = typeName(schema.name)
+
+  return emitFragment(contractModule([schema]), context =>
     sourceFile(
       'const ' + name + 'Name = ' + q(wireName),
-      emitGoDefinition(definition, context),
+      emitGoDefinition(schema, context),
       'func (*' + name + ') NodePayload() {}'
     )
   )

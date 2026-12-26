@@ -1,4 +1,6 @@
-/** Ordered fields and discriminants participate in every document protocol ID. */
+import type { DocumentFormat } from '../model/frame.ts'
+
+/** Wire fixture independent of the current Rust exporter. */
 export const documentFormat = {
   magic: 'TFMB',
   replyMagic: 'TFMR',
@@ -32,15 +34,4 @@ export const documentFormat = {
   markers: ['open', 'close', 'prefix', 'info', 'separator', 'definition'],
   sections: ['records', 'payload', 'source'],
   replySections: ['document', 'syntax', 'results']
-} as const
-
-export function fields(name: 'header' | 'record' | 'reply') {
-  let size = 0
-  const members = documentFormat[name].map(([key, bits]) => {
-    const offset = size
-    size += bits / 8
-    return { key, bits, offset }
-  })
-
-  return { size, members }
-}
+} as const satisfies DocumentFormat
