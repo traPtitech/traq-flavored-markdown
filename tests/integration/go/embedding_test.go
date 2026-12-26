@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
@@ -40,7 +41,7 @@ func TestEmbeddingFixtures(t *testing.T) {
 		return id, ok
 	}
 
-	grammar := compileGrammar(t, runtime, traqGrammar)
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
 	embedding := traqruntime.PlanReferenceEmbedding()
 	parser := withOutput(t, grammar, embedding)
 

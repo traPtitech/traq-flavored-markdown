@@ -6,12 +6,11 @@ import {
   isLiteralSource
 } from '@traq-flavored-markdown/profile-traq/editor'
 import { names } from '@traq-flavored-markdown/profile-traq/nodes'
-import { ast } from '@traq-flavored-markdown/traq'
+import { ast, v1 } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { afterAll, expect, test } from 'bun:test'
 
 import { createRuntime } from '../../../support/traq-markdown.ts'
-import { presets } from './presets.ts'
 
 const runtime = await createRuntime(
   await file(
@@ -19,7 +18,7 @@ const runtime = await createRuntime(
   ).bytes()
 )
 
-const parser = runtime.compile(presets.traq.v1).withOutput(ast.withSyntax())
+const parser = runtime.compile(v1).withOutput(ast.withSyntax())
 afterAll(() => runtime.dispose())
 
 const analyze = (source: string) => analyzeForEditing(parser.parse(source))

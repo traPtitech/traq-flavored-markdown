@@ -1,20 +1,21 @@
 import { defineVariant } from '@traq-flavored-markdown/core'
 import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { syntax as commonmark } from '@traq-flavored-markdown/plugin-commonmark/syntax'
+import { syntax as commonmarkSyntax } from '@traq-flavored-markdown/plugin-commonmark/syntax'
 import { syntax as extensions } from '@traq-flavored-markdown/plugin-extensions/syntax'
 import { syntax as traq } from '@traq-flavored-markdown/plugin-traq/syntax'
 import {
   Grammar,
   ast,
   combine,
+  commonmark,
   grammarOf,
+  minimal,
   v1
 } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
 import { createProcessingRuntime } from '../../../support/traq-markdown.ts'
-import { presets } from './presets.ts'
 import { snapshot } from './snapshot.ts'
 
 const bytes = await file(
@@ -25,10 +26,12 @@ const { source, children, markers } = await file(
 ).json()
 
 test('a grammar is reusable across runtimes and detached from its wire snapshot', async () => {
+  const original = v1.configuration()
   const draft = v1.without(extensions.math)
   const copy = draft.configuration()
   copy.plugins.length = 0
   copy.order = 'unknown'
+  expect(v1.configuration()).toEqual(original)
 
   for (let index = 0; index < 2; index++) {
     using runtime = await createProcessingRuntime(bytes)
@@ -45,32 +48,53 @@ test('a grammar is reusable across runtimes and detached from its wire snapshot'
   }
 })
 
+test('spoiler options distinguish the default from an explicit delimiter', () => {
+  expect(traq.spoiler()).toEqual({ plugin: 'traq/spoiler' })
+  expect(traq.spoiler({})).toEqual(traq.spoiler())
+  expect(traq.spoiler({ delimiter: '!!' })).toEqual({
+    plugin: 'traq/spoiler',
+    variant: 'bang'
+  })
+
+  expect(() => {
+    // @ts-expect-error JavaScript callers can supply an unsupported delimiter.
+    traq.spoiler({ delimiter: '||' })
+  }).toThrow(TypeError)
+})
+
 test('grammarOf merges repeated plugins and preserves explicit choices in any order', () => {
-  const { spoiler } = traq
-  const first = grammarOf(spoiler, commonmark.core, spoiler.bang, spoiler.bang)
-  const second = grammarOf(spoiler.bang, spoiler, commonmark.core)
+  const spoiler = traq.spoiler()
+  const bang = traq.spoiler({ delimiter: '!!' })
+  const first = grammarOf(spoiler, commonmarkSyntax.core, bang, bang)
+  const second = grammarOf(bang, spoiler, commonmarkSyntax.core)
   expect(first.configuration()).toEqual(second.configuration())
+  expect(first.configuration()).toEqual(minimal.with(bang).configuration())
   expect(first.with(spoiler).configuration()).toEqual(second.configuration())
   expect(first.order).toBe(v1.order)
 
   const custom = defineVariant(spoiler, 'custom')
-  expect(() => grammarOf(spoiler.bang, custom)).toThrow(
+  expect(() => grammarOf(bang, custom)).toThrow(
     expect.objectContaining({ code: 'invalid_grammar', path: '$.plugins[1]' })
   )
-  expect(() => grammarOf(custom, spoiler, spoiler.bang)).toThrow(
+  expect(() => grammarOf(custom, spoiler, bang)).toThrow(
     expect.objectContaining({ code: 'invalid_grammar', path: '$.plugins[2]' })
   )
   expect(first.with(custom).configuration()).toEqual(
-    grammarOf(commonmark.core, custom).configuration()
+    grammarOf(commonmarkSyntax.core, custom).configuration()
   )
   expect(first.without(spoiler).with(spoiler).configuration()).toEqual(
-    grammarOf(commonmark.core, spoiler).configuration()
+    grammarOf(commonmarkSyntax.core, spoiler).configuration()
   )
 })
 
-test('the CommonMark recipe, public plugins and Wasm catalog agree', async () => {
+test('bundled grammars select the intended CommonMark plugins and rule orders', async () => {
   using runtime = await createProcessingRuntime(bytes)
-  const plugins = Object.values(commonmark)
+  expect(minimal.configuration()).toEqual({
+    order: 'traq/v1',
+    plugins: [commonmarkSyntax.core]
+  })
+
+  const plugins = Object.values(commonmarkSyntax)
     .map(({ plugin }) => plugin)
     .sort()
   const exported = runtime.capabilities.catalog.pluginExports
@@ -80,8 +104,11 @@ test('the CommonMark recipe, public plugins and Wasm catalog agree', async () =>
 
   expect(exported).toEqual(plugins)
 
-  const recipe = presets.commonmark.configuration()
-  expect(recipe.plugins.map(({ plugin }) => plugin)).toEqual(plugins)
+  expect(commonmark.configuration()).toEqual({
+    order: 'commonmark',
+    plugins: plugins.map(plugin => ({ plugin }))
+  })
+  expect(v1.order).toBe('traq/v1')
 
   const inherited = v1
     .configuration()
@@ -89,17 +116,16 @@ test('the CommonMark recipe, public plugins and Wasm catalog agree', async () =>
     .filter(plugin => plugin.startsWith('commonmark/'))
 
   expect(inherited).toEqual(
-    plugins.filter(plugin => plugin !== commonmark.html.plugin)
+    plugins.filter(plugin => plugin !== commonmarkSyntax.html.plugin)
   )
 })
 
 test('the heading plugin enables ATX and Setext headings independently of other syntax', async () => {
   using runtime = await createProcessingRuntime(bytes)
-  const core = grammarOf(commonmark.core)
-  const withoutHeadings = v1.without(commonmark.heading)
+  const withoutHeadings = v1.without(commonmarkSyntax.heading)
   const sample = '## ATX\n\nSetext\n===\n'
 
-  for (const grammar of [core, withoutHeadings]) {
+  for (const grammar of [minimal, withoutHeadings]) {
     using compiled = runtime.compile(grammar)
     using parser = compiled.withOutput(ast)
     expect(parser.parse(sample).children.map(node => node.kind)).toEqual([
@@ -108,10 +134,15 @@ test('the heading plugin enables ATX and Setext headings independently of other 
     ])
   }
 
-  const restored = withoutHeadings.with(commonmark.heading)
+  const restored = withoutHeadings.with(commonmarkSyntax.heading)
   expect(restored.configuration()).toEqual(v1.configuration())
 
-  for (const grammar of [core.with(commonmark.heading), restored]) {
+  for (const grammar of [
+    minimal.with(commonmarkSyntax.heading),
+    commonmark,
+    v1,
+    restored
+  ]) {
     using compiled = runtime.compile(grammar)
     using parser = compiled.withOutput(ast)
     expect(
@@ -125,18 +156,17 @@ test('the heading plugin enables ATX and Setext headings independently of other 
 
 test('links and images can be selected separately', async () => {
   using runtime = await createProcessingRuntime(bytes)
-  const core = grammarOf(commonmark.core)
   const link = '[label](/page)'
   const image = '![a [nested] label](/image)'
 
-  using links = runtime.compile(core.with(commonmark.link))
+  using links = runtime.compile(minimal.with(commonmarkSyntax.link))
   using linkParser = links.withOutput(ast)
   expect(linkParser.parseInline(link).children[0]?.kind).toBe(names.Link)
   expect(
     linkParser.parseInline(image).children.map(node => node.kind)
   ).not.toContain(names.Image)
 
-  using images = runtime.compile(core.with(commonmark.image))
+  using images = runtime.compile(minimal.with(commonmarkSyntax.image))
   using imageParser = images.withOutput(ast)
   expect(imageParser.parseInline(link).children.map(node => node.kind)).toEqual(
     [names.Text]
@@ -153,11 +183,16 @@ test('plugins regain their profile precedence when selected again', async () => 
     .without(extensions.math)
     .with(extensions.math)
     .with(extensions.table)
+
   expect(restored.configuration()).toEqual(v1.configuration())
 
-  const custom = grammarOf(extensions.table, extensions.math, commonmark.core)
+  const custom = grammarOf(
+    extensions.table,
+    extensions.math,
+    commonmarkSyntax.core
+  )
   const reordered = grammarOf(
-    commonmark.core,
+    commonmarkSyntax.core,
     extensions.math,
     extensions.table
   )
@@ -170,7 +205,8 @@ test('plugins regain their profile precedence when selected again', async () => 
   }
 
   expect(
-    Grammar.of('commonmark', commonmark.core).with(commonmark.html).order
+    Grammar.of('commonmark', commonmarkSyntax.core).with(commonmarkSyntax.html)
+      .order
   ).toBe('commonmark')
 })
 
@@ -186,10 +222,10 @@ test('the catalog reports available orders and variants, with precise errors for
   expect(runtime.capabilities.catalog.plugins.length).toBeGreaterThan(0)
 
   for (const [grammar, path] of [
-    [Grammar.of('missing', commonmark.core), '$.order'],
+    [Grammar.of('missing', commonmarkSyntax.core), '$.order'],
     [grammarOf({ plugin: 'missing' }), '$.plugins[0]'],
     [
-      grammarOf(commonmark.core, defineVariant(traq.spoiler, 'pipe')),
+      grammarOf(commonmarkSyntax.core, defineVariant(traq.spoiler(), 'pipe')),
       '$.plugins[1]'
     ]
   ] as const) {

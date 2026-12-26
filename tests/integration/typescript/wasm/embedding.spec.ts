@@ -3,14 +3,14 @@ import {
   ast,
   combine,
   mentionsUser,
-  references
+  references,
+  v1
 } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
 import fixtures from '../../../fixtures/traq/embedding.json' with { type: 'json' }
 import { createProcessingRuntime } from '../../../support/traq-markdown.ts'
-import { presets } from './presets.ts'
 
 const bytes = await file(
   new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
@@ -30,9 +30,7 @@ function resolve(kind: ReferenceKind, name: string) {
 
 test('reference embedding matches the shared traQ v1 fixtures', async () => {
   using runtime = await createProcessingRuntime(bytes)
-  const parser = runtime
-    .compile(presets.traq.v1)
-    .withOutput(references.embeddingPlan)
+  const parser = runtime.compile(v1).withOutput(references.embeddingPlan)
 
   expect(fixtures.cases.length).toBeGreaterThan(0)
 
@@ -43,7 +41,7 @@ test('reference embedding matches the shared traQ v1 fixtures', async () => {
 
 test('embedding and restoration use Rust AST ranges without reparsing source text', async () => {
   using runtime = await createProcessingRuntime(bytes)
-  const grammar = runtime.compile(presets.traq.v1)
+  const grammar = runtime.compile(v1)
   const parser = grammar.withOutput(ast)
   const extractor = runtime.createMessageExtractor({ origin: '' })
   const extract = (source: string) => extractor.extract(parser.parse(source))

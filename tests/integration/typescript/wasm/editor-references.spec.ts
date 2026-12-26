@@ -4,7 +4,7 @@ import {
 } from '@traq-flavored-markdown/editor-core'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { createTraqReferences } from '@traq-flavored-markdown/profile-traq/editor'
-import { ast } from '@traq-flavored-markdown/traq'
+import { ast, commonmark, v1 } from '@traq-flavored-markdown/traq'
 import {
   createMarkdownServices,
   preview
@@ -13,14 +13,13 @@ import { file } from 'bun'
 import { afterAll, expect, test } from 'bun:test'
 
 import { createRuntime } from '../../../support/traq-markdown.ts'
-import { presets } from './presets.ts'
 
 const bytes = await file(
   new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
 ).bytes()
 
 const runtime = await createRuntime(bytes)
-const grammar = runtime.compile(presets.traq.v1)
+const grammar = runtime.compile(v1)
 const plain = grammar.withOutput(ast)
 const syntax = grammar.withOutput(ast.withSyntax())
 afterAll(() => runtime.dispose())
@@ -82,7 +81,7 @@ test('traQ references use the selected grammar and leave literal, escaped and em
     expect(scan(references.codec, source), source).toEqual([])
   }
 
-  const parser = runtime.compile(presets.commonmark).withOutput(ast)
+  const parser = runtime.compile(commonmark).withOutput(ast)
   expect(scan(createTraqReferences({ parser }).codec, authored)).toEqual([])
 })
 

@@ -3,7 +3,9 @@ import {
   type Document,
   type Output,
   ast,
-  combine
+  combine,
+  commonmark,
+  v1
 } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
@@ -15,7 +17,6 @@ import {
   createProcessingRuntime,
   schema
 } from '../../../support/traq-markdown.ts'
-import { presets } from './presets.ts'
 
 const bytes = await file(
   new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
@@ -29,7 +30,7 @@ test('requested AST, host rendering and native consumers share one parse', async
   const source =
     '**hello**\n\n' + origin + '/files/00000000-0000-0000-0000-000000000001'
 
-  const grammar = runtime.compile(presets.traq.v1)
+  const grammar = runtime.compile(v1)
   const documents = grammar.withOutput(ast)
   const extractor = runtime.createMessageExtractor({ origin })
   const renderer = runtime.createPlainTextRenderer({ origin })
@@ -70,7 +71,7 @@ test('requested AST, host rendering and native consumers share one parse', async
 
 test('plain-text rendering matches the shared traQ v1 fixtures', async () => {
   using runtime = await createProcessingRuntime(bytes)
-  const parser = runtime.compile(presets.traq.v1).withOutput(ast)
+  const parser = runtime.compile(v1).withOutput(ast)
   const renderer = runtime.createPlainTextRenderer({
     origin: 'https://q.example.test'
   })
@@ -88,17 +89,14 @@ test('plain-text processing preserves authored RGB and RGBA stamp notation', asy
   const source =
     ':0xF00: :0xF008.rotate.small: :0xff000080: :0x00000001: :0xFFFFFFFF:'
 
-  const document = runtime
-    .compile(presets.traq.v1)
-    .withOutput(ast)
-    .parseInline(source)
+  const document = runtime.compile(v1).withOutput(ast).parseInline(source)
   const text = runtime.createPlainTextRenderer().render(document)
   expect(text).toBe(source)
 })
 
 test('combined native results share a size budget and recover from overflow', async () => {
   using runtime = await createProcessingRuntime(bytes)
-  const grammar = runtime.compile(presets.traq.v1)
+  const grammar = runtime.compile(v1)
   const source = 'x'.repeat(60_000)
   const shared = runtime.createPlainTextRenderer()
   const aliases: Record<string, Output<string>> = {}
@@ -167,7 +165,7 @@ test('native Wasm operations follow the shared cross-language structure contract
 test('native text rendering and extraction resolve omitted options and expose typed failures', async () => {
   using runtime = await createProcessingRuntime(bytes)
 
-  const parser = runtime.compile(presets.traq.v1).withOutput(ast)
+  const parser = runtime.compile(v1).withOutput(ast)
   const extractor = runtime.createMessageExtractor()
   const renderer = runtime.createPlainTextRenderer()
   const document = parser.parse('**hello** world')
@@ -188,7 +186,7 @@ test('native text rendering and extraction resolve omitted options and expose ty
 test('processing rejects malformed sibling spans without poisoning the extractor', async () => {
   using runtime = await createProcessingRuntime(bytes)
 
-  const parser = runtime.compile(presets.traq.v1).withOutput(ast)
+  const parser = runtime.compile(v1).withOutput(ast)
   const extractor = runtime.createMessageExtractor({ origin: '' })
 
   const reference = (name: string) =>
@@ -228,7 +226,7 @@ test('processing rejects malformed sibling spans without poisoning the extractor
 
 test('processing consumes the supplied AST and returns metadata without rendering', async () => {
   using runtime = await createProcessingRuntime(bytes)
-  const parser = runtime.compile(presets.traq.v1).withOutput(ast)
+  const parser = runtime.compile(v1).withOutput(ast)
 
   const extractor = runtime.createMessageExtractor({
     origin: 'https://q.example.test'
@@ -267,7 +265,7 @@ test('one extractor accepts ASTs from different grammar versions', async () => {
   using runtime = await createProcessingRuntime(bytes)
 
   const parsers = new Map(
-    [presets.commonmark, presets.traq.v1].map(version => [
+    [commonmark, v1].map(version => [
       version,
       runtime.compile(version).withOutput(ast)
     ])
@@ -278,18 +276,14 @@ test('one extractor accepts ASTs from different grammar versions', async () => {
   const source =
     '!{"type":"user","id":"00000000-0000-0000-0000-000000000001","raw":"@alice"}'
 
-  for (const version of [
-    presets.commonmark,
-    presets.traq.v1,
-    presets.commonmark
-  ]) {
+  for (const version of [commonmark, v1, commonmark]) {
     const parser = parsers.get(version)
     if (!parser) throw new Error(`Missing parser: ${version}`)
 
     const output = extractor.extract(parser.parse(source))
 
     expect(output.references.mentions.length).toBe(
-      version === presets.commonmark ? 0 : 1
+      version === commonmark ? 0 : 1
     )
   }
 
@@ -300,7 +294,7 @@ test('one extractor accepts ASTs from different grammar versions', async () => {
 test('AST processing configuration and instances have independent lifetimes', async () => {
   using runtime = await createProcessingRuntime(bytes)
 
-  const parser = runtime.compile(presets.traq.v1).withOutput(ast)
+  const parser = runtime.compile(v1).withOutput(ast)
 
   const source =
     'https://q.example.test/files/00000000-0000-0000-0000-000000000001'
@@ -361,7 +355,7 @@ test('processor configuration rejects accessors without evaluating them', async 
 test('standalone consumers accept documents from other runtimes', async () => {
   using owner = await createProcessingRuntime(bytes)
   using parserRuntime = await createProcessingRuntime(bytes)
-  const grammar = parserRuntime.compile(presets.traq.v1)
+  const grammar = parserRuntime.compile(v1)
   const parser = grammar.withOutput(ast)
   const renderer = owner.createPlainTextRenderer()
   const extractor = owner.createMessageExtractor()

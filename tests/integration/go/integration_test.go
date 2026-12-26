@@ -2,16 +2,12 @@ package integration
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"testing"
 
-	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
-
-var traqGrammar = traqprofile.V1()
 
 func newRuntime(t *testing.T) *traqruntime.Runtime {
 	t.Helper()
@@ -48,37 +44,6 @@ func withOutput[T any](t *testing.T, grammar *markdown.CompiledGrammar, output m
 
 	t.Cleanup(func() { parser.Close() })
 	return parser
-}
-
-func commonMarkGrammar(t *testing.T) markdown.Grammar {
-	t.Helper()
-
-	raw, err := os.ReadFile("../../../packages/profiles/commonmark/recipes/commonmark.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var recipe markdown.GrammarConfiguration
-	if err := json.Unmarshal(raw, &recipe); err != nil {
-		t.Fatal(err)
-	}
-
-	selections := make([]markdown.Selection, len(recipe.Plugins))
-
-	for i, entry := range recipe.Plugins {
-		plugin := markdown.Plugin(entry.Plugin)
-		selections[i] = plugin
-		if variant := entry.Variant.Value; variant != nil {
-			selections[i] = plugin.Variant(*variant)
-		}
-	}
-
-	grammar, err := markdown.GrammarOf(recipe.Order, selections...)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return grammar
 }
 
 func readWasm(t *testing.T) []byte {

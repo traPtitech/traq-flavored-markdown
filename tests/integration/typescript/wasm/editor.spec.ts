@@ -10,7 +10,7 @@ import {
   describeSource,
   preview
 } from '@traq-flavored-markdown/profile-traq/editor'
-import { ast } from '@traq-flavored-markdown/traq'
+import { ast, v1 } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { afterAll, expect, test } from 'bun:test'
 
@@ -18,14 +18,13 @@ import {
   createMessageView,
   createRuntime
 } from '../../../support/traq-markdown.ts'
-import { presets } from './presets.ts'
 
 const bytes = await file(
   new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
 ).bytes()
 
 const runtime = await createRuntime(bytes)
-const grammar = runtime.compile(presets.traq.v1)
+const grammar = runtime.compile(v1)
 const plain = grammar.withOutput(ast)
 const parser = grammar.withOutput(ast.withSyntax())
 afterAll(() => runtime.dispose())

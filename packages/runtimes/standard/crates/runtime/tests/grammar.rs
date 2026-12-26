@@ -3,8 +3,8 @@ use markdown_extensions_contracts::{InlineMath, Mark, Strikethrough, Table};
 use markdown_grammar::GrammarCatalog;
 use markdown_parser::{Document, NodeData};
 use markdown_standard_runtime::{
-    ParseMode, ast, catalog, commonmark, compile, compile_json, grammar, parse, parse_with_syntax,
-    parser,
+    ParseMode, ast, catalog, commonmark, compile, compile_json, grammar, minimal, parse,
+    parse_with_syntax, parser, plugins,
 };
 
 const SAMPLE: &str =
@@ -39,6 +39,26 @@ fn default_grammar_is_the_commonmark_profile() {
     assert!(!contains::<Strikethrough>(&document));
     assert!(!contains::<Table>(&document));
     assert!(!contains::<Link>(&document));
+}
+
+#[test]
+fn minimal_can_select_extensions_without_changing_commonmark() {
+    let base = minimal();
+    assert!(base.plugins().eq([plugins::commonmark::core()]));
+    assert_eq!(base.order(), "standard");
+
+    let math = plugins::extensions::math();
+    let custom = compile(&base.with(math))
+        .unwrap()
+        .with_output(ast())
+        .unwrap();
+
+    assert!(contains::<InlineMath>(&custom.parse_inline("$x$").unwrap()));
+
+    let full = commonmark();
+    assert!(compile(&full.with(math)).is_err());
+    assert!(compile(&full.with_order(base.order()).with(math)).is_ok());
+    assert_eq!(full.order(), "commonmark");
 }
 
 #[test]

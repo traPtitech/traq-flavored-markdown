@@ -57,7 +57,11 @@ const expectedHash = argv[2]
 check(hash === expectedHash, 'Packed Wasm hash does not match the contract')
 
 try {
-  const custom = grammarOf(traq.spoiler.bang, commonmark.core, traq.spoiler)
+  const custom = grammarOf(
+    traq.spoiler({ delimiter: '!!' }),
+    commonmark.core,
+    traq.spoiler()
+  )
   const sample = '!!hidden!! $x$'
   const restoredGrammar = v1.without(extensions.math).with(extensions.math)
 

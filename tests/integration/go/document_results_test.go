@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	commonmark "github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
@@ -15,7 +16,7 @@ import (
 func TestCombinedOutputsShareOneSyntaxDocument(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	grammar := compileGrammar(t, runtime, traqGrammar)
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
 
 	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
 	if err != nil {
@@ -88,7 +89,7 @@ func TestCombinedOutputsShareOneSyntaxDocument(t *testing.T) {
 func TestReusedOutputEvaluatesOncePerParse(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	grammar := compileGrammar(t, runtime, traqGrammar)
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
 	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +121,7 @@ func TestReusedOutputEvaluatesOncePerParse(t *testing.T) {
 func TestFailedOutputReturnsZeroAndPreservesTheError(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	grammar := compileGrammar(t, runtime, traqGrammar)
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
 	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -187,7 +188,7 @@ func TestFailedOutputReturnsZeroAndPreservesTheError(t *testing.T) {
 func TestPreparedOutputsKeepTheirRenderingOptions(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	grammar := compileGrammar(t, runtime, traqGrammar)
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
 
 	var empty markdown.Output[string]
 	if _, err := grammar.WithOutput(ctx, empty); err == nil {
@@ -237,7 +238,7 @@ func TestPreparedOutputsKeepTheirRenderingOptions(t *testing.T) {
 func TestNativeProcessingRequiresSameRuntime(t *testing.T) {
 	ctx := t.Context()
 	first, second := newRuntime(t), newRuntime(t)
-	grammar := compileGrammar(t, first, traqGrammar)
+	grammar := compileGrammar(t, first, traqprofile.V1())
 
 	renderer, err := second.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
+	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
@@ -18,7 +19,7 @@ import (
 func TestASTConsumers(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	grammar := compileGrammar(t, runtime, traqGrammar)
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
 	parser := withOutput(t, grammar, markdown.AST())
 
 	parse := func(source string) markdown.Document {
@@ -121,11 +122,11 @@ func TestASTConsumers(t *testing.T) {
 		t.Fatalf("%q %v", text, err)
 	}
 
-	common := commonMarkGrammar(t)
+	common := traqprofile.CommonMark()
 	for _, test := range []struct {
 		grammar    markdown.Grammar
 		commonmark bool
-	}{{common, true}, {traqGrammar, false}, {common, true}} {
+	}{{common, true}, {traqprofile.V1(), false}, {common, true}} {
 		compiled := compileGrammar(t, runtime, test.grammar)
 		p := withOutput(t, compiled, markdown.AST())
 
