@@ -694,6 +694,115 @@ fn block_bodies_cannot_replay_definitions_from_adjacent_lines() {
 }
 
 #[test]
+fn projected_blocks_cannot_commit_definitions_outside_their_parent() {
+    use markdown_parser::rules::{Budget, ParseState, block::ContainerInput};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    #[derive(Clone, Copy, Debug)]
+    enum Projection {
+        Blocks,
+        Parsed,
+        NestedBlocks,
+        NestedParsed,
+        WidenedParent,
+        Reordered,
+    }
+
+    use Projection::*;
+
+    fn project(
+        projection: Projection,
+        input: &ContainerInput<'_>,
+        budget: &mut Budget,
+    ) -> Result<CompletedBlock, ParseError> {
+        let end = input.start + 1;
+        let following = end..end + 1;
+        let body = match projection {
+            Parsed | NestedParsed => input
+                .children(&input.lines[following], &[], budget)?
+                .into_content(),
+            Reordered => {
+                // The endpoints are inside the parent, but the middle fragment is not.
+                let line = input.lines[input.start].clone();
+                let split = line.start + 1;
+                DraftContent::Blocks(input.source.join(&[
+                    line.start..split,
+                    input.lines[end].clone(),
+                    split..line.end,
+                ])?)
+            }
+            _ => DraftContent::Blocks(input.body(following)?),
+        };
+
+        let payload = Text("outer".into()).into();
+
+        match projection {
+            NestedBlocks | NestedParsed => {
+                let inner =
+                    DraftNode::new(input.span_until(end)?, Text("inner".into()).into(), body);
+                input.matched(end + 1, payload, DraftContent::Nodes(vec![inner]))
+            }
+            WidenedParent => Ok(CompletedBlock::node(
+                end,
+                DraftNode::new(input.span_until(end + 1)?, payload, body),
+            )),
+            _ => input.matched(end, payload, body),
+        }
+    }
+
+    for projection in [
+        Blocks,
+        Parsed,
+        NestedBlocks,
+        NestedParsed,
+        WidenedParent,
+        Reordered,
+    ] {
+        let commits = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::clone(&commits);
+        let mut implementation = plugin();
+
+        let rule = BlockRule::new(move |input, _| {
+            let observed = Arc::clone(&observed);
+            let record = move |_: &mut ParseState, _: &mut Budget| {
+                observed.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            };
+
+            match input.current() {
+                "def" => Ok(Some(BlockStart::Complete(
+                    CompletedBlock::ignore(input.start + 1).on_accept(record),
+                ))),
+                "outer" => Ok(Some(BlockStart::container(move |input, budget| {
+                    Ok(project(projection, input, budget)?.on_accept(record))
+                }))),
+                _ => Ok(Some(BlockStart::ignore(input.start + 1))),
+            }
+        });
+        implementation.add(rule.named("project"));
+
+        let result = parser(&implementation).parse("日\r\nouter\r\ndef\r\n");
+
+        assert_eq!(commits.load(Ordering::Relaxed), 0, "{projection:?}");
+        assert!(
+            matches!(
+                result,
+                Err(ParseError::InvalidRuleOutput {
+                    phase: markdown_parser::ParsePhase::Block,
+                    rule: Some(ref name),
+                    position: 5,
+                    ref reason,
+                }) if name == "project" && reason.contains("must stay within")
+            ),
+            "{projection:?}: {result:?}"
+        );
+    }
+}
+
+#[test]
 fn deferred_block_errors_identify_the_accepting_rule() {
     let mut implementation = plugin();
 
