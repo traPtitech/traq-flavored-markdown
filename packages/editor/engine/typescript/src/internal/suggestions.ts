@@ -78,7 +78,7 @@ export function createSuggestionController<R>(options: {
     const allowed =
       !options.isComposing() ||
       (typeof duringComposition === 'function'
-        ? duringComposition(query)
+        ? duringComposition.call(suggestions, query)
         : duringComposition)
 
     if (!allowed) return

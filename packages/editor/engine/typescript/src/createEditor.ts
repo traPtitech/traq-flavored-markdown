@@ -32,7 +32,7 @@ export function createEditor<R = never>(
   const references = config.references ?? plainText<R>()
   const { codec } = references
   const listeners = new Set<(change: EditorChange<R>) => void>()
-  if (options.onChange) listeners.add(options.onChange)
+  if (options.onChange) listeners.add(options.onChange.bind(options))
 
   let disposed = false
   let readOnly = options.readonly ?? false

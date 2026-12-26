@@ -28,5 +28,11 @@ export interface EditorClipboard<R = never> {
 export function createClipboard<R = never>(
   clipboard: EditorClipboard<R>
 ): EditorClipboard<R> {
-  return Object.freeze({ ...clipboard })
+  const { copy, paste, files } = clipboard
+
+  return Object.freeze({
+    ...(copy && { copy: copy.bind(clipboard) }),
+    ...(paste && { paste: paste.bind(clipboard) }),
+    ...(files && { files: files.bind(clipboard) })
+  })
 }
