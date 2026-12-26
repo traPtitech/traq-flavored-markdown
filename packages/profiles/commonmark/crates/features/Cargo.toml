@@ -9,7 +9,7 @@ description = "CommonMark grammar and rule order."
 [dependencies]
 markdown-commonmark-syntax.workspace = true
 markdown-parser.workspace = true
-markdown-runtime-grammar.workspace = true
+markdown-grammar.workspace = true
 serde_json = "=1.0.154"
 
 [dev-dependencies]

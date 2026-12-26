@@ -1,7 +1,7 @@
 use markdown_commonmark_contracts::{HtmlInline, Link};
 use markdown_extensions_contracts::{InlineMath, Mark, Strikethrough, Table};
+use markdown_grammar::GrammarCatalog;
 use markdown_parser::{Document, NodeData};
-use markdown_runtime_grammar::GrammarCatalog;
 use markdown_standard_runtime::{
     ParseMode, ast, catalog, commonmark, compile, compile_json, grammar, parse, parse_with_syntax,
     parser,

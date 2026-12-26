@@ -8,10 +8,10 @@ publish.workspace = true
 [features]
 contracts = [
     "dep:markdown-contract-export",
-    "dep:markdown-runtime-grammar",
+    "dep:markdown-grammar",
     "dep:schemars",
     "markdown-runtime-wire/contracts",
-    "markdown-runtime-grammar/contracts",
+    "markdown-grammar/contracts",
 ]
 
 [[bin]]
@@ -21,7 +21,7 @@ required-features = ["contracts"]
 [dependencies]
 markdown-runtime-wire.workspace = true
 markdown-contract-export = { workspace = true, optional = true }
-markdown-runtime-grammar = { workspace = true, optional = true }
+markdown-grammar = { workspace = true, optional = true }
 schemars = { version = "=1.2.3", optional = true }
 serde = { version = "=1.0.229", features = ["derive"] }
 

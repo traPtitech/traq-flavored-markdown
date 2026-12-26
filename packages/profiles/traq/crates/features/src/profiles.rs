@@ -1,9 +1,7 @@
 //! Profile policy owns feature selection and versioned rule precedence.
 
 #[cfg(feature = "syntax")]
-use markdown_runtime_grammar::{
-    Catalog, GrammarConfiguration, GrammarConfigurationError, RuleOrder,
-};
+use markdown_grammar::{Catalog, GrammarConfiguration, GrammarConfigurationError, RuleOrder};
 #[cfg(feature = "syntax")]
 use std::sync::LazyLock;
 

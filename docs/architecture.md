@@ -12,7 +12,7 @@ one shared version.
 | `packages/plugins/traq`                                  | traQ extension contracts, syntax, rendering, and extraction                         |
 | `packages/profiles/commonmark`                           | CommonMark grammar and build-time rule ordering for derived profiles                |
 | `packages/profiles/traq`                                 | traQ grammar, extraction, reference embedding, rendering, styles and editing policy |
-| `packages/protocol/crates/grammar`                       | Grammar configuration against a supplied syntax registry                            |
+| `packages/core/crates/grammar`                           | Plugin selection, variants and rule ordering against a supplied catalog             |
 | `packages/protocol/crates/wire`                          | Shared parser messages and wire limit types                                         |
 | `packages/protocol/crates/abi-{c,wasm}`                  | C buffer layout and header generation, Wasm signatures and contract generation      |
 | `packages/protocol/crates/runtime`                       | Host-independent grammar compilation, parse modes and error translation             |
@@ -53,8 +53,9 @@ JavaScript and declarations through their npm exports.
 ```text
 runtime-traq (Go, TypeScript, Kotlin) ──> SDK ──> core
 runtime-traq (Go, TypeScript, Kotlin) ──> profile-traq
-runtime-traq (Rust) ──> protocol, profile-traq, and plugin crates
-runtime-standard (Rust) ──> protocol, profile-commonmark, plugin-extensions
+runtime-traq (Rust) ──> protocol, core/grammar, profile-traq, and plugin crates
+runtime-standard (Rust) ──> protocol, core/grammar, profile-commonmark, plugin-extensions
+Rust syntax profiles ──> core/grammar ──> core/parser, core/definitions
 profile-traq ──> profile-commonmark
 SDK binding generation ──> protocol
 protocol ──> core

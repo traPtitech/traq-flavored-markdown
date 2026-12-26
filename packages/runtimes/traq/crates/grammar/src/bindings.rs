@@ -1,5 +1,5 @@
 //! The syntax catalog describes available implementations. Native presets are compiled on demand.
-pub use markdown_runtime_grammar::*;
+pub use markdown_grammar::*;
 pub use traq_markdown_features::syntax_catalog;
 
 use crate::presets;

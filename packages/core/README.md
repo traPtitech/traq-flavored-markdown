@@ -7,7 +7,8 @@ traP syntax, node types, or presets.
 | ------------------------------------------------------ | -------------------------------------------------------- |
 | `markdown-ast`                                         | Typed AST, source text, and UTF-8 spans                  |
 | `markdown-definitions` / `markdown-definitions-derive` | Shared declarations and node-type metadata               |
-| `markdown-parser`                                      | Grammar composition, rule execution, and resource limits |
+| `markdown-parser`                                      | Rule execution, source mapping, and resource limits      |
+| `markdown-grammar`                                     | Plugin selection and rule ordering                       |
 | `markdown-renderer`                                    | Typed AST rendering framework                            |
 | `markdown-extractor`                                   | Typed AST extraction framework                           |
 | `markdown-codec`                                       | JSON encoding and decoding for registered node contracts |

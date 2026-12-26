@@ -2,8 +2,8 @@
 #![forbid(unsafe_code)]
 
 use markdown_commonmark_syntax::{Syntax, html};
+use markdown_grammar::{Catalog, GrammarConfiguration, RuleOrder};
 use markdown_parser::{Grammar, GrammarBuilder, Parser};
-use markdown_runtime_grammar::{Catalog, GrammarConfiguration, RuleOrder};
 use std::sync::LazyLock;
 
 pub fn syntax() -> &'static Syntax {

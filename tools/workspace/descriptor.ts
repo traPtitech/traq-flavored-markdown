@@ -17,13 +17,12 @@ export const owners = {
   },
   'profile-commonmark': {
     directory: 'packages/profiles/commonmark',
-    allows: ['core', 'protocol', 'plugin-commonmark']
+    allows: ['core', 'plugin-commonmark']
   },
   'profile-traq': {
     directory: 'packages/profiles/traq',
     allows: [
       'core',
-      'protocol',
       'syntax-support',
       'plugin-commonmark',
       'plugin-extensions',
@@ -136,52 +135,50 @@ const assemblies = [
   ...transports
 ] as const
 
+export const grammarCrate = 'markdown-grammar'
+const isolatedCapabilities = [...engines, grammarCrate, ...assemblies]
+
 const without = (names: readonly string[], ...allowed: string[]) =>
   names.filter(name => !allowed.includes(name))
 
 const restrictions: Record<string, readonly string[]> = {}
-restrictions['markdown-syntax'] = [
-  ...without(engines, 'markdown-parser'),
-  ...assemblies
-]
+restrictions['markdown-syntax'] = without(
+  isolatedCapabilities,
+  'markdown-parser'
+)
 
 for (const name of [
   'markdown-ast',
   'markdown-definitions',
   'markdown-definitions-derive'
 ]) {
-  restrictions[name] = [...engines, ...assemblies]
+  restrictions[name] = isolatedCapabilities
 }
 
 for (const name of engines) {
-  restrictions[name] = [...without(engines, name), ...assemblies]
+  restrictions[name] = without(isolatedCapabilities, name)
 }
 
 for (const plugin of ['commonmark', 'extensions', 'traq']) {
-  restrictions['markdown-' + plugin + '-contracts'] = [
-    ...engines,
-    ...assemblies
-  ]
-
-  restrictions['markdown-' + plugin + '-text'] = [
-    ...without(engines, 'markdown-renderer'),
-    ...assemblies
-  ]
-
-  restrictions['markdown-' + plugin + '-syntax'] = [
-    ...without(engines, 'markdown-parser'),
-    ...assemblies
-  ]
+  restrictions['markdown-' + plugin + '-contracts'] = isolatedCapabilities
+  restrictions['markdown-' + plugin + '-text'] = without(
+    isolatedCapabilities,
+    'markdown-renderer'
+  )
+  restrictions['markdown-' + plugin + '-syntax'] = without(
+    isolatedCapabilities,
+    'markdown-parser'
+  )
 }
 
-restrictions['markdown-traq-extraction'] = [
-  ...without(engines, 'markdown-extractor'),
-  ...assemblies
-]
+restrictions['markdown-traq-extraction'] = without(
+  isolatedCapabilities,
+  'markdown-extractor'
+)
 
 restrictions['traq-markdown'] = [...abis, ...transports, 'traq-markdown-wire']
-restrictions['traq-markdown-features'] = [...engines, ...assemblies]
-restrictions['markdown-profile-recipes'] = [...engines, ...assemblies]
+restrictions['traq-markdown-features'] = isolatedCapabilities
+restrictions['markdown-profile-recipes'] = isolatedCapabilities
 restrictions['markdown-standard-runtime'] = [
   ...without(engines, 'markdown-parser', 'markdown-codec'),
   ...abis,
@@ -201,6 +198,7 @@ restrictions['traq-markdown-grammar'] = [
 
 restrictions['traq-markdown-processing'] = [
   'markdown-parser',
+  grammarCrate,
   'markdown-codec',
   ...without(assemblies, 'traq-markdown-processing')
 ]
@@ -219,29 +217,26 @@ restrictions['markdown-runtime'] = [
   ...abis,
   ...assemblies
 ]
-restrictions['markdown-runtime-grammar'] = [
+restrictions[grammarCrate] = [
   ...without(engines, 'markdown-parser'),
   ...abis,
   ...assemblies
 ]
 restrictions['markdown-runtime-frame'] = [
-  ...engines,
+  ...isolatedCapabilities,
   ...abis,
-  ...assemblies,
   'markdown-runtime',
-  'markdown-runtime-grammar',
   'markdown-runtime-wire'
 ]
 restrictions['markdown-runtime-wire'] = [
-  ...without(engines, 'markdown-parser', 'markdown-codec'),
-  'markdown-runtime-grammar',
-  ...abis,
-  ...assemblies
+  ...without(isolatedCapabilities, 'markdown-parser', 'markdown-codec'),
+  ...abis
 ]
 
 for (const name of abis) {
   restrictions[name] = [
     ...without(engines, 'markdown-parser', 'markdown-codec'),
+    ...(name === 'markdown-runtime-abi-c' ? [grammarCrate] : []),
     ...without(abis, name),
     ...assemblies
   ]

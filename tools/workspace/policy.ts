@@ -1,7 +1,8 @@
 import {
   type WorkspaceOwner,
   allowsOwner,
-  crateRestrictions
+  crateRestrictions,
+  grammarCrate
 } from './descriptor.ts'
 import { dependencyGraph } from './package-graph.ts'
 
@@ -11,10 +12,19 @@ export type WorkspaceModule = {
   dependencies: readonly string[]
 }
 
+const featureCapabilities = {
+  syntax: ['markdown-parser', grammarCrate],
+  text: ['markdown-renderer']
+} as const
+
+type Feature = keyof typeof featureCapabilities
+const allFeatures = Object.keys(featureCapabilities) as Feature[]
+const featureAssembly = 'traq-markdown-features'
+
 /** Check actual module edges and transitive capabilities against explicit policy. */
 export function validateModules(
   modules: readonly WorkspaceModule[],
-  checkCapabilities = true
+  checkTransitiveCapabilities = true
 ) {
   const byName = new Map(modules.map(module => [module.name, module]))
 
@@ -29,7 +39,10 @@ export function validateModules(
   )
 
   for (const module of modules) {
-    for (const name of graph.dependencies.get(module.name) ?? []) {
+    const dependencies =
+      graph.dependencies.get(module.name) ?? new Set<string>()
+
+    for (const name of dependencies) {
       const destination = byName.get(name)
       if (!destination) throw new Error(`Unknown workspace dependency: ${name}`)
 
@@ -38,9 +51,11 @@ export function validateModules(
       }
     }
 
-    for (const forbidden of checkCapabilities
-      ? (crateRestrictions[module.name] ?? [])
-      : []) {
+    // Cargo metadata includes optional edges omitted from individual feature trees.
+    validateCapabilities(module.name, dependencies, allFeatures)
+    if (!checkTransitiveCapabilities) continue
+
+    for (const forbidden of crateRestrictions[module.name] ?? []) {
       if (graph.allows(module.name, forbidden)) {
         throw new Error(
           `${module.name}: disallowed capability dependency ${forbidden}`
@@ -52,26 +67,16 @@ export function validateModules(
   return graph
 }
 
-const featureEngines = {
-  syntax: 'markdown-parser',
-  text: 'markdown-renderer'
-} as const
-
-type Feature = keyof typeof featureEngines
-const featureAssembly = 'traq-markdown-features'
-
 export function* capabilityChecks() {
   for (const name of Object.keys(crateRestrictions)) {
     yield { name, features: [] as Feature[] }
 
     if (name === featureAssembly) {
-      const features = Object.keys(featureEngines) as Feature[]
-
-      for (const feature of features) {
+      for (const feature of allFeatures) {
         yield { name, features: [feature] }
       }
 
-      yield { name, features }
+      yield { name, features: allFeatures }
     }
   }
 }
@@ -81,12 +86,11 @@ export function validateCapabilities(
   dependencies: ReadonlySet<string>,
   features: readonly Feature[] = []
 ) {
-  const allowed = new Set<string>()
-  if (name === featureAssembly) {
-    for (const feature of features) {
-      allowed.add(featureEngines[feature])
-    }
-  }
+  const allowed = new Set<string>(
+    name === featureAssembly
+      ? features.flatMap<string>(feature => featureCapabilities[feature])
+      : []
+  )
 
   for (const forbidden of crateRestrictions[name] ?? []) {
     if (!allowed.has(forbidden) && dependencies.has(forbidden)) {

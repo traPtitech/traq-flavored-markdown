@@ -7,11 +7,11 @@ by language within each package.
 
 | Directory                                                            | Responsibility                                                    | npm package                                 |
 | -------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------- |
-| [packages/core](packages/core/README.md)                             | Grammar-independent AST, parser, renderer, extractor and codec    | `@traq-flavored-markdown/core`              |
+| [packages/core](packages/core/README.md)                             | AST, grammar resolution, parser, renderer, extractor and codec    | `@traq-flavored-markdown/core`              |
 | [packages/plugins/commonmark](packages/plugins/commonmark/README.md) | CommonMark grammar, contracts, and rendering                      | `@traq-flavored-markdown/plugin-commonmark` |
 | [packages/plugins/extensions](packages/plugins/extensions/README.md) | Optional tables, math, mark, strikethrough, and linkify           | `@traq-flavored-markdown/plugin-extensions` |
 | [packages/plugins/traq](packages/plugins/traq/README.md)             | traP references, stamps, spoilers and their rendering/extraction  | `@traq-flavored-markdown/plugin-traq`       |
-| [packages/protocol](packages/protocol)                               | Shared grammar, document frame and ABI contracts                  |                                             |
+| [packages/protocol](packages/protocol)                               | Runtime, document frame and ABI contracts                         |                                             |
 | [packages/syntax-support](packages/syntax-support/README.md)         | Shared Rust syntax conventions                                    |                                             |
 | [packages/profiles/traq](packages/profiles/traq/README.md)           | traQ v1 syntax selection, rule order, rendering and editor policy | `@traq-flavored-markdown/profile-traq`      |
 | [packages/sdk](packages/sdk/README.md)                               | Host bindings and grammar configuration                           | `@traq-flavored-markdown/sdk`               |

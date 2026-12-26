@@ -1,6 +1,6 @@
 use super::{Error, Evaluation, Output, Preparation, PreparedOutput, SyntaxDocument};
+use markdown_grammar::{Catalog, GrammarConfiguration, GrammarConfigurationError};
 use markdown_parser::{Grammar, ParseLimits, Parser as NativeParser};
-use markdown_runtime_grammar::{Catalog, GrammarConfiguration, GrammarConfigurationError};
 use markdown_runtime_wire::ParseMode;
 use std::sync::Arc;
 

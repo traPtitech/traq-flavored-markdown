@@ -92,13 +92,13 @@ no second parser or source heuristic reconstructs those decisions. Captured
 facts are checked against the original UTF-8 source and charged to the parse
 work budget. Only the syntax entry points collect these records.
 
-`markdown_runtime_grammar::Catalog` is a distribution-layer API. It registers implementations
-with `plugin(&plugin)` and validated preset compositions with `preset(&builder)`.
-Its numeric handles are internal binding references, not persistent IDs. Normal
-applications should use the preset instances from their distribution package.
+Profiles use [`markdown_grammar::Catalog`](../grammar/README.md) to register
+implementations, variants and named rule orders. Applications select a preset
+from their distribution package.
+
 The parser’s optional `serde` and `contracts` features serialize parser phases
-and export their schema. Distribution bindings own their
-configuration and error DTOs; AST JSON belongs to `markdown-codec`.
+and export their schema. Distribution bindings own the transport and error
+representations. AST JSON belongs to `markdown-codec`.
 
 The public TypeScript and Go SDKs use this core through the Wasm distribution
 layer. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for notices covering

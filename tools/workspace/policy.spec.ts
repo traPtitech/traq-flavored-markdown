@@ -11,6 +11,9 @@ test('core and every plugin layer reject capabilities belonging to another stage
   for (const [root, forbidden] of [
     ['markdown-ast', 'markdown-parser'],
     ['markdown-parser', 'markdown-renderer'],
+    ['markdown-grammar', 'markdown-codec'],
+    ['markdown-grammar', 'markdown-renderer'],
+    ['markdown-grammar', 'traq-markdown-grammar'],
     ['markdown-codec', 'markdown-extractor'],
     ['markdown-commonmark-contracts', 'markdown-parser'],
     ['markdown-extensions-contracts', 'markdown-codec'],
@@ -41,6 +44,87 @@ test('core and every plugin layer reject capabilities belonging to another stage
   }
 })
 
+test('lower layers reject grammar even as a disabled optional dependency', () => {
+  const grammar: WorkspaceModule = {
+    name: 'markdown-grammar',
+    owner: 'core',
+    dependencies: []
+  }
+
+  for (const [name, owner] of [
+    ['markdown-ast', 'core'],
+    ['markdown-definitions', 'core'],
+    ['markdown-definitions-derive', 'core'],
+    ['markdown-parser', 'core'],
+    ['markdown-codec', 'core'],
+    ['markdown-renderer', 'core'],
+    ['markdown-extractor', 'core'],
+    ['markdown-syntax', 'syntax-support'],
+    ['markdown-commonmark-contracts', 'plugin-commonmark'],
+    ['markdown-commonmark-syntax', 'plugin-commonmark'],
+    ['markdown-extensions-syntax', 'plugin-extensions'],
+    ['markdown-traq-syntax', 'plugin-traq'],
+    ['markdown-commonmark-text', 'plugin-commonmark'],
+    ['markdown-traq-extraction', 'plugin-traq'],
+    ['traq-markdown-processing', 'profile-traq'],
+    ['markdown-profile-recipes', 'profile-commonmark'],
+    ['markdown-runtime-wire', 'protocol'],
+    ['markdown-runtime-frame', 'protocol'],
+    ['markdown-runtime-abi-c', 'protocol']
+  ] as const) {
+    const dependent = { name, owner, dependencies: [grammar.name] }
+    const message = name + ': disallowed capability dependency markdown-grammar'
+
+    expect(() => validateModules([dependent, grammar], false)).toThrow(message)
+    expect(() => validateCapabilities(name, new Set([grammar.name]))).toThrow(
+      message
+    )
+  }
+})
+
+test('profiles and runtimes can compose grammars from parser rules', () => {
+  const grammar: WorkspaceModule = {
+    name: 'markdown-grammar',
+    owner: 'core',
+    dependencies: ['markdown-parser', 'markdown-definitions']
+  }
+
+  for (const [name, owner] of [
+    ['markdown-commonmark-features', 'profile-commonmark'],
+    ['markdown-standard-runtime', 'runtime-standard'],
+    ['traq-markdown-grammar', 'runtime-traq'],
+    ['markdown-runtime', 'protocol'],
+    ['markdown-runtime-abi-wasm', 'protocol']
+  ] as const) {
+    expect(() =>
+      validateModules([
+        { name, owner, dependencies: [grammar.name] },
+        grammar,
+        {
+          name: 'markdown-parser',
+          owner: 'core',
+          dependencies: ['markdown-definitions']
+        },
+        { name: 'markdown-definitions', owner: 'core', dependencies: [] }
+      ])
+    ).not.toThrow()
+  }
+})
+
+test('profiles stay independent of protocol crates', () => {
+  for (const owner of ['profile-commonmark', 'profile-traq'] as const) {
+    expect(() =>
+      validateModules(
+        [
+          { name: 'profile', owner, dependencies: ['markdown-runtime-wire'] },
+          { name: 'markdown-runtime-wire', owner: 'protocol', dependencies: [] }
+        ],
+        false
+      )
+    ).toThrow('disallowed owner dependency markdown-runtime-wire')
+  }
+})
+
 test('owner permissions and selected-root capabilities are independent policies', () => {
   expect(() =>
     validateModules([
@@ -53,34 +137,46 @@ test('owner permissions and selected-root capabilities are independent policies'
     ])
   ).toThrow('disallowed owner dependency')
 
-  // A feature assembly can declare optional parser and renderer dependencies;
-  // capability enforcement consumes only the dependencies enabled for one root.
+  const processing: WorkspaceModule = {
+    name: 'traq-markdown-processing',
+    owner: 'profile-traq',
+    dependencies: ['traq-markdown-features']
+  }
+
+  const features: WorkspaceModule = {
+    name: 'traq-markdown-features',
+    owner: 'profile-traq',
+    dependencies: ['markdown-parser', 'markdown-renderer']
+  }
+
+  const engines = features.dependencies.map(name => ({
+    name,
+    owner: 'core' as const,
+    dependencies: []
+  }))
+
+  expect(() =>
+    validateModules([processing, features, ...engines], false)
+  ).not.toThrow()
+
   expect(() =>
     validateModules(
-      [
-        {
-          name: 'traq-markdown-processing',
-          owner: 'sdk',
-          dependencies: ['features']
-        },
-        { name: 'features', owner: 'sdk', dependencies: ['markdown-parser'] },
-        { name: 'markdown-parser', owner: 'core', dependencies: [] }
-      ],
+      [{ ...processing, dependencies: ['markdown-parser'] }, ...engines],
       false
     )
-  ).not.toThrow()
+  ).toThrow('disallowed capability dependency markdown-parser')
 
   expect(() =>
     validateCapabilities(
       'traq-markdown-processing',
-      new Set(['features', 'markdown-renderer'])
+      new Set([features.name, 'markdown-renderer'])
     )
   ).not.toThrow()
 
   expect(() =>
     validateCapabilities(
       'traq-markdown-processing',
-      new Set(['features', 'markdown-parser'])
+      new Set([features.name, 'markdown-parser'])
     )
   ).toThrow('disallowed capability dependency markdown-parser')
 })
@@ -115,6 +211,30 @@ test('extensions and traQ can reuse CommonMark rules and contracts in one direct
       ])
     ).toThrow(`disallowed owner dependency ${syntax.name}`)
   }
+})
+
+test('only the syntax feature grants grammar composition to the traQ feature assembly', () => {
+  const name = 'traq-markdown-features'
+  const grammar = new Set(['markdown-grammar'])
+
+  expect(() =>
+    validateModules(
+      [
+        { name, owner: 'profile-traq', dependencies: [...grammar] },
+        { name: 'markdown-grammar', owner: 'core', dependencies: [] }
+      ],
+      false
+    )
+  ).not.toThrow()
+
+  expect(() => validateCapabilities(name, grammar)).toThrow('markdown-grammar')
+  expect(() => validateCapabilities(name, grammar, ['text'])).toThrow(
+    'markdown-grammar'
+  )
+  expect(() => validateCapabilities(name, grammar, ['syntax'])).not.toThrow()
+  expect(() =>
+    validateCapabilities(name, grammar, ['syntax', 'text'])
+  ).not.toThrow()
 })
 
 test('each feature grants only its own engine to the traQ assembly', () => {

@@ -37,7 +37,7 @@ produces this configuration.
 }
 ```
 
-The [grammar compiler in Rust](../../protocol/crates/grammar/src/recipe.rs)
+The [grammar compiler in Rust](../../core/crates/grammar/src/recipe.rs)
 resolves the order and each selection in the runtime's catalog. It rejects unknown
 names, unsupported variants and duplicate plugin entries in the request.
 It filters each phase's ordered rules to the selected plugins and checks

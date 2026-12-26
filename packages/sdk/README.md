@@ -18,8 +18,9 @@ For native extraction and plain-text rendering, see the [traQ runtime](../runtim
 | --------------------------------------- | ------------------------------------------ |
 | `typescript`, `go`, `kotlin`, `scripts` | Host bindings and generated contract types |
 
-The shared [protocol crates](../protocol/crates/) define the grammar and wire
-contracts used by the SDK and runtime implementations.
+The [grammar crate](../core/crates/grammar/README.md) resolves syntax selections.
+The shared [protocol crates](../protocol/crates/) define the wire contracts
+used by the SDK and runtime implementations.
 
 Generated TypeScript, Go, and Kotlin sources are committed and must be
 regenerated from their Rust contracts.

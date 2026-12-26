@@ -98,7 +98,7 @@ fn main() {
         input(Path::new(path), &mut hash);
     }
 
-    for name in ["frame", "grammar", "runtime", "wire", "abi-wasm"] {
+    for name in ["frame", "runtime", "wire", "abi-wasm"] {
         let path = Path::new("../../../../protocol/crates").join(name);
         input(&path.join("Cargo.toml"), &mut hash);
         input(&path.join("src"), &mut hash);

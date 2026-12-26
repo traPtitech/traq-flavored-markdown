@@ -1,6 +1,6 @@
 pub use markdown_contract_export::ParserContract;
 use markdown_contract_export::{AbiContract, ContractSchema, Input, Output};
-use markdown_runtime_grammar::{GrammarCatalog, GrammarConfiguration};
+use markdown_grammar::{GrammarCatalog, GrammarConfiguration};
 use markdown_runtime_wire::{Error, source_syntax::SyntaxRecords};
 use schemars::generate::Contract;
 

@@ -10,7 +10,7 @@ description = "Typed SDK feature assembly and profile selections."
 default = []
 syntax = [
     "dep:markdown-profile-recipes",
-    "dep:markdown-runtime-grammar",
+    "dep:markdown-grammar",
     "dep:serde_json",
     "dep:markdown-parser",
     "dep:markdown-commonmark-features",
@@ -26,7 +26,7 @@ markdown-commonmark-contracts.workspace = true
 markdown-extensions-contracts.workspace = true
 markdown-traq-contracts.workspace = true
 markdown-parser = { workspace = true, optional = true }
-markdown-runtime-grammar = { workspace = true, optional = true }
+markdown-grammar = { workspace = true, optional = true }
 serde_json = { version = "=1.0.154", optional = true }
 markdown-commonmark-syntax = { workspace = true, optional = true }
 markdown-commonmark-features = { workspace = true, optional = true }

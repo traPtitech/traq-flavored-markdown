@@ -2,17 +2,17 @@
 #![forbid(unsafe_code)]
 
 use markdown_extensions_syntax::{linkify, mark, math, strikethrough, table};
-use markdown_runtime_grammar::{Catalog, RuleOrder};
+use markdown_grammar::{Catalog, RuleOrder};
 use std::sync::LazyLock;
 
 pub use markdown_commonmark_features::{grammar, parser};
+pub use markdown_grammar::{
+    GrammarConfiguration as Grammar, GrammarConfigurationError, PluginSelection,
+};
 pub use markdown_runtime::output::{
     self, CompiledGrammar, Error, Output, Parser, SyntaxDocument, ast,
 };
 pub use markdown_runtime::{parse, parse_with_syntax};
-pub use markdown_runtime_grammar::{
-    GrammarConfiguration as Grammar, GrammarConfigurationError, PluginSelection,
-};
 pub use markdown_runtime_wire::{Error as WireError, ParseMode};
 
 pub fn commonmark() -> Grammar {

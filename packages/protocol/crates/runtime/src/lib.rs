@@ -3,8 +3,8 @@
 
 pub mod output;
 
+use markdown_grammar::{Catalog, GrammarConfiguration, GrammarConfigurationError};
 use markdown_parser::{Document, Grammar, ParseError, Parser, syntax::ParsedSyntax};
-use markdown_runtime_grammar::{Catalog, GrammarConfiguration, GrammarConfigurationError};
 use markdown_runtime_wire::{Error, ErrorCode, ParseMode};
 
 pub fn compile(catalog: &Catalog, source: &str) -> Result<Grammar, Error> {
@@ -73,7 +73,7 @@ fn parse_syntax(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use markdown_runtime_grammar::RuleOrder;
+    use markdown_grammar::RuleOrder;
 
     #[test]
     fn compile_distinguishes_malformed_json_and_excessive_selections() {

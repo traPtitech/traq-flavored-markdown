@@ -311,8 +311,8 @@ version = "0.1.0"
 dependencies = [
  "markdown-commonmark-contracts",
  "markdown-commonmark-syntax",
+ "markdown-grammar",
  "markdown-parser",
- "markdown-runtime-grammar",
  "serde_json",
 ]
 
@@ -409,6 +409,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-grammar"
+version = "0.1.0"
+dependencies = [
+ "markdown-definitions",
+ "markdown-parser",
+ "schemars",
+ "serde",
+]
+
+[[package]]
 name = "markdown-parser"
 version = "0.1.0"
 dependencies = [
@@ -439,8 +449,8 @@ dependencies = [
 name = "markdown-runtime"
 version = "0.1.0"
 dependencies = [
+ "markdown-grammar",
  "markdown-parser",
- "markdown-runtime-grammar",
  "markdown-runtime-wire",
  "serde_json",
 ]
@@ -458,7 +468,7 @@ name = "markdown-runtime-abi-wasm"
 version = "0.1.0"
 dependencies = [
  "markdown-contract-export",
- "markdown-runtime-grammar",
+ "markdown-grammar",
  "markdown-runtime-wire",
  "schemars",
  "serde",
@@ -468,16 +478,6 @@ dependencies = [
 name = "markdown-runtime-frame"
 version = "0.1.0"
 dependencies = [
- "serde",
-]
-
-[[package]]
-name = "markdown-runtime-grammar"
-version = "0.1.0"
-dependencies = [
- "markdown-definitions",
- "markdown-parser",
- "schemars",
  "serde",
 ]
 
@@ -500,10 +500,10 @@ dependencies = [
  "markdown-commonmark-features",
  "markdown-extensions-contracts",
  "markdown-extensions-syntax",
+ "markdown-grammar",
  "markdown-parser",
  "markdown-profile-recipes",
  "markdown-runtime",
- "markdown-runtime-grammar",
  "markdown-runtime-wire",
  "serde_json",
 ]
@@ -950,10 +950,10 @@ dependencies = [
  "markdown-extensions-contracts",
  "markdown-extensions-syntax",
  "markdown-extensions-text",
+ "markdown-grammar",
  "markdown-parser",
  "markdown-profile-recipes",
  "markdown-renderer",
- "markdown-runtime-grammar",
  "markdown-traq-contracts",
  "markdown-traq-syntax",
  "markdown-traq-text",
@@ -971,8 +971,8 @@ dependencies = [
  "markdown-definitions",
  "markdown-extensions-contracts",
  "markdown-extensions-syntax",
+ "markdown-grammar",
  "markdown-parser",
- "markdown-runtime-grammar",
  "markdown-traq-contracts",
  "markdown-traq-syntax",
  "serde_json",
