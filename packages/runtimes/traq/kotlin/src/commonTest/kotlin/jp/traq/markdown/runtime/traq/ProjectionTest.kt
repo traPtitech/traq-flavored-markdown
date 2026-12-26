@@ -13,6 +13,71 @@ import kotlin.test.*
 
 class ProjectionTest {
     @Test
+    fun standaloneOutputsCanBePreparedBeforeOpeningARuntime() {
+        val output = combine(plainText(), extractMessage(), ::Pair)
+
+        withRuntime { runtime ->
+            val document = runtime.compile(v1).withOutput(ast).parse("**hello**")
+            runtime.prepare(output).use { processor ->
+                val (text, message) = processor.process(document)
+                assertEquals("hello", text)
+                assertEquals("**hello**", message.messageMarkdown)
+            }
+        }
+    }
+
+    @Test
+    fun standaloneOutputsRejectAnOversizedOrigin() {
+        val origin = Origin("x".repeat(MAX_ORIGIN_BYTES.toInt() + 1))
+
+        for (create in listOf<() -> Any>({ plainText(origin) }, { extractMessage(origin) })) {
+            val failure = assertFailsWith<MarkdownException> { create() }
+            assertEquals(ErrorCode.RESOURCE_LIMIT, failure.error.code)
+            assertEquals("origin_bytes", failure.error.resource)
+        }
+    }
+
+    @Test
+    fun processorAppliesNativeOutputToExistingDocument() {
+        withRuntime { runtime ->
+            val document = runtime.compile(v1).withOutput(ast).parse("**hello**")
+            val renderer = runtime.createPlainTextRenderer()
+            val processor = runtime.prepare(combine(ast, renderer, ::Pair))
+            renderer.close()
+
+            val (same, text) = processor.process(document)
+            assertSame(document, same)
+            assertEquals("hello", text)
+            assertEquals(text, processor.process(document).second)
+
+            processor.close()
+            assertFailsWith<IllegalStateException> { processor.process(document) }
+        }
+    }
+
+    @Test
+    fun syntaxIsCheckedBeforeNativeAndHostWorkAndPreservedAcrossCalls() {
+        val output = combine(ast.withSyntax(), plainText(), ::Pair)
+
+        withRuntime { runtime ->
+            val grammar = runtime.compile(v1)
+            val source = "**hello**"
+            val plain = grammar.withOutput(ast).parseInline(source)
+            val syntax = grammar.withOutput(ast.withSyntax()).parseInline(source)
+            val processor = runtime.prepare(output)
+            grammar.close()
+
+            val failure = assertFailsWith<MarkdownException> { processor.process(plain) }
+            assertEquals(ErrorCode.MISSING_SYNTAX, failure.error.code)
+            assertEquals("process", failure.operation)
+
+            val (same, text) = processor.process(syntax)
+            assertSame(syntax, same)
+            assertEquals("hello", text)
+        }
+    }
+
+    @Test
     fun preparedHandlesRetainSyntaxAndOrderedResultsAcrossModes() {
         val codec = Native.binding.codec
         val source = "**強調**"

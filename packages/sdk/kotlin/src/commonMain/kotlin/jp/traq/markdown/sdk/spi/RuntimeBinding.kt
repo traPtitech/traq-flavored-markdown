@@ -53,6 +53,31 @@ class RuntimeSession internal constructor(
 
     fun openConsumer(open: () -> DocumentBackend): DocumentConsumer = DocumentConsumer(this, owner.child { open() })
 
+    fun <T> prepare(
+        output: Output<T>,
+        open: (ByteArray) -> DocumentBackend,
+    ): Processor<T> =
+        withOperation("prepare") {
+            owner.checkOpen()
+            val plan = OutputPlan(this)
+            val result = plan.prepare(output)
+            val prepared = PreparedOutput(plan, result)
+
+            val execution =
+                owner.child {
+                    val backend =
+                        if (prepared.hasJobs) {
+                            open(binding.checkedInput(projectionOptions(false, false, plan.jobs)))
+                        } else {
+                            null
+                        }
+
+                    DocumentExecution(backend, prepared)
+                }
+
+            Processor(execution)
+        }
+
     override fun close() = owner.close()
 }
 

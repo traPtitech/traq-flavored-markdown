@@ -23,8 +23,10 @@ class ValidationError(
         }
     }
 
-    internal fun atNode(indices: List<Long>): ValidationError =
-        ValidationError(path, detail, code, resource, span, limit, actual, nodePath = indices, cause = this)
+    internal fun atNode(
+        indices: List<Long>,
+        span: Span? = this.span,
+    ): ValidationError = ValidationError(path, detail, code, resource, span, limit, actual, nodePath = indices, cause = this)
 }
 
 internal fun limit(

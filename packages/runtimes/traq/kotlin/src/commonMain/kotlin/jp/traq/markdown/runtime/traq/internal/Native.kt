@@ -34,6 +34,8 @@ internal expect fun nativeContract(): ByteArray
 /** Only the C ABI uses absent configuration bytes for the precompiled v1 grammar. */
 internal expect fun nativeGrammar(configuration: ByteArray? = null): NativeGrammar
 
+internal expect fun nativeProcessor(options: ByteArray): DocumentBackend
+
 internal expect fun nativeExtractor(options: ByteArray): DocumentBackend
 
 internal expect fun nativeRenderer(options: ByteArray): DocumentBackend

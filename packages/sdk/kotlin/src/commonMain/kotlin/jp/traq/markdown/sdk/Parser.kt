@@ -37,7 +37,7 @@ class CompiledGrammar internal constructor(
         val parser =
             handle.child { grammar ->
                 val backend = if (options == null) DocumentParser(grammar, syntax) else grammar.prepare(options)
-                Execution(backend, plan, result)
+                ParserExecution(backend, PreparedOutput(plan, result))
             }
 
         return Parser(handle, parser)
@@ -61,7 +61,7 @@ private class DocumentParser(
 /** A close releases the plan while an in-flight call keeps its own host continuation. */
 class Parser<T> internal constructor(
     private val grammar: Handle<GrammarBackend>,
-    private val handle: Handle<Execution<T>>,
+    private val handle: Handle<ParserExecution<T>>,
 ) : AutoCloseable {
     fun parse(source: String): T = parse(source, ParseMode.DOCUMENT)
 
@@ -86,21 +86,14 @@ class Parser<T> internal constructor(
     override fun close() = handle.close()
 }
 
-internal class Execution<T>(
+internal class ParserExecution<T>(
     private val backend: PreparedBackend,
-    plan: OutputPlan,
-    private val result: Slot<T>,
+    private val output: PreparedOutput<T>,
 ) : AutoCloseable {
-    private val binding = plan.owner.binding
-    private val size = plan.size
-    private val document = plan.document
-    private val syntax = plan.syntax
-    private val decoders = plan.decoders.toList()
-    private val steps = plan.steps.toList()
-    private val backendOperation =
+    private val operation =
         when {
-            decoders.isNotEmpty() -> "parsePrepared"
-            syntax -> "parseWithSyntax"
+            output.hasJobs -> "parsePrepared"
+            output.syntax -> "parseWithSyntax"
             else -> "parse"
         }
 
@@ -108,40 +101,11 @@ internal class Execution<T>(
         input: ByteArray,
         source: String,
         mode: ParseMode,
-    ): () -> T {
-        val call = withOperation(backendOperation) { read(input, source, mode) }
-
-        return {
-            for (step in steps) {
-                step(call)
-            }
-
-            result.read(call)
+    ): () -> T =
+        withOperation(operation) {
+            val bytes = backend.parse(output.binding.checkedInput(input), mode)
+            output.decode(bytes, source)
         }
-    }
-
-    private fun read(
-        input: ByteArray,
-        source: String,
-        mode: ParseMode,
-    ): Evaluation {
-        val bytes = backend.parse(binding.checkedInput(input), mode)
-        val codec = binding.codec
-        val call = Evaluation(size)
-
-        if (decoders.isEmpty()) {
-            call.document = if (syntax) codec.decodeSyntax(bytes, source) else codec.decode(bytes, source)
-        } else {
-            val reply = codec.decodeProjection(bytes, source, document, decoders.size, syntax)
-            call.document = reply.document
-
-            decodeProtocol("projection results") {
-                decoders.forEachIndexed { index, decode -> decode(call, reply.results[index], source) }
-            }
-        }
-
-        return call
-    }
 
     override fun close() = backend.close()
 }

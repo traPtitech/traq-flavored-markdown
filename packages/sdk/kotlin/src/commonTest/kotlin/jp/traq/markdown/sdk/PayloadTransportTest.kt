@@ -9,6 +9,7 @@ import jp.traq.markdown.core.spi.buildDocument
 import jp.traq.markdown.sdk.internal.*
 import jp.traq.markdown.sdk.spi.*
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlin.test.*
 
@@ -80,6 +81,93 @@ class PayloadTransportTest {
         assertEquals("$.children[0].kind", cause.path)
         assertEquals(listOf(0L), cause.nodePath)
         assertEquals(span, cause.span)
+    }
+
+    @Test
+    fun processorsCheckForeignStructureBeforeHostAndNativeCalls() {
+        val kind = "custom.literal"
+        val permissive = nodeDefinition("inline", Children.Any, record(Text::literal, StringShape, ::Text))
+        val foreign = DocumentSchema(mapOf(kind to permissive))
+        val span = Span(0, 1)
+        val source = SourceText("x")
+        val invalid =
+            foreign.buildDocument(source) {
+                node(kind, span, Text("x")) {
+                    node(kind, span, Text("x"))
+                }
+            }
+        val valid = foreign.buildDocument(source) { node(kind, span, Text("x")) }
+        val binding = RuntimeBinding(schema, entries, 1024, 1024)
+        var hostCalls = 0
+        var nativeCalls = 0
+        val host =
+            ast.map {
+                hostCalls++
+                it
+            }
+        val native = binding.output(JsonObject(emptyMap())) { _, _ -> Unit }
+
+        binding.openRuntime().use { runtime ->
+            val local = runtime.prepare(host) { fail("Host-only output opened a backend") }
+            val mixed =
+                runtime.prepare(combine(host, native) { document, _ -> document }) {
+                    object : DocumentBackend {
+                        override fun consume(document: ByteArray): ByteArray {
+                            nativeCalls++
+                            return replyFrame(results = "[null]")
+                        }
+
+                        override fun close() = Unit
+                    }
+                }
+
+            for (processor in listOf(local, mixed)) {
+                val failure = assertFailsWith<MarkdownException> { processor.process(invalid) }
+                assertEquals("process", failure.operation)
+                assertEquals(ErrorCode.INVALID_DOCUMENT, failure.error.code)
+                assertEquals("$.records[0].children", failure.error.path)
+                assertEquals(listOf(0L), failure.error.nodePath)
+                assertEquals(span, failure.error.span)
+            }
+
+            assertEquals(0, hostCalls)
+            assertEquals(0, nativeCalls)
+            assertSame(valid, local.process(valid))
+            assertSame(valid, mixed.process(valid))
+            assertEquals(2, hostCalls)
+            assertEquals(1, nativeCalls)
+        }
+    }
+
+    @Test
+    fun hostValidationUsesReceivingRolesAndParentsWithoutTransferLimits() {
+        val kind = "custom.literal"
+        val shape = record(Text::literal, StringShape, ::Text)
+        val foreign = DocumentSchema(mapOf(kind to nodeDefinition("inline", Children.Any, shape)))
+        val span = Span(0, 1)
+        val document =
+            foreign.buildDocument(SourceText("x")) {
+                node(kind, span, Text("x")) {
+                    node(kind, span, Text("x"))
+                }
+            }
+
+        fun process(definition: NodeDefinition): Document {
+            val binding = RuntimeBinding(DocumentSchema(mapOf(kind to definition)), entries, 8, 1024)
+            return binding.openRuntime().use { runtime ->
+                runtime.prepare(ast) { fail("Unexpected native transfer") }.process(document)
+            }
+        }
+
+        val roles = Children.Roles(listOf("inline"), nonempty = false)
+        assertSame(document, process(nodeDefinition("inline", roles, shape)))
+
+        val wrongRole = assertFailsWith<MarkdownException> { process(nodeDefinition("block", roles, shape)) }
+        assertEquals("$.records[0].children", wrongRole.error.path)
+
+        val requiresParent = nodeDefinition("inline", Children.Any, shape, parents = listOf(kind))
+        val missingParent = assertFailsWith<MarkdownException> { process(requiresParent) }
+        assertEquals("$.records[0].kind", missingParent.error.path)
     }
 
     @Test

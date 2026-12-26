@@ -8,44 +8,34 @@ import jp.traq.markdown.sdk.spi.checkedSpan
 import kotlinx.serialization.json.*
 
 internal sealed class Projection<T>(
-    val kind: String,
+    private val request: DocumentProjection,
 ) {
     abstract fun decode(
         value: JsonElement,
         source: String,
     ): T
 
-    protected open fun options(): JsonElement? = null
+    fun encode() = Json.encodeToJsonElement(request).jsonObject
 
-    fun encode() =
-        buildJsonObject {
-            put("kind", kind)
-            options()?.let { put("options", it) }
-        }
-
-    data class Extract(
-        val options: MessageExtractorOptions,
-    ) : Projection<MessageExtraction>("extract") {
-        override fun options() = Json.encodeToJsonElement(options)
-
+    class Extract(
+        options: MessageExtractorOptions,
+    ) : Projection<MessageExtraction>(DocumentProjection.Extract(options)) {
         override fun decode(
             value: JsonElement,
             source: String,
         ) = Json.decodeFromJsonElement<MessageExtraction>(value)
     }
 
-    data class PlainText(
-        val options: PlainTextRendererOptions,
-    ) : Projection<String>("plainText") {
-        override fun options() = Json.encodeToJsonElement(options)
-
+    class PlainText(
+        options: PlainTextRendererOptions,
+    ) : Projection<String>(DocumentProjection.PlainText(options)) {
         override fun decode(
             value: JsonElement,
             source: String,
         ) = Json.decodeFromJsonElement<String>(value)
     }
 
-    data object PlanReferenceEmbedding : Projection<ReferenceEmbeddingPlan>("planReferenceEmbedding") {
+    data object PlanReferenceEmbedding : Projection<ReferenceEmbeddingPlan>(DocumentProjection.PlanReferenceEmbedding) {
         override fun decode(
             value: JsonElement,
             source: String,
@@ -61,7 +51,7 @@ internal sealed class Projection<T>(
         }
     }
 
-    data object UnembedReferences : Projection<String>("unembedReferences") {
+    data object UnembedReferences : Projection<String>(DocumentProjection.UnembedReferences) {
         override fun decode(
             value: JsonElement,
             source: String,

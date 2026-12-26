@@ -5,6 +5,7 @@ package jp.traq.markdown.runtime.traq.internal
 import cnames.structs.TfmExtractor
 import cnames.structs.TfmGrammar
 import cnames.structs.TfmParser
+import cnames.structs.TfmProcessor
 import cnames.structs.TfmRenderer
 import jp.traq.markdown.ffi.*
 import jp.traq.markdown.sdk.spi.*
@@ -79,6 +80,11 @@ internal actual fun nativeGrammar(configuration: ByteArray?): NativeGrammar =
 internal actual fun nativeExtractor(options: ByteArray): DocumentBackend =
     create<TfmExtractor, NativeConsumer>(options, ::tfm_extractor_create, ::tfm_extractor_free) { ptr, release ->
         NativeConsumer(release) { bytes -> bytes.borrow { data, len -> tfm_extract(ptr, data, len) }.takeBytes() }
+    }
+
+internal actual fun nativeProcessor(options: ByteArray): DocumentBackend =
+    create<TfmProcessor, NativeConsumer>(options, ::tfm_processor_create, ::tfm_processor_free) { ptr, release ->
+        NativeConsumer(release) { bytes -> bytes.borrow { data, len -> tfm_process(ptr, data, len) }.takeBytes() }
     }
 
 internal actual fun nativeRenderer(options: ByteArray): DocumentBackend =

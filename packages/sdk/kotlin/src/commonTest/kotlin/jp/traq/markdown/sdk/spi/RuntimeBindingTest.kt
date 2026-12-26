@@ -33,6 +33,135 @@ class RuntimeBindingTest {
         }
 
     @Test
+    fun processorPreservesIdentityRejectsMissingSyntaxAndClosesWithRuntime() {
+        val runtime = binding.openRuntime()
+        val source = document("hello")
+        var calls = 0
+        val host =
+            ast.map {
+                calls++
+                it
+            }
+
+        val processor = runtime.prepare(host) { fail("Host-only output opened a backend") }
+
+        assertSame(source, processor.process(source))
+        assertEquals(1, calls)
+
+        val syntax = runtime.prepare(combine(host, ast.withSyntax(), ::Pair)) { fail("Unexpected backend") }
+        val failure = assertFailsWith<MarkdownException> { syntax.process(source) }
+        assertEquals(ErrorCode.MISSING_SYNTAX, failure.error.code)
+        assertEquals(1, calls)
+
+        runtime.close()
+        assertFailsWith<IllegalStateException> { processor.process(source) }
+        assertFailsWith<IllegalStateException> { syntax.process(source) }
+    }
+
+    @Test
+    fun hostOnlyProcessorDoesNotAllocateATransferFrameForItsOwnSchema() {
+        val small = RuntimeBinding(schema, Json.parseToJsonElement("""[["word",$shape]]""").jsonArray, 8, 1024)
+        val source = document("hello")
+
+        small.openRuntime().use { runtime ->
+            runtime.prepare(ast) { fail("Host-only output opened a backend") }.use { processor ->
+                assertSame(source, processor.process(source))
+            }
+        }
+    }
+
+    @Test
+    fun processorRunsHostCallbacksAfterReleasingItsBackend() {
+        val runtime = binding.openRuntime()
+        val source = document("hello")
+        lateinit var processor: Processor<Document>
+        var nested = false
+        val output =
+            ast.map {
+                if (!nested) {
+                    nested = true
+                    assertSame(source, processor.process(source))
+                }
+
+                it
+            }
+
+        processor = runtime.prepare(output) { fail("Unexpected backend") }
+
+        assertSame(source, processor.process(source))
+        processor.close()
+        assertFailsWith<IllegalStateException> { processor.process(source) }
+        runtime.close()
+    }
+
+    @Test
+    fun aFailedTransformStopsTheCallAndLeavesTheProcessorReusable() {
+        val failure = IllegalArgumentException("rejected")
+        var calls = 0
+        var completed = 0
+        val text =
+            ast.map {
+                calls++
+                if (it.source == "bad") throw failure
+                it.source
+            }
+
+        val output =
+            combine(text, text) { first, second ->
+                completed++
+                first to second
+            }
+
+        binding.openRuntime().use { runtime ->
+            val processor = runtime.prepare(output) { fail("Unexpected backend") }
+
+            assertSame(failure, assertFails { processor.process(document("bad")) })
+            assertEquals(0, completed)
+            assertEquals("ok" to "ok", processor.process(document("ok")))
+            assertEquals(1, completed)
+            assertEquals(2, calls)
+        }
+    }
+
+    @Test
+    fun malformedReplyClosesOnlyTheAffectedProcessor() {
+        val source = document("hello")
+        val job = buildJsonObject { put("kind", "word") }
+        val value = binding.output(job) { result, _ -> result.jsonPrimitive.int }
+        val output = combine(value, value, ::Pair)
+        var reads = 0
+        var closes = 0
+
+        fun backend(options: ByteArray): DocumentBackend {
+            assertContentEquals(projectionOptions(false, false, listOf(job)), options)
+
+            return object : DocumentBackend {
+                override fun consume(document: ByteArray): ByteArray {
+                    reads++
+                    return replyFrame(results = if (reads == 1) "[]" else "[7]")
+                }
+
+                override fun close() {
+                    closes++
+                }
+            }
+        }
+
+        binding.openRuntime().use { runtime ->
+            val first = runtime.prepare(output, ::backend)
+            val second = runtime.prepare(output, ::backend)
+
+            assertFailsWith<ProtocolException> { first.process(source) }
+            assertFailsWith<IllegalStateException> { first.process(source) }
+            assertEquals(1, closes)
+            assertEquals(7 to 7, second.process(source))
+            assertEquals(2, reads)
+        }
+
+        assertEquals(2, closes)
+    }
+
+    @Test
     fun parserOnlyBackendOwnsOneScopeAndSupportsCustomPayloads() {
         var closes = 0
         val backend =

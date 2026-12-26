@@ -98,6 +98,20 @@ JNIEXPORT void JNICALL JNI(freeParser)(JNIEnv *, jobject, jlong handle) {
     tfm_parser_free(reinterpret_cast<TfmParser *>(handle));
 }
 
+JNIEXPORT jbyteArray JNICALL JNI(createProcessor)(JNIEnv *env, jobject, jbyteArray input, jlongArray out) {
+    return create(env, input, out, tfm_processor_create, tfm_processor_free);
+}
+
+JNIEXPORT void JNICALL JNI(freeProcessor)(JNIEnv *, jobject, jlong handle) {
+    tfm_processor_free(reinterpret_cast<TfmProcessor *>(handle));
+}
+
+JNIEXPORT jbyteArray JNICALL JNI(process)(JNIEnv *env, jobject, jlong handle, jbyteArray input) {
+    return invoke(env, input, [&](const uint8_t *bytes, size_t size) {
+        return tfm_process(reinterpret_cast<const TfmProcessor *>(handle), bytes, size);
+    });
+}
+
 JNIEXPORT jbyteArray JNICALL JNI(parse)(JNIEnv *env, jobject, jlong handle, jbyteArray input, jboolean inlines) {
     return parseInput(env, handle, input, inlines, tfm_parse);
 }
