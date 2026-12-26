@@ -1,8 +1,9 @@
 # Testing and compatibility
 
-Run `bun run check` before submitting a broad change. CI splits its checks
-across jobs. TypeScript, corpus, architecture, and package checks run on Ubuntu
-and Windows; the remaining checks run on Ubuntu.
+Run `bun run check` before submitting a broad change. CI runs TypeScript,
+corpus and package checks on Ubuntu and Windows. Both platforms also verify
+Rust, Go and TypeScript dependency boundaries. Gradle checks Kotlin production
+dependencies in the Ubuntu JVM job.
 
 `bun run test:rust` first builds each workspace library independently with every
 combination of its declared features, then runs the workspace tests and doctests

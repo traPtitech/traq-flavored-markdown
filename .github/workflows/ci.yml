@@ -110,7 +110,7 @@ jobs:
 
       - run: bun ci
 
-      - run: bun run check:architecture
+      - run: bun run scripts/checks/architecture.ts
 
       - run: bun run build
 
@@ -154,7 +154,7 @@ jobs:
 
       - run: bun ci
 
-      - run: bun run check:architecture
+      - run: bun run scripts/checks/architecture.ts
 
       - run: bun run scripts/build.ts --check-generated
 
@@ -276,8 +276,8 @@ jobs:
 
       - run: node tools/workspace/checks/rust-lint.ts
 
-      - name: Test the Kotlin bindings and run the JVM examples
-        run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon jvmTest :examples:jvmRun
+      - name: Check Kotlin dependencies, test the bindings and run the JVM examples
+        run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon :checkKotlinArchitecture jvmTest :examples:jvmRun
 
   go:
     name: Go workspace and Wasm

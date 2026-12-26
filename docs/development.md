@@ -136,21 +136,22 @@ The root Go module distributes `tfm` and the Go packages under `packages/`.
 modules. It resolves their release version to this checkout. Run
 `bun run check:go-mod-tidy` to check each manifest before publication.
 
-`tools/workspace/descriptor.ts` explicitly declares package owners and allowed
-owner dependencies. npm manifests, production imports from `go list`, and Cargo metadata supply
-the dependency graphs. Architecture checks compare those
-edges with the owner policy and explicit crate restrictions, so changing a
-package's dependencies cannot silently change its architectural permissions.
+`bun run check:architecture` checks dependencies against the owners and crate
+restrictions in `tools/workspace/descriptor.ts`. It reads npm manifests,
+production imports from `go list`, Cargo metadata and the Gradle project
+dependencies of each Kotlin target's main source sets. Run
+`./gradlew :checkKotlinArchitecture` for just the Kotlin checks.
 
 `tsconfig.base.json` defines common language and strictness options.
 `tsconfig.portable.json` supplies browser-independent Web platform APIs.
 The SDK and editor core use `tsconfig.build.base.json` for portable declarations.
 The editor engine adds DOM types. The Vue adapter uses `tsconfig.browser.json`
 with Vite and `vue-tsc` to build components and declarations.
-`tsconfig.tooling.json` enables Bun for commands and tests. Root typecheck
-checks public production sources and each package's tests. The corpus separately checks its
-browser viewer and all source/test files. `tools/workspace/tsc.ts` resolves the selected
-compiler independently of package depth.
+`tsconfig.tooling.json` enables Bun for commands and tests. The root typecheck
+runs each package's `typecheck` script in dependency order. Each package checks
+its production and test configurations through `scripts/typecheck-package.ts`,
+except the Vue adapter, which runs `vue-tsc` on components, tests and examples.
+The corpus separately checks its browser viewer and all source and test files.
 
 After dependency changes, rebuild and inspect generated contract diffs. Corpus
 dependencies stay in `tools/corpus`; shared formatters, linters, and compiler
