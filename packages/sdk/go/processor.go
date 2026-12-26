@@ -68,19 +68,32 @@ func (p *Processor[T]) Close() error {
 	return plan.native.Close()
 }
 
-// Process preserves the input document and its syntax records for host computations.
-func (p *Processor[T]) Process(ctx context.Context, document Document) (T, error) {
-	var zero T
+func (p *Processor[T]) openPlan(ctx context.Context) (*processorPlan[T], error) {
 	var plan *processorPlan[T]
 	if p != nil {
 		plan = p.plan.Load()
 	}
 
 	if plan == nil {
-		return zero, &Error{Code: ErrorCodeDisposed, Operation: "process", Message: "processor is closed"}
+		return nil, &Error{Code: ErrorCodeDisposed, Message: "processor is closed"}
 	}
 
-	frame, err := plan.validate(ctx, document)
+	if plan.native != nil {
+		return plan, plan.native.CheckOpen(ctx)
+	}
+
+	return plan, plan.runtime.runtime.CheckOpen(ctx)
+}
+
+// Process preserves the input document and its syntax records for host computations.
+func (p *Processor[T]) Process(ctx context.Context, document Document) (T, error) {
+	var zero T
+	plan, err := p.openPlan(ctx)
+	if err != nil {
+		return zero, wasm.WithOperation(err, "process")
+	}
+
+	frame, err := plan.validate(document)
 	if err != nil {
 		return zero, wasm.WithOperation(err, "process")
 	}
@@ -93,20 +106,15 @@ func (p *Processor[T]) Process(ctx context.Context, document Document) (T, error
 		if err != nil {
 			return zero, wasm.WithOperation(err, "process")
 		}
+	} else if _, err := p.openPlan(ctx); err != nil {
+		// A foreign payload factory can close the owner before the first host step.
+		return zero, wasm.WithOperation(err, "process")
 	}
 
 	return plan.evaluate(ctx, "process", &call)
 }
 
-func (p *processorPlan[T]) validate(ctx context.Context, document Document) (string, error) {
-	if p.native != nil {
-		if err := p.native.CheckOpen(ctx); err != nil {
-			return "", err
-		}
-	} else if err := p.runtime.runtime.CheckOpen(ctx); err != nil {
-		return "", err
-	}
-
+func (p *processorPlan[T]) validate(document Document) (string, error) {
 	// An embedded View can override Source or supply markers for a different tree.
 	switch d := document.(type) {
 	case *ast.Document:

@@ -182,3 +182,54 @@ func TestProcessorRecoveryReentryAndOwnership(t *testing.T) {
 		t.Fatalf("closing twice: source %q, error %v", outer.Source(), err)
 	}
 }
+
+func TestProcessorClosedDuringForeignDocumentValidation(t *testing.T) {
+	ctx := t.Context()
+	grammar := compileGrammar(t, newRuntime(t), traqprofile.V1())
+	document, err := withOutput(t, grammar, markdown.AST()).Parse(ctx, "abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, owner := range []string{"processor", "runtime"} {
+		t.Run(owner, func(t *testing.T) {
+			var closeOwner func() error
+			options := traqprofile.RuntimeOptions()
+			options.Payloads = func(kind string) markdown.Payload {
+				if err := closeOwner(); err != nil {
+					t.Fatal(err)
+				}
+
+				return traqprofile.NewPayload(kind)
+			}
+
+			receiver, err := markdown.NewRuntime(ctx, readWasm(t), options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer receiver.Close()
+
+			output := markdown.AST().Map(func(markdown.Document) (int, error) {
+				t.Fatal("host callback ran after close")
+				return 0, nil
+			})
+
+			processor, err := receiver.Prepare(ctx, output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer processor.Close()
+
+			closeOwner = processor.Close
+			if owner == "runtime" {
+				closeOwner = receiver.Close
+			}
+
+			var detail *markdown.Error
+			if _, err := processor.Process(ctx, document); !errors.As(err, &detail) ||
+				detail.Code != markdown.ErrorCodeDisposed || detail.Operation != "process" {
+				t.Fatalf("process after %s close: %v", owner, err)
+			}
+		})
+	}
+}
