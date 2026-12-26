@@ -43,7 +43,11 @@ test('the SDK validates the packaged Wasm output with the application schema', a
     expect(common.parseInline(':stamp:').children[0]?.kind).toBe(names.Text)
     expect(captureError(() => traq.parseInline(':stamp:'))).toMatchObject({
       code: 'transport_error',
-      cause: { message: expect.stringMatching(/unknown/i) }
+      operation: 'parseInline',
+      cause: {
+        operation: 'parse',
+        cause: { message: expect.stringMatching(/unknown/i) }
+      }
     })
   } finally {
     runtime.dispose()
@@ -66,6 +70,7 @@ test('failed requests do not poison later calls; resources remain bounded', asyn
       expect(error).toMatchObject({
         code: 'resource_limit',
         resource: 'source_bytes',
+        limit: 65536,
         operation: 'parse'
       })
     }

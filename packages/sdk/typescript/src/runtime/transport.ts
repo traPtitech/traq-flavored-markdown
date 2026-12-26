@@ -115,19 +115,23 @@ export function createTransport(
       if (cause instanceof MarkdownError) throw cause.withOperation(operation)
 
       if (cause instanceof DocumentValidationError) {
+        const location = {
+          path: cause.path,
+          span: cause.span,
+          nodePath: cause.nodePath,
+          message: cause.message
+        }
+
         throw new MarkdownError(
-          cause.resource
+          cause.resource && cause.limit !== undefined
             ? {
+                ...location,
                 code: 'resource_limit',
-                message: cause.message,
-                path: cause.path,
+                limit: cause.limit,
+                actual: cause.actual,
                 resource: cause.resource
               }
-            : {
-                code: 'invalid_document',
-                message: cause.message,
-                path: cause.path
-              },
+            : { ...location, code: 'invalid_document' },
           operation,
           cause
         )
@@ -222,6 +226,7 @@ export function checkInputBytes(
       {
         code: 'resource_limit',
         resource,
+        limit: byteLimit,
         message: resource + ' limit exceeded'
       },
       operation
@@ -248,6 +253,8 @@ export function checkInputBytes(
       {
         code: 'resource_limit',
         resource,
+        limit: byteLimit,
+        actual: byteLength,
         message: resource + ' limit exceeded'
       },
       operation

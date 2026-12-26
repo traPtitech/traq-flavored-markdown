@@ -52,8 +52,12 @@ test('grammarOf merges repeated plugins and preserves explicit choices in any or
   expect(first.order).toBe(v1.order)
 
   const custom = defineVariant(spoiler, 'custom')
-  expect(() => grammarOf(spoiler.bang, custom)).toThrow(TypeError)
-  expect(() => grammarOf(custom, spoiler, spoiler.bang)).toThrow(TypeError)
+  expect(() => grammarOf(spoiler.bang, custom)).toThrow(
+    expect.objectContaining({ code: 'invalid_grammar', path: '$.plugins[1]' })
+  )
+  expect(() => grammarOf(custom, spoiler, spoiler.bang)).toThrow(
+    expect.objectContaining({ code: 'invalid_grammar', path: '$.plugins[2]' })
+  )
   expect(first.with(custom).configuration()).toEqual(
     grammarOf(commonmark.core, custom).configuration()
   )
@@ -116,6 +120,10 @@ test('the catalog reports available orders and variants, with precise errors for
       failure = error
     }
 
-    expect(failure).toMatchObject({ code: 'invalid_request', path })
+    expect(failure).toMatchObject({
+      code: 'invalid_grammar',
+      operation: 'compile',
+      path
+    })
   }
 })

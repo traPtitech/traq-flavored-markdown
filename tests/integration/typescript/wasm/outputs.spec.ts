@@ -60,7 +60,10 @@ test('nested maps evaluate once, preserve the thrown value and stop the batch', 
   using runtime = await createRuntime()
   using grammar = runtime.compile(v1)
   const calls: string[] = []
-  const problem = new Error('mapping failed')
+  const problem = new MarkdownError(
+    { code: 'invalid_request', message: 'mapping failed' },
+    'application'
+  )
   const shared = ast.map(doc => {
     calls.push(doc.source.text)
     return doc.source.text
@@ -110,6 +113,9 @@ test('the preparation limit counts distinct settings within one plan', async () 
   expect(error).toMatchObject({
     code: 'resource_limit',
     resource: 'projection_jobs',
+    limit: 256,
+    actual: 257,
+    operation: 'withOutput',
     path: '$.jobs[256]'
   })
   expect(parser.parse('**ok**').repeated).toBe('ok')

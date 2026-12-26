@@ -25,7 +25,10 @@ test('bounded JSON preserves primitive escapes, Unicode and optional fields', ()
   const expected = JSON.stringify(input)
   const length = new TextEncoder().encode(expected).length
   expect(encodeRequest(input, length)).toBe(expected)
-  expect(error(input, length - 1).resource).toBe('input_bytes')
+  expect(error(input, length - 1)).toMatchObject({
+    resource: 'input_bytes',
+    limit: length - 1
+  })
 
   expect(encodeRequest(Object.assign(Object.create(null), { a: 1 }), 7)).toBe(
     '{"a":1}'
@@ -48,8 +51,8 @@ test('JSON byte bounds account for encoded keys, controls and multibyte text', (
     error(
       Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i, undefined])),
       10
-    ).resource
-  ).toBe('request_values')
+    )
+  ).toMatchObject({ resource: 'request_values', limit: 11 })
 })
 
 test('request encoding never invokes getters or toJSON hooks', () => {

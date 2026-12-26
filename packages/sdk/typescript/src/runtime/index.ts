@@ -10,7 +10,7 @@ import type {
 
 import { abiExports, operations } from '../generated/abi.js'
 import { compileSession } from './compiled.js'
-import { MarkdownError } from './errors.js'
+import { MarkdownError, runOperation } from './errors.js'
 import type { Grammar } from './grammar.js'
 import { encodeRequest } from './json.js'
 import { checkConfiguration, createRequestEncoder } from './operation-codecs.js'
@@ -190,11 +190,16 @@ export async function createRuntime<V extends NodeVariant>(
       throw new TypeError('Expected a Grammar')
     }
 
-    return instantiate(
-      assertOpen(operations.configureGrammar.name),
-      operations.configureGrammar,
-      grammar.configuration(),
-      parserExports
+    const module = assertOpen('compile')
+    const configuration = grammar.configuration()
+
+    return runOperation('compile', () =>
+      instantiate(
+        module,
+        operations.configureGrammar,
+        configuration,
+        parserExports
+      )
     )
   }
 

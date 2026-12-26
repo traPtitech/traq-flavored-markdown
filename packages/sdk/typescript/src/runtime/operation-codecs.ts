@@ -55,6 +55,7 @@ export function createRequestEncoder(
         throw new MarkdownError({
           code: 'resource_limit',
           resource: 'input_bytes',
+          limit: limits.inputBytes,
           message: 'input_bytes limit exceeded'
         })
       }

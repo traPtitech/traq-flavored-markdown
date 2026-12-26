@@ -124,7 +124,8 @@ export function writeDocument(
     limits.payloadBytes,
     () =>
       new DocumentValidationError('Document payload byte limit exceeded', {
-        resource: 'payload_bytes'
+        resource: 'payload_bytes',
+        limit: limits.payloadBytes
       })
   )
   const w = new Writer(base, limits.inputBytes, budget)

@@ -1,4 +1,5 @@
 import {
+  arrayOf,
   boolean,
   fields,
   nullable,
@@ -8,8 +9,11 @@ import {
 
 // Generated from the Rust ABI contract. Do not edit.
 export type WireError = {
+  actual?: number | null
   code: ErrorCode
+  limit?: number | null
   message: string
+  nodePath?: Array<number> | null
   offset?: number | null
   path?: string | null
   payloadType?: string | null
@@ -22,6 +26,9 @@ export type WireError = {
 export type ErrorCode =
   | 'invalid_utf8'
   | 'invalid_request'
+  | 'invalid_grammar'
+  | 'invalid_rule_output'
+  | 'invalid_edit'
   | 'invalid_document'
   | 'invalid_mode'
   | 'not_configured'
@@ -41,6 +48,29 @@ function validateWireError(value: unknown): boolean {
       value,
       { code: validateErrorCode, message: string },
       {
+        actual: nullable(
+          (value: unknown) =>
+            typeof value === 'number' &&
+            Number.isInteger(value) &&
+            value >= 0 &&
+            value <= 4294967295
+        ),
+        limit: nullable(
+          (value: unknown) =>
+            typeof value === 'number' &&
+            Number.isInteger(value) &&
+            value >= 0 &&
+            value <= 4294967295
+        ),
+        nodePath: nullable(
+          arrayOf(
+            (value: unknown) =>
+              typeof value === 'number' &&
+              Number.isInteger(value) &&
+              value >= 0 &&
+              value <= 4294967295
+          )
+        ),
         offset: nullable(
           (value: unknown) =>
             typeof value === 'number' &&
@@ -62,6 +92,9 @@ function validateErrorCode(value: unknown): boolean {
   return oneOf(
     'invalid_utf8',
     'invalid_request',
+    'invalid_grammar',
+    'invalid_rule_output',
+    'invalid_edit',
     'invalid_document',
     'invalid_mode',
     'not_configured',

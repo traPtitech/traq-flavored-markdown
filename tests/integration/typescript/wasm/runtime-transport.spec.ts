@@ -267,6 +267,10 @@ test('transport faults close one instance and preserve structured operation cont
     '{"ok":{},"error":{}}',
     '{"ok":{}}',
     '{"error":{"code":"resource_limit","message":"bad"}}',
+    '{"error":{"code":"resource_limit","message":"bad","resource":"nodes"}}',
+    '{"error":{"code":"resource_limit","message":"bad","resource":"","limit":0}}',
+    '{"error":{"code":"resource_limit","message":"bad","resource":"nodes","limit":-1}}',
+    '{"error":{"code":"invalid_document","message":"bad","nodePath":[1,-2]}}',
     '{"error":{"code":"made_up","message":"bad"}}'
   ]) {
     const runtime = await createRuntime(moduleBytes(reply))
@@ -298,7 +302,8 @@ test('malformed syntax records reject the complete reply and close the instance'
 
     expect(thrown(() => parser.parse('x'))).toMatchObject({
       code: 'transport_error',
-      operation: 'parseWithSyntax'
+      operation: 'parse',
+      cause: { operation: 'parseWithSyntax' }
     })
 
     expect(thrown(() => parser.parse('again')).code).toBe('disposed')
@@ -350,6 +355,32 @@ test('valid domain errors and host request errors leave the parser reusable', as
 
   runtime.dispose()
   expect(thrown(() => parser.parse('x')).code).toBe('disposed')
+})
+
+test('wire diagnostics preserve zero limits, node indices and public operations', async () => {
+  const diagnostics = {
+    code: 'resource_limit',
+    resource: 'nodes',
+    limit: 0,
+    actual: 1,
+    nodePath: [0, 2]
+  }
+  const detail = { ...diagnostics, message: 'Too many nodes' }
+  const runtime = await createRuntime(
+    moduleBytes(JSON.stringify({ error: detail }))
+  )
+  const parser = runtime.compile(recipe).withOutput(createAst(runtime.schema))
+
+  for (const operation of ['parse', 'parseInline'] as const) {
+    const failure = thrown(() => parser[operation]('x'))
+    expect(failure).toMatchObject({ ...diagnostics, operation })
+    expect(failure.cause).toMatchObject(
+      operation === 'parse' ? detail : { operation: 'parse', cause: detail }
+    )
+    expect(Object.isFrozen(failure.nodePath)).toBe(true)
+  }
+
+  runtime.dispose()
 })
 
 test('internal errors with resource diagnostics preserve the Wasm instance', async () => {
@@ -696,7 +727,8 @@ test('the SDK runs a host-registered extension with its own response format', as
 
       expect(thrown(() => grammar.withOutput(output))).toMatchObject({
         code,
-        operation: reserved.name
+        operation: 'withOutput',
+        cause: { code, operation: reserved.name }
       })
     }
 

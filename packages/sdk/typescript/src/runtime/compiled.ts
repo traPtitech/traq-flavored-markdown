@@ -2,7 +2,7 @@ import type { Document, DocumentLimits } from '@traq-flavored-markdown/core/spi'
 
 import { operations } from '../generated/abi.js'
 import { ParseReply } from './binary/reply.js'
-import { MarkdownError } from './errors.js'
+import { MarkdownError, runOperation } from './errors.js'
 import type { WasmProjection } from './native.js'
 import { type Output, planOutput } from './output.js'
 import { createSyntaxDocument } from './syntax.js'
@@ -117,10 +117,14 @@ export function compileSession(session: Session): CompiledGrammar {
         jobs: native.map(job => job.request)
       })
 
-      if (lastId === 0x7fffffff) {
+      const maxId = 0x7fffffff
+
+      if (lastId === maxId) {
         throw new MarkdownError({
           code: 'resource_limit',
           resource: 'parser_ids',
+          limit: maxId,
+          actual: lastId + 1,
           message: 'Parser ID space exhausted'
         })
       }
@@ -162,7 +166,7 @@ export function compileSession(session: Session): CompiledGrammar {
       }
     }
 
-    const prepared = prepare()
+    const prepared = runOperation('withOutput', prepare)
 
     function read(source: string, mode: number): Results {
       if (prepared) return prepared.parse(source, mode)
@@ -182,16 +186,22 @@ export function compileSession(session: Session): CompiledGrammar {
     }
 
     function parse(source: string, mode: number) {
+      const operation = mode === 0 ? 'parse' : 'parseInline'
+
       if (closed) {
-        throw new MarkdownError({
-          code: 'disposed',
-          message: 'Parser is disposed'
-        })
+        throw new MarkdownError(
+          {
+            code: 'disposed',
+            message: 'Parser is disposed'
+          },
+          operation
+        )
       }
 
-      const { values, document } = read(source, mode)
+      const result = runOperation(operation, () => read(source, mode))
+
       // Host code can reenter or dispose the session after the reply is owned.
-      return plan.finish(values, document)
+      return plan.finish(result.values, result.document)
     }
 
     function dispose() {

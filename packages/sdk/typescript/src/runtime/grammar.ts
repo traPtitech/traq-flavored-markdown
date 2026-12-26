@@ -1,6 +1,7 @@
 import type { Plugin } from '@traq-flavored-markdown/core'
 
 import type { GrammarConfiguration } from '../generated/protocol.js'
+import { MarkdownError } from './errors.js'
 
 /** A selection and its profile's rule order, independent of any runtime. */
 export class Grammar {
@@ -19,14 +20,35 @@ export class Grammar {
   static of(order: string, ...plugins: readonly Plugin[]): Grammar {
     const selected = new Map<string, string | undefined>()
 
-    for (const { plugin, variant } of plugins) {
+    for (const [index, selection] of plugins.entries()) {
+      const plugin = selection?.plugin
+      const variant = selection?.variant
+
+      if (typeof plugin !== 'string' || !plugin) {
+        throw new MarkdownError(
+          {
+            code: 'invalid_grammar',
+            path: `$.plugins[${index}]`,
+            message: 'Expected a plugin key'
+          },
+          'of'
+        )
+      }
+
       const current = selected.get(plugin)
       if (
         current !== undefined &&
         variant !== undefined &&
         current !== variant
       ) {
-        throw new TypeError(`Conflicting variants for ${plugin}`)
+        throw new MarkdownError(
+          {
+            code: 'invalid_grammar',
+            path: `$.plugins[${index}]`,
+            message: `Conflicting variants for ${plugin}`
+          },
+          'of'
+        )
       }
 
       selected.set(plugin, variant ?? current)
