@@ -120,6 +120,8 @@ jobs:
 
       - run: bun run test:typescript
 
+      - run: bun run --cwd examples/traq example:ts
+
       - run: bun run test:corpus
 
       - run: bun run check:package
@@ -199,6 +201,8 @@ jobs:
 
       - run: bun run test:typescript
 
+      - run: bun run --cwd examples/traq example:ts
+
       - run: bun run test:corpus
 
       - run: bun run check:package
@@ -249,12 +253,13 @@ jobs:
 
       - uses: ./.github/actions/setup-toolchains
         with:
-          bun: 'false'
           rust: 'true'
 
       - run: node tools/workspace/checks/rust-features.ts
 
       - run: cargo test --locked --workspace --all-features
+
+      - run: bun run --cwd examples/traq example:rust
 
       - name: Build and exercise the native C ABI
         run: |
@@ -295,5 +300,7 @@ jobs:
       - run: bun run check:go-mod-tidy
 
       - run: bun run test:go
+
+      - run: bun run --cwd examples/traq example:go
 
       - run: bun run test:corpus:go
