@@ -1,11 +1,14 @@
-//! Prepare typed outputs once and evaluate them against one immutable document per parse.
+//! Typed outputs for source parsing and existing documents.
+#![forbid(unsafe_code)]
 
 mod document;
 mod parser;
+mod processor;
 mod shared;
 
 pub use document::{Ast, AstWithSyntax, SyntaxDocument, ast};
 pub use parser::{CompiledGrammar, Parser};
+pub use processor::{DocumentInput, Processor};
 pub use shared::{Evaluation, Preparation, Shared};
 
 use markdown_parser::ParseError;
@@ -15,6 +18,7 @@ use std::{error, fmt, sync::Arc};
 #[non_exhaustive]
 pub enum Error {
     Parse(ParseError),
+    MissingSyntax,
     Output(Box<dyn error::Error + Send + Sync>),
 }
 
@@ -28,6 +32,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Parse(cause) => write!(f, "Markdown parsing failed: {cause}"),
+            Self::MissingSyntax => f.write_str("The output requires a document with source syntax"),
             Self::Output(cause) => write!(f, "Markdown output failed: {cause}"),
         }
     }
@@ -37,12 +42,13 @@ impl error::Error for Error {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
             Self::Parse(cause) => Some(cause),
+            Self::MissingSyntax => None,
             Self::Output(cause) => Some(cause.as_ref()),
         }
     }
 }
 
-/// A parser owns its output settings. Borrowing clones the settings at preparation time.
+/// A prepared output owns its settings. Borrowing clones the settings at preparation time.
 /// Each occurrence runs independently unless it shares a handle from [`Output::shared`].
 pub trait Output: Sized {
     type Value;
@@ -50,7 +56,7 @@ pub trait Output: Sized {
 
     fn prepare(self, plan: &mut Preparation) -> Result<Self::Prepared, Error>;
 
-    /// Clones of this handle evaluate the output once per parse.
+    /// Clones of this handle evaluate the output once per parse or process call.
     /// Each call to `shared` creates an independent handle.
     fn shared(self) -> Shared<Self>
     where
@@ -81,7 +87,7 @@ impl<O: Output + Clone> Output for &O {
 pub trait PreparedOutput {
     type Value;
 
-    fn evaluate(&self, evaluation: &mut Evaluation) -> Result<Self::Value, Error>;
+    fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<Self::Value, Error>;
 }
 
 pub struct Mapped<O, F> {
@@ -113,7 +119,7 @@ impl<O: Output, F: Fn(O::Value) -> T, T> Output for Mapped<O, F> {
 impl<O: PreparedOutput, F: Fn(O::Value) -> T, T> PreparedOutput for Mapped<O, F> {
     type Value = T;
 
-    fn evaluate(&self, evaluation: &mut Evaluation) -> Result<T, Error> {
+    fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<T, Error> {
         Ok((self.transform)(self.input.evaluate(evaluation)?))
     }
 }
@@ -132,7 +138,7 @@ macro_rules! tuple {
         impl<$($output: PreparedOutput),+> PreparedOutput for ($($output,)+) {
             type Value = ($($output::Value,)+);
 
-            fn evaluate(&self, evaluation: &mut Evaluation) -> Result<Self::Value, Error> {
+            fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<Self::Value, Error> {
                 Ok(($(self.$index.evaluate(evaluation)?,)+))
             }
         }

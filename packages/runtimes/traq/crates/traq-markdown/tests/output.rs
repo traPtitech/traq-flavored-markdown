@@ -1,13 +1,13 @@
 use std::{cell::Cell, error::Error as _};
 use traq_markdown::{
-    Error, MessageExtractor, Output, ParseError, PlainTextRenderer, ProcessingError, ast, compile,
+    Error, MessageExtractor, Output, ParseError, PlainTextRenderer, ProcessingError, Runtime, ast,
     output::{Evaluation, Preparation, PreparedOutput},
     references, v1,
 };
 
 #[test]
 fn parsers_own_borrowed_consumer_settings_and_share_the_compiled_grammar() {
-    let grammar = compile(&v1()).unwrap();
+    let grammar = Runtime::new().compile(&v1()).unwrap();
     let renderer = PlainTextRenderer::new(Default::default()).unwrap();
     let extractor = MessageExtractor::new(Default::default()).unwrap();
     let messages = grammar.with_output((&renderer, &extractor)).unwrap();
@@ -27,7 +27,7 @@ fn parsers_own_borrowed_consumer_settings_and_share_the_compiled_grammar() {
 
 #[test]
 fn each_shared_output_runs_once_per_parse_across_maps_and_nested_tuples() {
-    let grammar = compile(&v1()).unwrap();
+    let grammar = Runtime::new().compile(&v1()).unwrap();
     let counts = Cell::new(0);
     let doubles = Cell::new(0);
     let count = ast()
@@ -57,7 +57,7 @@ fn each_shared_output_runs_once_per_parse_across_maps_and_nested_tuples() {
 
 #[test]
 fn borrowing_and_cloning_settings_keep_evaluations_independent() {
-    let grammar = compile(&v1()).unwrap();
+    let grammar = Runtime::new().compile(&v1()).unwrap();
     let calls = Cell::new(0);
     let next = ast().map(|_| {
         calls.set(calls.get() + 1);
@@ -70,7 +70,7 @@ fn borrowing_and_cloning_settings_keep_evaluations_independent() {
 
 #[test]
 fn separate_shared_handles_have_independent_results_even_with_identical_settings() {
-    let grammar = compile(&v1()).unwrap();
+    let grammar = Runtime::new().compile(&v1()).unwrap();
     let calls = Cell::new(0);
     let next = ast().map(|_| {
         calls.set(calls.get() + 1);
@@ -88,7 +88,7 @@ fn separate_shared_handles_have_independent_results_even_with_identical_settings
 
 #[test]
 fn distinct_mappings_with_the_same_result_type_remain_independent() {
-    let grammar = compile(&v1()).unwrap();
+    let grammar = Runtime::new().compile(&v1()).unwrap();
     let first = ast().map(|_| 10);
     let second = ast().map(|_| 20);
     let parser = grammar.with_output((&first, &second, &first)).unwrap();
@@ -113,12 +113,12 @@ fn borrowed_zero_sized_outputs_can_occupy_the_same_address() {
     impl<F: Fn() -> u32> PreparedOutput for Sample<F> {
         type Value = u32;
 
-        fn evaluate(&self, _: &mut Evaluation) -> Result<u32, Error> {
+        fn evaluate(&self, _: &mut Evaluation<'_>) -> Result<u32, Error> {
             Ok((self.0)())
         }
     }
 
-    let grammar = compile(&v1()).unwrap();
+    let grammar = Runtime::new().compile(&v1()).unwrap();
     let pair = (Sample(|| 1), Sample(|| 2));
     let borrowed = grammar.with_output((&pair.0, &pair.1)).unwrap();
     let moved = grammar.with_output(pair).unwrap();
@@ -132,7 +132,7 @@ fn ordinary_outputs_allow_non_clone_results_and_borrowed_captures() {
     struct Owned<'a>(&'a str, usize);
 
     let label = String::from("nodes");
-    let grammar = compile(&v1()).unwrap();
+    let grammar = Runtime::new().compile(&v1()).unwrap();
     let output = ast().map(|document| Owned(&label, document.node_count()));
     let borrowed = grammar.with_output(&output).unwrap();
     let moved = grammar.with_output(output).unwrap();
@@ -145,7 +145,7 @@ fn ordinary_outputs_allow_non_clone_results_and_borrowed_captures() {
 
 #[test]
 fn syntax_and_ordinary_ast_share_one_snapshot_but_not_the_next_parse() {
-    let grammar = compile(&v1()).unwrap();
+    let grammar = Runtime::new().compile(&v1()).unwrap();
     let parser = grammar.with_output((ast(), ast().with_syntax())).unwrap();
     let source = "**x**\n\n[asset]: /image";
     let (plain, syntax) = parser.parse(source).unwrap();
@@ -162,7 +162,7 @@ fn syntax_and_ordinary_ast_share_one_snapshot_but_not_the_next_parse() {
 #[test]
 fn a_reference_plan_outlives_the_source_document_and_parser() {
     let plan = {
-        let grammar = compile(&v1()).unwrap();
+        let grammar = Runtime::new().compile(&v1()).unwrap();
         let parser = grammar.with_output(references::embedding_plan()).unwrap();
         parser.parse(&String::from("😀 @alice")).unwrap()
     };
@@ -172,7 +172,7 @@ fn a_reference_plan_outlives_the_source_document_and_parser() {
     let embedded = plan
         .apply(|_, _| Some("00000000-0000-0000-0000-000000000001".into()))
         .unwrap();
-    let grammar = compile(&v1()).unwrap();
+    let grammar = Runtime::new().compile(&v1()).unwrap();
     let parser = grammar
         .with_output(references::unembedded_source())
         .unwrap();
@@ -195,7 +195,7 @@ impl Output for FailsOnEmpty {
 impl PreparedOutput for FailsOnEmpty {
     type Value = ();
 
-    fn evaluate(&self, evaluation: &mut Evaluation) -> Result<(), Error> {
+    fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<(), Error> {
         if evaluation.document().source().is_empty() {
             return Err(Error::output(ProcessingError::ResourceLimit {
                 resource: "fixture",
@@ -210,7 +210,7 @@ impl PreparedOutput for FailsOnEmpty {
 
 #[test]
 fn failures_keep_the_typed_cause_skip_later_outputs_and_allow_reuse() {
-    let grammar = compile(&v1()).unwrap();
+    let grammar = Runtime::new().compile(&v1()).unwrap();
     let calls = Cell::new(0);
     let source = ast().map(|doc| doc.source().to_owned()).shared();
     let next = ast().map(|_| calls.set(calls.get() + 1));

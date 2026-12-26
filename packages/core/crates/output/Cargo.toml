@@ -1,0 +1,13 @@
+[package]
+name = "markdown-output"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Prepare typed outputs for source parsing and document processing."
+
+[dependencies]
+markdown-parser.workspace = true
+
+[lints]
+workspace = true

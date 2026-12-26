@@ -1,10 +1,11 @@
 use traq_markdown::{
-    ast, compile, minimal,
+    Runtime, ast, minimal,
     plugins::{commonmark, extensions, traq},
     v1,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let runtime = Runtime::new();
     let standard = v1();
     let core = minimal();
     let without_math = standard.without(extensions::math());
@@ -22,7 +23,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("Core with emphasis", with_emphasis, "**hello**"),
         ("Core with spoilers", core.with(spoiler), "!!secret!!"),
     ] {
-        let document = compile(&grammar)?
+        let document = runtime
+            .compile(&grammar)?
             .with_output(ast())?
             .parse_inline(source)?;
         let node = document.children().next().unwrap();

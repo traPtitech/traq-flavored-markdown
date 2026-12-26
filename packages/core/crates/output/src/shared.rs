@@ -1,4 +1,4 @@
-use super::{Error, Output, PreparedOutput, SyntaxDocument};
+use super::{DocumentInput, Error, Output, PreparedOutput, SyntaxDocument};
 use markdown_parser::Document;
 use std::{
     any::Any,
@@ -46,9 +46,8 @@ impl Preparation {
     }
 }
 
-pub struct Evaluation {
-    document: Document,
-    syntax: Option<SyntaxDocument>,
+pub struct Evaluation<'a> {
+    input: DocumentInput<'a>,
     slots: Vec<Slot>,
 }
 
@@ -57,11 +56,10 @@ struct Slot {
     value: Option<Box<dyn Any>>,
 }
 
-impl Evaluation {
-    pub(super) fn new(document: Document, syntax: Option<SyntaxDocument>, uses: &[usize]) -> Self {
+impl<'a> Evaluation<'a> {
+    pub(super) fn new(input: DocumentInput<'a>, uses: &[usize]) -> Self {
         Self {
-            document,
-            syntax,
+            input,
             slots: uses
                 .iter()
                 .map(|&remaining| Slot {
@@ -73,11 +71,17 @@ impl Evaluation {
     }
 
     pub fn document(&self) -> &Document {
-        &self.document
+        match self.input {
+            DocumentInput::Plain(document) => document,
+            DocumentInput::WithSyntax(document) => document,
+        }
     }
 
     pub fn syntax(&self) -> Option<&SyntaxDocument> {
-        self.syntax.as_ref()
+        match self.input {
+            DocumentInput::Plain(_) => None,
+            DocumentInput::WithSyntax(document) => Some(document),
+        }
     }
 }
 
@@ -122,7 +126,7 @@ where
     }
 }
 
-/// Slots hold only the values that will be used again in this parse.
+/// Slots hold only the values that will be used again in this evaluation.
 pub struct PreparedShared<P> {
     slot: usize,
     first: Option<P>,
@@ -135,7 +139,7 @@ where
 {
     type Value = P::Value;
 
-    fn evaluate(&self, evaluation: &mut Evaluation) -> Result<Self::Value, Error> {
+    fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<Self::Value, Error> {
         if let Some(first) = &self.first {
             let value = first.evaluate(evaluation)?;
             let Some(slot) = evaluation.slots.get_mut(self.slot) else {

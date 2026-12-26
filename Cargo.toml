@@ -6,6 +6,7 @@ members = [
   "packages/core/crates/definitions",
   "packages/core/crates/extractor",
   "packages/core/crates/grammar",
+  "packages/core/crates/output",
   "packages/core/crates/parser",
   "packages/core/crates/renderer",
   "packages/syntax-support",
@@ -56,6 +57,7 @@ markdown-codec = { path = "packages/core/crates/codec" }
 markdown-definitions = { path = "packages/core/crates/definitions" }
 markdown-extractor = { path = "packages/core/crates/extractor" }
 markdown-grammar = { path = "packages/core/crates/grammar" }
+markdown-output = { path = "packages/core/crates/output" }
 markdown-parser = { path = "packages/core/crates/parser" }
 markdown-renderer = { path = "packages/core/crates/renderer" }
 markdown-syntax = { path = "packages/syntax-support" }

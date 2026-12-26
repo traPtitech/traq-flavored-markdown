@@ -9,20 +9,20 @@ Start with `minimal()` to choose individual plugins under the traQ order,
 Each change returns an independent grammar.
 
 ```rust
-use traq_markdown::{ast, compile, minimal, plugins::{commonmark, extensions}, v1};
+use traq_markdown::{ast, Runtime, minimal, plugins::{commonmark, extensions}, v1};
 
 let headings = minimal().with(commonmark::heading());
 let custom = v1().without(extensions::math());
-let parser = compile(&headings)?.with_output(ast())?;
+let parser = Runtime::new().compile(&headings)?.with_output(ast())?;
 let document = parser.parse("# Heading")?;
 assert_eq!(custom.with(extensions::math()), v1());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ```rust
-use traq_markdown::{compile, v1, MessageExtractor, PlainTextRenderer};
+use traq_markdown::{Runtime, v1, MessageExtractor, PlainTextRenderer};
 
-let grammar = compile(&v1())?;
+let grammar = Runtime::new().compile(&v1())?;
 let extractor = MessageExtractor::new(Default::default())?;
 let renderer = PlainTextRenderer::new(Default::default())?;
 let parser = grammar.with_output((renderer, extractor))?;
@@ -38,9 +38,9 @@ Both outputs share the same tree. A syntax document dereferences to a document
 for direct calls to `renderer.render(&document)` or `extractor.extract(&document)`.
 
 ```rust
-use traq_markdown::{ast, compile, v1};
+use traq_markdown::{ast, Runtime, v1};
 
-let parser = compile(&v1())?.with_output((ast(), ast().with_syntax()))?;
+let parser = Runtime::new().compile(&v1())?.with_output((ast(), ast().with_syntax()))?;
 let (document, syntax) = parser.parse_inline("**hello**")?;
 let node = document.first_child().unwrap();
 assert_eq!(syntax.syntax_for(node).unwrap().markers.len(), 2);
@@ -53,13 +53,13 @@ each time they occur in a tuple, even when you borrow the same output twice.
 Results can own non-cloneable values or borrow data that outlives the parser.
 
 ```rust
-use traq_markdown::{ast, compile, v1, Output};
+use traq_markdown::{ast, Runtime, v1, Output};
 
 struct Measurement<'a>(&'a str, usize);
 
 let label = String::from("nodes");
 let measured = ast().map(|doc| Measurement(&label, doc.node_count()));
-let parser = compile(&v1())?.with_output(measured)?;
+let parser = Runtime::new().compile(&v1())?.with_output(measured)?;
 let Measurement(name, count) = parser.parse("hello")?;
 assert_eq!((name, count), ("nodes", 2));
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -70,11 +70,11 @@ reuse its result across nested tuples and maps. Each call to `shared()` creates
 a separate handle. Only shared results require `Clone + 'static`.
 
 ```rust
-use traq_markdown::{ast, compile, v1, Output};
+use traq_markdown::{ast, Runtime, v1, Output};
 
 let count = ast().map(|doc| doc.node_count()).shared();
 let double = count.clone().map(|n| n * 2);
-let parser = compile(&v1())?.with_output((count, double))?;
+let parser = Runtime::new().compile(&v1())?.with_output((count, double))?;
 assert_eq!(parser.parse("hello")?, (2, 4));
 assert_eq!(parser.parse_inline("hello")?, (1, 2));
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -91,9 +91,9 @@ A reference embedding plan owns its original source and candidates.
 Resolve a candidate to an ID or return `None` to try the next lookup.
 
 ```rust
-use traq_markdown::{compile, references, v1};
+use traq_markdown::{Runtime, references, v1};
 
-let planner = compile(&v1())?.with_output(references::embedding_plan())?;
+let planner = Runtime::new().compile(&v1())?.with_output(references::embedding_plan())?;
 let plan = planner.parse_inline("😀 @alice")?;
 drop(planner);
 assert_eq!(plan.apply(|_, _| None)?, "😀 @alice");

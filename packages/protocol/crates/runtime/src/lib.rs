@@ -1,10 +1,8 @@
 //! Shared grammar requests and parsing for hosts that supply their own catalog.
 #![forbid(unsafe_code)]
 
-pub mod output;
-
 use markdown_grammar::{Catalog, GrammarConfiguration, GrammarConfigurationError};
-use markdown_parser::{CompiledRules, Document, ParseError, Parser, syntax::ParsedSyntax};
+use markdown_parser::{CompiledRules, Document, Parser, syntax::ParsedSyntax};
 use markdown_runtime_wire::{Error, ErrorCode, ParseMode};
 
 pub fn compile(catalog: &Catalog, source: &str) -> Result<CompiledRules, Error> {
@@ -41,14 +39,13 @@ fn configuration_error(error: GrammarConfigurationError) -> Error {
 }
 
 pub fn parse(grammar: &CompiledRules, source: &str, mode: ParseMode) -> Result<Document, Error> {
-    parse_document(&Parser::new(grammar), source, mode).map_err(Error::from)
-}
+    let parser = Parser::new(grammar);
 
-fn parse_document(parser: &Parser, source: &str, mode: ParseMode) -> Result<Document, ParseError> {
     match mode {
         ParseMode::Document => parser.parse(source),
         ParseMode::Inline => parser.parse_inline(source),
     }
+    .map_err(Error::from)
 }
 
 pub fn parse_with_syntax(
@@ -56,18 +53,13 @@ pub fn parse_with_syntax(
     source: &str,
     mode: ParseMode,
 ) -> Result<ParsedSyntax, Error> {
-    parse_syntax(&Parser::new(grammar), source, mode).map_err(Error::from)
-}
+    let parser = Parser::new(grammar);
 
-fn parse_syntax(
-    parser: &Parser,
-    source: &str,
-    mode: ParseMode,
-) -> Result<ParsedSyntax, ParseError> {
     match mode {
         ParseMode::Document => parser.parse_with_syntax(source),
         ParseMode::Inline => parser.parse_inline_with_syntax(source),
     }
+    .map_err(Error::from)
 }
 
 #[cfg(test)]

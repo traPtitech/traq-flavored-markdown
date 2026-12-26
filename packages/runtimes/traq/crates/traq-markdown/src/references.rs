@@ -1,5 +1,5 @@
 use crate::{Document, ProcessingError, SourceEdit, SourceText};
-use markdown_runtime::output::{Error, Evaluation, Output, Preparation, PreparedOutput};
+use markdown_output::{Error, Evaluation, Output, Preparation, PreparedOutput};
 use markdown_traq_contracts::ReferenceKind;
 use serde::Serialize;
 use traq_markdown_processing::presets::traq::embedding;
@@ -29,7 +29,7 @@ impl<T> Output for ReferenceOutput<T> {
 impl<T> PreparedOutput for ReferenceOutput<T> {
     type Value = T;
 
-    fn evaluate(&self, evaluation: &mut Evaluation) -> Result<T, Error> {
+    fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<T, Error> {
         (self.0)(evaluation.document()).map_err(Error::output)
     }
 }

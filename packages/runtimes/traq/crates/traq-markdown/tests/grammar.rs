@@ -1,5 +1,5 @@
 use traq_markdown::{
-    ast, commonmark, compile, minimal,
+    Runtime, ast, commonmark, minimal,
     nodes::{
         commonmark::{HtmlInline, Strong, Text},
         traq::Spoiler,
@@ -10,6 +10,7 @@ use traq_markdown::{
 
 #[test]
 fn portable_grammars_select_their_own_rule_order() {
+    let runtime = Runtime::new();
     let base = minimal();
     let full = commonmark();
     let standard = v1();
@@ -18,14 +19,18 @@ fn portable_grammars_select_their_own_rule_order() {
     assert_eq!(base.order(), standard.order());
     assert_eq!(full.order(), "commonmark");
 
-    let parser = compile(&base).unwrap().with_output(ast()).unwrap();
+    let parser = runtime.compile(&base).unwrap().with_output(ast()).unwrap();
     let nested = base
         .with(syntax::emphasis())
         .with(traq::spoiler(traq::SpoilerOptions {
             delimiter: Some(traq::SpoilerDelimiter::Bang),
         }));
 
-    let custom = compile(&nested).unwrap().with_output(ast()).unwrap();
+    let custom = runtime
+        .compile(&nested)
+        .unwrap()
+        .with_output(ast())
+        .unwrap();
 
     let source = "!!**hidden**!!";
     let text = parser.parse_inline(source).unwrap();
@@ -39,7 +44,8 @@ fn portable_grammars_select_their_own_rule_order() {
     assert!(spoiler.payload::<Spoiler>().is_some());
     assert!(spoiler.first_child().unwrap().payload::<Strong>().is_some());
 
-    let html = compile(&full)
+    let html = runtime
+        .compile(&full)
         .unwrap()
         .with_output(ast())
         .unwrap()
@@ -52,7 +58,7 @@ fn portable_grammars_select_their_own_rule_order() {
             .payload::<HtmlInline>()
             .is_some()
     );
-    assert!(compile(&full.with(extensions::math())).is_err());
+    assert!(runtime.compile(&full.with(extensions::math())).is_err());
     assert_eq!(
         standard
             .without(extensions::math())

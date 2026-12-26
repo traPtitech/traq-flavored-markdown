@@ -14,6 +14,9 @@ test('core and every plugin layer reject capabilities belonging to another stage
     ['markdown-grammar', 'markdown-codec'],
     ['markdown-grammar', 'markdown-renderer'],
     ['markdown-grammar', 'traq-markdown-grammar'],
+    ['markdown-output', 'markdown-codec'],
+    ['markdown-output', 'markdown-renderer'],
+    ['markdown-output', 'markdown-runtime-wire'],
     ['markdown-codec', 'markdown-extractor'],
     ['markdown-commonmark-contracts', 'markdown-parser'],
     ['markdown-extensions-contracts', 'markdown-codec'],
@@ -44,13 +47,26 @@ test('core and every plugin layer reject capabilities belonging to another stage
   }
 })
 
-test('lower layers reject grammar even as a disabled optional dependency', () => {
-  const grammar: WorkspaceModule = {
-    name: 'markdown-grammar',
+function expectRejectedCoreDependency(
+  name: string,
+  owner: WorkspaceModule['owner'],
+  forbidden: string
+) {
+  const dependent = { name, owner, dependencies: [forbidden] }
+  const dependency: WorkspaceModule = {
+    name: forbidden,
     owner: 'core',
     dependencies: []
   }
+  const message = name + ': disallowed capability dependency ' + forbidden
 
+  expect(() => validateModules([dependent, dependency], false)).toThrow(message)
+  expect(() => validateCapabilities(name, new Set([forbidden]))).toThrow(
+    message
+  )
+}
+
+test('lower layers reject grammar and output even as disabled optional dependencies', () => {
   for (const [name, owner] of [
     ['markdown-ast', 'core'],
     ['markdown-definitions', 'core'],
@@ -71,14 +87,14 @@ test('lower layers reject grammar even as a disabled optional dependency', () =>
     ['markdown-runtime-frame', 'protocol'],
     ['markdown-runtime-abi-c', 'protocol']
   ] as const) {
-    const dependent = { name, owner, dependencies: [grammar.name] }
-    const message = name + ': disallowed capability dependency markdown-grammar'
-
-    expect(() => validateModules([dependent, grammar], false)).toThrow(message)
-    expect(() => validateCapabilities(name, new Set([grammar.name]))).toThrow(
-      message
-    )
+    expectRejectedCoreDependency(name, owner, 'markdown-grammar')
+    expectRejectedCoreDependency(name, owner, 'markdown-output')
   }
+})
+
+test('grammar resolution and output preparation remain independent', () => {
+  expectRejectedCoreDependency('markdown-grammar', 'core', 'markdown-output')
+  expectRejectedCoreDependency('markdown-output', 'core', 'markdown-grammar')
 })
 
 test('profiles and runtimes can compose grammars from parser rules', () => {
@@ -108,6 +124,80 @@ test('profiles and runtimes can compose grammars from parser rules', () => {
       ])
     ).not.toThrow()
   }
+})
+
+test('profiles and protocol adapters reject native output dependencies', () => {
+  for (const [name, owner] of [
+    ['markdown-commonmark-features', 'profile-commonmark'],
+    ['traq-markdown-features', 'profile-traq'],
+    ['traq-markdown-grammar', 'runtime-traq'],
+    ['traq-markdown-wire', 'runtime-traq'],
+    ['traq-markdown-wasm', 'runtime-traq'],
+    ['traq-markdown-c-api', 'runtime-traq'],
+    ['markdown-runtime', 'protocol'],
+    ['markdown-runtime-abi-wasm', 'protocol']
+  ] as const) {
+    expectRejectedCoreDependency(name, owner, 'markdown-output')
+  }
+})
+
+test('native runtimes combine grammar and output without a protocol dependency', () => {
+  for (const [name, owner] of [
+    ['traq-markdown', 'runtime-traq'],
+    ['markdown-standard-runtime', 'runtime-standard']
+  ] as const) {
+    expect(() =>
+      validateModules([
+        { name, owner, dependencies: ['markdown-grammar', 'markdown-output'] },
+        {
+          name: 'markdown-grammar',
+          owner: 'core',
+          dependencies: ['markdown-parser']
+        },
+        {
+          name: 'markdown-output',
+          owner: 'core',
+          dependencies: ['markdown-parser']
+        },
+        {
+          name: 'markdown-parser',
+          owner: 'core',
+          dependencies: ['markdown-ast']
+        },
+        { name: 'markdown-ast', owner: 'core', dependencies: [] }
+      ])
+    ).not.toThrow()
+
+    for (const protocol of [
+      'markdown-runtime',
+      'markdown-runtime-wire',
+      'markdown-runtime-frame'
+    ]) {
+      expect(() => validateCapabilities(name, new Set([protocol]))).toThrow(
+        name + ': disallowed capability dependency ' + protocol
+      )
+    }
+  }
+})
+
+test('the native traQ entry point rejects transitive dependencies on wire types', () => {
+  expect(() =>
+    validateModules([
+      {
+        name: 'traq-markdown',
+        owner: 'runtime-traq',
+        dependencies: ['traq-markdown-grammar']
+      },
+      {
+        name: 'traq-markdown-grammar',
+        owner: 'runtime-traq',
+        dependencies: ['markdown-runtime-wire']
+      },
+      { name: 'markdown-runtime-wire', owner: 'protocol', dependencies: [] }
+    ])
+  ).toThrow(
+    'traq-markdown: disallowed capability dependency markdown-runtime-wire'
+  )
 })
 
 test('profiles stay independent of protocol crates', () => {

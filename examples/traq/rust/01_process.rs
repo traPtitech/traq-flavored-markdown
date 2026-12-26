@@ -1,6 +1,6 @@
 use traq_markdown::{
     MessageExtractor, MessageExtractorOptions, PlainTextRenderer, PlainTextRendererOptions,
-    compile, v1,
+    Runtime, v1,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -8,7 +8,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let source =
         format!("**Release notes**\n\n{origin}/files/00000000-0000-0000-0000-000000000001");
 
-    let grammar = compile(&v1())?;
+    let grammar = Runtime::new().compile(&v1())?;
 
     let extractor = MessageExtractor::new(MessageExtractorOptions {
         origin: origin.into(),

@@ -1,7 +1,7 @@
 use crate::{
     Document, MessageExtraction, MessageExtractorOptions, PlainTextRendererOptions, ProcessingError,
 };
-use markdown_runtime::output::{Error, Evaluation, Output, Preparation, PreparedOutput};
+use markdown_output::{Error, Evaluation, Output, Preparation, PreparedOutput};
 use traq_markdown_processing::{extraction, rendering};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -44,7 +44,7 @@ macro_rules! consumer {
         impl PreparedOutput for $consumer {
             type Value = $value;
 
-            fn evaluate(&self, evaluation: &mut Evaluation) -> Result<Self::Value, Error> {
+            fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<Self::Value, Error> {
                 self.$method(evaluation.document()).map_err(Error::output)
             }
         }

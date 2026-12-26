@@ -13,8 +13,8 @@ pub use markdown_ast::{
     Children, Document, Node, NodeId, NodeRole, SourceEdit, SourceError, SourceText, Span,
     ValidationLimits, Visit,
 };
-pub use markdown_runtime::output::{
-    self, CompiledGrammar, Error, Output, Parser, SyntaxDocument, ast,
+pub use markdown_output::{
+    self as output, CompiledGrammar, Error, Output, Parser, Processor, SyntaxDocument, ast,
 };
 pub use traq_markdown_grammar::{
     BuildError, Grammar, GrammarBuilder, GrammarConfigurationError, MarkerKind, ParseError,
@@ -27,8 +27,22 @@ pub use traq_markdown_processing::{
     rendering::{PlainTextRendererOptions, WhitespacePolicy},
 };
 
-pub fn compile(grammar: &Grammar) -> Result<CompiledGrammar, GrammarConfigurationError> {
-    CompiledGrammar::compile(traq_markdown_grammar::bindings::syntax_catalog(), grammar)
+#[derive(Debug, Default)]
+pub struct Runtime;
+
+impl Runtime {
+    pub fn new() -> Self {
+        Self
+    }
+
+    pub fn compile(&self, grammar: &Grammar) -> Result<CompiledGrammar, GrammarConfigurationError> {
+        let rules = grammar.compile(traq_markdown_grammar::bindings::syntax_catalog())?;
+        Ok(CompiledGrammar::new(&rules))
+    }
+
+    pub fn prepare<O: Output>(&self, output: O) -> Result<Processor<O::Prepared>, Error> {
+        Processor::prepare(output)
+    }
 }
 
 /// Typed node payloads for inspecting a document.

@@ -1,8 +1,8 @@
-use traq_markdown::{ast, compile, v1};
+use traq_markdown::{Runtime, ast, v1};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let source = "**こんにちは**";
-    let grammar = compile(&v1())?;
+    let grammar = Runtime::new().compile(&v1())?;
     let parser = grammar.with_output(ast().with_syntax())?;
     let parsed = parser.parse_inline(source)?;
     let root = parsed.first_child().unwrap();

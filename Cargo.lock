@@ -419,6 +419,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-output"
+version = "0.1.0"
+dependencies = [
+ "markdown-parser",
+]
+
+[[package]]
 name = "markdown-parser"
 version = "0.1.0"
 dependencies = [
@@ -493,10 +500,8 @@ dependencies = [
  "markdown-extensions-contracts",
  "markdown-extensions-syntax",
  "markdown-grammar",
+ "markdown-output",
  "markdown-parser",
- "markdown-runtime",
- "markdown-runtime-wire",
- "serde_json",
 ]
 
 [[package]]
@@ -900,7 +905,7 @@ dependencies = [
  "markdown-ast",
  "markdown-commonmark-contracts",
  "markdown-extensions-contracts",
- "markdown-runtime",
+ "markdown-output",
  "markdown-traq-contracts",
  "serde",
  "serde_json",

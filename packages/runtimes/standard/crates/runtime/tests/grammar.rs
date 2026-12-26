@@ -3,9 +3,10 @@ use markdown_extensions_contracts::{InlineMath, Mark, Strikethrough, Table};
 use markdown_grammar::GrammarCatalog;
 use markdown_parser::{Document, NodeData};
 use markdown_standard_runtime::{
-    ParseMode, ast, catalog, commonmark, compile, compile_json, grammar, minimal, parse,
-    parse_with_syntax, parser, plugins,
+    Error, GrammarConfigurationError, Output, Plugin, Runtime, ast, catalog, commonmark, minimal,
+    plugins,
 };
+use std::cell::Cell;
 
 const SAMPLE: &str =
     "text <b>html</b> $x$ ==mark== ~~old~~ example.com\n\n| head |\n| --- |\n| body |";
@@ -15,24 +16,21 @@ fn contains<T: NodeData>(document: &Document) -> bool {
 }
 
 #[test]
-fn default_grammar_is_the_commonmark_profile() {
+fn commonmark_matches_the_native_profile() {
+    let runtime = Runtime::new();
     let selection = commonmark();
     let builder = selection.builder(catalog()).unwrap();
     let preset = markdown_commonmark_features::builder();
     assert_eq!(builder.describe().unwrap(), preset.describe().unwrap());
 
-    let request = serde_json::to_string(selection.configuration()).unwrap();
-    let compiled = compile_json(&request).unwrap();
-    let document = parser().parse(SAMPLE).unwrap();
+    let compiled = runtime.compile(&selection).unwrap();
+    let parser = compiled.with_output(ast()).unwrap();
+    let document = parser.parse(SAMPLE).unwrap();
+    let expected = markdown_commonmark_features::parser()
+        .parse(SAMPLE)
+        .unwrap();
 
-    assert_eq!(
-        parse(grammar(), SAMPLE, ParseMode::Document).unwrap(),
-        document
-    );
-    assert_eq!(
-        parse(&compiled, SAMPLE, ParseMode::Document).unwrap(),
-        document
-    );
+    assert_eq!(document, expected);
     assert!(contains::<HtmlInline>(&document));
     assert!(!contains::<InlineMath>(&document));
     assert!(!contains::<Mark>(&document));
@@ -43,39 +41,39 @@ fn default_grammar_is_the_commonmark_profile() {
 
 #[test]
 fn minimal_can_select_extensions_without_changing_commonmark() {
+    let runtime = Runtime::new();
     let base = minimal();
     assert!(base.plugins().eq([plugins::commonmark::core()]));
     assert_eq!(base.order(), "standard");
 
     let math = plugins::extensions::math();
-    let custom = compile(&base.with(math))
-        .unwrap()
-        .with_output(ast())
-        .unwrap();
-
+    let compiled = runtime.compile(&base.with(math)).unwrap();
+    let custom = compiled.with_output(ast()).unwrap();
     assert!(contains::<InlineMath>(&custom.parse_inline("$x$").unwrap()));
 
     let full = commonmark();
-    assert!(compile(&full.with(math)).is_err());
-    assert!(compile(&full.with_order(base.order()).with(math)).is_ok());
+    assert!(runtime.compile(&full.with(math)).is_err());
+    assert!(
+        runtime
+            .compile(&full.with_order(base.order()).with(math))
+            .is_ok()
+    );
     assert_eq!(full.order(), "commonmark");
 }
 
 #[test]
 fn standard_order_supports_all_extensions_without_html() {
-    let request = r#"{
-        "order": "standard",
-        "plugins": [
-            {"plugin": "extensions/linkify"},
-            {"plugin": "extensions/mark"},
-            {"plugin": "extensions/math"},
-            {"plugin": "extensions/strikethrough"},
-            {"plugin": "extensions/table"},
-            {"plugin": "commonmark/core"}
-        ]
-    }"#;
-    let grammar = compile_json(request).unwrap();
-    let document = parse(&grammar, SAMPLE, ParseMode::Document).unwrap();
+    let runtime = Runtime::new();
+    let grammar = minimal()
+        .with(plugins::extensions::linkify())
+        .with(plugins::extensions::mark())
+        .with(plugins::extensions::math())
+        .with(plugins::extensions::strikethrough())
+        .with(plugins::extensions::table());
+
+    let compiled = runtime.compile(&grammar).unwrap();
+    let parser = compiled.with_output(ast()).unwrap();
+    let document = parser.parse(SAMPLE).unwrap();
 
     assert!(!contains::<HtmlInline>(&document));
     assert!(contains::<InlineMath>(&document));
@@ -87,24 +85,22 @@ fn standard_order_supports_all_extensions_without_html() {
 
 #[test]
 fn selecting_math_only_preserves_inline_syntax() {
-    let request = r#"{
-        "order": "standard",
-        "plugins": [{"plugin": "commonmark/core"}, {"plugin": "extensions/math"}]
-    }"#;
-    let grammar = compile_json(request).unwrap();
-    let parsed =
-        parse_with_syntax(&grammar, "$x$ ==mark== example.com", ParseMode::Inline).unwrap();
-    let document = parsed.document();
-    let math = document.children().next().unwrap();
+    let runtime = Runtime::new();
+    let grammar = minimal().with(plugins::extensions::math());
+    let compiled = runtime.compile(&grammar).unwrap();
+    let parser = compiled.with_output(ast().with_syntax()).unwrap();
+    let document = parser.parse_inline("$x$ ==mark== example.com").unwrap();
+    let math = document.first_child().unwrap();
 
     assert_eq!(math.payload::<InlineMath>().unwrap().tex, "x");
-    assert_eq!(parsed.syntax_for(math).unwrap().markers.len(), 2);
-    assert!(!contains::<Mark>(document));
-    assert!(!contains::<Link>(document));
+    assert_eq!(document.syntax_for(math).unwrap().markers.len(), 2);
+    assert!(!contains::<Mark>(&document));
+    assert!(!contains::<Link>(&document));
 }
 
 #[test]
 fn catalog_rejects_unknown_orders_and_plugins() {
+    let runtime = Runtime::new();
     let metadata = GrammarCatalog::from(catalog());
     assert_eq!(metadata.orders, ["commonmark", "standard"]);
     assert_eq!(
@@ -112,21 +108,23 @@ fn catalog_rejects_unknown_orders_and_plugins() {
         commonmark().plugins().len() + 5
     );
 
-    let unknown_order = r#"{"order":"other","plugins":[{"plugin":"commonmark/core"}]}"#;
-    let error = compile_json(unknown_order).unwrap_err();
-    assert_eq!(error.path.as_deref(), Some("$.order"));
+    let unknown_order = minimal().with_order("other");
+    assert!(matches!(
+        runtime.compile(&unknown_order),
+        Err(GrammarConfigurationError::Order(name)) if name == "other"
+    ));
 
-    let unknown_plugin = r#"{
-        "order": "standard",
-        "plugins": [{"plugin": "commonmark/core"}, {"plugin": "other/plugin"}]
-    }"#;
-    let error = compile_json(unknown_plugin).unwrap_err();
-    assert_eq!(error.path.as_deref(), Some("$.plugins[1]"));
+    let unknown_plugin = minimal().with(Plugin::new("other/plugin").unwrap());
+    assert!(matches!(
+        runtime.compile(&unknown_plugin),
+        Err(GrammarConfigurationError::Selection { index: 1, .. })
+    ));
 }
 
 #[test]
 fn typed_outputs_share_the_commonmark_document() {
-    let compiled = compile(&commonmark()).unwrap();
+    let runtime = Runtime::new();
+    let compiled = runtime.compile(&commonmark()).unwrap();
     let parser = compiled.with_output((ast(), ast().with_syntax())).unwrap();
     let (document, syntax) = parser.parse_inline("**hello**").unwrap();
     let strong = document.first_child().unwrap();
@@ -134,4 +132,35 @@ fn typed_outputs_share_the_commonmark_document() {
     assert!(syntax.contains(strong));
     assert_eq!(syntax.syntax_for(strong).unwrap().markers.len(), 2);
     assert!(syntax.detached_markers().is_empty());
+
+    let processor = runtime.prepare(ast()).unwrap();
+    let processed = processor.process(&document).unwrap();
+    assert!(processed.contains(strong));
+}
+
+#[test]
+fn processing_checks_syntax_before_callbacks_and_reuses_the_input_tree() {
+    let runtime = Runtime::new();
+    let calls = Cell::new(0);
+    let count = ast().map(|document| {
+        calls.set(calls.get() + 1);
+        document.node_count()
+    });
+
+    let processor = runtime.prepare((count, ast().with_syntax())).unwrap();
+    let compiled = runtime.compile(&commonmark()).unwrap();
+    let parser = compiled.with_output((ast(), ast().with_syntax())).unwrap();
+    let (plain, syntax) = parser.parse_inline("**hello**").unwrap();
+
+    assert!(matches!(
+        processor.process(&plain),
+        Err(Error::MissingSyntax)
+    ));
+    assert_eq!(calls.get(), 0);
+
+    let (count, processed) = processor.process(&syntax).unwrap();
+    let strong = plain.first_child().unwrap();
+    assert_eq!(calls.get(), 1);
+    assert_eq!(count, plain.node_count());
+    assert_eq!(processed.syntax_for(strong).unwrap().markers.len(), 2);
 }

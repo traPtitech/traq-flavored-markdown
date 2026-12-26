@@ -52,7 +52,7 @@ impl Output for Ast {
 impl PreparedOutput for Ast {
     type Value = Document;
 
-    fn evaluate(&self, evaluation: &mut Evaluation) -> Result<Document, Error> {
+    fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<Document, Error> {
         Ok(evaluation.document().clone())
     }
 }
@@ -73,7 +73,7 @@ impl Output for AstWithSyntax {
 impl PreparedOutput for AstWithSyntax {
     type Value = SyntaxDocument;
 
-    fn evaluate(&self, evaluation: &mut Evaluation) -> Result<SyntaxDocument, Error> {
-        Ok(evaluation.syntax().expect("syntax was requested").clone())
+    fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<SyntaxDocument, Error> {
+        evaluation.syntax().cloned().ok_or(Error::MissingSyntax)
     }
 }

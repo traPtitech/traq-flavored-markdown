@@ -9,13 +9,11 @@ description = "A CommonMark runtime with opt-in Markdown extensions."
 [dependencies]
 markdown-commonmark-features.workspace = true
 markdown-extensions-syntax.workspace = true
-markdown-parser.workspace = true
-markdown-runtime.workspace = true
 markdown-grammar.workspace = true
-markdown-runtime-wire.workspace = true
+markdown-output.workspace = true
+markdown-parser.workspace = true
 
 [dev-dependencies]
-serde_json = "=1.0.154"
 markdown-commonmark-contracts.workspace = true
 markdown-extensions-contracts.workspace = true
 

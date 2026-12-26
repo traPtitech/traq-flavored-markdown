@@ -15,7 +15,8 @@ one shared version.
 | `packages/core/crates/grammar`                           | Plugin selection, variants and rule ordering against a supplied catalog             |
 | `packages/protocol/crates/wire`                          | Shared parser messages and wire limit types                                         |
 | `packages/protocol/crates/abi-{c,wasm}`                  | C buffer layout and header generation, Wasm signatures and contract generation      |
-| `packages/protocol/crates/runtime`                       | Host-independent grammar compilation, parse modes and error translation             |
+| `packages/core/crates/output`                            | Native output definitions, preparation, parsing and document evaluation             |
+| `packages/protocol/crates/runtime`                       | Wire grammar requests, parse modes and error translation                            |
 | `packages/runtimes/standard`                             | Rust runtime for CommonMark and opt-in extensions                                   |
 | `packages/runtimes/traq`                                 | traQ runtime assembly, native C ABI, Wasm distribution and bundled loaders          |
 | `packages/sdk/typescript/src/runtime`, `packages/sdk/go` | ABI transport, processor lifecycle, and artifact selection                          |
@@ -53,8 +54,8 @@ JavaScript and declarations through their npm exports.
 ```text
 runtime-traq (Go, TypeScript, Kotlin) ──> SDK ──> core
 runtime-traq (Go, TypeScript, Kotlin) ──> profile-traq
-runtime-traq (Rust) ──> protocol, core/grammar, profile-traq, and plugin crates
-runtime-standard (Rust) ──> protocol, core/grammar, profile-commonmark, plugin-extensions
+runtime-traq (Rust) ──> core/output, core/grammar, profile-traq, and plugin crates
+runtime-standard (Rust) ──> core/output, core/grammar, profile-commonmark, plugin-extensions
 Rust syntax profiles ──> core/grammar ──> core/parser, core/definitions
 profile-traq ──> profile-commonmark
 SDK binding generation ──> protocol
@@ -106,8 +107,10 @@ required providers before filtering each phase's rule list. For example,
 provider for reference definitions and closing brackets. Catalog-local numeric
 IDs link metadata records. Applications can prepare a grammar before loading a runtime.
 
-Rust applications use `compile(&v1())` and select typed outputs with
+Rust applications use `runtime.compile(&v1())` and select typed outputs with
 `grammar.with_output(...)`. A tuple combines several outputs in one parse.
+`runtime.prepare(output)` evaluates the same definition on existing documents.
+Both paths use the same evaluation code and allocate fresh result slots per call.
 Applications can derive a grammar with `with` and `without`. The native
 `GrammarBuilder` also supports application-defined plugins and rule precedence.
 

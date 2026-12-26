@@ -31,7 +31,7 @@ reference definitions automatically. The separate `traq/references` plugin
 parses traQ's JSON references.
 
 The [SDK guide](../../sdk/README.md#customize-a-grammar) covers plugin options
-and custom selections. In Rust, pass a selection to `traq_markdown::compile`.
+and custom selections. In Rust, pass a selection to `traq_markdown::Runtime::compile`.
 The Rust profile also supplies the TLD policy for link recognition.
 
 ## Use the document schema
