@@ -139,21 +139,28 @@ class PayloadTransportTest {
                     construct { Detailed(it[color], it[underline]) }
                 }
 
-        val entries =
+        fun entries(discriminator: String) =
             Json
                 .parseToJsonElement(
                     """
                     [["styled",{"object":[["style",{"choice":[
-                      {"object":[["color","string"],["type",{"literal":"basic"}]]},
-                      {"object":[["color","string"],["type",{"literal":"detailed"}],["underline","boolean"]]}
+                      {"object":[["color","string"],["$discriminator",{"literal":"basic"}]]},
+                      {"object":[["color","string"],["$discriminator",{"literal":"detailed"}],["underline","boolean"]]}
                     ]}]]}]]
                     """.trimIndent(),
                 ).jsonArray
 
-        for (choice in listOf(Choice<Basic>(basic, detailed), Choice<Basic>(detailed, basic))) {
+        val choices =
+            listOf(
+                "type" to Choice<Basic>(basic, detailed),
+                "type" to Choice<Basic>(detailed, basic),
+                "kind" to Choice<Basic>(detailed, basic, discriminator = "kind"),
+            )
+
+        for ((name, choice) in choices) {
             val shape = record(Styled::style, choice, ::Styled)
             val schema = DocumentSchema(mapOf("styled" to nodeDefinition("inline", Children.Leaf, shape)))
-            val binary = BinaryLayout(entries, TransferLimits(1024, 1024), schema)
+            val binary = BinaryLayout(entries(name), TransferLimits(1024, 1024), schema)
             val document =
                 schema.buildDocument(SourceText("")) {
                     node("styled", Span(0, 0), Styled(Detailed("red", true)))
@@ -176,6 +183,17 @@ class PayloadTransportTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun choiceRequiresUniqueNonemptyTagsAndADiscriminator() {
+        val basic = record(Basic::color, StringShape, ::Basic)
+        assertFailsWith<IllegalArgumentException> { Choice("plain" to basic, discriminator = "") }
+        assertFailsWith<IllegalArgumentException> { Choice("" to basic, discriminator = "kind") }
+        assertFailsWith<IllegalArgumentException> { Choice("plain" to basic, "plain" to basic, discriminator = "kind") }
+
+        val conflict = Choice("plain" to basic, discriminator = "color")
+        assertFailsWith<IllegalArgumentException> { bindRecord(record(Styled::style, conflict, ::Styled)) }
     }
 
     private sealed interface Style {
@@ -250,6 +268,9 @@ class PayloadTransportTest {
         for (mismatch in listOf(
             labelLayout.replace("colors", "color"),
             labelLayout.replace("weight", "width"),
+            labelLayout.replace("weight", "plain"),
+            labelLayout.replaceFirst("\"type\"", "\"kind\""),
+            labelLayout.replaceFirst("""["type",{"literal":"plain"}]""", """["type",{"literal":"plain"}],["kind",{"literal":"x"}]"""),
             labelLayout.replace("\"amber\",\"zinc\"", "\"zinc\",\"amber\""),
             labelLayout.replace("uint", "float"),
         )) {

@@ -97,7 +97,7 @@ private fun <T : Enum<T>> enumeration(shape: Enumeration<T>): BinaryValue<T> {
 private fun <T : Any> choice(shape: Choice<T>): BinaryValue<T> {
     val variants = shape.variants().toList().sortedBy { it.first }
     val indices = variants.mapIndexed { index, (tag, _) -> tag to index }.toMap()
-    val branches = variants.map { (tag, record) -> bindRecord<T>(record, tag) }
+    val branches = variants.map { (tag, record) -> bindRecord<T>(record, shape.discriminator to tag) }
     return BinaryValue(
         tagged("choice", JsonArray(branches.map { it.layout })),
         { reader -> checkNotNull(branches.getOrNull(reader.uint().toInt())).read(reader) },
@@ -125,7 +125,7 @@ private fun <T : Any, V> bindField(field: Field<T, V>): BinaryField<T> {
 
 internal fun <T : Any> bindRecord(
     shape: RecordShape<out T>,
-    tag: String? = null,
+    tag: Pair<String, String>? = null,
 ): BinaryValue<T> {
     // The type check before writing protects access to the concrete record's properties.
     @Suppress("UNCHECKED_CAST")
@@ -138,9 +138,10 @@ internal fun <T : Any> bindRecord(
 
     val members = fields.mapTo(mutableListOf()) { member(it.name, it.value.layout) }
     if (tag != null) {
-        val index = fields.binarySearchBy("type") { it.name }
-        require(index < 0) { "Variant field conflicts with the type tag" }
-        members.add(-index - 1, member("type", tagged("literal", JsonPrimitive(tag))))
+        val (name, value) = tag
+        val index = fields.binarySearchBy(name) { it.name }
+        require(index < 0) { "Variant field conflicts with the $name tag" }
+        members.add(-index - 1, member(name, tagged("literal", JsonPrimitive(value))))
     }
     val layoutObject = tagged("object", JsonArray(members))
     if (fields.isEmpty()) {
