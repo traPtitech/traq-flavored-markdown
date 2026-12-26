@@ -10,4 +10,5 @@ ignore (
 	./target
 	./tools/corpus/comparison/go-app
 	node_modules
+	test-results
 )
