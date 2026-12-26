@@ -1,4 +1,5 @@
 //! Preserve source blank lines left after a block's paragraph separator.
+use markdown_parser::grammar::RuleId;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::block::BlockRule;
 
@@ -15,7 +16,7 @@ pub fn blank_rule() -> &'static BlockRule {
             result.following = markdown_parser::rules::block::Following::Preserve;
             Ok(Some(result))
         })
-        .named("blank")
+        .identified_by(RuleId::new("traq/spacing", "blank"))
     });
 
     &RULE

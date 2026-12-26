@@ -135,6 +135,11 @@ pub struct BlockInput<'a> {
 }
 
 impl BlockInput<'_> {
+    /// Query a cooperating rule by its public ID, including after plugin composition.
+    pub fn has_rule(&self, id: super::RuleId<BlockDefinition>) -> bool {
+        self.grammar.has_block_rule(id)
+    }
+
     /// The source mapping may be shared by sibling containers.
     pub fn is_first_line(&self) -> bool {
         self.start == self.first

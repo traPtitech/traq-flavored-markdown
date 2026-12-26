@@ -5,6 +5,7 @@ pub mod entities;
 pub mod links;
 pub mod url;
 
+use markdown_parser::grammar::RuleId;
 use markdown_parser::rules::inline::InlineRule;
 
 pub struct Rules {
@@ -19,16 +20,23 @@ pub struct Rules {
 
 pub(crate) fn rules() -> Rules {
     Rules {
-        escape: InlineRule::new(b"\\", basic::escape).named("escape"),
-        code: InlineRule::new(b"`", basic::code).named("code"),
-        emphasis: InlineRule::new(b"*_", emphasis::emphasis).named("emphasis"),
+        escape: InlineRule::new(b"\\", basic::escape)
+            .identified_by(RuleId::new("commonmark/core", "escape")),
+        code: InlineRule::new(b"`", basic::code)
+            .identified_by(RuleId::new("commonmark/core", "code")),
+        emphasis: InlineRule::new(b"*_", emphasis::emphasis)
+            .identified_by(RuleId::new("commonmark/core", "emphasis")),
 
-        link: InlineRule::new(b"[!]", links::link).named("link"),
+        link: InlineRule::new(b"[!]", links::link)
+            .identified_by(RuleId::new("commonmark/core", "link")),
 
-        autolink: InlineRule::new(b"<", links::autolink).named("autolink"),
+        autolink: InlineRule::new(b"<", links::autolink)
+            .identified_by(RuleId::new("commonmark/core", "autolink")),
 
-        entity: InlineRule::new(b"&", basic::entity).named("entity"),
-        newline: InlineRule::new(b"\n", basic::newline).named("newline"),
+        entity: InlineRule::new(b"&", basic::entity)
+            .identified_by(RuleId::new("commonmark/core", "entity")),
+        newline: InlineRule::new(b"\n", basic::newline)
+            .identified_by(RuleId::new("commonmark/core", "newline")),
     }
 }
 

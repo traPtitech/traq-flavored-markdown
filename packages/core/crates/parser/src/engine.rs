@@ -22,5 +22,5 @@ pub use markdown_definitions::PluginGroup;
 pub use parser::Parser;
 pub use plugin::SyntaxPlugin;
 pub use registry::{BuildError, Grammar};
-pub use rule::Rule;
+pub use rule::{Rule, RuleId};
 pub use state::ParseState;

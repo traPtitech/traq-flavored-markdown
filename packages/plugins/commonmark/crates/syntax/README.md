@@ -3,7 +3,7 @@
 The CommonMark block and inline syntax implementation. It depends on parser
 core and CommonMark node contracts, not on traQ grammar or distribution code.
 
-`Syntax::default()` provides the base rules, text provider, and `inline`/`block`
+`Syntax::default()` provides the base rules, text provider, paragraph fallback, and `inline`/`block`
 rule references used to position extensions. Add HTML support with
 `html::plugin()`. Links and images follow CommonMark syntax, including its
 restriction on nested links. Destinations receive URL encoding without protocol

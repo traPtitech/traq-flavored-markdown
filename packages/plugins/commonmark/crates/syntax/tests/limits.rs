@@ -182,7 +182,7 @@ fn a_wildcard_ascii_delimiter_skips_multibyte_characters() {
     let mut syntax = Syntax::default();
     let wildcard = markdown_syntax::delimiters::paired_rule(
         b"",
-        "wildcard",
+        markdown_parser::grammar::RuleId::new("test", "wildcard"),
         std::num::NonZeroUsize::MIN,
         || unreachable!(),
     );

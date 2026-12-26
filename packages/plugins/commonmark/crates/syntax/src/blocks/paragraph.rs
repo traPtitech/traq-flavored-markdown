@@ -7,6 +7,7 @@ use markdown_parser::{AnyPayload, ParseError};
 pub(super) fn finish(
     input: &BlockInput<'_>,
     budget: &mut Budget,
+    setext: bool,
 ) -> Result<BlockMatch, ParseError> {
     let source = input.source;
     let lines = input.lines;
@@ -16,7 +17,9 @@ pub(super) fn finish(
 
     while end < lines.end() {
         if !input.is_continuation(end) {
-            level = underline(input.line(end));
+            if setext {
+                level = underline(input.line(end));
+            }
 
             if level.is_some() || input.interrupts(end, Interrupt::Paragraph) {
                 break;

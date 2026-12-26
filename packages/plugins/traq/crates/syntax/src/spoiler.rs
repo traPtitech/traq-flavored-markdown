@@ -1,4 +1,5 @@
 use markdown_parser::AnyPayload;
+use markdown_parser::grammar::RuleId;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::inline::InlineRule;
 use markdown_syntax::delimiters::paired_rule;
@@ -23,7 +24,7 @@ impl Syntax {
     fn new(marker: &'static [u8; 1]) -> Self {
         let inline_rule = paired_rule(
             marker,
-            "spoiler",
+            RuleId::new("traq/spoiler", "spoiler"),
             const { NonZeroUsize::new(2).unwrap() },
             || AnyPayload::new(Spoiler {}),
         );

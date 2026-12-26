@@ -11,6 +11,7 @@ use markdown_parser::NodeData;
 use markdown_parser::NodeRole;
 use markdown_parser::Parser;
 use markdown_parser::SyntaxPlugin;
+use markdown_parser::rules::block::BlockRule;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Text(String);
@@ -24,9 +25,17 @@ impl NodeData for Text {
 let declaration = Declaration::new("text");
 let mut plugin = SyntaxPlugin::new(&declaration);
 plugin.text(Text);
+plugin.add(BlockRule::fallback(|input, _| {
+    input.leaf(input.start + 1, Text(input.current().into()).into())
+}));
+
 let mut builder = GrammarBuilder::new();
 builder.add(&plugin)?;
 let parser = Parser::new(&builder.build()?);
+
+let lines = parser.parse("one\ntwo")?;
+assert_eq!(lines.children().count(), 2);
+
 let document = parser.parse_inline("hello")?;
 assert_eq!(document.first_child().unwrap().payload::<Text>(), Some(&Text("hello".into())));
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -34,7 +43,8 @@ assert_eq!(document.first_child().unwrap().payload::<Text>(), Some(&Text("hello"
 
 Implementations are created from shared declarations. Editing a plugin after it
 is registered creates a new snapshot; existing grammars and parsers do not
-change. A grammar needs one plain-text provider. Every external plugin node
+change. Every grammar requires exactly one plain-text provider and one block
+fallback so it supports both document and inline parsing. Every external plugin node
 implements `NodeData::structure` and `NodeData::payload_bytes` so existing block and
 inline containers can validate it and its owned payload is budgeted. Nodes do
 not need serde or codec registration. Completed ASTs are validated against data,
@@ -100,11 +110,21 @@ supplies checked source coordinates. The parser execution engine is private.
 ## Rule precedence
 
 `GrammarBuilder::before` adds a constraint between rules in the same phase.
-`BlockRule::fallback()` reserves the last position for a single block rule.
+Give a rule a public address with `.identified_by(RuleId::new("app", "badge"))`.
+The plugin key, phase and rule name together identify one registered rule.
+Use `builder.before_id(first, second)?` to select the current implementations
+of two addresses. The phase type (`Block`, `Inline` or `Text`) is checked at
+compile time. A block callback can query `input.has_rule(id)` to coordinate
+with another selected rule. CommonMark uses this to enable Setext underlines
+alongside ATX headings.
+
+`BlockRule::fallback(start)` reserves the last position in the block phase.
 CommonMark uses this position for paragraphs so extensions can add block
-syntax in any registration order. A second fallback or a conflicting order
+syntax in any registration order. A missing or duplicate fallback or a conflicting order
 fails the build. Removing a plugin drops constraints involving its rules.
-`reorder` replaces the explicit constraints with a complete order.
+`reorder` selects a complete order consistent with all registered constraints.
+Placing the fallback before another block rule or reversing a `before` edge
+rejects the order and preserves the builder's previous state.
 
 `builder.resolve()?` validates the definition and resolves its order once.
 Use `resolved.rules()` to inspect each plugin and rule together or
@@ -115,6 +135,8 @@ order through `grammar.rules()`.
 
 `BlockRule::new(start)` registers a single start function. Return `Ok(None)`
 to try the next rule. A successful start chooses how to finish the block.
+The fallback receives the same input and returns `Result<BlockMatch, ParseError>`
+to handle every remaining line.
 
 - `BlockMatch::node(end, node)` and `BlockMatch::ignore(end)` complete the match
   within the lines that have a confirmed container prefix.

@@ -5,6 +5,76 @@ use markdown_commonmark_syntax::{Syntax, html as syntax_html};
 use markdown_parser::GrammarBuilder;
 use markdown_parser::Parser;
 
+#[test]
+fn heading_selection_controls_both_atx_and_setext_but_not_thematic_breaks() {
+    use markdown_commonmark_contracts::{Heading, Paragraph, ThematicBreak};
+    use markdown_parser::grammar::{PluginDeclaration, SyntaxPlugin};
+
+    let syntax = Syntax::new();
+    let mut base = SyntaxPlugin::new(&PluginDeclaration::new("minimal"));
+    base.inherit_text_from(&syntax.plugin).unwrap();
+    base.add(&syntax.block.paragraph);
+
+    let heading =
+        SyntaxPlugin::from_rule(&PluginDeclaration::new("heading"), &syntax.block.heading);
+    let thematic =
+        SyntaxPlugin::from_rule(&PluginDeclaration::new("thematic"), &syntax.block.thematic);
+    let mut builder = GrammarBuilder::new();
+    builder.add(&base).unwrap();
+
+    let parser = Parser::new(&builder.clone().build().unwrap());
+
+    for source in ["# abc", "abc\n===", "abc\n---"] {
+        let document = parser.parse(source).unwrap();
+        assert_eq!(document.children().count(), 1);
+        assert!(
+            document
+                .children()
+                .next()
+                .unwrap()
+                .payload::<Paragraph>()
+                .is_some()
+        );
+    }
+
+    builder.add(&thematic).unwrap();
+    let parser = Parser::new(&builder.clone().build().unwrap());
+    let split = parser.parse("abc\n---").unwrap();
+    assert_eq!(split.children().count(), 2);
+    assert!(
+        split
+            .children()
+            .nth(1)
+            .unwrap()
+            .payload::<ThematicBreak>()
+            .is_some()
+    );
+
+    for _ in 0..2 {
+        let registered = builder.add(&heading).unwrap();
+        let parser = Parser::new(&builder.clone().build().unwrap());
+
+        for (source, expected) in [("# abc", 1), ("abc\n===", 1), ("abc\n---", 2)] {
+            let document = parser.parse(source).unwrap();
+            assert_eq!(document.children().count(), 1);
+            let node = document.children().next().unwrap();
+            assert_eq!(node.payload::<Heading>().unwrap().level, expected);
+        }
+
+        builder.remove(&registered).unwrap();
+        let parser = Parser::new(&builder.clone().build().unwrap());
+        let plain = parser.parse("abc\n===").unwrap();
+        assert!(
+            plain
+                .children()
+                .next()
+                .unwrap()
+                .payload::<Paragraph>()
+                .is_some()
+        );
+    }
+}
+
 fn parser() -> Parser {
     let syntax = Syntax::default();
     let mut builder = GrammarBuilder::new();

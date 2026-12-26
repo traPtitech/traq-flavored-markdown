@@ -58,6 +58,10 @@ impl NodeData for Invalid {
 fn plugin() -> SyntaxPlugin {
     let mut plugin = SyntaxPlugin::new(&Declaration::new("test"));
     plugin.text(Text);
+    plugin.add(BlockRule::fallback(|input, _| {
+        input.leaf(input.start + 1, Text(input.current().into()).into())
+    }));
+
     plugin
 }
 

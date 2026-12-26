@@ -18,6 +18,9 @@ pub use markdown_definitions::RegistrationHandle;
 
 /// Grammar composition and shared implementation snapshots.
 pub mod grammar {
+    pub use crate::engine::RuleId;
+    pub use crate::engine::block::BlockDefinition as Block;
+    pub use crate::engine::inline::{InlineDefinition as Inline, TextDefinition as Text};
     pub use crate::engine::{BuildError, Grammar, GrammarBuilder, ResolvedGrammar, SyntaxPlugin};
     pub use markdown_definitions::{PluginDeclaration, PluginGroup};
 }

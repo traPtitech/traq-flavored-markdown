@@ -1,4 +1,5 @@
-use super::{BuildError, Contribution, Grammar, SyntaxPlugin, rule::Rule};
+use super::rule::{RuleId, RulePhase};
+use super::{BuildError, Contribution, Grammar, ParsePhase, SyntaxPlugin, rule::Rule};
 use markdown_definitions::RegistrationHandle;
 use std::collections::BinaryHeap;
 
@@ -58,6 +59,23 @@ impl GrammarBuilder {
         let mut pending = self.rules.iter().map(|(_, r)| r).collect::<Vec<_>>();
 
         for rule in plugin.rules() {
+            if let Some((owner, name)) = rule.key() {
+                if owner.is_empty() || name.is_empty() {
+                    return Err(BuildError::Missing {
+                        element: "rule ID component".into(),
+                    });
+                }
+
+                if pending.iter().any(|registered| {
+                    registered.phase() == rule.phase() && registered.key() == rule.key()
+                }) {
+                    return Err(BuildError::DuplicateName {
+                        scope: format!("{owner} / {}", rule.phase()),
+                        name: name.into(),
+                    });
+                }
+            }
+
             if pending.iter().any(|r| r.same(rule)) {
                 return Err(BuildError::Duplicate {
                     element: rule.description(),
@@ -149,6 +167,34 @@ impl GrammarBuilder {
         Ok(self)
     }
 
+    /// Resolve public addresses against the current registration snapshots.
+    ///
+    /// ```compile_fail
+    /// use markdown_parser::{GrammarBuilder, grammar::{Block, Inline, RuleId}};
+    /// let block = RuleId::<Block>::new("app", "example");
+    /// let inline = RuleId::<Inline>::new("app", "example");
+    /// GrammarBuilder::new().before_id(block, inline);
+    /// ```
+    pub fn before_id<P: RulePhase>(
+        &mut self,
+        rule: RuleId<P>,
+        anchor: RuleId<P>,
+    ) -> Result<&mut Self, BuildError> {
+        let selected = |id: RuleId<P>| {
+            self.rules
+                .iter()
+                .find(|(_, rule)| rule.phase() == P::PHASE && rule.key() == Some(id.key()))
+                .map(|(_, rule)| rule.clone())
+                .ok_or_else(|| BuildError::Missing {
+                    element: format!("{}/{}/{}", id.plugin, P::PHASE, id.name),
+                })
+        };
+
+        let pair = (selected(rule)?, selected(anchor)?);
+        self.precedence.push(pair);
+        Ok(self)
+    }
+
     pub fn plugins(&self) -> impl ExactSizeIterator<Item = &SyntaxPlugin> + Clone {
         self.registrations.iter().map(|entry| &entry.implementation)
     }
@@ -166,11 +212,21 @@ impl GrammarBuilder {
             })
     }
 
-    fn ordered_indices(&self) -> Result<Vec<usize>, BuildError> {
-        let count = self.rules.len();
-        let mut fallbacks = self.rules.iter().enumerate().filter_map(|(i, (_, rule))| {
-            matches!(rule, Contribution::Block(block) if block.is_fallback()).then_some(i)
+    /// Both exact orders and partial constraints must respect the same mandatory edges.
+    fn block_precedence(
+        rules: &[(SyntaxPlugin, Contribution)],
+    ) -> Result<impl Iterator<Item = (usize, usize)>, BuildError> {
+        let blocks = rules.iter().enumerate().filter_map(|(index, (_, rule))| {
+            if let Contribution::Block(block) = rule {
+                Some((index, block))
+            } else {
+                None
+            }
         });
+
+        let mut fallbacks = blocks
+            .clone()
+            .filter_map(|(index, block)| block.is_fallback().then_some(index));
         let fallback = fallbacks.next();
 
         if fallbacks.next().is_some() {
@@ -179,7 +235,17 @@ impl GrammarBuilder {
             });
         }
 
-        if self.precedence.is_empty() && fallback.is_none() {
+        Ok(blocks.filter_map(move |(index, _)| {
+            let last = fallback?;
+            (index != last).then_some((index, last))
+        }))
+    }
+
+    fn ordered_indices(&self) -> Result<Vec<usize>, BuildError> {
+        let count = self.rules.len();
+        let mut block_precedence = Self::block_precedence(&self.rules)?.peekable();
+
+        if self.precedence.is_empty() && block_precedence.peek().is_none() {
             return Ok((0..count).collect());
         }
 
@@ -189,13 +255,9 @@ impl GrammarBuilder {
         let mut predecessors = vec![Vec::new(); count];
         let mut successors = vec![0; count];
 
-        if let Some(last) = fallback {
-            for (index, (_, rule)) in self.rules.iter().enumerate() {
-                if index != last && matches!(rule, Contribution::Block(_)) {
-                    predecessors[last].push(index);
-                    successors[index] += 1;
-                }
-            }
+        for (from, to) in block_precedence {
+            predecessors[to].push(from);
+            successors[from] += 1;
         }
 
         for (rule, anchor) in &self.precedence {
@@ -254,8 +316,7 @@ impl GrammarBuilder {
         })
     }
 
-    /// Replace prior constraints with an exact order for registered rules. Validation is atomic and
-    /// rejects omissions, duplicates, and rules from other implementation snapshots.
+    /// Select an exact order satisfying all existing constraints atomically.
     pub fn reorder(&mut self, order: &[Contribution]) -> Result<&mut Self, BuildError> {
         if order.len() != self.rules.len() {
             return Err(BuildError::Missing {
@@ -263,24 +324,35 @@ impl GrammarBuilder {
             });
         }
 
-        let mut indices = Vec::with_capacity(order.len());
+        let mut positions = vec![None; order.len()];
+        let mut rules = Vec::with_capacity(order.len());
 
         for rule in order {
             let index = self.index(rule)?;
-            if indices.contains(&index) {
+            if positions[index].replace(rules.len()).is_some() {
                 return Err(BuildError::Duplicate {
                     element: rule.description(),
                 });
             }
 
-            indices.push(index);
+            rules.push(self.rules[index].clone());
         }
 
-        self.precedence.clear();
-        self.rules = indices
-            .into_iter()
-            .map(|index| self.rules[index].clone())
-            .collect();
+        if Self::block_precedence(&rules)?.any(|(from, to)| from > to) {
+            return Err(BuildError::PrecedenceCycle {
+                phase: ParsePhase::Block,
+            });
+        }
+
+        for (rule, anchor) in &self.precedence {
+            if positions[self.index(rule)?] >= positions[self.index(anchor)?] {
+                return Err(BuildError::PrecedenceCycle {
+                    phase: rule.phase(),
+                });
+            }
+        }
+
+        self.rules = rules;
 
         Ok(self)
     }
@@ -300,7 +372,7 @@ impl GrammarBuilder {
             }
         }
 
-        for phase in super::ParsePhase::ALL {
+        for phase in ParsePhase::ALL {
             for (plugin, rule) in self.ordered_rules(order) {
                 if rule.phase() == phase {
                     lines.push(format!(
@@ -331,6 +403,16 @@ impl GrammarBuilder {
         if providers.next().is_some() {
             return Err(BuildError::Duplicate {
                 element: "text provider".into(),
+            });
+        }
+
+        if !self
+            .plugins()
+            .flat_map(SyntaxPlugin::block_rules)
+            .any(|rule| rule.is_fallback())
+        {
+            return Err(BuildError::Missing {
+                element: "block fallback".into(),
             });
         }
 

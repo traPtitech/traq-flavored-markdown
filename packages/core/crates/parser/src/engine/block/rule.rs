@@ -31,11 +31,24 @@ impl BlockRule {
         })
     }
 
-    /// Run after every ordinary block rule, including later extensions.
-    #[must_use]
-    pub fn fallback(mut self) -> Self {
-        self.implementation_mut().fallback = true;
-        self
+    /// Handle every line left unmatched by ordinary rules, including later extensions.
+    ///
+    /// ```compile_fail
+    /// use markdown_parser::rules::block::BlockRule;
+    /// let rule = BlockRule::fallback(|_, _| Ok(None));
+    /// ```
+    pub fn fallback<F>(parse: F) -> Self
+    where
+        F: Fn(&BlockInput<'_>, &mut Budget) -> Result<BlockMatch, ParseError>
+            + Send
+            + Sync
+            + 'static,
+    {
+        Self::from(BlockDefinition {
+            parse: Arc::new(move |input, budget| parse(input, budget).map(Some)),
+            interrupt: None,
+            fallback: true,
+        })
     }
 
     pub(in crate::engine) fn is_fallback(&self) -> bool {

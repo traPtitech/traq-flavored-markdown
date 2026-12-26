@@ -1,4 +1,5 @@
 use markdown_commonmark_contracts::{Link, LinkDestination, LinkForm, Text};
+use markdown_parser::grammar::RuleId;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::inline::{InlineAction, InlineMatch, InlineRule, TextMatch, TextRule};
 use markdown_parser::{AnyPayload, NodeInput, Span};
@@ -113,7 +114,7 @@ fn inline_rule() -> InlineRule {
             },
         }))
     })
-    .named("linkify")
+    .identified_by(RuleId::new("extensions/linkify", "linkify"))
 }
 
 fn text_rule(pattern: Regex) -> TextRule {
@@ -137,7 +138,7 @@ fn text_rule(pattern: Regex) -> TextRule {
             })
             .collect()
     })
-    .named("linkify")
+    .identified_by(RuleId::new("extensions/linkify", "linkify"))
 }
 
 /// Linkifies scheme URLs, scheme-relative URLs and email addresses, and extends

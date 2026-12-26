@@ -1,3 +1,4 @@
+use markdown_parser::grammar::{Inline, RuleId};
 use markdown_parser::rules::inline::{
     DelimiterPolicy, InlineAction, InlineInput, InlineMatch, InlineRule, Pairing,
 };
@@ -53,18 +54,19 @@ fn flanking(prev: char, next: char, marker: u8) -> (bool, bool) {
 ///
 /// ```compile_fail,E0308
 /// use markdown_syntax::delimiters::paired_rule;
-/// let rule = paired_rule(b"~", "custom", 0, || unreachable!());
+/// use markdown_parser::grammar::RuleId;
+/// let rule = paired_rule(b"~", RuleId::new("app", "custom"), 0, || unreachable!());
 /// ```
 pub fn paired_rule(
     markers: &'static [u8],
-    name: &'static str,
+    id: RuleId<Inline>,
     width: NonZeroUsize,
     make: fn() -> AnyPayload,
 ) -> InlineRule {
     InlineRule::new(markers, move |input, budget| {
         paired(input, budget, width, DelimiterPolicy::simple(make))
     })
-    .named(name)
+    .identified_by(id)
 }
 
 /// CommonMark-style flanking reused by paired extensions; odd suffixes remain.

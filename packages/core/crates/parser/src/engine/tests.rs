@@ -1,4 +1,4 @@
-use super::{BuildError, GrammarBuilder, Parser, SyntaxPlugin};
+use super::{BuildError, GrammarBuilder, Parser, SyntaxPlugin, block::BlockRule};
 use markdown_ast::{NodeData, NodeRole};
 use markdown_definitions::PluginDeclaration as Declaration;
 
@@ -20,6 +20,10 @@ fn grammar_plugin(declaration: &Declaration) -> SyntaxPlugin {
     let mut plugin = SyntaxPlugin::new(declaration);
 
     plugin.text(Text);
+    plugin.add(BlockRule::fallback(|input, _| {
+        input.leaf(input.start + 1, Text(input.current().into()).into())
+    }));
+
     plugin
 }
 

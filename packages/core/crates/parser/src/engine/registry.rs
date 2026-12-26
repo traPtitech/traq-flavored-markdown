@@ -1,6 +1,6 @@
 use super::{
-    Contribution, GrammarBuilder, SyntaxPlugin,
-    block::BlockRule,
+    Contribution, GrammarBuilder, RuleId, SyntaxPlugin,
+    block::{BlockDefinition, BlockRule},
     inline::{InlineRule, TextRule},
 };
 
@@ -15,6 +15,7 @@ struct Compilation {
     order: Vec<usize>,
     inline: Vec<InlineRule>,
     block: Vec<BlockRule>,
+    block_ids: std::collections::HashSet<RuleId<BlockDefinition>>,
     text: Vec<TextRule>,
     block_policy: Option<std::sync::Arc<dyn super::block::BlockPolicy>>,
     make_text: super::plugin::TextFactory,
@@ -59,6 +60,7 @@ impl Grammar {
                 make_text: resolved.make_text,
                 definition,
                 inline,
+                block_ids: block.iter().filter_map(BlockRule::id).collect(),
                 block,
                 text,
                 block_policy,
@@ -73,6 +75,10 @@ impl Grammar {
 
     pub(super) fn block_rules(&self) -> &[BlockRule] {
         &self.data.block
+    }
+
+    pub(super) fn has_block_rule(&self, id: RuleId<BlockDefinition>) -> bool {
+        self.data.block_ids.contains(&id)
     }
 
     pub(super) fn text_rules(&self) -> &[TextRule] {

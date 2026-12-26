@@ -48,6 +48,14 @@ impl From<&TextRule> for Contribution {
 }
 
 impl Contribution {
+    pub(super) fn key(&self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Inline(rule) => rule.id().map(|id| id.key()),
+            Self::Block(rule) => rule.id().map(|id| id.key()),
+            Self::Text(rule) => rule.id().map(|id| id.key()),
+        }
+    }
+
     pub fn name(&self) -> Option<&str> {
         match self {
             Self::Inline(r) => r.name(),
