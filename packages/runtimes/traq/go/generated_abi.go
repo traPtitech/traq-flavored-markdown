@@ -8,7 +8,9 @@ import (
 
 const inputBytes = 1048576
 
-const wasmContractID = "008de2b71b011d47bb11cd8956ec418ae31ed4c6bd3c7953eead97d8fc947330"
+const maxOriginBytes = 2048
+
+const wasmContractID = "0887c81d7fed84f9e8ce00633695bb36e2b55213b1538b4420899b48f5c79600"
 
 var operationConfigureExtractor = binding.Operation{Name: "configureExtractor", Export: "configure_extractor", Input: "json", Params: []string{}, Result: "configuration", Configuration: true}
 
@@ -28,7 +30,7 @@ var operationRender = binding.Operation{Name: "render", Export: "render", Input:
 
 const processingExtensionName = "traq.processing"
 
-const processingExtensionID = "9757244b9f113d53efa717808392bc83a6f837ea0fd5b6dfae65da30b4d37475"
+const processingExtensionID = "e71f6a09346da7b794e9a26741c024100e4b1cc6e70e8bc0395a0648639a0de3"
 
 // ProcessingExtension describes the Wasm contract for traQ processing.
 
