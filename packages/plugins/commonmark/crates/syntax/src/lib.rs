@@ -5,32 +5,75 @@ pub mod html;
 pub mod inlines;
 mod references;
 
-use markdown_parser::grammar::SyntaxPlugin;
+use markdown_parser::{BuildError, GrammarBuilder, SyntaxPlugin};
 
-/// CommonMark rules expose typed anchors for extension composition.
-pub struct Syntax {
-    pub plugin: SyntaxPlugin,
-    pub inline: inlines::Rules,
-    pub block: blocks::Rules,
+macro_rules! define_syntax {
+    (block: [$($block:ident),+], inline: [$($inline:ident),+]) => {
+        /// CommonMark plugins and their individual rule anchors for native composition.
+        pub struct Syntax {
+            pub core: SyntaxPlugin,
+            $(pub $block: SyntaxPlugin,)+
+            $(pub $inline: SyntaxPlugin,)+
+            pub inline: inlines::Rules,
+            pub block: blocks::Rules,
+        }
+
+        impl Syntax {
+            pub fn new() -> Self {
+                let declarations = markdown_commonmark_contracts::declarations();
+                let inline = inlines::rules();
+                let block = blocks::rules();
+
+                let mut core = SyntaxPlugin::new(&declarations.core);
+                core.block_policy(blocks::CommonmarkBlocks);
+                core.text(|value| markdown_commonmark_contracts::Text { value });
+                core.add(&block.blank).add(&block.paragraph);
+
+                let mut references = SyntaxPlugin::new(&declarations.references);
+                references.add(&block.definition).add(&inline.close);
+
+                let mut syntax = Self {
+                    core,
+                    $($block: SyntaxPlugin::from_rule(&declarations.$block, &block.$block),)+
+                    $($inline: SyntaxPlugin::from_rule(&declarations.$inline, &inline.$inline),)+
+                    inline,
+                    block,
+                };
+
+                syntax.link.require(&references);
+                syntax.image.require(&references);
+
+                syntax
+            }
+
+            /// The optional syntax features sharing the core node contracts.
+            pub fn features(&self) -> impl DoubleEndedIterator<Item = &SyntaxPlugin> {
+                [
+                    $(&self.$block,)+
+                    $(&self.$inline,)+
+                ].into_iter()
+            }
+        }
+    };
 }
 
+markdown_commonmark_contracts::syntax_features!(define_syntax);
+
 impl Syntax {
-    pub fn new() -> Self {
-        let inline = inlines::rules();
-        let block = blocks::rules();
+    /// Register the default syntax with raw HTML kept as a separate opt-in plugin.
+    pub fn register(&self, builder: &mut GrammarBuilder) -> Result<(), BuildError> {
+        let mut next = builder.clone();
 
-        let mut plugin = SyntaxPlugin::new(&markdown_commonmark_contracts::declarations().core);
-        plugin.block_policy(blocks::CommonmarkBlocks);
-        plugin.text(|value| markdown_commonmark_contracts::Text { value });
+        // Register the reference definition before ordinary block openers.
+        next.add(&self.link)?;
+        next.add(&self.core)?;
 
-        inline.register(&mut plugin);
-        block.register(&mut plugin);
-
-        Self {
-            plugin,
-            inline,
-            block,
+        for feature in self.features().filter(|feature| !feature.same(&self.link)) {
+            next.add(feature)?;
         }
+
+        *builder = next;
+        Ok(())
     }
 }
 

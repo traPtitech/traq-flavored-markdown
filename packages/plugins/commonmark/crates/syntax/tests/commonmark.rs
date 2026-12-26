@@ -8,19 +8,10 @@ use markdown_parser::Parser;
 #[test]
 fn heading_selection_controls_both_atx_and_setext_but_not_thematic_breaks() {
     use markdown_commonmark_contracts::{Heading, Paragraph, ThematicBreak};
-    use markdown_parser::grammar::{PluginDeclaration, SyntaxPlugin};
 
     let syntax = Syntax::new();
-    let mut base = SyntaxPlugin::new(&PluginDeclaration::new("minimal"));
-    base.inherit_text_from(&syntax.plugin).unwrap();
-    base.add(&syntax.block.paragraph);
-
-    let heading =
-        SyntaxPlugin::from_rule(&PluginDeclaration::new("heading"), &syntax.block.heading);
-    let thematic =
-        SyntaxPlugin::from_rule(&PluginDeclaration::new("thematic"), &syntax.block.thematic);
     let mut builder = GrammarBuilder::new();
-    builder.add(&base).unwrap();
+    builder.add(&syntax.core).unwrap();
 
     let parser = Parser::new(&builder.build().unwrap());
 
@@ -37,7 +28,7 @@ fn heading_selection_controls_both_atx_and_setext_but_not_thematic_breaks() {
         );
     }
 
-    builder.add(&thematic).unwrap();
+    builder.add(&syntax.thematic).unwrap();
     let parser = Parser::new(&builder.build().unwrap());
     let split = parser.parse("abc\n---").unwrap();
     assert_eq!(split.children().count(), 2);
@@ -51,7 +42,7 @@ fn heading_selection_controls_both_atx_and_setext_but_not_thematic_breaks() {
     );
 
     for _ in 0..2 {
-        let registered = builder.add(&heading).unwrap();
+        let registered = builder.add(&syntax.heading).unwrap();
         let parser = Parser::new(&builder.build().unwrap());
 
         for (source, expected) in [("# abc", 1), ("abc\n===", 1), ("abc\n---", 2)] {
@@ -78,7 +69,7 @@ fn heading_selection_controls_both_atx_and_setext_but_not_thematic_breaks() {
 fn parser() -> Parser {
     let syntax = Syntax::default();
     let mut builder = GrammarBuilder::new();
-    builder.add(&syntax.plugin).unwrap();
+    syntax.register(&mut builder).unwrap();
     builder.add(syntax_html::plugin()).unwrap();
 
     builder

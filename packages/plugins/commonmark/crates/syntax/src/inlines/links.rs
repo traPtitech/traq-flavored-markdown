@@ -13,28 +13,61 @@ use markdown_parser::rules::inline::InlineAction;
 use markdown_parser::rules::inline::InlineInput;
 use markdown_parser::rules::inline::InlineMatch;
 
+const LINK: &str = "commonmark/link";
+const IMAGE: &str = "commonmark/image";
+const LITERAL: &str = "commonmark/image/literal";
+
+fn open(input: &InlineInput<'_>, tag: &'static str, width: usize) -> InlineMatch {
+    InlineMatch {
+        end: input.position + width,
+        action: InlineAction::OpenBracket {
+            tag,
+            inhibit_on_inner: tag == LINK,
+        },
+    }
+}
+
 pub fn link(
+    input: &InlineInput<'_>,
+    _budget: &mut Budget,
+) -> Result<Option<InlineMatch>, ParseError> {
+    Ok(input.tail().starts_with('[').then(|| open(input, LINK, 1)))
+}
+
+pub fn image(
+    input: &InlineInput<'_>,
+    _budget: &mut Budget,
+) -> Result<Option<InlineMatch>, ParseError> {
+    if input.tail().starts_with("![") {
+        return Ok(Some(open(input, IMAGE, 2)));
+    }
+
+    // When the link opener is absent, paired brackets in an image label
+    // still protect the outer image from a premature close.
+    if input.tail().starts_with('[')
+        && input
+            .bracket
+            .is_some_and(|bracket| matches!(bracket.tag, IMAGE | LITERAL))
+    {
+        return Ok(Some(open(input, LITERAL, 1)));
+    }
+
+    Ok(None)
+}
+
+pub fn close(
     input: &InlineInput<'_>,
     budget: &mut Budget,
 ) -> Result<Option<InlineMatch>, ParseError> {
-    let source = &input.source.text();
-    let pos = input.position;
-    let image = input.tail().starts_with("![");
+    let Some(bracket) = input.bracket else {
+        return Ok(None);
+    };
 
-    if source.as_bytes()[pos.get()] == b'[' || image {
-        return Ok(Some(InlineMatch {
-            end: pos + if image { 2 } else { 1 },
-            action: InlineAction::OpenBracket {
-                tag: if image { "image" } else { "link" },
-                inhibit_on_inner: !image,
-            },
-        }));
-    }
-
-    if source.as_bytes()[pos.get()] != b']' {
+    if !input.tail().starts_with(']') || !matches!(bracket.tag, LINK | IMAGE | LITERAL) {
         return Ok(None);
     }
 
+    let pos = input.position;
     let discard = || {
         Some(InlineMatch {
             end: pos + 1,
@@ -42,12 +75,13 @@ pub fn link(
         })
     };
 
-    let Some(bracket) = input.bracket.filter(|b| b.active) else {
+    if !bracket.active || bracket.tag == LITERAL {
         return Ok(discard());
-    };
+    }
 
+    let source = input.source.text();
     let direct = destination(source, (pos + 1).get(), budget)?;
-    let image = bracket.tag == "image";
+    let image = bracket.tag == IMAGE;
 
     let ParsedDestination { end, target, title } = if let Some(direct) = direct {
         direct

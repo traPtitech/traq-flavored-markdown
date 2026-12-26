@@ -95,22 +95,22 @@ mod tests {
                 "block": [], "text": [],
                 "inline": [{
                     "move": true, "rules": ["extensions/math/math"],
-                    "before": "commonmark/core/escape"
+                    "before": "commonmark/escape/escape"
                 }]
             }"#,
         );
 
         assert_eq!(next.inline[0], "extensions/math/math");
-        assert_eq!(Order::standard().inline[0], "commonmark/core/escape");
+        assert_eq!(Order::standard().inline[0], "commonmark/escape/escape");
     }
 
     #[test]
-    #[should_panic(expected = "unknown inline rule commonmark/core/fence")]
+    #[should_panic(expected = "unknown inline rule commonmark/fence/fence")]
     fn anchors_are_phase_specific() {
         let _ = Order::standard().extend(
             r#"{
                 "block": [], "text": [],
-                "inline": [{"before":"commonmark/core/fence", "rules":["test/extra/code"]}]
+                "inline": [{"before":"commonmark/fence/fence", "rules":["test/extra/code"]}]
             }"#,
         );
     }

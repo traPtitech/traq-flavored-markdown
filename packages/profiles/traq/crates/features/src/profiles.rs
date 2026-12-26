@@ -66,6 +66,8 @@ fn build_syntax_catalog() -> Result<Catalog, markdown_parser::BuildError> {
         }
     }
 
+    markdown_commonmark_features::register_features(&mut builder)?;
+
     for profile in [GrammarProfile::Commonmark, GrammarProfile::TraqV1] {
         builder.register_order(&profile.recipe().order, profile.rule_order())?;
     }

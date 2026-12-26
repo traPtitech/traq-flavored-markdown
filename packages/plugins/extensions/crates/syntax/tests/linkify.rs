@@ -6,7 +6,7 @@ fn parser() -> Parser {
     let commonmark = markdown_commonmark_syntax::Syntax::new();
     let linkify = Syntax::with_bare_domains(&["co", "com"]);
     let mut builder = GrammarBuilder::new();
-    builder.add(&commonmark.plugin).unwrap();
+    commonmark.register(&mut builder).unwrap();
     builder.add(&linkify.plugin).unwrap();
     builder.build_parser().unwrap()
 }

@@ -27,9 +27,18 @@ pub fn rule_order() -> RuleOrder {
 }
 
 pub fn register(builder: &mut CatalogBuilder) -> Result<(), BuildError> {
-    builder.export_plugin("commonmark", "core", &syntax().plugin)?;
+    builder.export_plugin("commonmark", "core", &syntax().core)?;
+    register_features(builder)?;
     builder.export_plugin("commonmark", "html", html::plugin())?;
     builder.register_order(&recipe().order, rule_order())
+}
+
+pub fn register_features(builder: &mut CatalogBuilder) -> Result<(), BuildError> {
+    for feature in syntax().features() {
+        builder.export_plugin("commonmark", feature.name(), feature)?;
+    }
+
+    Ok(())
 }
 
 fn build_catalog() -> Result<Catalog, BuildError> {

@@ -109,15 +109,21 @@ mod tests {
             assert!(profile.grammar_builder().unwrap().build().is_ok());
         }
 
-        assert_eq!(
-            GrammarProfile::Commonmark
-                .recipe()
-                .plugins
-                .iter()
-                .map(|p| p.plugin.as_str())
-                .collect::<Vec<_>>(),
-            ["commonmark/core", "commonmark/html"]
-        );
+        let published = markdown_commonmark_features::catalog()
+            .exports()
+            .plugins
+            .get("commonmark")
+            .unwrap();
+        let selections = &GrammarProfile::Commonmark.recipe().plugins;
+
+        assert_eq!(selections.len(), published.len());
+        assert!(selections.iter().all(|selection| {
+            selection
+                .plugin
+                .strip_prefix("commonmark/")
+                .is_some_and(|key| published.contains_key(key))
+        }));
+
         assert!(
             !GrammarProfile::TraqV1
                 .recipe()
@@ -139,7 +145,7 @@ mod tests {
 
         assert!(std::ptr::eq(
             (FeatureId::Core.definition().syntax)(),
-            &commonmark_syntax().plugin
+            &commonmark_syntax().core
         ));
     }
 

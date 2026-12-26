@@ -87,7 +87,10 @@ fn selecting_math_only_preserves_inline_syntax() {
 fn catalog_rejects_unknown_orders_and_plugins() {
     let metadata = GrammarCatalog::from(catalog());
     assert_eq!(metadata.orders, ["commonmark", "standard"]);
-    assert_eq!(metadata.plugin_exports.len(), 7);
+    assert_eq!(
+        metadata.plugin_exports.len(),
+        commonmark().plugins.len() + 5
+    );
 
     let unknown_order = r#"{"order":"other","plugins":[{"plugin":"commonmark/core"}]}"#;
     let error = compile_json(unknown_order).unwrap_err();

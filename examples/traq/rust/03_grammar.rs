@@ -11,14 +11,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let without_math = CompiledGrammar::new(&draft.build()?);
 
     let mut draft = GrammarBuilder::new();
-    draft.add(&commonmark::Syntax::new().plugin)?;
+    draft.add(&commonmark::Syntax::new().core)?;
     draft.add(math::plugin())?;
-    let commonmark_with_math = CompiledGrammar::new(&draft.build()?);
+    let core_with_math = CompiledGrammar::new(&draft.build()?);
 
     for (label, grammar) in [
         ("traQ v1", standard),
         ("traQ v1 without math", without_math),
-        ("CommonMark with math", commonmark_with_math),
+        ("Core with math", core_with_math),
     ] {
         let document = grammar.with_output(ast())?.parse_inline("$x^2$")?;
         let is_math = document

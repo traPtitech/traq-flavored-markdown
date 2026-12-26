@@ -95,7 +95,7 @@ mod tests {
         for (delimiter, expected) in [(Delimiter::Bang, "!!bang!!"), (Delimiter::Pipe, "||pipe||")]
         {
             let mut builder = GrammarBuilder::new();
-            builder.add(&commonmark.plugin).unwrap();
+            commonmark.register(&mut builder).unwrap();
             builder.add(delimiter.plugin()).unwrap();
 
             let parser = builder.build_parser().unwrap();

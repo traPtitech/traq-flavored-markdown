@@ -1,12 +1,13 @@
 use markdown_commonmark_contracts::{CodeBlock, List, Paragraph, Text};
 use markdown_commonmark_syntax::Syntax;
+use markdown_parser::grammar::{PluginDeclaration, SyntaxPlugin};
 use markdown_parser::rules::block::{BlockRule, BlockStart};
 use markdown_parser::{GrammarBuilder, ParseError, ParseLimits, ParseResource, Parser};
 
 fn parser() -> Parser {
     let syntax = Syntax::default();
     let mut builder = GrammarBuilder::new();
-    builder.add(&syntax.plugin).unwrap();
+    syntax.register(&mut builder).unwrap();
     Parser::new(&builder.build().unwrap())
 }
 
@@ -45,7 +46,7 @@ fn blank_line_lookahead_spends_work_before_accepting_a_continuation() {
 fn rejected_blank_line_lookahead_still_spends_work() {
     // Consume the remaining blank lines in one test rule. Otherwise the work
     // they spend after the rejected lookahead could mask a missing charge.
-    let mut syntax = Syntax::default();
+    let syntax = Syntax::default();
 
     let drain = BlockRule::new(|input, _| {
         Ok(input
@@ -54,9 +55,10 @@ fn rejected_blank_line_lookahead_still_spends_work() {
             .then(|| BlockStart::ignore(input.lines.end())))
     });
 
-    syntax.plugin.add(&drain);
     let mut builder = GrammarBuilder::new();
-    builder.add(&syntax.plugin).unwrap();
+    syntax.register(&mut builder).unwrap();
+    let plugin = SyntaxPlugin::from_rule(&PluginDeclaration::new("drain"), &drain);
+    builder.add(&plugin).unwrap();
     builder.before(&drain, &syntax.block.blank).unwrap();
     let grammar = builder.build().unwrap();
 
@@ -179,17 +181,18 @@ fn long_lazy_quote_continuations_do_not_turn_into_setext_headings() {
 
 #[test]
 fn a_wildcard_ascii_delimiter_skips_multibyte_characters() {
-    let mut syntax = Syntax::default();
+    let syntax = Syntax::default();
     let wildcard = markdown_syntax::delimiters::paired_rule(
         b"",
         markdown_parser::grammar::RuleId::new("test", "wildcard"),
         std::num::NonZeroUsize::MIN,
         || unreachable!(),
     );
-    syntax.plugin.add(&wildcard);
 
     let mut builder = GrammarBuilder::new();
-    builder.add(&syntax.plugin).unwrap();
+    syntax.register(&mut builder).unwrap();
+    let plugin = SyntaxPlugin::from_rule(&PluginDeclaration::new("wildcard"), wildcard);
+    builder.add(&plugin).unwrap();
     let extended = builder.build_parser().unwrap();
     let source = "猫😀";
 

@@ -7,7 +7,7 @@ use markdown_parser::{GrammarBuilder, Parser};
 fn parser() -> Parser {
     let commonmark = markdown_commonmark_syntax::Syntax::new();
     let mut builder = GrammarBuilder::new();
-    builder.add(&commonmark.plugin).unwrap();
+    commonmark.register(&mut builder).unwrap();
     builder.add(math::plugin()).unwrap();
 
     builder

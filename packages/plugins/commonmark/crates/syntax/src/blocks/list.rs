@@ -13,7 +13,7 @@ pub(super) fn parse(
     _budget: &mut Budget,
 ) -> Result<Option<BlockStart>, ParseError> {
     Ok(item(input.current())
-        .filter(|_| !thematic(input.current()))
+        .filter(|_| !input.has_rule(super::THEMATIC) || !thematic(input.current()))
         .map(|marker| BlockStart::container(move |input, budget| finish(input, marker, budget))))
 }
 
@@ -85,7 +85,10 @@ fn finish(
 
         tight &= item_tight;
 
-        if i == lines.end() || input.is_continuation(i) || thematic(input.line(i)) {
+        if i == lines.end()
+            || input.is_continuation(i)
+            || (input.has_rule(super::THEMATIC) && thematic(input.line(i)))
+        {
             break;
         }
 

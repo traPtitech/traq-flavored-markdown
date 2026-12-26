@@ -108,17 +108,17 @@ fn traq_v1_resolves_the_full_rule_order() {
     assert_eq!(
         order(ParsePhase::Block),
         [
-            "commonmark/core/definition",
+            "commonmark/references/definition",
             "traq/spacing/blank",
             "commonmark/core/blank",
             "extensions/table/table",
             "extensions/math/math",
-            "commonmark/core/fence",
-            "commonmark/core/indented",
-            "commonmark/core/heading",
-            "commonmark/core/thematic",
-            "commonmark/core/quote",
-            "commonmark/core/list",
+            "commonmark/fence/fence",
+            "commonmark/indented/indented",
+            "commonmark/heading/heading",
+            "commonmark/thematic/thematic",
+            "commonmark/quote/quote",
+            "commonmark/list/list",
             "commonmark/core/paragraph"
         ]
     );
@@ -126,20 +126,22 @@ fn traq_v1_resolves_the_full_rule_order() {
     assert_eq!(
         order(ParsePhase::Inline),
         [
-            "commonmark/core/escape",
+            "commonmark/escape/escape",
             "extensions/math/math",
-            "commonmark/core/code",
+            "commonmark/code/code",
             "traq/spoiler/spoiler",
             "extensions/strikethrough/strikethrough",
             "extensions/mark/mark",
-            "commonmark/core/emphasis",
+            "commonmark/emphasis/emphasis",
             "traq/references/json_reference",
-            "commonmark/core/link",
-            "commonmark/core/autolink",
+            "commonmark/link/link",
+            "commonmark/image/image",
+            "commonmark/references/close",
+            "commonmark/autolink/autolink",
             "traq/stamp/stamp",
             "extensions/linkify/linkify",
-            "commonmark/core/entity",
-            "commonmark/core/newline"
+            "commonmark/entity/entity",
+            "commonmark/newline/newline"
         ]
     );
 
@@ -182,6 +184,12 @@ fn the_same_selection_works_across_different_registration_ids() {
     use traq_markdown_grammar::bindings::CatalogBuilder;
 
     let mut builder = CatalogBuilder::new();
+
+    for feature in traq_markdown_features::commonmark_syntax().features().rev() {
+        builder
+            .export_plugin("commonmark", feature.name(), feature)
+            .unwrap();
+    }
 
     for feature in traq_markdown_features::all().iter().rev() {
         let syntax = (feature.syntax)();

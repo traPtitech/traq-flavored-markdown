@@ -8,7 +8,7 @@ fn parser() -> Parser {
     let commonmark = markdown_commonmark_syntax::Syntax::new();
     let linkify = traq_markdown_features::traq_linkify_syntax();
     let mut builder = GrammarBuilder::new();
-    builder.add(&commonmark.plugin).unwrap();
+    commonmark.register(&mut builder).unwrap();
     builder.add(&linkify.plugin).unwrap();
     Parser::new(&builder.build().unwrap())
 }

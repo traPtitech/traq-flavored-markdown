@@ -8,7 +8,7 @@
       "rules": ["traq/spoiler/spoiler"]
     },
     {
-      "before": "commonmark/core/link",
+      "before": "commonmark/link/link",
       "rules": ["traq/references/json_reference"]
     },
     { "before": "extensions/linkify/linkify", "rules": ["traq/stamp/stamp"] }

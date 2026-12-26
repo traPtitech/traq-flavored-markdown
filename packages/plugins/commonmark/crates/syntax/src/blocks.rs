@@ -13,7 +13,9 @@ pub use markdown_syntax::Interrupt;
 
 pub(super) struct CommonmarkBlocks;
 
-pub const HEADING: RuleId<Block> = RuleId::new("commonmark/core", "heading");
+pub const HEADING: RuleId<Block> = RuleId::new("commonmark/heading", "heading");
+
+pub const THEMATIC: RuleId<Block> = RuleId::new("commonmark/thematic", "thematic");
 
 pub struct Rules {
     pub definition: BlockRule,
@@ -30,7 +32,7 @@ pub struct Rules {
 pub(crate) fn rules() -> Rules {
     Rules {
         definition: BlockRule::new(definition::parse)
-            .identified_by(RuleId::new("commonmark/core", "definition")),
+            .identified_by(RuleId::new("commonmark/references", "definition")),
 
         blank: BlockRule::new(|input, _| {
             Ok(markers::blank(input.current()).then(|| BlockStart::ignore(input.start + 1)))
@@ -39,26 +41,26 @@ pub(crate) fn rules() -> Rules {
         .interrupts(|probe| markers::blank(probe.line)),
 
         fence: BlockRule::new(leaf::fenced)
-            .identified_by(RuleId::new("commonmark/core", "fence"))
+            .identified_by(RuleId::new("commonmark/fence", "fence"))
             .interrupts(|probe| markers::fence(probe.line).is_some()),
 
         indented: BlockRule::new(leaf::indented)
-            .identified_by(RuleId::new("commonmark/core", "indented")),
+            .identified_by(RuleId::new("commonmark/indented", "indented")),
 
         heading: BlockRule::new(leaf::atx)
             .identified_by(HEADING)
             .interrupts(|probe| markers::heading(probe.line).is_some()),
 
         thematic: BlockRule::new(leaf::thematic_break)
-            .identified_by(RuleId::new("commonmark/core", "thematic"))
+            .identified_by(THEMATIC)
             .interrupts(|probe| !probe.line.starts_with("    ") && markers::thematic(probe.line)),
 
         quote: BlockRule::new(quote::parse)
-            .identified_by(RuleId::new("commonmark/core", "quote"))
+            .identified_by(RuleId::new("commonmark/quote", "quote"))
             .interrupts(|probe| markers::quote(probe.line).is_some()),
 
         list: BlockRule::new(list::parse)
-            .identified_by(RuleId::new("commonmark/core", "list"))
+            .identified_by(RuleId::new("commonmark/list", "list"))
             .interrupts(|probe| {
                 markers::item(probe.line).is_some_and(|m| {
                     probe.context::<Interrupt>() == Some(&Interrupt::QuoteContinuation)
@@ -74,19 +76,5 @@ pub(crate) fn rules() -> Rules {
             }))
         })
         .identified_by(RuleId::new("commonmark/core", "paragraph")),
-    }
-}
-
-impl Rules {
-    pub(crate) fn register(&self, plugin: &mut markdown_parser::grammar::SyntaxPlugin) {
-        plugin.add(&self.definition);
-        plugin.add(&self.blank);
-        plugin.add(&self.fence);
-        plugin.add(&self.indented);
-        plugin.add(&self.heading);
-        plugin.add(&self.thematic);
-        plugin.add(&self.quote);
-        plugin.add(&self.list);
-        plugin.add(&self.paragraph);
     }
 }
