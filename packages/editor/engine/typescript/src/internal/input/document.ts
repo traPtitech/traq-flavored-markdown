@@ -1,10 +1,12 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { EditorState } from '@tiptap/pm/state'
 import { assertEditorRange } from '@traq-flavored-markdown/editor-core'
 
 import type { InputPart, ReferenceCodec } from '../../types.js'
+import { refreshMarkdown } from '../markdown/services.js'
 import { editInput } from './editOperation.js'
-import { inputHistory } from './history.js'
+import { inputLifecycleKey, inputLifecycleMetadata } from './lifecycle.js'
 import { StoredReference, readReferenceAttrs } from './referenceAttrs.js'
 
 export const partsToInlineContent = <R>(
@@ -120,12 +122,20 @@ export const readInputDocument = <R>(
   codec: ReferenceCodec<R>
 ) => serializeInput(contentToParts<R>(editor.state.doc), codec)
 
-export const loadInputDocument = (editor: Editor, content: JSONContent) => {
-  editor.commands.setContent(content, { emitUpdate: false })
+export const prepareInputDocument = (editor: Editor, content: JSONContent) => {
+  const doc = editor.schema.nodeFromJSON(content)
+  doc.check()
 
-  if (inputHistory.spec.key) editor.unregisterPlugin(inputHistory.spec.key)
+  const state = EditorState.create({ doc, plugins: editor.state.plugins })
+  const transaction = inputLifecycleMetadata.set(state.tr, {
+    ...inputLifecycleKey.getState(editor.state),
+    composing: false
+  })
 
-  editor.registerPlugin(inputHistory)
+  // Normalize before publishing the new document or touching the old history.
+  return state.apply(
+    refreshMarkdown.set(transaction, true).setMeta('addToHistory', false)
+  )
 }
 
 export const replaceInputDocument = <R>(

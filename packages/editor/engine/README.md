@@ -8,7 +8,7 @@ history independently of the UI framework. For Vue components see
 import { createEditor, selection } from '@traq-flavored-markdown/editor'
 import '@traq-flavored-markdown/editor/style.css'
 
-const editor = createEditor({ source: 'cat' })
+const editor = createEditor({ document: { key: 'draft', source: 'cat' } })
 const mount = editor.mount(document.querySelector<HTMLElement>('#input')!)
 
 editor.setSelection(selection.range(3, 0))
@@ -24,9 +24,11 @@ mount.dispose()
 ```
 
 Each editor has one active mount. Dispose the mount to remove the input and
-keep the snapshot and history. The next mount applies the last pending
-`setSource(source, documentKey)`. An external update to the same document is
-undoable. Changing the key starts a new history, even for identical source.
+keep the snapshot and history. Use `editor.replaceSource(source)` for one
+undoable update. Use `editor.openDocument({ key, source })` to start a fresh
+history, even for the same key or source. The next mount applies pending
+updates. Save `current.document.key` and `current.document.source` together
+in `onChange`.
 Call `editor.dispose()` at the end of the draft's lifetime.
 
 ## Editing and display

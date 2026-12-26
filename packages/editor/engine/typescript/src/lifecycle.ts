@@ -12,10 +12,14 @@ export const modes = Object.freeze({
 export type EditorMode = (typeof modes)[keyof typeof modes]
 export type DocumentKey = string | number
 
+export interface EditorDocumentInput {
+  readonly key?: DocumentKey | undefined
+  readonly source: string
+}
+
 export interface EditorOptions<R = never> {
   config?: EditorConfig<R>
-  source?: string
-  documentKey?: DocumentKey | undefined
+  document?: EditorDocumentInput
   readonly?: boolean
   mode?: EditorMode
   singleLine?: boolean
@@ -56,8 +60,10 @@ export interface EditorLifecycle<R = never> {
   mount(host: HTMLElement, options?: EditorMountOptions<R>): EditorMount
   setMode(mode: EditorMode): void
   setReadonly(value: boolean): void
-  /** When detached, the next mount applies the latest source and document key. */
-  setSource(source: string, documentKey?: DocumentKey): void
+  /** Replace the current draft as one undoable edit. */
+  replaceSource(source: string): void
+  /** Start a fresh history, even when reopening the same key. */
+  openDocument(document: EditorDocumentInput): void
   focus(position?: 'end'): void
   refreshMarkdown(): void
   undo(): boolean

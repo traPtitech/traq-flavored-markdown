@@ -36,7 +36,10 @@ const config = createEditorConfig<Task>({
   }
 })
 
-const editor = createEditor({ config, source: 'Review **changes**' })
+const editor = createEditor({
+  config,
+  document: { source: 'Review **changes**' }
+})
 
 try {
   const source = '**review** !{ "type":"user", "id":"a", "raw":"@A" }'
@@ -50,7 +53,7 @@ try {
 
   const references = createTraqReferences({ parser })
   const draft = createEditor({
-    source,
+    document: { source },
     config: createEditorConfig({ markdown, references })
   })
 

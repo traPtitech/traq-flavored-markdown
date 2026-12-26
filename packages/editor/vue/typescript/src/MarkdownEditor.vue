@@ -88,16 +88,17 @@ const owned = props.editor
   ? undefined
   : useMarkdownEditor<R>({
       config: toRaw(props.config ?? {}),
-      source: props.modelValue ?? '',
-      documentKey: props.documentKey,
+      document: { key: props.documentKey, source: props.modelValue ?? '' },
       singleLine: props.singleLine ?? false,
       readonly: props.readonly ?? false,
       mode: props.mode ?? modes.inline,
       onChange({ previous, current, origin }) {
-        if (
-          origin !== 'external' &&
-          current.document.source !== previous.document.source
-        ) {
+        const input =
+          origin === 'external'
+            ? (props.modelValue ?? '')
+            : previous.document.source
+
+        if (current.document.source !== input) {
           emit('update:modelValue', current.document.source)
         }
       },
@@ -105,8 +106,12 @@ const owned = props.editor
     })
 
 if (owned) {
-  watch([() => props.modelValue, () => props.documentKey], ([source, key]) =>
-    owned.setSource(source ?? '', key)
+  watch(
+    [() => props.modelValue, () => props.documentKey],
+    ([source, key], [, previousKey]) => {
+      if (key === previousKey) owned.replaceSource(source ?? '')
+      else owned.openDocument({ key, source: source ?? '' })
+    }
   )
   watch(
     () => props.mode,

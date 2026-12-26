@@ -9,6 +9,7 @@ export { selection } from './selection.js'
 export {
   modes,
   type DocumentKey,
+  type EditorDocumentInput,
   type EditorMode,
   type EditorMount,
   type EditorMountOptions

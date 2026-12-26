@@ -30,7 +30,7 @@ export const inputExtensions = <R>({
   singleLine?: boolean
   isComposing?: () => boolean
   undoPending?: () => boolean
-  markdown?: MarkdownServices
+  markdown?: MarkdownServices | (() => MarkdownServices)
 
   normalize?: EditorReferences<R>['normalize']
 }) => [

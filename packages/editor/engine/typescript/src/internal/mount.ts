@@ -26,7 +26,7 @@ export function createEditorMount<R>(options: {
   afterMount: () => void
   beforeUnmount: () => void
 }) {
-  let active: EditorMount | undefined
+  let active: (EditorMount & { host: HTMLElement }) | undefined
   let events: EditorMountOptions<R> | undefined
   let attributes: Readonly<Record<string, string>> = {}
 
@@ -60,8 +60,9 @@ export function createEditorMount<R>(options: {
     }
 
     const editor = options.editor()
-    const mounted: EditorMount = {
-      setAttributes(next) {
+    const mounted = {
+      host,
+      setAttributes(next: Readonly<Record<string, string>>) {
         if (active !== mounted) return
         attributes = next
         syncAttributes()
@@ -100,6 +101,15 @@ export function createEditorMount<R>(options: {
 
   return {
     mount,
+    installDocument(state: EditorState) {
+      const editor = options.editor()
+      // Late IME input belongs to the original contenteditable.
+      const remount = options.isComposing() && active?.host
+      if (remount) editor.unmount()
+
+      editor.view.updateState(state)
+      if (remount) editor.mount(remount)
+    },
     setRuntime,
     syncAttributes,
     get mounted() {

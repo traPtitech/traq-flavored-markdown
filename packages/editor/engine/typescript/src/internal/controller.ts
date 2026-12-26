@@ -2,6 +2,7 @@ import type { Editor as TiptapEditor } from '@tiptap/core'
 import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
 import type { Transaction } from '@tiptap/pm/state'
 
+import type { DocumentKey } from '../lifecycle.js'
 import { selection } from '../selection.js'
 import type {
   EditorChange,
@@ -17,6 +18,7 @@ import { createSnapshots } from './snapshot.js'
 interface ControllerOptions<R> {
   editor: () => TiptapEditor
   codec: ReferenceCodec<R>
+  documentKey: DocumentKey | undefined
   readonly: () => boolean
   singleLine: () => boolean
   isComposing: () => boolean
@@ -33,31 +35,21 @@ function origin(transaction: Transaction): EditorChange['origin'] {
 }
 
 export function createController<R>(access: ControllerOptions<R>) {
-  const snapshots = createSnapshots(access.codec)
+  let snapshots = createSnapshots(access.codec, access.documentKey)
   const pending = new Set<AbortController>()
   let current: EditorSnapshot<R>
-  let resetting = false
 
-  function invalidate(reset = false) {
-    resetting ||= reset
+  function invalidate() {
     const previous = [...pending]
     pending.clear()
 
     for (const request of previous) request.abort()
   }
 
-  function update(transaction: Transaction) {
-    if (!current) return
-
+  function publish(next: EditorSnapshot<R>, reason: EditorChange['origin']) {
     const previous = current
-    const next = snapshots(
-      access.editor().state,
-      resetting ? undefined : previous
-    )
     if (previous === next) return
 
-    const reason = resetting ? 'external' : origin(transaction)
-    resetting = false
     current = next
     invalidate()
     access.onChange?.(
@@ -179,7 +171,15 @@ export function createController<R>(access: ControllerOptions<R>) {
     get snapshot() {
       return current
     },
-    update,
+    update(transaction: Transaction) {
+      if (current) {
+        publish(snapshots(access.editor().state, current), origin(transaction))
+      }
+    },
+    open(key: DocumentKey | undefined) {
+      snapshots = createSnapshots(access.codec, key)
+      publish(snapshots(access.editor().state), 'external')
+    },
     invalidate
   }
 }

@@ -55,6 +55,8 @@ With `v-model`, the component owns the editor and exposes `editor` and
 `focus()` on its template ref. Set `document-key` to the draft identity.
 Changing the key resets history and cancels pending edits, even for identical
 source. Keeping or omitting the key makes external changes undoable.
+When normalization changes the supplied source, the component emits the
+stored value once, including on initial mount.
 
 To retain an editor across component mounts, create it in a longer-lived
 Vue scope. Pass it to `<MarkdownEditor :editor="editor" />`, or place the
@@ -70,7 +72,7 @@ import {
 import '@traq-flavored-markdown/editor-vue/style.css'
 
 const editor = useMarkdownEditor({
-  source: 'Draft',
+  document: { source: 'Draft' },
   onChange({ current }) {
     console.log(current.document.source)
   }
@@ -84,11 +86,11 @@ const editor = useMarkdownEditor({
 ```
 
 An external editor owns its configuration and source. Use
-`editor.setSource(source, documentKey)`, `setMode(mode)` and
+`editor.replaceSource(source)`, `editor.openDocument({ key, source })`, `setMode(mode)` and
 `setReadonly(value)` to update it. Each editor has one active input.
 Removing the input detaches its DOM and cancels pending operations. The
 snapshot remains available. Editing, Undo and Redo resume on the next mount,
-which also applies the last `setSource` received while detached.
+which also applies pending document updates.
 
 `useMarkdownEditor` disposes the editor with its Vue scope. For manual
 ownership, use `createEditor(options)` and call `editor.dispose()` when done.
@@ -145,6 +147,10 @@ Call `editor.refreshMarkdown()` to pick up changes in external render data.
 `{ from, to, reference }` matches in the stored UTF-16 string. The editor
 keeps the exact spelling of each match. `codec.encode(reference)` supplies
 the stored spelling and identity for new references.
+If a parser limit prevents scanning, the codec can return
+`{ deferred: true, cause }`. The editor keeps the original text and retries
+reference recognition after edits.
+
 `label(reference)` provides the display name and default clipboard text.
 Use the `#reference="{ reference, label }"` slot to customize the inside
 of a reference token. Reactive label changes preserve the document and history.

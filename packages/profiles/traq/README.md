@@ -326,7 +326,7 @@ const markdown = createMarkdownServices({
 
 const references = createTraqReferences({ parser: syntaxParser })
 const config = createEditorConfig({ markdown, references })
-const editor = createEditor({ config, source: '**hello**' })
+const editor = createEditor({ config, document: { source: '**hello**' } })
 ```
 
 Each configuration owns its preview handlers. The example applies

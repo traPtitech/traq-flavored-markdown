@@ -7,7 +7,11 @@ import type {
 } from '@traq-flavored-markdown/editor-core'
 
 import type { EditorClipboard } from './clipboard.js'
-import type { EditorLifecycle, EditorOptions } from './lifecycle.js'
+import type {
+  DocumentKey,
+  EditorLifecycle,
+  EditorOptions
+} from './lifecycle.js'
 
 export type {
   EditorRange,
@@ -32,6 +36,7 @@ export type SourceRange = EditorRange
 export type MarkdownLineBreakOptions = Pick<LineBreakOptions, 'continueItem'>
 
 export interface EditorDocument<R = never> {
+  readonly key: DocumentKey | undefined
   readonly source: string
   readonly text: string
   readonly parts: readonly InputPart<R>[]

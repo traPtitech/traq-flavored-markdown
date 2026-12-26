@@ -7,7 +7,7 @@ import { createInputCommands } from './internal/input/commands.js'
 import { createCompositionTracker } from './internal/input/compositionTracker.js'
 import { inputDataTransfer } from './internal/input/dataTransfer.js'
 import {
-  loadInputDocument,
+  prepareInputDocument,
   replaceInputDocument,
   sourceToContent
 } from './internal/input/document.js'
@@ -16,10 +16,13 @@ import { redoInput, undoInput } from './internal/input/history.js'
 import { createPasteQueue } from './internal/input/paste.js'
 import { isIOS } from './internal/input/platform.js'
 import { createAnalysisAccess } from './internal/markdown/currentAnalysis.js'
-import { refreshMarkdown } from './internal/markdown/services.js'
+import {
+  getMarkdownServices,
+  refreshMarkdown
+} from './internal/markdown/services.js'
 import { createEditorMount } from './internal/mount.js'
 import { createSuggestionController } from './internal/suggestions.js'
-import { type DocumentKey, modes } from './lifecycle.js'
+import { type EditorDocumentInput, modes } from './lifecycle.js'
 import type { CreateEditorOptions, Editor, EditorChange } from './types.js'
 
 export function createEditor<R = never>(
@@ -34,12 +37,10 @@ export function createEditor<R = never>(
   let disposed = false
   let readOnly = options.readonly ?? false
   let mode = options.mode ?? modes.inline
-  let documentKey = options.documentKey
-  let pendingSource:
-    { source: string; key: DocumentKey | undefined } | undefined
+  let pending: EditorDocumentInput | string | undefined
 
-  const markdown = () =>
-    !singleLine && mode === modes.inline && !!config.markdown
+  const hostServices = config.markdown
+  const markdown = () => !singleLine && mode === modes.inline && !!hostServices
   const access = {
     editor: (): TiptapEditor => tiptap,
     readonly: () => readOnly,
@@ -91,6 +92,7 @@ export function createEditor<R = never>(
   const controller = createController<R>({
     ...access,
     codec,
+    documentKey: options.document?.key,
     isComposing,
     markdown,
     onChange(change) {
@@ -119,11 +121,30 @@ export function createEditor<R = never>(
     onBeforeInput: event => dom.events?.onBeforeInput?.(event)
   })
 
-  const analysis = createAnalysisAccess({
-    ...access,
-    services: config.markdown,
-    isComposing
-  })
+  const services = hostServices && {
+    analyze: hostServices.analyze.bind(hostServices),
+    render: hostServices.render.bind(hostServices)
+  }
+
+  function documentServices() {
+    if (!services) throw new Error('Missing Markdown services')
+
+    const scoped = {
+      ...services,
+      reportError(error: unknown) {
+        queueMicrotask(() => {
+          if (!disposed && getMarkdownServices(tiptap.state) === scoped) {
+            access.onError(error)
+          }
+        })
+      }
+    }
+
+    return scoped
+  }
+
+  const analysis = createAnalysisAccess({ ...access, services, isComposing })
+
   const tiptap = new TiptapEditor({
     element: null,
     injectCSS: false,
@@ -135,20 +156,11 @@ export function createEditor<R = never>(
       ...(references.editText
         ? { editText: references.editText.bind(references) }
         : {}),
-      ...(config.markdown
-        ? {
-            markdown: {
-              analyze: config.markdown.analyze,
-              render: config.markdown.render.bind(config.markdown),
-              reportError: (error: unknown) =>
-                queueMicrotask(() => access.onError(error))
-            }
-          }
-        : {}),
+      ...(services && { markdown: documentServices }),
       normalize: references.normalize?.bind(references),
       mountReference: dom.mountReference
     }),
-    content: sourceToContent(options.source ?? '', codec),
+    content: sourceToContent(options.document?.source ?? '', codec),
     editable: !readOnly,
     enableCoreExtensions: { keymap: false },
     enableInputRules: false,
@@ -201,13 +213,17 @@ export function createEditor<R = never>(
   }
 
   function afterMount() {
-    if (pendingSource) {
-      const { source, key } = pendingSource
-      setSource(source, key)
-      pendingSource = undefined
+    dom.setRuntime({ markdown: markdown() })
+
+    const update = pending
+    pending = undefined
+
+    if (typeof update === 'object') {
+      openDocument(update)
+      return
     }
 
-    dom.setRuntime({ markdown: markdown() })
+    if (update !== undefined) replaceSource(update)
 
     if (references.normalize) {
       // Initial content bypasses appendTransaction, unlike later document loads.
@@ -219,26 +235,35 @@ export function createEditor<R = never>(
     }
   }
 
-  function setSource(source: string, key?: DocumentKey) {
+  function replaceSource(source: string) {
     if (disposed) return
 
     if (!dom.mounted) {
-      pendingSource = { source, key }
+      pending = typeof pending === 'object' ? { ...pending, source } : source
       return
     }
 
-    if (key !== documentKey) {
-      const content = sourceToContent(source, codec)
-
-      cancelPending()
-      controller.invalidate(true)
-      documentKey = key
-      loadInputDocument(tiptap, content)
-    } else if (!replaceInputDocument(tiptap, source, codec)) {
-      return
-    }
+    if (!replaceInputDocument(tiptap, source, codec)) return
 
     suggestions.hide()
+    dom.events?.onLayoutChange?.()
+  }
+
+  function openDocument({ source, key }: EditorDocumentInput) {
+    if (disposed) return
+
+    if (!dom.mounted) {
+      pending = { source, key }
+      return
+    }
+
+    const next = prepareInputDocument(tiptap, sourceToContent(source, codec))
+    cancelPending()
+    dom.installDocument(next)
+    composition.reset()
+
+    analysis.reportFailure()
+    controller.open(key)
     dom.events?.onLayoutChange?.()
   }
 
@@ -247,7 +272,8 @@ export function createEditor<R = never>(
     singleLine,
     suggestions,
     mount: dom.mount,
-    setSource,
+    openDocument,
+    replaceSource,
     get snapshot() {
       return controller.snapshot
     },

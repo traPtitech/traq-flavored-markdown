@@ -6,24 +6,24 @@ import {
   documentAnalysisResult,
   resetDocumentAnalysis
 } from './analysis.js'
-import { refreshMarkdown } from './services.js'
+import { getMarkdownServices, refreshMarkdown } from './services.js'
 
 export function createAnalysisAccess(options: {
   editor: () => Editor
   services: MarkdownServices | undefined
   isComposing: () => boolean
-  onError: (error: unknown) => void
 }) {
   const reported = new WeakSet<object>()
   const analyze = options.services?.analyze
 
   function reportFailure() {
     if (!analyze) return
-    const failure = currentAnalysisFailure(options.editor().state.doc, analyze)
+    const { state } = options.editor()
+    const failure = currentAnalysisFailure(state.doc, analyze)
     if (!failure || reported.has(failure)) return
 
     reported.add(failure)
-    queueMicrotask(() => options.onError(failure.error))
+    getMarkdownServices(state)?.reportError?.(failure.error)
   }
 
   function refresh() {

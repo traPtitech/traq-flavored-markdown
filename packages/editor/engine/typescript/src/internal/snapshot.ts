@@ -1,6 +1,7 @@
 import type { Node } from '@tiptap/pm/model'
 import type { EditorState } from '@tiptap/pm/state'
 
+import type { DocumentKey } from '../lifecycle.js'
 import { partsToProjectedText } from '../projection.js'
 import { selection } from '../selection.js'
 import type {
@@ -11,7 +12,10 @@ import type {
 import { projectedRange } from './input/coordinates.js'
 import { contentToParts, serializeInput } from './input/document.js'
 
-export function createSnapshots<R>(codec: ReferenceCodec<R>) {
+export function createSnapshots<R>(
+  codec: ReferenceCodec<R>,
+  key?: DocumentKey
+) {
   const documents = new WeakMap<Node, EditorDocument<R>>()
 
   function documentFor(doc: Node) {
@@ -22,6 +26,7 @@ export function createSnapshots<R>(codec: ReferenceCodec<R>) {
       contentToParts<R>(doc).map(part => Object.freeze(part))
     )
     const value = Object.freeze({
+      key,
       source: serializeInput(parts, codec),
       text: partsToProjectedText(parts),
       parts

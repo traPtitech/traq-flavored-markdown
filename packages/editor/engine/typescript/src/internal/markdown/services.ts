@@ -9,10 +9,15 @@ export type MarkdownServices = HostServices & {
 const key = new PluginKey<MarkdownServices>('markdownServices')
 export const refreshMarkdown = transactionMetadata<true>(key)
 
-export const markdownServicesPlugin = (services: MarkdownServices) =>
+export const markdownServicesPlugin = (
+  services: MarkdownServices | (() => MarkdownServices)
+) =>
   new Plugin({
     key,
-    state: { init: () => services, apply: (_transaction, current) => current }
+    state: {
+      init: () => (typeof services === 'function' ? services() : services),
+      apply: (_transaction, current) => current
+    }
   })
 
 export const getMarkdownServices = (state: EditorState) => key.getState(state)
