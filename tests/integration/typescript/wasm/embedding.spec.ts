@@ -1,4 +1,5 @@
 import {
+  type ReferenceKind,
   ast,
   combine,
   mentionsUser,
@@ -7,6 +8,7 @@ import {
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
+import fixtures from '../../../fixtures/traq/embedding.json' with { type: 'json' }
 import {
   createProcessingRuntime,
   presets
@@ -16,30 +18,30 @@ const bytes = await file(
   new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
 ).bytes()
 
-const fixtures = JSON.parse(
-  await file(
-    new URL('../../../fixtures/traq/embedding.json', import.meta.url)
-  ).text()
-)
+const userId = fixtures.identities.user.a
+const groupId = fixtures.identities.group.okあok
+const identities: Record<
+  ReferenceKind,
+  Record<string, string>
+> = fixtures.identities
 
-const userId = 'dfdff0c9-5de0-46ee-9721-2525e8bb3d44'
-const groupId = 'dfabf0c9-5de0-46ee-9721-2525e8bb3d45'
-
-const identities = {
-  user: {
-    a: userId,
-    takashi_trap: 'dfdff0c9-5de0-46ee-9721-2525e8bb3d45',
-    takashi_trape: 'dfdff0c9-5de0-46ee-9721-2525e8bb3d46',
-    very_long_long_long_long_lo_name: 'dfdff0c9-5de0-46ee-9721-2525e8bb3d47'
-  },
-  group: {
-    okあok: groupId,
-    takashi_trapo: 'dfabf0c9-5de0-46ee-9721-2525e8bb3d46',
-    'a"b': groupId,
-    'a"}': groupId
-  },
-  channel: { a: 'ea452867-553b-4808-a14f-a47ee0009ee6', 64: userId }
+function resolve(kind: ReferenceKind, name: string) {
+  const ids = identities[kind]
+  return Object.hasOwn(ids, name) ? ids[name] : undefined
 }
+
+test('reference embedding matches the shared traQ v1 fixtures', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  const parser = runtime
+    .compile(presets.traq.v1)
+    .withOutput(references.embeddingPlan)
+
+  expect(fixtures.cases.length).toBeGreaterThan(0)
+
+  for (const { source, expected } of fixtures.cases) {
+    expect(parser.parse(source).apply(resolve), source).toBe(expected)
+  }
+})
 
 test('embedding and restoration use Rust AST ranges without reparsing source text', async () => {
   using runtime = await createProcessingRuntime(bytes)
@@ -50,17 +52,7 @@ test('embedding and restoration use Rust AST ranges without reparsing source tex
   const plans = grammar.withOutput(references.embeddingPlan)
   const restoredSource = grammar.withOutput(references.unembeddedSource)
 
-  const embed = (source: string) =>
-    plans
-      .parse(source)
-      .apply(
-        (kind: string, name: string) =>
-          (identities as Record<string, Record<string, string>>)[kind]?.[name]
-      )
-
-  for (const [source, expected] of fixtures) {
-    expect(embed(source)).toBe(expected)
-  }
+  const embed = (source: string) => plans.parse(source).apply(resolve)
 
   const reference = `!${JSON.stringify({ type: 'user', raw: '@a', id: userId })}`
 
@@ -84,7 +76,14 @@ test('embedding and restoration use Rust AST ranges without reparsing source tex
 
   expect(embed('日本語😀 **@a**')).toBe(`日本語😀 **${reference}**`)
 
-  const escaped = embed('@a"b')
+  expect(plans.parse('&#64;a').candidates).toEqual([])
+
+  const escaped = plans
+    .parse('@a"b')
+    .apply((kind, name) =>
+      kind === 'group' && name === 'a"b' ? groupId : undefined
+    )
+  expect(escaped).toContain(groupId)
   expect(restoredSource.parse(escaped)).toBe('@a"b')
 
   const linkedReference = '[label ' + reference + '](https://example.com)'

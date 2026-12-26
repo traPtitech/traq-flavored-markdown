@@ -19,31 +19,24 @@ func TestEmbeddingFixtures(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var fixtures [][2]string
+	var fixtures struct {
+		Identities map[traqruntime.ReferenceKind]map[string]string
+		Cases      []struct {
+			Source   string
+			Expected string
+		}
+	}
 
 	if err := json.Unmarshal(raw, &fixtures); err != nil {
 		t.Fatal(err)
 	}
 
-	identities := map[traqruntime.ReferenceKind]map[string]string{
-		"user": {
-			"a":                                "dfdff0c9-5de0-46ee-9721-2525e8bb3d44",
-			"takashi_trap":                     "dfdff0c9-5de0-46ee-9721-2525e8bb3d45",
-			"takashi_trape":                    "dfdff0c9-5de0-46ee-9721-2525e8bb3d46",
-			"very_long_long_long_long_lo_name": "dfdff0c9-5de0-46ee-9721-2525e8bb3d47",
-		},
-		"group": {
-			"okあok":         "dfabf0c9-5de0-46ee-9721-2525e8bb3d45",
-			"takashi_trapo": "dfabf0c9-5de0-46ee-9721-2525e8bb3d46",
-			"a\"}":          "dfabf0c9-5de0-46ee-9721-2525e8bb3d45",
-		},
-		"channel": {
-			"a": "ea452867-553b-4808-a14f-a47ee0009ee6",
-		},
+	if len(fixtures.Cases) == 0 {
+		t.Fatal("missing reference embedding fixtures")
 	}
 
 	resolve := func(kind traqruntime.ReferenceKind, name string) (string, bool) {
-		id, ok := identities[kind][name]
+		id, ok := fixtures.Identities[kind][name]
 		return id, ok
 	}
 
@@ -51,14 +44,14 @@ func TestEmbeddingFixtures(t *testing.T) {
 	embedding := traqruntime.PlanReferenceEmbedding()
 	parser := withOutput(t, grammar, embedding)
 
-	for _, fixture := range fixtures {
-		plan, err := parser.Parse(ctx, fixture[0])
+	for _, fixture := range fixtures.Cases {
+		plan, err := parser.Parse(ctx, fixture.Source)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		if plan.Source() != fixture[0] {
-			t.Fatalf("plan source %q, expected %q", plan.Source(), fixture[0])
+		if plan.Source() != fixture.Source {
+			t.Fatalf("plan source %q, expected %q", plan.Source(), fixture.Source)
 		}
 
 		actual, err := plan.Apply(resolve)
@@ -67,8 +60,8 @@ func TestEmbeddingFixtures(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if actual != fixture[1] {
-			t.Errorf("source %q\ngot  %s\nwant %s", fixture[0], actual, fixture[1])
+		if actual != fixture.Expected {
+			t.Errorf("source %q\ngot  %s\nwant %s", fixture.Source, actual, fixture.Expected)
 		}
 	}
 

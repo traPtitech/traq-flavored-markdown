@@ -133,7 +133,7 @@ fixture notes. Released grammar IDs retain their accepted meaning.
 Fixtures contain no production messages or credentials. Private corpus data
 belongs in ignored `.private` directories. The [corpus tool](../tools/corpus/README.md)
 documents collection, comparison, synthetic samples, and its self-contained
-report. Native Rust and Go/Wasm run the frozen plain-text corpus.
+report. Native Rust, Go/Wasm, TypeScript/Wasm and Kotlin/JVM run the frozen plain-text corpus.
 TypeScript/Wasm covers extraction, and TypeScript covers HTML rendering.
 The [Kotlin integration tests](../tests/integration/kotlin/src/jvmTest/kotlin/CompatibilityTest.kt)
 check source spans, block and inline tree shapes and plain text with

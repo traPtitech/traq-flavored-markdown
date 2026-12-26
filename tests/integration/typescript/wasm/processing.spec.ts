@@ -8,6 +8,7 @@ import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
 import structureFixtures from '../../../fixtures/document-structure.json' with { type: 'json' }
+import plainTextFixtures from '../../../fixtures/traq/processing-plain-text.json' with { type: 'json' }
 import {
   createHtmlRenderer,
   createProcessingRuntime,
@@ -64,6 +65,20 @@ test('requested AST, host rendering and native consumers share one parse', async
   expect(text.parse('a\n\nb')).toEqual(result)
   expect(() => grammar.withOutput(outputs)).toThrow(/disposed/)
   expect(documents.parse(source).source.text).toBe(source)
+})
+
+test('plain-text rendering matches the shared traQ v1 fixtures', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  const parser = runtime.compile(presets.traq.v1).withOutput(ast)
+  const renderer = runtime.createPlainTextRenderer({
+    origin: 'https://q.example.test'
+  })
+
+  expect(plainTextFixtures).toHaveLength(787)
+
+  for (const { name, source, plainText } of plainTextFixtures) {
+    expect(renderer.render(parser.parse(source)), name).toBe(plainText)
+  }
 })
 
 test('plain-text processing preserves authored RGB and RGBA stamp notation', async () => {

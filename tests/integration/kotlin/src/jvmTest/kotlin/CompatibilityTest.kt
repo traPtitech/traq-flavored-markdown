@@ -145,32 +145,29 @@ class CompatibilityTest {
     fun embedsReferencesFromSharedFixtures() =
         withRuntime { runtime ->
             val parser = runtime.compile(v1).withOutput(references.embeddingPlan)
-            val identities =
-                mapOf(
-                    ReferenceKind.USER to
-                        mapOf(
-                            "a" to "dfdff0c9-5de0-46ee-9721-2525e8bb3d44",
-                            "takashi_trap" to "dfdff0c9-5de0-46ee-9721-2525e8bb3d45",
-                            "takashi_trape" to "dfdff0c9-5de0-46ee-9721-2525e8bb3d46",
-                            "very_long_long_long_long_lo_name" to "dfdff0c9-5de0-46ee-9721-2525e8bb3d47",
-                        ),
-                    ReferenceKind.GROUP to
-                        mapOf(
-                            "okあok" to "dfabf0c9-5de0-46ee-9721-2525e8bb3d45",
-                            "takashi_trapo" to "dfabf0c9-5de0-46ee-9721-2525e8bb3d46",
-                            "a\"}" to "dfabf0c9-5de0-46ee-9721-2525e8bb3d45",
-                        ),
-                    ReferenceKind.CHANNEL to mapOf("a" to "ea452867-553b-4808-a14f-a47ee0009ee6"),
-                )
-
             val file = requireNotNull(javaClass.getResource("/traq/embedding.json"))
+            val fixtures = Json.parseToJsonElement(file.readText()).jsonObject
+            val identities =
+                fixtures.getValue("identities").jsonObject.mapKeys { (kind, _) ->
+                    ReferenceKind.valueOf(kind.uppercase())
+                }
+            val cases = fixtures.getValue("cases").jsonArray
+            assertTrue(cases.isNotEmpty())
 
-            for (case in Json.parseToJsonElement(file.readText()).jsonArray) {
-                val source = case.jsonArray[0].jsonPrimitive.content
-                val expected = case.jsonArray[1].jsonPrimitive.content
+            for (case in cases) {
+                val source = case.jsonObject.string("source")
+                val expected = case.jsonObject.string("expected")
                 val plan = parser.parse(source)
+                val actual =
+                    plan.apply { kind, name ->
+                        identities
+                            .getValue(kind)
+                            .jsonObject[name]
+                            ?.jsonPrimitive
+                            ?.content
+                    }
 
-                assertEquals(expected, plan.apply { kind, name -> identities.getValue(kind)[name] }, source)
+                assertEquals(expected, actual, source)
             }
         }
 
