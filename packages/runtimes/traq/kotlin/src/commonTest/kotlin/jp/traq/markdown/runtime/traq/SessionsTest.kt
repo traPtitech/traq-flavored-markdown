@@ -34,6 +34,8 @@ class SessionsTest {
             val failure = assertFailsWith<MarkdownException> { block() }
             assertEquals(ErrorCode.RESOURCE_LIMIT, failure.error.code)
             assertEquals("input_bytes", failure.error.resource)
+            assertEquals(capabilities.limits.inputBytes.toLong(), failure.error.limit)
+            assertTrue(assertNotNull(failure.error.actual) > capabilities.limits.inputBytes)
         }
 
         withRuntime { runtime ->
@@ -50,11 +52,14 @@ class SessionsTest {
                     runtime.compile(Grammar.of(v1.order, Plugin("missing")))
                 }
 
-            assertEquals(ErrorCode.INVALID_REQUEST, failure.error.code)
+            assertEquals(ErrorCode.INVALID_GRAMMAR, failure.error.code)
             assertEquals("$.plugins[0]", failure.error.path)
-            val origin = Origin("x".repeat(2049))
+
+            val origin = Origin("x".repeat(MAX_ORIGIN_BYTES.toInt() + 1))
             val error = assertFailsWith<MarkdownException> { runtime.createPlainTextRenderer(origin) }
             assertEquals("origin_bytes", error.error.resource)
+            assertEquals(MAX_ORIGIN_BYTES, error.error.limit)
+            assertEquals(MAX_ORIGIN_BYTES + 1, error.error.actual)
         }
 
     @Test

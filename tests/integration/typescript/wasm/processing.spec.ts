@@ -313,6 +313,17 @@ test('AST processing configuration and instances have independent lifetimes', as
   expect(configured.extract(document).attachments.length).toBe(1)
   expect(plain.extract(document).attachments.length).toBe(0)
 
+  expect(() =>
+    runtime.createMessageExtractor({ origin: '猫'.repeat(683) })
+  ).toThrow(
+    expect.objectContaining({
+      code: 'resource_limit',
+      resource: 'origin_bytes',
+      limit: 2048,
+      actual: 2049
+    })
+  )
+
   for (const options of [{ origin: 'x'.repeat(2049) }, { extra: true }]) {
     expect(() =>
       runtime.createMessageExtractor(options as { origin: string })

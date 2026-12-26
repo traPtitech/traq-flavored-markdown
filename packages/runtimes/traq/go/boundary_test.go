@@ -20,7 +20,8 @@ func TestConfigurationBoundsBeforeEncodingAndInstantiation(t *testing.T) {
 	for _, err := range []error{extractorErr, rendererErr} {
 		var detail *markdown.Error
 
-		if !errors.As(err, &detail) || detail.Code != "resource_limit" || detail.Resource != "input_bytes" {
+		if !errors.As(err, &detail) || detail.Code != "resource_limit" || detail.Resource != "input_bytes" ||
+			detail.Limit == nil || *detail.Limit != inputBytes || detail.Actual == nil || *detail.Actual != uint32(len(origin)) {
 			t.Fatalf("expected bounded configuration failure, got %v", err)
 		}
 	}

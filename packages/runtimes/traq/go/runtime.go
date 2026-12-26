@@ -50,16 +50,15 @@ func (r *Runtime) configure(ctx context.Context, operation spi.Operation, option
 	defer func() { err = spi.WithOperation(err, operation.OperationName()) }()
 
 	if len(origin) > inputBytes {
-		return nil, &markdown.Error{Code: markdown.ErrorCodeResourceLimit, Resource: "input_bytes", Message: "input_bytes limit exceeded"}
+		return nil, spi.ResourceLimit("input_bytes", inputBytes, len(origin))
 	}
 
 	if !utf8.ValidString(origin) {
 		return nil, &markdown.Error{Code: markdown.ErrorCodeInvalidUTF8, Message: "origin is not valid UTF-8"}
 	}
 
-	const maxOriginBytes = 2048
 	if len(origin) > maxOriginBytes {
-		return nil, &markdown.Error{Code: markdown.ErrorCodeResourceLimit, Resource: "origin_bytes", Message: "origin_bytes limit exceeded"}
+		return nil, spi.ResourceLimit("origin_bytes", maxOriginBytes, len(origin))
 	}
 
 	return r.base().OpenExtension(ctx, processingContract, operation, options)

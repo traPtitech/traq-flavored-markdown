@@ -74,8 +74,9 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 		ops.Prepare = check.operation
 		output := markdown.NativeOutput(check.extension, ops, nil, nil, func(_ string, raw []byte) (string, error) { return decodeText(raw) })
 		_, err := grammar.WithOutput(ctx, output)
-		var detail *markdown.Error
-		if !errors.As(err, &detail) || detail.Code != check.code || detail.Operation != check.operation.Name {
+		var detail, cause *markdown.Error
+		if !errors.As(err, &detail) || detail.Code != check.code || detail.Operation != "withOutput" ||
+			!errors.As(detail.Cause, &cause) || cause.Operation != check.operation.Name {
 			t.Errorf("expected %s from %s, got %v", check.code, check.operation.Name, err)
 		}
 	}

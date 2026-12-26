@@ -8,7 +8,11 @@ import {
   nativeOutput
 } from '@traq-flavored-markdown/sdk/spi'
 
-import { operations, processingExtension } from './generated/abi.js'
+import {
+  operations,
+  processingExtension,
+  processingLimits
+} from './generated/abi.js'
 import {
   type MessageExtraction,
   type MessageExtractorOptions,
@@ -143,11 +147,15 @@ function bindConsumer<T>(
     )
   }
 
-  if (utf8ByteLength(options.origin ?? '') > 2048) {
+  const originBytes = utf8ByteLength(options.origin ?? '')
+
+  if (originBytes > processingLimits.originBytes) {
     throw new MarkdownError(
       {
         code: 'resource_limit',
         resource: 'origin_bytes',
+        limit: processingLimits.originBytes,
+        actual: originBytes,
         message: 'Origin byte limit exceeded'
       },
       configure.name
