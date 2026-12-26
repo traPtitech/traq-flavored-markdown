@@ -210,10 +210,12 @@ projected replacement `range` and `items`, each with a `label` and insertion
 on text or selection changes, IME start, blur, Escape, document switches,
 read-only mode and unmount. It verifies the request again on confirmation.
 
-Arrow keys cycle through the list. Enter or Tab accepts the active option.
+Up and Down cycle through the list, as do Shift+Tab and Tab. Enter accepts
+the active option. Escape closes the menu. Use `suggestions.keymap` to
+customize these bindings and `suggestions.onConfirm` to control the edit.
 Customize the list using the `suggestions` slot. Use `popupId` for the listbox,
 `optionId(index)` for each option and `activeIndex` for `aria-selected`. Render
-`items` and call the slot's `select(index)` to insert an option.
+`items` and call the slot's `confirm(index)` to insert an option.
 [The task example](examples/tasks/App.vue) demonstrates the slot, preservation
 of reference spelling and literal handling inside code and math.
 

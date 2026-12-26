@@ -13,7 +13,7 @@
       data-testid="task-input"
     >
       <template
-        #suggestions="{ popupId, optionId, items, activeIndex, select }"
+        #suggestions="{ popupId, optionId, items, activeIndex, confirm }"
       >
         <ul :id="popupId" role="listbox" aria-label="Tasks">
           <li
@@ -24,7 +24,7 @@
             tabindex="-1"
             :aria-selected="index === activeIndex"
             @mousedown.prevent
-            @click="select(index)"
+            @click="confirm(index)"
           >
             {{ item.label }}
           </li>
