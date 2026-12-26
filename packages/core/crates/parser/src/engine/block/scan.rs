@@ -62,9 +62,15 @@ fn tokenize(
     scan(source, grammar, budget, depth, &[])?.resolve(grammar, budget, state, capture, depth)
 }
 
+struct AcceptedBlock {
+    block: CompletedBlock,
+    rule_name: Option<Box<str>>,
+    position: usize,
+}
+
 /// Accepted child matches retain their commits until their parent is accepted.
 pub struct ChildBlocks {
-    matches: Vec<CompletedBlock>,
+    matches: Vec<AcceptedBlock>,
     metadata: ParseState,
     consumed_lines: usize,
 }
@@ -89,14 +95,21 @@ impl ChildBlocks {
     ) -> Result<BlockBatch, ParseError> {
         let mut nodes = Vec::new();
 
-        for found in self.matches {
-            capture.extend(found.detached_markers, budget)?;
+        for accepted in self.matches {
+            let block = accepted.block;
+            capture.extend(block.detached_markers, budget)?;
 
-            for commit in found.commits {
-                commit(state, budget)?;
+            for commit in block.commits {
+                commit(state, budget).map_err(|error| {
+                    error.at_rule(
+                        ParsePhase::Block,
+                        accepted.rule_name.as_deref(),
+                        accepted.position,
+                    )
+                })?;
             }
 
-            if let Some(node) = found.node {
+            if let Some(node) = block.node {
                 nodes.push(resolve_blocks(
                     node, grammar, budget, state, capture, depth,
                 )?);
@@ -216,10 +229,10 @@ pub(super) fn scan_from(
         budget.token()?;
         input.start = position;
 
-        let found = match_block(&input, budget)?;
-        position = found.end;
+        let accepted = match_block(&input, budget)?;
+        position = accepted.block.end;
 
-        if found.following == Following::Policy
+        if accepted.block.following == Following::Policy
             && let Some(policy) = input.grammar.block_policy()
         {
             let next = policy.after_match(&input, position, &mut metadata)?;
@@ -239,7 +252,7 @@ pub(super) fn scan_from(
             position = next;
         }
 
-        matches.push(found);
+        matches.push(accepted);
     }
 
     Ok(ChildBlocks {
@@ -249,7 +262,7 @@ pub(super) fn scan_from(
     })
 }
 
-fn match_block(input: &BlockInput<'_>, budget: &mut Budget) -> Result<CompletedBlock, ParseError> {
+fn match_block(input: &BlockInput<'_>, budget: &mut Budget) -> Result<AcceptedBlock, ParseError> {
     // An immediate match may inspect only lines belonging to this container.
     // Only the accepted rule can continue into a line with a missing prefix.
     let bounded;
@@ -303,7 +316,17 @@ fn match_block(input: &BlockInput<'_>, budget: &mut Budget) -> Result<CompletedB
             )));
         }
 
-        return Ok(block);
+        let rule_name = if block.commits.is_empty() {
+            None
+        } else {
+            entry.name().map(Box::from)
+        };
+
+        return Ok(AcceptedBlock {
+            block,
+            rule_name,
+            position,
+        });
     }
 
     Err(ParseError::InternalError)

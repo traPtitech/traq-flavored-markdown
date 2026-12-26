@@ -638,6 +638,37 @@ fn block_bodies_cannot_replay_definitions_from_adjacent_lines() {
 }
 
 #[test]
+fn deferred_block_errors_identify_the_accepting_rule() {
+    let mut implementation = plugin();
+
+    implementation.add(
+        BlockRule::new(|input, _| {
+            if input.current() != "def" {
+                return Ok(None);
+            }
+
+            let block = CompletedBlock::ignore(input.start + 1)
+                .on_accept(|_, _| Err(ParseError::InternalError));
+
+            Ok(Some(BlockStart::Complete(block)))
+        })
+        .named("definition"),
+    );
+
+    let error = parser(&implementation).parse("日\r\ndef").unwrap_err();
+
+    assert!(matches!(
+        error,
+        ParseError::InvalidRuleOutput {
+            phase: markdown_parser::ParsePhase::Block,
+            rule: Some(ref name),
+            position: 5,
+            ..
+        } if name == "definition"
+    ));
+}
+
+#[test]
 fn accepted_block_commits_obey_the_work_budget() {
     let mut plugin = plugin();
 
