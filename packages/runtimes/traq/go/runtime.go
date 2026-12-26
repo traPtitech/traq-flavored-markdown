@@ -43,25 +43,38 @@ func (r *Runtime) Compile(ctx context.Context, grammar markdown.Grammar) (*markd
 	return r.base().Compile(ctx, grammar)
 }
 
+// Prepare creates an independent processor for existing documents.
+func (r *Runtime) Prepare[T any](ctx context.Context, output markdown.OutputSource[T]) (*markdown.Processor[T], error) {
+	return r.base().Prepare(ctx, output)
+}
+
 // Close releases the runtime and all sessions.
 func (r *Runtime) Close() error { return r.base().Close() }
 
 func (r *Runtime) configure(ctx context.Context, operation spi.Operation, options any, origin string) (session *spi.WasmSession, err error) {
 	defer func() { err = spi.WithOperation(err, operation.OperationName()) }()
 
-	if len(origin) > inputBytes {
-		return nil, spi.ResourceLimit("input_bytes", inputBytes, len(origin))
-	}
-
-	if !utf8.ValidString(origin) {
-		return nil, &markdown.Error{Code: markdown.ErrorCodeInvalidUTF8, Message: "origin is not valid UTF-8"}
-	}
-
-	if len(origin) > maxOriginBytes {
-		return nil, spi.ResourceLimit("origin_bytes", maxOriginBytes, len(origin))
+	if err := validateOrigin(origin); err != nil {
+		return nil, err
 	}
 
 	return r.base().OpenExtension(ctx, processingContract, operation, options)
+}
+
+func validateOrigin(origin string) error {
+	if len(origin) > inputBytes {
+		return spi.ResourceLimit("input_bytes", inputBytes, len(origin))
+	}
+
+	if !utf8.ValidString(origin) {
+		return &markdown.Error{Code: markdown.ErrorCodeInvalidUTF8, Message: "origin is not valid UTF-8"}
+	}
+
+	if len(origin) > maxOriginBytes {
+		return spi.ResourceLimit("origin_bytes", maxOriginBytes, len(origin))
+	}
+
+	return nil
 }
 
 func decodeJSON[T any](raw []byte) (result T, err error) {
@@ -69,15 +82,25 @@ func decodeJSON[T any](raw []byte) (result T, err error) {
 	return
 }
 
-type projectionRequest struct {
-	Kind    string `json:"kind"`
-	Options any    `json:"options,omitempty"`
-}
-
 type nativeOutput[T any] = markdown.Output[T]
 
-var parserOperations = spi.ParserOperations{Prepare: operationPrepareParser, Parse: operationParsePrepared, Drop: operationDropParser}
+var outputOperations = spi.OutputOperations{
+	Parser:    spi.ParserOperations{Prepare: operationPrepareParser, Parse: operationParsePrepared, Drop: operationDropParser},
+	Processor: spi.ProcessorOperations{Configure: operationConfigureProcessor, Process: operationProcess},
+}
 
-func project[T any](kind string, options any, session *spi.WasmSession, decode func([]byte) (T, error)) markdown.Output[T] {
-	return markdown.NativeOutput(processingContract, parserOperations, projectionRequest{kind, options}, session, func(_ string, raw []byte) (T, error) { return decode(raw) })
+// Validate before encoding/json can replace invalid UTF-8 with U+FFFD.
+func (job DocumentProjection) request() (any, error) {
+	switch {
+	case job.PlainText != nil:
+		return job, validateOrigin(job.PlainText.Options.Origin)
+	case job.Extract != nil:
+		return job, validateOrigin(job.Extract.Options.Origin)
+	default:
+		return job, nil
+	}
+}
+
+func project[T any](job DocumentProjection, session *spi.WasmSession, decode func([]byte) (T, error)) markdown.Output[T] {
+	return markdown.NativeOutput(processingContract, outputOperations, job.request, session, func(_ string, raw []byte) (T, error) { return decode(raw) })
 }

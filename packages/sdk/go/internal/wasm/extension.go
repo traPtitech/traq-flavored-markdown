@@ -75,14 +75,14 @@ func CallDocument[T any](ctx context.Context, s *WasmSession, operation Operatio
 	return CallExtension(ctx, s, operation, request, decode, params...)
 }
 
-// CheckOwner validates the session before the grammar takes its own snapshot.
-func (s *WasmSession) CheckOwner(ctx context.Context, grammar *Instance) error {
+// CheckOwner validates a consumer before a new plan takes its own snapshot.
+func (s *WasmSession) CheckOwner(ctx context.Context, owner *Runtime) error {
 	if err := s.CheckOpen(ctx); err != nil {
 		return err
 	}
 
-	if grammar == nil || s.instance.runtime != grammar.runtime {
-		return failure("invalid_request", "processor and grammar belong to different runtimes")
+	if owner == nil || s.instance.runtime != owner {
+		return failure("invalid_request", "output belongs to a different runtime")
 	}
 
 	return nil

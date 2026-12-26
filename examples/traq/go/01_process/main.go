@@ -31,17 +31,9 @@ func process(ctx context.Context, runtime *tfm.Runtime) error {
 		return err
 	}
 
-	extractor, err := runtime.NewMessageExtractor(ctx, tfm.MessageExtractorOptions{Origin: origin})
-	if err != nil {
-		return err
-	}
-
-	renderer, err := runtime.NewPlainTextRenderer(ctx, tfm.PlainTextRendererOptions{Origin: origin})
-	if err != nil {
-		return err
-	}
-
-	output := tfm.Combine(renderer, extractor, newMessage)
+	text := tfm.PlainText(tfm.PlainTextRendererOptions{Origin: origin})
+	extraction := tfm.ExtractMessage(tfm.MessageExtractorOptions{Origin: origin})
+	output := tfm.Combine(text, extraction, newMessage)
 	parser, err := grammar.WithOutput(ctx, output)
 	if err != nil {
 		return err
@@ -55,5 +47,26 @@ func process(ctx context.Context, runtime *tfm.Runtime) error {
 	fmt.Println("Attachments:", result.extraction.Attachments)
 	fmt.Println("Plain text:", result.text)
 
+	reader, err := grammar.WithOutput(ctx, tfm.AST())
+	if err != nil {
+		return err
+	}
+
+	document, err := reader.ParseInline(ctx, "**Draft title**")
+	if err != nil {
+		return err
+	}
+
+	processor, err := runtime.Prepare(ctx, output)
+	if err != nil {
+		return err
+	}
+
+	title, err := processor.Process(ctx, document)
+	if err != nil {
+		return err
+	}
+
+	fmt.Println("From an existing document:", title.text)
 	return nil
 }

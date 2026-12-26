@@ -13,6 +13,16 @@ type MessageExtractor struct {
 	nativeOutput[MessageExtraction]
 }
 
+// ExtractMessage selects message text, references, attachments, and citations.
+func ExtractMessage(options MessageExtractorOptions) markdown.Output[MessageExtraction] {
+	return extractMessage(options, nil)
+}
+
+func extractMessage(options MessageExtractorOptions, session *spi.WasmSession) markdown.Output[MessageExtraction] {
+	job := DocumentProjection{Extract: &DocumentProjectionExtract{Options: options}}
+	return project(job, session, decodeJSON[MessageExtraction])
+}
+
 // Close releases this extraction session.
 func (e *MessageExtractor) Close() error {
 	if e == nil {
@@ -32,7 +42,7 @@ func (r *Runtime) NewMessageExtractor(
 		return nil, err
 	}
 
-	return &MessageExtractor{session: session, nativeOutput: project("extract", options, session, decodeJSON[MessageExtraction])}, nil
+	return &MessageExtractor{session: session, nativeOutput: extractMessage(options, session)}, nil
 }
 
 // Extract extracts message details from a validated document.

@@ -14,29 +14,52 @@ type ParserOperations struct {
 	Drop    Operation
 }
 
-func (ops ParserOperations) validate(exports map[string]Signature) error {
-	if ops.Prepare.Export == ops.Parse.Export || ops.Prepare.Export == ops.Drop.Export || ops.Parse.Export == ops.Drop.Export {
-		return failure("invalid_request", "parser operations require distinct exports")
-	}
+// ProcessorOperations configure and evaluate an output on existing documents.
+type ProcessorOperations struct {
+	Configure Operation
+	Process   Operation
+}
 
+type operationRole struct {
+	op            Operation
+	input, result string
+	arity         int
+}
+
+func (ops ParserOperations) validate(exports map[string]Signature) error {
 	// Preparation and release have the same Wasm signature but accept different inputs.
-	for _, role := range []struct {
-		op            Operation
-		input, result string
-		arity         int
-	}{
+	return validateOperations(exports, []operationRole{
 		{ops.Prepare, "json", "configuration", 1},
 		{ops.Parse, "text", "processing", 2},
 		{ops.Drop, "text", "configuration", 1},
-	} {
+	})
+}
+
+func (r *Runtime) PrepareProcessor(ctx context.Context, ops ProcessorOperations, snapshot string) (*Instance, error) {
+	if err := validateOperations(r.artifact.Exports, []operationRole{
+		{ops.Configure, "json", "configuration", 0},
+		{ops.Process, "document", "processing", 0},
+	}); err != nil {
+		return nil, err
+	}
+
+	return r.NewInstance(ctx, ops.Configure, snapshot)
+}
+
+func validateOperations(exports map[string]Signature, roles []operationRole) error {
+	seen := make(map[string]bool, len(roles))
+
+	for _, role := range roles {
 		op := role.op
-		if op.Input != role.input || op.Result != role.result || op.Configuration != (role.result == "configuration") {
-			return failure("invalid_request", "invalid parser operation: "+op.Export)
+
+		if seen[op.Export] || op.Input != role.input || op.Result != role.result || op.Configuration != (role.result == "configuration") {
+			return failure("invalid_request", "invalid output operation: "+op.Export)
 		}
 
+		seen[op.Export] = true
 		signature, ok := exports[op.Export]
 		if !ok || len(op.Params) != role.arity || !slices.Equal(op.Params, signature.Params) || !slices.Equal(signature.Results, []string{"i32"}) {
-			return failure("invalid_request", "invalid parser operation signature: "+op.Export)
+			return failure("invalid_request", "invalid output operation signature: "+op.Export)
 		}
 	}
 

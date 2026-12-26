@@ -220,6 +220,22 @@ func matches(actual []api.ValueType, expected []string) bool {
 	return true
 }
 
+// CheckOpen checks the lifetime of host-only plans without opening a module.
+func (r *Runtime) CheckOpen(ctx context.Context) error {
+	if r == nil || r.runtime == nil {
+		return failure(ErrorCodeDisposed, "Wasm runtime is closed")
+	}
+
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	if r.closed {
+		return failure(ErrorCodeDisposed, "Wasm runtime is closed")
+	}
+
+	return ctx.Err()
+}
+
 // Close waits for active calls and releases all modules and compiled code.
 func (r *Runtime) Close() error {
 	if r == nil || r.runtime == nil {
@@ -373,6 +389,8 @@ func decodeSuccess[T any](i *Instance, raw []byte, decode func([]byte) (T, error
 
 	return result, nil
 }
+
+func (i *Instance) Owner() *Runtime { return i.runtime }
 
 // CheckOpen reports whether the session can accept another call.
 func (i *Instance) CheckOpen(ctx context.Context) error {

@@ -104,6 +104,14 @@ func TestLayoutRoundTrip(t *testing.T) {
 		t.Fatal(string(decoded.JSON()))
 	}
 
+	if l.Owns(d) || !l.Owns(decoded) {
+		t.Fatal("only the decoded document belongs to this layout")
+	}
+
+	if _, err := l.EncodeFor(decoded, func(string) Payload { return nil }); err == nil {
+		t.Fatal("a matching layout bypassed the receiving factory")
+	}
+
 	cached, err := l.Encode(decoded)
 	if err != nil || cached != frame {
 		t.Fatal(err)

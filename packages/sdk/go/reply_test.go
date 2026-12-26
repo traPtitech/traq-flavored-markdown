@@ -12,6 +12,7 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
 
 // Return a fixed response after a valid configuration, including the two-argument
@@ -25,21 +26,26 @@ func replyGrammar(t *testing.T, reply []byte) *CompiledGrammar {
 	}
 
 	section(1, []byte{3, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 2, 0x7f, 0x7f, 1, 0x7f})
-	section(3, []byte{6, 1, 0, 0, 1, 1, 2})
+	section(3, []byte{7, 1, 0, 0, 1, 1, 2, 0})
 	section(5, []byte{1, 0, 1})
 	section(6, []byte{1, 0x7f, 1, 0x41, 0, 0x0b})
-	exports := []byte{9, 6, 'm', 'e', 'm', 'o', 'r', 'y', 2, 0}
+	exports := []byte{11, 6, 'm', 'e', 'm', 'o', 'r', 'y', 2, 0}
 	signatures := map[string]wasm.Signature{}
-	indices := []byte{0, 1, 2, 3, 3, 4, 4, 5}
-	for index, name := range []string{"input_ptr", "output_ptr", "configure_grammar", "parse", "parse_with_syntax", "prepare_parser", "drop_parser", "parse_prepared"} {
+	indices := []byte{0, 1, 2, 3, 3, 4, 4, 5, 2, 6}
+	for index, name := range []string{
+		"input_ptr", "output_ptr", "configure_grammar", "parse", "parse_with_syntax",
+		"prepare_parser", "drop_parser", "parse_prepared", "configure_processor", "process",
+	} {
 		exports = append(exports, byte(len(name)))
 		exports = append(exports, name...)
 		exports = append(exports, 0, indices[index])
 		signatures[name] = abiExports[name]
 	}
 
-	for _, op := range []wasm.Operation{replyOps.Prepare, replyOps.Parse, replyOps.Drop} {
+	operations := map[string]struct{}{}
+	for _, op := range []wasm.Operation{replyOps.Prepare, replyOps.Parse, replyOps.Drop, processOps.Configure, processOps.Process} {
 		signatures[op.Export] = wasm.Signature{Params: op.Params, Results: []string{"i32"}}
+		operations[op.Export] = struct{}{}
 	}
 
 	section(7, exports)
@@ -47,11 +53,11 @@ func replyGrammar(t *testing.T, reply []byte) *CompiledGrammar {
 	config := []byte(`{"ok":{"contractId":"test"}}`)
 	configure := []byte{0, 0x41, 0, 0x24, 0, 0x41, byte(len(config)), 0x0b}
 	parse := []byte{0, 0x41, byte(len(config)), 0x24, 0, 0x41, byte(len(reply)&127) | 128, byte(len(reply) >> 7), 0x0b}
-	code := []byte{6}
+	code := []byte{7}
 	for _, body := range [][]byte{
 		{0, 0x41, 0x80, 8, 0x0b},
 		{0, 0x23, 0, 0x0b},
-		configure, parse, configure, parse,
+		configure, parse, configure, parse, parse,
 	} {
 		code = append(code, byte(len(body)))
 		code = append(code, body...)
@@ -80,11 +86,10 @@ func replyGrammar(t *testing.T, reply []byte) *CompiledGrammar {
 	}
 
 	return &CompiledGrammar{
-		instance: instance,
-		layout:   layout,
-		payloads: CombinePayloadFactories(),
-
-		extensions: negotiatedExtensions{"test": {id: "test", exports: map[string]struct{}{"prepare_parser": {}, "parse_prepared": {}, "drop_parser": {}}}},
+		instance:   instance,
+		layout:     layout,
+		payloads:   CombinePayloadFactories(),
+		extensions: negotiatedExtensions{"test": {id: "test", exports: operations}},
 	}
 }
 
@@ -126,8 +131,15 @@ var replyOps = wasm.ParserOperations{
 	Drop:    wasm.Operation{Export: "drop_parser", Input: "text", Params: []string{"i32"}, Result: "configuration", Configuration: true},
 }
 
+var processOps = wasm.ProcessorOperations{
+	Configure: wasm.Operation{Export: "configure_processor", Input: "json", Result: "configuration", Configuration: true},
+	Process:   wasm.Operation{Export: "process", Input: "document", Result: "processing"},
+}
+
+func replyRequest() (any, error) { return "test", nil }
+
 func textProjection() Output[string] {
-	return NativeOutput(wasm.WasmExtension{Name: "test", ID: "test"}, replyOps, "test", nil,
+	return NativeOutput(wasm.WasmExtension{Name: "test", ID: "test"}, spi.OutputOperations{Parser: replyOps, Processor: processOps}, replyRequest, nil,
 		func(_ string, raw []byte) (string, error) { return decodeJSON[string](raw) })
 }
 
@@ -164,7 +176,7 @@ func TestRejectsInvalidParserOperationsBeforePreparing(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ops := replyOps
 			tc.change(&ops)
-			out := NativeOutput(extension, ops, "test", nil, func(string, []byte) (string, error) { return "", nil })
+			out := NativeOutput(extension, spi.OutputOperations{Parser: ops}, replyRequest, nil, func(string, []byte) (string, error) { return "", nil })
 			_, err := g.WithOutput(t.Context(), out)
 			var detail, cause *Error
 			if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidRequest || detail.Operation != "withOutput" ||
@@ -175,7 +187,7 @@ func TestRejectsInvalidParserOperationsBeforePreparing(t *testing.T) {
 	}
 
 	unknown := wasm.WasmExtension{Name: "unavailable", ID: "other"}
-	out := NativeOutput(unknown, wasm.ParserOperations{}, "test", nil, func(string, []byte) (string, error) { return "", nil })
+	out := NativeOutput(unknown, spi.OutputOperations{}, replyRequest, nil, func(string, []byte) (string, error) { return "", nil })
 	_, err := g.WithOutput(t.Context(), out)
 	var detail *Error
 	if !errors.As(err, &detail) || detail.Code != ErrorCodeContractMismatch {
@@ -296,12 +308,12 @@ func TestEmptyProjectionResultsAreDistinctFromSyntaxOnly(t *testing.T) {
 	doc, syntax := emptyFrame(), []byte{0}
 	syntaxOnly := replyFrame(doc, syntax, "")
 
-	reply, err := parser.readParseReply(syntaxOnly, "", documentWithSyntax, nil)
+	reply, err := readParseReply(parser.layout, syntaxOnly, "", documentWithSyntax, nil)
 	if err != nil || reply.parts != nil {
 		t.Fatalf("syntax-only reply: %v, %v", reply.parts, err)
 	}
 
-	if _, err := parser.readParseReply(replyFrame(doc, syntax, "[]"), "", documentWithSyntax, nil); err == nil {
+	if _, err := readParseReply(parser.layout, replyFrame(doc, syntax, "[]"), "", documentWithSyntax, nil); err == nil {
 		t.Fatal("accepted a results array in a syntax-only reply")
 	}
 
@@ -316,7 +328,7 @@ func TestEmptyProjectionResultsAreDistinctFromSyntaxOnly(t *testing.T) {
 	} {
 		read := func(results string) (parseReply, error) {
 			frame := replyFrame(tc.doc, tc.syntax, results)
-			return parser.readParseReply(frame, "", tc.output, new(0))
+			return readParseReply(parser.layout, frame, "", tc.output, new(0))
 		}
 
 		reply, err := read("[]")
@@ -335,7 +347,7 @@ func TestEmptyProjectionResultsAreDistinctFromSyntaxOnly(t *testing.T) {
 func TestParseReplyBoundaries(t *testing.T) {
 	parser := replyGrammar(t, nil)
 	read := func(raw []byte) error {
-		_, err := parser.readParseReply(raw, "日", documentWithSyntax, new(1))
+		_, err := readParseReply(parser.layout, raw, "日", documentWithSyntax, new(1))
 		return err
 	}
 
@@ -380,7 +392,7 @@ func TestParseReplyBoundaries(t *testing.T) {
 		}
 	}
 
-	if _, err := parser.readParseReply(frame, "月", documentWithSyntax, new(1)); err == nil {
+	if _, err := readParseReply(parser.layout, frame, "月", documentWithSyntax, new(1)); err == nil {
 		t.Fatal("accepted another document's source")
 	}
 }
@@ -455,6 +467,36 @@ func TestMalformedFrameDoesNotInvokePayloadFactory(t *testing.T) {
 	var detail *Error
 	if _, err := parserFor(t, parser, AST().WithSyntax()).Parse(t.Context(), ""); !errors.As(err, &detail) || detail.Code != ErrorCodeTransportError {
 		t.Fatalf("malformed syntax: %v", err)
+	}
+}
+
+func TestUnexpectedProcessorDocumentClosesOnlyThatSession(t *testing.T) {
+	ctx := t.Context()
+	g := replyGrammar(t, replyFrame(emptyFrame(), nil, `["ok"]`))
+	runtime := &Runtime{runtime: g.instance.Owner(), layout: g.layout, payloads: g.payloads, extensions: g.extensions}
+	output := Combine(textProjection(), AST(), func(_ string, doc Document) (Document, error) { return doc, nil })
+	parser := parserFor(t, g, output)
+	doc, err := parser.Parse(ctx, "source")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	processor, err := runtime.Prepare(ctx, output)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer processor.Close()
+
+	for _, expected := range []ErrorCode{ErrorCodeTransportError, ErrorCodeDisposed} {
+		var detail *Error
+		if got, err := processor.Process(ctx, doc); got != nil || !errors.As(err, &detail) || detail.Code != expected || detail.Operation != "process" {
+			t.Fatalf("expected %s processing an unexpected document, got %v, %v", expected, got, err)
+		}
+	}
+
+	if got, err := parser.Parse(ctx, "again"); err != nil || got.Source() != "again" {
+		t.Fatalf("parser affected by processor failure: %v", err)
 	}
 }
 

@@ -256,6 +256,38 @@ func (d *frameDecoder) scalar(key, value string) (payloadData, error) {
 	return payloadData{simple: &scalar{key, value}}, nil
 }
 
+// Owns reports whether this layout decoded the document's frame.
+func (l *Layout) Owns(view View) bool {
+	if l == nil || view == nil {
+		return false
+	}
+
+	d := view.tree()
+	return d != nil && d.layout == l
+}
+
+// EncodeFor verifies both the wire layout and the receiving host's payload policies.
+func (l *Layout) EncodeFor(view View, factory func(string) Payload) (string, error) {
+	frame, err := l.Encode(view)
+	if err != nil {
+		return "", err
+	}
+
+	d := view.tree()
+	checked, err := l.Decode([]byte(frame), d.source, factory)
+	if err != nil {
+		return "", err
+	}
+
+	for id, node := range d.records {
+		if checked.records[id].payloadType != node.payloadType {
+			return "", d.nodeError(id, invalid("$.data", "payload type does not match "+node.kind))
+		}
+	}
+
+	return frame, nil
+}
+
 // Encode returns an immutable binary frame suitable for passing to Wasm.
 func (l *Layout) Encode(view View) (string, error) {
 	if view == nil {

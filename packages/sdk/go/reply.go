@@ -23,8 +23,8 @@ type parseReply struct {
 	parts  []json.RawMessage
 }
 
-func (p *CompiledGrammar) readDocument(raw []byte, source string) (*ast.Frame, error) {
-	frame, err := p.layout.ReadFrame(raw, source)
+func readDocument(layout *ast.Layout, raw []byte, source string) (*ast.Frame, error) {
+	frame, err := layout.ReadFrame(raw, source)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +37,7 @@ func (p *CompiledGrammar) readDocument(raw []byte, source string) (*ast.Frame, e
 }
 
 // A nil resultCount means no projection was requested. Even a zero-job projection returns an array.
-func (p *CompiledGrammar) readParseReply(raw []byte, source string, output documentOutput, resultCount *int) (parseReply, error) {
+func readParseReply(layout *ast.Layout, raw []byte, source string, output documentOutput, resultCount *int) (parseReply, error) {
 	if len(raw) < contract.ReplySize || contract.Reply(raw).Magic() != contract.ReplyMagic {
 		return parseReply{}, fmt.Errorf("invalid TFMR header")
 	}
@@ -58,7 +58,7 @@ func (p *CompiledGrammar) readParseReply(raw []byte, source string, output docum
 	var err error
 
 	if hasDocument {
-		reply.frame, err = p.readDocument(document, source)
+		reply.frame, err = readDocument(layout, document, source)
 		if err != nil {
 			return parseReply{}, err
 		}

@@ -70,9 +70,10 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 		{wrongContract, operationPrepareParser, markdown.ErrorCodeContractMismatch},
 		{extension, parseOperation, markdown.ErrorCodeInvalidRequest},
 	} {
-		ops := parserOperations
-		ops.Prepare = check.operation
-		output := markdown.NativeOutput(check.extension, ops, nil, nil, func(_ string, raw []byte) (string, error) { return decodeText(raw) })
+		ops := outputOperations
+		ops.Parser.Prepare = check.operation
+		job := DocumentProjection{PlainText: &DocumentProjectionPlainText{}}
+		output := markdown.NativeOutput(check.extension, ops, job.request, nil, func(_ string, raw []byte) (string, error) { return decodeText(raw) })
 		_, err := grammar.WithOutput(ctx, output)
 		var detail, cause *markdown.Error
 		if !errors.As(err, &detail) || detail.Code != check.code || detail.Operation != "withOutput" ||

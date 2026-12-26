@@ -14,6 +14,13 @@ type WasmSession = wasm.WasmSession
 type Operation = wasm.Operation
 type Signature = wasm.Signature
 type ParserOperations = wasm.ParserOperations
+type ProcessorOperations = wasm.ProcessorOperations
+
+// OutputOperations identify the extension's source and existing-document entry points.
+type OutputOperations struct {
+	Parser    ParserOperations
+	Processor ProcessorOperations
+}
 
 // WithOperation annotates host validation errors with the corresponding wire operation.
 func WithOperation(err error, operation string) error { return wasm.WithOperation(err, operation) }
