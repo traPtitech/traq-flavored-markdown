@@ -12,6 +12,7 @@ pub(super) type TextFactory = Arc<dyn Fn(String) -> AnyPayload + Send + Sync>;
 #[derive(Clone, Default)]
 struct Definition {
     rules: Vec<SyntaxRule>,
+    requirements: Vec<SyntaxPlugin>,
     text_factory: Option<TextFactory>,
     block_policy: Option<Arc<dyn super::block::BlockPolicy>>,
 }
@@ -64,6 +65,21 @@ impl SyntaxPlugin {
 
     pub fn rules(&self) -> &[SyntaxRule] {
         &self.definition.rules
+    }
+
+    /// Share the same implementation snapshot with other plugins that require it.
+    pub fn require(&mut self, provider: &SyntaxPlugin) -> &mut Self {
+        let requirements = &mut Arc::make_mut(&mut self.definition).requirements;
+
+        if !requirements.iter().any(|plugin| plugin.same(provider)) {
+            requirements.push(provider.clone());
+        }
+
+        self
+    }
+
+    pub fn requirements(&self) -> &[SyntaxPlugin] {
+        &self.definition.requirements
     }
 
     pub fn has_text_provider(&self) -> bool {

@@ -119,6 +119,12 @@ supplies checked source coordinates. The parser execution engine is private.
 
 ## Rule precedence
 
+`plugin.require(&provider)` declares a shared implementation. The builder
+installs the provider once and keeps it while any consumer or explicit
+registration remains. A conflicting implementation of the same declaration
+rejects the entire addition. `builder.registration(...)` returns handles for
+explicit registrations. `builder.plugins()` includes their providers.
+
 `GrammarBuilder::before` adds a constraint between rules in the same phase.
 Give a rule a public address with `.identified_by(RuleId::new("app/badges", "badge"))`.
 The plugin key, phase and rule name together identify one registered rule.

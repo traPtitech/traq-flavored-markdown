@@ -301,6 +301,70 @@ fn mutation_and_rejected_changes_preserve_existing_snapshots() {
 }
 
 #[test]
+fn providers_live_until_their_last_consumer_or_explicit_registration_is_removed() {
+    let mut builder = GrammarBuilder::new();
+    builder.add(&plugin()).unwrap();
+    let shared = SyntaxPlugin::from_rule(
+        &Declaration::new("shared"),
+        InlineRule::new(b"!", |_, _| Ok(None)).named("shared"),
+    );
+
+    let mut first = SyntaxPlugin::new(&Declaration::new("first"));
+    first.require(&shared);
+    let mut second = SyntaxPlugin::new(&Declaration::new("second"));
+    second.require(&shared);
+
+    let original = builder.rule_count();
+    let a = builder.add(&first).unwrap();
+    let b = builder.add(&second).unwrap();
+    assert_eq!(builder.rule_count(), original + 1);
+    assert!(builder.registration(&shared).is_none());
+
+    builder.remove(&a).unwrap();
+    assert_eq!(builder.rule_count(), original + 1);
+    builder.remove(&b).unwrap();
+    assert_eq!(builder.rule_count(), original);
+
+    let a = builder.add(&first).unwrap();
+    let explicit = builder.add(&shared).unwrap();
+    builder.remove(&a).unwrap();
+    assert_eq!(builder.rule_count(), original + 1);
+    builder.remove(&explicit).unwrap();
+    assert_eq!(builder.rule_count(), original);
+}
+
+#[test]
+fn a_conflicting_dependency_rolls_back_the_entire_registration() {
+    let shared = SyntaxPlugin::new(&Declaration::new("shared"));
+    let mut different = shared.clone();
+    different.add(InlineRule::new(b"x", |_, _| Ok(None)));
+
+    let mut first = plugin();
+    first.require(&shared);
+    let mut nested = SyntaxPlugin::new(&Declaration::new("nested"));
+    nested.require(&different);
+    let mut second = SyntaxPlugin::new(&Declaration::new("second"));
+    second.require(&nested);
+
+    let mut builder = GrammarBuilder::new();
+    builder.add(&first).unwrap();
+    let before = builder.resolve().unwrap().describe();
+
+    assert!(matches!(
+        builder.add(&second),
+        Err(BuildError::Duplicate { .. })
+    ));
+
+    assert_eq!(builder.resolve().unwrap().describe(), before);
+
+    builder.remove_plugin(&first).unwrap();
+    builder.add(&second).unwrap();
+    assert_eq!(builder.plugins().len(), 3);
+    builder.remove_plugin(&second).unwrap();
+    assert_eq!(builder.plugins().len(), 0);
+}
+
+#[test]
 fn duplicate_rule_ids_across_plugins_reject_the_entire_registration() {
     let id = RuleId::<Block>::new("custom", "heading");
     let mut original = plugin();
