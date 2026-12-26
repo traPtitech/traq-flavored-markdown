@@ -6,6 +6,52 @@ use markdown_parser::GrammarBuilder;
 use markdown_parser::Parser;
 
 #[test]
+fn independent_link_and_image_plugins_share_one_reference_provider() {
+    use markdown_commonmark_contracts::{Image, Link};
+
+    let links = Syntax::new();
+    let images = Syntax::new();
+    let mut builder = GrammarBuilder::new();
+    builder.add(&links.core).unwrap();
+    let link = builder.add(&links.link).unwrap();
+    builder.add(&images.image).unwrap();
+
+    builder
+        .before(&images.block.definition, &links.block.blank)
+        .unwrap();
+    builder
+        .before(&links.inline.link, &images.inline.close)
+        .unwrap();
+
+    let source = "[a][ref] ![b][ref]\n\n[ref]: /asset";
+    let parsed = builder
+        .build_parser()
+        .unwrap()
+        .parse_with_syntax(source)
+        .unwrap();
+    let paragraph = parsed.document().first_child().unwrap();
+
+    assert_eq!(parsed.detached().len(), 1);
+    assert!(paragraph.first_child().unwrap().payload::<Link>().is_some());
+    assert!(
+        paragraph
+            .children()
+            .last()
+            .unwrap()
+            .payload::<Image>()
+            .is_some()
+    );
+
+    builder.remove(&link).unwrap();
+    let image = builder
+        .build_parser()
+        .unwrap()
+        .parse("![b][ref]\n\n[ref]: /asset")
+        .unwrap();
+    assert!(image.nodes().any(|node| node.payload::<Image>().is_some()));
+}
+
+#[test]
 fn heading_selection_controls_both_atx_and_setext_but_not_thematic_breaks() {
     use markdown_commonmark_contracts::{Heading, Paragraph, ThematicBreak};
 

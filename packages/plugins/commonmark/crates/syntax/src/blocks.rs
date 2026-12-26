@@ -10,12 +10,18 @@ pub mod quote;
 use markdown_parser::grammar::{Block, RuleId};
 use markdown_parser::rules::block::{BlockRule, BlockStart};
 pub use markdown_syntax::Interrupt;
+use std::sync::LazyLock;
 
 pub(super) struct CommonmarkBlocks;
 
 pub const HEADING: RuleId<Block> = RuleId::new("commonmark/heading", "heading");
 
 pub const THEMATIC: RuleId<Block> = RuleId::new("commonmark/thematic", "thematic");
+
+pub(crate) static DEFINITION: LazyLock<BlockRule> = LazyLock::new(|| {
+    BlockRule::new(definition::parse)
+        .identified_by(RuleId::new("commonmark/references", "definition"))
+});
 
 pub struct Rules {
     pub definition: BlockRule,
@@ -31,8 +37,7 @@ pub struct Rules {
 
 pub(crate) fn rules() -> Rules {
     Rules {
-        definition: BlockRule::new(definition::parse)
-            .identified_by(RuleId::new("commonmark/references", "definition")),
+        definition: DEFINITION.clone(),
 
         blank: BlockRule::new(|input, _| {
             Ok(markers::blank(input.current()).then(|| BlockStart::ignore(input.start + 1)))

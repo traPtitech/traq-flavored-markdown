@@ -7,6 +7,11 @@ pub mod url;
 
 use markdown_parser::grammar::RuleId;
 use markdown_parser::rules::inline::InlineRule;
+use std::sync::LazyLock;
+
+pub(crate) static CLOSE: LazyLock<InlineRule> = LazyLock::new(|| {
+    InlineRule::new(b"]", links::close).identified_by(RuleId::new("commonmark/references", "close"))
+});
 
 pub struct Rules {
     pub escape: InlineRule,
@@ -34,8 +39,7 @@ pub(crate) fn rules() -> Rules {
 
         image: InlineRule::new(b"![", links::image)
             .identified_by(RuleId::new("commonmark/image", "image")),
-        close: InlineRule::new(b"]", links::close)
-            .identified_by(RuleId::new("commonmark/references", "close")),
+        close: CLOSE.clone(),
         autolink: InlineRule::new(b"<", links::autolink)
             .identified_by(RuleId::new("commonmark/autolink", "autolink")),
 

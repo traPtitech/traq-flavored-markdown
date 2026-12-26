@@ -6,6 +6,14 @@ pub mod inlines;
 mod references;
 
 use markdown_parser::{BuildError, GrammarBuilder, SyntaxPlugin};
+use std::sync::LazyLock;
+
+// Independently constructed link and image plugins must share the same rule anchors.
+static REFERENCES: LazyLock<SyntaxPlugin> = LazyLock::new(|| {
+    let mut plugin = SyntaxPlugin::new(&markdown_commonmark_contracts::declarations().references);
+    plugin.add(&*blocks::DEFINITION).add(&*inlines::CLOSE);
+    plugin
+});
 
 macro_rules! define_syntax {
     (block: [$($block:ident),+], inline: [$($inline:ident),+]) => {
@@ -29,9 +37,6 @@ macro_rules! define_syntax {
                 core.text(|value| markdown_commonmark_contracts::Text { value });
                 core.add(&block.blank).add(&block.paragraph);
 
-                let mut references = SyntaxPlugin::new(&declarations.references);
-                references.add(&block.definition).add(&inline.close);
-
                 let mut syntax = Self {
                     core,
                     $($block: SyntaxPlugin::from_rule(&declarations.$block, &block.$block),)+
@@ -40,8 +45,8 @@ macro_rules! define_syntax {
                     block,
                 };
 
-                syntax.link.require(&references);
-                syntax.image.require(&references);
+                syntax.link.require(&REFERENCES);
+                syntax.image.require(&REFERENCES);
 
                 syntax
             }
