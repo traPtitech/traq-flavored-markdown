@@ -1,11 +1,8 @@
 import type { Document, Node } from '@traq-flavored-markdown/core'
 
-import type { EditorLine, EditorRange } from './analysis.js'
+import type { EditorDisplay, EditorLine } from './analysis.js'
 
-type SourceNodeBase = {
-  readonly range: EditorRange
-  readonly content: readonly EditorRange[]
-  readonly markers: readonly EditorRange[]
+type SourceNodeBase = EditorDisplay & {
   readonly node: Node
 }
 

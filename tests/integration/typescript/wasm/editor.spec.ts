@@ -7,6 +7,7 @@ import {
   type PreviewHandlers,
   analyzeForEditing,
   createMarkdownServices,
+  describeSource,
   preview
 } from '@traq-flavored-markdown/profile-traq/editor'
 import { ast } from '@traq-flavored-markdown/traq'
@@ -51,6 +52,30 @@ test('editing ranges retain original Unicode, CRLF and accepted delimiters', () 
   if (!first) throw new Error('Expected the first editor line')
 
   expect(Object.isFrozen(first.containers)).toBe(true)
+})
+
+test('a quoted rule keeps distinct AST, separator and decoration ranges', () => {
+  for (const newline of ['\n', '\r\n', '\r']) {
+    const source = `> ---${newline}> foo`
+    const editing = analyzeForEditing(parser.parse(source))
+    const rule = editing.nodes.find(
+      node => node.node.kind === names.ThematicBreak
+    )
+
+    expect(rule?.range).toEqual({ from: 2, to: source.indexOf('foo') })
+    expect(rule?.markers).toEqual([
+      { kind: 'separator', ranges: [{ from: 2, to: 5 + newline.length }] }
+    ])
+    expect(rule?.display.range).toEqual({ from: 2, to: 5 })
+    expect(rule?.display.markers).toEqual([{ from: 2, to: 5 }])
+    expect(editing.lines[1]?.quoteDepth).toBe(1)
+
+    const rendered = describeSource(editing).nodes.find(
+      node => node.kind === 'rule'
+    )
+    expect(rendered?.range).toBe(rule?.display.range)
+    expect(rendered?.markers).toBe(rule?.display.markers)
+  }
 })
 
 test('reference images render directly from the same document and keep detached definitions', () => {

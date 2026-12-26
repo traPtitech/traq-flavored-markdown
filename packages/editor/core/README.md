@@ -44,7 +44,10 @@ inside surrogate pairs.
 `createEditingAnalyzer` interprets the syntax facts of a parsed document. Supply
 the roles of quote, list and literal nodes, the quote prefix and a function
 for continuing or nesting list markers. The result retains AST nodes, disjoint
-marker and content ranges, and the prefixes of each line.
+marker and content ranges, and the prefixes of each line. `EditorNode.range`
+covers the AST span. `EditorNode.display` provides the range, content and
+markers for decorations, ending before the line break and the next line's
+container prefixes.
 
 `MarkdownServices<Host>` combines analysis and a renderer that mounts an inline
 preview into a host. A browser editor supplies an `HTMLElement` as the host.

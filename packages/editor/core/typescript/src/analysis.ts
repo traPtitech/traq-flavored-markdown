@@ -26,11 +26,20 @@ export type EditorMarker =
       readonly ranges: readonly EditorRange[]
     }
 
+export interface EditorDisplay {
+  readonly range: EditorRange
+  readonly content: readonly EditorRange[]
+  readonly markers: readonly EditorRange[]
+}
+
 export interface EditorNode<V extends NodeVariant = NodeVariant> {
   readonly node: Node<V>
+  /** The entire AST span, including any outer prefixes between its boundaries. */
   readonly range: EditorRange
   readonly content: readonly EditorRange[]
   readonly markers: readonly EditorMarker[]
+  /** Decoration ranges within the node's own lines. */
+  readonly display: EditorDisplay
 }
 
 type EditorContainerBase = {
@@ -77,6 +86,31 @@ export interface EditingSyntax<V extends NodeVariant = NodeVariant> {
   listMarkers(marker: string): { next: string; child: string }
 }
 
+function displayRanges(
+  range: EditorRange,
+  content: readonly EditorRange[],
+  markers: readonly EditorMarker[]
+): EditorDisplay {
+  const clip = (part: EditorRange) =>
+    part.to <= range.to
+      ? part
+      : Object.freeze({ from: Math.min(part.from, range.to), to: range.to })
+
+  const syntax = markers.flatMap(marker =>
+    marker.kind === 'info' ? [] : marker.ranges.map(clip)
+  )
+
+  if (!content.length) {
+    const opening = markers.find(marker => marker.kind === 'open')
+    const empty = Math.min(range.to, opening?.ranges.at(-1)?.to ?? range.from)
+    content = Object.freeze([Object.freeze({ from: empty, to: empty })])
+  } else if (content.some(part => part.to > range.to)) {
+    content = Object.freeze(content.map(clip))
+  }
+
+  return Object.freeze({ range, content, markers: Object.freeze(syntax) })
+}
+
 /** Project source facts using the application's container and literal roles. */
 export function createEditingAnalyzer<V extends NodeVariant>(
   syntax: EditingSyntax<V>
@@ -117,22 +151,6 @@ function analyze<V extends NodeVariant>(
     }
 
     return Object.freeze({ kind: value.kind, ranges })
-  }
-
-  const nodes: EditorNode<V>[] = []
-
-  for (const node of document.walk()) {
-    const facts = document.syntaxFor(node)
-    if (!facts) continue
-
-    nodes.push(
-      Object.freeze({
-        node,
-        range: range(node.span),
-        content: Object.freeze(facts.content.map(range)),
-        markers: Object.freeze(facts.markers.map(marker))
-      })
-    )
   }
 
   type Line = {
@@ -192,26 +210,47 @@ function analyze<V extends NodeVariant>(
     return lo
   }
 
-  const endOf = (entry: EditorNode<V>) => {
-    const end = entry.range.to
-    const last = lines[lineAt(end)]
-    if (!last) return end
-    // Legacy AST envelopes may end after the next outer-container prefix.
-    let useful = entry.range.from
+  const nodes: EditorNode<V>[] = []
 
-    for (const part of entry.content) useful = Math.max(useful, part.to)
+  for (const node of document.walk()) {
+    const facts = document.syntaxFor(node)
+    if (!facts) continue
 
-    for (const marker of entry.markers) {
-      for (const part of marker.ranges) useful = Math.max(useful, part.to)
-    }
+    const span = range(node.span)
+    const content = Object.freeze(facts.content.map(range))
+    const markers = Object.freeze(facts.markers.map(marker))
+    const lastIndex = lineAt(span.to)
+    const last = lines[lastIndex]!
 
-    return useful <= last.from && last.from < end && end <= last.to
-      ? last.from
-      : end
-  }
+    // Parents have already recorded their prefixes. A sparse node such as a
+    // table may own whole lines beyond its last marker through its children.
+    const endsInPrefix =
+      span.from < last.from &&
+      last.from < span.to &&
+      span.to <= last.contentFrom &&
+      !content.some(part => part.to > last.from) &&
+      !markers.some(marker => marker.ranges.some(part => part.to > last.from))
 
-  for (const entry of nodes) {
-    const role = syntax.role(entry.node)
+    const end = endsInPrefix ? last.from : span.to
+    const display =
+      end === last.from && span.from < end
+        ? Object.freeze({
+            from: span.from,
+            to: Math.max(span.from, lines[lastIndex - 1]!.to)
+          })
+        : span
+
+    nodes.push(
+      Object.freeze({
+        node,
+        range: span,
+        content,
+        markers,
+        display: displayRanges(display, content, markers)
+      })
+    )
+
+    const role = syntax.role(node)
     if (!role) continue
 
     const isQuote = role === 'quote'
@@ -221,7 +260,7 @@ function analyze<V extends NodeVariant>(
     const byLine = new Map<number, EditorPrefix>()
     let first: EditorPrefix | undefined
 
-    for (const marker of entry.markers) {
+    for (const marker of markers) {
       const start = marker.ranges[0]
       if (marker.kind !== 'prefix' || !start) continue
 
@@ -230,7 +269,7 @@ function analyze<V extends NodeVariant>(
     }
 
     const { text, columns } = first ?? { text: '', columns: 0 }
-    const opening = entry.markers.find(m => m.kind === 'open')
+    const opening = markers.find(m => m.kind === 'open')
 
     const symbol =
       isList && opening
@@ -254,7 +293,6 @@ function analyze<V extends NodeVariant>(
     const continuation = isQuote
       ? text || syntax.quotePrefix
       : ' '.repeat(width)
-    const end = endOf(entry)
 
     // An unclosed root fence includes the EOF line, even when the block line
     // index omitted its empty or whitespace-only tail. Container prefixes are
@@ -262,14 +300,14 @@ function analyze<V extends NodeVariant>(
     const openAtEof =
       literal &&
       opening !== undefined &&
-      !entry.markers.some(m => m.kind === 'close') &&
-      !document.location(entry.node).ancestors.some(node => {
-        const role = syntax.role(node)
+      !markers.some(m => m.kind === 'close') &&
+      !document.location(node).ancestors.some(ancestor => {
+        const role = syntax.role(ancestor)
         return role === 'quote' || role === 'list'
       }) &&
       /^[ \t\r\n]*$/.test(source.text.slice(end))
 
-    for (let index = lineAt(entry.range.from); index < lines.length; index++) {
+    for (let index = lineAt(span.from); index < lines.length; index++) {
       const line = lines[index]
       if (!line || (line.from >= end && !openAtEof)) break
 
@@ -281,7 +319,7 @@ function analyze<V extends NodeVariant>(
       const prefix = byLine.get(index)
 
       const base = {
-        node: entry.node,
+        node,
         ...(prefix ? { prefix } : {}),
         continuation
       }
