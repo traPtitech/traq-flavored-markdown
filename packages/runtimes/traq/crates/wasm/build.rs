@@ -80,8 +80,6 @@ fn main() {
         "src",
         "../grammar/src",
         "../grammar/Cargo.toml",
-        "../../../../profiles/commonmark/recipes",
-        "../../../../profiles/traq/recipes",
         "../../../../syntax-support/src",
         "../../../../syntax-support/Cargo.toml",
         "../wire/src",

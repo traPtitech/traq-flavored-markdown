@@ -178,7 +178,6 @@ restrictions['markdown-traq-extraction'] = without(
 
 restrictions['traq-markdown'] = [...abis, ...transports, 'traq-markdown-wire']
 restrictions['traq-markdown-features'] = isolatedCapabilities
-restrictions['markdown-profile-recipes'] = isolatedCapabilities
 restrictions['markdown-standard-runtime'] = [
   ...without(engines, 'markdown-parser', 'markdown-codec'),
   ...abis,

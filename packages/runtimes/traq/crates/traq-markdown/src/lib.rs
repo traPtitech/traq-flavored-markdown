@@ -17,21 +17,15 @@ pub use markdown_runtime::output::{
     self, CompiledGrammar, Error, Output, Parser, SyntaxDocument, ast,
 };
 pub use traq_markdown_grammar::{
-    BuildError, GrammarBuilder, MarkerKind, ParseError, ParseLimits, ParsePhase, ParseResource,
-    SourceSyntax, SyntaxMarker,
-    bindings::{GrammarConfiguration as Grammar, GrammarConfigurationError, PluginSelection},
-    presets::{commonmark, traq::v1},
-    syntax,
+    BuildError, Grammar, GrammarBuilder, GrammarConfigurationError, MarkerKind, ParseError,
+    ParseLimits, ParsePhase, ParseResource, Plugin, SourceSyntax, SyntaxMarker, commonmark,
+    minimal, plugins, syntax, v1,
 };
 pub use traq_markdown_processing::{
     Error as ProcessingError, ErrorCategory, References,
     extraction::{MessageExtraction, MessageExtractorOptions},
     rendering::{PlainTextRendererOptions, WhitespacePolicy},
 };
-
-pub fn v1() -> Grammar {
-    v1::recipe().clone()
-}
 
 pub fn compile(grammar: &Grammar) -> Result<CompiledGrammar, GrammarConfigurationError> {
     CompiledGrammar::compile(traq_markdown_grammar::bindings::syntax_catalog(), grammar)

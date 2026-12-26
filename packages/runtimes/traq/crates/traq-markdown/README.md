@@ -4,6 +4,21 @@ Compile a grammar once and choose the outputs for each parser. A tuple evaluates
 all its outputs against one document. Spans are half-open UTF-8 byte ranges in the
 original source.
 
+Start with `minimal()` to choose individual plugins under the traQ order,
+`commonmark()` for the full CommonMark grammar, or `v1()` for traQ defaults.
+Each change returns an independent grammar.
+
+```rust
+use traq_markdown::{ast, compile, minimal, plugins::{commonmark, extensions}, v1};
+
+let headings = minimal().with(commonmark::heading());
+let custom = v1().without(extensions::math());
+let parser = compile(&headings)?.with_output(ast())?;
+let document = parser.parse("# Heading")?;
+assert_eq!(custom.with(extensions::math()), v1());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ```rust
 use traq_markdown::{compile, v1, MessageExtractor, PlainTextRenderer};
 

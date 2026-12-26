@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn resolving_one_candidate_keeps_the_original_source_and_consumes_its_range() {
-        let parser = crate::v1::parser();
+        let parser = traq_markdown_grammar::presets::traq::v1::parser();
         let source = "😀 @alice ";
         let document = parser.parse_inline(source).unwrap();
         let plan = plan_reference_embedding(&document).unwrap();

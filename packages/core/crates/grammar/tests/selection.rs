@@ -1,7 +1,7 @@
 use markdown_grammar::{Grammar, GrammarConfigurationError, Plugin};
 
-const CORE: Plugin<'static> = Plugin::new("commonmark/core");
-const SPOILER: Plugin<'static> = Plugin::new("custom/spoiler");
+const CORE: Plugin<'static> = Plugin::new("commonmark/core").unwrap();
+const SPOILER: Plugin<'static> = Plugin::new("custom/spoiler").unwrap();
 const BANG: Plugin<'static> = SPOILER.with_variant("bang");
 const PIPE: Plugin<'static> = SPOILER.with_variant("pipe");
 
@@ -22,10 +22,7 @@ fn construction_merges_repeated_keys_and_prefers_explicit_choices() {
         ));
     }
 
-    assert!(matches!(
-        Grammar::of("example", [CORE, Plugin::new("")]),
-        Err(GrammarConfigurationError::Selection { index: 1, .. })
-    ));
+    assert_eq!(Plugin::new(""), None);
 }
 
 #[test]
@@ -51,7 +48,11 @@ fn construction_owns_borrowed_names_and_exposes_a_read_only_snapshot() {
     let grammar = {
         let key = String::from("custom/spoiler");
         let variant = String::from("bang");
-        Grammar::of("example", [Plugin::new(&key).with_variant(&variant)]).unwrap()
+        Grammar::of(
+            "example",
+            [Plugin::new(&key).unwrap().with_variant(&variant)],
+        )
+        .unwrap()
     };
 
     let mut request = grammar.configuration().clone();

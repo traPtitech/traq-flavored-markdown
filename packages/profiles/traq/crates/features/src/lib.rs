@@ -7,14 +7,17 @@ use markdown_definitions::FeatureContract;
 #[cfg(feature = "syntax")]
 mod linkify;
 
+#[cfg(feature = "syntax")]
+pub mod plugins;
+
 mod profiles;
 mod table;
 
 #[cfg(feature = "syntax")]
 pub use linkify::syntax as traq_linkify_syntax;
-#[cfg(feature = "syntax")]
-pub use profiles::syntax_catalog;
 pub use profiles::{GrammarProfile, TextProfile};
+#[cfg(feature = "syntax")]
+pub use profiles::{minimal, syntax_catalog, v1};
 pub use table::{FeatureId, all};
 
 #[cfg(feature = "text")]
@@ -114,22 +117,22 @@ mod tests {
             .plugins
             .get("commonmark")
             .unwrap();
-        let selections = &GrammarProfile::Commonmark.recipe().plugins;
+        let commonmark = GrammarProfile::Commonmark.selection();
+        let mut selections = commonmark.plugins();
 
         assert_eq!(selections.len(), published.len());
-        assert!(selections.iter().all(|selection| {
+        assert!(selections.all(|selection| {
             selection
-                .plugin
+                .key()
                 .strip_prefix("commonmark/")
                 .is_some_and(|key| published.contains_key(key))
         }));
 
         assert!(
             !GrammarProfile::TraqV1
-                .recipe()
-                .plugins
-                .iter()
-                .any(|selection| selection.plugin == "commonmark/html")
+                .selection()
+                .plugins()
+                .any(|selection| selection.key() == "commonmark/html")
         );
     }
 

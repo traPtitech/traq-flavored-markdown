@@ -1,18 +1,20 @@
 use markdown_commonmark_contracts::{Emphasis, Image, Link, Text};
-use markdown_commonmark_features::{catalog, recipe};
-use markdown_grammar::GrammarConfiguration;
+use markdown_commonmark_features::{catalog, commonmark, plugins::commonmark as plugins};
+use markdown_grammar::Grammar;
 use markdown_parser::grammar::PluginDeclaration;
 use markdown_parser::rules::inline::{InlineAction, InlineMatch, InlineRule};
 use markdown_parser::{Parser, SyntaxPlugin};
 
-fn selection(link: bool, image: bool) -> GrammarConfiguration {
-    let mut grammar = recipe().clone();
+fn selection(link: bool, image: bool) -> Grammar {
+    let mut grammar = commonmark();
 
-    grammar.plugins.retain(|item| match item.plugin.as_str() {
-        "commonmark/link" => link,
-        "commonmark/image" => image,
-        _ => true,
-    });
+    if !link {
+        grammar = grammar.without(plugins::link());
+    }
+
+    if !image {
+        grammar = grammar.without(plugins::image());
+    }
 
     grammar
 }
@@ -75,10 +77,8 @@ fn image_only_balances_literal_brackets_without_recognizing_inner_links() {
 fn restoring_features_in_reverse_order_preserves_nested_links_and_images() {
     let mut grammar = selection(false, false);
 
-    for item in recipe().plugins.iter().rev() {
-        if matches!(item.plugin.as_str(), "commonmark/link" | "commonmark/image") {
-            grammar.plugins.push(item.clone());
-        }
+    for feature in [plugins::image(), plugins::link()] {
+        grammar = grammar.with(feature);
     }
 
     let builder = grammar.builder(catalog()).unwrap();

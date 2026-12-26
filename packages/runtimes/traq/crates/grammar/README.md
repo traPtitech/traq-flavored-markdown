@@ -1,38 +1,34 @@
 # traq-markdown-grammar
 
-The typed grammar distribution layer. It combines CommonMark, extensions, and traQ
-extensions; their individual syntax crates own the rules themselves.
+This crate combines CommonMark, extensions and traQ syntax. Each syntax crate
+owns the rules for its plugins.
 
 `traq-markdown-features` combines the [feature table](../../../../profiles/traq/crates/features/src/table.rs)
 with the individual CommonMark syntax plugins that share the core node contracts.
-The selected grammar profile determines rule precedence. Both native presets
-reuse one CommonMark syntax instance. The `syntax` Cargo feature keeps this
-assembly independent of renderer implementations.
+The [traQ profile](../../../../profiles/traq/crates/features/src/profiles.rs)
+supplies `minimal()` for the CommonMark core and `v1()` for traQ messages.
+Both use the `traq/v1` order, derived from the
+[standard rule order](../../../../profiles/commonmark/crates/features/src/order.rs).
+The full [`commonmark()` grammar](../../../../profiles/commonmark/crates/features/src/lib.rs)
+includes HTML and uses the `commonmark` order.
 
 ```rust
-use traq_markdown_grammar::Parser;
-use traq_markdown_grammar::presets;
-use traq_markdown_grammar::syntax::extensions;
+use traq_markdown_grammar::{Parser, bindings::syntax_catalog, minimal, plugins, v1};
 
-let parser = presets::traq::v1::parser();
-let document = parser.parse("**hello** :stamp:")?;
+let headings = minimal().with(plugins::commonmark::heading());
+let rules = headings.compile(syntax_catalog())?;
+let document = Parser::new(&rules).parse("# hello")?;
 
-let mut builder = presets::traq::v1::builder();
-let math = builder.registration(extensions::math::plugin()).expect("preset math");
-builder.remove(&math)?;
-let customized = Parser::new(&builder.build()?);
-let inline = customized.parse_inline("$x$")?;
+let without_math = v1().without(plugins::extensions::math());
+let rules = without_math.compile(syntax_catalog())?;
+let inline = Parser::new(&rules).parse_inline("$x$")?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 `presets::commonmark` and `presets::traq::v1` provide reusable parsers,
-grammars, and editable builders. The application maps stored source to a grammar
-version; future versions are added as new presets such as `traq::v2`.
-
-`bindings::grammar(name)` looks up a stored version and compiles the selected
-native preset on first use. The [v1 recipe](../../../../profiles/traq/recipes/v1.json)
-derives its plugin selection from CommonMark. Its [rule order](../../../../profiles/traq/recipes/order-v1.json)
-adds traQ rules to the standard order for each phase.
+compiled rules and editable builders. `bindings::grammar(name)` maps the
+stored versions `commonmark` and `traq.v1` to those native presets and caches
+the compiled rules on first use.
 
 `bindings::syntax_catalog()` supplies the plugin implementations, supported
 variants and named orders used by both native and SDK configurations. The

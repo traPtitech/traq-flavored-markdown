@@ -1,9 +1,7 @@
 //! Profile policy owns feature selection and versioned rule precedence.
 
 #[cfg(feature = "syntax")]
-use markdown_grammar::{
-    Catalog, CatalogBuilder, GrammarConfiguration, GrammarConfigurationError, RuleOrder,
-};
+use markdown_grammar::{Catalog, CatalogBuilder, Grammar, GrammarConfigurationError, RuleOrder};
 #[cfg(feature = "syntax")]
 use std::sync::LazyLock;
 
@@ -14,27 +12,79 @@ pub enum GrammarProfile {
 }
 
 #[cfg(feature = "syntax")]
-impl GrammarProfile {
-    pub fn recipe(self) -> &'static GrammarConfiguration {
-        static TRAQ_V1: LazyLock<GrammarConfiguration> = LazyLock::new(|| {
-            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/v1.json")))
-                .expect("valid traQ v1 profile")
-        });
+const TRAQ_ORDER: &str = "traq/v1";
 
+#[cfg(feature = "syntax")]
+pub fn minimal() -> Grammar {
+    markdown_commonmark_features::minimal(TRAQ_ORDER)
+}
+
+#[cfg(feature = "syntax")]
+pub fn v1() -> Grammar {
+    use crate::plugins::{commonmark, extensions, traq};
+
+    static V1: LazyLock<Grammar> = LazyLock::new(|| {
+        markdown_commonmark_features::commonmark()
+            .with_order(TRAQ_ORDER)
+            .without(commonmark::html())
+            .with(extensions::table())
+            .with(extensions::math())
+            .with(extensions::strikethrough())
+            .with(extensions::mark())
+            .with(extensions::linkify())
+            .with(traq::spoiler(traq::SpoilerOptions {
+                delimiter: Some(traq::SpoilerDelimiter::Bang),
+            }))
+            .with(traq::references())
+            .with(traq::stamp())
+            .with(traq::spacing())
+    });
+
+    V1.clone()
+}
+
+#[cfg(feature = "syntax")]
+impl GrammarProfile {
+    pub fn selection(self) -> Grammar {
         match self {
-            Self::Commonmark => markdown_commonmark_features::recipe(),
-            Self::TraqV1 => &TRAQ_V1,
+            Self::Commonmark => markdown_commonmark_features::commonmark(),
+            Self::TraqV1 => v1(),
         }
     }
 
-    pub fn rule_order(self) -> RuleOrder {
-        match self {
-            Self::Commonmark => markdown_commonmark_features::rule_order(),
-            Self::TraqV1 => {
-                serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/order-v1.json")))
-                    .expect("valid traQ v1 rule order")
-            }
+    pub fn rule_order(self) -> Result<RuleOrder, markdown_parser::BuildError> {
+        use markdown_commonmark_features::order;
+        use markdown_parser::grammar::RuleId;
+
+        if self == Self::Commonmark {
+            return order::commonmark();
         }
+
+        let mut order = order::standard()?;
+
+        order.block().before(
+            RuleId::new("commonmark/core", "blank"),
+            [RuleId::new("traq/spacing", "blank")],
+        )?;
+
+        let mut inline = order.inline();
+
+        inline.before(
+            RuleId::new("extensions/strikethrough", "strikethrough"),
+            [RuleId::new("traq/spoiler", "spoiler")],
+        )?;
+
+        inline.before(
+            RuleId::new("commonmark/link", "link"),
+            [RuleId::new("traq/references", "json_reference")],
+        )?;
+
+        inline.before(
+            RuleId::new("extensions/linkify", "linkify"),
+            [RuleId::new("traq/stamp", "stamp")],
+        )?;
+
+        Ok(order)
     }
 
     pub fn grammar_builder(
@@ -45,7 +95,7 @@ impl GrammarProfile {
             Self::TraqV1 => syntax_catalog(),
         };
 
-        self.recipe().builder(catalog)
+        self.selection().builder(catalog)
     }
 }
 
@@ -61,15 +111,17 @@ fn build_syntax_catalog() -> Result<Catalog, markdown_parser::BuildError> {
         )?;
 
         if feature.id == crate::FeatureId::Spoiler {
-            let bang = markdown_traq_syntax::spoiler::Delimiter::Bang.plugin();
-            builder.register_variant(id, "bang", bang)?;
+            for delimiter in markdown_traq_contracts::SpoilerDelimiter::ALL {
+                let plugin = markdown_traq_syntax::spoiler::plugin_for(delimiter);
+                builder.register_variant(id, delimiter.variant(), plugin)?;
+            }
         }
     }
 
     markdown_commonmark_features::register_features(&mut builder)?;
 
     for profile in [GrammarProfile::Commonmark, GrammarProfile::TraqV1] {
-        builder.register_order(&profile.recipe().order, profile.rule_order())?;
+        builder.register_order(profile.selection().order(), profile.rule_order()?)?;
     }
 
     builder.build()

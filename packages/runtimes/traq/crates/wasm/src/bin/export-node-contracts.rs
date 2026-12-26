@@ -22,8 +22,8 @@ use markdown_runtime_abi_wasm::{
     contracts::{ParserContract, parser_contract},
 };
 use std::{fs, path::Path};
-use traq_markdown_features::GrammarProfile;
 use traq_markdown_grammar::bindings::{GrammarCatalog, syntax_catalog};
+use traq_markdown_grammar::{commonmark, minimal, v1};
 use traq_markdown_processing::extraction::{MessageExtraction, MessageExtractorOptions};
 use traq_markdown_processing::presets::traq::embedding::ReferenceEmbeddingPlan;
 use traq_markdown_processing::rendering::PlainTextRendererOptions;
@@ -40,13 +40,22 @@ fn main() -> markdown_contract_export::Result<()> {
         .nth(1)
         .ok_or("Pass the output directory")?;
     let directory = Path::new(&directory);
-    let recipe = GrammarProfile::TraqV1.recipe();
-    recipe.builder(syntax_catalog())?.resolve()?;
+    let profiles = [
+        ("minimal", minimal()),
+        ("commonmark", commonmark()),
+        ("v1", v1()),
+    ];
+    let mut recipes = std::collections::BTreeMap::new();
+
+    for (name, grammar) in &profiles {
+        grammar.builder(syntax_catalog())?.resolve()?;
+        recipes.insert(name, grammar.configuration());
+    }
 
     write(directory, &artifact_contract()?)?;
     fs::write(
-        directory.join("v1.json"),
-        serde_json::to_vec_pretty(recipe)?,
+        directory.join("recipes.json"),
+        serde_json::to_vec_pretty(&recipes)?,
     )?;
     Ok(())
 }

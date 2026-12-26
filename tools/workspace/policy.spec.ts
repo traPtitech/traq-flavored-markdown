@@ -67,7 +67,6 @@ test('lower layers reject grammar even as a disabled optional dependency', () =>
     ['markdown-commonmark-text', 'plugin-commonmark'],
     ['markdown-traq-extraction', 'plugin-traq'],
     ['traq-markdown-processing', 'profile-traq'],
-    ['markdown-profile-recipes', 'profile-commonmark'],
     ['markdown-runtime-wire', 'protocol'],
     ['markdown-runtime-frame', 'protocol'],
     ['markdown-runtime-abi-c', 'protocol']

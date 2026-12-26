@@ -20,7 +20,7 @@ fn bundled_recipes_match_native_presets() {
             presets::traq::v1::parser(),
         ),
     ] {
-        let json = serde_json::to_string(profile.recipe()).unwrap();
+        let json = serde_json::to_string(profile.selection().configuration()).unwrap();
         let configuration: GrammarConfiguration = serde_json::from_str(&json).unwrap();
         let builder = configuration.builder(catalog).unwrap();
 
@@ -150,7 +150,7 @@ fn traq_v1_resolves_the_full_rule_order() {
 
 #[test]
 fn plugin_order_and_the_choice_of_default_variant_do_not_affect_v1() {
-    let mut selection = GrammarProfile::TraqV1.recipe().clone();
+    let mut selection = GrammarProfile::TraqV1.selection().configuration().clone();
     let catalog = syntax_catalog();
     let source = "!!x!! **y**";
     let expected_rules = presets::traq::v1::builder().describe().unwrap();
@@ -203,11 +203,11 @@ fn the_same_selection_works_across_different_registration_ids() {
     }
 
     builder
-        .register_order("traq/v1", GrammarProfile::TraqV1.rule_order())
+        .register_order("traq/v1", GrammarProfile::TraqV1.rule_order().unwrap())
         .unwrap();
 
     let reversed = builder.build().unwrap();
-    let selection = GrammarProfile::TraqV1.recipe();
+    let selection = GrammarProfile::TraqV1.selection();
     assert_ne!(
         reversed.exports().plugins,
         syntax_catalog().exports().plugins
@@ -226,7 +226,7 @@ fn the_same_selection_works_across_different_registration_ids() {
 
 #[test]
 fn invalid_selections_fail_at_their_source() {
-    let mut selection = GrammarProfile::TraqV1.recipe().clone();
+    let mut selection = GrammarProfile::TraqV1.selection().configuration().clone();
     let catalog = syntax_catalog();
 
     for item in [

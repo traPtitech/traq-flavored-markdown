@@ -1,15 +1,16 @@
 use markdown_commonmark_contracts::{List, Paragraph, Text, ThematicBreak};
-use markdown_commonmark_features::{catalog, recipe};
+use markdown_commonmark_features::{catalog, commonmark, minimal, plugins::commonmark as plugins};
+use markdown_grammar::Plugin;
 use markdown_parser::Parser;
 
-fn selected(features: &[&str]) -> Parser {
-    let mut selection = recipe().clone();
+fn selected(features: &[Plugin<'_>]) -> Parser {
+    let mut grammar = minimal("commonmark");
 
-    selection.plugins.retain(|item| {
-        item.plugin == "commonmark/core" || features.contains(&item.plugin.as_str())
-    });
+    for &feature in features {
+        grammar = grammar.with(feature);
+    }
 
-    Parser::new(&selection.compile(catalog()).unwrap())
+    Parser::new(&grammar.compile(catalog()).unwrap())
 }
 
 #[test]
@@ -32,8 +33,8 @@ fn core_keeps_markers_as_text_and_splits_paragraphs() {
 
 #[test]
 fn lists_only_yield_to_an_enabled_thematic_break() {
-    let lists = selected(&["commonmark/list"]);
-    let both = selected(&["commonmark/list", "commonmark/thematic"]);
+    let lists = selected(&[plugins::list()]);
+    let both = selected(&[plugins::list(), plugins::thematic()]);
 
     for source in ["- - -", "- first\n- - -"] {
         let document = lists.parse(source).unwrap();
@@ -54,31 +55,35 @@ fn lists_only_yield_to_an_enabled_thematic_break() {
 
 #[test]
 fn every_feature_can_be_selected_individually_and_restores_its_profile_position() {
-    let original = recipe()
+    let base = commonmark();
+    let original = base
         .builder(catalog())
         .unwrap()
         .resolve()
         .unwrap()
         .describe();
 
-    for feature in &recipe().plugins {
-        if feature.plugin == "commonmark/core" {
+    for feature in base.plugins() {
+        if feature == plugins::core() {
             continue;
         }
 
-        let key = feature.plugin.as_str();
-        let isolated = selected(&[key]);
+        let isolated = selected(&[feature]);
         isolated
             .parse("# title\n\n> item\n\n- [link](url)")
             .unwrap();
 
-        let mut modified = recipe().clone();
-        modified.plugins.retain(|item| item.plugin != key);
+        let modified = base.without(feature);
         modified.compile(catalog()).unwrap();
 
-        modified.plugins.insert(0, feature.clone());
-        let restored = modified.builder(catalog()).unwrap();
-
-        assert_eq!(restored.resolve().unwrap().describe(), original, "{key}");
+        let restored = modified.with(feature);
+        assert_eq!(restored, base);
+        let builder = restored.builder(catalog()).unwrap();
+        assert_eq!(
+            builder.resolve().unwrap().describe(),
+            original,
+            "{}",
+            feature.key()
+        );
     }
 }

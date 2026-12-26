@@ -5,11 +5,15 @@ Profiles register syntax plugins, variants, and named rule orders with a
 `export_plugin` to attach variants. Call `build()` to check cross-references
 and share the resulting read-only `Catalog` across selections.
 
-Each exported rule has a typed public ID. For example, a rule registered with
+Import `markdown_parser::grammar::RuleId` for typed public IDs. A rule registered with
 `RuleId::new("app/badges", "badge")` belongs to the `app/badges` export.
 Its position is the path `app/badges/badge` in its phase's order. Variants
 share the same public rule IDs, phases, block fallback, and providers. Numeric
-handles belong to one catalog and serve as local references.
+handles such as `markdown_grammar::RuleId` belong to one catalog.
+
+Use `RuleOrder::default()` and edit each phase through `block()`, `inline()`
+or `text()`. Each accepts matching rule IDs for `append`, `before` and
+`move_before`. A failed edit leaves the original order intact.
 
 Use `Grammar::of(order, plugins)` to create an immutable grammar. Repeated
 selections of the same plugin keep an explicit variant. Conflicting explicit

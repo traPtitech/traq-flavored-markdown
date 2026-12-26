@@ -57,12 +57,8 @@ fn edited_grammar_matches_native_builder_and_shared_host_fixture() {
     ))
     .unwrap();
     let source = fixture["source"].as_str().unwrap();
-    let mut selection = traq_markdown_features::GrammarProfile::TraqV1
-        .recipe()
-        .clone();
-    selection
-        .plugins
-        .retain(|item| item.plugin != "extensions/math");
+    let selection =
+        traq_markdown_features::v1().without(traq_markdown_features::plugins::extensions::math());
     let edited = selection.compile(syntax_catalog()).unwrap();
     let mut builder = presets::traq::v1::builder();
     let math = builder.registration(extensions::math::plugin()).unwrap();

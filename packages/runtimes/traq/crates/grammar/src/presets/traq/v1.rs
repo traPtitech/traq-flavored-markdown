@@ -5,10 +5,6 @@ pub fn commonmark_syntax() -> &'static commonmark::Syntax {
     traq_markdown_features::commonmark_syntax()
 }
 
-pub fn recipe() -> &'static crate::bindings::GrammarConfiguration {
-    traq_markdown_features::GrammarProfile::TraqV1.recipe()
-}
-
 pub fn builder() -> GrammarBuilder {
     traq_markdown_features::GrammarProfile::TraqV1
         .grammar_builder()

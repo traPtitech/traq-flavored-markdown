@@ -10,8 +10,13 @@ pub struct Plugin<'a> {
 }
 
 impl<'a> Plugin<'a> {
-    pub const fn new(key: &'a str) -> Self {
-        Self { key, variant: None }
+    /// Plugin keys are nonempty. The runtime resolves their names against its catalog.
+    pub const fn new(key: &'a str) -> Option<Self> {
+        if key.is_empty() {
+            return None;
+        }
+
+        Some(Self { key, variant: None })
     }
 
     #[must_use]
@@ -44,8 +49,8 @@ impl From<Plugin<'_>> for PluginSelection {
 ///
 /// ```
 /// use markdown_grammar::{Grammar, Plugin};
-/// let core = Plugin::new("commonmark/core");
-/// let heading = Plugin::new("commonmark/heading");
+/// let core = Plugin::new("commonmark/core").unwrap();
+/// let heading = Plugin::new("commonmark/heading").unwrap();
 /// let base = Grammar::of("commonmark", [core])?;
 /// let headings = base.with(heading);
 /// assert_eq!(headings.without(heading), base);
@@ -69,15 +74,6 @@ impl Grammar {
         let mut selected = BTreeMap::new();
 
         for (index, plugin) in plugins.into_iter().enumerate() {
-            if plugin.key.is_empty() {
-                return Err(GrammarConfigurationError::Selection {
-                    index,
-                    cause: BuildError::Missing {
-                        element: "plugin key".into(),
-                    },
-                });
-            }
-
             let variant = selected.entry(plugin.key).or_insert(None);
 
             if let Some(requested) = plugin.variant {

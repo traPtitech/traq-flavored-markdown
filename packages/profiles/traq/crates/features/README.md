@@ -5,12 +5,17 @@ with exported SDK members and syntax factories. Each plugin owns one grouped
 payload catalog, used for wire registrations and typed feature contracts.
 Adding a payload does not require another list in the SDK.
 
-`GrammarProfile` selects a recipe and its rule order. The CommonMark profile
-owns its catalog. The traQ catalog adds the individual CommonMark syntax
-plugins to the [feature table](src/table.rs) exports. These plugins share
-the core node contracts. The catalog exposes both named orders and the
-variants supported by each plugin. `TextProfile` selects the features that
-supply plain-text rendering.
+The [syntax profile](src/profiles.rs) exports `minimal()` for the CommonMark
+core and `v1()` for traQ messages. Both use the `traq/v1` rule order, derived
+from the [standard order](../../../commonmark/crates/features/src/order.rs).
+`GrammarProfile::Commonmark.selection()` returns the full
+[`commonmark()` grammar](../../../commonmark/crates/features/src/lib.rs)
+under the `commonmark` order.
+
+`syntax_catalog()` combines the [feature table](src/table.rs) with individual
+CommonMark syntax plugins that share the core node contracts. It registers
+both orders and the supported plugin variants. `TextProfile` selects the
+features that supply plain-text rendering.
 
 The default build depends on definitions and payload contract crates. Enable
 `syntax` for grammar assembly or `text` for plain-text assembly.
