@@ -1,25 +1,28 @@
 use std::{cell::Cell, error::Error as _};
 use traq_markdown::{
-    Error, MessageExtractor, Output, ParseError, PlainTextRenderer, ProcessingError, Runtime, ast,
+    Error, Output, ParseError, ProcessingError, Runtime, ast, extract_message,
     output::{Evaluation, Preparation, PreparedOutput},
-    references, v1,
+    plain_text, references, v1,
 };
 
 #[test]
-fn parsers_own_borrowed_consumer_settings_and_share_the_compiled_grammar() {
-    let grammar = Runtime::new().compile(&v1()).unwrap();
-    let renderer = PlainTextRenderer::new(Default::default()).unwrap();
-    let extractor = MessageExtractor::new(Default::default()).unwrap();
-    let messages = grammar.with_output((&renderer, &extractor)).unwrap();
+fn parsers_and_processors_own_their_settings_and_share_a_definition() {
+    let runtime = Runtime::new();
+    let grammar = runtime.compile(&v1()).unwrap();
+    let output = (
+        plain_text(Default::default()),
+        extract_message(Default::default()),
+    );
+    let messages = grammar.with_output(&output).unwrap();
+    let processor = runtime.prepare(output).unwrap();
     let editor = grammar.with_output(ast().with_syntax()).unwrap();
     let source = "**こんにちは**";
     let document = editor.parse_inline(source).unwrap();
-    let expected = (
-        renderer.render(&document).unwrap(),
-        extractor.extract(&document).unwrap(),
-    );
+    drop(grammar);
 
-    drop((renderer, extractor, grammar));
+    let expected = processor.process(&document).unwrap();
+    assert_eq!(expected.0, "こんにちは");
+    assert_eq!(expected.1.message_markdown, source);
     assert_eq!(messages.parse_inline(source).unwrap(), expected);
     assert_eq!(messages.parse("**hello**").unwrap().0, "hello");
     assert_eq!(document.source(), source);

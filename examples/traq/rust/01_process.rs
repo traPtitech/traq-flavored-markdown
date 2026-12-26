@@ -1,6 +1,6 @@
 use traq_markdown::{
-    MessageExtractor, MessageExtractorOptions, PlainTextRenderer, PlainTextRendererOptions,
-    Runtime, v1,
+    MessageExtractorOptions, PlainTextRendererOptions, Runtime, ast, extract_message, plain_text,
+    v1,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -8,19 +8,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let source =
         format!("**Release notes**\n\n{origin}/files/00000000-0000-0000-0000-000000000001");
 
-    let grammar = Runtime::new().compile(&v1())?;
+    let runtime = Runtime::new();
+    let grammar = runtime.compile(&v1())?;
+    let output = (
+        plain_text(PlainTextRendererOptions {
+            origin: origin.into(),
+            ..Default::default()
+        }),
+        extract_message(MessageExtractorOptions {
+            origin: origin.into(),
+        }),
+    );
 
-    let extractor = MessageExtractor::new(MessageExtractorOptions {
-        origin: origin.into(),
-    })?;
-
-    let renderer = PlainTextRenderer::new(PlainTextRendererOptions {
-        origin: origin.into(),
-        ..PlainTextRendererOptions::default()
-    })?;
-
-    let parser = grammar.with_output((renderer, extractor))?;
+    let parser = grammar.with_output(&output)?;
     let (text, message) = parser.parse(&source)?;
+
+    let document = grammar.with_output(ast())?.parse(&source)?;
+    let processor = runtime.prepare(output)?;
+
+    assert_eq!(processor.process(&document)?.0, text);
 
     println!("Message Markdown: {}", message.message_markdown);
     println!("Attachments: {:?}", message.attachments);

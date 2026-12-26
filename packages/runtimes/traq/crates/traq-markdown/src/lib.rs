@@ -3,7 +3,7 @@
 
 mod consumers;
 pub mod references;
-pub use consumers::{MessageExtractor, PlainTextRenderer};
+pub use consumers::{extract_message, plain_text};
 pub use references::{
     ReferenceEmbeddingCandidate, ReferenceEmbeddingPlan, plan_reference_embedding,
     unembed_references,

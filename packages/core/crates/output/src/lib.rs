@@ -65,10 +65,27 @@ pub trait Output: Sized {
         Shared::new(self)
     }
 
-    fn map<T, F: Fn(Self::Value) -> T>(self, transform: F) -> Mapped<Self, F> {
+    fn map<T>(
+        self,
+        transform: impl Fn(Self::Value) -> T,
+    ) -> Mapped<Self, impl Fn(Self::Value) -> Result<T, Error>> {
         Mapped {
             input: self,
-            transform: Arc::new(transform),
+            transform: Arc::new(move |value| Ok(transform(value))),
+        }
+    }
+
+    /// A failed transformation stops this evaluation and preserves its source error.
+    fn try_map<T, E>(
+        self,
+        transform: impl Fn(Self::Value) -> Result<T, E>,
+    ) -> Mapped<Self, impl Fn(Self::Value) -> Result<T, Error>>
+    where
+        E: error::Error + Send + Sync + 'static,
+    {
+        Mapped {
+            input: self,
+            transform: Arc::new(move |value| transform(value).map_err(Error::output)),
         }
     }
 }
@@ -104,7 +121,7 @@ impl<O: Clone, F> Clone for Mapped<O, F> {
     }
 }
 
-impl<O: Output, F: Fn(O::Value) -> T, T> Output for Mapped<O, F> {
+impl<O: Output, F: Fn(O::Value) -> Result<T, Error>, T> Output for Mapped<O, F> {
     type Value = T;
     type Prepared = Mapped<O::Prepared, F>;
 
@@ -116,11 +133,11 @@ impl<O: Output, F: Fn(O::Value) -> T, T> Output for Mapped<O, F> {
     }
 }
 
-impl<O: PreparedOutput, F: Fn(O::Value) -> T, T> PreparedOutput for Mapped<O, F> {
+impl<O: PreparedOutput, F: Fn(O::Value) -> Result<T, Error>, T> PreparedOutput for Mapped<O, F> {
     type Value = T;
 
     fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<T, Error> {
-        Ok((self.transform)(self.input.evaluate(evaluation)?))
+        (self.transform)(self.input.evaluate(evaluation)?)
     }
 }
 

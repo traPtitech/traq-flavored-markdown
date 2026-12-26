@@ -20,22 +20,26 @@ assert_eq!(custom.with(extensions::math()), v1());
 ```
 
 ```rust
-use traq_markdown::{Runtime, v1, MessageExtractor, PlainTextRenderer};
+use traq_markdown::{Runtime, ast, extract_message, plain_text, v1};
 
-let grammar = Runtime::new().compile(&v1())?;
-let extractor = MessageExtractor::new(Default::default())?;
-let renderer = PlainTextRenderer::new(Default::default())?;
-let parser = grammar.with_output((renderer, extractor))?;
-
+let runtime = Runtime::new();
+let grammar = runtime.compile(&v1())?;
+let output = (plain_text(Default::default()), extract_message(Default::default()));
+let parser = grammar.with_output(&output)?;
 let (text, message) = parser.parse("**hello**")?;
+
+let processor = runtime.prepare(output)?;
+let document = grammar.with_output(ast())?.parse("**hello**")?;
+assert_eq!(processor.process(&document)?.0, text);
 assert_eq!(message.message_markdown, "**hello**");
 assert_eq!(text, "hello");
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 Use `ast()` for a document or `ast().with_syntax()` to capture delimiters.
-Both outputs share the same tree. A syntax document dereferences to a document
-for direct calls to `renderer.render(&document)` or `extractor.extract(&document)`.
+Both outputs share the same tree. Pass a syntax document directly to `processor.process`
+to preserve its markers. If any output needs markers, the processor checks for
+them before running callbacks and returns `Error::MissingSyntax` on a plain document.
 
 ```rust
 use traq_markdown::{ast, Runtime, v1};
@@ -47,8 +51,9 @@ assert_eq!(syntax.syntax_for(node).unwrap().markers.len(), 2);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Map an output to a custom result with `Output::map`. Passing `&output` clones
-its settings when preparing the parser. Ordinary outputs evaluate independently
+Map an output to a custom result with `Output::map` or use `Output::try_map`
+for a fallible transformation. Passing `&output` clones its settings when
+preparing the parser or processor. Ordinary outputs evaluate independently
 each time they occur in a tuple, even when you borrow the same output twice.
 Results can own non-cloneable values or borrow data that outlives the parser.
 

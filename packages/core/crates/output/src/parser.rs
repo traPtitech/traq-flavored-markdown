@@ -40,6 +40,7 @@ impl<P: PreparedOutput> Parser<P> {
                 .parser
                 .parse_with_syntax(source)
                 .map_err(Error::Parse)?;
+
             self.processor.process(&SyntaxDocument(parsed.into()))
         } else {
             let document = self.parser.parse(source).map_err(Error::Parse)?;
@@ -53,6 +54,7 @@ impl<P: PreparedOutput> Parser<P> {
                 .parser
                 .parse_inline_with_syntax(source)
                 .map_err(Error::Parse)?;
+
             self.processor.process(&SyntaxDocument(parsed.into()))
         } else {
             let document = self.parser.parse_inline(source).map_err(Error::Parse)?;
