@@ -45,6 +45,11 @@ The host serializes calls on the instance through response validation.
    Dropping an evicted plan succeeds. A successful grammar configuration
    replaces the entire cache.
 
+For existing documents, use a separate instance. `configure_processor()` takes
+the ordered jobs with both document flags set to false. Each `process()` call
+takes one TFMB frame and returns a TFMR reply containing only the results.
+The host keeps the original document and any matching syntax markers.
+
 Each plan supports 256 distinct native job configurations. Repeated settings
 share a prepared consumer and retain their requested positions in the results.
 Exceeding the limit reports `resource_limit` for `projection_jobs` at the first

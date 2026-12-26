@@ -178,7 +178,9 @@ grammar catalog and limits.
 `grammar.withOutput(output)` prepares the native jobs and orders the Kotlin
 transforms. Each call to `parse` or `parseInline` uses one Rust document for
 all jobs. The runtime transfers the tree to Kotlin when an output requests
-`ast` or `ast.withSyntax()`. Android and JVM share a JNI bridge. iOS uses
+`ast` or `ast.withSyntax()`. A processor prepared by `runtime.prepare(output)`
+uses the same decoders and transformations with the supplied tree. Android
+and JVM share a JNI bridge. iOS uses
 Kotlin/Native cinterop. Both paths copy replies and free native buffers.
 
 The SDK serializes parsing and response validation per grammar. A malformed
@@ -282,11 +284,12 @@ own URL acceptance, image domains, raw HTML, spacing, and presentation adapters.
 The traQ `spacing` feature retains additional source blank lines; empty quote
 visibility belongs to presentation. It is not a legacy API compatibility layer.
 
-TypeScript and Go compile a grammar once per Wasm instance. Each parser
-prepares a typed output plan. Native jobs share one tree and return a document
-when an output needs it. The SDK validates the reply before releasing the
-grammar lock and running host transforms. Reusing the same output inside a
-combined plan evaluates it once per parse.
+TypeScript and Go compile each grammar in its own Wasm instance. Parser jobs
+share one tree and return a document when an output needs it. A processor
+evaluates an existing document directly on the host or sends one TFMB frame
+to a dedicated Wasm instance for all native jobs. The SDK validates the reply
+before releasing the session lock and running host transforms. Reusing an
+output inside a combined plan evaluates it once per parse or process call.
 
 The traQ profile's renderer assembles the HTML handlers. Its `adapters` entry point supplies highlighting and math through
 optional plugin integrations.

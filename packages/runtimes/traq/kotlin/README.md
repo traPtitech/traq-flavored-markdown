@@ -42,6 +42,8 @@ the plain text and attachment IDs from the same document.
 ```kotlin
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.Origin
+import jp.traq.markdown.runtime.traq.extractMessage
+import jp.traq.markdown.runtime.traq.plainText
 import jp.traq.markdown.runtime.traq.withRuntime
 import jp.traq.markdown.sdk.combine
 
@@ -51,9 +53,9 @@ fun previews(sources: List<String>, baseUrl: String): List<Preview> =
     withRuntime { runtime ->
         val origin = Origin(baseUrl)
         val grammar = runtime.compile(v1)
-        val renderer = runtime.createPlainTextRenderer(origin)
-        val attachments = runtime.createMessageExtractor(origin).map { it.attachments }
-        val parser = grammar.withOutput(combine(renderer, attachments, ::Preview))
+        val text = plainText(origin)
+        val attachments = extractMessage(origin).map { it.attachments }
+        val parser = grammar.withOutput(combine(text, attachments, ::Preview))
         sources.map(parser::parse)
     }
 ```
@@ -68,24 +70,24 @@ and `parseInline(source)` return the selected type `T`. Use `parseInline`
 for fragments such as a message title. Import `ast` and `combine` from
 `jp.traq.markdown.sdk` and `references` from `jp.traq.markdown.runtime.traq`.
 
-| Output                                    | Result                                                                     |
-| ----------------------------------------- | -------------------------------------------------------------------------- |
-| `ast`                                     | A read-only `Document`                                                     |
-| `ast.withSyntax()`                        | A `SyntaxDocument` with source markers                                     |
-| `runtime.createPlainTextRenderer(origin)` | Plain text as a `String`                                                   |
-| `runtime.createMessageExtractor(origin)`  | A `MessageExtraction` with Markdown, references, attachments and citations |
-| `references.embeddingPlan`                | A `ReferenceEmbeddingPlan` for resolving names                             |
-| `references.unembeddedSource`             | Markdown with the original reference labels                                |
+| Output                        | Result                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| `ast`                         | A read-only `Document`                                                     |
+| `ast.withSyntax()`            | A `SyntaxDocument` with source markers                                     |
+| `plainText(origin)`           | Plain text as a `String`                                                   |
+| `extractMessage(origin)`      | A `MessageExtraction` with Markdown, references, attachments and citations |
+| `references.embeddingPlan`    | A `ReferenceEmbeddingPlan` for resolving names                             |
+| `references.unembeddedSource` | Markdown with the original reference labels                                |
 
 Use `Origin(baseUrl)` to recognize links to your traQ instance. Omit
 `origin` for the default. The extractor's `messageMarkdown` retains
 Markdown formatting. For plain text with line breaks, pass
-`WhitespacePolicy.PRESERVE` to `createPlainTextRenderer`.
+`WhitespacePolicy.PRESERVE` to `plainText`.
 
 Use `output.map { ... }` to transform a result. Combine two outputs with
 `combine(a, b, ::Pair)` or a constructor such as `::Preview`. You can nest
 combinations and use different renderer settings together. Reusing the
-same output in several places evaluates it once per parse. The runtime
+same output in several places evaluates it once per parse or process call. The runtime
 transfers a document to Kotlin only when an output depends on `ast`
 or `ast.withSyntax()`.
 
@@ -142,19 +144,25 @@ throw `IllegalArgumentException`.
 A `SyntaxDocument` is a [`Document`](../../../core/README.md#kotlin-multiplatform).
 Read its markers with `syntaxFor(node)` and `detachedMarkers`. Spans use UTF-8
 byte offsets. Use `document.slice(span)` to read the original source.
-Documents remain usable after their runtime closes.
+Documents remain usable after their runtime closes. A processor keeps the
+original tree and sends one frame per call for all native jobs. Pass a
+syntax document when the output requires markers. A plain document in that
+case raises `MISSING_SYNTAX` before any transformations run.
 
 ```kotlin
 import jp.traq.markdown.core.Document
 import jp.traq.markdown.runtime.traq.Origin
+import jp.traq.markdown.runtime.traq.extractMessage
+import jp.traq.markdown.runtime.traq.plainText
 import jp.traq.markdown.runtime.traq.WhitespacePolicy
 import jp.traq.markdown.runtime.traq.withRuntime
+import jp.traq.markdown.sdk.combine
 
 fun render(documents: List<Document>, origin: Origin) =
     withRuntime { runtime ->
-        val renderer = runtime.createPlainTextRenderer(origin, WhitespacePolicy.PRESERVE)
-        val extractor = runtime.createMessageExtractor(origin)
-        documents.map { renderer.render(it) to extractor.extract(it) }
+        val output = combine(plainText(origin, WhitespacePolicy.PRESERVE), extractMessage(origin), ::Pair)
+        val processor = runtime.prepare(output)
+        documents.map(processor::process)
     }
 ```
 
@@ -166,10 +174,11 @@ during shutdown. Closing a runtime closes its grammars and processors.
 Closing a grammar closes its parsers. You can close a single parser and
 continue using others that share its grammar.
 
-Create renderers and extractors in the same runtime as the grammar that
-uses them as outputs. A prepared parser keeps its settings after those
-processors close. Each grammar serializes native calls. Kotlin transforms
-run after reply validation, outside the grammar lock.
+The standalone `plainText` and `extractMessage` definitions can be reused
+across runtimes. A renderer or extractor created by a specific runtime
+can also serve as an output in that runtime. Prepared parsers and processors
+keep their settings after the original consumer closes. Kotlin transformations
+run after reply validation, outside the session lock.
 
 - `ValidationError` reports local source and document errors, including
   invalid Unicode (`INVALID_UTF8`) and invalid source edits (`INVALID_EDIT`).
@@ -182,7 +191,7 @@ run after reply validation, outside the grammar lock.
 
 For `RESOURCE_LIMIT`, inspect `resource` and `limit` on the diagnostic.
 `actual` gives the measured usage when available. A failed `compile`,
-`withOutput`, `parse` or `parseInline` sets `operation` on `MarkdownException`
+`withOutput`, `prepare`, `process`, `parse` or `parseInline` sets `operation` on `MarkdownException`
 and `ProtocolException`. The cause retains the backend operation.
 
 Import `jp.traq.markdown.runtime.traq.capabilities` for the grammar catalog

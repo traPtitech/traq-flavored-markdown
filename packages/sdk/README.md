@@ -27,6 +27,30 @@ regenerated from their Rust contracts.
 Run `bun run scripts/generate-bindings.ts sdk` from the repository root to
 regenerate them from the SDK parser contract.
 
+## Choose an input
+
+Build an output from options once. A compiled grammar prepares a parser for
+Markdown source. A runtime prepares a processor for documents that already
+have a tree. Both paths return the type selected by the same output.
+
+| Binding                                                                  | Parse Markdown                    | Process an existing document   |
+| ------------------------------------------------------------------------ | --------------------------------- | ------------------------------ |
+| [TypeScript](../../examples/traq/typescript/01_process.ts)               | `grammar.withOutput(output)`      | `runtime.prepare(output)`      |
+| [Go](../../examples/traq/go/01_process/main.go)                          | `grammar.WithOutput(ctx, output)` | `runtime.Prepare(ctx, output)` |
+| [Kotlin](../../examples/traq/kotlin/src/commonMain/kotlin/01_process.kt) | `grammar.withOutput(output)`      | `runtime.prepare(output)`      |
+| [Rust](../../examples/traq/rust/01_process.rs)                           | `grammar.with_output(&output)`    | `runtime.prepare(output)`      |
+
+Call `parse` with source or `process` with the original document. In Go,
+pass the context first to `Parse` or `Process`. A processor respects the
+grammar used to create the tree. If an output needs syntax markers, capture
+them during parsing and pass the resulting syntax document to the processor.
+Supplying a plain document then reports `missing_syntax` before callbacks run.
+
+Reusing the same output within a combination evaluates it once per call.
+In Rust, use [`.shared()`](../core/crates/output/README.md) to opt in.
+Host transformations run after the native results have been validated.
+A failed transformation stops the remaining steps. The next call starts fresh.
+
 ## Parse Markdown
 
 Applications can [select syntax](#customize-a-grammar) before opening a
@@ -211,8 +235,11 @@ in `close()` and clean up partially opened handles if the factory fails.
   supplies the selected document and syntax flags and ordered jobs once.
   The returned `PreparedBackend` accepts each source and mode and returns
   a TFMR reply with the requested sections and ordered JSON results.
-- Use `binding.output(request, decode)` for a stateless job. For processing
-  existing documents, use `session.openConsumer { ... }` with a
+- Use `binding.output(request, decode)` for a stateless job. For a batch
+  over existing documents, call `session.prepare(output, ::openProcessor)`.
+  The factory receives the jobs once. Its `DocumentBackend` accepts a TFMB
+  frame on each call and returns a TFMR reply containing just the results.
+- For a standalone operation, use `session.openConsumer { ... }` with a
   `DocumentBackend`. The returned `DocumentConsumer` sends a standalone TFMB
   frame from `consume(document)`. Its `output(request, decode)` method
   binds a job to that session. Use `decodeReply` for a JSON envelope.

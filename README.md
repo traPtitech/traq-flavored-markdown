@@ -27,34 +27,50 @@ npm install @traq-flavored-markdown/traq
 ```
 
 The same entry point loads the bundled parser in browsers, Node.js and Bun.
-Configure the processors once and reuse them across messages.
+Choose the results once and reuse them across messages.
 
 ```ts
-import { ast, combine, createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import {
+  ast,
+  combine,
+  createRuntime,
+  extractMessage,
+  plainText,
+  v1
+} from '@traq-flavored-markdown/traq'
 import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
 
-using runtime = await createRuntime()
 const origin = 'https://q.example.test'
-using grammar = runtime.compile(v1)
-const renderer = runtime.createPlainTextRenderer({ origin })
-const extractor = runtime.createMessageExtractor({ origin })
 const view = createMessageView({ origin })
+const output = combine({
+  text: plainText({ origin }),
+  extraction: extractMessage({ origin }),
+  html: view.standard,
+  links: view.resourceLinks,
+  nodeCount: ast.map(document => document.nodeCount)
+})
 
-using parser = grammar.withOutput(
-  combine({
-    text: renderer,
-    extraction: extractor,
-    html: view.standard,
-    links: view.resourceLinks,
-    nodeCount: ast.map(document => document.nodeCount)
-  })
-)
+using runtime = await createRuntime()
+using grammar = runtime.compile(v1)
+using parser = grammar.withOutput(output)
 const { html, links, text, extraction, nodeCount } =
   parser.parse('**Release notes**')
 ```
 
-Use `grammar.withOutput(ast).parse(source)` to obtain an immutable `Document`.
-`renderer.render(document)` and `extractor.extract(document)` reuse it.
+An editor can pass its current `Document` to a processor prepared from the
+same output. For example, the editor might already have a syntax tree for
+an inline title.
+
+```ts
+using reader = grammar.withOutput(ast.withSyntax())
+const title = reader.parseInline('**Draft title**')
+using processor = runtime.prepare(output)
+const preview = processor.process(title)
+```
+
+See the [SDK input guide](packages/sdk/README.md#choose-an-input) for examples in
+TypeScript, Go, Kotlin and Rust.
+
 The [traQ profile](packages/profiles/traq/README.md) provides `v1` as an
 immutable grammar. [Choose a subset of plugins](packages/sdk/README.md#customize-a-grammar)
 with `grammarOf` or derive a grammar from `v1` with `with` and `without`.
