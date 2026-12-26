@@ -193,10 +193,6 @@ jobs:
         name: Restore Linux build outputs
         run: tar -xzf "$RUNNER_TEMP/linux-build.tar.gz"
 
-      - &use-built-wasm
-        name: Use the verified Wasm build for Go tests
-        run: cp packages/runtimes/traq/dist/parser.wasm packages/runtimes/traq/go/parser.wasm
-
       - run: bun ci
 
       - run: bun run typecheck
@@ -293,8 +289,6 @@ jobs:
       - *download-linux-build
 
       - *extract-linux-build
-
-      - *use-built-wasm
 
       - run: bun ci
 

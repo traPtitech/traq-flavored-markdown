@@ -71,8 +71,10 @@ workflow summary.
 
 The workflow checks out that pinned source revision, calculates the next stable
 SemVer version from its root `package.json`, synchronizes and validates npm and
-Go release metadata, and runs `bun run build` to produce the npm distributions
-and bundled Go Wasm. It commits the synchronized manifests,
+Go release metadata, and runs `bun run generate` to update bindings and the
+bundled Go Wasm. It verifies the generated contract while building the npm
+distributions and tests the bundled parser from a separate Go module.
+It commits the synchronized manifests,
 `bun.lock`, `go.work`, Go sums, and tracked Go Wasm to the default branch with
 the message `chore(release): <version>`. It publishes the npm workspaces in
 dependency order derived from their manifests, then publishes

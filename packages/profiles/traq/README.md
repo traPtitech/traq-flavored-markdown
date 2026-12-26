@@ -5,7 +5,7 @@ It starts from [CommonMark](../commonmark/recipes/commonmark.json), removes HTML
 and selects extensions and traQ plugins under the named rule order `traq/v1`.
 For example, `traq/spoiler` uses the `bang` variant for `!!hidden!!`.
 
-Run `bun scripts/generate-bindings.ts profile-traq` after editing the selection.
+Run `bun run generate` after editing the selection.
 The generator applies `without` and `with` once for all four languages. To change
 a delimiter in a later version, derive that version from the previous selection
 and specify the new variant in `with`. Omitted variants keep their inherited value.

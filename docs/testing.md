@@ -28,7 +28,7 @@ reasoned `allow` when a shared file legitimately differs across build targets.
 | -------------------------- | ------------------------------------------------------------------------ |
 | Formatting-only change     | `bun run format:check`                                                   |
 | TypeScript implementation  | `bun run typecheck` and the relevant package test command                |
-| Rust contracts or grammar  | `bun run build`, review generated files, then `bun run check`            |
+| Rust contracts or grammar  | `bun run generate`, review generated files, then `bun run check`         |
 | Go or Wasm behavior        | Build first, then run the affected Go tests                              |
 | Go module dependencies     | `bun run check:go-mod-tidy`                                              |
 | Go module distribution     | `bun run check:go-consumer` after building the SDK                       |
@@ -48,7 +48,7 @@ digest. A separate Vue consumer installs only `vue`,
 direct dependencies. It type-checks the component props and runs the editor
 with the bundled parser in Bun and Node.js.
 
-Go tests execute the built Wasm. If the artifact changes, use `-count=1` for an
+Go tests execute the tracked Wasm. If the artifact changes, use `-count=1` for an
 individual Go test invocation to avoid stale cache results.
 
 `check:go-mod-tidy` runs `go mod tidy` on a temporary copy of each workspace Go
@@ -68,7 +68,10 @@ managed output paths and contents with the checkout. The full check performs
 the same check and compares the tracked Go Wasm's source fingerprint, semantic
 contract, and ABI with the newly built SDK artifact. Generated TypeScript, Go,
 and Kotlin files and `packages/runtimes/traq/go/parser.wasm` are committed.
-Review their diffs and regenerate them from their sources.
+Run `bun run generate` to update them and review the diff. Toolchains can
+produce different binary hashes for the same source and ABI. The external
+Go consumer loads the tracked bytes, compiles v1, parses a message and
+checks resource cleanup.
 
 ## Resource-specific suites
 

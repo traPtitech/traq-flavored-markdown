@@ -69,17 +69,26 @@ func TestBundledRuntime(t *testing.T) {
     if err != nil {
         t.Fatal(err)
     }
-    defer runtime.Close()
+    release := func(close func() error) {
+        t.Cleanup(func() {
+            if err := close(); err != nil {
+                t.Error(err)
+            }
+        })
+    }
+    release(runtime.Close)
 
     grammar, err := runtime.Compile(ctx, tfm.V1())
     if err != nil {
         t.Fatal(err)
     }
+    release(grammar.Close)
 
     renderer, err := runtime.NewPlainTextRenderer(ctx, tfm.PlainTextRendererOptions{})
     if err != nil {
         t.Fatal(err)
     }
+    release(renderer.Close)
 
     strong := tfm.AST().WithSyntax().Map(func(document tfm.SyntaxDocument) (bool, error) {
         node := document.Children()[0]
@@ -98,6 +107,7 @@ func TestBundledRuntime(t *testing.T) {
     if err != nil {
         t.Fatal(err)
     }
+    release(parser.Close)
 
     text, err := parser.ParseInline(ctx, "**outside workspace**")
     if err != nil || text != "outside workspace" {
