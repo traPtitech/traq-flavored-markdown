@@ -495,3 +495,34 @@ test('HTML spelling filters compose with cached search', async () => {
       .totalHits
   ).toBe(3)
 })
+
+test('an evicted chunk failure leaves a newer request for the same page cached', async () => {
+  const metadata = fixtureMetadata(
+    { render: 11, inline: 0, plainText: 0 },
+    1,
+    11
+  )
+  const payload = {
+    render: Array<string>(11).fill('chunk'),
+    inline: [],
+    plainText: []
+  }
+  const stale = Promise.withResolvers<unknown>()
+  let decodes = 0
+  const repository = new ReportRepository({ metadata, payload }, async () => {
+    decodes++
+    return decodes === 1 ? stale.promise : [fixtureRows[0]]
+  })
+
+  const first = repository.loadChunk('render', 0)
+
+  for (let index = 1; index <= 10; index++) {
+    await repository.loadChunk('render', index)
+  }
+
+  const fresh = await repository.loadChunk('render', 0)
+  stale.reject(new Error('stale request'))
+  await expect(first).rejects.toThrow('stale request')
+  expect(await repository.loadChunk('render', 0)).toBe(fresh)
+  expect(decodes).toBe(12)
+})

@@ -28,7 +28,7 @@ import {
 
 export { parseReport, type ReportData } from '../../protocol/report.ts'
 
-type Hit = readonly [number, number]
+type Hit = readonly [chunkIndex: number, rowInChunk: number]
 
 export function readEmbeddedReport(
   document: Pick<Document, 'getElementById'>
@@ -129,7 +129,7 @@ export class ReportRepository {
     try {
       return await task
     } catch (error) {
-      this.chunks.delete(key)
+      if (this.chunks.get(key) === task) this.chunks.delete(key)
       throw error
     }
   }
