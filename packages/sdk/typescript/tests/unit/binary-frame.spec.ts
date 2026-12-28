@@ -12,12 +12,8 @@ import {
   readDocument,
   writeDocument
 } from '../../src/runtime/binary/document.js'
-import {
-  Reader,
-  Writer,
-  compileLayout,
-  invalid
-} from '../../src/runtime/binary/fields.js'
+import { Reader, Writer, invalid } from '../../src/runtime/binary/io.js'
+import { compileLayout } from '../../src/runtime/binary/layout.js'
 import { readReply } from '../../src/runtime/binary/reply.js'
 
 test.each(layouts)('TFMB layout: $name', ({ layout, sourceText, valid }) => {
@@ -75,6 +71,21 @@ test('record fields are own properties even when their names are inherited', () 
   expect(() => codec.write(writer, { __proto__: { id: 7 }, other: 1 })).toThrow(
     /TFMB/
   )
+})
+
+test('TFMB floats use little-endian finite doubles', () => {
+  const { codec } = compileLayout([['number', 'float']]).kinds[0]!
+  const writer = new Writer(0, 8, new ByteBudget(8, invalid))
+  codec.write(writer, -1.5)
+  expect(writer.bytes).toEqual(Uint8Array.of(0, 0, 0, 0, 0, 0, 248, 191))
+  expect(codec.read(new Reader(writer.bytes))).toBe(-1.5)
+
+  for (const value of [NaN, Infinity, -Infinity]) {
+    const bytes = new Uint8Array(8)
+    new DataView(bytes.buffer).setFloat64(0, value, true)
+    expect(() => codec.read(new Reader(bytes))).toThrow(/TFMB/)
+    expect(() => codec.write(writer, value)).toThrow(/TFMB/)
+  }
 })
 
 test('arrays of empty records consume element budget even with zero encoded width', () => {

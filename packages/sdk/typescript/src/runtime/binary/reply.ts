@@ -7,7 +7,8 @@ import {
   replyMagic
 } from '../../generated/frame.js'
 import { readDocument } from './document.js'
-import { type Layout, Reader, decoder, invalid } from './fields.js'
+import { Reader, decoder, invalid } from './io.js'
+import type { Layout } from './layout.js'
 
 function readSyntax(bytes: Uint8Array, count: number) {
   const r = new Reader(bytes)
