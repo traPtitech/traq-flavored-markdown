@@ -128,6 +128,24 @@ it('cancels a stale edit even if the initial selection is restored', async () =>
   expect(editor.undo()).toBe(false)
 })
 
+it('keeps Redo when a draft cancels its text changes and moves only the selection', () => {
+  const { editor } = mounted({ document: { source: 'abc' } })
+  editor.insert('!')
+  expect(editor.undo()).toBe(true)
+
+  const changed = editor.edit(edit => {
+    edit.insert('x')
+    edit.delete(selection.range(0, 1))
+    edit.setSelection(selection.range(3, 1))
+  })
+
+  expect(changed).toBe(true)
+  expect(editor.snapshot.selection).toEqual(selection.range(3, 1))
+  expect(editor.undo()).toBe(false)
+  expect(editor.redo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('!abc')
+})
+
 it('separates typing triggered synchronously by a change listener from the published edit', () => {
   const { editor } = mounted({ config: { markdown: markdownServices } })
 

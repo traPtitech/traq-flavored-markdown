@@ -88,7 +88,15 @@ export function createDraft<R>(
 
   return {
     edit: Object.freeze(edit),
-    transaction,
+    result() {
+      if (!transaction.doc.eq(state.doc)) return transaction
+      if (transaction.selection.eq(state.selection)) return
+      if (!transaction.docChanged) return transaction
+
+      // Cancelling intermediate steps must preserve Redo and pending paste positions.
+      const selection = transaction.selection.getBookmark().resolve(state.doc)
+      return state.tr.setSelection(selection)
+    },
     close() {
       open = false
     }

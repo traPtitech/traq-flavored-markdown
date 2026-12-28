@@ -377,6 +377,27 @@ describe('paste reservations', () => {
     expect(read()).toBe('b')
   })
 
+  it('keeps a reserved selection when intermediate replacements cancel out', async () => {
+    const { editor, send, first, signals, read } = setup()
+    editor.setSelection(selection.range(0, 1))
+    send('A')
+
+    editor.edit(edit => {
+      edit.insert('temporary')
+      edit.replace(selection.range(0, edit.snapshot.selection.head), 'X')
+    })
+
+    expect(editor.snapshot.selection).toEqual(selection.cursor(1))
+    expect(signals[0]?.aborted).toBe(false)
+    first.resolve('converted')
+    await Promise.resolve()
+
+    expect(read()).toBe('converted')
+    expect(editor.undo()).toBe(true)
+    expect(read()).toBe('X')
+    expect(editor.undo()).toBe(false)
+  })
+
   it('undoes later typing before cancelling the most recent pending paste', async () => {
     const { send, read, first, second, editor, signals } = setup()
     send('A')

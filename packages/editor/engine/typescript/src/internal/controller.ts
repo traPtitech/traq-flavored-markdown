@@ -118,15 +118,8 @@ export function createController<R>(access: ControllerOptions<R>) {
         return false
       }
 
-      const { transaction } = draft
-      if (
-        transaction.doc.eq(editor.state.doc) &&
-        transaction.selection.eq(editor.state.selection)
-      ) {
-        return false
-      }
-
-      return dispatchEdit(editor, transaction, kind)
+      const transaction = draft.result()
+      return transaction ? dispatchEdit(editor, transaction, kind) : false
     }
 
     function fail(error: unknown): false {
