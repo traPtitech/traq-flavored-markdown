@@ -16,9 +16,7 @@ use markdown_runtime_abi_wasm::{
     WasmLimits,
     contracts::{ParserContract, parser_contract, projection},
 };
-use std::{fs, path::Path};
 use traq_markdown_grammar::bindings::{GrammarCatalog, syntax_catalog};
-use traq_markdown_grammar::{commonmark, minimal, v1};
 use traq_markdown_processing::extraction::{MessageExtraction, MessageExtractorOptions};
 use traq_markdown_processing::presets::traq::embedding::ReferenceEmbeddingPlan;
 use traq_markdown_processing::rendering::PlainTextRendererOptions;
@@ -34,25 +32,8 @@ fn main() -> markdown_contract_export::Result<()> {
     let directory = std::env::args_os()
         .nth(1)
         .ok_or("Pass the output directory")?;
-    let directory = Path::new(&directory);
-    let profiles = [
-        ("minimal", minimal()),
-        ("commonmark", commonmark()),
-        ("v1", v1()),
-    ];
-    let mut recipes = std::collections::BTreeMap::new();
 
-    for (name, grammar) in &profiles {
-        grammar.builder(syntax_catalog())?.resolve()?;
-        recipes.insert(name, grammar.configuration());
-    }
-
-    write(directory, &artifact_contract()?)?;
-    fs::write(
-        directory.join("recipes.json"),
-        serde_json::to_vec_pretty(&recipes)?,
-    )?;
-    Ok(())
+    write(directory, &artifact_contract()?)
 }
 
 fn artifact_contract() -> markdown_contract_export::Result<

@@ -119,7 +119,7 @@ export async function buildWorkspace({
       wasm: async () => {
         const { buildTraqWasm } =
           await import('../../../packages/runtimes/traq/scripts/build.ts')
-        return buildTraqWasm(await generation.traqContract(), check)
+        return buildTraqWasm(await generation.runtimeContract(), check)
       },
       metadata: async () => {
         const { writeWasmContract } =

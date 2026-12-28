@@ -24,7 +24,6 @@ import { processingFiles } from '../../../sdk/scripts/codegen/processing.ts'
 import { extensionProtocolId } from '../../../sdk/scripts/contract-identity.ts'
 import { exportNativeAbi } from './native-abi.ts'
 import { nativeContractId } from './native-contract.ts'
-import { exportNodeContracts } from './node-contracts.ts'
 
 const processingExtensionName = 'traq.processing'
 
@@ -89,11 +88,8 @@ export function validateProjectionContracts(manifest: ArtifactManifest) {
   }
 }
 
-export async function planTraqBindings(input?: string) {
-  const manifest = await readManifest(
-    input ?? (await exportNodeContracts()),
-    parseArtifactManifest
-  )
+export async function planTraqBindings(input: string) {
+  const manifest = await readManifest(input, parseArtifactManifest)
   const { originBytes, projectionJobs } = manifest.processingLimits
 
   if (originBytes === undefined || projectionJobs === undefined) {

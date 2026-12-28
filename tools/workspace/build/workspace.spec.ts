@@ -130,12 +130,12 @@ test('selective builds generate only artifacts reachable from the requested pack
   expect(calls).not.toContain('typescript:editor-traq')
 })
 
-test('SDK build modules load without runtime sources or built workspace packages', async () => {
+test('SDK bootstrap and profile planning work without runtime sources or built packages', async () => {
   await withTempDirectory('build-bootstrap-', async root => {
-    // Bootstrap the SDK without runtime scripts, workspace links or build outputs.
     for (const directory of [
       'tools/workspace',
       'tools/contracts',
+      'packages/profiles/traq/scripts',
       'packages/sdk/scripts',
       'packages/sdk/typescript/src/generated'
     ]) {
@@ -153,10 +153,29 @@ test('SDK build modules load without runtime sources or built workspace packages
         '--eval',
         `
           import assert from 'node:assert/strict'
+          import { mock } from 'bun:test'
+
+          const recipe = { order: 'test', plugins: [] }
+          mock.module('./tools/contracts/io/io.ts', () => ({
+            runCommand(args) {
+              assert.ok(args.includes('traq-markdown-features'))
+              return {
+                env() { return this },
+                json() { return { minimal: recipe, commonmark: recipe, v1: recipe } }
+              }
+            },
+            readManifest() { throw new Error('Unexpected runtime manifest') }
+          }))
+
+          const { createBindingGeneration } = await import('./tools/workspace/generate.ts')
           const { buildWorkspace } = await import('./tools/workspace/build/workspace.ts')
           const { planSdkBindings } = await import('./packages/sdk/scripts/generate-bindings.ts')
           assert.equal(typeof buildWorkspace, 'function')
           assert.equal(typeof planSdkBindings, 'function')
+
+          const profile = await createBindingGeneration().planBindings('profile-traq')
+          assert.deepEqual([...profile.owners], ['profile-traq'])
+          assert.equal(profile.outputs.size, 3)
         `
       ],
       { cwd: root, stdout: 'pipe', stderr: 'pipe' }

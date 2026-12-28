@@ -977,6 +977,7 @@ dependencies = [
  "markdown-traq-contracts",
  "markdown-traq-syntax",
  "markdown-traq-text",
+ "serde_json",
 ]
 
 [[package]]

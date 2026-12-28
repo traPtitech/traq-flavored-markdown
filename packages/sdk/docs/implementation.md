@@ -26,9 +26,9 @@ the standard order with traQ rules. Both `minimal` (core only) and `v1`
 use this `traq/v1` order. The full `commonmark` selection uses the
 `commonmark` order.
 
-The [Rust exporter](../../runtimes/traq/crates/wasm/src/bin/export-node-contracts.rs)
-resolves all three selections against the runtime catalog and writes their
-configurations to `recipes.json`. The [profile generator](../../profiles/traq/scripts/generate-bindings.ts)
+The [Rust exporter](../../profiles/traq/crates/features/src/bin/export-traq-recipes.rs)
+resolves all three selections against the profile’s syntax catalog.
+The [profile generator](../../profiles/traq/scripts/generate-bindings.ts)
 turns those configurations into immutable grammar values for TypeScript, Go
 and Kotlin.
 

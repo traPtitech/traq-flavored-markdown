@@ -11,7 +11,6 @@ import {
   planCoreContracts,
   planPluginContracts
 } from './generation/contracts.ts'
-import { readJson } from './infrastructure/json.ts'
 import { readNpmPackageGraph } from './package-graph.ts'
 import { type PackageName, repositoryRoot } from './paths.ts'
 
@@ -22,16 +21,48 @@ const contractPackages: ReadonlySet<string> = new Set(
 const isContractPackage = (name: string): name is ContractPackage =>
   contractPackages.has(name)
 
-async function exportTraqContract() {
+async function exportRuntimeContract() {
   const { exportNodeContracts } =
     await import('../../packages/runtimes/traq/scripts/node-contracts.ts')
   return exportNodeContracts()
 }
 
-/** Profile, runtime and Wasm consume the same export within a build. */
+/** Runtime bindings and Wasm share one contract export per build. */
 export function createBindingGeneration() {
   let contract: Promise<string> | undefined
-  const traqContract = () => (contract ??= exportTraqContract())
+  const runtimeContract = () => (contract ??= exportRuntimeContract())
+
+  async function planBindings(packageName: PackageName, input?: string) {
+    if (packageName === 'core') return planCoreContracts()
+
+    if (packageName === 'profile-traq') {
+      const { generateProfileBindings } =
+        await import('../../packages/profiles/traq/scripts/generate-bindings.ts')
+
+      return generateProfileBindings()
+    }
+
+    if (!hasBindings(packageName)) {
+      return new OutputManifest()
+    }
+
+    if (packageName === 'sdk') {
+      return planSdkBindings(input)
+    }
+
+    if (packageName === 'runtime-traq') {
+      const { planTraqBindings } =
+        await import('../../packages/runtimes/traq/scripts/generate-bindings.ts')
+
+      return planTraqBindings(input ?? (await runtimeContract()))
+    }
+
+    if (isContractPackage(packageName)) {
+      return planPluginContracts(packageName)
+    }
+
+    throw new Error('Unknown generation target: ' + packageName)
+  }
 
   async function generateBindings(
     packageName?: PackageName,
@@ -43,12 +74,9 @@ export function createBindingGeneration() {
       : (await readNpmPackageGraph()).graph.order
     const plan = new OutputManifest()
 
+    const directory = input ? path.resolve(input) : undefined
+
     for (const owner of owners) {
-      const directory = input
-        ? path.resolve(input)
-        : owner === 'profile-traq' || owner === 'runtime-traq'
-          ? await traqContract()
-          : undefined
       plan.merge(await planBindings(owner, directory))
     }
 
@@ -56,38 +84,7 @@ export function createBindingGeneration() {
     return plan
   }
 
-  return { generateBindings, traqContract }
-}
-
-async function planBindings(packageName: PackageName, input?: string) {
-  if (packageName === 'core') return planCoreContracts()
-
-  if (packageName === 'profile-traq') {
-    const { planProfileBindings } =
-      await import('../../packages/profiles/traq/scripts/generate-bindings.ts')
-    if (!input) throw new Error('Missing resolved traQ contract')
-    return planProfileBindings(await readJson(path.join(input, 'recipes.json')))
-  }
-
-  if (!hasBindings(packageName)) {
-    return new OutputManifest()
-  }
-
-  if (packageName === 'sdk') {
-    return planSdkBindings(input)
-  }
-
-  if (packageName === 'runtime-traq') {
-    const { planTraqBindings } =
-      await import('../../packages/runtimes/traq/scripts/generate-bindings.ts')
-    return planTraqBindings(input)
-  }
-
-  if (isContractPackage(packageName)) {
-    return planPluginContracts(packageName)
-  }
-
-  throw new Error('Unknown generation target: ' + packageName)
+  return { planBindings, generateBindings, runtimeContract }
 }
 
 export async function generateBindings(
@@ -108,7 +105,8 @@ export async function generateWorkspace() {
 
   const { generateBundledWasm } =
     await import('../../packages/runtimes/traq/scripts/build.ts')
-  await generateBundledWasm(await generation.traqContract())
+
+  await generateBundledWasm(await generation.runtimeContract())
 }
 
 export async function main() {

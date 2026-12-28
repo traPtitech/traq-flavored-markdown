@@ -3,13 +3,17 @@ import {
   lines,
   sourceFile
 } from '../../../../tools/contracts/emitters/source.ts'
+import { runCommand } from '../../../../tools/contracts/io/io.ts'
 import { OutputManifest } from '../../../../tools/contracts/io/output-manifest.ts'
 import {
   jsonArray,
   jsonObject,
   jsonString
 } from '../../../../tools/workspace/infrastructure/json.ts'
-import { kotlinSource } from '../../../../tools/workspace/paths.ts'
+import {
+  cargoTargetDirectory,
+  kotlinSource
+} from '../../../../tools/workspace/paths.ts'
 
 const grammarNames = {
   minimal: 'minimalGrammar',
@@ -67,6 +71,24 @@ function kotlinGrammar({ name, order, plugins }: Recipe) {
     }),
     ')'
   )
+}
+
+export async function generateProfileBindings() {
+  const recipes: unknown = await runCommand([
+    'cargo',
+    'run',
+    '--locked',
+    '-p',
+    'traq-markdown-features',
+    '--features',
+    'contracts',
+    '--bin',
+    'export-traq-recipes'
+  ])
+    .env({ ...Bun.env, CARGO_TARGET_DIR: cargoTargetDirectory() })
+    .json()
+
+  return planProfileBindings(recipes)
 }
 
 export function planProfileBindings(input: unknown) {
