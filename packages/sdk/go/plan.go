@@ -76,7 +76,7 @@ func (jobs projections) snapshot(extensions negotiatedExtensions, transfer *docu
 }
 
 // The document section is requested only when the host needs a newly parsed tree.
-func (p *preparedOutput[T]) decode(layout *ast.Layout, raw []byte, source string, transfer documentOutput, values []any) (parseReply, error) {
+func (p *preparedOutput[T]) readReply(layout *ast.Layout, raw []byte, source string, transfer documentOutput) (parseReply, error) {
 	if len(p.decoders) == 0 {
 		if transfer == documentWithSyntax {
 			return readParseReply(layout, raw, source, documentWithSyntax, nil)
@@ -86,18 +86,22 @@ func (p *preparedOutput[T]) decode(layout *ast.Layout, raw []byte, source string
 		return parseReply{frame: frame}, err
 	}
 
-	reply, err := readParseReply(layout, raw, source, transfer, new(len(p.decoders)))
-	if err != nil {
-		return parseReply{}, err
-	}
+	return readParseReply(layout, raw, source, transfer, new(len(p.decoders)))
+}
 
+// Projection decoders receive owned data and may reenter the same session.
+func (p *preparedOutput[T]) decodeProjections(ctx context.Context, source string, reply parseReply, values []any) error {
 	for i, decode := range p.decoders {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		if err := decode(source, reply.parts[i], values); err != nil {
-			return parseReply{}, err
+			return err
 		}
 	}
 
-	return reply, nil
+	return ctx.Err()
 }
 
 // Host steps may close and reenter the owner. All session locks have been released.

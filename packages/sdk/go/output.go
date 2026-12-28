@@ -152,8 +152,8 @@ type projection struct {
 }
 
 // NativeOutput connects a runtime extension to the output planner.
-// The request validates its options before encoding. The wire decoder runs
-// under the session lock and must be pure.
+// The request validates its options before encoding. The decoder receives an owned
+// projection after the session lock is released and may reenter the session.
 func NativeOutput[T any](extension spi.WasmExtension, operations spi.OutputOperations, request func() (any, error), decode func(string, []byte) (T, error)) Output[T] {
 	if request == nil || decode == nil {
 		return Output[T]{}

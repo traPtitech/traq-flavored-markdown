@@ -113,16 +113,15 @@ func (p *parsePlan[T]) parse(ctx context.Context, source string, mode uint64) (T
 		return zero, &Error{Code: ErrorCodeDisposed, Operation: operation, Message: "parser is closed"}
 	}
 
-	call := evaluation{values: make([]any, p.size)}
 	reply, err := wasm.ParsePrepared(ctx, p.native, source, mode, func(raw []byte) (parseReply, error) {
-		return p.decode(p.grammar.layout, raw, source, p.document, call.values)
+		return p.readReply(p.grammar.layout, raw, source, p.document)
 	})
 	if err != nil {
 		return zero, wasm.WithOperation(err, operation)
 	}
 
-	// Payload factories and user callbacks may close or reenter this grammar.
-	if err := ctx.Err(); err != nil {
+	call := evaluation{values: make([]any, p.size)}
+	if err := p.decodeProjections(ctx, source, reply, call.values); err != nil {
 		return zero, wasm.WithOperation(err, operation)
 	}
 

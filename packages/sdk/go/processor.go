@@ -100,10 +100,15 @@ func (p *Processor[T]) Process(ctx context.Context, document Document) (T, error
 
 	call := evaluation{document: document, values: make([]any, plan.size)}
 	if plan.native != nil {
-		_, err := wasm.CallDecoded(ctx, plan.native, plan.operation, frame, func(raw []byte) (parseReply, error) {
-			return plan.decode(plan.runtime.layout, raw, document.Source(), noDocument, call.values)
+		source := document.Source()
+		reply, err := wasm.CallDecoded(ctx, plan.native, plan.operation, frame, func(raw []byte) (parseReply, error) {
+			return plan.readReply(plan.runtime.layout, raw, source, noDocument)
 		})
 		if err != nil {
+			return zero, wasm.WithOperation(err, "process")
+		}
+
+		if err := plan.decodeProjections(ctx, source, reply, call.values); err != nil {
 			return zero, wasm.WithOperation(err, "process")
 		}
 	} else if _, err := p.openPlan(ctx); err != nil {
