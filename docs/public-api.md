@@ -1,0 +1,81 @@
+# Public API and runtime integration
+
+Choose the entry point by the work your code owns.
+
+| Task                                              | Entry point             | Example                                                                                                                                                                                                                   |
+| ------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Parse messages, render text or extract references | Bundled traQ runtime    | [TypeScript](../examples/traq/typescript/01_process.ts), [Go](../examples/traq/go/01_process/main.go), [Rust](../examples/traq/rust/01_process.rs), [Kotlin](../examples/traq/kotlin/src/commonMain/kotlin/01_process.kt) |
+| Select plugins or change a grammar                | Grammar and plugin APIs | [Custom grammar](../examples/traq/typescript/03_grammar.ts)                                                                                                                                                               |
+| Derive or combine results                         | Output API              | [Reusable Rust consumer](../examples/traq/rust/07_custom_output.rs)                                                                                                                                                       |
+| Connect a runtime, codec or native extension      | Runtime SPI             | [SDK integration guide](../packages/sdk/README.md#runtime-extensions)                                                                                                                                                     |
+
+## Application and extension APIs
+
+Applications own the lifetime of a runtime. Compile a grammar once, choose
+outputs for each parser and reuse it across messages. For existing documents,
+prepare a processor with the same output definition. Use the syntax-aware AST
+when a transformation needs source markers.
+
+Use `map` for a synchronous transformation. Combine output definitions to
+share one parse. For example, a TypeScript application can compute a summary
+from the same plain text it displays.
+
+```ts
+import {
+  combine,
+  createRuntime,
+  plainText,
+  v1
+} from '@traq-flavored-markdown/traq'
+
+const text = plainText()
+const summary = combine({
+  text,
+  preview: text.map(value => Array.from(value).slice(0, 80).join(''))
+})
+
+using runtime = await createRuntime()
+using grammar = runtime.compile(v1)
+using parser = grammar.withOutput(summary)
+const message = parser.parse('**Release notes**')
+```
+
+The execution plan belongs to the library. The following differences reflect
+the ownership and error handling conventions of each language.
+
+| Language   | Compose outputs                                | Reuse one computation within a call  | Lifetime and errors                            |
+| ---------- | ---------------------------------------------- | ------------------------------------ | ---------------------------------------------- |
+| TypeScript | `combine({ ... })` and `.map()`                | Reuse an output object               | `using` or `dispose()`, synchronous exceptions |
+| Rust       | Tuples, `.map()` and `.try_map()`              | Clone or borrow a `.shared()` handle | Owned values, `Result` and `Error::source()`   |
+| Go         | `tfm.Combine` and `.Map`                       | Reuse the output definition          | Context, explicit errors and `Close()`         |
+| Kotlin     | `combine` with an assembly function and `.map` | Reuse the output definition          | `withRuntime` and exceptions                   |
+
+Rust consumers with initialization use `output::prepared(create, evaluate)`.
+The [byte limit example](../examples/traq/rust/07_custom_output.rs) parses
+the configured limit during preparation and shares the resulting count between
+two outputs. Each parser or processor prepares its own state.
+
+## Runtime SPI
+
+The runtime service provider interface (SPI) is for authors who supply a
+backend, connect a Wasm extension or construct documents from decoded data.
+It follows the runtime contracts and may change independently of the
+application and extension APIs. Keep these imports in the integration layer.
+Test that layer against the matching SDK and runtime artifacts when upgrading.
+
+- TypeScript applications can accept `Runtime` from `@traq-flavored-markdown/sdk`.
+  Use `RuntimeImplementation` and `createRuntime` from `sdk/spi` for a custom
+  Wasm runtime, `traq/spi` for the processing descriptor and `core/spi` for
+  decoded document inputs.
+- Rust runtime authors use `markdown_grammar` for catalog construction and
+  `traq_markdown_grammar::bindings` for the bundled catalog and configuration
+  types. The native output API manages preparation and shared evaluation.
+- Go runtime authors use `markdown.NativeOutput` and `(*markdown.Runtime).OpenExtension`
+  with descriptors from `packages/sdk/go/spi`. Application code imports the
+  root `tfm` package.
+- Kotlin backend implementations opt in to `RuntimeImplementationApi`. Keep
+  platform handles behind the SDK backend interfaces, as in the
+  [in-memory backend test](../packages/sdk/kotlin/src/commonTest/kotlin/jp/traq/markdown/sdk/spi/RuntimeBindingTest.kt).
+
+The [SDK implementation guide](../packages/sdk/docs/implementation.md) describes
+the wire format, artifact identity and the responsibilities of each host.

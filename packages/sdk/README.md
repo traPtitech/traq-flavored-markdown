@@ -12,6 +12,9 @@ supplies the engine and matching AST contracts.
 For traQ HTML, styles, and editor policy, see the [traQ profile](../profiles/traq/README.md).
 For native extraction and plain-text rendering, see the [traQ runtime](../runtimes/traq/README.md).
 
+See [Public API and runtime integration](../../docs/public-api.md) for the
+supported extension points and language-specific ownership rules.
+
 ## Contents
 
 | Location                                | Purpose                                    |

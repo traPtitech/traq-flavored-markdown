@@ -21,6 +21,10 @@ path = "03_grammar.rs"
 name = "04_syntax"
 path = "04_syntax.rs"
 
+[[bin]]
+name = "07_custom_output"
+path = "07_custom_output.rs"
+
 [dependencies]
 traq-markdown = { path = "../../../packages/runtimes/traq/crates/traq-markdown" }
 
