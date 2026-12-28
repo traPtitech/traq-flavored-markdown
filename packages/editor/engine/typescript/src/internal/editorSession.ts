@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/core'
 import type { EditorState } from '@tiptap/pm/state'
 
 import type {
+  EditorErrorEvent,
   EditorMode,
   EditorMount,
   EditorMountOptions
@@ -15,9 +16,9 @@ import {
 
 const hosts = new WeakSet<HTMLElement>()
 
-export function createEditorMount<R>(options: {
+export function createEditorSession<R>(options: {
   editor: () => Editor
-  disposed: () => boolean
+  generation: () => object
   readonly: () => boolean
   singleLine: () => boolean
   mode: () => EditorMode
@@ -26,6 +27,29 @@ export function createEditorMount<R>(options: {
   afterMount: () => void
   beforeUnmount: () => void
 }) {
+  function channel<T>() {
+    const listeners = new Set<(event: T) => void>()
+
+    return {
+      subscribe(listener: (event: T) => void) {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      emit(event: T) {
+        const current = options.generation()
+
+        for (const listener of [...listeners]) {
+          if (current !== options.generation()) return
+          if (listeners.has(listener)) listener(event)
+        }
+      },
+      clear: () => listeners.clear()
+    }
+  }
+
+  const errors = channel<EditorErrorEvent>()
+  const compositionEnd = channel<void>()
+  let disposed = false
   let active: (EditorMount & { host: HTMLElement }) | undefined
   let events: EditorMountOptions<R> | undefined
   let attributes: Readonly<Record<string, string>> = {}
@@ -53,7 +77,7 @@ export function createEditorMount<R>(options: {
     host: HTMLElement,
     bindings: EditorMountOptions<R> = {}
   ): EditorMount {
-    if (options.disposed()) throw new Error('Editor has been disposed')
+    if (disposed) throw new Error('Editor has been disposed')
 
     if (active || hosts.has(host)) {
       throw new Error('Editor or host already mounted')
@@ -101,6 +125,16 @@ export function createEditorMount<R>(options: {
 
   return {
     mount,
+    errors,
+    compositionEnd,
+    disposed: () => disposed,
+    dispose() {
+      if (disposed) return
+      disposed = true
+      errors.clear()
+      compositionEnd.clear()
+      active?.dispose()
+    },
     installDocument(state: EditorState) {
       const editor = options.editor()
       // Late IME input belongs to the original contenteditable.
@@ -123,9 +157,6 @@ export function createEditorMount<R>(options: {
     },
     get events() {
       return events
-    },
-    unmount() {
-      active?.dispose()
     },
     attributes: ({ doc }: EditorState) => ({
       role: 'textbox',

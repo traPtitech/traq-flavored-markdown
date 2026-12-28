@@ -246,6 +246,32 @@ it('preserves the source change when cancellation moves the caret', async () => 
   expect(editor.snapshot.selection).toEqual(selection.cursor(0))
 })
 
+it('keeps the document opened by a synchronous suggestion abort handler', () => {
+  const query = Promise.withResolvers<undefined>()
+  const { editor } = mounted({
+    document: { key: 'same', source: 'old' },
+    config: {
+      suggestions: {
+        query({ signal }) {
+          signal.addEventListener(
+            'abort',
+            () => editor.openDocument({ key: 'same', source: 'newest' }),
+            { once: true }
+          )
+
+          return query.promise
+        }
+      }
+    }
+  })
+  editor.element!.focus()
+
+  editor.openDocument({ key: 'same', source: 'superseded' })
+
+  expect(editor.snapshot.document.source).toBe('newest')
+  query.resolve(undefined)
+})
+
 it('stops delivering changes when a listener disposes the editor', () => {
   const { editor } = mounted()
   const listener = vi.fn()

@@ -10,10 +10,11 @@ import type {
   SuggestionMenuState,
   SuggestionResult
 } from '../types.js'
-import type { CaptureError } from './editorEvents.js'
+import type { CaptureError } from './documentSession.js'
 import { hasInsertion } from './input/commands.js'
 import { documentToProjectedRange } from './input/coordinates.js'
 import { editorTextBetween } from './input/text.js'
+import { observe } from './observe.js'
 
 interface Request<R> {
   provider: EditorSuggestions<R>
@@ -56,8 +57,12 @@ export function createSuggestionController<R>(options: {
     const request = pending
     pending = undefined
     deferred = undefined
-    publish(undefined)
-    request?.controller.abort()
+    try {
+      publish(undefined)
+    } finally {
+      request?.controller.abort()
+    }
+
     return visible
   }
 
@@ -208,9 +213,10 @@ export function createSuggestionController<R>(options: {
       })
 
       if (result && 'then' in result) {
-        void result
-          .then(value => show(request, value))
-          .catch(cause => fail(request, cause))
+        observe(result, request.controller.signal, {
+          ready: value => show(request, value),
+          fail: cause => fail(request, cause)
+        })
       } else {
         show(request, result)
       }

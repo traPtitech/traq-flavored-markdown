@@ -9,7 +9,8 @@ import type { EditorView } from '@tiptap/pm/view'
 
 import type { PasteContent } from '../../clipboard.js'
 import type { InputPart } from '../../types.js'
-import type { CaptureError } from '../editorEvents.js'
+import type { CaptureError } from '../documentSession.js'
+import { observe } from '../observe.js'
 import { hasInsertion } from './commands.js'
 import { type DocumentRange, checkedDocumentRange } from './coordinates.js'
 import { editInput } from './editOperation.js'
@@ -25,27 +26,6 @@ interface PendingPaste<R> {
 
 const sameRange = (left: DocumentRange, right: DocumentRange) =>
   left.from === right.from && left.to === right.to
-
-// A host conversion can outlive the editor even if the host ignores cancellation.
-function observe<T>(
-  result: Promise<T>,
-  signal: AbortSignal,
-  callbacks: { ready(value: T): void; fail(error: unknown): void } | undefined
-) {
-  const release = () => {
-    callbacks = undefined
-  }
-
-  if (signal.aborted) release()
-  else {
-    signal.addEventListener('abort', release, { once: true })
-  }
-
-  void result
-    .then(value => callbacks?.ready(value))
-    .catch(error => callbacks?.fail(error))
-    .finally(release)
-}
 
 /** The paste belongs to its original target, even when the caret has moved on. */
 export function createPasteQueue<R>(options: {
@@ -230,7 +210,10 @@ export function createPasteQueue<R>(options: {
       return true
     },
     cancelAll() {
-      for (const request of pending) cancel(request)
+      const previous = [...pending]
+      pending.clear()
+
+      for (const request of previous) request.controller.abort()
     }
   }
 }
