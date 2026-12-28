@@ -1,7 +1,10 @@
+import {
+  type EditorReferences,
+  type InputPart,
+  partsToProjectedText
+} from '@traq-flavored-markdown/editor-core'
 import { isLiteralSource } from '@traq-flavored-markdown/editor-traq'
 
-import { partsToProjectedText } from '../../src/projection.js'
-import type { EditorReferences, InputPart } from '../../src/types.js'
 import { analyzeMarkdownSource } from './markdown.js'
 import {
   type TestReference,

@@ -121,8 +121,10 @@ export function validateDevelopmentDependency({
     const sharedFixture =
       path.extname(resolved) === '.json' && isWithin(fixturesRoot, resolved)
     const sharedHelper = sharedHelpers && isWithin(sharedHelpers, resolved)
+    const localRoot =
+      sharedHelpers && isWithin(sharedHelpers, file) ? sharedHelpers : root
 
-    if (!isWithin(root, resolved) && !sharedFixture && !sharedHelper) {
+    if (!isWithin(localRoot, resolved) && !sharedFixture && !sharedHelper) {
       throw new Error(file + ': import escapes package ownership: ' + specifier)
     }
 

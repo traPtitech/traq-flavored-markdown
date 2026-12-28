@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { markdownFormats, renderMarkdown } from '../helpers/markdown.js'
+import { markdownLayout } from '../../src/internal/markdown/formats.js'
+import { analyzeMarkdownSource, renderMarkdown } from '../helpers/markdown.js'
+
+const markdownFormats = (source: string) =>
+  markdownLayout(analyzeMarkdownSource(source)).formats
 
 const inspect = (source: string) =>
   markdownFormats(source).map(format => ({

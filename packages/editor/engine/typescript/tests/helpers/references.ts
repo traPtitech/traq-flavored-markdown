@@ -1,4 +1,7 @@
-import type { InputPart, ReferenceCodec } from '../../src/types.js'
+import type {
+  InputPart,
+  ReferenceCodec
+} from '@traq-flavored-markdown/editor-core'
 
 // A test-host format deliberately independent of traQ's reference JSON.
 export type TestReference = Readonly<{ key: string; label: string }>

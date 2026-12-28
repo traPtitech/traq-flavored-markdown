@@ -50,7 +50,9 @@ configuration files. Package tests may import their own internals. Consumers
 outside the package use its exports. TypeScript tests and examples declare
 development dependencies in their owning manifest, and may import shared JSON
 fixtures from `tests/fixtures`. Vue component tests also share the fixtures in
-`packages/editor/engine/typescript/tests/helpers`. Packages expose built
+`packages/editor/engine/typescript/tests/helpers`. These helpers use sibling
+fixtures and public package exports. Engine-specific assertions stay in the
+engine tests that exercise the implementation. Packages expose built
 JavaScript and declarations through their npm exports.
 
 ```text
