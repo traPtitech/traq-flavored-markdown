@@ -104,10 +104,10 @@ func (value *GrammarCatalog) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// GroupID represents the GroupId contract.
-type GroupID uint32
+// CatalogGroupIndex represents the CatalogGroupIndex contract.
+type CatalogGroupIndex uint32
 
-func (value *GroupID) UnmarshalJSON(raw []byte) error {
+func (value *CatalogGroupIndex) UnmarshalJSON(raw []byte) error {
 	var decoded uint32
 	if err := (func(raw json.RawMessage, value *uint32) error {
 		if err := contract.Decode(raw, value); err != nil {
@@ -123,17 +123,91 @@ func (value *GroupID) UnmarshalJSON(raw []byte) error {
 		return err
 	}
 
-	*value = GroupID(decoded)
+	*value = CatalogGroupIndex(decoded)
 	return nil
 }
 
-func (value GroupID) MarshalJSON() ([]byte, error) {
+func (value CatalogGroupIndex) MarshalJSON() ([]byte, error) {
 	raw, err := json.Marshal(uint32(value))
 	if err != nil {
 		return nil, err
 	}
 
-	var checked GroupID
+	var checked CatalogGroupIndex
+	if err := json.Unmarshal(raw, &checked); err != nil {
+		return nil, err
+	}
+
+	return raw, nil
+}
+
+// CatalogPluginIndex represents the CatalogPluginIndex contract.
+type CatalogPluginIndex uint32
+
+func (value *CatalogPluginIndex) UnmarshalJSON(raw []byte) error {
+	var decoded uint32
+	if err := (func(raw json.RawMessage, value *uint32) error {
+		if err := contract.Decode(raw, value); err != nil {
+			return err
+		}
+
+		if *value < 0 || *value > 4294967295 {
+			return fmt.Errorf("number outside schema range")
+		}
+
+		return nil
+	})(raw, &decoded); err != nil {
+		return err
+	}
+
+	*value = CatalogPluginIndex(decoded)
+	return nil
+}
+
+func (value CatalogPluginIndex) MarshalJSON() ([]byte, error) {
+	raw, err := json.Marshal(uint32(value))
+	if err != nil {
+		return nil, err
+	}
+
+	var checked CatalogPluginIndex
+	if err := json.Unmarshal(raw, &checked); err != nil {
+		return nil, err
+	}
+
+	return raw, nil
+}
+
+// CatalogRuleIndex represents the CatalogRuleIndex contract.
+type CatalogRuleIndex uint32
+
+func (value *CatalogRuleIndex) UnmarshalJSON(raw []byte) error {
+	var decoded uint32
+	if err := (func(raw json.RawMessage, value *uint32) error {
+		if err := contract.Decode(raw, value); err != nil {
+			return err
+		}
+
+		if *value < 0 || *value > 4294967295 {
+			return fmt.Errorf("number outside schema range")
+		}
+
+		return nil
+	})(raw, &decoded); err != nil {
+		return err
+	}
+
+	*value = CatalogRuleIndex(decoded)
+	return nil
+}
+
+func (value CatalogRuleIndex) MarshalJSON() ([]byte, error) {
+	raw, err := json.Marshal(uint32(value))
+	if err != nil {
+		return nil, err
+	}
+
+	var checked CatalogRuleIndex
 	if err := json.Unmarshal(raw, &checked); err != nil {
 		return nil, err
 	}
@@ -143,8 +217,8 @@ func (value GroupID) MarshalJSON() ([]byte, error) {
 
 // GroupSpec represents the GroupSpec contract.
 type GroupSpec struct {
-	Name   string                          `json:"name"`
-	Parent contract.NullableField[GroupID] `json:"parent,omitzero"`
+	Name   string                                    `json:"name"`
+	Parent contract.NullableField[CatalogGroupIndex] `json:"parent,omitzero"`
 }
 
 func (value *GroupSpec) UnmarshalJSON(raw []byte) error {
@@ -169,8 +243,8 @@ func (value *GroupSpec) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["parent"]; present {
-		if err := (func(raw json.RawMessage, value **GroupID) error {
-			return contract.Nullable(raw, value, contract.Decode[GroupID])
+		if err := (func(raw json.RawMessage, value **CatalogGroupIndex) error {
+			return contract.Nullable(raw, value, contract.Decode[CatalogGroupIndex])
 		})(raw, &decoded.Parent.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "parent", err)
 		}
@@ -184,10 +258,10 @@ func (value *GroupSpec) UnmarshalJSON(raw []byte) error {
 
 // PluginExport represents the PluginExport contract.
 type PluginExport struct {
-	Group    string   `json:"group"`
-	ID       PluginID `json:"id"`
-	Member   string   `json:"member"`
-	Variants []string `json:"variants"`
+	Group    string             `json:"group"`
+	ID       CatalogPluginIndex `json:"id"`
+	Member   string             `json:"member"`
+	Variants []string           `json:"variants"`
 }
 
 func (value *PluginExport) UnmarshalJSON(raw []byte) error {
@@ -212,7 +286,7 @@ func (value *PluginExport) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["id"]; present {
-		if err := (contract.Decode[PluginID])(raw, &decoded.ID); err != nil {
+		if err := (contract.Decode[CatalogPluginIndex])(raw, &decoded.ID); err != nil {
 			return fmt.Errorf("field %q: %w", "id", err)
 		}
 	} else {
@@ -245,50 +319,13 @@ func (value *PluginExport) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// PluginID represents the PluginId contract.
-type PluginID uint32
-
-func (value *PluginID) UnmarshalJSON(raw []byte) error {
-	var decoded uint32
-	if err := (func(raw json.RawMessage, value *uint32) error {
-		if err := contract.Decode(raw, value); err != nil {
-			return err
-		}
-
-		if *value < 0 || *value > 4294967295 {
-			return fmt.Errorf("number outside schema range")
-		}
-
-		return nil
-	})(raw, &decoded); err != nil {
-		return err
-	}
-
-	*value = PluginID(decoded)
-	return nil
-}
-
-func (value PluginID) MarshalJSON() ([]byte, error) {
-	raw, err := json.Marshal(uint32(value))
-	if err != nil {
-		return nil, err
-	}
-
-	var checked PluginID
-	if err := json.Unmarshal(raw, &checked); err != nil {
-		return nil, err
-	}
-
-	return raw, nil
-}
-
 // PluginSpec represents the PluginSpec contract.
 type PluginSpec struct {
-	BlockPolicy  contract.NullableField[PluginID] `json:"blockPolicy,omitzero"`
-	Group        contract.NullableField[GroupID]  `json:"group,omitzero"`
-	Name         string                           `json:"name"`
-	Rules        []RuleID                         `json:"rules"`
-	TextProvider contract.NullableField[PluginID] `json:"textProvider,omitzero"`
+	BlockPolicy  contract.NullableField[CatalogPluginIndex] `json:"blockPolicy,omitzero"`
+	Group        contract.NullableField[CatalogGroupIndex]  `json:"group,omitzero"`
+	Name         string                                     `json:"name"`
+	Rules        []CatalogRuleIndex                         `json:"rules"`
+	TextProvider contract.NullableField[CatalogPluginIndex] `json:"textProvider,omitzero"`
 }
 
 func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
@@ -305,8 +342,8 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["blockPolicy"]; present {
-		if err := (func(raw json.RawMessage, value **PluginID) error {
-			return contract.Nullable(raw, value, contract.Decode[PluginID])
+		if err := (func(raw json.RawMessage, value **CatalogPluginIndex) error {
+			return contract.Nullable(raw, value, contract.Decode[CatalogPluginIndex])
 		})(raw, &decoded.BlockPolicy.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "blockPolicy", err)
 		}
@@ -315,8 +352,8 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["group"]; present {
-		if err := (func(raw json.RawMessage, value **GroupID) error {
-			return contract.Nullable(raw, value, contract.Decode[GroupID])
+		if err := (func(raw json.RawMessage, value **CatalogGroupIndex) error {
+			return contract.Nullable(raw, value, contract.Decode[CatalogGroupIndex])
 		})(raw, &decoded.Group.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "group", err)
 		}
@@ -333,8 +370,8 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["rules"]; present {
-		if err := (func(raw json.RawMessage, value *[]RuleID) error {
-			if err := contract.Array(raw, value, contract.Decode[RuleID]); err != nil {
+		if err := (func(raw json.RawMessage, value *[]CatalogRuleIndex) error {
+			if err := contract.Array(raw, value, contract.Decode[CatalogRuleIndex]); err != nil {
 				return err
 			}
 
@@ -347,8 +384,8 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["textProvider"]; present {
-		if err := (func(raw json.RawMessage, value **PluginID) error {
-			return contract.Nullable(raw, value, contract.Decode[PluginID])
+		if err := (func(raw json.RawMessage, value **CatalogPluginIndex) error {
+			return contract.Nullable(raw, value, contract.Decode[CatalogPluginIndex])
 		})(raw, &decoded.TextProvider.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "textProvider", err)
 		}
@@ -358,43 +395,6 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 
 	*value = PluginSpec(decoded)
 	return nil
-}
-
-// RuleID represents the RuleId contract.
-type RuleID uint32
-
-func (value *RuleID) UnmarshalJSON(raw []byte) error {
-	var decoded uint32
-	if err := (func(raw json.RawMessage, value *uint32) error {
-		if err := contract.Decode(raw, value); err != nil {
-			return err
-		}
-
-		if *value < 0 || *value > 4294967295 {
-			return fmt.Errorf("number outside schema range")
-		}
-
-		return nil
-	})(raw, &decoded); err != nil {
-		return err
-	}
-
-	*value = RuleID(decoded)
-	return nil
-}
-
-func (value RuleID) MarshalJSON() ([]byte, error) {
-	raw, err := json.Marshal(uint32(value))
-	if err != nil {
-		return nil, err
-	}
-
-	var checked RuleID
-	if err := json.Unmarshal(raw, &checked); err != nil {
-		return nil, err
-	}
-
-	return raw, nil
 }
 
 // RuleSpec represents the RuleSpec contract.
@@ -630,10 +630,38 @@ func (value *SourceSyntax) UnmarshalJSON(raw []byte) error {
 
 // SyntaxMarker represents the SyntaxMarker contract.
 type SyntaxMarker struct {
-	Columns contract.NullableField[uint32] `json:"columns,omitzero"`
-	Kind    SyntaxMarkerKind               `json:"kind"`
-	Spans   []SyntaxSpan                   `json:"spans"`
-	Text    contract.NullableField[string] `json:"text,omitzero"`
+	Open       *SyntaxMarkerOpen
+	Close      *SyntaxMarkerClose
+	Prefix     *SyntaxMarkerPrefix
+	Info       *SyntaxMarkerInfo
+	Separator  *SyntaxMarkerSeparator
+	Definition *SyntaxMarkerDefinition
+}
+
+type SyntaxMarkerOpen struct {
+	Spans []SyntaxSpan `json:"spans"`
+}
+
+type SyntaxMarkerClose struct {
+	Spans []SyntaxSpan `json:"spans"`
+}
+
+type SyntaxMarkerPrefix struct {
+	Columns uint32       `json:"columns"`
+	Spans   []SyntaxSpan `json:"spans"`
+	Text    string       `json:"text"`
+}
+
+type SyntaxMarkerInfo struct {
+	Spans []SyntaxSpan `json:"spans"`
+}
+
+type SyntaxMarkerSeparator struct {
+	Spans []SyntaxSpan `json:"spans"`
+}
+
+type SyntaxMarkerDefinition struct {
+	Spans []SyntaxSpan `json:"spans"`
 }
 
 func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
@@ -642,16 +670,69 @@ func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
 		return err
 	}
 
-	type wire SyntaxMarker
-	var decoded wire
-
-	if err := contract.Fields(object, "columns", "kind", "spans", "text"); err != nil {
+	var tag string
+	if err := contract.Decode(object["kind"], &tag); err != nil {
 		return err
 	}
 
-	if raw, present := object["columns"]; present {
-		if err := (func(raw json.RawMessage, value **uint32) error {
-			return contract.Nullable(raw, value, func(raw json.RawMessage, value *uint32) error {
+	switch tag {
+	case "open":
+		var decoded SyntaxMarkerOpen
+
+		if err := contract.Fields(object, "kind", "spans"); err != nil {
+			return err
+		}
+
+		if raw, present := object["spans"]; present {
+			if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+				if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
+					return err
+				}
+
+				return nil
+			})(raw, &decoded.Spans); err != nil {
+				return fmt.Errorf("field %q: %w", "spans", err)
+			}
+		} else {
+			return fmt.Errorf("missing required field %q", "spans")
+		}
+
+		*value = SyntaxMarker{Open: &decoded}
+		return nil
+
+	case "close":
+		var decoded SyntaxMarkerClose
+
+		if err := contract.Fields(object, "kind", "spans"); err != nil {
+			return err
+		}
+
+		if raw, present := object["spans"]; present {
+			if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+				if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
+					return err
+				}
+
+				return nil
+			})(raw, &decoded.Spans); err != nil {
+				return fmt.Errorf("field %q: %w", "spans", err)
+			}
+		} else {
+			return fmt.Errorf("missing required field %q", "spans")
+		}
+
+		*value = SyntaxMarker{Close: &decoded}
+		return nil
+
+	case "prefix":
+		var decoded SyntaxMarkerPrefix
+
+		if err := contract.Fields(object, "kind", "columns", "spans", "text"); err != nil {
+			return err
+		}
+
+		if raw, present := object["columns"]; present {
+			if err := (func(raw json.RawMessage, value *uint32) error {
 				if err := contract.Decode(raw, value); err != nil {
 					return err
 				}
@@ -661,82 +742,200 @@ func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
 				}
 
 				return nil
-			})
-		})(raw, &decoded.Columns.Value); err != nil {
-			return fmt.Errorf("field %q: %w", "columns", err)
-		}
-
-		decoded.Columns.Present = true
-	}
-
-	if raw, present := object["kind"]; present {
-		if err := (contract.Decode[SyntaxMarkerKind])(raw, &decoded.Kind); err != nil {
-			return fmt.Errorf("field %q: %w", "kind", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "kind")
-	}
-
-	if raw, present := object["spans"]; present {
-		if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
-			if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
-				return err
+			})(raw, &decoded.Columns); err != nil {
+				return fmt.Errorf("field %q: %w", "columns", err)
 			}
-
-			return nil
-		})(raw, &decoded.Spans); err != nil {
-			return fmt.Errorf("field %q: %w", "spans", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "spans")
-	}
-
-	if raw, present := object["text"]; present {
-		if err := (func(raw json.RawMessage, value **string) error {
-			return contract.Nullable(raw, value, contract.Decode[string])
-		})(raw, &decoded.Text.Value); err != nil {
-			return fmt.Errorf("field %q: %w", "text", err)
+		} else {
+			return fmt.Errorf("missing required field %q", "columns")
 		}
 
-		decoded.Text.Present = true
+		if raw, present := object["spans"]; present {
+			if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+				if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
+					return err
+				}
+
+				return nil
+			})(raw, &decoded.Spans); err != nil {
+				return fmt.Errorf("field %q: %w", "spans", err)
+			}
+		} else {
+			return fmt.Errorf("missing required field %q", "spans")
+		}
+
+		if raw, present := object["text"]; present {
+			if err := (contract.Decode[string])(raw, &decoded.Text); err != nil {
+				return fmt.Errorf("field %q: %w", "text", err)
+			}
+		} else {
+			return fmt.Errorf("missing required field %q", "text")
+		}
+
+		*value = SyntaxMarker{Prefix: &decoded}
+		return nil
+
+	case "info":
+		var decoded SyntaxMarkerInfo
+
+		if err := contract.Fields(object, "kind", "spans"); err != nil {
+			return err
+		}
+
+		if raw, present := object["spans"]; present {
+			if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+				if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
+					return err
+				}
+
+				return nil
+			})(raw, &decoded.Spans); err != nil {
+				return fmt.Errorf("field %q: %w", "spans", err)
+			}
+		} else {
+			return fmt.Errorf("missing required field %q", "spans")
+		}
+
+		*value = SyntaxMarker{Info: &decoded}
+		return nil
+
+	case "separator":
+		var decoded SyntaxMarkerSeparator
+
+		if err := contract.Fields(object, "kind", "spans"); err != nil {
+			return err
+		}
+
+		if raw, present := object["spans"]; present {
+			if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+				if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
+					return err
+				}
+
+				return nil
+			})(raw, &decoded.Spans); err != nil {
+				return fmt.Errorf("field %q: %w", "spans", err)
+			}
+		} else {
+			return fmt.Errorf("missing required field %q", "spans")
+		}
+
+		*value = SyntaxMarker{Separator: &decoded}
+		return nil
+
+	case "definition":
+		var decoded SyntaxMarkerDefinition
+
+		if err := contract.Fields(object, "kind", "spans"); err != nil {
+			return err
+		}
+
+		if raw, present := object["spans"]; present {
+			if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+				if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
+					return err
+				}
+
+				return nil
+			})(raw, &decoded.Spans); err != nil {
+				return fmt.Errorf("field %q: %w", "spans", err)
+			}
+		} else {
+			return fmt.Errorf("missing required field %q", "spans")
+		}
+
+		*value = SyntaxMarker{Definition: &decoded}
+		return nil
 	}
 
-	*value = SyntaxMarker(decoded)
-	return nil
+	return fmt.Errorf("unknown union tag %q", tag)
 }
 
-// SyntaxMarkerKind represents the SyntaxMarkerKind contract.
-type SyntaxMarkerKind string
+func (value SyntaxMarker) MarshalJSON() ([]byte, error) {
+	count := 0
 
-const (
-	SyntaxMarkerKindOpen       SyntaxMarkerKind = "open"
-	SyntaxMarkerKindClose      SyntaxMarkerKind = "close"
-	SyntaxMarkerKindPrefix     SyntaxMarkerKind = "prefix"
-	SyntaxMarkerKindInfo       SyntaxMarkerKind = "info"
-	SyntaxMarkerKindSeparator  SyntaxMarkerKind = "separator"
-	SyntaxMarkerKindDefinition SyntaxMarkerKind = "definition"
-)
-
-func (value *SyntaxMarkerKind) UnmarshalJSON(raw []byte) error {
-	var decoded string
-	if err := contract.Decode(raw, &decoded); err != nil {
-		return err
+	if value.Open != nil {
+		count++
 	}
 
-	if err := contract.Enum(decoded, "open", "close", "prefix", "info", "separator", "definition"); err != nil {
-		return err
+	if value.Close != nil {
+		count++
 	}
 
-	*value = SyntaxMarkerKind(decoded)
-	return nil
-}
+	if value.Prefix != nil {
+		count++
+	}
 
-func (value SyntaxMarkerKind) MarshalJSON() ([]byte, error) {
-	if err := contract.Enum(string(value), "open", "close", "prefix", "info", "separator", "definition"); err != nil {
+	if value.Info != nil {
+		count++
+	}
+
+	if value.Separator != nil {
+		count++
+	}
+
+	if value.Definition != nil {
+		count++
+	}
+
+	if count != 1 {
+		return nil, fmt.Errorf("union requires exactly one variant")
+	}
+
+	var raw []byte
+	var err error
+
+	if value.Open != nil {
+		raw, err = json.Marshal(struct {
+			Kind string `json:"kind"`
+			*SyntaxMarkerOpen
+		}{Kind: "open", SyntaxMarkerOpen: value.Open})
+	}
+
+	if value.Close != nil {
+		raw, err = json.Marshal(struct {
+			Kind string `json:"kind"`
+			*SyntaxMarkerClose
+		}{Kind: "close", SyntaxMarkerClose: value.Close})
+	}
+
+	if value.Prefix != nil {
+		raw, err = json.Marshal(struct {
+			Kind string `json:"kind"`
+			*SyntaxMarkerPrefix
+		}{Kind: "prefix", SyntaxMarkerPrefix: value.Prefix})
+	}
+
+	if value.Info != nil {
+		raw, err = json.Marshal(struct {
+			Kind string `json:"kind"`
+			*SyntaxMarkerInfo
+		}{Kind: "info", SyntaxMarkerInfo: value.Info})
+	}
+
+	if value.Separator != nil {
+		raw, err = json.Marshal(struct {
+			Kind string `json:"kind"`
+			*SyntaxMarkerSeparator
+		}{Kind: "separator", SyntaxMarkerSeparator: value.Separator})
+	}
+
+	if value.Definition != nil {
+		raw, err = json.Marshal(struct {
+			Kind string `json:"kind"`
+			*SyntaxMarkerDefinition
+		}{Kind: "definition", SyntaxMarkerDefinition: value.Definition})
+	}
+
+	if err != nil {
 		return nil, err
 	}
 
-	return json.Marshal(string(value))
+	var checked SyntaxMarker
+	if err := json.Unmarshal(raw, &checked); err != nil {
+		return nil, err
+	}
+
+	return raw, nil
 }
 
 // SyntaxSpan represents the SyntaxSpan contract.

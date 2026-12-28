@@ -181,6 +181,108 @@ it.each(['B', 'edited A'])(
   }
 )
 
+it.each(['a', 'b'])(
+  'only publishes the document opened as %s during edit cancellation',
+  async key => {
+    const { editor } = mounted({ document: { key: 'a', source: 'A' } })
+    const changes: EditorChange[] = []
+    editor.onChange(change => changes.push(change))
+
+    const pending = editor.edit(async edit => {
+      edit.signal.addEventListener('abort', () => {
+        editor.openDocument({ key, source: 'B' })
+      })
+    })
+
+    editor.insert('x')
+
+    expect(await pending).toBe(false)
+    expect(changes).toHaveLength(1)
+    expect(changes[0]?.current).toBe(editor.snapshot)
+    expect(editor.snapshot.document.source).toBe('B')
+  }
+)
+
+it('stops delivering a change superseded by an earlier listener', () => {
+  const { editor } = mounted()
+  const initial = editor.snapshot
+  const changes: EditorChange[] = []
+  const first: EditorChange[] = []
+
+  editor.onChange(change => {
+    first.push(change)
+    if (change.current.document.source === 'a') editor.insert('b')
+  })
+  editor.onChange(change => changes.push(change))
+
+  editor.insert('a')
+
+  expect(first).toHaveLength(2)
+  expect(first[1]?.previous).toBe(first[0]?.current)
+  expect(changes).toHaveLength(1)
+  expect(changes[0]?.previous).toBe(initial)
+  expect(changes[0]?.current).toBe(editor.snapshot)
+  expect(editor.snapshot.document.source).toBe('ab')
+})
+
+it('preserves the source change when cancellation moves the caret', async () => {
+  const changes: EditorChange[] = []
+  const { editor } = mounted({ onChange: change => changes.push(change) })
+  const initial = editor.snapshot
+
+  const pending = editor.edit(async edit => {
+    edit.signal.addEventListener('abort', () => {
+      editor.setSelection(selection.cursor(0))
+    })
+  })
+
+  editor.insert('a')
+
+  expect(await pending).toBe(false)
+  expect(changes).toHaveLength(1)
+  expect(changes[0]?.previous).toBe(initial)
+  expect(changes[0]?.current).toBe(editor.snapshot)
+  expect(editor.snapshot.document.source).toBe('a')
+  expect(editor.snapshot.selection).toEqual(selection.cursor(0))
+})
+
+it('keeps the document opened by a synchronous suggestion abort handler', () => {
+  const query = Promise.withResolvers<undefined>()
+  const { editor } = mounted({
+    document: { key: 'same', source: 'old' },
+    config: {
+      suggestions: {
+        query({ signal }) {
+          signal.addEventListener(
+            'abort',
+            () => editor.openDocument({ key: 'same', source: 'newest' }),
+            { once: true }
+          )
+
+          return query.promise
+        }
+      }
+    }
+  })
+  editor.element!.focus()
+
+  editor.openDocument({ key: 'same', source: 'superseded' })
+
+  expect(editor.snapshot.document.source).toBe('newest')
+  query.resolve(undefined)
+})
+
+it('stops delivering changes when a listener disposes the editor', () => {
+  const { editor } = mounted()
+  const listener = vi.fn()
+  editor.onChange(() => editor.dispose())
+  editor.onChange(listener)
+
+  editor.insert('a')
+
+  expect(listener).not.toHaveBeenCalled()
+})
+
 it('isolates a late IME commit and queued suggestions from a reopened draft', async () => {
   const { editor } = mounted({
     document: { key: 'same', source: '@' },

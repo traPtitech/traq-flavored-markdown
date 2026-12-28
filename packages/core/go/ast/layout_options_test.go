@@ -1,6 +1,53 @@
 package ast
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
+
+func TestSharedLayoutFixtures(t *testing.T) {
+	raw, err := os.ReadFile("../../../../tests/fixtures/tfmb-layout.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var fixtures []struct {
+		Name       string
+		Valid      bool
+		Layout     json.RawMessage
+		SourceText SourceTextLayout
+	}
+
+	if err := json.Unmarshal(raw, &fixtures); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, fixture := range fixtures {
+		t.Run(fixture.Name, func(t *testing.T) {
+			_, err := CompileLayout(fixture.Layout, LayoutOptions{SourceText: fixture.SourceText})
+			if (err == nil) != fixture.Valid {
+				t.Fatalf("valid = %v, got error %v", fixture.Valid, err)
+			}
+		})
+	}
+}
+
+func TestLayoutDepthIncludesRoot(t *testing.T) {
+	shape := `"string"`
+
+	for depth := 1; depth < 32; depth++ {
+		shape = `{"array":` + shape + `}`
+	}
+
+	if _, err := CompileLayout([]byte(`[["node",`+shape+`]]`), LayoutOptions{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := CompileLayout([]byte(`[["node",{"array":`+shape+`}]]`), LayoutOptions{}); err == nil {
+		t.Fatal("accepted a 33-level layout")
+	}
+}
 
 func TestSourceTextLayoutUsesConfiguredKindAndField(t *testing.T) {
 	schema := []byte(`[["example",{"object":[["raw","string"]]}]]`)

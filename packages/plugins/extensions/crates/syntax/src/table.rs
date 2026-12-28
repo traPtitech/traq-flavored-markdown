@@ -4,14 +4,14 @@ mod parse;
 
 pub use markdown_extensions_contracts::{Alignment, Cell, HeaderRow, Row, Table};
 
-use markdown_parser::grammar::RuleId;
+use crate::rules;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::block::BlockRule;
 
 pub fn block_rule() -> &'static BlockRule {
     static RULE: std::sync::LazyLock<BlockRule> = std::sync::LazyLock::new(|| {
         BlockRule::new(parse::parse)
-            .identified_by(RuleId::new("extensions/table", "table"))
+            .identified_by(rules::TABLE)
             .interrupts(|probe| {
                 probe.context::<Interrupt>() == Some(&Interrupt::Paragraph)
                     && probe

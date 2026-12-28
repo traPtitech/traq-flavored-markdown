@@ -3,7 +3,11 @@ package markdown
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/syntax"
@@ -23,20 +27,46 @@ type pluginVariant struct {
 	explicit bool
 }
 
+func validateOrder(order string) error {
+	if order == "" {
+		return &Error{Code: ErrorCodeInvalidGrammar, Path: "$.order", Message: "expected a rule order"}
+	}
+
+	return nil
+}
+
+func readSelection(selection Selection) (Plugin, pluginVariant, error) {
+	value := reflect.ValueOf(selection)
+	if selection == nil || value.Kind() == reflect.Pointer && value.IsNil() {
+		return "", pluginVariant{}, &Error{Code: ErrorCodeInvalidGrammar, Message: "missing plugin selection"}
+	}
+
+	plugin, name, explicit := selection.Syntax()
+	if plugin == "" || explicit && name == "" {
+		return "", pluginVariant{}, &Error{Code: ErrorCodeInvalidGrammar, Message: "expected nonempty plugin and variant keys"}
+	}
+
+	return plugin, pluginVariant{name: name, explicit: explicit}, nil
+}
+
 // GrammarOf combines selections in any order. Explicit variants must agree.
 func GrammarOf(order string, selections ...Selection) (Grammar, error) {
+	if err := validateOrder(order); err != nil {
+		return Grammar{}, err
+	}
+
 	plugins := make(map[Plugin]pluginVariant, len(selections))
 
 	for _, selection := range selections {
-		if selection == nil {
-			return Grammar{}, &Error{Code: ErrorCodeInvalidGrammar, Message: "missing plugin selection"}
+		plugin, next, err := readSelection(selection)
+		if err != nil {
+			return Grammar{}, err
 		}
 
-		plugin, name, explicit := selection.Syntax()
 		current := plugins[plugin]
 
 		if current.explicit {
-			if explicit && current.name != name {
+			if next.explicit && current.name != next.name {
 				return Grammar{}, &Error{
 					Code:    ErrorCodeInvalidGrammar,
 					Message: fmt.Sprintf("conflicting variants for plugin %q", plugin),
@@ -46,49 +76,100 @@ func GrammarOf(order string, selections ...Selection) (Grammar, error) {
 			continue
 		}
 
-		plugins[plugin] = pluginVariant{name: name, explicit: explicit}
+		plugins[plugin] = next
 	}
 
 	return Grammar{order: order, plugins: plugins}, nil
 }
 
-// Order identifies the rule priority policy used for every derived grammar.
+// Order identifies the active rule order.
 func (g Grammar) Order() string { return g.order }
 
-// With preserves the current variant unless the selection specifies one.
-func (g Grammar) With(selection Selection) Grammar {
-	plugin, name, explicit := selection.Syntax()
-	next := pluginVariant{name: name, explicit: explicit}
-	if current, ok := g.plugins[plugin]; ok && (!explicit || current == next) {
-		return g
+type grammarDraft Grammar
+
+// GrammarOption describes a change applied by Grammar.Derive.
+type GrammarOption func(*grammarDraft) error
+
+// Derive applies options in order to a private copy of the grammar.
+func (g Grammar) Derive(options ...GrammarOption) (Grammar, error) {
+	if err := validateOrder(g.order); err != nil {
+		return Grammar{}, err
 	}
 
-	if g.plugins == nil {
-		g.plugins = make(map[Plugin]pluginVariant)
-	} else {
-		g.plugins = maps.Clone(g.plugins)
+	if len(options) == 0 {
+		return g, nil
 	}
 
-	g.plugins[plugin] = next
-	return g
+	draft := grammarDraft{order: g.order, plugins: maps.Clone(g.plugins)}
+
+	for _, option := range options {
+		if option == nil {
+			return Grammar{}, &Error{Code: ErrorCodeInvalidGrammar, Message: "missing grammar option"}
+		}
+
+		if err := option(&draft); err != nil {
+			return Grammar{}, err
+		}
+	}
+
+	return Grammar(draft), nil
 }
 
-// Without removes both the plugin and its variant.
-func (g Grammar) Without(plugin Plugin) Grammar {
-	if _, ok := g.plugins[plugin]; !ok {
-		return g
+// WithOrder changes rule precedence while preserving the selected plugins.
+func WithOrder(order string) GrammarOption {
+	return func(draft *grammarDraft) error {
+		if err := validateOrder(order); err != nil {
+			return err
+		}
+
+		draft.order = order
+		return nil
+	}
+}
+
+// WithPlugin preserves the current variant unless the selection specifies one.
+func WithPlugin(selection Selection) GrammarOption {
+	return func(draft *grammarDraft) error {
+		plugin, next, err := readSelection(selection)
+		if err != nil {
+			return err
+		}
+
+		if !next.explicit && draft.plugins[plugin].explicit {
+			return nil
+		}
+
+		draft.plugins[plugin] = next
+		return nil
+	}
+}
+
+// WithoutPlugin removes both the plugin and its variant.
+func WithoutPlugin(plugin Plugin) GrammarOption {
+	return func(draft *grammarDraft) error {
+		if plugin == "" {
+			return &Error{Code: ErrorCodeInvalidGrammar, Message: "expected a nonempty plugin key"}
+		}
+
+		delete(draft.plugins, plugin)
+		return nil
+	}
+}
+
+// Configuration indices use the same UTF-16 ordering as the other SDKs.
+func comparePluginNames(a, b Plugin) int {
+	if utf8.RuneCountInString(string(a)) == len(a) && utf8.RuneCountInString(string(b)) == len(b) {
+		return strings.Compare(string(a), string(b))
 	}
 
-	g.plugins = maps.Clone(g.plugins)
-	delete(g.plugins, plugin)
-	return g
+	return slices.Compare(utf16.Encode([]rune(a)), utf16.Encode([]rune(b)))
 }
 
 // Configuration returns a detached snapshot ordered by plugin name.
 func (g Grammar) Configuration() GrammarConfiguration {
 	plugins := make([]PluginSelection, 0, len(g.plugins))
 
-	for _, plugin := range slices.Sorted(maps.Keys(g.plugins)) {
+	for _, plugin := range slices.SortedFunc(maps.Keys(g.plugins), comparePluginNames) {
 		selection := PluginSelection{Plugin: string(plugin)}
 		if variant := g.plugins[plugin]; variant.explicit {
 			selection.Variant = contract.NullableField[string]{Present: true, Value: new(variant.name)}

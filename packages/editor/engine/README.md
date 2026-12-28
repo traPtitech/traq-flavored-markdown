@@ -30,7 +30,10 @@ keep the snapshot and history. Use `editor.replaceSource(source)` for one
 undoable update. Use `editor.openDocument({ key, source })` to start a fresh
 history, even for the same key or source. The next mount applies pending
 updates. Save `current.document.key` and `current.document.source` together
-in `onChange`.
+in `onChange`. If a callback makes another edit, each listener receives the
+latest snapshot as `current` and its last observed snapshot as `previous`.
+The first change uses the snapshot at subscription time as `previous`.
+`origin` describes the edit that produced `current`.
 Call `editor.dispose()` at the end of the draft's lifetime.
 
 ## Editing and display

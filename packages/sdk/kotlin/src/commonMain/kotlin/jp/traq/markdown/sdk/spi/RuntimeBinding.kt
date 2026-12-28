@@ -67,7 +67,7 @@ class RuntimeSession internal constructor(
                 owner.child {
                     val backend =
                         if (prepared.hasJobs) {
-                            open(binding.checkedInput(projectionOptions(false, false, plan.jobs)))
+                            open(binding.checkedInput(projectionOptions(plan.jobs)))
                         } else {
                             null
                         }
@@ -107,17 +107,22 @@ class DocumentConsumer internal constructor(
 }
 
 @RuntimeImplementationApi
-fun projectionOptions(
-    includeDocument: Boolean,
-    includeSyntax: Boolean,
-    jobs: List<JsonObject>,
-): ByteArray {
-    require(!includeSyntax || includeDocument) { "Syntax requires a document" }
+enum class DocumentMode(
+    internal val wireName: String,
+) {
+    OMIT("omit"),
+    PLAIN("plain"),
+    WITH_SYNTAX("withSyntax"),
+}
 
+@RuntimeImplementationApi
+fun projectionOptions(
+    jobs: List<JsonObject>,
+    document: DocumentMode? = null,
+): ByteArray {
     val request =
         buildJsonObject {
-            put("ast", includeDocument)
-            if (includeSyntax) put("syntax", true)
+            if (document != null) put("document", document.wireName)
             put("jobs", JsonArray(jobs))
         }
 

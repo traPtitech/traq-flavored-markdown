@@ -26,6 +26,7 @@ type Span = markdown.Span
 type SourceText = markdown.SourceText
 type SourceEdit = markdown.SourceEdit
 type Grammar = markdown.Grammar
+type GrammarOption = markdown.GrammarOption
 type Plugin = markdown.Plugin
 type Selection = markdown.Selection
 type Error = markdown.Error
@@ -83,6 +84,15 @@ func V1() Grammar { return traqprofile.V1() }
 func GrammarOf(selections ...Selection) (Grammar, error) {
 	return traqprofile.GrammarOf(selections...)
 }
+
+// WithOrder changes rule precedence while preserving the selected plugins.
+func WithOrder(order string) GrammarOption { return markdown.WithOrder(order) }
+
+// WithPlugin preserves the current variant unless the selection specifies one.
+func WithPlugin(selection Selection) GrammarOption { return markdown.WithPlugin(selection) }
+
+// WithoutPlugin removes both the plugin and its variant.
+func WithoutPlugin(plugin Plugin) GrammarOption { return markdown.WithoutPlugin(plugin) }
 
 func NewSourceText(source string) (SourceText, error) { return markdown.NewSourceText(source) }
 

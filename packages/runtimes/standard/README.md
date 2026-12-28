@@ -11,7 +11,7 @@ let runtime = Runtime::new();
 let grammar = commonmark();
 let plain = runtime.compile(&grammar)?.with_output(ast())?;
 
-let extended = grammar.with_order("standard").with(extensions::math());
+let extended = grammar.with_order("standard")?.with(extensions::math());
 let math = runtime.compile(&extended)?.with_output(ast())?;
 
 let source = "$x$ is text";
@@ -26,7 +26,7 @@ ATX and Setext headings.
 
 Use the `standard` order to add extensions to either selection.
 The available extensions are `math`, `mark`, `strikethrough`, `table`
-and `linkify`. The [order declarations](../../profiles/commonmark/crates/features/src/order.rs)
+and `linkify`. The [order declarations](../../profiles/standard/crates/features/src/lib.rs)
 place their rules relative to CommonMark.
 
 ## Process existing documents

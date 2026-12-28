@@ -40,6 +40,21 @@ export function runOperation<T>(operation: string, run: () => T): T {
   }
 }
 
+/** Extension code runs after the transport has accepted and released the reply. */
+export function decodeOwned<T>(operation: string, decode: () => T): T {
+  try {
+    return decode()
+  } catch (cause) {
+    if (cause instanceof MarkdownError) throw cause.withOperation(operation)
+
+    throw new MarkdownError(
+      { code: 'transport_error', message: 'Unable to decode extension reply' },
+      operation,
+      cause
+    )
+  }
+}
+
 export class MarkdownError extends Error {
   readonly #detail: ErrorDetail<MarkdownErrorCode>
   readonly code: MarkdownErrorCode

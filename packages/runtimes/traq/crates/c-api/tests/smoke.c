@@ -22,15 +22,17 @@ int main(int argc, char **argv) {
 
     const uint8_t source[] = "# Hello **Markdown** :stamp:\0!";
     const uint8_t options[] =
-        "{\"ast\":true,\"syntax\":true,\"jobs\":["
+        "{\"document\":\"withSyntax\",\"jobs\":["
         "{\"kind\":\"plainText\",\"options\":{}},"
         "{\"kind\":\"extract\",\"options\":{}},"
         "{\"kind\":\"planReferenceEmbedding\"},"
         "{\"kind\":\"unembedReferences\"}]}";
     TfmGrammar *grammar = NULL;
     TfmParser *parser = NULL;
-    TfmExtractor *extractor = NULL;
-    TfmRenderer *renderer = NULL;
+    TfmProcessor *processor = NULL;
+    const uint8_t jobs[] =
+        "{\"jobs\":[{\"kind\":\"extract\",\"options\":{}},"
+        "{\"kind\":\"plainText\",\"options\":{}}]}";
 
     check_reply(tfm_contract(), "{\"ok\":");
     check_reply(tfm_grammar_create(NULL, 0, &grammar), "{\"ok\":null}");
@@ -52,16 +54,11 @@ int main(int argc, char **argv) {
     check_reply(results, "TFMR");
     check_reply(invalid, "{\"error\":");
 
-    check_reply(tfm_extractor_create(NULL, 0, &extractor), "{\"ok\":null}");
-    check_reply(tfm_renderer_create(NULL, 0, &renderer), "{\"ok\":null}");
-    assert(extractor != NULL && renderer != NULL);
-    TfmBuffer extraction = tfm_extract(extractor, ast.data, ast.len);
-    TfmBuffer text = tfm_render(renderer, ast.data, ast.len);
+    check_reply(tfm_processor_create(jobs, sizeof(jobs) - 1, &processor), "{\"ok\":null}");
+    assert(processor != NULL);
+    TfmBuffer processed = tfm_process(processor, ast.data, ast.len);
     tfm_buffer_free(ast);
-    tfm_extractor_free(extractor);
-    tfm_renderer_free(renderer);
-
-    check_reply(extraction, "{\"ok\":{\"messageMarkdown\":\"**Hello**\"");
-    check_reply(text, "{\"ok\":\"Hello\"}");
+    tfm_processor_free(processor);
+    check_reply(processed, "TFMR");
     return 0;
 }

@@ -1,6 +1,7 @@
 //! Runtime-independent selections for the traQ profile.
 
-pub use markdown_commonmark_features::plugins::{commonmark, extensions};
+pub use markdown_commonmark_features::plugins::commonmark;
+pub use markdown_standard_features::extensions;
 
 pub mod traq {
     use markdown_grammar::Plugin;
@@ -10,7 +11,7 @@ pub mod traq {
         let plugin = const { Plugin::new("traq/spoiler").unwrap() };
 
         match options.delimiter {
-            Some(delimiter) => plugin.with_variant(delimiter.variant()),
+            Some(delimiter) => plugin.with_variant(delimiter.variant()).unwrap(),
             None => plugin,
         }
     }

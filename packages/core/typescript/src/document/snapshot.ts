@@ -4,7 +4,12 @@ import { DocumentValidationError } from '../errors.js'
 import { documentLimits } from '../generated/limits.js'
 import { SourceText } from '../source.js'
 import type { Node, NodeVariant, Span } from '../tree.js'
-import { type DecodedDocument, documentField, plainRecord } from './input.js'
+import {
+  type DecodedDocument,
+  FlatInput,
+  documentField,
+  plainRecord
+} from './input.js'
 import { type DocumentLimits, readDocumentLimits } from './limits.js'
 import { type SiblingReader, readDocumentInput } from './readers.js'
 
@@ -73,7 +78,11 @@ function payloadFailure(
   throw new DocumentValidationError(cause.message, detail)
 }
 
-function snapshotSource(source: string, limit: number) {
+function snapshotSource(
+  document: DecodedDocument,
+  source: string,
+  limit: number
+) {
   try {
     const actual = source.length > limit ? undefined : utf8ByteLength(source)
 
@@ -94,7 +103,9 @@ function snapshotSource(source: string, limit: number) {
     })
   }
 
-  return new SourceText(source)
+  return document instanceof FlatInput
+    ? FlatInput.sourceText(document, source)
+    : new SourceText(source)
 }
 
 interface Siblings {
@@ -147,7 +158,7 @@ export function snapshotDocument(
 ): DocumentSnapshot {
   const bound = readDocumentLimits(limits)
   const input = readDocumentInput(document)
-  const source = snapshotSource(input.source, bound.sourceBytes)
+  const source = snapshotSource(document, input.source, bound.sourceBytes)
   const ids = new WeakMap<object, number>()
   const records: BuildingRecord[] = []
 

@@ -1,5 +1,6 @@
 import { validAuthorKinds } from './authors.ts'
 import {
+  classificationIds,
   classificationVersion,
   validClassifications
 } from './classification.ts'
@@ -57,6 +58,7 @@ const metadataSchema = object('ReportMetadata', {
   run: runSummarySchema,
   generated: string,
   classificationVersion: string,
+  classificationIds: array(string),
   classifications: keyedRecord(string, profileIds),
   pageSize: positiveCount
 })
@@ -72,6 +74,13 @@ export function parseReport(metadata: unknown, payload: unknown): ReportData {
 
   if (meta.classificationVersion !== classificationVersion) {
     throw new Error('Unsupported classification version; regenerate the report')
+  }
+
+  if (
+    meta.classificationIds.length !== classificationIds.length ||
+    meta.classificationIds.some((id, index) => id !== classificationIds[index])
+  ) {
+    throw new Error('Unexpected classification IDs; regenerate the report')
   }
 
   if (!Number.isFinite(Date.parse(meta.generated))) {

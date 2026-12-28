@@ -93,13 +93,24 @@ impl SourceMap {
         self.selected(range).count()
     }
 
-    pub fn bounds(&self, range: Range<usize>) -> Option<Span> {
-        self.selected(range)
-            .map(|segment| segment.source)
-            .reduce(|a, b| Span {
-                start: a.start.min(b.start),
-                end: a.end.max(b.end),
-            })
+    pub fn bounds(
+        &self,
+        range: Range<usize>,
+        budget: &mut Budget,
+    ) -> Result<Option<Span>, ParseError> {
+        let mut spans = self.selected(range).map(|segment| segment.source);
+        let Some(mut bounds) = spans.next() else {
+            return Ok(None);
+        };
+
+        // The candidate covers the first span. Only fragmented views need extra work.
+        for span in spans {
+            budget.spend(1)?;
+            bounds.start = bounds.start.min(span.start);
+            bounds.end = bounds.end.max(span.end);
+        }
+
+        Ok(Some(bounds))
     }
 
     fn selected(&self, range: Range<usize>) -> impl Iterator<Item = Segment> + '_ {
@@ -127,5 +138,35 @@ impl SourceMap {
                     linear: segment.linear,
                 })
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ParseLimits;
+
+    #[test]
+    fn bounds_charge_only_additional_fragments_in_the_selected_range() {
+        let mut map = SourceMap::default();
+        map.append(0..2, Span { start: 9, end: 11 });
+        map.append(2..4, Span { start: 1, end: 3 });
+        map.append(4..6, Span { start: 6, end: 8 });
+        let mut budget = Budget::new(ParseLimits {
+            work: 1,
+            ..Default::default()
+        });
+
+        assert_eq!(map.bounds(1..1, &mut budget).unwrap(), None);
+        assert_eq!(
+            map.bounds(0..2, &mut budget).unwrap(),
+            Some(Span { start: 9, end: 11 })
+        );
+        assert_eq!(
+            map.bounds(1..4, &mut budget).unwrap(),
+            Some(Span { start: 1, end: 11 })
+        );
+        assert_eq!(budget.remaining_work(), 0);
+        assert!(map.bounds(0..6, &mut budget).is_err());
     }
 }

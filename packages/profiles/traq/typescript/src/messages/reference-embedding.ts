@@ -5,9 +5,25 @@ import {
 } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 import {
+  type Reference,
   type ReferenceKind,
-  contractValues
+  contractValues,
+  definitions
 } from '@traq-flavored-markdown/plugin-traq/nodes'
+
+export function encodeReference({
+  type,
+  id,
+  label
+}: Readonly<Reference>): string {
+  if (!definitions.Reference.validateData({ type, id, label })) {
+    throw new TypeError('Invalid traQ reference')
+  }
+
+  utf8ByteLength(id)
+  utf8ByteLength(label)
+  return '!' + JSON.stringify({ type, raw: label, id })
+}
 
 export interface ReferenceEmbeddingCandidate extends Span {
   kind: ReferenceKind
@@ -71,11 +87,9 @@ export function bindReferenceEmbedding(
           continue
         }
 
-        utf8ByteLength(id)
-
         edits.push({
           span: { start, end },
-          text: '!' + JSON.stringify({ type: kind, raw, id })
+          text: encodeReference({ type: kind, label: raw, id })
         })
 
         position = end

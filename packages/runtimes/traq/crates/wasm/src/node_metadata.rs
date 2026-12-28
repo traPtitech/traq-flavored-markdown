@@ -2,7 +2,7 @@ use markdown_contract_export::{NodeManifest, Result};
 use std::collections::HashSet;
 
 pub(crate) fn export() -> Result<NodeManifest> {
-    let manifest = traq_markdown_wire::node_contracts()?;
+    let manifest = traq_markdown_wire::nodes::contracts()?;
 
     let expected: HashSet<_> = traq_markdown_features::all()
         .iter()

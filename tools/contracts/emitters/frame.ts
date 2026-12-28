@@ -88,16 +88,15 @@ export function tsFrame(format: DocumentFormat) {
 export function kotlinFrame(format: DocumentFormat) {
   return sourceFile(
     lines(notice, 'package jp.traq.markdown.sdk.internal'),
-    'import jp.traq.markdown.sdk.SyntaxMarkerKind',
     lines(
       `internal const val MAGIC = ${tag(format.magic)}`,
       `internal const val REPLY_MAGIC = ${tag(format.replyMagic)}`,
       `internal const val ROOT = ${format.root}`,
       `internal const val EXTERNAL_SOURCE = ${format.externalSource | 0}`,
       `internal const val SOURCE_TEXT = ${format.sourceText}`,
-      'internal val markers = listOf(',
-      format.markers.map(m => `    SyntaxMarkerKind.${upper(m)},`),
-      ')'
+      'internal enum class MarkerKind {',
+      format.markers.map(m => `    ${upper(m)},`),
+      '}'
     ),
     names.map(name => {
       const { size, members } = fields(format, name)

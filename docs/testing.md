@@ -173,6 +173,8 @@ TypeScript packages before running the renderer benchmark.
 
 ```sh
 cargo test -p traq-markdown-wasm --release benchmark_pipeline_stages -- --ignored --nocapture
+cargo test --release -p traq-markdown-wire --lib benchmark_projection_slots -- --ignored --nocapture
+node packages/runtimes/traq/scripts/benchmark-source.ts
 node packages/runtimes/traq/scripts/benchmark-renderer.ts
 cd packages/core/go
 go test ./ast -run '^$' -bench 'Benchmark(DecodeDocument|DocumentTransfer)$' -benchmem

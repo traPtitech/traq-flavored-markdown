@@ -33,6 +33,38 @@ function fixture(
 
 const schema = createDocumentSchema().withUnknownNodes()
 
+test('standalone adapters validate detached markers against source limits', () => {
+  const analyze = createEditingAnalyzer({
+    role: () => undefined,
+    quotePrefix: '> ',
+    listMarkers: () => ({ next: '-', child: '-' })
+  })
+
+  const inspect = (value: unknown) =>
+    analyze(
+      fixture(new FlatInput('\t', []), schema, {
+        nodes: [],
+        detached: [value as SyntaxMarker]
+      })
+    )
+
+  const prefix = { kind: 'prefix', columns: 4, text: '    ', spans: [] }
+  expect(inspect(prefix).detached).toEqual([
+    { kind: 'prefix', columns: 4, text: '    ', ranges: [] }
+  ])
+
+  for (const marker of [
+    { kind: 'prefix', columns: 1, spans: [] },
+    { ...prefix, columns: 9 },
+    { ...prefix, columns: -1 },
+    { ...prefix, text: '     ' },
+    { kind: 'open', text: '', spans: [] },
+    { kind: 'unknown', spans: [] }
+  ]) {
+    expect(() => inspect(marker)).toThrow()
+  }
+})
+
 test('source editing uses the application’s node roles and list syntax', () => {
   const source = '@a item'
   const kind = 'app.lettered_item'

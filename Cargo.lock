@@ -336,6 +336,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-contract-cli"
+version = "0.1.0"
+dependencies = [
+ "markdown-commonmark-contracts",
+ "markdown-contract-export",
+ "markdown-extensions-contracts",
+ "markdown-traq-contracts",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "markdown-contract-export"
 version = "0.1.0"
 dependencies = [
@@ -343,7 +355,6 @@ dependencies = [
  "markdown-commonmark-contracts",
  "markdown-extensions-contracts",
  "markdown-runtime-frame",
- "markdown-traq-contracts",
  "schemars",
  "serde",
  "serde_json",
@@ -487,8 +498,20 @@ dependencies = [
  "markdown-ast",
  "markdown-codec",
  "markdown-parser",
+ "markdown-runtime-frame",
  "schemars",
  "serde",
+]
+
+[[package]]
+name = "markdown-standard-features"
+version = "0.1.0"
+dependencies = [
+ "markdown-commonmark-features",
+ "markdown-extensions-contracts",
+ "markdown-extensions-syntax",
+ "markdown-grammar",
+ "markdown-parser",
 ]
 
 [[package]]
@@ -502,6 +525,7 @@ dependencies = [
  "markdown-grammar",
  "markdown-output",
  "markdown-parser",
+ "markdown-standard-features",
 ]
 
 [[package]]
@@ -923,7 +947,6 @@ dependencies = [
  "serde",
  "serde_json",
  "traq-markdown-grammar",
- "traq-markdown-processing",
  "traq-markdown-wire",
 ]
 
@@ -949,6 +972,7 @@ dependencies = [
  "markdown-grammar",
  "markdown-parser",
  "markdown-renderer",
+ "markdown-standard-features",
  "markdown-traq-contracts",
  "markdown-traq-syntax",
  "markdown-traq-text",
@@ -971,6 +995,17 @@ dependencies = [
  "markdown-traq-syntax",
  "serde_json",
  "traq-markdown-features",
+]
+
+[[package]]
+name = "traq-markdown-nodes"
+version = "0.1.0"
+dependencies = [
+ "markdown-codec",
+ "markdown-commonmark-contracts",
+ "markdown-contract-export",
+ "markdown-extensions-contracts",
+ "markdown-traq-contracts",
 ]
 
 [[package]]
@@ -1018,17 +1053,15 @@ dependencies = [
  "markdown-ast",
  "markdown-codec",
  "markdown-commonmark-contracts",
- "markdown-contract-export",
- "markdown-extensions-contracts",
  "markdown-renderer",
  "markdown-runtime",
  "markdown-runtime-frame",
  "markdown-runtime-wire",
- "markdown-traq-contracts",
  "schemars",
  "serde",
  "serde_json",
  "traq-markdown-grammar",
+ "traq-markdown-nodes",
  "traq-markdown-processing",
 ]
 

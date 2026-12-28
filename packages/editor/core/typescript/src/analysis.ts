@@ -1,9 +1,5 @@
-import type {
-  DeepReadonly,
-  Document,
-  Node,
-  NodeVariant
-} from '@traq-flavored-markdown/core'
+import type { Document, Node, NodeVariant } from '@traq-flavored-markdown/core'
+import { assertSyntaxMarker } from '@traq-flavored-markdown/core/validation'
 
 import type { EditorRange } from './coordinates.js'
 import type { SyntaxDocument, SyntaxMarker } from './syntax.js'
@@ -134,15 +130,12 @@ function analyze<V extends NodeVariant>(
   const range = (span: Readonly<{ start: number; end: number }>): EditorRange =>
     Object.freeze(source.utf16Range(span))
 
-  const marker = (value: DeepReadonly<SyntaxMarker>): EditorMarker => {
-    const ranges = Object.freeze(value.spans.map(range))
+  const marker = (value: SyntaxMarker): EditorMarker => {
+    assertSyntaxMarker(value, source.byteLength)
+    const ranges = Object.freeze(Array.from(value.spans, range))
 
     if (value.kind === 'prefix') {
       const { columns, text } = value
-      if (typeof columns !== 'number' || typeof text !== 'string') {
-        throw new TypeError('Invalid prefix marker')
-      }
-
       return Object.freeze({ kind: value.kind, ranges, columns, text })
     }
 

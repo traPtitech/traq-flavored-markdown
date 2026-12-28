@@ -59,13 +59,15 @@ export type Operation = {
   params: WasmType[]
   requestSchema?: string
   responseSchema?: string
-  projectionResponses?: Record<string, string>
+  native?: boolean
+  projections?: Record<string, { options?: string; result: string }>
 } & (
   | { result: 'configuration'; configuration: true }
   | { result: Exclude<OperationResult, 'configuration'>; configuration: false }
 )
 
 type Abi = {
+  parseModes: { document: number; inline: number }
   operations: Record<string, Operation>
   exports: Record<string, Signature>
   error: ResolvedSchema
@@ -264,9 +266,18 @@ function parseProtocol(
   schemaField: 'processing' | 'schemas'
 ): ProtocolManifest {
   const abi = record(input.abi, '$.abi')
+  const modes = record(abi.parseModes, '$.abi.parseModes')
+  const document = integer(modes.document, '$.abi.parseModes.document')
+  const inline = integer(modes.inline, '$.abi.parseModes.inline')
+
+  if (document === inline || Math.max(document, inline) > 0xffffffff) {
+    invalid('$.abi.parseModes')
+  }
+
   const result: ProtocolManifest = {
     documentFormat: parseDocumentFormat(input.documentFormat),
     abi: {
+      parseModes: { document, inline },
       error: parseSchema(abi.error, '$.abi.error'),
       operations: entries(abi.operations, '$.abi.operations', (value, path) => {
         const operation = record(value, path)
@@ -290,6 +301,9 @@ function parseProtocol(
         }
 
         return {
+          ...(operation.native === undefined
+            ? {}
+            : { native: boolean(operation.native, path + '.native') }),
           export: string(operation.export, path + '.export'),
           input: operation.input,
           params: wasmTypes(operation.params, path + '.params'),
@@ -312,13 +326,21 @@ function parseProtocol(
                   path + '.responseSchema'
                 )
               }),
-          ...(operation.projectionResponses === undefined
+          ...(operation.projections === undefined
             ? {}
             : {
-                projectionResponses: entries(
-                  operation.projectionResponses,
-                  path + '.projectionResponses',
-                  string
+                projections: entries(
+                  operation.projections,
+                  path + '.projections',
+                  (value, path) => {
+                    const job = record(value, path)
+                    return {
+                      result: string(job.result, path + '.result'),
+                      ...(job.options === undefined
+                        ? {}
+                        : { options: string(job.options, path + '.options') })
+                    }
+                  }
                 )
               })
         }
@@ -420,7 +442,7 @@ export function parseArtifactManifest(value: unknown): ArtifactManifest {
 type OperationUses = Readonly<
   Record<
     string,
-    Pick<Operation, 'requestSchema' | 'responseSchema' | 'projectionResponses'>
+    Pick<Operation, 'requestSchema' | 'responseSchema' | 'projections'>
   >
 >
 
@@ -485,9 +507,13 @@ export function selectOperationSchemas(
     }
 
     for (const [kind, reference] of Object.entries(
-      operation.projectionResponses ?? {}
+      operation.projections ?? {}
     )) {
-      visitSchema(reference, 'response', `${path}.projectionResponses.${kind}`)
+      const jobPath = path + '.projections.' + kind
+      if (reference.options !== undefined) {
+        visitSchema(reference.options, 'request', jobPath + '.options')
+      }
+      visitSchema(reference.result, 'response', jobPath + '.result')
     }
   }
 

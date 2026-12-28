@@ -1,5 +1,5 @@
-/** Append new rules; changing an existing bit or its meaning requires a new version. */
-export const classificationVersion = '2'
+/** Bump when the meaning of an existing classification changes. */
+export const classificationVersion = '3'
 
 export const classificationGroups = {
   image: '画像',
@@ -537,6 +537,19 @@ if (classificationRules.length > 63) {
   throw new Error('Classification index capacity exceeded')
 }
 
+// Display order can change independently of the report's bit positions.
+export const classificationIds = Object.freeze(
+  classificationRules.map(rule => rule.id).sort()
+)
+
+const bitsById = new Map(
+  classificationIds.map((id, bit) => [id, 1n << BigInt(bit)])
+)
+
+if (bitsById.size !== classificationIds.length) {
+  throw new Error('Duplicate classification ID')
+}
+
 const allowedBits = (1n << BigInt(classificationRules.length)) - 1n
 const rulesById = new Map(classificationRules.map(rule => [rule.id, rule]))
 
@@ -572,10 +585,10 @@ export function encodeClassification(value: Classification) {
   let mask = value.complete ? completeBit : 0n
 
   for (const tag of value.tags) {
-    const index = classificationRules.findIndex(rule => rule.id === tag)
-    if (index < 0) throw new Error('Unknown classification: ' + tag)
+    const bit = bitsById.get(tag)
+    if (bit === undefined) throw new Error('Unknown classification: ' + tag)
 
-    mask |= 1n << BigInt(index)
+    mask |= bit
   }
 
   return mask.toString(16).padStart(classificationWidth, '0')
@@ -595,7 +608,7 @@ export function classificationAt(
 
   return {
     tags: classificationRules
-      .filter((_, bit) => Boolean(mask & (1n << BigInt(bit))))
+      .filter(rule => Boolean(mask & bitsById.get(rule.id)!))
       .map(rule => rule.id),
     complete: Boolean(mask & completeBit)
   }

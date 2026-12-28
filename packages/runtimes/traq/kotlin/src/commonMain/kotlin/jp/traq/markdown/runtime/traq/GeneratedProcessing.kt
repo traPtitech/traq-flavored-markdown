@@ -42,23 +42,17 @@ internal data class MessageExtractorOptions(
 )
 
 @Serializable
-internal data class PlainTextRendererOptions(
-    val origin: String = "",
-    val whitespace: WhitespacePolicy = WhitespacePolicy.COLLAPSE,
-)
-
-@Serializable
-enum class WhitespacePolicy {
-    @SerialName("preserve") PRESERVE,
-    @SerialName("collapse") COLLAPSE,
-}
-
-@Serializable
-internal data class ProjectionOptions(
-    val ast: Boolean,
+internal data class ParserOptions(
+    val document: DocumentOutput,
     val jobs: kotlin.collections.List<DocumentProjection>,
-    val syntax: Boolean = false,
 )
+
+@Serializable
+internal enum class DocumentOutput {
+    @SerialName("omit") OMIT,
+    @SerialName("plain") PLAIN,
+    @SerialName("withSyntax") WITH_SYNTAX,
+}
 
 @Serializable
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
@@ -84,6 +78,23 @@ internal sealed interface DocumentProjection {
     @SerialName("unembedReferences")
     data object UnembedReferences : DocumentProjection
 }
+
+@Serializable
+internal data class PlainTextRendererOptions(
+    val origin: String = "",
+    val whitespace: WhitespacePolicy = WhitespacePolicy.COLLAPSE,
+)
+
+@Serializable
+enum class WhitespacePolicy {
+    @SerialName("preserve") PRESERVE,
+    @SerialName("collapse") COLLAPSE,
+}
+
+@Serializable
+internal data class ProcessorOptions(
+    val jobs: kotlin.collections.List<DocumentProjection>,
+)
 
 @Serializable
 internal data class WireReferenceEmbeddingPlan(

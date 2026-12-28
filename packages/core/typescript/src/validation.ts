@@ -1,3 +1,6 @@
+import { utf8ByteLength } from './boundary.js'
+import type { SyntaxMarker } from './syntax.js'
+
 // Small validators shared by the common AST and plugin-owned payload codecs.
 export {
   dataField,
@@ -76,3 +79,29 @@ export function fields<
     )
   )
 }
+
+export function assertSyntaxMarker(marker: SyntaxMarker, sourceBytes: number) {
+  if (marker.kind === 'prefix') {
+    if (
+      !uint(marker.columns) ||
+      marker.columns > sourceBytes * 4 + 4 ||
+      utf8ByteLength(marker.text) > sourceBytes * 4
+    ) {
+      throw new TypeError('Invalid prefix marker')
+    }
+  } else if (
+    !plainMarkerKind(marker.kind) ||
+    Object.hasOwn(marker, 'columns') ||
+    Object.hasOwn(marker, 'text')
+  ) {
+    throw new TypeError('Invalid syntax marker')
+  }
+}
+
+const plainMarkerKind = oneOf(
+  'open',
+  'close',
+  'info',
+  'separator',
+  'definition'
+)

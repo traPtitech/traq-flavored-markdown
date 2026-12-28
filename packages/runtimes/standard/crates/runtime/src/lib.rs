@@ -1,19 +1,25 @@
 #![doc = include_str!("../../../README.md")]
 #![forbid(unsafe_code)]
 
+use markdown_extensions_contracts::Feature;
 use markdown_extensions_syntax::{linkify, mark, math, strikethrough, table};
 use markdown_grammar::{Catalog, CatalogBuilder};
 use markdown_parser::BuildError;
 use std::sync::LazyLock;
 
-pub use markdown_commonmark_features::{commonmark, plugins};
+pub use markdown_commonmark_features::commonmark;
 pub use markdown_grammar::{Grammar, GrammarConfigurationError, Plugin};
 pub use markdown_output::{
     self as output, CompiledGrammar, Error, Output, Parser, Processor, SyntaxDocument, ast,
 };
 
+pub mod plugins {
+    pub use markdown_commonmark_features::plugins::commonmark;
+    pub use markdown_standard_features::extensions;
+}
+
 pub fn minimal() -> Grammar {
-    markdown_commonmark_features::minimal("standard")
+    markdown_commonmark_features::minimal(markdown_standard_features::ORDER)
 }
 
 #[derive(Debug, Default)]
@@ -38,13 +44,23 @@ fn build_catalog() -> Result<Catalog, BuildError> {
     markdown_commonmark_features::register(&mut builder)?;
 
     let linkify = linkify::Syntax::with_tld_pattern(linkify::TldPattern::default());
-    builder.export_plugin("extensions", "math", math::plugin())?;
-    builder.export_plugin("extensions", "mark", mark::plugin())?;
-    builder.export_plugin("extensions", "strikethrough", strikethrough::plugin())?;
-    builder.export_plugin("extensions", "table", table::plugin())?;
-    builder.export_plugin("extensions", "linkify", &linkify.plugin)?;
 
-    builder.register_order("standard", markdown_commonmark_features::order::standard()?)?;
+    for &feature in Feature::ALL {
+        let plugin = match feature {
+            Feature::Math => math::plugin(),
+            Feature::Mark => mark::plugin(),
+            Feature::Strikethrough => strikethrough::plugin(),
+            Feature::Table => table::plugin(),
+            Feature::Linkify => &linkify.plugin,
+        };
+
+        builder.export_plugin("extensions", feature.member(), plugin)?;
+    }
+
+    builder.register_order(
+        markdown_standard_features::ORDER,
+        markdown_standard_features::rule_order()?,
+    )?;
 
     builder.build()
 }

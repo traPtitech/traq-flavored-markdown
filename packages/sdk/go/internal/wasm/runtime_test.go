@@ -26,11 +26,11 @@ func TestCanceledWaitDoesNotTakeInstance(t *testing.T) {
 	}
 }
 
-func TestRendererConfigurationChecksContractIdentity(t *testing.T) {
-	operation := Operation{Export: "configure_renderer", Configuration: true}
+func TestProcessorConfigurationChecksContractIdentity(t *testing.T) {
+	operation := Operation{Export: "configure_processor", Configuration: true}
 
 	if _, err := decodeReply([]byte(`{"ok":{"contractId":"another-contract"}}`), operation, "expected-contract", nil); err == nil {
-		t.Fatal("accepted a renderer from another build")
+		t.Fatal("accepted a processor from another build")
 	}
 
 	if _, err := decodeReply([]byte(`{"ok":{"contractId":"expected-contract"}}`), operation, "expected-contract", nil); err != nil {

@@ -166,12 +166,15 @@ func compileField(schema any, depth int) (field, error) {
 				return field{}, malformed
 			}
 
+			seen := make(map[string]bool, len(list))
+
 			for _, item := range list {
 				tag, ok := item.(string)
-				if !ok {
+				if !ok || seen[tag] {
 					return field{}, malformed
 				}
 
+				seen[tag] = true
 				f.variants = append(f.variants, tag)
 			}
 		default:

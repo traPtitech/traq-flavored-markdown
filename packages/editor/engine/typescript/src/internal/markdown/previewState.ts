@@ -9,6 +9,7 @@ import type { MarkdownServices } from './services.js'
 export type WidgetContent = ReturnType<MarkdownServices['render']>
 
 export type PreviewDecorations = MarkdownEditingState & {
+  replacements: MarkdownEditingState['widgets']
   decorations: DecorationSet
   failedWidgets: ReadonlySet<MarkdownFormat>
 

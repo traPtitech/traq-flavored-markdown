@@ -151,7 +151,9 @@ if (
   snapshotNode.data.effects.animations.push('rotate')
 }
 
-const mentions: string[] = output.references.mentions
+const mentions: readonly string[] = output.references.mentions
+// @ts-expect-error shared results preserve nested collection ownership
+output.references.mentions.push('changed')
 const browserRuntime = await createBrowserRuntime()
 using browserGrammar = browserRuntime.compile(v1)
 using browserParser = browserGrammar.withOutput(ast)
@@ -161,7 +163,13 @@ const browserSyntax: SyntaxDocument = browserSyntaxParser.parse('text')
 using browserProcessor = browserRuntime.prepare(ast.withSyntax())
 const preserved: SyntaxDocument = browserProcessor.process(browserSyntax)
 void preserved
-void browserSyntax.detachedMarkers
+for (const marker of browserSyntax.detachedMarkers) {
+  if (marker.kind === 'prefix') {
+    const columns: number = marker.columns
+    const text: string = marker.text
+    void [columns, text]
+  }
+}
 const browserOptions: PlainTextRendererOptions = { whitespace: 'preserve' }
 const embeddedKind: EmbeddedKind | undefined =
   output.references.embeddings[0]?.type

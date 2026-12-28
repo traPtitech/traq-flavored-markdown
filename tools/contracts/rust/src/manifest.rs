@@ -86,6 +86,14 @@ impl Default for CoreContract {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Projection {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub options: Option<String>,
+    pub result: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Operation {
     #[serde(flatten)]
     export: WasmExport,
@@ -97,7 +105,8 @@ pub struct Operation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response_schema: Option<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub projection_responses: BTreeMap<String, String>,
+    pub projections: BTreeMap<String, Projection>,
+    pub native: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -155,7 +164,8 @@ impl WasmExport {
             configuration: matches!(result, Output::Configuration),
             request_schema: None,
             response_schema: None,
-            projection_responses: BTreeMap::new(),
+            projections: BTreeMap::new(),
+            native: false,
         }
     }
 
@@ -223,8 +233,21 @@ impl Operation {
     }
 
     #[must_use]
-    pub fn projection_response(mut self, kind: &str, schema: &str) -> Self {
-        self.projection_responses.insert(kind.into(), schema.into());
+    pub fn projection(mut self, kind: &str, options: Option<&str>, result: &str) -> Self {
+        let projection = Projection {
+            options: options.map(String::from),
+            result: result.into(),
+        };
+        assert!(
+            self.projections.insert(kind.into(), projection).is_none(),
+            "duplicate projection {kind}"
+        );
+        self
+    }
+
+    #[must_use]
+    pub fn native(mut self) -> Self {
+        self.native = true;
         self
     }
 }
@@ -238,7 +261,15 @@ pub struct Signature {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ParseModes {
+    pub document: u32,
+    pub inline: u32,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AbiContract {
+    pub parse_modes: ParseModes,
     pub operations: BTreeMap<String, Operation>,
     pub exports: BTreeMap<String, Signature>,
     pub error: ContractSchema,
@@ -246,11 +277,13 @@ pub struct AbiContract {
 
 impl AbiContract {
     pub fn buffered<'a>(
+        parse_modes: ParseModes,
         error: ContractSchema,
         transport: impl IntoIterator<Item = WasmExport>,
         operations: impl IntoIterator<Item = (&'a str, Operation)>,
     ) -> crate::Result<Self> {
         let mut abi = Self {
+            parse_modes,
             error,
             operations: BTreeMap::new(),
             exports: BTreeMap::new(),

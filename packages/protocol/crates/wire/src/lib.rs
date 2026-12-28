@@ -1,6 +1,7 @@
 //! Shared messages and resource limits for Markdown runtimes.
 #![forbid(unsafe_code)]
 
+pub mod document;
 pub mod limits;
 mod messages;
 #[cfg(feature = "contracts")]

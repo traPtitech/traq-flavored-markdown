@@ -1,4 +1,5 @@
 import {
+  classificationIds,
   classificationVersion,
   classificationWidth
 } from '../protocol/classification.ts'
@@ -91,6 +92,7 @@ export function fixtureMetadata(
     messages,
     counts,
     classificationVersion,
+    classificationIds: [...classificationIds],
     classifications: byProfile(profile =>
       '0'.repeat(counts[profile] * classificationWidth)
     ),

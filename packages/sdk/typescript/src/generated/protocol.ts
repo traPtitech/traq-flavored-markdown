@@ -19,39 +19,39 @@ export type GrammarCatalog = {
   rules: Array<RuleSpec>
 }
 
-export type GroupId = number
+export type CatalogGroupIndex = number
+
+export type CatalogPluginIndex = number
+
+export type CatalogRuleIndex = number
 
 export type GroupSpec = {
   name: string
-  parent?: GroupId | null
+  parent?: CatalogGroupIndex | null
 }
 
 export type ParsePhase = 'block' | 'inline' | 'text'
 
 export type PluginExport = {
   group: string
-  id: PluginId
+  id: CatalogPluginIndex
   member: string
   variants: Array<string>
 }
-
-export type PluginId = number
 
 export type PluginSpec = {
   /**
    * The catalog plugin supplying block-sequence behavior.
    */
-  blockPolicy?: PluginId | null
-  group?: GroupId | null
+  blockPolicy?: CatalogPluginIndex | null
+  group?: CatalogGroupIndex | null
   name: string
-  rules: Array<RuleId>
+  rules: Array<CatalogRuleIndex>
   /**
    * The catalog plugin supplying ordinary-text construction.
    */
-  textProvider?: PluginId | null
+  textProvider?: CatalogPluginIndex | null
 }
-
-export type RuleId = number
 
 export type RuleSpec = {
   name: string | null
@@ -84,15 +84,33 @@ export type SourceSyntax = {
   markers: Array<SyntaxMarker>
 }
 
-export type SyntaxMarker = {
-  columns?: number | null
-  kind: SyntaxMarkerKind
-  spans: Array<SyntaxSpan>
-  text?: string | null
-}
-
-export type SyntaxMarkerKind =
-  'open' | 'close' | 'prefix' | 'info' | 'separator' | 'definition'
+export type SyntaxMarker =
+  | {
+      kind: 'open'
+      spans: Array<SyntaxSpan>
+    }
+  | {
+      kind: 'close'
+      spans: Array<SyntaxSpan>
+    }
+  | {
+      columns: number
+      kind: 'prefix'
+      spans: Array<SyntaxSpan>
+      text: string
+    }
+  | {
+      kind: 'info'
+      spans: Array<SyntaxSpan>
+    }
+  | {
+      kind: 'separator'
+      spans: Array<SyntaxSpan>
+    }
+  | {
+      kind: 'definition'
+      spans: Array<SyntaxSpan>
+    }
 
 export type SyntaxSpan = {
   end: number
@@ -114,7 +132,23 @@ function validateGrammarCatalog(value: unknown): boolean {
     ))(value)
 }
 
-function validateGroupId(value: unknown): boolean {
+function validateCatalogGroupIndex(value: unknown): boolean {
+  return ((value: unknown) =>
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 4294967295)(value)
+}
+
+function validateCatalogPluginIndex(value: unknown): boolean {
+  return ((value: unknown) =>
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 4294967295)(value)
+}
+
+function validateCatalogRuleIndex(value: unknown): boolean {
   return ((value: unknown) =>
     typeof value === 'number' &&
     Number.isInteger(value) &&
@@ -124,9 +158,11 @@ function validateGroupId(value: unknown): boolean {
 
 function validateGroupSpec(value: unknown): boolean {
   return ((value: unknown) =>
-    fields(value, { name: string }, { parent: nullable(validateGroupId) }))(
-    value
-  )
+    fields(
+      value,
+      { name: string },
+      { parent: nullable(validateCatalogGroupIndex) }
+    ))(value)
 }
 
 function validateParsePhase(value: unknown): boolean {
@@ -139,7 +175,7 @@ function validatePluginExport(value: unknown): boolean {
       value,
       {
         group: string,
-        id: validatePluginId,
+        id: validateCatalogPluginIndex,
         member: string,
         variants: arrayOf(string)
       },
@@ -147,33 +183,17 @@ function validatePluginExport(value: unknown): boolean {
     ))(value)
 }
 
-function validatePluginId(value: unknown): boolean {
-  return ((value: unknown) =>
-    typeof value === 'number' &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= 4294967295)(value)
-}
-
 function validatePluginSpec(value: unknown): boolean {
   return ((value: unknown) =>
     fields(
       value,
-      { name: string, rules: arrayOf(validateRuleId) },
+      { name: string, rules: arrayOf(validateCatalogRuleIndex) },
       {
-        blockPolicy: nullable(validatePluginId),
-        group: nullable(validateGroupId),
-        textProvider: nullable(validatePluginId)
+        blockPolicy: nullable(validateCatalogPluginIndex),
+        group: nullable(validateCatalogGroupIndex),
+        textProvider: nullable(validateCatalogPluginIndex)
       }
     ))(value)
-}
-
-function validateRuleId(value: unknown): boolean {
-  return ((value: unknown) =>
-    typeof value === 'number' &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= 4294967295)(value)
 }
 
 function validateRuleSpec(value: unknown): boolean {
@@ -223,31 +243,53 @@ function validateSourceSyntax(value: unknown): boolean {
 
 function validateSyntaxMarker(value: unknown): boolean {
   return ((value: unknown) =>
-    fields(
-      value,
-      { kind: validateSyntaxMarkerKind, spans: arrayOf(validateSyntaxSpan) },
-      {
-        columns: nullable(
-          (value: unknown) =>
-            typeof value === 'number' &&
-            Number.isInteger(value) &&
-            value >= 0 &&
-            value <= 4294967295
+    [
+      (value: unknown) =>
+        fields(
+          value,
+          { kind: oneOf('open'), spans: arrayOf(validateSyntaxSpan) },
+          {}
         ),
-        text: nullable(string)
-      }
-    ))(value)
-}
-
-function validateSyntaxMarkerKind(value: unknown): boolean {
-  return oneOf(
-    'open',
-    'close',
-    'prefix',
-    'info',
-    'separator',
-    'definition'
-  )(value)
+      (value: unknown) =>
+        fields(
+          value,
+          { kind: oneOf('close'), spans: arrayOf(validateSyntaxSpan) },
+          {}
+        ),
+      (value: unknown) =>
+        fields(
+          value,
+          {
+            columns: (value: unknown) =>
+              typeof value === 'number' &&
+              Number.isInteger(value) &&
+              value >= 0 &&
+              value <= 4294967295,
+            kind: oneOf('prefix'),
+            spans: arrayOf(validateSyntaxSpan),
+            text: string
+          },
+          {}
+        ),
+      (value: unknown) =>
+        fields(
+          value,
+          { kind: oneOf('info'), spans: arrayOf(validateSyntaxSpan) },
+          {}
+        ),
+      (value: unknown) =>
+        fields(
+          value,
+          { kind: oneOf('separator'), spans: arrayOf(validateSyntaxSpan) },
+          {}
+        ),
+      (value: unknown) =>
+        fields(
+          value,
+          { kind: oneOf('definition'), spans: arrayOf(validateSyntaxSpan) },
+          {}
+        )
+    ].filter(check => check(value)).length === 1)(value)
 }
 
 function validateSyntaxSpan(value: unknown): boolean {

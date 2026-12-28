@@ -110,9 +110,17 @@ export class WasmInstance {
     if (pointer === 0) throw new Error('Wasm rejected bounded input allocation')
 
     this.#checkMemory(this.metadata.limits.memoryBytes)
-    this.#memorySlice(pointer, byteLength).set(
-      typeof source === 'string' ? encoder.encode(source) : source
-    )
+    const input = this.#memorySlice(pointer, byteLength)
+
+    if (typeof source === 'string') {
+      const { read, written } = encoder.encodeInto(source, input)
+      if (read !== source.length || written !== byteLength) {
+        throw new Error('Wasm input length mismatch')
+      }
+    } else {
+      input.set(source)
+    }
+
     const length = this.#invoke(name, ...params)
     const output = this.#invoke('output_ptr')
 

@@ -1,6 +1,6 @@
 use crate::{Catalog, GrammarConfiguration, GrammarConfigurationError, PluginSelection};
 use markdown_parser::{BuildError, CompiledRules, GrammarBuilder};
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::HashMap, sync::Arc};
 
 /// A plugin choice, independent of the runtime implementing it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,12 +19,15 @@ impl<'a> Plugin<'a> {
         Some(Self { key, variant: None })
     }
 
-    #[must_use]
-    pub const fn with_variant(self, variant: &'a str) -> Self {
-        Self {
+    pub const fn with_variant(self, variant: &'a str) -> Option<Self> {
+        if variant.is_empty() {
+            return None;
+        }
+
+        Some(Self {
             variant: Some(variant),
             ..self
-        }
+        })
     }
 
     pub fn key(self) -> &'a str {
@@ -65,13 +68,29 @@ impl From<Plugin<'_>> for PluginSelection {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Grammar(Arc<GrammarConfiguration>);
 
+fn validate_order(order: &str) -> Result<(), GrammarConfigurationError> {
+    if order.is_empty() {
+        return Err(GrammarConfigurationError::Order(order.into()));
+    }
+
+    Ok(())
+}
+
+// Host configurations and their diagnostic indices follow UTF-16 code unit order.
+fn compare_keys(a: &str, b: &str) -> std::cmp::Ordering {
+    a.encode_utf16().cmp(b.encode_utf16())
+}
+
 impl Grammar {
     /// An explicit variant wins over an unspecified one, regardless of input order.
     pub fn of<'a>(
         order: impl Into<String>,
         plugins: impl IntoIterator<Item = Plugin<'a>>,
     ) -> Result<Self, GrammarConfigurationError> {
-        let mut selected = BTreeMap::new();
+        let order = order.into();
+        validate_order(&order)?;
+
+        let mut selected = HashMap::new();
 
         for (index, plugin) in plugins.into_iter().enumerate() {
             let variant = selected.entry(plugin.key).or_insert(None);
@@ -90,15 +109,14 @@ impl Grammar {
             }
         }
 
-        let plugins = selected
+        let mut plugins: Vec<PluginSelection> = selected
             .into_iter()
             .map(|(key, variant)| Plugin { key, variant }.into())
             .collect();
 
-        Ok(Self(Arc::new(GrammarConfiguration {
-            order: order.into(),
-            plugins,
-        })))
+        plugins.sort_unstable_by(|a, b| compare_keys(&a.plugin, &b.plugin));
+
+        Ok(Self(Arc::new(GrammarConfiguration { order, plugins })))
     }
 
     pub fn order(&self) -> &str {
@@ -116,21 +134,21 @@ impl Grammar {
         &self.0
     }
 
-    #[must_use]
-    pub fn with_order(&self, order: &str) -> Self {
+    pub fn with_order(&self, order: &str) -> Result<Self, GrammarConfigurationError> {
+        validate_order(order)?;
         if self.order() == order {
-            return self.clone();
+            return Ok(self.clone());
         }
 
         let mut next = self.clone();
         order.clone_into(&mut Arc::make_mut(&mut next.0).order);
-        next
+        Ok(next)
     }
 
     fn position(&self, key: &str) -> Result<usize, usize> {
         self.0
             .plugins
-            .binary_search_by(|item| item.plugin.as_str().cmp(key))
+            .binary_search_by(|item| compare_keys(&item.plugin, key))
     }
 
     /// Replacing a variant requires an explicit choice.

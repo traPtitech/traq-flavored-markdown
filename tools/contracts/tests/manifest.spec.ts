@@ -115,6 +115,7 @@ test('the parser manifest carries shared schemas and ABI without artifact metada
   const source = {
     documentFormat,
     abi: {
+      parseModes: { document: 0, inline: 1 },
       error: schema('Error', { kind: 'string' }),
       operations: {
         configureGrammar: {
@@ -140,6 +141,12 @@ test('the parser manifest carries shared schemas and ABI without artifact metada
 
   expect<unknown>(parseParserManifest(source)).toEqual(source)
 
+  for (const inline of [0, -1, 0x100000000]) {
+    const invalid = structuredClone(source)
+    invalid.abi.parseModes.inline = inline
+    expect(() => parseParserManifest(invalid)).toThrow('$.abi.parseModes')
+  }
+
   const broken = structuredClone(source)
   broken.abi.operations.configureGrammar.requestSchema = 'missing'
   expect(() => parseParserManifest(broken)).toThrow(
@@ -164,6 +171,7 @@ test('ABI manifests reject unsupported values and inconsistent operation referen
       document: { sourceBytes: 10, payloadBytes: 50, nodes: 10, depth: 3 }
     },
     abi: {
+      parseModes: { document: 0, inline: 1 },
       error: schema('Error', { kind: 'string' }),
       operations: {
         render: {
@@ -260,6 +268,7 @@ test('processing schemas resolve per operation and reject disconnected roots', (
       document: { sourceBytes: 10, payloadBytes: 50, nodes: 10, depth: 3 }
     },
     abi: {
+      parseModes: { document: 0, inline: 1 },
       error: schema('Error', { kind: 'string' }),
       operations: {
         process: {
@@ -370,11 +379,12 @@ test('the parser manifest checks both directions of a shared registration', () =
     result: 'processing',
     configuration: false,
     requestSchema: 'Shared',
-    projectionResponses: { text: 'Shared' }
+    projections: { text: { result: 'Shared' } }
   }
   const source = {
     documentFormat,
     abi: {
+      parseModes: { document: 0, inline: 1 },
       error: schema('Error', { kind: 'string' }),
       operations: { parse: operation },
       exports: { parse: { params: [], results: ['i32'] } }
@@ -392,7 +402,7 @@ test('the parser manifest checks both directions of a shared registration', () =
   const wrong = structuredClone(source)
   wrong.schemas.Shared.directions = ['request']
   expect(() => parseParserManifest(wrong)).toThrow(
-    '$.abi.operations.parse.projectionResponses.text'
+    '$.abi.operations.parse.projections.text.result'
   )
 
   for (const directions of [
@@ -414,7 +424,7 @@ test('the parser manifest checks both directions of a shared registration', () =
       ...source,
       abi: {
         ...source.abi,
-        operations: { parse: { ...operation, projectionResponses: {} } }
+        operations: { parse: { ...operation, projections: {} } }
       }
     })
   ).toThrow('$.schemas.Shared.directions')

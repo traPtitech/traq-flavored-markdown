@@ -23,7 +23,7 @@ use traq_markdown_grammar::{commonmark, minimal, v1};
 use traq_markdown_processing::extraction::{MessageExtraction, MessageExtractorOptions};
 use traq_markdown_processing::presets::traq::embedding::ReferenceEmbeddingPlan;
 use traq_markdown_processing::rendering::PlainTextRendererOptions;
-use traq_markdown_wire::{DocumentProjections, ProjectionOptions, nodes};
+use traq_markdown_wire::{ParserOptions, ProcessorOptions, nodes};
 
 mod exports {
     use markdown_contract_export::wasm_export_descriptors;
@@ -65,8 +65,8 @@ fn artifact_contract() -> markdown_contract_export::Result<
     let mut parser = parser_contract()?;
     parser.request::<MessageExtractorOptions>("MessageExtractorOptions")?;
     parser.request::<PlainTextRendererOptions>("PlainTextRendererOptions")?;
-    parser.request::<DocumentProjections>("DocumentProjections")?;
-    parser.request::<ProjectionOptions>("ProjectionOptions")?;
+    parser.request::<ParserOptions>("ParserOptions")?;
+    parser.request::<ProcessorOptions>("ProcessorOptions")?;
     parser.response::<MessageExtraction>("MessageExtraction")?;
     parser.response::<ReferenceEmbeddingPlan>("ReferenceEmbeddingPlan")?;
     parser.response::<String>("Text")?;
@@ -115,56 +115,36 @@ fn artifact_contract() -> markdown_contract_export::Result<
 fn projection_operation(export: WasmExport, input: Input) -> Operation {
     export
         .operation(input, Output::Processing)
-        .projection_response("extract", "MessageExtraction")
-        .projection_response("plainText", "Text")
-        .projection_response("planReferenceEmbedding", "ReferenceEmbeddingPlan")
-        .projection_response("unembedReferences", "Text")
+        .native()
+        .projection(
+            "extract",
+            Some("MessageExtractorOptions"),
+            "MessageExtraction",
+        )
+        .projection("plainText", Some("PlainTextRendererOptions"), "Text")
+        .projection("planReferenceEmbedding", None, "ReferenceEmbeddingPlan")
+        .projection("unembedReferences", None, "Text")
 }
 
-fn processing_operations() -> [(&'static str, Operation); 10] {
+fn processing_operations() -> [(&'static str, Operation); 5] {
     [
-        (
-            "configureExtractor",
-            exports::configure_extractor()
-                .operation(Input::Json, Output::Configuration)
-                .request_schema("MessageExtractorOptions"),
-        ),
-        (
-            "configureRenderer",
-            exports::configure_renderer()
-                .operation(Input::Json, Output::Configuration)
-                .request_schema("PlainTextRendererOptions"),
-        ),
-        (
-            "extract",
-            exports::extract()
-                .operation(Input::Document, Output::Extraction)
-                .response_schema("MessageExtraction"),
-        ),
-        (
-            "render",
-            exports::render().operation(Input::Document, Output::Text),
-        ),
         (
             "configureProcessor",
             exports::configure_processor()
                 .operation(Input::Json, Output::Configuration)
-                .request_schema("ProjectionOptions"),
+                .request_schema("ProcessorOptions")
+                .native(),
         ),
         (
             "process",
             projection_operation(exports::process(), Input::Document),
         ),
         (
-            "projectDocument",
-            projection_operation(exports::project_document(), Input::Json)
-                .request_schema("DocumentProjections"),
-        ),
-        (
             "prepareParser",
             exports::prepare_parser()
                 .operation(Input::Json, Output::Configuration)
-                .request_schema("ProjectionOptions"),
+                .request_schema("ParserOptions")
+                .native(),
         ),
         (
             "parsePrepared",

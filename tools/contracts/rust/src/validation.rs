@@ -140,10 +140,14 @@ fn validate_protocol(
             )?;
         }
 
-        for (kind, response) in &operation.projection_responses {
+        for (kind, projection) in &operation.projections {
+            let path = format!("{path}.projections.{kind}");
+            if let Some(options) = &projection.options {
+                visit(format!("{path}.options"), options, Direction::Request)?;
+            }
             visit(
-                format!("{path}.projectionResponses.{kind}"),
-                response,
+                format!("{path}.result"),
+                &projection.result,
                 Direction::Response,
             )?;
         }

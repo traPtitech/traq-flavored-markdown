@@ -16,6 +16,16 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
+func deriveGrammar(t *testing.T, grammar tfm.Grammar, options ...tfm.GrammarOption) tfm.Grammar {
+	t.Helper()
+	next, err := grammar.Derive(options...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return next
+}
+
 func TestBundledGrammars(t *testing.T) {
 	minimal := tfm.Minimal().Configuration()
 	core := []markdown.PluginSelection{{Plugin: string(commonmark.SyntaxCore)}}
@@ -62,7 +72,7 @@ func TestGrammarDerivation(t *testing.T) {
 	runtime := newRuntime(t)
 	v1 := tfm.V1()
 	original := v1.Configuration()
-	draft := v1.Without(extensions.SyntaxMath)
+	draft := deriveGrammar(t, v1, tfm.WithoutPlugin(extensions.SyntaxMath))
 	if !reflect.DeepEqual(v1.Configuration(), original) {
 		t.Fatal("removing math mutated traQ v1")
 	}
@@ -124,7 +134,7 @@ func TestGrammarDerivation(t *testing.T) {
 		t.Fatal("accepted node from another document")
 	}
 
-	restored := draft.Without(extensions.SyntaxMath).With(extensions.SyntaxMath)
+	restored := deriveGrammar(t, draft, tfm.WithPlugin(extensions.SyntaxMath))
 	if !reflect.DeepEqual(restored.Configuration(), original) {
 		t.Fatal("restoring math changed the profile")
 	}
@@ -140,7 +150,7 @@ func TestGrammarDerivation(t *testing.T) {
 		t.Fatalf("core interpreted emphasis: %s", documentJSON(t, text))
 	}
 
-	emphasis := minimal.With(commonmark.SyntaxEmphasis)
+	emphasis := deriveGrammar(t, minimal, tfm.WithPlugin(commonmark.SyntaxEmphasis))
 	rebuilt := withOutput(t, compileGrammar(t, runtime, emphasis), markdown.AST())
 	document, err := rebuilt.ParseInline(ctx, fixture.Source)
 	if err != nil {
@@ -195,11 +205,12 @@ func TestGrammarOrderAndVariants(t *testing.T) {
 		t.Fatalf("unexpected default order %q", grammar.Order())
 	}
 
-	if !reflect.DeepEqual(grammar.Configuration(), tfm.Minimal().With(bang).Configuration()) {
+	withBang := tfm.WithPlugin(bang)
+	if !reflect.DeepEqual(grammar.Configuration(), deriveGrammar(t, tfm.Minimal(), withBang).Configuration()) {
 		t.Fatal("an unspecified delimiter replaced the explicit selection")
 	}
 
-	if !reflect.DeepEqual(v1.Configuration(), v1.With(bang).Configuration()) {
+	if !reflect.DeepEqual(v1.Configuration(), deriveGrammar(t, v1, withBang).Configuration()) {
 		t.Fatal("traQ v1 must select the bang spoiler variant explicitly")
 	}
 
@@ -225,7 +236,7 @@ func TestGrammarOrderAndVariants(t *testing.T) {
 		path    string
 	}{
 		{unknownOrder, "$.order"},
-		{grammar.With(spoiler.Variant("unknown")), "$.plugins[1]"},
+		{deriveGrammar(t, grammar, tfm.WithPlugin(spoiler.Variant("unknown"))), "$.plugins[1]"},
 	} {
 		_, err := runtime.Compile(ctx, test.grammar)
 		var failure, cause *tfm.Error

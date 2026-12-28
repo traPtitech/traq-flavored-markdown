@@ -6,7 +6,7 @@ the core and full CommonMark selections. The [traQ profile](crates/features/src/
 derives `v1` from CommonMark by removing HTML and adding extensions and traQ
 plugins. For example, `traq/spoiler` uses `!!` to delimit hidden text.
 
-The traQ rule order extends the [standard order](../commonmark/crates/features/src/order.rs)
+The traQ rule order extends the [standard order](../standard/crates/features/src/lib.rs)
 with phase-specific rules. The compiler filters this order to the selected
 plugins and their required providers. Run `bun run generate` after changing
 the Rust definitions to update the host bindings and bundled Wasm.
@@ -17,12 +17,12 @@ Choose a grammar before opening a runtime. Both `minimal` and `v1` use the
 `traq/v1` order. The full `commonmark` selection includes HTML and uses
 the `commonmark` order.
 
-| Language                                                                    | Core only       | Full CommonMark    | traQ v1    | Core with math                              |
-| --------------------------------------------------------------------------- | --------------- | ------------------ | ---------- | ------------------------------------------- |
-| [Rust](../../../examples/traq/rust/03_grammar.rs)                           | `minimal()`     | `commonmark()`     | `v1()`     | `minimal().with(extensions::math())`        |
-| [TypeScript](../../../examples/traq/typescript/03_grammar.ts)               | `minimal`       | `commonmark`       | `v1`       | `minimal.with(extensions.math)`             |
-| [Go](../../../examples/traq/go/03_grammar/main.go)                          | `tfm.Minimal()` | `tfm.CommonMark()` | `tfm.V1()` | `tfm.Minimal().With(extensions.SyntaxMath)` |
-| [Kotlin](../../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt) | `minimal`       | `commonmark`       | `v1`       | `minimal.with(MATH)`                        |
+| Language                                                                    | Core only       | Full CommonMark    | traQ v1    | Core with math                                                |
+| --------------------------------------------------------------------------- | --------------- | ------------------ | ---------- | ------------------------------------------------------------- |
+| [Rust](../../../examples/traq/rust/03_grammar.rs)                           | `minimal()`     | `commonmark()`     | `v1()`     | `minimal().with(extensions::math())`                          |
+| [TypeScript](../../../examples/traq/typescript/03_grammar.ts)               | `minimal`       | `commonmark`       | `v1`       | `minimal.with(extensions.math)`                               |
+| [Go](../../../examples/traq/go/03_grammar/main.go)                          | `tfm.Minimal()` | `tfm.CommonMark()` | `tfm.V1()` | `tfm.Minimal().Derive(tfm.WithPlugin(extensions.SyntaxMath))` |
+| [Kotlin](../../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt) | `minimal`       | `commonmark`       | `v1`       | `minimal.with(MATH)`                                          |
 
 CommonMark core supplies text, blank lines and paragraphs. Select additional
 features such as `commonmark/heading` or `commonmark/emphasis` individually.

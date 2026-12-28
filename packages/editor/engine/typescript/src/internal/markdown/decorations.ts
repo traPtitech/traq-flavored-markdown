@@ -36,9 +36,7 @@ export const buildMarkdownDecorations = (
   const previousAnchor = reusable ? previous.anchor : undefined
   let anchor: PreviewDecorations['anchor']
 
-  const replacements = preview.formats
-    .filter(format => format.kind === 'rendered')
-    .sort((a, b) => a.from - b.from || b.to - a.to)
+  const replacements = preview.replacements
 
   // A closed outer preview already renders its entire subtree.
   const widgets = new Map<(typeof replacements)[number], WidgetContent>()
@@ -93,8 +91,8 @@ export const buildMarkdownDecorations = (
     } else {
       const decoration = Decoration.widget(
         state.selection.head,
-        () => {
-          const span = document.createElement('span')
+        view => {
+          const span = view.dom.ownerDocument.createElement('span')
           span.className = 'markdown-input-caret-anchor'
           span.setAttribute('aria-hidden', 'true')
           span.textContent = '\u200B'
@@ -152,14 +150,14 @@ export const buildMarkdownDecorations = (
       decorations.push(
         Decoration.widget(
           toDocumentPosition(format.from),
-          () => {
-            const guide = document.createElement('span')
+          view => {
+            const guide = view.dom.ownerDocument.createElement('span')
             guide.className = 'markdown-input-container-guide'
             guide.setAttribute('aria-hidden', 'true')
             guide.style.paddingInlineEnd = `${indent}ch`
 
             for (let depth = 0; depth < quoteDepth; depth++) {
-              const bar = document.createElement('span')
+              const bar = guide.ownerDocument.createElement('span')
               bar.className = 'markdown-input-quote-bar'
               guide.append(bar)
             }

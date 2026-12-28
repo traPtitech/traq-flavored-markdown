@@ -4,6 +4,12 @@ export type { Location } from './document/snapshot.js'
 export { SourceText } from './source.js'
 export type { SourceEdit } from './source.js'
 export type { Document, SyntaxDocument } from './document.js'
+export type {
+  SourceSyntax,
+  SyntaxMarker,
+  SyntaxMarkerKind,
+  SyntaxSpan
+} from './syntax.js'
 export { documentLimits } from './generated/limits.js'
 export type { DocumentLimits } from './document/limits.js'
 export { createDocumentSchema, type DocumentSchema } from './schema.js'

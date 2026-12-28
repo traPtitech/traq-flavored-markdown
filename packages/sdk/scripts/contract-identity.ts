@@ -176,7 +176,8 @@ export function semanticContractId(manifest: IdentityContract) {
                   const {
                     requestSchema,
                     responseSchema,
-                    projectionResponses,
+                    native: _native,
+                    projections,
                     ...descriptor
                   } = operation
 
@@ -194,14 +195,23 @@ export function semanticContractId(manifest: IdentityContract) {
                         : {
                             responseSchema: operationSchema(responseSchema)
                           }),
-                      ...(projectionResponses === undefined
+                      ...(projections === undefined
                         ? {}
                         : {
-                            projectionResponses: Object.fromEntries(
-                              Object.entries(projectionResponses).map(
+                            projections: Object.fromEntries(
+                              Object.entries(projections).map(
                                 ([kind, schema]) => [
                                   kind,
-                                  operationSchema(schema)
+                                  {
+                                    ...(schema.options === undefined
+                                      ? {}
+                                      : {
+                                          options: operationSchema(
+                                            schema.options
+                                          )
+                                        }),
+                                    result: operationSchema(schema.result)
+                                  }
                                 ]
                               )
                             )

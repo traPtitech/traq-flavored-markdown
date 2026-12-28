@@ -80,6 +80,8 @@ fn main() {
         "src",
         "../grammar/src",
         "../grammar/Cargo.toml",
+        "../nodes/src",
+        "../nodes/Cargo.toml",
         "../../../../syntax-support/src",
         "../../../../syntax-support/Cargo.toml",
         "../wire/src",
@@ -108,6 +110,7 @@ fn main() {
         "../../../../plugins/extensions/crates",
         "../../../../plugins/traq/crates",
         "../../../../profiles/commonmark/crates",
+        "../../../../profiles/standard/crates",
         "../../../../profiles/traq/crates",
     ] {
         crate_sources(Path::new(root), &mut hash);

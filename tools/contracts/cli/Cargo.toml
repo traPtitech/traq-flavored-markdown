@@ -1,0 +1,18 @@
+[package]
+name = "markdown-contract-cli"
+version.workspace = true
+description = "Development commands for exporting Markdown core and plugin contracts."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+markdown-contract-export.workspace = true
+markdown-commonmark-contracts = { workspace = true, features = ["contracts"] }
+markdown-extensions-contracts = { workspace = true, features = ["contracts"] }
+markdown-traq-contracts = { workspace = true, features = ["contracts"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+
+[lints]
+workspace = true

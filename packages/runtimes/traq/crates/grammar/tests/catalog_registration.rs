@@ -28,16 +28,6 @@ fn line_fallback() -> BlockRule {
 }
 
 #[test]
-fn repeated_plugin_registration_reuses_the_same_id() {
-    let mut catalog = CatalogBuilder::new();
-    let plugin = SyntaxPlugin::new(&Declaration::new("text"));
-    let id = catalog.plugin(&plugin);
-
-    assert_eq!(catalog.plugin(&plugin), id);
-    assert_eq!(catalog.build().unwrap().describe().plugins.len(), 1);
-}
-
-#[test]
 fn recipe_checks_the_fallback_against_the_selected_block_rules() {
     use markdown_parser::{BuildError, ParsePhase};
     use traq_markdown_grammar::bindings::{

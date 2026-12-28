@@ -9,6 +9,8 @@ use markdown_grammar::{Catalog, CatalogBuilder, Grammar};
 use markdown_parser::{BuildError, CompiledRules, GrammarBuilder, Parser};
 use std::sync::LazyLock;
 
+pub const ORDER: &str = "commonmark";
+
 pub fn syntax() -> &'static Syntax {
     static SYNTAX: LazyLock<Syntax> = LazyLock::new(Syntax::default);
 
@@ -17,7 +19,7 @@ pub fn syntax() -> &'static Syntax {
 
 pub fn commonmark() -> Grammar {
     static COMMONMARK: LazyLock<Grammar> = LazyLock::new(|| {
-        Grammar::of("commonmark", plugins::commonmark::ALL.iter().copied())
+        Grammar::of(ORDER, plugins::commonmark::ALL.iter().copied())
             .expect("valid CommonMark selection")
     });
 
@@ -32,7 +34,7 @@ pub fn register(builder: &mut CatalogBuilder) -> Result<(), BuildError> {
     builder.export_plugin("commonmark", "core", &syntax().core)?;
     register_features(builder)?;
     builder.export_plugin("commonmark", "html", html::plugin())?;
-    builder.register_order(commonmark().order(), order::commonmark()?)
+    builder.register_order(ORDER, order::commonmark()?)
 }
 
 pub fn register_features(builder: &mut CatalogBuilder) -> Result<(), BuildError> {

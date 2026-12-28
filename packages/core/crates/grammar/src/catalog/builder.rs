@@ -1,17 +1,16 @@
-use super::{Catalog, CatalogDescription, GroupSpec, PluginSpec, RuleSpec};
-use crate::{CatalogExports, GroupId, PluginId, RuleId, RuleOrder};
+use super::{Catalog, CatalogDescription, GroupSpec, PluginSpec, RegisteredPlugin, RuleSpec};
+use crate::{CatalogExports, CatalogGroupIndex, CatalogPluginIndex, CatalogRuleIndex, RuleOrder};
 use markdown_parser::{
     BuildError, GrammarBuilder, ParsePhase, SyntaxPlugin, grammar::PluginGroup, rules::SyntaxRule,
 };
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 /// Collects implementations and profile orders before resolving their references.
 #[derive(Default)]
 pub struct CatalogBuilder {
     orders: BTreeMap<String, RuleOrder>,
-    variants: HashMap<PluginId, BTreeMap<String, SyntaxPlugin>>,
     groups: Vec<(PluginGroup, GroupSpec)>,
-    plugins: Vec<(SyntaxPlugin, PluginSpec)>,
+    plugins: Vec<(RegisteredPlugin, PluginSpec)>,
     rules: Vec<SyntaxRule>,
     exports: CatalogExports,
 }
@@ -21,9 +20,9 @@ impl CatalogBuilder {
         Self::default()
     }
 
-    fn group(&mut self, group: &PluginGroup) -> GroupId {
+    fn group(&mut self, group: &PluginGroup) -> CatalogGroupIndex {
         if let Some(index) = self.groups.iter().position(|(g, _)| g == group) {
-            return GroupId(index);
+            return CatalogGroupIndex(index);
         }
 
         let parent = group.parent().map(|parent| self.group(parent));
@@ -33,18 +32,22 @@ impl CatalogBuilder {
         };
 
         self.groups.push((group.clone(), spec));
-        GroupId(self.groups.len() - 1)
+        CatalogGroupIndex(self.groups.len() - 1)
     }
 
-    pub fn plugin(&mut self, plugin: &SyntaxPlugin) -> PluginId {
-        if let Some(index) = self.plugins.iter().position(|(p, _)| p.same(plugin)) {
-            return PluginId(index);
+    fn plugin(&mut self, plugin: &SyntaxPlugin) -> CatalogPluginIndex {
+        if let Some(index) = self
+            .plugins
+            .iter()
+            .position(|(entry, _)| entry.default.same(plugin))
+        {
+            return CatalogPluginIndex(index);
         }
 
         let group = plugin.namespace().map(|group| self.group(group));
         let rules = plugin.rules().iter().map(|rule| self.rule(rule)).collect();
 
-        let id = PluginId(self.plugins.len());
+        let id = CatalogPluginIndex(self.plugins.len());
         let spec = PluginSpec {
             group,
             name: plugin.name().to_owned(),
@@ -53,7 +56,12 @@ impl CatalogBuilder {
             block_policy: plugin.has_block_policy().then_some(id),
         };
 
-        self.plugins.push((plugin.clone(), spec));
+        let entry = RegisteredPlugin {
+            default: plugin.clone(),
+            variants: BTreeMap::new(),
+        };
+
+        self.plugins.push((entry, spec));
         id
     }
 
@@ -62,7 +70,7 @@ impl CatalogBuilder {
         group: &str,
         member: &str,
         plugin: &SyntaxPlugin,
-    ) -> Result<PluginId, BuildError> {
+    ) -> Result<PluginRegistration<'_>, BuildError> {
         if [group, member]
             .iter()
             .any(|part| part.is_empty() || part.contains('/'))
@@ -90,19 +98,23 @@ impl CatalogBuilder {
             .or_default()
             .insert(member.into(), id);
 
-        Ok(id)
+        let (entry, _) = &mut self.plugins[id.index()];
+        Ok(PluginRegistration {
+            default: &entry.default,
+            variants: &mut entry.variants,
+        })
     }
 
-    fn rule(&mut self, rule: &SyntaxRule) -> RuleId {
+    fn rule(&mut self, rule: &SyntaxRule) -> CatalogRuleIndex {
         if let Some(index) = self
             .rules
             .iter()
             .position(|registered| registered.same(rule) && registered.key() == rule.key())
         {
-            return RuleId(index);
+            return CatalogRuleIndex(index);
         }
 
-        let id = RuleId(self.rules.len());
+        let id = CatalogRuleIndex(self.rules.len());
         self.rules.push(rule.clone());
         id
     }
@@ -124,42 +136,16 @@ impl CatalogBuilder {
         Ok(())
     }
 
-    pub fn register_variant(
-        &mut self,
-        id: PluginId,
-        name: &str,
-        syntax: &SyntaxPlugin,
-    ) -> Result<(), BuildError> {
-        let Some((default, _)) = self.plugins.get(id.0) else {
-            return Err(BuildError::Missing {
-                element: name.into(),
-            });
-        };
-
-        if !syntax.same_declaration(default) || name.is_empty() {
-            return Err(BuildError::Missing {
-                element: format!("variant {name} of {}", default.name()),
-            });
-        }
-
-        let variants = self.variants.entry(id).or_default();
-
-        if variants.contains_key(name) {
-            return Err(BuildError::Duplicate {
-                element: name.into(),
-            });
-        }
-
-        variants.insert(name.into(), syntax.clone());
-        Ok(())
-    }
-
     /// Resolve orders after all plugins have been registered, in any order.
     pub fn build(mut self) -> Result<Catalog, BuildError> {
         let registered = self.validate_exports()?;
 
-        for order in self.orders.values() {
-            order.validate(&registered)?;
+        let mut orders = BTreeMap::new();
+        let requirements =
+            crate::order::required_rules(self.plugins.iter().map(|(entry, _)| &entry.default))?;
+
+        for (name, order) in std::mem::take(&mut self.orders) {
+            orders.insert(name, order.resolve(&registered, &requirements)?);
         }
 
         for plugin in registered.plugins() {
@@ -184,8 +170,7 @@ impl CatalogBuilder {
         Ok(Catalog {
             description,
             plugins,
-            variants: self.variants,
-            orders: self.orders,
+            orders,
         })
     }
 
@@ -195,18 +180,14 @@ impl CatalogBuilder {
         for (group, members) in &self.exports.plugins {
             for (member, id) in members {
                 let path = format!("{group}/{member}");
-                let (default, _) = &self.plugins[id.0];
+                let (RegisteredPlugin { default, variants }, _) = &self.plugins[id.index()];
                 let contract = plugin_contract(default, &path)?;
                 registered.add(default)?;
-
-                let Some(variants) = self.variants.get(id) else {
-                    continue;
-                };
 
                 // All variants share one public rule order and provider description.
                 for (name, variant) in variants {
                     if plugin_contract(variant, &path)? != contract
-                        || !same_requirements(default, variant)
+                        || !has_same_providers(default, variant)
                     {
                         return Err(BuildError::Missing {
                             element: format!(
@@ -236,7 +217,32 @@ impl CatalogBuilder {
     }
 }
 
-fn same_requirements(left: &SyntaxPlugin, right: &SyntaxPlugin) -> bool {
+/// A mutable registration bound to the export that owns its variants.
+pub struct PluginRegistration<'a> {
+    default: &'a SyntaxPlugin,
+    variants: &'a mut BTreeMap<String, SyntaxPlugin>,
+}
+
+impl PluginRegistration<'_> {
+    pub fn variant(&mut self, name: &str, syntax: &SyntaxPlugin) -> Result<(), BuildError> {
+        if !syntax.same_declaration(self.default) || name.is_empty() {
+            return Err(BuildError::Missing {
+                element: format!("variant {name} of {}", self.default.name()),
+            });
+        }
+
+        if self.variants.contains_key(name) {
+            return Err(BuildError::Duplicate {
+                element: name.into(),
+            });
+        }
+
+        self.variants.insert(name.into(), syntax.clone());
+        Ok(())
+    }
+}
+
+fn has_same_providers(left: &SyntaxPlugin, right: &SyntaxPlugin) -> bool {
     left.requirements().len() == right.requirements().len()
         && left.requirements().iter().all(|provider| {
             right
@@ -293,4 +299,20 @@ fn plugin_contract(plugin: &SyntaxPlugin, path: &str) -> Result<PluginContract, 
         text_provider: plugin.has_text_provider(),
         block_policy: plugin.has_block_policy(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use markdown_definitions::PluginDeclaration as Declaration;
+
+    #[test]
+    fn repeated_plugin_registration_reuses_the_same_id() {
+        let mut catalog = CatalogBuilder::new();
+        let plugin = SyntaxPlugin::new(&Declaration::new("text"));
+        let id = catalog.plugin(&plugin);
+
+        assert_eq!(catalog.plugin(&plugin), id);
+        assert_eq!(catalog.build().unwrap().describe().plugins.len(), 1);
+    }
 }

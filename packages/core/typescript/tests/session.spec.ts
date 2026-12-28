@@ -424,7 +424,10 @@ test('parent distances are positive integers counted from the immediate parent',
   const renderer = createRenderer(handlers => {
     handlers.add(ancestor, (_node, ctx) => ctx.renderChildren())
     handlers.add(leaf, (_node, ctx) => {
-      expect(ctx.ancestors[1]).toBe(ctx.parent(ancestor, 1))
+      const parent = ctx.parent(ancestor)
+      expect(ctx.ancestors).toBe(ctx.ancestors)
+      expect(Object.isFrozen(ctx.ancestors)).toBe(true)
+      expect(ctx.ancestors[1]).toBe(parent)
       expect(ctx.ancestors[0]).toBe(ctx.parent(ancestor, 2))
 
       for (const distance of [0, -1, 1.5, NaN, Infinity, 3]) {
@@ -433,6 +436,9 @@ test('parent distances are positive integers counted from the immediate parent',
 
       return 'child'
     })
+
+    handlers.attributes(leaf, {})
+    handlers.attributes(leaf, {})
   })
 
   const child = { kind: 'child', data: {}, span: { start: 0, end: 1 } }

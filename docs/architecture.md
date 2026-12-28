@@ -10,10 +10,11 @@ one shared version.
 | `packages/plugins/commonmark`                            | CommonMark contracts, syntax, and rendering                                         |
 | `packages/plugins/extensions`                            | Optional math, table, mark, strikethrough, and linkify features                     |
 | `packages/plugins/traq`                                  | traQ extension contracts, syntax, rendering, and extraction                         |
-| `packages/profiles/commonmark`                           | CommonMark grammar and rule orders for CommonMark and standard extensions           |
+| `packages/profiles/commonmark`                           | CommonMark grammar and base rule order                                              |
+| `packages/profiles/standard`                             | Opt-in extension choices and their precedence relative to CommonMark                |
 | `packages/profiles/traq`                                 | traQ grammar, extraction, reference embedding, rendering and styles                 |
 | `packages/core/crates/grammar`                           | Plugin selection, variants and rule ordering against a supplied catalog             |
-| `packages/protocol/crates/wire`                          | Shared parser messages and wire limit types                                         |
+| `packages/protocol/crates/wire`                          | Parser messages, TFMB document codec and wire limits                                |
 | `packages/protocol/crates/abi-{c,wasm}`                  | C buffer layout and header generation, Wasm signatures and contract generation      |
 | `packages/core/crates/output`                            | Native output definitions, preparation, parsing and document evaluation             |
 | `packages/protocol/crates/runtime`                       | Wire grammar requests, parse modes and error translation                            |
@@ -56,9 +57,9 @@ JavaScript and declarations through their npm exports.
 runtime-traq (Go, TypeScript, Kotlin) ──> SDK ──> core
 runtime-traq (Go, TypeScript, Kotlin) ──> profile-traq
 runtime-traq (Rust) ──> core/output, core/grammar, profile-traq, and plugin crates
-runtime-standard (Rust) ──> core/output, core/grammar, profile-commonmark, plugin-extensions
+runtime-standard (Rust) ──> core/output, core/grammar, profile-standard, profile-commonmark, plugin-extensions
 Rust syntax profiles ──> core/grammar ──> core/parser, core/definitions
-profile-traq ──> profile-commonmark
+profile-traq ──> profile-standard ──> profile-commonmark
 SDK binding generation ──> protocol
 protocol ──> core
 profile-traq (Go, TypeScript, Kotlin) ──> SDK and plugin packages ──> core
@@ -92,8 +93,10 @@ Rust defines three immutable grammar values for the traQ distribution.
   the `traq/v1` order.
 
 The [CommonMark profile](../packages/profiles/commonmark/crates/features/src/order.rs)
-orders rules by phase and derives the standard extension order. The traQ
-profile inserts its rules into that order, placing the spoiler rule before
+orders its own rules by phase. The [standard profile](../packages/profiles/standard/crates/features/src/lib.rs)
+places [extension rules](../packages/plugins/extensions/crates/syntax/src/rules.rs)
+relative to CommonMark. The traQ profile selects its plugins and inserts
+its rules into the standard order, placing the spoiler rule before
 strikethrough, for example. Plugins can reuse CommonMark contracts and syntax.
 Linkify constructs CommonMark `Link` and `Text` nodes directly.
 
@@ -120,8 +123,8 @@ Applications can derive a grammar with `with` and `without`. The native
 
 The Rust runtime has two host boundaries. Both use `traq-markdown-wire` to
 compile grammar configurations, encode documents and syntax facts, decode
-and validate existing documents, configure extractors and renderers, process
-ordered projection jobs, and write bounded binary or JSON replies. The wire
+and validate existing documents, prepare and execute ordered projection jobs,
+and write bounded binary or JSON replies. The wire
 crate depends on the grammar and processing crates and has no host-specific state.
 
 - `traq-markdown-wasm` owns the instance's configured grammar, input and output
@@ -131,8 +134,7 @@ crate depends on the grammar and processing crates and has no host-specific stat
 - `traq-markdown-c-api` exposes the [native C ABI](../packages/runtimes/traq/include/traq_markdown.h).
   A grammar handle parses documents with optional syntax. A prepared parser
   retains the grammar and its native jobs across calls. A processor runs those
-  jobs on a serialized document. The C ABI also exposes independent handles for
-  extraction and plain-text rendering. Calls borrow host input and return
+  jobs on a serialized document. Calls borrow host input and return
   independently owned buffers.
   The generated C header and library expose the same C ABI ID for callers to
   compare before passing handles or buffers. The native runtime reports its
@@ -294,8 +296,9 @@ visibility belongs to presentation. It is not a legacy API compatibility layer.
 TypeScript and Go compile each grammar in its own Wasm instance. Parser jobs
 share one tree and return a document when an output needs it. A processor
 evaluates an existing document directly on the host or sends one TFMB frame
-to a dedicated Wasm instance for all native jobs. The SDK validates the reply
-before releasing the session lock and running host transforms. Reusing an
+to a dedicated Wasm instance for all native jobs. The SDK validates the response envelope,
+frame and projection count before passing owned results to extension decoders
+and host transforms. Go releases the session lock before these callbacks. Reusing an
 output inside a combined plan evaluates it once per parse or process call.
 
 The traQ profile's renderer assembles the HTML handlers. Its `adapters` entry point supplies highlighting and math through
@@ -314,6 +317,11 @@ Host limits and wire error decoders are generated from those contracts.
 The SDK owns the shared parser contract and exports its schemas for host binding
 generation. The traQ runtime assembles that contract with its concrete grammar
 catalog, node contracts, and processing extension.
+The `traq-markdown-nodes` crate selects the catalogs used by the runtime codec
+and the wire build script. The build script and Wasm exporter use its `contracts`
+feature to resolve the same layouts through the library in `tools/contracts/rust`.
+Standalone core and plugin export commands live in `tools/contracts/cli`.
+
 Shared generators belong in `tools/contracts/model`, `emitters`, and `io`; their
 tests live in `tools/contracts/tests`. `tools/workspace/generate.ts` assembles
 owner-specific targets. Contract generation, TypeScript, styles, Wasm, and artifact

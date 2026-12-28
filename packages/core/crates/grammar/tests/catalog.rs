@@ -28,7 +28,7 @@ fn rejected_exports_leave_both_the_name_and_registration_ids_intact() {
     let mut builder = CatalogBuilder::new();
     let original = syntax(&PluginDeclaration::new("notes"));
     let other = syntax(&PluginDeclaration::new("other"));
-    let id = builder.export_plugin("custom", "notes", &original).unwrap();
+    builder.export_plugin("custom", "notes", &original).unwrap();
 
     assert!(matches!(
         builder.export_plugin("custom", "notes", &other),
@@ -49,8 +49,9 @@ fn rejected_exports_leave_both_the_name_and_registration_ids_intact() {
 
     assert_eq!(description.plugins.len(), 1);
     assert_eq!(description.rules.len(), 1);
-    assert_eq!(description.plugins[id.0].name, "notes");
-    assert_eq!(catalog.exports().plugins["custom"]["notes"], id);
+    let id = catalog.exports().plugins["custom"]["notes"];
+    assert_eq!(description.plugins[id.index()].name, "notes");
+    assert_eq!(id.index(), 0);
 }
 
 #[test]
@@ -67,6 +68,7 @@ fn shared_rules_have_an_order_but_cannot_be_selected_by_their_internal_key() {
 
     let mut builder = CatalogBuilder::new();
     builder.export_plugin("custom", "notes", &notes).unwrap();
+    builder.register_order("incomplete", order()).unwrap();
     let mut order = order();
     order
         .inline()
@@ -86,6 +88,13 @@ fn shared_rules_have_an_order_but_cannot_be_selected_by_their_internal_key() {
     assert_eq!(selection.builder(&catalog).unwrap().rule_count(), 2);
     assert_eq!(catalog.describe().plugins.len(), 2);
     assert_eq!(GrammarCatalog::from(&catalog).plugin_exports.len(), 1);
+
+    selection.order = "incomplete".into();
+    assert!(matches!(
+        selection.builder(&catalog),
+        Err(GrammarConfigurationError::Selection { index: 0, cause: BuildError::Missing { element } })
+            if element.contains("custom/shared/close") && element.contains("custom/notes") && element.contains("incomplete")
+    ));
 
     selection.plugins[0].plugin = "custom/shared".into();
     assert!(matches!(
@@ -133,7 +142,7 @@ fn duplicate_rules_fail_before_changing_the_order() {
 fn variants_must_expose_the_same_rules_in_the_same_phases() {
     let mut builder = CatalogBuilder::new();
     let declaration = PluginDeclaration::new("notes");
-    let id = builder
+    let mut registration = builder
         .export_plugin("custom", "notes", &syntax(&declaration))
         .unwrap();
     let alternate = SyntaxPlugin::from_rule(
@@ -141,9 +150,7 @@ fn variants_must_expose_the_same_rules_in_the_same_phases() {
         TextRule::new(|_, _| Ok(())).identified_by(RuleId::new("custom/notes", "note")),
     );
 
-    builder
-        .register_variant(id, "alternate", &alternate)
-        .unwrap();
+    registration.variant("alternate", &alternate).unwrap();
 
     assert!(matches!(
         builder.build(),
@@ -179,10 +186,8 @@ fn variants_preserve_the_fallback_rule() {
     let default = SyntaxPlugin::from_rule(&declaration, fallback);
     let alternate = SyntaxPlugin::from_rule(&declaration, ordinary);
 
-    let id = builder.export_plugin("custom", "core", &default).unwrap();
-    builder
-        .register_variant(id, "alternate", &alternate)
-        .unwrap();
+    let mut registration = builder.export_plugin("custom", "core", &default).unwrap();
+    registration.variant("alternate", &alternate).unwrap();
 
     assert!(matches!(builder.build(), Err(BuildError::Missing { .. })));
 }

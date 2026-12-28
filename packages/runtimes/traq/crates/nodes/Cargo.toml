@@ -1,0 +1,27 @@
+[package]
+name = "traq-markdown-nodes"
+version.workspace = true
+description = "Node catalog for the traQ document codec and contract generation."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["codec"]
+codec = ["dep:markdown-codec"]
+contracts = [
+    "dep:markdown-contract-export",
+    "markdown-commonmark-contracts/contracts",
+    "markdown-extensions-contracts/contracts",
+    "markdown-traq-contracts/contracts",
+]
+
+[dependencies]
+markdown-commonmark-contracts.workspace = true
+markdown-extensions-contracts.workspace = true
+markdown-traq-contracts.workspace = true
+markdown-codec = { workspace = true, optional = true }
+markdown-contract-export = { workspace = true, optional = true }
+
+[lints]
+workspace = true

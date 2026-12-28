@@ -31,7 +31,7 @@ class CompiledGrammar internal constructor(
             if (plan.jobs.isEmpty()) {
                 null
             } else {
-                owner.binding.checkedInput(projectionOptions(plan.document, syntax, plan.jobs))
+                owner.binding.checkedInput(projectionOptions(plan.jobs, plan.document))
             }
 
         val parser =

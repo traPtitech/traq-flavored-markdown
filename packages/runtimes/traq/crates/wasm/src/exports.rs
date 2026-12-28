@@ -2,14 +2,9 @@ mod implementation {
     pub(super) use crate::{
         buffers::{input_ptr, output_ptr},
         contract::{contract_len, contract_ptr},
-        extraction::{configure_extractor, extract},
         grammar::configure_grammar,
         parse, parse_with_syntax,
-        projections::{
-            configure_processor, drop_parser, parse_prepared, prepare_parser, process,
-            project_document,
-        },
-        rendering::{configure_renderer, render},
+        projections::{configure_processor, drop_parser, parse_prepared, prepare_parser, process},
     };
 }
 

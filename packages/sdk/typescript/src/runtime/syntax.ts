@@ -1,11 +1,12 @@
 import type {
   SyntaxDocument as CoreSyntaxDocument,
-  DeepReadonly,
   DocumentLimits,
   DocumentSchema,
   Node,
   NodeVariant,
-  Span
+  SourceSyntax,
+  Span,
+  SyntaxMarker
 } from '@traq-flavored-markdown/core'
 import {
   Document,
@@ -13,25 +14,29 @@ import {
   hasSyntax,
   syntaxOwner
 } from '@traq-flavored-markdown/core/spi'
-import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
+import { assertSyntaxMarker } from '@traq-flavored-markdown/core/validation'
 
 import {
-  type SourceSyntax,
-  type SyntaxMarker,
-  type SyntaxRecords,
   type SyntaxSpan,
+  type SourceSyntax as WireSourceSyntax,
+  type SyntaxMarker as WireSyntaxMarker,
   isSyntaxRecords
 } from '../generated/protocol.js'
 import { MarkdownError } from './errors.js'
 
 export type SyntaxDocument<V extends NodeVariant = NodeVariant> =
-  CoreSyntaxDocument<V, DeepReadonly<SourceSyntax>, DeepReadonly<SyntaxMarker>>
+  CoreSyntaxDocument<V, SourceSyntax, SyntaxMarker>
+
+interface SyntaxRecords {
+  readonly nodes: readonly (SourceSyntax | null)[]
+  readonly detached: readonly SyntaxMarker[]
+}
 
 class OwnedSyntaxDocument<V extends NodeVariant>
   extends Document<V>
   implements SyntaxDocument<V>
 {
-  readonly #syntax: DeepReadonly<SyntaxRecords>
+  readonly #syntax: SyntaxRecords
 
   static owns(document: Document) {
     return #syntax in document
@@ -81,10 +86,7 @@ export function createSyntaxDocument<V extends NodeVariant>(
   return new OwnedSyntaxDocument(flat, schema, limits, syntax)
 }
 
-function snapshotSyntax(
-  document: Document,
-  input: unknown
-): DeepReadonly<SyntaxRecords> {
+function snapshotSyntax(document: Document, input: unknown): SyntaxRecords {
   const fail = (): never => {
     throw new TypeError('Invalid syntax response')
   }
@@ -100,38 +102,24 @@ function snapshotSyntax(
     return Object.freeze({ start: input.start, end: input.end })
   }
 
-  const marker = (input: SyntaxMarker): DeepReadonly<SyntaxMarker> => {
-    const columns = input.columns ?? undefined
-    const text = input.text ?? undefined
+  const marker = (input: WireSyntaxMarker): SyntaxMarker => {
+    assertSyntaxMarker(input, source.byteLength)
+    const spans = Object.freeze(Array.from(input.spans, span))
 
-    if (input.kind === 'prefix') {
-      if (columns === undefined || text === undefined) return fail()
-    } else if (
-      Object.hasOwn(input, 'columns') ||
-      Object.hasOwn(input, 'text')
-    ) {
-      return fail()
-    }
-
-    if (columns !== undefined && columns > source.byteLength * 4 + 4) {
-      return fail()
-    }
-
-    if (text !== undefined && utf8ByteLength(text) > source.byteLength * 4) {
-      return fail()
-    }
+    const { kind } = input
+    if (kind !== 'prefix') return Object.freeze({ kind, spans })
 
     return Object.freeze({
-      kind: input.kind,
-      spans: Object.freeze(Array.from(input.spans, span)),
-      ...(columns === undefined ? {} : { columns }),
-      ...(text === undefined ? {} : { text })
+      kind,
+      spans,
+      columns: input.columns,
+      text: input.text
     })
   }
 
   const facts = (
-    input: SourceSyntax | null | undefined
-  ): DeepReadonly<SourceSyntax> | null => {
+    input: WireSourceSyntax | null | undefined
+  ): SourceSyntax | null => {
     if (input === undefined) return fail()
     if (input === null) return null
 

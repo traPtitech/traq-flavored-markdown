@@ -1,3 +1,7 @@
+import {
+  goOperations,
+  goSignatures
+} from '../../../../tools/contracts/emitters/go-abi.ts'
 import { enumName } from '../../../../tools/contracts/emitters/go-names.ts'
 import {
   emitGoDeclarations,
@@ -33,7 +37,7 @@ export function abiFiles(manifest: ParserManifest) {
       { name, ...operation }
     ])
   )
-  const { exports } = manifest.abi
+  const { exports, parseModes } = manifest.abi
   const error = { ...manifest.abi.error, name: 'WireError' }
   const contracts = contractModule([error])
   const codes = contracts.definitions.get('ErrorCode')?.shape
@@ -60,6 +64,7 @@ export function abiFiles(manifest: ParserManifest) {
         '@traq-flavored-markdown/core/validation'
       ),
       'export const isWireError = (value: unknown): value is WireError => validateWireError(value)',
+      `export const parseModes = Object.freeze(${JSON.stringify(parseModes)} as const)`,
       `export const operations = Object.freeze(${JSON.stringify(operations)} as const)`,
       `export const abiExports = Object.freeze(${JSON.stringify(exports)} as const)`
     )
@@ -78,9 +83,6 @@ export function abiFiles(manifest: ParserManifest) {
     )
   )
 
-  const strings = (values: string[]) =>
-    `[]string{${values.map(value => JSON.stringify(value)).join(',')}}`
-
   files.set(
     'go/generated_artifact.go',
     sourceFile(
@@ -91,20 +93,18 @@ export function abiFiles(manifest: ParserManifest) {
         `const protocolID = ${JSON.stringify(protocolId)}`,
         block(
           'const (',
-          hostConstants.map(([name, value]) => `${name} = ${value}`),
+          [
+            `parseDocumentMode uint64 = ${parseModes.document}`,
+            `parseInlineMode uint64 = ${parseModes.inline}`,
+            ...hostConstants.map(([name, value]) => `${name} = ${value}`)
+          ],
           ')'
         ),
-        Object.entries(operations).map(
-          ([name, operation]) =>
-            `var operation${name[0].toUpperCase() + name.slice(1)} = binding.Operation{Name:${JSON.stringify(name)}, Export:${JSON.stringify(operation.export)}, Input:${JSON.stringify(operation.input)}, Params:${strings(operation.params)}, Result:${JSON.stringify(operation.result)}, Configuration:${operation.configuration}}`
-        )
+        goOperations(operations)
       ),
       block(
         'var abiExports = map[string]binding.Signature{',
-        Object.entries(exports).map(
-          ([name, signature]) =>
-            `${JSON.stringify(name)}: {Params:${strings(signature.params)}, Results:${strings(signature.results)}},`
-        )
+        goSignatures(exports)
       )
     )
   )

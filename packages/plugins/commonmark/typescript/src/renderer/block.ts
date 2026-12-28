@@ -21,7 +21,7 @@ export function registerBlockHandlers(
   handlers.add(definitions.Paragraph, (_node, ctx) => {
     const content = ctx.renderChildren()
 
-    return ctx.ancestors.at(-1)?.kind === names.ListItem &&
+    return ctx.parent(definitions.ListItem) &&
       ctx.parent(definitions.List, 2)?.data.tight
       ? content
       : html.fragment(ctx.element('p', {}, content), '\n')

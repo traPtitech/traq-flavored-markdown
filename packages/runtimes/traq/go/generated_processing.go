@@ -271,105 +271,31 @@ func (value *MessageExtractorOptions) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// PlainTextRendererOptions represents the PlainTextRendererOptions contract.
-type PlainTextRendererOptions struct {
-	Origin     string           `json:"origin,omitempty"`
-	Whitespace WhitespacePolicy `json:"whitespace,omitempty"`
+// wireParserOptions represents the ParserOptions contract.
+type wireParserOptions struct {
+	Document wireDocumentOutput       `json:"document"`
+	Jobs     []wireDocumentProjection `json:"jobs"`
 }
 
-func (value *PlainTextRendererOptions) UnmarshalJSON(raw []byte) error {
+func (value *wireParserOptions) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire PlainTextRendererOptions
+	type wire wireParserOptions
 	var decoded wire
 
-	if err := contract.Fields(object, "origin", "whitespace"); err != nil {
+	if err := contract.Fields(object, "document", "jobs"); err != nil {
 		return err
 	}
 
-	if raw, present := object["origin"]; present {
-		if err := (contract.Decode[string])(raw, &decoded.Origin); err != nil {
-			return fmt.Errorf("field %q: %w", "origin", err)
+	if raw, present := object["document"]; present {
+		if err := (contract.Decode[wireDocumentOutput])(raw, &decoded.Document); err != nil {
+			return fmt.Errorf("field %q: %w", "document", err)
 		}
 	} else {
-		if err := (contract.Decode[string])(json.RawMessage("\"\""), &decoded.Origin); err != nil {
-			return err
-		}
-	}
-
-	if raw, present := object["whitespace"]; present {
-		if err := (contract.Decode[WhitespacePolicy])(raw, &decoded.Whitespace); err != nil {
-			return fmt.Errorf("field %q: %w", "whitespace", err)
-		}
-	} else {
-		if err := (contract.Decode[WhitespacePolicy])(json.RawMessage("\"collapse\""), &decoded.Whitespace); err != nil {
-			return err
-		}
-	}
-
-	*value = PlainTextRendererOptions(decoded)
-	return nil
-}
-
-// WhitespacePolicy represents the WhitespacePolicy contract.
-type WhitespacePolicy string
-
-const (
-	WhitespacePolicyPreserve WhitespacePolicy = "preserve"
-	WhitespacePolicyCollapse WhitespacePolicy = "collapse"
-)
-
-func (value *WhitespacePolicy) UnmarshalJSON(raw []byte) error {
-	var decoded string
-	if err := contract.Decode(raw, &decoded); err != nil {
-		return err
-	}
-
-	if err := contract.Enum(decoded, "preserve", "collapse"); err != nil {
-		return err
-	}
-
-	*value = WhitespacePolicy(decoded)
-	return nil
-}
-
-func (value WhitespacePolicy) MarshalJSON() ([]byte, error) {
-	if err := contract.Enum(string(value), "preserve", "collapse"); err != nil {
-		return nil, err
-	}
-
-	return json.Marshal(string(value))
-}
-
-// wireProjectionOptions represents the ProjectionOptions contract.
-type wireProjectionOptions struct {
-	Ast    bool                     `json:"ast"`
-	Jobs   []wireDocumentProjection `json:"jobs"`
-	Syntax bool                     `json:"syntax,omitempty"`
-}
-
-func (value *wireProjectionOptions) UnmarshalJSON(raw []byte) error {
-	object, err := contract.Object(raw)
-	if err != nil {
-		return err
-	}
-
-	type wire wireProjectionOptions
-	var decoded wire
-
-	if err := contract.Fields(object, "ast", "jobs", "syntax"); err != nil {
-		return err
-	}
-
-	if raw, present := object["ast"]; present {
-		if err := (contract.Decode[bool])(raw, &decoded.Ast); err != nil {
-			return fmt.Errorf("field %q: %w", "ast", err)
-		}
-	} else {
-		return fmt.Errorf("missing required field %q", "ast")
+		return fmt.Errorf("missing required field %q", "document")
 	}
 
 	if raw, present := object["jobs"]; present {
@@ -386,18 +312,39 @@ func (value *wireProjectionOptions) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "jobs")
 	}
 
-	if raw, present := object["syntax"]; present {
-		if err := (contract.Decode[bool])(raw, &decoded.Syntax); err != nil {
-			return fmt.Errorf("field %q: %w", "syntax", err)
-		}
-	} else {
-		if err := (contract.Decode[bool])(json.RawMessage("false"), &decoded.Syntax); err != nil {
-			return err
-		}
+	*value = wireParserOptions(decoded)
+	return nil
+}
+
+// wireDocumentOutput represents the DocumentOutput contract.
+type wireDocumentOutput string
+
+const (
+	wireDocumentOutputOmit       wireDocumentOutput = "omit"
+	wireDocumentOutputPlain      wireDocumentOutput = "plain"
+	wireDocumentOutputWithSyntax wireDocumentOutput = "withSyntax"
+)
+
+func (value *wireDocumentOutput) UnmarshalJSON(raw []byte) error {
+	var decoded string
+	if err := contract.Decode(raw, &decoded); err != nil {
+		return err
 	}
 
-	*value = wireProjectionOptions(decoded)
+	if err := contract.Enum(decoded, "omit", "plain", "withSyntax"); err != nil {
+		return err
+	}
+
+	*value = wireDocumentOutput(decoded)
 	return nil
+}
+
+func (value wireDocumentOutput) MarshalJSON() ([]byte, error) {
+	if err := contract.Enum(string(value), "omit", "plain", "withSyntax"); err != nil {
+		return nil, err
+	}
+
+	return json.Marshal(string(value))
 }
 
 // wireDocumentProjection represents the DocumentProjection contract.
@@ -558,6 +505,115 @@ func (value wireDocumentProjection) MarshalJSON() ([]byte, error) {
 	}
 
 	return raw, nil
+}
+
+// PlainTextRendererOptions represents the PlainTextRendererOptions contract.
+type PlainTextRendererOptions struct {
+	Origin     string           `json:"origin,omitempty"`
+	Whitespace WhitespacePolicy `json:"whitespace,omitempty"`
+}
+
+func (value *PlainTextRendererOptions) UnmarshalJSON(raw []byte) error {
+	object, err := contract.Object(raw)
+	if err != nil {
+		return err
+	}
+
+	type wire PlainTextRendererOptions
+	var decoded wire
+
+	if err := contract.Fields(object, "origin", "whitespace"); err != nil {
+		return err
+	}
+
+	if raw, present := object["origin"]; present {
+		if err := (contract.Decode[string])(raw, &decoded.Origin); err != nil {
+			return fmt.Errorf("field %q: %w", "origin", err)
+		}
+	} else {
+		if err := (contract.Decode[string])(json.RawMessage("\"\""), &decoded.Origin); err != nil {
+			return err
+		}
+	}
+
+	if raw, present := object["whitespace"]; present {
+		if err := (contract.Decode[WhitespacePolicy])(raw, &decoded.Whitespace); err != nil {
+			return fmt.Errorf("field %q: %w", "whitespace", err)
+		}
+	} else {
+		if err := (contract.Decode[WhitespacePolicy])(json.RawMessage("\"collapse\""), &decoded.Whitespace); err != nil {
+			return err
+		}
+	}
+
+	*value = PlainTextRendererOptions(decoded)
+	return nil
+}
+
+// WhitespacePolicy represents the WhitespacePolicy contract.
+type WhitespacePolicy string
+
+const (
+	WhitespacePolicyPreserve WhitespacePolicy = "preserve"
+	WhitespacePolicyCollapse WhitespacePolicy = "collapse"
+)
+
+func (value *WhitespacePolicy) UnmarshalJSON(raw []byte) error {
+	var decoded string
+	if err := contract.Decode(raw, &decoded); err != nil {
+		return err
+	}
+
+	if err := contract.Enum(decoded, "preserve", "collapse"); err != nil {
+		return err
+	}
+
+	*value = WhitespacePolicy(decoded)
+	return nil
+}
+
+func (value WhitespacePolicy) MarshalJSON() ([]byte, error) {
+	if err := contract.Enum(string(value), "preserve", "collapse"); err != nil {
+		return nil, err
+	}
+
+	return json.Marshal(string(value))
+}
+
+// wireProcessorOptions represents the ProcessorOptions contract.
+type wireProcessorOptions struct {
+	Jobs []wireDocumentProjection `json:"jobs"`
+}
+
+func (value *wireProcessorOptions) UnmarshalJSON(raw []byte) error {
+	object, err := contract.Object(raw)
+	if err != nil {
+		return err
+	}
+
+	type wire wireProcessorOptions
+	var decoded wire
+
+	if err := contract.Fields(object, "jobs"); err != nil {
+		return err
+	}
+
+	if raw, present := object["jobs"]; present {
+		if err := (func(raw json.RawMessage, value *[]wireDocumentProjection) error {
+			if err := contract.Array(raw, value, contract.Decode[wireDocumentProjection]); err != nil {
+				return err
+			}
+
+			return nil
+		})(raw, &decoded.Jobs); err != nil {
+			return fmt.Errorf("field %q: %w", "jobs", err)
+		}
+	} else {
+		return fmt.Errorf("missing required field %q", "jobs")
+	}
+
+	*value = wireProcessorOptions(decoded)
+	return nil
 }
 
 // wireReferenceEmbeddingPlan represents the ReferenceEmbeddingPlan contract.

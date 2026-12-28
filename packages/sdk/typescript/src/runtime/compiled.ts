@@ -4,17 +4,20 @@ import type {
   FlatInput
 } from '@traq-flavored-markdown/core/spi'
 
-import { operations } from '../generated/abi.js'
+import { operations, parseModes } from '../generated/abi.js'
 import { MarkdownError, runOperation } from './errors.js'
 import {
   type OutputSession,
-  type Results,
+  type ProjectionReply,
   decodeProjections,
-  prepareJobs
+  prepareJobs,
+  readProjections
 } from './native.js'
 import { type Output, planOutput } from './output.js'
 import { createSyntaxDocument } from './syntax.js'
 import type { Transport } from './transport.js'
+
+type ParseMode = (typeof parseModes)[keyof typeof parseModes]
 
 export interface Parser<T> extends Disposable {
   parse(source: string): T
@@ -37,12 +40,14 @@ interface Session extends OutputSession {
 export function compileSession(session: Session): CompiledGrammar {
   const { runtime, transport, limits, decodeConfiguration, decodeDocument } =
     session
-  let lastId = 0
+  let lastParserId = 0
 
   function withOutput<T>(output: Output<T>): Parser<T> {
     transport.checkOpen('withOutput')
     const plan = planOutput(output, runtime.schema)
-    const { ast, syntax, native } = plan
+    const { document, native } = plan
+    const ast = document !== 'omit'
+    const syntax = document === 'withSyntax'
     let closed = false
 
     const requested = ast
@@ -55,8 +60,8 @@ export function compileSession(session: Session): CompiledGrammar {
         }
       : undefined
 
-    const decode = (value: unknown, source: string) =>
-      decodeProjections(value, source, native, requested)
+    const readReply = (value: unknown) =>
+      readProjections(value, native.length, requested)
 
     function prepare() {
       if (!native.length) return
@@ -66,35 +71,29 @@ export function compileSession(session: Session): CompiledGrammar {
         'parsePrepared',
         'dropParser'
       ])
-      const snapshot = runtime.snapshotConfiguration({ ast, syntax, jobs })
+      const snapshot = runtime.snapshotConfiguration({ document, jobs })
 
       const maxId = 0x7fffffff
 
-      if (lastId === maxId) {
+      if (lastParserId === maxId) {
         throw new MarkdownError({
           code: 'resource_limit',
           resource: 'parser_ids',
           limit: maxId,
-          actual: lastId + 1,
+          actual: lastParserId + 1,
           message: 'Parser ID space exhausted'
         })
       }
 
-      const id = ++lastId
+      const id = ++lastParserId
       const restore = () =>
         transport.call(ops.prepareParser, snapshot, decodeConfiguration, id)
       restore()
 
       return {
-        parse(source: string, mode: number) {
+        parse(source: string, mode: ParseMode) {
           const invoke = () =>
-            transport.call(
-              ops.parsePrepared,
-              source,
-              value => decode(value, source),
-              id,
-              mode
-            )
+            transport.call(ops.parsePrepared, source, readReply, id, mode)
           try {
             return invoke()
           } catch (error) {
@@ -119,25 +118,25 @@ export function compileSession(session: Session): CompiledGrammar {
 
     const prepared = runOperation('withOutput', prepare)
 
-    function read(source: string, mode: number): Results {
+    function read(source: string, mode: ParseMode): ProjectionReply {
       if (prepared) return prepared.parse(source, mode)
       if (syntax) {
         return transport.call(
           operations.parseWithSyntax,
           source,
-          value => decode(value, source),
+          readReply,
           mode
         )
       }
 
       return {
-        values: [],
+        parts: [],
         document: transport.call(operations.parse, source, decodeDocument, mode)
       }
     }
 
-    function parse(source: string, mode: number) {
-      const operation = mode === 0 ? 'parse' : 'parseInline'
+    function parse(source: string, mode: ParseMode) {
+      const operation = mode === parseModes.document ? 'parse' : 'parseInline'
 
       if (closed) {
         throw new MarkdownError(
@@ -152,7 +151,8 @@ export function compileSession(session: Session): CompiledGrammar {
       const result = runOperation(operation, () => read(source, mode))
 
       // Host code can reenter or dispose the session after the reply is owned.
-      return plan.finish(result.values, result.document)
+      const values = decodeProjections(operation, source, native, result.parts)
+      return plan.finish(values, result.document)
     }
 
     function dispose() {
@@ -162,8 +162,8 @@ export function compileSession(session: Session): CompiledGrammar {
     }
 
     return Object.freeze({
-      parse: (source: string) => parse(source, 0),
-      parseInline: (source: string) => parse(source, 1),
+      parse: (source: string) => parse(source, parseModes.document),
+      parseInline: (source: string) => parse(source, parseModes.inline),
       dispose,
       [Symbol.dispose]: dispose
     })

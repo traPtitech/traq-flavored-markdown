@@ -55,6 +55,52 @@ func TestGrammarOfNormalizesSelections(t *testing.T) {
 	}
 }
 
+func TestGrammarConfigurationUsesUTF16Order(t *testing.T) {
+	const first, last Plugin = "custom/\U00010000", "custom/\ue000"
+	grammar, err := GrammarOf("example", last, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plugins := grammar.Configuration().Plugins
+	if plugins[0].Plugin != string(first) || plugins[1].Plugin != string(last) {
+		t.Fatalf("unexpected configuration order: %v", plugins)
+	}
+}
+
+func TestInvalidGrammarKeys(t *testing.T) {
+	base, err := GrammarOf("example")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var missing *Plugin
+
+	for _, selection := range []Selection{nil, missing, Plugin(""), Plugin("core").Variant("")} {
+		if _, err := GrammarOf("example", selection); err == nil {
+			t.Fatal("invalid selection accepted at construction")
+		}
+
+		if _, err := base.Derive(WithPlugin(selection)); err == nil {
+			t.Fatal("invalid selection accepted during derivation")
+		}
+	}
+
+	if _, err := GrammarOf(""); err == nil {
+		t.Fatal("accepted empty order")
+	}
+
+	for _, option := range []GrammarOption{nil, WithOrder(""), WithoutPlugin("")} {
+		_, err := base.Derive(WithPlugin(Plugin("added")), option)
+		var detail *Error
+		if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidGrammar {
+			t.Fatalf("expected invalid_grammar during derivation, got %v", err)
+		}
+	}
+
+	checkConfiguration(t, base, `{"order":"example","plugins":[]}`)
+}
+
 func TestGrammarDerivationsOwnTheirSelections(t *testing.T) {
 	const spoiler Plugin = "custom/spoiler"
 	selections := []Selection{spoiler.Variant("bang")}
@@ -68,10 +114,25 @@ func TestGrammarDerivationsOwnTheirSelections(t *testing.T) {
 	snapshot.Plugins[0].Plugin = "changed"
 	*snapshot.Plugins[0].Variant.Value = "changed"
 
-	preserved := base.With(spoiler)
-	replaced := base.With(spoiler.Variant("pipe"))
-	removed := base.Without(spoiler).Without(spoiler)
-	restored := removed.With(spoiler)
+	preserved, err := base.Derive(WithPlugin(spoiler))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	replaced, err := base.Derive(WithPlugin(spoiler.Variant("pipe")))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := base.Derive(WithoutPlugin(spoiler), WithoutPlugin(spoiler))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	restored, err := removed.Derive(WithPlugin(spoiler))
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	for _, grammar := range []Grammar{base, preserved, replaced, removed, restored} {
 		if grammar.Order() != "example/v1" {
@@ -80,9 +141,42 @@ func TestGrammarDerivationsOwnTheirSelections(t *testing.T) {
 	}
 
 	const original = `{"order":"example/v1","plugins":[{"plugin":"custom/spoiler","variant":"bang"}]}`
+	changed, err := base.Derive(WithOrder("other"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkConfiguration(t, changed, `{"order":"other","plugins":[{"plugin":"custom/spoiler","variant":"bang"}]}`)
 	checkConfiguration(t, base, original)
 	checkConfiguration(t, preserved, original)
 	checkConfiguration(t, replaced, `{"order":"example/v1","plugins":[{"plugin":"custom/spoiler","variant":"pipe"}]}`)
 	checkConfiguration(t, removed, `{"order":"example/v1","plugins":[]}`)
 	checkConfiguration(t, restored, `{"order":"example/v1","plugins":[{"plugin":"custom/spoiler"}]}`)
+}
+
+func TestGrammarOptionsApplyInOrder(t *testing.T) {
+	const spoiler Plugin = "custom/spoiler"
+	base, err := GrammarOf("example")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	derived, err := base.Derive(
+		WithPlugin(spoiler.Variant("bang")),
+		WithOrder("other"),
+		WithPlugin(spoiler.Variant("pipe")),
+		WithPlugin(spoiler),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reset, err := derived.Derive(WithoutPlugin(spoiler), WithPlugin(spoiler))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkConfiguration(t, base, `{"order":"example","plugins":[]}`)
+	checkConfiguration(t, derived, `{"order":"other","plugins":[{"plugin":"custom/spoiler","variant":"pipe"}]}`)
+	checkConfiguration(t, reset, `{"order":"other","plugins":[{"plugin":"custom/spoiler"}]}`)
 }

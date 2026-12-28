@@ -2,7 +2,7 @@ use crate::{buffers::IO, contract, grammar};
 use markdown_runtime_wire::Error;
 use std::{cell::RefCell, collections::VecDeque};
 use traq_markdown_wire::{
-    DocumentProcessor, DocumentProjections, ProjectionConsumers, ProjectionOptions, ProjectionPlan,
+    DocumentProcessor, ParserOptions, ProjectionConsumers, ProjectionPlan,
     limits::{MAX_INPUT, MAX_PROJECTION_JOBS},
 };
 
@@ -23,9 +23,7 @@ pub(super) struct Projections {
 
 impl Projections {
     fn prepare(&mut self, id: u32, request: &str) -> Result<(), Error> {
-        let plan = self
-            .consumers
-            .prepare(ProjectionOptions::decode(request)?)?;
+        let plan = self.consumers.prepare(ParserOptions::decode(request)?)?;
 
         self.remove(id);
         self.plans.push_front(CachedPlan {
@@ -34,17 +32,17 @@ impl Projections {
             plan,
         });
 
-        // Repeated jobs cost slots even when they share a single consumer.
+        // Each cached plan contributes its distinct consumers to the budget.
         let mut bytes = 0;
-        let mut jobs = 0;
+        let mut consumer_count = 0;
         let keep = self
             .plans
             .iter()
             .take(MAX_CACHED_PLANS)
             .take_while(|entry| {
                 bytes += entry.request_bytes;
-                jobs += entry.plan.consumer_count();
-                bytes <= MAX_INPUT && jobs <= MAX_PROJECTION_JOBS
+                consumer_count += entry.plan.consumer_count();
+                bytes <= MAX_INPUT && consumer_count <= MAX_PROJECTION_JOBS
             })
             .count();
 
@@ -145,18 +143,6 @@ pub(super) fn process() -> u32 {
     })
 }
 
-pub(super) fn project_document(mode: u32) -> u32 {
-    IO.with_borrow_mut(|io| {
-        let result = grammar::with_projections(|grammar, projections| {
-            let request = DocumentProjections::decode(io.source()?)?;
-            request.execute(grammar, mode.try_into()?, &mut projections.consumers)
-        });
-
-        io.reply_binary(result);
-        io.output_len()
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,7 +151,7 @@ mod tests {
     #[test]
     fn large_requests_and_many_distinct_consumers_evict_older_plans() {
         let mut projections = Projections::default();
-        let empty = r#"{"ast":true,"jobs":[]}"#;
+        let empty = r#"{"document":"plain","jobs":[]}"#;
         let large = empty.to_owned() + &" ".repeat(MAX_INPUT - empty.len());
 
         projections.prepare(1, empty).unwrap();
@@ -178,7 +164,7 @@ mod tests {
                 json!({"kind": "extract", "options": {"origin": format!("https://{index}.example")}})
             })
             .collect();
-        let full = json!({"ast":false,"jobs":jobs}).to_string();
+        let full = json!({"document":"omit","jobs":jobs}).to_string();
         projections.prepare(3, &full).unwrap();
         assert!(projections.get(2).is_err());
         assert_eq!(
@@ -186,7 +172,7 @@ mod tests {
             MAX_PROJECTION_JOBS
         );
 
-        let last = r#"{"ast":false,"jobs":[{"kind":"unembedReferences"}]}"#;
+        let last = r#"{"document":"omit","jobs":[{"kind":"unembedReferences"}]}"#;
         projections.prepare(4, last).unwrap();
         assert!(projections.get(3).is_err());
         assert!(projections.get(4).is_ok());

@@ -13,13 +13,14 @@ the [syntax catalog](../../profiles/traq/crates/features/src/profiles.rs). The t
 defines its syntax and plain-text selections independently. Optional Cargo
 features keep the parser and renderer dependencies separate. The profile also
 owns the frozen TLD policy passed to the configurable link recognizer.
-[The node codec](../../runtimes/traq/crates/wire/src/nodes.rs) registers the
+[The node codec](../../runtimes/traq/crates/nodes/src/lib.rs) registers the
 selected node contracts.
 
 ### Grammar configuration
 
 Rust defines the [CommonMark selection](../../profiles/commonmark/crates/features/src/lib.rs)
-and the [CommonMark and standard rule orders](../../profiles/commonmark/crates/features/src/order.rs).
+and [rule order](../../profiles/commonmark/crates/features/src/order.rs).
+The [standard profile](../../profiles/standard/crates/features/src/lib.rs) inserts extension rules into that order.
 The [traQ profile](../../profiles/traq/crates/features/src/profiles.rs) extends
 the standard order with traQ rules. Both `minimal` (core only) and `v1`
 use this `traq/v1` order. The full `commonmark` selection uses the
@@ -114,11 +115,17 @@ and emits them for both TypeScript and Go. Each binding applies those ceilings
 alongside the limits advertised by the Wasm artifact.
 
 The [frame declarations](../../protocol/crates/frame/src/lib.rs) define the
-ordered fields and marker tags for TFMB documents and TFMR replies. Rust
-derives typed field accessors from these declarations. The core, parser and
+ordered fields and marker tags for TFMB documents and TFMR replies.
+Rust derives typed field accessors from these declarations. The core, parser and
 artifact exporters include the same `documentFormat` for host code generation
 and contract identity.
 
+The [shared document codec](../../protocol/crates/wire/src/document.rs) checks
+record offsets, flags, tree shape and byte limits. The [traQ payload codec](../../runtimes/traq/crates/wire/src/binary/payload.rs)
+maps the kind index to a concrete node and selects source-backed text.
+
+The parser contract carries the numeric values for document and inline parsing.
+The TypeScript and Go bindings derive their mode constants from the Rust ABI.
 Each operation names its request, response and projection result schemas.
 The [Rust registry](../../../tools/contracts/rust/src/manifest.rs) records
 both directions when a type has the same declaration for reading and writing.
@@ -157,7 +164,9 @@ session and runs host callbacks after releasing its lock.
 Disposal closes all owned sessions and can be repeated. Host documents and
 results outlive the runtime. Domain errors leave the session reusable. A trap
 is reported to the caller. The next request creates a fresh instance and
-restores the configuration. Malformed responses close the affected session.
+restores the configuration. An invalid envelope, frame, or projection count
+closes the affected session. Extension decoders run on owned results after
+these checks. They can reenter the session, and their failures leave it usable.
 
 ## Analysis and presentation
 
@@ -168,6 +177,12 @@ one. The host validates the reply against the original Markdown and shares
 the document among callbacks. For an existing tree, `runtime.prepare(output)`
 creates a processor that evaluates the same jobs on the supplied document.
 
+The traQ runtime prepares one consumer per distinct projection configuration.
+During each call it computes and serializes the first occurrence, then copies
+those bytes for repeated slots. Every slot counts toward the response size
+limit and each decoder receives its own result. Reusing an output definition
+also avoids duplicate slots in the SDK plan.
+
 The traQ profile derives message outputs from a single AST input. The SDK
 evaluates shared input steps once per parse, even inside nested combinations.
 Standard and condensed views use separate handler registries and share one
@@ -177,6 +192,9 @@ the final markup to its serializer. DOM serializers defer mount callbacks to
 the host and own cleanup for each mounted element.
 
 `ast.withSyntax()` binds marker and content spans to owned nodes.
+The [marker contract](../../protocol/crates/wire/src/source_syntax.rs) uses `kind` as its
+discriminator. Every marker carries spans, and `prefix` also requires `columns` and `text`.
+Detached markers use the same validation as markers attached to nodes.
 [`editor-core`](../../editor/core) translates UTF-8 spans to UTF-16 ranges
 against the exact text passed to the parser. The [traQ editing adapter](../../editor/traq) supplies
 `createMarkdownServices` to connect the host's parser and renderer to the

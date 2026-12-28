@@ -20,9 +20,39 @@ internal fun emptyFrame(): ByteArray {
 class BinaryDocumentTest {
     private data object Stub : Payload
 
+    private data class Box<T>(
+        val value: T,
+    ) : Payload
+
     private val schema = DocumentSchema(mapOf("test.stub" to nodeDefinition<Stub>("inline", Children.Leaf, singleton(Stub))))
     private val layout =
         BinaryLayout(Json.parseToJsonElement("""[["test.stub",{"object":[]}]]""").jsonArray, TransferLimits(1024, 1024), schema)
+
+    @Test
+    fun rejectsEmptyKindAndFieldNamesEvenWhenTheyMatchTheSchema() {
+        val emptyKind = DocumentSchema(mapOf("" to nodeDefinition<Stub>("inline", Children.Leaf, singleton(Stub))))
+        val emptyField =
+            record<Box<String>> {
+                val value = field("", Box<String>::value, StringShape)
+                construct { Box(it[value]) }
+            }
+
+        assertFailsWith<IllegalArgumentException> {
+            BinaryLayout(Json.parseToJsonElement("""[["",{"object":[]}]]""").jsonArray, TransferLimits(1024, 1024), emptyKind)
+        }
+        assertFailsWith<IllegalArgumentException> { bindRecord(emptyField) }
+    }
+
+    @Test
+    fun layoutDepthIncludesTheRootRecord() {
+        fun <T> wrap(inner: PayloadShape<T>) = record(Box<T>::value, inner, ::Box)
+
+        var shape: RecordShape<out Payload> = singleton(Stub)
+        repeat(31) { shape = wrap(shape) }
+
+        bindRecord(shape)
+        assertFailsWith<IllegalArgumentException> { bindRecord(wrap(shape)) }
+    }
 
     @Test
     fun checksSectionsBeforeAllocatingRecords() {

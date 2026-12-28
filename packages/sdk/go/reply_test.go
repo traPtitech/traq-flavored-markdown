@@ -500,6 +500,71 @@ func TestUnexpectedProcessorDocumentClosesOnlyThatSession(t *testing.T) {
 	}
 }
 
+func TestProjectionDecoderCanReenterAfterFailure(t *testing.T) {
+	for _, operation := range []string{"parse", "process"} {
+		t.Run(operation, func(t *testing.T) {
+			g := replyGrammar(t, replyFrame(nil, nil, "[3]"))
+			var run func(context.Context) (string, error)
+			var calls int
+
+			out := NativeOutput(wasm.WasmExtension{Name: "test", ID: "test"}, spi.OutputOperations{Parser: replyOps, Processor: processOps}, replyRequest,
+				func(source string, raw []byte) (string, error) {
+					calls++
+
+					switch calls {
+					case 1:
+						// A valid projection can still fail the caller's type check.
+						return decodeJSON[string](raw)
+					case 2:
+						ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+						defer cancel()
+
+						nested, err := run(ctx)
+						return nested + ":" + string(raw), err
+					default:
+						return source + ":" + string(raw), nil
+					}
+				})
+
+			if operation == "parse" {
+				parser := parserFor(t, g, out)
+				defer parser.Close()
+
+				run = func(ctx context.Context) (string, error) { return parser.Parse(ctx, "source") }
+			} else {
+				runtime := &Runtime{runtime: g.instance.Owner(), layout: g.layout, payloads: g.payloads, extensions: g.extensions}
+				processor, err := runtime.Prepare(t.Context(), out)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				defer processor.Close()
+
+				frame, err := readDocument(g.layout, emptyFrame(), "source")
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				doc, err := frame.Bind(g.payloads)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				run = func(ctx context.Context) (string, error) { return processor.Process(ctx, doc) }
+			}
+
+			var detail *Error
+			if _, err := run(t.Context()); !errors.As(err, &detail) || detail.Operation != operation || detail.Code != ErrorCodeTransportError {
+				t.Fatalf("decoder failure: %v", err)
+			}
+
+			if got, err := run(t.Context()); err != nil || got != "source:3:3" {
+				t.Fatalf("reentrant call after decoder failure: %q, %v", got, err)
+			}
+		})
+	}
+}
+
 func TestMalformedReplyClosesParser(t *testing.T) {
 	ctx := t.Context()
 	broken := emptyFrame()
@@ -535,7 +600,6 @@ func TestMalformedReplyClosesParser(t *testing.T) {
 		{"old JSON success", []byte(`{"ok":{"results":["a"]}}`), native},
 		{"native result count", replyFrame(nil, nil, "[]"), native},
 		{"native unexpected document", replyFrame(emptyFrame(), nil, `["a"]`), native},
-		{"wrong native type", replyFrame(nil, nil, "[3]"), native},
 		{"non-array results", replyFrame(nil, nil, `{"value":"a"}`), native},
 		{"duplicate field", replyFrame(nil, nil, `[{"x":1,"x":2}]`), native},
 		{"malformed string", replyFrame(nil, nil, `["\ud800"]`), native},

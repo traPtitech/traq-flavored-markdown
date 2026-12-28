@@ -18,7 +18,23 @@ data class GrammarCatalog(
 
 @Serializable
 @JvmInline
-value class GroupId(val value: Long) {
+value class CatalogGroupIndex(val value: Long) {
+    init {
+        require(value in 0..0xffffffffL)
+    }
+}
+
+@Serializable
+@JvmInline
+value class CatalogPluginIndex(val value: Long) {
+    init {
+        require(value in 0..0xffffffffL)
+    }
+}
+
+@Serializable
+@JvmInline
+value class CatalogRuleIndex(val value: Long) {
     init {
         require(value in 0..0xffffffffL)
     }
@@ -27,7 +43,7 @@ value class GroupId(val value: Long) {
 @Serializable
 data class GroupSpec(
     val name: String,
-    val parent: GroupId? = null,
+    val parent: CatalogGroupIndex? = null,
 )
 
 @Serializable
@@ -40,35 +56,19 @@ enum class ParsePhase {
 @Serializable
 data class PluginExport(
     val group: String,
-    val id: PluginId,
+    val id: CatalogPluginIndex,
     val member: String,
     val variants: kotlin.collections.List<String>,
 )
 
 @Serializable
-@JvmInline
-value class PluginId(val value: Long) {
-    init {
-        require(value in 0..0xffffffffL)
-    }
-}
-
-@Serializable
 data class PluginSpec(
-    val blockPolicy: PluginId? = null,
-    val group: GroupId? = null,
+    val blockPolicy: CatalogPluginIndex? = null,
+    val group: CatalogGroupIndex? = null,
     val name: String,
-    val rules: kotlin.collections.List<RuleId>,
-    val textProvider: PluginId? = null,
+    val rules: kotlin.collections.List<CatalogRuleIndex>,
+    val textProvider: CatalogPluginIndex? = null,
 )
-
-@Serializable
-@JvmInline
-value class RuleId(val value: Long) {
-    init {
-        require(value in 0..0xffffffffL)
-    }
-}
 
 @Serializable
 data class RuleSpec(
@@ -101,27 +101,52 @@ data class SourceSyntax(
 )
 
 @Serializable
-data class SyntaxMarker(
-    val columns: Long? = null,
-    val kind: SyntaxMarkerKind,
-    val spans: kotlin.collections.List<Span>,
-    val text: String? = null,
-) {
-    init {
-        columns?.let {
-            require(it >= 0 && it <= 4294967295)
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+@kotlinx.serialization.json.JsonClassDiscriminator("kind")
+sealed interface SyntaxMarker {
+    val spans: kotlin.collections.List<Span>
+
+    @Serializable
+    @SerialName("open")
+    data class Open(
+        override val spans: kotlin.collections.List<Span>,
+    ) : SyntaxMarker
+
+    @Serializable
+    @SerialName("close")
+    data class Close(
+        override val spans: kotlin.collections.List<Span>,
+    ) : SyntaxMarker
+
+    @Serializable
+    @SerialName("prefix")
+    data class Prefix(
+        val columns: Long,
+        override val spans: kotlin.collections.List<Span>,
+        val text: String,
+    ) : SyntaxMarker {
+        init {
+            require(columns >= 0 && columns <= 4294967295)
         }
     }
-}
 
-@Serializable
-enum class SyntaxMarkerKind {
-    @SerialName("open") OPEN,
-    @SerialName("close") CLOSE,
-    @SerialName("prefix") PREFIX,
-    @SerialName("info") INFO,
-    @SerialName("separator") SEPARATOR,
-    @SerialName("definition") DEFINITION,
+    @Serializable
+    @SerialName("info")
+    data class Info(
+        override val spans: kotlin.collections.List<Span>,
+    ) : SyntaxMarker
+
+    @Serializable
+    @SerialName("separator")
+    data class Separator(
+        override val spans: kotlin.collections.List<Span>,
+    ) : SyntaxMarker
+
+    @Serializable
+    @SerialName("definition")
+    data class Definition(
+        override val spans: kotlin.collections.List<Span>,
+    ) : SyntaxMarker
 }
 
 @Serializable

@@ -1,21 +1,19 @@
 // Generated from the binary document contract. Do not edit.
 package jp.traq.markdown.sdk.internal
 
-import jp.traq.markdown.sdk.SyntaxMarkerKind
-
 internal const val MAGIC = 1112360532
 internal const val REPLY_MAGIC = 1380795988
 internal const val ROOT = 65535
 internal const val EXTERNAL_SOURCE = -1
 internal const val SOURCE_TEXT = 1
-internal val markers = listOf(
-    SyntaxMarkerKind.OPEN,
-    SyntaxMarkerKind.CLOSE,
-    SyntaxMarkerKind.PREFIX,
-    SyntaxMarkerKind.INFO,
-    SyntaxMarkerKind.SEPARATOR,
-    SyntaxMarkerKind.DEFINITION,
-)
+internal enum class MarkerKind {
+    OPEN,
+    CLOSE,
+    PREFIX,
+    INFO,
+    SEPARATOR,
+    DEFINITION,
+}
 
 internal object Header {
     const val SIZE = 16

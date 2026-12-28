@@ -19,6 +19,10 @@ export const owners = {
     directory: 'packages/profiles/commonmark',
     allows: ['core', 'plugin-commonmark']
   },
+  'profile-standard': {
+    directory: 'packages/profiles/standard',
+    allows: ['core', 'profile-commonmark', 'plugin-extensions']
+  },
   'profile-traq': {
     directory: 'packages/profiles/traq',
     allows: [
@@ -28,6 +32,7 @@ export const owners = {
       'plugin-extensions',
       'plugin-traq',
       'profile-commonmark',
+      'profile-standard',
       'sdk'
     ]
   },
@@ -40,6 +45,7 @@ export const owners = {
     allows: [
       'core',
       'profile-commonmark',
+      'profile-standard',
       'plugin-commonmark',
       'plugin-extensions'
     ]
@@ -139,6 +145,7 @@ const protocolCrates = [
 ] as const
 const assemblies = [
   'traq-markdown-grammar',
+  'traq-markdown-nodes',
   'traq-markdown-processing',
   'traq-markdown-wire',
   ...transports
@@ -218,6 +225,8 @@ restrictions['markdown-commonmark-features'] = without(
   'markdown-parser',
   grammarCrate
 )
+restrictions['markdown-standard-features'] =
+  restrictions['markdown-commonmark-features']
 
 restrictions['traq-markdown-grammar'] = without(
   isolatedCapabilities,
@@ -233,6 +242,11 @@ restrictions['traq-markdown-processing'] = without(
   'markdown-extractor'
 )
 
+restrictions['traq-markdown-nodes'] = without(
+  isolatedCapabilities,
+  'traq-markdown-nodes',
+  'markdown-codec'
+)
 restrictions['traq-markdown-wire'] = [outputCrate, ...abis, ...transports]
 restrictions['traq-markdown-wasm'] = [
   outputCrate,
@@ -273,3 +287,14 @@ for (const name of abis) {
 
 export const crateRestrictions: Readonly<Record<string, readonly string[]>> =
   Object.freeze(restrictions)
+
+// Build scripts run on the host and have a separate dependency graph.
+export const buildDependencies: Readonly<Record<string, readonly string[]>> = {
+  'traq-markdown-wire': ['traq-markdown-nodes', 'serde_json']
+}
+
+export const contractExporters = new Set([
+  'markdown-runtime-abi-wasm',
+  'traq-markdown-nodes',
+  'traq-markdown-wasm'
+])

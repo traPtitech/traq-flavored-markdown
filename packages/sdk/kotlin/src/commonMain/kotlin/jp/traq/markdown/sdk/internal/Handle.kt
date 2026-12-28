@@ -46,9 +46,11 @@ internal class Handle<T : AutoCloseable>(
             val backend = open(owner)
 
             try {
+                // The factory can reenter close() while it owns the lock.
+                checkOpen()
                 Handle(backend, limits, this).also { children.add(it) }
             } catch (error: Throwable) {
-                backend.close()
+                runCatching { backend.close() }.exceptionOrNull()?.let(error::addSuppressed)
                 throw error
             }
         }

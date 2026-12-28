@@ -15,7 +15,10 @@ import {
 } from '../comparison/run-files.ts'
 import { parseDifferenceLine, readLines } from '../infrastructure/jsonl.ts'
 import { type AuthorKind, parseAuthorIndex } from '../protocol/authors.ts'
-import { classificationVersion } from '../protocol/classification.ts'
+import {
+  classificationIds,
+  classificationVersion
+} from '../protocol/classification.ts'
 import { type ReportMetadata, pageSize } from '../protocol/report.ts'
 import { aggregateDifferences, reportDocument } from './aggregate.ts'
 import { baselineStyles } from './baseline-styles.ts'
@@ -101,6 +104,7 @@ export async function buildReport(directory: string, template: string) {
   const metadata: ReportMetadata = {
     filters: aggregated.filters,
     classificationVersion,
+    classificationIds: [...classificationIds],
     classifications: aggregated.classifications,
     authors: aggregated.authors,
     counts: aggregated.counts,

@@ -12,11 +12,8 @@ pub enum GrammarProfile {
 }
 
 #[cfg(feature = "syntax")]
-const TRAQ_ORDER: &str = "traq/v1";
-
-#[cfg(feature = "syntax")]
 pub fn minimal() -> Grammar {
-    markdown_commonmark_features::minimal(TRAQ_ORDER)
+    markdown_commonmark_features::minimal(GrammarProfile::TraqV1.order_key())
 }
 
 #[cfg(feature = "syntax")]
@@ -25,7 +22,8 @@ pub fn v1() -> Grammar {
 
     static V1: LazyLock<Grammar> = LazyLock::new(|| {
         markdown_commonmark_features::commonmark()
-            .with_order(TRAQ_ORDER)
+            .with_order(GrammarProfile::TraqV1.order_key())
+            .expect("valid traQ order")
             .without(commonmark::html())
             .with(extensions::table())
             .with(extensions::math())
@@ -45,6 +43,22 @@ pub fn v1() -> Grammar {
 
 #[cfg(feature = "syntax")]
 impl GrammarProfile {
+    pub const ALL: [Self; 2] = [Self::Commonmark, Self::TraqV1];
+
+    pub const fn preset_name(self) -> &'static str {
+        match self {
+            Self::Commonmark => "commonmark",
+            Self::TraqV1 => "traq.v1",
+        }
+    }
+
+    pub const fn order_key(self) -> &'static str {
+        match self {
+            Self::Commonmark => markdown_commonmark_features::ORDER,
+            Self::TraqV1 => "traq/v1",
+        }
+    }
+
     pub fn selection(self) -> Grammar {
         match self {
             Self::Commonmark => markdown_commonmark_features::commonmark(),
@@ -54,13 +68,14 @@ impl GrammarProfile {
 
     pub fn rule_order(self) -> Result<RuleOrder, markdown_parser::BuildError> {
         use markdown_commonmark_features::order;
+        use markdown_extensions_syntax::rules;
         use markdown_parser::grammar::RuleId;
 
         if self == Self::Commonmark {
             return order::commonmark();
         }
 
-        let mut order = order::standard()?;
+        let mut order = markdown_standard_features::rule_order()?;
 
         order.block().before(
             RuleId::new("commonmark/core", "blank"),
@@ -70,7 +85,7 @@ impl GrammarProfile {
         let mut inline = order.inline();
 
         inline.before(
-            RuleId::new("extensions/strikethrough", "strikethrough"),
+            rules::STRIKETHROUGH,
             [RuleId::new("traq/spoiler", "spoiler")],
         )?;
 
@@ -79,10 +94,7 @@ impl GrammarProfile {
             [RuleId::new("traq/references", "json_reference")],
         )?;
 
-        inline.before(
-            RuleId::new("extensions/linkify", "linkify"),
-            [RuleId::new("traq/stamp", "stamp")],
-        )?;
+        inline.before(rules::INLINE_LINKIFY, [RuleId::new("traq/stamp", "stamp")])?;
 
         Ok(order)
     }
@@ -104,7 +116,7 @@ fn build_syntax_catalog() -> Result<Catalog, markdown_parser::BuildError> {
     let mut builder = CatalogBuilder::new();
 
     for feature in crate::all() {
-        let id = builder.export_plugin(
+        let mut registration = builder.export_plugin(
             feature.export.group,
             feature.export.member,
             (feature.syntax)(),
@@ -113,15 +125,15 @@ fn build_syntax_catalog() -> Result<Catalog, markdown_parser::BuildError> {
         if feature.id == crate::FeatureId::Spoiler {
             for delimiter in markdown_traq_contracts::SpoilerDelimiter::ALL {
                 let plugin = markdown_traq_syntax::spoiler::plugin_for(delimiter);
-                builder.register_variant(id, delimiter.variant(), plugin)?;
+                registration.variant(delimiter.variant(), plugin)?;
             }
         }
     }
 
     markdown_commonmark_features::register_features(&mut builder)?;
 
-    for profile in [GrammarProfile::Commonmark, GrammarProfile::TraqV1] {
-        builder.register_order(profile.selection().order(), profile.rule_order()?)?;
+    for profile in GrammarProfile::ALL {
+        builder.register_order(profile.order_key(), profile.rule_order()?)?;
     }
 
     builder.build()

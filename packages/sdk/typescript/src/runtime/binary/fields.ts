@@ -137,7 +137,7 @@ interface Field {
   tag?: { name: string; value: string }
 }
 
-function field(shape: unknown, depth = 0): Field {
+function field(shape: unknown, depth = 1): Field {
   if (depth > 32) return invalid()
   const nested = (value: unknown) => field(value, depth + 1)
 
@@ -200,8 +200,14 @@ function field(shape: unknown, depth = 0): Field {
   }
 
   if (Array.isArray(shape.variants)) {
-    const values: unknown[] = shape.variants
-    if (!values.every(v => typeof v === 'string')) invalid()
+    const values: unknown[] = [...shape.variants]
+    if (
+      !values.length ||
+      !values.every(value => typeof value === 'string') ||
+      new Set(values).size !== values.length
+    ) {
+      return invalid()
+    }
 
     return {
       read: r => values[r.uint()] ?? invalid(),
@@ -314,6 +320,7 @@ export function compileLayout(layout: unknown, sourceText?: unknown) {
       !Array.isArray(pair) ||
       pair.length !== 2 ||
       typeof pair[0] !== 'string' ||
+      !pair[0] ||
       ids.has(pair[0])
     ) {
       return invalid()

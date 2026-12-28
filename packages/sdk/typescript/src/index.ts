@@ -9,17 +9,17 @@ export type { ParsePhase } from './generated/abi.js'
 export type {
   GrammarConfiguration,
   GrammarCatalog,
-  GroupId,
-  PluginId,
-  RuleId,
-  SourceSyntax,
-  SyntaxMarker,
-  SyntaxMarkerKind,
-  SyntaxSpan
+  CatalogGroupIndex,
+  CatalogPluginIndex,
+  CatalogRuleIndex
 } from './generated/protocol.js'
 export type {
   Document,
   Node,
   NodeVariant,
+  SourceSyntax,
+  SyntaxMarker,
+  SyntaxMarkerKind,
+  SyntaxSpan,
   Plugin
 } from '@traq-flavored-markdown/core'

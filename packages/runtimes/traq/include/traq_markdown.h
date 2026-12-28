@@ -10,9 +10,7 @@
 #include <stdlib.h>
 #define TFM_MODE_DOCUMENT 0u
 #define TFM_MODE_INLINE 1u
-#define TFM_ABI_ID "ebe0c7d21d8df49a147e8bda4cba6b73e6b705fce75d880266371c7196ae6ec0"
-
-typedef struct TfmExtractor TfmExtractor;
+#define TFM_ABI_ID "f555b7d892735cb8c7bd79e59ca3a257a8271cc45ba20755f612ed94de6aa95d"
 
 /**
  * Opaque to the caller. All mutable parse state is local to each call.
@@ -22,8 +20,6 @@ typedef struct TfmGrammar TfmGrammar;
 typedef struct TfmParser TfmParser;
 
 typedef struct TfmProcessor TfmProcessor;
-
-typedef struct TfmRenderer TfmRenderer;
 
 /**
  * Each result owns len read-only bytes. Documents begin with TFMB,
@@ -57,36 +53,6 @@ void tfm_buffer_free(struct TfmBuffer buffer);
  * Returns contractId (SHA-256), the AST layout, grammar catalog and limits.
  */
 struct TfmBuffer tfm_contract(void);
-
-/**
- * Consumes a standalone TFMB document and returns a MessageExtraction with messageMarkdown,
- * attachments, citations and references.
- *
- * # Safety
- * Keep the extractor and document byte range live and immutable during this call.
- */
-struct TfmBuffer tfm_extract(const struct TfmExtractor *extractor,
-                             const uint8_t *document,
-                             size_t document_len);
-
-/**
- * Pass (NULL, 0) for defaults or a UTF-8 JSON options object with "origin".
- * Success returns {"ok":null} and writes a new handle. Failure writes NULL.
- *
- * # Safety
- * A non-null out_extractor must be a writable, aligned slot distinct from
- * options. Non-null options must be readable and immutable for options_len bytes.
- */
-struct TfmBuffer tfm_extractor_create(const uint8_t *options,
-                                      size_t options_len,
-                                      struct TfmExtractor **out_extractor);
-
-/**
- * # Safety
- * Pass NULL or a live extractor returned by tfm_extractor_create exactly once,
- * after all calls using it have completed.
- */
-void tfm_extractor_free(struct TfmExtractor *extractor);
 
 /**
  * Pass (NULL, 0) for traQ v1 or pass a GrammarConfiguration JSON object.
@@ -145,8 +111,8 @@ struct TfmBuffer tfm_parse_with_syntax(const struct TfmGrammar *grammar,
                                        uint32_t mode);
 
 /**
- * Prepares an immutable parser from ProjectionOptions JSON with ast, optional
- * syntax and ordered jobs. syntax=true requires ast=true.
+ * Prepares an immutable parser from ParserOptions JSON with ordered jobs
+ * and a document mode of "omit", "plain", or "withSyntax".
  * Success returns {"ok":null} and writes a new handle. Failure writes NULL.
  *
  * # Safety
@@ -176,8 +142,8 @@ struct TfmBuffer tfm_process(const struct TfmProcessor *processor,
                              size_t document_len);
 
 /**
- * Prepares ordered jobs for existing TFMB documents. Pass ProjectionOptions
- * JSON with ast=false and syntax=false. Success writes a new handle and
+ * Prepares ordered jobs for existing TFMB documents. Pass ProcessorOptions
+ * JSON with a jobs array. Success writes a new handle and
  * returns {"ok":null}. Failure writes NULL.
  *
  * # Safety
@@ -194,36 +160,6 @@ struct TfmBuffer tfm_processor_create(const uint8_t *options,
  * after all calls using it have completed.
  */
 void tfm_processor_free(struct TfmProcessor *processor);
-
-/**
- * Consumes a standalone TFMB document and returns plain text as a JSON string in ok.
- *
- * # Safety
- * Keep the renderer and document byte range live and immutable during this call.
- */
-struct TfmBuffer tfm_render(const struct TfmRenderer *renderer,
-                            const uint8_t *document,
-                            size_t document_len);
-
-/**
- * Pass (NULL, 0) for defaults or a UTF-8 JSON options object with "origin"
- * and "whitespace". Success returns {"ok":null} and writes a new handle.
- * Failure writes NULL.
- *
- * # Safety
- * A non-null out_renderer must be a writable, aligned slot distinct from
- * options. Non-null options must be readable and immutable for options_len bytes.
- */
-struct TfmBuffer tfm_renderer_create(const uint8_t *options,
-                                     size_t options_len,
-                                     struct TfmRenderer **out_renderer);
-
-/**
- * # Safety
- * Pass NULL or a live renderer returned by tfm_renderer_create exactly once,
- * after all calls using it have completed.
- */
-void tfm_renderer_free(struct TfmRenderer *renderer);
 
 #ifdef __cplusplus
 }  // extern "C"

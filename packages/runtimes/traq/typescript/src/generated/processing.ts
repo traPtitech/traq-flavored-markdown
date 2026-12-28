@@ -37,18 +37,12 @@ export type MessageExtractorOptions = {
   origin?: string
 }
 
-export type PlainTextRendererOptions = {
-  origin?: string
-  whitespace?: WhitespacePolicy
-}
-
-export type WhitespacePolicy = 'preserve' | 'collapse'
-
-export type ProjectionOptions = {
-  ast: boolean
+export type ParserOptions = {
+  document: DocumentOutput
   jobs: Array<DocumentProjection>
-  syntax?: boolean
 }
+
+export type DocumentOutput = 'omit' | 'plain' | 'withSyntax'
 
 export type DocumentProjection =
   | {
@@ -65,6 +59,17 @@ export type DocumentProjection =
   | {
       kind: 'unembedReferences'
     }
+
+export type PlainTextRendererOptions = {
+  origin?: string
+  whitespace?: WhitespacePolicy
+}
+
+export type WhitespacePolicy = 'preserve' | 'collapse'
+
+export type ProcessorOptions = {
+  jobs: Array<DocumentProjection>
+}
 
 export type ReferenceEmbeddingPlan = {
   /**
@@ -126,26 +131,20 @@ function validateMessageExtractorOptions(value: unknown): boolean {
   return ((value: unknown) => fields(value, {}, { origin: string }))(value)
 }
 
-function validatePlainTextRendererOptions(value: unknown): boolean {
+function validateParserOptions(value: unknown): boolean {
   return ((value: unknown) =>
     fields(
       value,
-      {},
-      { origin: string, whitespace: validateWhitespacePolicy }
+      {
+        document: validateDocumentOutput,
+        jobs: arrayOf(validateDocumentProjection)
+      },
+      {}
     ))(value)
 }
 
-function validateWhitespacePolicy(value: unknown): boolean {
-  return oneOf('preserve', 'collapse')(value)
-}
-
-function validateProjectionOptions(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      { ast: boolean, jobs: arrayOf(validateDocumentProjection) },
-      { syntax: boolean }
-    ))(value)
+function validateDocumentOutput(value: unknown): boolean {
+  return oneOf('omit', 'plain', 'withSyntax')(value)
 }
 
 function validateDocumentProjection(value: unknown): boolean {
@@ -171,6 +170,24 @@ function validateDocumentProjection(value: unknown): boolean {
       (value: unknown) =>
         fields(value, { kind: oneOf('unembedReferences') }, {})
     ].filter(check => check(value)).length === 1)(value)
+}
+
+function validatePlainTextRendererOptions(value: unknown): boolean {
+  return ((value: unknown) =>
+    fields(
+      value,
+      {},
+      { origin: string, whitespace: validateWhitespacePolicy }
+    ))(value)
+}
+
+function validateWhitespacePolicy(value: unknown): boolean {
+  return oneOf('preserve', 'collapse')(value)
+}
+
+function validateProcessorOptions(value: unknown): boolean {
+  return ((value: unknown) =>
+    fields(value, { jobs: arrayOf(validateDocumentProjection) }, {}))(value)
 }
 
 function validateReferenceEmbeddingPlan(value: unknown): boolean {
@@ -217,13 +234,15 @@ export const isMessageExtractorOptions = (
   value: unknown
 ): value is MessageExtractorOptions => validateMessageExtractorOptions(value)
 
+export const isParserOptions = (value: unknown): value is ParserOptions =>
+  validateParserOptions(value)
+
 export const isPlainTextRendererOptions = (
   value: unknown
 ): value is PlainTextRendererOptions => validatePlainTextRendererOptions(value)
 
-export const isProjectionOptions = (
-  value: unknown
-): value is ProjectionOptions => validateProjectionOptions(value)
+export const isProcessorOptions = (value: unknown): value is ProcessorOptions =>
+  validateProcessorOptions(value)
 
 export const isReferenceEmbeddingPlan = (
   value: unknown

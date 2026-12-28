@@ -65,7 +65,7 @@ fn stored_grammar_names_select_independent_parsers_without_fallback() {
         );
     }
 
-    for version in ["", "traq", "traq.v999", "traq.v1.extra"] {
+    for version in ["", "traq", "traq/v1", "traq.v999", "traq.v1.extra"] {
         assert!(bindings::parser(version).is_err());
     }
 }
@@ -193,12 +193,12 @@ fn the_same_selection_works_across_different_registration_ids() {
 
     for feature in traq_markdown_features::all().iter().rev() {
         let syntax = (feature.syntax)();
-        let id = builder
+        let mut registration = builder
             .export_plugin(feature.export.group, feature.export.member, syntax)
             .unwrap();
 
         if feature.id == traq_markdown_features::FeatureId::Spoiler {
-            builder.register_variant(id, "bang", syntax).unwrap();
+            registration.variant("bang", syntax).unwrap();
         }
     }
 

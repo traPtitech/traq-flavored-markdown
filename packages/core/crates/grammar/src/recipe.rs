@@ -76,23 +76,13 @@ impl GrammarConfiguration {
 
         for (index, selection) in self.plugins.iter().enumerate() {
             let name = selection.plugin.as_str();
-            let id = catalog
-                .plugin_export(name)
-                .ok_or_else(|| Error::Selection {
-                    index,
-                    cause: missing(name),
-                })?;
-            let plugin = match &selection.variant {
-                None => catalog.registered_plugin(id),
-                Some(variant) => catalog.variant(id, variant),
-            }
-            .ok_or_else(|| Error::Selection {
-                index,
-                cause: missing(&format!(
-                    "{name} variant {}",
-                    selection.variant.as_deref().unwrap_or_default()
-                )),
-            })?;
+            let (id, plugin) = catalog
+                .resolve(name, selection.variant.as_deref())
+                .map_err(|cause| Error::Selection { index, cause })?;
+
+            order
+                .check(id, name, &self.order)
+                .map_err(|cause| Error::Selection { index, cause })?;
 
             if selected.insert(name, plugin).is_some() {
                 return Err(Error::Selection {
@@ -105,11 +95,5 @@ impl GrammarConfiguration {
         }
 
         order.builder(&selected).map_err(Error::Build)
-    }
-}
-
-fn missing(element: &str) -> BuildError {
-    BuildError::Missing {
-        element: element.into(),
     }
 }

@@ -1,7 +1,7 @@
 use markdown_contract_export::{
     AbiContract, ArtifactContract, ContractSchema, CoreContract, Direction, ExportContract,
-    GrammarCatalogContract, Input, NodeManifest, Output, ParserContract, Provenance, WasmExport,
-    WasmType, write,
+    GrammarCatalogContract, Input, NodeManifest, Output, ParseModes, ParserContract, Provenance,
+    WasmExport, WasmType, write,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -14,9 +14,13 @@ fn example_parser() -> ParserContract {
     let operation = WasmExport::new("project", &[], &[WasmType::I32])
         .operation(Input::Json, Output::Processing)
         .request_schema("Request")
-        .projection_response("plainText", "Text");
+        .projection("plainText", None, "Text");
 
     let abi = AbiContract::buffered(
+        ParseModes {
+            document: 0,
+            inline: 1,
+        },
         named("Error", json!({"type": "string"})),
         [],
         [("project", operation)],
@@ -143,7 +147,6 @@ fn registration_selects_the_wire_direction_for_schemars() {
     );
 }
 
-#[cfg(feature = "plugin-contracts")]
 #[test]
 fn exported_parent_names_are_resolved_after_registration_and_sorted() {
     use markdown_contract_export::NodeExporter;
@@ -170,7 +173,6 @@ fn exported_parent_names_are_resolved_after_registration_and_sorted() {
     assert!(nodes["table"]["structure"].get("parents").is_none());
 }
 
-#[cfg(feature = "plugin-contracts")]
 #[test]
 fn node_payload_names_are_local_to_their_plugin_group() {
     use markdown_commonmark_contracts::{Softbreak, Text};
@@ -279,7 +281,7 @@ fn validates_schema_keys_and_operation_bindings_with_manifest_paths() {
         .insert(Direction::Request);
     invalid(
         &parser,
-        "$.abi.operations.project.projectionResponses.plainText",
+        "$.abi.operations.project.projections.plainText.result",
     );
 
     parser.schemas.get_mut("Text").unwrap().directions = [Direction::Response].into();

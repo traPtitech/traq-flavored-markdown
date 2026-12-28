@@ -4,7 +4,6 @@ import {
   DocumentValidationError,
   FlatInput,
   type FlatRecord,
-  SourceText,
   documentLimits
 } from '@traq-flavored-markdown/core/spi'
 import { ByteBudget } from '@traq-flavored-markdown/core/validation'
@@ -46,17 +45,19 @@ export function readDocument(
     return invalid()
   }
 
-  const source = new SourceText(
+  const records: FlatRecord[] = []
+  const input = new FlatInput(
     sourceLength === external
       ? original
-      : decoder.decode(bytes.subarray(payloadEnd, sourceEnd))
+      : decoder.decode(bytes.subarray(payloadEnd, sourceEnd)),
+    records
   )
+  const source = FlatInput.sourceText(input)
 
   if (source.text !== original || source.byteLength > limits.sourceBytes) {
     return invalid()
   }
 
-  const records: FlatRecord[] = []
   let offset = base
   const budget = new ByteBudget(limits.payloadBytes, invalid)
 
@@ -108,7 +109,7 @@ export function readDocument(
     offset = next
   }
 
-  return new FlatInput(source.text, records)
+  return input
 }
 
 export function writeDocument(

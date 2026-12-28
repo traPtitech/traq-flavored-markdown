@@ -88,6 +88,39 @@ test('grammarOf merges repeated plugins and preserves explicit choices in any or
   )
 })
 
+test('grammar construction and derivation require nonempty keys', () => {
+  for (const selection of [{ plugin: '' }, { plugin: 'custom', variant: '' }]) {
+    expect(() => Grammar.of('example', selection)).toThrow(/keys/)
+    expect(() => minimal.with(selection)).toThrow(/keys/)
+  }
+
+  expect(() => Grammar.of('')).toThrow(/rule order/)
+  expect(() => minimal.withOrder('')).toThrow(/rule order/)
+})
+
+test('the order diagnostic identifies the selected plugin and its missing rule', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  const extended = commonmark.with(extensions.math)
+  const index = extended
+    .configuration()
+    .plugins.findIndex(item => item.plugin === extensions.math.plugin)
+
+  expect(() => runtime.compile(extended)).toThrow(
+    expect.objectContaining({
+      code: 'invalid_grammar',
+      path: `$.plugins[${index}]`,
+      message: expect.stringMatching(
+        /extensions\/math\/.+required by extensions\/math in order commonmark/
+      )
+    })
+  )
+
+  using compiled = runtime.compile(extended.withOrder(v1.order))
+  using parser = compiled.withOutput(ast)
+  expect(parser.parseInline('$x$').children[0]?.kind).toContain('math')
+  expect(extended.order).toBe('commonmark')
+})
+
 test('bundled grammars select the intended CommonMark plugins and rule orders', async () => {
   using runtime = await createProcessingRuntime(bytes)
   expect(minimal.configuration()).toEqual({

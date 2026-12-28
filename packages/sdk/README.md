@@ -47,6 +47,9 @@ them during parsing and pass the resulting syntax document to the processor.
 Supplying a plain document then reports `missing_syntax` before callbacks run.
 
 Reusing the same output within a combination evaluates it once per call.
+Transforms share that result. Treat it as read-only and copy any collection
+that needs sorting or mutation. TypeScript freezes the entire extraction
+result, including embedded references and their arrays.
 In Rust, use [`.shared()`](../core/crates/output/README.md) to opt in.
 Host transformations run after the native results have been validated.
 A failed transformation stops the remaining steps. The next call starts fresh.
@@ -235,6 +238,8 @@ accept UTF-8 source and a parse mode. Return owned bytes in the
 TFMR with a document and syntax markers for `parseWithSyntax`.
 Return engine errors in the shared JSON envelope. Release native resources
 in `close()` and clean up partially opened handles if the factory fails.
+If a factory closes its parent before returning a backend, the SDK closes
+the returned backend and fails the operation with `IllegalStateException`.
 
 - For native outputs, implement `GrammarBackend.prepare(options)`. The SDK
   supplies the selected document and syntax flags and ordered jobs once.
@@ -278,10 +283,13 @@ encodes the document using the negotiated binary layout. The runtime can reuse a
 parsed document's validated frame across calls. JSON remains available for
 configuration, errors, and projection results.
 
+Extension decoders receive owned results and can call the same session again.
+A decoder failure leaves the session available for subsequent requests.
+
 TypeScript runtime failures are `MarkdownError` values with `code`, `operation`,
 and optional `resource`, `path`, `offset`, `span`, `phase`, `rule`, and
 `payloadType`. Invalid requests and native
-domain errors leave an instance reusable. After a trap the SDK reports the failure and recreates the configured instance on the next request. A malformed response closes the session. `contract_mismatch` identifies
+domain errors leave an instance reusable. After a trap the SDK reports the failure and recreates the configured instance on the next request. A malformed response envelope or binary frame closes the session. `contract_mismatch` identifies
 an artifact whose semantic contract differs from the generated SDK. The original
 wire details are also retained in `cause`.
 
@@ -295,6 +303,8 @@ or compose a [custom renderer](../core/README.md#typescript-and-go).
 Use `grammar.withOutput(ast.withSyntax())` to collect exact source facts.
 The resulting `SyntaxDocument` is an immutable document with marker spans in
 UTF-8 bytes, accessed through `syntaxFor(node)` and `detachedMarkers`.
+In TypeScript, narrowing a marker to `kind === 'prefix'` gives it required
+`columns` and `text` fields. The editor consumes the same core marker type.
 
 The [editor core](../editor/core) package
 (`@traq-flavored-markdown/editor-core`) provides `createEditingAnalyzer`.
@@ -372,8 +382,14 @@ The named order determines rule precedence independently of argument order.
 turns it into a `commonmark.strong` node. Selecting `commonmarkSyntax.link`
 or `commonmarkSyntax.image` automatically enables their shared reference
 definitions. Start from `minimal` or `v1` to add extensions such as math,
-which require the `traq/v1` order in the bundled runtime.
+which require the `traq/v1` order in the bundled runtime. To keep an existing
+selection, use `commonmark.withOrder(v1.order).with(extensions.math)`.
+Compilation identifies the plugin and the first rule missing from the order,
+including rules supplied by shared providers. Diagnostic indices refer to
+the configuration's plugin list in UTF-16 code unit order.
 
+Order, plugin and explicit variant names must be nonempty. The runtime
+resolves names against its catalog at compilation.
 Each constructor merges repeated selections of the same plugin. An explicit
 variant wins over an unspecified one. Two different explicit variants for one
 plugin cause a construction error.
@@ -383,8 +399,21 @@ plugin cause a construction error.
 - `without(traq.spoiler())` removes the plugin and its settings. Adding it back
   without a variant uses the runtime default.
 
-In [Go](../../examples/traq/go/03_grammar/main.go), derive a value with
-`tfm.Minimal().With(traq.SyntaxSpoiler(traq.SpoilerOptions{Delimiter: traq.SpoilerBang}))`.
+In [Go](../../examples/traq/go/03_grammar/main.go), `Derive` applies options
+in order to a copy of the base grammar. A later explicit variant replaces
+an earlier one. Reuse a slice of `tfm.GrammarOption` with `base.Derive(options...)`.
+
+```go
+grammar, err := tfm.CommonMark().Derive(
+    tfm.WithOrder(tfm.V1().Order()),
+    tfm.WithPlugin(extensions.SyntaxMath),
+    tfm.WithoutPlugin(commonmark.SyntaxEmphasis),
+)
+if err != nil {
+    return err
+}
+```
+
 `tfm.GrammarOf(commonmark.SyntaxCore, extensions.SyntaxMath)` returns a
 grammar and an error. Pass the grammar to `runtime.Compile(ctx, grammar)`.
 For an explicit order use `markdown.GrammarOf("commonmark", commonmark.SyntaxCore)`
@@ -393,7 +422,7 @@ from the Go SDK.
 In [Kotlin](../runtimes/traq/kotlin/README.md#select-a-grammar), use
 `minimal.with(Syntax.spoiler(SpoilerOptions(delimiter = SpoilerDelimiter.BANG)))`,
 `grammarOf(CORE, MATH)` or
-`Grammar.of("commonmark", CORE)` with `runtime.compile`.
+`Grammar.of("commonmark", CORE)` with `runtime.compile`. Use `withOrder` to change precedence while preserving the selected variants.
 
 Inspect `runtime.capabilities.catalog` in TypeScript,
 `runtime.Capabilities().Catalog` in Go or `capabilities.catalog` in Kotlin

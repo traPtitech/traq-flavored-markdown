@@ -40,8 +40,8 @@ func inspectSyntax(ctx context.Context, runtime *tfm.Runtime) error {
 	}
 
 	for _, marker := range facts.Markers {
-		for _, span := range marker.Spans {
-			fmt.Printf("%s: %q\n", marker.Kind, source[span.Start:span.End])
+		for _, span := range marker.Spans() {
+			fmt.Printf("%s: %q\n", marker.Kind(), source[span.Start:span.End])
 		}
 	}
 

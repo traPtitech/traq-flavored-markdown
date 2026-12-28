@@ -137,7 +137,18 @@ export function configureHandlers(configure: RenderPlugin) {
             mergeAttributes(base, getAttributes(node, ctx))
 
           return previous(node, {
-            ...ctx,
+            insideLink: ctx.insideLink,
+            document: ctx.document,
+            index: ctx.index,
+            parent: ctx.parent,
+            resolve: ctx.resolve,
+            visibleChildren: ctx.visibleChildren,
+            renderChildren: ctx.renderChildren,
+            renderNode: ctx.renderNode,
+            fallback: ctx.fallback,
+            get ancestors() {
+              return ctx.ancestors
+            },
             element: (tag, attrs, ...children) =>
               ctx.element(tag, extend(attrs), ...children),
             voidElement: (tag, attrs, xhtml) =>

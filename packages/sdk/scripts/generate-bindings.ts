@@ -42,7 +42,7 @@ function sdkOutputManifest(manifest: ParserManifest) {
         { ...manifest.abi.error, name: 'MarkdownError' }
       ],
       {
-        ids: ['GroupId', 'PluginId', 'RuleId'],
+        ids: ['CatalogGroupIndex', 'CatalogPluginIndex', 'CatalogRuleIndex'],
         spans: ['SyntaxSpan', 'ErrorSpan'],
         wireTypes: ['ErrorSpan'],
         internal: ['GrammarConfiguration', 'PluginSelection', 'SyntaxRecords']

@@ -22,7 +22,7 @@ var testParserOps = ParserOperations{
 const (
 	configured = `{"ok":{"contractId":"test"}}`
 	cacheMiss  = `{"error":{"code":"not_configured","message":"missing"}}`
-	options    = `{"ast":false,"jobs":[]}`
+	options    = `{"document":"omit","jobs":[]}`
 )
 
 type parserCall struct {
@@ -153,7 +153,7 @@ func TestPreparedParsersShareGrammarAndRestoreEvictedPlans(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const other = `{"ast":true,"syntax":true,"jobs":[]}`
+	const other = `{"document":"withSyntax","jobs":[]}`
 	second, err := grammar.PrepareParser(ctx, testParserOps, other)
 	if err != nil {
 		t.Fatal(err)

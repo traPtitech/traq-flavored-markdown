@@ -31,7 +31,8 @@ export interface SyntaxDocument<
   syntaxFor(node: Node): Facts | undefined
 }
 
-export const nodePosition = Symbol('nodePosition')
+export const ancestorsOf = Symbol('ancestorsOf')
+export const siblingIndex = Symbol('siblingIndex')
 
 const validating = new WeakSet<DocumentSnapshot>()
 
@@ -165,8 +166,12 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
     }) as Location<Variant>
   }
 
-  [nodePosition](value: Node) {
-    return positionAt(this.#snapshot.records, this.indexOf(value))
+  [ancestorsOf](value: Node) {
+    return positionAt(this.#snapshot.records, this.indexOf(value)).ancestors
+  }
+
+  [siblingIndex](value: Node) {
+    return this.#snapshot.records[this.indexOf(value)]!.index
   }
 
   hasDefinition(definition: NodeDefinition): boolean {

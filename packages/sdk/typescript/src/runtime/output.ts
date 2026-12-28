@@ -111,11 +111,15 @@ export function combine<O extends Record<string, Output<unknown>>>(
   return defineOutput({ kind: 'combine', entries }, {})
 }
 
-type Evaluation = (
-  values: readonly unknown[],
-  nativeResults: readonly unknown[],
-  document?: Document
-) => unknown
+type DocumentOutput = 'omit' | 'plain' | 'withSyntax'
+
+interface Evaluation {
+  readonly values: readonly unknown[]
+  readonly nativeResults: readonly unknown[]
+  readonly document: Document | undefined
+}
+
+type Evaluate = (call: Evaluation) => unknown
 
 function synchronous(value: unknown): unknown {
   if (
@@ -134,9 +138,8 @@ function synchronous(value: unknown): unknown {
 export function planOutput<T>(output: Output<T>, schema: DocumentSchema) {
   const slots = new Map<Step, number>()
   const native: WasmProjection<unknown>[] = []
-  const evaluate: Evaluation[] = []
-  let ast = false
-  let syntax = false
+  const evaluate: Evaluate[] = []
+  let document: DocumentOutput = 'omit'
 
   function visit(step: Step): number {
     const existing = slots.get(step)
@@ -148,35 +151,36 @@ export function planOutput<T>(output: Output<T>, schema: DocumentSchema) {
     return slot
   }
 
-  function compile(step: Step): Evaluation {
+  function compile(step: Step): Evaluate {
     switch (step.kind) {
       case 'ast':
         if (schema !== step.schema) {
           throw new TypeError('The AST output belongs to a different schema')
         }
 
-        ast = true
-        syntax ||= step.syntax
-        return (_, __, document) => document
+        if (step.syntax) document = 'withSyntax'
+        else if (document === 'omit') document = 'plain'
+
+        return call => call.document
 
       case 'native': {
         const index = native.push(step.projection) - 1
-        return (_, nativeResults) => nativeResults[index]
+        return call => call.nativeResults[index]
       }
 
       case 'map': {
         const { transform } = step
         const input = visit(step.input)
-        return values => synchronous(transform(values[input]))
+        return call => synchronous(transform(call.values[input]))
       }
 
       case 'combine': {
         const entries = step.entries.map(
           ([key, input]) => [key, visit(input)] as const
         )
-        return values =>
+        return call =>
           Object.fromEntries(
-            entries.map(([key, input]) => [key, values[input]])
+            entries.map(([key, input]) => [key, call.values[input]])
           )
       }
     }
@@ -185,14 +189,15 @@ export function planOutput<T>(output: Output<T>, schema: DocumentSchema) {
   const last = visit(stepOf(output))
 
   return {
-    ast,
-    syntax,
+    get document(): DocumentOutput {
+      return document
+    },
     native,
     finish(nativeResults: readonly unknown[], document?: Document): T {
       const values: unknown[] = []
-      for (const run of evaluate) {
-        values.push(run(values, nativeResults, document))
-      }
+      const call = { values, nativeResults, document }
+
+      for (const run of evaluate) values.push(run(call))
 
       return values[last] as T
     }

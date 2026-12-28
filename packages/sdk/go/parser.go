@@ -7,11 +7,6 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
-const (
-	parseDocumentMode uint64 = iota
-	parseInlineMode
-)
-
 // Parser owns one output plan and shares its grammar with sibling parsers.
 type Parser[T any] struct {
 	plan atomic.Pointer[parsePlan[T]]
@@ -62,7 +57,7 @@ func (g *CompiledGrammar) prepareNative(ctx context.Context, jobs projections, t
 	ops := jobs[0].operations.Parser
 	defer func() { err = wasm.WithOperation(err, ops.Prepare.OperationName()) }()
 
-	snapshot, err := jobs.snapshot(g.extensions, transfer, ops.Prepare, ops.Parse, ops.Drop)
+	snapshot, err := jobs.snapshot(g.extensions, &transfer, ops.Prepare, ops.Parse, ops.Drop)
 	if err != nil {
 		return nil, err
 	}
@@ -113,16 +108,15 @@ func (p *parsePlan[T]) parse(ctx context.Context, source string, mode uint64) (T
 		return zero, &Error{Code: ErrorCodeDisposed, Operation: operation, Message: "parser is closed"}
 	}
 
-	call := evaluation{values: make([]any, p.size)}
 	reply, err := wasm.ParsePrepared(ctx, p.native, source, mode, func(raw []byte) (parseReply, error) {
-		return p.decode(p.grammar.layout, raw, source, p.document, call.values)
+		return p.readReply(p.grammar.layout, raw, source, p.document)
 	})
 	if err != nil {
 		return zero, wasm.WithOperation(err, operation)
 	}
 
-	// Payload factories and user callbacks may close or reenter this grammar.
-	if err := ctx.Err(); err != nil {
+	call := evaluation{values: make([]any, p.size)}
+	if err := p.decodeProjections(ctx, source, reply, call.values); err != nil {
 		return zero, wasm.WithOperation(err, operation)
 	}
 

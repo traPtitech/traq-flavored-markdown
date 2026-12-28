@@ -1,7 +1,12 @@
 import type { Document } from '@traq-flavored-markdown/core/spi'
 
 import { MarkdownError, runOperation } from './errors.js'
-import { type OutputSession, decodeProjections, prepareJobs } from './native.js'
+import {
+  type OutputSession,
+  decodeProjections,
+  prepareJobs,
+  readProjections
+} from './native.js'
 import { type Output, planOutput } from './output.js'
 import { requireSyntax } from './syntax.js'
 import { checkedInput } from './transport.js'
@@ -12,6 +17,7 @@ export interface Processor<T> extends Disposable {
 }
 
 interface Session extends OutputSession {
+  openExtensionTransport: OutputSession['runtime']['openExtension']
   validateDocument(input: unknown): Document
 }
 
@@ -22,7 +28,7 @@ export function prepareProcessor<T>(
   const { runtime, validateDocument } = session
   runtime.checkOpen('prepare')
   const plan = planOutput(output, runtime.schema)
-  const { syntax, native } = plan
+  const { native } = plan
 
   function prepare() {
     if (!native.length) return
@@ -31,14 +37,10 @@ export function prepareProcessor<T>(
       'configureProcessor',
       'process'
     ])
-    const transport = runtime.openExtension(
+    const transport = session.openExtensionTransport(
       extension,
       operations.configureProcessor,
-      {
-        ast: false,
-        syntax: false,
-        jobs
-      }
+      { jobs }
     )
 
     return {
@@ -47,7 +49,7 @@ export function prepareProcessor<T>(
         return transport.call(
           operations.process,
           document,
-          value => decodeProjections(value, document.source.text, native).values
+          value => readProjections(value, native.length).parts
         )
       },
       dispose: transport.dispose
@@ -74,15 +76,20 @@ export function prepareProcessor<T>(
 
     const document = checkedInput('process', () => {
       const validated = validateDocument(input)
-      if (syntax) requireSyntax(validated)
+      if (plan.document === 'withSyntax') requireSyntax(validated)
       return validated
     })
 
     // A schema validator can dispose a host-only processor too.
     checkOpen()
-    const values = runOperation(
+    if (!prepared) return plan.finish([], document)
+
+    const parts = runOperation('process', () => prepared.process(document))
+    const values = decodeProjections(
       'process',
-      () => prepared?.process(document) ?? []
+      document.source.text,
+      native,
+      parts
     )
 
     return plan.finish(values, document)

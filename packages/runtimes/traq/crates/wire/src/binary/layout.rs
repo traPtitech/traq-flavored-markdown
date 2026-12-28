@@ -187,18 +187,18 @@ mod tests {
             assert_eq!(serde_json::to_value(&layout).unwrap(), shape);
 
             let value = json!({(name): "active", "flag": true});
-            let mut writer = Writer(vec![]);
+            let mut writer = Writer::new(1024);
             layout.write(&mut writer, &value).unwrap();
-            assert_eq!(writer.0, [1, 1]);
+            assert_eq!(writer.as_slice(), [1, 1]);
             assert_eq!(
                 layout
-                    .read(&mut Reader(&writer.0), &mut ElementBudget::new(0))
+                    .read(&mut Reader(writer.as_slice()), &mut ElementBudget::new(0))
                     .unwrap(),
                 value
             );
             assert!(
                 layout
-                    .write(&mut Writer(vec![]), &json!({(name): "other"}))
+                    .write(&mut Writer::new(1024), &json!({(name): "other"}))
                     .is_err()
             );
             assert!(
@@ -237,11 +237,13 @@ mod tests {
         let mut remaining = ElementBudget::new(2);
 
         for (encoded, expected) in [(0, json!([])), (2, json!([{}, {}]))] {
-            let mut writer = Writer(vec![]);
+            let mut writer = Writer::new(1024);
             flags.write(&mut writer, &expected).unwrap();
-            assert_eq!(writer.0, [encoded]);
+            assert_eq!(writer.as_slice(), [encoded]);
             assert_eq!(
-                flags.read(&mut Reader(&writer.0), &mut remaining).unwrap(),
+                flags
+                    .read(&mut Reader(writer.as_slice()), &mut remaining)
+                    .unwrap(),
                 expected
             );
         }

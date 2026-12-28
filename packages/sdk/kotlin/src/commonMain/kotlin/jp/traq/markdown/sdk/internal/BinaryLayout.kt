@@ -25,6 +25,7 @@ internal class BinaryLayout(
             val pair = entry.jsonArray
             require(pair.size == 2 && pair[0].jsonPrimitive.isString)
             val name = pair[0].jsonPrimitive.content
+            require(name.isNotEmpty()) { "Empty TFMB kind" }
             require(schema.canonicalKind(name) == name) { "TFMB layout requires a canonical node kind: $name" }
             val shape = requireNotNull(schema.payloadShape(name)) { "Unknown TFMB kind: $name" }
             val format = bindRecord<Payload>(shape)

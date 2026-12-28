@@ -1,6 +1,7 @@
 package jp.traq.markdown.sdk
 
 import jp.traq.markdown.core.Document
+import jp.traq.markdown.sdk.spi.DocumentMode
 import jp.traq.markdown.sdk.spi.decodeProtocol
 
 /** Retain just the evaluation steps, independent of the original consumer handles. */
@@ -25,7 +26,15 @@ internal class PreparedOutput<T>(
         val call = Evaluation(size)
 
         if (hasJobs) {
-            val reply = codec.decodeProjection(bytes, source, existing == null && document, decoders.size, existing == null && syntax)
+            val reply =
+                codec.decodeProjection(
+                    bytes,
+                    source,
+                    existing == null && document != DocumentMode.OMIT,
+                    decoders.size,
+                    existing == null && syntax,
+                )
+
             call.document = existing ?: reply.document
 
             decodeProtocol("projection results") {
