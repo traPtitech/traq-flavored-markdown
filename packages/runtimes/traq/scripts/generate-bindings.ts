@@ -1,5 +1,9 @@
 import path from 'node:path'
 
+import {
+  goOperations,
+  goSignatures
+} from '../../../../tools/contracts/emitters/go-abi.ts'
 import { kotlinContracts } from '../../../../tools/contracts/emitters/kotlin.ts'
 import {
   block,
@@ -107,7 +111,7 @@ export async function planTraqBindings(input?: string) {
   const exports = Object.fromEntries(
     Object.values(operations).map(op => [
       op.export,
-      manifest.abi.exports[op.export]
+      manifest.abi.exports[op.export]!
     ])
   )
 
@@ -208,8 +212,6 @@ export async function planTraqBindings(input?: string) {
     )
   )
 
-  const strings = (values: string[]) =>
-    `[]string{${values.map(value => JSON.stringify(value)).join(',')}}`
   files.set(
     'go/generated_abi.go',
     sourceFile(
@@ -223,10 +225,7 @@ export async function planTraqBindings(input?: string) {
       `const inputBytes = ${manifest.limits.inputBytes}`,
       `const maxOriginBytes = ${originBytes}`,
       `const wasmContractID = ${JSON.stringify(manifest.contractId)}`,
-      Object.values(operations).map(
-        op =>
-          `var operation${op.name[0]!.toUpperCase() + op.name.slice(1)} = binding.Operation{Name:${JSON.stringify(op.name)}, Export:${JSON.stringify(op.export)}, Input:${JSON.stringify(op.input)}, Params:${strings(op.params)}, Result:${JSON.stringify(op.result)}, Configuration:${op.configuration}}`
-      ),
+      goOperations(operations),
       'const processingExtensionName = ' +
         JSON.stringify(processingExtensionName),
       'const processingExtensionID = ' + JSON.stringify(processingId),
@@ -240,10 +239,7 @@ export async function planTraqBindings(input?: string) {
             'ID: processingExtensionID,',
             block(
               'Exports: map[string]binding.Signature{',
-              Object.entries(exports).map(
-                ([name, signature]) =>
-                  `${JSON.stringify(name)}: {Params:${strings(signature!.params)}, Results:${strings(signature!.results)}},`
-              ),
+              goSignatures(exports),
               '},'
             )
           )

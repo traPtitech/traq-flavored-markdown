@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test'
 
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import { repositoryRoot } from '../../workspace/paths.ts'
+import { goOperations } from '../emitters/go-abi.ts'
 import { emitGoDeclarations, goFile, goNodes } from '../emitters/go.ts'
 import { runCommand } from '../io/io.ts'
 import { OutputManifest, applyOutputManifest } from '../io/output-manifest.ts'
@@ -14,7 +15,22 @@ import {
   type ResolvedSchema,
   contractModule
 } from '../model/ir.ts'
+import type { Operation } from '../model/manifest.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
+
+test('Go operation names must stay distinct after capitalization', () => {
+  const operation: Operation = {
+    export: 'parse',
+    input: 'text',
+    params: ['i32'],
+    result: 'document',
+    configuration: false
+  }
+
+  expect(() => goOperations({ parse: operation, Parse: operation })).toThrow(
+    'Conflicting Go identifier operationParse'
+  )
+})
 
 function declarations(...schemas: ResolvedSchema[]) {
   return emitGoDeclarations(contractModule(schemas))
