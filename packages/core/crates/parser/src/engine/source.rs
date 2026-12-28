@@ -222,10 +222,15 @@ impl SourceView {
 
     // Joined ranges may skip or reorder source fragments. Their endpoints alone
     // cannot establish that the entire projection belongs to a parent block.
-    pub(super) fn origin_bounds(&self, range: Range<usize>) -> Option<Span> {
-        self.backing
-            .origins
-            .bounds(self.range.start + range.start..self.range.start + range.end)
+    pub(super) fn origin_bounds(
+        &self,
+        range: Range<usize>,
+        budget: &mut Budget,
+    ) -> Result<Option<Span>, ParseError> {
+        self.backing.origins.bounds(
+            self.range.start + range.start..self.range.start + range.end,
+            budget,
+        )
     }
 
     fn map_fragments(

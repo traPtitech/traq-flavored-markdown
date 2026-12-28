@@ -834,6 +834,36 @@ fn deferred_block_errors_identify_the_accepting_rule() {
 }
 
 #[test]
+fn nested_drafts_exhaust_work_before_commits() {
+    let mut plugin = plugin();
+
+    plugin.add(BlockRule::new(|input, _| {
+        let end = input.start + 1;
+        let span = input.span_until(end)?;
+        let children = (0..32)
+            .map(|_| DraftNode::leaf(span, Text("child".into()).into()))
+            .collect();
+
+        let parent = DraftNode::nodes(span, Text("parent".into()).into(), children);
+        let completed = CompletedBlock::node(end, parent)
+            .on_accept(|_, _| panic!("over-budget candidate reached commit"));
+
+        Ok(Some(BlockStart::Complete(completed)))
+    }));
+
+    let result = parser(&plugin)
+        .with_limits(ParseLimits {
+            work: 16,
+            ..ParseLimits::default()
+        })
+        .parse("x");
+
+    assert!(
+        matches!(result, Err(ParseError::ResourceLimit { resource, .. }) if resource.as_str() == "work")
+    );
+}
+
+#[test]
 fn accepted_block_commits_obey_the_work_budget() {
     let mut plugin = plugin();
 

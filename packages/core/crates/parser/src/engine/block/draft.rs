@@ -1,5 +1,5 @@
-use crate::engine::{ParseState, source::SourceView};
-use crate::{AnyPayload, NodeData, Span};
+use crate::engine::{Budget, ParseState, source::SourceView};
+use crate::{AnyPayload, NodeData, ParseError, Span};
 use std::any::Any;
 
 type AfterChildren = Box<dyn FnOnce(&[ResolvedBlock]) -> AnyPayload>;
@@ -36,6 +36,50 @@ pub enum DraftContent {
 }
 
 impl DraftNode {
+    pub(super) fn validate_extent(
+        &self,
+        parent: Span,
+        budget: &mut Budget,
+        depth: usize,
+        invalid: &impl Fn(String) -> ParseError,
+    ) -> Result<(), ParseError> {
+        budget.nesting(depth)?;
+
+        let span = self.span;
+        if span.start < parent.start || span.start > span.end || span.end > parent.end {
+            return Err(invalid(format!(
+                "block span {span:?} must stay within {parent:?}"
+            )));
+        }
+
+        let body = match &self.content {
+            DraftContent::Leaf => None,
+            DraftContent::Inline(source) | DraftContent::Blocks(source) => {
+                source.origin_bounds(0..source.text().len(), budget)?
+            }
+            // Projected children were validated by their own scan.
+            DraftContent::Parsed(children) => children.consumed_origin_bounds,
+            DraftContent::Nodes(children) => {
+                for child in children {
+                    budget.spend(1)?;
+                    child.validate_extent(span, budget, depth + 1, invalid)?;
+                }
+
+                None
+            }
+        };
+
+        if let Some(body) = body
+            && (body.start < span.start || body.end > span.end)
+        {
+            return Err(invalid(format!(
+                "block body {body:?} must stay within {span:?}"
+            )));
+        }
+
+        Ok(())
+    }
+
     pub fn new(span: Span, payload: AnyPayload, content: DraftContent) -> Self {
         Self {
             span,

@@ -74,7 +74,7 @@ pub struct ChildBlocks {
     matches: Vec<AcceptedBlock>,
     metadata: ParseState,
     consumed_lines: usize,
-    consumed_span: Option<Span>,
+    pub(super) consumed_origin_bounds: Option<Span>,
 }
 
 impl ChildBlocks {
@@ -256,10 +256,10 @@ pub(super) fn scan_from(
     }
 
     // Include definitions that produced no node, but exclude rejected continuations.
-    let consumed_span = if input.depth > 0 && position > input.first {
+    let consumed_origin_bounds = if input.depth > 0 && position > input.first {
         let start = input.lines[input.first].start.get();
         let end = input.lines[position - 1].end.get();
-        input.source.origin_bounds(start..end)
+        input.source.origin_bounds(start..end, budget)?
     } else {
         None
     };
@@ -268,7 +268,7 @@ pub(super) fn scan_from(
         matches,
         metadata,
         consumed_lines: position - input.first,
-        consumed_span,
+        consumed_origin_bounds,
     })
 }
 
@@ -327,7 +327,8 @@ fn match_block(input: &BlockInput<'_>, budget: &mut Budget) -> Result<AcceptedBl
         }
 
         if let Some(node) = &block.node {
-            validate_extent(node, input.span_until(end)?, budget, input.depth, &invalid)?;
+            // Validate the entire candidate before a commit can change parser state.
+            node.validate_extent(input.span_until(end)?, budget, input.depth, &invalid)?;
         }
 
         let rule_name = if block.commits.is_empty() {
@@ -344,50 +345,6 @@ fn match_block(input: &BlockInput<'_>, budget: &mut Budget) -> Result<AcceptedBl
     }
 
     Err(ParseError::InternalError)
-}
-
-// Check every draft before any commit runs. Projected children have already
-// checked their own matches, including children of nested containers.
-fn validate_extent(
-    node: &DraftNode,
-    parent: Span,
-    budget: &Budget,
-    depth: usize,
-    invalid: &impl Fn(String) -> ParseError,
-) -> Result<(), ParseError> {
-    budget.nesting(depth)?;
-
-    let span = node.span;
-    if span.start < parent.start || span.start > span.end || span.end > parent.end {
-        return Err(invalid(format!(
-            "block span {span:?} must stay within {parent:?}"
-        )));
-    }
-
-    let body = match &node.content {
-        DraftContent::Leaf => None,
-        DraftContent::Inline(source) | DraftContent::Blocks(source) => {
-            source.origin_bounds(0..source.text().len())
-        }
-        DraftContent::Parsed(children) => children.consumed_span,
-        DraftContent::Nodes(children) => {
-            for child in children {
-                validate_extent(child, span, budget, depth + 1, invalid)?;
-            }
-
-            None
-        }
-    };
-
-    if let Some(body) = body
-        && (body.start < span.start || body.end > span.end)
-    {
-        return Err(invalid(format!(
-            "block body {body:?} must stay within {span:?}"
-        )));
-    }
-
-    Ok(())
 }
 
 fn resolve_blocks(
