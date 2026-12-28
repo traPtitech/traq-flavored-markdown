@@ -120,6 +120,30 @@ test('syntax documents apply the supplied schema and limits once', () => {
   ).toThrow(/node limit/)
 })
 
+test('detached prefixes preserve tab widths and empty spans', () => {
+  const prefix = Object.defineProperties(
+    {},
+    {
+      kind: { value: 'prefix' },
+      spans: { value: [] },
+      columns: { value: 4 },
+      text: { value: '\t' }
+    }
+  )
+
+  const input = { nodes: [], detached: [prefix] }
+  const parsed = createSyntaxDocument(
+    new FlatInput('\t', []),
+    schema,
+    documentLimits,
+    input
+  )
+
+  expect(parsed.detachedMarkers).toEqual([
+    { kind: 'prefix', spans: [], columns: 4, text: '\t' }
+  ])
+})
+
 test('malformed records and source boundaries are rejected before binding', () => {
   for (const input of [
     { nodes: [], detached: [] },

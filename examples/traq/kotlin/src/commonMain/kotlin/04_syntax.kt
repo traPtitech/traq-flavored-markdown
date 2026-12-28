@@ -15,7 +15,7 @@ fun inspectSyntax() =
 
         for (marker in strong.markers) {
             for (span in marker.spans) {
-                println("${marker.kind.name.lowercase()}: \"${document.slice(span)}\"")
+                println("${marker::class.simpleName}: \"${document.slice(span)}\"")
             }
         }
     }

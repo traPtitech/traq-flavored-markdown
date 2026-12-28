@@ -33,11 +33,34 @@ impl SyntaxMarker {
         }
     }
 
-    fn text_bytes(&self) -> usize {
-        match self {
-            Self::Prefix { text, .. } => text.len(),
-            Self::Marker { .. } => 0,
+    fn validate(
+        &self,
+        source: &str,
+        phase: ParsePhase,
+        budget: &mut Budget,
+    ) -> Result<(), ParseError> {
+        budget.spend(self.spans().len())?;
+
+        for &span in self.spans() {
+            check_span(source, span, phase)?;
         }
+
+        if let Self::Prefix { columns, text, .. } = self {
+            // A source tab can expand to four spaces, with a partial tab at the boundary.
+            let max_bytes = source.len().saturating_mul(4);
+            if *columns > max_bytes.saturating_add(4) || text.len() > max_bytes {
+                return Err(ParseError::invalid_rule(
+                    phase,
+                    None,
+                    self.spans().first().map_or(0, |span| span.start),
+                    "syntax prefix exceeds source limits",
+                ));
+            }
+
+            budget.spend(text.len())?;
+        }
+
+        Ok(())
     }
 }
 
@@ -217,6 +240,12 @@ impl ParsedNodes {
     }
 }
 
+fn check_span(source: &str, span: Span, phase: ParsePhase) -> Result<(), ParseError> {
+    source.get(span.start..span.end).map(|_| ()).ok_or_else(|| {
+        ParseError::invalid_rule(phase, None, span.start, "invalid source syntax span")
+    })
+}
+
 impl SyntaxTable {
     pub(super) fn finish(
         children: Vec<NodeSyntax>,
@@ -225,12 +254,6 @@ impl SyntaxTable {
         budget: &mut Budget,
     ) -> Result<Self, ParseError> {
         let source = document.source();
-
-        let check = |span: Span, phase| {
-            source.get(span.start..span.end).map(|_| ()).ok_or_else(|| {
-                ParseError::invalid_rule(phase, None, span.start, "invalid source syntax span")
-            })
-        };
 
         if children.len() != document.children().count() {
             return Err(ParseError::invalid_rule(
@@ -268,16 +291,11 @@ impl SyntaxTable {
                 budget.spend(facts.content.len() + facts.markers.len())?;
 
                 for &span in &facts.content {
-                    check(span, phase)?;
+                    check_span(source, span, phase)?;
                 }
 
                 for marker in &facts.markers {
-                    budget.spend(marker.spans().len())?;
-                    budget.spend(marker.text_bytes())?;
-
-                    for &span in marker.spans() {
-                        check(span, phase)?;
-                    }
+                    marker.validate(source, phase, budget)?;
                 }
             }
 
@@ -288,12 +306,7 @@ impl SyntaxTable {
         budget.spend(detached.len())?;
 
         for marker in &detached {
-            budget.spend(marker.spans().len())?;
-            budget.spend(marker.text_bytes())?;
-
-            for &span in marker.spans() {
-                check(span, ParsePhase::Block)?;
-            }
+            marker.validate(source, ParsePhase::Block, budget)?;
         }
 
         Ok(Self { nodes, detached })
@@ -363,6 +376,50 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn prefix_limits_apply_to_attached_and_detached_facts() {
+        let span = Span { start: 0, end: 1 };
+        let document =
+            DocumentBuilder::from_nodes("\t".to_owned(), vec![NodeInput::leaf(span, Opaque)])
+                .finish()
+                .unwrap();
+
+        for (columns, text, valid) in [
+            (4, "    ", true),
+            (8, "", true),
+            (9, "", false),
+            (1, "     ", false),
+        ] {
+            let marker = SyntaxMarker::Prefix {
+                spans: vec![],
+                columns,
+                text: text.to_owned(),
+            };
+
+            for attached in [true, false] {
+                let mut facts = SourceSyntax::default();
+                let mut detached = Vec::new();
+
+                if attached {
+                    facts.markers.push(marker.clone());
+                } else {
+                    detached.push(marker.clone());
+                }
+
+                let nodes = vec![NodeSyntax {
+                    source: Some(facts),
+                    children: vec![],
+                }];
+                let mut budget = Budget::new(ParseLimits::default());
+
+                assert_eq!(
+                    SyntaxTable::finish(nodes, detached, &document, &mut budget).is_ok(),
+                    valid
+                );
+            }
+        }
     }
 
     #[test]

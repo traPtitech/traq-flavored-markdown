@@ -178,6 +178,9 @@ the final markup to its serializer. DOM serializers defer mount callbacks to
 the host and own cleanup for each mounted element.
 
 `ast.withSyntax()` binds marker and content spans to owned nodes.
+The [marker contract](../../protocol/crates/wire/src/source_syntax.rs) uses `kind` as its
+discriminator. Every marker carries spans, and `prefix` also requires `columns` and `text`.
+Detached markers use the same validation as markers attached to nodes.
 [`editor-core`](../../editor/core) translates UTF-8 spans to UTF-16 ranges
 against the exact text passed to the parser. The [traQ editing adapter](../../editor/traq) supplies
 `createMarkdownServices` to connect the host's parser and renderer to the

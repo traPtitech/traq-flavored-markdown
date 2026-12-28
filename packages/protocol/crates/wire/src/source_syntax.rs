@@ -9,25 +9,28 @@ pub struct SyntaxSpan {
 }
 
 #[derive(Debug, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SyntaxMarkerKind {
-    Open,
-    Close,
-    Prefix,
-    Info,
-    Separator,
-    Definition,
-}
-
-#[derive(Debug, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SyntaxMarker {
-    pub kind: SyntaxMarkerKind,
-    pub spans: Vec<SyntaxSpan>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub columns: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SyntaxMarker {
+    Open {
+        spans: Vec<SyntaxSpan>,
+    },
+    Close {
+        spans: Vec<SyntaxSpan>,
+    },
+    Prefix {
+        spans: Vec<SyntaxSpan>,
+        columns: u32,
+        text: String,
+    },
+    Info {
+        spans: Vec<SyntaxSpan>,
+    },
+    Separator {
+        spans: Vec<SyntaxSpan>,
+    },
+    Definition {
+        spans: Vec<SyntaxSpan>,
+    },
 }
 
 #[derive(Debug, Serialize, schemars::JsonSchema)]

@@ -19,11 +19,7 @@ func TestMarkerFieldsBelongToPrefixes(t *testing.T) {
 		{`{"kind":"close","spans":[],"text":""}`, false},
 	} {
 		var marker SyntaxMarker
-		if err := json.Unmarshal([]byte(item.raw), &marker); err != nil {
-			t.Fatal(err)
-		}
-
-		if err := validateMarkerFields(marker); (err == nil) != item.valid {
+		if err := json.Unmarshal([]byte(item.raw), &marker); (err == nil) != item.valid {
 			t.Errorf("%s: %v", item.raw, err)
 		}
 	}
@@ -45,12 +41,12 @@ func TestBinarySyntaxUsesPreorderIDs(t *testing.T) {
 		t.Fatalf("wrong source alignment: %+v", facts)
 	}
 
-	prefix := facts.Nodes[1].Markers[0]
-	if prefix.Kind != SyntaxMarkerKindPrefix || *prefix.Columns.Value != 2 || *prefix.Text.Value != "> " {
+	prefix := facts.Nodes[1].Markers[0].Prefix
+	if prefix == nil || prefix.Columns != 2 || prefix.Text != "> " {
 		t.Fatalf("invalid prefix: %+v", prefix)
 	}
 
-	if len(facts.Detached) != 1 || facts.Detached[0].Kind != SyntaxMarkerKindDefinition {
+	if len(facts.Detached) != 1 || facts.Detached[0].Definition == nil {
 		t.Fatal(facts.Detached)
 	}
 
@@ -72,6 +68,30 @@ func TestBinarySyntaxRejectsInvalidFields(t *testing.T) {
 	} {
 		if _, err := readSyntax(raw, 1); err == nil {
 			t.Fatalf("accepted invalid syntax %x", raw)
+		}
+	}
+}
+
+func TestSyntaxMarkerSnapshots(t *testing.T) {
+	for _, kind := range []string{"open", "close", "info", "separator", "definition", "prefix"} {
+		ranges := []SyntaxSpan{{Start: 0, End: 1}}
+		marker := plainMarker(kind, ranges)
+		if kind == "prefix" {
+			marker = SyntaxMarker{Prefix: &SyntaxMarkerPrefix{Spans: ranges, Columns: 4, Text: "\t"}}
+		}
+
+		snapshot := cloneMarkers([]SyntaxMarker{marker})[0]
+		if snapshot.Kind() != kind {
+			t.Fatal(snapshot)
+		}
+
+		snapshot.Spans()[0].End = 0
+		if snapshot.Prefix != nil {
+			snapshot.Prefix.Columns = 0
+		}
+
+		if marker.Spans()[0].End != 1 || (marker.Prefix != nil && marker.Prefix.Columns != 4) {
+			t.Fatalf("mutated original %s", kind)
 		}
 	}
 }

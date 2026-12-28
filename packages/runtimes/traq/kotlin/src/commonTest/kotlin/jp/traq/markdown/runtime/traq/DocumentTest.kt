@@ -86,7 +86,7 @@ class DocumentTest {
         val stamp = nodes.last()
         assertEquals(source.encodeToByteArray().size, stamp.span.end)
         assertEquals(":stamp:", assertIs<Stamp>(stamp.payload).literal)
-        val open = syntax.markers.first { it.kind == SyntaxMarkerKind.OPEN }
+        val open = syntax.markers.filterIsInstance<SyntaxMarker.Open>().first()
         assertEquals("**", document.slice(open.spans.single()))
     }
 

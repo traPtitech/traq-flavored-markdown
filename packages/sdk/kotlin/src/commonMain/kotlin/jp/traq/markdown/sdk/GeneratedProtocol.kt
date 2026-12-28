@@ -101,27 +101,52 @@ data class SourceSyntax(
 )
 
 @Serializable
-data class SyntaxMarker(
-    val columns: Long? = null,
-    val kind: SyntaxMarkerKind,
-    val spans: kotlin.collections.List<Span>,
-    val text: String? = null,
-) {
-    init {
-        columns?.let {
-            require(it >= 0 && it <= 4294967295)
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+@kotlinx.serialization.json.JsonClassDiscriminator("kind")
+sealed interface SyntaxMarker {
+    val spans: kotlin.collections.List<Span>
+
+    @Serializable
+    @SerialName("open")
+    data class Open(
+        override val spans: kotlin.collections.List<Span>,
+    ) : SyntaxMarker
+
+    @Serializable
+    @SerialName("close")
+    data class Close(
+        override val spans: kotlin.collections.List<Span>,
+    ) : SyntaxMarker
+
+    @Serializable
+    @SerialName("prefix")
+    data class Prefix(
+        val columns: Long,
+        override val spans: kotlin.collections.List<Span>,
+        val text: String,
+    ) : SyntaxMarker {
+        init {
+            require(columns >= 0 && columns <= 4294967295)
         }
     }
-}
 
-@Serializable
-enum class SyntaxMarkerKind {
-    @SerialName("open") OPEN,
-    @SerialName("close") CLOSE,
-    @SerialName("prefix") PREFIX,
-    @SerialName("info") INFO,
-    @SerialName("separator") SEPARATOR,
-    @SerialName("definition") DEFINITION,
+    @Serializable
+    @SerialName("info")
+    data class Info(
+        override val spans: kotlin.collections.List<Span>,
+    ) : SyntaxMarker
+
+    @Serializable
+    @SerialName("separator")
+    data class Separator(
+        override val spans: kotlin.collections.List<Span>,
+    ) : SyntaxMarker
+
+    @Serializable
+    @SerialName("definition")
+    data class Definition(
+        override val spans: kotlin.collections.List<Span>,
+    ) : SyntaxMarker
 }
 
 @Serializable

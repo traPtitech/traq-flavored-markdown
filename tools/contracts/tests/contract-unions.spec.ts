@@ -6,6 +6,7 @@ import ts from 'typescript'
 
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import { packageRoot } from '../../workspace/paths.ts'
+import { kotlinContracts } from '../emitters/kotlin.ts'
 import { emitTypeScriptValidators } from '../emitters/typescript-validators.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
 
@@ -89,4 +90,31 @@ test('tagged Rust unions validate their discriminators and variant fields', asyn
       validate({ kind: { type: 'normal', name: 'x' }, animations: ['bad'] })
     ).toBe(false)
   })
+})
+
+test('Kotlin sealed interfaces expose required fields common to every variant', () => {
+  const source = kotlinContracts('sdk', [
+    schema('Marker', {
+      kind: 'union',
+      discriminator: 'kind',
+      variants: [
+        object({
+          kind: { kind: 'literal', value: 'open' },
+          start: uint(),
+          value: uint()
+        }),
+        object({
+          kind: { kind: 'literal', value: 'prefix' },
+          start: uint(),
+          value: { kind: 'string' },
+          columns: uint()
+        })
+      ]
+    })
+  ])
+
+  expect(source).toContain('sealed interface Marker {\n    val start: Long')
+  expect(source.match(/override val start: Long/g)).toHaveLength(2)
+  expect(source).not.toContain('override val value')
+  expect(source).not.toContain('override val columns')
 })

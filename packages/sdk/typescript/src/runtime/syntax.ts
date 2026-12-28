@@ -14,7 +14,7 @@ import {
   hasSyntax,
   syntaxOwner
 } from '@traq-flavored-markdown/core/spi'
-import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
+import { assertSyntaxMarker } from '@traq-flavored-markdown/core/validation'
 
 import {
   type SyntaxSpan,
@@ -103,27 +103,18 @@ function snapshotSyntax(document: Document, input: unknown): SyntaxRecords {
   }
 
   const marker = (input: WireSyntaxMarker): SyntaxMarker => {
+    assertSyntaxMarker(input, source.byteLength)
     const spans = Object.freeze(Array.from(input.spans, span))
-    const { kind, columns, text } = input
 
-    if (kind !== 'prefix') {
-      if (Object.hasOwn(input, 'columns') || Object.hasOwn(input, 'text')) {
-        return fail()
-      }
+    const { kind } = input
+    if (kind !== 'prefix') return Object.freeze({ kind, spans })
 
-      return Object.freeze({ kind, spans })
-    }
-
-    if (
-      typeof columns !== 'number' ||
-      typeof text !== 'string' ||
-      columns > source.byteLength * 4 + 4 ||
-      utf8ByteLength(text) > source.byteLength * 4
-    ) {
-      return fail()
-    }
-
-    return Object.freeze({ kind, spans, columns, text })
+    return Object.freeze({
+      kind,
+      spans,
+      columns: input.columns,
+      text: input.text
+    })
   }
 
   const facts = (

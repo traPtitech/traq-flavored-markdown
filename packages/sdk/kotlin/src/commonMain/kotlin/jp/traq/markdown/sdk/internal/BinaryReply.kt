@@ -1,6 +1,7 @@
 package jp.traq.markdown.sdk.internal
 
 import jp.traq.markdown.core.Document
+import jp.traq.markdown.core.Span
 import jp.traq.markdown.sdk.*
 import jp.traq.markdown.sdk.spi.ProjectionReply
 import jp.traq.markdown.sdk.spi.checkedSpan
@@ -78,16 +79,25 @@ private fun FrameReader.syntax(document: Document): SyntaxRecords {
             span
         }
 
+    fun prefix(ranges: List<Span>): SyntaxMarker.Prefix {
+        val columns = uint()
+        check(columns <= maxBytes + 4) { "Invalid marker width" }
+
+        return SyntaxMarker.Prefix(columns = columns, spans = ranges, text = string(maxBytes))
+    }
+
     fun readMarkers() =
         list {
-            val kind = checkNotNull(markers.getOrNull(byte()))
+            val kind = checkNotNull(MarkerKind.entries.getOrNull(byte()))
             val ranges = spans()
-            if (kind == SyntaxMarkerKind.PREFIX) {
-                val columns = uint()
-                check(columns <= maxBytes + 4) { "Invalid marker width" }
-                SyntaxMarker(kind = kind, spans = ranges, columns = columns, text = string(maxBytes))
-            } else {
-                SyntaxMarker(kind = kind, spans = ranges)
+
+            when (kind) {
+                MarkerKind.OPEN -> SyntaxMarker.Open(ranges)
+                MarkerKind.CLOSE -> SyntaxMarker.Close(ranges)
+                MarkerKind.INFO -> SyntaxMarker.Info(ranges)
+                MarkerKind.SEPARATOR -> SyntaxMarker.Separator(ranges)
+                MarkerKind.DEFINITION -> SyntaxMarker.Definition(ranges)
+                MarkerKind.PREFIX -> prefix(ranges)
             }
         }
 

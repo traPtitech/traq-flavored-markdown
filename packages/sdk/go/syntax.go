@@ -41,13 +41,17 @@ func readSyntax(raw []byte, count int) (SyntaxRecords, error) {
 				return nil
 			}
 
-			marker := SyntaxMarker{Kind: SyntaxMarkerKind(kind), Spans: spans()}
-			if marker.Kind == SyntaxMarkerKindPrefix {
-				marker.Columns = contract.NullableField[uint32]{Present: true, Value: new(r.Uint())}
-				marker.Text = contract.NullableField[string]{Present: true, Value: new(r.String())}
-			}
+			ranges := spans()
 
-			out[i] = marker
+			if kind == "prefix" {
+				out[i].Prefix = &SyntaxMarkerPrefix{Spans: ranges, Columns: r.Uint(), Text: r.String()}
+			} else {
+				out[i] = plainMarker(kind, ranges)
+				if out[i] == (SyntaxMarker{}) {
+					r.Err = contract.ErrBinary
+					return nil
+				}
+			}
 		}
 
 		return out
@@ -87,18 +91,14 @@ func validateSyntax(frame *ast.Frame, syntax SyntaxRecords) error {
 
 	checkMarkers := func(markers []SyntaxMarker) error {
 		for _, marker := range markers {
-			columns := marker.Columns.Value
-			text := marker.Text.Value
-			if err := validateMarkerFields(marker); err != nil {
-				return err
+			if prefix := marker.Prefix; prefix != nil {
+				maxBytes := uint64(len(source.String())) * 4
+				if uint64(prefix.Columns) > maxBytes+4 || uint64(len(prefix.Text)) > maxBytes {
+					return fmt.Errorf("syntax marker exceeds source limits")
+				}
 			}
 
-			maxBytes := len(source.String()) * 4
-			if (columns != nil && *columns > uint32(maxBytes+4)) || (text != nil && len(*text) > maxBytes) {
-				return fmt.Errorf("syntax marker exceeds source limits")
-			}
-
-			if err := checkSpans(marker.Spans); err != nil {
+			if err := checkSpans(marker.Spans()); err != nil {
 				return err
 			}
 		}
@@ -121,16 +121,4 @@ func validateSyntax(frame *ast.Frame, syntax SyntaxRecords) error {
 	}
 
 	return checkMarkers(syntax.Detached)
-}
-
-func validateMarkerFields(marker SyntaxMarker) error {
-	if marker.Kind == SyntaxMarkerKindPrefix {
-		if !marker.Columns.Present || !marker.Text.Present || marker.Columns.Value == nil || marker.Text.Value == nil {
-			return fmt.Errorf("prefix marker is missing columns or text")
-		}
-	} else if marker.Columns.Present || marker.Text.Present || marker.Columns.Value != nil || marker.Text.Value != nil {
-		return fmt.Errorf("unexpected prefix fields on %s marker", marker.Kind)
-	}
-
-	return nil
 }

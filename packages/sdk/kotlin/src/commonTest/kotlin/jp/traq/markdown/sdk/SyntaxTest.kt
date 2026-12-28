@@ -10,13 +10,11 @@ class SyntaxTest {
         val document = testBinding.codec.decodeSyntax(replyFrame(emptyFrame(), syntax), "")
         val (prefix, open) = document.detachedMarkers
 
-        assertEquals(SyntaxMarkerKind.PREFIX, prefix.kind)
+        assertIs<SyntaxMarker.Prefix>(prefix)
         assertEquals(0L, prefix.columns)
         assertEquals("", prefix.text)
 
-        assertEquals(SyntaxMarkerKind.OPEN, open.kind)
-        assertNull(open.columns)
-        assertNull(open.text)
+        assertIs<SyntaxMarker.Open>(open)
     }
 
     @Test

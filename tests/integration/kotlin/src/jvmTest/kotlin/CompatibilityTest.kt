@@ -81,8 +81,8 @@ class CompatibilityTest {
         assertSame(paragraph, document.parentOf(strong))
         assertSame(paragraph.children[1], document.nextSiblingOf(strong))
         val syntax = assertNotNull(document.syntaxFor(strong))
-        assertEquals(SyntaxMarkerKind.OPEN, syntax.markers.first().kind)
-        assertEquals(SyntaxMarkerKind.DEFINITION, document.detachedMarkers.first().kind)
+        assertIs<SyntaxMarker.Open>(syntax.markers.first())
+        assertIs<SyntaxMarker.Definition>(document.detachedMarkers.first())
     }
 
     @Test

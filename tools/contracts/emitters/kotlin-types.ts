@@ -148,13 +148,23 @@ function dataClass(
   name: string,
   fields: ContractField[],
   parent = '',
-  companion?: string
+  companion?: string,
+  overrides = new Set<string>()
 ) {
   const suffix = parent ? ' : ' + parent : ''
   if (!fields.length) return 'data object ' + name + suffix
   const declaration = lines(
     'data class ' + name + '(',
-    indent(fields.map(field => parameter(field) + ',').join('\n')),
+    indent(
+      fields
+        .map(
+          field =>
+            (overrides.has(field.name) ? 'override ' : '') +
+            parameter(field) +
+            ','
+        )
+        .join('\n')
+    ),
     ')' + suffix
   )
   const checks = fields.flatMap(field => constraints(field.name, field.shape))
@@ -233,6 +243,20 @@ export function unionDefinition(
   const names = variants.map(({ tag }) => variantClass(tag))
   checkKotlinNames(names, 'variant names in ' + name)
 
+  const shared = (variants[0]?.fields ?? []).filter(
+    field =>
+      field.required &&
+      variants.every(variant =>
+        variant.fields.some(
+          other =>
+            other.name === field.name &&
+            other.required &&
+            type(other.shape) === type(field.shape)
+        )
+      )
+  )
+  const overrides = new Set(shared.map(field => field.name))
+
   const branches = variants.map(({ tag, fields }, index) => {
     if (!/^[a-z][a-zA-Z0-9_]*$/.test(tag)) {
       throw new Error('Invalid Kotlin union tag')
@@ -241,7 +265,7 @@ export function unionDefinition(
     return lines(
       serializable && '@Serializable',
       serializable && `@SerialName(${quote(tag)})`,
-      dataClass(names[index]!, fields, name)
+      dataClass(names[index]!, fields, name, undefined, overrides)
     )
   })
 
@@ -254,7 +278,7 @@ export function unionDefinition(
         `@kotlinx.serialization.json.JsonClassDiscriminator(${quote(discriminator)})`
       ),
     `${visibility}sealed interface ${name} {`,
-    indent(sections(branches)),
+    indent(sections(lines(shared.map(parameter)), branches)),
     '}'
   )
 }

@@ -84,15 +84,33 @@ export type SourceSyntax = {
   markers: Array<SyntaxMarker>
 }
 
-export type SyntaxMarker = {
-  columns?: number | null
-  kind: SyntaxMarkerKind
-  spans: Array<SyntaxSpan>
-  text?: string | null
-}
-
-export type SyntaxMarkerKind =
-  'open' | 'close' | 'prefix' | 'info' | 'separator' | 'definition'
+export type SyntaxMarker =
+  | {
+      kind: 'open'
+      spans: Array<SyntaxSpan>
+    }
+  | {
+      kind: 'close'
+      spans: Array<SyntaxSpan>
+    }
+  | {
+      columns: number
+      kind: 'prefix'
+      spans: Array<SyntaxSpan>
+      text: string
+    }
+  | {
+      kind: 'info'
+      spans: Array<SyntaxSpan>
+    }
+  | {
+      kind: 'separator'
+      spans: Array<SyntaxSpan>
+    }
+  | {
+      kind: 'definition'
+      spans: Array<SyntaxSpan>
+    }
 
 export type SyntaxSpan = {
   end: number
@@ -225,31 +243,53 @@ function validateSourceSyntax(value: unknown): boolean {
 
 function validateSyntaxMarker(value: unknown): boolean {
   return ((value: unknown) =>
-    fields(
-      value,
-      { kind: validateSyntaxMarkerKind, spans: arrayOf(validateSyntaxSpan) },
-      {
-        columns: nullable(
-          (value: unknown) =>
-            typeof value === 'number' &&
-            Number.isInteger(value) &&
-            value >= 0 &&
-            value <= 4294967295
+    [
+      (value: unknown) =>
+        fields(
+          value,
+          { kind: oneOf('open'), spans: arrayOf(validateSyntaxSpan) },
+          {}
         ),
-        text: nullable(string)
-      }
-    ))(value)
-}
-
-function validateSyntaxMarkerKind(value: unknown): boolean {
-  return oneOf(
-    'open',
-    'close',
-    'prefix',
-    'info',
-    'separator',
-    'definition'
-  )(value)
+      (value: unknown) =>
+        fields(
+          value,
+          { kind: oneOf('close'), spans: arrayOf(validateSyntaxSpan) },
+          {}
+        ),
+      (value: unknown) =>
+        fields(
+          value,
+          {
+            columns: (value: unknown) =>
+              typeof value === 'number' &&
+              Number.isInteger(value) &&
+              value >= 0 &&
+              value <= 4294967295,
+            kind: oneOf('prefix'),
+            spans: arrayOf(validateSyntaxSpan),
+            text: string
+          },
+          {}
+        ),
+      (value: unknown) =>
+        fields(
+          value,
+          { kind: oneOf('info'), spans: arrayOf(validateSyntaxSpan) },
+          {}
+        ),
+      (value: unknown) =>
+        fields(
+          value,
+          { kind: oneOf('separator'), spans: arrayOf(validateSyntaxSpan) },
+          {}
+        ),
+      (value: unknown) =>
+        fields(
+          value,
+          { kind: oneOf('definition'), spans: arrayOf(validateSyntaxSpan) },
+          {}
+        )
+    ].filter(check => check(value)).length === 1)(value)
 }
 
 function validateSyntaxSpan(value: unknown): boolean {
