@@ -235,6 +235,13 @@ its package owner policy.
 | Resource card                            | File, message, or URL metadata used alongside rendered HTML                                                    |
 | `TraqUrlClassifier`                      | Lexical classification of absolute traQ resource URLs; an empty origin disables it                             |
 
+The [traQ profile](../packages/profiles/traq/crates/processing/src/embedding.rs)
+owns reference lookup order, source edits and label restoration. A Rust plan
+keeps the source with its candidates so applications can resolve them after
+dropping the document. The [wire projection](../packages/runtimes/traq/crates/wire/src/embedding.rs)
+sends ordered candidates with UTF-8 byte offsets. TypeScript, Go and Kotlin
+bind those candidates to the source already held by the host.
+
 Source span operations preserve UTF-8 byte boundaries and original BOM, CRLF,
 and NUL characters. Parsers, decoders and builders produce immutable documents.
 Renderers and extractors share the same validated tree. To change the Markdown,

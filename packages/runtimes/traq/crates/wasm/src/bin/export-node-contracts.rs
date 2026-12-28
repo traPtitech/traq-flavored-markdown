@@ -18,9 +18,8 @@ use markdown_runtime_abi_wasm::{
 };
 use traq_markdown_grammar::bindings::{GrammarCatalog, syntax_catalog};
 use traq_markdown_processing::extraction::{MessageExtraction, MessageExtractorOptions};
-use traq_markdown_processing::presets::traq::embedding::ReferenceEmbeddingPlan;
 use traq_markdown_processing::rendering::PlainTextRendererOptions;
-use traq_markdown_wire::{ParserOptions, ProcessorOptions, nodes};
+use traq_markdown_wire::{ParserOptions, ProcessorOptions, ReferenceEmbeddingPlan, nodes};
 
 mod exports {
     use markdown_contract_export::wasm_export_descriptors;

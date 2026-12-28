@@ -1,4 +1,5 @@
 use crate::{
+    ReferenceEmbeddingPlan,
     abi::{self, DocumentOutput, DocumentProjection, ParserOptions, ProcessorOptions},
     binary::REPLIES,
     grammar,
@@ -14,8 +15,8 @@ use std::{
 };
 use traq_markdown_grammar::CompiledRules;
 use traq_markdown_processing::{
+    embedding,
     extraction::{MessageExtraction, MessageExtractor},
-    presets::traq::embedding::{self, ReferenceEmbeddingPlan},
     rendering::PlainTextRenderer,
 };
 
@@ -54,9 +55,8 @@ impl Consumer {
                 .extract(document)
                 .map(|value| ProjectionResult::MessageExtraction(Box::new(value))),
             Self::PlainText(renderer) => renderer.render(document).map(ProjectionResult::Text),
-            Self::PlanReferenceEmbedding => {
-                embedding::plan(document).map(ProjectionResult::ReferenceEmbeddingPlan)
-            }
+            Self::PlanReferenceEmbedding => ReferenceEmbeddingPlan::project(document)
+                .map(ProjectionResult::ReferenceEmbeddingPlan),
             Self::UnembedReferences => embedding::unembed(document).map(ProjectionResult::Text),
         };
 
@@ -213,6 +213,20 @@ mod tests {
 
     fn options(jobs: serde_json::Value) -> ParserOptions {
         ParserOptions::decode(&json!({"document": "omit", "jobs": jobs}).to_string()).unwrap()
+    }
+
+    #[test]
+    fn reference_projection_contains_only_ordered_candidates_with_utf8_offsets() {
+        let document = grammar::parse(v1::grammar(), "😀 @Alice", ParseMode::Inline).unwrap();
+        let result = Consumer::PlanReferenceEmbedding.project(&document).unwrap();
+
+        assert_eq!(
+            serde_json::to_value(result).unwrap(),
+            json!({"candidates": [
+                {"start": 5, "end": 11, "raw": "@Alice", "name": "alice", "kind": "user"},
+                {"start": 5, "end": 11, "raw": "@Alice", "name": "alice", "kind": "group"}
+            ]})
+        );
     }
 
     #[test]

@@ -52,11 +52,11 @@ explicit Markdown links, and excludes code and math strings from attachment and
 citation discovery. Identity lookup and notification delivery remain application
 responsibilities.
 
-`embedding::plan(&document)` identifies reference candidates in ordinary text.
-Candidate spans are UTF-8 byte offsets in the original source. For application
-lookups use `traq_markdown::plan_reference_embedding(&document)` and call
-`plan.apply(resolve)` to replace resolved references in that source.
-`embedding::unembed(&document)` restores labels for copying.
+`embedding::candidates(&document)` identifies ordered lookup attempts with
+UTF-8 byte offsets into the original source. For application lookups,
+`embedding::plan(&document)` takes an independent snapshot of the source and
+candidates. Call `plan.apply(resolve)` to replace resolved references or
+`embedding::unembed(&document)` to restore labels for copying.
 
 Both consumers borrow the same validated document. Default limits are 65,536
 source bytes, 8 MiB of logical payload, 16,384 nodes and depth 64. Custom nodes

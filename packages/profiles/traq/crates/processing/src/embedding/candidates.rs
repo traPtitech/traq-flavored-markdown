@@ -1,48 +1,21 @@
-//! traQ editing policy over a parsed document. Identity lookup belongs to the caller.
 use markdown_ast::Span;
 use markdown_commonmark_contracts::{CodeBlock, Image, InlineCode, Link, LinkForm, Text};
-use markdown_traq_contracts::{Embedding, Reference, ReferenceKind};
-use serde::Serialize;
+use markdown_traq_contracts::ReferenceKind;
 use std::ops::Range;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ReferenceEmbeddingCandidate {
     /// UTF-8 byte range in the original source.
-    #[serde(flatten, serialize_with = "serialize_span")]
-    #[cfg_attr(feature = "contracts", schemars(with = "WireSpan"))]
     pub span: Span,
     pub raw: String,
     pub name: String,
     pub kind: ReferenceKind,
 }
 
-#[derive(Serialize)]
-#[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
-struct WireSpan {
-    start: u32,
-    end: u32,
-}
-
-fn serialize_span<S: serde::Serializer>(span: &Span, serializer: S) -> Result<S::Ok, S::Error> {
-    use serde::ser::Error as _;
-
-    let start = u32::try_from(span.start).map_err(S::Error::custom)?;
-    let end = u32::try_from(span.end).map_err(S::Error::custom)?;
-    WireSpan { start, end }.serialize(serializer)
-}
-
-#[derive(Debug, Default, PartialEq, Serialize)]
-#[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ReferenceEmbeddingPlan {
-    /// Ordered lookup attempts. A successful attempt consumes its source range.
-    pub candidates: Vec<ReferenceEmbeddingCandidate>,
-}
-
 /// Find unresolved reference names and their ranges in the original Markdown.
-pub fn plan(document: &markdown_ast::Document) -> crate::Result<ReferenceEmbeddingPlan> {
+pub fn candidates(
+    document: &markdown_ast::Document,
+) -> crate::Result<Vec<ReferenceEmbeddingCandidate>> {
     let mut collector = CandidateCollector::default();
     markdown_extractor::collect(document, &mut collector)?;
 
@@ -50,15 +23,7 @@ pub fn plan(document: &markdown_ast::Document) -> crate::Result<ReferenceEmbeddi
     candidates.sort_by_key(|candidate| candidate.span.start);
     exclude_url_candidates(document.source(), &collector.boundaries, &mut candidates);
 
-    Ok(ReferenceEmbeddingPlan { candidates })
-}
-
-/// Restore embedded references to their labels in the original Markdown.
-pub fn unembed(document: &markdown_ast::Document) -> crate::Result<String> {
-    let mut collector = UnembedCollector::default();
-    markdown_extractor::collect(document, &mut collector)?;
-
-    crate::edits::apply(document.source(), collector.edits)
+    Ok(candidates)
 }
 
 #[derive(Default)]
@@ -113,33 +78,6 @@ impl<'a> markdown_extractor::Collector<'a> for CandidateCollector {
         }
 
         Ok(true)
-    }
-}
-
-#[derive(Default)]
-struct UnembedCollector<'a> {
-    edits: Vec<(Span, &'a str)>,
-}
-
-impl<'a> markdown_extractor::Collector<'a> for UnembedCollector<'a> {
-    type Scope = ();
-    type Error = crate::Error;
-
-    fn initial(&self) {}
-
-    fn observe(
-        &mut self,
-        context: markdown_extractor::AnalysisContext<'a>,
-        _: &(),
-    ) -> crate::Result<()> {
-        let node = context.visit.node;
-        if let Some(reference) = node.payload::<Reference>() {
-            self.edits.push((node.span(), reference.label.as_str()));
-        } else if let Some(embedding) = node.payload::<Embedding>() {
-            self.edits.push((node.span(), embedding.label.as_str()));
-        }
-
-        Ok(())
     }
 }
 

@@ -932,8 +932,6 @@ dependencies = [
  "markdown-extensions-contracts",
  "markdown-output",
  "markdown-traq-contracts",
- "serde",
- "serde_json",
  "traq-markdown-grammar",
  "traq-markdown-processing",
 ]
@@ -1059,6 +1057,7 @@ dependencies = [
  "markdown-runtime",
  "markdown-runtime-frame",
  "markdown-runtime-wire",
+ "markdown-traq-contracts",
  "schemars",
  "serde",
  "serde_json",
