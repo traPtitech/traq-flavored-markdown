@@ -153,7 +153,7 @@ modules. It resolves their release version to this checkout. Run
 `bun run check:go-mod-tidy` to check each manifest before publication.
 
 `bun run check:architecture` checks dependencies against the owners and crate
-restrictions in `tools/workspace/descriptor.ts`. It reads npm manifests,
+restrictions in `tools/workspace/descriptor.ts` and `tools/workspace/crate-policy.ts`. It reads npm manifests,
 production imports from `go list`, Cargo metadata and the Gradle project
 dependencies of each Kotlin target's main source sets. Run
 `./gradlew :checkKotlinArchitecture` for just the Kotlin checks.

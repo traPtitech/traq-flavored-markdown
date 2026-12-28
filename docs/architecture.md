@@ -4,42 +4,42 @@ The repository is organized by responsibility first, then by language within a
 package. Public packages can be installed independently, but release together at
 one shared version.
 
-| Location                                                 | Responsibility                                                                      |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `packages/core`                                          | Grammar-independent AST, declarations, parsing, rendering, extraction, and codec    |
-| `packages/plugins/commonmark`                            | CommonMark contracts, syntax, and rendering                                         |
-| `packages/plugins/extensions`                            | Optional math, table, mark, strikethrough, and linkify features                     |
-| `packages/plugins/traq`                                  | traQ extension contracts, syntax, rendering, and extraction                         |
-| `packages/profiles/commonmark`                           | CommonMark grammar and base rule order                                              |
-| `packages/profiles/standard`                             | Opt-in extension choices and their precedence relative to CommonMark                |
-| `packages/profiles/traq`                                 | traQ grammar, extraction, reference embedding, rendering and styles                 |
-| `packages/core/crates/grammar`                           | Plugin selection, variants and rule ordering against a supplied catalog             |
-| `packages/protocol/crates/wire`                          | Parser messages, TFMB document codec and wire limits                                |
-| `packages/protocol/crates/abi-{c,wasm}`                  | C buffer layout and header generation, Wasm signatures and contract generation      |
-| `packages/core/crates/output`                            | Native output definitions, preparation, parsing and document evaluation             |
-| `packages/protocol/crates/runtime`                       | Wire grammar requests, parse modes and error translation                            |
-| `packages/runtimes/standard`                             | Rust runtime for CommonMark and opt-in extensions                                   |
-| `packages/runtimes/traq`                                 | traQ runtime assembly, native C ABI, Wasm distribution and bundled loaders          |
-| `packages/sdk/typescript/src/runtime`, `packages/sdk/go` | ABI transport, processor lifecycle, and artifact selection                          |
-| `packages/core/kotlin`                                   | Generic Kotlin document model, source editing and schema validation                 |
-| `packages/sdk/kotlin`                                    | Kotlin parser API, runtime SPI, immutable grammars, session management and TFMB     |
-| `packages/profiles/traq/kotlin`                          | Combined traQ schema and bundled grammar values                                     |
-| `packages/runtimes/traq/kotlin`                          | Kotlin processing extensions and native backend                                     |
-| `packages/plugins/*/styles`                              | CSS required by each plugin's markup                                                |
-| `packages/sdk/scripts`                                   | Host contract generation                                                            |
-| `packages/editor/core`                                   | Source analysis, edit plans and Markdown service contracts                          |
-| `packages/editor/engine`                                 | Browser editor, Tiptap and ProseMirror integration, selection, input and previews   |
-| `packages/editor/traq`                                   | traQ syntax roles, source previews and reference handling for editors               |
-| `packages/editor/vue`                                    | Vue components, editor lifecycle and suggestion menu                                |
-| `tools/contracts`                                        | Typed Rust contract exports, shared Go, TypeScript, and Kotlin generators and tests |
-| `tools/workspace`                                        | Build graph, dependency policy, checks, release, and process infrastructure         |
-| `scripts`                                                | Thin developer command entrypoints                                                  |
-| `tools/corpus`                                           | Corpus collection and comparison CLI, viewer, dependencies, and tests               |
-| `examples/traq`                                          | Runnable examples of the public Rust, Go, Kotlin, and TypeScript APIs               |
-| `tests/integration`                                      | Integration suites that exercise multiple packages through their public APIs        |
-| `tests/browser`                                          | Browser gallery and repository-level Playwright configuration                       |
-| `tests/package-consumer`                                 | Standalone consumers tested against packed npm packages                             |
-| `tests/fixtures`                                         | Shared CommonMark, source, and document contracts, plus frozen traQ expectations    |
+| Location                                                 | Responsibility                                                                         |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `packages/core`                                          | Grammar-independent AST, declarations, parsing, rendering, extraction, and codec       |
+| `packages/plugins/commonmark`                            | CommonMark contracts, syntax, and rendering                                            |
+| `packages/plugins/extensions`                            | Optional math, table, mark, strikethrough, and linkify features                        |
+| `packages/plugins/traq`                                  | traQ extension contracts, syntax, rendering, and extraction                            |
+| `packages/profiles/commonmark`                           | CommonMark grammar and base rule order                                                 |
+| `packages/profiles/standard`                             | Opt-in extension choices and their precedence relative to CommonMark                   |
+| `packages/profiles/traq`                                 | traQ grammar, extraction, reference embedding, rendering and styles                    |
+| `packages/core/crates/grammar`                           | Plugin selection, variants and rule ordering against a supplied catalog                |
+| `packages/protocol/crates/wire`                          | Parser messages, TFMB document and TFMR reply codecs, projection modes and wire limits |
+| `packages/protocol/crates/abi-{c,wasm}`                  | C buffer layout and header generation, Wasm signatures and contract generation         |
+| `packages/core/crates/output`                            | Native output definitions, preparation, parsing and document evaluation                |
+| `packages/protocol/crates/runtime`                       | Wire grammar requests, parse modes and error translation                               |
+| `packages/runtimes/standard`                             | Rust runtime for CommonMark and opt-in extensions                                      |
+| `packages/runtimes/traq`                                 | traQ runtime assembly, native C ABI, Wasm distribution and bundled loaders             |
+| `packages/sdk/typescript/src/runtime`, `packages/sdk/go` | ABI transport, processor lifecycle, and artifact selection                             |
+| `packages/core/kotlin`                                   | Generic Kotlin document model, source editing and schema validation                    |
+| `packages/sdk/kotlin`                                    | Kotlin parser API, runtime SPI, immutable grammars, session management and TFMB        |
+| `packages/profiles/traq/kotlin`                          | Combined traQ schema and bundled grammar values                                        |
+| `packages/runtimes/traq/kotlin`                          | Kotlin processing extensions and native backend                                        |
+| `packages/plugins/*/styles`                              | CSS required by each plugin's markup                                                   |
+| `packages/sdk/scripts`                                   | Host contract generation                                                               |
+| `packages/editor/core`                                   | Source analysis, edit plans and Markdown service contracts                             |
+| `packages/editor/engine`                                 | Browser editor, Tiptap and ProseMirror integration, selection, input and previews      |
+| `packages/editor/traq`                                   | traQ syntax roles, source previews and reference handling for editors                  |
+| `packages/editor/vue`                                    | Vue components, editor lifecycle and suggestion menu                                   |
+| `tools/contracts`                                        | Typed Rust contract exports, shared Go, TypeScript, and Kotlin generators and tests    |
+| `tools/workspace`                                        | Build graph, dependency policy, checks, release, and process infrastructure            |
+| `scripts`                                                | Thin developer command entrypoints                                                     |
+| `tools/corpus`                                           | Corpus collection and comparison CLI, viewer, dependencies, and tests                  |
+| `examples/traq`                                          | Runnable examples of the public Rust, Go, Kotlin, and TypeScript APIs                  |
+| `tests/integration`                                      | Integration suites that exercise multiple packages through their public APIs           |
+| `tests/browser`                                          | Browser gallery and repository-level Playwright configuration                          |
+| `tests/package-consumer`                                 | Standalone consumers tested against packed npm packages                                |
+| `tests/fixtures`                                         | Shared CommonMark, source, and document contracts, plus frozen traQ expectations       |
 
 ## Dependency direction
 
@@ -57,7 +57,7 @@ JavaScript and declarations through their npm exports.
 runtime-traq (Go, TypeScript, Kotlin) ──> SDK ──> core
 runtime-traq (Go, TypeScript, Kotlin) ──> profile-traq
 runtime-traq (Rust) ──> core/output, core/grammar, profile-traq, and plugin crates
-runtime-standard (Rust) ──> core/output, core/grammar, profile-standard, profile-commonmark, plugin-extensions
+runtime-standard (Rust) ──> core/output, core/grammar, profile-standard, profile-commonmark
 Rust syntax profiles ──> core/grammar ──> core/parser, core/definitions
 profile-traq ──> profile-standard ──> profile-commonmark
 SDK binding generation ──> protocol
@@ -307,9 +307,12 @@ optional plugin integrations.
 The contract ID covers wire semantics, including constraints, defaults, ordered
 ABI parameters, limits and the grammar catalog's supported order and variant
 names. Documentation and generated type display names do not affect it.
-The Wasm source fingerprint covers implementation inputs, including the
-Rust modules that define plugin selections and rule order. The artifact digest identifies the
-exact bytes. Runtime limits and linker memory use shared native definitions.
+The Wasm build script follows local Cargo dependencies, including optional
+and build dependencies, and skips development dependencies. It fingerprints
+each package's manifest, source tree and build script together with the
+workspace manifest, lockfile and Rust toolchain. This gives the contract
+exporter and the Wasm build a shared source identifier across feature sets.
+The artifact digest identifies the exact bytes. Runtime limits and linker memory use shared native definitions.
 Host limits and wire error decoders are generated from those contracts.
 
 ## Placement rules
