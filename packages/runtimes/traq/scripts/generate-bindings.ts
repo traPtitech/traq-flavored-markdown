@@ -1,6 +1,5 @@
 import path from 'node:path'
 
-import { rustFrame } from '../../../../tools/contracts/emitters/frame.ts'
 import { kotlinContracts } from '../../../../tools/contracts/emitters/kotlin.ts'
 import {
   block,
@@ -9,7 +8,6 @@ import {
 } from '../../../../tools/contracts/emitters/source.ts'
 import { readManifest } from '../../../../tools/contracts/io/io.ts'
 import { OutputManifest } from '../../../../tools/contracts/io/output-manifest.ts'
-import { binaryLayout } from '../../../../tools/contracts/model/binary.ts'
 import { parseArtifactManifest } from '../../../../tools/contracts/model/manifest.ts'
 import {
   repositoryRoot,
@@ -28,7 +26,12 @@ export async function planTraqBindings(input?: string) {
     input ?? (await exportNodeContracts()),
     parseArtifactManifest
   )
-  const layout = binaryLayout(manifest.nodes)
+  const { originBytes, projectionJobs } = manifest.processingLimits
+
+  if (originBytes === undefined || projectionJobs === undefined) {
+    throw new Error('Missing traQ processing limits')
+  }
+
   const processingOperations = new Set(manifest.processingOperations)
   const processingId = extensionProtocolId(manifest, processingOperations)
   const operations = Object.fromEntries(
@@ -44,8 +47,9 @@ export async function planTraqBindings(input?: string) {
   )
 
   const names = new Set<string>()
+
   for (const operation of Object.values(operations)) {
-    // Only standalone consumers expose their options as host types.
+    // Shared configuration requests can also describe a batch of document jobs.
     if (
       operation.configuration &&
       operation.params.length === 0 &&
@@ -53,19 +57,24 @@ export async function planTraqBindings(input?: string) {
     ) {
       names.add(operation.requestSchema)
     }
+
     if (operation.responseSchema) names.add(operation.responseSchema)
+
     for (const response of Object.values(operation.projectionResponses ?? {})) {
       if (response !== 'Text') names.add(response)
     }
   }
+
   const roots = Array.from(names).sort()
   const schemas = Object.fromEntries(
     Object.entries(manifest.processing).filter(([name]) => names.has(name))
   )
-  const files = processingFiles(schemas, manifest.directions, {
+  const files = processingFiles(schemas, {
     goPackage: 'traqruntime',
     goRoots: roots,
     goNames: {
+      ProjectionOptions: 'wireProjectionOptions',
+      DocumentProjection: 'wireDocumentProjection',
       ReferenceEmbeddingPlan: 'wireReferenceEmbeddingPlan',
       ReferenceEmbeddingCandidate: 'wireReferenceEmbeddingCandidate',
       ReferenceKind: 'wireReferenceKind'
@@ -79,7 +88,12 @@ export async function planTraqBindings(input?: string) {
         'ReferenceEmbeddingCandidate',
         'ReferenceKind'
       ],
-      internal: ['MessageExtractorOptions', 'PlainTextRendererOptions']
+      internal: [
+        'MessageExtractorOptions',
+        'PlainTextRendererOptions',
+        'ProjectionOptions',
+        'DocumentProjection'
+      ]
     })
   )
 
@@ -90,15 +104,8 @@ export async function planTraqBindings(input?: string) {
         '// Generated from the Rust wire contract. Do not edit.',
         'package jp.traq.markdown.runtime.traq'
       ),
-      `internal const val CONTRACT_ID = ${JSON.stringify(nativeContractId(manifest))}`
-    )
-  )
-  files.set('crates/wire/src/generated_frame.rs', rustFrame())
-  files.set(
-    'crates/wire/src/generated_layout.rs',
-    sourceFile(
-      '// Generated from the Rust node contracts. Do not edit.',
-      'pub(crate) const LAYOUT: &str = r#"' + JSON.stringify(layout) + '"#;'
+      `internal const val CONTRACT_ID = ${JSON.stringify(nativeContractId(manifest))}`,
+      `internal const val MAX_ORIGIN_BYTES = ${originBytes}L`
     )
   )
 
@@ -131,6 +138,7 @@ export async function planTraqBindings(input?: string) {
     sourceFile(
       '// Generated from the Rust processing ABI. Do not edit.',
       `export const wasmContractId = ${JSON.stringify(manifest.contractId)}`,
+      `export const processingLimits = Object.freeze(${JSON.stringify(manifest.processingLimits)} as const)`,
       `export const operations = Object.freeze(${JSON.stringify(operations)} as const)`,
       `export const processingExtension = Object.freeze(${JSON.stringify({ name: processingExtensionName, id: processingId, exports })} as const)`
     )
@@ -149,6 +157,7 @@ export async function planTraqBindings(input?: string) {
         ')'
       ),
       `const inputBytes = ${manifest.limits.inputBytes}`,
+      `const maxOriginBytes = ${originBytes}`,
       `const wasmContractID = ${JSON.stringify(manifest.contractId)}`,
       Object.values(operations).map(
         op =>
@@ -180,6 +189,7 @@ export async function planTraqBindings(input?: string) {
   )
 
   const plan = new OutputManifest()
+
   for (const [name, source] of files) {
     plan.add(
       'runtime-traq',

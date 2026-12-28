@@ -1,8 +1,8 @@
 import { Grammar, type Plugin } from '@traq-flavored-markdown/sdk'
 
-import { v1 } from './generated/recipe.js'
+import { commonmark, minimal, v1 } from './generated/recipes.js'
 
-export { v1 }
+export { commonmark, minimal, v1 }
 
 export { ast } from './ast.js'
 

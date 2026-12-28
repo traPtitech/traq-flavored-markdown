@@ -1,5 +1,5 @@
 use super::{
-    Contribution, PluginGroup,
+    PluginGroup, SyntaxRule,
     block::BlockRule,
     inline::{InlineRule, TextRule},
 };
@@ -11,8 +11,9 @@ pub(super) type TextFactory = Arc<dyn Fn(String) -> AnyPayload + Send + Sync>;
 
 #[derive(Clone, Default)]
 struct Definition {
-    rules: Vec<Contribution>,
-    text: Option<TextFactory>,
+    rules: Vec<SyntaxRule>,
+    requirements: Vec<SyntaxPlugin>,
+    text_factory: Option<TextFactory>,
     block_policy: Option<Arc<dyn super::block::BlockPolicy>>,
 }
 
@@ -35,7 +36,7 @@ impl SyntaxPlugin {
     /// A plugin implementing one rule and no parser context providers.
     pub fn from_rule(
         declaration: &markdown_definitions::PluginDeclaration,
-        rule: impl Into<Contribution>,
+        rule: impl Into<SyntaxRule>,
     ) -> Self {
         let mut plugin = Self::new(declaration);
         plugin.add(rule);
@@ -47,7 +48,7 @@ impl SyntaxPlugin {
     }
 
     pub(super) fn text_factory(&self) -> Option<&TextFactory> {
-        self.definition.text.as_ref()
+        self.definition.text_factory.as_ref()
     }
 
     pub(super) fn sequence_policy(&self) -> Option<&Arc<dyn super::block::BlockPolicy>> {
@@ -62,19 +63,34 @@ impl SyntaxPlugin {
         self.declaration.namespace()
     }
 
-    pub fn rules(&self) -> &[Contribution] {
+    pub fn rules(&self) -> &[SyntaxRule] {
         &self.definition.rules
     }
 
+    /// Share the same implementation snapshot with other plugins that require it.
+    pub fn require(&mut self, provider: &SyntaxPlugin) -> &mut Self {
+        let requirements = &mut Arc::make_mut(&mut self.definition).requirements;
+
+        if !requirements.iter().any(|plugin| plugin.same(provider)) {
+            requirements.push(provider.clone());
+        }
+
+        self
+    }
+
+    pub fn requirements(&self) -> &[SyntaxPlugin] {
+        &self.definition.requirements
+    }
+
     pub fn has_text_provider(&self) -> bool {
-        self.definition.text.is_some()
+        self.text_factory().is_some()
     }
 
     pub fn has_block_policy(&self) -> bool {
         self.definition.block_policy.is_some()
     }
 
-    /// Inherit only ordinary-text construction, never block-sequence behavior.
+    /// Inherit the ordinary-text factory.
     pub fn inherit_text_from(
         &mut self,
         source: &SyntaxPlugin,
@@ -85,16 +101,14 @@ impl SyntaxPlugin {
             });
         }
 
-        let provider =
-            source
-                .definition
-                .text
-                .clone()
-                .ok_or_else(|| super::BuildError::Missing {
-                    element: "text provider".into(),
-                })?;
+        let text_factory = source
+            .text_factory()
+            .ok_or_else(|| super::BuildError::Missing {
+                element: "text provider".into(),
+            })?;
 
-        Arc::make_mut(&mut self.definition).text = Some(provider);
+        Arc::make_mut(&mut self.definition).text_factory = Some(text_factory.clone());
+
         Ok(self)
     }
 
@@ -127,7 +141,7 @@ impl SyntaxPlugin {
         self
     }
 
-    pub fn add(&mut self, rule: impl Into<Contribution>) -> &mut Self {
+    pub fn add(&mut self, rule: impl Into<SyntaxRule>) -> &mut Self {
         Arc::make_mut(&mut self.definition).rules.push(rule.into());
         self
     }
@@ -138,7 +152,7 @@ impl SyntaxPlugin {
         &mut self,
         make: impl Fn(String) -> T + Send + Sync + 'static,
     ) -> &mut Self {
-        Arc::make_mut(&mut self.definition).text =
+        Arc::make_mut(&mut self.definition).text_factory =
             Some(Arc::new(move |value| AnyPayload::new(make(value))));
 
         self
@@ -146,7 +160,7 @@ impl SyntaxPlugin {
 
     pub fn inline_rules(&self) -> impl Iterator<Item = &InlineRule> {
         self.definition.rules.iter().filter_map(|r| {
-            if let Contribution::Inline(r) = r {
+            if let SyntaxRule::Inline(r) = r {
                 Some(r)
             } else {
                 None
@@ -156,7 +170,7 @@ impl SyntaxPlugin {
 
     pub fn block_rules(&self) -> impl Iterator<Item = &BlockRule> {
         self.definition.rules.iter().filter_map(|r| {
-            if let Contribution::Block(r) = r {
+            if let SyntaxRule::Block(r) = r {
                 Some(r)
             } else {
                 None
@@ -166,7 +180,7 @@ impl SyntaxPlugin {
 
     pub fn text_rules(&self) -> impl Iterator<Item = &TextRule> {
         self.definition.rules.iter().filter_map(|r| {
-            if let Contribution::Text(r) = r {
+            if let SyntaxRule::Text(r) = r {
                 Some(r)
             } else {
                 None

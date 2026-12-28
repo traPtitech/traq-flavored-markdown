@@ -20,7 +20,9 @@ class CompiledGrammar internal constructor(
     private val owner: RuntimeSession,
     private val handle: Handle<GrammarBackend>,
 ) : AutoCloseable {
-    fun <T> withOutput(output: Output<T>): Parser<T> {
+    fun <T> withOutput(output: Output<T>): Parser<T> = withOperation("withOutput") { prepare(output) }
+
+    private fun <T> prepare(output: Output<T>): Parser<T> {
         handle.checkOpen()
         val plan = OutputPlan(owner)
         val result = plan.prepare(output)
@@ -35,7 +37,7 @@ class CompiledGrammar internal constructor(
         val parser =
             handle.child { grammar ->
                 val backend = if (options == null) DocumentParser(grammar, syntax) else grammar.prepare(options)
-                Execution(backend, plan, result)
+                ParserExecution(backend, PreparedOutput(plan, result))
             }
 
         return Parser(handle, parser)
@@ -59,7 +61,7 @@ private class DocumentParser(
 /** A close releases the plan while an in-flight call keeps its own host continuation. */
 class Parser<T> internal constructor(
     private val grammar: Handle<GrammarBackend>,
-    private val handle: Handle<Execution<T>>,
+    private val handle: Handle<ParserExecution<T>>,
 ) : AutoCloseable {
     fun parse(source: String): T = parse(source, ParseMode.DOCUMENT)
 
@@ -70,55 +72,40 @@ class Parser<T> internal constructor(
         mode: ParseMode,
     ): T {
         handle.checkOpen()
-        val input = encodeSource(source)
-        val finish = grammar.validated { handle.access { it.begin(input, source, mode) } }
+        val operation = if (mode == ParseMode.INLINE) "parseInline" else "parse"
+        val finish =
+            withOperation(operation) {
+                val input = encodeSource(source)
+                grammar.validated { handle.access { it.begin(input, source, mode) } }
+            }
 
+        // Host transformations own their failures, even when they invoke another parser.
         return finish()
     }
 
     override fun close() = handle.close()
 }
 
-internal class Execution<T>(
+internal class ParserExecution<T>(
     private val backend: PreparedBackend,
-    plan: OutputPlan,
-    private val result: Slot<T>,
+    private val output: PreparedOutput<T>,
 ) : AutoCloseable {
-    private val binding = plan.owner.binding
-    private val size = plan.size
-    private val document = plan.document
-    private val syntax = plan.syntax
-    private val decoders = plan.decoders.toList()
-    private val steps = plan.steps.toList()
+    private val operation =
+        when {
+            output.hasJobs -> "parsePrepared"
+            output.syntax -> "parseWithSyntax"
+            else -> "parse"
+        }
 
     fun begin(
         input: ByteArray,
         source: String,
         mode: ParseMode,
-    ): () -> T {
-        val bytes = backend.parse(binding.checkedInput(input), mode)
-        val codec = binding.codec
-        val call = Evaluation(size)
-
-        if (decoders.isEmpty()) {
-            call.document = if (syntax) codec.decodeSyntax(bytes, source) else codec.decode(bytes, source)
-        } else {
-            val reply = codec.decodeProjection(bytes, source, document, decoders.size, syntax)
-            call.document = reply.document
-
-            decodeProtocol("projection results") {
-                decoders.forEachIndexed { index, decode -> decode(call, reply.results[index], source) }
-            }
+    ): () -> T =
+        withOperation(operation) {
+            val bytes = backend.parse(output.binding.checkedInput(input), mode)
+            output.decode(bytes, source)
         }
-
-        return {
-            for (step in steps) {
-                step(call)
-            }
-
-            result.read(call)
-        }
-    }
 
     override fun close() = backend.close()
 }

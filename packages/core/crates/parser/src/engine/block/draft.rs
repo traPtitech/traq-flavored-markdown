@@ -1,13 +1,29 @@
-use crate::engine::ParseState;
-use crate::{AnyPayload, Span, engine::source::SourceView};
+use crate::engine::{ParseState, source::SourceView};
+use crate::{AnyPayload, NodeData, Span};
+use std::any::Any;
+
+type AfterChildren = Box<dyn FnOnce(&[ResolvedBlock]) -> AnyPayload>;
+
+pub(super) enum DraftPayload {
+    Ready(AnyPayload),
+    AfterChildren(AfterChildren),
+}
+
+impl DraftPayload {
+    pub(super) fn resolve(self, children: &[ResolvedBlock]) -> AnyPayload {
+        match self {
+            Self::Ready(payload) => payload,
+            Self::AfterChildren(finish) => finish(children),
+        }
+    }
+}
 
 /// A block body remains here until all reference definitions have been collected.
 /// Draft nodes are never serialized and cannot appear in the public AST.
 pub struct DraftNode {
     pub span: Span,
-    pub payload: AnyPayload,
-    pub content: DraftContent,
-    pub finish: Option<fn(&mut ResolvedBlock)>,
+    pub(super) payload: DraftPayload,
+    pub(super) content: DraftContent,
     pub syntax: Option<crate::syntax::SourceSyntax>,
 }
 
@@ -23,9 +39,8 @@ impl DraftNode {
     pub fn new(span: Span, payload: AnyPayload, content: DraftContent) -> Self {
         Self {
             span,
-            payload,
+            payload: DraftPayload::Ready(payload),
             content,
-            finish: None,
             syntax: None,
         }
     }
@@ -48,6 +63,35 @@ impl DraftNode {
         Self::new(span, payload, DraftContent::Nodes(nodes))
     }
 
+    /// Finalize a typed parent payload once its child blocks have been resolved.
+    ///
+    /// ```compile_fail
+    /// use markdown_parser::{NodeData, Span, rules::block::DraftNode};
+    /// fn rewrite_children<T: NodeData>(span: Span, parent: T, children: Vec<DraftNode>) {
+    ///     DraftNode::after_children(span, parent, children, |_, blocks| {
+    ///         blocks.reverse();
+    ///     });
+    /// }
+    /// ```
+    pub fn after_children<T: NodeData>(
+        span: Span,
+        mut payload: T,
+        children: Vec<Self>,
+        update: impl FnOnce(&mut T, &[ResolvedBlock]) + 'static,
+    ) -> Self {
+        let finalize = move |blocks: &[ResolvedBlock]| {
+            update(&mut payload, blocks);
+            AnyPayload::new(payload)
+        };
+
+        Self {
+            span,
+            payload: DraftPayload::AfterChildren(Box::new(finalize)),
+            content: DraftContent::Nodes(children),
+            syntax: None,
+        }
+    }
+
     pub fn blocks(span: Span, payload: AnyPayload, source: SourceView) -> Self {
         Self::new(span, payload, DraftContent::Blocks(source))
     }
@@ -55,24 +99,42 @@ impl DraftNode {
 
 /// Block children are fully resolved before inline rules can observe definitions.
 pub struct ResolvedBlock {
-    pub span: Span,
-    pub payload: AnyPayload,
-    pub content: ResolvedContent,
-    pub metadata: ParseState,
-    pub syntax: Option<crate::syntax::SourceSyntax>,
+    pub(super) span: Span,
+    pub(super) payload: AnyPayload,
+    pub(super) content: ResolvedContent,
+    pub(super) metadata: ParseState,
+    pub(super) syntax: Option<crate::syntax::SourceSyntax>,
 }
 
-pub enum ResolvedContent {
+pub(super) enum ResolvedContent {
     Leaf,
     Inline(SourceView),
     Nodes(Vec<ResolvedBlock>),
 }
 
-impl ResolvedBlock {
-    pub fn children(&self) -> &[ResolvedBlock] {
-        match &self.content {
+impl ResolvedContent {
+    pub(super) fn children(&self) -> &[ResolvedBlock] {
+        match self {
             ResolvedContent::Nodes(children) => children,
             _ => &[],
         }
+    }
+}
+
+impl ResolvedBlock {
+    pub fn span(&self) -> Span {
+        self.span
+    }
+
+    pub fn payload<T: NodeData>(&self) -> Option<&T> {
+        self.payload.downcast_ref()
+    }
+
+    pub fn metadata<T: Any>(&self) -> Option<&T> {
+        self.metadata.get()
+    }
+
+    pub fn children(&self) -> &[ResolvedBlock] {
+        self.content.children()
     }
 }

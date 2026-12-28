@@ -1,5 +1,5 @@
 use crate::{Document, ProcessingError, SourceEdit, SourceText};
-use markdown_runtime::output::{Error, Evaluation, Output, Preparation, PreparedOutput};
+use markdown_output::{Output, ast};
 use markdown_traq_contracts::ReferenceKind;
 use serde::Serialize;
 use traq_markdown_processing::presets::traq::embedding;
@@ -7,31 +7,11 @@ use traq_markdown_processing::presets::traq::embedding;
 pub use embedding::{ReferenceEmbeddingCandidate, unembed as unembed_references};
 
 pub fn embedding_plan() -> impl Output<Value = ReferenceEmbeddingPlan> + Clone {
-    ReferenceOutput(plan_reference_embedding)
+    ast().try_map(|document| plan_reference_embedding(&document))
 }
 
 pub fn unembedded_source() -> impl Output<Value = String> + Clone {
-    ReferenceOutput(unembed_references)
-}
-
-#[derive(Clone)]
-struct ReferenceOutput<T>(fn(&Document) -> Result<T, ProcessingError>);
-
-impl<T> Output for ReferenceOutput<T> {
-    type Value = T;
-    type Prepared = Self;
-
-    fn prepare(self, _: &mut Preparation) -> Result<Self, Error> {
-        Ok(self)
-    }
-}
-
-impl<T> PreparedOutput for ReferenceOutput<T> {
-    type Value = T;
-
-    fn evaluate(&self, evaluation: &mut Evaluation) -> Result<T, Error> {
-        (self.0)(evaluation.document()).map_err(Error::output)
-    }
+    ast().try_map(|document| unembed_references(&document))
 }
 
 /// An independent snapshot of the source and its ordered lookup attempts.
@@ -111,7 +91,7 @@ mod tests {
 
     #[test]
     fn resolving_one_candidate_keeps_the_original_source_and_consumes_its_range() {
-        let parser = crate::v1::parser();
+        let parser = traq_markdown_grammar::presets::traq::v1::parser();
         let source = "😀 @alice ";
         let document = parser.parse_inline(source).unwrap();
         let plan = plan_reference_embedding(&document).unwrap();

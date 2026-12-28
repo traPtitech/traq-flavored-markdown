@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 
 import {
   focus,
@@ -10,6 +11,68 @@ import {
 } from './markdownFixture.js'
 
 installMarkdownEditorFixture()
+
+it('ignores model echoes and applies the latest external edit after composition as one Undo step', async () => {
+  const wrapper = await makeInput({ source: 'draft' })
+  const { editor } = wrapper.vm
+  const input = getEditor(wrapper)
+  input.commands.setTextSelection(input.state.doc.content.size - 1)
+  const element = input.view.dom
+  element.dispatchEvent(
+    new CompositionEvent('compositionstart', { bubbles: true })
+  )
+
+  await wrapper.setProps({ modelValue: 'older' })
+  await wrapper.setProps({ modelValue: 'latest' })
+  expect(editor.snapshot.document.source).toBe('draft')
+
+  input.view.dispatch(input.state.tr.insertText('語'))
+  await nextTick()
+  expect(lastValue(wrapper)).toBe('draft語')
+  expect(editor.snapshot.document.source).toBe('draft語')
+
+  element.dispatchEvent(
+    new CompositionEvent('compositionend', { bubbles: true })
+  )
+  await vi.waitFor(() => expect(editor.snapshot.document.source).toBe('latest'))
+  expect(wrapper.emitted('update:modelValue')).toEqual([
+    ['draft語'],
+    ['latest']
+  ])
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('draft語')
+})
+
+it('drops a queued replacement and late IME events when opening another document', async () => {
+  const wrapper = await makeInput({ source: 'draft' })
+  const { editor } = wrapper.vm
+  const first = getEditor(wrapper).view.dom
+  first.dispatchEvent(
+    new CompositionEvent('compositionstart', { bubbles: true })
+  )
+
+  await wrapper.setProps({ modelValue: 'queued' })
+  await wrapper.setProps({ documentKey: 'second', modelValue: 'new draft' })
+  expect(editor.composing).toBe(false)
+  expect(editor.snapshot.document.key).toBe('second')
+  expect(editor.snapshot.document.source).toBe('new draft')
+
+  first.dispatchEvent(
+    new CompositionEvent('compositionend', { bubbles: true, data: '語' })
+  )
+
+  const second = getEditor(wrapper).view.dom
+  second.dispatchEvent(
+    new CompositionEvent('compositionstart', { bubbles: true })
+  )
+  second.dispatchEvent(
+    new CompositionEvent('compositionend', { bubbles: true })
+  )
+  await vi.waitFor(() => expect(editor.composing).toBe(false))
+  expect(editor.snapshot.document.source).toBe('new draft')
+  expect(editor.undo()).toBe(false)
+  expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+})
 
 describe('Markdown editor composition deletions', () => {
   it.each([

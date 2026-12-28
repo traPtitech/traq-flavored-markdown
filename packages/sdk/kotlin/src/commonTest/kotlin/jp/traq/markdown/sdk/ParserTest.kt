@@ -34,6 +34,38 @@ class ParserTest {
     }
 
     @Test
+    fun keepsBackendOperationsInTheCauseAndLeavesHostErrorsAlone() {
+        val reply =
+            """{"error":{"code":"invalid_rule_output","message":"invalid","phase":"inline","rule":"custom","nodePath":[0,2]}}"""
+                .encodeToByteArray()
+        val reject: TestCall = { _, _ -> reply }
+        val backend = TestBackend(reply = reject, prepareParser = { TestParser(reject) })
+
+        testBinding.openRuntime().use { runtime ->
+            val grammar = runtime.openGrammar { backend }
+            val syntax = grammar.withOutput(ast.withSyntax())
+            val prepared = grammar.withOutput(testOutput)
+            val inline = assertFailsWith<MarkdownException> { syntax.parseInline("a") }
+            assertEquals("parseInline", inline.operation)
+            assertEquals("parseWithSyntax", assertIs<MarkdownException>(inline.cause).operation)
+            assertEquals(ErrorCode.INVALID_RULE_OUTPUT, inline.error.code)
+            assertEquals(ParsePhase.INLINE, inline.error.phase)
+            assertEquals("custom", inline.error.rule)
+            assertEquals(listOf(0L, 2L), inline.error.nodePath)
+
+            val document = assertFailsWith<MarkdownException> { prepared.parse("a") }
+            val cause = assertIs<MarkdownException>(document.cause)
+            assertEquals("parse", document.operation)
+            assertEquals("parsePrepared", cause.operation)
+            assertSame(document.error, cause.error)
+
+            val other = runtime.openGrammar { TestBackend({ _, _ -> emptyFrame() }) }
+            val transformed = other.withOutput(ast.map { throw inline })
+            assertSame(inline, assertFailsWith<MarkdownException> { transformed.parse("a") })
+        }
+    }
+
+    @Test
     fun checksTheOriginalReplyBeforeReadingDocumentFields() {
         val reply = """{"ok":{"source":"a","source":"b","children":[]}}"""
         val call: TestCall = { _, _ -> reply.encodeToByteArray() }
@@ -73,7 +105,9 @@ class ParserTest {
             assertEquals("ok", parser.parse("ok"))
             assertEquals("alive", sibling.parse("alive").source)
 
-            assertFailsWith<ProtocolException> { parser.parse("broken") }
+            val malformed = assertFailsWith<ProtocolException> { parser.parse("broken") }
+            assertEquals("parse", malformed.operation)
+            assertEquals("parsePrepared", assertIs<ProtocolException>(malformed.cause).operation)
             assertFailsWith<IllegalStateException> { parser.parse("ok") }
             assertFailsWith<IllegalStateException> { sibling.parse("closed") }
             assertFailsWith<IllegalStateException> { grammar.withOutput(ast) }

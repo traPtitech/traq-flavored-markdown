@@ -1,10 +1,8 @@
-use markdown_contract_export::{AbiContract, Direction, Input, Output, schema};
-use markdown_runtime_grammar::{GrammarCatalog, GrammarConfiguration};
+pub use markdown_contract_export::ParserContract;
+use markdown_contract_export::{AbiContract, ContractSchema, Input, Output};
+use markdown_grammar::{GrammarCatalog, GrammarConfiguration};
 use markdown_runtime_wire::{Error, source_syntax::SyntaxRecords};
 use schemars::generate::Contract;
-use serde::Serialize;
-use serde_json::Value;
-use std::collections::BTreeMap;
 
 mod exports {
     use markdown_contract_export::wasm_export_descriptors;
@@ -12,18 +10,9 @@ mod exports {
     crate::parser_wasm_exports!(wasm_export_descriptors);
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ParserContract {
-    pub abi: AbiContract,
-    pub directions: BTreeMap<String, Direction>,
-    pub schemas: BTreeMap<String, Value>,
-    pub grammar_catalog: Value,
-}
-
 pub fn parser_contract() -> markdown_contract_export::Result<ParserContract> {
     let abi = AbiContract::buffered(
-        schema::<Error>(Contract::Serialize),
+        ContractSchema::of::<Error>(Contract::Serialize, "$.abi.error", Some("Error"))?,
         [
             exports::input_ptr(),
             exports::output_ptr(),
@@ -50,22 +39,11 @@ pub fn parser_contract() -> markdown_contract_export::Result<ParserContract> {
         ],
     )?;
 
-    Ok(ParserContract {
-        abi,
-        directions: BTreeMap::from([
-            ("GrammarConfiguration".into(), Direction::Request),
-            ("SyntaxRecords".into(), Direction::Response),
-        ]),
-        schemas: BTreeMap::from([
-            (
-                "GrammarConfiguration".into(),
-                schema::<GrammarConfiguration>(Contract::Deserialize),
-            ),
-            (
-                "SyntaxRecords".into(),
-                schema::<SyntaxRecords>(Contract::Serialize),
-            ),
-        ]),
-        grammar_catalog: schema::<GrammarCatalog>(Contract::Serialize),
-    })
+    let grammar_catalog =
+        ContractSchema::of::<GrammarCatalog>(Contract::Serialize, "$.grammarCatalog", None)?;
+    let mut parser = ParserContract::new(abi, grammar_catalog);
+    parser.request::<GrammarConfiguration>("GrammarConfiguration")?;
+    parser.response::<SyntaxRecords>("SyntaxRecords")?;
+
+    Ok(parser)
 }

@@ -6,7 +6,10 @@ import { createMathRenderer } from '@traq-flavored-markdown/plugin-extensions/ma
 import { v1 } from '@traq-flavored-markdown/profile-traq'
 import { createPresentationAdapters } from '@traq-flavored-markdown/profile-traq/adapters'
 import { schema } from '@traq-flavored-markdown/profile-traq/nodes'
-import { createMessageView } from '@traq-flavored-markdown/profile-traq/renderer'
+import {
+  createMessageRenderers,
+  createMessageView
+} from '@traq-flavored-markdown/profile-traq/renderer'
 
 import type { ComparisonPlan } from '../../protocol/comparison.ts'
 import type { Profile } from '../runner.ts'
@@ -84,21 +87,23 @@ export async function frontendAdapters({
     })
     const views = createMessageView({
       origin,
-      ...withDefaultAdapters({
-        images: { validate: () => false },
-        references: {
-          resolve: (reference: { type: string; id: string }) => ({
-            href: href(reference.type, reference.id),
-            highlight: reference.type === 'user' && reference.id === 'viewer'
-          })
-        },
-        stamps: {
-          resolve: (stamp: { type: 'normal' | 'user'; name: string }) => ({
-            url: stampUrl(stamp.type === 'normal' ? 'stamp' : 'icon'),
-            title: stamp.type === 'user' ? '@' + stamp.name : stamp.name
-          })
-        }
-      })
+      renderers: createMessageRenderers(
+        withDefaultAdapters({
+          images: { validate: () => false },
+          references: {
+            resolve: (reference: { type: string; id: string }) => ({
+              href: href(reference.type, reference.id),
+              highlight: reference.type === 'user' && reference.id === 'viewer'
+            })
+          },
+          stamps: {
+            resolve: (stamp: { type: 'normal' | 'user'; name: string }) => ({
+              url: stampUrl(stamp.type === 'normal' ? 'stamp' : 'icon'),
+              title: stamp.type === 'user' ? '@' + stamp.name : stamp.name
+            })
+          }
+        })
+      )
     })
 
     const afterInitializationMs = performance.now() - started

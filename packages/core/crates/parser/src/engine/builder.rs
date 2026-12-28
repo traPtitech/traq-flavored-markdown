@@ -1,34 +1,44 @@
-use super::{BuildError, Contribution, Grammar, SyntaxPlugin, rule::Rule};
+use super::rule::{RuleId, RulePhase};
+use super::{BuildError, CompiledRules, ParsePhase, SyntaxPlugin, SyntaxRule, rule::Rule};
 use markdown_definitions::RegistrationHandle;
 use std::collections::BinaryHeap;
 
 #[derive(Clone, Default)]
 pub struct GrammarBuilder {
     registrations: Vec<RegisteredPlugin>,
-    rules: Vec<(SyntaxPlugin, Contribution)>,
-    precedence: Vec<(Contribution, Contribution)>,
+    rules: Vec<(SyntaxPlugin, SyntaxRule)>,
+    precedence: Vec<(SyntaxRule, SyntaxRule)>,
 }
 
 #[derive(Clone)]
 struct RegisteredPlugin {
-    handle: RegistrationHandle,
+    handle: Option<RegistrationHandle>,
     implementation: SyntaxPlugin,
 }
 
 /// A validated order tied to the exact plugin registrations it was resolved against.
-pub struct ResolvedGrammar<'a> {
+pub struct ResolvedRules<'a> {
     definition: &'a GrammarBuilder,
-    pub(super) order: Vec<usize>,
-    pub(super) make_text: super::plugin::TextFactory,
+    order: Vec<usize>,
+    pub(super) text_factory: super::plugin::TextFactory,
 }
 
-impl ResolvedGrammar<'_> {
-    pub fn rules(&self) -> impl ExactSizeIterator<Item = (&SyntaxPlugin, &Contribution)> {
+impl ResolvedRules<'_> {
+    pub fn plugins(&self) -> impl ExactSizeIterator<Item = &SyntaxPlugin> + Clone {
+        self.definition.plugins()
+    }
+
+    pub fn rules(&self) -> impl ExactSizeIterator<Item = (&SyntaxPlugin, &SyntaxRule)> {
         self.definition.ordered_rules(&self.order)
     }
 
     pub fn describe(&self) -> String {
         self.definition.describe_order(&self.order)
+    }
+
+    #[must_use]
+    pub fn compile(self) -> CompiledRules {
+        CompiledRules::new(self)
     }
 }
 
@@ -46,18 +56,65 @@ impl GrammarBuilder {
     }
 
     pub fn add(&mut self, plugin: &SyntaxPlugin) -> Result<RegistrationHandle, BuildError> {
-        if self
-            .plugins()
-            .any(|p| p.declaration() == plugin.declaration())
+        let handle = RegistrationHandle::new(plugin.declaration());
+
+        if plugin.requirements().is_empty() {
+            self.register(plugin, Some(handle.clone()))?;
+        } else {
+            // Installing a feature and all its providers is one atomic change.
+            let mut next = self.clone();
+            next.register(plugin, Some(handle.clone()))?;
+            *self = next;
+        }
+
+        Ok(handle)
+    }
+
+    fn register(
+        &mut self,
+        plugin: &SyntaxPlugin,
+        handle: Option<RegistrationHandle>,
+    ) -> Result<(), BuildError> {
+        if let Some(existing) = self
+            .registrations
+            .iter_mut()
+            .find(|entry| entry.implementation.same_declaration(plugin))
         {
-            return Err(BuildError::Duplicate {
-                element: plugin.description(),
-            });
+            if !existing.implementation.same(plugin)
+                || (handle.is_some() && existing.handle.is_some())
+            {
+                return Err(BuildError::Duplicate {
+                    element: plugin.description(),
+                });
+            }
+
+            if handle.is_some() {
+                existing.handle = handle;
+            }
+
+            return Ok(());
         }
 
         let mut pending = self.rules.iter().map(|(_, r)| r).collect::<Vec<_>>();
 
         for rule in plugin.rules() {
+            if let Some((owner, name)) = rule.key() {
+                if owner.is_empty() || name.is_empty() {
+                    return Err(BuildError::Missing {
+                        element: "rule ID component".into(),
+                    });
+                }
+
+                if pending.iter().any(|registered| {
+                    registered.phase() == rule.phase() && registered.key() == rule.key()
+                }) {
+                    return Err(BuildError::DuplicateName {
+                        scope: format!("{owner} / {}", rule.phase()),
+                        name: name.into(),
+                    });
+                }
+            }
+
             if pending.iter().any(|r| r.same(rule)) {
                 return Err(BuildError::Duplicate {
                     element: rule.description(),
@@ -67,10 +124,8 @@ impl GrammarBuilder {
             pending.push(rule);
         }
 
-        let handle = RegistrationHandle::new(plugin.declaration());
-
         self.registrations.push(RegisteredPlugin {
-            handle: handle.clone(),
+            handle,
             implementation: plugin.clone(),
         });
 
@@ -82,25 +137,47 @@ impl GrammarBuilder {
                 .map(|rule| (plugin.clone(), rule)),
         );
 
-        Ok(handle)
+        for provider in plugin.requirements() {
+            self.register(provider, None)?;
+        }
+
+        Ok(())
     }
 
     pub fn registration(&self, plugin: &SyntaxPlugin) -> Option<RegistrationHandle> {
         self.registrations
             .iter()
             .find(|existing| existing.implementation.declaration() == plugin.declaration())
-            .map(|entry| entry.handle.clone())
+            .and_then(|entry| entry.handle.clone())
     }
 
     pub fn remove(&mut self, handle: &RegistrationHandle) -> Result<&mut Self, BuildError> {
         let index = self
             .registrations
             .iter()
-            .position(|existing| &existing.handle == handle)
+            .position(|existing| existing.handle.as_ref() == Some(handle))
             .ok_or_else(|| BuildError::Missing {
                 element: handle.plugin().name().into(),
             })?;
 
+        self.registrations[index].handle = None;
+
+        while let Some(unused) = self.registrations.iter().position(|entry| {
+            entry.handle.is_none()
+                && !self.plugins().any(|plugin| {
+                    plugin
+                        .requirements()
+                        .iter()
+                        .any(|required| required.same(&entry.implementation))
+                })
+        }) {
+            self.unregister(unused);
+        }
+
+        Ok(self)
+    }
+
+    fn unregister(&mut self, index: usize) {
         let plugin = self.registrations.remove(index).implementation;
         self.rules.retain(|(owner, _)| !owner.same(&plugin));
         self.precedence.retain(|(rule, anchor)| {
@@ -109,8 +186,6 @@ impl GrammarBuilder {
                 .iter()
                 .any(|removed| removed.same(rule) || removed.same(anchor))
         });
-
-        Ok(self)
     }
 
     pub fn remove_plugin(&mut self, plugin: &SyntaxPlugin) -> Result<&mut Self, BuildError> {
@@ -138,14 +213,42 @@ impl GrammarBuilder {
         anchor: &Rule<T>,
     ) -> Result<&mut Self, BuildError>
     where
-        for<'a> Contribution: From<&'a Rule<T>>,
+        for<'a> SyntaxRule: From<&'a Rule<T>>,
     {
-        let (rule, anchor) = (Contribution::from(rule), Contribution::from(anchor));
+        let (rule, anchor) = (SyntaxRule::from(rule), SyntaxRule::from(anchor));
 
         self.index(&rule)?;
         self.index(&anchor)?;
         self.precedence.push((rule, anchor));
 
+        Ok(self)
+    }
+
+    /// Resolve public addresses against the current registration snapshots.
+    ///
+    /// ```compile_fail
+    /// use markdown_parser::{GrammarBuilder, grammar::{Block, Inline, RuleId}};
+    /// let block = RuleId::<Block>::new("app", "example");
+    /// let inline = RuleId::<Inline>::new("app", "example");
+    /// GrammarBuilder::new().before_id(block, inline);
+    /// ```
+    pub fn before_id<P: RulePhase>(
+        &mut self,
+        rule: RuleId<P>,
+        anchor: RuleId<P>,
+    ) -> Result<&mut Self, BuildError> {
+        let selected = |id: RuleId<P>| {
+            self.rules
+                .iter()
+                .find(|(_, rule)| rule.phase() == P::PHASE && rule.key() == Some(id.key()))
+                .map(|(_, rule)| rule.clone())
+                .ok_or_else(|| BuildError::Missing {
+                    element: format!("{}/{}/{}", id.plugin, P::PHASE, id.name),
+                })
+        };
+
+        let pair = (selected(rule)?, selected(anchor)?);
+        self.precedence.push(pair);
         Ok(self)
     }
 
@@ -157,7 +260,7 @@ impl GrammarBuilder {
         self.rules.len()
     }
 
-    fn index(&self, rule: &Contribution) -> Result<usize, BuildError> {
+    fn index(&self, rule: &SyntaxRule) -> Result<usize, BuildError> {
         self.rules
             .iter()
             .position(|(_, existing)| existing.same(rule))
@@ -166,11 +269,21 @@ impl GrammarBuilder {
             })
     }
 
-    fn ordered_indices(&self) -> Result<Vec<usize>, BuildError> {
-        let count = self.rules.len();
-        let mut fallbacks = self.rules.iter().enumerate().filter_map(|(i, (_, rule))| {
-            matches!(rule, Contribution::Block(block) if block.is_fallback()).then_some(i)
+    /// Both exact orders and partial constraints must respect the same mandatory edges.
+    fn block_precedence(
+        rules: &[(SyntaxPlugin, SyntaxRule)],
+    ) -> Result<impl Iterator<Item = (usize, usize)>, BuildError> {
+        let blocks = rules.iter().enumerate().filter_map(|(index, (_, rule))| {
+            if let SyntaxRule::Block(block) = rule {
+                Some((index, block))
+            } else {
+                None
+            }
         });
+
+        let mut fallbacks = blocks
+            .clone()
+            .filter_map(|(index, block)| block.is_fallback().then_some(index));
         let fallback = fallbacks.next();
 
         if fallbacks.next().is_some() {
@@ -179,7 +292,17 @@ impl GrammarBuilder {
             });
         }
 
-        if self.precedence.is_empty() && fallback.is_none() {
+        Ok(blocks.filter_map(move |(index, _)| {
+            let last = fallback?;
+            (index != last).then_some((index, last))
+        }))
+    }
+
+    fn ordered_indices(&self) -> Result<Vec<usize>, BuildError> {
+        let count = self.rules.len();
+        let mut block_precedence = Self::block_precedence(&self.rules)?.peekable();
+
+        if self.precedence.is_empty() && block_precedence.peek().is_none() {
             return Ok((0..count).collect());
         }
 
@@ -189,13 +312,9 @@ impl GrammarBuilder {
         let mut predecessors = vec![Vec::new(); count];
         let mut successors = vec![0; count];
 
-        if let Some(last) = fallback {
-            for (index, (_, rule)) in self.rules.iter().enumerate() {
-                if index != last && matches!(rule, Contribution::Block(_)) {
-                    predecessors[last].push(index);
-                    successors[index] += 1;
-                }
-            }
+        for (from, to) in block_precedence {
+            predecessors[to].push(from);
+            successors[from] += 1;
         }
 
         for (rule, anchor) in &self.precedence {
@@ -229,58 +348,68 @@ impl GrammarBuilder {
         Ok(order)
     }
 
-    pub fn rules(&self) -> Result<impl Iterator<Item = &Contribution>, BuildError> {
+    pub fn rules(&self) -> Result<impl Iterator<Item = &SyntaxRule>, BuildError> {
         Ok(self
             .ordered_indices()?
             .into_iter()
             .map(|i| &self.rules[i].1))
     }
 
-    pub fn resolve(&self) -> Result<ResolvedGrammar<'_>, BuildError> {
-        Ok(ResolvedGrammar {
+    pub fn resolve(&self) -> Result<ResolvedRules<'_>, BuildError> {
+        Ok(ResolvedRules {
             definition: self,
-            make_text: self.validate()?,
+            text_factory: self.validate()?,
             order: self.ordered_indices()?,
         })
     }
 
-    pub(super) fn ordered_rules<'a>(
+    fn ordered_rules<'a>(
         &'a self,
         order: &'a [usize],
-    ) -> impl ExactSizeIterator<Item = (&'a SyntaxPlugin, &'a Contribution)> {
+    ) -> impl ExactSizeIterator<Item = (&'a SyntaxPlugin, &'a SyntaxRule)> {
         order.iter().map(|&index| {
             let (plugin, rule) = &self.rules[index];
             (plugin, rule)
         })
     }
 
-    /// Replace prior constraints with an exact order for registered rules. Validation is atomic and
-    /// rejects omissions, duplicates, and rules from other implementation snapshots.
-    pub fn reorder(&mut self, order: &[Contribution]) -> Result<&mut Self, BuildError> {
+    /// Select an exact order satisfying all existing constraints atomically.
+    pub fn reorder(&mut self, order: &[SyntaxRule]) -> Result<&mut Self, BuildError> {
         if order.len() != self.rules.len() {
             return Err(BuildError::Missing {
                 element: "complete registered rule order".into(),
             });
         }
 
-        let mut indices = Vec::with_capacity(order.len());
+        let mut positions = vec![None; order.len()];
+        let mut rules = Vec::with_capacity(order.len());
 
         for rule in order {
             let index = self.index(rule)?;
-            if indices.contains(&index) {
+            if positions[index].replace(rules.len()).is_some() {
                 return Err(BuildError::Duplicate {
                     element: rule.description(),
                 });
             }
 
-            indices.push(index);
+            rules.push(self.rules[index].clone());
         }
 
-        self.precedence.clear();
-        self.rules = indices
-            .into_iter()
-            .map(|index| self.rules[index].clone())
-            .collect();
+        if Self::block_precedence(&rules)?.any(|(from, to)| from > to) {
+            return Err(BuildError::PrecedenceCycle {
+                phase: ParsePhase::Block,
+            });
+        }
+
+        for (rule, anchor) in &self.precedence {
+            if positions[self.index(rule)?] >= positions[self.index(anchor)?] {
+                return Err(BuildError::PrecedenceCycle {
+                    phase: rule.phase(),
+                });
+            }
+        }
+
+        self.rules = rules;
 
         Ok(self)
     }
@@ -289,7 +418,7 @@ impl GrammarBuilder {
         Ok(self.describe_order(&self.ordered_indices()?))
     }
 
-    pub(super) fn describe_order(&self, order: &[usize]) -> String {
+    fn describe_order(&self, order: &[usize]) -> String {
         let mut lines = vec![];
 
         for plugin in self.plugins() {
@@ -300,7 +429,7 @@ impl GrammarBuilder {
             }
         }
 
-        for phase in super::ParsePhase::ALL {
+        for phase in ParsePhase::ALL {
             for (plugin, rule) in self.ordered_rules(order) {
                 if rule.phase() == phase {
                     lines.push(format!(
@@ -321,7 +450,7 @@ impl GrammarBuilder {
 
         let mut providers = self.plugins().filter_map(|p| p.text_factory());
 
-        let make_text = providers
+        let text_factory = providers
             .next()
             .ok_or_else(|| BuildError::Missing {
                 element: "text provider".into(),
@@ -331,6 +460,16 @@ impl GrammarBuilder {
         if providers.next().is_some() {
             return Err(BuildError::Duplicate {
                 element: "text provider".into(),
+            });
+        }
+
+        if !self
+            .plugins()
+            .flat_map(SyntaxPlugin::block_rules)
+            .any(|rule| rule.is_fallback())
+        {
+            return Err(BuildError::Missing {
+                element: "block fallback".into(),
             });
         }
 
@@ -345,14 +484,14 @@ impl GrammarBuilder {
             });
         }
 
-        Ok(make_text)
+        Ok(text_factory)
     }
 
-    pub fn build_parser(self) -> Result<super::Parser, BuildError> {
+    pub fn build_parser(&self) -> Result<super::Parser, BuildError> {
         Ok(super::Parser::new(&self.build()?))
     }
 
-    pub fn build(self) -> Result<Grammar, BuildError> {
-        Grammar::compile(self)
+    pub fn build(&self) -> Result<CompiledRules, BuildError> {
+        Ok(self.resolve()?.compile())
     }
 }

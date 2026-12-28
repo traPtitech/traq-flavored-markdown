@@ -39,11 +39,12 @@ open class Document private constructor(
     val sourceText: SourceText,
     val children: List<Node>,
     private val nodes: List<Node>,
+    private val schema: DocumentSchema,
 ) {
     /** Subclasses attach facts to the same immutable node identities. */
-    protected constructor(document: Document) : this(document.sourceText, document.children, document.nodes)
+    protected constructor(document: Document) : this(document.sourceText, document.children, document.nodes, document.schema)
 
-    internal constructor(sourceText: SourceText, children: List<Node>) : this(
+    internal constructor(sourceText: SourceText, children: List<Node>, schema: DocumentSchema) : this(
         sourceText,
         children,
         buildList(children.lastOrNull()?.subtreeEnd ?: 0) {
@@ -56,7 +57,13 @@ open class Document private constructor(
             }
             append(children)
         },
+        schema,
     )
+
+    @jp.traq.markdown.core.spi.DocumentConstructionApi
+    fun validateFor(schema: DocumentSchema) {
+        if (this.schema !== schema) Snapshot(schema, sourceText).validate(children)
+    }
 
     val nodeCount: Int get() = nodes.size
     val source: String get() = sourceText.text

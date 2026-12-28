@@ -18,6 +18,7 @@ markdown-commonmark-contracts = { workspace = true, features = ["contracts"], op
 markdown-extensions-contracts = { workspace = true, features = ["contracts"], optional = true }
 markdown-traq-contracts = { workspace = true, features = ["contracts"], optional = true }
 markdown-ast.workspace = true
+markdown-runtime-frame.workspace = true
 schemars = "=1.2.3"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"

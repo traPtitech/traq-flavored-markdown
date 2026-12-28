@@ -1,5 +1,6 @@
 import jp.traq.markdown.core.SourceEdit
 import jp.traq.markdown.profile.traq.v1
+import jp.traq.markdown.runtime.traq.plainText
 import jp.traq.markdown.runtime.traq.withRuntime
 import jp.traq.markdown.sdk.ast
 
@@ -19,8 +20,9 @@ fun editSource() {
         }
 
     withRuntime { runtime ->
-        val renderer = runtime.createPlainTextRenderer()
-        println("Original: ${renderer.render(original)}")
-        println("Edited: ${renderer.render(edited)}")
+        runtime.prepare(plainText()).use { processor ->
+            println("Original: ${processor.process(original)}")
+            println("Edited: ${processor.process(edited)}")
+        }
     }
 }

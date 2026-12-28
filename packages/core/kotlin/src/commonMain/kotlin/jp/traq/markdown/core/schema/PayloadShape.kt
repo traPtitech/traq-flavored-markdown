@@ -120,11 +120,15 @@ class ListShape<T>(
 
 class Choice<T : Any>(
     vararg variants: Pair<String, RecordShape<out T>>,
+    @SchemaIntrospectionApi
+    val discriminator: String = "type",
 ) : PayloadShape<T>(variants.any { it.second.needsCopy }) {
     private val branches = variants.toMap()
     private val tags = branches.entries.associate { (tag, shape) -> shape.type to tag }
 
     init {
+        require(discriminator.isNotEmpty()) { "Empty choice discriminator" }
+        require(branches.keys.none { it.isEmpty() }) { "Empty variant tag" }
         require(branches.isNotEmpty() && branches.size == variants.size)
         require(tags.size == variants.size) { "Duplicate variant type" }
     }

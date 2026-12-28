@@ -4,7 +4,7 @@ use markdown_parser::NodeData;
 use markdown_parser::NodeRole;
 use markdown_parser::Parser;
 use markdown_parser::SyntaxPlugin;
-use markdown_parser::rules::block::BlockRule;
+use markdown_parser::rules::block::{BlockRule, BlockStart};
 use markdown_parser::rules::inline::InlineMatch;
 use markdown_parser::rules::inline::InlineRule;
 use markdown_parser::rules::inline::TextMatch;
@@ -18,12 +18,7 @@ struct BlockNote {
 
 impl NodeData for BlockNote {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Block,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Block) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -38,12 +33,7 @@ struct InlineNote {
 
 impl NodeData for InlineNote {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Inline,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Inline) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -76,16 +66,16 @@ fn note_block() -> BlockRule {
             return Ok(None);
         }
 
-        Ok(Some(
-            input.blocks(
-                end + 1,
-                BlockNote {
-                    title: title.into(),
-                }
-                .into(),
-                input.start + 1..end,
-            )?,
-        ))
+        let block = input.blocks(
+            end + 1,
+            BlockNote {
+                title: title.into(),
+            }
+            .into(),
+            input.start + 1..end,
+        )?;
+
+        Ok(Some(BlockStart::Complete(block)))
     })
     .interrupts(|probe| probe.line.starts_with(":::note "))
 }
@@ -107,12 +97,12 @@ fn note_inline() -> InlineRule {
 }
 
 fn note_text() -> TextRule {
-    TextRule::new(|input, _| {
+    TextRule::new(|input, matches| {
         let Some(offset) = input.text().find("NOTE") else {
-            return Ok(vec![]);
+            return Ok(());
         };
 
-        Ok(vec![TextMatch {
+        matches.emit(TextMatch {
             start: input.range.start + offset,
             end: input.range.start + offset + 4,
             payload: InlineNote {
@@ -120,7 +110,7 @@ fn note_text() -> TextRule {
             }
             .into(),
             children: vec![],
-        }])
+        })
     })
 }
 

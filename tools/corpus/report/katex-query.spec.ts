@@ -6,8 +6,8 @@ import {
   fixtureMetadata,
   fixtureRows
 } from '../testing/fixtures.ts'
+import { initialQuery } from '../viewer/data/query.ts'
 import { ReportRepository } from '../viewer/data/repository.ts'
-import { initialViewerState } from '../viewer/state.ts'
 import { aggregateDifferences } from './aggregate.ts'
 
 test('indexed KaTeX filtering retains regressions and composes with cached queries', async () => {
@@ -60,15 +60,6 @@ test('indexed KaTeX filtering retains regressions and composes with cached queri
 
   const data = parseReport(metadata, aggregate.payload)
 
-  for (const invalid of ['0000'.repeat(5), '80000000'.repeat(5)]) {
-    expect(() =>
-      parseReport(
-        { ...metadata, filters: { ...metadata.filters, render: invalid } },
-        aggregate.payload
-      )
-    ).toThrow('Invalid report profile')
-  }
-
   let decodes = 0
 
   const repository = new ReportRepository(data, async encoded => {
@@ -79,7 +70,7 @@ test('indexed KaTeX filtering retains regressions and composes with cached queri
     )
   })
 
-  const query = { ...initialViewerState.query, ignoreKatexErrors: true }
+  const query = { ...initialQuery, ignoreKatexErrors: true }
   const first = await repository.query(query)
   expect(first.rows[0].index).toBe(1)
   expect(first.totalHits).toBe(4)

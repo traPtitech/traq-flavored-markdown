@@ -1,32 +1,57 @@
 # Standard Markdown runtime
 
-The Rust crate `markdown-standard-runtime` provides the CommonMark parser
-and a catalog of optional extensions. Run `cargo test -p markdown-standard-runtime`
-to exercise it independently of traQ.
+The Rust crate `markdown-standard-runtime` provides CommonMark and a catalog
+of optional extensions. Compile a grammar with `Runtime::compile` and choose
+the parser's result with `with_output`.
 
 ```rust
-use markdown_standard_runtime::{Grammar, PluginSelection, ast, commonmark, compile};
+use markdown_standard_runtime::{Runtime, ast, commonmark, plugins::extensions};
 
-let plain = compile(&commonmark())?.with_output(ast())?;
-let math = compile(&Grammar {
-    order: "standard".into(),
-    plugins: ["commonmark/core", "extensions/math"]
-        .map(|name| PluginSelection { plugin: name.into(), variant: None })
-        .into(),
-})?.with_output(ast())?;
+let runtime = Runtime::new();
+let grammar = commonmark();
+let plain = runtime.compile(&grammar)?.with_output(ast())?;
+
+let extended = grammar.with_order("standard").with(extensions::math());
+let math = runtime.compile(&extended)?.with_output(ast())?;
 
 let source = "$x$ is text";
 assert_ne!(plain.parse(source)?, math.parse(source)?);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-The default parser uses `commonmark/core` and `commonmark/html`.
-To select extensions, specify the `standard` order and include
-`commonmark/core` along with the desired plugins. HTML is optional.
-The available extensions are `math`, `mark`, `strikethrough`, `table`
-and `linkify`. The [order changes](../../profiles/commonmark/recipes/order-extensions.json)
-place their rules relative to CommonMark. Each compiled grammar uses the rules
-of its selected plugins.
+`commonmark()` returns the [full CommonMark selection](../../profiles/commonmark/crates/features/src/lib.rs),
+including raw HTML. `minimal()` selects only text, blank lines and paragraphs
+under the `standard` order. Add `plugins::commonmark::heading()` to recognize
+ATX and Setext headings.
 
-For JSON hosts, `compile_json` accepts the serialized grammar and returns a
-native grammar for `parse` and `parse_with_syntax`.
+Use the `standard` order to add extensions to either selection.
+The available extensions are `math`, `mark`, `strikethrough`, `table`
+and `linkify`. The [order declarations](../../profiles/commonmark/crates/features/src/order.rs)
+place their rules relative to CommonMark.
+
+## Process existing documents
+
+Use `Runtime::prepare` to apply an output to existing documents. A processor
+reads the supplied tree directly. The same output definition can be used
+with a parser and a processor.
+
+```rust
+use markdown_standard_runtime::{Output, Runtime, ast, commonmark};
+
+let runtime = Runtime::new();
+let count = ast().map(|document| document.node_count());
+let compiled = runtime.compile(&commonmark())?;
+let parser = compiled.with_output((ast().with_syntax(), &count))?;
+let (document, parsed_count) = parser.parse_inline("**hello**")?;
+
+let processor = runtime.prepare(count)?;
+assert_eq!(processor.process(&document)?, parsed_count);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+An output that requests `ast().with_syntax()` needs a `SyntaxDocument`.
+Passing a plain document returns `Error::MissingSyntax` before any output
+callbacks run.
+
+Run `cargo test -p markdown-standard-runtime` to exercise the runtime
+independently of traQ.

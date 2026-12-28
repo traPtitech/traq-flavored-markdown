@@ -1,7 +1,8 @@
 import { Document } from '../src/document.js'
 import { defineNode } from '../src/nodes.js'
 import type { Handler } from '../src/renderer/types.js'
-import { DocumentSchema } from '../src/schema.js'
+import { createDocumentSchema } from '../src/schema.js'
+import { createDocument } from '../src/spi.js'
 
 export function snapshotTypes(context: Document) {
   // @ts-expect-error snapshots expose readonly children
@@ -9,20 +10,23 @@ export function snapshotTypes(context: Document) {
   // @ts-expect-error snapshots expose readonly spans
   context.children[0]!.span.start = 0
 
-  const definition = defineNode(
-    'example',
-    (data): data is { values: string[] } =>
+  const definition = defineNode({
+    kind: 'example',
+    data: (data): data is { values: string[] } =>
       !!data &&
       typeof data === 'object' &&
       'values' in data &&
       Array.isArray(data.values) &&
       data.values.every(value => typeof value === 'string')
-  )
+  })
 
-  // @ts-expect-error The validator cannot establish a string payload.
-  defineNode<'text', string>('text', data => typeof data === 'number')
+  defineNode<'text', string>({
+    kind: 'text',
+    // @ts-expect-error The validator cannot establish a string payload.
+    data: data => typeof data === 'number'
+  })
 
-  const opaque = defineNode('opaque', () => true)
+  const opaque = defineNode({ kind: 'opaque', data: () => true })
 
   const node = context.children[0]!
 
@@ -47,18 +51,21 @@ export const payloadTypes: Handler<{
 }
 
 export function schemaTypes() {
-  const text = defineNode(
-    'text',
-    (data): data is { value: string } =>
+  const text = defineNode({
+    kind: 'text',
+    data: (data): data is { value: string } =>
       !!data &&
       typeof data === 'object' &&
       'value' in data &&
       typeof data.value === 'string'
-  )
+  })
 
-  const document = new DocumentSchema([text]).createDocument({
-    source: '',
-    children: []
+  const document = createDocument({
+    schema: createDocumentSchema({ definitions: [text] }),
+    input: {
+      source: '',
+      children: []
+    }
   })
 
   for (const node of document.walk()) {
@@ -83,11 +90,14 @@ export function schemaTypes() {
   )
 
   // @ts-expect-error Open schemas must widen their node union through withUnknownNodes.
-  new DocumentSchema([text], { unknown: 'preserve' })
+  createDocumentSchema({ definitions: [text], unknown: 'preserve' })
 
-  const open = new DocumentSchema([text]).withUnknownNodes().createDocument({
-    source: '',
-    children: []
+  const open = createDocument({
+    schema: createDocumentSchema({ definitions: [text] }).withUnknownNodes(),
+    input: {
+      source: '',
+      children: []
+    }
   })
 
   for (const node of open.walk()) {

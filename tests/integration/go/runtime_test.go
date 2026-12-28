@@ -24,10 +24,10 @@ func TestRuntimeOwnership(t *testing.T) {
 
 	t.Cleanup(func() { runtime.Close() })
 
-	compiled := compileGrammar(t, runtime, traqGrammar)
+	compiled := compileGrammar(t, runtime, traqprofile.V1())
 	traqParser := withOutput(t, compiled, markdown.AST())
 	sibling := withOutput(t, compiled, markdown.AST().WithSyntax())
-	common := withOutput(t, compileGrammar(t, runtime, commonMarkGrammar(t)), markdown.AST())
+	common := withOutput(t, compileGrammar(t, runtime, traqprofile.CommonMark()), markdown.AST())
 
 	for parser, kind := range map[*markdown.Parser[markdown.Document]]string{
 		traqParser: traq.StampName,
@@ -51,7 +51,7 @@ func TestRuntimeOwnership(t *testing.T) {
 
 	_, err = runtime.Compile(ctx, empty)
 	var failure *markdown.Error
-	if !errors.As(err, &failure) || failure.Code != markdown.ErrorCodeInvalidRequest ||
+	if !errors.As(err, &failure) || failure.Code != markdown.ErrorCodeInvalidGrammar ||
 		failure.Message != "missing registration: text provider" {
 		t.Fatalf("expected the empty grammar to have no text provider, got %v", err)
 	}
@@ -59,7 +59,7 @@ func TestRuntimeOwnership(t *testing.T) {
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 
-	if _, err := runtime.Compile(canceled, traqGrammar); !errors.Is(err, context.Canceled) {
+	if _, err := runtime.Compile(canceled, traqprofile.V1()); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled compilation: %v", err)
 	}
 
@@ -99,7 +99,7 @@ func TestRuntimeOwnership(t *testing.T) {
 
 		go func() {
 			defer wg.Done()
-			grammar, err := runtime.Compile(ctx, traqGrammar)
+			grammar, err := runtime.Compile(ctx, traqprofile.V1())
 			if err != nil {
 				t.Error(err)
 				return
@@ -133,7 +133,7 @@ func TestRuntimeOwnership(t *testing.T) {
 		t.Fatal("Runtime.Close left a parser open")
 	}
 
-	if _, err := runtime.Compile(ctx, traqGrammar); err == nil {
+	if _, err := runtime.Compile(ctx, traqprofile.V1()); err == nil {
 		t.Fatal("closed Runtime compiled a grammar")
 	}
 

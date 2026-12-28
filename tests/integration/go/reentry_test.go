@@ -38,7 +38,7 @@ func TestPayloadFactoryMayReenterParser(t *testing.T) {
 
 	t.Cleanup(func() { runtime.Close() })
 
-	grammar := compileGrammar(t, runtime, traqGrammar)
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
 	parser = withOutput(t, grammar, markdown.AST())
 
 	document, err := parser.Parse(ctx, "outer")
@@ -50,16 +50,13 @@ func TestPayloadFactoryMayReenterParser(t *testing.T) {
 func TestMapMayReenterAndCloseItsOwnParser(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	grammar := compileGrammar(t, runtime, traqGrammar)
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
 	sibling := withOutput(t, grammar, markdown.AST())
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	textOutput := traqruntime.PlainText(traqruntime.PlainTextRendererOptions{})
 
 	var parser *markdown.Parser[string]
-	output := renderer.Map(func(text string) (string, error) {
+	output := textOutput.Map(func(text string) (string, error) {
 		if text == "inner" {
 			return text, nil
 		}

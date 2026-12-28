@@ -1,0 +1,18 @@
+[package]
+name = "markdown-grammar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+contracts = ["dep:schemars", "markdown-parser/contracts"]
+
+[dependencies]
+markdown-definitions.workspace = true
+markdown-parser = { workspace = true, features = ["serde"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+schemars = { version = "=1.2.3", optional = true }
+
+[lints]
+workspace = true

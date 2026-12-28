@@ -238,14 +238,33 @@ spelling normalization.
 An explicit empty `href=""` is a valid destination and does not disable this
 filter; missing href attributes remain protected.
 
-The shared normalization index retains equality proofs for combinations of
-whitespace, letter case, linked-image fallback, HTML spelling, KaTeX diagnostics,
-link-policy differences and nested links. Classification uses these proofs to
-check whether the complete output difference is explained. Viewer exclusions
-select only the whitespace and letter-case bits. Execution errors and changes
-of output kind always remain visible. The indexes are computed when generating
-the report, so toggling exclusions does not decompress every output chunk.
-Regenerate `differences.html` with `corpus:report` to update a saved run.
+Each profile stores a dictionary of distinct normalization masks and one
+dictionary index per difference. A mask records all 127 nonempty combinations
+of the seven rules. Classification uses these proofs to check whether the
+complete output difference is explained. The CLI counts excluded rows for
+each combination using mask frequencies. The viewer evaluates the selected
+combination once per distinct mask, keeping filtered-out chunks compressed
+when browsing without a text search. Execution errors and changes of output
+kind remain visible. Regenerate `differences.html` with `corpus:report` to update
+a saved run.
+
+The viewer shares the full index with the analysis tools. On a local report
+with 596,376 differences, 41 distinct masks covered all three profiles. The
+following comparison used the same compressed row chunks and the same viewer
+with no active exclusions. The seven-combination prototype kept only the
+three rules available in the UI, encoded as two hex digits per row.
+
+| Index format                  | Index JSON (bytes) | HTML (bytes) | Gzip transfer body (bytes) | First page (median) |
+| ----------------------------- | -----------------: | -----------: | -------------------------: | ------------------: |
+| 127 combinations, fixed width |         19,084,072 |  193,544,009 |                123,033,876 |              4.36 s |
+| 7 combinations, fixed width   |          1,192,792 |  175,652,691 |                122,951,984 |              4.24 s |
+| 127 combinations, dictionary  |          1,202,695 |  175,662,741 |                122,956,019 |              3.97 s |
+
+Transfer sizes use gzip level 6. Display times cover navigation through two
+animation frames after the first 50 rows appeared, with five uncompressed
+loopback loads per format in headless Chromium 159. Run times overlapped.
+The dictionary kept all combinations for about 4 KB more compressed data
+than the UI-only index, so one format serves both uses.
 
 New comparisons create `authors.json`, a category index (`b` BOT, `h` human,
 `u` unknown) aligned with measured input rows and bounded by `--max`. Its run ID,

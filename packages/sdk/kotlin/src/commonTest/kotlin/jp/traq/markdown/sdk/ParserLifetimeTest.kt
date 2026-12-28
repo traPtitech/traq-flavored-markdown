@@ -18,6 +18,7 @@ class ParserLifetimeTest {
                     }
                 }
             assertEquals(ErrorCode.RESOURCE_LIMIT, failure.error.code)
+            assertEquals("compile", failure.operation)
         }
     }
 
@@ -96,7 +97,7 @@ class ParserLifetimeTest {
 
     @Test
     fun onlyProtocolErrorsDuringPreparationCloseTheGrammar() {
-        val rejected = MarkdownException(MarkdownError(ErrorCode.INVALID_REQUEST, "invalid options"))
+        val rejected = MarkdownException(MarkdownError(code = ErrorCode.INVALID_REQUEST, message = "invalid options"))
         val broken = ProtocolException("invalid prepare reply")
         var attempts = 0
         val backend =
@@ -108,10 +109,14 @@ class ParserLifetimeTest {
         testBinding.openRuntime().use { runtime ->
             val grammar = runtime.openGrammar { backend }
             val sibling = grammar.withOutput(ast)
-            assertSame(rejected, assertFailsWith<MarkdownException> { grammar.withOutput(testOutput) })
+            val rejection = assertFailsWith<MarkdownException> { grammar.withOutput(testOutput) }
+            assertEquals("withOutput", rejection.operation)
+            assertSame(rejected, rejection.cause)
             assertEquals("ok", sibling.parse("ok").source)
 
-            assertSame(broken, assertFailsWith<ProtocolException> { grammar.withOutput(testOutput) })
+            val failure = assertFailsWith<ProtocolException> { grammar.withOutput(testOutput) }
+            assertEquals("withOutput", failure.operation)
+            assertSame(broken, failure.cause)
             assertFailsWith<IllegalStateException> { grammar.withOutput(testOutput) }
             assertFailsWith<IllegalStateException> { sibling.parse("late") }
             assertEquals(2, attempts)

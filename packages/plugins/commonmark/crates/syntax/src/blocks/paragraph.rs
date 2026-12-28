@@ -1,13 +1,14 @@
 use super::Interrupt;
 use super::markers::*;
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::{BlockInput, BlockMatch, DraftNode};
+use markdown_parser::rules::block::{BlockInput, CompletedBlock, DraftNode};
 use markdown_parser::{AnyPayload, ParseError};
 
 pub(super) fn finish(
     input: &BlockInput<'_>,
     budget: &mut Budget,
-) -> Result<BlockMatch, ParseError> {
+    setext: bool,
+) -> Result<CompletedBlock, ParseError> {
     let source = input.source;
     let lines = input.lines;
     let first = input.start;
@@ -16,7 +17,9 @@ pub(super) fn finish(
 
     while end < lines.end() {
         if !input.is_continuation(end) {
-            level = underline(input.line(end));
+            if setext {
+                level = underline(input.line(end));
+            }
 
             if level.is_some() || input.interrupts(end, Interrupt::Paragraph) {
                 break;
@@ -46,7 +49,7 @@ pub(super) fn finish(
         AnyPayload::new(markdown_commonmark_contracts::Paragraph {})
     };
 
-    Ok(BlockMatch::node(
+    Ok(CompletedBlock::node(
         end,
         DraftNode::inline(input.span_until(end)?, payload, view).with_syntax(source.syntax(
             &[start..finish.max(start)],

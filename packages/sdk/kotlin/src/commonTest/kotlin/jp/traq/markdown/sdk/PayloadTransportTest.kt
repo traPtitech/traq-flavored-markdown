@@ -9,6 +9,7 @@ import jp.traq.markdown.core.spi.buildDocument
 import jp.traq.markdown.sdk.internal.*
 import jp.traq.markdown.sdk.spi.*
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlin.test.*
 
@@ -58,6 +59,115 @@ class PayloadTransportTest {
         val decoded = renamed.readFrame(bytes, "x")
         assertEquals(Renamed("other"), decoded.children.single().requirePayload<Renamed>())
         assertContentEquals(bytes, renamed.writeFrame(decoded))
+    }
+
+    @Test
+    fun frameDecodingChecksParentRulesFromTheReceivingSchema() {
+        val required =
+            nodeDefinition(
+                "structural",
+                Children.Leaf,
+                record(Text::literal, StringShape, ::Text),
+                parents = listOf("container"),
+            )
+        val strict = DocumentSchema(mapOf("custom.literal" to required))
+        val binary = BinaryLayout(entries, TransferLimits(1024, 1024), strict, sourceText)
+        val span = Span(1, 2)
+        val document = schema.buildDocument(SourceText("abc")) { node("custom.literal", span, Text("b")) }
+        val frame = layout.writeFrame(document)
+
+        val failure = assertFailsWith<ProtocolException> { binary.readFrame(frame, "abc") }
+        val cause = assertIs<ValidationError>(failure.cause)
+        assertEquals("$.children[0].kind", cause.path)
+        assertEquals(listOf(0L), cause.nodePath)
+        assertEquals(span, cause.span)
+    }
+
+    @Test
+    fun processorsCheckForeignStructureBeforeHostAndNativeCalls() {
+        val kind = "custom.literal"
+        val permissive = nodeDefinition("inline", Children.Any, record(Text::literal, StringShape, ::Text))
+        val foreign = DocumentSchema(mapOf(kind to permissive))
+        val span = Span(0, 1)
+        val source = SourceText("x")
+        val invalid =
+            foreign.buildDocument(source) {
+                node(kind, span, Text("x")) {
+                    node(kind, span, Text("x"))
+                }
+            }
+        val valid = foreign.buildDocument(source) { node(kind, span, Text("x")) }
+        val binding = RuntimeBinding(schema, entries, 1024, 1024)
+        var hostCalls = 0
+        var nativeCalls = 0
+        val host =
+            ast.map {
+                hostCalls++
+                it
+            }
+        val native = binding.output(JsonObject(emptyMap())) { _, _ -> Unit }
+
+        binding.openRuntime().use { runtime ->
+            val local = runtime.prepare(host) { fail("Host-only output opened a backend") }
+            val mixed =
+                runtime.prepare(combine(host, native) { document, _ -> document }) {
+                    object : DocumentBackend {
+                        override fun consume(document: ByteArray): ByteArray {
+                            nativeCalls++
+                            return replyFrame(results = "[null]")
+                        }
+
+                        override fun close() = Unit
+                    }
+                }
+
+            for (processor in listOf(local, mixed)) {
+                val failure = assertFailsWith<MarkdownException> { processor.process(invalid) }
+                assertEquals("process", failure.operation)
+                assertEquals(ErrorCode.INVALID_DOCUMENT, failure.error.code)
+                assertEquals("$.records[0].children", failure.error.path)
+                assertEquals(listOf(0L), failure.error.nodePath)
+                assertEquals(span, failure.error.span)
+            }
+
+            assertEquals(0, hostCalls)
+            assertEquals(0, nativeCalls)
+            assertSame(valid, local.process(valid))
+            assertSame(valid, mixed.process(valid))
+            assertEquals(2, hostCalls)
+            assertEquals(1, nativeCalls)
+        }
+    }
+
+    @Test
+    fun hostValidationUsesReceivingRolesAndParentsWithoutTransferLimits() {
+        val kind = "custom.literal"
+        val shape = record(Text::literal, StringShape, ::Text)
+        val foreign = DocumentSchema(mapOf(kind to nodeDefinition("inline", Children.Any, shape)))
+        val span = Span(0, 1)
+        val document =
+            foreign.buildDocument(SourceText("x")) {
+                node(kind, span, Text("x")) {
+                    node(kind, span, Text("x"))
+                }
+            }
+
+        fun process(definition: NodeDefinition): Document {
+            val binding = RuntimeBinding(DocumentSchema(mapOf(kind to definition)), entries, 8, 1024)
+            return binding.openRuntime().use { runtime ->
+                runtime.prepare(ast) { fail("Unexpected native transfer") }.process(document)
+            }
+        }
+
+        val roles = Children.Roles(listOf("inline"), nonempty = false)
+        assertSame(document, process(nodeDefinition("inline", roles, shape)))
+
+        val wrongRole = assertFailsWith<MarkdownException> { process(nodeDefinition("block", roles, shape)) }
+        assertEquals("$.records[0].children", wrongRole.error.path)
+
+        val requiresParent = nodeDefinition("inline", Children.Any, shape, parents = listOf(kind))
+        val missingParent = assertFailsWith<MarkdownException> { process(requiresParent) }
+        assertEquals("$.records[0].kind", missingParent.error.path)
     }
 
     @Test
@@ -139,21 +249,28 @@ class PayloadTransportTest {
                     construct { Detailed(it[color], it[underline]) }
                 }
 
-        val entries =
+        fun entries(discriminator: String) =
             Json
                 .parseToJsonElement(
                     """
                     [["styled",{"object":[["style",{"choice":[
-                      {"object":[["color","string"],["type",{"literal":"basic"}]]},
-                      {"object":[["color","string"],["type",{"literal":"detailed"}],["underline","boolean"]]}
+                      {"object":[["color","string"],["$discriminator",{"literal":"basic"}]]},
+                      {"object":[["color","string"],["$discriminator",{"literal":"detailed"}],["underline","boolean"]]}
                     ]}]]}]]
                     """.trimIndent(),
                 ).jsonArray
 
-        for (choice in listOf(Choice<Basic>(basic, detailed), Choice<Basic>(detailed, basic))) {
+        val choices =
+            listOf(
+                "type" to Choice<Basic>(basic, detailed),
+                "type" to Choice<Basic>(detailed, basic),
+                "kind" to Choice<Basic>(detailed, basic, discriminator = "kind"),
+            )
+
+        for ((name, choice) in choices) {
             val shape = record(Styled::style, choice, ::Styled)
             val schema = DocumentSchema(mapOf("styled" to nodeDefinition("inline", Children.Leaf, shape)))
-            val binary = BinaryLayout(entries, TransferLimits(1024, 1024), schema)
+            val binary = BinaryLayout(entries(name), TransferLimits(1024, 1024), schema)
             val document =
                 schema.buildDocument(SourceText("")) {
                     node("styled", Span(0, 0), Styled(Detailed("red", true)))
@@ -176,6 +293,17 @@ class PayloadTransportTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun choiceRequiresUniqueNonemptyTagsAndADiscriminator() {
+        val basic = record(Basic::color, StringShape, ::Basic)
+        assertFailsWith<IllegalArgumentException> { Choice("plain" to basic, discriminator = "") }
+        assertFailsWith<IllegalArgumentException> { Choice("" to basic, discriminator = "kind") }
+        assertFailsWith<IllegalArgumentException> { Choice("plain" to basic, "plain" to basic, discriminator = "kind") }
+
+        val conflict = Choice("plain" to basic, discriminator = "color")
+        assertFailsWith<IllegalArgumentException> { bindRecord(record(Styled::style, conflict, ::Styled)) }
     }
 
     private sealed interface Style {
@@ -250,6 +378,9 @@ class PayloadTransportTest {
         for (mismatch in listOf(
             labelLayout.replace("colors", "color"),
             labelLayout.replace("weight", "width"),
+            labelLayout.replace("weight", "plain"),
+            labelLayout.replaceFirst("\"type\"", "\"kind\""),
+            labelLayout.replaceFirst("""["type",{"literal":"plain"}]""", """["type",{"literal":"plain"}],["kind",{"literal":"x"}]"""),
             labelLayout.replace("\"amber\",\"zinc\"", "\"zinc\",\"amber\""),
             labelLayout.replace("uint", "float"),
         )) {
@@ -266,6 +397,27 @@ class PayloadTransportTest {
         val error = assertFailsWith<MarkdownException> { layout.writeFrame(document) }.error
         assertEquals(ErrorCode.INVALID_DOCUMENT, error.code)
         assertEquals("$.records[0].data", error.path)
+        assertEquals(listOf(0L), error.nodePath)
+    }
+
+    @Test
+    fun reportsTheTreePathAlongsideTheFlatRecordIndex() {
+        val definition = nodeDefinition<Text>("inline", Children.Any, record(Text::literal, StringShape, ::Text))
+        val schema = DocumentSchema(mapOf("custom.literal" to definition, "foreign" to definition))
+        val span = Span(0, 0)
+        val document =
+            schema.buildDocument(SourceText("")) {
+                node("custom.literal", span, Text(""))
+                node("custom.literal", span, Text("")) {
+                    node("custom.literal", span, Text(""))
+                    node("foreign", span, Text(""))
+                }
+            }
+
+        val error = assertFailsWith<MarkdownException> { layout.writeFrame(document) }.error
+        assertEquals("$.records[3].kind", error.path)
+        assertEquals(listOf(1L, 1L), error.nodePath)
+        assertEquals(span, error.span)
     }
 
     private data object Flag

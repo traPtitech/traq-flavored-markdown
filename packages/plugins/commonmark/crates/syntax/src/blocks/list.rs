@@ -2,24 +2,26 @@ use super::container::ContainerBody;
 use super::{Interrupt, markers::*};
 use markdown_commonmark_contracts::{BulletMarker, List, ListItem, ListKind, OrderedDelimiter};
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::{BlockInput, BlockMatch, DraftNode, LineIndex, ResolvedBlock};
+use markdown_parser::rules::block::{
+    BlockInput, BlockStart, CompletedBlock, ContainerInput, DraftNode, LineIndex, ResolvedBlock,
+};
 use markdown_parser::source::ViewRange;
 use markdown_parser::{AnyPayload, ParseError};
 
 pub(super) fn parse(
     input: &BlockInput<'_>,
     _budget: &mut Budget,
-) -> Result<Option<BlockMatch>, ParseError> {
+) -> Result<Option<BlockStart>, ParseError> {
     Ok(item(input.current())
-        .filter(|_| !thematic(input.current()))
-        .map(|marker| BlockMatch::container(move |input, budget| finish(input, marker, budget))))
+        .filter(|_| !input.has_rule(super::THEMATIC) || !thematic(input.current()))
+        .map(|marker| BlockStart::container(move |input, budget| finish(input, marker, budget))))
 }
 
 fn finish(
-    input: &BlockInput<'_>,
+    input: &ContainerInput<'_>,
     mut marker: Marker,
     budget: &mut Budget,
-) -> Result<BlockMatch, ParseError> {
+) -> Result<CompletedBlock, ParseError> {
     let source = input.source;
     let lines = input.lines;
     let kind = list_kind(&marker);
@@ -83,7 +85,10 @@ fn finish(
 
         tight &= item_tight;
 
-        if i == lines.end() || input.is_continuation(i) || thematic(input.line(i)) {
+        if i == lines.end()
+            || input.is_continuation(i)
+            || (input.has_rule(super::THEMATIC) && thematic(input.line(i)))
+        {
             break;
         }
 
@@ -94,15 +99,14 @@ fn finish(
         marker = sibling;
     }
 
-    let mut node = DraftNode::nodes(
+    let node = DraftNode::after_children(
         input.span_until(i)?,
-        AnyPayload::new(List { kind, tight }),
+        List { kind, tight },
         children,
+        apply_item_spacing,
     );
 
-    node.finish = Some(finish_list);
-
-    Ok(BlockMatch::node(i, node))
+    Ok(CompletedBlock::node(i, node))
 }
 
 fn same_list(marker: &Marker, other: &Marker) -> bool {
@@ -225,14 +229,11 @@ fn unindent_blank_continuations(
     Ok(())
 }
 
-fn finish_list(node: &mut ResolvedBlock) {
-    let loose = node.children().iter().any(|item| {
-        item.metadata
-            .get::<super::policy::BlockSpacing>()
+fn apply_item_spacing(list: &mut List, items: &[ResolvedBlock]) {
+    let loose = items.iter().any(|item| {
+        item.metadata::<super::policy::BlockSpacing>()
             .is_some_and(|spacing| spacing.loose)
     });
 
-    if let Some(list) = node.payload.downcast_mut::<List>() {
-        list.tight &= !loose;
-    }
+    list.tight &= !loose;
 }

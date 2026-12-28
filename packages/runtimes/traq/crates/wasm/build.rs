@@ -80,12 +80,11 @@ fn main() {
         "src",
         "../grammar/src",
         "../grammar/Cargo.toml",
-        "../../../../profiles/commonmark/recipes",
-        "../../../../profiles/traq/recipes",
         "../../../../syntax-support/src",
         "../../../../syntax-support/Cargo.toml",
         "../wire/src",
         "../wire/Cargo.toml",
+        "../wire/build.rs",
         "build.rs",
         "Cargo.toml",
         "../../../../../Cargo.toml",
@@ -97,7 +96,7 @@ fn main() {
         input(Path::new(path), &mut hash);
     }
 
-    for name in ["grammar", "runtime", "wire", "abi-wasm"] {
+    for name in ["frame", "runtime", "wire", "abi-wasm"] {
         let path = Path::new("../../../../protocol/crates").join(name);
         input(&path.join("Cargo.toml"), &mut hash);
         input(&path.join("src"), &mut hash);

@@ -21,13 +21,60 @@ internal class Snapshot(
     private val source: SourceText,
 ) {
     private val budget = PayloadBudget()
+    private val indices = LongArray(documentLimits.depth + 1)
     private var size = 0
 
     fun build(roots: DocumentBuilder.() -> Unit): Document =
-        Document(source, siblings(-1, Span(0, source.byteLength), 1, "$.children", roots))
+        Document(source, siblings(-1, null, Span(0, source.byteLength), 1, "$.children", roots), schema)
+
+    // The source tree already satisfies the span, depth and node limits.
+    // Check only schema-dependent rules, preserving its nodes and syntax identities.
+    fun validate(roots: List<Node>) {
+        fun visit(
+            node: Node,
+            parentKind: String?,
+        ) {
+            indices[node.depth - 1] = node.index.toLong()
+            val at = "$.records[${node.id}]"
+
+            try {
+                val definition = requirePlacement(node.kind, parentKind, at, node.span)
+                val stored = budget.snapshot(definition.payload, node.payload, "$at.data")
+
+                for (child in node.children) visit(child, node.kind)
+
+                definition.requireChildren(stored, node.children, node.kind, at, node.span) {
+                    schema.requireDefinition(it.kind, at, it.span).role
+                }
+            } catch (error: ValidationError) {
+                if (error.nodePath != null) throw error
+                throw error.atNode(indices.take(node.depth), node.span)
+            }
+        }
+
+        for (root in roots) visit(root, null)
+    }
+
+    private fun requirePlacement(
+        canonical: String,
+        parentKind: String?,
+        at: String,
+        span: Span,
+    ): NodeDefinition {
+        val definition = schema.requireDefinition(canonical, at, span)
+        val parents = definition.parents
+
+        if (parents != null && (parentKind == null || parentKind !in parents)) {
+            val message = if (parentKind == null) "$canonical requires a parent" else "Invalid parent $parentKind for $canonical"
+            throw ValidationError("$at.kind", message, span = span)
+        }
+
+        return definition
+    }
 
     private fun siblings(
         parent: Int,
+        parentKind: String?,
         bounds: Span,
         depth: Int,
         path: String,
@@ -35,7 +82,7 @@ internal class Snapshot(
     ): List<Node> {
         val nodes =
             buildList {
-                val siblings = Siblings(parent, bounds, depth, path, this)
+                val siblings = Siblings(parent, parentKind, bounds, depth, path, this)
                 try {
                     siblings.append()
                     siblings.finish()
@@ -49,6 +96,7 @@ internal class Snapshot(
 
     private inner class Siblings(
         private val parent: Int,
+        private val parentKind: String?,
         private val bounds: Span,
         private val depth: Int,
         private val path: String,
@@ -71,11 +119,31 @@ internal class Snapshot(
         ) {
             check(active) { "Document builder is closed or building a child" }
             active = false
-            if (depth > documentLimits.depth) limit(path, "depth")
-            if (size >= documentLimits.nodes) limit(path, "nodes")
+            indices[depth - 1] = nodes.size.toLong()
+
+            try {
+                appendNode(kind, span, payload, children)
+            } catch (error: ValidationError) {
+                if (error.nodePath != null) throw error
+                throw error.atNode(indices.take(depth))
+            }
+
+            active = true
+        }
+
+        private fun appendNode(
+            kind: String,
+            span: Span,
+            payload: Payload,
+            children: (DocumentBuilder.() -> Unit)?,
+        ) {
+            if (depth > documentLimits.depth) limit(path, "depth", documentLimits.depth, depth.toLong())
+            if (size >= documentLimits.nodes) limit(path, "nodes", documentLimits.nodes, size.toLong() + 1)
+
             val at = "$path[${nodes.size}]"
             val canonical = schema.canonicalKind(kind)
-            val definition = schema.requireDefinition(canonical, at)
+            val definition = requirePlacement(canonical, parentKind, at, span)
+
             if (span.start < previous || span.end > bounds.end || span !in source) {
                 throw ValidationError("$at.span", "Invalid, overlapping or out-of-bounds UTF-8 span", span = span)
             }
@@ -86,44 +154,50 @@ internal class Snapshot(
                 if (children == null) {
                     emptyList()
                 } else {
-                    siblings(id, span, depth + 1, "$at.children", children)
+                    siblings(id, canonical, span, depth + 1, "$at.children", children)
                 }
-            if (!definition.accepts(stored, nested)) {
-                throw ValidationError("$at.children", "Invalid children of $kind", span = span)
-            }
+
+            definition.requireChildren(stored, nested, kind, at, span)
             nodes.add(Node(canonical, span, definition, stored, nested, id, size, parent, nodes.size, depth))
-            active = true
         }
     }
 }
 
-private fun NodeDefinition.accepts(
+private fun NodeDefinition.requireChildren(
     payload: Payload,
     nodes: List<Node>,
-): Boolean =
-    when (val rule = children) {
-        Children.Any -> {
-            true
+    kind: String,
+    at: String,
+    span: Span,
+    roleOf: (Node) -> String = { it.definition.role },
+) {
+    val accepted =
+        when (val rule = children) {
+            Children.Any -> {
+                true
+            }
+
+            Children.Leaf -> {
+                nodes.isEmpty()
+            }
+
+            is Children.Roles -> {
+                (!rule.nonempty || nodes.isNotEmpty()) && nodes.all { roleOf(it) in rule.roles }
+            }
+
+            is Children.Types -> {
+                (!rule.nonempty || nodes.isNotEmpty()) && nodes.all { it.kind in rule.types }
+            }
+
+            is Children.Sequence -> {
+                val width = arity?.invoke(detachedPayload(payload))
+                nodes.size >= rule.prefix.size && width != 0 &&
+                    nodes.indices.all { index ->
+                        val node = nodes[index]
+                        node.kind == rule.prefix.getOrElse(index) { rule.rest } && (width == null || node.children.size == width)
+                    }
+            }
         }
 
-        Children.Leaf -> {
-            nodes.isEmpty()
-        }
-
-        is Children.Roles -> {
-            (!rule.nonempty || nodes.isNotEmpty()) && nodes.all { it.definition.role in rule.roles }
-        }
-
-        is Children.Types -> {
-            (!rule.nonempty || nodes.isNotEmpty()) && nodes.all { it.kind in rule.types }
-        }
-
-        is Children.Sequence -> {
-            val width = arity?.invoke(detachedPayload(payload))
-            nodes.size >= rule.prefix.size && width != 0 &&
-                nodes.indices.all { index ->
-                    val node = nodes[index]
-                    node.kind == rule.prefix.getOrElse(index) { rule.rest } && (width == null || node.children.size == width)
-                }
-        }
-    }
+    if (!accepted) throw ValidationError("$at.children", "Invalid children of $kind", span = span)
+}

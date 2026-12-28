@@ -5,8 +5,6 @@ import type { EditorView } from '@tiptap/pm/view'
 
 import { compositionSafeShortcuts, isComposingInput } from './composition.js'
 
-export const inputHistory = history()
-
 export function undoInput(view: EditorView, undoPending?: () => boolean) {
   if (!view.editable || view.composing) return false
 
@@ -57,7 +55,7 @@ export const inputHistoryExtension = (
         }
       })
 
-      return [gestures, inputHistory]
+      return [gestures, history()]
     },
 
     addKeyboardShortcuts() {

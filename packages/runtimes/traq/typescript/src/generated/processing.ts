@@ -1,4 +1,5 @@
 import {
+  arrayOf,
   boolean,
   fields,
   nullable,
@@ -43,6 +44,28 @@ export type PlainTextRendererOptions = {
 
 export type WhitespacePolicy = 'preserve' | 'collapse'
 
+export type ProjectionOptions = {
+  ast: boolean
+  jobs: Array<DocumentProjection>
+  syntax?: boolean
+}
+
+export type DocumentProjection =
+  | {
+      kind: 'extract'
+      options: MessageExtractorOptions
+    }
+  | {
+      kind: 'plainText'
+      options: PlainTextRendererOptions
+    }
+  | {
+      kind: 'planReferenceEmbedding'
+    }
+  | {
+      kind: 'unembedReferences'
+    }
+
 export type ReferenceEmbeddingPlan = {
   /**
    * Ordered lookup attempts. A successful attempt consumes its source range.
@@ -65,10 +88,8 @@ function validateMessageExtraction(value: unknown): boolean {
     fields(
       value,
       {
-        attachments: (value: unknown) =>
-          Array.isArray(value) && value.every(string),
-        citations: (value: unknown) =>
-          Array.isArray(value) && value.every(string),
+        attachments: arrayOf(string),
+        citations: arrayOf(string),
         messageMarkdown: string,
         references: validateReferences
       },
@@ -92,14 +113,10 @@ function validateReferences(value: unknown): boolean {
     fields(
       value,
       {
-        channelLinks: (value: unknown) =>
-          Array.isArray(value) && value.every(string),
-        embeddings: (value: unknown) =>
-          Array.isArray(value) && value.every(validateEmbeddedInfo),
-        groupMentions: (value: unknown) =>
-          Array.isArray(value) && value.every(string),
-        mentions: (value: unknown) =>
-          Array.isArray(value) && value.every(string)
+        channelLinks: arrayOf(string),
+        embeddings: arrayOf(validateEmbeddedInfo),
+        groupMentions: arrayOf(string),
+        mentions: arrayOf(string)
       },
       {}
     ))(value)
@@ -122,15 +139,45 @@ function validateWhitespacePolicy(value: unknown): boolean {
   return oneOf('preserve', 'collapse')(value)
 }
 
+function validateProjectionOptions(value: unknown): boolean {
+  return ((value: unknown) =>
+    fields(
+      value,
+      { ast: boolean, jobs: arrayOf(validateDocumentProjection) },
+      { syntax: boolean }
+    ))(value)
+}
+
+function validateDocumentProjection(value: unknown): boolean {
+  return ((value: unknown) =>
+    [
+      (value: unknown) =>
+        fields(
+          value,
+          { kind: oneOf('extract'), options: validateMessageExtractorOptions },
+          {}
+        ),
+      (value: unknown) =>
+        fields(
+          value,
+          {
+            kind: oneOf('plainText'),
+            options: validatePlainTextRendererOptions
+          },
+          {}
+        ),
+      (value: unknown) =>
+        fields(value, { kind: oneOf('planReferenceEmbedding') }, {}),
+      (value: unknown) =>
+        fields(value, { kind: oneOf('unembedReferences') }, {})
+    ].filter(check => check(value)).length === 1)(value)
+}
+
 function validateReferenceEmbeddingPlan(value: unknown): boolean {
   return ((value: unknown) =>
     fields(
       value,
-      {
-        candidates: (value: unknown) =>
-          Array.isArray(value) &&
-          value.every(validateReferenceEmbeddingCandidate)
-      },
+      { candidates: arrayOf(validateReferenceEmbeddingCandidate) },
       {}
     ))(value)
 }
@@ -173,6 +220,10 @@ export const isMessageExtractorOptions = (
 export const isPlainTextRendererOptions = (
   value: unknown
 ): value is PlainTextRendererOptions => validatePlainTextRendererOptions(value)
+
+export const isProjectionOptions = (
+  value: unknown
+): value is ProjectionOptions => validateProjectionOptions(value)
 
 export const isReferenceEmbeddingPlan = (
   value: unknown

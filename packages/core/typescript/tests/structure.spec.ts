@@ -1,7 +1,10 @@
 import {
   Document,
-  DocumentSchema,
-  defineNode
+  FlatInput,
+  createDocument,
+  createDocumentSchema,
+  defineNode,
+  documentLimits
 } from '@traq-flavored-markdown/core/spi'
 import type {
   NodeInput as Node,
@@ -12,39 +15,75 @@ import { expect, test } from 'bun:test'
 const valid = () => true
 
 const definitions = [
-  defineNode('text', valid, { role: 'inline', children: { kind: 'leaf' } }),
-  defineNode('paragraph', valid, {
-    role: 'block',
-    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  defineNode({
+    kind: 'text',
+    data: valid,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
   }),
-  defineNode('list', valid, {
-    role: 'block',
-    children: { kind: 'types', types: ['item'], nonempty: true }
-  }),
-  defineNode('item', valid, {
-    role: 'structural',
-    children: { kind: 'roles', roles: ['block'], nonempty: false }
-  }),
-  defineNode('table', valid, {
-    role: 'block',
-    children: {
-      kind: 'sequence',
-      prefix: ['header'],
-      rest: 'row',
-      arityField: 'alignments'
+  defineNode({
+    kind: 'paragraph',
+    data: valid,
+    structure: {
+      role: 'block',
+      children: { kind: 'roles', roles: ['inline'], nonempty: false }
     }
   }),
-  defineNode('header', valid, {
-    role: 'structural',
-    children: { kind: 'types', types: ['cell'], nonempty: true }
+  defineNode({
+    kind: 'list',
+    data: valid,
+    structure: {
+      role: 'block',
+      children: { kind: 'types', types: ['item'], nonempty: true }
+    }
   }),
-  defineNode('row', valid, {
-    role: 'structural',
-    children: { kind: 'types', types: ['cell'], nonempty: true }
+  defineNode({
+    kind: 'item',
+    data: valid,
+    structure: {
+      role: 'structural',
+      parents: ['list'],
+      children: { kind: 'roles', roles: ['block'], nonempty: false }
+    }
   }),
-  defineNode('cell', valid, {
-    role: 'structural',
-    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  defineNode({
+    kind: 'table',
+    data: valid,
+    structure: {
+      role: 'block',
+      children: {
+        kind: 'sequence',
+        prefix: ['header'],
+        rest: 'row',
+        arityField: 'alignments'
+      }
+    }
+  }),
+  defineNode({
+    kind: 'header',
+    data: valid,
+    structure: {
+      role: 'structural',
+      parents: ['table'],
+      children: { kind: 'types', types: ['cell'], nonempty: true }
+    }
+  }),
+  defineNode({
+    kind: 'row',
+    data: valid,
+    structure: {
+      role: 'structural',
+      parents: ['table'],
+      children: { kind: 'types', types: ['cell'], nonempty: true }
+    }
+  }),
+  defineNode({
+    kind: 'cell',
+    data: valid,
+    structure: {
+      role: 'structural',
+      parents: ['header', 'row'],
+      children: { kind: 'roles', roles: ['inline'], nonempty: false }
+    }
   })
 ]
 
@@ -58,13 +97,17 @@ const node = (kind: string, children?: Node[], data: unknown = {}): Node => ({
 const context = (children: Node[]) =>
   new Document(
     { source: '', children },
-    { schema: new DocumentSchema(definitions).withUnknownNodes() }
+    { schema: createDocumentSchema({ definitions }).withUnknownNodes() }
   )
 
 test('child sequences support multiple prefix entries without an arity constraint', () => {
-  const sequence = defineNode('sequence', valid, {
-    role: 'opaque',
-    children: { kind: 'sequence', prefix: ['first', 'second'], rest: 'rest' }
+  const sequence = defineNode({
+    kind: 'sequence',
+    data: valid,
+    structure: {
+      role: 'opaque',
+      children: { kind: 'sequence', prefix: ['first', 'second'], rest: 'rest' }
+    }
   })
 
   const check = (kinds: string[]) =>
@@ -78,7 +121,11 @@ test('child sequences support multiple prefix entries without an arity constrain
           )
         ]
       },
-      { schema: new DocumentSchema([sequence]).withUnknownNodes() }
+      {
+        schema: createDocumentSchema({
+          definitions: [sequence]
+        }).withUnknownNodes()
+      }
     )
 
   expect(() => check(['first', 'second'])).not.toThrow()
@@ -118,45 +165,186 @@ test('node contracts reject malformed leaves, lists, roles and tables before dis
   ).not.toThrow()
 })
 
+test('only nodes that require a parent are excluded from document roots', () => {
+  expect(() => context([node('text')])).not.toThrow()
+
+  for (const root of [
+    node('item'),
+    node('header', [node('cell')]),
+    node('row', [node('cell')]),
+    node('cell')
+  ]) {
+    expect(() => context([root])).toThrow(/Invalid node parent/)
+  }
+})
+
+test('tree and flat inputs require a known direct parent even in an open schema', () => {
+  const schema = createDocumentSchema({ definitions }).withUnknownNodes()
+
+  for (const kind of ['list', 'unknown']) {
+    const tree = { source: '', children: [node(kind, [node('item')])] }
+    const flat = new FlatInput('', [
+      { node: node(kind), parent: -1, end: 2 },
+      { node: node('item'), parent: 0, end: 2 }
+    ])
+
+    for (const input of [tree, flat]) {
+      const opaque = new Document(input)
+
+      if (kind === 'list') {
+        expect(() => createDocument({ schema, input })).not.toThrow()
+        expect(() => schema.validate(opaque)).not.toThrow()
+        continue
+      }
+
+      expect(() => createDocument({ schema, input })).toThrow(
+        /Invalid node parent/
+      )
+      expect(() => schema.validate(opaque)).toThrow(
+        expect.objectContaining({
+          code: 'invalid_document',
+          message: 'Invalid node parent: item',
+          path: '$.children[0].children[0]'
+        })
+      )
+    }
+  }
+})
+
+test('the active schema must declare the direct parent of an unrestricted container', () => {
+  const owner = defineNode({ kind: 'owner', data: valid })
+  const wrapper = defineNode({ kind: 'wrapper', data: valid })
+  const part = defineNode({
+    kind: 'part',
+    data: valid,
+    structure: {
+      role: 'structural',
+      parents: ['owner'],
+      children: { kind: 'any' }
+    }
+  })
+
+  const complete = createDocumentSchema({ definitions: [owner, wrapper, part] })
+  const partial = createDocumentSchema({
+    definitions: [part]
+  }).withUnknownNodes()
+  const input = { source: '', children: [node('owner', [node('part')])] }
+  const document = createDocument({ schema: complete, input })
+
+  expect(() => createDocument({ schema: partial, input })).toThrow(
+    /Invalid node parent/
+  )
+  expect(() => partial.validate(document)).toThrow(/Invalid node parent/)
+  expect(() =>
+    createDocument({
+      schema: complete,
+      input: {
+        source: '',
+        children: [node('owner', [node('wrapper', [node('part')])])]
+      }
+    })
+  ).toThrow(/Invalid node parent/)
+})
+
+test('parent declarations are immutable sets when comparing schemas', () => {
+  const part = (parents: string[]) =>
+    defineNode({
+      kind: 'part',
+      data: valid,
+      structure: {
+        role: 'structural',
+        parents,
+        children: { kind: 'leaf' }
+      }
+    })
+
+  const parents = ['row', 'header']
+  const definition = part(parents)
+  const schema = createDocumentSchema({ definitions: [definition] })
+  const document = createDocument({
+    schema,
+    input: { source: '', children: [] }
+  })
+
+  parents.push('other')
+
+  expect(definition.structure.parents).toEqual(['header', 'row'])
+  expect(Object.isFrozen(definition.structure.parents)).toBe(true)
+  expect(() =>
+    createDocumentSchema({ definitions: [part(['header', 'row'])] }).validate(
+      document
+    )
+  ).not.toThrow()
+  expect(() =>
+    createDocumentSchema({ definitions: [part(['row'])] }).validate(document)
+  ).toThrow(/Conflicting/)
+
+  for (const invalid of [[], [''], ['row', 'row'], Array<string>(1)]) {
+    expect(() => part(invalid)).toThrow(/parent/)
+  }
+})
+
 test('custom nodes declare roles and conflicting declarations do not poison a context', () => {
   const input = { source: '', children: [node('paragraph', [node('custom')])] }
 
-  const custom = defineNode('custom', valid, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  const custom = defineNode({
+    kind: 'custom',
+    data: valid,
+    structure: {
+      role: 'inline',
+      children: { kind: 'leaf' }
+    }
   })
 
   const context = new Document(input, {
-    schema: new DocumentSchema([...definitions, custom]).withUnknownNodes()
+    schema: createDocumentSchema({
+      definitions: [...definitions, custom]
+    }).withUnknownNodes()
   })
 
-  const conflict = defineNode('custom', valid, {
-    role: 'block',
-    children: { kind: 'leaf' }
+  const conflict = defineNode({
+    kind: 'custom',
+    data: valid,
+    structure: {
+      role: 'block',
+      children: { kind: 'leaf' }
+    }
   })
 
   expect(() =>
-    context.withSchema(new DocumentSchema([conflict]).withUnknownNodes())
+    createDocumentSchema({ definitions: [conflict] })
+      .withUnknownNodes()
+      .validate(context)
   ).toThrow(/Conflicting/)
 
   expect(() =>
-    context.withSchema(
-      new DocumentSchema([...definitions, custom]).withUnknownNodes()
-    )
+    createDocumentSchema({
+      definitions: [...definitions, custom]
+    })
+      .withUnknownNodes()
+      .validate(context)
   ).not.toThrow()
 
   expect(() =>
-    context.withSchema(
-      new DocumentSchema([
-        defineNode('custom', () => false, custom.structure)
-      ]).withUnknownNodes()
-    )
+    createDocumentSchema({
+      definitions: [
+        defineNode({
+          kind: 'custom',
+          data: () => false,
+          structure: custom.structure
+        })
+      ]
+    })
+      .withUnknownNodes()
+      .validate(context)
   ).toThrow(/payload/)
 
   expect(() =>
-    context.withSchema(
-      new DocumentSchema([...definitions, custom]).withUnknownNodes()
-    )
+    createDocumentSchema({
+      definitions: [...definitions, custom]
+    })
+      .withUnknownNodes()
+      .validate(context)
   ).not.toThrow()
 })
 
@@ -165,19 +353,19 @@ test('all source nodes are snapshotted before a user validator executes', () => 
   const children = [child]
   const parent = node('paragraph', children)
 
-  const mutate = defineNode(
-    'paragraph',
-    () => {
+  const mutate = defineNode({
+    kind: 'paragraph',
+    data: () => {
       child.kind = 'list'
       children.push(node('unknown'))
       return true
     },
-    definitions[1]!.structure
-  )
+    structure: definitions[1]!.structure
+  })
 
   const context = new Document(
     { source: '', children: [parent] },
-    { schema: new DocumentSchema([mutate, definitions[0]!]) }
+    { schema: createDocumentSchema({ definitions: [mutate, definitions[0]!] }) }
   )
 
   expect(context.children[0]!.children!.map(node => node.kind)).toEqual([
@@ -188,9 +376,13 @@ test('all source nodes are snapshotted before a user validator executes', () => 
 test('definition metadata is copied and mutable structural definitions are revalidated', () => {
   const roles: ('inline' | 'block')[] = ['inline']
 
-  const definition = defineNode('parent', valid, {
-    role: 'block',
-    children: { kind: 'roles', roles, nonempty: false }
+  const definition = defineNode({
+    kind: 'parent',
+    data: valid,
+    structure: {
+      role: 'block',
+      children: { kind: 'roles', roles, nonempty: false }
+    }
   })
 
   roles.push('block')
@@ -214,15 +406,87 @@ test('definition metadata is copied and mutable structural definitions are reval
 
   const context = new Document(
     { source: '', children: [node('text')] },
-    { schema: new DocumentSchema([external]) }
+    { schema: createDocumentSchema({ definitions: [external] }) }
   )
 
-  context.withSchema(new DocumentSchema([external]))
+  createDocumentSchema({ definitions: [external] }).validate(context)
   expect(calls).toBe(2)
   external.validateData = () => false
 
-  expect(() => context.withSchema(new DocumentSchema([external]))).toThrow(
-    /payload/
+  expect(() =>
+    createDocumentSchema({ definitions: [external] }).validate(context)
+  ).toThrow(/payload/)
+})
+
+test('a derived document cannot hide records from schema or limit checks', () => {
+  class FilteredDocument extends Document {
+    override walk() {
+      return super.walk([])
+    }
+
+    override get nodeCount() {
+      return 0
+    }
+  }
+
+  const input = { source: '', children: [node('wrapper', [node('unknown')])] }
+  const schema = createDocumentSchema({
+    definitions: [defineNode({ kind: 'wrapper', data: valid })]
+  })
+
+  expect(() => new FilteredDocument(input, { schema })).toThrow(
+    expect.objectContaining({
+      path: '$.children[0].children[0]',
+      nodePath: [0, 0]
+    })
+  )
+
+  const filtered = new FilteredDocument(input)
+  expect(() =>
+    createDocument({
+      input: filtered,
+      schema: schema.withUnknownNodes(),
+      limits: { ...documentLimits, nodes: 1 }
+    })
+  ).toThrow(expect.objectContaining({ resource: 'nodes', limit: 1, actual: 2 }))
+})
+
+test('explicit locations keep the full path and ordered, immutable ancestors', () => {
+  const first = node('paragraph', [node('text')])
+  const second = node('paragraph', [node('text'), node('text')])
+  const document = new Document({ source: '', children: [first, second] })
+  const root = document.children[1]!
+  const location = document.location(root.children[1]!)
+
+  expect(location).toEqual({
+    ancestors: [root],
+    index: 1,
+    path: '$.children[1].children[1]'
+  })
+  expect(Object.isFrozen(location)).toBe(true)
+  expect(Object.isFrozen(location.ancestors)).toBe(true)
+  expect(document.location(root).path).toBe('$.children[1]')
+})
+
+test('parent constraints and diagnostics use the stored tree even in a derived view', () => {
+  class ProjectedDocument extends Document {
+    override parentOf() {
+      return this.nodeAt(0)
+    }
+
+    override location(): never {
+      throw new Error('Location is unavailable in this view')
+    }
+  }
+
+  const schema = createDocumentSchema({ definitions })
+  const input = {
+    source: '',
+    children: [node('list', [node('item')]), node('item')]
+  }
+
+  expect(() => new ProjectedDocument(input, { schema })).toThrow(
+    expect.objectContaining({ path: '$.children[1]', nodePath: [1] })
   )
 })
 
@@ -232,33 +496,54 @@ test('reentrant validators cannot drop a structure while leaving its cached iden
     children: [node('trigger'), node('parent', [node('custom')])]
   })
 
-  const parent = defineNode('parent', valid, {
-    role: 'block',
-    children: { kind: 'roles', roles: ['opaque'], nonempty: false }
+  const parent = defineNode({
+    kind: 'parent',
+    data: valid,
+    structure: {
+      role: 'block',
+      children: { kind: 'roles', roles: ['opaque'], nonempty: false }
+    }
   })
 
-  const trigger = defineNode('trigger', () => {
-    context.withSchema(new DocumentSchema([parent]).withUnknownNodes())
-    return true
+  const trigger = defineNode({
+    kind: 'trigger',
+    data: () => {
+      createDocumentSchema({ definitions: [parent] })
+        .withUnknownNodes()
+        .validate(context)
+      return true
+    }
   })
 
   expect(() =>
-    context.withSchema(new DocumentSchema([trigger]).withUnknownNodes())
+    createDocumentSchema({ definitions: [trigger] })
+      .withUnknownNodes()
+      .validate(context)
   ).toThrow(/not reentrant/)
 
-  context.withSchema(new DocumentSchema([parent]).withUnknownNodes())
+  createDocumentSchema({ definitions: [parent] })
+    .withUnknownNodes()
+    .validate(context)
 
-  const custom = defineNode('custom', valid, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  const custom = defineNode({
+    kind: 'custom',
+    data: valid,
+    structure: {
+      role: 'inline',
+      children: { kind: 'leaf' }
+    }
   })
 
   expect(() =>
-    context.withSchema(new DocumentSchema([parent, custom]).withUnknownNodes())
+    createDocumentSchema({ definitions: [parent, custom] })
+      .withUnknownNodes()
+      .validate(context)
   ).toThrow(/Invalid node children/)
 
   expect(() =>
-    context.withSchema(new DocumentSchema([parent]).withUnknownNodes())
+    createDocumentSchema({ definitions: [parent] })
+      .withUnknownNodes()
+      .validate(context)
   ).not.toThrow()
 })
 
@@ -278,7 +563,7 @@ test('owned definitions retain the same metadata values that were checked', () =
     }
   } as NodeStructure
 
-  const definition = defineNode('custom', valid, structure)
+  const definition = defineNode({ kind: 'custom', data: valid, structure })
 
   expect(definition.structure).toEqual({
     role: 'inline',

@@ -1,5 +1,5 @@
 use super::scan::{block_lines, scan_from};
-use super::{BlockInput, BlockMatch, DraftNode, LineIndex, Lines};
+use super::{BlockInput, CompletedBlock, ContainerInput, DraftNode, LineIndex, Lines};
 use crate::rules::Budget;
 use crate::source::{SourceView, ViewRange};
 use crate::{AnyPayload, ParseError};
@@ -82,7 +82,7 @@ impl Projection {
     }
 }
 
-impl BlockInput<'_> {
+impl ContainerInput<'_> {
     /// The prefix classifier must depend only on the given line and its
     /// lookahead. Sibling containers can then share the projected lines.
     pub fn prefixed(
@@ -90,11 +90,7 @@ impl BlockInput<'_> {
         payload: AnyPayload,
         classify: Classify,
         budget: &mut Budget,
-    ) -> Result<BlockMatch, ParseError> {
-        if !self.container {
-            return Err(ParseError::InternalError);
-        }
-
+    ) -> Result<CompletedBlock, ParseError> {
         budget.nesting(self.depth + 1)?;
 
         let projection = match self.prefixes.take() {
@@ -108,14 +104,13 @@ impl BlockInput<'_> {
             lines: Lines::new(&projection.lines),
             start: LineIndex::new(offset),
             first: LineIndex::new(offset),
-            grammar: self.grammar,
+            rules: self.rules,
             depth: self.depth + 1,
             continuations: &projection.continuations,
-            container: false,
             prefixes: &projection.nested,
         };
         let children = scan_from(child, budget)?;
-        let stop = offset + children.len();
+        let stop = offset + children.consumed_lines();
         let stop = if stop >= projection.lines.len() {
             projection.ranges.len()
         } else {
@@ -143,6 +138,6 @@ impl BlockInput<'_> {
 
         let node = DraftNode::new(self.span_until(end)?, payload, children.into_content())
             .with_syntax(syntax);
-        Ok(BlockMatch::node(end, node))
+        Ok(CompletedBlock::node(end, node))
     }
 }

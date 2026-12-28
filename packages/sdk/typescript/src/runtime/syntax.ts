@@ -1,4 +1,5 @@
 import type {
+  SyntaxDocument as CoreSyntaxDocument,
   DeepReadonly,
   DocumentLimits,
   DocumentSchema,
@@ -6,7 +7,12 @@ import type {
   NodeVariant,
   Span
 } from '@traq-flavored-markdown/core'
-import { Document, type FlatInput } from '@traq-flavored-markdown/core/spi'
+import {
+  Document,
+  type FlatInput,
+  hasSyntax,
+  syntaxOwner
+} from '@traq-flavored-markdown/core/spi'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 
 import {
@@ -16,13 +22,10 @@ import {
   type SyntaxSpan,
   isSyntaxRecords
 } from '../generated/protocol.js'
+import { MarkdownError } from './errors.js'
 
-export interface SyntaxDocument<
-  V extends NodeVariant = NodeVariant
-> extends Document<V> {
-  readonly detachedMarkers: readonly DeepReadonly<SyntaxMarker>[]
-  syntaxFor(node: Node): DeepReadonly<SourceSyntax> | undefined
-}
+export type SyntaxDocument<V extends NodeVariant = NodeVariant> =
+  CoreSyntaxDocument<V, DeepReadonly<SourceSyntax>, DeepReadonly<SyntaxMarker>>
 
 class OwnedSyntaxDocument<V extends NodeVariant>
   extends Document<V>
@@ -30,13 +33,17 @@ class OwnedSyntaxDocument<V extends NodeVariant>
 {
   readonly #syntax: DeepReadonly<SyntaxRecords>
 
+  static owns(document: Document) {
+    return #syntax in document
+  }
+
   constructor(
-    flat: FlatInput,
+    input: FlatInput,
     schema: DocumentSchema<V>,
     limits: Readonly<DocumentLimits>,
     syntax: unknown
   ) {
-    super(flat, { schema, limits })
+    super(input, { schema, limits })
     this.#syntax = snapshotSyntax(this, syntax)
   }
 
@@ -46,6 +53,22 @@ class OwnedSyntaxDocument<V extends NodeVariant>
 
   syntaxFor(node: Node) {
     return this.#syntax.nodes[this.indexOf(node)] ?? undefined
+  }
+}
+
+export function requireSyntax(document: Document) {
+  if (!hasSyntax(document)) {
+    throw new MarkdownError({
+      code: 'missing_syntax',
+      message: 'Output requires a document with syntax'
+    })
+  }
+
+  if (!OwnedSyntaxDocument.owns(syntaxOwner(document))) {
+    throw new MarkdownError({
+      code: 'invalid_document',
+      message: 'Output requires syntax validated by this SDK'
+    })
   }
 }
 
@@ -81,9 +104,11 @@ function snapshotSyntax(
     const columns = input.columns ?? undefined
     const text = input.text ?? undefined
 
-    if (
-      input.kind === 'prefix' &&
-      (columns === undefined || text === undefined)
+    if (input.kind === 'prefix') {
+      if (columns === undefined || text === undefined) return fail()
+    } else if (
+      Object.hasOwn(input, 'columns') ||
+      Object.hasOwn(input, 'text')
     ) {
       return fail()
     }

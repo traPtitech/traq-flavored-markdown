@@ -1,9 +1,10 @@
 import {
   type ContractModule,
   type ContractShape,
-  normalizeContracts
+  type ResolvedSchema,
+  contractModule
 } from '../model/ir.ts'
-import { type RawSchema, quoted as q, typeName } from '../model/schema.ts'
+import { quoted as q } from '../model/schema.ts'
 import type { NodeStructure } from '../model/structure.ts'
 import { block, lines, sections, sourceFile } from './source.ts'
 
@@ -65,13 +66,14 @@ function validator(s: ContractShape): string {
   if (s.kind === 'nullable') return 'nullable(' + validator(s.inner) + ')'
 
   if (s.kind === 'array') {
-    return (
-      '(value: unknown) => Array.isArray(value) && value.every(' +
-      validator(s.items) +
-      ')' +
-      (s.minItems !== undefined ? ` && value.length >= ${s.minItems}` : '') +
-      (s.maxItems !== undefined ? ` && value.length <= ${s.maxItems}` : '')
-    )
+    const args = [validator(s.items)]
+
+    if (s.minItems !== undefined || s.maxItems !== undefined) {
+      args.push(String(s.minItems ?? 0))
+    }
+
+    if (s.maxItems !== undefined) args.push(String(s.maxItems))
+    return `arrayOf(${args.join(', ')})`
   }
 
   if (s.kind === 'object') {
@@ -101,7 +103,7 @@ export function emitContractValidators(
   predicates: ReadonlySet<string> = new Set()
 ) {
   return sections(
-    `import {fields,string,boolean,nullable,oneOf} from ${q(fieldsImport)}`,
+    `import {fields,string,boolean,nullable,oneOf,arrayOf} from ${q(fieldsImport)}`,
     [...module.definitions.values()].map(definition =>
       block(
         `function validate${definition.name}(value: unknown): ${predicates.has(definition.name) ? 'value is ' + definition.name : 'boolean'} {`,
@@ -112,16 +114,16 @@ export function emitContractValidators(
 }
 
 export function emitTypeScriptValidators(
-  entries: [string, RawSchema][],
+  entries: [string, ResolvedSchema][],
   fieldsImport = '../fields.js',
   definitionImport = '@traq-flavored-markdown/core',
   structures: Readonly<Record<string, NodeStructure | undefined>> = {}
 ) {
   const used = new Set()
-  const module = normalizeContracts(entries.map(([, schema]) => schema))
+  const module = contractModule(entries.map(([, schema]) => schema))
 
   for (const [, schema] of entries) {
-    const name = typeName(schema).toLowerCase()
+    const name = schema.name.toLowerCase()
     if (used.has(name)) {
       throw new Error('Duplicate generated payload type: ' + name)
     }
@@ -130,12 +132,12 @@ export function emitTypeScriptValidators(
   }
 
   const names = Object.fromEntries(
-    entries.map(([name, schema]) => [typeName(schema), name])
+    entries.map(([name, schema]) => [schema.name, name])
   )
   return sourceFile(
     lines(
       '// Generated from Rust node payload types. Do not edit.',
-      `import { defineNode, DocumentSchema, type DeepReadonly } from ${q(definitionImport)}`,
+      `import { createDocumentSchema, defineNode, type DeepReadonly } from ${q(definitionImport)}`,
       emitContractValidators(module, fieldsImport, new Set(Object.keys(names)))
     ),
     `export const names = Object.freeze(${q(names)} as const)`,
@@ -143,13 +145,13 @@ export function emitTypeScriptValidators(
       'export const definitions = Object.freeze({',
       lines(
         entries.map(([key, schema]) => {
-          const name = typeName(schema)
-          return `${name}: defineNode(names.${name}, validate${schema.title}${structures[key] ? ', ' + q(structures[key]) : ''}),`
+          const name = schema.name
+          return `${name}: defineNode({ kind: names.${name}, data: validate${schema.name}${structures[key] ? ', structure: ' + q(structures[key]) : ''} }),`
         })
       ),
       '})'
     ),
-    'export const schema = new DocumentSchema<NodeVariant>(Object.values(definitions))',
+    'export const schema = createDocumentSchema<NodeVariant>({ definitions: Object.values(definitions) })',
     lines(
       '// Check this payload only; children can still contain unknown nodes.',
       block(

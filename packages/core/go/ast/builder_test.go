@@ -40,7 +40,7 @@ func BuildDocument(source string, factory func(string) Payload, roots ...NodeInp
 		return nil, err
 	}
 
-	return &Document{source: source, records: builder.records}, nil
+	return &Document{source: source, records: builder.records, payloadTypes: builder.payloadTypes}, nil
 }
 
 type documentBuilder struct {
@@ -119,7 +119,7 @@ func (b *documentBuilder) snapshotPayload(data Payload, path string) (payloadDat
 
 	b.remainingJSONBytes -= len(raw)
 	if b.remainingJSONBytes < 0 {
-		return payloadData{}, limit(path, "payload_bytes")
+		return payloadData{}, limit(path, "payload_bytes", maxJSONBytes, uint64(maxJSONBytes-b.remainingJSONBytes))
 	}
 
 	if string(raw) == "null" || contract.ValidateJSON(raw) != nil {

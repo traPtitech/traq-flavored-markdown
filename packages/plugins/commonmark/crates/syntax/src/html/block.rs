@@ -1,12 +1,9 @@
 use super::tags;
-use markdown_parser::rules::block::LineIndex;
 
 use markdown_parser::AnyPayload;
 use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::BlockInput;
-use markdown_parser::rules::block::BlockMatch;
-use markdown_parser::rules::block::DraftNode;
+use markdown_parser::rules::block::{BlockInput, BlockStart, DraftNode, LineIndex};
 
 use regex::Regex;
 use std::sync::LazyLock;
@@ -95,7 +92,7 @@ fn closes(kind: HtmlBlockKind, line: &str) -> bool {
 pub(super) fn parse(
     input: &BlockInput<'_>,
     budget: &mut Budget,
-) -> Result<Option<BlockMatch>, ParseError> {
+) -> Result<Option<BlockStart>, ParseError> {
     let Some(kind) = start(input.current()) else {
         return Ok(None);
     };
@@ -103,9 +100,9 @@ pub(super) fn parse(
     let end = block_end(input, kind, budget)?;
     let range = input.lines[input.start].start..input.lines[end - 1].end;
     let literal = input.source.literal(range.clone())?.into_owned();
-    let span = input.source.span_for(range.start..range.end)?;
+    let span = input.source.source_span(range.start..range.end)?;
 
-    Ok(Some(BlockMatch::node(
+    Ok(Some(BlockStart::node(
         end,
         DraftNode::leaf(
             span,

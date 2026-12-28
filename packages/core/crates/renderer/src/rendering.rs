@@ -123,17 +123,17 @@ impl Output<'_> {
             return Err(Error::ResourceLimit {
                 resource: "output_bytes",
                 limit: self.limits.output_bytes,
+                actual: self.text.len().checked_add(value.len()),
             });
         }
 
-        let work = self
-            .work
-            .get()
-            .checked_add(value.len())
+        let actual = self.work.get().checked_add(value.len());
+        let work = actual
             .filter(|work| *work <= self.limits.work_bytes)
             .ok_or(Error::ResourceLimit {
                 resource: "work_bytes",
                 limit: self.limits.work_bytes,
+                actual,
             })?;
 
         self.work.set(work);

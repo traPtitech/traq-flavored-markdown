@@ -1,8 +1,11 @@
 # Testing and compatibility
 
-Run `bun run check` before submitting a broad change. CI splits its checks
-across jobs. TypeScript, corpus, architecture, and package checks run on Ubuntu
-and Windows; the remaining checks run on Ubuntu.
+Run `bun run check` before submitting a broad change. CI runs TypeScript,
+corpus and package checks on Ubuntu and Windows. Both platforms also verify
+Rust, Go and TypeScript dependency boundaries. Gradle checks Kotlin production
+dependencies in the Ubuntu JVM job. CI runs the [public examples](../examples/traq)
+in all four languages. Run them locally with `bun run examples` after building
+the workspace.
 
 `bun run test:rust` first builds each workspace library independently with every
 combination of its declared features, then runs the workspace tests and doctests
@@ -27,7 +30,7 @@ reasoned `allow` when a shared file legitimately differs across build targets.
 | -------------------------- | ------------------------------------------------------------------------ |
 | Formatting-only change     | `bun run format:check`                                                   |
 | TypeScript implementation  | `bun run typecheck` and the relevant package test command                |
-| Rust contracts or grammar  | `bun run build`, review generated files, then `bun run check`            |
+| Rust contracts or grammar  | `bun run generate`, review generated files, then `bun run check`         |
 | Go or Wasm behavior        | Build first, then run the affected Go tests                              |
 | Go module dependencies     | `bun run check:go-mod-tidy`                                              |
 | Go module distribution     | `bun run check:go-consumer` after building the SDK                       |
@@ -47,7 +50,7 @@ digest. A separate Vue consumer installs only `vue`,
 direct dependencies. It type-checks the component props and runs the editor
 with the bundled parser in Bun and Node.js.
 
-Go tests execute the built Wasm. If the artifact changes, use `-count=1` for an
+Go tests execute the tracked Wasm. If the artifact changes, use `-count=1` for an
 individual Go test invocation to avoid stale cache results.
 
 `check:go-mod-tidy` runs `go mod tidy` on a temporary copy of each workspace Go
@@ -57,8 +60,10 @@ check resolve the root module before the release tag exists.
 
 `check:go-consumer` creates a temporary module with `GOWORK=off`. It checks
 the standalone SDK's dependency graph, then exercises the root `tfm` package,
-typed plugin payloads, and bundled Wasm. The release workflow repeats the
-check against the published tag.
+typed plugin payloads, and bundled Wasm. CI tests the Wasm from the checkout.
+The release workflow runs the check against the local release candidate before
+tagging. See the [release guide](maintainers/releasing.md) for the optional
+remote check.
 
 ## Generated sources
 
@@ -67,7 +72,15 @@ managed output paths and contents with the checkout. The full check performs
 the same check and compares the tracked Go Wasm's source fingerprint, semantic
 contract, and ABI with the newly built SDK artifact. Generated TypeScript, Go,
 and Kotlin files and `packages/runtimes/traq/go/parser.wasm` are committed.
-Review their diffs and regenerate them from their sources.
+Run `bun run generate` to update them and review the diff. Toolchains can
+produce different binary hashes for the same source and ABI. The external
+Go consumer loads the tracked bytes, compiles v1, parses a message, processes
+its syntax document and checks resource cleanup.
+
+The Wasm fingerprint covers runtime sources and their build inputs. Put tests
+of the public wire and grammar APIs in [the Wasm integration tests](../packages/runtimes/traq/crates/wasm/tests)
+so fixture changes stay independent of runtime provenance. Keep tests of
+private state next to the implementation.
 
 ## Resource-specific suites
 
@@ -132,7 +145,7 @@ fixture notes. Released grammar IDs retain their accepted meaning.
 Fixtures contain no production messages or credentials. Private corpus data
 belongs in ignored `.private` directories. The [corpus tool](../tools/corpus/README.md)
 documents collection, comparison, synthetic samples, and its self-contained
-report. Native Rust and Go/Wasm run the frozen plain-text corpus.
+report. Native Rust, Go/Wasm, TypeScript/Wasm and Kotlin/JVM run the frozen plain-text corpus.
 TypeScript/Wasm covers extraction, and TypeScript covers HTML rendering.
 The [Kotlin integration tests](../tests/integration/kotlin/src/jvmTest/kotlin/CompatibilityTest.kt)
 check source spans, block and inline tree shapes and plain text with
@@ -155,18 +168,23 @@ The grammar's generated-source tests compare normal parsing with syntax capture
 and check recursive shape and UTF-8 span boundaries. Go document fuzzing checks
 codec round trips and immutable snapshots.
 
-Run performance comparisons on the same machine and toolchain:
+Use the same machine and toolchain for performance comparisons. Build the
+TypeScript packages before running the renderer benchmark.
 
 ```sh
 cargo test -p traq-markdown-wasm --release benchmark_pipeline_stages -- --ignored --nocapture
+node packages/runtimes/traq/scripts/benchmark-renderer.ts
 cd packages/core/go
-go test ./ast -run '^$' -bench 'Benchmark(DecodeDocument|DocumentTransport)$' -benchmem
+go test ./ast -run '^$' -bench 'Benchmark(DecodeDocument|DocumentTransfer)$' -benchmem
 go test ./ast -run '^$' -fuzz '^FuzzDocumentRoundtrip$' -fuzztime=30s
 ```
 
 The native benchmark measures parse, syntax capture, codec, and processing stages
-separately. Go benchmarks cover wide/deep documents and repeated transport. These
-are manual comparison baselines; timings depend on the host.
+separately. The Node benchmark reports median elapsed time and V8 allocation
+per call on pre-parsed wide and deeply nested inputs. The Go transfer
+benchmark measures frame decoding, reuse with the original layout, conversion
+to another layout and validation against a receiving payload factory.
+Timings depend on the host.
 
 The engine's plain input model and reference codec require only built TypeScript.
 Run `bun run --cwd packages/editor/engine test typescript/tests/model/editor.test.ts`

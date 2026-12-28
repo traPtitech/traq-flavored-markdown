@@ -70,7 +70,7 @@ impl Output {
 
                 // The fallback has bounded, static text even for custom serializers.
                 let error = if error.resource() == Some("json_bytes") {
-                    Error::limit("output_bytes")
+                    Error::limit("output_bytes", MAX_OUTPUT, None)
                 } else {
                     Error::new(ErrorCode::InternalError, "response serialization failed")
                 };
@@ -131,6 +131,8 @@ mod tests {
         let reply: serde_json::Value = serde_json::from_slice(&io.bytes).unwrap();
 
         assert_eq!(reply["error"]["resource"], "output_bytes");
+        assert_eq!(reply["error"]["limit"], MAX_OUTPUT);
+        assert!(reply["error"].get("actual").is_none());
         assert!(reply["error"]["message"].is_string());
         assert!(io.bytes.len() <= MAX_OUTPUT);
     }
@@ -160,6 +162,7 @@ mod tests {
             let reply: serde_json::Value = serde_json::from_slice(&io.bytes).unwrap();
 
             assert_eq!(reply["error"]["resource"], "output_bytes");
+            assert_eq!(reply["error"]["limit"], MAX_OUTPUT);
         }
 
         io.reply_binary(encode_projections(

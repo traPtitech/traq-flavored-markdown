@@ -12,12 +12,41 @@ import { nativeContractId } from '../../../packages/runtimes/traq/scripts/native
 import { nodeContractsDirectory } from '../../../packages/runtimes/traq/scripts/node-contracts.js'
 import { goPayload } from '../../contracts/emitters/go.js'
 import { emitTypeScriptValidators } from '../../contracts/emitters/typescript-validators.js'
+import type { ResolvedSchema } from '../../contracts/model/ir.js'
 import { parseArtifactManifest } from '../../contracts/model/manifest.js'
-import { type Shape, shape } from '../../contracts/model/schema.js'
+import { parseSchema } from '../../contracts/model/read-schema.js'
+import { type Shape, expandSchema } from '../../contracts/model/schema.js'
+import { documentFormat } from '../../contracts/tests/document-format.js'
+import { object, ref, schema } from '../../contracts/tests/fixtures.js'
 
 const manifest = parseArtifactManifest(
   await file(path.join(nodeContractsDirectory(), 'contracts.json')).json()
 )
+
+function fieldOf(contract: ResolvedSchema, name: string) {
+  if (contract.shape.kind !== 'object') {
+    throw new Error(`Expected object contract: ${contract.name}`)
+  }
+
+  const field = contract.shape.fields.find(field => field.name === name)
+  if (!field) throw new Error(`Missing field: ${contract.name}.${name}`)
+
+  return field
+}
+
+test('the exported binary frame matches the reference and participates in native identity', () => {
+  expect(manifest.documentFormat).toEqual(documentFormat)
+
+  const changed = {
+    ...manifest,
+    documentFormat: {
+      ...documentFormat,
+      markers: [...documentFormat.markers].reverse()
+    }
+  }
+
+  expect(nativeContractId(changed)).not.toBe(nativeContractId(manifest))
+})
 
 test('the native contract identifies node schemas across Wasm builds', () => {
   const baseline = nativeContractId(manifest)
@@ -31,9 +60,8 @@ test('the native contract identifies node schemas across Wasm builds', () => {
   changed.limits.memoryBytes *= 2
   expect(nativeContractId(changed)).toBe(baseline)
 
-  changed.nodes['commonmark.link']!.schema.properties!.destination = {
-    type: 'string'
-  }
+  const link = changed.nodes['commonmark.link']!.schema
+  fieldOf(link, 'destination').shape = { kind: 'string' }
 
   expect(nativeContractId(changed)).not.toBe(baseline)
 })
@@ -41,10 +69,7 @@ test('the native contract identifies node schemas across Wasm builds', () => {
 test('the native contract covers preparation and prepared execution', () => {
   const baseline = nativeContractId(manifest)
   const changed = structuredClone(manifest)
-  changed.processing.ProjectionOptions!.properties!.syntax = {
-    type: 'boolean',
-    default: true
-  }
+  fieldOf(changed.processing.ProjectionOptions!, 'syntax').default = true
   expect(nativeContractId(changed)).not.toBe(baseline)
 
   const incomplete = structuredClone(manifest)
@@ -52,44 +77,59 @@ test('the native contract covers preparation and prepared execution', () => {
   expect(() => nativeContractId(incomplete)).toThrow('parsePrepared')
 })
 
-function example(s: Shape): unknown {
-  if (s.kind === 'string') return 'value'
-  if (s.kind === 'integer' || s.kind === 'number') return s.min
-  if (s.kind === 'boolean') return false
-  if (s.kind === 'enum') return s.values[0]
-  if (s.kind === 'literal') return s.value
-  if (s.kind === 'nullable') return null
-  if (s.kind === 'array') return [example(s.items)]
-  if (s.kind === 'union') {
-    const [variant] = s.variants
+function exampleObject(
+  shape: Extract<Shape, { kind: 'object' }>
+): Record<string, unknown> {
+  return Object.fromEntries(
+    shape.fields.map(field => [field.name, example(field.shape)])
+  )
+}
+
+function example(shape: Shape): unknown {
+  if (shape.kind === 'string') return 'value'
+  if (shape.kind === 'integer' || shape.kind === 'number') return shape.min
+  if (shape.kind === 'boolean') return false
+  if (shape.kind === 'enum') return shape.values[0]
+  if (shape.kind === 'literal') return shape.value
+  if (shape.kind === 'nullable') return null
+  if (shape.kind === 'array') return [example(shape.items)]
+  if (shape.kind === 'union') {
+    const [variant] = shape.variants
     if (!variant) throw new Error('Empty example union')
 
     return example(variant)
   }
-  if (s.kind !== 'object') throw new Error('Unsupported example shape')
 
-  return Object.fromEntries(s.fields.map(f => [f.name, example(f.shape)]))
+  return exampleObject(shape)
 }
 
 test('generated optional TypeScript guards enforce every exported payload shape', () => {
-  for (const [name, schema] of Object.entries(manifest.nodes).map(
-    ([key, value]): [string, { required?: string[] }] => [key, value.schema]
-  )) {
-    const valid = example(shape(schema)) as Record<string, unknown>,
-      check = Object.values(definitions).find(
-        definition => definition.kind === name
-      )?.validateData
+  for (const [name, node] of Object.entries(manifest.nodes)) {
+    const payload = expandSchema(node.schema)
+    if (payload.kind !== 'object') {
+      throw new Error(`Expected object payload: ${name}`)
+    }
+
+    const valid = exampleObject(payload)
+    const check = Object.values(definitions).find(
+      definition => definition.kind === name
+    )?.validateData
     if (!check) throw new Error(`Missing generated validator: ${name}`)
 
     expect(check(valid)).toBeTruthy()
     expect(check({ ...valid, unexpected: true })).toBeFalsy()
     expect(check(null)).toBeFalsy()
 
-    for (const field of schema.required ?? []) {
-      const missing: Record<string, unknown> = { ...valid }
-      delete missing[field]
+    for (const field of payload.fields) {
+      if (!field.required) continue
+
+      const missing = { ...valid }
+      delete missing[field.name]
+
+      const wrongType = field.shape.kind === 'array' ? {} : []
       expect(check(missing)).toBeFalsy()
-      expect(check({ ...valid, [field]: [] })).toBeFalsy()
+      expect(check({ ...valid, [field.name]: wrongType })).toBeFalsy()
+      expect(check({ ...valid, [field.name]: undefined })).toBeFalsy()
     }
   }
 
@@ -110,51 +150,57 @@ test('generated optional TypeScript guards enforce every exported payload shape'
 test('schema extensions cannot change the SDK type guard or public definitions', () => {
   const candidate = { kind: 'forged', data: {}, span: { start: 0, end: 0 } }
   expect(sdkSchema.isKnownNode(candidate)).toBe(false)
-  const extended = sdkSchema.extend([defineNode('forged', () => true)])
+  const extended = sdkSchema.extend({
+    definitions: [defineNode({ kind: 'forged', data: () => true })]
+  })
   expect(extended.isKnownNode(candidate)).toBe(true)
   expect(sdkSchema.isKnownNode(candidate)).toBe(false)
   expect(Object.isFrozen(definitions)).toBe(true)
   expect(Object.values(definitions).every(Object.isFrozen)).toBe(true)
 })
 
-test('unsupported schema constraints fail generation instead of weakening validation', () => {
-  const schema = {
-    title: 'Example',
-    type: 'object',
-    additionalProperties: false,
-    properties: { value: { type: 'string', pattern: 'secret' } },
-    required: ['value']
-  }
-
-  expect(() => emitTypeScriptValidators([['test/example@1', schema]])).toThrow(
-    /Unsupported schema keyword/
-  )
-
-  expect(() => goPayload('test/example@1', schema)).toThrow(
-    /Unsupported schema keyword/
-  )
+test('the contract reader rejects unsupported constraints and invalid references before generation', () => {
+  const root = schema('Example', object({ value: ref('Value') }))
+  const parse = (shape: unknown) =>
+    parseSchema(
+      {
+        ...root,
+        definitions: [{ name: 'Value', shape }]
+      },
+      'example'
+    )
 
   for (const unsupported of [
-    { type: ['string', 'null'], enum: ['restricted', null] },
-    { type: 'string', anyOf: [{ type: 'string' }, { type: 'null' }] },
-    { $ref: '#/$defs/Value', type: 'boolean' },
-    { anyOf: [{ type: 'string' }, { type: 'null', enum: [null] }] }
+    { kind: 'string', pattern: 'secret' },
+    {
+      kind: 'nullable',
+      inner: { kind: 'string' },
+      values: ['restricted', null]
+    },
+    { kind: 'string', inner: { kind: 'boolean' } },
+    { kind: 'reference', name: 'Value', value: 'ignored' },
+    { kind: 'nullable', inner: { kind: 'enum', values: [null] } }
   ]) {
-    expect(() => shape(unsupported)).toThrow()
+    expect(() => parse(unsupported)).toThrow('example.definitions')
   }
 
-  const recursive = { $ref: '#/$defs/Value' }
-
-  expect(() => shape(recursive, { $defs: { Value: recursive } })).toThrow(
-    /Recursive payload schemas/
+  expect(() => parseSchema(root, 'example')).toThrow('unresolved reference')
+  expect(() => parse(object({ next: ref('Value') }))).toThrow(
+    'recursive reference'
   )
+})
 
-  const plain = { ...schema, properties: { value: { type: 'string' } } }
+test('payload generators accept parsed definitions and reject duplicate TypeScript names', () => {
+  const plain = parseSchema(
+    schema('Example', object({ value: { kind: 'string' } })),
+    'example'
+  )
+  expect(() => goPayload('test/example@1', plain)).not.toThrow()
 
   expect(() =>
     emitTypeScriptValidators([
       ['test/example@1', plain],
-      ['other/example@1', { ...plain, title: 'ExampleData' }]
+      ['other/example@1', { ...plain, name: 'ExampleData' }]
     ])
   ).not.toThrow()
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -13,6 +14,64 @@ func (*binaryPayload) NodePayload() {}
 func binaryFactory(string) Payload  { return new(binaryPayload) }
 
 var textLayout = LayoutOptions{SourceText: SourceTextLayout{Kind: "commonmark.text", Field: "value"}}
+
+func TestChoiceUsesSharedLiteralAndPreservesIndices(t *testing.T) {
+	const schema = `[["style",{"choice":[
+		{"object":[["$tag",{"literal":"plain"}]]},
+		{"object":[["flag","boolean"],["$tag",{"literal":"active"}]]}
+	]}]]`
+	const source = `{"source":"","children":[{"kind":"style","span":{"start":0,"end":0},"data":{"$tag":"active","flag":true}}]}`
+
+	for _, name := range []string{"type", "kind"} {
+		layout, err := CompileLayout([]byte(strings.ReplaceAll(schema, "$tag", name)), LayoutOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		doc, err := DecodeDocument([]byte(strings.ReplaceAll(source, "$tag", name)), binaryFactory)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		frame, err := layout.Encode(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if payload := frame[headerSize+recordSize:]; payload != "\x01\x01" {
+			t.Fatalf("unexpected %s payload: %x", name, payload)
+		}
+
+		decoded, err := layout.Decode([]byte(frame), "", binaryFactory)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		payload, ok, err := PayloadAs[binaryPayload](decoded.Children()[0])
+		if err != nil || !ok || payload[name] != "active" || payload["flag"] != true {
+			t.Fatalf("unexpected %s payload: %+v %v", name, payload, err)
+		}
+	}
+}
+
+func TestChoiceRequiresOneConsistentAndUniqueLiteralPerObject(t *testing.T) {
+	for _, branches := range []string{
+		`[]`,
+		`[{"literal":"plain"}]`,
+		`[{"object":[["kind","string"]]}]`,
+		`[{"object":[["kind",{"literal":""}]]}]`,
+		`[{"object":[["kind",{"literal":"a"}],["kind","string"]]}]`,
+		`[{"object":[["kind",{"literal":"a"}],["type",{"literal":"b"}]]}]`,
+		`[{"object":[["kind",{"literal":"plain"}]]},{"object":[["type",{"literal":"active"}]]}]`,
+		`[{"object":[["kind",{"literal":"plain"}]]},{"object":[["kind",{"literal":"plain"}]]}]`,
+		`[{"object":[["nested",{"object":[["kind",{"literal":"plain"}]]}]]}]`,
+	} {
+		schema := `[["style",{"choice":` + branches + `}]]`
+		if _, err := CompileLayout([]byte(schema), LayoutOptions{}); err == nil {
+			t.Errorf("accepted invalid choice: %s", branches)
+		}
+	}
+}
 
 func TestLayoutRoundTrip(t *testing.T) {
 	l, err := CompileLayout([]byte(`[["commonmark.text",{"object":[["value","string"]]}],["custom",{"object":[["items",{"array":{"choice":[{"object":[["type",{"literal":"amount"}],["value","float"]]},{"object":[["type",{"literal":"flag"}],["value","boolean"]]}]}}],["size","uint"],["label",{"nullable":"string"}],["color",{"variants":["red","blue"]}]]}]]`), textLayout)
@@ -43,6 +102,14 @@ func TestLayoutRoundTrip(t *testing.T) {
 	var before, after any
 	if json.Unmarshal(raw, &before) != nil || json.Unmarshal(decoded.JSON(), &after) != nil || !reflect.DeepEqual(before, after) {
 		t.Fatal(string(decoded.JSON()))
+	}
+
+	if l.Owns(d) || !l.Owns(decoded) {
+		t.Fatal("only the decoded document belongs to this layout")
+	}
+
+	if _, err := l.EncodeFor(decoded, func(string) Payload { return nil }); err == nil {
+		t.Fatal("a matching layout bypassed the receiving factory")
 	}
 
 	cached, err := l.Encode(decoded)

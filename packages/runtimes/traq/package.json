@@ -48,10 +48,6 @@
       "types": "./dist/nodes.d.ts",
       "import": "./dist/nodes.js"
     },
-    "./editor": {
-      "types": "./dist/editor.d.ts",
-      "import": "./dist/editor.js"
-    },
     "./adapters": {
       "types": "./dist/adapters.d.ts",
       "import": "./dist/adapters.js"
@@ -67,7 +63,7 @@
     "build": "bun run scripts/build.ts",
     "build:styles": "bun -e \"await Bun.write('dist/index.css',Bun.file('../../profiles/traq/dist/index.css'))\"",
     "build:ts": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.build.json",
-    "typecheck": "bun run ../../../scripts/tsc.ts -p typescript/tsconfig.build.json --noEmit && bun run ../../../scripts/tsc.ts -p typescript/tsconfig.json"
+    "typecheck": "bun run ../../../scripts/typecheck-package.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.12"

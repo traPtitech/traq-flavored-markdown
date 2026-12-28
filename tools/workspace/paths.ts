@@ -1,12 +1,11 @@
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { type PackageName, owners, packageNames } from './descriptor.ts'
 
 export { packageNames, type PackageName }
 
-export const repositoryRoot = Bun.fileURLToPath(
-  new URL('../../', import.meta.url)
-)
+export const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url))
 
 export const packageRoot = (name: PackageName) =>
   path.join(repositoryRoot, owners[name].directory)

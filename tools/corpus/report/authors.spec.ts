@@ -4,8 +4,8 @@ import { type AuthorKind } from '../protocol/authors.ts'
 import { type DifferenceRow } from '../protocol/comparison.ts'
 import { parseReport } from '../protocol/report.ts'
 import { fixtureMetadata, fixtureRows } from '../testing/fixtures.ts'
+import { initialQuery } from '../viewer/data/query.ts'
 import { ReportRepository } from '../viewer/data/repository.ts'
-import { initialViewerState } from '../viewer/state.ts'
 import { aggregateDifferences } from './aggregate.ts'
 
 test('BOT filtering composes with normalization and search while retaining unknown authors', async () => {
@@ -66,7 +66,7 @@ test('BOT filtering composes with normalization and search while retaining unkno
     )
   })
 
-  const query = { ...initialViewerState.query, excludeBots: true }
+  const query = { ...initialQuery, excludeBots: true }
   const first = await repository.query(query)
   expect(first.rows.map(row => row.source)).toEqual(['human mentions BOT'])
   expect(first.totalHits).toBe(2)

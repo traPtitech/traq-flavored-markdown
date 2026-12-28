@@ -55,10 +55,10 @@ func (d *Document) tree() *Document { return d }
 // Document owns a validated preorder table.
 // The zero value is not a validated document.
 type Document struct {
-	source  string
-	records []record
-	layout  *Layout
-	frame   string
+	source       string
+	records      recordTable
+	payloadTypes []reflect.Type
+	transfer     encodedFrame
 }
 
 // Node is a read-only view into an owned document. Payload decoding produces a
@@ -68,12 +68,13 @@ type Node struct {
 	id  int
 }
 
+type recordTable []record
+
 type record struct {
 	parent, end int
 	kind        string
 	span        Span
 	data        payloadData
-	payloadType reflect.Type
 }
 
 func (n Node) record() record {
@@ -82,6 +83,14 @@ func (n Node) record() record {
 	}
 
 	return n.doc.records[n.id]
+}
+
+func (n Node) payloadType() reflect.Type {
+	if n.doc == nil {
+		return nil
+	}
+
+	return n.doc.payloadTypes[n.id]
 }
 
 // ID is the preorder index shared with syntax records.
@@ -150,7 +159,7 @@ func (n Node) Children() []Node { return n.doc.rangeNodes(n.id+1, n.SubtreeEnd()
 func PayloadAs[T any](node Node) (T, bool, error) {
 	var value T
 	out, ok := any(&value).(Payload)
-	if !ok || reflect.TypeOf(out) != node.record().payloadType {
+	if !ok || reflect.TypeOf(out) != node.payloadType() {
 		return value, false, nil
 	}
 
@@ -160,7 +169,7 @@ func PayloadAs[T any](node Node) (T, bool, error) {
 
 // DecodePayload decodes a detached value of the node's registered payload type.
 func (n Node) DecodePayload(output Payload) error {
-	if n.record().payloadType == nil || reflect.TypeOf(output) != n.record().payloadType {
+	if expected := n.payloadType(); expected == nil || reflect.TypeOf(output) != expected {
 		return invalid("$.data", "payload type does not match "+n.record().kind)
 	}
 

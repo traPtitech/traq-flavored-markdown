@@ -1,4 +1,6 @@
 //! A Rust-owned parser with a small, language-neutral host ABI.
+#![cfg(feature = "runtime")]
+
 mod buffers;
 mod contract;
 mod exports;
@@ -8,9 +10,6 @@ mod memory;
 mod processing_exports;
 mod projections;
 mod rendering;
-
-#[cfg(test)]
-mod benchmarks;
 
 use buffers::IO;
 use traq_markdown_wire as wire;

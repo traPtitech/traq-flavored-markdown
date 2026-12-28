@@ -1,71 +1,96 @@
-import type { DeepReadonly, Node, NodeVariant } from './ast.js'
+import type { DecodedDocument } from './document/input.js'
+import { type DocumentLimits, readDocumentLimits } from './document/limits.js'
 import {
-  type FlatInput,
-  type FlatRecord,
+  type DocumentSnapshot,
   type Location,
-  readDocumentLimits,
+  nodePathAt,
+  positionAt,
   snapshotDocument
 } from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
 import { documentLimits } from './generated/limits.js'
 import type { NodeDefinition } from './nodes.js'
-import { type DocumentSchema, opaqueDocumentSchema } from './schema.js'
+import { DocumentSchema, selectSchema } from './schema.js'
 import type { SourceText } from './source.js'
-import type { DocumentTree } from './spi.js'
+import type { DeepReadonly, Node, NodeVariant } from './tree.js'
 
-export { documentLimits } from './generated/limits.js'
-
-export interface DocumentLimits {
-  sourceBytes: number
-  payloadBytes: number
-  nodes: number
-  depth: number
-}
+export type DocumentInput = DecodedDocument | Document
 
 export interface DocumentOptions<Variant extends NodeVariant = NodeVariant> {
   schema?: DocumentSchema<Variant> | undefined
   limits?: Readonly<DocumentLimits> | undefined
 }
 
-/** Owns a validated snapshot so consumers can share one tree independently of the caller's input. */
+/** Syntax records share ownership and traversal order with the document. */
+export interface SyntaxDocument<
+  Variant extends NodeVariant,
+  Facts,
+  Marker
+> extends Document<Variant> {
+  readonly detachedMarkers: readonly Marker[]
+  syntaxFor(node: Node): Facts | undefined
+}
+
+export const nodePosition = Symbol('nodePosition')
+
+const validating = new WeakSet<DocumentSnapshot>()
+
+/** One schema's view of an immutable snapshot shared by all readers. */
 export class Document<Variant extends NodeVariant = NodeVariant> {
   readonly children: readonly Node<Variant>[]
   readonly source: SourceText
-  #ids: WeakMap<object, number>
-  #records: readonly (FlatRecord & { index: number })[]
-  readonly #depth: number
-  readonly #payloadBytes: number
-  #validated = new Set<DocumentSchema>()
-  #validating = false
+  readonly #snapshot: DocumentSnapshot
+  readonly #schema: DocumentSchema | undefined
 
   constructor(
-    document: DocumentTree | FlatInput,
+    document: DocumentInput,
     options: DocumentOptions<Variant> & { schema: DocumentSchema<Variant> }
   )
 
   constructor(
-    document: DocumentTree | FlatInput,
+    document: DecodedDocument,
     ...options: NodeVariant extends Variant
       ? [options?: Omit<DocumentOptions<Variant>, 'schema'>]
       : never
   )
 
   constructor(
-    document: DocumentTree | FlatInput,
-    {
-      schema = opaqueDocumentSchema as DocumentSchema<Variant>,
-      limits = documentLimits
-    }: DocumentOptions<Variant> = {}
+    document: DocumentInput,
+    { schema, limits }: DocumentOptions<Variant> = {}
   ) {
-    const owned = snapshotDocument(document, limits)
-    this.children = owned.children as unknown as readonly Node<Variant>[]
-    this.source = owned.source
-    this.#ids = owned.ids
-    this.#records = owned.records
-    this.#depth = owned.depth
-    this.#payloadBytes = owned.payloadBytes
+    let previous: DocumentSchema | undefined
 
-    this.withSchema(schema)
+    if (document instanceof Document) {
+      if (limits !== undefined) document.#checkLimits(limits)
+
+      previous = document.#schema
+      this.#snapshot = document.#snapshot
+    } else {
+      this.#snapshot = snapshotDocument(document, limits ?? documentLimits)
+    }
+
+    if (validating.has(this.#snapshot)) {
+      throw new DocumentValidationError('Document validation is not reentrant')
+    }
+
+    if (schema !== undefined) {
+      validating.add(this.#snapshot)
+
+      try {
+        DocumentSchema.validateSnapshot(
+          schema,
+          this.#snapshot.records,
+          previous
+        )
+      } finally {
+        validating.delete(this.#snapshot)
+      }
+    }
+
+    this.#schema = schema
+    this.children = this.#snapshot.children as readonly Node<Variant>[]
+    this.source = this.#snapshot.source
+
     Object.freeze(this)
   }
 
@@ -75,11 +100,15 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   }
 
   get nodeCount() {
-    return this.#records.length
+    return this.#snapshot.records.length
   }
 
   indexOf(value: Node): number {
-    const id = this.#ids.get(value)
+    return this.#indexOf(value)
+  }
+
+  #indexOf(value: Node): number {
+    const id = this.#snapshot.ids.get(value)
     if (id === undefined) {
       throw new TypeError('Node does not belong to this document')
     }
@@ -88,7 +117,7 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   }
 
   nodeAt(id: number): Node<Variant> {
-    const record = this.#records[id]
+    const record = this.#snapshot.records[id]
     if (!Number.isSafeInteger(id) || !record) {
       throw new RangeError('Node ID out of range')
     }
@@ -98,53 +127,50 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   *childrenOf(parent?: Node): Generator<Node<Variant>> {
     const first = parent ? this.indexOf(parent) + 1 : 0
     const end = parent ? this.subtreeEnd(parent) : this.nodeCount
-    for (let id = first; id < end; id = this.#records[id]!.end) {
+    for (let id = first; id < end; id = this.#snapshot.records[id]!.end) {
       yield this.nodeAt(id)
     }
   }
 
   parentOf(node: Node) {
-    const parent = this.#records[this.indexOf(node)]!.parent
+    const parent = this.#snapshot.records[this.indexOf(node)]!.parent
     return parent < 0 ? undefined : this.nodeAt(parent)
   }
 
   subtreeEnd(node: Node) {
-    return this.#records[this.indexOf(node)]!.end
+    return this.#snapshot.records[this.indexOf(node)]!.end
   }
 
   previousSiblingOf(node: Node) {
-    const row = this.#records[this.indexOf(node)]!
+    const row = this.#snapshot.records[this.indexOf(node)]!
     const siblings =
       row.parent < 0 ? this.children : this.nodeAt(row.parent).children
     return siblings[row.index - 1]
   }
 
   nextSiblingOf(node: Node) {
-    const row = this.#records[this.indexOf(node)]!
-    return this.#records[row.end]?.parent === row.parent
+    const row = this.#snapshot.records[this.indexOf(node)]!
+    return this.#snapshot.records[row.end]?.parent === row.parent
       ? this.nodeAt(row.end)
       : undefined
   }
 
   location(value: Node): Location<Variant> {
-    const row = this.#records[this.indexOf(value)]!
-    const ancestors: Node<Variant>[] = []
-    let path = '.children[' + row.index + ']'
-
-    for (let id = row.parent; id >= 0; id = this.#records[id]!.parent) {
-      ancestors.push(this.nodeAt(id))
-      path = '.children[' + this.#records[id]!.index + ']' + path
-    }
+    const { records } = this.#snapshot
+    const id = this.indexOf(value)
 
     return Object.freeze({
-      ancestors: Object.freeze(ancestors.reverse()),
-      index: row.index,
-      path: '$' + path
-    })
+      ...positionAt(records, id),
+      path: nodePathAt(records, id)
+    }) as Location<Variant>
+  }
+
+  [nodePosition](value: Node) {
+    return positionAt(this.#snapshot.records, this.indexOf(value))
   }
 
   hasDefinition(definition: NodeDefinition): boolean {
-    return [...this.#validated].some(schema => schema.hasDefinition(definition))
+    return this.#schema?.hasDefinition(definition) ?? false
   }
 
   /** Narrow owned, validated data without running its payload validator again. */
@@ -152,15 +178,13 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
     node: Node,
     definition: NodeDefinition<Selected>
   ): node is Node & DeepReadonly<Selected> {
-    if (this.node(node) !== node) {
+    if (this.#snapshot.records[this.#indexOf(node)]!.node !== node) {
       throw new DocumentValidationError(
         'Only owned snapshot nodes can be narrowed'
       )
     }
 
-    if (
-      ![...this.#validated].some(schema => schema.hasDefinition(definition))
-    ) {
+    if (!this.#schema?.hasDefinition(definition)) {
       throw new DocumentValidationError(
         'Node contract has not been validated: ' + definition.kind
       )
@@ -170,60 +194,57 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   }
 
   /** Reuse ownership while checking an independently selected node schema. */
-  withSchema<Selected extends NodeVariant>(
+  [selectSchema]<Selected extends NodeVariant>(
     schema: DocumentSchema<Selected>,
     limits?: Readonly<DocumentLimits>
   ): Document<Selected> {
-    if (limits !== undefined) {
-      const bound = readDocumentLimits(limits)
+    if (limits !== undefined) this.#checkLimits(limits)
+    if (this.#schema === schema) return this as unknown as Document<Selected>
 
-      if (this.source.byteLength > bound.sourceBytes) {
-        throw new DocumentValidationError('Document source byte limit', {
-          path: '$.source',
-          resource: 'source_bytes'
-        })
-      }
+    if (hasSyntax(this)) return new SyntaxView(this, schema)
 
-      if (this.nodeCount > bound.nodes) {
-        throw new DocumentValidationError('Document node limit', {
-          resource: 'nodes'
-        })
-      }
+    return new Document(this, { schema })
+  }
 
-      if (this.#depth > bound.depth) {
-        throw new DocumentValidationError('Document depth limit', {
-          resource: 'depth'
-        })
-      }
+  #checkLimits(limits: Readonly<DocumentLimits>) {
+    const bound = readDocumentLimits(limits)
+    const { source, records, payloadBytes, depth } = this.#snapshot
 
-      if (this.#payloadBytes > bound.payloadBytes) {
-        throw new DocumentValidationError(
-          'Document payload byte limit exceeded',
-          { resource: 'payload_bytes' }
-        )
-      }
+    if (source.byteLength > bound.sourceBytes) {
+      throw new DocumentValidationError('Document source byte limit', {
+        path: '$.source',
+        resource: 'source_bytes',
+        limit: bound.sourceBytes,
+        actual: source.byteLength
+      })
     }
 
-    if (this.#validated.has(schema)) {
-      return this as unknown as Document<Selected>
+    if (records.length > bound.nodes) {
+      throw new DocumentValidationError('Document node limit', {
+        resource: 'nodes',
+        limit: bound.nodes,
+        actual: records.length
+      })
     }
 
-    if (this.#validating) {
-      throw new DocumentValidationError('Document validation is not reentrant')
+    if (depth > bound.depth) {
+      throw new DocumentValidationError('Document depth limit', {
+        resource: 'depth',
+        limit: bound.depth,
+        actual: depth
+      })
     }
 
-    for (const previous of this.#validated) schema.assertCompatible(previous)
-
-    this.#validating = true
-
-    try {
-      schema.validate(this)
-      this.#validated.add(schema)
-    } finally {
-      this.#validating = false
+    if (payloadBytes > bound.payloadBytes) {
+      throw new DocumentValidationError(
+        'Document payload byte limit exceeded',
+        {
+          resource: 'payload_bytes',
+          limit: bound.payloadBytes,
+          actual: payloadBytes
+        }
+      )
     }
-
-    return this as unknown as Document<Selected>
   }
 
   *walk(
@@ -232,15 +253,59 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   ): Generator<Node<Variant>> {
     for (const root of nodes) {
       const first = this.indexOf(root)
-      const end = this.#records[first]!.end
+      const end = this.#snapshot.records[first]!.end
       for (let id = first; id < end;) {
         const node = this.nodeAt(id)
         yield node
         id =
           node.children.length && !descend(node)
-            ? this.#records[id]!.end
+            ? this.#snapshot.records[id]!.end
             : id + 1
       }
     }
   }
 }
+
+export function hasSyntax(
+  document: Document
+): document is SyntaxDocument<NodeVariant, unknown, unknown> {
+  return (
+    'syntaxFor' in document &&
+    typeof document.syntaxFor === 'function' &&
+    'detachedMarkers' in document
+  )
+}
+
+class SyntaxView<V extends NodeVariant, Facts, Marker>
+  extends Document<V>
+  implements SyntaxDocument<V, Facts, Marker>
+{
+  readonly #owner: SyntaxDocument<NodeVariant, Facts, Marker>
+
+  static ownerOf<Facts, Marker>(
+    input: SyntaxDocument<NodeVariant, Facts, Marker>
+  ): SyntaxDocument<NodeVariant, Facts, Marker> {
+    return input instanceof SyntaxView ? input.#owner : input
+  }
+
+  constructor(
+    input: SyntaxDocument<NodeVariant, Facts, Marker>,
+    schema: DocumentSchema<V>
+  ) {
+    super(input, { schema })
+
+    // Repeated validation should retain only the original syntax owner.
+    this.#owner = SyntaxView.ownerOf(input)
+  }
+
+  get detachedMarkers() {
+    return this.#owner.detachedMarkers
+  }
+
+  syntaxFor(node: Node) {
+    return this.#owner.syntaxFor(node)
+  }
+}
+
+/** Identify the runtime that supplied the syntax, even through schema views. */
+export const syntaxOwner = SyntaxView.ownerOf

@@ -41,6 +41,7 @@ pub enum ErrorKind {
     ResourceLimit {
         resource: &'static str,
         limit: usize,
+        actual: Option<usize>,
     },
 }
 
@@ -142,7 +143,9 @@ impl std::fmt::Display for Error {
                 self.span
             ),
 
-            ErrorKind::ResourceLimit { resource, limit } => write!(f, "{resource} limit: {limit}"),
+            ErrorKind::ResourceLimit {
+                resource, limit, ..
+            } => write!(f, "{resource} limit: {limit}"),
         }
     }
 }
@@ -191,6 +194,8 @@ mod tests {
             span: Some(Span { start: 2, end: 4 }),
             payload_type: Some("text"),
             payload: None,
+            limit: None,
+            actual: None,
         });
 
         let source = error.source().unwrap();

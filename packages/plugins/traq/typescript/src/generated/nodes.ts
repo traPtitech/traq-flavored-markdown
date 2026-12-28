@@ -1,10 +1,11 @@
 // Generated from Rust node payload types. Do not edit.
 import {
   type DeepReadonly,
-  DocumentSchema,
+  createDocumentSchema,
   defineNode
 } from '@traq-flavored-markdown/core'
 import {
+  arrayOf,
   boolean,
   fields,
   nullable,
@@ -243,10 +244,7 @@ function validateStampEffects(value: unknown): boolean {
     fields(
       value,
       {
-        animations: (value: unknown) =>
-          Array.isArray(value) &&
-          value.every(validateStampAnimation) &&
-          value.length <= 5,
+        animations: arrayOf(validateStampAnimation, 0, 5),
         size: validateStampSize
       },
       {}
@@ -325,31 +323,39 @@ export const names = Object.freeze({
 } as const)
 
 export const definitions = Object.freeze({
-  BlankLine: defineNode(names.BlankLine, validateBlankLine, {
-    role: 'block',
-    children: { kind: 'leaf' }
+  BlankLine: defineNode({
+    kind: names.BlankLine,
+    data: validateBlankLine,
+    structure: { role: 'block', children: { kind: 'leaf' } }
   }),
-  Embedding: defineNode(names.Embedding, validateEmbedding, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  Embedding: defineNode({
+    kind: names.Embedding,
+    data: validateEmbedding,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
   }),
-  Reference: defineNode(names.Reference, validateReference, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  Reference: defineNode({
+    kind: names.Reference,
+    data: validateReference,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
   }),
-  Spoiler: defineNode(names.Spoiler, validateSpoiler, {
-    role: 'inline',
-    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  Spoiler: defineNode({
+    kind: names.Spoiler,
+    data: validateSpoiler,
+    structure: {
+      role: 'inline',
+      children: { kind: 'roles', roles: ['inline'], nonempty: false }
+    }
   }),
-  Stamp: defineNode(names.Stamp, validateStamp, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  Stamp: defineNode({
+    kind: names.Stamp,
+    data: validateStamp,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
   })
 })
 
-export const schema = new DocumentSchema<NodeVariant>(
-  Object.values(definitions)
-)
+export const schema = createDocumentSchema<NodeVariant>({
+  definitions: Object.values(definitions)
+})
 
 // Check this payload only; children can still contain unknown nodes.
 export function isKnownNode<T extends { kind: string; data: unknown }>(

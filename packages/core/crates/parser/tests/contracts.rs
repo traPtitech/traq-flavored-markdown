@@ -9,9 +9,11 @@ use markdown_parser::Parser;
 use markdown_parser::Span;
 use markdown_parser::SyntaxPlugin;
 use markdown_parser::ValidationLimits;
-use markdown_parser::rules::block::BlockMatch;
 use markdown_parser::rules::block::BlockRule;
+use markdown_parser::rules::block::BlockStart;
+use markdown_parser::rules::block::CompletedBlock;
 use markdown_parser::rules::block::DraftContent;
+use markdown_parser::rules::block::DraftNode;
 use markdown_parser::rules::inline::InlineAction;
 use markdown_parser::rules::inline::InlineMatch;
 use markdown_parser::rules::inline::InlineRule;
@@ -24,12 +26,7 @@ struct Text(String);
 
 impl NodeData for Text {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Inline,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Inline) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -42,12 +39,7 @@ struct Invalid;
 
 impl NodeData for Invalid {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Opaque,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Opaque) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -68,6 +60,13 @@ impl NodeData for Invalid {
 fn plugin() -> SyntaxPlugin {
     let mut plugin = SyntaxPlugin::new(&Declaration::new("test"));
     plugin.text(Text);
+
+    plugin.add(BlockRule::fallback(|input, _| {
+        input
+            .leaf(input.start + 1, Text(input.current().into()).into())
+            .map(BlockStart::Complete)
+    }));
+
     plugin
 }
 
@@ -138,7 +137,7 @@ fn malformed_rule_results_report_the_rule_phase_source_position_and_cause() {
     let mut implementation = plugin();
 
     implementation.add(
-        BlockRule::new(|input, _| Ok(Some(BlockMatch::ignore(input.start)))).named("empty-block"),
+        BlockRule::new(|input, _| Ok(Some(BlockStart::ignore(input.start)))).named("empty-block"),
     );
 
     let error = parser(&implementation).parse("text").unwrap_err();
@@ -161,8 +160,17 @@ fn one_block_start_can_choose_an_immediate_match_leaf_or_container() {
 
     implementation.add(BlockRule::new(move |input, _| {
         let line = input.current().to_owned();
-        let result = match line.as_str() {
-            ">" => BlockMatch::container(|body, budget| {
+        let observed = Arc::clone(&observed);
+
+        let observe = move |block: CompletedBlock| {
+            block.on_accept(move |_, _| {
+                observed.lock().unwrap().push(line);
+                Ok(())
+            })
+        };
+
+        let start = match input.current() {
+            ">" => BlockStart::container(move |body, budget| {
                 body.prefixed(
                     Text("container".into()).into(),
                     |input, line| {
@@ -174,19 +182,16 @@ fn one_block_start_can_choose_an_immediate_match_leaf_or_container() {
                     },
                     budget,
                 )
+                .map(observe)
             }),
-            "continue" => BlockMatch::leaf(|body, _| {
+            "continue" => BlockStart::leaf(move |body, _| {
                 assert!(body.is_continuation(LineIndex::new(2)));
-                Ok(BlockMatch::ignore(body.lines.end()))
+                Ok(observe(CompletedBlock::ignore(body.lines.end())))
             }),
-            _ => BlockMatch::ignore(input.start + 1),
+            _ => BlockStart::Complete(observe(CompletedBlock::ignore(input.start + 1))),
         };
 
-        let observed = Arc::clone(&observed);
-        Ok(Some(result.on_accept(move |_, _| {
-            observed.lock().unwrap().push(line);
-            Ok(())
-        })))
+        Ok(Some(start))
     }));
 
     let document = parser(&implementation).parse(">\n>continue\ntail").unwrap();
@@ -195,22 +200,149 @@ fn one_block_start_can_choose_an_immediate_match_leaf_or_container() {
 }
 
 #[test]
-fn unfinished_block_callbacks_report_the_start_rule() {
+fn completed_blocks_preserve_callback_and_detached_marker_order() {
+    use markdown_parser::syntax::{MarkerKind, SyntaxMarker};
+    use std::sync::{Arc, Mutex};
+
+    fn marker(start: usize) -> SyntaxMarker {
+        SyntaxMarker::Marker {
+            kind: MarkerKind::Definition,
+            spans: vec![Span {
+                start,
+                end: start + 1,
+            }],
+        }
+    }
+
+    let accepted = Arc::new(Mutex::new(Vec::new()));
+    let observed = Arc::clone(&accepted);
     let mut implementation = plugin();
 
-    implementation.add(
-        BlockRule::new(|_, _| {
-            Ok(Some(BlockMatch::leaf(|_, _| {
-                Ok(BlockMatch::container(|_, _| unreachable!()))
-            })))
-        })
-        .named("unfinished"),
+    implementation.add(BlockRule::new(move |_, _| {
+        let first = Arc::clone(&observed);
+        let second = Arc::clone(&observed);
+
+        Ok(Some(BlockStart::leaf(move |body, _| {
+            let end = body.start + 1;
+            let start = body.span_until(end)?.start;
+
+            Ok(CompletedBlock::ignore(end)
+                .on_accept(move |_, _| {
+                    first.lock().unwrap().push(start);
+                    Ok(())
+                })
+                .with_detached_markers(vec![marker(start)])
+                .on_accept(move |_, _| {
+                    second.lock().unwrap().push(start + 1);
+                    Ok(())
+                })
+                .with_detached_markers(vec![marker(start + 1)]))
+        })))
+    }));
+
+    let parsed = parser(&implementation).parse_with_syntax("ab\ncd").unwrap();
+    assert_eq!(parsed.document().node_count(), 0);
+    assert_eq!(*accepted.lock().unwrap(), [0, 1, 3, 4]);
+    assert_eq!(
+        parsed.detached(),
+        [marker(0), marker(1), marker(3), marker(4)]
+    );
+}
+
+#[test]
+fn non_advancing_finishes_report_the_start_rule_at_the_original_position() {
+    for container in [false, true] {
+        let mut implementation = plugin();
+
+        implementation.add(
+            BlockRule::new(move |input, _| {
+                if input.current() != "stuck" {
+                    return Ok(None);
+                }
+
+                let completed = CompletedBlock::ignore(input.start)
+                    .on_accept(|_, _| panic!("non-advancing block accepted"));
+
+                let start = if container {
+                    BlockStart::container(move |_, _| Ok(completed))
+                } else {
+                    BlockStart::leaf(move |_, _| Ok(completed))
+                };
+
+                Ok(Some(start))
+            })
+            .named("stalled-finish"),
+        );
+
+        let error = parser(&implementation).parse("日\r\nstuck").unwrap_err();
+
+        assert!(
+            matches!(
+                error,
+                ParseError::InvalidRuleOutput {
+                    phase: markdown_parser::ParsePhase::Block,
+                    rule: Some(ref name),
+                    position: 5,
+                    ref reason,
+                } if name == "stalled-finish" && reason.contains("must advance")
+            ),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn typed_parent_payloads_see_finalized_children_before_document_validation() {
+    let mut implementation = plugin();
+
+    implementation.add(BlockRule::new(|input, _| {
+        let end = input.start + 1;
+        let span = input.span_until(end)?;
+        let leaf = DraftNode::leaf(span, Text("leaf".into()).into());
+        let inner = DraftNode::after_children(
+            span,
+            Text("inner".into()),
+            vec![leaf],
+            |parent, children| {
+                parent.0.push_str(&children[0].payload::<Text>().unwrap().0);
+            },
+        );
+
+        let outer = DraftNode::after_children(
+            span,
+            Text("outer".into()),
+            vec![inner],
+            move |parent, children| {
+                assert_eq!(children[0].span(), span);
+                assert_eq!(children[0].children().len(), 1);
+                parent.0.push_str(&children[0].payload::<Text>().unwrap().0);
+            },
+        );
+
+        Ok(Some(BlockStart::node(end, outer)))
+    }));
+
+    let parser = parser(&implementation);
+    let document = parser.parse("x").unwrap();
+    let outer = document.first_child().unwrap();
+
+    assert_eq!(outer.payload::<Text>().unwrap().0, "outerinnerleaf");
+    assert_eq!(
+        outer.first_child().unwrap().payload::<Text>().unwrap().0,
+        "innerleaf"
     );
 
-    let error = parser(&implementation).parse("text").unwrap_err();
+    let limits = ParseLimits {
+        document: ValidationLimits {
+            payload_bytes: "outerinnerleaf".len(),
+            ..ValidationLimits::default()
+        },
+        ..ParseLimits::default()
+    };
+
     assert!(matches!(
-        error,
-        ParseError::InvalidRuleOutput { rule: Some(ref name), .. } if name == "unfinished"
+        parser.with_limits(limits).parse("x"),
+        Err(ParseError::ResourceLimit { resource, .. }) if resource.as_str() == "payload_bytes"
     ));
 }
 
@@ -230,6 +362,102 @@ fn invalid_payload_diagnostics_keep_the_original_tree_location() {
     assert!(
         matches!(error, ParseError::InvalidDocument(ref cause)
         if cause.path == [1] && cause.span == Some(Span { start: 3, end: 4 }) && cause.payload_type.unwrap().ends_with("Invalid") && cause.payload.as_ref().unwrap().expected == "custom payload invariant"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn unmatched_scalars_charge_their_utf8_bytes_and_share_one_literal_token() {
+    let source = "aé日😀";
+    let scalars = source.chars().count();
+
+    for try_rule in [false, true] {
+        let mut implementation = plugin();
+
+        if try_rule {
+            implementation.add(InlineRule::new(b"", |_, _| Ok(None)).named("declined"));
+        }
+
+        let parser = parser(&implementation);
+        let scan_work = source.len() + scalars * (1 + usize::from(try_rule));
+        let limits = ParseLimits {
+            tokens: 1,
+            work: scan_work - 1,
+            ..ParseLimits::default()
+        };
+
+        let error = parser
+            .clone()
+            .with_limits(limits)
+            .parse_inline(source)
+            .unwrap_err();
+
+        assert!(matches!(
+            error,
+            ParseError::ResourceLimit {
+                resource: markdown_parser::ParseResource::Work,
+                limit,
+                actual: Some(actual),
+                validation: None,
+            } if limit == limits.work && actual == scan_work
+        ));
+
+        // Building one text token and validating its node each cost one more unit.
+        let document = parser
+            .with_limits(ParseLimits {
+                work: scan_work + 2,
+                ..limits
+            })
+            .parse_inline(source)
+            .unwrap();
+
+        assert_eq!(document.node_count(), 1);
+        let node = document.first_child().unwrap();
+
+        assert_eq!(
+            node.span(),
+            Span {
+                start: 0,
+                end: source.len()
+            }
+        );
+        assert_eq!(node.payload::<Text>(), Some(&Text(source.into())));
+    }
+}
+
+#[test]
+fn invalid_actions_after_unmatched_text_report_the_rule_that_accepted() {
+    let mut implementation = plugin();
+    implementation.add(InlineRule::new(b"", |_, _| Ok(None)).named("declined"));
+
+    implementation.add(
+        InlineRule::new(b"!", |input, _| {
+            Ok(Some(InlineMatch {
+                end: input.position + 1,
+                action: InlineAction::TrimmedNode {
+                    trim: 1,
+                    payload: Text("!".into()).into(),
+                    syntax: None,
+                },
+            }))
+        })
+        .named("split-scalar"),
+    );
+
+    let error = parser(&implementation)
+        .parse_inline("😀\r\n日!")
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            ParseError::InvalidRuleOutput {
+                phase: markdown_parser::ParsePhase::Inline,
+                rule: Some(ref name),
+                position: 9,
+                ..
+            } if name == "split-scalar"
+        ),
         "{error:?}"
     );
 }
@@ -300,27 +528,23 @@ fn source_helpers_reject_invalid_ranges() {
     for mode in 0..3 {
         let mut plugin = plugin();
 
-        plugin.add(BlockRule::new(move |input, _| match mode {
-            0 => input
-                .leaf(input.start, Text(String::new()).into())
-                .map(Some),
-
-            1 => input
-                .blocks(
+        plugin.add(BlockRule::new(move |input, _| {
+            let completed = match mode {
+                0 => input.leaf(input.start, Text(String::new()).into()),
+                1 => input.blocks(
                     input.lines.end() + 1,
                     Text(String::new()).into(),
                     input.start..input.start,
-                )
-                .map(Some),
-
-            _ => input
-                .blocks(
+                ),
+                _ => input.blocks(
                     markdown_parser::rules::block::LineIndex::new(1),
                     Text(String::new()).into(),
                     markdown_parser::rules::block::LineIndex::new(0)
                         ..markdown_parser::rules::block::LineIndex::new(99),
-                )
-                .map(Some),
+                ),
+            }?;
+
+            Ok(Some(BlockStart::Complete(completed)))
         }));
 
         assert!(matches!(
@@ -338,19 +562,21 @@ fn accepted_block_matches_share_parse_scoped_state_with_inline_rules() {
         if let Some(value) = input.current().strip_prefix("def:") {
             let value = value.to_owned();
 
-            return Ok(Some(BlockMatch::ignore(input.start + 1).on_accept(
-                move |state, _| {
-                    state.get_or_default::<CustomState>().0.get_or_insert(value);
-                    Ok(())
-                },
-            )));
+            let definition = CompletedBlock::ignore(input.start + 1).on_accept(move |state, _| {
+                state.get_or_default::<CustomState>().0.get_or_insert(value);
+                Ok(())
+            });
+
+            return Ok(Some(BlockStart::Complete(definition)));
         }
 
-        Ok(Some(input.matched(
+        let completed = input.matched(
             input.start + 1,
             Text("container".into()).into(),
             DraftContent::Inline(input.body(input.start..input.start + 1)?),
-        )?))
+        )?;
+
+        Ok(Some(BlockStart::Complete(completed)))
     }));
 
     plugin.add(InlineRule::new(b"x", |input, _| {
@@ -411,12 +637,12 @@ fn rejected_block_matches_do_not_commit_state() {
         move |input, _| {
             let commits = Arc::clone(&commits);
 
-            Ok(Some(BlockMatch::ignore(input.start).on_accept(
-                move |_, _| {
-                    commits.fetch_add(1, Ordering::Relaxed);
-                    Ok(())
-                },
-            )))
+            let completed = CompletedBlock::ignore(input.start).on_accept(move |_, _| {
+                commits.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            });
+
+            Ok(Some(BlockStart::Complete(completed)))
         }
     }));
 
@@ -429,13 +655,193 @@ fn rejected_block_matches_do_not_commit_state() {
 }
 
 #[test]
+fn block_bodies_cannot_replay_definitions_from_adjacent_lines() {
+    for body_start in [0, 2] {
+        let mut implementation = plugin();
+
+        implementation.add(
+            BlockRule::new(move |input, _| {
+                if input.current() == "def" {
+                    return Ok(Some(BlockStart::ignore(input.start + 1)));
+                }
+
+                let first = markdown_parser::rules::block::LineIndex::new(body_start);
+                let block = input.blocks(
+                    input.start + 1,
+                    Text("outer".into()).into(),
+                    first..first + 1,
+                )?;
+
+                Ok(Some(BlockStart::Complete(block)))
+            })
+            .named("outer"),
+        );
+
+        let error = parser(&implementation)
+            .parse("def\nouter\ndef")
+            .unwrap_err();
+
+        assert!(matches!(
+            error,
+            ParseError::InvalidRuleOutput {
+                phase: markdown_parser::ParsePhase::Block,
+                rule: Some(ref name),
+                position: 4,
+                ..
+            } if name == "outer"
+        ));
+    }
+}
+
+#[test]
+fn projected_blocks_cannot_commit_definitions_outside_their_parent() {
+    use markdown_parser::rules::{Budget, ParseState, block::ContainerInput};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    #[derive(Clone, Copy, Debug)]
+    enum Projection {
+        Blocks,
+        Parsed,
+        NestedBlocks,
+        NestedParsed,
+        WidenedParent,
+        Reordered,
+    }
+
+    use Projection::*;
+
+    fn project(
+        projection: Projection,
+        input: &ContainerInput<'_>,
+        budget: &mut Budget,
+    ) -> Result<CompletedBlock, ParseError> {
+        let end = input.start + 1;
+        let following = end..end + 1;
+        let body = match projection {
+            Parsed | NestedParsed => input
+                .children(&input.lines[following], &[], budget)?
+                .into_content(),
+            Reordered => {
+                // The endpoints are inside the parent, but the middle fragment is not.
+                let line = input.lines[input.start].clone();
+                let split = line.start + 1;
+                DraftContent::Blocks(input.source.join(&[
+                    line.start..split,
+                    input.lines[end].clone(),
+                    split..line.end,
+                ])?)
+            }
+            _ => DraftContent::Blocks(input.body(following)?),
+        };
+
+        let payload = Text("outer".into()).into();
+
+        match projection {
+            NestedBlocks | NestedParsed => {
+                let inner =
+                    DraftNode::new(input.span_until(end)?, Text("inner".into()).into(), body);
+                input.matched(end + 1, payload, DraftContent::Nodes(vec![inner]))
+            }
+            WidenedParent => Ok(CompletedBlock::node(
+                end,
+                DraftNode::new(input.span_until(end + 1)?, payload, body),
+            )),
+            _ => input.matched(end, payload, body),
+        }
+    }
+
+    for projection in [
+        Blocks,
+        Parsed,
+        NestedBlocks,
+        NestedParsed,
+        WidenedParent,
+        Reordered,
+    ] {
+        let commits = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::clone(&commits);
+        let mut implementation = plugin();
+
+        let rule = BlockRule::new(move |input, _| {
+            let observed = Arc::clone(&observed);
+            let record = move |_: &mut ParseState, _: &mut Budget| {
+                observed.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            };
+
+            match input.current() {
+                "def" => Ok(Some(BlockStart::Complete(
+                    CompletedBlock::ignore(input.start + 1).on_accept(record),
+                ))),
+                "outer" => Ok(Some(BlockStart::container(move |input, budget| {
+                    Ok(project(projection, input, budget)?.on_accept(record))
+                }))),
+                _ => Ok(Some(BlockStart::ignore(input.start + 1))),
+            }
+        });
+        implementation.add(rule.named("project"));
+
+        let result = parser(&implementation).parse("日\r\nouter\r\ndef\r\n");
+
+        assert_eq!(commits.load(Ordering::Relaxed), 0, "{projection:?}");
+        assert!(
+            matches!(
+                result,
+                Err(ParseError::InvalidRuleOutput {
+                    phase: markdown_parser::ParsePhase::Block,
+                    rule: Some(ref name),
+                    position: 5,
+                    ref reason,
+                }) if name == "project" && reason.contains("must stay within")
+            ),
+            "{projection:?}: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn deferred_block_errors_identify_the_accepting_rule() {
+    let mut implementation = plugin();
+
+    implementation.add(
+        BlockRule::new(|input, _| {
+            if input.current() != "def" {
+                return Ok(None);
+            }
+
+            let block = CompletedBlock::ignore(input.start + 1)
+                .on_accept(|_, _| Err(ParseError::InternalError));
+
+            Ok(Some(BlockStart::Complete(block)))
+        })
+        .named("definition"),
+    );
+
+    let error = parser(&implementation).parse("日\r\ndef").unwrap_err();
+
+    assert!(matches!(
+        error,
+        ParseError::InvalidRuleOutput {
+            phase: markdown_parser::ParsePhase::Block,
+            rule: Some(ref name),
+            position: 5,
+            ..
+        } if name == "definition"
+    ));
+}
+
+#[test]
 fn accepted_block_commits_obey_the_work_budget() {
     let mut plugin = plugin();
 
     plugin.add(BlockRule::new(|input, _| {
-        Ok(Some(
-            BlockMatch::ignore(input.start + 1).on_accept(|_, budget| budget.spend(10)),
-        ))
+        let completed =
+            CompletedBlock::ignore(input.start + 1).on_accept(|_, budget| budget.spend(10));
+
+        Ok(Some(BlockStart::Complete(completed)))
     }));
 
     let result = parser(&plugin)
@@ -461,12 +867,7 @@ fn final_validation_stops_at_the_remaining_work_budget() {
 
     impl NodeData for Counted {
         fn structure() -> &'static markdown_ast::NodeStructure {
-            static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-                role: NodeRole::Opaque,
-                children: markdown_ast::ChildStructure::Any,
-            };
-
-            &STRUCTURE
+            const { &markdown_ast::NodeStructure::any(NodeRole::Opaque) }
         }
 
         fn payload_bytes(&self) -> usize {
@@ -528,4 +929,210 @@ fn final_validation_stops_at_the_remaining_work_budget() {
     );
 
     assert_eq!(CHECKS.load(Ordering::Relaxed), 30);
+}
+
+mod text_rules {
+    use super::{InlineMatch, InlineRule, ParseError, ParseLimits, Text, parser, plugin};
+    use markdown_parser::rules::inline::{TextMatch, TextRule};
+    use markdown_parser::source::ViewRange;
+    use markdown_parser::{ParsePhase, ParseResource};
+
+    fn atom(range: ViewRange, value: &str) -> TextMatch {
+        TextMatch {
+            start: range.start,
+            end: range.end,
+            payload: Text(value.into()).into(),
+            children: vec![],
+        }
+    }
+
+    fn exceeded(resource: ParseResource, limit: usize, actual: usize) -> ParseError {
+        ParseError::ResourceLimit {
+            resource,
+            limit,
+            actual: Some(actual),
+            validation: None,
+        }
+    }
+
+    #[test]
+    fn each_match_and_preceding_gap_cost_one_additional_token() {
+        let mut syntax = plugin();
+
+        syntax.add(TextRule::new(|input, matches| {
+            for (index, _) in input.text().match_indices('X') {
+                let start = input.range.start + index;
+                matches.emit(atom(start..start + 1, "match"))?;
+            }
+
+            Ok(())
+        }));
+
+        let parser = parser(&syntax);
+
+        let limited = |tokens| {
+            parser.clone().with_limits(ParseLimits {
+                tokens,
+                ..ParseLimits::default()
+            })
+        };
+
+        let cases = [
+            ("ab", 1),
+            ("X", 2),
+            ("Xb", 2),
+            ("aX", 3),
+            ("aXb", 3),
+            ("XX", 3),
+        ];
+
+        for (source, required) in cases {
+            limited(required).parse_inline(source).unwrap();
+            let error = limited(required - 1).parse_inline(source).unwrap_err();
+            assert_eq!(
+                error,
+                exceeded(ParseResource::Tokens, required - 1, required),
+                "{source:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn token_exhaustion_stops_the_rule_during_emission() {
+        let mut syntax = plugin();
+
+        syntax.add(TextRule::new(|input, matches| {
+            let start = input.range.start;
+            matches.emit(atom(start..start + 1, "first"))?;
+            matches.emit(atom(start + 1..input.range.end, "second"))?;
+            panic!("rule continued after exhausting the token budget")
+        }));
+
+        let parser = parser(&syntax).with_limits(ParseLimits {
+            tokens: 2,
+            ..ParseLimits::default()
+        });
+
+        let error = parser.parse_inline("ab").unwrap_err();
+        assert_eq!(error, exceeded(ParseResource::Tokens, 2, 3));
+    }
+
+    #[test]
+    fn ignored_spending_errors_preserve_the_first_excess() {
+        let mut syntax = plugin();
+
+        syntax.add(TextRule::new(|input, matches| {
+            let _ = matches.spend(10);
+            let _ = matches.spend(20);
+            let _ = matches.emit(atom(input.range.start..input.range.start, "invalid"));
+            Ok(())
+        }));
+
+        let parser = parser(&syntax).with_limits(ParseLimits {
+            work: 8,
+            ..ParseLimits::default()
+        });
+
+        // One scalar visit, three bytes of advancement and three bytes of text input.
+        let error = parser.parse_inline("日").unwrap_err();
+        assert_eq!(error, exceeded(ParseResource::Work, 8, 17));
+    }
+
+    #[test]
+    fn ignored_invalid_ranges_report_the_rule_and_original_literal_start() {
+        // Byte offsets within "!a日b!". The first match, when present, covers 日.
+        let cases = [
+            (false, 0, 1),
+            (false, 6, 7),
+            (false, 1, 1),
+            (false, 6, 1),
+            (false, 3, 6),
+            (false, 1, 3),
+            (true, 1, 2),
+            (true, 2, 5),
+            (true, 2, 6),
+        ];
+
+        for (after_match, start, end) in cases {
+            let mut syntax = plugin();
+
+            syntax.add(InlineRule::new(b"!", |input, _| {
+                Ok(Some(InlineMatch::leaf(
+                    input.position + 1,
+                    Text("!".into()).into(),
+                )))
+            }));
+
+            syntax.add(
+                TextRule::new(move |input, matches| {
+                    if input.text() != "a日b" {
+                        return Ok(());
+                    }
+
+                    let base = input.range.start - 1;
+
+                    if after_match {
+                        matches.emit(atom(base + 2..base + 5, "日"))?;
+                    }
+
+                    let _ = matches.emit(atom(base + start..base + end, "invalid"));
+                    let _ = matches.spend(usize::MAX);
+                    Ok(())
+                })
+                .named("bad-text"),
+            );
+
+            let error = parser(&syntax).parse_inline("日\r\n!a日b!").unwrap_err();
+
+            assert!(
+                matches!(
+                    error,
+                    ParseError::InvalidRuleOutput {
+                        phase: ParsePhase::Text,
+                        rule: Some(ref name),
+                        position: 6,
+                        ..
+                    } if name == "bad-text"
+                ),
+                "{start}..{end}, after_match={after_match}: {error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn later_rules_see_only_literal_gaps_and_their_decoded_text_boundary() {
+        let mut syntax = plugin();
+
+        syntax.add(InlineRule::new(b"~", |input, _| {
+            Ok(Some(InlineMatch::decoded_text(
+                input.position + 1,
+                "X".into(),
+            )))
+        }));
+
+        syntax.add(TextRule::new(|input, matches| {
+            assert_eq!(input.text(), "aXb");
+            assert!(input.after_decoded_text);
+            let start = input.range.start + 1;
+            matches.emit(atom(start..start + 1, "first"))
+        }));
+
+        syntax.add(TextRule::new(|input, matches| {
+            let label = match (input.text(), input.after_decoded_text) {
+                ("a", true) => "left",
+                ("b", false) => "right",
+                other => panic!("unexpected literal {other:?}"),
+            };
+
+            matches.emit(atom(input.range.clone(), label))
+        }));
+
+        let document = parser(&syntax).parse_inline("~aXb").unwrap();
+        let values = document
+            .children()
+            .map(|node| node.payload::<Text>().unwrap().0.as_str())
+            .collect::<Vec<_>>();
+
+        assert_eq!(values, ["X", "left", "first", "right"]);
+    }
 }

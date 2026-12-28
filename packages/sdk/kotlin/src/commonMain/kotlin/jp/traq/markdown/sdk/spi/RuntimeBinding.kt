@@ -48,9 +48,35 @@ class RuntimeSession internal constructor(
 ) : AutoCloseable {
     private val owner = Handle(AutoCloseable {}, limits)
 
-    fun openGrammar(open: () -> GrammarBackend): CompiledGrammar = CompiledGrammar(this, owner.child { open() })
+    fun openGrammar(open: () -> GrammarBackend): CompiledGrammar =
+        withOperation("compile") { CompiledGrammar(this, owner.child { open() }) }
 
     fun openConsumer(open: () -> DocumentBackend): DocumentConsumer = DocumentConsumer(this, owner.child { open() })
+
+    fun <T> prepare(
+        output: Output<T>,
+        open: (ByteArray) -> DocumentBackend,
+    ): Processor<T> =
+        withOperation("prepare") {
+            owner.checkOpen()
+            val plan = OutputPlan(this)
+            val result = plan.prepare(output)
+            val prepared = PreparedOutput(plan, result)
+
+            val execution =
+                owner.child {
+                    val backend =
+                        if (prepared.hasJobs) {
+                            open(binding.checkedInput(projectionOptions(false, false, plan.jobs)))
+                        } else {
+                            null
+                        }
+
+                    DocumentExecution(backend, prepared)
+                }
+
+            Processor(execution)
+        }
 
     override fun close() = owner.close()
 }

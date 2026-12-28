@@ -1,20 +1,28 @@
 export * from './analysis.js'
-export type { SyntaxDocument } from '@traq-flavored-markdown/sdk'
+export {
+  assertEditorRange,
+  isEditorRange,
+  type EditorRange,
+  type ProjectedRange,
+  type StoredRange
+} from './coordinates.js'
 export type {
+  SyntaxDocument,
   SourceSyntax,
   SyntaxMarker,
   SyntaxMarkerKind
-} from '@traq-flavored-markdown/sdk'
+} from './syntax.js'
 
 export type {
-  InlinePreview,
+  MountablePreview,
   InlinePreviewEditing,
   MarkdownServices,
   SourceAnalysis,
+  SourcePreview,
   SourceNode
 } from './source.js'
 export type { IndentOptions } from './operations.js'
-export { assertEditorRange, planLineBreak, planIndent } from './operations.js'
+export { planLineBreak, planIndent } from './operations.js'
 export type {
   TextEdit,
   EditPlan,

@@ -11,6 +11,45 @@ const inspect = (source: string) =>
   }))
 
 describe('Markdown source decorations', () => {
+  it.each([
+    '> ---\n> foo',
+    '> ---\r\n> foo',
+    '> > ---\n> > foo',
+    '1. ---\n   foo',
+    '> 1. ---\r\n>    foo',
+    '> ---\n',
+    '> ---'
+  ])('isolates the rule from container prefixes in %j', source => {
+    const from = source.indexOf('---')
+    const range = { from, to: from + 3 }
+
+    expect(
+      markdownFormats(source).find(format => format.kind === 'rule')
+    ).toMatchObject({
+      ...range,
+      content: range,
+      syntax: [range]
+    })
+  })
+
+  it.each([
+    ['> # title\n> body', 'h1', '# title'],
+    ['> ~~~\n> code\n> ~~~\n> body', 'code-block', '~~~\n> code\n> ~~~'],
+    ['> | a |\n> | --- |\n> | b |', 'table', '| a |\n> | --- |\n> | b |'],
+    [
+      '> | a |\n> | --- |\n> | b |\n> \n> body',
+      'table',
+      '| a |\n> | --- |\n> | b |'
+    ]
+  ])(
+    'keeps every owned line of a quoted block in %j',
+    (source, type, expected) => {
+      expect(inspect(source).find(format => format.type === type)?.source).toBe(
+        expected
+      )
+    }
+  )
+
   it.each(['**a\r\nb**', '**a\rb**', '**a\0b**'])(
     'maps normalized source back to the original text: %s',
     text => {

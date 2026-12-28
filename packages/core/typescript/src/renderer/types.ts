@@ -1,10 +1,11 @@
-import type { DeepReadonly, Node } from '../ast.js'
 import type { Document } from '../document.js'
-import type { NodeDefinition, NodeVariant } from '../nodes.js'
+import type { NodeDefinition } from '../nodes.js'
+import type { DeepReadonly, Node, NodeVariant } from '../tree.js'
 import type { RenderCache } from './cache.js'
 import type { Html, HtmlContent, element, voidElement } from './content.js'
 
-export type { Node, Document } from '../ast.js'
+export type { Document } from '../document.js'
+export type { Node } from '../tree.js'
 
 export interface RenderedChild {
   readonly node: Node

@@ -1,14 +1,18 @@
 import {
-  DocumentSchema,
+  createDocumentSchema,
   defineNode,
   documentLimits
 } from '@traq-flavored-markdown/core'
-import { Document, FlatInput } from '@traq-flavored-markdown/core/spi'
+import {
+  Document,
+  FlatInput,
+  createDocument
+} from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
 import { createSyntaxDocument } from '../../src/runtime/syntax.js'
 
-const schema = new DocumentSchema([]).withUnknownNodes()
+const schema = createDocumentSchema().withUnknownNodes()
 
 function flatInput() {
   return new FlatInput('😀 **x**', [
@@ -59,11 +63,17 @@ test('a syntax document owns the nodes, facts and detached markers together', ()
   const facts = parsed.syntaxFor(node)
 
   expect(parsed).toBeInstanceOf(Document)
-  expect(schema.createDocument(parsed)).toBe(parsed)
+  expect(schema.validate(parsed)).toBe(parsed)
+  const checked = schema.withUnknownNodes().validate(parsed)
+  expect(checked).not.toBe(parsed)
+  expect(checked.nodeAt(1)).toBe(node)
+
+  expect(checked.syntaxFor(node)).toBe(facts)
+  expect(checked.detachedMarkers).toBe(parsed.detachedMarkers)
   expect(Object.isFrozen(parsed)).toBe(true)
   expect(parsed.syntaxFor(plain.nodeAt(0))).toBeUndefined()
   expect(parsed.syntaxFor(plain.children[0]!.children[0]!)).toBe(facts)
-  const foreign = schema.createDocument(flatInput())
+  const foreign = createDocument({ schema, input: flatInput() })
   expect(() => parsed.syntaxFor(foreign.nodeAt(1))).toThrow(/does not belong/)
 
   input.nodes[1]!.content[0]!.end = 9
@@ -78,11 +88,14 @@ test('a syntax document owns the nodes, facts and detached markers together', ()
 
 test('syntax documents apply the supplied schema and limits once', () => {
   let checks = 0
-  const definition = defineNode('fixture.value', (value): value is string => {
-    checks++
-    return typeof value === 'string'
+  const definition = defineNode({
+    kind: 'fixture.value',
+    data: (value): value is string => {
+      checks++
+      return typeof value === 'string'
+    }
   })
-  const typedSchema = new DocumentSchema([definition])
+  const typedSchema = createDocumentSchema({ definitions: [definition] })
   const flat = new FlatInput('x', [
     {
       parent: -1,
@@ -94,7 +107,7 @@ test('syntax documents apply the supplied schema and limits once', () => {
   const parsed = createSyntaxDocument(flat, typedSchema, documentLimits, syntax)
   const plain: Document<{ kind: 'fixture.value'; data: string }> = parsed
 
-  expect(typedSchema.createDocument(plain)).toBe(parsed)
+  expect(typedSchema.validate(plain)).toBe(parsed)
   expect(plain.nodeAt(0).data).toBe('x')
   expect(checks).toBe(1)
   expect(() =>
@@ -113,6 +126,23 @@ test('malformed records and source boundaries are rejected before binding', () =
     { nodes: new Array(2), detached: [] },
     { nodes: [null, null, null], detached: [] },
     { nodes: [null, null], detached: [{ kind: 'prefix', spans: [] }] },
+    {
+      nodes: [null, null],
+      detached: [{ kind: 'prefix', spans: [], columns: 1 }]
+    },
+    {
+      nodes: [null, null],
+      detached: [{ kind: 'prefix', spans: [], text: ' ' }]
+    },
+    {
+      nodes: [null, null],
+      detached: [{ kind: 'open', spans: [], columns: 1 }]
+    },
+    { nodes: [null, null], detached: [{ kind: 'close', spans: [], text: '' }] },
+    {
+      nodes: [null, null],
+      detached: [{ kind: 'separator', spans: [], columns: null }]
+    },
     {
       nodes: [null, { content: [{ start: 1, end: 4 }], markers: [] }],
       detached: []

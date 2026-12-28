@@ -19,7 +19,7 @@ function makeInput(
   onError = vi.fn()
 ) {
   const editor = createEditor<TestReference>({
-    source,
+    document: { source },
     onError,
     config: {
       clipboard,
@@ -76,6 +76,21 @@ describe('paste reservations', () => {
       read: () => editor.snapshot.document.source
     }
   }
+
+  it('discards pending results and errors when reopening identical source', async () => {
+    const { editor, send, first, second, signals, read, onError } = setup()
+    send('A')
+    send('B')
+    editor.openDocument({ source: 'X' })
+    expect(signals.map(signal => signal.aborted)).toEqual([true, true])
+
+    first.resolve('stale')
+    second.reject(new Error('stale'))
+    await Promise.resolve()
+    expect(read()).toBe('X')
+    expect(onError).not.toHaveBeenCalled()
+    expect(editor.undo()).toBe(false)
+  })
 
   it.each(['first', 'second', 'sync'])(
     'preserves request order with %s ready first',
@@ -281,7 +296,11 @@ describe('paste reservations', () => {
     })
 
     editor.element!.dispatchEvent(event)
-    expect(onError).toHaveBeenCalledWith(error)
+    expect(onError).toHaveBeenCalledExactlyOnceWith({
+      operation: 'files',
+      documentKey: undefined,
+      cause: error
+    })
     expect(events).toEqual(['files', 'paste'])
     expect(editor.snapshot.document.source).toBe('bodyX')
   })

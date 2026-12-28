@@ -16,6 +16,32 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
+func TestBundledGrammars(t *testing.T) {
+	minimal := tfm.Minimal().Configuration()
+	core := []markdown.PluginSelection{{Plugin: string(commonmark.SyntaxCore)}}
+	if minimal.Order != "traq/v1" || !slices.Equal(minimal.Plugins, core) {
+		t.Fatalf("unexpected minimal grammar: %+v", minimal)
+	}
+
+	catalog := newRuntime(t).Capabilities().Catalog
+	var features []markdown.Selection
+
+	for _, export := range catalog.PluginExports {
+		if export.Group == "commonmark" {
+			features = append(features, markdown.Plugin(export.Group+"/"+export.Member))
+		}
+	}
+
+	all, err := markdown.GrammarOf("commonmark", features...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := tfm.CommonMark().Configuration(); !reflect.DeepEqual(got, all.Configuration()) {
+		t.Fatalf("expected the full CommonMark grammar, got %+v", got)
+	}
+}
+
 func TestGrammarDerivation(t *testing.T) {
 	raw, err := os.ReadFile("../../fixtures/traq/grammar-builder.json")
 	if err != nil {
@@ -34,7 +60,13 @@ func TestGrammarDerivation(t *testing.T) {
 
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	draft := traqGrammar.Without(extensions.SyntaxMath)
+	v1 := tfm.V1()
+	original := v1.Configuration()
+	draft := v1.Without(extensions.SyntaxMath)
+	if !reflect.DeepEqual(v1.Configuration(), original) {
+		t.Fatal("removing math mutated traQ v1")
+	}
+
 	grammar := compileGrammar(t, runtime, draft)
 	parser := withOutput(t, grammar, markdown.AST().WithSyntax())
 
@@ -62,19 +94,14 @@ func TestGrammarDerivation(t *testing.T) {
 		t.Fatalf("unexpected source facts: %#v", facts)
 	}
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer renderer.Close()
+	textOutput := traqruntime.PlainText(traqruntime.PlainTextRendererOptions{})
 
 	type rendered struct {
 		document markdown.Document
 		text     string
 	}
 
-	output := markdown.Combine(markdown.AST(), renderer, func(document markdown.Document, text string) (rendered, error) {
+	output := markdown.Combine(markdown.AST(), textOutput, func(document markdown.Document, text string) (rendered, error) {
 		return rendered{document, text}, nil
 	})
 
@@ -87,7 +114,7 @@ func TestGrammarDerivation(t *testing.T) {
 		t.Fatalf("collected AST used a different grammar: %s", documentJSON(t, processed.document))
 	}
 
-	if text, err := renderer.Render(ctx, parsed); err != nil || text != processed.text {
+	if text, err := prepare(t, runtime, textOutput).Process(ctx, parsed); err != nil || text != processed.text {
 		t.Fatalf("derived grammar rendered %q, want %q: %v", processed.text, text, err)
 	}
 
@@ -98,24 +125,30 @@ func TestGrammarDerivation(t *testing.T) {
 	}
 
 	restored := draft.Without(extensions.SyntaxMath).With(extensions.SyntaxMath)
-	if !reflect.DeepEqual(restored.Configuration(), traqGrammar.Configuration()) {
+	if !reflect.DeepEqual(restored.Configuration(), original) {
 		t.Fatal("restoring math changed the profile")
 	}
 
-	core, err := tfm.GrammarOf(commonmark.SyntaxCore)
+	minimal := tfm.Minimal()
+	plain := withOutput(t, compileGrammar(t, runtime, minimal), markdown.AST())
+	text, err := plain.ParseInline(ctx, fixture.Source)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	rebuilt := withOutput(t, compileGrammar(t, runtime, core), markdown.AST())
+	if children := text.Children(); len(children) != 1 || children[0].Kind() != commonmark.TextName {
+		t.Fatalf("core interpreted emphasis: %s", documentJSON(t, text))
+	}
 
+	emphasis := minimal.With(commonmark.SyntaxEmphasis)
+	rebuilt := withOutput(t, compileGrammar(t, runtime, emphasis), markdown.AST())
 	document, err := rebuilt.ParseInline(ctx, fixture.Source)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	if string(documentJSON(t, document)) != string(documentJSON(t, parsed)) {
-		t.Fatalf("core grammar produced a different AST: %s", string(documentJSON(t, document)))
+		t.Fatalf("core with emphasis produced a different AST: %s", documentJSON(t, document))
 	}
 }
 
@@ -133,14 +166,26 @@ func TestGrammarOrderAndVariants(t *testing.T) {
 		t.Fatalf("missing rule orders: %v", catalog.Orders)
 	}
 
-	spoiler := slices.IndexFunc(catalog.PluginExports, func(plugin markdown.PluginExport) bool {
-		return plugin.Group+"/"+plugin.Member == string(traq.SyntaxSpoiler)
+	const spoiler markdown.Plugin = "traq/spoiler"
+	index := slices.IndexFunc(catalog.PluginExports, func(plugin markdown.PluginExport) bool {
+		return plugin.Group+"/"+plugin.Member == string(spoiler)
 	})
-	if spoiler < 0 || !slices.Contains(catalog.PluginExports[spoiler].Variants, "bang") {
+	if index < 0 || !slices.Contains(catalog.PluginExports[index].Variants, "bang") {
 		t.Fatal("missing spoiler variant")
 	}
 
-	grammar, err := tfm.GrammarOf(traq.SyntaxSpoilerBang, commonmark.SyntaxCore, traq.SyntaxSpoiler)
+	defaultSpoiler := traq.SyntaxSpoiler(traq.SpoilerOptions{})
+	bang := traq.SyntaxSpoiler(traq.SpoilerOptions{Delimiter: traq.SpoilerBang})
+
+	if plugin, _, explicit := defaultSpoiler.Syntax(); plugin != spoiler || explicit {
+		t.Fatal("empty spoiler options must leave the delimiter unspecified")
+	}
+
+	if plugin, variant, explicit := bang.Syntax(); plugin != spoiler || !explicit || variant != "bang" {
+		t.Fatal("explicit spoiler delimiter must select the bang variant")
+	}
+
+	grammar, err := tfm.GrammarOf(bang, commonmark.SyntaxCore, defaultSpoiler)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +195,11 @@ func TestGrammarOrderAndVariants(t *testing.T) {
 		t.Fatalf("unexpected default order %q", grammar.Order())
 	}
 
-	if !reflect.DeepEqual(v1.Configuration(), v1.With(traq.SyntaxSpoilerBang).Configuration()) {
+	if !reflect.DeepEqual(grammar.Configuration(), tfm.Minimal().With(bang).Configuration()) {
+		t.Fatal("an unspecified delimiter replaced the explicit selection")
+	}
+
+	if !reflect.DeepEqual(v1.Configuration(), v1.With(bang).Configuration()) {
 		t.Fatal("traQ v1 must select the bang spoiler variant explicitly")
 	}
 
@@ -176,11 +225,12 @@ func TestGrammarOrderAndVariants(t *testing.T) {
 		path    string
 	}{
 		{unknownOrder, "$.order"},
-		{grammar.With(traq.SyntaxSpoiler.Variant("unknown")), "$.plugins[1]"},
+		{grammar.With(spoiler.Variant("unknown")), "$.plugins[1]"},
 	} {
 		_, err := runtime.Compile(ctx, test.grammar)
-		var failure *tfm.Error
-		if !errors.As(err, &failure) || failure.Code != tfm.ErrorCodeInvalidRequest || failure.Path != test.path {
+		var failure, cause *tfm.Error
+		if !errors.As(err, &failure) || failure.Code != tfm.ErrorCodeInvalidGrammar || failure.Path != test.path ||
+			failure.Operation != "compile" || !errors.As(failure.Cause, &cause) || cause.Operation != "configureGrammar" {
 			t.Errorf("expected invalid selection at %s, got %v", test.path, err)
 		}
 	}

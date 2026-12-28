@@ -43,10 +43,10 @@ fn a_table_can_only_interrupt_a_quote_with_a_prefixed_delimiter() {
 #[test]
 fn block_math_is_reachable_after_commonmark_and_after_re_registration() {
     let math = extensions::math::plugin();
+    let commonmark = markdown_commonmark_syntax::Syntax::new();
     let mut minimal = markdown_parser::GrammarBuilder::new();
-    minimal
-        .add(&markdown_commonmark_syntax::Syntax::new().plugin)
-        .unwrap();
+    minimal.add(&commonmark.core).unwrap();
+    minimal.add(&commonmark.quote).unwrap();
     minimal.add(math).unwrap();
 
     let mut restored = presets::traq::v1::builder();
@@ -74,12 +74,7 @@ struct ExternalNode;
 
 impl NodeData for ExternalNode {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Inline,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Inline) }
     }
 
     fn payload_bytes(&self) -> usize {

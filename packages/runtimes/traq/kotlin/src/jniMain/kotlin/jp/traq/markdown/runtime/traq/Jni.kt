@@ -32,6 +32,18 @@ internal object Jni {
 
     external fun freeParser(handle: Long)
 
+    external fun createProcessor(
+        options: ByteArray,
+        out: LongArray,
+    ): ByteArray
+
+    external fun freeProcessor(handle: Long)
+
+    external fun process(
+        handle: Long,
+        document: ByteArray,
+    ): ByteArray
+
     external fun parse(
         handle: Long,
         source: ByteArray,
@@ -48,29 +60,5 @@ internal object Jni {
         handle: Long,
         source: ByteArray,
         inline: Boolean,
-    ): ByteArray
-
-    external fun createExtractor(
-        options: ByteArray,
-        out: LongArray,
-    ): ByteArray
-
-    external fun freeExtractor(handle: Long)
-
-    external fun extract(
-        handle: Long,
-        document: ByteArray,
-    ): ByteArray
-
-    external fun createRenderer(
-        options: ByteArray,
-        out: LongArray,
-    ): ByteArray
-
-    external fun freeRenderer(handle: Long)
-
-    external fun render(
-        handle: Long,
-        document: ByteArray,
     ): ByteArray
 }

@@ -44,6 +44,58 @@ class SchemaTest {
     }
 
     @Test
+    fun requiredParentsUseTheImmediateCanonicalKindAndReportTheChildSpan() {
+        val parents = mutableListOf("header", "row")
+        val shape = record(Example::label, StringShape, ::Example)
+        val container = nodeDefinition("structural", Children.Any, shape)
+        val cellDefinition = nodeDefinition("structural", Children.Leaf, shape, parents = parents)
+        val table =
+            DocumentSchema(
+                mapOf("cell" to cellDefinition, "row" to container, "header" to container, "wrapper" to container),
+                aliases = mapOf("old.row" to "row", "old.cell" to "cell"),
+            )
+        parents.clear()
+
+        val outer = Span(0, 3)
+        val inner = Span(1, 2)
+        val text = SourceText("abc")
+
+        fun DocumentBuilder.cell() = node("old.cell", inner, Example("cell"))
+
+        for (name in listOf("header", "row", "old.row")) {
+            val document =
+                table.buildDocument(text) {
+                    node(name, outer, Example(name)) { cell() }
+                }
+            val parent = document.children.single()
+            assertEquals("cell", parent.children.single().kind)
+        }
+
+        fun checkFailure(
+            path: String,
+            span: Span,
+            build: DocumentBuilder.() -> Unit,
+        ) {
+            val error = assertFailsWith<ValidationError> { table.buildDocument(text, build) }
+            assertEquals(path, error.path)
+            assertEquals(span, error.span)
+        }
+
+        checkFailure("$.children[0].kind", inner) { cell() }
+        checkFailure("$.children[0].kind", outer) {
+            node("unknown", outer, Example("unknown")) { cell() }
+        }
+        checkFailure("$.children[0].children[0].kind", inner) {
+            node("wrapper", outer, Example("wrapper")) { cell() }
+        }
+        checkFailure("$.children[0].children[0].children[0].kind", inner) {
+            node("row", outer, Example("row")) {
+                node("wrapper", outer, Example("wrapper")) { cell() }
+            }
+        }
+    }
+
+    @Test
     fun handlesNestedListsAndOptionalStrings() {
         data class Grid(
             val rows: List<List<String?>?>,
@@ -95,6 +147,9 @@ class SchemaTest {
         assertEquals(items.size + 1, stored.items.size)
         val error = assertFailsWith<ValidationError> { build(last + "x") }
         assertEquals("payload_bytes", error.resource)
+        assertEquals(documentLimits.payloadBytes.toLong(), error.limit)
+        assertNull(error.actual)
+        assertEquals(listOf(0L), error.nodePath)
         assertEquals("$.children[0].data", error.path)
     }
 

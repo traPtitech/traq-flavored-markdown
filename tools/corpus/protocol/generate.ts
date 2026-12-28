@@ -5,6 +5,7 @@ import path from 'node:path'
 import { format } from 'prettier'
 
 import { block, lines, sourceFile } from '../../contracts/emitters/source.ts'
+import { gofmtPath } from '../../workspace/infrastructure/go.ts'
 import { captureProcess } from '../../workspace/infrastructure/process.ts'
 import { corpusRoot } from '../../workspace/paths.ts'
 import { protocolSchemas } from './comparison.ts'
@@ -77,7 +78,12 @@ export async function generateProtocol(check = false) {
   try {
     const source = path.join(temporary, 'protocol.go')
     await writeFile(source, goProtocolTypes())
-    const formatted = await captureProcess('gofmt', [source], temporary)
+
+    const formatted = await captureProcess(
+      await gofmtPath(),
+      [source],
+      temporary
+    )
 
     for (const [file, content] of [
       ['generated_protocol.go', formatted],

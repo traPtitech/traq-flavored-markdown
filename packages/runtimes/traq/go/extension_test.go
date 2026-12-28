@@ -38,7 +38,7 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 		t.Fatal("negotiated the wrong extension")
 	}
 
-	_, err = runtime.NewMessageExtractor(ctx, MessageExtractorOptions{})
+	_, err = runtime.Prepare(ctx, ExtractMessage(MessageExtractorOptions{}))
 	var detail *markdown.Error
 	if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeContractMismatch {
 		t.Fatalf("expected an unavailable extension, got %v", err)
@@ -70,12 +70,14 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 		{wrongContract, operationPrepareParser, markdown.ErrorCodeContractMismatch},
 		{extension, parseOperation, markdown.ErrorCodeInvalidRequest},
 	} {
-		ops := parserOperations
-		ops.Prepare = check.operation
-		output := markdown.NativeOutput(check.extension, ops, nil, nil, func(_ string, raw []byte) (string, error) { return decodeText(raw) })
+		ops := outputOperations
+		ops.Parser.Prepare = check.operation
+		job := wireDocumentProjection{PlainText: &wireDocumentProjectionPlainText{}}
+		output := markdown.NativeOutput(check.extension, ops, job.request, func(_ string, raw []byte) (string, error) { return decodeText(raw) })
 		_, err := grammar.WithOutput(ctx, output)
-		var detail *markdown.Error
-		if !errors.As(err, &detail) || detail.Code != check.code || detail.Operation != check.operation.Name {
+		var detail, cause *markdown.Error
+		if !errors.As(err, &detail) || detail.Code != check.code || detail.Operation != "withOutput" ||
+			!errors.As(detail.Cause, &cause) || cause.Operation != check.operation.Name {
 			t.Errorf("expected %s from %s, got %v", check.code, check.operation.Name, err)
 		}
 	}

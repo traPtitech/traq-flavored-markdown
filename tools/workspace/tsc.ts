@@ -9,4 +9,8 @@ const compiler = path.join(
   'bin/tsc'
 )
 
-await $`node ${compiler} ${Bun.argv.slice(2)}`
+export async function tsc(...args: string[]) {
+  await $`node ${compiler} ${args}`
+}
+
+if (import.meta.main) await tsc(...Bun.argv.slice(2))

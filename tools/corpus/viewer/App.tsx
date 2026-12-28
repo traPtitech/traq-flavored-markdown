@@ -35,7 +35,7 @@ function ReportViewer({ repository }: { repository: ReportRepository }) {
         <ComparisonControls {...controller.controls} />
         <div className="classification-layout">
           <ClassificationTree
-            selection={controller.controls.query.category ?? 'all'}
+            selection={controller.controls.query.category}
             counts={controller.classificationCounts}
             onSelect={controller.onCategory}
           />
@@ -44,9 +44,9 @@ function ReportViewer({ repository }: { repository: ReportRepository }) {
             aria-busy={controller.controls.loading}
           >
             <ClassificationSummary
-              selection={controller.controls.query.category ?? 'all'}
+              selection={controller.controls.query.category}
               counts={controller.classificationCounts}
-              onlyReview={controller.controls.query.onlyReview ?? false}
+              onlyReview={controller.controls.query.onlyReview}
               onReview={controller.onReview}
             />
             {controller.rows.length > 0 && (

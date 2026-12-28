@@ -1,5 +1,5 @@
 use super::{
-    Budget, Grammar, ParseError, ParseLimits, ParseResource, ParseState, block, inline,
+    Budget, CompiledRules, ParseError, ParseLimits, ParseResource, ParseState, block, inline,
     source::SourceView,
     syntax::{ParsedSyntax, SyntaxCapture, SyntaxTable},
 };
@@ -7,7 +7,7 @@ use markdown_ast::{Document, DocumentBuilder, ValidationErrorKind, ValidationLim
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Parser {
-    grammar: Grammar,
+    rules: CompiledRules,
     limits: ParseLimits,
 }
 
@@ -17,9 +17,9 @@ enum Mode {
 }
 
 impl Parser {
-    pub fn new(grammar: &Grammar) -> Self {
+    pub fn new(rules: &CompiledRules) -> Self {
         Self {
-            grammar: grammar.clone(),
+            rules: rules.clone(),
             limits: ParseLimits::default(),
         }
     }
@@ -54,10 +54,14 @@ impl Parser {
         mode: Mode,
         mut capture: SyntaxCapture,
     ) -> Result<ParsedSyntax, ParseError> {
-        let grammar = &self.grammar;
+        let rules = &self.rules;
 
         if source.len() > self.limits.document.source_bytes {
-            return Err(ParseError::limit(ParseResource::SourceBytes, self.limits));
+            return Err(ParseError::limit(
+                ParseResource::SourceBytes,
+                self.limits,
+                Some(source.len()),
+            ));
         }
 
         let mut view = SourceView::new(source);
@@ -70,8 +74,8 @@ impl Parser {
         let mut state = ParseState::default();
 
         let children = match mode {
-            Mode::Inline => inline::parse(&view, grammar, &mut budget, &state)?,
-            Mode::Document => block::parse(&view, grammar, &mut budget, &mut state, &mut capture)?,
+            Mode::Inline => inline::parse(&view, rules, &mut budget, &state)?,
+            Mode::Document => block::parse(&view, rules, &mut budget, &mut state, &mut capture)?,
         };
 
         let (nodes, syntax) = children.into_parts(capture.enabled())?;
@@ -83,22 +87,33 @@ impl Parser {
                 nodes: self.limits.document.nodes.min(remaining_work),
                 ..self.limits.document
             })
-            .map_err(|error| match error.kind {
-                ValidationErrorKind::SourceBytes => {
-                    ParseError::limit(ParseResource::SourceBytes, self.limits)
-                }
-                ValidationErrorKind::PayloadBytes => {
-                    ParseError::limit(ParseResource::PayloadBytes, self.limits)
-                }
+            .map_err(|error| {
+                let resource = match error.kind {
+                    ValidationErrorKind::SourceBytes => ParseResource::SourceBytes,
+                    ValidationErrorKind::PayloadBytes => ParseResource::PayloadBytes,
+                    ValidationErrorKind::Nodes if remaining_work <= self.limits.document.nodes => {
+                        ParseResource::Work
+                    }
+                    ValidationErrorKind::Nodes => ParseResource::Nodes,
+                    ValidationErrorKind::Depth => ParseResource::Depth,
+                    _ => return ParseError::InvalidDocument(error),
+                };
 
-                ValidationErrorKind::Nodes if remaining_work <= self.limits.document.nodes => {
-                    ParseError::limit(ParseResource::Work, self.limits)
+                // Final node validation consumes the remainder of the parser work budget.
+                let actual = if resource == ParseResource::Work {
+                    error
+                        .actual
+                        .and_then(|nodes| (self.limits.work - remaining_work).checked_add(nodes))
+                } else {
+                    error.actual
+                };
+
+                ParseError::ResourceLimit {
+                    resource,
+                    limit: resource.limit(self.limits),
+                    actual,
+                    validation: Some(Box::new(error)),
                 }
-
-                ValidationErrorKind::Nodes => ParseError::limit(ParseResource::Nodes, self.limits),
-                ValidationErrorKind::Depth => ParseError::limit(ParseResource::Depth, self.limits),
-
-                _ => ParseError::InvalidDocument(error),
             })?;
 
         budget.spend(document.node_count())?;

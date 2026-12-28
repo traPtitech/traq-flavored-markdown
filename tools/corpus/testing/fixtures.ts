@@ -8,7 +8,7 @@ import {
   type ProfileResult,
   byProfile
 } from '../protocol/comparison.ts'
-import { type ReportMetadata, filterMaskWidth } from '../protocol/report.ts'
+import { type ReportMetadata, encodeFilterMasks } from '../protocol/report.ts'
 
 export const fixtureDigest = 'a'.repeat(64)
 
@@ -95,7 +95,7 @@ export function fixtureMetadata(
       '0'.repeat(counts[profile] * classificationWidth)
     ),
     filters: byProfile(profile =>
-      '0'.repeat(counts[profile] * filterMaskWidth)
+      encodeFilterMasks(Array<bigint>(counts[profile]).fill(0n))
     ),
     authors: byProfile(profile => 'u'.repeat(counts[profile])),
     results: byProfile(profile =>

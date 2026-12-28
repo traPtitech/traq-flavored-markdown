@@ -1,5 +1,5 @@
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::{BlockInput, DraftNode, LineIndex};
+use markdown_parser::rules::block::{ContainerInput, DraftNode, LineIndex};
 use markdown_parser::source::ViewRange;
 use markdown_parser::{AnyPayload, ParseError};
 
@@ -17,7 +17,7 @@ impl ContainerBody {
 
     pub fn finish(
         mut self,
-        input: &BlockInput<'_>,
+        input: &ContainerInput<'_>,
         start: LineIndex,
         mut end: LineIndex,
         payload: AnyPayload,
@@ -27,9 +27,11 @@ impl ContainerBody {
 
         // A list item can consume trailing blank lines outside its body. Only
         // a rejected continuation shortens the parent's original interval.
-        if children.len() < self.ranges.len() {
-            self.ranges.truncate(children.len());
-            end = start + self.ranges.len();
+        let consumed_lines = children.consumed_lines();
+
+        if consumed_lines < self.ranges.len() {
+            self.ranges.truncate(consumed_lines);
+            end = start + consumed_lines;
         }
 
         let syntax = input.source.prefix_syntax(
@@ -42,7 +44,7 @@ impl ContainerBody {
         )?;
         let span = input
             .source
-            .span_for(input.lines[start].start..input.lines[end - 1].end)?;
+            .source_span(input.lines[start].start..input.lines[end - 1].end)?;
         let node = DraftNode::new(span, payload, children.into_content()).with_syntax(syntax);
 
         Ok((end, node))

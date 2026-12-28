@@ -1,55 +1,55 @@
 use crate::{
     Document, MessageExtraction, MessageExtractorOptions, PlainTextRendererOptions, ProcessingError,
 };
-use markdown_runtime::output::{Error, Evaluation, Output, Preparation, PreparedOutput};
-use traq_markdown_processing::{extraction, rendering};
+use markdown_output::{Error, Evaluation, Output, Preparation, PreparedOutput};
+use traq_markdown_processing::{extraction::MessageExtractor, rendering::PlainTextRenderer};
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct PlainTextRenderer(rendering::PlainTextRenderer);
-
-impl PlainTextRenderer {
-    pub fn new(options: PlainTextRendererOptions) -> Result<Self, ProcessingError> {
-        rendering::PlainTextRenderer::new(options).map(Self)
-    }
-
-    pub fn render(&self, document: &Document) -> Result<String, ProcessingError> {
-        self.0.render(document)
+pub fn plain_text(options: PlainTextRendererOptions) -> impl Output<Value = String> + Clone {
+    Consumer {
+        options,
+        create: PlainTextRenderer::new,
+        evaluate: PlainTextRenderer::render,
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct MessageExtractor(extraction::MessageExtractor);
-
-impl MessageExtractor {
-    pub fn new(options: MessageExtractorOptions) -> Result<Self, ProcessingError> {
-        extraction::MessageExtractor::new(options).map(Self)
-    }
-
-    pub fn extract(&self, document: &Document) -> Result<MessageExtraction, ProcessingError> {
-        self.0.extract(document)
+pub fn extract_message(
+    options: MessageExtractorOptions,
+) -> impl Output<Value = MessageExtraction> + Clone {
+    Consumer {
+        options,
+        create: MessageExtractor::new,
+        evaluate: MessageExtractor::extract,
     }
 }
 
-macro_rules! consumer {
-    ($consumer:ty, $value:ty, $method:ident) => {
-        impl Output for $consumer {
-            type Value = $value;
-            type Prepared = Self;
-
-            fn prepare(self, _: &mut Preparation) -> Result<Self, Error> {
-                Ok(self)
-            }
-        }
-
-        impl PreparedOutput for $consumer {
-            type Value = $value;
-
-            fn evaluate(&self, evaluation: &mut Evaluation) -> Result<Self::Value, Error> {
-                self.$method(evaluation.document()).map_err(Error::output)
-            }
-        }
-    };
+#[derive(Clone)]
+struct Consumer<O, C, T> {
+    options: O,
+    create: fn(O) -> Result<C, ProcessingError>,
+    evaluate: fn(&C, &Document) -> Result<T, ProcessingError>,
 }
 
-consumer!(PlainTextRenderer, String, render);
-consumer!(MessageExtractor, MessageExtraction, extract);
+impl<O, C, T> Output for Consumer<O, C, T> {
+    type Value = T;
+    type Prepared = PreparedConsumer<C, T>;
+
+    fn prepare(self, _: &mut Preparation) -> Result<Self::Prepared, Error> {
+        Ok(PreparedConsumer {
+            consumer: (self.create)(self.options).map_err(Error::output)?,
+            evaluate: self.evaluate,
+        })
+    }
+}
+
+struct PreparedConsumer<C, T> {
+    consumer: C,
+    evaluate: fn(&C, &Document) -> Result<T, ProcessingError>,
+}
+
+impl<C, T> PreparedOutput for PreparedConsumer<C, T> {
+    type Value = T;
+
+    fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<T, Error> {
+        (self.evaluate)(&self.consumer, evaluation.document()).map_err(Error::output)
+    }
+}

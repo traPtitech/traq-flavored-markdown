@@ -1,15 +1,19 @@
-import { binaryLayout } from '../../../tools/contracts/model/binary.ts'
+import type { PayloadLayout } from '../../../tools/contracts/model/binary.ts'
+import type { DocumentFormat } from '../../../tools/contracts/model/frame.ts'
+import type {
+  OperationSchema,
+  ResolvedSchema
+} from '../../../tools/contracts/model/ir.ts'
 import {
   type Operation,
   type ParserManifest,
+  selectOperationSchemas,
   validateOperationSchemas
 } from '../../../tools/contracts/model/manifest.ts'
 import {
-  type RawSchema,
   type Shape,
-  shape
+  expandSchema
 } from '../../../tools/contracts/model/schema.ts'
-import { documentFormat } from '../../protocol/frame.ts'
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical)
@@ -70,64 +74,51 @@ function wireShape(value: Shape): unknown {
   }
 }
 
-const wireSchema = (schema: RawSchema) => wireShape(shape(schema))
+const wireSchema = (schema: ResolvedSchema) => wireShape(expandSchema(schema))
 
 interface IdentityContract {
+  documentFormat: DocumentFormat
+  payloadLayout: PayloadLayout
   sourceText?: { kind: string; field: string }
   abi: {
-    error?: RawSchema
+    error?: ResolvedSchema
     operations?: Record<string, Partial<Operation>>
     [key: string]: unknown
   }
 
-  nodes: Record<string, { schema: RawSchema; structure?: unknown }>
-  processing?: Record<string, RawSchema>
+  nodes: Record<string, { schema: ResolvedSchema; structure?: unknown }>
+  processing?: Record<string, OperationSchema>
+  processingLimits?: Readonly<Record<string, number>>
   grammarCatalog?: { value: Record<string, unknown> }
   limits?: unknown
-  directions?: Readonly<Record<string, 'request' | 'response'>>
 }
 
 export function parserProtocolId(
   manifest: Omit<ParserManifest, 'grammarCatalog'>
 ) {
   return semanticContractId({
+    documentFormat: manifest.documentFormat,
+    payloadLayout: [],
     abi: manifest.abi,
     nodes: {},
-    processing: manifest.schemas,
-    directions: manifest.directions
+    processing: manifest.schemas
   })
 }
 
 export function operationSchemas(
-  manifest: Pick<IdentityContract, 'directions' | 'processing'>,
+  manifest: Pick<IdentityContract, 'processing'>,
   operations: Readonly<Record<string, Partial<Operation>>>
 ) {
-  const schemas = new Set(
-    Object.values(operations).flatMap(operation =>
-      [
-        operation.requestSchema,
-        operation.responseSchema,
-        ...Object.values(operation.projectionResponses ?? {})
-      ].filter(name => name !== undefined)
-    )
-  )
-
   return {
-    processing: Object.fromEntries(
-      Object.entries(manifest.processing ?? {}).filter(([name]) =>
-        schemas.has(name)
-      )
-    ),
-    directions: Object.fromEntries(
-      Object.entries(manifest.directions ?? {}).filter(([name]) =>
-        schemas.has(name)
-      )
-    )
+    processing: selectOperationSchemas(operations, manifest.processing ?? {})
   }
 }
 
 export function extensionProtocolId(
-  manifest: Pick<IdentityContract, 'abi' | 'directions' | 'processing'>,
+  manifest: Pick<
+    IdentityContract,
+    'documentFormat' | 'abi' | 'processing' | 'processingLimits'
+  >,
   names: ReadonlySet<string>
 ) {
   const operations = Object.fromEntries(
@@ -143,6 +134,8 @@ export function extensionProtocolId(
   const exports = (manifest.abi.exports ?? {}) as Record<string, unknown>
 
   return semanticContractId({
+    documentFormat: manifest.documentFormat,
+    payloadLayout: [],
     abi: {
       operations,
       exports: Object.fromEntries(
@@ -150,6 +143,7 @@ export function extensionProtocolId(
       )
     },
     nodes: {},
+    processingLimits: manifest.processingLimits,
     ...operationSchemas(manifest, operations)
   })
 }
@@ -158,11 +152,7 @@ export function extensionProtocolId(
 export function semanticContractId(manifest: IdentityContract) {
   const processing = manifest.processing ?? {}
 
-  validateOperationSchemas(
-    manifest.abi.operations ?? {},
-    processing,
-    manifest.directions ?? {}
-  )
+  validateOperationSchemas(manifest.abi.operations ?? {}, processing)
 
   const operationSchema = (name: string) => {
     const schema = processing[name]
@@ -172,8 +162,8 @@ export function semanticContractId(manifest: IdentityContract) {
   }
 
   const contract = {
-    documentFormat,
-    payloadLayout: binaryLayout(manifest.nodes),
+    documentFormat: manifest.documentFormat,
+    payloadLayout: manifest.payloadLayout,
     sourceText: manifest.sourceText,
     abi: {
       ...manifest.abi,
@@ -231,6 +221,7 @@ export function semanticContractId(manifest: IdentityContract) {
       ])
     ),
     grammarCatalog: manifest.grammarCatalog?.value,
+    processingLimits: manifest.processingLimits,
     limits: manifest.limits
   }
 

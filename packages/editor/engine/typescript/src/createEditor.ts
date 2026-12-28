@@ -1,13 +1,14 @@
 import { Editor as TiptapEditor } from '@tiptap/core'
 
 import { plainText } from './config.js'
-import { createController } from './internal/controller.js'
+import { createController, isSuggestionEdit } from './internal/controller.js'
 import { inputExtensions } from './internal/editor.js'
-import { createInputCommands } from './internal/input/commands.js'
+import { createEditorEvents } from './internal/editorEvents.js'
+import { createPasteCommand } from './internal/input/commands.js'
 import { createCompositionTracker } from './internal/input/compositionTracker.js'
 import { inputDataTransfer } from './internal/input/dataTransfer.js'
 import {
-  loadInputDocument,
+  prepareInputDocument,
   replaceInputDocument,
   sourceToContent
 } from './internal/input/document.js'
@@ -16,11 +17,15 @@ import { redoInput, undoInput } from './internal/input/history.js'
 import { createPasteQueue } from './internal/input/paste.js'
 import { isIOS } from './internal/input/platform.js'
 import { createAnalysisAccess } from './internal/markdown/currentAnalysis.js'
-import { refreshMarkdown } from './internal/markdown/services.js'
+import {
+  type MarkdownServices,
+  getMarkdownServices,
+  refreshMarkdown
+} from './internal/markdown/services.js'
 import { createEditorMount } from './internal/mount.js'
 import { createSuggestionController } from './internal/suggestions.js'
-import { type DocumentKey, modes } from './lifecycle.js'
-import type { CreateEditorOptions, Editor, EditorChange } from './types.js'
+import { type EditorDocumentInput, modes } from './lifecycle.js'
+import type { CreateEditorOptions, Editor } from './types.js'
 
 export function createEditor<R = never>(
   options: CreateEditorOptions<R> = {}
@@ -28,25 +33,20 @@ export function createEditor<R = never>(
   const { config = {}, singleLine = false } = options
   const references = config.references ?? plainText<R>()
   const { codec } = references
-  const listeners = new Set<(change: EditorChange<R>) => void>()
-  if (options.onChange) listeners.add(options.onChange)
+  const events = createEditorEvents(options)
 
   let disposed = false
   let readOnly = options.readonly ?? false
   let mode = options.mode ?? modes.inline
-  let documentKey = options.documentKey
-  let pendingSource:
-    { source: string; key: DocumentKey | undefined } | undefined
+  let pending: EditorDocumentInput | string | undefined
 
-  const markdown = () =>
-    !singleLine && mode === modes.inline && !!config.markdown
+  const hostServices = config.markdown
+  const markdown = () => !singleLine && mode === modes.inline && !!hostServices
   const access = {
     editor: (): TiptapEditor => tiptap,
     readonly: () => readOnly,
     singleLine: () => singleLine,
-    onError(error: unknown) {
-      if (!disposed) options.onError?.(error)
-    }
+    captureError: events.captureError
   }
 
   const dom = createEditorMount<R>({
@@ -57,6 +57,7 @@ export function createEditor<R = never>(
     suggestions: !!config.suggestions,
     afterMount,
     beforeUnmount() {
+      events.reset(controller.snapshot.document.key)
       controller.invalidate()
       composition.reset()
       cancelPending()
@@ -70,32 +71,35 @@ export function createEditor<R = never>(
       dom.setRuntime({ composing })
     },
     onSettled() {
+      const generation = events.generation()
       pastes.settle()
+      if (generation !== events.generation()) return
+
       suggestions.settle()
       dom.syncAttributes()
+
+      if (generation === events.generation()) events.compositionEnd.emit()
     }
   })
   const { isComposing } = composition
-  const commands = createInputCommands<R>({ ...access, codec })
   const pastes = createPasteQueue<R>({
     ...access,
     isComposing,
-    pasteParts: commands.pasteParts
+    pasteParts: createPasteCommand<R>({ ...access, codec })
+  })
+  const controller = createController<R>({
+    ...access,
+    codec,
+    documentKey: options.document?.key,
+    isComposing,
+    markdown,
+    onChange: events.changes.emit
   })
   const suggestions = createSuggestionController<R>({
     ...access,
     suggestions: config.suggestions,
     isComposing,
-    insertParts: commands.insertParts
-  })
-  const controller = createController<R>({
-    ...access,
-    codec,
-    isComposing,
-    markdown,
-    onChange(change) {
-      for (const listener of listeners) listener(change)
-    }
+    confirm: controller.confirm
   })
 
   const inputEvents = createInputEventHandlers({
@@ -104,7 +108,10 @@ export function createEditor<R = never>(
     isComposing,
     isCompositionKeyEvent: composition.isCompositionKeyEvent,
     handleKeyAction(event) {
-      if (suggestions.onKeyDown(event) || config.keymap?.(event, engine)) {
+      if (
+        suggestions.onKeyDown(event, engine) ||
+        config.keymap?.(event, engine)
+      ) {
         return true
       }
 
@@ -114,20 +121,53 @@ export function createEditor<R = never>(
     insertLineBreak: controller.commands.insertLineBreak,
     startComposition: composition.start,
     endComposition: composition.end,
-    hideSuggestions: suggestions.hide,
+    hideSuggestions: suggestions.close,
     onKeyUp: event => dom.events?.onKeyUp?.(event),
     onBeforeInput: event => dom.events?.onBeforeInput?.(event)
   })
 
+  const services = hostServices && {
+    analyze: hostServices.analyze.bind(hostServices),
+    render: hostServices.render.bind(hostServices)
+  }
+
+  function documentServices() {
+    if (!services) throw new Error('Missing Markdown services')
+
+    const scoped: MarkdownServices = {
+      ...services,
+      reportError(cause, operation = 'preview') {
+        const mount = dom.current
+        if (!mount) return
+
+        // Preview rendering can run while preparing a new state, before its
+        // key is published. Only report failures from the installed state.
+        queueMicrotask(() => {
+          if (
+            mount === dom.current &&
+            getMarkdownServices(tiptap.state) === scoped
+          ) {
+            events.captureError(operation)(cause)
+          }
+        })
+      }
+    }
+
+    return scoped
+  }
+
   const analysis = createAnalysisAccess({
     ...access,
-    services: config.markdown,
-    isComposing
+    services,
+    isComposing,
+    generation: events.generation
   })
+
   const tiptap = new TiptapEditor({
     element: null,
     injectCSS: false,
     extensions: inputExtensions<R>({
+      ...(config.references && { codec }),
       label: reference => references.label(reference),
       singleLine,
       undoPending: pastes.undoPending,
@@ -135,20 +175,11 @@ export function createEditor<R = never>(
       ...(references.editText
         ? { editText: references.editText.bind(references) }
         : {}),
-      ...(config.markdown
-        ? {
-            markdown: {
-              analyze: config.markdown.analyze,
-              render: config.markdown.render.bind(config.markdown),
-              reportError: (error: unknown) =>
-                queueMicrotask(() => access.onError(error))
-            }
-          }
-        : {}),
+      ...(services && { markdown: documentServices }),
       normalize: references.normalize?.bind(references),
       mountReference: dom.mountReference
     }),
-    content: sourceToContent(options.source ?? '', codec),
+    content: sourceToContent(options.document?.source ?? '', codec),
     editable: !readOnly,
     enableCoreExtensions: { keymap: false },
     enableInputRules: false,
@@ -172,15 +203,18 @@ export function createEditor<R = never>(
       pastes.map(transaction)
       for (const appended of appendedTransactions) pastes.map(appended)
 
-      if (
-        transaction.docChanged ||
-        transaction.selectionSet ||
-        appendedTransactions.some(tr => tr.docChanged || tr.selectionSet)
-      ) {
-        suggestions.update()
-      }
-
+      const state = tiptap.state
       controller.update(transaction)
+
+      if (
+        state === tiptap.state &&
+        (transaction.docChanged ||
+          transaction.selectionSet ||
+          appendedTransactions.some(tr => tr.docChanged || tr.selectionSet))
+      ) {
+        if (isSuggestionEdit(transaction)) suggestions.close()
+        else suggestions.update()
+      }
     },
     onUpdate: () => dom.events?.onLayoutChange?.(),
     onFocus() {
@@ -190,24 +224,29 @@ export function createEditor<R = never>(
     },
     onBlur() {
       dom.setRuntime({ focused: false })
-      suggestions.hide()
+      suggestions.close()
       dom.events?.onBlur?.()
     }
   })
 
   function cancelPending() {
-    suggestions.hide()
+    suggestions.close()
     pastes.cancelAll()
   }
 
   function afterMount() {
-    if (pendingSource) {
-      const { source, key } = pendingSource
-      setSource(source, key)
-      pendingSource = undefined
+    dom.setRuntime({ markdown: markdown() })
+    analysis.reportFailure()
+
+    const update = pending
+    pending = undefined
+
+    if (typeof update === 'object') {
+      openDocument(update)
+      return
     }
 
-    dom.setRuntime({ markdown: markdown() })
+    if (update !== undefined) replaceSource(update)
 
     if (references.normalize) {
       // Initial content bypasses appendTransaction, unlike later document loads.
@@ -219,26 +258,36 @@ export function createEditor<R = never>(
     }
   }
 
-  function setSource(source: string, key?: DocumentKey) {
+  function replaceSource(source: string) {
     if (disposed) return
 
     if (!dom.mounted) {
-      pendingSource = { source, key }
+      pending = typeof pending === 'object' ? { ...pending, source } : source
       return
     }
 
-    if (key !== documentKey) {
-      const content = sourceToContent(source, codec)
+    if (!replaceInputDocument(tiptap, source, codec)) return
 
-      cancelPending()
-      controller.invalidate(true)
-      documentKey = key
-      loadInputDocument(tiptap, content)
-    } else if (!replaceInputDocument(tiptap, source, codec)) {
+    suggestions.close()
+    dom.events?.onLayoutChange?.()
+  }
+
+  function openDocument({ source, key }: EditorDocumentInput) {
+    if (disposed) return
+
+    if (!dom.mounted) {
+      pending = { source, key }
       return
     }
 
-    suggestions.hide()
+    const next = prepareInputDocument(tiptap, sourceToContent(source, codec))
+    cancelPending()
+    dom.installDocument(next)
+    events.reset(key)
+    composition.reset()
+
+    analysis.reportFailure()
+    controller.open(key)
     dom.events?.onLayoutChange?.()
   }
 
@@ -247,7 +296,8 @@ export function createEditor<R = never>(
     singleLine,
     suggestions,
     mount: dom.mount,
-    setSource,
+    openDocument,
+    replaceSource,
     get snapshot() {
       return controller.snapshot
     },
@@ -283,10 +333,9 @@ export function createEditor<R = never>(
 
       tiptap.setEditable(!value, false)
     },
-    onChange(listener) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
+    onChange: events.changes.subscribe,
+    onError: events.errors.subscribe,
+    onCompositionEnd: events.compositionEnd.subscribe,
     focus(position) {
       if (dom.mounted) tiptap.commands.focus(position)
     },
@@ -304,11 +353,13 @@ export function createEditor<R = never>(
     dispose() {
       if (disposed) return
       disposed = true
-      listeners.clear()
       if (dom.mounted) dom.unmount()
       else {
         controller.invalidate()
       }
+
+      events.dispose()
+      suggestions.dispose()
       tiptap.destroy()
     }
   }

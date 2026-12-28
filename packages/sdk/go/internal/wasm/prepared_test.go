@@ -378,4 +378,9 @@ func TestPreparedParserIDLimit(t *testing.T) {
 	if !errors.As(err, &detail) || detail.Code != "resource_limit" || !slices.Equal(ids, []uint32{math.MaxInt32}) {
 		t.Fatalf("ID limit: %v, %v", ids, err)
 	}
+
+	if detail.Resource != "parser_ids" || detail.Limit == nil || *detail.Limit != math.MaxInt32 ||
+		detail.Actual == nil || *detail.Actual != math.MaxInt32+1 {
+		t.Fatalf("missing parser ID bounds: %#v", detail)
+	}
 }

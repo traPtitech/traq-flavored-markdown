@@ -17,8 +17,8 @@ const (
 
 // PlanReferenceEmbedding requests the ordered name lookups for reference embedding.
 func PlanReferenceEmbedding() markdown.Output[ReferenceEmbeddingPlan] {
-	return markdown.NativeOutput(processingContract, parserOperations,
-		projectionRequest{Kind: "planReferenceEmbedding"}, nil, decodeEmbeddingPlan)
+	job := wireDocumentProjection{PlanReferenceEmbedding: &wireDocumentProjectionPlanReferenceEmbedding{}}
+	return markdown.NativeOutput(processingContract, outputOperations, job.request, decodeEmbeddingPlan)
 }
 
 func decodeEmbeddingPlan(source string, raw []byte) (ReferenceEmbeddingPlan, error) {
@@ -49,16 +49,16 @@ func decodeEmbeddingPlan(source string, raw []byte) (ReferenceEmbeddingPlan, err
 
 func invalidEmbeddingPlan(cause error) *markdown.Error {
 	return &markdown.Error{
-		Code:      markdown.ErrorCodeTransportError,
-		Operation: operationParsePrepared.OperationName(),
-		Message:   "invalid reference embedding plan",
-		Cause:     cause,
+		Code:    markdown.ErrorCodeTransportError,
+		Message: "invalid reference embedding plan",
+		Cause:   cause,
 	}
 }
 
 // UnembedReferences restores the original reference labels.
 func UnembedReferences() markdown.Output[string] {
-	return project("unembedReferences", nil, nil, decodeText)
+	job := wireDocumentProjection{UnembedReferences: &wireDocumentProjectionUnembedReferences{}}
+	return project(job, decodeText)
 }
 
 // MentionsUser reports whether the extraction mentions a user or one of their groups.

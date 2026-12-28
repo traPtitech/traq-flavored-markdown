@@ -87,7 +87,7 @@ trait Payload: Debug + Send + Sync {
     fn equals(&self, other: &dyn Payload) -> bool;
     fn validate(&self, children: &[NodeInput]) -> Result<(), PayloadError>;
     fn type_name(&self) -> &'static str;
-    fn role(&self) -> NodeRole;
+    fn node_structure(&self) -> &'static NodeStructure;
     fn payload_bytes(&self) -> usize;
 }
 
@@ -117,8 +117,8 @@ impl<T: NodeData> Payload for T {
         std::any::type_name::<T>()
     }
 
-    fn role(&self) -> NodeRole {
-        T::structure().role
+    fn node_structure(&self) -> &'static NodeStructure {
+        T::structure()
     }
 
     fn payload_bytes(&self) -> usize {
@@ -158,7 +158,11 @@ impl AnyPayload {
     }
 
     pub fn role(&self) -> NodeRole {
-        self.0.role()
+        self.0.node_structure().role
+    }
+
+    pub(crate) fn validate_parent(&self, parent: Option<&NodeInput>) -> Result<(), PayloadError> {
+        self.0.node_structure().validate_parent(parent)
     }
 
     pub fn payload_bytes(&self) -> usize {

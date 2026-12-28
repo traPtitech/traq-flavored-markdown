@@ -42,6 +42,8 @@ the plain text and attachment IDs from the same document.
 ```kotlin
 import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.Origin
+import jp.traq.markdown.runtime.traq.extractMessage
+import jp.traq.markdown.runtime.traq.plainText
 import jp.traq.markdown.runtime.traq.withRuntime
 import jp.traq.markdown.sdk.combine
 
@@ -51,9 +53,9 @@ fun previews(sources: List<String>, baseUrl: String): List<Preview> =
     withRuntime { runtime ->
         val origin = Origin(baseUrl)
         val grammar = runtime.compile(v1)
-        val renderer = runtime.createPlainTextRenderer(origin)
-        val attachments = runtime.createMessageExtractor(origin).map { it.attachments }
-        val parser = grammar.withOutput(combine(renderer, attachments, ::Preview))
+        val text = plainText(origin)
+        val attachments = extractMessage(origin).map { it.attachments }
+        val parser = grammar.withOutput(combine(text, attachments, ::Preview))
         sources.map(parser::parse)
     }
 ```
@@ -68,24 +70,24 @@ and `parseInline(source)` return the selected type `T`. Use `parseInline`
 for fragments such as a message title. Import `ast` and `combine` from
 `jp.traq.markdown.sdk` and `references` from `jp.traq.markdown.runtime.traq`.
 
-| Output                                    | Result                                                                     |
-| ----------------------------------------- | -------------------------------------------------------------------------- |
-| `ast`                                     | A read-only `Document`                                                     |
-| `ast.withSyntax()`                        | A `SyntaxDocument` with source markers                                     |
-| `runtime.createPlainTextRenderer(origin)` | Plain text as a `String`                                                   |
-| `runtime.createMessageExtractor(origin)`  | A `MessageExtraction` with Markdown, references, attachments and citations |
-| `references.embeddingPlan`                | A `ReferenceEmbeddingPlan` for resolving names                             |
-| `references.unembeddedSource`             | Markdown with the original reference labels                                |
+| Output                        | Result                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| `ast`                         | A read-only `Document`                                                     |
+| `ast.withSyntax()`            | A `SyntaxDocument` with source markers                                     |
+| `plainText(origin)`           | Plain text as a `String`                                                   |
+| `extractMessage(origin)`      | A `MessageExtraction` with Markdown, references, attachments and citations |
+| `references.embeddingPlan`    | A `ReferenceEmbeddingPlan` for resolving names                             |
+| `references.unembeddedSource` | Markdown with the original reference labels                                |
 
 Use `Origin(baseUrl)` to recognize links to your traQ instance. Omit
 `origin` for the default. The extractor's `messageMarkdown` retains
 Markdown formatting. For plain text with line breaks, pass
-`WhitespacePolicy.PRESERVE` to `createPlainTextRenderer`.
+`WhitespacePolicy.PRESERVE` to `plainText`.
 
 Use `output.map { ... }` to transform a result. Combine two outputs with
 `combine(a, b, ::Pair)` or a constructor such as `::Preview`. You can nest
 combinations and use different renderer settings together. Reusing the
-same output in several places evaluates it once per parse. The runtime
+same output in several places evaluates it once per parse or process call. The runtime
 transfers a document to Kotlin only when an output depends on `ast`
 or `ast.withSyntax()`.
 
@@ -112,46 +114,55 @@ fun embed(source: String, lookupId: (ReferenceKind, String) -> String?): String 
 
 ## Select a grammar
 
-The traQ profile exports the immutable `v1` grammar. To change it, use
-`with` or `without`. To select individual plugins under the same rule order,
-use `grammarOf` and include `CORE` for ordinary text.
+The traQ profile exports three immutable grammars. Start from `minimal`
+to add features to plain text and paragraphs, or from `v1` to customize
+traQ messages. Both use the `traq/v1` rule order. Use `commonmark` for
+full CommonMark syntax, including HTML, under the `commonmark` order.
 
 ```kotlin
-import jp.traq.markdown.plugins.commonmark.Syntax.CORE
 import jp.traq.markdown.plugins.extensions.Syntax.MATH
-import jp.traq.markdown.plugins.traq.Syntax.SPOILER_BANG
-import jp.traq.markdown.profile.traq.grammarOf
+import jp.traq.markdown.plugins.traq.SpoilerDelimiter
+import jp.traq.markdown.plugins.traq.SpoilerOptions
+import jp.traq.markdown.plugins.traq.Syntax
+import jp.traq.markdown.profile.traq.minimal
 import jp.traq.markdown.profile.traq.v1
 
 val withoutMath = v1.without(MATH)
-val minimal = grammarOf(CORE, MATH)
-val custom = minimal.with(SPOILER_BANG)
+val spoiler = Syntax.spoiler(SpoilerOptions(delimiter = SpoilerDelimiter.BANG))
+val custom = minimal.with(MATH).with(spoiler)
 ```
 
 Pass a selection to `runtime.compile(custom)` as in the
 [grammar example](../../../../examples/traq/kotlin/src/commonMain/kotlin/03_grammar.kt).
-An explicit variant takes precedence over the default.
-`without` removes the plugin and its settings. Conflicting explicit variants
-in `grammarOf` throw `IllegalArgumentException`.
+Calling `with(Syntax.spoiler())` preserves an existing delimiter or uses
+the default for a new selection. `without(Syntax.spoiler())` removes the
+plugin and its settings. Conflicting explicit variants in `grammarOf`
+throw `IllegalArgumentException`.
 
 ## Process existing documents
 
 A `SyntaxDocument` is a [`Document`](../../../core/README.md#kotlin-multiplatform).
 Read its markers with `syntaxFor(node)` and `detachedMarkers`. Spans use UTF-8
 byte offsets. Use `document.slice(span)` to read the original source.
-Documents remain usable after their runtime closes.
+Documents remain usable after their runtime closes. A processor keeps the
+original tree and sends one frame per call for all native jobs. Pass a
+syntax document when the output requires markers. A plain document in that
+case raises `MISSING_SYNTAX` before any transformations run.
 
 ```kotlin
 import jp.traq.markdown.core.Document
 import jp.traq.markdown.runtime.traq.Origin
+import jp.traq.markdown.runtime.traq.extractMessage
+import jp.traq.markdown.runtime.traq.plainText
 import jp.traq.markdown.runtime.traq.WhitespacePolicy
 import jp.traq.markdown.runtime.traq.withRuntime
+import jp.traq.markdown.sdk.combine
 
 fun render(documents: List<Document>, origin: Origin) =
     withRuntime { runtime ->
-        val renderer = runtime.createPlainTextRenderer(origin, WhitespacePolicy.PRESERVE)
-        val extractor = runtime.createMessageExtractor(origin)
-        documents.map { renderer.render(it) to extractor.extract(it) }
+        val output = combine(plainText(origin, WhitespacePolicy.PRESERVE), extractMessage(origin), ::Pair)
+        val processor = runtime.prepare(output)
+        documents.map(processor::process)
     }
 ```
 
@@ -163,18 +174,23 @@ during shutdown. Closing a runtime closes its grammars and processors.
 Closing a grammar closes its parsers. You can close a single parser and
 continue using others that share its grammar.
 
-Create renderers and extractors in the same runtime as the grammar that
-uses them as outputs. A prepared parser keeps its settings after those
-processors close. Each grammar serializes native calls. Kotlin transforms
-run after reply validation, outside the grammar lock.
+Reuse `plainText` and `extractMessage` definitions across parsers, processors
+and runtimes. Kotlin transformations run after reply validation, outside
+the session lock.
 
 - `ValidationError` reports local source and document errors, including
-  invalid Unicode (`INVALID_UTF8`).
+  invalid Unicode (`INVALID_UTF8`) and invalid source edits (`INVALID_EDIT`).
 - `MarkdownException` reports engine errors and incompatible documents.
-  Inspect `error` for the code, path and resource limit.
+  Inspect `error.code`, `error.path` and `error.span`. When present,
+  `error.nodePath` lists zero-based child indices starting at the root.
 - `ProtocolException` reports malformed replies or incompatible contracts.
-- `IllegalArgumentException` reports invalid combinations, including outputs
-  from another runtime. `IllegalStateException` reports closed handles.
+- `IllegalArgumentException` reports invalid combinations.
+  `IllegalStateException` reports closed handles.
+
+For `RESOURCE_LIMIT`, inspect `resource` and `limit` on the diagnostic.
+`actual` gives the measured usage when available. A failed `compile`,
+`withOutput`, `prepare`, `process`, `parse` or `parseInline` sets `operation` on `MarkdownException`
+and `ProtocolException`. The cause retains the backend operation.
 
 Import `jp.traq.markdown.runtime.traq.capabilities` for the grammar catalog
 and resource limits. For the native contract and transfer format, see

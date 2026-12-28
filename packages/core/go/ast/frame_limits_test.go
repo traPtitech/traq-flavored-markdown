@@ -2,8 +2,45 @@ package ast
 
 import (
 	"errors"
+	"slices"
 	"testing"
 )
+
+func TestBindRetainsFlatAndTreeLocations(t *testing.T) {
+	node := func(kind string, children ...NodeInput) NodeInput {
+		return NewNode(kind, Span{}, &binaryPayload{}, children...)
+	}
+
+	doc, err := BuildDocument("", binaryFactory,
+		node("known", node("known")),
+		node("known", node("known", node("known")), node("unknown")),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	layout, err := CompileLayout([]byte(`[["known",{"object":[]}],["unknown",{"object":[]}]]`), LayoutOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := layout.Encode(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = layout.Decode([]byte(raw), "", func(kind string) Payload {
+		if kind == "unknown" {
+			return nil
+		}
+		return binaryFactory(kind)
+	})
+
+	var detail *ValidationError
+	if !errors.As(err, &detail) || detail.Path != "$.nodes[5].kind" || !slices.Equal(detail.NodePath, []uint32{1, 1}) {
+		t.Fatalf("invalid nested payload diagnostic: %#v", err)
+	}
+}
 
 func TestFrameLogicalLimits(t *testing.T) {
 	for _, tc := range []struct {
@@ -86,17 +123,21 @@ func checkFrameBoundary(t *testing.T, doc *Document, schema []byte, options Layo
 		t.Fatalf("decode at limit: %v", err)
 	}
 
+	var bound *int
 	switch resource {
 	case "payload_bytes":
-		options.Limits.PayloadBytes--
+		bound = &options.Limits.PayloadBytes
 	case "nodes":
-		options.Limits.Nodes--
+		bound = &options.Limits.Nodes
 	case "depth":
-		options.Limits.Depth--
+		bound = &options.Limits.Depth
 	case "source_bytes":
-		options.Limits.SourceBytes--
+		bound = &options.Limits.SourceBytes
+	default:
+		t.Fatalf("unknown limit %q", resource)
 	}
 
+	*bound -= 1
 	smaller, err := CompileLayout(schema, options)
 	if err != nil {
 		t.Fatal(err)
@@ -108,6 +149,15 @@ func checkFrameBoundary(t *testing.T, doc *Document, schema []byte, options Layo
 		var validation *ValidationError
 		if !errors.As(err, &validation) || validation.Resource != resource {
 			t.Errorf("%s above %s: %v", op, resource, err)
+			continue
+		}
+
+		if validation.Limit == nil || *validation.Limit != uint32(*bound) || validation.Actual == nil || *validation.Actual != uint32(*bound+1) {
+			t.Errorf("%s lost %s limit or measurement: %#v", op, resource, validation)
+		}
+
+		if resource == "depth" && !slices.Equal(validation.NodePath, []uint32{0, 0}) {
+			t.Errorf("%s lost node path: %v", op, validation.NodePath)
 		}
 	}
 }

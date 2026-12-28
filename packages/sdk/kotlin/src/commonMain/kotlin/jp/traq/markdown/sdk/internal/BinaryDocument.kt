@@ -92,6 +92,35 @@ internal fun BinaryLayout.writeFrame(document: Document): ByteArray {
     val writer = FrameWriter(base, limits.input)
     var position = 0
 
+    fun invalidNode(
+        node: Node,
+        path: String,
+        message: String,
+    ): Nothing {
+        val indices =
+            buildList {
+                var current = node
+
+                while (true) {
+                    val parent = document.parentOf(current)
+                    add((parent?.children ?: document.children).indexOf(current).toLong())
+                    current = parent ?: break
+                }
+
+                reverse()
+            }
+
+        throw MarkdownException(
+            MarkdownError(
+                code = ErrorCode.INVALID_DOCUMENT,
+                message = message,
+                path = path,
+                nodePath = indices,
+                span = node.span,
+            ),
+        )
+    }
+
     fun write(
         node: Node,
         parent: Int,
@@ -99,10 +128,7 @@ internal fun BinaryLayout.writeFrame(document: Document): ByteArray {
         val id = position++
         val path = "$.records[$id]"
         val at = Header.SIZE + Record.SIZE * id
-        val index =
-            ids[node.kind] ?: throw MarkdownException(
-                MarkdownError(ErrorCode.INVALID_DOCUMENT, "Unknown node kind: ${node.kind}", path = "$path.kind"),
-            )
+        val index = ids[node.kind] ?: invalidNode(node, "$path.kind", "Unknown node kind: ${node.kind}")
         Record.kind.write(writer.bytes, index, at)
         Record.parent.write(writer.bytes, parent, at)
         Record.startByte.write(writer.bytes, node.span.start, at)
@@ -113,7 +139,7 @@ internal fun BinaryLayout.writeFrame(document: Document): ByteArray {
         try {
             kinds[index].second.write(writer, node.payload)
         } catch (error: IllegalArgumentException) {
-            throw MarkdownException(MarkdownError(ErrorCode.INVALID_DOCUMENT, "Invalid payload for ${node.kind}", path = "$path.data"))
+            invalidNode(node, "$path.data", "Invalid payload for ${node.kind}")
         }
         if (index == sourceTextId && writer.size == start) Record.flags.write(writer.bytes, SOURCE_TEXT, at)
         for (child in node.children) write(child, id)

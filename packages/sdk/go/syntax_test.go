@@ -1,6 +1,33 @@
 package markdown
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestMarkerFieldsBelongToPrefixes(t *testing.T) {
+	for _, item := range []struct {
+		raw   string
+		valid bool
+	}{
+		{`{"kind":"prefix","spans":[],"columns":0,"text":""}`, true},
+		{`{"kind":"prefix","spans":[],"columns":1}`, false},
+		{`{"kind":"prefix","spans":[],"text":" "}`, false},
+		{`{"kind":"prefix","spans":[],"columns":null,"text":""}`, false},
+		{`{"kind":"open","spans":[]}`, true},
+		{`{"kind":"open","spans":[],"columns":null}`, false},
+		{`{"kind":"close","spans":[],"text":""}`, false},
+	} {
+		var marker SyntaxMarker
+		if err := json.Unmarshal([]byte(item.raw), &marker); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := validateMarkerFields(marker); (err == nil) != item.valid {
+			t.Errorf("%s: %v", item.raw, err)
+		}
+	}
+}
 
 func TestBinarySyntaxUsesPreorderIDs(t *testing.T) {
 	// The second node has one prefix marker. The definition is detached.

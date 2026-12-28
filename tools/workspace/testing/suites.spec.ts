@@ -15,6 +15,10 @@ test('test resources are explicit across owner, runtime, compiler, and workspace
     suiteFor('packages/editor/core/typescript/tests/unit/analysis.spec.ts')
   ).toBe('unit')
 
+  expect(
+    suiteFor('packages/editor/traq/typescript/tests/unit/references.spec.ts')
+  ).toBe('unit')
+
   expect(suiteFor('tests/integration/typescript/wasm/processing.spec.ts')).toBe(
     'wasm'
   )

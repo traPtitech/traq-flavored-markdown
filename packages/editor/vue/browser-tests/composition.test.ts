@@ -172,6 +172,31 @@ test.describe('Chromium CDP composition', () => {
     'Input.imeSetComposition is a Chromium CDP API'
   )
 
+  test(
+    'applies the latest external draft after native composition as one undoable edit',
+    { tag: ['@native-ime', '@chromium'] },
+    async ({ cdp, input, load, selectEditorOffsets, modifier }) => {
+      const documentKey = 'draft'
+      await load({ documentKey, text: 'start ' })
+      await selectEditorOffsets(6)
+      await cdp.send('Input.imeSetComposition', {
+        text: 'にほん',
+        selectionStart: 3,
+        selectionEnd: 3
+      })
+      await expect(input).toHaveText('start にほん')
+
+      await load({ documentKey, text: 'first' })
+      await load({ documentKey, text: 'latest' })
+      await expect(input).toHaveText('start にほん')
+      await cdp.send('Input.insertText', { text: '日本' })
+
+      await expect(input).toHaveText('latest')
+      await input.press(`${modifier}+z`)
+      await expect(input).toHaveText('start 日本')
+    }
+  )
+
   for (const markdown of [false, true]) {
     for (const selection of ['collapsed', 'whole', 'clause'] as const) {
       test(

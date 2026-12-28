@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@traq-flavored-markdown/editor-core": "workspace:*",
+    "@traq-flavored-markdown/editor-traq": "workspace:*",
     "@traq-flavored-markdown/plugin-commonmark": "workspace:*",
     "@traq-flavored-markdown/plugin-extensions": "workspace:*",
     "@traq-flavored-markdown/profile-traq": "workspace:*",

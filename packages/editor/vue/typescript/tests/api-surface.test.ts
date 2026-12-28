@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { effectScope, h, nextTick, ref } from 'vue'
 
 import { type Task, taskCodec } from '../../examples/tasks/tasks.js'
@@ -15,7 +15,9 @@ import {
 
 it('owns an editor for the lifetime of a composable scope', () => {
   const scope = effectScope()
-  const editor = scope.run(() => useMarkdownEditor({ source: 'example' }))
+  const editor = scope.run(() =>
+    useMarkdownEditor({ document: { source: 'example' } })
+  )
   expect(editor?.snapshot.document.source).toBe('example')
   scope.stop()
   expect(editor?.disposed).toBe(true)
@@ -28,7 +30,7 @@ it('disposes an internal editor but only detaches an externally owned editor', a
   own.unmount()
   expect(internal.disposed).toBe(true)
 
-  const editor = createEditor({ source: 'draft' })
+  const editor = createEditor({ document: { source: 'draft' } })
   const first = mount(MarkdownEditor<never>, { props: { editor } })
   await nextTick()
   expect((first.vm as unknown as MarkdownEditorHandle).editor).toBe(editor)
@@ -45,6 +47,105 @@ it('disposes an internal editor but only detaches an externally owned editor', a
   expect(next.text()).toBe('draft')
   next.unmount()
   editor.dispose()
+})
+
+it('forwards errors once from the active borrowed editor after a replacement', async () => {
+  const cause = new Error('cannot analyze this draft')
+  const analyze = vi.fn(() => {
+    throw cause
+  })
+
+  const failingEditor = (key: string) =>
+    createEditor({
+      document: { key, source: 'Draft' },
+      mode: 'source',
+      config: {
+        markdown: {
+          analyze,
+          render() {
+            throw new Error('Unexpected preview')
+          }
+        }
+      }
+    })
+
+  const first = failingEditor('one')
+  const second = failingEditor('two')
+  const onError = vi.fn()
+  const wrapper = mount(MarkdownEditor<never>, {
+    props: { editor: first, onError }
+  })
+
+  await nextTick()
+  expect(analyze).not.toHaveBeenCalled()
+  expect(first.analysis.status).toBe('failed')
+  await nextTick()
+  const initial = { operation: 'analysis', documentKey: 'one', cause }
+  expect(onError).toHaveBeenCalledExactlyOnceWith(initial)
+
+  await wrapper.setProps({ editor: second })
+  expect(second.analysis.status).toBe('failed')
+  await nextTick()
+  expect(onError).toHaveBeenLastCalledWith({
+    operation: 'analysis',
+    documentKey: 'two',
+    cause
+  })
+
+  const input = mount(EditorContent<never>, { props: { editor: first } })
+  await nextTick()
+  expect(input.emitted('error')).toEqual([[initial]])
+  expect(analyze).toHaveBeenCalledTimes(2)
+
+  first.openDocument({ key: 'next', source: 'Another draft' })
+  expect(first.analysis.status).toBe('failed')
+  await nextTick()
+  expect(input.emitted('error')).toEqual([
+    [initial],
+    [{ operation: 'analysis', documentKey: 'next', cause }]
+  ])
+
+  expect(onError).toHaveBeenCalledTimes(2)
+  input.unmount()
+  wrapper.unmount()
+  first.dispose()
+  second.dispose()
+})
+
+it('returns each normalized source once and ignores model echoes', async () => {
+  const wrapper = mount(MarkdownEditor<string>, {
+    props: {
+      modelValue: 'first @@',
+      config: {
+        references: {
+          codec: {
+            encode: () => '@@',
+            *scan(source: string) {
+              const from = source.indexOf('@@')
+              if (from >= 0) yield { from, to: from + 2, reference: 'Alice' }
+            }
+          },
+          label: name => name,
+          normalize: () => [{ index: 1, text: 'Alice' }]
+        }
+      }
+    }
+  })
+
+  await nextTick()
+  expect(wrapper.emitted('update:modelValue')).toEqual([['first Alice']])
+  await wrapper.setProps({ modelValue: 'first Alice' })
+  await wrapper.setProps({ modelValue: 'bar @@' })
+  await wrapper.setProps({ modelValue: 'bar Alice' })
+  await wrapper.setProps({ modelValue: 'bar @@', documentKey: 'other' })
+  await wrapper.setProps({ modelValue: 'bar Alice' })
+  await wrapper.setProps({ modelValue: 'unchanged' })
+  expect(wrapper.emitted('update:modelValue')).toEqual([
+    ['first Alice'],
+    ['bar Alice'],
+    ['bar Alice']
+  ])
+  wrapper.unmount()
 })
 
 it('keeps external edits undoable when the document key is omitted', async () => {
@@ -76,7 +177,9 @@ it('keeps the current draft and its history when a new draft fails to decode', a
   await nextTick()
   editor.insert('draft')
   const before = editor.snapshot
-  expect(() => editor.setSource('invalid', 'new')).toThrow('invalid draft')
+  expect(() => editor.openDocument({ key: 'new', source: 'invalid' })).toThrow(
+    'invalid draft'
+  )
   expect(editor.snapshot).toBe(before)
 
   editor.setReadonly(true)
@@ -87,7 +190,7 @@ it('keeps the current draft and its history when a new draft fails to decode', a
   expect(editor.redo()).toBe(false)
   editor.setReadonly(false)
   expect(editor.redo()).toBe(true)
-  editor.setSource('draft', 'new')
+  editor.openDocument({ key: 'new', source: 'draft' })
   expect(editor.undo()).toBe(false)
 
   input.unmount()

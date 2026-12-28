@@ -7,8 +7,7 @@ import {
   createEditor,
   createKeymap,
   createSuggestions,
-  selection,
-  suggestionsOf
+  selection
 } from '../../src/index.js'
 import { markdownServices } from '../helpers/markdown.js'
 import {
@@ -38,7 +37,7 @@ function mounted<R = never>(options: CreateEditorOptions<R> = {}) {
 it('stages each operation against the current draft and emits a single undoable change', () => {
   const changes: EditorChange[] = []
   const { editor } = mounted({
-    source: 'cat',
+    document: { source: 'cat' },
     onChange: event => changes.push(event)
   })
 
@@ -53,8 +52,11 @@ it('stages each operation against the current draft and emits a single undoable 
       retained = edit
       expect(edit.snapshot).toBe(before)
       edit.replace(selection.cursor(0), '**')
-      expect(edit.snapshot.document.text).toBe('**cat')
-      edit.replace(selection.cursor(edit.snapshot.document.text.length), '**')
+      expect(edit.snapshot.document.projectedText).toBe('**cat')
+      edit.replace(
+        selection.cursor(edit.snapshot.document.projectedText.length),
+        '**'
+      )
       edit.setSelection(selection.range(5, 2))
       expect(editor.snapshot).toBe(before)
     })
@@ -76,7 +78,7 @@ it('stages each operation against the current draft and emits a single undoable 
 })
 
 it('preserves the immutable document across caret moves and protects surrogate pairs', () => {
-  const { editor } = mounted({ source: 'a😀b' })
+  const { editor } = mounted({ document: { source: 'a😀b' } })
   const initial = editor.snapshot
   expect(Object.isFrozen(initial)).toBe(true)
   expect(Object.isFrozen(initial.document.parts[0])).toBe(true)
@@ -85,7 +87,7 @@ it('preserves the immutable document across caret moves and protects surrogate p
   expect(() => editor.delete({ from: 1, to: 2 })).toThrow(RangeError)
   expect(() => editor.setSelection(selection.cursor(2))).toThrow(RangeError)
   expect(editor.delete({ from: 1, to: 3 })).toBe(true)
-  expect(editor.snapshot.document.text).toBe('ab')
+  expect(editor.snapshot.document.projectedText).toBe('ab')
 })
 
 it('re-encodes inserted references while retaining scanned source and projected offsets', () => {
@@ -93,20 +95,20 @@ it('re-encodes inserted references while retaining scanned source and projected 
   const canonical = encodeReference(reference)
   const spelled = canonical.replaceAll('%7B', '%7b')
   const { editor } = mounted<TestReference>({
-    source: 'a' + spelled + 'b',
+    document: { source: 'a' + spelled + 'b' },
     config: { references: { codec: referenceCodec, label: item => item.label } }
   })
 
-  expect(editor.snapshot.document.text).toBe('a\uFFFCb')
+  expect(editor.snapshot.document.projectedText).toBe('a\uFFFCb')
   editor.setSelection(selection.cursor(2))
   editor.insert({ type: 'reference', reference, originalSource: 'unrelated' })
   expect(editor.snapshot.document.source).toBe('a' + spelled + canonical + 'b')
-  expect(editor.snapshot.document.text).toBe('a\uFFFC\uFFFCb')
+  expect(editor.snapshot.document.projectedText).toBe('a\uFFFC\uFFFCb')
   expect(editor.snapshot.selection).toEqual(selection.cursor(3))
 })
 
 it('cancels a stale edit even if the initial selection is restored', async () => {
-  const { editor } = mounted({ source: 'abc' })
+  const { editor } = mounted({ document: { source: 'abc' } })
   const initial = editor.snapshot.selection
   const gate = Promise.withResolvers<void>()
   let signal!: AbortSignal
@@ -122,7 +124,7 @@ it('cancels a stale edit even if the initial selection is restored', async () =>
   expect(signal.aborted).toBe(true)
   gate.resolve()
   expect(await pending).toBe(false)
-  expect(editor.snapshot.document.text).toBe('abc')
+  expect(editor.snapshot.document.projectedText).toBe('abc')
   expect(editor.undo()).toBe(false)
 })
 
@@ -144,23 +146,172 @@ it('awaits a draft and commits line continuation and typing in one history event
 })
 
 it('discards throwing drafts and isolates the next edit', async () => {
-  const { editor } = mounted()
+  const onError = vi.fn()
+  const { editor } = mounted({ onError })
   const fail = (edit: EditorEdit) => {
     edit.insert('discard')
     throw new Error('stop')
   }
   expect(() => editor.edit(fail)).toThrow('stop')
   await expect(editor.edit(async edit => fail(edit))).rejects.toThrow('stop')
+  expect(onError).not.toHaveBeenCalled()
   editor.insert('ok')
   expect(editor.snapshot.document.source).toBe('ok')
   expect(editor.undo()).toBe(true)
   expect(editor.snapshot.document.source).toBe('')
 })
 
+it.each(['B', 'edited A'])(
+  'publishes a fresh document before a synchronous Undo for %s',
+  source => {
+    const { editor } = mounted({ document: { key: 'a', source: 'A' } })
+    editor.insert('edited ')
+    const saved: [string | number | undefined, string][] = []
+
+    editor.onChange(({ current }) => {
+      expect(editor.snapshot).toBe(current)
+      saved.push([current.document.key, current.document.source])
+      expect(editor.undo()).toBe(false)
+    })
+
+    editor.openDocument({ key: 'b', source })
+    expect(saved).toEqual([['b', source]])
+    expect(editor.snapshot.selection).toEqual(selection.cursor(0))
+    expect(editor.redo()).toBe(false)
+  }
+)
+
+it('isolates a late IME commit and queued suggestions from a reopened draft', async () => {
+  const { editor } = mounted({
+    document: { key: 'same', source: '@' },
+    config: {
+      suggestions: {
+        duringComposition: () => true,
+        query: () => ({
+          range: { from: 0, to: 1 },
+          items: [{ label: 'old', parts: [{ type: 'text', text: 'old' }] }]
+        })
+      }
+    }
+  })
+
+  const old = editor.element!
+  const onCompositionEnd = vi.fn()
+  editor.onCompositionEnd(onCompositionEnd)
+  old.focus()
+  old.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  editor.suggestions.update()
+  expect(editor.suggestions.menu?.confirm(0)).toBe(true)
+
+  editor.openDocument({ key: 'same', source: 'new' })
+  expect(editor.element).not.toBe(old)
+  expect(editor.composing).toBe(false)
+  expect(editor.suggestions.menu).toBeUndefined()
+  old.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+  await new Promise(resolve => setTimeout(resolve, 5))
+
+  expect(onCompositionEnd).not.toHaveBeenCalled()
+  expect(editor.snapshot.document.source).toBe('new')
+  expect(editor.undo()).toBe(false)
+  expect(editor.insert('ok ')).toBe(true)
+  expect(editor.snapshot.document.source).toBe('ok new')
+})
+
+it('notifies composition subscribers after ordinary editing is available again', async () => {
+  const { editor } = mounted()
+  const settled = vi.fn(() => editor.replaceSource('external'))
+  const unsubscribe = editor.onCompositionEnd(settled)
+  const compose = () => {
+    const element = editor.element!
+    element.dispatchEvent(
+      new CompositionEvent('compositionstart', { bubbles: true })
+    )
+    element.dispatchEvent(
+      new CompositionEvent('compositionend', { bubbles: true })
+    )
+  }
+
+  compose()
+  expect(settled).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce())
+  expect(editor.snapshot.document.source).toBe('external')
+  expect(editor.undo()).toBe(true)
+
+  unsubscribe()
+  compose()
+  await vi.waitFor(() => expect(editor.composing).toBe(false))
+  expect(settled).toHaveBeenCalledOnce()
+})
+
+it('expires queued analysis errors and retries when reopening the same key', async () => {
+  const onError = vi.fn()
+  const { editor } = mounted({
+    document: { key: 'same', source: 'old' },
+    config: {
+      markdown: {
+        ...markdownServices,
+        analyze(source) {
+          if (source === 'old') throw new Error('stale')
+          return markdownServices.analyze(source)
+        }
+      }
+    },
+    onError
+  })
+
+  const failure = editor.analysis
+  if (failure.status !== 'failed') throw new Error('Expected failed analysis')
+
+  editor.openDocument({ key: 'same', source: 'new' })
+  await Promise.resolve()
+  expect(failure.retry()).toBe(false)
+  expect(onError).not.toHaveBeenCalled()
+  expect(editor.analysis.status).toBe('ready')
+})
+
+it('can reset a submitted draft without changing its key', () => {
+  const { editor } = mounted({ document: { key: 0, source: 'old' } })
+  editor.replaceSource('sent')
+  editor.openDocument({ key: 0, source: '' })
+  expect(editor.undo()).toBe(false)
+  expect(editor.snapshot.document.key).toBe(0)
+  expect(editor.snapshot.document.source).toBe('')
+})
+
+it('retains the old document if normalization throws before opening', () => {
+  const { editor } = mounted<TestReference>({
+    document: { key: 'a', source: 'draft' },
+    config: {
+      references: {
+        codec: referenceCodec,
+        label: item => item.label,
+        normalize() {
+          throw new Error('invalid reference')
+        }
+      }
+    }
+  })
+
+  editor.insert('edited ')
+  const previous = editor.snapshot
+  const source = encodeReference({ key: 'b', label: 'Bob' })
+
+  expect(() => editor.openDocument({ key: 'b', source })).toThrow(
+    'invalid reference'
+  )
+  expect(editor.snapshot).toBe(previous)
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.key).toBe('a')
+  expect(editor.snapshot.document.source).toBe('draft')
+})
+
 it('keeps a document and history across mounts and separates document keys', async () => {
   const onChange = vi.fn()
-  const { editor, host, mount } = mounted({ source: 'a', onChange })
-  editor.setSource('b')
+  const { editor, host, mount } = mounted({
+    document: { source: 'a' },
+    onChange
+  })
+  editor.replaceSource('b')
   expect(onChange.mock.lastCall?.[0].origin).toBe('external')
   mount.dispose()
   expect(editor.snapshot.document.source).toBe('b')
@@ -172,18 +323,18 @@ it('keeps a document and history across mounts and separates document keys', asy
   expect(editor.undo()).toBe(true)
   expect(editor.snapshot.document.source).toBe('a')
 
-  editor.setSource('c')
+  editor.replaceSource('c')
   const pending = editor.edit(async edit => {
     await Promise.resolve()
     edit.insert('old')
   })
 
-  editor.setSource('c', 'another')
+  editor.openDocument({ key: 'another', source: 'c' })
   expect(await pending).toBe(false)
   expect(editor.undo()).toBe(false)
 
   again.dispose()
-  editor.setSource('other', 'third')
+  editor.openDocument({ key: 'third', source: 'other' })
   expect(editor.snapshot.document.source).toBe('c')
   editor.mount(host)
   expect(editor.snapshot.document.source).toBe('other')
@@ -214,7 +365,7 @@ it('treats cancellation by the draft signal separately from failures in the call
 it('gives the active menu first refusal on Enter, then the application keymap', () => {
   const app = vi.fn(() => true)
   const { editor } = mounted({
-    source: '@',
+    document: { source: '@' },
     config: {
       suggestions: createSuggestions({
         query: ({ text }) =>
@@ -241,9 +392,9 @@ it('gives the active menu first refusal on Enter, then the application keymap', 
       })
     )
   element.focus()
-  expect(suggestionsOf(editor).menu?.items[0]?.label).toBe('cat')
+  expect(editor.suggestions.menu?.items[0]?.label).toBe('cat')
   expect(key()).toBe(false)
-  expect(editor.snapshot.document.text).toBe('cat')
+  expect(editor.snapshot.document.projectedText).toBe('cat')
   expect(app).not.toHaveBeenCalled()
   expect(key()).toBe(false)
   expect(app).toHaveBeenCalledOnce()
@@ -265,7 +416,7 @@ it('discards a stale completion and prevents an old menu from selecting after a 
     }
   })
 
-  const menu = suggestionsOf(editor)
+  const menu = editor.suggestions
   editor.element!.focus()
   editor.insert('new')
   await Promise.resolve()
@@ -277,14 +428,14 @@ it('discards a stale completion and prevents an old menu from selecting after a 
   expect(menu.menu).toBe(fresh)
   editor.element!.blur()
   expect(menu.menu).toBeUndefined()
-  expect(fresh.select(0)).toBe(false)
-  expect(editor.snapshot.document.text).toBe('new')
+  expect(fresh.confirm(0)).toBe(false)
+  expect(editor.snapshot.document.projectedText).toBe('new')
 })
 
 it('defers a suggestion selected during composition until input settles', async () => {
   const duringComposition = vi.fn(({ text }: { text: string }) => text === '@')
   const { editor } = mounted({
-    source: '@',
+    document: { source: '@' },
     config: {
       suggestions: createSuggestions({
         duringComposition,
@@ -301,7 +452,7 @@ it('defers a suggestion selected during composition until input settles', async 
     }
   })
 
-  const menu = suggestionsOf(editor)
+  const menu = editor.suggestions
   const element = editor.element!
   element.focus()
   element.dispatchEvent(
@@ -309,12 +460,14 @@ it('defers a suggestion selected during composition until input settles', async 
   )
   menu.update()
   expect(duringComposition).toHaveBeenCalled()
-  expect(menu.menu?.select(0)).toBe(true)
-  expect(editor.snapshot.document.text).toBe('@')
+  expect(menu.menu?.confirm(0)).toBe(true)
+  expect(editor.snapshot.document.projectedText).toBe('@')
   element.dispatchEvent(
     new CompositionEvent('compositionend', { bubbles: true })
   )
-  await vi.waitFor(() => expect(editor.snapshot.document.text).toBe('cat'))
+  await vi.waitFor(() =>
+    expect(editor.snapshot.document.projectedText).toBe('cat')
+  )
   expect(editor.undo()).toBe(true)
-  expect(editor.snapshot.document.text).toBe('@')
+  expect(editor.snapshot.document.projectedText).toBe('@')
 })

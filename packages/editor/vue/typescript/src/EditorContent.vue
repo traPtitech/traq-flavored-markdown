@@ -15,7 +15,7 @@
 </template>
 
 <script setup lang="ts" generic="R">
-import type { Editor } from '@traq-flavored-markdown/editor'
+import type { Editor, EditorErrorEvent } from '@traq-flavored-markdown/editor'
 import {
   computed,
   nextTick,
@@ -49,6 +49,7 @@ const emit = defineEmits<{
   focus: []
   blur: []
   layoutChange: []
+  error: [event: EditorErrorEvent]
 }>()
 
 const slots = useSlots()
@@ -109,7 +110,10 @@ watch(
   ([element, editor], _previous, onCleanup) => {
     if (!element) return
 
-    const mounted = toRaw(editor).mount(element, {
+    const input = toRaw(editor)
+    onCleanup(input.onError(event => emit('error', event)))
+
+    const mounted = input.mount(element, {
       attributes: attributes.value,
       mountReference,
       onKeyDown: event => emit('keydown', event),

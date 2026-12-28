@@ -1,18 +1,13 @@
 use markdown_parser::AnyPayload;
+use markdown_parser::grammar::RuleId;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::inline::InlineRule;
 use markdown_syntax::delimiters::paired_rule;
-pub use markdown_traq_contracts::Spoiler;
+pub use markdown_traq_contracts::{Spoiler, SpoilerDelimiter};
 use std::num::NonZeroUsize;
-use std::sync::LazyLock;
+use std::sync::OnceLock;
 
-/// The grammar selects one delimiter for both ends of each spoiler.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Delimiter {
-    Bang,
-    #[cfg(test)]
-    Pipe,
-}
+const DEFAULT: SpoilerDelimiter = SpoilerDelimiter::Bang;
 
 struct Syntax {
     plugin: SyntaxPlugin,
@@ -20,13 +15,22 @@ struct Syntax {
 }
 
 impl Syntax {
-    fn new(marker: &'static [u8; 1]) -> Self {
+    fn new(marker: &'static str) -> Self {
+        let bytes = marker.as_bytes();
+        let width = NonZeroUsize::new(bytes.len()).expect("nonempty spoiler marker");
+
+        assert!(
+            marker.is_ascii() && bytes.iter().all(|&byte| byte == bytes[0]),
+            "paired rules require one repeated ASCII character"
+        );
+
         let inline_rule = paired_rule(
-            marker,
-            "spoiler",
-            const { NonZeroUsize::new(2).unwrap() },
+            &bytes[..1],
+            RuleId::new("traq/spoiler", "spoiler"),
+            width,
             || AnyPayload::new(Spoiler {}),
         );
+
         let plugin = SyntaxPlugin::from_rule(
             &markdown_traq_contracts::declarations().spoiler,
             &inline_rule,
@@ -39,50 +43,44 @@ impl Syntax {
     }
 }
 
-impl Delimiter {
-    fn syntax(self) -> &'static Syntax {
-        static BANG: LazyLock<Syntax> = LazyLock::new(|| Syntax::new(b"!"));
-        #[cfg(test)]
-        static PIPE: LazyLock<Syntax> = LazyLock::new(|| Syntax::new(b"|"));
+fn syntax(delimiter: SpoilerDelimiter) -> &'static Syntax {
+    static BANG: OnceLock<Syntax> = OnceLock::new();
+    let cache = match delimiter {
+        SpoilerDelimiter::Bang => &BANG,
+    };
 
-        match self {
-            Self::Bang => &BANG,
-            #[cfg(test)]
-            Self::Pipe => &PIPE,
-        }
-    }
-
-    pub fn inline_rule(self) -> &'static InlineRule {
-        &self.syntax().inline_rule
-    }
-
-    pub fn plugin(self) -> &'static SyntaxPlugin {
-        &self.syntax().plugin
-    }
+    cache.get_or_init(|| Syntax::new(delimiter.marker()))
 }
 
 pub fn inline_rule() -> &'static InlineRule {
-    Delimiter::Bang.inline_rule()
+    &syntax(DEFAULT).inline_rule
 }
 
 pub fn plugin() -> &'static SyntaxPlugin {
-    Delimiter::Bang.plugin()
+    plugin_for(DEFAULT)
+}
+
+pub fn plugin_for(delimiter: SpoilerDelimiter) -> &'static SyntaxPlugin {
+    &syntax(delimiter).plugin
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use markdown_parser::GrammarBuilder;
-    use markdown_parser::rules::Contribution;
+    use markdown_parser::rules::SyntaxRule;
 
     #[test]
     fn default_plugin_and_precedence_anchor_share_the_bang_rule() {
-        assert!(plugin().same(Delimiter::Bang.plugin()));
-        assert!(std::ptr::eq(inline_rule(), Delimiter::Bang.inline_rule()));
+        assert!(plugin().same(plugin_for(SpoilerDelimiter::Bang)));
+        assert!(std::ptr::eq(
+            inline_rule(),
+            &syntax(SpoilerDelimiter::Bang).inline_rule
+        ));
 
-        for delimiter in [Delimiter::Bang, Delimiter::Pipe] {
-            let rule = Contribution::from(delimiter.inline_rule());
-            assert!(delimiter.plugin().rules()[0].same(&rule));
+        for delimiter in SpoilerDelimiter::ALL {
+            let rule = SyntaxRule::from(&syntax(delimiter).inline_rule);
+            assert!(plugin_for(delimiter).rules()[0].same(&rule));
         }
     }
 
@@ -90,12 +88,12 @@ mod tests {
     fn each_grammar_recognizes_only_its_selected_delimiter() {
         let commonmark = markdown_commonmark_syntax::Syntax::default();
         let source = "!!bang!! ||pipe||";
+        let pipe = Syntax::new("||");
 
-        for (delimiter, expected) in [(Delimiter::Bang, "!!bang!!"), (Delimiter::Pipe, "||pipe||")]
-        {
+        for (selected, expected) in [(plugin(), "!!bang!!"), (&pipe.plugin, "||pipe||")] {
             let mut builder = GrammarBuilder::new();
-            builder.add(&commonmark.plugin).unwrap();
-            builder.add(delimiter.plugin()).unwrap();
+            commonmark.register(&mut builder).unwrap();
+            builder.add(selected).unwrap();
 
             let parser = builder.build_parser().unwrap();
             let parsed = parser.parse_inline_with_syntax(source).unwrap();

@@ -1,7 +1,11 @@
-import { type ContractShape, normalizeContracts } from '../model/ir.ts'
-import { type RawSchema, quoted as q } from '../model/schema.ts'
+import {
+  type ContractShape,
+  type ResolvedSchema,
+  contractModule
+} from '../model/ir.ts'
+import { quoted as q } from '../model/schema.ts'
 import type { NodeStructure } from '../model/structure.ts'
-import { emitGoDeclarations, rootDefinition } from './go-declarations.ts'
+import { emitGoDeclarations } from './go-declarations.ts'
 import { fieldName } from './go-names.ts'
 import {
   goFile,
@@ -41,15 +45,15 @@ function scalarDecoder(name: string, shape: ContractShape) {
 }
 
 export function goNodes(
-  entries: [string, RawSchema][],
+  entries: [string, ResolvedSchema][],
   packageName = 'nodes',
   structures: Readonly<Record<string, NodeStructure | undefined>> = {}
 ) {
-  const module = normalizeContracts(entries.map(([, schema]) => schema))
-  const nodes = entries.map(([key], index) => ({
+  const module = contractModule(entries.map(([, schema]) => schema))
+  const nodes = entries.map(([key, schema]) => ({
     key,
-    name: typeName(rootDefinition(module, index).name),
-    shape: rootDefinition(module, index).shape,
+    name: typeName(schema.name),
+    shape: schema.shape,
     structure: structures[key]
   }))
 
@@ -117,10 +121,14 @@ function goStructure(name: string, structure: NodeStructure) {
     )
   }
 
+  const parents = structure.parents
+    ? `Parents:${strings(structure.parents)},`
+    : ''
+
   return sections(
     inlineFunction(
       `func (*${name}) NodeStructure() ast.NodeStructure`,
-      `ast.NodeStructure{Role:${q(structure.role)},Children:ast.ChildStructure{${fields.join(',')}}}`
+      `ast.NodeStructure{Role:${q(structure.role)},${parents}Children:ast.ChildStructure{${fields.join(',')}}}`
     ),
     children.kind === 'sequence' &&
       children.arityField !== undefined &&

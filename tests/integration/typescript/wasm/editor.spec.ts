@@ -1,22 +1,23 @@
 import {
+  type PreviewHandlers,
+  analyzeForEditing,
+  createMarkdownServices,
+  definePreviewPlugin,
+  describeSource,
+  preview
+} from '@traq-flavored-markdown/editor-traq'
+import {
   definitions,
   names
 } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 import { dom } from '@traq-flavored-markdown/profile-traq/adapters'
-import {
-  type PreviewHandlers,
-  analyzeForEditing,
-  createMarkdownServices,
-  preview
-} from '@traq-flavored-markdown/profile-traq/editor'
-import { ast } from '@traq-flavored-markdown/traq'
+import { ast, v1 } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { afterAll, expect, test } from 'bun:test'
 
 import {
-  createMessageView,
-  createRuntime,
-  presets
+  createMessageRenderers,
+  createRuntime
 } from '../../../support/traq-markdown.ts'
 
 const bytes = await file(
@@ -24,7 +25,7 @@ const bytes = await file(
 ).bytes()
 
 const runtime = await createRuntime(bytes)
-const grammar = runtime.compile(presets.traq.v1)
+const grammar = runtime.compile(v1)
 const plain = grammar.withOutput(ast)
 const parser = grammar.withOutput(ast.withSyntax())
 afterAll(() => runtime.dispose())
@@ -53,6 +54,30 @@ test('editing ranges retain original Unicode, CRLF and accepted delimiters', () 
   expect(Object.isFrozen(first.containers)).toBe(true)
 })
 
+test('a quoted rule keeps distinct AST, separator and decoration ranges', () => {
+  for (const newline of ['\n', '\r\n', '\r']) {
+    const source = `> ---${newline}> foo`
+    const editing = analyzeForEditing(parser.parse(source))
+    const rule = editing.nodes.find(
+      node => node.node.kind === names.ThematicBreak
+    )
+
+    expect(rule?.range).toEqual({ from: 2, to: source.indexOf('foo') })
+    expect(rule?.markers).toEqual([
+      { kind: 'separator', ranges: [{ from: 2, to: 5 + newline.length }] }
+    ])
+    expect(rule?.display.range).toEqual({ from: 2, to: 5 })
+    expect(rule?.display.markers).toEqual([{ from: 2, to: 5 }])
+    expect(editing.lines[1]?.quoteDepth).toBe(1)
+
+    const rendered = describeSource(editing).nodes.find(
+      node => node.kind === 'rule'
+    )
+    expect(rendered?.range).toBe(rule?.display.range)
+    expect(rendered?.markers).toBe(rule?.display.markers)
+  }
+})
+
 test('reference images render directly from the same document and keep detached definitions', () => {
   const parsed = parser.parse(
     '![alt][asset]\n\n[asset]: https://example.com/image.png'
@@ -61,14 +86,16 @@ test('reference images render directly from the same document and keep detached 
   const analysis = analyzeForEditing(parsed)
   const image = analysis.nodes.find(entry => entry.node.kind === names.Image)!
 
-  const view = createMessageView({
-    origin: 'https://q.example.test',
+  const renderers = createMessageRenderers({
     images: { validate: () => true },
     serialize: dom()
   })
-  const services = createMarkdownServices({ parser, renderer: view.renderer })
+  const services = createMarkdownServices({
+    parser,
+    renderer: renderers.standard
+  })
   const preview = services.render(parsed, image.node)
-  const result = view.renderer.render(parsed, { roots: [image.node] })
+  const result = renderers.standard.render(parsed, { roots: [image.node] })
 
   expect(result.html).toContain('src="https://example.com/image.png"')
   expect(preview.key).toBeDefined()
@@ -210,57 +237,100 @@ test('the final empty line remains literal only for an open root block', () => {
 test('a preview configuration belongs to its services even when the parser shares a document', () => {
   const source = '**abc** ![alt](https://example.com/image.png)'
   const document = parser.parse(source)
-  const { renderer } = createMessageView({
-    origin: 'https://q.example.test',
+  const { standard: renderer } = createMessageRenderers({
     serialize: dom()
   })
   const options = { parser: { parse: () => document }, renderer }
   let captured!: PreviewHandlers
   const custom = createMarkdownServices({
     ...options,
-    configure(handlers) {
-      captured = handlers
-      handlers.replace(definitions.Strong, () => preview.mark('important'))
-      handlers.replace(definitions.Image, node => {
-        expect(node.data.destination).toBe('https://example.com/image.png')
-        return preview.source()
+    plugins: [
+      definePreviewPlugin(handlers => {
+        captured = handlers
+        handlers.replace(definitions.Strong, () =>
+          preview.mark({ className: 'important' })
+        )
+        handlers.replace(definitions.Image, node => {
+          expect(node.data.destination).toBe('https://example.com/image.png')
+          return preview.source()
+        })
       })
-    }
+    ]
   })
 
   const result = custom.analyze(source)
   expect(custom.analyze(source)).toBe(result)
-  expect(result.nodes).toMatchObject([{ kind: 'style', style: 'important' }])
+  expect(result.nodes).toMatchObject([
+    { kind: 'style', className: 'important' }
+  ])
   expect(createMarkdownServices(options).analyze(source).nodes).toMatchObject([
-    { kind: 'style', style: 'strong' },
+    { kind: 'style', className: 'strong' },
     { kind: 'rendered-inline' }
   ])
 
   expect(() => captured.replace(definitions.Strong, preview.source)).toThrow(
     /finished/
   )
-  expect(() => preview.mark('bad name')).toThrow(/class name/)
+  expect(() => preview.mark({ className: 'bad name' })).toThrow(/class name/)
   expect(() =>
     createMarkdownServices({
-      ...options,
-      configure: handlers =>
-        handlers.replace(definitions.Heading, () => preview.inline())
-    })
+      parser,
+      renderer,
+      plugins: [
+        definePreviewPlugin(handlers =>
+          handlers.replace(definitions.Heading, () => preview.inline())
+        )
+      ]
+    }).analyze('# invalid')
   ).toThrow(/inline node/)
 })
 
+test('preview plugins are captured once and later registrations win', () => {
+  const { standard: renderer } = createMessageRenderers({ serialize: dom() })
+  let calls = 0
+  const shared = definePreviewPlugin(handlers => {
+    calls++
+    handlers.replace(definitions.Heading, preview.source)
+  })
+  const block = definePreviewPlugin(handlers => {
+    handlers.replace(definitions.Heading, preview.block)
+  })
+  const plugins = [shared, block]
+  const markdown = createMarkdownServices({ parser, renderer, plugins })
+  plugins.reverse()
+
+  expect(markdown.analyze('# x').nodes).toMatchObject([
+    { kind: 'rendered-block' }
+  ])
+  expect(
+    createMarkdownServices({ parser, renderer, plugins }).analyze('# x').nodes
+  ).toEqual([])
+  expect(calls).toBe(1)
+
+  const invalid = definePreviewPlugin(handlers =>
+    handlers.replace(definitions.Strong, preview.block)
+  )
+
+  expect(() =>
+    createMarkdownServices({ parser, renderer, plugins: [invalid] }).analyze(
+      '**x**'
+    )
+  ).toThrow(/block node/)
+})
+
 test('inline preview editing options are frozen when selected', () => {
-  const { renderer } = createMessageView({
-    origin: 'https://q.example.test',
+  const { standard: renderer } = createMessageRenderers({
     serialize: dom()
   })
   const options = { deleteBackward: 'delete-grapheme' } as const
   const services = createMarkdownServices({
     parser,
     renderer,
-    configure(handlers) {
-      handlers.replace(definitions.Strong, () => preview.inline(options))
-    }
+    plugins: [
+      definePreviewPlugin(handlers => {
+        handlers.replace(definitions.Strong, () => preview.inline(options))
+      })
+    ]
   })
 
   const [node] = services.analyze('**abc**').nodes

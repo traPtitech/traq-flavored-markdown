@@ -1,10 +1,10 @@
 //! The syntax catalog describes available implementations. Native presets are compiled on demand.
-pub use markdown_runtime_grammar::*;
+pub use markdown_grammar::*;
 pub use traq_markdown_features::syntax_catalog;
 
 use crate::presets;
 
-pub fn grammar(version: &str) -> Result<crate::Grammar, UnknownPreset> {
+pub fn grammar(version: &str) -> Result<crate::CompiledRules, UnknownPreset> {
     let grammar = match version {
         "commonmark" => presets::commonmark::grammar(),
         "traq.v1" => presets::traq::v1::grammar(),

@@ -32,93 +32,65 @@ pub(super) fn bare_pattern(tld_pattern: Option<&str>) -> Regex {
     Regex::new(&pattern).expect("valid linkify pattern")
 }
 
-pub(super) fn scan_len(tail: &str) -> usize {
-    // Reject comment-like prefixes before scanning a potentially long path.
-    if let Some(relative) = tail.strip_prefix("//") {
-        let authority = relative
-            .split(|ch: char| ch.is_whitespace() || ch.is_control() || "/?#".contains(ch))
-            .next()
-            .unwrap_or_default();
-        if !authority.contains('.') && !authority.contains('[') {
-            return 0;
-        }
-    }
-
-    // Bound the initial scan at unmatched closing parentheses too, so adjacent
-    // parenthesized URLs never rescan the full remaining line. Charge the
-    // complete lookahead for unclosed openers before path validation rolls back.
-    let mut parentheses = 0usize;
-
-    for (position, ch) in tail.char_indices() {
-        if ch.is_whitespace() || ch.is_control() || ch == ')' && parentheses == 0 {
-            return position;
-        }
-
-        if ch == '(' {
-            parentheses += 1;
-        } else if ch == ')' {
-            parentheses -= 1;
-        }
-    }
-
-    tail.len()
-}
-
-pub(super) fn bare_at(text: &str, position: usize, length: usize) -> Option<Match> {
+pub(super) fn bare_at(
+    text: &str,
+    position: usize,
+    budget: &mut Budget,
+) -> Result<Option<Match>, ParseError> {
     static PATTERN: LazyLock<Regex> = LazyLock::new(|| bare_pattern(None));
 
-    let candidate = PATTERN.captures(&text[position..position + length])?;
-    if candidate.get(0)?.start() != 0 {
-        return None;
+    // Bound failed authority searches too. A slash after the scheme can only
+    // start a path, whose own scanner accounts for discarded lookahead.
+    let tail = &text[position..];
+    let Some((scheme, rest)) = tail.split_once("//") else {
+        return Ok(None);
+    };
+
+    let authority = rest
+        .split(|ch: char| ch.is_whitespace() || ch.is_control() || "/()<>".contains(ch))
+        .next()
+        .unwrap_or_default();
+    let length = scheme.len() + 2 + authority.len();
+    budget.spend(length)?;
+
+    if scheme.is_empty() {
+        let host = authority.split(['?', '#']).next().unwrap_or_default();
+
+        if !host.contains(['.', '[']) {
+            return Ok(None);
+        }
     }
 
-    bare_match(text, candidate, position)
+    let Some(candidate) = PATTERN.captures(&tail[..length]) else {
+        return Ok(None);
+    };
+
+    if candidate.get_match().start() != 0 {
+        return Ok(None);
+    }
+
+    bare_match(text, candidate, position, |work| budget.spend(work))
 }
 
-pub(super) fn bare_urls(
+pub(super) fn bare_match(
     text: &str,
-    pattern: &Regex,
-    budget: &mut Budget,
-) -> Result<Vec<Match>, ParseError> {
-    let mut occupied = 0;
-    let mut matches = vec![];
-
-    for candidate in pattern.captures_iter(text) {
-        let authority = candidate.get_match();
-        if authority.start() < occupied {
-            continue;
-        }
-
-        if let Some(found) = bare_match(text, candidate, 0) {
-            // Text-rule fallback needs the same lookahead accounting as the
-            // inline rule, including portions discarded by unclosed brackets.
-            let lookahead = if text[authority.end()..].starts_with(['/', '?', '#']) {
-                scan_len(&text[found.start..])
-            } else {
-                authority.len()
-            };
-
-            budget.spend(lookahead)?;
-            occupied = found.end;
-            matches.push(found);
-        }
-    }
-
-    Ok(matches)
-}
-
-fn bare_match(text: &str, candidate: regex::Captures<'_>, offset: usize) -> Option<Match> {
-    let matched = candidate.get(0)?;
+    candidate: regex::Captures<'_>,
+    offset: usize,
+    mut spend: impl FnMut(usize) -> Result<(), ParseError>,
+) -> Result<Option<Match>, ParseError> {
+    let matched = candidate.get_match();
     let start = offset + matched.start();
-    let email = candidate.name("email").is_some();
+    let email = candidate.name("email");
     let relative = candidate.name("relative").is_some();
     let bare_host = candidate.name("bare_host");
 
     // Case-insensitive regex matching also accepts Unicode aliases of ASCII
     // letters. Bare email syntax uses the ASCII CommonMark character set.
-    if email && !candidate.name("email")?.as_str().is_ascii() {
-        return None;
+    if email.is_some_and(|email| !email.as_str().is_ascii()) {
+        return Ok(None);
     }
+
+    let email = email.is_some();
 
     if text[..start].chars().next_back().is_some_and(|ch| {
         ch.is_ascii_alphanumeric()
@@ -132,32 +104,41 @@ fn bare_match(text: &str, candidate: regex::Captures<'_>, offset: usize) -> Opti
                 matches!(ch, '+' | '[')
             }
     }) {
-        return None;
+        return Ok(None);
     }
 
-    let host = candidate
+    let Some(host) = candidate
         .name("host")
         .or_else(|| candidate.name("email_host"))
-        .or(bare_host)?
-        .as_str();
+        .or(bare_host)
+    else {
+        return Ok(None);
+    };
+
+    let host_start = offset + host.start();
+    let host = host.as_str();
     if relative && !host.contains('.') && !host.starts_with('[') {
-        return None;
+        return Ok(None);
     }
 
-    if host.starts_with('[') {
-        host[1..host.len() - 1].parse::<std::net::Ipv6Addr>().ok()?;
+    if host.starts_with('[')
+        && host[1..host.len() - 1]
+            .parse::<std::net::Ipv6Addr>()
+            .is_err()
+    {
+        return Ok(None);
     }
 
     if host.split('.').any(|part| part.encode_utf16().count() > 63) {
-        return None;
+        return Ok(None);
     }
 
     let port = candidate
         .name("port")
         .or_else(|| candidate.name("bare_port"));
 
-    if let Some(port) = port {
-        port.as_str()[1..].parse::<u16>().ok()?;
+    if port.is_some_and(|port| port.as_str()[1..].parse::<u16>().is_err()) {
+        return Ok(None);
     }
 
     let end = offset + matched.end();
@@ -171,20 +152,27 @@ fn bare_match(text: &str, candidate: regex::Captures<'_>, offset: usize) -> Opti
     if (!TERMINATOR.is_match(&text[end..]) && !prose_after_port)
         || text[end..].starts_with(['-', '_'])
         || bare_host.is_some() && text[end..].starts_with('@')
-        || text[end..].strip_prefix('.').is_some_and(|tail| {
-            let tail = tail.trim_start_matches('.');
-            tail.starts_with('-') || !TERMINATOR.is_match(tail)
-        })
     {
-        return None;
+        return Ok(None);
     }
 
-    let end = if email { end } else { path_end(text, end) };
+    if text[end..].starts_with('.') {
+        let tail = text[end..].trim_start_matches('.');
+        spend(text[end..].len() - tail.len())?;
+
+        if tail.starts_with('-') || !TERMINATOR.is_match(tail) {
+            return Ok(None);
+        }
+    }
+
+    let end = if email {
+        end
+    } else {
+        path_end(text, end, spend)?
+    };
     let raw = &text[start..end];
 
     let (kind, url) = if relative {
-        let host_start = offset + candidate.name("host")?.start();
-
         (
             LinkDestinationKind::SchemeRelative,
             encode(&format!(
@@ -205,7 +193,7 @@ fn bare_match(text: &str, candidate: regex::Captures<'_>, offset: usize) -> Opti
         (LinkDestinationKind::Absolute, encode(raw))
     };
 
-    Some(Match {
+    Ok(Some(Match {
         start,
         end,
         destination: LinkDestination { kind, url },
@@ -214,7 +202,7 @@ fn bare_match(text: &str, candidate: regex::Captures<'_>, offset: usize) -> Opti
         } else {
             label(raw)
         },
-    })
+    }))
 }
 
 pub(super) fn destination(value: &str) -> Option<LinkDestination> {

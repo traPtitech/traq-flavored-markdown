@@ -16,13 +16,33 @@ export function plainText<R>(): EditorReferences<R> {
 export function createEditorConfig<R = never>(
   options: EditorConfig<R> = {}
 ): EditorConfig<R> {
-  return Object.freeze({ ...options })
+  const { markdown, references, suggestions, clipboard, keymap } = options
+
+  return Object.freeze({
+    ...(markdown && { markdown }),
+    ...(references && { references }),
+    ...(suggestions && { suggestions }),
+    ...(clipboard && { clipboard }),
+    ...(keymap && { keymap: keymap.bind(options) })
+  })
 }
 
 export function createSuggestions<R = never>(
   options: EditorSuggestions<R>
 ): EditorSuggestions<R> {
-  return Object.freeze({ ...options })
+  const { duringComposition, onConfirm, keymap } = options
+
+  return Object.freeze({
+    query: options.query.bind(options),
+    ...(onConfirm && { onConfirm: onConfirm.bind(options) }),
+    ...(keymap && { keymap: keymap.bind(options) }),
+    ...(duringComposition !== undefined && {
+      duringComposition:
+        typeof duringComposition === 'function'
+          ? duringComposition.bind(options)
+          : duringComposition
+    })
+  })
 }
 
 export function createKeymap<R = never>(

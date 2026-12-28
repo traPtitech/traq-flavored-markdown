@@ -4,15 +4,23 @@ import type { MarkdownServices as HostServices } from '../../types.js'
 import { transactionMetadata } from '../input/metadata.js'
 
 export type MarkdownServices = HostServices & {
-  reportError?: (error: unknown) => void
+  reportError?: (
+    cause: unknown,
+    operation?: 'preview' | 'analysis' | 'lineBreak'
+  ) => void
 }
 const key = new PluginKey<MarkdownServices>('markdownServices')
 export const refreshMarkdown = transactionMetadata<true>(key)
 
-export const markdownServicesPlugin = (services: MarkdownServices) =>
+export const markdownServicesPlugin = (
+  services: MarkdownServices | (() => MarkdownServices)
+) =>
   new Plugin({
     key,
-    state: { init: () => services, apply: (_transaction, current) => current }
+    state: {
+      init: () => (typeof services === 'function' ? services() : services),
+      apply: (_transaction, current) => current
+    }
   })
 
 export const getMarkdownServices = (state: EditorState) => key.getState(state)

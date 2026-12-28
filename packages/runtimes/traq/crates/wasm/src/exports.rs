@@ -5,7 +5,10 @@ mod implementation {
         extraction::{configure_extractor, extract},
         grammar::configure_grammar,
         parse, parse_with_syntax,
-        projections::{drop_parser, parse_prepared, prepare_parser, project_document},
+        projections::{
+            configure_processor, drop_parser, parse_prepared, prepare_parser, process,
+            project_document,
+        },
         rendering::{configure_renderer, render},
     };
 }

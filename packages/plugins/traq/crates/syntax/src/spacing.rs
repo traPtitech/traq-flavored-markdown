@@ -1,6 +1,6 @@
 //! Preserve source blank lines left after a block's paragraph separator.
-use markdown_parser::grammar::SyntaxPlugin;
-use markdown_parser::rules::block::BlockRule;
+use markdown_parser::grammar::{RuleId, SyntaxPlugin};
+use markdown_parser::rules::block::{BlockRule, BlockStart, Following};
 
 pub use markdown_traq_contracts::BlankLine;
 
@@ -11,11 +11,12 @@ pub fn blank_rule() -> &'static BlockRule {
                 return Ok(None);
             }
 
-            let mut result = input.leaf(input.start + 1, BlankLine {}.into())?;
-            result.following = markdown_parser::rules::block::Following::Preserve;
-            Ok(Some(result))
+            let mut completed = input.leaf(input.start + 1, BlankLine {}.into())?;
+            completed.following = Following::Preserve;
+
+            Ok(Some(BlockStart::Complete(completed)))
         })
-        .named("blank")
+        .identified_by(RuleId::new("traq/spacing", "blank"))
     });
 
     &RULE

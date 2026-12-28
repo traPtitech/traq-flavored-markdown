@@ -1,5 +1,5 @@
-import { $ } from 'bun'
-
+import { gofmtPath } from './infrastructure/go.ts'
+import { captureProcess } from './infrastructure/process.ts'
 import { repositoryRoot } from './paths.ts'
 
 const args = Bun.argv.slice(2)
@@ -19,15 +19,11 @@ const goFilePaths = [
     file => !/(?:^|\/)(?:\.git|\.private|node_modules|target)\//.test(file)
   )
 
-const result = await $`gofmt ${check ? '-l' : '-w'} ${goFilePaths}`
-  .cwd(repositoryRoot)
-  .nothrow()
-  .quiet()
-if (result.exitCode !== 0) {
-  throw new Error(`gofmt failed (exited with ${result.exitCode})`)
-}
-
-const output = result.text()
+const output = await captureProcess(
+  await gofmtPath(),
+  [check ? '-l' : '-w', ...goFilePaths],
+  repositoryRoot
+)
 
 if (check && output.trim()) {
   console.error(output.trim())

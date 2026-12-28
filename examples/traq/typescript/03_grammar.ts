@@ -1,5 +1,9 @@
-import { ast, createRuntime, grammarOf, v1 } from '@traq-flavored-markdown/traq'
-import { commonmark, extensions } from '@traq-flavored-markdown/traq/syntax'
+import { ast, createRuntime, minimal, v1 } from '@traq-flavored-markdown/traq'
+import {
+  commonmark,
+  extensions,
+  traq
+} from '@traq-flavored-markdown/traq/syntax'
 
 using runtime = await createRuntime()
 
@@ -7,21 +11,16 @@ const { pluginExports } = runtime.capabilities.catalog
 const plugins = pluginExports.map(({ group, member }) => `${group}/${member}`)
 console.log('Plugins provided by this Wasm:', plugins.join(', '))
 
-using standardGrammar = runtime.compile(v1)
-using withoutMathGrammar = runtime.compile(v1.without(extensions.math))
-using commonmarkWithMathGrammar = runtime.compile(
-  grammarOf(commonmark.core, extensions.math)
-)
-using standard = standardGrammar.withOutput(ast)
-using withoutMath = withoutMathGrammar.withOutput(ast)
-using commonmarkWithMath = commonmarkWithMathGrammar.withOutput(ast)
+const spoiler = traq.spoiler({ delimiter: '!!' })
 
-const source = '$x^2$'
-
-for (const [label, parser] of [
-  ['traQ v1', standard],
-  ['traQ v1 without math', withoutMath],
-  ['CommonMark with math', commonmarkWithMath]
+for (const [label, selection, source] of [
+  ['traQ v1', v1, '$x^2$'],
+  ['traQ v1 without math', v1.without(extensions.math), '$x^2$'],
+  ['Core with math', minimal.with(extensions.math), '$x^2$'],
+  ['Core with emphasis', minimal.with(commonmark.emphasis), '**hello**'],
+  ['Core with spoilers', minimal.with(spoiler), '!!secret!!']
 ] as const) {
+  using grammar = runtime.compile(selection)
+  using parser = grammar.withOutput(ast)
   console.log(`${label}:`, parser.parseInline(source).children[0]?.kind)
 }

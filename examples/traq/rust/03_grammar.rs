@@ -1,34 +1,34 @@
 use traq_markdown::{
-    CompiledGrammar, GrammarBuilder, ast, compile,
-    syntax::{commonmark, extensions::math},
+    Runtime, ast, minimal,
+    plugins::{commonmark, extensions, traq},
     v1,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let standard = compile(&v1())?;
-    let mut draft = v1::builder();
-    draft.remove_plugin(math::plugin())?;
-    let without_math = CompiledGrammar::new(&draft.build()?);
+    let runtime = Runtime::new();
+    let standard = v1();
+    let core = minimal();
+    let without_math = standard.without(extensions::math());
+    let with_math = core.with(extensions::math());
+    let with_emphasis = core.with(commonmark::emphasis());
 
-    let mut draft = GrammarBuilder::new();
-    draft.add(&commonmark::Syntax::new().plugin)?;
-    draft.add(math::plugin())?;
-    let commonmark_with_math = CompiledGrammar::new(&draft.build()?);
+    let spoiler = traq::spoiler(traq::SpoilerOptions {
+        delimiter: Some(traq::SpoilerDelimiter::Bang),
+    });
 
-    for (label, grammar) in [
-        ("traQ v1", standard),
-        ("traQ v1 without math", without_math),
-        ("CommonMark with math", commonmark_with_math),
+    for (label, grammar, source) in [
+        ("traQ v1", standard, "$x^2$"),
+        ("traQ v1 without math", without_math, "$x^2$"),
+        ("Core with math", with_math, "$x^2$"),
+        ("Core with emphasis", with_emphasis, "**hello**"),
+        ("Core with spoilers", core.with(spoiler), "!!secret!!"),
     ] {
-        let document = grammar.with_output(ast())?.parse_inline("$x^2$")?;
-        let is_math = document
-            .children()
-            .next()
-            .unwrap()
-            .payload::<math::InlineMath>()
-            .is_some();
-
-        println!("{label}: inline math = {is_math}");
+        let document = runtime
+            .compile(&grammar)?
+            .with_output(ast())?
+            .parse_inline(source)?;
+        let node = document.children().next().unwrap();
+        println!("{label}: {}", node.payload_type_name());
     }
 
     Ok(())

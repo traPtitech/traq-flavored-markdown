@@ -1,21 +1,38 @@
 import path from 'node:path'
 
+import type { PayloadLayout } from '../../../../tools/contracts/model/binary.ts'
 import {
   type ArtifactMetadata,
   parseArtifactMetadata
 } from '../../../../tools/contracts/model/manifest.ts'
 import { runtimeTraqRoot } from '../../../../tools/workspace/paths.ts'
 
-export async function readWasmMetadata(
-  bytes: Uint8Array
-): Promise<ArtifactMetadata> {
-  // The workspace graph generates the ABI and builds core before assembling
-  // Wasm. Loading its validators at startup would require core/dist too early.
+type WasmAbi = {
+  exports: Record<string, { params: readonly unknown[] }>
+  processingId: string
+  payloadLayout?: PayloadLayout
+}
+
+async function bundledAbi(): Promise<WasmAbi> {
   const { abiExports: parserExports } =
     await import('../../../sdk/typescript/src/generated/abi.ts')
   const { processingExtension } =
     await import('../typescript/src/generated/abi.ts')
-  const abiExports = { ...parserExports, ...processingExtension.exports }
+  return {
+    exports: { ...parserExports, ...processingExtension.exports },
+    processingId: processingExtension.id
+  }
+}
+
+export async function readWasmMetadata(
+  bytes: Uint8Array,
+  abi?: WasmAbi
+): Promise<ArtifactMetadata> {
+  return (await inspectWasm(bytes, abi)).metadata
+}
+
+async function inspectWasm(bytes: Uint8Array, abi?: WasmAbi) {
+  const { exports: abiExports, processingId } = abi ?? (await bundledAbi())
 
   const requiredExports = {
     memory: 'memory',
@@ -40,6 +57,7 @@ export async function readWasmMetadata(
 
   for (const [name, signature] of Object.entries(abiExports)) {
     const exported = wasm[name]
+
     if (
       typeof exported !== 'function' ||
       exported.length !== signature.params.length
@@ -49,6 +67,7 @@ export async function readWasmMetadata(
   }
 
   const { contract_ptr, contract_len, memory } = wasm
+
   if (
     typeof contract_ptr !== 'function' ||
     typeof contract_len !== 'function' ||
@@ -59,6 +78,7 @@ export async function readWasmMetadata(
 
   const pointer: unknown = contract_ptr()
   const length: unknown = contract_len()
+
   if (
     typeof pointer !== 'number' ||
     typeof length !== 'number' ||
@@ -72,22 +92,30 @@ export async function readWasmMetadata(
     throw new Error('Invalid Wasm contract range')
   }
 
-  const metadata = parseArtifactMetadata(
-    JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(
-        new Uint8Array(memory.buffer, pointer, length)
-      )
+  const raw = JSON.parse(
+    new TextDecoder('utf-8', { fatal: true }).decode(
+      new Uint8Array(memory.buffer, pointer, length)
     )
   )
+  const metadata = parseArtifactMetadata(raw)
+  const layout: unknown = raw.layout
+
   if (
-    metadata.extensions?.[processingExtension.name] !== processingExtension.id
+    !Array.isArray(layout) ||
+    (abi?.payloadLayout && !Bun.deepEquals(layout, abi.payloadLayout))
   ) {
+    throw new Error(
+      'Wasm payload layout does not match the exported node contracts'
+    )
+  }
+
+  if (metadata.extensions?.['traq.processing'] !== processingId) {
     throw new Error(
       'Wasm processing extension does not match its generated bindings'
     )
   }
 
-  return metadata
+  return { metadata, layout }
 }
 
 function sorted(value: unknown): unknown {
@@ -107,16 +135,17 @@ function sorted(value: unknown): unknown {
 /** Check source identity and ABI without requiring host-specific Wasm bytes to match. */
 export async function assertBundledWasmMatches(
   built: Uint8Array,
-  bundled: Uint8Array
+  bundled: Uint8Array,
+  abi?: WasmAbi
 ) {
   const [current, committed] = await Promise.all([
-    readWasmMetadata(built),
-    readWasmMetadata(bundled)
+    inspectWasm(built, abi),
+    inspectWasm(bundled, abi)
   ])
 
   if (JSON.stringify(sorted(current)) !== JSON.stringify(sorted(committed))) {
     throw new Error(
-      'Bundled Go Wasm contract is out of date; run bun run build'
+      'Bundled Go Wasm contract is out of date; run bun run generate'
     )
   }
 }

@@ -7,55 +7,44 @@ import ts from 'typescript'
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import { packageRoot } from '../../workspace/paths.ts'
 import { emitTypeScriptValidators } from '../emitters/typescript-validators.ts'
-import type { RawSchema } from '../model/schema.ts'
+import { object, ref, schema, uint } from './fixtures.ts'
 
 test('tagged Rust unions validate their discriminators and variant fields', async () => {
-  const schema: RawSchema = {
-    title: 'StampData',
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-      kind: { $ref: '#/$defs/StampKind' },
+  const stamp = schema(
+    'StampData',
+    object({
+      kind: ref('StampKind'),
       animations: {
-        type: 'array',
-        items: { type: 'string', enum: ['rotate', 'rotate-inv'] }
+        kind: 'array',
+        items: { kind: 'enum', values: ['rotate', 'rotate-inv'] }
       }
-    },
-    required: ['kind', 'animations'],
-    $defs: {
-      StampKind: {
-        oneOf: [
-          {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              type: { type: 'string', const: 'normal' },
-              name: { type: 'string' }
-            },
-            required: ['type', 'name']
-          },
-          {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              type: { type: 'string', const: 'hex_color' },
-              name: { type: 'string' },
-              rgb: {
-                type: 'integer',
-                format: 'uint32',
-                minimum: 0,
-                maximum: 0xffffffff
-              }
-            },
-            required: ['type', 'name', 'rgb']
-          }
-        ]
-      }
-    }
-  }
+    }),
+    [
+      {
+        name: 'StampKind',
+        shape: {
+          kind: 'union',
+          discriminator: 'type',
+          variants: [
+            ref('NormalStamp'),
+            object({
+              type: { kind: 'literal', value: 'hex_color' },
+              name: { kind: 'string' },
+              rgb: uint()
+            })
+          ]
+        }
+      },
+      {
+        name: 'NormalStamp',
+        shape: object({ type: ref('NormalTag'), name: { kind: 'string' } })
+      },
+      { name: 'NormalTag', shape: { kind: 'literal', value: 'normal' } }
+    ]
+  )
 
   const source = emitTypeScriptValidators(
-    [['example::StampData', schema]],
+    [['example::StampData', stamp]],
     pathToFileURL(
       path.join(packageRoot('core'), 'typescript', 'src', 'validation.ts')
     ).href,

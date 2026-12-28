@@ -16,14 +16,16 @@ const capture = (command: string, args: string[], cwd: string) =>
 const bun = Bun.argv[0]
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 
-const { graph, manifests } = await readNpmPackageGraph()
-const packageNames = graph.order
+const workspace = await readNpmPackageGraph()
+const { manifests } = workspace
+const packageNames = workspace.graph.order
 
 await withTempDirectory('markdown-packages-', async temporaryDirectory => {
   const archives: Record<string, string> = {}
 
-  for (const repo of packageNames) {
-    const cwd = packageRoot(repo)
+  for (const owner of packageNames) {
+    const manifest = manifests[owner]
+    const cwd = packageRoot(owner)
 
     const packed = readNpmPack(
       await capture(
@@ -37,13 +39,12 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
         ],
         cwd
       ),
-      manifests[repo].name
+      manifest.name
     )
 
     const archive = path.join(temporaryDirectory, packed.filename)
-    archives[manifests[repo].name] = `file:${archive.replaceAll('\\', '/')}`
+    archives[manifest.name] = `file:${archive.replaceAll('\\', '/')}`
     const files = new Set(packed.files.map(file => file.path))
-    const manifest = manifests[repo]
 
     const exported = (value: unknown): string[] =>
       typeof value === 'string'
@@ -54,36 +55,33 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
           ? Object.values(value).flatMap(exported)
           : []
 
-    for (const name of ['LICENSE', ...exported(manifest.exports)]) {
-      if (!files.has(name)) throw Error(repo + ': missing ' + name)
+    const required = ['LICENSE', ...exported(manifest.exports)]
+
+    if (owner === 'sdk') {
+      required.push('dist/runtime/index.js', 'dist/runtime/index.d.ts')
     }
 
-    if (repo === 'sdk') {
-      for (const name of ['dist/runtime/index.js', 'dist/runtime/index.d.ts']) {
-        if (!files.has(name)) throw Error(repo + ': missing ' + name)
-      }
+    for (const name of required) {
+      if (!files.has(name)) throw new Error(`${owner}: missing ${name}`)
     }
 
     for (const name of files) {
+      if (owner !== 'runtime-traq' && name.endsWith('.wasm')) {
+        throw new Error(`${owner}: unexpected Wasm file ${name}`)
+      }
+
       if (/^(?:typescript|crates|go|tests|node_modules)\//.test(name)) {
-        throw Error(repo + ': shipped source ' + name)
+        throw new Error(`${owner}: shipped source ${name}`)
+      }
+
+      if (
+        (owner === 'profile-traq' || owner === 'runtime-traq') &&
+        /^dist\/editor[./]/.test(name)
+      ) {
+        throw new Error(`${owner}: shipped editor code ${name}`)
       }
     }
-
-    if (repo !== 'runtime-traq' && [...files].some(n => n.endsWith('.wasm'))) {
-      throw Error('Unexpected Wasm in ' + repo)
-    }
   }
-
-  await checkIsolatedPackages(
-    packageNames.map(owner => ({
-      name: manifests[owner].name,
-      root: packageRoot(owner)
-    })),
-    archives
-  )
-
-  await installPacked(temporaryDirectory, archives, archives)
 
   const tsc = path.join(
     path.dirname(
@@ -91,6 +89,9 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
     ),
     'bin/tsc'
   )
+
+  await checkIsolatedPackages(workspace, archives, tsc)
+  await installPacked(temporaryDirectory, archives, archives)
 
   for (const file of [
     'tests/support/markdown-host.ts',
@@ -169,6 +170,7 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
 
   await withTempDirectory('markdown-editor-', async directory => {
     const editor = manifests['editor-vue']
+    const adapter = manifests['editor-traq']
     const runtime = manifests['runtime-traq']
     await installPacked(
       directory,
@@ -178,6 +180,7 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
           'editor-vue devDependency vue'
         ),
         [runtime.name]: archives[runtime.name],
+        [adapter.name]: archives[adapter.name],
         [editor.name]: archives[editor.name]
       },
       archives

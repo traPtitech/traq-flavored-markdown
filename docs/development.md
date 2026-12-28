@@ -46,7 +46,8 @@ After that, commit as usual.
 | `bun run format:kotlin`       | Format Kotlin sources and Gradle Kotlin scripts                 |
 | `bun run format:kotlin:check` | Check Kotlin formatting without changing files                  |
 | `bun run lint:check`          | Run ESLint without changing files                               |
-| `bun run build`               | Generate bindings and build TypeScript, Wasm, and CSS           |
+| `bun run generate`            | Update tracked bindings and the bundled Go Wasm                 |
+| `bun run build`               | Verify bindings and build TypeScript, Wasm, and CSS in dist     |
 | `bun run build:typescript`    | Build TypeScript from checked-in bindings without Cargo or Wasm |
 | `bun run test:unit`           | Run pure TypeScript and contract unit tests                     |
 | `bun run typecheck`           | Type-check all TypeScript packages                              |
@@ -75,9 +76,10 @@ processing contracts. TypeScript bindings are authored in TypeScript; emitted
 JavaScript and declaration files are build outputs. Do not hand-edit generated
 TypeScript or Go sources.
 
-The root build pipeline:
+Run `bun run generate` to refresh tracked bindings and the embedded Go Wasm module.
+The root build performs these steps.
 
-1. Exports Rust contracts and generates bindings for every plugin and the SDK.
+1. Exports Rust contracts and compares the expected bindings with the tracked sources.
 2. Compiles TypeScript packages in dependency order.
 3. Builds the traQ Wasm artifact, JavaScript, declarations, and CSS, then writes
    `packages/runtimes/traq/dist/contract.json` with the artifact digest.
@@ -87,15 +89,25 @@ publishes the same styles under its own package name. After a workspace build,
 run `bun run --cwd packages/editor/vue dev` to serve the
 [task reference demo](../packages/editor/vue/examples/tasks).
 
-Generated sources are kept in each owner's `typescript/src/generated` and
-`go/generated_*.go` directories. Intermediate Rust contracts are under `target/`;
-distributable outputs are in each package's `dist/` directory. Changes to Rust
+The [Rust contract resolver](../tools/contracts/rust/src/resolution.rs)
+translates Schemars output into named definitions, field constraints, defaults
+and tagged unions. It checks local references and rejects conflicting declarations.
+The TypeScript, Go and Kotlin generators consume this resolved model.
+
+Cargo derives the traQ payload layout from the same model and writes
+`payload-layout.json` in the wire crate's `OUT_DIR`. Assembly checks the
+layout embedded in Wasm against the exported layout and host declarations,
+including the numeric kind IDs.
+
+Generated sources belong to each package. Intermediate Rust contracts are under
+`target/` and distributable outputs are in the package's `dist/` directory. Changes to Rust
 inputs, including their paths, can change source provenance. Three identities
 serve separate purposes: `contractId` hashes the normalized artifact contract,
 `sourceFingerprint` identifies the Rust build inputs, and SHA-256 identifies
 the exact Wasm bytes. The SDK's `protocolId` tracks the parser's ABI and wire
-schemas. Each configured session verifies the artifact's `contractId`; distribution
-checks also verify source provenance and artifact bytes.
+schemas. Each configured session verifies the artifact's `contractId`. The
+distribution check compares ABI and source provenance across builds. The
+SHA-256 digest identifies the exact bytes of one artifact.
 
 Generators return an `OutputManifest` containing each owner, repository-relative
 path, and source text. One writer formats outputs before replacement and records
@@ -109,6 +121,7 @@ dependency is visited once. Selecting `core` never generates the SDK or plugins.
 Use the following commands when working on contracts or generated bindings:
 
 ```sh
+bun run generate
 bun run generate:bindings
 bun run scripts/generate-bindings.ts core
 bun run scripts/generate-bindings.ts plugin-commonmark
@@ -119,11 +132,14 @@ bun run check:generated
 bun run build:corpus
 ```
 
-After changing a Rust contract, run `bun run build`, review the generated diff,
+After changing a Rust contract, run `bun run generate`, review the generated diff,
 then run `bun run check`. The SDK generator exports the shared parser contract
 to `target/parser-contract/contracts.json` through the `markdown-runtime-abi-wasm`
 crate. The traQ runtime generator exports its assembled contract separately to
-`target/node-contracts/contracts.json`.
+`target/node-contracts/contracts.json`. The same export writes the minimal,
+CommonMark and traQ v1 selections to `recipes.json` for the host bindings.
+The build checks each requested package's
+bindings in a temporary directory. Use `generate:bindings` for source-only work.
 
 ## Workspace layout and dependencies
 
@@ -136,21 +152,22 @@ The root Go module distributes `tfm` and the Go packages under `packages/`.
 modules. It resolves their release version to this checkout. Run
 `bun run check:go-mod-tidy` to check each manifest before publication.
 
-`tools/workspace/descriptor.ts` explicitly declares package owners and allowed
-owner dependencies. npm manifests, production imports from `go list`, and Cargo metadata supply
-the dependency graphs. Architecture checks compare those
-edges with the owner policy and explicit crate restrictions, so changing a
-package's dependencies cannot silently change its architectural permissions.
+`bun run check:architecture` checks dependencies against the owners and crate
+restrictions in `tools/workspace/descriptor.ts`. It reads npm manifests,
+production imports from `go list`, Cargo metadata and the Gradle project
+dependencies of each Kotlin target's main source sets. Run
+`./gradlew :checkKotlinArchitecture` for just the Kotlin checks.
 
 `tsconfig.base.json` defines common language and strictness options.
 `tsconfig.portable.json` supplies browser-independent Web platform APIs.
 The SDK and editor core use `tsconfig.build.base.json` for portable declarations.
 The editor engine adds DOM types. The Vue adapter uses `tsconfig.browser.json`
 with Vite and `vue-tsc` to build components and declarations.
-`tsconfig.tooling.json` enables Bun for commands and tests. Root typecheck
-checks public production sources and each package's tests. The corpus separately checks its
-browser viewer and all source/test files. `tools/workspace/tsc.ts` resolves the selected
-compiler independently of package depth.
+`tsconfig.tooling.json` enables Bun for commands and tests. The root typecheck
+runs each package's `typecheck` script in dependency order. Each package checks
+its production and test configurations through `scripts/typecheck-package.ts`,
+except the Vue adapter, which runs `vue-tsc` on components, tests and examples.
+The corpus separately checks its browser viewer and all source and test files.
 
 After dependency changes, rebuild and inspect generated contract diffs. Corpus
 dependencies stay in `tools/corpus`; shared formatters, linters, and compiler

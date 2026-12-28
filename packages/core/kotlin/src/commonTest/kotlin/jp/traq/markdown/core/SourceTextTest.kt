@@ -45,10 +45,13 @@ class SourceTextTest {
         for (edits in listOf(listOf(remove, remove), listOf(insert, remove), listOf(replace, insert))) {
             val error = assertFailsWith<ValidationError> { source.replace(edits) }
             assertEquals("$.edits", error.path)
+            assertEquals(ValidationError.Code.INVALID_EDIT, error.code)
         }
         for (span in listOf(Span(-1, 4), Span(0, 1), Span(6, 4), Span(0, 8))) {
             assertEquals(span, assertFailsWith<ValidationError> { source.slice(span) }.span)
-            assertFailsWith<ValidationError> { source.replace(listOf(SourceEdit(span, ""))) }
+            val error = assertFailsWith<ValidationError> { source.replace(listOf(SourceEdit(span, ""))) }
+            assertEquals(ValidationError.Code.INVALID_EDIT, error.code)
+            assertEquals(span, error.span)
         }
         val error =
             assertFailsWith<ValidationError> {
@@ -66,6 +69,13 @@ class SourceTextTest {
         assertEquals(ValidationError.Code.RESOURCE_LIMIT, error.code)
         assertEquals("source_bytes", error.resource)
         assertEquals("$.source", error.path)
+        assertEquals(documentLimits.sourceBytes.toLong(), error.limit)
+        assertEquals(documentLimits.sourceBytes + 1L, error.actual)
+        assertNull(error.nodePath)
+
+        val early = assertFailsWith<ValidationError> { SourceText("é".repeat(documentLimits.sourceBytes + 1)) }
+        assertEquals(documentLimits.sourceBytes.toLong(), early.limit)
+        assertNull(early.actual)
         assertEquals(ValidationError.Code.INVALID_UTF8, assertFailsWith<ValidationError> { SourceText("\uDC00") }.code)
     }
 }

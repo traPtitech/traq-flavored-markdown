@@ -1,10 +1,11 @@
 import * as common from '@traq-flavored-markdown/plugin-commonmark/renderer'
-import { DocumentSchema, defineNode } from '@traq-flavored-markdown/core'
+import { createDocumentSchema, defineNode } from '@traq-flavored-markdown/core'
 import {
   type RenderHandlers,
   createRenderer,
   html
 } from '@traq-flavored-markdown/core/renderer'
+import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
 import {
   definitions,
@@ -17,6 +18,7 @@ import MarkdownIt from 'markdown-it'
 
 import {
   createHtmlRenderer,
+  createMessageRenderers,
   createMessageView,
   schema
 } from '../../../../support/traq-markdown.ts'
@@ -66,17 +68,23 @@ test('a renderer can add a handler for a node from another grammar', () => {
 })
 
 test('custom definitions belong to both the document schema and the renderer', () => {
-  const annotation = defineNode('external::annotation', () => true)
-  const extended = schema.extend([annotation])
-  const document = extended.createDocument({
-    source: '<annotation>',
-    children: [
-      {
-        kind: annotation.kind,
-        data: {},
-        span: { start: 0, end: 12 }
-      }
-    ]
+  const annotation = defineNode({
+    kind: 'external::annotation',
+    data: () => true
+  })
+  const extended = schema.extend({ definitions: [annotation] })
+  const document = createDocument({
+    schema: extended,
+    input: {
+      source: '<annotation>',
+      children: [
+        {
+          kind: annotation.kind,
+          data: {},
+          span: { start: 0, end: 12 }
+        }
+      ]
+    }
   })
 
   function install(handlers: RenderHandlers) {
@@ -88,18 +96,23 @@ test('custom definitions belong to both the document schema and the renderer', (
     )
   }
 
-  const view = createHtmlRenderer({ configure: install })
+  const view = createHtmlRenderer({ plugins: [install] })
   const bold = parser.parseInline('**bold**')
   expect(() => view.render(bold)).toThrow(/schema/)
-  expect(view.render(extended.createDocument(bold))).toBe('<b>bold</b>')
+  expect(view.render(extended.validate(bold))).toBe('<b>bold</b>')
   expect(view.render(document)).toBe('<mark>&lt;annotation&gt;</mark>')
 
   const messages = createMessageView({
     origin: 'https://q.example.test',
-    configure({ standard, condensed }) {
-      install(standard)
-      condensed.add(annotation, (node, context) => context.fallback(node))
-    }
+    renderers: createMessageRenderers({
+      plugins: {
+        standard: [install],
+        condensed: [
+          handlers =>
+            handlers.add(annotation, (node, context) => context.fallback(node))
+        ]
+      }
+    })
   })
 
   const prepared = messages.prepare(document)
@@ -110,7 +123,7 @@ test('custom definitions belong to both the document schema and the renderer', (
 
 test('configuration rejects ambiguous handlers and closes after setup', () => {
   const text = definitions.Text
-  const other = defineNode(text.kind, () => true)
+  const other = defineNode({ kind: text.kind, data: () => true })
   let captured!: RenderHandlers
   const view = createRenderer(handlers => {
     captured = handlers
@@ -148,9 +161,11 @@ test('custom HTML handlers escape text attributes and preserve rendered children
   )
 
   const invalid = createHtmlRenderer({
-    configure(handlers) {
-      handlers.replace(definitions.Strong, () => [] as unknown as string)
-    }
+    plugins: [
+      handlers => {
+        handlers.replace(definitions.Strong, () => [] as unknown as string)
+      }
+    ]
   })
 
   expect(() => invalid.render(parser.parse('**x**'))).toThrow(
@@ -161,11 +176,13 @@ test('custom HTML handlers escape text attributes and preserve rendered children
 
 test('fallback replacement keeps other extensions and does not require a store', () => {
   const view = createHtmlRenderer({
-    configure(handlers) {
-      handlers.replace(traqDefinitions.Stamp, (node, context) =>
-        context.fallback(node)
-      )
-    }
+    plugins: [
+      handlers => {
+        handlers.replace(traqDefinitions.Stamp, (node, context) =>
+          context.fallback(node)
+        )
+      }
+    ]
   })
 
   expect(view.render(parser.parse(':stamp: ==marked=='))).toBe(
@@ -182,15 +199,18 @@ test('empty renderers escape source without implicitly enabling CommonMark', () 
   const view = createRenderer(() => {})
   expect(view.render(parser.parse('**bold**'))).toBe('**bold**')
   const source = '<script>日本語</script>'
-  const document = new DocumentSchema().withUnknownNodes().createDocument({
-    source,
-    children: [
-      {
-        kind: 'unknown',
-        data: {},
-        span: { start: 0, end: new TextEncoder().encode(source).length }
-      }
-    ]
+  const document = createDocument({
+    schema: createDocumentSchema().withUnknownNodes(),
+    input: {
+      source,
+      children: [
+        {
+          kind: 'unknown',
+          data: {},
+          span: { start: 0, end: new TextEncoder().encode(source).length }
+        }
+      ]
+    }
   })
 
   expect(view.render(document)).toBe('&lt;script&gt;日本語&lt;/script&gt;')
@@ -251,7 +271,10 @@ test('CommonMark owns link policy and rejects malformed known payloads', () => {
 
   expect(
     renderer.render(
-      schema.createDocument({ source: link.source.text, children: [unsafe] })
+      createDocument({
+        schema,
+        input: { source: link.source.text, children: [unsafe] }
+      })
     )
   ).toBe('label')
 
@@ -261,7 +284,10 @@ test('CommonMark owns link policy and rejects malformed known payloads', () => {
   const forged = { ...title, data: { level: '1 onclick="alert(1)"' } }
 
   expect(() =>
-    schema.createDocument({ source: heading.source.text, children: [forged] })
+    createDocument({
+      schema,
+      input: { source: heading.source.text, children: [forged] }
+    })
   ).toThrow(/Invalid node payload/)
 })
 
@@ -330,9 +356,11 @@ test('direct HTML rendering escapes attributes, image text, and fence info', () 
 test('highlighting escapes the pre class and applies plugins to the main element', () => {
   const renderer = createHtmlRenderer({
     code: { highlight: createHighlighter({ preClass: 'code" data-x="value' }) },
-    configure(handlers) {
-      handlers.attributes(definitions.CodeBlock, { class: 'copyable' })
-    }
+    plugins: [
+      handlers => {
+        handlers.attributes(definitions.CodeBlock, { class: 'copyable' })
+      }
+    ]
   })
 
   expect(renderer.render(parser.parse('```text\n<&\n```'))).toBe(
@@ -352,11 +380,13 @@ test('a highlighter supplies content and a replacement controls the whole code b
   )
 
   const block = createHtmlRenderer({
-    configure(handlers) {
-      handlers.replace(definitions.CodeBlock, (_node, ctx) =>
-        ctx.element('pre', {}, 'custom')
-      )
-    }
+    plugins: [
+      handlers => {
+        handlers.replace(definitions.CodeBlock, (_node, ctx) =>
+          ctx.element('pre', {}, 'custom')
+        )
+      }
+    ]
   })
 
   expect(block.render(document)).toBe('<pre>custom</pre>')

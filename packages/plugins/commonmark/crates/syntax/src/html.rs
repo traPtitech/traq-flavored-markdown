@@ -2,6 +2,7 @@ mod block;
 mod tags;
 
 use markdown_parser::AnyPayload;
+use markdown_parser::grammar::RuleId;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::block::BlockRule;
 use markdown_parser::rules::inline::InlineMatch;
@@ -10,7 +11,7 @@ use markdown_parser::rules::inline::InlineRule;
 pub fn block_rule() -> &'static BlockRule {
     static RULE: std::sync::LazyLock<BlockRule> = std::sync::LazyLock::new(|| {
         BlockRule::new(block::parse)
-            .named("html")
+            .identified_by(RuleId::new("commonmark/html", "html"))
             .interrupts(|probe| {
                 block::start(probe.line).is_some_and(block::HtmlBlockKind::interrupts)
             })
@@ -33,7 +34,7 @@ pub fn inline_rule() -> &'static InlineRule {
                 }),
             )))
         })
-        .named("html")
+        .identified_by(RuleId::new("commonmark/html", "html"))
     });
 
     &RULE

@@ -12,14 +12,31 @@ export const modes = Object.freeze({
 export type EditorMode = (typeof modes)[keyof typeof modes]
 export type DocumentKey = string | number
 
+export interface EditorDocumentInput {
+  readonly key?: DocumentKey | undefined
+  readonly source: string
+}
+
+export interface EditorErrorEvent {
+  readonly operation:
+    | 'analysis'
+    | 'preview'
+    | 'lineBreak'
+    | 'suggestions'
+    | 'copy'
+    | 'paste'
+    | 'files'
+  readonly documentKey: DocumentKey | undefined
+  readonly cause: unknown
+}
+
 export interface EditorOptions<R = never> {
   config?: EditorConfig<R>
-  source?: string
-  documentKey?: DocumentKey | undefined
+  document?: EditorDocumentInput
   readonly?: boolean
   mode?: EditorMode
   singleLine?: boolean
-  onError?(error: unknown): void
+  onError?(event: EditorErrorEvent): void
   onChange?(change: EditorChange<R>): void
 }
 
@@ -56,12 +73,17 @@ export interface EditorLifecycle<R = never> {
   mount(host: HTMLElement, options?: EditorMountOptions<R>): EditorMount
   setMode(mode: EditorMode): void
   setReadonly(value: boolean): void
-  /** When detached, the next mount applies the latest source and document key. */
-  setSource(source: string, documentKey?: DocumentKey): void
+  /** Replace the current draft as one undoable edit. */
+  replaceSource(source: string): void
+  /** Start a fresh history, even when reopening the same key. */
+  openDocument(document: EditorDocumentInput): void
   focus(position?: 'end'): void
   refreshMarkdown(): void
   undo(): boolean
   redo(): boolean
   onChange(listener: (change: EditorChange<R>) => void): () => void
+  onError(listener: (event: EditorErrorEvent) => void): () => void
+  /** Fires after the browser has committed the composed text. */
+  onCompositionEnd(listener: () => void): () => void
   dispose(): void
 }

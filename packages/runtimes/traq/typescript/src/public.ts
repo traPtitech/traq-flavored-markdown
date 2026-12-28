@@ -5,30 +5,44 @@ import type {
 import type { NodeVariant } from '@traq-flavored-markdown/profile-traq/nodes'
 import type { SyntaxDocument as SdkSyntaxDocument } from '@traq-flavored-markdown/sdk'
 
-export { ast, grammarOf, v1 } from '@traq-flavored-markdown/profile-traq'
+export {
+  ast,
+  commonmark,
+  grammarOf,
+  minimal,
+  v1
+} from '@traq-flavored-markdown/profile-traq'
 export {
   Grammar,
   combine,
   type CompiledGrammar,
   type Output,
   type Parser,
+  type Processor,
   type Plugin,
   MarkdownError,
   type MarkdownErrorCode
 } from '@traq-flavored-markdown/sdk'
-export { SourceText, type Span } from '@traq-flavored-markdown/core'
+export {
+  SourceEditError,
+  SourceText,
+  type Span
+} from '@traq-flavored-markdown/core'
 
 export type { NodeVariant }
 export type Document = CoreDocument<NodeVariant>
 export type SyntaxDocument = SdkSyntaxDocument<NodeVariant>
 export type Node = CoreNode<NodeVariant>
 export type { BundledRuntime as Runtime } from './bundled.js'
-export { mentionsUser, references } from './processing.js'
+export {
+  extractMessage,
+  mentionsUser,
+  plainText,
+  references
+} from './processing.js'
 export type {
-  MessageExtractor,
   MessageExtraction,
   MessageExtractorOptions,
-  PlainTextRenderer,
   PlainTextRendererOptions,
   ReferenceEmbeddingPlan,
   ReferenceEmbeddingCandidate,

@@ -19,7 +19,7 @@ class NativeContractTest {
             val grammar = runtime.compile(v1)
             val plain = grammar.withOutput(ast)
             val syntax = grammar.withOutput(ast.withSyntax())
-            val text = grammar.withOutput(runtime.createPlainTextRenderer())
+            val text = grammar.withOutput(plainText())
 
             for (source in listOf("a".repeat(limit + 1), "日".repeat(limit / 3 + 1), "\u0000".repeat(200_000))) {
                 val failures =
@@ -32,6 +32,9 @@ class NativeContractTest {
                 for (failure in failures) {
                     assertEquals(ErrorCode.RESOURCE_LIMIT, failure.error.code)
                     assertEquals("source_bytes", failure.error.resource)
+                    assertEquals(limit.toLong(), failure.error.limit)
+                    val actual = if (source.length <= limit) source.utf8ByteLength("$.source") else null
+                    assertEquals(actual, failure.error.actual)
                 }
             }
 
@@ -61,7 +64,7 @@ class NativeContractTest {
             val grammar = runtime.compile(v1)
             val plain = grammar.withOutput(ast)
             val syntax = grammar.withOutput(ast.withSyntax())
-            val text = grammar.withOutput(runtime.createPlainTextRenderer())
+            val text = grammar.withOutput(plainText())
             val bad = "\uD800"
 
             for (failure in listOf(
@@ -73,7 +76,7 @@ class NativeContractTest {
                 assertEquals("$.source", failure.path)
             }
 
-            assertEquals("$.origin", assertFailsWith<ValidationError> { runtime.createPlainTextRenderer(Origin(bad)) }.path)
+            assertEquals("$.origin", assertFailsWith<ValidationError> { plainText(Origin(bad)) }.path)
             assertEquals("ok", plain.parse("ok").source)
         }
 }

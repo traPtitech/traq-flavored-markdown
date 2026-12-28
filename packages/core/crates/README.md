@@ -11,7 +11,8 @@ the package release plan maintained by the workspace tooling.
 | [ast](ast/README.md)                 | `markdown-ast`                | Typed AST with no grammar or serde dependency |
 | [definitions](definitions/README.md) | `markdown-definitions`        | Shared plugin declarations and node metadata  |
 | `definitions-derive`                 | `markdown-definitions-derive` | `WireTypeKey` derive implementation           |
-| [parser](parser/README.md)           | `markdown-parser`             | Grammar composition and rule execution        |
+| [parser](parser/README.md)           | `markdown-parser`             | Rule composition and execution                |
+| [grammar](grammar/README.md)         | `markdown-grammar`            | Plugin catalogs, variants and rule ordering   |
 | [renderer](renderer/README.md)       | `markdown-renderer`           | Typed handler-based rendering                 |
 | [extractor](extractor/README.md)     | `markdown-extractor`          | Typed handler-based extraction                |
 | [codec](codec/README.md)             | `markdown-codec`              | JSON transport for registered node contracts  |

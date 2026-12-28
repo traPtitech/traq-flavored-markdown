@@ -1,5 +1,5 @@
-import { normalizeContracts } from '../model/ir.ts'
-import { type RawSchema, quoted as q } from '../model/schema.ts'
+import { type ResolvedSchema, contractModule } from '../model/ir.ts'
+import { quoted as q } from '../model/schema.ts'
 import type { NodeStructure } from '../model/structure.ts'
 import { block, lines, sections, sourceFile } from './source.ts'
 import { emitTypeScriptValidators } from './typescript-validators.ts'
@@ -8,14 +8,14 @@ import { emitTypeScriptDeclarations } from './typescript.ts'
 type Manifest = {
   nodes: Record<
     string,
-    { group: string; schema: RawSchema; structure?: NodeStructure }
+    { group: string; schema: ResolvedSchema; structure?: NodeStructure }
   >
 }
 
 export function nodeFiles(manifest: Manifest) {
-  const entries: [string, RawSchema][] = Object.entries(manifest.nodes).map(
-    ([key, node]) => [key, node.schema]
-  )
+  const entries: [string, ResolvedSchema][] = Object.entries(
+    manifest.nodes
+  ).map(([key, node]) => [key, node.schema])
 
   const groups = Map.groupBy(entries, ([key]) => manifest.nodes[key].group)
   const files = new Map<string, string>()
@@ -23,7 +23,7 @@ export function nodeFiles(manifest: Manifest) {
   for (const [group, entries] of groups) {
     if (!group || !entries) continue
 
-    const contracts = normalizeContracts(entries.map(([, schema]) => schema))
+    const contracts = contractModule(entries.map(([, schema]) => schema))
     const types = emitTypeScriptDeclarations(contracts)
     const values: string[] = []
     const arrayLimits: string[] = []
@@ -69,7 +69,7 @@ export function nodeFiles(manifest: Manifest) {
           'export type NodeVariant =',
           lines(
             entries.map(
-              ([key, schema]) => ` | { kind: ${q(key)}; data: ${schema.title} }`
+              ([key, schema]) => ` | { kind: ${q(key)}; data: ${schema.name} }`
             )
           ),
           ';'

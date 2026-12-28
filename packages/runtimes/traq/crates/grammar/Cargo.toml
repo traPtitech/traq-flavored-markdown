@@ -6,10 +6,10 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-contracts = ["markdown-runtime-grammar/contracts"]
+contracts = ["markdown-grammar/contracts"]
 
 [dependencies]
-markdown-runtime-grammar.workspace = true
+markdown-grammar.workspace = true
 traq-markdown-features = { workspace = true, features = ["syntax"] }
 markdown-parser = { workspace = true, features = ["serde"] }
 markdown-commonmark-syntax.workspace = true

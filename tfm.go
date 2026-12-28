@@ -13,6 +13,7 @@ type Runtime = traqruntime.Runtime
 type Capabilities = traqruntime.Capabilities
 type CompiledGrammar = markdown.CompiledGrammar
 type Parser[T any] = markdown.Parser[T]
+type Processor[T any] = markdown.Processor[T]
 type Output[T any] = markdown.Output[T]
 type OutputSource[T any] = markdown.OutputSource[T]
 type ASTOutput = markdown.ASTOutput
@@ -32,24 +33,26 @@ type ErrorCode = markdown.ErrorCode
 type ValidationError = markdown.ValidationError
 
 const (
-	ErrorCodeInvalidUTF8      = markdown.ErrorCodeInvalidUTF8
-	ErrorCodeInvalidRequest   = markdown.ErrorCodeInvalidRequest
-	ErrorCodeInvalidDocument  = markdown.ErrorCodeInvalidDocument
-	ErrorCodeInvalidMode      = markdown.ErrorCodeInvalidMode
-	ErrorCodeNotConfigured    = markdown.ErrorCodeNotConfigured
-	ErrorCodeResourceLimit    = markdown.ErrorCodeResourceLimit
-	ErrorCodeInternalError    = markdown.ErrorCodeInternalError
-	ErrorCodeDisposed         = markdown.ErrorCodeDisposed
-	ErrorCodeTransportError   = markdown.ErrorCodeTransportError
-	ErrorCodeContractMismatch = markdown.ErrorCodeContractMismatch
-	ErrorCodeCanceled         = markdown.ErrorCodeCanceled
-	ErrorCodeDeadlineExceeded = markdown.ErrorCodeDeadlineExceeded
+	ErrorCodeInvalidUTF8       = markdown.ErrorCodeInvalidUTF8
+	ErrorCodeInvalidRequest    = markdown.ErrorCodeInvalidRequest
+	ErrorCodeInvalidGrammar    = markdown.ErrorCodeInvalidGrammar
+	ErrorCodeInvalidRuleOutput = markdown.ErrorCodeInvalidRuleOutput
+	ErrorCodeInvalidDocument   = markdown.ErrorCodeInvalidDocument
+	ErrorCodeMissingSyntax     = markdown.ErrorCodeMissingSyntax
+	ErrorCodeInvalidEdit       = markdown.ErrorCodeInvalidEdit
+	ErrorCodeInvalidMode       = markdown.ErrorCodeInvalidMode
+	ErrorCodeNotConfigured     = markdown.ErrorCodeNotConfigured
+	ErrorCodeResourceLimit     = markdown.ErrorCodeResourceLimit
+	ErrorCodeInternalError     = markdown.ErrorCodeInternalError
+	ErrorCodeDisposed          = markdown.ErrorCodeDisposed
+	ErrorCodeTransportError    = markdown.ErrorCodeTransportError
+	ErrorCodeContractMismatch  = markdown.ErrorCodeContractMismatch
+	ErrorCodeCanceled          = markdown.ErrorCodeCanceled
+	ErrorCodeDeadlineExceeded  = markdown.ErrorCodeDeadlineExceeded
 )
 
-type PlainTextRenderer = traqruntime.PlainTextRenderer
 type PlainTextRendererOptions = traqruntime.PlainTextRendererOptions
 type WhitespacePolicy = traqruntime.WhitespacePolicy
-type MessageExtractor = traqruntime.MessageExtractor
 type MessageExtractorOptions = traqruntime.MessageExtractorOptions
 type MessageExtraction = traqruntime.MessageExtraction
 type References = traqruntime.References
@@ -67,6 +70,12 @@ const (
 // NewRuntime opens the bundled Wasm artifact and owns all its processors.
 func NewRuntime(ctx context.Context) (*Runtime, error) { return traqruntime.NewRuntime(ctx) }
 
+// Minimal selects the text and paragraph rules.
+func Minimal() Grammar { return traqprofile.Minimal() }
+
+// CommonMark selects the full CommonMark grammar, including HTML.
+func CommonMark() Grammar { return traqprofile.CommonMark() }
+
 // V1 selects the traQ v1 grammar.
 func V1() Grammar { return traqprofile.V1() }
 
@@ -83,9 +92,19 @@ func PayloadAs[T any](node Node) (T, bool, error) { return markdown.PayloadAs[T]
 // AST selects the parsed document.
 func AST() ASTOutput { return markdown.AST() }
 
-// Combine evaluates both inputs in a single parse.
+// Combine evaluates both inputs on the same document.
 func Combine[A, B, R any](a OutputSource[A], b OutputSource[B], combine func(A, B) (R, error)) Output[R] {
 	return markdown.Combine(a, b, combine)
+}
+
+// PlainText selects plain text for a parser or processor.
+func PlainText(options PlainTextRendererOptions) Output[string] {
+	return traqruntime.PlainText(options)
+}
+
+// ExtractMessage selects message text, references, attachments, and citations.
+func ExtractMessage(options MessageExtractorOptions) Output[MessageExtraction] {
+	return traqruntime.ExtractMessage(options)
 }
 
 func PlanReferenceEmbedding() Output[ReferenceEmbeddingPlan] {

@@ -30,7 +30,7 @@ func parserFor(t *testing.T, source markdown.Grammar) *markdown.Parser[markdown.
 }
 
 func TestFixtureAST(t *testing.T) {
-	p := parserFor(t, traqGrammar)
+	p := parserFor(t, traqprofile.V1())
 	raw, err := os.ReadFile("../../fixtures/commonmark-0.31.2.json")
 
 	if err != nil {
@@ -116,7 +116,7 @@ func TestFixtureAST(t *testing.T) {
 
 func TestHexStampPayloadsPreserveShortRGBAndFullRGBA(t *testing.T) {
 	ctx := context.Background()
-	p := parserFor(t, traqGrammar)
+	p := parserFor(t, traqprofile.V1())
 
 	for _, example := range []struct {
 		source string
@@ -179,8 +179,8 @@ func TestHexStampPayloadsPreserveShortRGBAndFullRGBA(t *testing.T) {
 
 func TestLifecycleAndBounds(t *testing.T) {
 	ctx := context.Background()
-	p := parserFor(t, traqGrammar)
-	common := parserFor(t, commonMarkGrammar(t))
+	p := parserFor(t, traqprofile.V1())
+	common := parserFor(t, traqprofile.CommonMark())
 	first, err := p.ParseInline(ctx, ":stamp:")
 
 	if err != nil {
@@ -244,7 +244,7 @@ func TestLifecycleAndBounds(t *testing.T) {
 }
 
 func TestConcurrentCalls(t *testing.T) {
-	p := parserFor(t, traqGrammar)
+	p := parserFor(t, traqprofile.V1())
 	var wg sync.WaitGroup
 
 	for i := 0; i < 8; i++ {
@@ -285,18 +285,23 @@ func TestInitialization(t *testing.T) {
 
 	defer r.Close()
 
-	invalid := traqGrammar.With(markdown.Plugin("unknown/plugin"))
-	if _, err := r.Compile(context.Background(), invalid); err == nil {
-		t.Fatal("accepted grammar with an unknown plugin")
+	invalid := traqprofile.V1().With(markdown.Plugin("unknown/plugin"))
+	_, err = r.Compile(context.Background(), invalid)
+	var detail *markdown.Error
+	if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeInvalidGrammar {
+		t.Fatalf("expected invalid_grammar for an unknown plugin, got %v", err)
 	}
 }
 
 func TestParserBoundsAndPayloadIdentity(t *testing.T) {
 	ctx := context.Background()
-	p := parserFor(t, traqGrammar)
-	_, err := p.Parse(ctx, strings.Repeat("x", ast.DefaultLimits().SourceBytes+1))
+	p := parserFor(t, traqprofile.V1())
+	limit := ast.DefaultLimits().SourceBytes
+	_, err := p.Parse(ctx, strings.Repeat("x", limit+1))
 	var detail *markdown.Error
-	if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeResourceLimit || detail.Resource != "source_bytes" {
+	if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeResourceLimit || detail.Resource != "source_bytes" ||
+		detail.Operation != "parse" || detail.Limit == nil || *detail.Limit != uint32(limit) ||
+		detail.Actual == nil || *detail.Actual != uint32(limit+1) {
 		t.Fatalf("expected a source byte limit, got %v", err)
 	}
 

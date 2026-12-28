@@ -1,9 +1,16 @@
 import { redo, undo } from '@tiptap/pm/history'
+import {
+  createMarkdownServices,
+  definePreviewPlugin,
+  preview
+} from '@traq-flavored-markdown/editor-traq'
+import { dom } from '@traq-flavored-markdown/traq/adapters'
+import { definitions } from '@traq-flavored-markdown/traq/nodes'
+import { createMessageRenderers } from '@traq-flavored-markdown/traq/renderer'
 import { describe, expect, it } from 'vitest'
 
 import { inputLifecycleKey } from '../../src/internal/input/lifecycle.js'
-import type { MarkdownServices } from '../../src/types.js'
-import { markdownServices } from '../helpers/markdown.js'
+import { markdownParser, markdownServices } from '../helpers/markdown.js'
 import { encodeReference } from '../helpers/references.js'
 import {
   createInputEditor,
@@ -335,29 +342,58 @@ describe('editing rendered Markdown as source text', () => {
     expect(source(editor)).toBe(before.slice(0, -1))
   })
 
-  it('applies the host editing policy to an inline preview of a strong node', () => {
-    const markdown: MarkdownServices = {
-      ...markdownServices,
-      analyze(source) {
-        const analysis = markdownServices.analyze(source)
-
-        return {
-          ...analysis,
-          nodes: analysis.nodes.map(node =>
-            node.kind === 'style' && node.style === 'strong'
-              ? {
-                  ...node,
-                  kind: 'rendered-inline',
-                  editing: {
-                    revealOnArrow: 'from-boundary',
-                    deleteBackward: 'delete-grapheme'
-                  }
-                }
-              : node
+  it('reveals a block and its custom marks when editing, then restores the preview', () => {
+    const markdown = createMarkdownServices({
+      parser: markdownParser,
+      renderer: createMessageRenderers({ serialize: dom() }).standard,
+      plugins: [
+        definePreviewPlugin(handlers => {
+          handlers.replace(definitions.Heading, preview.block)
+          handlers.replace(definitions.Strong, () =>
+            preview.mark({
+              className: 'custom',
+              revealWhenActive: true
+            })
           )
-        }
-      }
-    }
+        })
+      ]
+    })
+
+    const original = '# **word**\n\ntrailing'
+    const editor = create(original, undefined, markdown)
+    const block = () =>
+      editor.view.dom.querySelector('.markdown-input-rendered-block h1')
+
+    expect(block()?.textContent).toBe('word')
+    editor.commands.setTextSelection(6)
+    expect(block()).toBeNull()
+    expect(
+      editor.view.dom.querySelector(
+        '.markdown-input-custom.markdown-input-active'
+      )?.textContent
+    ).toBe('word')
+
+    editor.commands.setTextSelection(original.length + 1)
+    expect(block()?.textContent).toBe('word')
+    expect(source(editor)).toBe(original)
+    expect(undo(editor.state, editor.view.dispatch)).toBe(false)
+  })
+
+  it('applies the host editing policy to an inline preview of a strong node', () => {
+    const markdown = createMarkdownServices({
+      parser: markdownParser,
+      renderer: createMessageRenderers({ serialize: dom() }).standard,
+      plugins: [
+        definePreviewPlugin(handlers => {
+          handlers.replace(definitions.Strong, () =>
+            preview.inline({
+              revealOnArrow: 'from-boundary',
+              deleteBackward: 'delete-grapheme'
+            })
+          )
+        })
+      ]
+    })
 
     const before = '**word**'
     const editor = create(before + ' ', undefined, markdown)

@@ -110,7 +110,7 @@ jobs:
 
       - run: bun ci
 
-      - run: bun run check:architecture
+      - run: bun run scripts/checks/architecture.ts
 
       - run: bun run build
 
@@ -119,6 +119,8 @@ jobs:
       - run: bun run typecheck
 
       - run: bun run test:typescript
+
+      - run: bun run --cwd examples/traq example:ts
 
       - run: bun run test:corpus
 
@@ -154,7 +156,7 @@ jobs:
 
       - run: bun ci
 
-      - run: bun run check:architecture
+      - run: bun run scripts/checks/architecture.ts
 
       - run: bun run scripts/build.ts --check-generated
 
@@ -193,15 +195,13 @@ jobs:
         name: Restore Linux build outputs
         run: tar -xzf "$RUNNER_TEMP/linux-build.tar.gz"
 
-      - &use-built-wasm
-        name: Use the verified Wasm build for Go tests
-        run: cp packages/runtimes/traq/dist/parser.wasm packages/runtimes/traq/go/parser.wasm
-
       - run: bun ci
 
       - run: bun run typecheck
 
       - run: bun run test:typescript
+
+      - run: bun run --cwd examples/traq example:ts
 
       - run: bun run test:corpus
 
@@ -253,12 +253,13 @@ jobs:
 
       - uses: ./.github/actions/setup-toolchains
         with:
-          bun: 'false'
           rust: 'true'
 
       - run: node tools/workspace/checks/rust-features.ts
 
       - run: cargo test --locked --workspace --all-features
+
+      - run: bun run --cwd examples/traq example:rust
 
       - name: Build and exercise the native C ABI
         run: |
@@ -276,8 +277,8 @@ jobs:
 
       - run: node tools/workspace/checks/rust-lint.ts
 
-      - name: Test the Kotlin bindings and run the JVM examples
-        run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon jvmTest :examples:jvmRun
+      - name: Check Kotlin dependencies, test the bindings and run the JVM examples
+        run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon :checkKotlinArchitecture jvmTest :examples:jvmRun
 
   go:
     name: Go workspace and Wasm
@@ -294,12 +295,12 @@ jobs:
 
       - *extract-linux-build
 
-      - *use-built-wasm
-
       - run: bun ci
 
       - run: bun run check:go-mod-tidy
 
       - run: bun run test:go
+
+      - run: bun run --cwd examples/traq example:go
 
       - run: bun run test:corpus:go

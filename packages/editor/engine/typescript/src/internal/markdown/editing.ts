@@ -4,10 +4,10 @@ import {
   type Transaction
 } from '@tiptap/pm/state'
 
-import type { SourceRange } from '../../types.js'
+import type { ProjectedRange } from '../../types.js'
 import {
+  projectedToDocumentRange,
   toDocumentPosition,
-  toDocumentRange,
   toEditorOffset
 } from '../input/coordinates.js'
 import { adjacentPosition } from '../input/graphemes.js'
@@ -18,14 +18,14 @@ export type MarkdownEditingState = {
   focused: boolean
   composing: boolean
   formats: readonly MarkdownFormat[]
-  widgets: readonly Extract<MarkdownFormat, { kind: 'rendered-inline' }>[]
-  revealed: SourceRange[]
+  widgets: readonly Extract<MarkdownFormat, { kind: 'rendered' }>[]
+  revealed: ProjectedRange[]
 }
 
-type SourceEdit = { transaction: Transaction; revealed?: SourceRange[] }
+type SourceEdit = { transaction: Transaction; revealed?: ProjectedRange[] }
 type Direction = 'backward' | 'forward'
 
-const containsRange = (first: SourceRange, second: SourceRange) =>
+const containsRange = (first: ProjectedRange, second: ProjectedRange) =>
   first.from <= second.from && first.to >= second.to
 
 export const markdownSourceActive = (
@@ -50,7 +50,7 @@ export const markdownSourceRangesAt = (
   formats
     .filter(
       format =>
-        format.kind === 'rendered-inline' &&
+        format.kind === 'rendered' &&
         position >= toDocumentPosition(format.from) &&
         position <= toDocumentPosition(format.to)
     )
@@ -60,22 +60,22 @@ export const retainMarkdownSource = (
   previous: MarkdownEditingState,
   oldState: EditorState,
   transaction: Transaction
-): SourceRange[] => {
+): ProjectedRange[] => {
   // 原文を置換して表示する装飾だけを保持し、親の引用や表から別のセルまで開かない。
   const opened = previous.revealed.concat(
     previous.formats.filter(
       format =>
-        format.kind === 'rendered-inline' &&
+        format.kind === 'rendered' &&
         markdownSourceActive(previous, oldState.selection, format)
     )
   )
 
-  const retained: SourceRange[] = []
+  const retained: ProjectedRange[] = []
 
   for (const range of opened) {
-    const documentRange = toDocumentRange(range)
-    const from = transaction.mapping.mapResult(documentRange.from, 1)
-    const to = transaction.mapping.mapResult(documentRange.to, -1)
+    const mappedRange = projectedToDocumentRange(range)
+    const from = transaction.mapping.mapResult(mappedRange.from, 1)
+    const to = transaction.mapping.mapResult(mappedRange.to, -1)
 
     if (
       from.deletedAcross ||

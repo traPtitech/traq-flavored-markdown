@@ -1,102 +1,19 @@
-mod input;
-mod prefix;
-pub use prefix::LinePrefix;
-mod lines;
-pub use lines::{LineIndex, Lines};
-mod rule;
-pub use rule::{BlockDefinition, BlockRule};
 mod draft;
+mod input;
+mod lines;
+mod prefix;
+mod rule;
 mod scan;
+mod start;
 
-use super::{Budget, Grammar, ParseError, ParseState, source::SourceView};
-pub use draft::{DraftContent, DraftNode, ResolvedBlock, ResolvedContent};
+use super::{CompiledRules, ParseError, ParseState, source::SourceView};
+pub use draft::{DraftContent, DraftNode, ResolvedBlock};
+pub use lines::{LineIndex, Lines};
+pub use prefix::LinePrefix;
+pub use rule::{BlockDefinition, BlockRule};
 pub use scan::ChildBlocks;
 pub(super) use scan::parse;
-
-type Commit = Box<dyn FnOnce(&mut ParseState, &mut Budget) -> Result<(), ParseError>>;
-type Finish = Box<dyn FnOnce(&BlockInput<'_>, &mut Budget) -> Result<BlockMatch, ParseError>>;
-
-enum BlockEnd {
-    Complete(LineIndex),
-    Leaf(Finish),
-    Container(Finish),
-}
-
-pub struct BlockMatch {
-    end: BlockEnd,
-    node: Option<DraftNode>,
-    commits: Vec<Commit>,
-    pub following: Following,
-    detached_markers: Vec<crate::syntax::SyntaxMarker>,
-}
-
-impl BlockMatch {
-    pub fn node(end: LineIndex, node: DraftNode) -> Self {
-        Self {
-            end: BlockEnd::Complete(end),
-            node: Some(node),
-            commits: vec![],
-            following: Following::Policy,
-            detached_markers: vec![],
-        }
-    }
-
-    pub fn ignore(end: LineIndex) -> Self {
-        Self {
-            end: BlockEnd::Complete(end),
-            node: None,
-            commits: vec![],
-            following: Following::Preserve,
-            detached_markers: vec![],
-        }
-    }
-
-    /// Continue an accepted leaf across lines with an omitted container prefix.
-    pub fn leaf(
-        finish: impl FnOnce(&BlockInput<'_>, &mut Budget) -> Result<BlockMatch, ParseError> + 'static,
-    ) -> Self {
-        Self::open(BlockEnd::Leaf(Box::new(finish)))
-    }
-
-    /// Project body lines and delegate their continuation decisions to the children.
-    pub fn container(
-        finish: impl FnOnce(&BlockInput<'_>, &mut Budget) -> Result<BlockMatch, ParseError> + 'static,
-    ) -> Self {
-        Self::open(BlockEnd::Container(Box::new(finish)))
-    }
-
-    fn open(end: BlockEnd) -> Self {
-        Self {
-            end,
-            node: None,
-            following: Following::Policy,
-            commits: vec![],
-            detached_markers: vec![],
-        }
-    }
-
-    #[must_use]
-    pub fn with_detached_markers(mut self, markers: Vec<crate::syntax::SyntaxMarker>) -> Self {
-        self.detached_markers = markers;
-        self
-    }
-
-    /// Runs after the parser accepts this match, before resolving its block children.
-    #[must_use]
-    pub fn on_accept(
-        mut self,
-        commit: impl FnOnce(&mut ParseState, &mut Budget) -> Result<(), ParseError> + 'static,
-    ) -> Self {
-        self.commits.push(Box::new(commit));
-        self
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Following {
-    Policy,
-    Preserve,
-}
+pub use start::{BlockStart, CompletedBlock, Following};
 
 /// Syntax-owned behavior between accepted blocks. State is local to each
 /// block sequence, so nested containers cannot affect siblings.
@@ -127,14 +44,37 @@ pub struct BlockInput<'a> {
     pub lines: Lines<'a>,
     pub start: LineIndex,
     first: LineIndex,
-    grammar: &'a Grammar,
+    rules: &'a CompiledRules,
     depth: usize,
     continuations: &'a [LineIndex],
-    container: bool,
     prefixes: &'a prefix::PrefixCache,
 }
 
+/// Only accepted containers can project child input.
+///
+/// ```compile_fail
+/// use markdown_parser::rules::block::{BlockStart, CompletedBlock};
+/// let start = BlockStart::leaf(|body, budget| {
+///     body.children(&[], &[], budget)?;
+///     Ok(CompletedBlock::ignore(body.lines.end()))
+/// });
+/// ```
+pub struct ContainerInput<'a>(BlockInput<'a>);
+
+impl<'a> std::ops::Deref for ContainerInput<'a> {
+    type Target = BlockInput<'a>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
 impl BlockInput<'_> {
+    /// Query a cooperating rule by its public ID, including after plugin composition.
+    pub fn has_rule(&self, id: super::RuleId<BlockDefinition>) -> bool {
+        self.rules.has_block_rule(id)
+    }
+
     /// The source mapping may be shared by sibling containers.
     pub fn is_first_line(&self) -> bool {
         self.start == self.first
@@ -170,7 +110,7 @@ impl BlockInput<'_> {
             context: &context,
         };
 
-        self.grammar
+        self.rules
             .block_rules()
             .iter()
             .any(|rule| rule.can_interrupt(&probe))

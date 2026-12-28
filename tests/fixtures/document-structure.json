@@ -1,5 +1,161 @@
 [
   {
+    "name": "inline root",
+    "valid": true,
+    "document": {
+      "source": "",
+      "children": [
+        {
+          "kind": "commonmark.text",
+          "data": {
+            "value": ""
+          },
+          "span": {
+            "start": 0,
+            "end": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "orphan list item",
+    "valid": false,
+    "document": {
+      "source": "",
+      "children": [
+        {
+          "kind": "commonmark.list_item",
+          "data": {},
+          "span": {
+            "start": 0,
+            "end": 0
+          },
+          "children": [
+            {
+              "kind": "commonmark.paragraph",
+              "data": {},
+              "span": {
+                "start": 0,
+                "end": 0
+              },
+              "children": [
+                {
+                  "kind": "commonmark.text",
+                  "data": {
+                    "value": ""
+                  },
+                  "span": {
+                    "start": 0,
+                    "end": 0
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "orphan cell",
+    "valid": false,
+    "document": {
+      "source": "",
+      "children": [
+        {
+          "kind": "extensions.cell",
+          "data": {},
+          "span": {
+            "start": 0,
+            "end": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "orphan row",
+    "valid": false,
+    "document": {
+      "source": "",
+      "children": [
+        {
+          "kind": "extensions.row",
+          "data": {},
+          "span": {
+            "start": 0,
+            "end": 0
+          },
+          "children": [
+            {
+              "kind": "extensions.cell",
+              "data": {},
+              "span": {
+                "start": 0,
+                "end": 0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "orphan header",
+    "valid": false,
+    "document": {
+      "source": "",
+      "children": [
+        {
+          "kind": "extensions.header_row",
+          "data": {},
+          "span": {
+            "start": 0,
+            "end": 0
+          },
+          "children": [
+            {
+              "kind": "extensions.cell",
+              "data": {},
+              "span": {
+                "start": 0,
+                "end": 0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "known cell below unknown parent",
+    "valid": false,
+    "document": {
+      "source": "",
+      "children": [
+        {
+          "kind": "custom.wrapper",
+          "data": {},
+          "span": {
+            "start": 0,
+            "end": 0
+          },
+          "children": [
+            {
+              "kind": "extensions.cell",
+              "data": {},
+              "span": {
+                "start": 0,
+                "end": 0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
     "name": "empty document",
     "valid": true,
     "document": {

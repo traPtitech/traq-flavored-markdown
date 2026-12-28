@@ -33,12 +33,14 @@ class SessionsTest {
         fun rejectsRequest(block: () -> Unit) {
             val failure = assertFailsWith<MarkdownException> { block() }
             assertEquals(ErrorCode.RESOURCE_LIMIT, failure.error.code)
-            assertEquals("input_bytes", failure.error.resource)
+            assertEquals("origin_bytes", failure.error.resource)
+            assertEquals(MAX_ORIGIN_BYTES, failure.error.limit)
+            assertTrue(assertNotNull(failure.error.actual) > MAX_ORIGIN_BYTES)
         }
 
         withRuntime { runtime ->
-            rejectsRequest { runtime.createMessageExtractor(origin) }
-            rejectsRequest { runtime.createPlainTextRenderer(origin) }
+            rejectsRequest { extractMessage(origin) }
+            rejectsRequest { plainText(origin) }
         }
     }
 
@@ -50,11 +52,14 @@ class SessionsTest {
                     runtime.compile(Grammar.of(v1.order, Plugin("missing")))
                 }
 
-            assertEquals(ErrorCode.INVALID_REQUEST, failure.error.code)
+            assertEquals(ErrorCode.INVALID_GRAMMAR, failure.error.code)
             assertEquals("$.plugins[0]", failure.error.path)
-            val origin = Origin("x".repeat(2049))
-            val error = assertFailsWith<MarkdownException> { runtime.createPlainTextRenderer(origin) }
+
+            val origin = Origin("x".repeat(MAX_ORIGIN_BYTES.toInt() + 1))
+            val error = assertFailsWith<MarkdownException> { plainText(origin) }
             assertEquals("origin_bytes", error.error.resource)
+            assertEquals(MAX_ORIGIN_BYTES, error.error.limit)
+            assertEquals(MAX_ORIGIN_BYTES + 1, error.error.actual)
         }
 
     @Test
@@ -73,109 +78,90 @@ class SessionsTest {
     }
 
     @Test
-    fun closingTheRuntimeInvalidatesAllItsHandlesBeforeCheckingInput() {
-        createRuntime().use { runtime ->
-            val grammar = runtime.compile(v1)
-            val parser = grammar.withOutput(ast)
-            val syntax = grammar.withOutput(ast.withSyntax())
-            val extractor = runtime.createMessageExtractor()
-            val renderer = runtime.createPlainTextRenderer()
-            val text = grammar.withOutput(renderer)
-            val document = parser.parse("text")
-            runtime.close()
+    fun closingTheRuntimeInvalidatesItsParsersAndProcessors() {
+        val output = plainText()
+        val runtime = createRuntime()
+        val grammar = runtime.compile(v1)
+        val parser = grammar.withOutput(output)
+        val document = grammar.withOutput(ast).parse("**text**")
+        val processor = runtime.prepare(output)
+        runtime.close()
 
-            assertFailsWith<IllegalStateException> { runtime.compile(v1) }
-            assertFailsWith<IllegalStateException> { runtime.createMessageExtractor() }
-            assertFailsWith<IllegalStateException> { runtime.createPlainTextRenderer() }
-            assertFailsWith<IllegalStateException> { grammar.withOutput(ast) }
-            assertFailsWith<IllegalStateException> { parser.parse("") }
-            assertFailsWith<IllegalStateException> { text.parse("") }
-            assertFailsWith<IllegalStateException> { syntax.parse("") }
-            assertFailsWith<IllegalStateException> { parser.parse("\uD800") }
-            assertFailsWith<IllegalStateException> { syntax.parseInline("\uD800") }
-            assertFailsWith<IllegalStateException> { extractor.extract(document) }
-            assertFailsWith<IllegalStateException> { renderer.render(document) }
-            assertEquals("text", document.source)
-        }
+        assertFailsWith<IllegalStateException> { runtime.prepare(output) }
+        assertFailsWith<IllegalStateException> { grammar.withOutput(output) }
+        assertFailsWith<IllegalStateException> { parser.parse("text") }
+        assertFailsWith<IllegalStateException> { processor.process(document) }
+        assertEquals("**text**", document.source)
     }
 
     @Test
-    fun closingAParserKeepsSiblingsOpenUntilTheGrammarCloses() =
+    fun closingAParserKeepsItsSiblingsAndProcessorOpen() =
         withRuntime { runtime ->
+            val output = plainText()
             val grammar = runtime.compile(v1)
-            val renderer = runtime.createPlainTextRenderer()
-            val parser = grammar.withOutput(renderer)
+            val parser = grammar.withOutput(output)
             val sibling = grammar.withOutput(ast)
+            val processor = runtime.prepare(output)
             parser.close()
             parser.close()
 
             assertFailsWith<IllegalStateException> { parser.parse("closed") }
             val document = sibling.parse("**open**")
-            assertEquals("open", grammar.withOutput(renderer).parse(document.source))
+            assertEquals("open", processor.process(document))
             grammar.close()
 
             assertFailsWith<IllegalStateException> { sibling.parse("") }
-            assertFailsWith<IllegalStateException> { grammar.withOutput(ast) }
-            assertEquals("open", renderer.render(document))
+            assertEquals("open", processor.process(document))
         }
 
     @Test
-    fun closingProcessorsPreservesPreparedParsersAndRejectsNewPlans() {
+    fun closingAProcessorKeepsTheParserAndOutputReusable() =
         withRuntime { runtime ->
+            val output = combine(plainText(), extractMessage(), ::Pair)
             val grammar = runtime.compile(v1)
-            val renderer = runtime.createPlainTextRenderer()
-            val extractor = runtime.createMessageExtractor()
-            val output = combine(renderer, extractor, ::Pair)
             val parser = grammar.withOutput(output)
-            val source = "**hello**"
-            val document = grammar.withOutput(ast).parse(source)
-            val expected = renderer.render(document) to extractor.extract(document)
-            renderer.close()
-            extractor.close()
+            val document = grammar.withOutput(ast).parse("**hello**")
+            val first = runtime.prepare(output)
+            val expected = first.process(document)
+            first.close()
+            first.close()
 
-            assertEquals(expected, parser.parse(source))
-            assertFailsWith<IllegalStateException> { grammar.withOutput(renderer) }
-            assertFailsWith<IllegalStateException> { grammar.withOutput(extractor) }
-            assertFailsWith<IllegalStateException> { grammar.withOutput(output) }
-            assertFailsWith<IllegalStateException> { renderer.render(document) }
-            assertFailsWith<IllegalStateException> { extractor.extract(document) }
+            assertFailsWith<IllegalStateException> { first.process(document) }
+            assertEquals(expected, parser.parse(document.source))
+            runtime.prepare(output).use { next -> assertEquals(expected, next.process(document)) }
         }
+
+    @Test
+    fun outputsCanBePreparedInIndependentRuntimes() {
+        val output = combine(plainText(), extractMessage(), ::Pair)
+        val first = createRuntime()
+        val second = createRuntime()
+        val document = first.compile(v1).withOutput(ast).parse("**hello**")
+        val local = first.prepare(output)
+        val foreign = second.prepare(output)
+        val expected = local.process(document)
+        first.close()
+
+        assertFailsWith<IllegalStateException> { local.process(document) }
+        assertEquals(expected, foreign.process(document))
+        second.close()
+        assertFailsWith<IllegalStateException> { foreign.process(document) }
     }
 
     @Test
-    fun processorsFromAnotherRuntimeCanConsumeDocumentsButCannotJoinTheGrammar() =
-        withRuntime { runtime ->
-            val grammar = runtime.compile(v1)
-            val local = runtime.createPlainTextRenderer()
-
-            withRuntime { other ->
-                val foreign = other.createMessageExtractor()
-                val mixed = combine(local, foreign, ::Pair)
-                assertFailsWith<IllegalArgumentException> { grammar.withOutput(mixed) }
-
-                val document = grammar.withOutput(ast.withSyntax()).parse("**hello**")
-                assertEquals(document.source, foreign.extract(document).messageMarkdown)
-                assertEquals("hello", grammar.withOutput(local).parse(document.source))
-            }
-        }
-
-    @Test
-    fun consumersCloseWhenTheBlockFails() {
-        lateinit var extractor: MessageExtractor
-        lateinit var renderer: PlainTextRenderer
+    fun processorsCloseWhenTheBlockFails() {
+        lateinit var processor: Processor<String>
         val failure = IllegalArgumentException("aborted")
         val caught =
             assertFailsWith<IllegalArgumentException> {
                 withRuntime { runtime ->
-                    extractor = runtime.createMessageExtractor()
-                    renderer = runtime.createPlainTextRenderer()
+                    processor = runtime.prepare(plainText())
                     throw failure
                 }
             }
 
         assertSame(failure, caught)
         val document = withRuntime { runtime -> runtime.compile(v1).withOutput(ast).parse("text") }
-        assertFailsWith<IllegalStateException> { extractor.extract(document) }
-        assertFailsWith<IllegalStateException> { renderer.render(document) }
+        assertFailsWith<IllegalStateException> { processor.process(document) }
     }
 }

@@ -55,6 +55,13 @@ With `v-model`, the component owns the editor and exposes `editor` and
 `focus()` on its template ref. Set `document-key` to the draft identity.
 Changing the key resets history and cancels pending edits, even for identical
 source. Keeping or omitting the key makes external changes undoable.
+When normalization changes the supplied source, the component emits the
+stored value once, including on initial mount.
+
+During IME composition, the component ignores echoes of its own edits and
+queues the latest external change to the current draft. It applies that
+change as one undoable replacement after composition settles. Switching
+`document-key` discards the queued change and detaches the old input.
 
 To retain an editor across component mounts, create it in a longer-lived
 Vue scope. Pass it to `<MarkdownEditor :editor="editor" />`, or place the
@@ -70,7 +77,7 @@ import {
 import '@traq-flavored-markdown/editor-vue/style.css'
 
 const editor = useMarkdownEditor({
-  source: 'Draft',
+  document: { source: 'Draft' },
   onChange({ current }) {
     console.log(current.document.source)
   }
@@ -84,16 +91,23 @@ const editor = useMarkdownEditor({
 ```
 
 An external editor owns its configuration and source. Use
-`editor.setSource(source, documentKey)`, `setMode(mode)` and
+`editor.replaceSource(source)`, `editor.openDocument({ key, source })`, `setMode(mode)` and
 `setReadonly(value)` to update it. Each editor has one active input.
 Removing the input detaches its DOM and cancels pending operations. The
 snapshot remains available. Editing, Undo and Redo resume on the next mount,
-which also applies the last `setSource` received while detached.
+which also applies pending document updates.
 
 `useMarkdownEditor` disposes the editor with its Vue scope. For manual
 ownership, use `createEditor(options)` and call `editor.dispose()` when done.
 Outside Vue, `editor.mount(host)` returns a handle whose `dispose()` detaches
 the input while retaining its history.
+
+Both `MarkdownEditor` and a standalone `EditorContent` emit `error` once per
+editor error, including when the host owns the editor. The handler receives
+an `EditorErrorEvent` with the failed `operation`, the active `documentKey`
+and the original `cause`. Each input releases its subscription when it
+detaches. For direct subscriptions, call the function returned by
+`editor.onError(listener)` to unsubscribe.
 
 ## Markdown services
 
@@ -101,20 +115,23 @@ The host creates the parser and renderer. For the traQ profile, initialize them
 before mounting editors.
 
 ```ts
+import { createMarkdownServices } from '@traq-flavored-markdown/editor-traq'
 import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import { dom } from '@traq-flavored-markdown/traq/adapters'
-import { createMarkdownServices } from '@traq-flavored-markdown/traq/editor'
-import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+import { createMessageRenderers } from '@traq-flavored-markdown/traq/renderer'
 
 const runtime = await createRuntime()
 const grammar = runtime.compile(v1)
 const parser = grammar.withOutput(ast.withSyntax())
-const view = createMessageView({ origin: location.origin, serialize: dom() })
-const markdown = createMarkdownServices({ parser, renderer: view.renderer })
+const renderers = createMessageRenderers({ serialize: dom() })
+const markdown = createMarkdownServices({
+  parser,
+  renderer: renderers.standard
+})
 ```
 
 Pass `markdown` to one or more editors and call `runtime.dispose()` after all
-consumers unmount. Share `view.renderer` with message display, or use
+consumers unmount. Share `renderers.standard` with message display, or use
 `createHtmlRenderer({ serialize: dom() })` for a standalone editor.
 Pass the application's Trusted Types policy to `dom({ policy })` when required.
 
@@ -145,6 +162,11 @@ Call `editor.refreshMarkdown()` to pick up changes in external render data.
 `{ from, to, reference }` matches in the stored UTF-16 string. The editor
 keeps the exact spelling of each match. `codec.encode(reference)` supplies
 the stored spelling and identity for new references.
+If a parser limit prevents scanning, the codec can return
+`{ deferred: true, cause }`. The editor keeps the original text and retries
+reference recognition after edits. Read `editor.snapshot.document.deferredReferences`
+to inspect the cause while recognition is pending.
+
 `label(reference)` provides the display name and default clipboard text.
 Use the `#reference="{ reference, label }"` slot to customize the inside
 of a reference token. Reactive label changes preserve the document and history.
@@ -161,8 +183,11 @@ stored value `😀 [[task:17]]` projects to `😀 \uFFFC`, with the atom at
 `{ from: 3, to: 4 }`. Invalid ranges and positions inside surrogate pairs raise
 `RangeError`.
 
-- `editor.snapshot.document` contains `source`, `text` and `parts`. Read
+- `editor.snapshot.document` contains `source`, `projectedText` and `parts`. Read
   `editor.snapshot.selection` for the current `anchor`, `head`, `from` and `to`.
+- Use `document.toStoredRange(range)` and `document.toProjectedRange(range)`
+  to convert between the two coordinate systems. They return `undefined` for
+  invalid boundaries, including an endpoint inside a stored reference.
 - `setSelection(selection.cursor(offset))` places the caret.
   `selection.range(anchor, head)` preserves the direction of a selection.
 - `insert(value)` replaces the selection with text, a part or an array of parts.
@@ -174,8 +199,7 @@ stored value `😀 [[task:17]]` projects to `😀 \uFFFC`, with the atom at
 
 The component accepts `readonly`, `placeholder`, `labelledBy`,
 `dir` and `role` props. It emits `keydown`, `keyup`, `beforeInput`, `focus`,
-`blur`, `layoutChange` and `error`. The former `/prosemirror` entry has been
-removed. Use editor commands and projected coordinates through the main entry.
+`blur`, `layoutChange` and `error`.
 
 ## Completion and clipboard
 
@@ -186,10 +210,12 @@ projected replacement `range` and `items`, each with a `label` and insertion
 on text or selection changes, IME start, blur, Escape, document switches,
 read-only mode and unmount. It verifies the request again on confirmation.
 
-Arrow keys cycle through the list. Enter or Tab accepts the active option.
+Up and Down cycle through the list, as do Shift+Tab and Tab. Enter accepts
+the active option. Escape closes the menu. Use `suggestions.keymap` to
+customize these bindings and `suggestions.onConfirm` to control the edit.
 Customize the list using the `suggestions` slot. Use `popupId` for the listbox,
 `optionId(index)` for each option and `activeIndex` for `aria-selected`. Render
-`items` and call the slot's `select(index)` to insert an option.
+`items` and call the slot's `confirm(index)` to insert an option.
 [The task example](examples/tasks/App.vue) demonstrates the slot, preservation
 of reference spelling and literal handling inside code and math.
 

@@ -12,12 +12,7 @@ struct Score {
 
 impl NodeData for Score {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Opaque,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Opaque) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -43,12 +38,7 @@ struct RenamedScore {
 
 impl NodeData for RenamedScore {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Opaque,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Opaque) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -99,12 +89,7 @@ fn first(codec: &mut Codec) -> DocumentBuilder {
 
     impl NodeData for Collision {
         fn structure() -> &'static markdown_ast::NodeStructure {
-            static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-                role: NodeRole::Opaque,
-                children: markdown_ast::ChildStructure::Any,
-            };
-
-            &STRUCTURE
+            const { &markdown_ast::NodeStructure::any(NodeRole::Opaque) }
         }
 
         fn payload_bytes(&self) -> usize {
@@ -132,12 +117,7 @@ fn second(codec: &mut Codec) -> markdown_codec::Result<()> {
 
     impl NodeData for Collision {
         fn structure() -> &'static markdown_ast::NodeStructure {
-            static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-                role: NodeRole::Opaque,
-                children: markdown_ast::ChildStructure::Any,
-            };
-
-            &STRUCTURE
+            const { &markdown_ast::NodeStructure::any(NodeRole::Opaque) }
         }
 
         fn payload_bytes(&self) -> usize {

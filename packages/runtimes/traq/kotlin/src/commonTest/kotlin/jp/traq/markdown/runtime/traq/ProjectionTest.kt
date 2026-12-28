@@ -13,10 +13,74 @@ import kotlin.test.*
 
 class ProjectionTest {
     @Test
+    fun standaloneOutputsCanBePreparedBeforeOpeningARuntime() {
+        val output = combine(plainText(), extractMessage(), ::Pair)
+
+        withRuntime { runtime ->
+            val document = runtime.compile(v1).withOutput(ast).parse("**hello**")
+            runtime.prepare(output).use { processor ->
+                val (text, message) = processor.process(document)
+                assertEquals("hello", text)
+                assertEquals("**hello**", message.messageMarkdown)
+            }
+        }
+    }
+
+    @Test
+    fun standaloneOutputsRejectAnOversizedOrigin() {
+        val origin = Origin("x".repeat(MAX_ORIGIN_BYTES.toInt() + 1))
+
+        for (create in listOf<() -> Any>({ plainText(origin) }, { extractMessage(origin) })) {
+            val failure = assertFailsWith<MarkdownException> { create() }
+            assertEquals(ErrorCode.RESOURCE_LIMIT, failure.error.code)
+            assertEquals("origin_bytes", failure.error.resource)
+        }
+    }
+
+    @Test
+    fun processorAppliesNativeOutputToExistingDocument() {
+        withRuntime { runtime ->
+            val document = runtime.compile(v1).withOutput(ast).parse("**hello**")
+            val renderer = plainText()
+            val processor = runtime.prepare(combine(ast, renderer, ::Pair))
+
+            val (same, text) = processor.process(document)
+            assertSame(document, same)
+            assertEquals("hello", text)
+            assertEquals(text, processor.process(document).second)
+
+            processor.close()
+            assertFailsWith<IllegalStateException> { processor.process(document) }
+        }
+    }
+
+    @Test
+    fun syntaxIsCheckedBeforeNativeAndHostWorkAndPreservedAcrossCalls() {
+        val output = combine(ast.withSyntax(), plainText(), ::Pair)
+
+        withRuntime { runtime ->
+            val grammar = runtime.compile(v1)
+            val source = "**hello**"
+            val plain = grammar.withOutput(ast).parseInline(source)
+            val syntax = grammar.withOutput(ast.withSyntax()).parseInline(source)
+            val processor = runtime.prepare(output)
+            grammar.close()
+
+            val failure = assertFailsWith<MarkdownException> { processor.process(plain) }
+            assertEquals(ErrorCode.MISSING_SYNTAX, failure.error.code)
+            assertEquals("process", failure.operation)
+
+            val (same, text) = processor.process(syntax)
+            assertSame(syntax, same)
+            assertEquals("hello", text)
+        }
+    }
+
+    @Test
     fun preparedHandlesRetainSyntaxAndOrderedResultsAcrossModes() {
         val codec = Native.binding.codec
         val source = "**強調**"
-        val text = Projection.PlainText(PlainTextRendererOptions())
+        val text = DocumentProjection.PlainText(PlainTextRendererOptions())
 
         for (jobs in listOf(emptyList(), listOf(text.encode()))) {
             val options = projectionOptions(includeDocument = true, includeSyntax = true, jobs = jobs)
@@ -40,7 +104,7 @@ class ProjectionTest {
                     if (jobs.isEmpty()) {
                         assertTrue(frame.results.isEmpty())
                     } else {
-                        assertEquals("強調", text.decode(frame.results.single(), source))
+                        assertEquals("強調", Json.decodeFromJsonElement<String>(frame.results.single()))
                     }
                 }
             }
@@ -70,8 +134,8 @@ class ProjectionTest {
         val source = "**Notes**\n\nhttps://q.example.test/files/$file"
         val (document, result) =
             withRuntime { runtime ->
-                val renderer = runtime.createPlainTextRenderer(origin)
-                val extractor = runtime.createMessageExtractor(origin)
+                val renderer = plainText(origin)
+                val extractor = extractMessage(origin)
                 val output = combine(ast.withSyntax(), combine(renderer, extractor, ::Pair), ::Pair)
                 runtime.compile(v1).withOutput(output).parse(source)
             }
@@ -81,8 +145,8 @@ class ProjectionTest {
         assertEquals(source, document.source)
 
         withRuntime { runtime ->
-            assertEquals(result.first, runtime.createPlainTextRenderer(origin).render(document))
-            assertEquals(result.second, runtime.createMessageExtractor(origin).extract(document))
+            assertEquals(result.first, runtime.prepare(plainText(origin)).process(document))
+            assertEquals(result.second, runtime.prepare(extractMessage(origin)).process(document))
         }
     }
 
@@ -92,10 +156,10 @@ class ProjectionTest {
             val origin = Origin("https://q.example.test")
             val file = "00000000-0000-0000-0000-000000000001"
             val source = "first\n\nhttps://q.example.test/files/$file"
-            val collapsed = runtime.createPlainTextRenderer(origin)
-            val preserved = runtime.createPlainTextRenderer(origin, WhitespacePolicy.PRESERVE)
-            val local = runtime.createMessageExtractor(origin)
-            val remote = runtime.createMessageExtractor(Origin("https://other.example.test"))
+            val collapsed = plainText(origin)
+            val preserved = plainText(origin, WhitespacePolicy.PRESERVE)
+            val local = extractMessage(origin)
+            val remote = extractMessage(Origin("https://other.example.test"))
             val output = combine(combine(collapsed, preserved, ::Pair), combine(local, remote, ::Pair), ::Pair)
             val grammar = runtime.compile(v1)
             val (texts, extractions) = grammar.withOutput(output).parse(source)
@@ -103,17 +167,17 @@ class ProjectionTest {
 
             assertEquals("first [添付ファイル]", texts.first)
             assertContains(texts.second, '\n')
-            assertEquals(preserved.render(document), texts.second)
+            assertEquals(runtime.prepare(preserved).process(document), texts.second)
             assertEquals(listOf(file), extractions.first.attachments)
             assertTrue(extractions.second.attachments.isEmpty())
-            assertEquals(local.extract(document), extractions.first)
+            assertEquals(runtime.prepare(local).process(document), extractions.first)
         }
 
     @Test
     fun evaluatesSharedOutputsOnceAndSharesTheDocumentWithSyntax() =
         withRuntime { runtime ->
             val grammar = runtime.compile(v1)
-            val renderer = runtime.createPlainTextRenderer()
+            val renderer = plainText()
             var calls = 0
             val text =
                 renderer.map {
@@ -144,7 +208,7 @@ class ProjectionTest {
             val nested = grammar.withOutput(ast)
             lateinit var parser: Parser<Pair<String, String>>
             val text =
-                runtime.createPlainTextRenderer().map {
+                plainText().map {
                     parser.close()
                     nested.parseInline(it).source
                 }
@@ -162,8 +226,8 @@ class ProjectionTest {
             val file = "00000000-0000-0000-0000-000000000002"
             val origin = "https://q.example.test"
             val source = """**!{"type":"user","id":"$id","raw":"@alice"}** $origin/files/$file"""
-            val renderer = runtime.createPlainTextRenderer(Origin(origin))
-            val extractor = runtime.createMessageExtractor(Origin(origin))
+            val renderer = plainText(Origin(origin))
+            val extractor = extractMessage(Origin(origin))
             val rendered = combine(renderer, extractor, ::Pair)
             val links = combine(references.embeddingPlan, references.unembeddedSource, ::Pair)
             val output = combine(ast, combine(rendered, links, ::Pair), ::Pair)
@@ -176,8 +240,8 @@ class ProjectionTest {
             assertEquals(listOf(file), extraction.attachments)
             assertTrue(plan.candidates.isEmpty())
             assertEquals("**@alice** $origin/files/$file", unembedded)
-            assertEquals(extraction, extractor.extract(document))
-            assertEquals(text, renderer.render(document))
+            assertEquals(extraction, runtime.prepare(extractor).process(document))
+            assertEquals(text, runtime.prepare(renderer).process(document))
         }
 
     @Test
@@ -255,8 +319,8 @@ class ProjectionTest {
             val source = "**Hi** @alice"
             val origin = Origin("https://q.example.test")
             val grammar = runtime.compile(v1)
-            val renderer = runtime.createPlainTextRenderer(origin, WhitespacePolicy.PRESERVE)
-            val extractor = runtime.createMessageExtractor(origin)
+            val renderer = plainText(origin, WhitespacePolicy.PRESERVE)
+            val extractor = extractMessage(origin)
             val rendered = combine(renderer, extractor, ::Pair)
             val links = combine(references.embeddingPlan, references.unembeddedSource, ::Pair)
             val batch = grammar.withOutput(combine(rendered, links, ::Pair))

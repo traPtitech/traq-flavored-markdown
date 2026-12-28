@@ -4,13 +4,13 @@ import {
   analyzeForEditing,
   describeSource,
   isLiteralSource
-} from '@traq-flavored-markdown/profile-traq/editor'
+} from '@traq-flavored-markdown/editor-traq'
 import { names } from '@traq-flavored-markdown/profile-traq/nodes'
-import { ast } from '@traq-flavored-markdown/traq'
+import { ast, v1 } from '@traq-flavored-markdown/traq'
 import { file } from 'bun'
 import { afterAll, expect, test } from 'bun:test'
 
-import { createRuntime, presets } from '../../../support/traq-markdown.ts'
+import { createRuntime } from '../../../support/traq-markdown.ts'
 
 const runtime = await createRuntime(
   await file(
@@ -18,7 +18,7 @@ const runtime = await createRuntime(
   ).bytes()
 )
 
-const parser = runtime.compile(presets.traq.v1).withOutput(ast.withSyntax())
+const parser = runtime.compile(v1).withOutput(ast.withSyntax())
 afterAll(() => runtime.dispose())
 
 const analyze = (source: string) => analyzeForEditing(parser.parse(source))
@@ -38,7 +38,7 @@ test('source descriptions preserve disjoint content and original node identities
   const description = describeSource(editing)
 
   const strong = description.nodes.find(
-    node => node.kind === 'style' && node.style === 'strong'
+    node => node.kind === 'style' && node.className === 'strong'
   )!
 
   expect(
@@ -61,7 +61,7 @@ test('source descriptions retain delimiters and supply the inline preview editin
   const source = '$math$ :stamp: ![alt](https://example.com/a.png)'
   const nodes = describeSource(analyze(source)).nodes
 
-  const math = nodes.find(node => node.kind === 'math')
+  const math = nodes.find(node => node.node.kind === names.InlineMath)
   const stamp = nodes.find(node => node.node.kind === names.Stamp)
   const image = nodes.find(node => node.node.kind === names.Image)
 
@@ -116,10 +116,9 @@ test('list marker ranges exclude continuation prefixes and literals keep their c
       )
   ).toEqual(['-'])
 
-  expect(result.nodes.filter(isLiteralSource).map(node => node.kind)).toEqual([
-    'code',
-    'math'
-  ])
+  expect(
+    result.nodes.filter(isLiteralSource).map(node => node.node.kind)
+  ).toEqual([names.InlineCode, names.InlineMath])
 })
 
 test.each([

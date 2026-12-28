@@ -43,7 +43,7 @@ feature_definitions! {
     Core => (
         "commonmark", "core",
         markdown_commonmark_contracts::Feature::Core.contract(),
-        || &commonmark_syntax().plugin
+        || &commonmark_syntax().core
     ),
     Html => (
         "commonmark", "html",

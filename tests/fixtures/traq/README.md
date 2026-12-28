@@ -7,6 +7,8 @@
   CommonMark HTML oracle.
 - `traq-v1-extensions.json`: 21 synthetic inputs covering traQ and generic
   extensions, their opaque code contexts, malformed syntax, tabs and Unicode.
+- `embedding.json` pairs the shared user, group and channel lookup tables with
+  the source and expected Markdown for each Go, Kotlin and TypeScript case.
 
 These fixtures contain no production messages. They allow tests to run without
 the prototype, an application checkout, private corpora, or network access.

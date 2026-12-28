@@ -69,18 +69,22 @@ func TestBundledRuntime(t *testing.T) {
     if err != nil {
         t.Fatal(err)
     }
-    defer runtime.Close()
+    release := func(close func() error) {
+        t.Cleanup(func() {
+            if err := close(); err != nil {
+                t.Error(err)
+            }
+        })
+    }
+    release(runtime.Close)
 
     grammar, err := runtime.Compile(ctx, tfm.V1())
     if err != nil {
         t.Fatal(err)
     }
+    release(grammar.Close)
 
-    renderer, err := runtime.NewPlainTextRenderer(ctx, tfm.PlainTextRendererOptions{})
-    if err != nil {
-        t.Fatal(err)
-    }
-
+    plain := tfm.PlainText(tfm.PlainTextRendererOptions{})
     strong := tfm.AST().WithSyntax().Map(func(document tfm.SyntaxDocument) (bool, error) {
         node := document.Children()[0]
         _, found := document.SyntaxFor(node)
@@ -88,7 +92,7 @@ func TestBundledRuntime(t *testing.T) {
         return found && ok, err
     })
 
-    output := tfm.Combine(renderer, strong, func(text string, ok bool) (string, error) {
+    output := tfm.Combine(plain, strong, func(text string, ok bool) (string, error) {
         if !ok {
             t.Error("missing strong payload or syntax")
         }
@@ -98,10 +102,32 @@ func TestBundledRuntime(t *testing.T) {
     if err != nil {
         t.Fatal(err)
     }
+    release(parser.Close)
 
-    text, err := parser.ParseInline(ctx, "**outside workspace**")
+    const source = "**outside workspace**"
+    text, err := parser.ParseInline(ctx, source)
     if err != nil || text != "outside workspace" {
         t.Fatalf("render: %q %v", text, err)
+    }
+
+    reader, err := grammar.WithOutput(ctx, tfm.AST().WithSyntax())
+    if err != nil {
+        t.Fatal(err)
+    }
+    release(reader.Close)
+
+    doc, err := reader.ParseInline(ctx, source)
+    if err != nil {
+        t.Fatal(err)
+    }
+
+    processor, err := runtime.Prepare(ctx, output)
+    if err != nil {
+        t.Fatal(err)
+    }
+    release(processor.Close)
+    if result, err := processor.Process(ctx, doc); err != nil || result != text {
+        t.Fatalf("process: %q %v", result, err)
     }
 }
 `

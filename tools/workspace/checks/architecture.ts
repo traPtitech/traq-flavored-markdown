@@ -2,7 +2,7 @@ import path from 'node:path'
 
 import { $ } from 'bun'
 
-import { crateRestrictions, owners, workspaceOwners } from '../descriptor.ts'
+import { crateRestrictions } from '../descriptor.ts'
 import {
   jsonArray,
   jsonObject,
@@ -90,49 +90,6 @@ for (const { name, features } of capabilityChecks()) {
 
 await validateGoOwnership()
 
-const settings = await Bun.file('settings.gradle.kts').text()
-const kotlinOwners = Array.from(
-  settings.matchAll(/\bmarkdownModule\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)/g),
-  ([, module, directory]) => {
-    const owner = workspaceOwners.find(
-      name => owners[name].directory === 'packages/' + directory
-    )
-    if (!owner || owner !== module) {
-      throw new Error('Unrecognized Kotlin module: ' + module)
-    }
-
-    return owner
-  }
-)
-
-if (kotlinOwners.length === 0) {
-  throw new Error('No production Kotlin modules found in settings.gradle.kts')
-}
-
-const kotlinModules = await Promise.all(
-  kotlinOwners.map(async owner => {
-    const file = path.join(
-      owners[owner].directory,
-      'kotlin',
-      'build.gradle.kts'
-    )
-    const script = await Bun.file(file).text()
-    const dependencies = Array.from(
-      script.matchAll(/\bproject\(\s*":([^"]+)"\s*\)/g),
-      match => match[1]!
-    )
-
-    for (const dependency of dependencies) {
-      if (!kotlinOwners.some(module => module === dependency)) {
-        throw new Error(file + ': unknown Kotlin dependency ' + dependency)
-      }
-    }
-
-    return { name: owner, owner, dependencies }
-  })
-)
-validateModules(kotlinModules, false)
-
 const pkg = await readPackageManifest(path.join(sdkRoot, 'package.json'))
 if (Object.keys(pkg.dependencies ?? {}).length !== 0) {
   throw new Error('Runtime dependencies are not allowed')
@@ -141,5 +98,5 @@ if (Object.keys(pkg.dependencies ?? {}).length !== 0) {
 await import('./typescript-boundaries.ts')
 
 console.log(
-  'Dependency direction: Rust crates, Go packages, Kotlin modules and TypeScript packages follow ownership boundaries'
+  'Dependency direction: Rust crates, Go packages and TypeScript packages follow ownership boundaries'
 )

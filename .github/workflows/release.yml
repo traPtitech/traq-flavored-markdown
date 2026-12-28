@@ -128,8 +128,14 @@ jobs:
       - name: Validate shared version and internal dependencies
         run: bun run release -- "$RELEASE_TAG" --check
 
-      - name: Build release artifacts
-        run: bun run build
+      - name: Generate bindings and bundled Go Wasm
+        run: bun run generate
+
+      - name: Verify and build release artifacts
+        run: bun run scripts/build.ts --check-generated
+
+      - name: Exercise the Go release candidate
+        run: bun run check:go-consumer
 
       - name: Stage release metadata
         if: env.PUBLISH == 'true' || env.RESUME_COMMIT != ''

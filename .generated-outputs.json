@@ -23,11 +23,23 @@
     },
     {
       "owner": "plugin-commonmark",
+      "path": "packages/plugins/commonmark/go/syntax.go"
+    },
+    {
+      "owner": "plugin-commonmark",
       "path": "packages/plugins/commonmark/kotlin/src/commonMain/kotlin/jp/traq/markdown/plugins/commonmark/GeneratedNodes.kt"
     },
     {
       "owner": "plugin-commonmark",
+      "path": "packages/plugins/commonmark/kotlin/src/commonMain/kotlin/jp/traq/markdown/plugins/commonmark/Syntax.kt"
+    },
+    {
+      "owner": "plugin-commonmark",
       "path": "packages/plugins/commonmark/typescript/src/generated/nodes.ts"
+    },
+    {
+      "owner": "plugin-commonmark",
+      "path": "packages/plugins/commonmark/typescript/src/syntax.ts"
     },
     {
       "owner": "plugin-extensions",
@@ -47,27 +59,35 @@
     },
     {
       "owner": "plugin-traq",
+      "path": "packages/plugins/traq/go/generated_spoiler.go"
+    },
+    {
+      "owner": "plugin-traq",
       "path": "packages/plugins/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/plugins/traq/GeneratedNodes.kt"
+    },
+    {
+      "owner": "plugin-traq",
+      "path": "packages/plugins/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/plugins/traq/GeneratedSpoiler.kt"
     },
     {
       "owner": "plugin-traq",
       "path": "packages/plugins/traq/typescript/src/generated/nodes.ts"
     },
     {
-      "owner": "profile-traq",
-      "path": "packages/profiles/traq/crates/features/src/generated/v1.json"
+      "owner": "plugin-traq",
+      "path": "packages/plugins/traq/typescript/src/generated/spoiler.ts"
     },
     {
       "owner": "profile-traq",
-      "path": "packages/profiles/traq/go/v1.json"
+      "path": "packages/profiles/traq/go/generated_recipes.go"
     },
     {
       "owner": "profile-traq",
-      "path": "packages/profiles/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/profile/traq/GeneratedRecipe.kt"
+      "path": "packages/profiles/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/profile/traq/GeneratedRecipes.kt"
     },
     {
       "owner": "profile-traq",
-      "path": "packages/profiles/traq/typescript/src/generated/recipe.ts"
+      "path": "packages/profiles/traq/typescript/src/generated/recipes.ts"
     },
     {
       "owner": "runtime-traq",
@@ -76,14 +96,6 @@
     {
       "owner": "runtime-traq",
       "path": "packages/runtimes/traq/crates/c-api/src/generated_contract.rs"
-    },
-    {
-      "owner": "runtime-traq",
-      "path": "packages/runtimes/traq/crates/wire/src/generated_frame.rs"
-    },
-    {
-      "owner": "runtime-traq",
-      "path": "packages/runtimes/traq/crates/wire/src/generated_layout.rs"
     },
     {
       "owner": "runtime-traq",

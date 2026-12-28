@@ -1,0 +1,239 @@
+package ast
+
+import (
+	"bytes"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
+)
+
+const (
+	textKind   = `["commonmark.text",{"object":[["value","string"]]}]`
+	groupKind  = `["group",{"object":[]}]`
+	nestedKind = `["nested",{"object":[["values",{"array":"string"}]]}]`
+)
+
+type groupPayload struct{}
+
+func (*groupPayload) NodePayload()                        {}
+func (*groupPayload) DecodeScalar(key, value string) bool { return key == "" && value == "" }
+
+func transferFactory(kind string) Payload {
+	switch kind {
+	case "commonmark.text":
+		return &textPayload{}
+	case "group":
+		return &groupPayload{}
+	case "nested":
+		return &nestedPayload{}
+	}
+
+	return nil
+}
+
+func transferLayout(t testing.TB, options LayoutOptions, kinds ...string) *Layout {
+	t.Helper()
+	layout, err := CompileLayout([]byte("["+strings.Join(kinds, ",")+"]"), options)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return layout
+}
+
+func transferFixture(t testing.TB, count int) (*Layout, *Document, []byte) {
+	t.Helper()
+	const source = "日&amp;"
+	roots := make([]NodeInput, count)
+
+	for i := range roots {
+		start := uint32(i * len(source))
+		span := Span{Start: start, End: start + uint32(len(source))}
+		middle := start + uint32(len("日"))
+		kind, payload := "group", Payload(&groupPayload{})
+
+		if i%8 == 0 {
+			kind, payload = "nested", &nestedPayload{Values: []string{"日😀", "payload"}}
+		}
+
+		roots[i] = NewNode(kind, span, payload,
+			NewNode("commonmark.text", Span{Start: start, End: middle}, &textPayload{Value: "日"}),
+			NewNode("commonmark.text", Span{Start: middle, End: span.End}, &textPayload{Value: "&"}),
+		)
+	}
+
+	built, err := BuildDocument(strings.Repeat(source, count), transferFactory, roots...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	original := transferLayout(t, textLayout, groupKind, textKind, nestedKind)
+	encoded, err := original.Encode(built)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Parse replies omit the original source. Prepare exactly that input.
+	reply := []byte(encoded[:len(encoded)-len(built.Source())])
+	contract.Header(reply).SetSource(contract.ExternalSource)
+	doc, err := original.Decode(reply, built.Source(), transferFactory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return original, doc, reply
+}
+
+func TestFrameBindingIsIndependentOfHostAndInputBuffer(t *testing.T) {
+	original, doc, reply := transferFixture(t, 2)
+	frame, err := original.ReadFrame(reply, doc.Source())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	clear(reply)
+	typed, err := frame.Bind(transferFactory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dynamic, err := frame.Bind(binaryFactory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	typedNode, _ := typed.NodeAt(1)
+	dynamicNode, _ := dynamic.NodeAt(1)
+	if value, ok, err := PayloadAs[textPayload](typedNode); err != nil || !ok || value.Value != "日" {
+		t.Fatalf("first binding changed: %v %v", value, err)
+	}
+
+	if _, ok, _ := PayloadAs[textPayload](dynamicNode); ok {
+		t.Fatal("second binding inherited the first payload type")
+	}
+
+	want, err := original.Encode(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, bound := range []*Document{typed, dynamic} {
+		if got, err := original.Encode(bound); err != nil || got != want {
+			t.Fatalf("retained frame changed: %v", err)
+		}
+	}
+
+	if _, err := original.EncodeFor(dynamic, transferFactory); err == nil {
+		t.Fatal("matching wire layout bypassed the receiving payload type")
+	}
+}
+
+func TestTransferRevalidatesLayoutAndReceivingFactory(t *testing.T) {
+	original, doc, _ := transferFixture(t, 2)
+	if !original.Owns(doc) {
+		t.Fatal("original layout must own the document")
+	}
+
+	// Even reusing the address of a Layout must not authorize the old frame.
+	*original = *transferLayout(t, LayoutOptions{}, textKind, nestedKind, groupKind)
+	if original.Owns(doc) {
+		t.Fatal("a different layout accepted the old frame as its own")
+	}
+
+	raw, err := original.EncodeFor(doc, transferFactory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	transferred, err := original.Decode([]byte(raw), "", transferFactory)
+	if err != nil || !bytes.Equal(transferred.JSON(), doc.JSON()) {
+		t.Fatalf("reordered kinds or source text changed: %v", err)
+	}
+
+	_, err = original.EncodeFor(doc, func(kind string) Payload {
+		if kind == "commonmark.text" {
+			return nil
+		}
+
+		return transferFactory(kind)
+	})
+
+	var detail *ValidationError
+	if !errors.As(err, &detail) || detail.Path != "$.nodes[1].kind" || !slices.Equal(detail.NodePath, []uint32{0, 0}) {
+		t.Fatalf("lost the receiving factory error: %#v", err)
+	}
+}
+
+func TestTransferChecksTargetScalarShape(t *testing.T) {
+	_, doc, _ := transferFixture(t, 2)
+
+	for _, layout := range []string{
+		`["commonmark.text",{"object":[["other","string"]]}]`,
+		`["commonmark.text",{"object":[["value","boolean"]]}]`,
+		`["commonmark.text",{"object":[["value",{"variants":["日"]}]]}]`,
+		`["commonmark.text",{"object":[]}]`,
+	} {
+		target := transferLayout(t, LayoutOptions{}, groupKind, layout, nestedKind)
+		if _, err := target.Encode(doc); err == nil {
+			t.Errorf("incompatible scalar layout accepted: %s", layout)
+		}
+	}
+
+	for _, layout := range []string{
+		`["commonmark.text",{"object":[["value",{"nullable":"string"}]]}]`,
+		`["commonmark.text",{"choice":[{"object":[["value",{"literal":"日"}]]},{"object":[["value",{"literal":"&"}]]}]}]`,
+	} {
+		target := transferLayout(t, LayoutOptions{}, groupKind, layout, nestedKind)
+		if _, err := target.EncodeFor(doc, transferFactory); err != nil {
+			t.Errorf("compatible scalar rejected: %s: %v", layout, err)
+		}
+	}
+}
+
+func BenchmarkDocumentTransfer(b *testing.B) {
+	original, doc, reply := transferFixture(b, 256)
+	target := transferLayout(b, LayoutOptions{}, textKind, nestedKind, groupKind)
+
+	b.Run("Decode", func(b *testing.B) {
+		b.ReportAllocs()
+
+		for b.Loop() {
+			if _, err := original.Decode(reply, doc.Source(), transferFactory); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("SameLayout", func(b *testing.B) {
+		b.ReportAllocs()
+
+		for b.Loop() {
+			if _, err := original.Encode(doc); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("OtherLayout", func(b *testing.B) {
+		b.ReportAllocs()
+
+		for b.Loop() {
+			if _, err := target.Encode(doc); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("OtherLayoutAndFactory", func(b *testing.B) {
+		b.ReportAllocs()
+
+		for b.Loop() {
+			if _, err := target.EncodeFor(doc, transferFactory); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}

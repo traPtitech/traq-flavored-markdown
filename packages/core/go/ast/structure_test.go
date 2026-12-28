@@ -43,6 +43,9 @@ func shapeFactory(kind string) Payload {
 	case "header", "row":
 		shape.Children = ChildStructure{Kind: "types", Types: []string{"cell"}, Nonempty: true}
 
+	case "cell":
+		shape.Parents = []string{"header", "row"}
+
 	case "opaque":
 		return &testPayload{}
 	}
@@ -52,6 +55,71 @@ func shapeFactory(kind string) Payload {
 
 func shapeNode(kind string, children ...wireNode) wireNode {
 	return wireNode{Kind: kind, Data: shapeFactory(kind), Children: children}
+}
+
+func TestFrameBindingChecksImmediateParents(t *testing.T) {
+	layout, err := CompileLayout([]byte(`[
+		["header",{"object":[]}],["row",{"object":[]}],["cell",{"object":[]}],
+		["any",{"object":[]}],["opaque",{"object":[]}],["text",{"object":[]}]
+	]`), LayoutOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	span := Span{Start: 1, End: 2}
+	cell := shapeNode("cell")
+	cell.Span = span
+	wrap := func(kind string, child wireNode) wireNode {
+		parent := shapeNode(kind, child)
+		parent.Span = Span{End: 3}
+		return parent
+	}
+
+	for _, test := range []struct {
+		name string
+		node wireNode
+		path string
+	}{
+		{"inline root", shapeNode("text"), ""},
+		{"first allowed parent", wrap("header", cell), ""},
+		{"second allowed parent", wrap("row", cell), ""},
+		{"root", cell, "$.nodes[0].kind"},
+		{"permissive parent", wrap("any", cell), "$.nodes[1].kind"},
+		{"opaque parent", wrap("opaque", cell), "$.nodes[1].kind"},
+		{"allowed grandparent", wrap("row", wrap("any", cell)), "$.nodes[2].kind"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			raw, err := json.Marshal(wireDocument{Source: "abc", Children: []wireNode{test.node}})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			opaque, err := DecodeDocument(raw, binaryFactory)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			encoded, err := layout.Encode(opaque)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			_, err = layout.Decode([]byte(encoded), "", shapeFactory)
+			if test.path == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				return
+			}
+
+			var detail *ValidationError
+
+			if !errors.As(err, &detail) || detail.Path != test.path || detail.Span == nil || *detail.Span != span {
+				t.Fatalf("expected %s at %+v, got %v", test.path, span, err)
+			}
+		})
+	}
 }
 
 func TestGeneratedChildPoliciesAtDecodeBoundary(t *testing.T) {
@@ -157,10 +225,10 @@ func TestSequenceWithoutArity(t *testing.T) {
 		var children []nodeShape
 
 		for _, kind := range test.kinds {
-			children = append(children, shapeOf(kind, shapeFactory(kind), 0))
+			children = append(children, nodeShape{kind: kind})
 		}
 
-		if err := validateChildStructure(shapeFactory("sequence"), Span{}, children, "$"); (err == nil) != test.valid {
+		if err := bindPayload(shapeFactory("sequence")).validateChildren(Span{}, children, "$"); (err == nil) != test.valid {
 			t.Fatalf("%v: valid=%v: %v", test.kinds, test.valid, err)
 		}
 	}

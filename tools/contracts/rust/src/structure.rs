@@ -5,6 +5,8 @@ use std::{any::TypeId, collections::HashMap};
 #[derive(Debug, Serialize)]
 pub struct StructureContract {
     role: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parents: Option<Vec<String>>,
     children: ChildContract,
 }
 
@@ -49,6 +51,14 @@ pub fn export(
             .ok_or_else(|| format!("unregistered structural payload: {}", payload.name()))
     };
 
+    let parents = if let Some(types) = value.parent_types()? {
+        let mut parents = types.iter().map(name).collect::<Result<Vec<_>, _>>()?;
+        parents.sort_unstable();
+        Some(parents)
+    } else {
+        None
+    };
+
     let children = match &value.children {
         ChildStructure::Any => ChildContract::Any,
         ChildStructure::Leaf => ChildContract::Leaf,
@@ -76,6 +86,7 @@ pub fn export(
 
     Ok(StructureContract {
         role: role(value.role),
+        parents,
         children,
     })
 }

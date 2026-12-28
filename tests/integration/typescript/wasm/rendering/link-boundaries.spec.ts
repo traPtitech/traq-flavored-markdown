@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import {
   createHtmlRenderer,
+  createMessageRenderers,
   createMessageView
 } from '../../../../support/traq-markdown.ts'
 import { parser } from './setup.js'
@@ -135,8 +136,12 @@ test('fallback image labels retain formatting and resolved references without ne
 
   const views = createMessageView({
     origin: 'https://q.example.test',
-    images: { validate: () => false },
-    references: { resolve: () => ({ href: '#channel', label: '#resolved<&' }) }
+    renderers: createMessageRenderers({
+      images: { validate: () => false },
+      references: {
+        resolve: () => ({ href: '#channel', label: '#resolved<&' })
+      }
+    })
   })
 
   for (const source of [
@@ -190,7 +195,10 @@ test('rejected destinations retain readable formatted labels', () => {
 })
 
 test('images without a usable destination render their formatted labels in message views', () => {
-  const views = createMessageView({ origin: 'https://q.example.test' })
+  const views = createMessageView({
+    origin: 'https://q.example.test',
+    renderers: createMessageRenderers()
+  })
 
   for (const [source, label] of [
     ['![]()', ''],
@@ -205,7 +213,10 @@ test('images without a usable destination render their formatted labels in messa
 })
 
 test('image links without alt text receive a label in both message views', () => {
-  const views = createMessageView({ origin: 'https://q.example.test' })
+  const views = createMessageView({
+    origin: 'https://q.example.test',
+    renderers: createMessageRenderers()
+  })
   const image = 'https://unlisted.test/image.png'
   const page = 'https://example.test/page'
   const attributes = ' target="_blank" rel="nofollow noopener noreferrer"'

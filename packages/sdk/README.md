@@ -18,13 +18,38 @@ For native extraction and plain-text rendering, see the [traQ runtime](../runtim
 | --------------------------------------- | ------------------------------------------ |
 | `typescript`, `go`, `kotlin`, `scripts` | Host bindings and generated contract types |
 
-The shared [protocol crates](../protocol/crates/) define the grammar and wire
-contracts used by the SDK and runtime implementations.
+The [grammar crate](../core/crates/grammar/README.md) resolves syntax selections.
+The shared [protocol crates](../protocol/crates/) define the wire contracts
+used by the SDK and runtime implementations.
 
 Generated TypeScript, Go, and Kotlin sources are committed and must be
 regenerated from their Rust contracts.
 Run `bun run scripts/generate-bindings.ts sdk` from the repository root to
 regenerate them from the SDK parser contract.
+
+## Choose an input
+
+Build an output from options once. A compiled grammar prepares a parser for
+Markdown source. A runtime prepares a processor for documents that already
+have a tree. Both paths return the type selected by the same output.
+
+| Binding                                                                  | Parse Markdown                    | Process an existing document   |
+| ------------------------------------------------------------------------ | --------------------------------- | ------------------------------ |
+| [TypeScript](../../examples/traq/typescript/01_process.ts)               | `grammar.withOutput(output)`      | `runtime.prepare(output)`      |
+| [Go](../../examples/traq/go/01_process/main.go)                          | `grammar.WithOutput(ctx, output)` | `runtime.Prepare(ctx, output)` |
+| [Kotlin](../../examples/traq/kotlin/src/commonMain/kotlin/01_process.kt) | `grammar.withOutput(output)`      | `runtime.prepare(output)`      |
+| [Rust](../../examples/traq/rust/01_process.rs)                           | `grammar.with_output(&output)`    | `runtime.prepare(output)`      |
+
+Call `parse` with source or `process` with the original document. In Go,
+pass the context first to `Parse` or `Process`. A processor respects the
+grammar used to create the tree. If an output needs syntax markers, capture
+them during parsing and pass the resulting syntax document to the processor.
+Supplying a plain document then reports `missing_syntax` before callbacks run.
+
+Reusing the same output within a combination evaluates it once per call.
+In Rust, use [`.shared()`](../core/crates/output/README.md) to opt in.
+Host transformations run after the native results have been validated.
+A failed transformation stops the remaining steps. The next call starts fresh.
 
 ## Parse Markdown
 
@@ -51,9 +76,14 @@ for (const node of document.walk()) {
 from one parse. See the [processing example](../../examples/traq/typescript/01_process.ts).
 Runtime owners with a framework lifecycle can call `dispose()` during teardown.
 
+For `ast.withSyntax()`, pass a document parsed with syntax by this SDK.
+The processor accepts syntax from other runtime instances and preserves it
+across schema validation. Custom syntax formats report `invalid_document`.
+Use `ast` to process the tree independently of its syntax format.
+
 ### Go
 
-The root package `tfm` includes the traQ Wasm artifact and the v1 grammar.
+The root package `tfm` includes the traQ Wasm artifact and all three bundled grammars.
 
 ```go
 import (
@@ -120,9 +150,11 @@ parallel execution. After cancellation or a trap the SDK restores the configured
 instance on demand. Closing a parser releases its plan, closing a grammar releases
 its parsers, and closing the runtime releases all sessions. Documents stay usable.
 
-Go SDK failures expose `*tfm.Error` with a stable `Code` and optional `Resource`,
-`Path`, `Offset`, `Span`, `Phase`, `Rule`, and `PayloadType`. Use `errors.As`
-to inspect them.
+Use `errors.As` to inspect a Go SDK failure as `*tfm.Error`. Its `Code` identifies
+the failure and `Operation` names the public call. Resource errors include
+`Resource` and `Limit`, with `Actual` when measured. Location and rule diagnostics
+can include `Path`, `NodePath`, `Offset`, `Span`, `Phase`, `Rule`, and `PayloadType`.
+Use `errors.Unwrap` to inspect the underlying cause.
 
 The SDK checks the shared parser protocol ID and reads the module's grammar
 catalog. The module's own contract ID binds configured sessions to that
@@ -208,8 +240,11 @@ in `close()` and clean up partially opened handles if the factory fails.
   supplies the selected document and syntax flags and ordered jobs once.
   The returned `PreparedBackend` accepts each source and mode and returns
   a TFMR reply with the requested sections and ordered JSON results.
-- Use `binding.output(request, decode)` for a stateless job. For processing
-  existing documents, use `session.openConsumer { ... }` with a
+- Use `binding.output(request, decode)` for a stateless job. For a batch
+  over existing documents, call `session.prepare(output, ::openProcessor)`.
+  The factory receives the jobs once. Its `DocumentBackend` accepts a TFMB
+  frame on each call and returns a TFMR reply containing just the results.
+- For a standalone operation, use `session.openConsumer { ... }` with a
   `DocumentBackend`. The returned `DocumentConsumer` sends a standalone TFMB
   frame from `consume(document)`. Its `output(request, decode)` method
   binds a job to that session. Use `decodeReply` for a JSON envelope.
@@ -252,7 +287,7 @@ wire details are also retained in `cause`.
 
 ## HTML and source editing
 
-Use `createHtmlRenderer({ configure })` from `@traq-flavored-markdown/traq/renderer`
+Use `createHtmlRenderer({ plugins })` from `@traq-flavored-markdown/traq/renderer`
 for standalone HTML. Use [message outputs](../profiles/traq/README.md#render-a-message)
 to share link decisions across views, select DOM or Trusted Types serialization,
 or compose a [custom renderer](../core/README.md#typescript-and-go).
@@ -270,65 +305,94 @@ passes a callback that parses and analyzes the current text to `planLineBreak`.
 Use `planIndent` to plan indentation edits.
 
 For traQ editing policy and semantic source regions, import `analyzeForEditing`
-and `describeSource` from `@traq-flavored-markdown/traq/editor`. The same entry
+and `describeSource` from `@traq-flavored-markdown/editor-traq`. The same entry
 point exports `createMarkdownServices({ parser, renderer })`. Pass a parser
-configured with `ast.withSyntax()` and `view.renderer` from
-`createMessageView({ origin, serialize: dom() })` to connect source analysis and
+configured with `ast.withSyntax()` and `renderers.standard` from
+`const renderers = createMessageRenderers({ serialize: dom() })` to connect source analysis and
 previews to the [browser editor](../editor/engine) or its
 [Vue adapter](../editor/vue/README.md).
 
 ## Customize a grammar
 
 An immutable grammar pairs a named rule order with a selection of plugins.
-The traQ profile exports `v1` and `grammarOf` from both
+The traQ profile provides three starting points.
+
+| TypeScript and Kotlin | Go                 | Rule order   | Selection                                                |
+| --------------------- | ------------------ | ------------ | -------------------------------------------------------- |
+| `minimal`             | `tfm.Minimal()`    | `traq/v1`    | Text, blank lines and paragraphs                         |
+| `commonmark`          | `tfm.CommonMark()` | `commonmark` | All CommonMark features, including HTML                  |
+| `v1`                  | `tfm.V1()`         | `traq/v1`    | CommonMark without HTML, plus extensions and traQ syntax |
+
+TypeScript exports these values and `grammarOf` from both
 `@traq-flavored-markdown/traq` and `@traq-flavored-markdown/profile-traq`.
 Use `grammarOf` to select just the plugins you need under the `traq/v1`
 rule order. The SDK's `Grammar.of` also accepts other orders supported by
 the target runtime.
 
 ```ts
-import { Grammar } from '@traq-flavored-markdown/sdk'
-import { ast, createRuntime, grammarOf, v1 } from '@traq-flavored-markdown/traq'
 import {
+  ast,
   commonmark,
+  createRuntime,
+  minimal,
+  v1
+} from '@traq-flavored-markdown/traq'
+import {
+  commonmark as commonmarkSyntax,
   extensions,
   traq
 } from '@traq-flavored-markdown/traq/syntax'
 
-const custom = v1.without(extensions.math).with(traq.spoiler.bang)
-const coreWithMath = grammarOf(commonmark.core, extensions.math)
-const coreOnly = Grammar.of('commonmark', commonmark.core)
+const custom = v1
+  .without(extensions.math)
+  .with(traq.spoiler({ delimiter: '!!' }))
+const coreWithMath = minimal.with(extensions.math)
+const coreWithEmphasis = minimal.with(commonmarkSyntax.emphasis)
 
 using runtime = await createRuntime()
-for (const selection of [custom, coreWithMath, coreOnly]) {
+for (const selection of [
+  minimal,
+  coreWithEmphasis,
+  coreWithMath,
+  commonmark,
+  custom
+]) {
   using grammar = runtime.compile(selection)
   using parser = grammar.withOutput(ast)
   console.log(
-    parser.parseInline('$x$ !!hidden!!').children.map(node => node.kind)
+    parser
+      .parseInline('$x$ !!hidden!! **bold**')
+      .children.map(node => node.kind)
   )
 }
 ```
 
-Include `commonmark.core` to supply the text provider. The selected order
-determines precedence independently of the argument order. Each constructor
-merges repeated selections of the same plugin. An explicit variant wins over
-an unspecified one. Two different explicit variants for one plugin cause a
-construction error.
+The named order determines rule precedence independently of argument order.
+`minimal` treats `**bold**` as text. Adding `commonmarkSyntax.emphasis`
+turns it into a `commonmark.strong` node. Selecting `commonmarkSyntax.link`
+or `commonmarkSyntax.image` automatically enables their shared reference
+definitions. Start from `minimal` or `v1` to add extensions such as math,
+which require the `traq/v1` order in the bundled runtime.
 
-- `with(traq.spoiler)` adds the default variant or keeps the current selection.
-- `with(traq.spoiler.bang)` explicitly selects `!!hidden!!` syntax.
-- `without(traq.spoiler)` removes the plugin and its settings. Adding it back
+Each constructor merges repeated selections of the same plugin. An explicit
+variant wins over an unspecified one. Two different explicit variants for one
+plugin cause a construction error.
+
+- `with(traq.spoiler())` adds the default variant or keeps the current selection.
+- `with(traq.spoiler({ delimiter: '!!' }))` explicitly selects `!!hidden!!` syntax.
+- `without(traq.spoiler())` removes the plugin and its settings. Adding it back
   without a variant uses the runtime default.
 
 In [Go](../../examples/traq/go/03_grammar/main.go), derive a value with
-`tfm.V1().Without(extensions.SyntaxMath).With(traq.SyntaxSpoilerBang)`.
+`tfm.Minimal().With(traq.SyntaxSpoiler(traq.SpoilerOptions{Delimiter: traq.SpoilerBang}))`.
 `tfm.GrammarOf(commonmark.SyntaxCore, extensions.SyntaxMath)` returns a
 grammar and an error. Pass the grammar to `runtime.Compile(ctx, grammar)`.
 For an explicit order use `markdown.GrammarOf("commonmark", commonmark.SyntaxCore)`
 from the Go SDK.
 
 In [Kotlin](../runtimes/traq/kotlin/README.md#select-a-grammar), use
-`v1.without(MATH).with(SPOILER_BANG)`, `grammarOf(CORE, MATH)` or
+`minimal.with(Syntax.spoiler(SpoilerOptions(delimiter = SpoilerDelimiter.BANG)))`,
+`grammarOf(CORE, MATH)` or
 `Grammar.of("commonmark", CORE)` with `runtime.compile`.
 
 Inspect `runtime.capabilities.catalog` in TypeScript,

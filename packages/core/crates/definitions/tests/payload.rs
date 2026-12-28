@@ -1,4 +1,4 @@
-use markdown_ast::{NodeData, NodeInput, Span};
+use markdown_ast::{DocumentBuilder, NodeData, NodeInput, Span};
 use markdown_definitions::node;
 
 #[node(role = Inline)]
@@ -17,6 +17,18 @@ struct GenericContainer<T> {
 #[derive(Debug, Clone, PartialEq)]
 struct Recursive {}
 
+#[node(role = Block, children = Any)]
+#[derive(Debug, Clone, PartialEq)]
+struct Parent<T> {
+    value: T,
+}
+
+#[node(role = Structural, parents(T))]
+#[derive(Debug, Clone, PartialEq)]
+struct Item<T> {
+    value: Option<T>,
+}
+
 #[node(role = Block, child_type = NamedRecursive::<T>)]
 #[derive(Debug, Clone, PartialEq)]
 struct NamedRecursive<T> {
@@ -25,6 +37,23 @@ struct NamedRecursive<T> {
 
 fn leaf<const N: usize>() -> NodeInput {
     NodeInput::leaf(Span { start: 0, end: 0 }, GenericLeaf { value: [0u8; N] })
+}
+
+#[test]
+fn parent_contracts_match_the_nearest_concrete_type() {
+    let span = Span { start: 0, end: 0 };
+    let item = NodeInput::leaf(span, Item::<Parent<u8>> { value: None });
+
+    let build = |child| {
+        let root = NodeInput::new(span, Parent { value: 0u8 }, vec![child]);
+        DocumentBuilder::from_nodes(String::new(), vec![root]).finish()
+    };
+
+    assert!(build(item.clone()).is_ok());
+
+    let wrapper = NodeInput::new(span, Parent { value: 0u16 }, vec![item]);
+    let error = build(wrapper).unwrap_err();
+    assert_eq!(error.path, [0, 0, 0]);
 }
 
 #[test]

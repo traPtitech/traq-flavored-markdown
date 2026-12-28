@@ -93,6 +93,15 @@ impl SourceMap {
         self.selected(range).count()
     }
 
+    pub fn bounds(&self, range: Range<usize>) -> Option<Span> {
+        self.selected(range)
+            .map(|segment| segment.source)
+            .reduce(|a, b| Span {
+                start: a.start.min(b.start),
+                end: a.end.max(b.end),
+            })
+    }
+
     fn selected(&self, range: Range<usize>) -> impl Iterator<Item = Segment> + '_ {
         let first = self
             .segments

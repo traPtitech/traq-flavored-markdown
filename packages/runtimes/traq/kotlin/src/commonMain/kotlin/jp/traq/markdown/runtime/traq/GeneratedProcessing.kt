@@ -54,6 +54,38 @@ enum class WhitespacePolicy {
 }
 
 @Serializable
+internal data class ProjectionOptions(
+    val ast: Boolean,
+    val jobs: kotlin.collections.List<DocumentProjection>,
+    val syntax: Boolean = false,
+)
+
+@Serializable
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+@kotlinx.serialization.json.JsonClassDiscriminator("kind")
+internal sealed interface DocumentProjection {
+    @Serializable
+    @SerialName("extract")
+    data class Extract(
+        val options: MessageExtractorOptions,
+    ) : DocumentProjection
+
+    @Serializable
+    @SerialName("plainText")
+    data class PlainText(
+        val options: PlainTextRendererOptions,
+    ) : DocumentProjection
+
+    @Serializable
+    @SerialName("planReferenceEmbedding")
+    data object PlanReferenceEmbedding : DocumentProjection
+
+    @Serializable
+    @SerialName("unembedReferences")
+    data object UnembedReferences : DocumentProjection
+}
+
+@Serializable
 internal data class WireReferenceEmbeddingPlan(
     val candidates: kotlin.collections.List<WireReferenceEmbeddingCandidate>,
 )

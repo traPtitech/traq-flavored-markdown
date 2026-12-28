@@ -10,7 +10,7 @@ use crate::{
 pub(super) fn build(
     tokens: Vec<Token>,
     source: &SourceView,
-    make_text: &TextFactory,
+    text_factory: &TextFactory,
     budget: &mut Budget,
 ) -> Result<ParsedNodes, ParseError> {
     let capture = source.captures_syntax();
@@ -24,7 +24,9 @@ pub(super) fn build(
         match token.kind {
             TokenKind::Empty => {}
 
-            TokenKind::Text(value) | TokenKind::Decoded(value) | TokenKind::Marker(value) => {
+            TokenKind::Literal(value)
+            | TokenKind::DecodedText(value)
+            | TokenKind::Marker(value) => {
                 if !value.is_empty() {
                     if let Some((_, end, previous)) = &mut text {
                         previous.push_str(&value);
@@ -36,7 +38,7 @@ pub(super) fn build(
             }
 
             TokenKind::Atom(kind, nested, syntax) => {
-                flush(&mut text, &mut children, source, make_text, budget)?;
+                flush(&mut text, &mut children, source, text_factory, budget)?;
 
                 budget.node()?;
 
@@ -49,7 +51,7 @@ pub(super) fn build(
             }
 
             TokenKind::Open(make) => {
-                flush(&mut text, &mut children, source, make_text, budget)?;
+                flush(&mut text, &mut children, source, text_factory, budget)?;
 
                 budget.nesting(stack.len() + 1)?;
 
@@ -62,7 +64,7 @@ pub(super) fn build(
             }
 
             TokenKind::Close => {
-                flush(&mut text, &mut children, source, make_text, budget)?;
+                flush(&mut text, &mut children, source, text_factory, budget)?;
 
                 budget.node()?;
 
@@ -85,7 +87,7 @@ pub(super) fn build(
         }
     }
 
-    flush(&mut text, &mut children, source, make_text, budget)?;
+    flush(&mut text, &mut children, source, text_factory, budget)?;
 
     if !stack.is_empty() {
         return Err(ParseError::InternalError);
@@ -98,7 +100,7 @@ fn flush(
     text: &mut Option<(usize, usize, String)>,
     children: &mut ParsedNodes,
     source: &SourceView,
-    make_text: &TextFactory,
+    text_factory: &TextFactory,
     budget: &mut Budget,
 ) -> Result<(), ParseError> {
     if let Some((start, end, value)) = text.take() {
@@ -106,7 +108,7 @@ fn flush(
 
         children.push(
             source.span(start, end),
-            make_text(value),
+            text_factory(value),
             ParsedNodes::new(source.captures_syntax()),
             source.syntax(&[source.range(start..end)?], &[], budget)?,
         )?;

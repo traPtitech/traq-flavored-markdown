@@ -17,6 +17,7 @@ The public npm packages and the root Go module share one release version.
 | `@traq-flavored-markdown/editor-core`       | `packages/editor/core`        |
 | `@traq-flavored-markdown/profile-traq`      | `packages/profiles/traq`      |
 | `@traq-flavored-markdown/traq`              | `packages/runtimes/traq`      |
+| `@traq-flavored-markdown/editor-traq`       | `packages/editor/traq`        |
 | `@traq-flavored-markdown/editor`            | `packages/editor/engine`      |
 | `@traq-flavored-markdown/editor-vue`        | `packages/editor/vue`         |
 
@@ -55,8 +56,10 @@ bun run release -- v0.1.8 --inspect
 Go requirements including the example, and `go.work` replacements. It does not
 commit, tag, or publish. The lower-level `scripts/release-go.ts` commands remain
 available for isolated module diagnostics. `bun run check` verifies generated
-sources, semantic contract identity, source provenance, matching Wasm bytes,
-and a temporary Go consumer with `GOWORK=off`.
+sources and compares the ABI, semantic contract and source fingerprint of the
+tracked Go Wasm with a fresh build. Binary hashes can differ across toolchains.
+A temporary Go consumer with `GOWORK=off` loads the tracked Wasm, compiles v1,
+parses a message, processes an existing document and closes the handles.
 
 ## Normal release
 
@@ -71,8 +74,10 @@ workflow summary.
 
 The workflow checks out that pinned source revision, calculates the next stable
 SemVer version from its root `package.json`, synchronizes and validates npm and
-Go release metadata, and runs `bun run build` to produce the npm distributions
-and bundled Go Wasm. It commits the synchronized manifests,
+Go release metadata, and runs `bun run generate` to update bindings and the
+bundled Go Wasm. It verifies the generated contract while building the npm
+distributions and tests the bundled parser from a separate Go module.
+It commits the synchronized manifests,
 `bun.lock`, `go.work`, Go sums, and tracked Go Wasm to the default branch with
 the message `chore(release): <version>`. It publishes the npm workspaces in
 dependency order derived from their manifests, then publishes

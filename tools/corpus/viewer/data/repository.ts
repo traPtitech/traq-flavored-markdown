@@ -6,13 +6,15 @@ import {
   matchesClassification,
   needsReview
 } from '../../protocol/classification.ts'
-import { filterQueryMask } from '../../protocol/filters.ts'
+import {
+  decodeFilterDictionary,
+  filterQueryMask
+} from '../../protocol/filters.ts'
 import {
   type ProfileId,
   type ReportData,
   type ReportMetadata,
   type ReportRow,
-  filterMaskAt,
   parseReport,
   parseReportRow
 } from '../../protocol/report.ts'
@@ -151,8 +153,8 @@ export class ReportRepository {
       search,
       mask.toString(),
       query.excludeBots,
-      query.category ?? 'all',
-      Boolean(query.onlyReview)
+      query.category,
+      query.onlyReview
     ])
 
     let cached = this.filters.get(key)
@@ -162,6 +164,12 @@ export class ReportRepository {
       const counts: ClassificationCounts = Object.fromEntries(
         classificationKeys.map(id => [id, { total: 0, review: 0 }])
       )
+
+      const filters = this.metadata.filters[query.profile]
+      const excluded = mask
+        ? decodeFilterDictionary(filters).map(value => Boolean(value & mask))
+        : undefined
+      const authors = this.metadata.authors[query.profile]
 
       const found: Hit[] = [],
         total = this.data.payload[query.profile].length
@@ -179,33 +187,15 @@ export class ReportRepository {
         )
 
         for (let index = 0; index < length; index++) {
-          if (
-            query.excludeBots &&
-            this.metadata.authors[query.profile][
-              chunk * this.metadata.pageSize + index
-            ] === 'b'
-          ) {
-            continue
-          }
-
-          if (
-            mask &&
-            filterMaskAt(
-              this.metadata.filters[query.profile],
-              chunk * this.metadata.pageSize + index
-            ) & mask
-          ) {
-            continue
-          }
+          const offset = chunk * this.metadata.pageSize + index
+          if (query.excludeBots && authors[offset] === 'b') continue
+          if (excluded?.[filters.rows[offset]]) continue
 
           if (rows && !rows[index]?.source.toLowerCase().includes(search)) {
             continue
           }
 
-          const value = this.classification(
-            query.profile,
-            chunk * this.metadata.pageSize + index
-          )
+          const value = this.classification(query.profile, offset)
 
           const review = needsReview(value)
           if (query.onlyReview && !review) continue
@@ -217,7 +207,7 @@ export class ReportRepository {
             if (review) counts[id].review++
           }
 
-          if (matchesClassification(value, query.category ?? 'all')) {
+          if (matchesClassification(value, query.category)) {
             found.push([chunk, index])
           }
         }

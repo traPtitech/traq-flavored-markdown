@@ -1,5 +1,4 @@
 //! This distribution selects plugin-owned catalogs, never individual payloads.
-#[macro_export]
 macro_rules! selected_node_catalogs {
     ($consumer:ident) => {
         markdown_commonmark_contracts::node_catalog!($consumer);
@@ -7,3 +6,5 @@ macro_rules! selected_node_catalogs {
         markdown_traq_contracts::node_catalog!($consumer);
     };
 }
+
+pub(crate) use selected_node_catalogs;

@@ -1,16 +1,33 @@
 import { expect, test } from 'bun:test'
 
+import type {
+  ContractField,
+  OperationSchema
+} from '../../../tools/contracts/model/ir.ts'
 import type { ParserManifest } from '../../../tools/contracts/model/manifest.ts'
+import { documentFormat } from '../../../tools/contracts/tests/document-format.ts'
+import {
+  object,
+  operationSchema,
+  ref,
+  schema,
+  uint
+} from '../../../tools/contracts/tests/fixtures.ts'
 import {
   extensionProtocolId,
+  operationSchemas,
   parserProtocolId,
   semanticContractId
 } from './contract-identity.ts'
 
+const text = { kind: 'string' } as const
+const flag = { kind: 'boolean' } as const
+
 test('the parser and extension fingerprints track their own operation schemas', () => {
   const parser: Omit<ParserManifest, 'grammarCatalog'> = {
+    documentFormat,
     abi: {
-      error: { type: 'string' },
+      error: schema('Error', text),
       operations: {
         configureGrammar: {
           export: 'configure_grammar',
@@ -23,11 +40,11 @@ test('the parser and extension fingerprints track their own operation schemas', 
       },
       exports: { configure_grammar: { params: [], results: ['i32'] } }
     },
-    schemas: { Grammar: { type: 'string' } },
-    directions: { Grammar: 'request' }
+    schemas: { Grammar: operationSchema('Grammar', text, 'request') }
   }
 
   const reference = {
+    documentFormat,
     abi: {
       ...parser.abi,
       operations: {
@@ -35,24 +52,75 @@ test('the parser and extension fingerprints track their own operation schemas', 
         extract: { requestSchema: 'Extractor' }
       }
     },
-    nodes: { text: { schema: { type: 'string' } } },
+    nodes: { text: { schema: schema('Text', text) } },
+    payloadLayout: [['text', 'string']] as const,
     grammarCatalog: { value: { plugins: ['text'] } },
-    processing: { Grammar: { type: 'string' }, Extractor: { type: 'string' } },
-    directions: { Grammar: 'request', Extractor: 'request' } as const
+    processing: {
+      ...parser.schemas,
+      Extractor: operationSchema('Extractor', text, 'request')
+    }
   }
 
   const custom = {
     ...reference,
-    nodes: { number: { schema: { type: 'number' } } },
+    nodes: {
+      number: {
+        schema: schema('Number', {
+          kind: 'number',
+          min: -Number.MAX_VALUE,
+          max: Number.MAX_VALUE
+        })
+      }
+    },
+    payloadLayout: [['number', 'float']] as const,
     grammarCatalog: { value: { plugins: ['number'] } },
-    processing: { ...reference.processing, Extractor: { type: 'boolean' } }
+    processing: {
+      ...reference.processing,
+      Extractor: operationSchema('Extractor', flag, 'request')
+    }
   }
 
   const baseline = parserProtocolId(parser)
   const extraction = new Set(['extract'])
+  const reordered = {
+    ...documentFormat,
+    record: [...documentFormat.record].reverse()
+  }
+
+  expect(parserProtocolId({ ...parser, documentFormat: reordered })).not.toBe(
+    baseline
+  )
+
+  const differentFrame = { ...reference, documentFormat: reordered }
+  expect(extensionProtocolId(differentFrame, extraction)).not.toBe(
+    extensionProtocolId(reference, extraction)
+  )
+  expect(semanticContractId(differentFrame)).not.toBe(
+    semanticContractId(reference)
+  )
+
+  const differentLayout = {
+    ...reference,
+    payloadLayout: [['text', 'uint']] as const
+  }
+  expect(semanticContractId(differentLayout)).not.toBe(
+    semanticContractId(reference)
+  )
+  expect(extensionProtocolId(differentLayout, extraction)).toBe(
+    extensionProtocolId(reference, extraction)
+  )
+
   const differentMemory = { ...parser, limits: { memoryBytes: 131072 } }
 
   expect(parserProtocolId(differentMemory)).toBe(baseline)
+
+  const bounded = { ...reference, processingLimits: { originBytes: 2048 } }
+  const stricter = { ...reference, processingLimits: { originBytes: 1024 } }
+
+  expect(extensionProtocolId(bounded, extraction)).not.toBe(
+    extensionProtocolId(stricter, extraction)
+  )
+  expect(semanticContractId(bounded)).not.toBe(semanticContractId(stricter))
 
   expect(extensionProtocolId(custom, extraction)).not.toBe(
     extensionProtocolId(reference, extraction)
@@ -62,7 +130,7 @@ test('the parser and extension fingerprints track their own operation schemas', 
   expect(
     parserProtocolId({
       ...parser,
-      schemas: { Grammar: { type: 'boolean' } }
+      schemas: { Grammar: operationSchema('Grammar', flag, 'request') }
     })
   ).not.toBe(baseline)
 
@@ -70,7 +138,10 @@ test('the parser and extension fingerprints track their own operation schemas', 
     extensionProtocolId(
       {
         ...reference,
-        processing: { ...reference.processing, Grammar: { type: 'boolean' } }
+        processing: {
+          ...reference.processing,
+          Grammar: operationSchema('Grammar', flag, 'request')
+        }
       },
       extraction
     )
@@ -85,12 +156,17 @@ test('the parser and extension fingerprints track their own operation schemas', 
         project: { projectionResponses: { plan: 'Plan' } }
       }
     },
-    directions: { ...reference.directions, Plan: 'response' } as const,
-    processing: { ...reference.processing, Plan: { type: 'string' } }
+    processing: {
+      ...reference.processing,
+      Plan: operationSchema('Plan', text, 'response')
+    }
   }
   const changedProjection = {
     ...withProjection,
-    processing: { ...withProjection.processing, Plan: { type: 'boolean' } }
+    processing: {
+      ...withProjection.processing,
+      Plan: operationSchema('Plan', flag, 'response')
+    }
   }
 
   expect(extensionProtocolId(changedProjection, new Set(['project']))).not.toBe(
@@ -100,16 +176,20 @@ test('the parser and extension fingerprints track their own operation schemas', 
 
 test('contract identity is independent of order and provenance but includes semantic changes', () => {
   const first = {
+    documentFormat,
     abi: { exports: { parse: { params: ['i32'], results: ['i32'] } } },
-    nodes: { text: { schema: { type: 'string' } } },
+    nodes: { text: { schema: schema('Text', text) } },
+    payloadLayout: [['text', 'string']] as const,
     provenance: { sourceFingerprint: 'a' },
     contractId: 'unbound'
   }
 
   const second = {
+    documentFormat,
     contractId: 'old',
     provenance: { sourceFingerprint: 'b' },
     nodes: first.nodes,
+    payloadLayout: first.payloadLayout,
     abi: first.abi
   }
 
@@ -121,57 +201,85 @@ test('contract identity is independent of order and provenance but includes sema
 })
 
 test('wire identity ignores schema documentation and unordered declarations', () => {
-  const schema = {
-    title: 'Original',
-    description: 'Old documentation',
-    type: 'object',
-    properties: {
-      description: {
-        type: 'string',
-        description: 'A real field named description'
-      },
-      flags: { type: 'string', enum: ['a', 'b'] }
-    },
-    required: ['description', 'flags'],
-    additionalProperties: false
+  const description: ContractField = {
+    name: 'description',
+    required: true,
+    shape: text,
+    description: 'A real field named description'
+  }
+  const flags = (values: string[]): ContractField => ({
+    name: 'flags',
+    required: true,
+    shape: { kind: 'enum', values }
+  })
+  const original = {
+    ...schema('Original', {
+      kind: 'object',
+      fields: [description, flags(['a', 'b'])]
+    }),
+    description: 'Old documentation'
   }
 
-  const first = { abi: {}, nodes: { text: { schema } } }
-  const second = structuredClone(first)
-  second.nodes.text.schema.title = 'Renamed'
-  second.nodes.text.schema.description = 'New documentation'
-
-  second.nodes.text.schema.properties.description.description =
-    'Edited field docs'
-
-  second.nodes.text.schema.required.reverse()
-  second.nodes.text.schema.properties.flags.enum.reverse()
+  const first = {
+    documentFormat,
+    abi: {},
+    nodes: { text: { schema: original } },
+    payloadLayout: [
+      [
+        'text',
+        {
+          object: [
+            ['description', 'string'],
+            ['flags', { variants: ['a', 'b'] }]
+          ]
+        }
+      ]
+    ] as const
+  }
+  const edited = { ...description, description: 'Edited field docs' }
+  const renamed = {
+    ...schema('Renamed', {
+      kind: 'object',
+      fields: [flags(['b', 'a']), edited]
+    }),
+    description: 'New documentation'
+  }
+  const second = { ...first, nodes: { text: { schema: renamed } } }
   expect(semanticContractId(first)).toBe(semanticContractId(second))
 
-  second.nodes.text.schema.properties.description.type = 'boolean'
+  edited.shape = flag
   expect(semanticContractId(first)).not.toBe(semanticContractId(second))
 })
 
 test('wire identity retains defaults, structural constraints, bounds and ABI parameter order', () => {
+  const values = (maxItems: number) =>
+    schema('Values', { kind: 'array', items: text, maxItems })
+  const options = (enabled: boolean) =>
+    operationSchema(
+      'Options',
+      {
+        kind: 'object',
+        fields: [
+          { name: 'enabled', shape: flag, required: false, default: enabled }
+        ]
+      },
+      'request'
+    )
+
   const first = {
+    documentFormat,
     abi: {
       exports: { parse: { params: ['i32', 'i64'] } },
       operations: { configure: { requestSchema: 'Options' } }
     },
+    payloadLayout: [['value', { array: 'string' }]] as const,
     nodes: {
       value: {
-        schema: { type: 'array', items: { type: 'string' }, maxItems: 5 },
+        schema: values(5),
         structure: { role: 'inline' }
       }
     },
-    directions: { Options: 'request' as const },
-    processing: {
-      Options: {
-        type: 'object',
-        additionalProperties: false,
-        properties: { enabled: { type: 'boolean', default: true } }
-      }
-    }
+    processing: { Options: options(true) }
   }
 
   for (const change of [
@@ -179,13 +287,13 @@ test('wire identity retains defaults, structural constraints, bounds and ABI par
       value.abi.exports.parse.params.reverse()
     },
     (value: typeof first) => {
-      value.nodes.value.schema.maxItems = 6
+      value.nodes.value.schema = values(6)
     },
     (value: typeof first) => {
       value.nodes.value.structure.role = 'block'
     },
     (value: typeof first) => {
-      value.processing.Options.properties.enabled.default = false
+      value.processing.Options = options(false)
     }
   ]) {
     const changed = structuredClone(first)
@@ -196,26 +304,22 @@ test('wire identity retains defaults, structural constraints, bounds and ABI par
 })
 
 test('renaming a contract root and its bounded storage type leaves wire identity unchanged', () => {
-  const request = {
-    title: 'Before',
-    type: 'integer',
-    format: 'uint8',
-    minimum: 0,
-    maximum: 255
-  }
-
   const first = {
+    documentFormat,
     abi: { operations: { configure: { requestSchema: 'Before' } } },
     nodes: {},
-    processing: { Before: request },
-    directions: { Before: 'request' as const }
+    payloadLayout: [],
+    processing: { Before: operationSchema('Before', uint('uint8'), 'request') }
   }
 
   const second = {
+    documentFormat,
     abi: { operations: { configure: { requestSchema: 'After' } } },
     nodes: {},
-    processing: { After: { ...request, title: 'After', format: 'uint16' } },
-    directions: { After: 'request' as const }
+    payloadLayout: [],
+    processing: {
+      After: operationSchema('After', uint('uint16', 0, 255), 'request')
+    }
   }
 
   expect(semanticContractId(first)).toBe(semanticContractId(second))
@@ -224,13 +328,16 @@ test('renaming a contract root and its bounded storage type leaves wire identity
     semanticContractId({
       ...second,
       abi: { operations: { configure: { responseSchema: 'After' } } },
-      directions: { After: 'response' }
+      processing: {
+        After: operationSchema('After', uint('uint16', 0, 255), 'response')
+      }
     })
   ).not.toBe(semanticContractId(first))
 })
 
 test('wire identity binds request and response shapes to their operations', () => {
   const manifest = {
+    documentFormat,
     abi: {
       operations: {
         first: {
@@ -244,17 +351,12 @@ test('wire identity binds request and response shapes to their operations', () =
       }
     },
     nodes: {},
+    payloadLayout: [],
     processing: {
-      FirstRequest: { type: 'string' },
-      SecondRequest: { type: 'boolean' },
-      FirstResponse: { type: 'string' },
-      SecondResponse: { type: 'boolean' }
-    },
-    directions: {
-      FirstRequest: 'request' as const,
-      SecondRequest: 'request' as const,
-      FirstResponse: 'response' as const,
-      SecondResponse: 'response' as const
+      FirstRequest: operationSchema('FirstRequest', text, 'request'),
+      SecondRequest: operationSchema('SecondRequest', flag, 'request'),
+      FirstResponse: operationSchema('FirstResponse', text, 'response'),
+      SecondResponse: operationSchema('SecondResponse', flag, 'response')
     }
   }
 
@@ -276,35 +378,32 @@ test('wire identity binds request and response shapes to their operations', () =
   )
 })
 
-test('reachable helper roots do not add wire semantics or make type names significant', () => {
-  const helper = { type: 'string' }
+const optionsWithHelper = (name: string) =>
+  operationSchema(
+    'Options',
+    object({ value: ref(name) }, ['value']),
+    'request',
+    [{ name, shape: text }]
+  )
 
+test('reachable helper roots do not add wire semantics or make type names significant', () => {
   const manifest = {
+    documentFormat,
     abi: { operations: { configure: { requestSchema: 'Options' } } },
     nodes: {},
+    payloadLayout: [],
     processing: {
-      Options: {
-        type: 'object',
-        additionalProperties: false,
-        properties: { value: { $ref: '#/$defs/Helper' } },
-        $defs: { Helper: helper }
-      },
-      Helper: helper
-    },
-    directions: { Options: 'request' as const, Helper: 'request' as const }
+      Options: optionsWithHelper('Helper'),
+      Helper: operationSchema('Helper', text, 'request')
+    }
   }
 
   const renamed = {
     ...manifest,
     processing: {
-      Options: {
-        ...manifest.processing.Options,
-        properties: { value: { $ref: '#/$defs/Renamed' } },
-        $defs: { Renamed: helper }
-      },
-      Renamed: helper
-    },
-    directions: { Options: 'request' as const, Renamed: 'request' as const }
+      Options: optionsWithHelper('Renamed'),
+      Renamed: operationSchema('Renamed', text, 'request')
+    }
   }
 
   expect(semanticContractId(renamed)).toBe(semanticContractId(manifest))
@@ -312,8 +411,90 @@ test('reachable helper roots do not add wire semantics or make type names signif
   expect(
     semanticContractId({
       ...manifest,
-      processing: { Options: manifest.processing.Options },
-      directions: { Options: 'request' }
+      processing: { Options: manifest.processing.Options }
     })
   ).toBe(semanticContractId(manifest))
+})
+
+test('operation schema registrations match their keys, definitions and reachable directions', () => {
+  const options = optionsWithHelper('Helper')
+  const manifest = {
+    documentFormat,
+    abi: { operations: { configure: { requestSchema: 'Options' } } },
+    nodes: {},
+    payloadLayout: []
+  }
+
+  const identity = (helper: OperationSchema) =>
+    semanticContractId({
+      ...manifest,
+      processing: { Options: options, Helper: helper }
+    })
+
+  expect(() => identity(operationSchema('Other', text, 'request'))).toThrow(
+    '$.processing.Helper.name'
+  )
+  expect(() => identity(operationSchema('Helper', flag, 'request'))).toThrow(
+    'Conflicting contract: Helper'
+  )
+  expect(() =>
+    identity(operationSchema('Helper', text, ['request', 'response']))
+  ).toThrow('$.processing.Helper.directions')
+
+  const unused = operationSchema('Unused', text, 'request')
+  expect(() =>
+    semanticContractId({
+      ...manifest,
+      processing: {
+        Options: {
+          ...options,
+          definitions: [...options.definitions, { name: 'Unused', shape: text }]
+        },
+        Unused: unused
+      }
+    })
+  ).toThrow('$.processing.Unused')
+})
+
+test('operation subsets keep only the selected directions of shared types and their helpers', () => {
+  const shared = operationSchema(
+    'Shared',
+    object({ value: ref('Helper') }),
+    ['request', 'response'],
+    [{ name: 'Helper', shape: text }]
+  )
+  const helper = operationSchema('Helper', text, ['request', 'response'])
+  const send = { requestSchema: 'Shared' }
+  const receive = { responseSchema: 'Shared' }
+  const project = { projectionResponses: { value: 'Shared' } }
+  const manifest = {
+    documentFormat,
+    abi: { operations: { send, receive, project } },
+    nodes: {},
+    payloadLayout: [],
+    processing: { Shared: shared, Helper: helper }
+  }
+
+  expect(() => semanticContractId(manifest)).not.toThrow()
+  expect(operationSchemas(manifest, { send }).processing).toEqual({
+    Shared: { ...shared, directions: ['request'] },
+    Helper: { ...helper, directions: ['request'] }
+  })
+
+  for (const read of [receive, project]) {
+    expect(operationSchemas(manifest, { read }).processing).toEqual({
+      Shared: { ...shared, directions: ['response'] },
+      Helper: { ...helper, directions: ['response'] }
+    })
+  }
+
+  expect(operationSchemas(manifest, { send, receive }).processing).toEqual(
+    manifest.processing
+  )
+  expect(shared.directions).toEqual(['request', 'response'])
+  expect(helper.directions).toEqual(['request', 'response'])
+
+  expect(() =>
+    semanticContractId({ ...manifest, abi: { operations: { send } } })
+  ).toThrow('$.processing.Shared.directions')
 })

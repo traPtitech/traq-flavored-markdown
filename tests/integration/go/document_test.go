@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
@@ -12,20 +13,11 @@ import (
 func TestValidatedSnapshotsAcrossConsumers(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	grammar := compileGrammar(t, runtime, traqGrammar)
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
 	parser := withOutput(t, grammar, markdown.AST())
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	extractor, err := runtime.NewMessageExtractor(ctx, traqruntime.MessageExtractorOptions{})
-
-	if err != nil {
-		t.Fatal(err)
-	}
+	render := prepare(t, runtime, traqruntime.PlainText(traqruntime.PlainTextRendererOptions{}))
+	extract := prepare(t, runtime, traqruntime.ExtractMessage(traqruntime.MessageExtractorOptions{}))
 
 	validated, err := parser.Parse(ctx, "**é😀**")
 
@@ -34,13 +26,13 @@ func TestValidatedSnapshotsAcrossConsumers(t *testing.T) {
 	}
 
 	for range 2 {
-		text, err := renderer.Render(ctx, validated)
+		text, err := render.Process(ctx, validated)
 
 		if err != nil || text != "é😀" {
 			t.Fatalf("%q %v", text, err)
 		}
 
-		result, err := extractor.Extract(ctx, validated)
+		result, err := extract.Process(ctx, validated)
 
 		if err != nil || result.MessageMarkdown != "**é😀**" {
 			t.Fatalf("%+v %v", result, err)
@@ -55,7 +47,7 @@ func TestValidatedSnapshotsAcrossConsumers(t *testing.T) {
 
 	clear(snapshot.Children())
 
-	if text, err := renderer.Render(ctx, snapshot); err != nil || text != "original" {
+	if text, err := render.Process(ctx, snapshot); err != nil || text != "original" {
 		t.Fatalf("snapshot: %q %v", text, err)
 	}
 
@@ -73,12 +65,13 @@ func TestValidatedSnapshotsAcrossConsumers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := runtime.NewMessageExtractor(ctx, traqruntime.MessageExtractorOptions{Origin: strings.Repeat("x", 2049)}); err == nil {
+	if _, err := runtime.Prepare(ctx, traqruntime.ExtractMessage(traqruntime.MessageExtractorOptions{Origin: strings.Repeat("x", 2049)})); err == nil {
 		t.Fatal("accepted resource excess")
 	} else {
 		var typed *markdown.Error
 
-		if !errors.As(err, &typed) || typed.Code != "resource_limit" || typed.Resource != "origin_bytes" {
+		if !errors.As(err, &typed) || typed.Code != "resource_limit" || typed.Resource != "origin_bytes" ||
+			typed.Limit == nil || *typed.Limit != 2048 || typed.Actual == nil || *typed.Actual != 2049 {
 			t.Fatal(err)
 		}
 	}

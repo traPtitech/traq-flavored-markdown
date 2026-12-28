@@ -70,7 +70,7 @@ fn context_is_inherited_across_views_without_changing_parent_or_siblings() {
     assert_eq!(nested.text(), "ab\n");
 
     assert_eq!(
-        nested.span_for(nested.range(1..3).unwrap()).unwrap(),
+        nested.source_span(nested.range(1..3).unwrap()).unwrap(),
         crate::Span { start: 2, end: 5 }
     );
 
@@ -149,13 +149,17 @@ fn contiguous_views_share_mapping_and_partial_tabs_remain_literal_spaces() {
     assert_eq!(&source[nul.clone()], "�");
 
     assert_eq!(
-        source.span_for(nul).unwrap(),
+        source.source_span(nul).unwrap(),
         crate::Span { start: 5, end: 6 }
     );
 
     let start = source.offset(0).unwrap();
 
-    assert!(source.span_for(start..start + 1).is_err());
+    for invalid in [start..start + 1, start + 2..start, start..start + 100] {
+        assert!(source.source_span(invalid.clone()).is_err());
+        assert!(source.source_fragments(invalid.clone()).is_err());
+        assert!(source.join(&[invalid]).is_err());
+    }
 
     let disjoint = expanded
         .join(&[
@@ -168,7 +172,7 @@ fn contiguous_views_share_mapping_and_partial_tabs_remain_literal_spaces() {
     assert_eq!(disjoint.text(), "α\n�z");
 
     assert_eq!(
-        disjoint.span_for(disjoint.range(3..7).unwrap()).unwrap(),
+        disjoint.source_span(disjoint.range(3..7).unwrap()).unwrap(),
         crate::Span { start: 5, end: 7 }
     );
 }
@@ -269,8 +273,8 @@ fn benchmark_shared_views() {
     }
 }
 
-fn source_spans(view: &SourceView, range: std::ops::Range<usize>) -> Vec<crate::Span> {
-    view.source_spans(view.range(range).unwrap()).unwrap()
+fn source_fragments(view: &SourceView, range: std::ops::Range<usize>) -> Vec<crate::Span> {
+    view.source_fragments(view.range(range).unwrap()).unwrap()
 }
 
 #[test]
@@ -286,7 +290,7 @@ fn exact_origins_exclude_removed_quote_prefixes_without_changing_ast_envelopes()
         assert_eq!(joined.text(), "**a\nb**");
 
         assert_eq!(
-            joined.span_for(joined.range(3..4).unwrap()).unwrap(),
+            joined.source_span(joined.range(3..4).unwrap()).unwrap(),
             crate::Span {
                 start: 5,
                 end: 7 + newline.len()
@@ -294,14 +298,14 @@ fn exact_origins_exclude_removed_quote_prefixes_without_changing_ast_envelopes()
         );
 
         assert_eq!(
-            source_spans(&joined, 3..4),
+            source_fragments(&joined, 3..4),
             [crate::Span {
                 start: 5,
                 end: 5 + newline.len()
             }]
         );
 
-        let spans = source_spans(&joined, 2..5);
+        let spans = source_fragments(&joined, 2..5);
 
         let slices: Vec<_> = spans
             .iter()
@@ -315,7 +319,7 @@ fn exact_origins_exclude_removed_quote_prefixes_without_changing_ast_envelopes()
             .unwrap();
 
         assert_eq!(nested.text(), "*a\nb");
-        let spans = source_spans(&nested, 0..4);
+        let spans = source_fragments(&nested, 0..4);
 
         let slices: Vec<_> = spans
             .iter()
@@ -337,7 +341,7 @@ fn exact_origins_survive_removed_table_escapes_and_shared_subviews() {
     assert_eq!(cell.text(), "a|b");
 
     assert_eq!(
-        source_spans(&cell, 0..3),
+        source_fragments(&cell, 0..3),
         [
             crate::Span { start: 2, end: 3 },
             crate::Span { start: 4, end: 6 }
@@ -349,7 +353,7 @@ fn exact_origins_survive_removed_table_escapes_and_shared_subviews() {
     assert!(Arc::ptr_eq(&cell.backing, &slice.backing));
 
     assert_eq!(
-        source_spans(&slice, 0..2),
+        source_fragments(&slice, 0..2),
         [
             crate::Span { start: 2, end: 3 },
             crate::Span { start: 4, end: 5 }
@@ -357,7 +361,7 @@ fn exact_origins_survive_removed_table_escapes_and_shared_subviews() {
     );
 
     assert_eq!(
-        source_spans(&slice.expand_tabs().restore_tabs(), 1..2),
+        source_fragments(&slice.expand_tabs().restore_tabs(), 1..2),
         [crate::Span { start: 4, end: 5 }]
     );
 }
@@ -376,14 +380,14 @@ fn normalized_characters_map_to_their_whole_original_spelling() {
         (6..9, "\0"),
         (9..13, "😀"),
     ] {
-        let spans = source_spans(&source, range);
+        let spans = source_fragments(&source, range);
 
         assert_eq!(spans.len(), 1);
         assert_eq!(&original[spans[0].start..spans[0].end], expected);
     }
 
     assert_eq!(
-        source_spans(&source, 0..13),
+        source_fragments(&source, 0..13),
         [crate::Span {
             start: 0,
             end: original.len()
@@ -391,7 +395,7 @@ fn normalized_characters_map_to_their_whole_original_spelling() {
     );
 
     for offset in [0, 3, 5, 6, 9, 13] {
-        assert!(source_spans(&source, offset..offset).is_empty());
+        assert!(source_fragments(&source, offset..offset).is_empty());
     }
 
     for range in [
@@ -403,7 +407,7 @@ fn normalized_characters_map_to_their_whole_original_spelling() {
     ] {
         assert!(
             source
-                .source_spans(
+                .source_fragments(
                     super::ViewOffset::new(range.start)..super::ViewOffset::new(range.end)
                 )
                 .is_err()
@@ -420,7 +424,7 @@ fn partially_selected_tabs_retain_their_origin_through_further_transformations()
 
     for position in 1..4 {
         assert_eq!(
-            source_spans(&expanded, position..position + 1),
+            source_fragments(&expanded, position..position + 1),
             [crate::Span { start: 1, end: 2 }]
         );
     }
@@ -433,12 +437,12 @@ fn partially_selected_tabs_retain_their_origin_through_further_transformations()
     assert_eq!(partial.text(), "  b");
 
     assert_eq!(
-        source_spans(&partial, 0..1),
+        source_fragments(&partial, 0..1),
         [crate::Span { start: 1, end: 2 }]
     );
 
     assert_eq!(
-        source_spans(&partial.expand_tabs(), 0..3),
+        source_fragments(&partial.expand_tabs(), 0..3),
         [crate::Span { start: 1, end: 3 }]
     );
 
@@ -454,13 +458,13 @@ fn partially_selected_tabs_retain_their_origin_through_further_transformations()
 
     for position in 0..4 {
         assert_eq!(
-            source_spans(&expanded_again, position..position + 1),
+            source_fragments(&expanded_again, position..position + 1),
             [crate::Span { start: 1, end: 2 }]
         );
     }
 
     assert_eq!(
-        source_spans(&expanded_again.restore_tabs(), 0..2),
+        source_fragments(&expanded_again.restore_tabs(), 0..2),
         [crate::Span { start: 1, end: 3 }]
     );
 }
@@ -496,7 +500,7 @@ fn unicode_normalization_and_multiple_tabs_keep_origins_across_nested_views() {
     let original = "😀\tα\r\n>\t\0z";
 
     for ((position, ch), (spelling, range)) in selected.text().char_indices().zip(expected) {
-        let spans = source_spans(&selected, position..position + ch.len_utf8());
+        let spans = source_fragments(&selected, position..position + ch.len_utf8());
 
         assert_eq!(
             spans,
@@ -515,7 +519,7 @@ fn unicode_normalization_and_multiple_tabs_keep_origins_across_nested_views() {
 
     for view in [&selected, &reexpanded, &reexpanded.restore_tabs()] {
         assert_eq!(
-            source_spans(view, 0..view.text().len()),
+            source_fragments(view, 0..view.text().len()),
             [
                 crate::Span { start: 0, end: 9 },
                 crate::Span { start: 10, end: 13 }
@@ -525,7 +529,7 @@ fn unicode_normalization_and_multiple_tabs_keep_origins_across_nested_views() {
 }
 
 #[test]
-fn source_spans_preserve_view_order_and_empty_selections_have_no_origin() {
+fn source_fragments_preserve_view_order_and_empty_selections_have_no_origin() {
     let source = SourceView::new("abcde");
 
     let reordered = source
@@ -535,7 +539,7 @@ fn source_spans_preserve_view_order_and_empty_selections_have_no_origin() {
     assert_eq!(reordered.text(), "deab");
 
     assert_eq!(
-        source_spans(&reordered, 0..4),
+        source_fragments(&reordered, 0..4),
         [
             crate::Span { start: 3, end: 5 },
             crate::Span { start: 0, end: 2 }
@@ -547,7 +551,7 @@ fn source_spans_preserve_view_order_and_empty_selections_have_no_origin() {
         source.join(&[source.range(2..2).unwrap()]).unwrap(),
     ] {
         assert_eq!(empty.text(), "");
-        assert!(source_spans(&empty.expand_tabs().restore_tabs(), 0..0).is_empty());
+        assert!(source_fragments(&empty.expand_tabs().restore_tabs(), 0..0).is_empty());
     }
 
     assert_eq!(source.backing.origins.segment_count(0..5), 1);
@@ -591,13 +595,15 @@ fn syntax_mapping_charges_every_visited_origin_before_coalescing() {
             assert_eq!(spans, &[crate::Span { start: 0, end: 3 }]);
         }
 
-        assert_eq!(
+        assert!(matches!(
             capture(),
             Err(ParseError::ResourceLimit {
                 resource: ParseResource::Work,
                 limit: 6,
-            })
-        );
+                actual: Some(actual),
+                ..
+            }) if actual > 6
+        ));
     }
 }
 

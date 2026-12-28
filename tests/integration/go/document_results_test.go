@@ -7,25 +7,97 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/traPtitech/traq-flavored-markdown"
 	commonmark "github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
+func TestIndependentOutputsKeepOptionsAcrossRuntimes(t *testing.T) {
+	ctx := t.Context()
+	const origin = "https://q.example.test"
+	const id = "00000000-0000-0000-0000-000000000001"
+	const source = "a\n\nb\n\n<" + origin + "/files/" + id + ">"
+
+	type result struct {
+		text        string
+		attachments []string
+	}
+
+	render := tfm.PlainTextRendererOptions{Origin: origin, Whitespace: tfm.WhitespacePolicyPreserve}
+	extract := tfm.MessageExtractorOptions{Origin: origin}
+	output := tfm.Combine(tfm.PlainText(render), tfm.ExtractMessage(extract), func(text string, message tfm.MessageExtraction) (result, error) {
+		return result{text, message.Attachments}, nil
+	})
+
+	render.Whitespace = tfm.WhitespacePolicyCollapse
+	extract.Origin = ""
+
+	first := newRuntime(t)
+	grammar := compileGrammar(t, first, tfm.V1())
+	parsed, err := withOutput(t, grammar, output).Parse(ctx, source)
+	if err != nil || !strings.Contains(parsed.text, "\n") || !reflect.DeepEqual(parsed.attachments, []string{id}) {
+		t.Fatalf("prepared parser changed the original options: %+v, %v", parsed, err)
+	}
+
+	document, err := withOutput(t, grammar, tfm.AST()).Parse(ctx, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	processed, err := prepare(t, newRuntime(t), output).Process(ctx, document)
+	if err != nil || !reflect.DeepEqual(processed, parsed) {
+		t.Fatalf("processor on a second runtime: %+v, want %+v, %v", processed, parsed, err)
+	}
+}
+
+func TestIndependentOutputsValidateBeforeEncoding(t *testing.T) {
+	ctx := t.Context()
+	runtime := newRuntime(t)
+	grammar := compileGrammar(t, runtime, tfm.V1())
+
+	for _, check := range []struct {
+		origin string
+		code   tfm.ErrorCode
+	}{
+		{"\xff", tfm.ErrorCodeInvalidUTF8},
+		{strings.Repeat("x", 2049), tfm.ErrorCodeResourceLimit},
+	} {
+		text := tfm.PlainText(tfm.PlainTextRendererOptions{Origin: check.origin})
+		extraction := tfm.ExtractMessage(tfm.MessageExtractorOptions{Origin: check.origin})
+		_, parseText := grammar.WithOutput(ctx, text)
+		_, parseExtraction := grammar.WithOutput(ctx, extraction)
+		_, processText := runtime.Prepare(ctx, text)
+		_, processExtraction := runtime.Prepare(ctx, extraction)
+
+		for _, err := range []error{parseText, parseExtraction, processText, processExtraction} {
+			var detail *tfm.Error
+			if !errors.As(err, &detail) || detail.Code != check.code {
+				t.Fatalf("expected %s, got %v", check.code, err)
+			}
+
+			if detail.Code == tfm.ErrorCodeResourceLimit && (detail.Resource != "origin_bytes" || detail.Limit == nil || *detail.Limit != 2048 || detail.Actual == nil || *detail.Actual != 2049) {
+				t.Fatalf("lost origin limit details: %+v", detail)
+			}
+		}
+	}
+}
+
 func TestCombinedOutputsShareOneSyntaxDocument(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	grammar := compileGrammar(t, runtime, traqGrammar)
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	textOutput := traqruntime.PlainText(traqruntime.PlainTextRendererOptions{})
 
-	extractor, err := runtime.NewMessageExtractor(ctx, traqruntime.MessageExtractorOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	extractOutput := traqruntime.ExtractMessage(traqruntime.MessageExtractorOptions{})
+	render := prepare(t, runtime, textOutput)
+	extract := prepare(t, runtime, extractOutput)
 
 	type message struct {
 		document   markdown.SyntaxDocument
@@ -42,7 +114,7 @@ func TestCombinedOutputsShareOneSyntaxDocument(t *testing.T) {
 		return syntax, nil
 	})
 
-	native := markdown.Combine(renderer, extractor, func(text string, extraction traqruntime.MessageExtraction) (message, error) {
+	native := markdown.Combine(textOutput, extractOutput, func(text string, extraction traqruntime.MessageExtraction) (message, error) {
 		return message{text: text, extraction: extraction}, nil
 	})
 
@@ -52,6 +124,7 @@ func TestCombinedOutputsShareOneSyntaxDocument(t *testing.T) {
 	})
 
 	parser := withOutput(t, grammar, output)
+	processor := prepare(t, runtime, output)
 
 	for _, parse := range []func(context.Context, string) (message, error){parser.Parse, parser.ParseInline} {
 		result, err := parse(ctx, "**hello** world")
@@ -73,29 +146,31 @@ func TestCombinedOutputsShareOneSyntaxDocument(t *testing.T) {
 			t.Fatal("missing strong node or its syntax")
 		}
 
-		want, err := renderer.Render(ctx, document)
+		want, err := render.Process(ctx, document)
 		if err != nil || result.text != want {
 			t.Fatalf("render %q, want %q, %v", result.text, want, err)
 		}
 
-		expected, err := extractor.Extract(ctx, document)
+		expected, err := extract.Process(ctx, document)
 		if err != nil || !reflect.DeepEqual(expected, result.extraction) {
 			t.Fatalf("extraction %+v, want %+v, %v", result.extraction, expected, err)
+		}
+
+		again, err := processor.Process(ctx, document)
+		if err != nil || again.document != document || again.text != result.text || !reflect.DeepEqual(again.extraction, result.extraction) {
+			t.Fatalf("processing the existing tree changed its identity or results: %+v, %v", again, err)
 		}
 	}
 }
 
-func TestReusedOutputEvaluatesOncePerParse(t *testing.T) {
+func TestReusedOutputEvaluatesOncePerCall(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	grammar := compileGrammar(t, runtime, traqGrammar)
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
+	textOutput := traqruntime.PlainText(traqruntime.PlainTextRendererOptions{})
 
 	calls := 0
-	text := renderer.Map(func(value string) (string, error) {
+	text := textOutput.Map(func(value string) (string, error) {
 		calls++
 		return value, nil
 	})
@@ -106,13 +181,28 @@ func TestReusedOutputEvaluatesOncePerParse(t *testing.T) {
 
 	join := func(a, b string) (string, error) { return a + "/" + b, nil }
 	both := markdown.Combine(text, upper, join)
-	parser := withOutput(t, grammar, markdown.Combine(both, text, join))
+	output := markdown.Combine(both, text, join)
+	parser := withOutput(t, grammar, output)
+	processor := prepare(t, runtime, output)
+	plain := withOutput(t, compileGrammar(t, runtime, traqprofile.Minimal()), markdown.AST())
 
 	for i, source := range []string{"one", "two"} {
-		got, err := parser.Parse(ctx, "**"+source+"**")
+		input := "**" + source + "**"
+		got, err := parser.Parse(ctx, input)
 		want := source + "/" + strings.ToUpper(source) + "/" + source
-		if err != nil || got != want || calls != i+1 {
+		if err != nil || got != want || calls != 2*i+1 {
 			t.Fatalf("result %q, want %q, calls %d: %v", got, want, calls, err)
+		}
+
+		document, err := plain.Parse(ctx, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got, err = processor.Process(ctx, document)
+		want = input + "/" + strings.ToUpper(input) + "/" + input
+		if err != nil || got != want || calls != 2*i+2 {
+			t.Fatalf("processed %q, want %q, calls %d: %v", got, want, calls, err)
 		}
 	}
 }
@@ -120,11 +210,8 @@ func TestReusedOutputEvaluatesOncePerParse(t *testing.T) {
 func TestFailedOutputReturnsZeroAndPreservesTheError(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	grammar := compileGrammar(t, runtime, traqGrammar)
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
+	textOutput := traqruntime.PlainText(traqruntime.PlainTextRendererOptions{})
 
 	type result struct {
 		text  string
@@ -142,7 +229,7 @@ func TestFailedOutputReturnsZeroAndPreservesTheError(t *testing.T) {
 	})
 
 	combinations := 0
-	output := markdown.Combine(renderer, count, func(text string, nodes int) (result, error) {
+	output := markdown.Combine(textOutput, count, func(text string, nodes int) (result, error) {
 		combinations++
 		value := result{text, nodes}
 		if text == "combine" {
@@ -187,29 +274,24 @@ func TestFailedOutputReturnsZeroAndPreservesTheError(t *testing.T) {
 func TestPreparedOutputsKeepTheirRenderingOptions(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
-	grammar := compileGrammar(t, runtime, traqGrammar)
+	grammar := compileGrammar(t, runtime, traqprofile.V1())
 
 	var empty markdown.Output[string]
 	if _, err := grammar.WithOutput(ctx, empty); err == nil {
 		t.Fatal("accepted an empty output")
 	}
 
-	var missing *traqruntime.PlainTextRenderer
+	var missing *markdown.Output[string]
 	if _, err := grammar.WithOutput(ctx, missing); err == nil {
-		t.Fatal("accepted a nil renderer")
+		t.Fatal("accepted a nil output")
 	}
 
-	renderer, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	options := traqruntime.PlainTextRendererOptions{}
+	textOutput := traqruntime.PlainText(options)
+	options.Whitespace = traqruntime.WhitespacePolicyPreserve
+	preserved := traqruntime.PlainText(options)
 
-	preserved, err := runtime.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{Whitespace: traqruntime.WhitespacePolicyPreserve})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	output := markdown.Combine(renderer, preserved, func(collapsed, expanded string) ([2]string, error) {
+	output := markdown.Combine(textOutput, preserved, func(collapsed, expanded string) ([2]string, error) {
 		return [2]string{collapsed, expanded}, nil
 	})
 
@@ -221,32 +303,27 @@ func TestPreparedOutputsKeepTheirRenderingOptions(t *testing.T) {
 		t.Fatalf("different rendering settings: %q %v", want, err)
 	}
 
-	if err := renderer.Close(); err != nil {
+	sibling := prepare(t, runtime, output)
+	if err := sibling.Close(); err != nil {
 		t.Fatal(err)
 	}
 
 	if got, err := parser.Parse(ctx, source); err != nil || got != want {
-		t.Fatalf("prepared result changed after renderer.Close: %q %v", got, err)
+		t.Fatalf("prepared result changed after sibling processor closed: %q %v", got, err)
 	}
 
-	if _, err := grammar.WithOutput(ctx, output); err == nil {
-		t.Fatal("prepared a new parser with a closed renderer")
+	if got, err := withOutput(t, grammar, output).Parse(ctx, source); err != nil || got != want {
+		t.Fatalf("reusing output changed options: %q %v", got, err)
 	}
 }
 
-func TestNativeProcessingRequiresSameRuntime(t *testing.T) {
+func TestNativeOutputIsIndependentOfRuntime(t *testing.T) {
 	ctx := t.Context()
 	first, second := newRuntime(t), newRuntime(t)
-	grammar := compileGrammar(t, first, traqGrammar)
-
-	renderer, err := second.NewPlainTextRenderer(ctx, traqruntime.PlainTextRendererOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := grammar.WithOutput(ctx, renderer); err == nil {
-		t.Fatal("accepted foreign session")
-	}
+	grammar := compileGrammar(t, first, traqprofile.V1())
+	textOutput := traqruntime.PlainText(traqruntime.PlainTextRendererOptions{})
+	firstProcessor := prepare(t, first, textOutput)
+	secondProcessor := prepare(t, second, textOutput)
 
 	parser := withOutput(t, grammar, markdown.AST())
 	doc, err := parser.Parse(ctx, "x")
@@ -258,7 +335,23 @@ func TestNativeProcessingRequiresSameRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if text, err := renderer.Render(ctx, doc); err != nil || text != "x" {
+	if _, err := firstProcessor.Process(ctx, doc); err == nil {
+		t.Fatal("closed runtime left its processor open")
+	}
+
+	if text, err := secondProcessor.Process(ctx, doc); err != nil || text != "x" {
 		t.Fatalf("cross-runtime result %q %v", text, err)
+	}
+
+	processor := prepare(t, second, markdown.Combine(textOutput, markdown.AST(), func(text string, got markdown.Document) (string, error) {
+		if got != doc {
+			return "", errors.New("replaced a compatible document from another runtime")
+		}
+
+		return text, nil
+	}))
+
+	if text, err := processor.Process(ctx, doc); err != nil || text != "x" {
+		t.Fatalf("cross-runtime processor result %q %v", text, err)
 	}
 }

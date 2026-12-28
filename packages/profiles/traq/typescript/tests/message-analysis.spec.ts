@@ -1,5 +1,9 @@
 import { defineNode } from '@traq-flavored-markdown/core'
-import type { NodeInput as Node } from '@traq-flavored-markdown/core/spi'
+import {
+  type DocumentTree,
+  type NodeInput as Node,
+  createDocument
+} from '@traq-flavored-markdown/core/spi'
 import {
   definitions,
   names
@@ -8,15 +12,20 @@ import { expect, test } from 'bun:test'
 
 import { analyzeMessage, endsWithStandaloneLink } from '../src/messages.js'
 import { schema } from '../src/nodes.js'
-import { createHtmlRenderer, createMessageView } from '../src/renderer/index.js'
+import {
+  createHtmlRenderer,
+  createMessageRenderers,
+  createMessageView
+} from '../src/renderer/index.js'
 import { messageRenderPlan } from '../src/views/plan.js'
 
 const permissiveSchema = schema.withUnknownNodes()
-const messageContext = permissiveSchema.createDocument.bind(permissiveSchema)
+const messageContext = (input: DocumentTree) =>
+  createDocument({ schema: permissiveSchema, input })
 const origin = 'https://q.example.test'
 const id = '00000000-0000-0000-0000-000000000001'
 const file = `${origin}/files/${id}`
-const views = createMessageView({ origin })
+const views = createMessageView({ origin, renderers: createMessageRenderers() })
 
 test('empty quote presentation still honors a node-bound child replacement', () => {
   const quote = {
@@ -35,59 +44,80 @@ test('empty quote presentation still honors a node-bound child replacement', () 
 })
 
 test('configure adds application handlers and replaces builtins', () => {
-  const annotation = defineNode('annotation', () => true)
-  const document = schema.extend([annotation]).createDocument({
-    source: '*',
-    children: [{ kind: 'annotation', data: {}, span: { start: 0, end: 1 } }]
+  const annotation = defineNode({ kind: 'annotation', data: () => true })
+  const document = createDocument({
+    schema: schema.extend({ definitions: [annotation] }),
+    input: {
+      source: '*',
+      children: [{ kind: 'annotation', data: {}, span: { start: 0, end: 1 } }]
+    }
   })
   const customized = createHtmlRenderer({
-    configure(handlers) {
-      handlers.add(annotation, (_, ctx) => ctx.element('mark', {}, 'original'))
-      handlers.replace(annotation, (_, ctx) =>
-        ctx.element('mark', {}, 'updated')
-      )
-      handlers.replace(definitions.Text, (_, ctx) =>
-        ctx.element('b', {}, 'text')
-      )
-    }
+    plugins: [
+      handlers => {
+        handlers.add(annotation, (_, ctx) =>
+          ctx.element('mark', {}, 'original')
+        )
+        handlers.replace(annotation, (_, ctx) =>
+          ctx.element('mark', {}, 'updated')
+        )
+        handlers.replace(definitions.Text, (_, ctx) =>
+          ctx.element('b', {}, 'text')
+        )
+      }
+    ]
   })
   expect(customized.render(document)).toBe('<mark>updated</mark>')
   expect(
     customized.render(
-      schema
-        .extend([annotation])
-        .createDocument({ source: 'x', children: [text('x', 0)] })
+      createDocument({
+        schema: schema.extend({ definitions: [annotation] }),
+        input: { source: 'x', children: [text('x', 0)] }
+      })
     )
   ).toBe('<b>text</b>')
 })
 
 test('message preparation includes custom inline roles before validating builtin parents', () => {
-  const annotation = defineNode('app.annotation', () => true, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  const annotation = defineNode({
+    kind: 'app.annotation',
+    data: () => true,
+    structure: {
+      role: 'inline',
+      children: { kind: 'leaf' }
+    }
   })
 
-  const input = schema.extend([annotation]).createDocument({
-    source: '',
-    children: [
-      {
-        kind: names.Paragraph,
-        data: {},
-        span: { start: 0, end: 0 },
-        children: [
-          { kind: annotation.kind, data: {}, span: { start: 0, end: 0 } }
-        ]
-      }
-    ]
+  const input = createDocument({
+    schema: schema.extend({ definitions: [annotation] }),
+    input: {
+      source: '',
+      children: [
+        {
+          kind: names.Paragraph,
+          data: {},
+          span: { start: 0, end: 0 },
+          children: [
+            { kind: annotation.kind, data: {}, span: { start: 0, end: 0 } }
+          ]
+        }
+      ]
+    }
   })
 
   const renderer = createMessageView({
     origin,
-    configure({ standard, condensed }) {
-      for (const handlers of [standard, condensed]) {
-        handlers.add(annotation, (_, ctx) => ctx.element('mark', {}, 'custom'))
+    renderers: createMessageRenderers({
+      plugins: {
+        shared: [
+          handlers => {
+            handlers.add(annotation, (_, ctx) =>
+              ctx.element('mark', {}, 'custom')
+            )
+          }
+        ]
       }
-    }
+    })
   })
 
   const configured = renderer.prepare(input)
@@ -130,20 +160,24 @@ test('nested rendering restores the outer link decisions', () => {
   let allowed = true
   let nested = false
   let inner: string | undefined
-  const view = createMessageView({
-    origin,
+  const renderers = createMessageRenderers({
     links: { validate: () => allowed },
-    configure({ standard }) {
-      standard.wrap(definitions.Link, (_node, _ctx, next) => {
-        if (!nested) {
-          nested = true
-          inner = view.renderer.render(document)
-        }
+    plugins: {
+      standard: [
+        standard => {
+          standard.wrap(definitions.Link, (_node, _ctx, next) => {
+            if (!nested) {
+              nested = true
+              inner = renderers.standard.render(document)
+            }
 
-        return next()
-      })
+            return next()
+          })
+        }
+      ]
     }
   })
+  const view = createMessageView({ origin, renderers })
 
   const outer = view.prepare(document)
   allowed = false
@@ -229,7 +263,7 @@ test('rejected links remain visible and do not produce cards', () => {
 
   const rejected = createMessageView({
     origin,
-    links: { validate: () => false }
+    renderers: createMessageRenderers({ links: { validate: () => false } })
   })
 
   const blocked = rejected.prepare(document)
@@ -265,7 +299,7 @@ test('condensed labels come from an overlay while explicit links retain markup',
   expect(condensed).toContain('>[[添付ファイル]]</a>')
   expect(condensed).not.toContain('>file</a>')
 
-  const context = messageContext(document)
+  const context = permissiveSchema.validate(document)
   const analysis = messageRenderPlan(analyzeMessage(context, origin))
 
   analysis.childText.set(

@@ -4,7 +4,11 @@ use syn::{Expr, Meta, Path, Token, punctuated::Punctuated};
 
 pub enum NodeOptions {
     Custom(Path),
-    Declared { role: Path, children: Children },
+    Declared {
+        role: Path,
+        parents: Vec<Path>,
+        children: Children,
+    },
 }
 
 pub enum Children {
@@ -15,26 +19,38 @@ pub enum Children {
 }
 
 impl NodeOptions {
-    pub fn child_type(&self) -> Option<&Path> {
-        match self {
+    pub fn referenced_types(&self) -> impl Iterator<Item = &Path> {
+        let (parents, child): (&[Path], _) = match self {
             Self::Declared {
+                parents,
                 children: Children::Type { path, .. },
                 ..
-            } => Some(path),
-            _ => None,
-        }
+            } => (parents, Some(path)),
+            Self::Declared { parents, .. } => (parents, None),
+            Self::Custom(_) => (&[], None),
+        };
+
+        parents.iter().chain(child)
     }
 
     pub fn structure(&self, ast: &TokenStream) -> TokenStream {
-        let (role, children) = match self {
-            Self::Declared { role, children } => (role, children),
+        let (role, parents, children) = match self {
+            Self::Declared {
+                role,
+                parents,
+                children,
+            } => (role, parents, children),
             Self::Custom(path) => return quote!(#path()),
         };
 
+        let parents = if parents.is_empty() {
+            quote!(::core::option::Option::None)
+        } else {
+            quote!(::core::option::Option::Some(&[#(#ast::PayloadType::of::<#parents>()),*]))
+        };
+
         let children = match children {
-            Children::Leaf => {
-                return quote!(const { &#ast::NodeStructure::leaf(#ast::NodeRole::#role) });
-            }
+            Children::Leaf => quote!(#ast::ChildStructure::Leaf),
             Children::Any => quote!(#ast::ChildStructure::Any),
 
             Children::Role(child) => quote!(#ast::ChildStructure::Roles {
@@ -48,13 +64,20 @@ impl NodeOptions {
             }),
         };
 
-        quote!(const { &#ast::NodeStructure { role: #ast::NodeRole::#role, children: #children } })
+        quote!(const {
+            &#ast::NodeStructure {
+                role: #ast::NodeRole::#role,
+                parents: #parents,
+                children: #children,
+            }
+        })
     }
 }
 
 impl syn::parse::Parse for NodeOptions {
     fn parse(input: syn::parse::ParseStream<'_>) -> syn::Result<Self> {
         let mut role = None;
+        let mut parents = vec![];
         let mut children = None;
         let mut child_type = None;
         let mut structure = None;
@@ -62,6 +85,31 @@ impl syn::parse::Parse for NodeOptions {
 
         for argument in Punctuated::<Meta, Token![,]>::parse_terminated(input)? {
             match argument {
+                Meta::List(list) if list.path.is_ident("parents") => {
+                    if !parents.is_empty() {
+                        return Err(syn::Error::new_spanned(list.path, "duplicate node option"));
+                    }
+
+                    let paths =
+                        list.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)?;
+                    if paths.is_empty() {
+                        return Err(syn::Error::new_spanned(
+                            list,
+                            "parents requires at least one type",
+                        ));
+                    }
+
+                    let mut unique = std::collections::BTreeSet::new();
+
+                    for path in paths {
+                        if !unique.insert(quote!(#path).to_string()) {
+                            return Err(syn::Error::new_spanned(path, "duplicate parent type"));
+                        }
+
+                        parents.push(path);
+                    }
+                }
+
                 Meta::Path(path) if path.is_ident("nonempty") => {
                     if nonempty {
                         return Err(syn::Error::new_spanned(path, "duplicate node option"));
@@ -100,7 +148,12 @@ impl syn::parse::Parse for NodeOptions {
         }
 
         if let Some(structure) = structure {
-            if role.is_some() || children.is_some() || child_type.is_some() || nonempty {
+            if role.is_some()
+                || !parents.is_empty()
+                || children.is_some()
+                || child_type.is_some()
+                || nonempty
+            {
                 return Err(input.error("a custom structure function owns all structural options"));
             }
 
@@ -121,6 +174,10 @@ impl syn::parse::Parse for NodeOptions {
             (None, None) => Children::Leaf,
         };
 
-        Ok(Self::Declared { role, children })
+        Ok(Self::Declared {
+            role,
+            parents,
+            children,
+        })
     }
 }

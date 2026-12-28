@@ -1,9 +1,9 @@
-use super::{BlockInput, BlockMatch, BlockProbe};
+use super::{BlockInput, BlockProbe, BlockStart};
 use crate::engine::{Budget, ParseError, Rule};
 use std::sync::Arc;
 
 type ParseRule =
-    dyn Fn(&BlockInput<'_>, &mut Budget) -> Result<Option<BlockMatch>, ParseError> + Send + Sync;
+    dyn Fn(&BlockInput<'_>, &mut Budget) -> Result<Option<BlockStart>, ParseError> + Send + Sync;
 
 type ProbeRule = dyn Fn(&BlockProbe<'_>) -> bool + Send + Sync;
 
@@ -19,7 +19,7 @@ pub type BlockRule = Rule<BlockDefinition>;
 impl BlockRule {
     pub fn new<F>(parse: F) -> Self
     where
-        F: Fn(&BlockInput<'_>, &mut Budget) -> Result<Option<BlockMatch>, ParseError>
+        F: Fn(&BlockInput<'_>, &mut Budget) -> Result<Option<BlockStart>, ParseError>
             + Send
             + Sync
             + 'static,
@@ -31,14 +31,27 @@ impl BlockRule {
         })
     }
 
-    /// Run after every ordinary block rule, including later extensions.
-    #[must_use]
-    pub fn fallback(mut self) -> Self {
-        self.implementation_mut().fallback = true;
-        self
+    /// Handle every line left unmatched by ordinary rules, including later extensions.
+    ///
+    /// ```compile_fail
+    /// use markdown_parser::rules::block::BlockRule;
+    /// let rule = BlockRule::fallback(|_, _| Ok(None));
+    /// ```
+    pub fn fallback<F>(parse: F) -> Self
+    where
+        F: Fn(&BlockInput<'_>, &mut Budget) -> Result<BlockStart, ParseError>
+            + Send
+            + Sync
+            + 'static,
+    {
+        Self::from(BlockDefinition {
+            parse: Arc::new(move |input, budget| parse(input, budget).map(Some)),
+            interrupt: None,
+            fallback: true,
+        })
     }
 
-    pub(in crate::engine) fn is_fallback(&self) -> bool {
+    pub fn is_fallback(&self) -> bool {
         self.implementation().fallback
     }
 
@@ -55,7 +68,7 @@ impl BlockRule {
         &self,
         input: &BlockInput<'_>,
         budget: &mut Budget,
-    ) -> Result<Option<BlockMatch>, ParseError> {
+    ) -> Result<Option<BlockStart>, ParseError> {
         (self.implementation().parse)(input, budget)
     }
 

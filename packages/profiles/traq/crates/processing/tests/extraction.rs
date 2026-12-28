@@ -171,12 +171,7 @@ fn aggregate_extraction_validates_each_node_once() {
 
     impl NodeData for Counted {
         fn structure() -> &'static markdown_ast::NodeStructure {
-            static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-                role: NodeRole::Opaque,
-                children: markdown_ast::ChildStructure::Any,
-            };
-
-            &STRUCTURE
+            const { &markdown_ast::NodeStructure::any(NodeRole::Opaque) }
         }
 
         fn payload_bytes(&self) -> usize {

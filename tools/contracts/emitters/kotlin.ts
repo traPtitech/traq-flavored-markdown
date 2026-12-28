@@ -1,20 +1,29 @@
 import { layout } from '../model/binary.ts'
-import { type ContractShape, normalizeContracts } from '../model/ir.ts'
 import {
-  type RawSchema,
-  shape as payloadShape,
-  typeName as schemaName
-} from '../model/schema.ts'
+  type ContractField,
+  type ContractShape,
+  type ResolvedSchema,
+  contractModule,
+  taggedVariants
+} from '../model/ir.ts'
+import { expandSchema } from '../model/schema.ts'
 import type { NodeStructure } from '../model/structure.ts'
 import { children, payloadFields } from './kotlin-payload.ts'
-import { definition, indent, quote, typeName } from './kotlin-types.ts'
+import {
+  checkKotlinNames,
+  definition,
+  indent,
+  quote,
+  typeName,
+  unionDefinition
+} from './kotlin-types.ts'
 import { lines, sourceFile } from './source.ts'
 
-type NodeEntry = { schema: RawSchema; structure: NodeStructure }
+type NodeEntry = { schema: ResolvedSchema; structure: NodeStructure }
 
 export function kotlinContracts(
   pkg: string,
-  schemas: RawSchema[],
+  schemas: ResolvedSchema[],
   options: {
     nodes?: Record<string, NodeEntry>
     ids?: readonly string[]
@@ -25,8 +34,9 @@ export function kotlinContracts(
   } = {}
 ) {
   const { nodes, internal = [], wireTypes = [], spans = [] } = options
-  const module = normalizeContracts(schemas)
+  const module = contractModule(schemas)
   const ids = new Set(options.ids)
+
   for (const name of ids) {
     const shape = module.definitions.get(name)?.shape
     if (
@@ -37,6 +47,7 @@ export function kotlinContracts(
       throw new Error('Incompatible Kotlin catalog ID: ' + name)
     }
   }
+
   // The SDK uses one Span serializer for all source ranges. Reject contract drift
   // before dropping the generated declarations for interchangeable ranges.
   for (const name of spans) {
@@ -58,12 +69,27 @@ export function kotlinContracts(
       throw new Error('Incompatible Kotlin source span: ' + name)
     }
   }
+
   const wireName = (name: string) =>
     wireTypes.includes(name) ? 'Wire' + name : typeName(name)
 
+  const declarations = [...module.definitions.values()].filter(
+    ({ name }) => !spans.includes(name) || wireTypes.includes(name)
+  )
+  checkKotlinNames(
+    declarations.map(({ name }) => wireName(name)),
+    'type names in ' + pkg
+  )
+
   let needsScalarCount = false
 
-  function mapped(shape: ContractShape): ContractShape {
+  function mappedField(field: ContractField): ContractField {
+    return { ...field, shape: mapped(field.shape) }
+  }
+
+  function mapped(
+    shape: ContractShape
+  ): Exclude<ContractShape, { kind: 'union' }> {
     switch (shape.kind) {
       case 'string':
         if (shape.minLength !== undefined || shape.maxLength !== undefined) {
@@ -80,38 +106,55 @@ export function kotlinContracts(
       case 'nullable':
         return { ...shape, inner: mapped(shape.inner) }
       case 'object':
-        return {
-          ...shape,
-          fields: shape.fields.map(f => ({ ...f, shape: mapped(f.shape) }))
-        }
+        return { ...shape, fields: shape.fields.map(mappedField) }
       case 'union':
-        return { ...shape, variants: shape.variants.map(mapped) }
+        throw new Error('Unsupported inline Kotlin shape: union')
       default:
         return shape
     }
   }
-  const definitions = Array.from(module.definitions, ([name, def]) => {
+
+  const definitions = declarations.map(def => {
+    const { name } = def
+
     if (ids.has(name)) {
       return lines(
         '@Serializable',
         '@JvmInline',
-        `value class ${name}(val value: Long) {`,
+        `value class ${wireName(name)}(val value: Long) {`,
         '    init {',
         '        require(value in 0..0xffffffffL)',
         '    }',
         '}'
       )
     }
-    if (spans.includes(name) && !wireTypes.includes(name)) return ''
+
+    const hidden = internal.includes(name) || wireTypes.includes(name)
+
+    if (def.shape.kind === 'union') {
+      const variants = taggedVariants(def.shape, module.definitions, name).map(
+        ({ tag, fields }) => ({ tag, fields: fields.map(mappedField) })
+      )
+
+      return unionDefinition(
+        wireName(name),
+        def.shape.discriminator,
+        variants,
+        hidden,
+        !nodes
+      )
+    }
+
     return definition(
       wireName(name),
       mapped(def.shape),
-      !!nodes && module.roots.includes(name),
-      internal.includes(name) || wireTypes.includes(name),
+      !!nodes && module.roots.some(root => root.name === name),
+      hidden,
       !nodes,
       options.companions?.[name]
     )
   })
+
   return sourceFile(
     lines(
       '// Generated from Rust contracts. Do not edit.',
@@ -137,8 +180,9 @@ export function kotlinContracts(
         const children = leaf
           ? ''
           : ', children: (DocumentBuilder.() -> Unit)? = null'
+
         return lines(
-          `fun DocumentBuilder.node(span: Span, payload: ${typeName(schemaName(schema))}${children}) =`,
+          `fun DocumentBuilder.node(span: Span, payload: ${typeName(schema.name)}${children}) =`,
           `    node(${quote(kind)}, span, payload${leaf ? '' : ', children'})`
         )
       }),
@@ -150,13 +194,18 @@ export function kotlinContracts(
             structure.children.kind === 'sequence'
               ? structure.children.arityField
               : undefined
-          const shape = payloadShape(schema)
+
+          const shape = expandSchema(schema)
           layout(shape) // Reject fields that cannot be represented by TFMB.
-          const name = typeName(schemaName(schema))
+
+          const name = typeName(schema.name)
           const fields = payloadFields(shape, name)
+
           return lines(
             `    ${quote(kind)} to nodeDefinition<${name}>(${quote(structure.role)}, ${children(structure.children)},`,
             indent(indent(`payload = ${fields},`)),
+            structure.parents &&
+              `        parents = listOf(${structure.parents.map(quote).join(', ')}),`,
             arity && `        arity = { it.${arity}.size },`,
             '    ),'
           )

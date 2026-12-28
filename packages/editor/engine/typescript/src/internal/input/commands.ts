@@ -7,8 +7,13 @@ import type {
   InputPart,
   ReferenceCodec
 } from '../../types.js'
-import { type DocumentRange, inputRange } from './coordinates.js'
+import { type DocumentRange, clampDocumentRange } from './coordinates.js'
 import { partsToInlineContent } from './document.js'
+
+/** An empty paste or completion must preserve the text it would replace. */
+export function hasInsertion<R>(parts: readonly InputPart<R>[]) {
+  return parts.some(part => part.type === 'reference' || part.text)
+}
 
 /** Only references scanned from the document can retain their source spelling. */
 function insertionParts<R>(
@@ -44,7 +49,7 @@ export function replaceInput<R>(
   value: EditorContentValue<R>,
   codec: ReferenceCodec<R> | undefined,
   singleLine: boolean,
-  origin: 'edit' | 'paste' | 'suggestion' = 'edit'
+  origin: 'edit' | 'paste' = 'edit'
 ) {
   const parts = insertionParts(value, singleLine)
   if (!parts.length && (from === to || origin !== 'edit')) return false
@@ -54,7 +59,7 @@ export function replaceInput<R>(
   const fragment = Fragment.fromArray(
     nodes.map(node => schema.nodeFromJSON(node))
   )
-  const selected = inputRange(transaction.doc, transaction.selection)
+  const selected = clampDocumentRange(transaction.doc, transaction.selection)
   const atSelection = selected.from === from && selected.to === to
 
   transaction.replaceWith(from, to, fragment)
@@ -70,17 +75,13 @@ export function replaceInput<R>(
   return true
 }
 
-export function createInputCommands<R>(options: {
+export function createPasteCommand<R>(options: {
   editor: () => Editor | undefined
   readonly: () => boolean
   singleLine: () => boolean
   codec: ReferenceCodec<R> | undefined
 }) {
-  function insert(
-    parts: readonly InputPart<R>[],
-    range: DocumentRange,
-    origin: 'paste' | 'suggestion'
-  ) {
+  return (parts: readonly InputPart<R>[], range: DocumentRange) => {
     const editor = options.editor()
     if (!editor || editor.isDestroyed || options.readonly()) return
 
@@ -92,18 +93,10 @@ export function createInputCommands<R>(options: {
         parts,
         options.codec,
         options.singleLine(),
-        origin
+        'paste'
       )
     ) {
       editor.view.dispatch(tr)
-      if (origin === 'suggestion' && !editor.isDestroyed) editor.view.focus()
     }
-  }
-
-  return {
-    insertParts: (parts: readonly InputPart<R>[], range: DocumentRange) =>
-      insert(parts, range, 'suggestion'),
-    pasteParts: (parts: readonly InputPart<R>[], range: DocumentRange) =>
-      insert(parts, range, 'paste')
   }
 }

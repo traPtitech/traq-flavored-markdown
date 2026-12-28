@@ -8,17 +8,18 @@ use markdown_parser::{GrammarBuilder, Parser};
 fn parser() -> Parser {
     let syntax = Syntax::default();
     let mut builder = GrammarBuilder::new();
-    builder.add(&syntax.plugin).unwrap();
+    syntax.register(&mut builder).unwrap();
     Parser::new(&builder.build().unwrap())
 }
 
 #[test]
 fn a_missing_container_prefix_does_not_rerun_child_start_rules() {
+    use markdown_parser::grammar::{PluginDeclaration, SyntaxPlugin};
     use markdown_parser::rules::block::BlockRule;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    let mut syntax = Syntax::default();
+    let syntax = Syntax::default();
     let starts = Arc::new(AtomicUsize::new(0));
     let observed = Arc::clone(&starts);
     let observer = BlockRule::new(move |input, _| {
@@ -31,9 +32,10 @@ fn a_missing_container_prefix_does_not_rerun_child_start_rules() {
         Ok(None)
     });
 
-    syntax.plugin.add(&observer);
     let mut builder = GrammarBuilder::new();
-    builder.add(&syntax.plugin).unwrap();
+    syntax.register(&mut builder).unwrap();
+    let plugin = SyntaxPlugin::from_rule(&PluginDeclaration::new("observer"), &observer);
+    builder.add(&plugin).unwrap();
     builder.before(&observer, &syntax.block.definition).unwrap();
     let parser = builder.build_parser().unwrap();
 
@@ -284,7 +286,7 @@ fn code_between_paragraphs_does_not_loosen_a_list_without_blank_lines() {
 fn reordered_rules_leave_zero_length_matches_for_the_next_candidate() {
     let syntax = Syntax::default();
     let mut builder = GrammarBuilder::new();
-    builder.add(&syntax.plugin).unwrap();
+    syntax.register(&mut builder).unwrap();
     builder
         .before(&syntax.block.list, &syntax.block.thematic)
         .unwrap();

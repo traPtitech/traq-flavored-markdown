@@ -1,15 +1,17 @@
-import type { Document, NodeVariant } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 import { MarkdownError, type Output } from '@traq-flavored-markdown/sdk'
 import {
-  type Runtime,
-  type WasmOperation,
-  type WasmSession,
-  nativeOutput
+  nativeOutput,
+  snapshotConfiguration
 } from '@traq-flavored-markdown/sdk/spi'
 
-import { operations, processingExtension } from './generated/abi.js'
 import {
+  operations,
+  processingExtension,
+  processingLimits
+} from './generated/abi.js'
+import {
+  type DocumentProjection,
   type MessageExtraction,
   type MessageExtractorOptions,
   type PlainTextRendererOptions,
@@ -41,6 +43,39 @@ const documentProjection = {
   operations
 }
 
+interface ProjectionOptions<T> {
+  name: string
+  kind: Extract<DocumentProjection, { options: unknown }>['kind']
+  validate(value: unknown): value is { origin?: string }
+  decode(value: unknown): T
+}
+
+const extraction: ProjectionOptions<MessageExtraction> = {
+  name: 'extractMessage',
+  kind: 'extract',
+  validate: isMessageExtractorOptions,
+  decode: decodeExtraction
+}
+
+const rendering: ProjectionOptions<string> = {
+  name: 'plainText',
+  kind: 'plainText',
+  validate: isPlainTextRendererOptions,
+  decode: decodeText
+}
+
+export function plainText(
+  options: PlainTextRendererOptions = {}
+): Output<string> {
+  return nativeOutput(configureProjection(rendering, options))
+}
+
+export function extractMessage(
+  options: MessageExtractorOptions = {}
+): Output<MessageExtraction> {
+  return nativeOutput(configureProjection(extraction, options))
+}
+
 export const references = Object.freeze({
   embeddingPlan: nativeOutput({
     ...documentProjection,
@@ -54,140 +89,47 @@ export const references = Object.freeze({
   })
 })
 
-export interface MessageExtractor
-  extends Disposable, Output<MessageExtraction> {
-  extract(document: Document): MessageExtraction
-  dispose(): void
-}
-
-export interface PlainTextRenderer extends Disposable, Output<string> {
-  render(document: Document): string
-  dispose(): void
-}
-
-export interface TraqProcessing {
-  createMessageExtractor(options?: MessageExtractorOptions): MessageExtractor
-  createPlainTextRenderer(options?: PlainTextRendererOptions): PlainTextRenderer
-}
-
-export type TraqRuntime<V extends NodeVariant = NodeVariant> = Pick<
-  Runtime<V>,
-  'capabilities' | 'compile' | 'dispose' | typeof Symbol.dispose
-> &
-  TraqProcessing
-
-export function attachProcessing(runtime: Runtime): TraqProcessing {
-  const processing: TraqProcessing = {
-    createMessageExtractor(options = {}) {
-      const { projection, run, dispose } = bindConsumer(
-        runtime,
-        operations.configureExtractor,
-        operations.extract,
-        'extract',
-        options,
-        isMessageExtractorOptions,
-        decodeExtraction
-      )
-      return nativeOutput(projection, {
-        extract: run,
-        dispose,
-        [Symbol.dispose]: dispose
-      })
-    },
-    createPlainTextRenderer(options = {}) {
-      const { projection, run, dispose } = bindConsumer(
-        runtime,
-        operations.configureRenderer,
-        operations.render,
-        'plainText',
-        options,
-        isPlainTextRendererOptions,
-        decodeText
-      )
-      return nativeOutput(projection, {
-        render: run,
-        dispose,
-        [Symbol.dispose]: dispose
-      })
-    }
-  }
-
-  return Object.freeze(processing)
-}
-
-function bindConsumer<T>(
-  runtime: Runtime,
-  configure: WasmOperation<'json'> & { readonly params: readonly [] },
-  operation: WasmOperation<'document'> & { readonly params: readonly [] },
-  kind: string,
-  input: { origin?: string },
-  validate: (options: unknown) => options is { origin?: string },
-  decode: (value: unknown) => T
+function configureProjection<T>(
+  projection: ProjectionOptions<T>,
+  input: unknown
 ) {
-  runtime.checkOpen(configure.name)
-  if (!runtime.supportsExtension(processingExtension)) {
-    throw new MarkdownError(
-      {
-        code: 'contract_mismatch',
-        message: 'Wasm processing extension is unavailable'
-      },
-      configure.name
-    )
+  const operation = projection.name
+  let options: unknown
+
+  try {
+    options = snapshotConfiguration(input)
+  } catch (cause) {
+    if (cause instanceof MarkdownError) throw cause.withOperation(operation)
+    throw cause
   }
 
-  const options = runtime.snapshotConfiguration(input)
-  if (!validate(options)) {
+  if (!projection.validate(options)) {
     throw new MarkdownError(
       { code: 'invalid_request', message: 'Invalid processing options' },
-      configure.name
+      operation
     )
   }
 
-  if (utf8ByteLength(options.origin ?? '') > 2048) {
+  const originBytes = utf8ByteLength(options.origin ?? '')
+
+  if (originBytes > processingLimits.originBytes) {
     throw new MarkdownError(
       {
         code: 'resource_limit',
         resource: 'origin_bytes',
+        limit: processingLimits.originBytes,
+        actual: originBytes,
         message: 'Origin byte limit exceeded'
       },
-      configure.name
+      operation
     )
   }
 
-  let session: WasmSession | undefined
-  let disposed = false
-
-  function check() {
-    runtime.checkOpen(operation.name)
-    if (disposed) {
-      throw new MarkdownError(
-        { code: 'disposed', message: 'Processor is disposed' },
-        operation.name
-      )
-    }
-  }
-
-  const projection = {
+  return {
     ...documentProjection,
-    runtime,
-    request: { kind, options },
-    decode,
-    check
+    request: { kind: projection.kind, options },
+    decode: projection.decode
   }
-
-  function run(document: Document) {
-    check()
-    session ??= runtime.openExtension(processingExtension, configure, options)
-    return session.call(operation, document, decode)
-  }
-
-  function dispose() {
-    disposed = true
-    session?.dispose()
-    session = undefined
-  }
-
-  return { projection, run, dispose }
 }
 
 function decodeExtraction(value: unknown): MessageExtraction {

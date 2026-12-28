@@ -80,6 +80,8 @@ impl std::fmt::Debug for PayloadType {
 #[derive(Clone, Debug)]
 pub struct NodeStructure {
     pub role: NodeRole,
+    /// A nonempty set of permitted direct parents. Only unrestricted nodes may be roots.
+    pub parents: Option<&'static [PayloadType]>,
     pub children: ChildStructure,
 }
 
@@ -106,8 +108,13 @@ pub enum ChildStructure {
 impl NodeStructure {
     /// Explicitly opt an opaque payload into unrestricted children.
     pub const fn opaque() -> Self {
+        Self::any(NodeRole::Opaque)
+    }
+
+    pub const fn any(role: NodeRole) -> Self {
         Self {
-            role: NodeRole::Opaque,
+            role,
+            parents: None,
             children: ChildStructure::Any,
         }
     }
@@ -115,6 +122,7 @@ impl NodeStructure {
     pub const fn leaf(role: NodeRole) -> Self {
         Self {
             role,
+            parents: None,
             children: ChildStructure::Leaf,
         }
     }
@@ -122,6 +130,7 @@ impl NodeStructure {
     pub fn roles(role: NodeRole, child: NodeRole) -> Self {
         Self {
             role,
+            parents: None,
             children: ChildStructure::Roles {
                 roles: vec![child].into(),
                 nonempty: false,
@@ -132,11 +141,49 @@ impl NodeStructure {
     pub fn children<T: NodeData>(role: NodeRole, nonempty: bool) -> Self {
         Self {
             role,
+            parents: None,
             children: ChildStructure::Types {
                 types: vec![PayloadType::of::<T>()].into(),
                 nonempty,
             },
         }
+    }
+
+    /// Resolve aliases by native identity before validating or exporting a parent constraint.
+    pub fn parent_types(&self) -> Result<Option<&'static [PayloadType]>, PayloadError> {
+        let Some(parents) = self.parents else {
+            return Ok(None);
+        };
+
+        if parents.is_empty() {
+            return Err(PayloadError::new("at least one allowed parent type"));
+        }
+
+        for (index, parent) in parents.iter().enumerate() {
+            if parents[..index]
+                .iter()
+                .any(|other| other.id() == parent.id())
+            {
+                return Err(
+                    PayloadError::new("distinct allowed parent types").actual(parent.name())
+                );
+            }
+        }
+
+        Ok(Some(parents))
+    }
+
+    pub(crate) fn validate_parent(&self, parent: Option<&NodeInput>) -> Result<(), PayloadError> {
+        let Some(allowed) = self.parent_types()? else {
+            return Ok(());
+        };
+
+        if parent.is_some_and(|node| allowed.iter().any(|kind| kind.matches(node))) {
+            return Ok(());
+        }
+
+        Err(PayloadError::new("an allowed direct parent")
+            .actual(parent.map_or("document root", NodeInput::payload_type_name)))
     }
 
     /// Validate immediate children. An arity accessor for a different payload

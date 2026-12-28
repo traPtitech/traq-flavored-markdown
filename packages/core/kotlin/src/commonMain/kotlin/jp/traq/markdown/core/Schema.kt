@@ -40,5 +40,6 @@ class DocumentSchema(
     internal fun requireDefinition(
         kind: String,
         path: String,
-    ): NodeDefinition = definitions[kind] ?: throw ValidationError("$path.kind", "Unknown node kind: $kind")
+        span: Span,
+    ): NodeDefinition = definitions[kind] ?: throw ValidationError("$path.kind", "Unknown node kind: $kind", span = span)
 }

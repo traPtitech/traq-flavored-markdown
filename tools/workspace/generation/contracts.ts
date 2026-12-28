@@ -1,10 +1,12 @@
 import path from 'node:path'
 
+import { commonmarkSyntax } from '../../contracts/emitters/commonmark-syntax.ts'
 import { goFrame } from '../../contracts/emitters/frame.ts'
 import { goNodes as contractGoNodes } from '../../contracts/emitters/go.ts'
 import { kotlinContracts } from '../../contracts/emitters/kotlin.ts'
 import { nodeFiles } from '../../contracts/emitters/nodes.ts'
 import { block, lines, sourceFile } from '../../contracts/emitters/source.ts'
+import { spoilerOptions } from '../../contracts/emitters/spoiler-options.ts'
 import { readManifest, runCommand } from '../../contracts/io/io.ts'
 import { OutputManifest } from '../../contracts/io/output-manifest.ts'
 import {
@@ -13,11 +15,13 @@ import {
   nodeGroup,
   nodeGroups
 } from '../../contracts/model/groups.ts'
+import { strings } from '../../contracts/model/input.ts'
+import type { ResolvedSchema } from '../../contracts/model/ir.ts'
 import {
   parseCoreManifest,
   parseNodeManifest
 } from '../../contracts/model/manifest.ts'
-import type { RawSchema } from '../../contracts/model/schema.ts'
+import { readJson } from '../infrastructure/json.ts'
 import {
   cargoTargetDirectory,
   kotlinSource,
@@ -46,7 +50,10 @@ export async function planCoreContracts() {
     input
   ])
 
-  const { limits } = await readManifest(input, parseCoreManifest)
+  const { documentFormat, limits } = await readManifest(
+    input,
+    parseCoreManifest
+  )
   const plan = new OutputManifest()
 
   plan.add(
@@ -93,7 +100,11 @@ export async function planCoreContracts() {
     )
   )
 
-  plan.add('core', 'packages/core/go/contract/generated_frame.go', goFrame())
+  plan.add(
+    'core',
+    'packages/core/go/contract/generated_frame.go',
+    goFrame(documentFormat)
+  )
   return plan
 }
 
@@ -103,6 +114,7 @@ async function generateContractGroup(
 ) {
   const destination = packageOutputRoot(packageName)
   const metadata = nodeGroup(group)
+
   if (metadata.owner !== packageName) {
     throw new Error(
       `Node contract group ${group} does not belong to ${packageName}`
@@ -130,9 +142,9 @@ async function generateContractGroup(
   assertNodeGroup(group, manifest.nodes)
   const goPath = path.join(destination, metadata.goGeneratedPath)
 
-  const entries: [string, RawSchema][] = Object.entries(manifest.nodes).map(
-    ([key, node]) => [key, node.schema]
-  )
+  const entries: [string, ResolvedSchema][] = Object.entries(
+    manifest.nodes
+  ).map(([key, node]) => [key, node.schema])
 
   const plan = new OutputManifest()
 
@@ -162,6 +174,7 @@ async function generateContractGroup(
   )
 
   const typescript = nodeFiles(manifest).get(`${group}.ts`)
+
   if (typescript === undefined) {
     throw new Error('Missing TypeScript node group: ' + group)
   }
@@ -174,6 +187,49 @@ async function generateContractGroup(
     ),
     typescript
   )
+
+  const root = path.relative(repositoryRoot, destination)
+
+  if (group === 'traq') {
+    const options = spoilerOptions(
+      await readJson(path.join(input, 'spoiler.json'))
+    )
+    plan.add(
+      packageName,
+      path.join(root, 'typescript/src/generated/spoiler.ts'),
+      options.typescript
+    )
+    plan.add(
+      packageName,
+      path.join(root, 'go/generated_spoiler.go'),
+      options.go
+    )
+    plan.add(
+      packageName,
+      kotlinSource(packageName, 'plugins/traq/GeneratedSpoiler.kt'),
+      options.kotlin
+    )
+  }
+
+  if (group === 'commonmark') {
+    const members = strings(
+      await readJson(path.join(input, 'syntax.json')),
+      'syntax'
+    )
+    const syntax = commonmarkSyntax(members)
+
+    plan.add(
+      packageName,
+      path.join(root, 'typescript/src/syntax.ts'),
+      syntax.typescript
+    )
+    plan.add(packageName, path.join(root, 'go/syntax.go'), syntax.go)
+    plan.add(
+      packageName,
+      kotlinSource(packageName, 'plugins/commonmark/Syntax.kt'),
+      syntax.kotlin
+    )
+  }
 
   return plan
 }

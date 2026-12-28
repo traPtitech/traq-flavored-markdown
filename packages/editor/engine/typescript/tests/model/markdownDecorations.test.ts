@@ -10,6 +10,18 @@ import { configure, create } from './previewFixture.js'
 installInputEditorFixture()
 
 describe('Markdown decorations', () => {
+  it.each(['> ---\n> foo', '> ---\r\n> foo', '> 1. ---\n>    foo'])(
+    'decorates only the rule before a continuation prefix in %j',
+    original => {
+      const editor = create(original)
+      configure(editor, { enabled: true })
+
+      const rules = editor.view.dom.querySelectorAll('.markdown-input-rule')
+      expect([...rules].map(rule => rule.textContent)).toEqual(['---'])
+      expect(source(editor)).toBe(original)
+    }
+  )
+
   it('shows one quote bar per parsed depth on explicit and lazy continuation lines', () => {
     const original = '> > **first _nested_**\n> second\n\nplain'
     const editor = create(original)

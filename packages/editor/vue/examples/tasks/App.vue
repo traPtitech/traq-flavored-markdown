@@ -13,7 +13,7 @@
       data-testid="task-input"
     >
       <template
-        #suggestions="{ popupId, optionId, items, activeIndex, select }"
+        #suggestions="{ popupId, optionId, items, activeIndex, confirm }"
       >
         <ul :id="popupId" role="listbox" aria-label="Tasks">
           <li
@@ -24,7 +24,7 @@
             tabindex="-1"
             :aria-selected="index === activeIndex"
             @mousedown.prevent
-            @click="select(index)"
+            @click="confirm(index)"
           >
             {{ item.label }}
           </li>
@@ -37,13 +37,13 @@
 </template>
 
 <script setup lang="ts">
+import { isLiteralSource } from '@traq-flavored-markdown/editor-traq'
 import {
   type InputPart,
   MarkdownEditor,
   type MarkdownServices,
   createEditorConfig
 } from '@traq-flavored-markdown/editor-vue'
-import { isLiteralSource } from '@traq-flavored-markdown/traq/editor'
 import { ref } from 'vue'
 
 import { type Task, taskCodec, tasks } from './tasks.js'

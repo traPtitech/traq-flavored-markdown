@@ -1,4 +1,8 @@
-import { FlatInput, documentLimits } from '@traq-flavored-markdown/core/spi'
+import {
+  FlatInput,
+  createDocument,
+  documentLimits
+} from '@traq-flavored-markdown/core/spi'
 import type {
   DocumentSchema,
   NodeVariant
@@ -6,10 +10,11 @@ import type {
 
 import { abiExports, operations } from '../generated/abi.js'
 import { compileSession } from './compiled.js'
-import { MarkdownError } from './errors.js'
+import { MarkdownError, runOperation } from './errors.js'
 import type { Grammar } from './grammar.js'
-import { encodeRequest } from './json.js'
-import { checkConfiguration, createRequestEncoder } from './operation-codecs.js'
+import { snapshotConfiguration as snapshotRequest } from './json.js'
+import { checkConfiguration, createRequestCodecs } from './operation-codecs.js'
+import { prepareProcessor } from './processor.js'
 import { createTransport } from './transport.js'
 import type {
   Runtime,
@@ -92,7 +97,11 @@ export async function createRuntime<V extends NodeVariant>(
     payloadBytes: documentLimits.payloadBytes
   }
 
-  const encode = createRequestEncoder(schema, metadata, snapshotLimits)
+  const { encode, validateDocument } = createRequestCodecs(
+    schema,
+    metadata,
+    snapshotLimits
+  )
   const decodeConfiguration = (value: unknown) =>
     checkConfiguration(value, metadata.contractId)
 
@@ -116,8 +125,9 @@ export async function createRuntime<V extends NodeVariant>(
       findExtensionExports(extension) !== undefined,
 
     openExtension(extension, configure, options) {
+      assertOpen(configure.name)
+
       return instantiate(
-        assertOpen(configure.name),
         configure,
         options,
         requireExtensionExport(extension, configure)
@@ -133,6 +143,13 @@ export async function createRuntime<V extends NodeVariant>(
         decodeDocument,
         requireExtensionExport
       })
+    },
+
+    prepare(output) {
+      return prepareProcessor(
+        { runtime, validateDocument, requireExtensionExport },
+        output
+      )
     },
 
     dispose() {
@@ -186,17 +203,17 @@ export async function createRuntime<V extends NodeVariant>(
       throw new TypeError('Expected a Grammar')
     }
 
-    return instantiate(
-      assertOpen(operations.configureGrammar.name),
-      operations.configureGrammar,
-      grammar.configuration(),
-      parserExports
+    assertOpen('compile')
+    const configuration = grammar.configuration()
+
+    return runOperation('compile', () =>
+      instantiate(operations.configureGrammar, configuration, parserExports)
     )
   }
 
   function decodeDocument(value: unknown) {
     if (!isDocument(value)) throw new TypeError('Malformed Wasm document')
-    return schema.createDocument(value, { limits: snapshotLimits })
+    return createDocument({ schema, input: value, limits: snapshotLimits })
   }
 
   function assertOpen(operation: string): WebAssembly.Module {
@@ -211,19 +228,19 @@ export async function createRuntime<V extends NodeVariant>(
   }
 
   function snapshotConfiguration(options: unknown): unknown {
-    // Recovery must replay the same wire data without reading host accessors.
-    return JSON.parse(encodeRequest(options, metadata.limits.inputBytes))
+    return snapshotRequest(options, metadata.limits.inputBytes)
   }
 
   function instantiate(
-    module: WebAssembly.Module,
     operation: WasmOperation<'json'> & { readonly params: readonly [] },
     options: unknown,
     exports: WasmExports
   ) {
     const snapshot = snapshotConfiguration(options)
+
+    // Reading caller-owned settings can dispose the runtime.
     const instance = createTransport(
-      module,
+      assertOpen(operation.name),
       encode,
       metadata,
       exports,
@@ -231,14 +248,14 @@ export async function createRuntime<V extends NodeVariant>(
       session => session.call(operation, snapshot, decodeConfiguration)
     )
 
+    instances.add(instance)
+
     try {
       instance.call(operation, snapshot, decodeConfiguration)
     } catch (error) {
       instance.dispose()
       throw error
     }
-
-    instances.add(instance)
 
     return instance
   }

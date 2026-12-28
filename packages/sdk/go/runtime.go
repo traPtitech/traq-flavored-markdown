@@ -172,7 +172,7 @@ func (g *CompiledGrammar) Close() error {
 func (r *Runtime) Compile(ctx context.Context, grammar Grammar) (*CompiledGrammar, error) {
 	instance, err := r.configure(ctx, operationConfigureGrammar, grammar.Configuration())
 	if err != nil {
-		return nil, err
+		return nil, binding.WithOperation(err, "compile")
 	}
 
 	return &CompiledGrammar{instance: instance, layout: r.layout, payloads: r.payloads, extensions: r.extensions}, nil

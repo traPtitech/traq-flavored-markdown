@@ -1,12 +1,13 @@
-import type { DeepReadonly, Node, NodeVariant } from './ast.js'
-import { object } from './validation.js'
-
-export type { NodeVariant } from './ast.js'
+import type { DeepReadonly, Node, NodeVariant } from './tree.js'
+import { type Check, type Shape, fields, object } from './validation.js'
 
 export type NodeRole = 'block' | 'inline' | 'structural' | 'opaque'
 
 export interface NodeStructure {
   readonly role: NodeRole
+
+  /** When present, require a direct parent declared by the active schema. */
+  readonly parents?: readonly string[] | undefined
 
   readonly children:
     | { readonly kind: 'leaf' | 'any' }
@@ -36,11 +37,27 @@ export function isOwnedDefinition(value: NodeDefinition): boolean {
   return ownedDefinitions.has(value)
 }
 
+function snapshotParents(input: readonly string[]): readonly string[] {
+  const kinds = Array.isArray(input) ? [...input] : undefined
+
+  if (
+    !kinds?.length ||
+    kinds.some(kind => typeof kind !== 'string' || !kind) ||
+    new Set(kinds).size !== kinds.length
+  ) {
+    throw new TypeError('Invalid node parent constraint')
+  }
+
+  return Object.freeze(kinds.sort())
+}
+
 /** Copy declaration metadata so later mutations cannot change a validation contract. */
-function snapshotStructure(value: NodeStructure): NodeStructure {
+function snapshotStructure(value: StructureInput): NodeStructure {
   if (!value) throw new TypeError('Invalid node structure')
 
-  const { role, children } = value
+  const { role, children: inputChildren, parents } = value
+  const children =
+    typeof inputChildren === 'string' ? { kind: inputChildren } : inputChildren
 
   if (!roles.has(role) || !children) {
     throw new TypeError('Invalid node structure')
@@ -117,7 +134,11 @@ function snapshotStructure(value: NodeStructure): NodeStructure {
       throw new TypeError('Invalid node child constraint')
   }
 
-  return Object.freeze({ role, children: Object.freeze(copy) })
+  return Object.freeze({
+    role,
+    ...(parents === undefined ? {} : { parents: snapshotParents(parents) }),
+    children: Object.freeze(copy)
+  })
 }
 
 /** The shared identity and payload validator for a node kind. */
@@ -128,25 +149,66 @@ export interface NodeDefinition<K extends NodeVariant = NodeVariant> {
   is<T extends NodeVariant>(node: T): node is T & DeepReadonly<K>
 }
 
+type StructureInput = Omit<NodeStructure, 'children'> & {
+  readonly children: NodeStructure['children'] | 'leaf' | 'any'
+}
+
+interface NodeOptions<Kind extends string, Data> {
+  readonly kind: Kind
+  readonly data: Data
+  readonly structure?: StructureInput
+}
+
+function payloadValidator(data: Check | Record<string, Check>): Check {
+  if (typeof data === 'function') return data
+  if (!object(data)) throw new TypeError('Expected a node data validator')
+
+  const prototype = Object.getPrototypeOf(data)
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new TypeError('Expected a plain record of node data validators')
+  }
+
+  const required: Record<string, Check> = Object.create(null)
+
+  for (const key of Reflect.ownKeys(data)) {
+    const field = Object.getOwnPropertyDescriptor(data, key)
+    if (
+      typeof key !== 'string' ||
+      !field?.enumerable ||
+      !('value' in field) ||
+      typeof field.value !== 'function'
+    ) {
+      throw new TypeError('Expected a validator for each node data field')
+    }
+
+    required[key] = field.value
+  }
+
+  return value => fields(value, required)
+}
+
 export function defineNode<Kind extends string, Data>(
-  kind: Kind,
-  validateData: (data: unknown) => data is Data,
-  structure?: NodeStructure
+  options: NodeOptions<Kind, (data: unknown) => data is Data>
 ): NodeDefinition<{ kind: Kind; data: Data }>
-export function defineNode(
-  kind: string,
-  validateData: (data: unknown) => boolean,
-  structure?: NodeStructure
-): NodeDefinition
-export function defineNode(
-  kind: string,
-  validateData: (data: unknown) => boolean,
-  structure: NodeStructure = { role: 'opaque', children: { kind: 'any' } }
-): NodeDefinition {
-  if (typeof kind !== 'string' || typeof validateData !== 'function') {
+export function defineNode<
+  Kind extends string,
+  Fields extends Record<string, Check>
+>(
+  options: NodeOptions<Kind, Fields>
+): NodeDefinition<{ kind: Kind; data: Shape<Fields> }>
+export function defineNode<Kind extends string>(
+  options: NodeOptions<Kind, Check>
+): NodeDefinition<{ kind: Kind; data: unknown }>
+export function defineNode({
+  kind,
+  data,
+  structure = { role: 'opaque', children: 'any' }
+}: NodeOptions<string, Check | Record<string, Check>>): NodeDefinition {
+  if (typeof kind !== 'string' || !kind) {
     throw new TypeError('Expected node kind and payload validator')
   }
 
+  const validateData = payloadValidator(data)
   const definition = Object.freeze({
     kind,
     validateData,
@@ -164,13 +226,23 @@ export function defineNode(
 export type DefinedNode<D extends NodeDefinition> =
   D extends NodeDefinition<infer K> ? Node & DeepReadonly<K> : never
 
-/** Evaluate the same child constraints used by native and generated consumers. */
+/** Evaluate the same placement constraints used by native and generated consumers. */
 export function validateStructure(
   node: Node,
-  structures: ReadonlyMap<string, NodeStructure>
+  parentKind: string | undefined,
+  { parents, children: rule }: NodeStructure,
+  definitions: ReadonlyMap<string, NodeDefinition>
 ): void {
-  const rule = structures.get(node.kind)?.children
-  if (!rule || rule.kind === 'any') return
+  if (
+    parents &&
+    (parentKind === undefined ||
+      !definitions.has(parentKind) ||
+      !parents.includes(parentKind))
+  ) {
+    throw new TypeError('Invalid node parent: ' + node.kind)
+  }
+
+  if (rule.kind === 'any') return
 
   const children = node.children ?? []
   let valid: boolean
@@ -183,7 +255,9 @@ export function validateStructure(
       valid =
         (!rule.nonempty || children.length > 0) &&
         children.every(child =>
-          rule.roles.includes(structures.get(child.kind)?.role ?? 'opaque')
+          rule.roles.includes(
+            definitions.get(child.kind)?.structure.role ?? 'opaque'
+          )
         )
 
       break

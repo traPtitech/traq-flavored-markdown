@@ -4,13 +4,13 @@ import { selection } from '../selection.js'
 import type {
   EditorContentValue,
   EditorEdit,
-  EditorRange,
   EditorSnapshot,
+  ProjectedRange,
   ReferenceCodec
 } from '../types.js'
 import { replaceInput } from './input/commands.js'
 import {
-  checkedDocumentRange,
+  checkedProjectedToDocumentRange,
   toDocumentPosition
 } from './input/coordinates.js'
 import { applyMarkdownLineBreak } from './markdown/lineBreak.js'
@@ -42,9 +42,13 @@ export function createDraft<R>(
     return current !== previous
   }
 
-  function replace(range: EditorRange, value: EditorContentValue<R>) {
+  function replace(range: ProjectedRange, value: EditorContentValue<R>) {
     if (!active()) return false
-    const target = checkedDocumentRange(current.document.text, range)
+    const target = checkedProjectedToDocumentRange(
+      current.document.projectedText,
+      range
+    )
+
     return (
       replaceInput(transaction, target, value, codec, singleLine) && changed()
     )
@@ -60,7 +64,10 @@ export function createDraft<R>(
     replace,
     setSelection({ anchor, head }) {
       if (!active()) return false
-      checkedDocumentRange(current.document.text, selection.range(anchor, head))
+      checkedProjectedToDocumentRange(
+        current.document.projectedText,
+        selection.range(anchor, head)
+      )
       transaction.setSelection(
         TextSelection.create(
           transaction.doc,

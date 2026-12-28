@@ -1,4 +1,7 @@
-use super::{BuildError, GrammarBuilder, Parser, SyntaxPlugin};
+use super::{
+    BuildError, GrammarBuilder, Parser, SyntaxPlugin,
+    block::{BlockRule, BlockStart},
+};
 use markdown_ast::{NodeData, NodeRole};
 use markdown_definitions::PluginDeclaration as Declaration;
 
@@ -8,12 +11,7 @@ struct Text(String);
 
 impl NodeData for Text {
     fn structure() -> &'static markdown_ast::NodeStructure {
-        static STRUCTURE: markdown_ast::NodeStructure = markdown_ast::NodeStructure {
-            role: NodeRole::Inline,
-            children: markdown_ast::ChildStructure::Any,
-        };
-
-        &STRUCTURE
+        const { &markdown_ast::NodeStructure::any(NodeRole::Inline) }
     }
 
     fn payload_bytes(&self) -> usize {
@@ -25,6 +23,12 @@ fn grammar_plugin(declaration: &Declaration) -> SyntaxPlugin {
     let mut plugin = SyntaxPlugin::new(declaration);
 
     plugin.text(Text);
+    plugin.add(BlockRule::fallback(|input, _| {
+        input
+            .leaf(input.start + 1, Text(input.current().into()).into())
+            .map(BlockStart::Complete)
+    }));
+
     plugin
 }
 
@@ -43,11 +47,18 @@ fn shared_declaration_hierarchy_survives_its_original_owners() {
     let mut builder = GrammarBuilder::new();
     builder.add(&plugin).unwrap();
 
-    let grammar = builder.build().unwrap();
+    let resolved = builder.resolve().unwrap();
 
-    assert!(grammar.describe().contains("generic/github/links"));
+    assert!(resolved.describe().contains("generic/github/links"));
 
-    let doc = Parser::new(&grammar).parse_inline("ordinary text").unwrap();
+    let rules = resolved.compile();
+    assert_eq!(rules, rules.clone());
+    assert_ne!(rules, builder.build().unwrap());
+
+    drop(builder);
+    drop(plugin);
+
+    let doc = Parser::new(&rules).parse_inline("ordinary text").unwrap();
 
     assert_eq!(
         doc.children().next().unwrap().payload::<Text>(),
@@ -85,13 +96,13 @@ fn duplicate_checks_use_the_selected_shared_namespaces() {
         .add(&SyntaxPlugin::new(&nested.plugin("base")))
         .unwrap();
 
-    assert!(builder.clone().build().is_ok());
+    assert!(builder.build().is_ok());
 
     // A separate, identically named root is a different symbol, and conflicts
     // only once it is actually included in the composition.
     let other = Declaration::group("generic");
 
-    assert!(builder.clone().build().is_ok());
+    assert!(builder.build().is_ok());
 
     builder
         .add(&SyntaxPlugin::new(&other.plugin("another")))

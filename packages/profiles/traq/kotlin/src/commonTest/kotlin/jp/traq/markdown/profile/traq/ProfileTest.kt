@@ -10,8 +10,7 @@ import jp.traq.markdown.plugins.commonmark.Syntax.CORE
 import jp.traq.markdown.plugins.extensions.*
 import jp.traq.markdown.plugins.extensions.Syntax.MATH
 import jp.traq.markdown.plugins.traq.*
-import jp.traq.markdown.plugins.traq.Syntax.SPOILER
-import jp.traq.markdown.plugins.traq.Syntax.SPOILER_BANG
+import jp.traq.markdown.plugins.traq.Syntax
 import jp.traq.markdown.plugins.traq.Syntax.STAMP
 import kotlin.test.*
 
@@ -33,18 +32,24 @@ class ProfileTest {
 
     @Test
     fun v1AndCustomGrammarsShareTheProfileOrder() {
+        val spoiler = Syntax.spoiler()
+        val bang = Syntax.spoiler(SpoilerOptions(delimiter = SpoilerDelimiter.BANG))
+        assertNull(spoiler.variant)
+        assertEquals("bang", bang.variant)
+
         assertEquals("traq/v1", v1.order)
         assertContains(v1.plugins, CORE)
         assertContains(v1.plugins, STAMP)
-        assertContains(v1.plugins, SPOILER_BANG)
-        assertEquals(v1, v1.with(SPOILER))
+        assertContains(v1.plugins, bang)
+        assertEquals(v1, v1.with(spoiler))
         assertEquals(v1, v1.without(MATH).with(MATH))
 
-        val custom = grammarOf(MATH, CORE, SPOILER)
+        val custom = grammarOf(MATH, CORE, spoiler)
         assertEquals(v1.order, custom.order)
-        assertEquals(grammarOf(CORE, SPOILER, MATH), custom)
-        assertContains(custom.plugins, SPOILER)
-        assertEquals(grammarOf(SPOILER_BANG, CORE, MATH), custom.with(SPOILER_BANG))
+        assertEquals(grammarOf(CORE, spoiler, MATH), custom)
+        assertContains(custom.plugins, spoiler)
+        assertEquals(grammarOf(bang, CORE, MATH, spoiler), custom.with(bang))
+        assertEquals(custom, custom.with(bang).without(spoiler).with(spoiler))
     }
 
     @Test

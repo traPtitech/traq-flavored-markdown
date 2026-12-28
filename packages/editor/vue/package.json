@@ -50,6 +50,7 @@
     "@tiptap/pm": "3.35.3",
     "@traq-flavored-markdown/editor": "workspace:*",
     "@traq-flavored-markdown/editor-core": "workspace:*",
+    "@traq-flavored-markdown/editor-traq": "workspace:*",
     "@traq-flavored-markdown/traq": "workspace:*",
     "@vitejs/plugin-vue": "6.1.2",
     "@vue/test-utils": "2.6.0",

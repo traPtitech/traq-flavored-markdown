@@ -7,12 +7,12 @@ can also run in a worker or on the server.
 ## Plan an edit
 
 Use a parser with `ast.withSyntax()` when an operation needs Markdown context.
-The traQ profile supplies the container, list and literal rules.
+The [traQ adapter](../traq) supplies the container, list and literal rules.
 
 ```ts
 import { planLineBreak } from '@traq-flavored-markdown/editor-core'
+import { analyzeForEditing } from '@traq-flavored-markdown/editor-traq'
 import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
-import { analyzeForEditing } from '@traq-flavored-markdown/traq/editor'
 
 using runtime = await createRuntime()
 using grammar = runtime.compile(v1)
@@ -44,7 +44,10 @@ inside surrogate pairs.
 `createEditingAnalyzer` interprets the syntax facts of a parsed document. Supply
 the roles of quote, list and literal nodes, the quote prefix and a function
 for continuing or nesting list markers. The result retains AST nodes, disjoint
-marker and content ranges, and the prefixes of each line.
+marker and content ranges, and the prefixes of each line. `EditorNode.range`
+covers the AST span. `EditorNode.display` provides the range, content and
+markers for decorations, ending before the line break and the next line's
+container prefixes.
 
 `MarkdownServices<Host>` combines analysis and a renderer that mounts an inline
 preview into a host. A browser editor supplies an `HTMLElement` as the host.

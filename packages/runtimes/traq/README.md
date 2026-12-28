@@ -45,6 +45,11 @@ The host serializes calls on the instance through response validation.
    Dropping an evicted plan succeeds. A successful grammar configuration
    replaces the entire cache.
 
+For existing documents, use a separate instance. `configure_processor()` takes
+the ordered jobs with both document flags set to false. Each `process()` call
+takes one TFMB frame and returns a TFMR reply containing only the results.
+The host keeps the original document and any matching syntax markers.
+
 Each plan supports 256 distinct native job configurations. Repeated settings
 share a prepared consumer and retain their requested positions in the results.
 Exceeding the limit reports `resource_limit` for `projection_jobs` at the first
@@ -70,8 +75,9 @@ as `internal_error`. The workspace's regular release profile aborts on panic.
    grammar catalog and limits. Bindings built for a specific wire contract
    must check `contractId` before opening any handle.
 2. Call `tfm_grammar_create(NULL, 0, &grammar)` for traQ v1. For a custom grammar,
-   pass the UTF-8 bytes and length of a rule order and plugin selection, for
-   example `{"order":"commonmark","plugins":[{"plugin":"commonmark/core"}]}`.
+   pass the UTF-8 bytes and length of a rule order and plugin selection.
+   For text, blank lines and paragraphs only, use
+   `{"order":"commonmark","plugins":[{"plugin":"commonmark/core"}]}`.
    Success returns `{"ok":null}` and writes a new handle. Failure clears the handle.
 3. Pass the grammar, a Markdown byte range and either `TFM_MODE_DOCUMENT` or
    `TFM_MODE_INLINE` to `tfm_parse` for a standalone document or to
@@ -121,6 +127,15 @@ All native handles support concurrent reads. Inputs are borrowed until the
 call returns. Release the parser once with `tfm_parser_free(parser)` after all
 calls using that parser finish.
 
+### Process an existing document
+
+Call `tfm_processor_create(options, options_len, &processor)` with the same
+ordered jobs and both `ast` and `syntax` set to false. Pass a standalone
+[TFMB](binary.md) document to `tfm_process(processor, document, document_len)`.
+The processor evaluates the supplied tree and returns just the results section
+of a TFMR reply. The host retains the original tree and any syntax records.
+Release the handle with `tfm_processor_free(processor)` after its last call.
+
 ### ABI and wire identity
 
 `TFM_ABI_ID` is the SHA-256 of the C declarations generated from the Rust FFI.
@@ -159,19 +174,32 @@ handle types.
 ## Process a message
 
 ```ts
-import { ast, combine, createRuntime, v1 } from '@traq-flavored-markdown/traq'
+import {
+  ast,
+  combine,
+  createRuntime,
+  extractMessage,
+  plainText,
+  v1
+} from '@traq-flavored-markdown/traq'
+
+const origin = 'https://q.example.test'
+const output = combine({
+  extraction: extractMessage({ origin }),
+  text: plainText({ origin })
+})
 
 using runtime = await createRuntime()
-const origin = 'https://q.example.test'
-const grammar = runtime.compile(v1)
-const extraction = runtime.createMessageExtractor({ origin })
-const text = runtime.createPlainTextRenderer({ origin })
-const inbox = grammar.withOutput(combine({ extraction, text }))
-const editor = grammar.withOutput(ast.withSyntax())
+using grammar = runtime.compile(v1)
+using inbox = grammar.withOutput(output)
+using editor = grammar.withOutput(ast.withSyntax())
 
 const message = inbox.parse('**hello** :stamp:')
 const document = editor.parseInline('**hello**')
 const markers = document.syntaxFor(document.children[0]!)?.markers
+
+using processor = runtime.prepare(output)
+const title = processor.process(document)
 ```
 
 `withOutput` prepares a parser for repeated calls to `parse` and `parseInline`.
@@ -185,33 +213,33 @@ Host transforms run after the native results have been validated. They can
 call another parser and can dispose their own parser. A thrown value stops
 the remaining transforms and reaches the caller unchanged.
 
-Create native outputs in the same runtime as the grammar. Preparing the parser
-captures the options, so disposing the original renderer or extractor leaves
-the parser usable. Disposing a grammar releases all its parsers. The runtime
-owns all grammars and standalone processors.
+Output definitions can be shared across runtimes. A runtime owns its
+grammars and processors. A grammar owns its parsers. Closing an owner releases
+its children. Documents remain usable after the runtime closes.
 
-In Go, use `grammar.WithOutput(ctx, tfm.Combine(renderer, extractor, newMessage))`.
-The constructor receives the text and extraction and returns `(Message, error)`.
-Both `parser.Parse(ctx, source)` and `parser.ParseInline(ctx, source)` then return
-`(Message, error)`. Combine with `tfm.AST().WithSyntax()` to include source markers.
-
-For an existing AST, TypeScript renderers and extractors also accept a
-validated document directly. In Go, use `renderer.Render(ctx, document)` and
-`extractor.Extract(ctx, document)` with any compatible runtime.
-Extractors and plain-text renderers default to an empty origin.
+In Go, pass the same output to `grammar.WithOutput(ctx, output)` for source
+or to `runtime.Prepare(ctx, output)` for an existing document. The resulting
+parser accepts `Parse` and `ParseInline`. A processor accepts
+`Process(ctx, document)`. The [Go example](../../../examples/traq/go/01_process/main.go)
+uses `tfm.Combine` with `tfm.PlainText` and `tfm.ExtractMessage` for both paths.
 
 ## Edit references
 
-A plan keeps the exact source used for parsing. Its resolver receives the reference
-kind and name and returns an ID or `undefined`.
+Reuse the grammar from the previous example. A plan keeps the exact source used
+for parsing. Its resolver receives the reference kind and name and returns an ID
+or `undefined`.
 
 ```ts
 import { references } from '@traq-flavored-markdown/traq'
 
-const embed = grammar.withOutput(references.embeddingPlan)
-const restore = grammar.withOutput(references.unembeddedSource)
-const plan = embed.parse(source)
-const embedded = plan.apply(resolve)
+using embed = grammar.withOutput(references.embeddingPlan)
+using restore = grammar.withOutput(references.unembeddedSource)
+const plan = embed.parse('Hello @alice')
+const embedded = plan.apply((kind, name) =>
+  kind === 'user' && name === 'alice'
+    ? '00000000-0000-0000-0000-000000000001'
+    : undefined
+)
 const restored = restore.parse(embedded)
 ```
 
@@ -224,6 +252,6 @@ The runtime advertises the extension as `traq.processing`. The TypeScript
 `runtime.capabilities.extensions` list and Go `runtime.Capabilities().Processing` field report
 whether the loaded artifact supports this contract. To use the bindings with
 your own compatible Wasm, register `processingExtension` with the TypeScript
-SDK and call `attachProcessing`. In Go, `traqruntime.NewRuntimeFromWasm(ctx, wasm)`
+SDK and select the exported output definitions. In Go, `traqruntime.NewRuntimeFromWasm(ctx, wasm)`
 requires the generated traQ contract ID. Use `markdown.NewRuntime` from the
 Go SDK for a custom contract.

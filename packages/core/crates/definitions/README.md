@@ -8,8 +8,10 @@ the derive dependency is compile-time only.
 accounting, and payload validation. Use `children = Inline` for allowed child
 roles, `child_type = Item, nonempty` for typed children, or `structure = function`
 for an explicit Rust structural contract. `#[payload]` derives field accounting
-and validation for nested structs and enums. Consumers of these attributes
-depend on `markdown-ast`; the declarations crate retains no runtime AST dependency.
+and validation for nested structs and enums. Syntax plugins can import the
+attributes through [`markdown_parser::nodes`](../parser/README.md). For a standalone
+node library, depend on `markdown-definitions` and `markdown-ast` directly.
+The macros resolve Cargo aliases for both entry points.
 Generic node types can declare `child_type = T`; each concrete instantiation
 accepts the corresponding concrete child type, and the derive adds the required
 `T: NodeData` bound.

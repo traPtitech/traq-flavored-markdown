@@ -12,8 +12,11 @@ import (
 
 // wireError represents the WireError contract.
 type wireError struct {
+	Actual      *uint32     `json:"actual,omitempty"`
 	Code        errorCode   `json:"code"`
+	Limit       *uint32     `json:"limit,omitempty"`
 	Message     string      `json:"message"`
+	NodePath    *[]uint32   `json:"nodePath,omitempty"`
 	Offset      *uint32     `json:"offset,omitempty"`
 	Path        *string     `json:"path,omitempty"`
 	PayloadType *string     `json:"payloadType,omitempty"`
@@ -32,8 +35,26 @@ func (value *wireError) UnmarshalJSON(raw []byte) error {
 	type wire wireError
 	var decoded wire
 
-	if err := contract.Fields(object, "code", "message", "offset", "path", "payloadType", "phase", "resource", "rule", "span"); err != nil {
+	if err := contract.Fields(object, "actual", "code", "limit", "message", "nodePath", "offset", "path", "payloadType", "phase", "resource", "rule", "span"); err != nil {
 		return err
+	}
+
+	if raw, present := object["actual"]; present {
+		if err := (func(raw json.RawMessage, value **uint32) error {
+			return contract.Nullable(raw, value, func(raw json.RawMessage, value *uint32) error {
+				if err := contract.Decode(raw, value); err != nil {
+					return err
+				}
+
+				if *value < 0 || *value > 4294967295 {
+					return fmt.Errorf("number outside schema range")
+				}
+
+				return nil
+			})
+		})(raw, &decoded.Actual); err != nil {
+			return fmt.Errorf("field %q: %w", "actual", err)
+		}
 	}
 
 	if raw, present := object["code"]; present {
@@ -44,12 +65,54 @@ func (value *wireError) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "code")
 	}
 
+	if raw, present := object["limit"]; present {
+		if err := (func(raw json.RawMessage, value **uint32) error {
+			return contract.Nullable(raw, value, func(raw json.RawMessage, value *uint32) error {
+				if err := contract.Decode(raw, value); err != nil {
+					return err
+				}
+
+				if *value < 0 || *value > 4294967295 {
+					return fmt.Errorf("number outside schema range")
+				}
+
+				return nil
+			})
+		})(raw, &decoded.Limit); err != nil {
+			return fmt.Errorf("field %q: %w", "limit", err)
+		}
+	}
+
 	if raw, present := object["message"]; present {
 		if err := (contract.Decode[string])(raw, &decoded.Message); err != nil {
 			return fmt.Errorf("field %q: %w", "message", err)
 		}
 	} else {
 		return fmt.Errorf("missing required field %q", "message")
+	}
+
+	if raw, present := object["nodePath"]; present {
+		if err := (func(raw json.RawMessage, value **[]uint32) error {
+			return contract.Nullable(raw, value, func(raw json.RawMessage, value *[]uint32) error {
+				if err := contract.Array(raw, value, func(raw json.RawMessage, value *uint32) error {
+					if err := contract.Decode(raw, value); err != nil {
+						return err
+					}
+
+					if *value < 0 || *value > 4294967295 {
+						return fmt.Errorf("number outside schema range")
+					}
+
+					return nil
+				}); err != nil {
+					return err
+				}
+
+				return nil
+			})
+		})(raw, &decoded.NodePath); err != nil {
+			return fmt.Errorf("field %q: %w", "nodePath", err)
+		}
 	}
 
 	if raw, present := object["offset"]; present {
@@ -126,13 +189,17 @@ func (value *wireError) UnmarshalJSON(raw []byte) error {
 type errorCode string
 
 const (
-	errorCodeInvalidUTF8     errorCode = "invalid_utf8"
-	errorCodeInvalidRequest  errorCode = "invalid_request"
-	errorCodeInvalidDocument errorCode = "invalid_document"
-	errorCodeInvalidMode     errorCode = "invalid_mode"
-	errorCodeNotConfigured   errorCode = "not_configured"
-	errorCodeResourceLimit   errorCode = "resource_limit"
-	errorCodeInternalError   errorCode = "internal_error"
+	errorCodeInvalidUTF8       errorCode = "invalid_utf8"
+	errorCodeInvalidRequest    errorCode = "invalid_request"
+	errorCodeInvalidGrammar    errorCode = "invalid_grammar"
+	errorCodeInvalidRuleOutput errorCode = "invalid_rule_output"
+	errorCodeInvalidEdit       errorCode = "invalid_edit"
+	errorCodeInvalidDocument   errorCode = "invalid_document"
+	errorCodeMissingSyntax     errorCode = "missing_syntax"
+	errorCodeInvalidMode       errorCode = "invalid_mode"
+	errorCodeNotConfigured     errorCode = "not_configured"
+	errorCodeResourceLimit     errorCode = "resource_limit"
+	errorCodeInternalError     errorCode = "internal_error"
 )
 
 func (value *errorCode) UnmarshalJSON(raw []byte) error {
@@ -141,7 +208,7 @@ func (value *errorCode) UnmarshalJSON(raw []byte) error {
 		return err
 	}
 
-	if err := contract.Enum(decoded, "invalid_utf8", "invalid_request", "invalid_document", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
+	if err := contract.Enum(decoded, "invalid_utf8", "invalid_request", "invalid_grammar", "invalid_rule_output", "invalid_edit", "invalid_document", "missing_syntax", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
 		return err
 	}
 
@@ -150,7 +217,7 @@ func (value *errorCode) UnmarshalJSON(raw []byte) error {
 }
 
 func (value errorCode) MarshalJSON() ([]byte, error) {
-	if err := contract.Enum(string(value), "invalid_utf8", "invalid_request", "invalid_document", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
+	if err := contract.Enum(string(value), "invalid_utf8", "invalid_request", "invalid_grammar", "invalid_rule_output", "invalid_edit", "invalid_document", "missing_syntax", "invalid_mode", "not_configured", "resource_limit", "internal_error"); err != nil {
 		return nil, err
 	}
 
@@ -254,21 +321,25 @@ type ErrorCode = binding.ErrorCode
 type ParsePhase = binding.ParsePhase
 
 const (
-	ErrorCodeInvalidUTF8      = ErrorCode("invalid_utf8")
-	ErrorCodeInvalidRequest   = ErrorCode("invalid_request")
-	ErrorCodeInvalidDocument  = ErrorCode("invalid_document")
-	ErrorCodeInvalidMode      = ErrorCode("invalid_mode")
-	ErrorCodeNotConfigured    = ErrorCode("not_configured")
-	ErrorCodeResourceLimit    = ErrorCode("resource_limit")
-	ErrorCodeInternalError    = ErrorCode("internal_error")
-	ErrorCodeDisposed         = binding.ErrorCodeDisposed
-	ErrorCodeTransportError   = binding.ErrorCodeTransportError
-	ErrorCodeContractMismatch = binding.ErrorCodeContractMismatch
-	ErrorCodeCanceled         = binding.ErrorCodeCanceled
-	ErrorCodeDeadlineExceeded = binding.ErrorCodeDeadlineExceeded
-	ParsePhaseBlock           = ParsePhase("block")
-	ParsePhaseInline          = ParsePhase("inline")
-	ParsePhaseText            = ParsePhase("text")
+	ErrorCodeInvalidUTF8       = ErrorCode("invalid_utf8")
+	ErrorCodeInvalidRequest    = ErrorCode("invalid_request")
+	ErrorCodeInvalidGrammar    = ErrorCode("invalid_grammar")
+	ErrorCodeInvalidRuleOutput = ErrorCode("invalid_rule_output")
+	ErrorCodeInvalidEdit       = ErrorCode("invalid_edit")
+	ErrorCodeInvalidDocument   = ErrorCode("invalid_document")
+	ErrorCodeMissingSyntax     = ErrorCode("missing_syntax")
+	ErrorCodeInvalidMode       = ErrorCode("invalid_mode")
+	ErrorCodeNotConfigured     = ErrorCode("not_configured")
+	ErrorCodeResourceLimit     = ErrorCode("resource_limit")
+	ErrorCodeInternalError     = ErrorCode("internal_error")
+	ErrorCodeDisposed          = binding.ErrorCodeDisposed
+	ErrorCodeTransportError    = binding.ErrorCodeTransportError
+	ErrorCodeContractMismatch  = binding.ErrorCodeContractMismatch
+	ErrorCodeCanceled          = binding.ErrorCodeCanceled
+	ErrorCodeDeadlineExceeded  = binding.ErrorCodeDeadlineExceeded
+	ParsePhaseBlock            = ParsePhase("block")
+	ParsePhaseInline           = ParsePhase("inline")
+	ParsePhaseText             = ParsePhase("text")
 )
 
 func decodeWireError(raw json.RawMessage) (*binding.Error, error) {
@@ -277,7 +348,7 @@ func decodeWireError(raw json.RawMessage) (*binding.Error, error) {
 		return nil, err
 	}
 
-	result := &binding.Error{Code: ErrorCode(value.Code), Message: value.Message, Offset: value.Offset}
+	result := &binding.Error{Code: ErrorCode(value.Code), Message: value.Message, Offset: value.Offset, Limit: value.Limit, Actual: value.Actual}
 
 	if value.Resource != nil {
 		result.Resource = *value.Resource
@@ -293,6 +364,14 @@ func decodeWireError(raw json.RawMessage) (*binding.Error, error) {
 
 	if value.PayloadType != nil {
 		result.PayloadType = *value.PayloadType
+	}
+
+	if result.Code == ErrorCodeResourceLimit && (result.Resource == "" || result.Limit == nil) {
+		return nil, fmt.Errorf("resource_limit requires resource and limit")
+	}
+
+	if value.NodePath != nil {
+		result.NodePath = *value.NodePath
 	}
 
 	if value.Phase != nil {

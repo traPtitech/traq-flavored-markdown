@@ -9,12 +9,15 @@ import type { EditorView } from '@tiptap/pm/view'
 
 import type { PasteContent } from '../../clipboard.js'
 import type { InputPart } from '../../types.js'
-import { type DocumentRange, documentRange } from './coordinates.js'
+import type { CaptureError } from '../editorEvents.js'
+import { hasInsertion } from './commands.js'
+import { type DocumentRange, checkedDocumentRange } from './coordinates.js'
 import { editInput } from './editOperation.js'
 
 interface PendingPaste<R> {
   range: DocumentRange
   readonly controller: AbortController
+  readonly report: (cause: unknown) => void
   readonly order: number
   laterEdits: number
   parts?: readonly InputPart<R>[]
@@ -49,7 +52,7 @@ export function createPasteQueue<R>(options: {
   editor: () => Editor | undefined
   readonly: () => boolean
   isComposing: () => boolean
-  onError: (error: unknown) => void
+  captureError: CaptureError
   pasteParts: (parts: readonly InputPart<R>[], range: DocumentRange) => void
 }) {
   const pending = new Set<PendingPaste<R>>()
@@ -108,9 +111,9 @@ export function createPasteQueue<R>(options: {
         // Stay before intervening typing, but follow an earlier paste at this caret.
         if (from === to) {
           const position = step.map(from, follow ? 1 : -1)
-          request.range = documentRange({ from: position, to: position })
+          request.range = checkedDocumentRange({ from: position, to: position })
         } else {
-          request.range = documentRange({
+          request.range = checkedDocumentRange({
             from: step.map(from, 1),
             to: step.map(to, -1)
           })
@@ -146,7 +149,7 @@ export function createPasteQueue<R>(options: {
       try {
         editInput(current, () => options.pasteParts(parts, range))
       } catch (error) {
-        options.onError(error)
+        request.report(error)
       } finally {
         inserting = undefined
       }
@@ -163,6 +166,7 @@ export function createPasteQueue<R>(options: {
     const request: PendingPaste<R> = {
       range,
       controller,
+      report: options.captureError('paste'),
       order: nextOrder++,
       laterEdits: 0
     }
@@ -179,7 +183,7 @@ export function createPasteQueue<R>(options: {
 
     const fail = (error: unknown) => {
       if (!pending.delete(request)) return
-      options.onError(error)
+      request.report(error)
       settle()
     }
 
@@ -189,7 +193,7 @@ export function createPasteQueue<R>(options: {
       const parts: readonly InputPart<R>[] =
         typeof value === 'string' ? [{ type: 'text', text: value }] : value
 
-      if (parts.some(part => part.type === 'reference' || part.text)) {
+      if (hasInsertion(parts)) {
         request.parts = parts
       } else {
         pending.delete(request)

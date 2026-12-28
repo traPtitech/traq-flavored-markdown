@@ -1,21 +1,23 @@
 use crate::{buffers::IO, contract, projections::Projections};
 use markdown_runtime_wire::Error;
 use std::cell::RefCell;
-use traq_markdown_grammar::Grammar;
+use traq_markdown_grammar::CompiledRules;
 
 struct Session {
-    grammar: Grammar,
+    grammar: CompiledRules,
     projections: Projections,
 }
 
 thread_local! { static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) }; }
 
-pub(super) fn with_grammar<T>(f: impl FnOnce(&Grammar) -> Result<T, Error>) -> Result<T, Error> {
+pub(super) fn with_grammar<T>(
+    f: impl FnOnce(&CompiledRules) -> Result<T, Error>,
+) -> Result<T, Error> {
     SESSION.with_borrow(|session| f(&session.as_ref().ok_or_else(Error::not_configured)?.grammar))
 }
 
 pub(super) fn with_projections<T>(
-    f: impl FnOnce(&Grammar, &mut Projections) -> Result<T, Error>,
+    f: impl FnOnce(&CompiledRules, &mut Projections) -> Result<T, Error>,
 ) -> Result<T, Error> {
     SESSION.with_borrow_mut(|session| {
         let session = session.as_mut().ok_or_else(Error::not_configured)?;

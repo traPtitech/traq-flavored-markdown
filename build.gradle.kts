@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
+import groovy.json.JsonOutput
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
@@ -61,4 +62,47 @@ subprojects {
             }
         }
     }
+}
+
+tasks.register<Exec>("checkKotlinArchitecture") {
+    group = "verification"
+    description = "Check production Kotlin project dependencies against the workspace owner policy."
+
+    val packages = rootDir.resolve("packages")
+    val modules =
+        subprojects.filter { it.projectDir.startsWith(packages) }.map { module ->
+            val kotlin = module.extensions.getByType<KotlinMultiplatformExtension>()
+            val dependencies =
+                kotlin.targets
+                    .flatMap {
+                        it.compilations
+                            .findByName("main")
+                            ?.allKotlinSourceSets
+                            .orEmpty()
+                    }.distinct()
+                    .flatMap { sourceSet ->
+                        listOf(
+                            sourceSet.apiConfigurationName,
+                            sourceSet.implementationConfigurationName,
+                            sourceSet.compileOnlyConfigurationName,
+                            sourceSet.runtimeOnlyConfigurationName,
+                        )
+                    }.flatMap { name ->
+                        module.configurations
+                            .getByName(name)
+                            .allDependencies
+                            .withType<ProjectDependency>()
+                    }.map { it.path.removePrefix(":") }
+                    .distinct()
+                    .sorted()
+
+            mapOf(
+                "name" to module.path.removePrefix(":"),
+                "directory" to module.projectDir.relativeTo(rootDir).invariantSeparatorsPath,
+                "dependencies" to dependencies,
+            )
+        }
+
+    commandLine("node", "tools/workspace/checks/kotlin-modules.ts")
+    standardInput = JsonOutput.toJson(modules).byteInputStream()
 }

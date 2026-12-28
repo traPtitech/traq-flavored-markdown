@@ -72,7 +72,8 @@ it('retries a source-mode failure once and rejects stale document retries', asyn
   await wrapper.setProps({ modelValue: 'latest' })
   expect(stale.retry()).toBe(false)
   expect(editor.snapshot.document.source).toBe('latest')
-  expect(wrapper.emitted('error')).toEqual([[error], [error]])
+  const event = { operation: 'analysis', documentKey: undefined, cause: error }
+  expect(wrapper.emitted('error')).toEqual([[event], [event]])
 })
 
 it('preserves input at the parser limit and restores preview after undo', async () => {
@@ -190,7 +191,12 @@ it('defers normalization and uses a plain newline while analysis fails', async (
   )
   expect(normalize).not.toHaveBeenCalled()
   expect(analyze).toHaveBeenCalledTimes(2)
-  expect(wrapper.emitted('error')).toEqual([[failure], [failure]])
+  const event = {
+    operation: 'analysis',
+    documentKey: undefined,
+    cause: failure
+  }
+  expect(wrapper.emitted('error')).toEqual([[event], [event]])
 
   failed = false
   wrapper.vm.editor.refreshMarkdown()
@@ -224,7 +230,9 @@ it('reveals only the source of a failed mount and retries on refresh', async () 
   })
   await wrapper.setProps({ mode: 'inline' })
   await nextTick()
-  expect(wrapper.emitted('error')).toEqual([[failure]])
+  expect(wrapper.emitted('error')).toEqual([
+    [{ operation: 'preview', documentKey: undefined, cause: failure }]
+  ])
   expect(wrapper.vm.editor.snapshot.document.source).toBe(source)
   expect(wrapper.findAll('.markdown-input-rendered')).toHaveLength(1)
   expect(wrapper.get('.markdown-input-hidden').text()).toBe(':two:')
@@ -261,7 +269,9 @@ it('keeps a failed preview as editable source and updates only changed widget re
   wrapper.vm.editor.refreshMarkdown()
   await nextTick()
   expect(wrapper.find('.markdown-input-hidden').exists()).toBe(false)
-  expect(wrapper.emitted('error')).toEqual([[failure]])
+  expect(wrapper.emitted('error')).toEqual([
+    [{ operation: 'preview', documentKey: undefined, cause: failure }]
+  ])
   expect(wrapper.vm.editor.snapshot.document.source).toBe(':test: tail!?')
 
   wrapper.vm.editor.setSelection(selection.cursor(12))

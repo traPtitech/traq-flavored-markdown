@@ -1,7 +1,7 @@
 import { Extension, Node, extensions } from '@tiptap/core'
 
 import type { EditorMountOptions } from '../lifecycle.js'
-import type { EditorReferences } from '../types.js'
+import type { EditorReferences, ReferenceCodec } from '../types.js'
 import { compositionSafeShortcuts } from './input/composition.js'
 import { inputHistoryExtension } from './input/history.js'
 import { inputLifecycleExtension } from './input/lifecycle.js'
@@ -15,6 +15,7 @@ import {
 } from './markdown/services.js'
 
 export const inputExtensions = <R>({
+  codec,
   label,
   mountReference,
   editText,
@@ -24,13 +25,14 @@ export const inputExtensions = <R>({
   markdown,
   normalize
 }: {
+  codec?: ReferenceCodec<R>
   label: (reference: R) => string
   mountReference?: EditorMountOptions<R>['mountReference']
   editText?: (reference: R) => string
   singleLine?: boolean
   isComposing?: () => boolean
   undoPending?: () => boolean
-  markdown?: MarkdownServices
+  markdown?: MarkdownServices | (() => MarkdownServices)
 
   normalize?: EditorReferences<R>['normalize']
 }) => [
@@ -46,6 +48,9 @@ export const inputExtensions = <R>({
     group: 'block',
     code: true,
     whitespace: 'pre',
+    addAttributes: () => ({
+      deferredReferences: { default: null, rendered: false }
+    }),
     parseHTML: () => [{ tag: 'p' }],
     renderHTML: () => ['p', 0]
   }),
@@ -71,5 +76,7 @@ export const inputExtensions = <R>({
       ]
     : []),
   ...(!singleLine && markdown ? [markdownExtension] : []),
-  ...(normalize ? [createReferenceNormalizationExtension(normalize)] : [])
+  ...(codec || normalize
+    ? [createReferenceNormalizationExtension(codec, normalize)]
+    : [])
 ]

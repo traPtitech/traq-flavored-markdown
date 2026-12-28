@@ -5,7 +5,7 @@
     :option-id="itemId"
     :items="menu.items"
     :active-index="menu.activeIndex"
-    :select="menu.select"
+    :confirm="menu.confirm"
   >
     <ul :id="popupId" role="listbox">
       <li
@@ -15,7 +15,7 @@
         role="option"
         :aria-selected="menu.activeIndex === index"
         @mousedown.prevent
-        @click="menu.select(index)"
+        @click="menu.confirm(index)"
       >
         {{ item.label }}
       </li>

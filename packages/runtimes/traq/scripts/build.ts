@@ -5,24 +5,37 @@ import { runtimeTraqRoot } from '../../../../tools/workspace/paths.ts'
 import { assertNoHostPaths, buildWasm } from './node-contracts.ts'
 import { assertBundledWasmMatches } from './wasm-contract.ts'
 
-/** Produce Wasm after the graph has prepared dist and the current contracts. */
-export async function buildTraqWasm({ checkGenerated = false } = {}) {
+const bundledWasm = path.join(runtimeTraqRoot, 'go', 'parser.wasm')
+
+export async function generateBundledWasm(contracts: string) {
+  const { bytes } = await buildWasm(contracts)
+  const current = Bun.file(bundledWasm)
+  if (
+    (await current.exists()) &&
+    Bun.deepEquals(await current.bytes(), bytes)
+  ) {
+    return
+  }
+
+  await Bun.write(bundledWasm, bytes)
+}
+
+export async function buildTraqWasm(
+  contracts: string,
+  checkGenerated: boolean
+) {
   const dist = path.join(runtimeTraqRoot, 'dist')
-  const bundledWasm = path.join(runtimeTraqRoot, 'go', 'parser.wasm')
-  const wasm = await buildWasm()
-  const bytes = await Bun.file(wasm).bytes()
+  const { bytes, abi } = await buildWasm(contracts)
 
   if (checkGenerated) {
     const committed = Bun.file(bundledWasm)
     if (!(await committed.exists())) {
-      throw new Error('Bundled Go Wasm is missing; run bun run build')
+      throw new Error('Bundled Go Wasm is missing; run bun run generate')
     }
 
     const bundled = await committed.bytes()
     assertNoHostPaths(bundled)
-    await assertBundledWasmMatches(bytes, bundled)
-  } else {
-    await Bun.write(bundledWasm, bytes)
+    await assertBundledWasmMatches(bytes, bundled, abi)
   }
 
   await mkdir(dist, { recursive: true })

@@ -1,21 +1,17 @@
 import type { Document } from '@traq-flavored-markdown/core'
-import type {
-  HtmlRenderer,
-  RenderHandlers
-} from '@traq-flavored-markdown/core/renderer'
+import type { HtmlRenderer as CoreRenderer } from '@traq-flavored-markdown/core/renderer'
 import type { Output } from '@traq-flavored-markdown/sdk'
 
 import type { MessageResourceLink } from '../messages/analysis.js'
-import type { PresentationOptions, Serialization } from '../profile/options.js'
+import type { MessageRenderers } from './message.js'
 
-export type MessageViewOptions<T = string> = MessageOptions & Serialization<T>
+export interface HtmlRenderer<T = string> extends CoreRenderer<T> {
+  readonly output: Output<T>
+}
 
-export interface MessageOptions extends Omit<PresentationOptions, 'configure'> {
-  origin: string
-  configure?(views: {
-    standard: RenderHandlers
-    condensed: RenderHandlers
-  }): void
+export interface MessageViewOptions<T = string> {
+  readonly origin: string
+  readonly renderers: MessageRenderers<T>
 }
 
 export interface MessageRenderOptions {
@@ -29,15 +25,10 @@ export interface PreparedMessage<T = string> {
   readonly endsWithStandaloneLink: boolean
 }
 
-export interface MessageOutput<T = string> extends Output<T> {
-  withOptions(options: MessageRenderOptions): Output<T>
-}
-
 export interface MessageView<T = string> {
-  readonly renderer: HtmlRenderer<T> & Output<T>
   prepare(document: Document): PreparedMessage<T>
-  readonly standard: MessageOutput<T>
-  readonly condensed: MessageOutput<T>
+  standard(options?: MessageRenderOptions): Output<T>
+  condensed(options?: MessageRenderOptions): Output<T>
   readonly resourceLinks: Output<readonly MessageResourceLink[]>
   readonly endsWithStandaloneLink: Output<boolean>
 }

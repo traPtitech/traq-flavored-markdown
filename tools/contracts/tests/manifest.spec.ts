@@ -3,16 +3,69 @@ import { expect, test } from 'bun:test'
 import {
   parseArtifactManifest,
   parseArtifactMetadata,
+  parseCoreManifest,
   parseNodeManifest,
   parseParserManifest
 } from '../model/manifest.ts'
+import { documentFormat } from './document-format.ts'
+import { object, operationSchema, ref, schema } from './fixtures.ts'
+
+test('frame declarations preserve field order and reject unsupported encodings', () => {
+  const limits = { sourceBytes: 10, payloadBytes: 50, nodes: 10, depth: 3 }
+  const parse = (format: unknown) =>
+    parseCoreManifest({ documentFormat: format, limits })
+  expect(parse(documentFormat)).toEqual({ documentFormat, limits })
+
+  for (const [key, value] of Object.entries({
+    magic: 'TFM',
+    replyMagic: documentFormat.magic,
+    byteOrder: 'big',
+    integer: 'i64',
+    float: 'f32',
+    root: 65536,
+    sourceText: -1,
+    externalSource: 0x1_0000_0000,
+    markers: ['open', 'open'],
+    header: [
+      ['count', 32],
+      ['count', 32]
+    ],
+    record: [['kind', 24]],
+    reply: [['invalid-name', 32]],
+    sections: [...documentFormat.sections].reverse(),
+    replySections: ['document', 'results']
+  })) {
+    expect(() => parse({ ...documentFormat, [key]: value })).toThrow(
+      '$.documentFormat.' + key
+    )
+  }
+})
+
+test('parent constraints are nonempty, unique and independent of declaration order', () => {
+  const parse = (parents: string[]) =>
+    parseNodeManifest({
+      nodes: {
+        cell: {
+          group: 'table',
+          schema: schema('Cell', { kind: 'string' }),
+          structure: { role: 'structural', children: { kind: 'leaf' }, parents }
+        }
+      }
+    }).nodes.cell!.structure.parents
+
+  expect(parse(['row', 'header'])).toEqual(['header', 'row'])
+
+  for (const invalid of [[], [''], ['row', 'row']]) {
+    expect(() => parse(invalid)).toThrow('$.nodes.cell.structure.parents')
+  }
+})
 
 test('manifest loading validates contracts before generators observe them', () => {
   const source = {
     nodes: {
       text: {
         group: 'commonmark',
-        schema: { type: 'string' },
+        schema: schema('Text', { kind: 'string' }),
         structure: { role: 'inline', children: { kind: 'leaf' } }
       }
     }
@@ -27,7 +80,7 @@ test('manifest loading validates contracts before generators observe them', () =
   )
 
   const wrongSchema = structuredClone(source)
-  wrongSchema.nodes.text.schema.type = 'missing'
+  Object.assign(wrongSchema.nodes.text.schema.shape, { kind: 'missing' })
   expect(() => parseNodeManifest(wrongSchema)).toThrow('$.nodes.text.schema')
 
   expect(() => parseNodeManifest({ nodes: { text: null } })).toThrow(
@@ -60,8 +113,9 @@ test('artifact metadata has one checked limits and provenance boundary', () => {
 
 test('the parser manifest carries shared schemas and ABI without artifact metadata', () => {
   const source = {
+    documentFormat,
     abi: {
-      error: { type: 'string' },
+      error: schema('Error', { kind: 'string' }),
       operations: {
         configureGrammar: {
           export: 'configure_grammar',
@@ -74,9 +128,14 @@ test('the parser manifest carries shared schemas and ABI without artifact metada
       },
       exports: { configure_grammar: { params: [], results: ['i32'] } }
     },
-    schemas: { GrammarConfiguration: { type: 'string' } },
-    directions: { GrammarConfiguration: 'request' },
-    grammarCatalog: { type: 'object', additionalProperties: false }
+    schemas: {
+      GrammarConfiguration: operationSchema(
+        'GrammarConfiguration',
+        { kind: 'string' },
+        'request'
+      )
+    },
+    grammarCatalog: schema('GrammarCatalog', object({}))
   }
 
   expect<unknown>(parseParserManifest(source)).toEqual(source)
@@ -90,12 +149,14 @@ test('the parser manifest carries shared schemas and ABI without artifact metada
 
 test('ABI manifests reject unsupported values and inconsistent operation references', () => {
   const source = {
+    documentFormat,
     contractId: 'contract',
     provenance: { sourceFingerprint: 'source' },
     nodes: {},
+    payloadLayout: [],
     processingOperations: ['render'],
+    processingLimits: {},
     processing: {},
-    directions: {},
     limits: {
       inputBytes: 100,
       outputBytes: 100,
@@ -103,7 +164,7 @@ test('ABI manifests reject unsupported values and inconsistent operation referen
       document: { sourceBytes: 10, payloadBytes: 50, nodes: 10, depth: 3 }
     },
     abi: {
-      error: { type: 'string' },
+      error: schema('Error', { kind: 'string' }),
       operations: {
         render: {
           export: 'render',
@@ -118,6 +179,27 @@ test('ABI manifests reject unsupported values and inconsistent operation referen
   }
 
   expect<unknown>(parseArtifactManifest(source)).toEqual(source)
+
+  const nodes = {
+    badge: {
+      group: 'example',
+      schema: schema('Badge', { kind: 'string' }),
+      structure: { role: 'inline', children: { kind: 'leaf' } }
+    }
+  }
+
+  const payloadLayout = [['badge', 'string']] as const
+
+  expect(
+    parseArtifactManifest({ ...source, nodes, payloadLayout }).payloadLayout
+  ).toEqual(payloadLayout)
+
+  for (const invalid of [[], [['badge', 'boolean']], [['other', 'string']]]) {
+    expect(() =>
+      parseArtifactManifest({ ...source, nodes, payloadLayout: invalid })
+    ).toThrow('$.payloadLayout')
+  }
+
   const unsupported = structuredClone(source)
   unsupported.abi.operations.render.result = 'unknown'
 
@@ -153,17 +235,24 @@ test('ABI manifests reject unsupported values and inconsistent operation referen
     '$.abi.operations.render.configuration'
   )
 
-  const direction = { ...source, processing: { Options: { type: 'string' } } }
-  expect(() => parseArtifactManifest(direction)).toThrow('$.directions.Options')
+  const direction = {
+    ...source,
+    processing: { Options: schema('Options', { kind: 'string' }) }
+  }
+  expect(() => parseArtifactManifest(direction)).toThrow(
+    '$.processing.Options.directions'
+  )
 })
 
 test('processing schemas resolve per operation and reject disconnected roots', () => {
-  const helper = { type: 'string' }
+  const helper = { name: 'Helper', shape: { kind: 'string' } as const }
 
   const source = {
+    documentFormat,
     contractId: 'contract',
     provenance: { sourceFingerprint: 'source' },
     nodes: {},
+    payloadLayout: [],
     limits: {
       inputBytes: 100,
       outputBytes: 100,
@@ -171,7 +260,7 @@ test('processing schemas resolve per operation and reject disconnected roots', (
       document: { sourceBytes: 10, payloadBytes: 50, nodes: 10, depth: 3 }
     },
     abi: {
-      error: { type: 'string' },
+      error: schema('Error', { kind: 'string' }),
       operations: {
         process: {
           export: 'process',
@@ -186,20 +275,29 @@ test('processing schemas resolve per operation and reject disconnected roots', (
       exports: { process: { params: [], results: ['i32'] } }
     },
     processingOperations: ['process'],
+    processingLimits: {},
     processing: {
-      Request: {
-        type: 'object',
-        additionalProperties: false,
-        properties: { value: { $ref: '#/$defs/Helper' } },
-        $defs: { Helper: helper }
-      },
-      Helper: helper,
-      Response: { type: 'boolean' }
-    },
-    directions: { Request: 'request', Helper: 'request', Response: 'response' }
+      Request: operationSchema(
+        'Request',
+        object({ value: ref('Alias') }),
+        'request',
+        [{ name: 'Alias', shape: ref('Helper') }, helper]
+      ),
+      Helper: operationSchema('Helper', helper.shape, 'request'),
+      Response: operationSchema('Response', { kind: 'boolean' }, 'response')
+    }
   }
 
   expect<unknown>(parseArtifactManifest(source)).toEqual(source)
+
+  for (const invalid of [-1, 0x1_0000_0000, 1.2, null]) {
+    expect(() =>
+      parseArtifactManifest({
+        ...source,
+        processingLimits: { originBytes: invalid }
+      })
+    ).toThrow('$.processingLimits.originBytes')
+  }
 
   for (const field of ['requestSchema', 'responseSchema'] as const) {
     const missing = structuredClone(source)
@@ -211,23 +309,37 @@ test('processing schemas resolve per operation and reject disconnected roots', (
   }
 
   const direction = structuredClone(source)
-  direction.directions.Response = 'request'
+  direction.processing.Response.directions = ['request']
 
   expect(() => parseArtifactManifest(direction)).toThrow(
     '$.abi.operations.process.responseSchema'
   )
 
   const helperDirection = structuredClone(source)
-  helperDirection.directions.Helper = 'response'
+  helperDirection.processing.Helper.directions = ['response']
 
   expect(() => parseArtifactManifest(helperDirection)).toThrow(
-    '$.directions.Helper'
+    '$.processing.Helper.directions'
+  )
+
+  const conflict = structuredClone(source)
+  conflict.processing.Helper.shape = { kind: 'boolean' }
+  expect(() => parseArtifactManifest(conflict)).toThrow(
+    'Conflicting contract: Helper'
+  )
+
+  const incorrectName = structuredClone(source)
+  incorrectName.processing.Request.name = 'Different'
+  expect(() => parseArtifactManifest(incorrectName)).toThrow(
+    '$.processing.Request.name'
   )
 
   const unreferenced = {
     ...source,
-    processing: { ...source.processing, Unused: { type: 'string' } },
-    directions: { ...source.directions, Unused: 'request' }
+    processing: {
+      ...source.processing,
+      Unused: operationSchema('Unused', { kind: 'string' }, 'request')
+    }
   }
 
   expect(() => parseArtifactManifest(unreferenced)).toThrow(
@@ -240,7 +352,7 @@ test('processing schemas resolve per operation and reject disconnected roots', (
       ...source.processing,
       Request: {
         ...source.processing.Request,
-        properties: { value: { type: 'string' } }
+        shape: object({ value: { kind: 'string' } })
       }
     }
   }
@@ -248,4 +360,62 @@ test('processing schemas resolve per operation and reject disconnected roots', (
   expect(() => parseArtifactManifest(unusedDefinition)).toThrow(
     '$.processing.Helper'
   )
+})
+
+test('the parser manifest checks both directions of a shared registration', () => {
+  const operation = {
+    export: 'parse',
+    input: 'json',
+    params: [],
+    result: 'processing',
+    configuration: false,
+    requestSchema: 'Shared',
+    projectionResponses: { text: 'Shared' }
+  }
+  const source = {
+    documentFormat,
+    abi: {
+      error: schema('Error', { kind: 'string' }),
+      operations: { parse: operation },
+      exports: { parse: { params: [], results: ['i32'] } }
+    },
+    schemas: {
+      Shared: operationSchema('Shared', { kind: 'string' }, [
+        'request',
+        'response'
+      ])
+    },
+    grammarCatalog: schema('GrammarCatalog', object({}))
+  }
+  expect<unknown>(parseParserManifest(source)).toEqual(source)
+
+  const wrong = structuredClone(source)
+  wrong.schemas.Shared.directions = ['request']
+  expect(() => parseParserManifest(wrong)).toThrow(
+    '$.abi.operations.parse.projectionResponses.text'
+  )
+
+  for (const directions of [
+    [],
+    ['request', 'request'],
+    ['response', 'request'],
+    ['unknown']
+  ]) {
+    expect(() =>
+      parseParserManifest({
+        ...source,
+        schemas: { Shared: { ...source.schemas.Shared, directions } }
+      })
+    ).toThrow('$.schemas.Shared.directions')
+  }
+
+  expect(() =>
+    parseParserManifest({
+      ...source,
+      abi: {
+        ...source.abi,
+        operations: { parse: { ...operation, projectionResponses: {} } }
+      }
+    })
+  ).toThrow('$.schemas.Shared.directions')
 })

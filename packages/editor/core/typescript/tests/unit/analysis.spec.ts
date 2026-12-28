@@ -1,14 +1,18 @@
 import {
-  DocumentSchema,
+  createDocumentSchema,
   defineNode,
   documentLimits
 } from '@traq-flavored-markdown/core'
-import type { Node } from '@traq-flavored-markdown/core'
+import type { DocumentSchema, Node } from '@traq-flavored-markdown/core'
 import { Document, FlatInput } from '@traq-flavored-markdown/core/spi'
-import type { SourceSyntax, SyntaxMarker } from '@traq-flavored-markdown/sdk'
 import { expect, test } from 'bun:test'
 
-import { createEditingAnalyzer, planLineBreak } from '../../src/index.js'
+import {
+  type SourceSyntax,
+  type SyntaxMarker,
+  createEditingAnalyzer,
+  planLineBreak
+} from '../../src/index.js'
 
 function fixture(
   flat: FlatInput,
@@ -27,12 +31,14 @@ function fixture(
   return new FixtureDocument(flat, { schema, limits: documentLimits })
 }
 
-const schema = new DocumentSchema([]).withUnknownNodes()
+const schema = createDocumentSchema().withUnknownNodes()
 
 test('source editing uses the application’s node roles and list syntax', () => {
   const source = '@a item'
   const kind = 'app.lettered_item'
-  const customSchema = new DocumentSchema([defineNode(kind, () => true)])
+  const customSchema = createDocumentSchema({
+    definitions: [defineNode({ kind, data: () => true })]
+  })
   const flat = new FlatInput(source, [
     {
       parent: -1,

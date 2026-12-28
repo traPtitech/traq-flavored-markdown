@@ -1,10 +1,11 @@
 // Generated from Rust node payload types. Do not edit.
 import {
   type DeepReadonly,
-  DocumentSchema,
+  createDocumentSchema,
   defineNode
 } from '@traq-flavored-markdown/core'
 import {
+  arrayOf,
   boolean,
   fields,
   nullable,
@@ -309,79 +310,128 @@ export const names = Object.freeze({
 } as const)
 
 export const definitions = Object.freeze({
-  Blockquote: defineNode(names.Blockquote, validateBlockquote, {
-    role: 'block',
-    children: { kind: 'roles', roles: ['block'], nonempty: false }
+  Blockquote: defineNode({
+    kind: names.Blockquote,
+    data: validateBlockquote,
+    structure: {
+      role: 'block',
+      children: { kind: 'roles', roles: ['block'], nonempty: false }
+    }
   }),
-  CodeBlock: defineNode(names.CodeBlock, validateCodeBlock, {
-    role: 'block',
-    children: { kind: 'leaf' }
+  CodeBlock: defineNode({
+    kind: names.CodeBlock,
+    data: validateCodeBlock,
+    structure: { role: 'block', children: { kind: 'leaf' } }
   }),
-  Emphasis: defineNode(names.Emphasis, validateEmphasis, {
-    role: 'inline',
-    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  Emphasis: defineNode({
+    kind: names.Emphasis,
+    data: validateEmphasis,
+    structure: {
+      role: 'inline',
+      children: { kind: 'roles', roles: ['inline'], nonempty: false }
+    }
   }),
-  Hardbreak: defineNode(names.Hardbreak, validateHardbreak, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  Hardbreak: defineNode({
+    kind: names.Hardbreak,
+    data: validateHardbreak,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
   }),
-  Heading: defineNode(names.Heading, validateHeading, {
-    role: 'block',
-    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  Heading: defineNode({
+    kind: names.Heading,
+    data: validateHeading,
+    structure: {
+      role: 'block',
+      children: { kind: 'roles', roles: ['inline'], nonempty: false }
+    }
   }),
-  HtmlBlock: defineNode(names.HtmlBlock, validateHtmlBlock, {
-    role: 'block',
-    children: { kind: 'leaf' }
+  HtmlBlock: defineNode({
+    kind: names.HtmlBlock,
+    data: validateHtmlBlock,
+    structure: { role: 'block', children: { kind: 'leaf' } }
   }),
-  HtmlInline: defineNode(names.HtmlInline, validateHtmlInline, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  HtmlInline: defineNode({
+    kind: names.HtmlInline,
+    data: validateHtmlInline,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
   }),
-  Image: defineNode(names.Image, validateImage, {
-    role: 'inline',
-    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  Image: defineNode({
+    kind: names.Image,
+    data: validateImage,
+    structure: {
+      role: 'inline',
+      children: { kind: 'roles', roles: ['inline'], nonempty: false }
+    }
   }),
-  InlineCode: defineNode(names.InlineCode, validateInlineCode, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  InlineCode: defineNode({
+    kind: names.InlineCode,
+    data: validateInlineCode,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
   }),
-  Link: defineNode(names.Link, validateLink, {
-    role: 'inline',
-    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  Link: defineNode({
+    kind: names.Link,
+    data: validateLink,
+    structure: {
+      role: 'inline',
+      children: { kind: 'roles', roles: ['inline'], nonempty: false }
+    }
   }),
-  List: defineNode(names.List, validateList, {
-    role: 'block',
-    children: { kind: 'types', types: ['commonmark.list_item'], nonempty: true }
+  List: defineNode({
+    kind: names.List,
+    data: validateList,
+    structure: {
+      role: 'block',
+      children: {
+        kind: 'types',
+        types: ['commonmark.list_item'],
+        nonempty: true
+      }
+    }
   }),
-  ListItem: defineNode(names.ListItem, validateListItem, {
-    role: 'structural',
-    children: { kind: 'roles', roles: ['block'], nonempty: false }
+  ListItem: defineNode({
+    kind: names.ListItem,
+    data: validateListItem,
+    structure: {
+      role: 'structural',
+      children: { kind: 'roles', roles: ['block'], nonempty: false },
+      parents: ['commonmark.list']
+    }
   }),
-  Paragraph: defineNode(names.Paragraph, validateParagraph, {
-    role: 'block',
-    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  Paragraph: defineNode({
+    kind: names.Paragraph,
+    data: validateParagraph,
+    structure: {
+      role: 'block',
+      children: { kind: 'roles', roles: ['inline'], nonempty: false }
+    }
   }),
-  Softbreak: defineNode(names.Softbreak, validateSoftbreak, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  Softbreak: defineNode({
+    kind: names.Softbreak,
+    data: validateSoftbreak,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
   }),
-  Strong: defineNode(names.Strong, validateStrong, {
-    role: 'inline',
-    children: { kind: 'roles', roles: ['inline'], nonempty: false }
+  Strong: defineNode({
+    kind: names.Strong,
+    data: validateStrong,
+    structure: {
+      role: 'inline',
+      children: { kind: 'roles', roles: ['inline'], nonempty: false }
+    }
   }),
-  Text: defineNode(names.Text, validateText, {
-    role: 'inline',
-    children: { kind: 'leaf' }
+  Text: defineNode({
+    kind: names.Text,
+    data: validateText,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
   }),
-  ThematicBreak: defineNode(names.ThematicBreak, validateThematicBreak, {
-    role: 'block',
-    children: { kind: 'leaf' }
+  ThematicBreak: defineNode({
+    kind: names.ThematicBreak,
+    data: validateThematicBreak,
+    structure: { role: 'block', children: { kind: 'leaf' } }
   })
 })
 
-export const schema = new DocumentSchema<NodeVariant>(
-  Object.values(definitions)
-)
+export const schema = createDocumentSchema<NodeVariant>({
+  definitions: Object.values(definitions)
+})
 
 // Check this payload only; children can still contain unknown nodes.
 export function isKnownNode<T extends { kind: string; data: unknown }>(

@@ -1,7 +1,6 @@
-import {
-  type Editor,
-  type SuggestionMenuState,
-  suggestionsOf
+import type {
+  Editor,
+  SuggestionMenuState
 } from '@traq-flavored-markdown/editor'
 import { type ShallowRef, shallowRef, toRaw, watch } from 'vue'
 
@@ -26,7 +25,7 @@ export function useSuggestionMenu<R>(editor: () => Editor<R>) {
   watch(
     editor,
     (current, _previous, onCleanup) => {
-      const suggestions = suggestionsOf(toRaw(current))
+      const suggestions = toRaw(current).suggestions
       menu.value = suggestions.menu
       onCleanup(
         suggestions.subscribe(next => {

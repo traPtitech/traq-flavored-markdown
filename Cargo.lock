@@ -311,8 +311,8 @@ version = "0.1.0"
 dependencies = [
  "markdown-commonmark-contracts",
  "markdown-commonmark-syntax",
+ "markdown-grammar",
  "markdown-parser",
- "markdown-runtime-grammar",
  "serde_json",
 ]
 
@@ -342,6 +342,7 @@ dependencies = [
  "markdown-ast",
  "markdown-commonmark-contracts",
  "markdown-extensions-contracts",
+ "markdown-runtime-frame",
  "markdown-traq-contracts",
  "schemars",
  "serde",
@@ -408,6 +409,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-grammar"
+version = "0.1.0"
+dependencies = [
+ "markdown-definitions",
+ "markdown-parser",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "markdown-output"
+version = "0.1.0"
+dependencies = [
+ "markdown-parser",
+]
+
+[[package]]
 name = "markdown-parser"
 version = "0.1.0"
 dependencies = [
@@ -415,14 +433,6 @@ dependencies = [
  "markdown-definitions",
  "schemars",
  "serde",
-]
-
-[[package]]
-name = "markdown-profile-recipes"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -438,8 +448,8 @@ dependencies = [
 name = "markdown-runtime"
 version = "0.1.0"
 dependencies = [
+ "markdown-grammar",
  "markdown-parser",
- "markdown-runtime-grammar",
  "markdown-runtime-wire",
  "serde_json",
 ]
@@ -457,20 +467,16 @@ name = "markdown-runtime-abi-wasm"
 version = "0.1.0"
 dependencies = [
  "markdown-contract-export",
- "markdown-runtime-grammar",
+ "markdown-grammar",
  "markdown-runtime-wire",
  "schemars",
  "serde",
- "serde_json",
 ]
 
 [[package]]
-name = "markdown-runtime-grammar"
+name = "markdown-runtime-frame"
 version = "0.1.0"
 dependencies = [
- "markdown-definitions",
- "markdown-parser",
- "schemars",
  "serde",
 ]
 
@@ -493,12 +499,9 @@ dependencies = [
  "markdown-commonmark-features",
  "markdown-extensions-contracts",
  "markdown-extensions-syntax",
+ "markdown-grammar",
+ "markdown-output",
  "markdown-parser",
- "markdown-profile-recipes",
- "markdown-runtime",
- "markdown-runtime-grammar",
- "markdown-runtime-wire",
- "serde_json",
 ]
 
 [[package]]
@@ -902,7 +905,7 @@ dependencies = [
  "markdown-ast",
  "markdown-commonmark-contracts",
  "markdown-extensions-contracts",
- "markdown-runtime",
+ "markdown-output",
  "markdown-traq-contracts",
  "serde",
  "serde_json",
@@ -915,6 +918,7 @@ name = "traq-markdown-c-api"
 version = "0.1.0"
 dependencies = [
  "markdown-runtime-abi-c",
+ "markdown-runtime-frame",
  "markdown-runtime-wire",
  "serde",
  "serde_json",
@@ -942,14 +946,12 @@ dependencies = [
  "markdown-extensions-contracts",
  "markdown-extensions-syntax",
  "markdown-extensions-text",
+ "markdown-grammar",
  "markdown-parser",
- "markdown-profile-recipes",
  "markdown-renderer",
- "markdown-runtime-grammar",
  "markdown-traq-contracts",
  "markdown-traq-syntax",
  "markdown-traq-text",
- "serde_json",
 ]
 
 [[package]]
@@ -963,8 +965,8 @@ dependencies = [
  "markdown-definitions",
  "markdown-extensions-contracts",
  "markdown-extensions-syntax",
+ "markdown-grammar",
  "markdown-parser",
- "markdown-runtime-grammar",
  "markdown-traq-contracts",
  "markdown-traq-syntax",
  "serde_json",
@@ -999,11 +1001,8 @@ dependencies = [
  "markdown-commonmark-contracts",
  "markdown-contract-export",
  "markdown-definitions",
- "markdown-extensions-contracts",
  "markdown-runtime-abi-wasm",
  "markdown-runtime-wire",
- "markdown-traq-contracts",
- "schemars",
  "serde",
  "serde_json",
  "traq-markdown-features",
@@ -1019,9 +1018,11 @@ dependencies = [
  "markdown-ast",
  "markdown-codec",
  "markdown-commonmark-contracts",
+ "markdown-contract-export",
  "markdown-extensions-contracts",
  "markdown-renderer",
  "markdown-runtime",
+ "markdown-runtime-frame",
  "markdown-runtime-wire",
  "markdown-traq-contracts",
  "schemars",

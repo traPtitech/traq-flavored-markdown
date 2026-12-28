@@ -11,6 +11,8 @@ const nativeOperations = [
   'parseWithSyntax',
   'prepareParser',
   'parsePrepared',
+  'configureProcessor',
+  'process',
   'configureExtractor',
   'extract',
   'configureRenderer',
@@ -40,6 +42,8 @@ export function nativeContractId(manifest: ArtifactManifest): string {
   )
 
   return semanticContractId({
+    documentFormat: manifest.documentFormat,
+    payloadLayout: manifest.payloadLayout,
     abi: {
       error: manifest.abi.error,
       operations,
@@ -49,6 +53,7 @@ export function nativeContractId(manifest: ArtifactManifest): string {
     sourceText: manifest.sourceText,
     ...operationSchemas(manifest, operations),
     grammarCatalog: manifest.grammarCatalog,
+    processingLimits: manifest.processingLimits,
     limits: { inputBytes, outputBytes, document }
   })
 }

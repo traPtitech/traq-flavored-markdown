@@ -126,8 +126,11 @@ enum class SyntaxMarkerKind {
 
 @Serializable
 data class MarkdownError(
+    val actual: Long? = null,
     val code: ErrorCode,
+    val limit: Long? = null,
     val message: String,
+    val nodePath: kotlin.collections.List<Long>? = null,
     val offset: Long? = null,
     val path: String? = null,
     val payloadType: String? = null,
@@ -137,6 +140,17 @@ data class MarkdownError(
     val span: Span? = null,
 ) {
     init {
+        actual?.let {
+            require(it >= 0 && it <= 4294967295)
+        }
+        limit?.let {
+            require(it >= 0 && it <= 4294967295)
+        }
+        nodePath?.let {
+            it.forEach {
+                require(it >= 0 && it <= 4294967295)
+            }
+        }
         offset?.let {
             require(it >= 0 && it <= 4294967295)
         }
@@ -147,7 +161,11 @@ data class MarkdownError(
 enum class ErrorCode {
     @SerialName("invalid_utf8") INVALID_UTF8,
     @SerialName("invalid_request") INVALID_REQUEST,
+    @SerialName("invalid_grammar") INVALID_GRAMMAR,
+    @SerialName("invalid_rule_output") INVALID_RULE_OUTPUT,
+    @SerialName("invalid_edit") INVALID_EDIT,
     @SerialName("invalid_document") INVALID_DOCUMENT,
+    @SerialName("missing_syntax") MISSING_SYNTAX,
     @SerialName("invalid_mode") INVALID_MODE,
     @SerialName("not_configured") NOT_CONFIGURED,
     @SerialName("resource_limit") RESOURCE_LIMIT,

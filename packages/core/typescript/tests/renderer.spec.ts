@@ -2,22 +2,27 @@ import {
   type RenderHandlers,
   type RenderPlugin,
   createRenderer,
+  defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
 import {
   Document,
-  DocumentSchema,
+  createDocument,
+  createDocumentSchema,
   defineNode
 } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
-const text = defineNode('text', value => typeof value === 'string')
-const schema = new DocumentSchema([text])
+const text = defineNode({
+  kind: 'text',
+  data: value => typeof value === 'string'
+})
+const schema = createDocumentSchema({ definitions: [text] })
 const raw = {
   source: '<x>',
   children: [{ kind: 'text', span: { start: 0, end: 3 }, data: '<x>' }]
 }
-const document = schema.createDocument(raw)
+const document = createDocument({ schema, input: raw })
 const basic: RenderPlugin = handlers => handlers.add(text, node => node.data)
 
 test('plugins configure independent renderers and wrappers delegate to the previous handler', () => {
@@ -32,6 +37,37 @@ test('plugins configure independent renderers and wrappers delegate to the previ
   expect(custom.render(document)).toBe('<b><span>updated &amp;</span></b>')
   expect(plain.render(document)).toBe('&lt;x&gt;')
   expect(plain.render(document)).toBe('&lt;x&gt;')
+})
+
+test('defined plugins snapshot changes and replay them against each target', () => {
+  let retained!: RenderHandlers
+  const attributes = { class: 'original' }
+  const plugin = defineRenderPlugin(handlers => {
+    retained = handlers
+    handlers.wrap(text, (_node, ctx, next) => ctx.element('b', {}, next()))
+    handlers.attributes(text, attributes)
+  })
+
+  attributes.class = 'updated'
+  expect(() => retained.replace(text, () => '')).toThrow(/finished/)
+  expect(() => createRenderer(plugin)).toThrow(/Missing/)
+
+  for (const value of ['standard', 'condensed']) {
+    const renderer = createRenderer(handlers => {
+      handlers.add(text, () => value)
+      plugin(handlers)
+    })
+
+    expect(renderer.render(document)).toBe(`<b class="original">${value}</b>`)
+  }
+
+  expect(() =>
+    defineRenderPlugin(handlers => {
+      retained = handlers
+      throw new Error('abort')
+    })
+  ).toThrow('abort')
+  expect(() => basic(retained)).toThrow(/finished/)
 })
 
 test('configuration closes even on errors and enforces handler identity', () => {
@@ -56,10 +92,7 @@ test('configuration closes even on errors and enforces handler identity', () => 
   expect(() =>
     createRenderer(handlers => {
       basic(handlers)
-      handlers.replace(
-        defineNode('text', () => true),
-        () => ''
-      )
+      handlers.replace(defineNode({ kind: 'text', data: () => true }), () => '')
     })
   ).toThrow(/Conflicting/)
   expect(() =>

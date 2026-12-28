@@ -2,6 +2,7 @@ import type { Editor as TiptapEditor } from '@tiptap/core'
 import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
 import type { Transaction } from '@tiptap/pm/state'
 
+import type { DocumentKey } from '../lifecycle.js'
 import { selection } from '../selection.js'
 import type {
   EditorChange,
@@ -11,12 +12,13 @@ import type {
   ReferenceCodec
 } from '../types.js'
 import { createDraft } from './draft.js'
-import { checkedDocumentRange } from './input/coordinates.js'
+import { checkedProjectedToDocumentRange } from './input/coordinates.js'
 import { createSnapshots } from './snapshot.js'
 
 interface ControllerOptions<R> {
   editor: () => TiptapEditor
   codec: ReferenceCodec<R>
+  documentKey: DocumentKey | undefined
   readonly: () => boolean
   singleLine: () => boolean
   isComposing: () => boolean
@@ -32,32 +34,25 @@ function origin(transaction: Transaction): EditorChange['origin'] {
   return 'input'
 }
 
+export const isSuggestionEdit = (transaction: Transaction) =>
+  transaction.getMeta('tfmEdit') === 'suggestion'
+
 export function createController<R>(access: ControllerOptions<R>) {
-  const snapshots = createSnapshots(access.codec)
+  let snapshots = createSnapshots<R>(access.documentKey)
   const pending = new Set<AbortController>()
   let current: EditorSnapshot<R>
-  let resetting = false
 
-  function invalidate(reset = false) {
-    resetting ||= reset
+  function invalidate() {
     const previous = [...pending]
     pending.clear()
 
     for (const request of previous) request.abort()
   }
 
-  function update(transaction: Transaction) {
-    if (!current) return
-
+  function publish(next: EditorSnapshot<R>, reason: EditorChange['origin']) {
     const previous = current
-    const next = snapshots(
-      access.editor().state,
-      resetting ? undefined : previous
-    )
     if (previous === next) return
 
-    const reason = resetting ? 'external' : origin(transaction)
-    resetting = false
     current = next
     invalidate()
     access.onChange?.(
@@ -71,6 +66,13 @@ export function createController<R>(access: ControllerOptions<R>) {
   function edit(callback: (edit: EditorEdit<R>) => unknown): boolean
   function edit(
     callback: (edit: EditorEdit<R>) => unknown
+  ): boolean | Promise<boolean> {
+    return applyEdit(callback, 'edit')
+  }
+
+  function applyEdit(
+    callback: (edit: EditorEdit<R>) => unknown,
+    kind: 'edit' | 'suggestion'
   ): boolean | Promise<boolean> {
     const editor = access.editor()
     if (editor.isDestroyed || access.readonly() || access.isComposing()) {
@@ -118,7 +120,7 @@ export function createController<R>(access: ControllerOptions<R>) {
       }
 
       if (transaction.docChanged) closeHistory(transaction)
-      editor.view.dispatch(transaction.setMeta('tfmEdit', true))
+      editor.view.dispatch(transaction.setMeta('tfmEdit', kind))
 
       if (transaction.docChanged && !editor.isDestroyed) {
         editor.view.dispatch(closeHistory(editor.state.tr))
@@ -163,8 +165,8 @@ export function createController<R>(access: ControllerOptions<R>) {
     setSelection: value => edit(change => change.setSelection(value)),
     insertLineBreak: options => edit(change => change.insertLineBreak(options)),
     coordsAt(position) {
-      const { from } = checkedDocumentRange(
-        current.document.text,
+      const { from } = checkedProjectedToDocumentRange(
+        current.document.projectedText,
         selection.cursor(position)
       )
       return access.editor().view.coordsAtPos(from)
@@ -173,13 +175,23 @@ export function createController<R>(access: ControllerOptions<R>) {
 
   return {
     commands,
+    confirm: (callback: (edit: EditorEdit<R>) => unknown) =>
+      applyEdit(callback, 'suggestion'),
     initialize() {
       current = snapshots(access.editor().state)
     },
     get snapshot() {
       return current
     },
-    update,
+    update(transaction: Transaction) {
+      if (current) {
+        publish(snapshots(access.editor().state, current), origin(transaction))
+      }
+    },
+    open(key: DocumentKey | undefined) {
+      snapshots = createSnapshots<R>(key)
+      publish(snapshots(access.editor().state), 'external')
+    },
     invalidate
   }
 }

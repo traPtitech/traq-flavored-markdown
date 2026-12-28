@@ -1,12 +1,9 @@
 use super::Interrupt;
 use super::markers::*;
 use crate::references;
-use markdown_parser::rules::block::LineIndex;
-
 use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::BlockInput;
-use markdown_parser::rules::block::BlockMatch;
+use markdown_parser::rules::block::{BlockInput, BlockStart, CompletedBlock, LineIndex};
 
 struct DefinitionMatch {
     end: LineIndex,
@@ -16,7 +13,7 @@ struct DefinitionMatch {
 pub(super) fn parse(
     input: &BlockInput<'_>,
     budget: &mut Budget,
-) -> Result<Option<BlockMatch>, ParseError> {
+) -> Result<Option<BlockStart>, ParseError> {
     let line = input.current();
 
     if line.starts_with("    ") || !line.trim_start_matches([' ', '\t']).starts_with('[') {
@@ -51,17 +48,17 @@ pub(super) fn parse(
         end += 1;
     }
 
-    Ok(Some(
-        BlockMatch::ignore(end)
-            .with_detached_markers(markers)
-            .on_accept(move |state, _| {
-                state
-                    .get_or_default::<references::ReferenceMap>()
-                    .insert(&label, target, title);
+    let completed = CompletedBlock::ignore(end)
+        .with_detached_markers(markers)
+        .on_accept(move |state, _| {
+            state
+                .get_or_default::<references::ReferenceMap>()
+                .insert(&label, target, title);
 
-                Ok(())
-            }),
-    ))
+            Ok(())
+        });
+
+    Ok(Some(BlockStart::Complete(completed)))
 }
 
 fn find_definition(

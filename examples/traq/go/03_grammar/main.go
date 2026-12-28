@@ -31,10 +31,8 @@ func compareGrammars(ctx context.Context, runtime *tfm.Runtime) error {
 	standard := tfm.V1()
 	withoutMath := standard.Without(extensions.SyntaxMath)
 
-	commonmarkWithMath, err := tfm.GrammarOf(commonmark.SyntaxCore, extensions.SyntaxMath)
-	if err != nil {
-		return err
-	}
+	minimal := tfm.Minimal()
+	spoiler := traq.SyntaxSpoiler(traq.SpoilerOptions{Delimiter: traq.SpoilerBang})
 
 	for _, variant := range []struct {
 		label   string
@@ -43,8 +41,9 @@ func compareGrammars(ctx context.Context, runtime *tfm.Runtime) error {
 	}{
 		{"traQ v1", standard, "$x^2$"},
 		{"traQ v1 without math", withoutMath, "$x^2$"},
-		{"CommonMark with math", commonmarkWithMath, "$x^2$"},
-		{"With spoilers", commonmarkWithMath.With(traq.SyntaxSpoilerBang), "!!secret!!"},
+		{"Core with math", minimal.With(extensions.SyntaxMath), "$x^2$"},
+		{"Core with emphasis", minimal.With(commonmark.SyntaxEmphasis), "**hello**"},
+		{"Core with spoilers", minimal.With(spoiler), "!!secret!!"},
 	} {
 		document, err := parseInline(ctx, runtime, variant.grammar, variant.source)
 		if err != nil {

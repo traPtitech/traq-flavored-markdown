@@ -1,4 +1,5 @@
 use markdown_commonmark_contracts::{Link, LinkDestination, LinkForm, Text};
+use markdown_parser::grammar::RuleId;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::inline::{InlineAction, InlineMatch, InlineRule, TextMatch, TextRule};
 use markdown_parser::{AnyPayload, NodeInput, Span};
@@ -42,16 +43,14 @@ fn inline_rule() -> InlineRule {
                 return Ok(None);
             }
 
-            let length = recognize::scan_len(input.tail());
-            budget.spend(length)?;
-
-            let Some(found) = recognize::bare_at(input.source.text(), input.position.get(), length)
+            let Some(found) =
+                recognize::bare_at(input.source.text(), input.position.get(), budget)?
             else {
                 return Ok(None);
             };
 
             let range = input.source.range(found.start..found.end)?;
-            let span = input.source.span_for(range.clone())?;
+            let span = input.source.source_span(range.clone())?;
             let (payload, label) =
                 make_link(LinkForm::Linkify, found.destination, span, found.label);
 
@@ -66,78 +65,62 @@ fn inline_rule() -> InlineRule {
             }));
         }
 
-        let start = input.position + 1;
-        let mut end = start;
-        let source = input.source.text();
+        markdown_syntax::delimiters::angle_autolink(input, budget, |value, span| {
+            let destination = recognize::destination(value)?;
 
-        while end.get() < source.len() && source.as_bytes()[end.get()] != b'>' {
-            budget.spend(1)?;
-
-            if source.as_bytes()[end.get()] <= 32 || source.as_bytes()[end.get()] == b'<' {
-                return Ok(None);
-            }
-
-            end += 1;
-        }
-
-        if end.get() == source.len() {
-            return Ok(None);
-        }
-
-        let value = &source[start.get()..end.get()];
-
-        let Some(destination) = recognize::destination(value) else {
-            return Ok(None);
-        };
-
-        let span = input.source.span_for(start..end)?;
-        let (payload, label) = make_link(LinkForm::Autolink, destination, span, value.into());
-
-        Ok(Some(InlineMatch {
-            end: end + 1,
-            action: InlineAction::Node {
-                syntax: input.source.syntax(
-                    &[start..end],
-                    &[
-                        (
-                            markdown_parser::syntax::MarkerKind::Open,
-                            input.position..start,
-                        ),
-                        (markdown_parser::syntax::MarkerKind::Close, end..end + 1),
-                    ],
-                    budget,
-                )?,
-                payload,
-                children: vec![label],
-                inhibit_brackets: true,
-            },
-        }))
+            Some(make_link(
+                LinkForm::Autolink,
+                destination,
+                span,
+                value.into(),
+            ))
+        })
     })
-    .named("linkify")
+    .identified_by(RuleId::new("extensions/linkify", "linkify"))
 }
 
 fn text_rule(pattern: Regex) -> TextRule {
-    TextRule::new(move |input, budget| {
-        recognize::bare_urls(input.text(), &pattern, budget)?
-            .into_iter()
-            .filter(|found| !(input.after_decoded_text && found.start == 0))
-            .map(|found| {
-                let start = input.range.start + found.start;
-                let end = input.range.start + found.end;
-                let span = input.source.span_for(start..end)?;
-                let (payload, label) =
-                    make_link(LinkForm::Linkify, found.destination, span, found.label);
+    TextRule::new(move |input, matches| {
+        let text = input.text();
+        let mut occupied = 0;
 
-                Ok(TextMatch {
-                    start,
-                    end,
-                    payload,
-                    children: vec![label],
-                })
-            })
-            .collect()
+        for candidate in pattern.captures_iter(text) {
+            let authority = candidate.get_match();
+
+            if authority.start() < occupied {
+                continue;
+            }
+
+            matches.spend(authority.len())?;
+            let Some(found) =
+                recognize::bare_match(text, candidate, 0, |work| matches.spend(work))?
+            else {
+                continue;
+            };
+
+            occupied = found.end;
+
+            if input.after_decoded_text && found.start == 0 {
+                continue;
+            }
+
+            let start = input.range.start + found.start;
+            let end = input.range.start + found.end;
+            let span = input.source.source_span(start..end)?;
+            let (payload, label) =
+                make_link(LinkForm::Linkify, found.destination, span, found.label);
+
+            matches.emit(TextMatch {
+                start,
+                end,
+                payload,
+                children: vec![label],
+            })?;
+        }
+
+        Ok(())
     })
-    .named("linkify")
+    .identified_by(RuleId::new("extensions/linkify", "linkify"))
 }
 
 /// Linkifies scheme URLs, scheme-relative URLs and email addresses, and extends

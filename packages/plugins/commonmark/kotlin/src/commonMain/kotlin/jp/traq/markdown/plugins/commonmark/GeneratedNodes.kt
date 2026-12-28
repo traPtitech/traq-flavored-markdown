@@ -251,6 +251,7 @@ val schema = DocumentSchema(mapOf(
     ),
     "commonmark.list_item" to nodeDefinition<ListItem>("structural", Children.Roles(listOf("block"), false),
         payload = singleton(ListItem),
+        parents = listOf("commonmark.list"),
     ),
     "commonmark.paragraph" to nodeDefinition<Paragraph>("block", Children.Roles(listOf("inline"), false),
         payload = singleton(Paragraph),

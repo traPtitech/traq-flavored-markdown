@@ -2,7 +2,8 @@ import {
   Document,
   type DocumentLimits,
   type DocumentSchema,
-  DocumentValidationError
+  DocumentValidationError,
+  createDocument
 } from '@traq-flavored-markdown/core/spi'
 import { fields, object, string } from '@traq-flavored-markdown/core/validation'
 
@@ -17,14 +18,34 @@ import { encodeRequest } from './json.js'
 import type { WasmInput } from './types.js'
 import type { RuntimeMetadata } from './wasm-instance.js'
 
-export function createRequestEncoder(
+interface DocumentRequest {
+  document: Document
+  encoded?: Uint8Array
+}
+
+export function createRequestCodecs(
   schema: DocumentSchema,
   { limits, layout }: RuntimeMetadata,
   snapshotLimits: Readonly<DocumentLimits>
 ) {
-  const documentRequests = new WeakMap<Document, Uint8Array>()
+  const documentRequests = new WeakMap<Document, DocumentRequest>()
 
-  return (kind: WasmInput, input: unknown): string | Uint8Array => {
+  function documentRequest(input: unknown): DocumentRequest {
+    if (!(input instanceof Document)) {
+      throw new DocumentValidationError('Expected a validated document')
+    }
+
+    const cached = documentRequests.get(input)
+    if (cached) return cached
+
+    const document = createDocument({ schema, input, limits: snapshotLimits })
+    const request = { document }
+    documentRequests.set(input, request)
+    if (input !== document) documentRequests.set(document, request)
+    return request
+  }
+
+  function encode(kind: WasmInput, input: unknown): string | Uint8Array {
     if (kind === 'text') {
       if (typeof input !== 'string') {
         throw new TypeError('Expected a text request')
@@ -35,18 +56,12 @@ export function createRequestEncoder(
 
     if (kind === 'json') return encodeRequest(input, limits.inputBytes)
 
-    if (!(input instanceof Document)) {
-      throw new DocumentValidationError('Expected a validated document')
-    }
-
-    const cached = documentRequests.get(input)
-    if (cached !== undefined) return cached
-
-    const context = schema.createDocument(input, { limits: snapshotLimits })
-    let encoded: Uint8Array
+    const request = documentRequest(input)
+    if (request.encoded) return request.encoded
 
     try {
-      encoded = writeDocument(context, layout, limits)
+      request.encoded = writeDocument(request.document, layout, limits)
+      return request.encoded
     } catch (cause) {
       if (cause instanceof DocumentValidationError) throw cause
 
@@ -54,6 +69,7 @@ export function createRequestEncoder(
         throw new MarkdownError({
           code: 'resource_limit',
           resource: 'input_bytes',
+          limit: limits.inputBytes,
           message: 'input_bytes limit exceeded'
         })
       }
@@ -64,9 +80,11 @@ export function createRequestEncoder(
         cause
       )
     }
+  }
 
-    documentRequests.set(input, encoded)
-    return encoded
+  return {
+    encode,
+    validateDocument: (input: unknown) => documentRequest(input).document
   }
 }
 

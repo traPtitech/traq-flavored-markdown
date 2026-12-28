@@ -7,14 +7,17 @@ use markdown_definitions::FeatureContract;
 #[cfg(feature = "syntax")]
 mod linkify;
 
+#[cfg(feature = "syntax")]
+pub mod plugins;
+
 mod profiles;
 mod table;
 
 #[cfg(feature = "syntax")]
 pub use linkify::syntax as traq_linkify_syntax;
-#[cfg(feature = "syntax")]
-pub use profiles::syntax_catalog;
 pub use profiles::{GrammarProfile, TextProfile};
+#[cfg(feature = "syntax")]
+pub use profiles::{minimal, syntax_catalog, v1};
 pub use table::{FeatureId, all};
 
 #[cfg(feature = "text")]
@@ -109,21 +112,27 @@ mod tests {
             assert!(profile.grammar_builder().unwrap().build().is_ok());
         }
 
-        assert_eq!(
-            GrammarProfile::Commonmark
-                .recipe()
-                .plugins
-                .iter()
-                .map(|p| p.plugin.as_str())
-                .collect::<Vec<_>>(),
-            ["commonmark/core", "commonmark/html"]
-        );
+        let published = markdown_commonmark_features::catalog()
+            .exports()
+            .plugins
+            .get("commonmark")
+            .unwrap();
+        let commonmark = GrammarProfile::Commonmark.selection();
+        let mut selections = commonmark.plugins();
+
+        assert_eq!(selections.len(), published.len());
+        assert!(selections.all(|selection| {
+            selection
+                .key()
+                .strip_prefix("commonmark/")
+                .is_some_and(|key| published.contains_key(key))
+        }));
+
         assert!(
             !GrammarProfile::TraqV1
-                .recipe()
-                .plugins
-                .iter()
-                .any(|selection| selection.plugin == "commonmark/html")
+                .selection()
+                .plugins()
+                .any(|selection| selection.key() == "commonmark/html")
         );
     }
 
@@ -139,7 +148,7 @@ mod tests {
 
         assert!(std::ptr::eq(
             (FeatureId::Core.definition().syntax)(),
-            &commonmark_syntax().plugin
+            &commonmark_syntax().core
         ));
     }
 

@@ -84,7 +84,7 @@ it.each(['text', 'paste', 'line break'])(
 )
 
 it('rejects a stale slot callback while a new menu is visible', async () => {
-  let select!: (index: number) => boolean
+  let confirm!: (index: number) => boolean
   const wrapper = mount(MarkdownEditor<never>, {
     attachTo: document.body,
     props: {
@@ -99,8 +99,8 @@ it('rejects a stale slot callback while a new menu is visible', async () => {
       })
     },
     slots: {
-      suggestions(props: { select: typeof select }) {
-        select = props.select
+      suggestions(props: { confirm: typeof confirm }) {
+        confirm = props.confirm
         return ''
       }
     }
@@ -116,13 +116,13 @@ it('rejects a stale slot callback while a new menu is visible', async () => {
   await nextTick()
   expect(editor.isFocused).toBe(true)
   expect(wrapper.get('[aria-live]').text()).toBe('pick')
-  const stale = select
+  const stale = confirm
   handle.setSelection(selection.range(1, 1))
   await nextTick()
 
   expect(stale(0)).toBe(false)
   expect(handle.snapshot.document.source).toBe('x')
-  expect(select(0)).toBe(true)
+  expect(confirm(0)).toBe(true)
   expect(handle.snapshot.document.source).toBe('x!')
 })
 
@@ -304,7 +304,7 @@ describe('arbitrary reference payloads', () => {
       '😀 [[task:017]]!'
     ])
 
-    expect(handle.snapshot.document.text).toBe('😀 \uFFFC!')
+    expect(handle.snapshot.document.projectedText).toBe('😀 \uFFFC!')
   })
 
   it('reopens authored text separately from its label and restores the atom through Undo', async () => {
@@ -334,7 +334,7 @@ describe('arbitrary reference payloads', () => {
     handle.setSelection(range)
     expect(handle.snapshot.selection).toEqual(range)
     expect(handle.snapshot.document).toMatchObject({
-      text: '😀 \uFFFC tail',
+      projectedText: '😀 \uFFFC tail',
       source: '😀 [[task:17]] tail'
     })
     expect(() => handle.setSelection(selection.range(1, 2))).toThrow(RangeError)
@@ -346,7 +346,7 @@ describe('arbitrary reference payloads', () => {
       '😀 [[task:17]] [[task:28]]'
     ])
 
-    expect(handle.snapshot.document.text).toBe('😀 \uFFFC \uFFFC')
+    expect(handle.snapshot.document.projectedText).toBe('😀 \uFFFC \uFFFC')
   })
 
   it('copies plain display text by default and consumes an explicit host clipboard codec', async () => {

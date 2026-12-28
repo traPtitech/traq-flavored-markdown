@@ -2,15 +2,17 @@ import { deepStrictEqual } from 'node:assert'
 import { readFile } from 'node:fs/promises'
 import { argv } from 'node:process'
 
+import { analyzeForEditing } from '@traq-flavored-markdown/editor-traq'
 import {
   ast,
   combine,
   createRuntime,
+  extractMessage,
   grammarOf,
+  plainText,
   references,
   v1
 } from '@traq-flavored-markdown/traq'
-import { analyzeForEditing } from '@traq-flavored-markdown/traq/editor'
 import { names } from '@traq-flavored-markdown/traq/nodes'
 import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
 import {
@@ -43,6 +45,12 @@ const bytes = await readBytes(
   new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
 )
 
+const output = combine({
+  extraction: extractMessage(),
+  text: plainText(),
+  plan: references.embeddingPlan,
+  restored: references.unembeddedSource
+})
 const runtime = await createRuntime()
 using grammar = runtime.compile(v1)
 using parser = grammar.withOutput(ast)
@@ -57,7 +65,11 @@ const expectedHash = argv[2]
 check(hash === expectedHash, 'Packed Wasm hash does not match the contract')
 
 try {
-  const custom = grammarOf(traq.spoiler.bang, commonmark.core, traq.spoiler)
+  const custom = grammarOf(
+    traq.spoiler({ delimiter: '!!' }),
+    commonmark.core,
+    traq.spoiler()
+  )
   const sample = '!!hidden!! $x$'
   const restoredGrammar = v1.without(extensions.math).with(extensions.math)
 
@@ -102,16 +114,13 @@ try {
     'Custom adapters should work without bundled dependencies'
   )
 
-  const extractor = runtime.createMessageExtractor({ origin: '' })
+  using processor = runtime.prepare(output)
+  const hello = processor.process(parser.parse('**hello**'))
 
-  check(
-    runtime.createPlainTextRenderer().render(parser.parse('**hello**')) ===
-      'hello',
-    'Packed native text renderer failed'
-  )
+  check(hello.text === 'hello', 'Packed native text renderer failed')
 
   deepStrictEqual(
-    extractor.extract(parser.parse('**hello**')),
+    hello.extraction,
     {
       messageMarkdown: '**hello**',
       attachments: [],
@@ -128,13 +137,13 @@ try {
 
   const input =
     '@alice !{"type":"channel","id":"00000000-0000-0000-0000-000000000001","raw":"#general"}'
-  using projections = grammar.withOutput(
-    combine({
-      plan: references.embeddingPlan,
-      restored: references.unembeddedSource
-    })
-  )
-  const { plan, restored } = projections.parse(input)
+  using projections = grammar.withOutput(output)
+  const { plan, restored, text, extraction } = projections.parse(input)
+  const processed = processor.process(parser.parse(input))
+  deepStrictEqual(processed.text, text)
+  deepStrictEqual(processed.extraction, extraction)
+  deepStrictEqual(processed.plan.candidates, plan.candidates)
+  deepStrictEqual(processed.restored, restored)
 
   check(
     plan.candidates[0]?.name === 'alice',

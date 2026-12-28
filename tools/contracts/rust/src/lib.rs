@@ -1,10 +1,18 @@
 //! Development-only contract collection. Runtime crates do not depend on exporters.
 #![forbid(unsafe_code)]
 
+mod layout;
 mod manifest;
+mod resolution;
+mod schema;
+mod shape;
 mod structure;
+mod validation;
+use layout::payload_layout;
 pub use manifest::*;
+pub use shape::{ContractDefinition, ContractField, ContractSchema, ContractShape, IntegerFormat};
 pub use structure::{ChildContract, StructureContract};
+pub use validation::ExportContract;
 
 use markdown_ast::{NodeData, NodeStructure};
 use schemars::{JsonSchema, generate::Contract};
@@ -16,18 +24,9 @@ use std::{
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-pub fn schema<T: JsonSchema>(direction: Contract) -> serde_json::Value {
-    let schema = schemars::generate::SchemaSettings::default()
-        .with(|settings| settings.contract = direction)
-        .into_generator()
-        .into_root_schema_for::<T>();
-
-    serde_json::to_value(schema).expect("schema is JSON")
-}
-
 struct PendingNode {
     group: String,
-    schema: serde_json::Value,
+    schema: ContractSchema,
     structure: &'static NodeStructure,
 }
 
@@ -44,13 +43,15 @@ impl NodeExporter {
             return Err(format!("duplicate node contract: {kind}").into());
         }
 
+        let schema =
+            ContractSchema::of::<T>(Contract::Serialize, &format!("$.nodes.{kind}.schema"), None)?;
         self.identities.insert(TypeId::of::<T>(), kind.into());
 
         self.nodes.insert(
             kind.into(),
             PendingNode {
                 group: group.into(),
-                schema: schema::<T>(Contract::Serialize),
+                schema,
                 structure: T::structure(),
             },
         );
@@ -78,13 +79,12 @@ impl NodeExporter {
     }
 }
 
-pub fn write(directory: impl AsRef<Path>, manifest: &impl serde::Serialize) -> Result<()> {
-    std::fs::create_dir_all(directory.as_ref())?;
+pub fn write(directory: impl AsRef<Path>, manifest: &impl ExportContract) -> Result<()> {
+    manifest.validate()?;
+    let bytes = serde_json::to_vec_pretty(manifest)?;
 
-    std::fs::write(
-        directory.as_ref().join("contracts.json"),
-        serde_json::to_vec_pretty(manifest)?,
-    )?;
+    std::fs::create_dir_all(directory.as_ref())?;
+    std::fs::write(directory.as_ref().join("contracts.json"), bytes)?;
 
     Ok(())
 }
@@ -96,7 +96,8 @@ mod tests {
     use std::sync::LazyLock;
 
     #[derive(Clone, Debug, PartialEq, JsonSchema)]
-    struct Leaf;
+    #[serde(deny_unknown_fields)]
+    struct Leaf {}
 
     impl NodeData for Leaf {
         fn structure() -> &'static NodeStructure {
@@ -110,7 +111,8 @@ mod tests {
     }
 
     #[derive(Clone, Debug, PartialEq, JsonSchema)]
-    struct Container;
+    #[serde(deny_unknown_fields)]
+    struct Container {}
 
     impl NodeData for Container {
         fn payload_bytes(&self) -> usize {

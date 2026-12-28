@@ -54,7 +54,7 @@ export function payloadFields(
       )
     case 'object': {
       if (!name) throw new Error('Expected named Kotlin payload')
-      const fields = shape.fields.filter(f => f.shape.kind !== 'literal')
+      const { fields } = shape
       if (!fields.length) return `singleton(${name})`
       if (fields.length === 1 && !name.includes('.')) {
         const field = fields[0]!
@@ -75,24 +75,34 @@ export function payloadFields(
         '}'
       )
     }
-    case 'union':
+    case 'union': {
       if (!name) throw new Error('Expected named Kotlin union')
-      return call(
-        `Choice<${name}>`,
-        shape.variants.map(variant => {
-          const tag =
-            variant.kind === 'object' &&
-            variant.fields.find(f => f.name === 'type')?.shape
-          if (!tag || tag.kind !== 'literal') {
-            throw new Error('Expected union tag')
-          }
-          const branch = payloadFields(
-            variant,
-            name + '.' + variantClass(tag.value)
-          )
-          return `${quote(tag.value)} to ${branch}`
-        })
-      )
+
+      const variants = shape.variants.map(variant => {
+        if (variant.kind !== 'object') throw new Error('Expected union object')
+
+        const tag = variant.fields.find(
+          f => f.name === shape.discriminator
+        )?.shape
+        if (tag?.kind !== 'literal') throw new Error('Expected union tag')
+
+        const fields = variant.fields.filter(
+          f => f.name !== shape.discriminator
+        )
+        const branch = payloadFields(
+          { kind: 'object', fields },
+          name + '.' + variantClass(tag.value)
+        )
+
+        return `${quote(tag.value)} to ${branch}`
+      })
+
+      if (shape.discriminator !== 'type') {
+        variants.push(`discriminator = ${quote(shape.discriminator)}`)
+      }
+
+      return call(`Choice<${name}>`, variants)
+    }
     case 'literal':
       throw new Error('Unexpected literal in Kotlin payload')
   }

@@ -10,23 +10,25 @@ one shared version.
 | `packages/plugins/commonmark`                            | CommonMark contracts, syntax, and rendering                                         |
 | `packages/plugins/extensions`                            | Optional math, table, mark, strikethrough, and linkify features                     |
 | `packages/plugins/traq`                                  | traQ extension contracts, syntax, rendering, and extraction                         |
-| `packages/profiles/commonmark`                           | CommonMark grammar and build-time rule ordering for derived profiles                |
-| `packages/profiles/traq`                                 | traQ grammar, extraction, reference embedding, rendering, styles and editing policy |
-| `packages/protocol/crates/grammar`                       | Grammar configuration against a supplied syntax registry                            |
+| `packages/profiles/commonmark`                           | CommonMark grammar and rule orders for CommonMark and standard extensions           |
+| `packages/profiles/traq`                                 | traQ grammar, extraction, reference embedding, rendering and styles                 |
+| `packages/core/crates/grammar`                           | Plugin selection, variants and rule ordering against a supplied catalog             |
 | `packages/protocol/crates/wire`                          | Shared parser messages and wire limit types                                         |
 | `packages/protocol/crates/abi-{c,wasm}`                  | C buffer layout and header generation, Wasm signatures and contract generation      |
-| `packages/protocol/crates/runtime`                       | Host-independent grammar compilation, parse modes and error translation             |
+| `packages/core/crates/output`                            | Native output definitions, preparation, parsing and document evaluation             |
+| `packages/protocol/crates/runtime`                       | Wire grammar requests, parse modes and error translation                            |
 | `packages/runtimes/standard`                             | Rust runtime for CommonMark and opt-in extensions                                   |
 | `packages/runtimes/traq`                                 | traQ runtime assembly, native C ABI, Wasm distribution and bundled loaders          |
 | `packages/sdk/typescript/src/runtime`, `packages/sdk/go` | ABI transport, processor lifecycle, and artifact selection                          |
 | `packages/core/kotlin`                                   | Generic Kotlin document model, source editing and schema validation                 |
 | `packages/sdk/kotlin`                                    | Kotlin parser API, runtime SPI, immutable grammars, session management and TFMB     |
-| `packages/profiles/traq/kotlin`                          | Combined traQ schema and v1 grammar                                                 |
+| `packages/profiles/traq/kotlin`                          | Combined traQ schema and bundled grammar values                                     |
 | `packages/runtimes/traq/kotlin`                          | Kotlin processing extensions and native backend                                     |
 | `packages/plugins/*/styles`                              | CSS required by each plugin's markup                                                |
 | `packages/sdk/scripts`                                   | Host contract generation                                                            |
 | `packages/editor/core`                                   | Source analysis, edit plans and Markdown service contracts                          |
 | `packages/editor/engine`                                 | Browser editor, Tiptap and ProseMirror integration, selection, input and previews   |
+| `packages/editor/traq`                                   | traQ syntax roles, source previews and reference handling for editors               |
 | `packages/editor/vue`                                    | Vue components, editor lifecycle and suggestion menu                                |
 | `tools/contracts`                                        | Typed Rust contract exports, shared Go, TypeScript, and Kotlin generators and tests |
 | `tools/workspace`                                        | Build graph, dependency policy, checks, release, and process infrastructure         |
@@ -53,13 +55,15 @@ JavaScript and declarations through their npm exports.
 ```text
 runtime-traq (Go, TypeScript, Kotlin) ──> SDK ──> core
 runtime-traq (Go, TypeScript, Kotlin) ──> profile-traq
-runtime-traq (Rust) ──> protocol, profile-traq, and plugin crates
-runtime-standard (Rust) ──> protocol, profile-commonmark, plugin-extensions
+runtime-traq (Rust) ──> core/output, core/grammar, profile-traq, and plugin crates
+runtime-standard (Rust) ──> core/output, core/grammar, profile-commonmark, plugin-extensions
+Rust syntax profiles ──> core/grammar ──> core/parser, core/definitions
 profile-traq ──> profile-commonmark
 SDK binding generation ──> protocol
 protocol ──> core
 profile-traq (Go, TypeScript, Kotlin) ──> SDK and plugin packages ──> core
-profile-traq (TypeScript) ──> editor-core ──> SDK and core
+editor-core ──> core
+editor-traq ──> editor-core, profile-traq and core
 editor-engine (npm: editor) ──> editor-core, Tiptap and ProseMirror
 editor-vue ──> editor-engine, editor-core and Vue
 plugin-extensions, plugin-traq ──> plugin-commonmark
@@ -76,33 +80,41 @@ the node kind and field that can borrow original source text in TFMB frames.
 
 ## Grammar selection and rule order
 
-The [Standard Runtime](../packages/runtimes/standard/README.md) defaults to the
-[CommonMark selection](../packages/profiles/commonmark/recipes/commonmark.json).
-Extensions and traQ plugins can reuse CommonMark contracts and syntax.
-For example, linkify constructs CommonMark `Link` and `Text` nodes directly.
+Rust defines three immutable grammar values for the traQ distribution.
 
-The [traQ v1 selection](../packages/profiles/traq/recipes/v1.json) removes HTML
-and adds plugins to CommonMark. The binding generator expands this recipe for
-all four languages. Cargo builds each phase's order from the
-[CommonMark rules](../packages/profiles/commonmark/recipes/order.json),
-[standard extensions](../packages/profiles/commonmark/recipes/order-extensions.json)
-and [traQ rules](../packages/profiles/traq/recipes/order-v1.json).
-For example, v1 selects the `bang` variant of `traq/spoiler` and places its
-inline rule before strikethrough.
+- `minimal` selects `commonmark/core` under the `traq/v1` order. The core
+  supplies text, blank lines, the paragraph fallback and the block policy.
+- [`commonmark`](../packages/profiles/commonmark/crates/features/src/lib.rs)
+  selects all CommonMark features, including HTML, under the `commonmark`
+  order. This is the [standard runtime](../packages/runtimes/standard/README.md) default.
+- [`v1`](../packages/profiles/traq/crates/features/src/profiles.rs) derives
+  from CommonMark, removes HTML and adds extensions and traQ plugins under
+  the `traq/v1` order.
 
-The TypeScript, Go and Kotlin SDKs expose immutable grammar values.
+The [CommonMark profile](../packages/profiles/commonmark/crates/features/src/order.rs)
+orders rules by phase and derives the standard extension order. The traQ
+profile inserts its rules into that order, placing the spoiler rule before
+strikethrough, for example. Plugins can reuse CommonMark contracts and syntax.
+Linkify constructs CommonMark `Link` and `Text` nodes directly.
+
+The [profile generator](../packages/profiles/traq/scripts/generate-bindings.ts)
+publishes the same selections in TypeScript, Go and Kotlin.
 Constructors merge repeated plugins, prefer an explicit variant over
 an unspecified one and reject conflicting explicit variants. Each host sends
 [a configuration](../packages/sdk/docs/implementation.md#grammar-configuration)
 with the order name and one entry per plugin, sorted by plugin name.
-The runtime resolves names against its catalog and filters each phase's
-rule list to the selected plugins. Catalog-local numeric IDs link metadata
-records. Applications can prepare a grammar before loading a runtime.
+The runtime resolves names against its catalog and includes the plugins'
+required providers before filtering each phase's rule list. For example,
+`commonmark/link` and `commonmark/image` share one `commonmark/references`
+provider for reference definitions and closing brackets. Catalog-local numeric
+IDs link metadata records. Applications can prepare a grammar before loading a runtime.
 
-Rust applications use `compile(&v1())` and select typed outputs with
+Rust applications use `runtime.compile(&v1())` and select typed outputs with
 `grammar.with_output(...)`. A tuple combines several outputs in one parse.
-Applications can customize syntax through `v1::builder()`. The native `GrammarBuilder` also
-supports application-defined plugins and rule precedence.
+`runtime.prepare(output)` evaluates the same definition on existing documents.
+Both paths use the same evaluation code and allocate fresh result slots per call.
+Applications can derive a grammar with `with` and `without`. The native
+`GrammarBuilder` also supports application-defined plugins and rule precedence.
 
 ## Runtime boundaries
 
@@ -118,9 +130,10 @@ crate depends on the grammar and processing crates and has no host-specific stat
   The traQ processing extension declares its signatures alongside the runtime.
 - `traq-markdown-c-api` exposes the [native C ABI](../packages/runtimes/traq/include/traq_markdown.h).
   A grammar handle parses documents with optional syntax. A prepared parser
-  retains the grammar and its native consumers across calls. Standalone extraction and plain-text rendering use
-  independent, reusable handles and accept a serialized document without
-  a live parser. Calls borrow host input and return independently owned buffers.
+  retains the grammar and its native jobs across calls. A processor runs those
+  jobs on a serialized document. The C ABI also exposes independent handles for
+  extraction and plain-text rendering. Calls borrow host input and return
+  independently owned buffers.
   The generated C header and library expose the same C ABI ID for callers to
   compare before passing handles or buffers. The native runtime reports its
   wire contract ID, payload layout and shared resource limits.
@@ -146,7 +159,7 @@ types, typed `node` builders, field declarations, child policies and syntax
 constants. Core uses the field declarations to validate Unicode, enforce
 the document payload limit and copy handwritten records and nested lists.
 The [traQ profile](../packages/profiles/traq/README.md) combines these
-schemas and exports `v1` and `grammarOf` using the SDK's `Grammar` type.
+schemas and exports `minimal`, `commonmark`, `v1` and `grammarOf` using the SDK's `Grammar` type.
 The `Plugin` value lives in Core so plugin modules can declare typed syntax
 selections independently of the SDK. The profile supplies the matching schema to the native binding.
 
@@ -168,7 +181,9 @@ grammar catalog and limits.
 `grammar.withOutput(output)` prepares the native jobs and orders the Kotlin
 transforms. Each call to `parse` or `parseInline` uses one Rust document for
 all jobs. The runtime transfers the tree to Kotlin when an output requests
-`ast` or `ast.withSyntax()`. Android and JVM share a JNI bridge. iOS uses
+`ast` or `ast.withSyntax()`. A processor prepared by `runtime.prepare(output)`
+uses the same decoders and transformations with the supplied tree. Android
+and JVM share a JNI bridge. iOS uses
 Kotlin/Native cinterop. Both paths copy replies and free native buffers.
 
 The SDK serializes parsing and response validation per grammar. A malformed
@@ -186,8 +201,9 @@ the SDK checks the requested sections and result count. The document and
 syntax share a preorder index. Each native job receives one result in order.
 
 Workspace descriptors declare owners and permitted dependency directions.
-Actual npm, Cargo, and Go graphs are read separately. Package ordering and npm
-peer dependencies do not implicitly define cross-language ownership rules.
+The checks read npm, Cargo and Go graphs and inspect Gradle's production
+source sets. Cross-language ownership rules are independent of package order
+and npm peer dependencies.
 
 Plugin-owned feature catalogs are the single source of payload membership and
 contract metadata. The traQ profile selects public exports, factories and
@@ -241,7 +257,7 @@ retain readonly payload and ancestor types. Native parser APIs distinguish
 `SourceOffset` from `ViewOffset` through matching, slicing, and source joins;
 conversion to original byte spans occurs through the source map.
 The boundary map used for AST envelopes remains distinct from exact source
-coverage. `SourceView::source_spans` uses shared linear/replacement segments to
+coverage. `SourceView::source_fragments` uses shared linear/replacement segments to
 exclude source removed by joins and retain the origins of normalized characters
 and partially consumed tabs. It supplies rule-facing provenance without adding
 editing metadata to AST nodes or changing the host wire contract.
@@ -251,15 +267,18 @@ preorder table alongside the AST. The TypeScript boundary validates every record
 and source span, then binds immutable facts to the owned document's nodes.
 
 The editor core converts UTF-8 spans to UTF-16 ranges and derives line context
-from the syntax roles supplied by the host. The traQ profile provides roles
-and source descriptions for its plugins. Its `createMarkdownServices` function
+from the syntax roles supplied by the host. The `editor-traq` adapter provides
+roles and source descriptions for traQ. Its `createMarkdownServices` function
 connects the host's parser and renderer to the editor core's `MarkdownServices`
 interface.
 
-The browser engine consumes those services for editing and inline previews.
-It owns selection, composition, history and the mounted DOM. Vue components
-can create an editor from configuration or mount an existing editor. An
-application that passes in an editor retains responsibility for disposing of it.
+The browser engine uses these services for editing and previews. It owns selection, composition, history and the mounted DOM.
+Each snapshot maps between UTF-16 positions in the stored source and the
+projected text, where references occupy one code unit. Each document opening
+starts a fresh history and cancels old work, including when the key is reused.
+
+Vue components can create an editor from configuration or mount an existing
+editor. Applications own the lifetime of editors they pass to Vue.
 
 Go `Document` exposes read-only source, node, span, and child accessors. Payload
 decoding returns detached values. The decoder validates the tree and retains
@@ -272,11 +291,12 @@ own URL acceptance, image domains, raw HTML, spacing, and presentation adapters.
 The traQ `spacing` feature retains additional source blank lines; empty quote
 visibility belongs to presentation. It is not a legacy API compatibility layer.
 
-TypeScript and Go compile a grammar once per Wasm instance. Each parser
-prepares a typed output plan. Native jobs share one tree and return a document
-when an output needs it. The SDK validates the reply before releasing the
-grammar lock and running host transforms. Reusing the same output inside a
-combined plan evaluates it once per parse.
+TypeScript and Go compile each grammar in its own Wasm instance. Parser jobs
+share one tree and return a document when an output needs it. A processor
+evaluates an existing document directly on the host or sends one TFMB frame
+to a dedicated Wasm instance for all native jobs. The SDK validates the reply
+before releasing the session lock and running host transforms. Reusing an
+output inside a combined plan evaluates it once per parse or process call.
 
 The traQ profile's renderer assembles the HTML handlers. Its `adapters` entry point supplies highlighting and math through
 optional plugin integrations.
@@ -285,7 +305,7 @@ The contract ID covers wire semantics, including constraints, defaults, ordered
 ABI parameters, limits and the grammar catalog's supported order and variant
 names. Documentation and generated type display names do not affect it.
 The Wasm source fingerprint covers implementation inputs, including the
-plugin selections and rule-order files. The artifact digest identifies the
+Rust modules that define plugin selections and rule order. The artifact digest identifies the
 exact bytes. Runtime limits and linker memory use shared native definitions.
 Host limits and wire error decoders are generated from those contracts.
 

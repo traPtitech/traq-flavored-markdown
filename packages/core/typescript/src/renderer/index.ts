@@ -1,4 +1,4 @@
-import { Document } from '../document.js'
+import { Document, nodePosition } from '../document.js'
 import { RenderCache } from './cache.js'
 import {
   type Html,
@@ -45,6 +45,7 @@ export type {
   Fallback
 } from './types.js'
 export type { RenderHandlers, RenderPlugin } from './plugin.js'
+export { defineRenderPlugin } from './plugin.js'
 
 export function createRenderer(
   configure: RenderPlugin,
@@ -112,7 +113,7 @@ export function createRenderer(
       const handler = handlers.get(node.kind)
       if (!handler) return fallback(node)
 
-      const { ancestors, index } = context.location(node)
+      const { ancestors, index } = context[nodePosition](node)
 
       const renderContext: RenderContext = {
         insideLink,

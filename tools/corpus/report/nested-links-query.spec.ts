@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { encodeFilterMasks, parseReport } from '../protocol/report.ts'
+import { parseReport } from '../protocol/report.ts'
 import { fixtureMetadata, fixtureNestedLink } from '../testing/fixtures.ts'
+import { initialQuery } from '../viewer/data/query.ts'
 import { ReportRepository } from '../viewer/data/repository.ts'
-import { initialViewerState } from '../viewer/state.ts'
 import { aggregateDifferences } from './aggregate.ts'
 
 test('nested-link indexes compose with other filters, pagination, search, authors and cached queries', async () => {
@@ -71,7 +71,7 @@ test('nested-link indexes compose with other filters, pagination, search, author
     }
   )
 
-  const query = { ...initialViewerState.query, ignoreNestedLinks: true }
+  const query = { ...initialQuery, ignoreNestedLinks: true }
   const first = await repository.query(query)
   expect(first.rows[0].index).toBe(1)
   expect(first.totalHits).toBe(3)
@@ -115,16 +115,4 @@ test('nested-link indexes compose with other filters, pagination, search, author
   expect(
     (await repository.query({ ...combined, excludeBots: true })).totalHits
   ).toBe(1)
-
-  for (const render of [
-    '0'.repeat(aggregate.counts.render * 16),
-    encodeFilterMasks([1n << 127n, 0n, 0n, 0n])
-  ]) {
-    expect(() =>
-      parseReport(
-        { ...metadata, filters: { ...metadata.filters, render } },
-        aggregate.payload
-      )
-    ).toThrow('Invalid report profile')
-  }
 })

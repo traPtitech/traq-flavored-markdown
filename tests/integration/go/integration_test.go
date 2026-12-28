@@ -5,13 +5,9 @@ import (
 	"os"
 	"testing"
 
-	commonmark "github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go"
-	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
-
-var traqGrammar = traqprofile.V1()
 
 func newRuntime(t *testing.T) *traqruntime.Runtime {
 	t.Helper()
@@ -48,17 +44,6 @@ func withOutput[T any](t *testing.T, grammar *markdown.CompiledGrammar, output m
 
 	t.Cleanup(func() { parser.Close() })
 	return parser
-}
-
-func commonMarkGrammar(t *testing.T) markdown.Grammar {
-	t.Helper()
-
-	grammar, err := markdown.GrammarOf("commonmark", commonmark.SyntaxCore, commonmark.SyntaxHTML)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return grammar
 }
 
 func readWasm(t *testing.T) []byte {

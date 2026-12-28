@@ -6,7 +6,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let syntax = Syntax::default();
     let mut builder = GrammarBuilder::new();
 
-    builder.add(&syntax.plugin)?;
+    syntax.register(&mut builder)?;
     builder.add(html::plugin())?;
 
     builder.before(html::inline_rule(), &syntax.inline.entity)?;

@@ -17,7 +17,7 @@ internal class PayloadBudget {
     }
 
     private fun charge(bytes: Int) {
-        if (bytes > remaining) limit(path, "payload_bytes")
+        if (bytes > remaining) limit(path, "payload_bytes", documentLimits.payloadBytes)
         remaining -= bytes
     }
 

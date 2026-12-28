@@ -36,6 +36,35 @@ test('completes an arbitrary task payload with matching accessible option IDs', 
   await expect(list).toHaveCount(0)
 })
 
+test('cycles the active task without leaving the input and confirms on Enter', async ({
+  page
+}) => {
+  const input = page.getByRole('textbox')
+  const options = page.getByRole('option')
+  await input.focus()
+  await input.press('ControlOrMeta+A')
+  await input.pressSequentially('@')
+  await expect(options).toHaveCount(3)
+
+  for (const [key, index] of [
+    ['Shift+Tab', 2],
+    ['Tab', 0],
+    ['Tab', 1]
+  ] as const) {
+    await input.press(key)
+    await expect(input).toBeFocused()
+    await expect(options.nth(index)).toHaveAttribute('aria-selected', 'true')
+    await expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      (await options.nth(index).getAttribute('id')) ?? ''
+    )
+  }
+
+  await input.press('Enter')
+  await expect(page.getByTestId('stored-source')).toHaveText('[[task:28]] ')
+  await expect(options).toHaveCount(0)
+})
+
 test('restores a task reference through Undo after reopening its authored text', async ({
   page
 }) => {

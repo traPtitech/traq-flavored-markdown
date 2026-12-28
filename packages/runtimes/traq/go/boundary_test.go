@@ -11,16 +11,18 @@ import (
 )
 
 func TestConfigurationBoundsBeforeEncodingAndInstantiation(t *testing.T) {
-	// A zero Runtime has no Wasm host. Oversized options must fail before using it.
-	runtime := &Runtime{}
+	// Both outputs must enforce the input limit before JSON serialization.
 	origin := strings.Repeat("x", inputBytes+1)
-	_, extractorErr := runtime.NewMessageExtractor(context.Background(), MessageExtractorOptions{Origin: origin})
-	_, rendererErr := runtime.NewPlainTextRenderer(context.Background(), PlainTextRendererOptions{Origin: origin})
 
-	for _, err := range []error{extractorErr, rendererErr} {
+	for _, job := range []wireDocumentProjection{
+		{Extract: &wireDocumentProjectionExtract{Options: MessageExtractorOptions{Origin: origin}}},
+		{PlainText: &wireDocumentProjectionPlainText{Options: PlainTextRendererOptions{Origin: origin}}},
+	} {
+		_, err := job.request()
 		var detail *markdown.Error
 
-		if !errors.As(err, &detail) || detail.Code != "resource_limit" || detail.Resource != "input_bytes" {
+		if !errors.As(err, &detail) || detail.Code != "resource_limit" || detail.Resource != "input_bytes" ||
+			detail.Limit == nil || *detail.Limit != inputBytes || detail.Actual == nil || *detail.Actual != uint32(len(origin)) {
 			t.Fatalf("expected bounded configuration failure, got %v", err)
 		}
 	}
@@ -66,12 +68,12 @@ func TestZeroAndNilResources(t *testing.T) {
 	ctx := context.Background()
 	var nilRuntime *Runtime
 
-	var nilExtractor *MessageExtractor
-	var nilRenderer *PlainTextRenderer
+	var nilExtraction *markdown.Processor[MessageExtraction]
+	var nilText *markdown.Processor[string]
 
 	for _, resource := range []interface{ Close() error }{
-		nilRuntime, &Runtime{}, nilExtractor, &MessageExtractor{},
-		nilRenderer, &PlainTextRenderer{},
+		nilRuntime, &Runtime{}, nilExtraction, &markdown.Processor[MessageExtraction]{},
+		nilText, &markdown.Processor[string]{},
 	} {
 		if err := resource.Close(); err != nil {
 			t.Fatal(err)
@@ -102,8 +104,9 @@ func TestZeroAndNilResources(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, extractErr := nilExtractor.Extract(ctx, document)
-	_, renderErr := nilRenderer.Render(ctx, document)
+	_, extractErr := nilExtraction.Process(ctx, document)
+	_, renderErr := nilText.Process(ctx, document)
+
 	for _, err := range []error{extractErr, renderErr} {
 		var detail *markdown.Error
 		if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeDisposed {

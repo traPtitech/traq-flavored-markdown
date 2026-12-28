@@ -1,4 +1,10 @@
 import {
+  createMarkdownServices,
+  createTraqReferences,
+  definePreviewPlugin,
+  preview
+} from '@traq-flavored-markdown/editor-traq'
+import {
   EditorContent,
   MarkdownEditor,
   SuggestionMenu,
@@ -8,25 +14,20 @@ import {
 } from '@traq-flavored-markdown/editor-vue'
 import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq'
 import { dom } from '@traq-flavored-markdown/traq/adapters'
-import {
-  createMarkdownServices,
-  createTraqReferences,
-  preview
-} from '@traq-flavored-markdown/traq/editor'
 import { definitions } from '@traq-flavored-markdown/traq/nodes'
-import { createMessageView } from '@traq-flavored-markdown/traq/renderer'
+import { createMessageRenderers } from '@traq-flavored-markdown/traq/renderer'
 
 const runtime = await createRuntime()
 const parser = runtime.compile(v1).withOutput(ast.withSyntax())
-const view = createMessageView({
-  origin: 'https://example.test',
-  serialize: dom()
-})
+const renderers = createMessageRenderers({ serialize: dom() })
+
+// @ts-expect-error Editor previews must mount into a host.
+createMarkdownServices({ parser, renderer: createMessageRenderers().standard })
 
 type Task = { number: number; title: string }
 
 const config = createEditorConfig<Task>({
-  markdown: createMarkdownServices({ parser, renderer: view.renderer }),
+  markdown: createMarkdownServices({ parser, renderer: renderers.standard }),
   references: {
     codec: {
       scan: () => [],
@@ -36,33 +37,40 @@ const config = createEditorConfig<Task>({
   }
 })
 
-const editor = createEditor({ config, source: 'Review **changes**' })
+const editor = createEditor({
+  config,
+  document: { source: 'Review **changes**' }
+})
 
 try {
   const source = '**review** !{ "type":"user", "id":"a", "raw":"@A" }'
   const markdown = createMarkdownServices({
     parser,
-    renderer: view.renderer,
-    configure(handlers) {
-      handlers.replace(definitions.Strong, () => preview.mark('important'))
-    }
+    renderer: renderers.standard,
+    plugins: [
+      definePreviewPlugin(handlers => {
+        handlers.replace(definitions.Strong, () =>
+          preview.mark({ className: 'important' })
+        )
+      })
+    ]
   })
 
   const references = createTraqReferences({ parser })
   const draft = createEditor({
-    source,
+    document: { source },
     config: createEditorConfig({ markdown, references })
   })
 
   try {
     const { document } = draft.snapshot
-    const analysis = markdown.analyze(document.text)
+    const analysis = markdown.analyze(document.projectedText)
 
     if (
       document.source !== source ||
-      document.text !== '**review** \uFFFC' ||
+      document.projectedText !== '**review** \uFFFC' ||
       !analysis.nodes.some(
-        node => node.kind === 'style' && node.style === 'important'
+        node => node.kind === 'style' && node.className === 'important'
       )
     ) {
       throw new Error('Packed traQ editor integration failed')

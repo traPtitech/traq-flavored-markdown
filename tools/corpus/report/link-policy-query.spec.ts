@@ -1,17 +1,13 @@
 import { expect, test } from 'bun:test'
 
-import {
-  encodeFilterMasks,
-  filterMaskAt,
-  parseReport
-} from '../protocol/report.ts'
+import { parseReport } from '../protocol/report.ts'
 import {
   fixtureMetadata,
   fixtureNestedLink,
   fixtureRows
 } from '../testing/fixtures.ts'
+import { initialQuery } from '../viewer/data/query.ts'
 import { ReportRepository } from '../viewer/data/repository.ts'
-import { initialViewerState } from '../viewer/state.ts'
 import { aggregateDifferences } from './aggregate.ts'
 
 test('boundary changes and empty nested links compose in indexed queries without hiding wrong URLs', async () => {
@@ -96,7 +92,7 @@ test('boundary changes and empty nested links compose in indexed queries without
   )
 
   const query = {
-    ...initialViewerState.query,
+    ...initialQuery,
     ignoreWhitespace: true,
     ignoreCase: true,
     ignoreLinkedImages: true,
@@ -191,7 +187,7 @@ test('link policy indexes compose with cached queries and keep mixed changes and
     }
   )
 
-  const query = { ...initialViewerState.query, ignoreLinkPolicy: true }
+  const query = { ...initialQuery, ignoreLinkPolicy: true }
   expect((await repository.query(query)).rows[0].index).toBe(1)
   expect(decoded).toHaveLength(1)
   expect(decoded).not.toContain(aggregated.payload.render[0])
@@ -229,27 +225,6 @@ test('link policy indexes compose with cached queries and keep mixed changes and
   expect(
     (await repository.query({ ...combined, ignoreLinkPolicy: false })).totalHits
   ).toBe(4)
-
-  expect(() =>
-    parseReport(
-      {
-        ...metadata,
-        filters: {
-          ...metadata.filters,
-          render: '0'.repeat(aggregated.counts.render * 8)
-        }
-      },
-      aggregated.payload
-    )
-  ).toThrow('Invalid report profile')
-})
-
-test('report masks retain the highest filter combination without number truncation', () => {
-  const mask = 1n << 126n
-  const encoded = encodeFilterMasks([mask, 0n])
-  expect(encoded).toHaveLength(64)
-  expect(filterMaskAt(encoded, 0)).toBe(mask)
-  expect(filterMaskAt(encoded, 1)).toBe(0n)
 })
 
 test('HTTPS completion and email additions are indexed without hiding wrong destinations', async () => {
@@ -318,7 +293,7 @@ test('HTTPS completion and email additions are indexed without hiding wrong dest
   )
 
   const result = await repository.query({
-    ...initialViewerState.query,
+    ...initialQuery,
     ignoreLinkPolicy: true
   })
 

@@ -1,4 +1,5 @@
 import type { ClassificationId } from './classification.ts'
+import { type Infer, array, count, object, string } from './schema.ts'
 
 type FilterDefinition = {
   id: string
@@ -109,31 +110,52 @@ export function filterQueryMask(query: FilterQuery): bigint {
   return filterResultBit(selection)
 }
 
-/** One result bit for each nonempty selection, rounded to whole hex digits. */
-export const filterMaskWidth = Math.ceil(filterCombinations.length / 4)
+export const filterIndexSchema = object('FilterIndex', {
+  masks: array(string),
+  rows: array(count)
+})
 
+export type FilterIndex = Infer<typeof filterIndexSchema>
+
+/** Many differences share the same combination of normalization proofs. */
+export function encodeFilterMasks(values: readonly bigint[]): FilterIndex {
+  const positions = new Map<bigint, number>()
+  const rows = values.map(mask => {
+    const existing = positions.get(mask)
+    if (existing !== undefined) return existing
+
+    const next = positions.size
+    positions.set(mask, next)
+    return next
+  })
+
+  const masks = [...positions.keys()].map(mask => mask.toString(16))
+  return { masks, rows }
+}
+
+export function decodeFilterDictionary(index: FilterIndex) {
+  return index.masks.map(mask => BigInt('0x' + mask))
+}
+
+const filterMaskWidth = Math.ceil(filterCombinations.length / 4)
 const filterMaskLimit = 1n << BigInt(filterCombinations.length)
 
-export const encodeFilterMasks = (masks: readonly bigint[]) =>
-  masks.map(mask => mask.toString(16).padStart(filterMaskWidth, '0')).join('')
+export function validFilterMasks({ masks, rows }: FilterIndex, length: number) {
+  if (rows.length !== length || masks.length > length) return false
 
-export const filterMaskAt = (encoded: string, index: number) =>
-  BigInt(
-    '0x' + encoded.slice(index * filterMaskWidth, (index + 1) * filterMaskWidth)
-  )
-
-export function validFilterMasks(encoded: string, count: number) {
-  if (encoded.length !== count * filterMaskWidth) return false
-
-  for (let index = 0; index < count; index++) {
-    const mask = encoded.slice(
-      index * filterMaskWidth,
-      (index + 1) * filterMaskWidth
-    )
-
-    if (/[^0-9a-f]/.test(mask) || BigInt('0x' + mask) >= filterMaskLimit) {
+  for (const mask of masks) {
+    if (
+      !mask ||
+      mask.length > filterMaskWidth ||
+      /[^0-9a-f]/.test(mask) ||
+      BigInt('0x' + mask) >= filterMaskLimit
+    ) {
       return false
     }
+  }
+
+  for (const id of rows) {
+    if (!Object.hasOwn(masks, id)) return false
   }
 
   return true

@@ -12,7 +12,7 @@ const mounted = new WeakMap<Node, ReturnType<WidgetContent['mount']>>()
 const failures = new WeakMap<EditorView, Set<() => number | undefined>>()
 
 export const markdownWidget = (
-  format: Extract<MarkdownFormat, { kind: 'rendered-inline' }>,
+  format: Extract<MarkdownFormat, { kind: 'rendered' }>,
   content: WidgetContent,
   reportError: ((error: unknown) => void) | undefined
 ) => {

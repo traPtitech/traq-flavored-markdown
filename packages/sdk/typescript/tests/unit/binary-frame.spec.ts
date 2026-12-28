@@ -1,4 +1,8 @@
-import { DocumentSchema, documentLimits } from '@traq-flavored-markdown/core'
+import {
+  createDocumentSchema,
+  documentLimits
+} from '@traq-flavored-markdown/core'
+import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { ByteBudget } from '@traq-flavored-markdown/core/validation'
 import { expect, test } from 'bun:test'
 
@@ -9,10 +13,67 @@ import {
 } from '../../src/runtime/binary/document.js'
 import {
   Reader,
+  Writer,
   compileLayout,
   invalid
 } from '../../src/runtime/binary/fields.js'
 import { readReply } from '../../src/runtime/binary/reply.js'
+
+test('choice indices follow layout order and tags come from the shared literal field', () => {
+  for (const name of ['type', 'kind']) {
+    const choice = [
+      { object: [[name, { literal: 'plain' }]] },
+      {
+        object: [
+          ['flag', 'boolean'],
+          [name, { literal: 'active' }]
+        ]
+      }
+    ]
+    const { codec } = compileLayout([['style', { choice }]]).kinds[0]!
+    const writer = new Writer(0, 32, new ByteBudget(32, invalid))
+    const value = { [name]: 'active', flag: true }
+    codec.write(writer, value)
+
+    const bytes = writer.bytes.slice(0, writer.offset)
+    expect(bytes).toEqual(Uint8Array.of(1, 1))
+    expect(codec.read(new Reader(bytes))).toEqual(value)
+    expect(() => codec.read(new Reader(Uint8Array.of(2)))).toThrow(/TFMB/)
+    expect(() => codec.write(writer, { [name]: 'unknown' })).toThrow(/TFMB/)
+  }
+})
+
+test('choice branches each need a unique tag in the same single literal field', () => {
+  const plain = { object: [['kind', { literal: 'plain' }]] }
+
+  for (const choice of [
+    [],
+    [{ literal: 'plain' }],
+    [{ object: [['kind', 'string']] }],
+    [{ object: [['kind', { literal: '' }]] }],
+    [
+      {
+        object: [
+          ['kind', { literal: 'a' }],
+          ['kind', 'string']
+        ]
+      }
+    ],
+    [
+      {
+        object: [
+          ['kind', { literal: 'a' }],
+          ['type', { literal: 'b' }]
+        ]
+      }
+    ],
+    [plain, { object: [['type', { literal: 'active' }]] }],
+    [plain, plain],
+    [{ object: [['nested', plain]] }]
+  ]) {
+    expect(() => compileLayout([['style', { choice }]])).toThrow(/TFMB/)
+  }
+})
 
 test('arrays of empty records consume element budget even with zero encoded width', () => {
   const codec = compileLayout([['empty', { array: { object: [] } }]]).kinds[0]!
@@ -32,9 +93,12 @@ test('source-backed strings consume their UTF-8 length in both directions', () =
     field: 'value'
   })
   const source = '猫'
-  const document = new DocumentSchema().withUnknownNodes().createDocument({
-    source,
-    children: [{ kind, span: { start: 0, end: 3 }, data: { value: source } }]
+  const document = createDocument({
+    schema: createDocumentSchema().withUnknownNodes(),
+    input: {
+      source,
+      children: [{ kind, span: { start: 0, end: 3 }, data: { value: source } }]
+    }
   })
   const limits = { ...documentLimits, inputBytes: 128, payloadBytes: 3 }
   const tooSmall = { ...limits, payloadBytes: 2 }

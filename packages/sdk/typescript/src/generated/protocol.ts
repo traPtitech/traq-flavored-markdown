@@ -1,4 +1,5 @@
 import {
+  arrayOf,
   boolean,
   fields,
   nullable,
@@ -103,15 +104,11 @@ function validateGrammarCatalog(value: unknown): boolean {
     fields(
       value,
       {
-        groups: (value: unknown) =>
-          Array.isArray(value) && value.every(validateGroupSpec),
-        orders: (value: unknown) => Array.isArray(value) && value.every(string),
-        pluginExports: (value: unknown) =>
-          Array.isArray(value) && value.every(validatePluginExport),
-        plugins: (value: unknown) =>
-          Array.isArray(value) && value.every(validatePluginSpec),
-        rules: (value: unknown) =>
-          Array.isArray(value) && value.every(validateRuleSpec)
+        groups: arrayOf(validateGroupSpec),
+        orders: arrayOf(string),
+        pluginExports: arrayOf(validatePluginExport),
+        plugins: arrayOf(validatePluginSpec),
+        rules: arrayOf(validateRuleSpec)
       },
       {}
     ))(value)
@@ -144,8 +141,7 @@ function validatePluginExport(value: unknown): boolean {
         group: string,
         id: validatePluginId,
         member: string,
-        variants: (value: unknown) =>
-          Array.isArray(value) && value.every(string)
+        variants: arrayOf(string)
       },
       {}
     ))(value)
@@ -163,11 +159,7 @@ function validatePluginSpec(value: unknown): boolean {
   return ((value: unknown) =>
     fields(
       value,
-      {
-        name: string,
-        rules: (value: unknown) =>
-          Array.isArray(value) && value.every(validateRuleId)
-      },
+      { name: string, rules: arrayOf(validateRuleId) },
       {
         blockPolicy: nullable(validatePluginId),
         group: nullable(validateGroupId),
@@ -195,11 +187,7 @@ function validateGrammarConfiguration(value: unknown): boolean {
   return ((value: unknown) =>
     fields(
       value,
-      {
-        order: string,
-        plugins: (value: unknown) =>
-          Array.isArray(value) && value.every(validatePluginSelection)
-      },
+      { order: string, plugins: arrayOf(validatePluginSelection) },
       {}
     ))(value)
 }
@@ -214,10 +202,8 @@ function validateSyntaxRecords(value: unknown): boolean {
     fields(
       value,
       {
-        detached: (value: unknown) =>
-          Array.isArray(value) && value.every(validateSyntaxMarker),
-        nodes: (value: unknown) =>
-          Array.isArray(value) && value.every(nullable(validateSourceSyntax))
+        detached: arrayOf(validateSyntaxMarker),
+        nodes: arrayOf(nullable(validateSourceSyntax))
       },
       {}
     ))(value)
@@ -228,10 +214,8 @@ function validateSourceSyntax(value: unknown): boolean {
     fields(
       value,
       {
-        content: (value: unknown) =>
-          Array.isArray(value) && value.every(validateSyntaxSpan),
-        markers: (value: unknown) =>
-          Array.isArray(value) && value.every(validateSyntaxMarker)
+        content: arrayOf(validateSyntaxSpan),
+        markers: arrayOf(validateSyntaxMarker)
       },
       {}
     ))(value)
@@ -241,11 +225,7 @@ function validateSyntaxMarker(value: unknown): boolean {
   return ((value: unknown) =>
     fields(
       value,
-      {
-        kind: validateSyntaxMarkerKind,
-        spans: (value: unknown) =>
-          Array.isArray(value) && value.every(validateSyntaxSpan)
-      },
+      { kind: validateSyntaxMarkerKind, spans: arrayOf(validateSyntaxSpan) },
       {
         columns: nullable(
           (value: unknown) =>

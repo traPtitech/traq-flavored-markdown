@@ -4,7 +4,8 @@ import type { EditorProps, EditorView } from '@tiptap/pm/view'
 import type { EditorClipboard } from '../../clipboard.js'
 import { partsToDisplayText } from '../../projection.js'
 import type { EditorSnapshot } from '../../types.js'
-import { type DocumentRange, inputRange } from './coordinates.js'
+import type { CaptureError } from '../editorEvents.js'
+import { type DocumentRange, clampDocumentRange } from './coordinates.js'
 import { contentToParts } from './document.js'
 import { editInput } from './editOperation.js'
 import type { createPasteQueue } from './paste.js'
@@ -17,7 +18,7 @@ export const inputDataTransfer = <R>(options: {
   clipboard: EditorClipboard<R> | undefined
   pastes: ReturnType<typeof createPasteQueue<R>>
   snapshot: () => EditorSnapshot<R>
-  onError: (error: unknown) => void
+  captureError: CaptureError
 }): NonNullable<EditorProps['handleDOMEvents']> => {
   const copy = (view: EditorView, event: ClipboardEvent, cut: boolean) => {
     const data = event.clipboardData
@@ -27,6 +28,7 @@ export const inputDataTransfer = <R>(options: {
     if (selection.empty) return false
 
     event.preventDefault()
+    const report = options.captureError('copy')
 
     try {
       const parts = contentToParts<R>(selection.content().content)
@@ -34,7 +36,7 @@ export const inputDataTransfer = <R>(options: {
       data.setData('text/plain', text)
       options.clipboard?.copy?.({ parts, text, data })
     } catch (error) {
-      options.onError(error)
+      report(error)
       return true
     }
 
@@ -69,11 +71,13 @@ export const inputDataTransfer = <R>(options: {
     const handOffFiles = () => {
       if (!files.length || !clipboard?.files) return
 
+      const report = options.captureError('files')
+
       try {
         const result = clipboard.files({ files, snapshot })
-        if (result) void result.catch(options.onError)
+        if (result) void result.catch(report)
       } catch (error) {
-        options.onError(error)
+        report(error)
       }
     }
 
@@ -98,7 +102,7 @@ export const inputDataTransfer = <R>(options: {
 
       event.preventDefault()
       const { doc, selection } = syncInputSelection(view)
-      transfer(view, data, inputRange(doc, selection))
+      transfer(view, data, clampDocumentRange(doc, selection))
       return true
     },
 
@@ -113,7 +117,11 @@ export const inputDataTransfer = <R>(options: {
 
       if (position === undefined) return false
 
-      const range = inputRange(view.state.doc, { from: position, to: position })
+      const range = clampDocumentRange(view.state.doc, {
+        from: position,
+        to: position
+      })
+
       event.preventDefault()
       transfer(view, data, range)
       return true

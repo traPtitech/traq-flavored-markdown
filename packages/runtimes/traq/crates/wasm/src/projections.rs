@@ -1,8 +1,8 @@
 use crate::{buffers::IO, contract, grammar};
 use markdown_runtime_wire::Error;
-use std::collections::VecDeque;
+use std::{cell::RefCell, collections::VecDeque};
 use traq_markdown_wire::{
-    DocumentProjections, ProjectionConsumers, ProjectionOptions, ProjectionPlan,
+    DocumentProcessor, DocumentProjections, ProjectionConsumers, ProjectionOptions, ProjectionPlan,
     limits::{MAX_INPUT, MAX_PROJECTION_JOBS},
 };
 
@@ -110,6 +110,37 @@ pub(super) fn drop_parser(id: u32) -> u32 {
         });
 
         io.reply(&result);
+        io.output_len()
+    })
+}
+
+thread_local! {
+    static PROCESSOR: RefCell<Option<DocumentProcessor>> = const { RefCell::new(None) };
+}
+
+pub(super) fn configure_processor() -> u32 {
+    IO.with_borrow_mut(|io| {
+        let result = io
+            .source()
+            .and_then(DocumentProcessor::prepare)
+            .map(|processor| {
+                PROCESSOR.set(Some(processor));
+                contract::configured()
+            });
+
+        io.reply(&result);
+        io.output_len()
+    })
+}
+
+pub(super) fn process() -> u32 {
+    IO.with_borrow_mut(|io| {
+        let result = PROCESSOR.with_borrow(|processor| {
+            let processor = processor.as_ref().ok_or_else(Error::not_configured)?;
+            processor.process(&io.document()?)
+        });
+
+        io.reply_binary(result);
         io.output_len()
     })
 }

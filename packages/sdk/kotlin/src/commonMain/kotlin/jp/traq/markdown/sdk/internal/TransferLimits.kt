@@ -1,9 +1,7 @@
 package jp.traq.markdown.sdk.internal
 
-import jp.traq.markdown.sdk.ErrorCode
-import jp.traq.markdown.sdk.MarkdownError
-import jp.traq.markdown.sdk.MarkdownException
 import jp.traq.markdown.sdk.ProtocolException
+import jp.traq.markdown.sdk.resourceLimit
 
 internal class TransferLimits(
     val input: Int,
@@ -14,21 +12,12 @@ internal class TransferLimits(
     }
 
     fun checkedInput(bytes: ByteArray): ByteArray {
-        checkInputSize(bytes.size.toLong(), input)
+        if (bytes.size > input) resourceLimit("input_bytes", input, bytes.size.toLong())
         return bytes
     }
 
     fun checkedOutput(bytes: ByteArray): ByteArray {
         if (bytes.size > output) throw ProtocolException("Reply exceeds output limit")
         return bytes
-    }
-}
-
-internal fun checkInputSize(
-    size: Long,
-    limit: Int,
-) {
-    if (size > limit) {
-        throw MarkdownException(MarkdownError(ErrorCode.RESOURCE_LIMIT, "Request exceeds input limit", resource = "input_bytes"))
     }
 }

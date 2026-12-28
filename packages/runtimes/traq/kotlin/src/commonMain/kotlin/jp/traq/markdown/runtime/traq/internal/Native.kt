@@ -5,7 +5,6 @@ import jp.traq.markdown.profile.traq.schema
 import jp.traq.markdown.runtime.traq.*
 import jp.traq.markdown.sdk.ProtocolException
 import jp.traq.markdown.sdk.spi.*
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 
 internal fun checkAbi(matches: Boolean) {
@@ -34,9 +33,7 @@ internal expect fun nativeContract(): ByteArray
 /** Only the C ABI uses absent configuration bytes for the precompiled v1 grammar. */
 internal expect fun nativeGrammar(configuration: ByteArray? = null): NativeGrammar
 
-internal expect fun nativeExtractor(options: ByteArray): DocumentBackend
-
-internal expect fun nativeRenderer(options: ByteArray): DocumentBackend
+internal expect fun nativeProcessor(options: ByteArray): DocumentBackend
 
 // Initialize and validate the contract before opening any kind of handle.
 internal object Native {
@@ -59,13 +56,4 @@ internal object Native {
             Capabilities.Limits(contract.limits.inputBytes, contract.limits.outputBytes, documentLimits),
         )
     }
-
-    private inline fun <reified T> encodeOptions(options: T) = binding.checkedInput(encodeUtf8(Json.encodeToString(options), "$.origin"))
-
-    fun extractor(origin: String) = nativeExtractor(encodeOptions(MessageExtractorOptions(origin)))
-
-    fun renderer(
-        origin: String,
-        whitespace: WhitespacePolicy,
-    ) = nativeRenderer(encodeOptions(PlainTextRendererOptions(origin, whitespace)))
 }

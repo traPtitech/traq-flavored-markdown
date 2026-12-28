@@ -409,7 +409,7 @@ test('frontend-only reports show only measured profiles in controls and summarie
     metadata: {
       ...data.metadata,
       counts: { ...data.metadata.counts, plainText: 0 },
-      filters: { ...data.metadata.filters, plainText: '' },
+      filters: { ...data.metadata.filters, plainText: encodeFilterMasks([]) },
       authors: { ...data.metadata.authors, plainText: '' },
       classifications: { ...data.metadata.classifications, plainText: '' },
       results,
@@ -729,7 +729,7 @@ test('chunk failures are visible and equal failures remain visible with zero out
       ...base.metadata,
       counts: byProfile(() => 0),
       classifications: byProfile(() => ''),
-      filters: byProfile(() => ''),
+      filters: byProfile(() => encodeFilterMasks([])),
       authors: byProfile(() => ''),
       results: byProfile(profile => ({
         ...base.metadata.results[profile]!,

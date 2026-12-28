@@ -1,18 +1,15 @@
 use super::markers::*;
-use markdown_parser::rules::block::LineIndex;
 
 use markdown_parser::AnyPayload;
 use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::BlockInput;
-use markdown_parser::rules::block::BlockMatch;
-use markdown_parser::rules::block::DraftNode;
+use markdown_parser::rules::block::{BlockInput, BlockStart, DraftNode, LineIndex};
 use markdown_parser::syntax::MarkerKind;
 
 pub(super) fn fenced(
     input: &BlockInput<'_>,
     budget: &mut Budget,
-) -> Result<Option<BlockMatch>, ParseError> {
+) -> Result<Option<BlockStart>, ParseError> {
     let Some((marker, count, info)) = fence(input.current()) else {
         return Ok(None);
     };
@@ -59,7 +56,7 @@ pub(super) fn fenced(
         end += 1;
     }
 
-    Ok(Some(BlockMatch::node(
+    Ok(Some(BlockStart::node(
         end,
         DraftNode::leaf(
             input.span_until(end)?,
@@ -109,7 +106,7 @@ fn fenced_literal(
 pub(super) fn indented(
     input: &BlockInput<'_>,
     budget: &mut Budget,
-) -> Result<Option<BlockMatch>, ParseError> {
+) -> Result<Option<BlockStart>, ParseError> {
     if blank(input.current()) || !input.current().starts_with("    ") {
         return Ok(None);
     }
@@ -132,7 +129,7 @@ pub(super) fn indented(
 
     let syntax = source.prefix_syntax(&body, prefixes, budget)?;
 
-    Ok(Some(BlockMatch::node(
+    Ok(Some(BlockStart::node(
         end,
         DraftNode::leaf(
             input.span_until(end)?,
@@ -200,7 +197,7 @@ fn indented_content(
 pub(super) fn atx(
     input: &BlockInput<'_>,
     budget: &mut Budget,
-) -> Result<Option<BlockMatch>, ParseError> {
+) -> Result<Option<BlockStart>, ParseError> {
     let Some((level, prefix)) = heading(input.current()) else {
         return Ok(None);
     };
@@ -233,10 +230,10 @@ pub(super) fn atx(
         budget,
     )?;
 
-    Ok(Some(BlockMatch::node(
+    Ok(Some(BlockStart::node(
         input.start + 1,
         DraftNode::inline(
-            source.span_for(line.start..line.end)?,
+            source.source_span(line.start..line.end)?,
             AnyPayload::new(markdown_commonmark_contracts::Heading { level }),
             view,
         )
@@ -247,7 +244,7 @@ pub(super) fn atx(
 pub(super) fn thematic_break(
     input: &BlockInput<'_>,
     budget: &mut Budget,
-) -> Result<Option<BlockMatch>, ParseError> {
+) -> Result<Option<BlockStart>, ParseError> {
     if !thematic(input.current()) {
         return Ok(None);
     }
@@ -260,10 +257,10 @@ pub(super) fn thematic_break(
         .filter(|ch| !ch.is_ascii_whitespace())
         .collect();
 
-    Ok(Some(BlockMatch::node(
+    Ok(Some(BlockStart::node(
         input.start + 1,
         DraftNode::leaf(
-            input.source.span_for(line.start..line.end)?,
+            input.source.source_span(line.start..line.end)?,
             AnyPayload::new(markdown_commonmark_contracts::ThematicBreak { marker }),
         )
         .with_syntax(input.source.syntax(

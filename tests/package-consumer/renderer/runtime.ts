@@ -2,12 +2,12 @@ import { readFile } from 'node:fs/promises'
 
 import { createRenderer } from '@traq-flavored-markdown/core/renderer'
 import { createHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import { v1 } from '@traq-flavored-markdown/profile-traq'
 import { createAst } from '@traq-flavored-markdown/sdk/spi'
 
 import * as rendering from '../../support/traq-markdown.ts'
 import {
   createRuntime,
-  presets,
   schema,
   withDefaultAdapters
 } from '../../support/traq-markdown.ts'
@@ -50,7 +50,7 @@ const runtime = await createRuntime(
 )
 
 try {
-  using grammar = runtime.compile(presets.traq.v1)
+  using grammar = runtime.compile(v1)
   using parser = grammar.withOutput(createAst(schema))
   const document = parser.parse('**package** $x$ !!hidden!! :0xff0000:')
 
@@ -68,6 +68,7 @@ try {
   }
 
   const messages = rendering.createMessageView({
+    renderers: rendering.createMessageRenderers(),
     origin: 'https://q.example.test'
   })
 

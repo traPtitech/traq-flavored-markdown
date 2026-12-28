@@ -1,7 +1,7 @@
 import { $ } from 'bun'
 
 import { checkGeneratedOwner } from '../checks/generated.ts'
-import { generateBindings } from '../generate.ts'
+import { createBindingGeneration } from '../generate.ts'
 import { readNpmPackageGraph } from '../package-graph.ts'
 import { type PackageName, packageRoot } from '../paths.ts'
 import { cleanBuildOutput } from './outputs.ts'
@@ -99,11 +99,11 @@ export async function buildWorkspace({
     graph.order.filter(name => manifests[name].scripts?.['build:styles'])
   )
 
+  const generation = createBindingGeneration()
   const tasks = workspaceTasks(
     graph,
     {
-      contracts: name =>
-        check ? checkGeneratedOwner(name) : generateBindings(name),
+      contracts: name => checkGeneratedOwner(name, generation.generateBindings),
 
       prepare: name => cleanBuildOutput(packageRoot(name)),
 
@@ -119,7 +119,7 @@ export async function buildWorkspace({
       wasm: async () => {
         const { buildTraqWasm } =
           await import('../../../packages/runtimes/traq/scripts/build.ts')
-        return buildTraqWasm({ checkGenerated: check })
+        return buildTraqWasm(await generation.traqContract(), check)
       },
       metadata: async () => {
         const { writeWasmContract } =

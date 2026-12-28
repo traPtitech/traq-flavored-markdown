@@ -4,7 +4,7 @@
 
 mod engine;
 pub use engine::{ParseError, ParseLimits, ParsePhase, ParseResource, Parser};
-pub use grammar::{BuildError, Grammar, GrammarBuilder, SyntaxPlugin};
+pub use grammar::{BuildError, CompiledRules, GrammarBuilder, SyntaxPlugin};
 
 pub type Result<T> = std::result::Result<T, ParseError>;
 pub type BuildResult<T> = std::result::Result<T, BuildError>;
@@ -16,15 +16,29 @@ pub use markdown_ast::{
 
 pub use markdown_definitions::RegistrationHandle;
 
-/// Grammar composition and shared implementation snapshots.
+/// Node declarations and payload contracts for syntax plugins.
+pub mod nodes {
+    pub use markdown_ast::{
+        ChildArity, ChildStructure, NodeData, NodeInput, NodeRole, NodeStructure, PayloadError,
+        PayloadFields, PayloadLength, PayloadType,
+    };
+    pub use markdown_definitions::{WireTypeKey, node, payload};
+}
+
+/// Rule composition and shared implementation snapshots.
 pub mod grammar {
-    pub use crate::engine::{BuildError, Grammar, GrammarBuilder, ResolvedGrammar, SyntaxPlugin};
+    pub use crate::engine::RuleId;
+    pub use crate::engine::block::BlockDefinition as Block;
+    pub use crate::engine::inline::{InlineDefinition as Inline, TextDefinition as Text};
+    pub use crate::engine::{
+        BuildError, CompiledRules, GrammarBuilder, ResolvedRules, SyntaxPlugin,
+    };
     pub use markdown_definitions::{PluginDeclaration, PluginGroup};
 }
 
 /// Extension-facing rule inputs, matches, and per-parse state.
 pub mod rules {
-    pub use crate::engine::{Budget, Contribution, ParseState, Rule};
+    pub use crate::engine::{Budget, ParseState, Rule, SyntaxRule};
     pub use crate::engine::{block, inline};
 }
 

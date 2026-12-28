@@ -16,9 +16,20 @@ pub(super) fn children_budget(nodes: &[NodeInput], budget: &mut Budget) -> Resul
     Ok(())
 }
 
+pub(super) fn unmatched(state: &mut State<'_, '_>) -> Result<(), ParseError> {
+    let scalar = state.source.text()[state.position..]
+        .chars()
+        .next()
+        .ok_or(ParseError::InternalError)?;
+    let end = state.position + scalar.len_utf8();
+
+    state.literal(end)?;
+    advance(state, end)
+}
+
 pub(super) fn matched(
     state: &mut State<'_, '_>,
-    key: usize,
+    rule_index: usize,
     found: InlineMatch,
 ) -> Result<(), ParseError> {
     let start = state.position;
@@ -26,7 +37,9 @@ pub(super) fn matched(
 
     match found.action {
         InlineAction::Literal => state.literal(end)?,
-        InlineAction::Text(value) => state.push(start, end, TokenKind::Decoded(value))?,
+        InlineAction::DecodedText(value) => {
+            state.push(start, end, TokenKind::DecodedText(value))?
+        }
 
         InlineAction::Node {
             payload,
@@ -53,7 +66,9 @@ pub(super) fn matched(
             apply_trimmed_node(state, start, end, trim, payload, syntax)?;
         }
 
-        InlineAction::Delimiter(pairing) => apply_delimiter(state, key, start, end, pairing)?,
+        InlineAction::Delimiter(pairing) => {
+            apply_delimiter(state, rule_index, start, end, pairing)?
+        }
 
         InlineAction::OpenBracket {
             tag,
@@ -72,11 +87,15 @@ pub(super) fn matched(
         }
     }
 
+    advance(state, end)
+}
+
+fn advance(state: &mut State<'_, '_>, end: usize) -> Result<(), ParseError> {
     let mut cursor = state
         .source
-        .cursor(state.source.offset(start)?, state.budget)?;
+        .cursor(state.source.offset(state.position)?, state.budget)?;
 
-    cursor.advance(end - start)?;
+    cursor.advance(end - state.position)?;
     state.position = cursor.position().get();
 
     Ok(())
@@ -121,7 +140,7 @@ fn apply_trimmed_node(
     if trim > 0 {
         let Some(Token {
             end: previous_end,
-            kind: TokenKind::Text(value),
+            kind: TokenKind::Literal(value),
             ..
         }) = state.tokens.last_mut()
         else {
@@ -150,7 +169,7 @@ fn apply_trimmed_node(
 
 fn apply_delimiter(
     state: &mut State<'_, '_>,
-    key: usize,
+    rule_index: usize,
     start: usize,
     end: usize,
     pairing: Pairing,
@@ -168,7 +187,7 @@ fn apply_delimiter(
         )?;
 
         state.delimiters.push(Delimiter {
-            key: (key, pairing.marker),
+            key: (rule_index, pairing.marker),
             length: pairing.run_length,
             token,
             open: pairing.open,
