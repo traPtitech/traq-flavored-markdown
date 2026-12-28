@@ -5,6 +5,9 @@ Unmodified 652 examples from John MacFarlane’s [CommonMark 0.31.2 specificatio
 `source-spans.json` tests BOM preservation, UTF-8 boundaries, slices and disjoint
 edits across Rust, TypeScript, Go and Kotlin.
 
+`tfmb-layout.json` checks the TypeScript and Go layout compilers against the
+same kind names, record fields, enum values and source text bindings.
+
 `document-structure.json` defines accepted and rejected SDK document shapes.
 All entries have valid UTF-8 spans so failures isolate payload and child contracts:
 leaf nodes, inline roles, list items, table headers and column widths. Pure

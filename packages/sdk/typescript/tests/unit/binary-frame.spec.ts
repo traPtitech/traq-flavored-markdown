@@ -6,6 +6,7 @@ import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { ByteBudget } from '@traq-flavored-markdown/core/validation'
 import { expect, test } from 'bun:test'
 
+import layouts from '../../../../../tests/fixtures/tfmb-layout.json' with { type: 'json' }
 import { header, magic, reply, replyMagic } from '../../src/generated/frame.js'
 import {
   readDocument,
@@ -18,6 +19,22 @@ import {
   invalid
 } from '../../src/runtime/binary/fields.js'
 import { readReply } from '../../src/runtime/binary/reply.js'
+
+test.each(layouts)('TFMB layout: $name', ({ layout, sourceText, valid }) => {
+  const compile = () => compileLayout(layout, sourceText)
+
+  if (valid) expect(compile).not.toThrow()
+  else expect(compile).toThrow(/TFMB/)
+})
+
+test('the root field counts toward the 32-level layout limit', () => {
+  let shape: unknown = 'string'
+
+  for (let depth = 1; depth < 32; depth++) shape = { array: shape }
+
+  expect(() => compileLayout([['node', shape]])).not.toThrow()
+  expect(() => compileLayout([['node', { array: shape }]])).toThrow(/TFMB/)
+})
 
 test('choice indices follow layout order and tags come from the shared literal field', () => {
   for (const name of ['type', 'kind']) {

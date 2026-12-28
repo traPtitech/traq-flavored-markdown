@@ -1,0 +1,50 @@
+[
+  {
+    "name": "empty catalog", "valid": true,
+    "layout": []
+  },
+  {
+    "name": "empty record", "valid": true,
+    "layout": [["empty", {"object": []}]]
+  },
+  {
+    "name": "empty kind", "valid": false,
+    "layout": [["", {"object": []}]]
+  },
+  {
+    "name": "duplicate kind", "valid": false,
+    "layout": [["text", "string"], ["text", "string"]]
+  },
+  {
+    "name": "empty field", "valid": false,
+    "layout": [["node", {"object": [["", "string"]]}]]
+  },
+  {
+    "name": "duplicate field", "valid": false,
+    "layout": [["node", {"object": [["a", "string"], ["a", "uint"]]}]]
+  },
+  {
+    "name": "enum", "valid": true,
+    "layout": [["style", {"variants": ["bold", "plain"]}]]
+  },
+  {
+    "name": "empty enum", "valid": false,
+    "layout": [["style", {"variants": []}]]
+  },
+  {
+    "name": "duplicate enum value", "valid": false,
+    "layout": [["style", {"variants": ["a", "b", "a"]}]]
+  },
+  {
+    "name": "non-string enum value", "valid": false,
+    "layout": [["style", {"variants": ["a", 2]}]]
+  },
+  {
+    "name": "source text field value", "valid": true,
+    "layout": [["text", {"object": [["value", "string"]]}]], "sourceText": {"kind": "text", "field": "value"}
+  },
+  {
+    "name": "source text field missing", "valid": false,
+    "layout": [["text", {"object": [["value", "string"]]}]], "sourceText": {"kind": "text", "field": "missing"}
+  }
+]

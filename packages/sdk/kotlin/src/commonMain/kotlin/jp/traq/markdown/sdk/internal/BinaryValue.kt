@@ -13,6 +13,8 @@ internal class BinaryValue<T>(
     val minimumBytes: Int = 1,
 )
 
+private const val MAX_LAYOUT_DEPTH = 32
+
 private fun tagged(
     name: String,
     value: JsonElement,
@@ -20,8 +22,13 @@ private fun tagged(
 
 // Each sealed shape fixes its value type, including the element type of a container.
 @Suppress("UNCHECKED_CAST")
-private fun <T> bind(shape: PayloadShape<T>): BinaryValue<T> =
-    when (shape) {
+private fun <T> bind(
+    shape: PayloadShape<T>,
+    depth: Int,
+): BinaryValue<T> {
+    require(depth <= MAX_LAYOUT_DEPTH) { "TFMB layout depth exceeded" }
+
+    return when (shape) {
         StringShape -> {
             BinaryValue(JsonPrimitive("string"), FrameReader::string, FrameWriter::string)
         }
@@ -47,11 +54,11 @@ private fun <T> bind(shape: PayloadShape<T>): BinaryValue<T> =
         }
 
         is NullableShape<*> -> {
-            nullable(bind(shape.inner))
+            nullable(bind(shape.inner, depth + 1))
         }
 
         is ListShape<*> -> {
-            list(bind(shape.element))
+            list(bind(shape.element, depth + 1))
         }
 
         is Enumeration<*> -> {
@@ -59,13 +66,14 @@ private fun <T> bind(shape: PayloadShape<T>): BinaryValue<T> =
         }
 
         is Choice<*> -> {
-            choice(shape)
+            choice(shape, depth)
         }
 
         is RecordShape<*> -> {
-            bindRecord(shape)
+            bindRecord(shape, depth)
         }
     } as BinaryValue<T>
+}
 
 private fun <T : Any> nullable(inner: BinaryValue<T>) =
     BinaryValue<T?>(
@@ -94,10 +102,14 @@ private fun <T : Enum<T>> enumeration(shape: Enumeration<T>): BinaryValue<T> {
     )
 }
 
-private fun <T : Any> choice(shape: Choice<T>): BinaryValue<T> {
+private fun <T : Any> choice(
+    shape: Choice<T>,
+    depth: Int,
+): BinaryValue<T> {
     val variants = shape.variants().toList().sortedBy { it.first }
     val indices = variants.mapIndexed { index, (tag, _) -> tag to index }.toMap()
-    val branches = variants.map { (tag, record) -> bindRecord<T>(record, shape.discriminator to tag) }
+    val branches = variants.map { (tag, record) -> bindRecord<T>(record, depth + 1, shape.discriminator to tag) }
+
     return BinaryValue(
         tagged("choice", JsonArray(branches.map { it.layout })),
         { reader -> checkNotNull(branches.getOrNull(reader.uint().toInt())).read(reader) },
@@ -116,8 +128,13 @@ private class BinaryField<T : Any>(
     val write: (FrameWriter, T) -> Unit,
 )
 
-private fun <T : Any, V> bindField(field: Field<T, V>): BinaryField<T> {
-    val value = bind(field.shape)
+private fun <T : Any, V> bindField(
+    field: Field<T, V>,
+    depth: Int,
+): BinaryField<T> {
+    require(field.name.isNotEmpty()) { "Empty TFMB field name" }
+    val value = bind(field.shape, depth)
+
     return BinaryField(field.name, field.index, value) { writer, record ->
         value.write(writer, field.property.get(record))
     }
@@ -125,11 +142,12 @@ private fun <T : Any, V> bindField(field: Field<T, V>): BinaryField<T> {
 
 internal fun <T : Any> bindRecord(
     shape: RecordShape<out T>,
+    depth: Int = 1,
     tag: Pair<String, String>? = null,
 ): BinaryValue<T> {
     // The type check before writing protects access to the concrete record's properties.
     @Suppress("UNCHECKED_CAST")
-    val fields = (shape as RecordShape<T>).fields().map { bindField(it) }.sortedBy { it.name }
+    val fields = (shape as RecordShape<T>).fields().map { bindField(it, depth + 1) }.sortedBy { it.name }
 
     fun member(
         name: String,
@@ -138,6 +156,7 @@ internal fun <T : Any> bindRecord(
 
     val members = fields.mapTo(mutableListOf()) { member(it.name, it.value.layout) }
     if (tag != null) {
+        require(depth < MAX_LAYOUT_DEPTH) { "TFMB layout depth exceeded" }
         val (name, value) = tag
         val index = fields.binarySearchBy(name) { it.name }
         require(index < 0) { "Variant field conflicts with the $name tag" }

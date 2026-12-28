@@ -100,6 +100,11 @@ The [layout generator](../../../tools/contracts/model/binary.ts) derives
 ordered kind, field and variant tables from Rust node contracts. Use the
 layout in the loaded runtime's contract metadata. Adding a kind can shift the indices.
 
+Kind names and object field names must be nonempty and unique within their
+respective tables. Each enum has at least one value and all values are distinct
+strings. SDK layout readers count the root payload as level 1 and accept up to
+32 levels, including each choice branch and its literal tag.
+
 Lengths, counts, variant indices and unsigned integers use canonical unsigned
 LEB128 bounded to 32 bits. Strings store a byte length and UTF-8 bytes.
 Booleans and presence tags are one byte, zero or one. Floating-point numbers
