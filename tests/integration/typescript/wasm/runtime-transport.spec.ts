@@ -277,8 +277,8 @@ test('a runtime disposed while reading grammar configuration cannot open a sessi
 test('extension configuration cannot outlive a runtime disposed while snapshotting options', async () => {
   using runtime = await createRuntime(moduleBytes(frame()))
   const configure = {
-    name: 'configureRenderer',
-    export: 'configure_renderer',
+    name: 'configureProcessor',
+    export: 'configure_processor',
     input: 'json',
     params: []
   } as const
@@ -294,7 +294,7 @@ test('extension configuration cannot outlive a runtime disposed while snapshotti
 
   expect(
     thrown(() => runtime.openExtension(processingExtension, configure, options))
-  ).toMatchObject({ code: 'disposed', operation: 'configureRenderer' })
+  ).toMatchObject({ code: 'disposed', operation: 'configureProcessor' })
 })
 
 test('transport faults close one instance and preserve structured operation context', async () => {
@@ -750,24 +750,75 @@ test('host outputs validate the input schema and limits without transferring a d
   expect(calls).toEqual(['x'])
 })
 
+test('processor operations must have distinct exports even with identical Wasm signatures', async () => {
+  using runtime = await createRuntime(moduleBytes(frame()))
+  const output = nativeOutput({
+    extension: processingExtension,
+    operations: {
+      prepareParser: {
+        name: 'prepareParser',
+        export: 'prepare_parser',
+        input: 'json',
+        result: 'configuration',
+        params: ['i32']
+      },
+      parsePrepared: {
+        name: 'parsePrepared',
+        export: 'parse_prepared',
+        input: 'text',
+        result: 'processing',
+        params: ['i32', 'i32']
+      },
+      dropParser: {
+        name: 'dropParser',
+        export: 'drop_parser',
+        input: 'text',
+        result: 'configuration',
+        params: ['i32']
+      },
+      configureProcessor: {
+        name: 'configureProcessor',
+        export: 'configure_processor',
+        input: 'json',
+        result: 'configuration',
+        params: []
+      },
+      process: {
+        name: 'process',
+        export: 'configure_processor',
+        input: 'document',
+        result: 'processing',
+        params: []
+      }
+    },
+    request: {},
+    decode: value => value
+  })
+
+  expect(thrown(() => runtime.prepare(output))).toMatchObject({
+    code: 'invalid_request',
+    cause: { operation: 'process' }
+  })
+})
+
 test('the SDK runs a host-registered extension with its own response format', async () => {
   const extension = {
     name: 'example.statistics',
     id: 'statistics-v1',
     exports: {
-      configure_renderer: { params: [], results: ['i32'] },
-      render: { params: [], results: ['i32'] }
+      configure_processor: { params: [], results: ['i32'] },
+      process: { params: [], results: ['i32'] }
     }
   } as const
   const configure = {
     name: 'configureStatistics',
-    export: 'configure_renderer',
+    export: 'configure_processor',
     input: 'json',
     params: []
   } as const
   const statistics = {
     name: 'statistics',
-    export: 'render',
+    export: 'process',
     input: 'text',
     params: []
   } as const
@@ -829,18 +880,20 @@ test('the SDK runs a host-registered extension with its own response format', as
       const output = nativeOutput({
         extension: candidate,
         operations: {
-          configureProcessor: baseConfigure,
-          process: { ...statistics, input: 'document' },
-          prepareParser: reserved,
+          configureProcessor: { ...baseConfigure, result: 'configuration' },
+          process: { ...statistics, input: 'document', result: 'processing' },
+          prepareParser: { ...reserved, result: 'configuration' },
           parsePrepared: {
             name: 'read',
-            export: 'render',
+            export: 'process',
+            result: 'processing',
             input: 'text',
             params: ['i32', 'i32']
           },
           dropParser: {
             name: 'drop',
-            export: 'render',
+            export: 'process',
+            result: 'configuration',
             input: 'text',
             params: ['i32']
           }
