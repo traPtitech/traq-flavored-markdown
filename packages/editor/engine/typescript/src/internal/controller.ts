@@ -13,7 +13,40 @@ import type {
 import { createDraft } from './draft.js'
 import { checkedProjectedToDocumentRange } from './input/coordinates.js'
 import { changeOrigin, dispatchEdit } from './input/history.js'
+import { takeUntilAbort } from './observe.js'
 import { createSnapshots } from './snapshot.js'
+
+type EditKind = 'edit' | 'suggestion'
+
+function editFailure(
+  kind: EditKind,
+  signal: AbortSignal,
+  cause: unknown
+): false {
+  // Public edits propagate application errors even when the draft became stale.
+  if (signal.aborted && (kind === 'suggestion' || cause === signal.reason)) {
+    return false
+  }
+
+  throw cause
+}
+
+function finishAsyncEdit(
+  result: Promise<unknown>,
+  signal: AbortSignal,
+  kind: EditKind,
+  callbacks: { commit(): boolean; close(): void }
+) {
+  const take = takeUntilAbort(signal, callbacks)
+
+  return result.then(
+    () => take()?.commit() ?? false,
+    cause => {
+      take()?.close()
+      return editFailure(kind, signal, cause)
+    }
+  )
+}
 
 type ChangeListener<R> = (change: EditorChange<R>) => void
 
@@ -79,7 +112,7 @@ export function createController<R>(access: ControllerOptions<R>) {
 
   function applyEdit(
     callback: (edit: EditorEdit<R>) => unknown,
-    kind: 'edit' | 'suggestion'
+    kind: EditKind
   ): boolean | Promise<boolean> {
     const editor = access.editor()
     if (editor.isDestroyed || access.readonly() || access.isComposing()) {
@@ -122,16 +155,6 @@ export function createController<R>(access: ControllerOptions<R>) {
       return transaction ? dispatchEdit(editor, transaction, kind) : false
     }
 
-    function fail(error: unknown): false {
-      close()
-
-      if (request.signal.aborted && error === request.signal.reason) {
-        return false
-      }
-
-      throw error
-    }
-
     try {
       const result = callback(draft.edit)
 
@@ -141,10 +164,14 @@ export function createController<R>(access: ControllerOptions<R>) {
         'then' in result &&
         typeof result.then === 'function'
       ) {
-        return Promise.resolve(result).then(commit, fail)
+        return finishAsyncEdit(Promise.resolve(result), request.signal, kind, {
+          commit,
+          close
+        })
       }
     } catch (error) {
-      return fail(error)
+      close()
+      return editFailure(kind, request.signal, error)
     }
 
     return commit()

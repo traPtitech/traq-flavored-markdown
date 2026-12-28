@@ -167,6 +167,40 @@ it('discards a failed confirmation and reports it without inserting a newline', 
   expect(app).not.toHaveBeenCalled()
 })
 
+it.each([false, true])(
+  'reports a failed confirmation only while the edit is current (superseded: %s)',
+  async superseded => {
+    const gate = Promise.withResolvers<void>()
+    const cause = new Error('confirmation failed')
+    const { editor, suggestions, onError } = mounted({
+      query,
+      onConfirm({ edit, range, item }) {
+        edit.replace(range, item.parts)
+        return gate.promise
+      }
+    })
+
+    expect(suggestions.confirm()).toBe(true)
+    if (superseded) editor.setSelection(selection.cursor(1))
+
+    gate.reject(cause)
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    if (superseded) {
+      expect(onError).not.toHaveBeenCalled()
+    } else {
+      expect(onError).toHaveBeenCalledExactlyOnceWith({
+        operation: 'suggestions',
+        documentKey: 'draft',
+        cause
+      })
+    }
+
+    expect(editor.snapshot.document.source).toBe('@')
+    expect(editor.undo()).toBe(false)
+  }
+)
+
 it('cancels a pending confirmation when reopening the same key', async () => {
   const gate = Promise.withResolvers<void>()
   let signal!: AbortSignal
