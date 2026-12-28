@@ -1,4 +1,3 @@
-import { closeHistory } from '@tiptap/pm/history'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { planLineBreak } from '@traq-flavored-markdown/editor-core'
 
@@ -14,8 +13,6 @@ import { markdownListMetadata } from './listInput.js'
 import { applyMarkdownPlan } from './operations.js'
 import { requireMarkdownServices } from './services.js'
 
-export type { MarkdownLineBreakOptions } from '../../types.js'
-
 function isResourceLimit(cause: unknown) {
   return (
     typeof cause === 'object' &&
@@ -23,13 +20,6 @@ function isResourceLimit(cause: unknown) {
     'code' in cause &&
     cause.code === 'resource_limit'
   )
-}
-
-export const markdownLineBreak = (
-  state: EditorState,
-  options: MarkdownLineBreakOptions = {}
-) => {
-  return applyMarkdownLineBreak(state, closeHistory(state.tr), options)
 }
 
 export function applyMarkdownLineBreak(

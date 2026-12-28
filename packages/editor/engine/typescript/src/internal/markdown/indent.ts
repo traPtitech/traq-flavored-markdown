@@ -3,7 +3,7 @@ import { planIndent } from '@traq-flavored-markdown/editor-core'
 
 import { documentToProjectedRange } from '../input/coordinates.js'
 import { documentProjection } from '../input/document.js'
-import { createMarkdownTransaction } from './operations.js'
+import { applyMarkdownPlan } from './operations.js'
 
 export const markdownIndent = (
   state: EditorState,
@@ -19,8 +19,8 @@ export const markdownIndent = (
     }
   )
 
-  return createMarkdownTransaction(
-    state,
+  return applyMarkdownPlan(
+    state.tr,
     plan,
     !(state.selection.empty && direction === 'indent')
   )

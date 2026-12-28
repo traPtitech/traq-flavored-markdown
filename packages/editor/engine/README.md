@@ -69,6 +69,17 @@ Call `editor.dispose()` at the end of the draft's lifetime.
   function to unsubscribe. Synchronous edits and document changes surface
   exceptions to the caller.
 
+## Undo and Redo
+
+Each `editor.edit()` that changes the document forms one Undo step, including
+reference normalization. Moving only the selection preserves the Redo stack,
+even when intermediate draft operations changed the text.
+
+Typing before and after an explicit command stays separate from that command.
+This applies to suggestion confirmation, cut, paste, external replacements,
+list shortcuts and reopening or deleting a reference. Undo restores the
+selection from before the command, including its direction.
+
 ## Input extensions
 
 Use `createSuggestions` to define a query that returns a replacement range

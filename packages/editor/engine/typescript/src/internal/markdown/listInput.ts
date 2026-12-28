@@ -1,4 +1,3 @@
-import { closeHistory } from '@tiptap/pm/history'
 import {
   type EditorState,
   Plugin,
@@ -13,6 +12,7 @@ import {
   acceptsEditingKey,
   dispatchInputTransaction
 } from '../input/editEvents.js'
+import { asHistoryStep } from '../input/history.js'
 import {
   inputLifecycleKey,
   inputLifecycleMetadata
@@ -52,11 +52,7 @@ const changeMarkdownListCompletion = (
   const text =
     action === 'continue' ? completion.continuation : completion.child
 
-  const transaction = closeHistory(state.tr).insertText(
-    text,
-    completion.from,
-    completion.to
-  )
+  const transaction = state.tr.insertText(text, completion.from, completion.to)
 
   transaction.setSelection(
     TextSelection.create(transaction.doc, completion.from + text.length)
@@ -87,23 +83,25 @@ function handleListEdit(
     return true
   }
 
-  if (action === 'continue') {
-    const transaction = changeMarkdownListCompletion(state, action)
-    return transaction
-      ? dispatchInputTransaction(view, event, transaction)
-      : false
-  }
-
-  const completion =
-    action === 'indent'
-      ? changeMarkdownListCompletion(state, 'nest')
-      : undefined
-  const transaction = completion ?? markdownIndent(state, action)
+  const transaction =
+    action === 'continue'
+      ? changeMarkdownListCompletion(state, 'continue')
+      : indentListItem(state, action)
+  if (!transaction) return false
 
   // Tab はインデントが変わらない場合もエディタ内にフォーカスを保つ。
   if (!transaction.docChanged) return true
 
-  return dispatchInputTransaction(view, event, transaction)
+  return dispatchInputTransaction(view, event, asHistoryStep(transaction))
+}
+
+function indentListItem(state: EditorState, action: 'indent' | 'outdent') {
+  const completion =
+    action === 'indent'
+      ? changeMarkdownListCompletion(state, 'nest')
+      : undefined
+
+  return completion ?? markdownIndent(state, action)
 }
 
 /** 空の項目の補完操作と、Markdown 入力欄の Tab 編集を扱う。 */

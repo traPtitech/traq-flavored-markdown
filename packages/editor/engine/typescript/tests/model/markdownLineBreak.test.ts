@@ -3,20 +3,28 @@ import { undo } from '@tiptap/pm/history'
 import { describe, expect, it } from 'vitest'
 
 import { inputLifecycleKey } from '../../src/internal/input/lifecycle.js'
-import { markdownLineBreak } from '../../src/internal/markdown/lineBreak.js'
+import { applyMarkdownLineBreak } from '../../src/internal/markdown/lineBreak.js'
 import { markdownListInputKey } from '../../src/internal/markdown/listInput.js'
-import { analyzeMarkdownSource } from '../helpers/markdown.js'
-import { markdownParser } from '../helpers/markdown.js'
+import { analyzeMarkdownSource, markdownParser } from '../helpers/markdown.js'
 import { encodeReference } from '../helpers/references.js'
 import {
   createInputEditor,
   installInputEditorFixture,
+  pressKey as key,
   readSource as source
 } from './markdownFixture.js'
 
 installInputEditorFixture()
 
 const create = createInputEditor
+
+function insertLineBreak(
+  editor: Editor,
+  options?: Parameters<typeof applyMarkdownLineBreak>[2]
+) {
+  const { state, view } = editor
+  view.dispatch(applyMarkdownLineBreak(state, state.tr, options))
+}
 
 const tailContainers = (text: string) => {
   const parsed = markdownParser.parse(text)
@@ -87,7 +95,7 @@ describe('Markdown container line breaks', () => {
     const editor = create(original)
     const position = before.indexOf('¦') + 1
     editor.commands.setTextSelection(position)
-    editor.view.dispatch(markdownLineBreak(editor.state))
+    insertLineBreak(editor)
 
     expect(source(editor)).toBe(after.replace('¦', ''))
     expect(editor.state.selection.head).toBe(after.indexOf('¦') + 1)
@@ -112,7 +120,7 @@ describe('Markdown container line breaks', () => {
     (before, expected) => {
       const editor = create(before)
       editor.commands.setTextSelection(editor.state.doc.content.size - 1)
-      editor.view.dispatch(markdownLineBreak(editor.state))
+      insertLineBreak(editor)
       editor.commands.insertContent('tail')
 
       expect(tailContainers(source(editor))).toEqual(expected)
@@ -128,7 +136,7 @@ describe('Markdown container line breaks', () => {
     const original = '> - ' + reference
     const editor = create(original)
     editor.commands.setTextSelection(editor.state.doc.content.size - 1)
-    editor.view.dispatch(markdownLineBreak(editor.state))
+    insertLineBreak(editor)
 
     expect(source(editor)).toBe(original + '\n> - ')
 
@@ -140,7 +148,7 @@ describe('Markdown container line breaks', () => {
   it('replaces a selection with a plain line break without removing other content', () => {
     const editor = create('> abc\n> def')
     editor.commands.setTextSelection({ from: 4, to: 10 })
-    editor.view.dispatch(markdownLineBreak(editor.state))
+    insertLineBreak(editor)
 
     expect(source(editor)).toBe('> a\nef')
   })
@@ -158,26 +166,9 @@ describe('generated list prefix shortcuts', () => {
     )
 
     editor.commands.setTextSelection(editor.state.doc.content.size - 1)
-    editor.view.dispatch(markdownLineBreak(editor.state))
+    insertLineBreak(editor)
 
     return editor
-  }
-
-  const key = (
-    editor: Editor,
-    name: string,
-    options: KeyboardEventInit = {}
-  ) => {
-    const event = new KeyboardEvent('keydown', {
-      key: name,
-      bubbles: true,
-      cancelable: true,
-      ...options
-    })
-
-    editor.view.dom.dispatchEvent(event)
-
-    return event
   }
 
   it.each([
@@ -227,9 +218,7 @@ describe('generated list prefix shortcuts', () => {
       const editor = create(before)
       editor.commands.setTextSelection(editor.state.doc.content.size - 1)
 
-      editor.view.dispatch(
-        markdownLineBreak(editor.state, { continueItem: true })
-      )
+      insertLineBreak(editor, { continueItem: true })
 
       expect(source(editor)).toBe(after)
       expect(markdownListInputKey.getState(editor.state)).toBeUndefined()
@@ -282,6 +271,27 @@ describe('generated list prefix shortcuts', () => {
       expect(source(editor)).toBe('- aa\n- ')
       expect(editor.state.selection.head).toBe(4)
       expect(markdownListInputKey.getState(editor.state)).toBeUndefined()
+    }
+  )
+
+  it.each(['Backspace', 'Tab'])(
+    'keeps typing after a %s list shortcut in its own undo group',
+    action => {
+      const editor = complete('- aaa')
+      const sibling = source(editor)
+      key(editor, action)
+      const after = source(editor)
+      expect(after).not.toBe(sibling)
+
+      editor.view.dispatch(editor.state.tr.insertText('x'))
+      editor.view.dispatch(editor.state.tr.insertText('y'))
+
+      expect(undo(editor.state, editor.view.dispatch)).toBe(true)
+      expect(source(editor)).toBe(after)
+      expect(undo(editor.state, editor.view.dispatch)).toBe(true)
+      expect(source(editor)).toBe(sibling)
+      expect(undo(editor.state, editor.view.dispatch)).toBe(true)
+      expect(source(editor)).toBe('- aaa')
     }
   )
 
@@ -349,7 +359,7 @@ describe('generated list prefix shortcuts', () => {
   it('does not mark a new item containing moved text as an empty completion', () => {
     const editor = create('- aaabbb')
     editor.commands.setTextSelection(6)
-    editor.view.dispatch(markdownLineBreak(editor.state))
+    insertLineBreak(editor)
 
     expect(source(editor)).toBe('- aaa\n- bbb')
     expect(markdownListInputKey.getState(editor.state)).toBeUndefined()
