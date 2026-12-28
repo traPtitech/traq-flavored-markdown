@@ -53,9 +53,6 @@ export type MarkdownFormat = FormatBase &
       }
   )
 
-export const isMarkdownSourceOnly = (format: MarkdownFormat) =>
-  format.kind === 'source-only'
-
 const toFormat = (
   node: MarkdownSourceNode,
   analysis: MarkdownSourceAnalysis

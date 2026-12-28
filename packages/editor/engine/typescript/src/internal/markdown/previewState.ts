@@ -2,28 +2,24 @@ import { type EditorState, PluginKey } from '@tiptap/pm/state'
 import type { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 import { transactionMetadata } from '../input/metadata.js'
-import type { PreviewContext } from './editing.js'
 import type { MarkdownFormat, RenderedFormat } from './formats.js'
-import type { MarkdownServices } from './services.js'
-
-export type WidgetContent = ReturnType<MarkdownServices['render']>
+import type {
+  CaretAnchor,
+  FormatDisplay,
+  PreviewContext
+} from './previewDisplay.js'
 
 export interface CachedDecoration {
-  visible: boolean
-  active: boolean
+  display: FormatDisplay
   decorations: Decoration[]
-  widget: WidgetContent | undefined
 }
 
 export type PreviewDecorations = {
   widgets: readonly RenderedFormat[]
   decorations: DecorationSet
-  failedWidgets: ReadonlySet<MarkdownFormat>
-
+  failedWidgets: ReadonlySet<RenderedFormat>
   decorationCache: ReadonlyMap<MarkdownFormat, CachedDecoration>
-
-  anchor?:
-    { position: number; side: number; decoration: Decoration } | undefined
+  anchor: (CaretAnchor & { decoration: Decoration }) | undefined
 }
 
 export type ReadyPreview = PreviewContext &
@@ -48,5 +44,5 @@ export function readyPreview(state: EditorState) {
 
 export const markdownPreviewMetadata = transactionMetadata<{
   revealed?: PreviewState['revealed']
-  failedWidgets?: readonly MarkdownFormat[]
+  failedWidgets?: readonly RenderedFormat[]
 }>(markdownPreviewKey)

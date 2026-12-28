@@ -1,6 +1,7 @@
 import type { EditorState, StateField, Transaction } from '@tiptap/pm/state'
 import { DecorationSet } from '@tiptap/pm/view'
 
+import { documentToProjectedRange } from '../input/coordinates.js'
 import {
   inputLifecycleKey,
   inputLifecycleMetadata
@@ -101,7 +102,10 @@ export const markdownPreviewState: StateField<PreviewState> = {
 
     const opened =
       previous.phase === 'ready'
-        ? openedMarkdownSource(previous, oldState.selection)
+        ? openedMarkdownSource(
+            previous,
+            documentToProjectedRange(oldState.doc, oldState.selection)
+          )
         : previous.revealed
 
     const revealed = blur

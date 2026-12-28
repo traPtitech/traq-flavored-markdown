@@ -11,17 +11,12 @@ import {
   toEditorOffset
 } from '../input/coordinates.js'
 import { adjacentPosition } from '../input/graphemes.js'
-import type {
-  MarkdownFormat,
-  MarkdownLayout,
-  RenderedFormat
-} from './formats.js'
-
-export type PreviewContext = {
-  focused: boolean
-  layout: MarkdownLayout
-  revealed: readonly ProjectedRange[]
-}
+import type { MarkdownFormat, RenderedFormat } from './formats.js'
+import {
+  type PreviewContext,
+  containsRange,
+  markdownSourceActive
+} from './previewDisplay.js'
 
 type MarkdownEditingState = PreviewContext & {
   widgets: readonly RenderedFormat[]
@@ -29,24 +24,6 @@ type MarkdownEditingState = PreviewContext & {
 
 type SourceEdit = { transaction: Transaction; revealed?: ProjectedRange[] }
 type Direction = 'backward' | 'forward'
-
-const containsRange = (first: ProjectedRange, second: ProjectedRange) =>
-  first.from <= second.from && first.to >= second.to
-
-export const markdownSourceActive = (
-  preview: PreviewContext,
-  selection: EditorState['selection'],
-  format: MarkdownFormat
-) =>
-  preview.focused &&
-  ((selection.empty
-    ? selection.from > toDocumentPosition(format.from) &&
-      selection.to < toDocumentPosition(format.to)
-    : selection.from < toDocumentPosition(format.to) &&
-      selection.to > toDocumentPosition(format.from)) ||
-    (selection.from >= toDocumentPosition(format.from) &&
-      selection.to <= toDocumentPosition(format.to) &&
-      preview.revealed.some(range => containsRange(range, format))))
 
 export const markdownSourceRangesAt = (
   replacements: readonly RenderedFormat[],
@@ -62,7 +39,7 @@ export const markdownSourceRangesAt = (
 
 export function openedMarkdownSource(
   previous: PreviewContext,
-  selection: EditorState['selection']
+  selection: ProjectedRange
 ) {
   // 原文を置換して表示する装飾だけを保持し、親の引用や表から別のセルまで開かない。
   return previous.revealed.concat(
