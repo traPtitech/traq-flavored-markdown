@@ -1,4 +1,5 @@
 import type { EditorLine } from './analysis.js'
+import { lineStartingAt } from './analysis/lines.js'
 import { type EditorRange, assertEditorRange } from './coordinates.js'
 
 /** One replacement in the original UTF-16 source. Edits are ordered and disjoint. */
@@ -75,9 +76,7 @@ export function planLineBreak(
     const start = lineStart(source, from)
     const end = lineEnd(source, from)
 
-    const current = options
-      .analyze(source)
-      .lines.find(line => line.from === start)
+    const current = lineStartingAt(options.analyze(source).lines, start)
 
     // Empty continuations can lie outside a completed block's span. Probe with
     // one ordinary character so the parser decides the active containers.
@@ -90,7 +89,7 @@ export function planLineBreak(
     const context =
       probe === source
         ? current
-        : options.analyze(probe).lines.find(line => line.from === start)
+        : lineStartingAt(options.analyze(probe).lines, start)
 
     if (context?.containers.length && from >= context.contentFrom) {
       const continuation = context.containers.map(part => part.continuation)
