@@ -5,14 +5,20 @@ import {
   PluginKey,
   TextSelection
 } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 
-import { isComposingInput } from '../input/composition.js'
 import type { DocumentRange } from '../input/coordinates.js'
+import {
+  acceptsBeforeInput,
+  acceptsEditingKey,
+  dispatchInputTransaction
+} from '../input/editEvents.js'
 import {
   inputLifecycleKey,
   inputLifecycleMetadata
 } from '../input/lifecycle.js'
 import { transactionMetadata } from '../input/metadata.js'
+import { syncInputSelection } from '../input/selection.js'
 import { markdownIndent } from './indent.js'
 
 export type MarkdownListCompletion = DocumentRange & {
@@ -59,6 +65,47 @@ const changeMarkdownListCompletion = (
   return markdownListMetadata.set(transaction, null).scrollIntoView()
 }
 
+function handleListEdit(
+  view: EditorView,
+  event: KeyboardEvent | InputEvent,
+  action: 'continue' | 'indent' | 'outdent'
+) {
+  if (!inputLifecycleKey.getState(view.state)?.markdown) return false
+  if (action === 'continue' && !markdownListInputKey.getState(view.state)) {
+    return false
+  }
+
+  const state = syncInputSelection(view, event)
+  if (!state) return true
+
+  if (
+    !inputLifecycleKey.getState(state)?.markdown ||
+    view.composing ||
+    inputLifecycleKey.getState(state)?.composing
+  ) {
+    event.preventDefault()
+    return true
+  }
+
+  if (action === 'continue') {
+    const transaction = changeMarkdownListCompletion(state, action)
+    return transaction
+      ? dispatchInputTransaction(view, event, transaction)
+      : false
+  }
+
+  const completion =
+    action === 'indent'
+      ? changeMarkdownListCompletion(state, 'nest')
+      : undefined
+  const transaction = completion ?? markdownIndent(state, action)
+
+  // Tab はインデントが変わらない場合もエディタ内にフォーカスを保つ。
+  if (!transaction.docChanged) return true
+
+  return dispatchInputTransaction(view, event, transaction)
+}
+
 /** 空の項目の補完操作と、Markdown 入力欄の Tab 編集を扱う。 */
 export const markdownListInput = () =>
   new Plugin<MarkdownListCompletion | undefined>({
@@ -89,72 +136,30 @@ export const markdownListInput = () =>
 
     props: {
       handleKeyDown: (view, event) => {
-        if (
-          !view.editable ||
-          isComposingInput(
-            view,
-            event,
-            () => !!inputLifecycleKey.getState(view.state)?.composing
-          ) ||
-          event.ctrlKey ||
-          event.metaKey ||
-          event.altKey ||
-          (event.shiftKey && event.key !== 'Tab') ||
-          !inputLifecycleKey.getState(view.state)?.markdown ||
-          (event.key !== 'Backspace' && event.key !== 'Tab')
-        ) {
-          return false
-        }
+        if (!acceptsEditingKey(view, event)) return false
 
         if (event.key === 'Tab') {
-          const completion = !event.shiftKey
-            ? changeMarkdownListCompletion(view.state, 'nest')
-            : undefined
-
-          const transaction =
-            completion ??
-            markdownIndent(view.state, event.shiftKey ? 'outdent' : 'indent')
-
-          if (transaction.docChanged) view.dispatch(transaction)
-
-          return true
+          return handleListEdit(
+            view,
+            event,
+            event.shiftKey ? 'outdent' : 'indent'
+          )
         }
 
-        const transaction = changeMarkdownListCompletion(view.state, 'continue')
-        if (!transaction) return false
-
-        view.dispatch(transaction)
-
-        return true
+        if (event.key !== 'Backspace' || event.shiftKey) return false
+        return handleListEdit(view, event, 'continue')
       },
 
       handleDOMEvents: {
         beforeinput: (view, event) => {
           if (
-            !view.editable ||
-            isComposingInput(
-              view,
-              event,
-              () => !!inputLifecycleKey.getState(view.state)?.composing
-            ) ||
-            !event.cancelable ||
-            !inputLifecycleKey.getState(view.state)?.markdown ||
-            event.inputType !== 'deleteContentBackward'
+            event.inputType !== 'deleteContentBackward' ||
+            !acceptsBeforeInput(view, event)
           ) {
             return false
           }
 
-          const transaction = changeMarkdownListCompletion(
-            view.state,
-            'continue'
-          )
-
-          if (!transaction) return false
-
-          view.dispatch(transaction)
-          event.preventDefault()
-
-          return true
+          return handleListEdit(view, event, 'continue')
         }
       }
     }

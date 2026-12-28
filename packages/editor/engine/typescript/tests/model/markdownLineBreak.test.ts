@@ -257,6 +257,34 @@ describe('generated list prefix shortcuts', () => {
     }
   })
 
+  it.each(['keydown', 'beforeinput'])(
+    'honors a pending caret move before applying a list shortcut via %s',
+    type => {
+      const editor = complete('- aaa')
+      const { view } = editor
+      document.body.append(view.dom)
+      view.focus()
+      const caret = view.domAtPos(5)
+      document.getSelection()!.collapse(caret.node, caret.offset)
+
+      const event =
+        type === 'keydown'
+          ? key(editor, 'Backspace')
+          : new InputEvent('beforeinput', {
+              inputType: 'deleteContentBackward',
+              bubbles: true,
+              cancelable: true
+            })
+
+      if (type === 'beforeinput') view.dom.dispatchEvent(event)
+
+      expect(event.defaultPrevented).toBe(true)
+      expect(source(editor)).toBe('- aa\n- ')
+      expect(editor.state.selection.head).toBe(4)
+      expect(markdownListInputKey.getState(editor.state)).toBeUndefined()
+    }
+  )
+
   it('cancels the generated prefix for a software keyboard Backspace', () => {
     const editor = complete('- aaa')
 
