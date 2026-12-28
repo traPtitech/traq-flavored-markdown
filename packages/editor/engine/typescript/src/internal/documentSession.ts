@@ -45,7 +45,7 @@ export function createDocumentSession<R>(options: {
   settleSuggestions: () => void
   createPastes: () => ReturnType<typeof createPasteQueue<R>>
   isComposing: () => boolean
-  resetComposition: () => void
+  resetInput: () => void
   publish: (key: DocumentKey | undefined) => void
 }) {
   const { mountSession, codec } = options
@@ -95,7 +95,7 @@ export function createDocumentSession<R>(options: {
   }
 
   function unmount() {
-    options.resetComposition()
+    options.resetInput()
     rotate()
   }
 
@@ -121,7 +121,7 @@ export function createDocumentSession<R>(options: {
     })
     if (current !== next) return
 
-    options.resetComposition()
+    options.resetInput()
     options.publish(key)
     if (current === next) mountSession.events?.onLayoutChange?.()
   }

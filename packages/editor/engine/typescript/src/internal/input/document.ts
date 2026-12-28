@@ -10,7 +10,7 @@ import {
 
 import type { InputPart, ReferenceCodec, ReferenceMatch } from '../../types.js'
 import { refreshMarkdown } from '../markdown/services.js'
-import { editInput } from './editOperation.js'
+import { dispatchEdit } from './history.js'
 import { inputLifecycleKey, inputLifecycleMetadata } from './lifecycle.js'
 import {
   DeferredReferences,
@@ -172,26 +172,26 @@ export const replaceInputDocument = <R>(
   source: string,
   codec: ReferenceCodec<R>
 ) => {
-  if (source === documentProjection(editor.state.doc).source) return false
+  const { state } = editor
+  if (source === documentProjection(state.doc).source) return false
 
   const next = editor.schema.nodeFromJSON(sourceToContent(source, codec))
-  const from = editor.state.doc.content.findDiffStart(next.content)
-  const end = editor.state.doc.content.findDiffEnd(next.content)
+  // A host codec can reenter the editor while scanning the replacement.
+  if (editor.isDestroyed || editor.state !== state) return false
+
+  const from = state.doc.content.findDiffStart(next.content)
+  const end = state.doc.content.findDiffEnd(next.content)
   if (from === null || !end) return false
 
   const overlap = from - Math.min(end.a, end.b)
   const to = end.a + Math.max(0, overlap)
   const nextTo = end.b + Math.max(0, overlap)
 
-  editInput(editor, () => {
-    const transaction = editor.state.tr.replaceWith(
-      from,
-      to,
-      next.slice(from, nextTo).content
-    )
+  const transaction = state.tr.replaceWith(
+    from,
+    to,
+    next.slice(from, nextTo).content
+  )
 
-    editor.view.dispatch(transaction.setMeta('preventUpdate', true))
-  })
-
-  return true
+  return dispatchEdit(editor, transaction.setMeta('preventUpdate', true))
 }

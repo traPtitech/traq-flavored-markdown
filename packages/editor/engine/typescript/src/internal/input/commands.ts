@@ -9,6 +9,7 @@ import type {
 } from '../../types.js'
 import { type DocumentRange, clampDocumentRange } from './coordinates.js'
 import { partsToInlineContent } from './document.js'
+import { dispatchEdit } from './history.js'
 
 /** An empty paste or completion must preserve the text it would replace. */
 export function hasInsertion<R>(parts: readonly InputPart<R>[]) {
@@ -96,7 +97,7 @@ export function createPasteCommand<R>(options: {
         'paste'
       )
     ) {
-      editor.view.dispatch(tr)
+      dispatchEdit(editor, tr)
     }
   }
 }

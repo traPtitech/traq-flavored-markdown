@@ -468,6 +468,98 @@ it('expires queued analysis errors and retries when reopening the same key', asy
   expect(editor.analysis.status).toBe('ready')
 })
 
+it('discards an external replacement when scanning its references opens a different draft', () => {
+  const switchDocument = vi.fn()
+  const { editor } = mounted<TestReference>({
+    config: {
+      references: {
+        codec: {
+          ...referenceCodec,
+          scan(source) {
+            if (source === 'stale') switchDocument()
+            return []
+          }
+        },
+        label: item => item.label
+      }
+    }
+  })
+
+  switchDocument.mockImplementation(() =>
+    editor.openDocument({ key: 'next', source: 'fresh' })
+  )
+
+  editor.replaceSource('stale')
+
+  expect(editor.snapshot.document).toMatchObject({
+    key: 'next',
+    source: 'fresh'
+  })
+
+  expect(editor.undo()).toBe(false)
+})
+
+it.each(['onBeforeInput', 'onKeyDown'] as const)(
+  'stops the event when %s reopens the same document key',
+  callback => {
+    const { editor, mount, host } = mounted({
+      document: { key: 1, source: 'draft' }
+    })
+
+    mount.dispose()
+    editor.mount(host, {
+      [callback]: () => editor.openDocument({ key: 1, source: 'fresh' })
+    })
+
+    const event =
+      callback === 'onBeforeInput'
+        ? new InputEvent('beforeinput', {
+            inputType: 'insertParagraph',
+            cancelable: true,
+            bubbles: true
+          })
+        : new KeyboardEvent('keydown', {
+            key: 'Enter',
+            keyCode: 13,
+            cancelable: true,
+            bubbles: true
+          })
+
+    editor.element!.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(editor.snapshot.document.source).toBe('fresh')
+    expect(editor.undo()).toBe(false)
+  }
+)
+
+it.each(['cut', 'paste'])(
+  'stops %s if synchronizing the DOM selection opens another draft',
+  type => {
+    const { editor } = mounted({ document: { key: 1, source: 'draft' } })
+    const element = editor.element!
+    const text = element.querySelector('p')!.firstChild!
+    document.getSelection()!.setBaseAndExtent(text, 0, text, 2)
+
+    editor.onChange(({ current }) => {
+      if (current.document.key !== 1) return
+
+      editor.openDocument({ key: 2, source: 'fresh' })
+      editor.setSelection(selection.range(0, 2))
+    })
+
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: { getData: () => 'stale', setData: vi.fn(), files: [] }
+    })
+
+    element.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    expect(editor.snapshot.document).toMatchObject({ key: 2, source: 'fresh' })
+    expect(editor.undo()).toBe(false)
+  }
+)
+
 it('can reset a submitted draft without changing its key', () => {
   const { editor } = mounted({ document: { key: 0, source: 'old' } })
   editor.replaceSource('sent')

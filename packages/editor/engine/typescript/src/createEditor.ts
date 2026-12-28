@@ -67,7 +67,10 @@ export function createEditor<R = never>(
         pasteParts: createPasteCommand<R>({ ...access, codec })
       }),
     isComposing: (): boolean => composition.isComposing(),
-    resetComposition: () => composition.reset(),
+    resetInput() {
+      composition.reset()
+      inputEvents.reset()
+    },
     publish(key) {
       analysis.reportFailure()
       controller.open(key)
@@ -86,8 +89,9 @@ export function createEditor<R = never>(
   const composition = createCompositionTracker({
     view: () => (mountSession.mounted ? tiptap.view : undefined),
     onChange(composing) {
+      const current = generation()
       if (composing) controller.invalidate()
-      mountSession.setRuntime({ composing })
+      if (current === generation()) mountSession.setRuntime({ composing })
     },
     onSettled: documentSession.settleComposition
   })
@@ -107,20 +111,24 @@ export function createEditor<R = never>(
   })
 
   const inputEvents = createInputEventHandlers({
+    generation,
     isIOS: isIOS(),
     isSingleLine: access.singleLine,
     isComposing,
     isCompositionKeyEvent: composition.isCompositionKeyEvent,
     handleKeyAction(event) {
-      if (
-        suggestions.onKeyDown(event, engine) ||
-        config.keymap?.(event, engine)
-      ) {
+      const current = generation()
+
+      if (suggestions.onKeyDown(event, engine) || current !== generation()) {
+        return true
+      }
+
+      if (config.keymap?.(event, engine) || current !== generation()) {
         return true
       }
 
       mountSession.events?.onKeyDown?.(event)
-      return event.defaultPrevented
+      return event.defaultPrevented || current !== generation()
     },
     insertLineBreak: controller.commands.insertLineBreak,
     startComposition: composition.start,
@@ -189,9 +197,9 @@ export function createEditor<R = never>(
     enablePasteRules: false,
     editorProps: {
       attributes: mountSession.attributes,
-      ...inputEvents,
+      ...inputEvents.handlers,
       handleDOMEvents: {
-        ...inputEvents.handleDOMEvents,
+        ...inputEvents.handlers.handleDOMEvents,
         ...inputDataTransfer<R>({
           ...access,
           clipboard: config.clipboard,

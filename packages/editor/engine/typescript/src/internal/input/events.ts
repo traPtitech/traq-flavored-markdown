@@ -5,6 +5,7 @@ import { syncInputSelection } from './selection.js'
 import { createVerticalNavigation } from './verticalNavigation.js'
 
 type Options = {
+  generation: () => object
   isIOS: boolean
   isSingleLine: () => boolean
   isComposing: () => boolean
@@ -18,13 +19,16 @@ type Options = {
   onBeforeInput: (event: InputEvent) => void
 }
 
-export const createInputEventHandlers = (
-  options: Options
-): Pick<EditorProps, 'handleKeyDown' | 'handleDOMEvents'> => {
+export function createInputEventHandlers(options: Options) {
   const verticalNavigation = createVerticalNavigation()
   let pendingIOSEnter: KeyboardEvent | undefined
 
-  return {
+  function reset() {
+    pendingIOSEnter = undefined
+    verticalNavigation.reset()
+  }
+
+  const handlers: Pick<EditorProps, 'handleKeyDown' | 'handleDOMEvents'> = {
     handleKeyDown: (view, event) => {
       if (options.isCompositionKeyEvent(event) || options.isComposing()) {
         verticalNavigation.reset()
@@ -54,8 +58,7 @@ export const createInputEventHandlers = (
 
     handleDOMEvents: {
       blur: () => {
-        pendingIOSEnter = undefined
-        verticalNavigation.reset()
+        reset()
         return false
       },
       mousedown: () => {
@@ -87,10 +90,10 @@ export const createInputEventHandlers = (
       },
 
       compositionstart: () => {
-        pendingIOSEnter = undefined
-        verticalNavigation.reset()
+        reset()
+        const generation = options.generation()
         options.startComposition()
-        options.hideSuggestions()
+        if (generation === options.generation()) options.hideSuggestions()
 
         return false
       },
@@ -116,7 +119,13 @@ export const createInputEventHandlers = (
           return false
         }
 
+        const generation = options.generation()
         options.onBeforeInput(event)
+
+        if (generation !== options.generation()) {
+          event.preventDefault()
+          return true
+        }
 
         if (event.defaultPrevented) return true
         if (verticalNavigation.insertText(view, event)) return true
@@ -128,6 +137,7 @@ export const createInputEventHandlers = (
           event.preventDefault()
 
           syncInputSelection(view)
+          if (generation !== options.generation()) return true
 
           if (enter && options.handleKeyAction(enter)) return true
 
@@ -142,4 +152,6 @@ export const createInputEventHandlers = (
       }
     }
   }
+
+  return { handlers, reset }
 }

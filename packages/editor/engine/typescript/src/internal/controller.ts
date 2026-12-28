@@ -1,5 +1,5 @@
 import type { Editor as TiptapEditor } from '@tiptap/core'
-import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
+import { isHistoryTransaction } from '@tiptap/pm/history'
 import type { Transaction } from '@tiptap/pm/state'
 
 import type { DocumentKey } from '../lifecycle.js'
@@ -13,6 +13,7 @@ import type {
 } from '../types.js'
 import { createDraft } from './draft.js'
 import { checkedProjectedToDocumentRange } from './input/coordinates.js'
+import { dispatchEdit } from './input/history.js'
 import { createSnapshots } from './snapshot.js'
 
 type ChangeListener<R> = (change: EditorChange<R>) => void
@@ -137,14 +138,7 @@ export function createController<R>(access: ControllerOptions<R>) {
         return false
       }
 
-      if (transaction.docChanged) closeHistory(transaction)
-      editor.view.dispatch(transaction.setMeta('tfmEdit', kind))
-
-      if (transaction.docChanged && !editor.isDestroyed) {
-        editor.view.dispatch(closeHistory(editor.state.tr))
-      }
-
-      return true
+      return dispatchEdit(editor, transaction.setMeta('tfmEdit', kind))
     }
 
     function fail(error: unknown): false {

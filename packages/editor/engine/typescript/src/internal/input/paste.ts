@@ -13,7 +13,6 @@ import type { CaptureError } from '../documentSession.js'
 import { observe } from '../observe.js'
 import { hasInsertion } from './commands.js'
 import { type DocumentRange, checkedDocumentRange } from './coordinates.js'
-import { editInput } from './editOperation.js'
 
 interface PendingPaste<R> {
   range: DocumentRange
@@ -127,7 +126,7 @@ export function createPasteQueue<R>(options: {
       inserting = request
 
       try {
-        editInput(current, () => options.pasteParts(parts, range))
+        options.pasteParts(parts, range)
       } catch (error) {
         request.report(error)
       } finally {
