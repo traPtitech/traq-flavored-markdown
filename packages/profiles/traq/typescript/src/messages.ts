@@ -8,6 +8,7 @@ export { parseResourceLink } from './messages/resource-links.js'
 export type { ResourceLink } from './messages/resource-links.js'
 export {
   bindReferenceEmbedding,
+  encodeReference,
   mentionsUser,
   type ReferenceEmbeddingCandidate,
   type ReferenceEmbeddingPlan

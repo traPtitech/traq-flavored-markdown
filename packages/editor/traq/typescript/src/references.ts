@@ -1,5 +1,4 @@
 import type { Document } from '@traq-flavored-markdown/core'
-import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 import type {
   EditorReferences,
   InputPart,
@@ -8,9 +7,9 @@ import type {
   ReferenceReplacement,
   SourceAnalysis
 } from '@traq-flavored-markdown/editor-core'
+import { encodeReference } from '@traq-flavored-markdown/profile-traq/messages'
 import {
   type NodeVariant,
-  definitions,
   names
 } from '@traq-flavored-markdown/profile-traq/nodes'
 
@@ -34,16 +33,6 @@ function isResourceLimit(cause: unknown) {
     'limit' in cause &&
     Number.isSafeInteger(cause.limit)
   )
-}
-
-function encode({ type, id, label }: TraqReference) {
-  if (!definitions.Reference.validateData({ type, id, label })) {
-    throw new TypeError('Invalid traQ reference')
-  }
-
-  utf8ByteLength(id)
-  utf8ByteLength(label)
-  return '!' + JSON.stringify({ type, raw: label, id })
 }
 
 function normalize(
@@ -118,7 +107,7 @@ export function createTraqReferences({
 
       return matches
     },
-    encode
+    encode: encodeReference
   }
 
   return Object.freeze({

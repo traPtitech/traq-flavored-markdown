@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test'
 
 import {
   type ReferenceEmbeddingCandidate,
-  bindReferenceEmbedding
+  bindReferenceEmbedding,
+  encodeReference
 } from '../src/messages/reference-embedding.js'
 
 const candidate: ReferenceEmbeddingCandidate = {
@@ -14,6 +15,24 @@ const candidate: ReferenceEmbeddingCandidate = {
 }
 
 const source = '\uFEFF😀 @a\r\n\0'
+
+test('editing and resolution encode the same escaped reference', () => {
+  const label = '@a"\\😀'
+  const id = 'u"\\😀'
+  const encoded = encodeReference({ type: 'user', label, id })
+  const input = {
+    ...candidate,
+    start: 0,
+    end: new TextEncoder().encode(label).length,
+    raw: label
+  }
+
+  expect(bindReferenceEmbedding(label, [input]).apply(() => id)).toBe(encoded)
+  expect(JSON.parse(encoded.slice(1))).toEqual({ type: 'user', raw: label, id })
+  expect(() => encodeReference({ type: 'user', label: '\ud800', id })).toThrow(
+    /surrogate/
+  )
+})
 
 test('reference edits preserve all original bytes outside validated candidates', () => {
   expect(bindReferenceEmbedding(source, []).apply(() => undefined)).toBe(source)
