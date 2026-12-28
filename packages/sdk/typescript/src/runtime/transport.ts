@@ -1,7 +1,7 @@
 import { DocumentValidationError } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 
-import { MarkdownError } from './errors.js'
+import { MarkdownError, decodeOwned } from './errors.js'
 import { type createRequestCodecs, decodeReply } from './operation-codecs.js'
 import type {
   WasmArguments,
@@ -13,6 +13,19 @@ import type {
 import { type RuntimeMetadata, WasmInstance } from './wasm-instance.js'
 
 export type Transport = WasmSession & { readonly active: boolean }
+
+export function extensionSession(transport: WasmSession): WasmSession {
+  const session: WasmSession = {
+    checkOpen: transport.checkOpen,
+    dispose: transport.dispose,
+    call(operation, input, decode, ...params) {
+      const value = transport.call(operation, input, reply => reply, ...params)
+      return decodeOwned(operation.name, () => decode(value))
+    }
+  }
+
+  return Object.freeze(session)
+}
 
 /** Request failures preserve the instance. Traps discard its Wasm state. */
 export function createTransport(

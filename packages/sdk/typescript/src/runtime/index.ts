@@ -16,7 +16,7 @@ import type { Grammar } from './grammar.js'
 import { snapshotConfiguration as snapshotRequest } from './json.js'
 import { checkConfiguration, createRequestCodecs } from './operation-codecs.js'
 import { prepareProcessor } from './processor.js'
-import { createTransport } from './transport.js'
+import { createTransport, extensionSession } from './transport.js'
 import type {
   Runtime,
   RuntimeOptions,
@@ -62,6 +62,20 @@ export async function createRuntime<V extends NodeVariant>(
   const decodeConfiguration = (value: unknown) =>
     checkConfiguration(value, metadata.contractId)
 
+  const openExtensionTransport: Runtime<V>['openExtension'] = (
+    extension,
+    configure,
+    options
+  ) => {
+    assertOpen(configure.name)
+
+    return instantiate(
+      configure,
+      options,
+      requireExtensionExport(extension, configure)
+    )
+  }
+
   const runtime: Runtime<V> = {
     schema,
     snapshotConfiguration,
@@ -81,12 +95,8 @@ export async function createRuntime<V extends NodeVariant>(
     supportsExtension,
 
     openExtension(extension, configure, options) {
-      assertOpen(configure.name)
-
-      return instantiate(
-        configure,
-        options,
-        requireExtensionExport(extension, configure)
+      return extensionSession(
+        openExtensionTransport(extension, configure, options)
       )
     },
 
@@ -103,7 +113,12 @@ export async function createRuntime<V extends NodeVariant>(
 
     prepare(output) {
       return prepareProcessor(
-        { runtime, validateDocument, requireExtensionExport },
+        {
+          runtime,
+          validateDocument,
+          requireExtensionExport,
+          openExtensionTransport
+        },
         output
       )
     },

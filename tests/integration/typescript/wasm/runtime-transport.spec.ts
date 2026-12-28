@@ -750,45 +750,53 @@ test('host outputs validate the input schema and limits without transferring a d
   expect(calls).toEqual(['x'])
 })
 
+const projectionOperations = {
+  prepareParser: {
+    name: 'prepareParser',
+    export: 'prepare_parser',
+    input: 'json',
+    result: 'configuration',
+    params: ['i32']
+  },
+  parsePrepared: {
+    name: 'parsePrepared',
+    export: 'parse_prepared',
+    input: 'text',
+    result: 'processing',
+    params: ['i32', 'i32']
+  },
+  dropParser: {
+    name: 'dropParser',
+    export: 'drop_parser',
+    input: 'text',
+    result: 'configuration',
+    params: ['i32']
+  },
+  configureProcessor: {
+    name: 'configureProcessor',
+    export: 'configure_processor',
+    input: 'json',
+    result: 'configuration',
+    params: []
+  },
+  process: {
+    name: 'process',
+    export: 'process',
+    input: 'document',
+    result: 'processing',
+    params: []
+  }
+} as const
+
 test('processor operations must have distinct exports even with identical Wasm signatures', async () => {
   using runtime = await createRuntime(moduleBytes(frame()))
   const output = nativeOutput({
     extension: processingExtension,
     operations: {
-      prepareParser: {
-        name: 'prepareParser',
-        export: 'prepare_parser',
-        input: 'json',
-        result: 'configuration',
-        params: ['i32']
-      },
-      parsePrepared: {
-        name: 'parsePrepared',
-        export: 'parse_prepared',
-        input: 'text',
-        result: 'processing',
-        params: ['i32', 'i32']
-      },
-      dropParser: {
-        name: 'dropParser',
-        export: 'drop_parser',
-        input: 'text',
-        result: 'configuration',
-        params: ['i32']
-      },
-      configureProcessor: {
-        name: 'configureProcessor',
-        export: 'configure_processor',
-        input: 'json',
-        result: 'configuration',
-        params: []
-      },
+      ...projectionOperations,
       process: {
-        name: 'process',
-        export: 'configure_processor',
-        input: 'document',
-        result: 'processing',
-        params: []
+        ...projectionOperations.process,
+        export: 'configure_processor'
       }
     },
     request: {},
@@ -839,6 +847,19 @@ test('the SDK runs a host-registered extension with its own response format', as
     expect(runtime.supportsExtension(extension)).toBe(true)
     expect(runtime.supportsExtension(processingExtension)).toBe(false)
     const session = runtime.openExtension(extension, configure, {})
+    const failure = new Error('decoder failed')
+    expect(
+      thrown(() =>
+        session.call(statistics, '', () => {
+          throw failure
+        })
+      )
+    ).toMatchObject({
+      code: 'transport_error',
+      operation: statistics.name,
+      cause: failure
+    })
+
     const result = session.call(statistics, '# Heading', value => {
       if (
         typeof value !== 'object' ||
@@ -984,9 +1005,7 @@ test('prepared parsing validates native results and shares the requested AST wit
     JSON.stringify({ ok: result }),
     composite(new Uint8Array(), [], result.results),
     composite(frame(), [0], result.results),
-    composite(frame(), [], [extraction]),
-    composite(frame(), [], [{}, 'x']),
-    composite(frame(), [], [extraction, null])
+    composite(frame(), [], [extraction])
   ]) {
     const runtime = await createRuntime(moduleBytes(invalid))
 
@@ -1016,8 +1035,7 @@ test('processors accept only native result sections and isolate malformed replie
   for (const invalid of [
     JSON.stringify({ ok: ['x'] }),
     composite(frame(), [], ['x']),
-    composite(new Uint8Array(), [], []),
-    composite(new Uint8Array(), [], [null])
+    composite(new Uint8Array(), [], [])
   ]) {
     using runtime = await createRuntime(moduleBytes(invalid))
     const renderer = plainText()
@@ -1036,6 +1054,72 @@ test('processors accept only native result sections and isolate malformed replie
     expect(thrown(() => second.process(document)).code).toBe('transport_error')
     expect(calls).toBe(0)
     expect(host.process(document)).toBe(document)
+  }
+})
+
+test('projection decoders can reenter the session after a failed decode', async () => {
+  const document = createDocument({
+    schema,
+    input: { source: 'x', children: [] }
+  })
+
+  for (const operation of ['parse', 'process'] as const) {
+    using runtime = await createRuntime(
+      moduleBytes(composite(new Uint8Array(), [], [3]))
+    )
+    let calls = 0
+    const failure = new TypeError('Expected text')
+    const output = nativeOutput({
+      extension: processingExtension,
+      operations: projectionOperations,
+      request: {},
+      decode(value, source): string {
+        calls++
+        if (calls === 1) throw failure
+        if (calls === 2) return run() + ':' + String(value)
+        return source + ':' + String(value)
+      }
+    })
+
+    using grammar = runtime.compile(recipe)
+    using parser = grammar.withOutput(output)
+    using processor = runtime.prepare(output)
+    const run = (): string =>
+      operation === 'parse' ? parser.parse('x') : processor.process(document)
+
+    expect(thrown(run)).toMatchObject({
+      code: 'transport_error',
+      operation,
+      cause: failure
+    })
+    expect(run()).toBe('x:3:3')
+  }
+})
+
+test('invalid extension values fail before host transforms and preserve the session', async () => {
+  const document = createDocument({
+    schema,
+    input: { source: 'x', children: [] }
+  })
+
+  for (const output of [plainText(), extractMessage()]) {
+    using runtime = await createRuntime(
+      moduleBytes(composite(new Uint8Array(), [], [null]))
+    )
+    let calls = 0
+    const mapped = output.map(() => ++calls)
+    using grammar = runtime.compile(recipe)
+    using parser = grammar.withOutput(mapped)
+    using processor = runtime.prepare(mapped)
+
+    for (let i = 0; i < 2; i++) {
+      expect(thrown(() => parser.parse('x')).code).toBe('transport_error')
+      expect(thrown(() => processor.process(document)).code).toBe(
+        'transport_error'
+      )
+    }
+
+    expect(calls).toBe(0)
   }
 })
 

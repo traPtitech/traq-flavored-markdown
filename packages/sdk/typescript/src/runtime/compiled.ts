@@ -8,9 +8,10 @@ import { operations } from '../generated/abi.js'
 import { MarkdownError, runOperation } from './errors.js'
 import {
   type OutputSession,
-  type Results,
+  type ProjectionReply,
   decodeProjections,
-  prepareJobs
+  prepareJobs,
+  readProjections
 } from './native.js'
 import { type Output, planOutput } from './output.js'
 import { createSyntaxDocument } from './syntax.js'
@@ -57,8 +58,8 @@ export function compileSession(session: Session): CompiledGrammar {
         }
       : undefined
 
-    const decode = (value: unknown, source: string) =>
-      decodeProjections(value, source, native, requested)
+    const readReply = (value: unknown) =>
+      readProjections(value, native.length, requested)
 
     function prepare() {
       if (!native.length) return
@@ -90,13 +91,7 @@ export function compileSession(session: Session): CompiledGrammar {
       return {
         parse(source: string, mode: number) {
           const invoke = () =>
-            transport.call(
-              ops.parsePrepared,
-              source,
-              value => decode(value, source),
-              id,
-              mode
-            )
+            transport.call(ops.parsePrepared, source, readReply, id, mode)
           try {
             return invoke()
           } catch (error) {
@@ -121,19 +116,19 @@ export function compileSession(session: Session): CompiledGrammar {
 
     const prepared = runOperation('withOutput', prepare)
 
-    function read(source: string, mode: number): Results {
+    function read(source: string, mode: number): ProjectionReply {
       if (prepared) return prepared.parse(source, mode)
       if (syntax) {
         return transport.call(
           operations.parseWithSyntax,
           source,
-          value => decode(value, source),
+          readReply,
           mode
         )
       }
 
       return {
-        values: [],
+        parts: [],
         document: transport.call(operations.parse, source, decodeDocument, mode)
       }
     }
@@ -154,7 +149,8 @@ export function compileSession(session: Session): CompiledGrammar {
       const result = runOperation(operation, () => read(source, mode))
 
       // Host code can reenter or dispose the session after the reply is owned.
-      return plan.finish(result.values, result.document)
+      const values = decodeProjections(operation, source, native, result.parts)
+      return plan.finish(values, result.document)
     }
 
     function dispose() {

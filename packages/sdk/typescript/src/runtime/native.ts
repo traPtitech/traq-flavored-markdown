@@ -1,7 +1,7 @@
 import type { Document, FlatInput } from '@traq-flavored-markdown/core/spi'
 
 import { ParseReply } from './binary/reply.js'
-import { MarkdownError } from './errors.js'
+import { MarkdownError, decodeOwned } from './errors.js'
 import { type Output, defineOutput } from './output.js'
 import type {
   Runtime,
@@ -100,35 +100,41 @@ export function prepareJobs(
   return { extension, operations, jobs: native.map(job => job.request) }
 }
 
-export interface Results {
-  values: unknown[]
+export interface ProjectionReply {
+  parts: readonly unknown[]
   document?: Document | undefined
 }
 
-export function decodeProjections(
+export function readProjections(
   value: unknown,
-  source: string,
-  native: readonly WasmProjection<unknown>[],
+  count: number,
   requested?: {
     syntax: boolean
     decode(input: FlatInput, syntax: unknown): Document
   }
-): Results {
+): ProjectionReply {
   if (
     !(value instanceof ParseReply) ||
     Boolean(value.document) !== Boolean(requested) ||
     Boolean(value.syntax) !== Boolean(requested?.syntax) ||
-    (native.length
-      ? value.results?.length !== native.length
-      : value.results !== undefined)
+    (count ? value.results?.length !== count : value.results !== undefined)
   ) {
     throw new TypeError('Malformed Wasm output reply')
   }
 
   const document = requested?.decode(value.document!, value.syntax)
-  const values = native.map((job, index) =>
-    job.decode(value.results![index], source)
-  )
+  return { parts: value.results ?? [], document }
+}
 
-  return { values, document }
+export function decodeProjections(
+  operation: string,
+  source: string,
+  native: readonly WasmProjection<unknown>[],
+  parts: readonly unknown[]
+) {
+  if (!native.length) return parts
+
+  return decodeOwned(operation, () =>
+    native.map((job, index) => job.decode(parts[index], source))
+  )
 }

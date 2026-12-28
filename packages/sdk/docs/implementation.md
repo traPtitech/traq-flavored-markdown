@@ -162,7 +162,9 @@ session and runs host callbacks after releasing its lock.
 Disposal closes all owned sessions and can be repeated. Host documents and
 results outlive the runtime. Domain errors leave the session reusable. A trap
 is reported to the caller. The next request creates a fresh instance and
-restores the configuration. Malformed responses close the affected session.
+restores the configuration. An invalid envelope, frame, or projection count
+closes the affected session. Extension decoders run on owned results after
+these checks. They can reenter the session, and their failures leave it usable.
 
 ## Analysis and presentation
 

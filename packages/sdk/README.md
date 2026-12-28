@@ -283,10 +283,13 @@ encodes the document using the negotiated binary layout. The runtime can reuse a
 parsed document's validated frame across calls. JSON remains available for
 configuration, errors, and projection results.
 
+Extension decoders receive owned results and can call the same session again.
+A decoder failure leaves the session available for subsequent requests.
+
 TypeScript runtime failures are `MarkdownError` values with `code`, `operation`,
 and optional `resource`, `path`, `offset`, `span`, `phase`, `rule`, and
 `payloadType`. Invalid requests and native
-domain errors leave an instance reusable. After a trap the SDK reports the failure and recreates the configured instance on the next request. A malformed response closes the session. `contract_mismatch` identifies
+domain errors leave an instance reusable. After a trap the SDK reports the failure and recreates the configured instance on the next request. A malformed response envelope or binary frame closes the session. `contract_mismatch` identifies
 an artifact whose semantic contract differs from the generated SDK. The original
 wire details are also retained in `cause`.
 

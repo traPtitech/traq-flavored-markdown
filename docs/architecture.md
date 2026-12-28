@@ -296,8 +296,9 @@ visibility belongs to presentation. It is not a legacy API compatibility layer.
 TypeScript and Go compile each grammar in its own Wasm instance. Parser jobs
 share one tree and return a document when an output needs it. A processor
 evaluates an existing document directly on the host or sends one TFMB frame
-to a dedicated Wasm instance for all native jobs. The SDK validates the reply
-before releasing the session lock and running host transforms. Reusing an
+to a dedicated Wasm instance for all native jobs. The SDK validates the response envelope,
+frame and projection count before passing owned results to extension decoders
+and host transforms. Go releases the session lock before these callbacks. Reusing an
 output inside a combined plan evaluates it once per parse or process call.
 
 The traQ profile's renderer assembles the HTML handlers. Its `adapters` entry point supplies highlighting and math through
