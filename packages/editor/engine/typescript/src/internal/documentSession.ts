@@ -12,11 +12,13 @@ import {
   replaceInputDocument,
   sourceToContent
 } from './input/document.js'
+import type { createPasteQueue } from './input/paste.js'
 
 type Operation = EditorErrorEvent['operation']
 export type CaptureError = (operation: Operation) => (cause: unknown) => void
 
 interface Generation {
+  state: 'installing' | 'active' | 'disposed'
   key: DocumentKey | undefined
   report?: (event: EditorErrorEvent) => void
 }
@@ -32,45 +34,59 @@ function reporter(generation: Generation, operation: Operation) {
 
 export function createDocumentSession<R>(options: {
   editor: () => Editor
-  dom: ReturnType<typeof createEditorSession<R>>
+  mountSession: ReturnType<typeof createEditorSession<R>>
   codec: ReferenceCodec<R>
   key: DocumentKey | undefined
   invalidateEdits: () => void
   closeSuggestions: () => void
-  cancelPastes: () => void
+  createPastes: () => ReturnType<typeof createPasteQueue<R>>
   resetComposition: () => void
   publish: (key: DocumentKey | undefined) => void
 }) {
-  const { dom, codec } = options
-  let current: Generation = { key: options.key, report: dom.errors.emit }
+  const { mountSession, codec } = options
+  let current: Generation = {
+    state: 'active',
+    key: options.key,
+    report: mountSession.errors.emit
+  }
+  let pastes: ReturnType<typeof createPasteQueue<R>> | undefined
   let pending: EditorDocumentInput | string | undefined
 
   function cancelPending() {
     const previous = current
-    options.invalidateEdits()
-    if (previous !== current) return
+    const previousPastes = pastes
+    pastes = undefined
 
     try {
-      options.closeSuggestions()
+      options.invalidateEdits()
+      if (previous === current) options.closeSuggestions()
     } finally {
-      if (previous === current) options.cancelPastes()
+      previousPastes?.cancelAll()
     }
   }
 
   // An abort handler may synchronously open another document, even with the same key.
   function rotate(install?: (next: Generation) => void) {
-    delete current.report
-    const next: Generation = { key: current.key }
+    deactivate()
+    const next: Generation = { state: 'installing', key: current.key }
     current = next
 
     try {
       cancelPending()
       if (current === next) install?.(next)
     } finally {
-      if (current === next && !dom.disposed()) next.report = dom.errors.emit
+      if (current === next && !mountSession.disposed()) {
+        next.state = 'active'
+        next.report = mountSession.errors.emit
+      }
     }
 
     return next
+  }
+
+  function deactivate() {
+    current.state = 'disposed'
+    delete current.report
   }
 
   function unmount() {
@@ -79,9 +95,9 @@ export function createDocumentSession<R>(options: {
   }
 
   function openDocument({ key, source }: EditorDocumentInput) {
-    if (dom.disposed()) return
+    if (mountSession.disposed()) return
 
-    if (!dom.mounted) {
+    if (!mountSession.mounted) {
       pending = { key, source }
       return
     }
@@ -94,20 +110,20 @@ export function createDocumentSession<R>(options: {
     if (previous !== current) return
 
     const next = rotate(generation => {
-      dom.installDocument(state)
+      mountSession.installDocument(state)
       generation.key = key
     })
     if (current !== next) return
 
     options.resetComposition()
     options.publish(key)
-    if (current === next) dom.events?.onLayoutChange?.()
+    if (current === next) mountSession.events?.onLayoutChange?.()
   }
 
   function replaceSource(source: string) {
-    if (dom.disposed()) return
+    if (mountSession.disposed()) return
 
-    if (!dom.mounted) {
+    if (!mountSession.mounted) {
       pending = typeof pending === 'object' ? { ...pending, source } : source
       return
     }
@@ -121,7 +137,7 @@ export function createDocumentSession<R>(options: {
     }
 
     options.closeSuggestions()
-    if (previous === current) dom.events?.onLayoutChange?.()
+    if (previous === current) mountSession.events?.onLayoutChange?.()
   }
 
   function flush() {
@@ -145,11 +161,16 @@ export function createDocumentSession<R>(options: {
     unmount,
     cancelPending,
     generation: () => current,
-    active: () => !!current.report,
+    active: () => current.state === 'active',
+    get pastes() {
+      return (pastes ??= options.createPastes())
+    },
     captureError: (operation: Operation) => reporter(current, operation),
     dispose() {
       pending = undefined
-      delete current.report
+      deactivate()
+      pastes?.cancelAll()
+      pastes = undefined
     }
   }
 }

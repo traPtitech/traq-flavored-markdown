@@ -146,7 +146,7 @@ if (owned) {
 
 const editor = computed(() => {
   const current = props.editor ?? owned
-  if (!current) {
+  if (!current || (owned && props.editor)) {
     throw new Error('Remount MarkdownEditor to change editor ownership')
   }
 

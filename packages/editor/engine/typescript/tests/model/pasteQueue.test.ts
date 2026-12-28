@@ -342,6 +342,29 @@ describe('paste reservations', () => {
     expect(editor.snapshot.document.source).toBe('capturedX')
   })
 
+  it('discards a replacement when cancelling the previous paste opens another draft', () => {
+    const convert = vi.fn()
+    const editor = makeInput('aaa', {
+      paste({ signal }) {
+        convert()
+        signal.addEventListener('abort', () => {
+          editor.openDocument({ source: 'bbb' })
+        })
+        return convert.mock.calls.length === 1
+          ? Promise.withResolvers<string>().promise
+          : undefined
+      }
+    })
+
+    editor.setSelection(selection.range(0, 1))
+    paste(editor.element!, 'first')
+    paste(editor.element!, 'second')
+
+    expect(editor.snapshot.document.source).toBe('bbb')
+    expect(convert).toHaveBeenCalledOnce()
+    expect(editor.undo()).toBe(false)
+  })
+
   it('lets the latest pending replacement own the selected range', async () => {
     const { send, read, first, second, editor, signals } = setup()
     editor.setSelection(selection.range(0, 1))

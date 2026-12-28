@@ -60,6 +60,22 @@ it('supports plain text without configuring a reference codec or runtime', async
   expect(handle.snapshot.document.source).toBe('hello')
 })
 
+it('requires a remount when switching from an owned editor to an external editor', async () => {
+  const { handle } = await make('external')
+  const errors: unknown[] = []
+  const wrapper = mount(MarkdownEditor<Task>, {
+    attachTo: document.body,
+    global: { config: { errorHandler: error => errors.push(error) } }
+  })
+
+  wrappers.push(wrapper)
+  await wrapper.setProps({ editor: handle })
+  expect(errors).toContainEqual(
+    new Error('Remount MarkdownEditor to change editor ownership')
+  )
+  expect(handle.snapshot.document.source).toBe('external')
+})
+
 it.each(['text', 'paste', 'line break'])(
   'replaces AllSelection through %s',
   async route => {

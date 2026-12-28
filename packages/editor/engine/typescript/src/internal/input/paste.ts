@@ -153,13 +153,18 @@ export function createPasteQueue<R>(options: {
 
     if (!pending.size) previousDepth = undoDepth(view.state)
 
+    // An abort listener may replace the document or reserve this range again.
+    // Publish the reservation first so both operations can cancel it.
+    pending.add(request)
+
     if (range.from !== range.to) {
-      for (const previous of pending) {
-        if (sameRange(previous.range, range)) cancel(previous)
+      for (const previous of [...pending]) {
+        if (previous === request || !sameRange(previous.range, range)) continue
+
+        cancel(previous)
+        if (!pending.has(request)) return
       }
     }
-
-    pending.add(request)
 
     const fail = (error: unknown) => {
       if (!pending.delete(request)) return
