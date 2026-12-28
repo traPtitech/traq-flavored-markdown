@@ -163,7 +163,13 @@ const browserSyntax: SyntaxDocument = browserSyntaxParser.parse('text')
 using browserProcessor = browserRuntime.prepare(ast.withSyntax())
 const preserved: SyntaxDocument = browserProcessor.process(browserSyntax)
 void preserved
-void browserSyntax.detachedMarkers
+for (const marker of browserSyntax.detachedMarkers) {
+  if (marker.kind === 'prefix') {
+    const columns: number = marker.columns
+    const text: string = marker.text
+    void [columns, text]
+  }
+}
 const browserOptions: PlainTextRendererOptions = { whitespace: 'preserve' }
 const embeddedKind: EmbeddedKind | undefined =
   output.references.embeddings[0]?.type

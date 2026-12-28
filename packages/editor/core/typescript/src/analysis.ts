@@ -1,9 +1,4 @@
-import type {
-  DeepReadonly,
-  Document,
-  Node,
-  NodeVariant
-} from '@traq-flavored-markdown/core'
+import type { Document, Node, NodeVariant } from '@traq-flavored-markdown/core'
 
 import type { EditorRange } from './coordinates.js'
 import type { SyntaxDocument, SyntaxMarker } from './syntax.js'
@@ -134,7 +129,7 @@ function analyze<V extends NodeVariant>(
   const range = (span: Readonly<{ start: number; end: number }>): EditorRange =>
     Object.freeze(source.utf16Range(span))
 
-  const marker = (value: DeepReadonly<SyntaxMarker>): EditorMarker => {
+  const marker = (value: SyntaxMarker): EditorMarker => {
     const ranges = Object.freeze(value.spans.map(range))
 
     if (value.kind === 'prefix') {

@@ -11,15 +11,15 @@ export type {
   GrammarCatalog,
   CatalogGroupIndex,
   CatalogPluginIndex,
-  CatalogRuleIndex,
-  SourceSyntax,
-  SyntaxMarker,
-  SyntaxMarkerKind,
-  SyntaxSpan
+  CatalogRuleIndex
 } from './generated/protocol.js'
 export type {
   Document,
   Node,
   NodeVariant,
+  SourceSyntax,
+  SyntaxMarker,
+  SyntaxMarkerKind,
+  SyntaxSpan,
   Plugin
 } from '@traq-flavored-markdown/core'
