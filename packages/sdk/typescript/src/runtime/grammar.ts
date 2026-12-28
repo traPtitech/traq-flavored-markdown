@@ -3,6 +3,38 @@ import type { Plugin } from '@traq-flavored-markdown/core'
 import type { GrammarConfiguration } from '../generated/protocol.js'
 import { MarkdownError } from './errors.js'
 
+function validateOrder(order: string) {
+  if (typeof order !== 'string' || !order) {
+    throw new MarkdownError({
+      code: 'invalid_grammar',
+      path: '$.order',
+      message: 'Expected a rule order'
+    })
+  }
+}
+
+function readSelection(selection: Plugin, operation: string, path: string) {
+  const plugin = selection?.plugin
+  const variant = selection?.variant
+
+  if (
+    typeof plugin !== 'string' ||
+    !plugin ||
+    (variant !== undefined && (typeof variant !== 'string' || !variant))
+  ) {
+    throw new MarkdownError(
+      {
+        code: 'invalid_grammar',
+        path,
+        message: 'Expected nonempty plugin and variant keys'
+      },
+      operation
+    )
+  }
+
+  return { plugin, variant }
+}
+
 /** A selection and its profile's rule order, independent of any runtime. */
 export class Grammar {
   readonly #plugins: ReadonlyMap<string, string | undefined>
@@ -18,22 +50,15 @@ export class Grammar {
   }
 
   static of(order: string, ...plugins: readonly Plugin[]): Grammar {
+    validateOrder(order)
     const selected = new Map<string, string | undefined>()
 
     for (const [index, selection] of plugins.entries()) {
-      const plugin = selection?.plugin
-      const variant = selection?.variant
-
-      if (typeof plugin !== 'string' || !plugin) {
-        throw new MarkdownError(
-          {
-            code: 'invalid_grammar',
-            path: `$.plugins[${index}]`,
-            message: 'Expected a plugin key'
-          },
-          'of'
-        )
-      }
+      const { plugin, variant } = readSelection(
+        selection,
+        'of',
+        `$.plugins[${index}]`
+      )
 
       const current = selected.get(plugin)
       if (
@@ -57,7 +82,14 @@ export class Grammar {
     return new Grammar(order, selected)
   }
 
-  with({ plugin, variant }: Plugin): Grammar {
+  withOrder(order: string): Grammar {
+    validateOrder(order)
+    return order === this.order ? this : new Grammar(order, this.#plugins)
+  }
+
+  with(selection: Plugin): Grammar {
+    const { plugin, variant } = readSelection(selection, 'with', '$.plugin')
+
     if (
       this.#plugins.has(plugin) &&
       (variant === undefined || this.#plugins.get(plugin) === variant)
@@ -68,7 +100,9 @@ export class Grammar {
     return new Grammar(this.order, new Map(this.#plugins).set(plugin, variant))
   }
 
-  without({ plugin }: Plugin): Grammar {
+  without(selection: Plugin): Grammar {
+    const { plugin } = readSelection(selection, 'without', '$.plugin')
+
     if (!this.#plugins.has(plugin)) return this
 
     const selected = new Map(this.#plugins)

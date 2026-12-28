@@ -29,23 +29,29 @@ func compareGrammars(ctx context.Context, runtime *tfm.Runtime) error {
 	fmt.Println("Plugins provided by this Wasm:", strings.Join(plugins, ", "))
 
 	standard := tfm.V1()
-	withoutMath := standard.Without(extensions.SyntaxMath)
-
 	minimal := tfm.Minimal()
 	spoiler := traq.SyntaxSpoiler(traq.SpoilerOptions{Delimiter: traq.SpoilerBang})
+	withMath := tfm.WithPlugin(extensions.SyntaxMath)
 
 	for _, variant := range []struct {
 		label   string
-		grammar tfm.Grammar
+		base    tfm.Grammar
 		source  string
+		options []tfm.GrammarOption
 	}{
-		{"traQ v1", standard, "$x^2$"},
-		{"traQ v1 without math", withoutMath, "$x^2$"},
-		{"Core with math", minimal.With(extensions.SyntaxMath), "$x^2$"},
-		{"Core with emphasis", minimal.With(commonmark.SyntaxEmphasis), "**hello**"},
-		{"Core with spoilers", minimal.With(spoiler), "!!secret!!"},
+		{"traQ v1", standard, "$x^2$", nil},
+		{"traQ v1 without math", standard, "$x^2$", []tfm.GrammarOption{tfm.WithoutPlugin(extensions.SyntaxMath)}},
+		{"Core with math", minimal, "$x^2$", []tfm.GrammarOption{withMath}},
+		{"Core with emphasis", minimal, "**hello**", []tfm.GrammarOption{tfm.WithPlugin(commonmark.SyntaxEmphasis)}},
+		{"Core with spoilers", minimal, "!!secret!!", []tfm.GrammarOption{tfm.WithPlugin(spoiler)}},
+		{"CommonMark with math", tfm.CommonMark(), "$x^2$", []tfm.GrammarOption{tfm.WithOrder(standard.Order()), withMath}},
 	} {
-		document, err := parseInline(ctx, runtime, variant.grammar, variant.source)
+		grammar, err := variant.base.Derive(variant.options...)
+		if err != nil {
+			return err
+		}
+
+		document, err := parseInline(ctx, runtime, grammar, variant.source)
 		if err != nil {
 			return err
 		}

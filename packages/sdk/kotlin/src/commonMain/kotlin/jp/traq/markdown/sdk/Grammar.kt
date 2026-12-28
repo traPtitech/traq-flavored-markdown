@@ -7,11 +7,17 @@ class Grammar private constructor(
     val order: String,
     selected: Collection<Plugin>,
 ) {
+    init {
+        require(order.isNotEmpty()) { "Expected a rule order" }
+    }
+
     val plugins: List<Plugin> =
         buildList {
             addAll(selected)
             sortBy { it.name }
         }
+
+    fun withOrder(order: String): Grammar = if (order == this.order) this else Grammar(order, plugins)
 
     /** An explicit variant replaces the current one. A bare plugin preserves it. */
     fun with(plugin: Plugin): Grammar {

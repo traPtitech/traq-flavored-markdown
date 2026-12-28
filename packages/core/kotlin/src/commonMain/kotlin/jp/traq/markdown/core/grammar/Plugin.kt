@@ -4,4 +4,9 @@ package jp.traq.markdown.core.grammar
 data class Plugin(
     val name: String,
     val variant: String? = null,
-)
+) {
+    init {
+        require(name.isNotEmpty()) { "Expected a plugin key" }
+        require(variant == null || variant.isNotEmpty()) { "Expected a variant key" }
+    }
+}

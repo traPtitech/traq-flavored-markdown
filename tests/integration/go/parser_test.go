@@ -285,7 +285,7 @@ func TestInitialization(t *testing.T) {
 
 	defer r.Close()
 
-	invalid := traqprofile.V1().With(markdown.Plugin("unknown/plugin"))
+	invalid := deriveGrammar(t, traqprofile.V1(), markdown.WithPlugin(markdown.Plugin("unknown/plugin")))
 	_, err = r.Compile(context.Background(), invalid)
 	var detail *markdown.Error
 	if !errors.As(err, &detail) || detail.Code != markdown.ErrorCodeInvalidGrammar {

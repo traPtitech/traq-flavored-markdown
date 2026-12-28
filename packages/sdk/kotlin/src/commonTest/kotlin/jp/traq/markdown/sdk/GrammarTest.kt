@@ -10,6 +10,18 @@ class GrammarTest {
     private val second = feature.copy(variant = "second")
 
     @Test
+    fun validatesKeysAndPreservesVariantsWhenChangingOrder() {
+        val base = Grammar.of("base", core, first)
+        assertEquals(Grammar.of("other", core, first), base.withOrder("other"))
+        assertEquals("base", base.order)
+
+        assertFailsWith<IllegalArgumentException> { Plugin("") }
+        assertFailsWith<IllegalArgumentException> { feature.copy(variant = "") }
+        assertFailsWith<IllegalArgumentException> { Grammar.of("", core) }
+        assertFailsWith<IllegalArgumentException> { base.withOrder("") }
+    }
+
+    @Test
     fun selectionIsImmutableAndIndependentOfArgumentOrder() {
         val grammar = Grammar.of("example/v1", feature, core, first, core, first)
         val reversed = Grammar.of("example/v1", first, core, feature)
