@@ -9,6 +9,7 @@ import type {
   RenderContext,
   RenderPlugin
 } from '@traq-flavored-markdown/core/renderer'
+import type { Synchronous } from '@traq-flavored-markdown/core/validation'
 import type { HighlightResult } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 import type {
   ReferenceResolver,
@@ -19,9 +20,11 @@ import { resourceLabels } from '../messages/labels.js'
 import { names } from '../nodes.js'
 import imageDomains from './image-domains.js'
 
+export type SynchronousSerializer<T> = HtmlSerializer<Synchronous<T>>
+
 export type Serialization<T> = string extends T
-  ? { serialize?: HtmlSerializer<T> | undefined }
-  : { serialize: HtmlSerializer<T> }
+  ? { serialize?: SynchronousSerializer<T> | undefined }
+  : { serialize: SynchronousSerializer<T> }
 
 export type HtmlRendererOptions<T = string> = PresentationOptions &
   Serialization<T> & { plugins?: readonly RenderPlugin[] }

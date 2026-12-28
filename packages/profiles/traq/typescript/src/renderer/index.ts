@@ -1,5 +1,4 @@
 import {
-  type HtmlSerializer,
   type RenderHandlers,
   type RenderPlugin,
   createRenderer
@@ -13,6 +12,7 @@ import {
   type HtmlRendererOptions,
   type MessageRendererOptions,
   type ResolvedOptions,
+  type SynchronousSerializer,
   resolveOptions
 } from '../profile/options.js'
 import { configureCondensed } from '../views/condensed.js'
@@ -22,7 +22,8 @@ import type { HtmlRenderer } from './types.js'
 
 export type {
   HtmlRendererOptions,
-  MessageRendererOptions
+  MessageRendererOptions,
+  SynchronousSerializer
 } from '../profile/options.js'
 export { html, defineRenderPlugin } from '@traq-flavored-markdown/core/renderer'
 export type {
@@ -65,7 +66,7 @@ function install(
   if (condensed) configureCondensed(handlers, options)
 }
 
-type Serialized<T> = { serialize: HtmlSerializer<T> }
+type Serialized<T> = { serialize: SynchronousSerializer<T> }
 const identity = (markup: string) => markup
 
 function buildRenderer(
