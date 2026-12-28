@@ -10,7 +10,7 @@ pub mod traq {
         let plugin = const { Plugin::new("traq/spoiler").unwrap() };
 
         match options.delimiter {
-            Some(delimiter) => plugin.with_variant(delimiter.variant()),
+            Some(delimiter) => plugin.with_variant(delimiter.variant()).unwrap(),
             None => plugin,
         }
     }

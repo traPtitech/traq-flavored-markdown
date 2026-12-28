@@ -9,9 +9,9 @@ export type { ParsePhase } from './generated/abi.js'
 export type {
   GrammarConfiguration,
   GrammarCatalog,
-  GroupId,
-  PluginId,
-  RuleId,
+  CatalogGroupIndex,
+  CatalogPluginIndex,
+  CatalogRuleIndex,
   SourceSyntax,
   SyntaxMarker,
   SyntaxMarkerKind,

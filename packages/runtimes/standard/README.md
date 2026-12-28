@@ -11,7 +11,7 @@ let runtime = Runtime::new();
 let grammar = commonmark();
 let plain = runtime.compile(&grammar)?.with_output(ast())?;
 
-let extended = grammar.with_order("standard").with(extensions::math());
+let extended = grammar.with_order("standard")?.with(extensions::math());
 let math = runtime.compile(&extended)?.with_output(ast())?;
 
 let source = "$x$ is text";

@@ -1,17 +1,17 @@
 mod builder;
-pub use builder::CatalogBuilder;
+pub use builder::{CatalogBuilder, PluginRegistration};
 
-use super::{GroupId, PluginId, RuleId, RuleOrder};
-use markdown_parser::SyntaxPlugin;
+use super::{CatalogGroupIndex, CatalogPluginIndex, CatalogRuleIndex, order::ResolvedOrder};
+use markdown_parser::{BuildError, SyntaxPlugin};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GroupSpec {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub parent: Option<GroupId>,
+    pub parent: Option<CatalogGroupIndex>,
     pub name: String,
 }
 
@@ -20,15 +20,15 @@ pub struct GroupSpec {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginSpec {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub group: Option<GroupId>,
+    pub group: Option<CatalogGroupIndex>,
     pub name: String,
-    pub rules: Vec<RuleId>,
+    pub rules: Vec<CatalogRuleIndex>,
     /// The catalog plugin supplying ordinary-text construction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_provider: Option<PluginId>,
+    pub text_provider: Option<CatalogPluginIndex>,
     /// The catalog plugin supplying block-sequence behavior.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub block_policy: Option<PluginId>,
+    pub block_policy: Option<CatalogPluginIndex>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -42,15 +42,19 @@ pub struct RuleSpec {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CatalogExports {
-    pub plugins: BTreeMap<String, BTreeMap<String, PluginId>>,
+    pub plugins: BTreeMap<String, BTreeMap<String, CatalogPluginIndex>>,
+}
+
+struct RegisteredPlugin {
+    default: SyntaxPlugin,
+    variants: BTreeMap<String, SyntaxPlugin>,
 }
 
 /// Immutable syntax implementations and validated profile orders.
 pub struct Catalog {
     description: CatalogDescription,
-    plugins: Vec<SyntaxPlugin>,
-    variants: HashMap<PluginId, BTreeMap<String, SyntaxPlugin>>,
-    orders: BTreeMap<String, RuleOrder>,
+    plugins: Vec<RegisteredPlugin>,
+    orders: BTreeMap<String, ResolvedOrder>,
 }
 
 impl Catalog {
@@ -62,29 +66,38 @@ impl Catalog {
         &self.description.exports
     }
 
-    pub(super) fn registered_plugin(&self, id: PluginId) -> Option<&SyntaxPlugin> {
-        self.plugins.get(id.0)
+    pub(super) fn resolve(
+        &self,
+        name: &str,
+        variant: Option<&str>,
+    ) -> Result<(CatalogPluginIndex, &SyntaxPlugin), BuildError> {
+        let id = name
+            .split_once('/')
+            .and_then(|(group, member)| self.exports().plugins.get(group)?.get(member).copied())
+            .ok_or_else(|| BuildError::Missing {
+                element: name.into(),
+            })?;
+
+        let plugin = &self.plugins[id.index()];
+        let implementation = match variant {
+            None => &plugin.default,
+            Some(key) => plugin
+                .variants
+                .get(key)
+                .ok_or_else(|| BuildError::Missing {
+                    element: format!("{name} variant {key}"),
+                })?,
+        };
+
+        Ok((id, implementation))
     }
 
-    pub(super) fn plugin_export(&self, name: &str) -> Option<PluginId> {
-        let (group, member) = name.split_once('/')?;
-        self.exports().plugins.get(group)?.get(member).copied()
-    }
-
-    pub(super) fn order(&self, name: &str) -> Option<&RuleOrder> {
+    pub(super) fn order(&self, name: &str) -> Option<&ResolvedOrder> {
         self.orders.get(name)
     }
 
-    pub(super) fn variant(&self, id: PluginId, name: &str) -> Option<&SyntaxPlugin> {
-        self.variants.get(&id)?.get(name)
-    }
-
-    pub(super) fn variant_names(&self, id: PluginId) -> Vec<String> {
-        self.variants
-            .get(&id)
-            .into_iter()
-            .flat_map(|variants| variants.keys().cloned())
-            .collect()
+    pub(super) fn variant_names(&self, id: CatalogPluginIndex) -> Vec<String> {
+        self.plugins[id.index()].variants.keys().cloned().collect()
     }
 
     pub(super) fn order_names(&self) -> Vec<String> {

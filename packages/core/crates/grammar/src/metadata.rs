@@ -1,4 +1,4 @@
-use super::{Catalog, GroupSpec, PluginId, PluginSpec, RuleSpec};
+use super::{Catalog, CatalogPluginIndex, GroupSpec, PluginSpec, RuleSpec};
 use serde::Serialize;
 
 /// Available order and variant names travel across hosts. IDs are catalog-local.
@@ -19,7 +19,7 @@ pub struct GrammarCatalog {
 pub struct PluginExport {
     pub group: String,
     pub member: String,
-    pub id: PluginId,
+    pub id: CatalogPluginIndex,
     pub variants: Vec<String>,
 }
 

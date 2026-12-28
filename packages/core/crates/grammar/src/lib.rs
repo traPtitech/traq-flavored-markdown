@@ -20,9 +20,10 @@ mod recipe;
 mod selection;
 
 pub use catalog::{
-    Catalog, CatalogBuilder, CatalogDescription, CatalogExports, GroupSpec, PluginSpec, RuleSpec,
+    Catalog, CatalogBuilder, CatalogDescription, CatalogExports, GroupSpec, PluginRegistration,
+    PluginSpec, RuleSpec,
 };
-pub use ids::{GroupId, PluginId, RuleId};
+pub use ids::{CatalogGroupIndex, CatalogPluginIndex, CatalogRuleIndex};
 pub use metadata::{GrammarCatalog, PluginExport};
 pub use order::{PhaseOrder, RuleOrder};
 pub use recipe::{GrammarConfiguration, GrammarConfigurationError, PluginSelection};

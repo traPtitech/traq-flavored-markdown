@@ -2,8 +2,8 @@ use markdown_grammar::{Grammar, GrammarConfigurationError, Plugin};
 
 const CORE: Plugin<'static> = Plugin::new("commonmark/core").unwrap();
 const SPOILER: Plugin<'static> = Plugin::new("custom/spoiler").unwrap();
-const BANG: Plugin<'static> = SPOILER.with_variant("bang");
-const PIPE: Plugin<'static> = SPOILER.with_variant("pipe");
+const BANG: Plugin<'static> = SPOILER.with_variant("bang").unwrap();
+const PIPE: Plugin<'static> = SPOILER.with_variant("pipe").unwrap();
 
 #[test]
 fn construction_merges_repeated_keys_and_prefers_explicit_choices() {
@@ -23,13 +23,26 @@ fn construction_merges_repeated_keys_and_prefers_explicit_choices() {
     }
 
     assert_eq!(Plugin::new(""), None);
+    assert_eq!(CORE.with_variant(""), None);
+    assert!(Grammar::of("", [CORE]).is_err());
+    assert!(expected.with_order("").is_err());
+}
+
+#[test]
+fn configuration_and_derivations_share_utf16_key_order() {
+    let first = Plugin::new("custom/\u{10000}").unwrap();
+    let last = Plugin::new("custom/\u{e000}").unwrap();
+    let grammar = Grammar::of("example", [last, first]).unwrap();
+
+    assert!(grammar.plugins().eq([first, last]));
+    assert_eq!(grammar.without(first).with(first), grammar);
 }
 
 #[test]
 fn changing_one_branch_preserves_its_source_and_siblings() {
     let base = Grammar::of("example", [BANG]).unwrap();
     let expanded = base.with(CORE).with(SPOILER);
-    let replaced = expanded.with(PIPE).with_order("other");
+    let replaced = expanded.with(PIPE).with_order("other").unwrap();
     let reset = expanded.without(PIPE).with(SPOILER);
 
     assert!(base.plugins().eq([BANG]));
@@ -50,7 +63,7 @@ fn construction_owns_borrowed_names_and_exposes_a_read_only_snapshot() {
         let variant = String::from("bang");
         Grammar::of(
             "example",
-            [Plugin::new(&key).unwrap().with_variant(&variant)],
+            [Plugin::new(&key).unwrap().with_variant(&variant).unwrap()],
         )
         .unwrap()
     };

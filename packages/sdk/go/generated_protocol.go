@@ -104,10 +104,10 @@ func (value *GrammarCatalog) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// GroupID represents the GroupId contract.
-type GroupID uint32
+// CatalogGroupIndex represents the CatalogGroupIndex contract.
+type CatalogGroupIndex uint32
 
-func (value *GroupID) UnmarshalJSON(raw []byte) error {
+func (value *CatalogGroupIndex) UnmarshalJSON(raw []byte) error {
 	var decoded uint32
 	if err := (func(raw json.RawMessage, value *uint32) error {
 		if err := contract.Decode(raw, value); err != nil {
@@ -123,17 +123,91 @@ func (value *GroupID) UnmarshalJSON(raw []byte) error {
 		return err
 	}
 
-	*value = GroupID(decoded)
+	*value = CatalogGroupIndex(decoded)
 	return nil
 }
 
-func (value GroupID) MarshalJSON() ([]byte, error) {
+func (value CatalogGroupIndex) MarshalJSON() ([]byte, error) {
 	raw, err := json.Marshal(uint32(value))
 	if err != nil {
 		return nil, err
 	}
 
-	var checked GroupID
+	var checked CatalogGroupIndex
+	if err := json.Unmarshal(raw, &checked); err != nil {
+		return nil, err
+	}
+
+	return raw, nil
+}
+
+// CatalogPluginIndex represents the CatalogPluginIndex contract.
+type CatalogPluginIndex uint32
+
+func (value *CatalogPluginIndex) UnmarshalJSON(raw []byte) error {
+	var decoded uint32
+	if err := (func(raw json.RawMessage, value *uint32) error {
+		if err := contract.Decode(raw, value); err != nil {
+			return err
+		}
+
+		if *value < 0 || *value > 4294967295 {
+			return fmt.Errorf("number outside schema range")
+		}
+
+		return nil
+	})(raw, &decoded); err != nil {
+		return err
+	}
+
+	*value = CatalogPluginIndex(decoded)
+	return nil
+}
+
+func (value CatalogPluginIndex) MarshalJSON() ([]byte, error) {
+	raw, err := json.Marshal(uint32(value))
+	if err != nil {
+		return nil, err
+	}
+
+	var checked CatalogPluginIndex
+	if err := json.Unmarshal(raw, &checked); err != nil {
+		return nil, err
+	}
+
+	return raw, nil
+}
+
+// CatalogRuleIndex represents the CatalogRuleIndex contract.
+type CatalogRuleIndex uint32
+
+func (value *CatalogRuleIndex) UnmarshalJSON(raw []byte) error {
+	var decoded uint32
+	if err := (func(raw json.RawMessage, value *uint32) error {
+		if err := contract.Decode(raw, value); err != nil {
+			return err
+		}
+
+		if *value < 0 || *value > 4294967295 {
+			return fmt.Errorf("number outside schema range")
+		}
+
+		return nil
+	})(raw, &decoded); err != nil {
+		return err
+	}
+
+	*value = CatalogRuleIndex(decoded)
+	return nil
+}
+
+func (value CatalogRuleIndex) MarshalJSON() ([]byte, error) {
+	raw, err := json.Marshal(uint32(value))
+	if err != nil {
+		return nil, err
+	}
+
+	var checked CatalogRuleIndex
 	if err := json.Unmarshal(raw, &checked); err != nil {
 		return nil, err
 	}
@@ -143,8 +217,8 @@ func (value GroupID) MarshalJSON() ([]byte, error) {
 
 // GroupSpec represents the GroupSpec contract.
 type GroupSpec struct {
-	Name   string                          `json:"name"`
-	Parent contract.NullableField[GroupID] `json:"parent,omitzero"`
+	Name   string                                    `json:"name"`
+	Parent contract.NullableField[CatalogGroupIndex] `json:"parent,omitzero"`
 }
 
 func (value *GroupSpec) UnmarshalJSON(raw []byte) error {
@@ -169,8 +243,8 @@ func (value *GroupSpec) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["parent"]; present {
-		if err := (func(raw json.RawMessage, value **GroupID) error {
-			return contract.Nullable(raw, value, contract.Decode[GroupID])
+		if err := (func(raw json.RawMessage, value **CatalogGroupIndex) error {
+			return contract.Nullable(raw, value, contract.Decode[CatalogGroupIndex])
 		})(raw, &decoded.Parent.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "parent", err)
 		}
@@ -184,10 +258,10 @@ func (value *GroupSpec) UnmarshalJSON(raw []byte) error {
 
 // PluginExport represents the PluginExport contract.
 type PluginExport struct {
-	Group    string   `json:"group"`
-	ID       PluginID `json:"id"`
-	Member   string   `json:"member"`
-	Variants []string `json:"variants"`
+	Group    string             `json:"group"`
+	ID       CatalogPluginIndex `json:"id"`
+	Member   string             `json:"member"`
+	Variants []string           `json:"variants"`
 }
 
 func (value *PluginExport) UnmarshalJSON(raw []byte) error {
@@ -212,7 +286,7 @@ func (value *PluginExport) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["id"]; present {
-		if err := (contract.Decode[PluginID])(raw, &decoded.ID); err != nil {
+		if err := (contract.Decode[CatalogPluginIndex])(raw, &decoded.ID); err != nil {
 			return fmt.Errorf("field %q: %w", "id", err)
 		}
 	} else {
@@ -245,50 +319,13 @@ func (value *PluginExport) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// PluginID represents the PluginId contract.
-type PluginID uint32
-
-func (value *PluginID) UnmarshalJSON(raw []byte) error {
-	var decoded uint32
-	if err := (func(raw json.RawMessage, value *uint32) error {
-		if err := contract.Decode(raw, value); err != nil {
-			return err
-		}
-
-		if *value < 0 || *value > 4294967295 {
-			return fmt.Errorf("number outside schema range")
-		}
-
-		return nil
-	})(raw, &decoded); err != nil {
-		return err
-	}
-
-	*value = PluginID(decoded)
-	return nil
-}
-
-func (value PluginID) MarshalJSON() ([]byte, error) {
-	raw, err := json.Marshal(uint32(value))
-	if err != nil {
-		return nil, err
-	}
-
-	var checked PluginID
-	if err := json.Unmarshal(raw, &checked); err != nil {
-		return nil, err
-	}
-
-	return raw, nil
-}
-
 // PluginSpec represents the PluginSpec contract.
 type PluginSpec struct {
-	BlockPolicy  contract.NullableField[PluginID] `json:"blockPolicy,omitzero"`
-	Group        contract.NullableField[GroupID]  `json:"group,omitzero"`
-	Name         string                           `json:"name"`
-	Rules        []RuleID                         `json:"rules"`
-	TextProvider contract.NullableField[PluginID] `json:"textProvider,omitzero"`
+	BlockPolicy  contract.NullableField[CatalogPluginIndex] `json:"blockPolicy,omitzero"`
+	Group        contract.NullableField[CatalogGroupIndex]  `json:"group,omitzero"`
+	Name         string                                     `json:"name"`
+	Rules        []CatalogRuleIndex                         `json:"rules"`
+	TextProvider contract.NullableField[CatalogPluginIndex] `json:"textProvider,omitzero"`
 }
 
 func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
@@ -305,8 +342,8 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["blockPolicy"]; present {
-		if err := (func(raw json.RawMessage, value **PluginID) error {
-			return contract.Nullable(raw, value, contract.Decode[PluginID])
+		if err := (func(raw json.RawMessage, value **CatalogPluginIndex) error {
+			return contract.Nullable(raw, value, contract.Decode[CatalogPluginIndex])
 		})(raw, &decoded.BlockPolicy.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "blockPolicy", err)
 		}
@@ -315,8 +352,8 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["group"]; present {
-		if err := (func(raw json.RawMessage, value **GroupID) error {
-			return contract.Nullable(raw, value, contract.Decode[GroupID])
+		if err := (func(raw json.RawMessage, value **CatalogGroupIndex) error {
+			return contract.Nullable(raw, value, contract.Decode[CatalogGroupIndex])
 		})(raw, &decoded.Group.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "group", err)
 		}
@@ -333,8 +370,8 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["rules"]; present {
-		if err := (func(raw json.RawMessage, value *[]RuleID) error {
-			if err := contract.Array(raw, value, contract.Decode[RuleID]); err != nil {
+		if err := (func(raw json.RawMessage, value *[]CatalogRuleIndex) error {
+			if err := contract.Array(raw, value, contract.Decode[CatalogRuleIndex]); err != nil {
 				return err
 			}
 
@@ -347,8 +384,8 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 	}
 
 	if raw, present := object["textProvider"]; present {
-		if err := (func(raw json.RawMessage, value **PluginID) error {
-			return contract.Nullable(raw, value, contract.Decode[PluginID])
+		if err := (func(raw json.RawMessage, value **CatalogPluginIndex) error {
+			return contract.Nullable(raw, value, contract.Decode[CatalogPluginIndex])
 		})(raw, &decoded.TextProvider.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "textProvider", err)
 		}
@@ -358,43 +395,6 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 
 	*value = PluginSpec(decoded)
 	return nil
-}
-
-// RuleID represents the RuleId contract.
-type RuleID uint32
-
-func (value *RuleID) UnmarshalJSON(raw []byte) error {
-	var decoded uint32
-	if err := (func(raw json.RawMessage, value *uint32) error {
-		if err := contract.Decode(raw, value); err != nil {
-			return err
-		}
-
-		if *value < 0 || *value > 4294967295 {
-			return fmt.Errorf("number outside schema range")
-		}
-
-		return nil
-	})(raw, &decoded); err != nil {
-		return err
-	}
-
-	*value = RuleID(decoded)
-	return nil
-}
-
-func (value RuleID) MarshalJSON() ([]byte, error) {
-	raw, err := json.Marshal(uint32(value))
-	if err != nil {
-		return nil, err
-	}
-
-	var checked RuleID
-	if err := json.Unmarshal(raw, &checked); err != nil {
-		return nil, err
-	}
-
-	return raw, nil
 }
 
 // RuleSpec represents the RuleSpec contract.

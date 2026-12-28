@@ -26,6 +26,7 @@ pub fn v1() -> Grammar {
     static V1: LazyLock<Grammar> = LazyLock::new(|| {
         markdown_commonmark_features::commonmark()
             .with_order(TRAQ_ORDER)
+            .expect("valid traQ order")
             .without(commonmark::html())
             .with(extensions::table())
             .with(extensions::math())
@@ -104,7 +105,7 @@ fn build_syntax_catalog() -> Result<Catalog, markdown_parser::BuildError> {
     let mut builder = CatalogBuilder::new();
 
     for feature in crate::all() {
-        let id = builder.export_plugin(
+        let mut registration = builder.export_plugin(
             feature.export.group,
             feature.export.member,
             (feature.syntax)(),
@@ -113,7 +114,7 @@ fn build_syntax_catalog() -> Result<Catalog, markdown_parser::BuildError> {
         if feature.id == crate::FeatureId::Spoiler {
             for delimiter in markdown_traq_contracts::SpoilerDelimiter::ALL {
                 let plugin = markdown_traq_syntax::spoiler::plugin_for(delimiter);
-                builder.register_variant(id, delimiter.variant(), plugin)?;
+                registration.variant(delimiter.variant(), plugin)?;
             }
         }
     }

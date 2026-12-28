@@ -18,7 +18,23 @@ data class GrammarCatalog(
 
 @Serializable
 @JvmInline
-value class GroupId(val value: Long) {
+value class CatalogGroupIndex(val value: Long) {
+    init {
+        require(value in 0..0xffffffffL)
+    }
+}
+
+@Serializable
+@JvmInline
+value class CatalogPluginIndex(val value: Long) {
+    init {
+        require(value in 0..0xffffffffL)
+    }
+}
+
+@Serializable
+@JvmInline
+value class CatalogRuleIndex(val value: Long) {
     init {
         require(value in 0..0xffffffffL)
     }
@@ -27,7 +43,7 @@ value class GroupId(val value: Long) {
 @Serializable
 data class GroupSpec(
     val name: String,
-    val parent: GroupId? = null,
+    val parent: CatalogGroupIndex? = null,
 )
 
 @Serializable
@@ -40,35 +56,19 @@ enum class ParsePhase {
 @Serializable
 data class PluginExport(
     val group: String,
-    val id: PluginId,
+    val id: CatalogPluginIndex,
     val member: String,
     val variants: kotlin.collections.List<String>,
 )
 
 @Serializable
-@JvmInline
-value class PluginId(val value: Long) {
-    init {
-        require(value in 0..0xffffffffL)
-    }
-}
-
-@Serializable
 data class PluginSpec(
-    val blockPolicy: PluginId? = null,
-    val group: GroupId? = null,
+    val blockPolicy: CatalogPluginIndex? = null,
+    val group: CatalogGroupIndex? = null,
     val name: String,
-    val rules: kotlin.collections.List<RuleId>,
-    val textProvider: PluginId? = null,
+    val rules: kotlin.collections.List<CatalogRuleIndex>,
+    val textProvider: CatalogPluginIndex? = null,
 )
-
-@Serializable
-@JvmInline
-value class RuleId(val value: Long) {
-    init {
-        require(value in 0..0xffffffffL)
-    }
-}
 
 @Serializable
 data class RuleSpec(

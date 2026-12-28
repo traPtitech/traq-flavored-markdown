@@ -55,7 +55,7 @@ fn minimal_can_select_extensions_without_changing_commonmark() {
     assert!(runtime.compile(&full.with(math)).is_err());
     assert!(
         runtime
-            .compile(&full.with_order(base.order()).with(math))
+            .compile(&full.with_order(base.order()).unwrap().with(math))
             .is_ok()
     );
     assert_eq!(full.order(), "commonmark");
@@ -108,7 +108,7 @@ fn catalog_rejects_unknown_orders_and_plugins() {
         commonmark().plugins().len() + 5
     );
 
-    let unknown_order = minimal().with_order("other");
+    let unknown_order = minimal().with_order("other").unwrap();
     assert!(matches!(
         runtime.compile(&unknown_order),
         Err(GrammarConfigurationError::Order(name)) if name == "other"
