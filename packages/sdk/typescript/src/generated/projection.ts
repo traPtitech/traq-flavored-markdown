@@ -1,6 +1,12 @@
 // Generated from the projection contract. Do not edit.
 
-export type DocumentOutput = 'omit' | 'plain' | 'withSyntax'
+export const documentModes = {
+  omit: 'omit',
+  plain: 'plain',
+  withSyntax: 'withSyntax'
+} as const
+
+export type DocumentOutput = keyof typeof documentModes
 
 export const projectionRoles = {
   prepareParser: { input: 'json', params: ['i32'], result: 'configuration' },

@@ -3,21 +3,21 @@
 package wasm
 
 func prepareParserRole(op Operation) operationRole {
-	return operationRole{op, "json", "configuration", 1}
+	return operationRole{op: op, input: "json", result: "configuration", params: []string{"i32"}}
 }
 
 func parsePreparedRole(op Operation) operationRole {
-	return operationRole{op, "text", "processing", 2}
+	return operationRole{op: op, input: "text", result: "processing", params: []string{"i32", "i32"}}
 }
 
 func dropParserRole(op Operation) operationRole {
-	return operationRole{op, "text", "configuration", 1}
+	return operationRole{op: op, input: "text", result: "configuration", params: []string{"i32"}}
 }
 
 func configureProcessorRole(op Operation) operationRole {
-	return operationRole{op, "json", "configuration", 0}
+	return operationRole{op: op, input: "json", result: "configuration", params: []string{}}
 }
 
 func processRole(op Operation) operationRole {
-	return operationRole{op, "document", "processing", 0}
+	return operationRole{op: op, input: "document", result: "processing", params: []string{}}
 }

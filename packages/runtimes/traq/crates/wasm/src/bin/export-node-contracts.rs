@@ -10,12 +10,11 @@ mod processing_exports;
 mod tests;
 
 use markdown_contract_export::{
-    ArtifactContract, GrammarCatalogContract, Input, Operation, Output, Provenance, WasmExport,
-    write,
+    ArtifactContract, GrammarCatalogContract, Operation, Provenance, write,
 };
 use markdown_runtime_abi_wasm::{
     WasmLimits,
-    contracts::{ParserContract, parser_contract},
+    contracts::{ParserContract, parser_contract, projection},
 };
 use std::{fs, path::Path};
 use traq_markdown_grammar::bindings::{GrammarCatalog, syntax_catalog};
@@ -78,7 +77,7 @@ fn artifact_contract() -> markdown_contract_export::Result<
         grammar_catalog,
     } = parser;
 
-    let operations = processing_operations();
+    let operations = processing_operations()?;
     Ok(ArtifactContract {
         document_format,
         source_text: traq_markdown_wire::SOURCE_TEXT_LAYOUT,
@@ -112,9 +111,8 @@ fn artifact_contract() -> markdown_contract_export::Result<
     })
 }
 
-fn projection_operation(export: WasmExport, input: Input) -> Operation {
-    export
-        .operation(input, Output::Processing)
+fn projection_operation(operation: Operation) -> Operation {
+    operation
         .native()
         .projection(
             "extract",
@@ -126,33 +124,17 @@ fn projection_operation(export: WasmExport, input: Input) -> Operation {
         .projection("unembedReferences", None, "Text")
 }
 
-fn processing_operations() -> [(&'static str, Operation); 5] {
-    [
-        (
-            "configureProcessor",
-            exports::configure_processor()
-                .operation(Input::Json, Output::Configuration)
-                .request_schema("ProcessorOptions")
-                .native(),
-        ),
-        (
-            "process",
-            projection_operation(exports::process(), Input::Document),
-        ),
-        (
-            "prepareParser",
-            exports::prepare_parser()
-                .operation(Input::Json, Output::Configuration)
-                .request_schema("ParserOptions")
-                .native(),
-        ),
-        (
-            "parsePrepared",
-            projection_operation(exports::parse_prepared(), Input::Text),
-        ),
-        (
-            "dropParser",
-            exports::drop_parser().operation(Input::Text, Output::Configuration),
-        ),
-    ]
+fn processing_operations()
+-> markdown_contract_export::Result<[(&'static str, Operation); projection::ROLES.len()]> {
+    Ok([
+        projection::CONFIGURE_PROCESSOR.bind(exports::configure_processor(), |op| {
+            op.request_schema("ProcessorOptions").native()
+        })?,
+        projection::PROCESS.bind(exports::process(), projection_operation)?,
+        projection::PREPARE_PARSER.bind(exports::prepare_parser(), |op| {
+            op.request_schema("ParserOptions").native()
+        })?,
+        projection::PARSE_PREPARED.bind(exports::parse_prepared(), projection_operation)?,
+        projection::DROP_PARSER.bind(exports::drop_parser(), |op| op)?,
+    ])
 }

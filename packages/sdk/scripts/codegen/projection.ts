@@ -1,40 +1,16 @@
-import path from 'node:path'
-
+import { goOperationRoles } from '../../../../tools/contracts/emitters/go-abi.ts'
 import { sourceFile } from '../../../../tools/contracts/emitters/source.ts'
 import type { OutputManifest } from '../../../../tools/contracts/io/output-manifest.ts'
-import { record, string } from '../../../../tools/contracts/model/input.ts'
 import { kotlinSource } from '../../../../tools/workspace/paths.ts'
-
-const roles = {
-  prepareParser: { input: 'json', params: ['i32'], result: 'configuration' },
-  parsePrepared: {
-    input: 'text',
-    params: ['i32', 'i32'],
-    result: 'processing'
-  },
-  dropParser: { input: 'text', params: ['i32'], result: 'configuration' },
-  configureProcessor: { input: 'json', params: [], result: 'configuration' },
-  process: { input: 'document', params: [], result: 'processing' }
-} as const
+import { readProjectionContract } from '../projection-contract.ts'
 
 export async function addProjectionBindings(
   plan: OutputManifest,
   directory: string
 ) {
-  const file = path.join(directory, 'document-modes.json')
-  const modes = record(await Bun.file(file).json(), file)
-  const omit = string(modes.omit, '$.omit')
-  const plain = string(modes.plain, '$.plain')
-  const withSyntax = string(modes.withSyntax, '$.withSyntax')
+  const { modes, roles } = await readProjectionContract(directory)
+  const { omit, plain, withSyntax } = modes
   const names = [omit, plain, withSyntax].map(value => JSON.stringify(value))
-
-  if (
-    Object.keys(modes).length !== names.length ||
-    new Set(names).size !== names.length
-  ) {
-    throw new Error('Expected three distinct document modes')
-  }
-
   const header = '// Generated from the projection contract. Do not edit.'
 
   plan.add(
@@ -42,7 +18,8 @@ export async function addProjectionBindings(
     'packages/sdk/typescript/src/generated/projection.ts',
     sourceFile(
       header,
-      `export type DocumentOutput = ${names.join(' | ')}`,
+      `export const documentModes = ${JSON.stringify(modes)} as const`,
+      'export type DocumentOutput = keyof typeof documentModes',
       `export const projectionRoles = ${JSON.stringify(roles)} as const`
     )
   )
@@ -85,14 +62,6 @@ enum class DocumentMode(
   plan.add(
     'sdk',
     'packages/sdk/go/internal/wasm/generated_roles.go',
-    sourceFile(
-      goHeader,
-      'package wasm',
-      ...Object.entries(roles).map(
-        ([name, role]) => `func ${name}Role(op Operation) operationRole {
-      return operationRole{op, "${role.input}", "${role.result}", ${role.params.length}}
-    }`
-      )
-    )
+    sourceFile(goHeader, 'package wasm', ...goOperationRoles(roles))
   )
 }

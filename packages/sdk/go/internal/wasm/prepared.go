@@ -23,7 +23,7 @@ type ProcessorOperations struct {
 type operationRole struct {
 	op            Operation
 	input, result string
-	arity         int
+	params        []string
 }
 
 func (ops ParserOperations) validate(exports map[string]Signature) error {
@@ -58,7 +58,8 @@ func validateOperations(exports map[string]Signature, roles []operationRole) err
 
 		seen[op.Export] = true
 		signature, ok := exports[op.Export]
-		if !ok || len(op.Params) != role.arity || !slices.Equal(op.Params, signature.Params) || !slices.Equal(signature.Results, []string{"i32"}) {
+		if !ok || !slices.Equal(op.Params, role.params) ||
+			!slices.Equal(signature.Params, role.params) || !slices.Equal(signature.Results, []string{"i32"}) {
 			return failure("invalid_request", "invalid output operation signature: "+op.Export)
 		}
 	}

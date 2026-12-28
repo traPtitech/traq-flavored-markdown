@@ -128,6 +128,29 @@ function operationResult(value: unknown, path: string): OperationResult {
   return value
 }
 
+export type OperationRole = Pick<Operation, 'input' | 'params' | 'result'>
+
+export function parseOperationRole(
+  value: unknown,
+  path: string
+): OperationRole {
+  const operation = record(value, path)
+
+  if (
+    operation.input !== 'text' &&
+    operation.input !== 'json' &&
+    operation.input !== 'document'
+  ) {
+    invalid(path + '.input')
+  }
+
+  return {
+    input: operation.input,
+    params: wasmTypes(operation.params, path + '.params'),
+    result: operationResult(operation.result, path + '.result')
+  }
+}
+
 const nodeRoles = ['block', 'inline', 'structural', 'opaque'] as const
 
 function role(value: unknown, path: string): NodeRole {
@@ -282,15 +305,7 @@ function parseProtocol(
       operations: entries(abi.operations, '$.abi.operations', (value, path) => {
         const operation = record(value, path)
 
-        if (
-          operation.input !== 'text' &&
-          operation.input !== 'json' &&
-          operation.input !== 'document'
-        ) {
-          invalid(path + '.input')
-        }
-
-        const result = operationResult(operation.result, path + '.result')
+        const { input, params, result } = parseOperationRole(operation, path)
         const configuration = boolean(
           operation.configuration,
           path + '.configuration'
@@ -305,8 +320,8 @@ function parseProtocol(
             ? {}
             : { native: boolean(operation.native, path + '.native') }),
           export: string(operation.export, path + '.export'),
-          input: operation.input,
-          params: wasmTypes(operation.params, path + '.params'),
+          input,
+          params,
           ...(result === 'configuration'
             ? { result, configuration: true as const }
             : { result, configuration: false as const }),

@@ -1,3 +1,5 @@
+pub mod projection;
+
 pub use markdown_contract_export::ParserContract;
 use markdown_contract_export::{AbiContract, ContractSchema, Input, Output, ParseModes};
 use markdown_grammar::{GrammarCatalog, GrammarConfiguration};

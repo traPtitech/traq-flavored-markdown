@@ -2,6 +2,7 @@ import type { Document, DocumentLimits } from '@traq-flavored-markdown/core'
 import type { FlatInput } from '@traq-flavored-markdown/core/spi'
 
 import { operations, parseModes } from '../generated/abi.js'
+import { documentModes } from '../generated/projection.js'
 import type { CompiledGrammar, Output, Parser } from './api.js'
 import { MarkdownError, runOperation } from './errors.js'
 import {
@@ -59,7 +60,10 @@ export function compileSession(session: Session): CompiledGrammar {
         'parsePrepared',
         'dropParser'
       ])
-      const snapshot = session.snapshotConfiguration({ document, jobs })
+      const snapshot = session.snapshotConfiguration({
+        document: documentModes[document],
+        jobs
+      })
 
       const maxParserId = 0x7fffffff
 
