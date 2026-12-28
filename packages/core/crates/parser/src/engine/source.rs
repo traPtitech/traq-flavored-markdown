@@ -1,10 +1,12 @@
 use super::Budget;
 use crate::{ParseError, Span};
-use std::{any::Any, borrow::Cow, ops::Range, sync::Arc};
+use std::{any::Any, ops::Range, sync::Arc};
 
+mod capture;
 mod context;
 mod cursor;
 mod mapping;
+mod tabs;
 pub use cursor::{Cursor, SourceOffset, ViewOffset, ViewRange};
 use mapping::SourceMap;
 
@@ -45,83 +47,6 @@ impl SourceView {
 
     pub(super) fn capture_syntax(&mut self) {
         self.options.captures_syntax = true;
-    }
-
-    /// Map rule-owned content and markers only when parsing with syntax capture.
-    /// Each visited origin segment is charged before output spans are coalesced.
-    pub fn syntax(
-        &self,
-        content: &[ViewRange],
-        markers: &[(super::syntax::MarkerKind, ViewRange)],
-        budget: &mut Budget,
-    ) -> Result<Option<super::syntax::SourceSyntax>, ParseError> {
-        use super::syntax::SourceSyntax;
-
-        if !self.captures_syntax() {
-            return Ok(None);
-        }
-
-        let mut facts = SourceSyntax::default();
-
-        for range in content {
-            facts
-                .content
-                .extend(self.map_fragments(range.clone(), Some(budget))?);
-        }
-
-        facts.markers = self.syntax_markers(markers, budget)?;
-        Ok(Some(facts))
-    }
-
-    /// Capture detached markers for source recognized without an AST node.
-    pub fn syntax_markers(
-        &self,
-        markers: &[(super::syntax::MarkerKind, ViewRange)],
-        budget: &mut Budget,
-    ) -> Result<Vec<super::syntax::SyntaxMarker>, ParseError> {
-        use super::syntax::SyntaxMarker;
-
-        let mut result = Vec::new();
-        if !self.captures_syntax() {
-            return Ok(result);
-        }
-
-        for (kind, range) in markers {
-            let spans = self.map_fragments(range.clone(), Some(budget))?;
-
-            if !spans.is_empty() {
-                result.push(SyntaxMarker::Marker { kind: *kind, spans });
-            }
-        }
-
-        Ok(result)
-    }
-
-    /// Prefixes retain their consumed column count even when a tab was only
-    /// partly consumed and the original byte cannot be split.
-    pub fn prefix_syntax(
-        &self,
-        content: &[ViewRange],
-        prefixes: impl IntoIterator<Item = ViewRange>,
-        budget: &mut Budget,
-    ) -> Result<Option<super::syntax::SourceSyntax>, ParseError> {
-        let mut syntax = self.syntax(content, &[], budget)?;
-
-        if let Some(syntax) = &mut syntax {
-            for prefix in prefixes {
-                let spans = self.map_fragments(prefix.clone(), Some(budget))?;
-
-                if !spans.is_empty() {
-                    syntax.markers.push(super::syntax::SyntaxMarker::Prefix {
-                        spans,
-                        columns: prefix.end - prefix.start,
-                        text: self.literal(prefix)?.into_owned(),
-                    });
-                }
-            }
-        }
-
-        Ok(syntax)
     }
 
     pub fn offset(&self, position: usize) -> Result<ViewOffset, ParseError> {
@@ -328,101 +253,6 @@ impl SourceView {
             .iter()
             .take_while(move |tab| tab.end <= end)
             .map(|tab| tab.start - self.range.start..tab.end - self.range.start)
-    }
-
-    #[must_use]
-    pub fn expand_tabs(&self) -> Self {
-        let mut text = String::with_capacity(self.text().len());
-        let mut offsets = vec![self.offsets()[0]];
-        let mut tabs = vec![];
-        let mut origins = SourceMap::default();
-        let mut column = 0;
-        let mut copied_from = 0;
-        let mut copied_to = 0;
-
-        for (pos, ch) in self.text().char_indices() {
-            if ch == '\t' {
-                self.copy_origins(copied_from..pos, copied_to, &mut origins);
-                let width = 4 - column % 4;
-
-                origins.append(
-                    text.len()..text.len() + width,
-                    self.character_origin(pos..pos + 1),
-                );
-
-                tabs.push(text.len()..text.len() + width);
-                text.extend(std::iter::repeat_n(' ', width));
-
-                offsets.extend(std::iter::repeat_n(self.offsets()[pos], width - 1));
-                offsets.push(self.offsets()[pos + 1]);
-                column += width;
-                copied_from = pos + 1;
-                copied_to = text.len();
-            } else {
-                text.push(ch);
-                offsets.extend_from_slice(&self.offsets()[pos + 1..=pos + ch.len_utf8()]);
-                column = if ch == '\n' { 0 } else { column + 1 };
-            }
-        }
-
-        self.copy_origins(copied_from..self.text().len(), copied_to, &mut origins);
-
-        Self::mapped(self.options.clone(), text, offsets, tabs, origins)
-    }
-
-    pub fn literal(&self, range: ViewRange) -> Result<Cow<'_, str>, ParseError> {
-        self.range(range.start.get()..range.end.get())?;
-        let range = range.start.get()..range.end.get();
-        let mut tabs = self.tabs_in(&range).peekable();
-
-        if tabs.peek().is_none() {
-            return Ok(Cow::Borrowed(&self.text()[range]));
-        }
-
-        let mut text = String::new();
-        let mut pos = range.start;
-
-        for tab in tabs {
-            text.push_str(&self.text()[pos..tab.start]);
-            text.push('\t');
-            pos = tab.end;
-        }
-
-        text.push_str(&self.text()[pos..range.end]);
-        Ok(Cow::Owned(text))
-    }
-
-    #[must_use]
-    pub fn restore_tabs(&self) -> Self {
-        if self.tabs_in(&(0..self.text().len())).next().is_none() {
-            return self.clone();
-        }
-
-        let mut text = String::new();
-        let mut offsets = vec![self.offsets()[0]];
-        let mut origins = SourceMap::default();
-        let mut pos = 0;
-
-        for tab in self.tabs_in(&(0..self.text().len())) {
-            self.copy_origins(pos..tab.start, text.len(), &mut origins);
-            text.push_str(&self.text()[pos..tab.start]);
-            offsets.extend_from_slice(&self.offsets()[pos + 1..=tab.start]);
-
-            origins.append(
-                text.len()..text.len() + 1,
-                self.character_origin(tab.clone()),
-            );
-
-            text.push('\t');
-            offsets.push(self.offsets()[tab.end]);
-            pos = tab.end;
-        }
-
-        self.copy_origins(pos..self.text().len(), text.len(), &mut origins);
-        text.push_str(&self.text()[pos..]);
-        offsets.extend_from_slice(&self.offsets()[pos + 1..]);
-
-        Self::mapped(self.options.clone(), text, offsets, vec![], origins)
     }
 
     pub(super) fn new(source: &str) -> Self {
