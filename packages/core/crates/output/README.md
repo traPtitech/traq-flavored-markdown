@@ -20,6 +20,20 @@ Clones of the handle share a slot for one evaluation. Only a shared result
 requires `Clone + 'static`. Preparing another parser or processor creates
 an independent plan.
 
-Custom outputs declare requirements through `Preparation` and return a
-`PreparedOutput`. Composite outputs prepare and evaluate each child exactly
-once in the same order. The processor creates a fresh `Evaluation` for each call.
+Use `ast().map(...)` for document transformations or `ast().with_syntax().try_map(...)`
+when the transformation needs source markers. For a consumer with reusable
+state, `prepared(create, evaluate)` initializes the state once during preparation
+and passes it by reference with each document. Both callbacks return a
+`Result` with the same error type. `Error::source()` exposes the original error.
+
+```rust
+use markdown_output::{Output, prepared};
+use std::convert::Infallible;
+
+let occurrences = prepared(
+    || Ok::<_, Infallible>(String::from("hello")),
+    |word, document| Ok(document.source().matches(word.as_str()).count()),
+)
+.shared();
+let output = (&occurrences, occurrences.clone().map(|n| n > 0));
+```

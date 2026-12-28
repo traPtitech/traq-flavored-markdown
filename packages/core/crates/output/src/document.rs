@@ -1,4 +1,4 @@
-use super::{Error, Evaluation, Output, Preparation, PreparedOutput};
+use super::{Error, Evaluation, Preparation, Prepare, PreparedOutput};
 use markdown_parser::{
     Document, Node,
     syntax::{ParsedSyntax, SourceSyntax, SyntaxMarker},
@@ -40,8 +40,7 @@ impl Ast {
     }
 }
 
-impl Output for Ast {
-    type Value = Document;
+impl Prepare for Ast {
     type Prepared = Self;
 
     fn prepare(self, _: &mut Preparation) -> Result<Self, Error> {
@@ -60,8 +59,7 @@ impl PreparedOutput for Ast {
 #[derive(Debug, Clone, Copy)]
 pub struct AstWithSyntax;
 
-impl Output for AstWithSyntax {
-    type Value = SyntaxDocument;
+impl Prepare for AstWithSyntax {
     type Prepared = Self;
 
     fn prepare(self, plan: &mut Preparation) -> Result<Self, Error> {

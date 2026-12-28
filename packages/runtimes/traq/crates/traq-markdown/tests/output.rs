@@ -1,7 +1,6 @@
-use std::{cell::Cell, error::Error as _};
+use std::{cell::Cell, convert::Infallible, error::Error as _};
 use traq_markdown::{
-    Error, Output, ParseError, ProcessingError, Runtime, ast, extract_message,
-    output::{Evaluation, Preparation, PreparedOutput},
+    Error, Output, ParseError, ProcessingError, Runtime, ast, extract_message, output::prepared,
     plain_text, references, v1,
 };
 
@@ -101,28 +100,13 @@ fn distinct_mappings_with_the_same_result_type_remain_independent() {
 
 #[test]
 fn borrowed_zero_sized_outputs_can_occupy_the_same_address() {
-    #[derive(Clone)]
-    struct Sample<F>(F);
-
-    impl<F: Fn() -> u32> Output for Sample<F> {
-        type Value = u32;
-        type Prepared = Self;
-
-        fn prepare(self, _: &mut Preparation) -> Result<Self, Error> {
-            Ok(self)
-        }
-    }
-
-    impl<F: Fn() -> u32> PreparedOutput for Sample<F> {
-        type Value = u32;
-
-        fn evaluate(&self, _: &mut Evaluation<'_>) -> Result<u32, Error> {
-            Ok((self.0)())
-        }
-    }
-
     let grammar = Runtime::new().compile(&v1()).unwrap();
-    let pair = (Sample(|| 1), Sample(|| 2));
+    let pair = (
+        prepared(|| Ok::<_, Infallible>(()), |_, _| Ok(1u32)),
+        prepared(|| Ok::<_, Infallible>(()), |_, _| Ok(2u32)),
+    );
+    assert_eq!(size_of_val(&pair), 0);
+
     let borrowed = grammar.with_output((&pair.0, &pair.1)).unwrap();
     let moved = grammar.with_output(pair).unwrap();
 
@@ -183,42 +167,30 @@ fn a_reference_plan_outlives_the_source_document_and_parser() {
     assert_eq!(parser.parse(&embedded).unwrap(), "😀 @alice");
 }
 
-#[derive(Clone)]
-struct FailsOnEmpty;
-
-impl Output for FailsOnEmpty {
-    type Value = ();
-    type Prepared = Self;
-
-    fn prepare(self, _: &mut Preparation) -> Result<Self, Error> {
-        Ok(self)
-    }
-}
-
-impl PreparedOutput for FailsOnEmpty {
-    type Value = ();
-
-    fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<(), Error> {
-        if evaluation.document().source().is_empty() {
-            return Err(Error::output(ProcessingError::ResourceLimit {
-                resource: "fixture",
-                limit: 1,
-                actual: None,
-            }));
-        }
-
-        Ok(())
-    }
-}
-
 #[test]
 fn failures_keep_the_typed_cause_skip_later_outputs_and_allow_reuse() {
     let grammar = Runtime::new().compile(&v1()).unwrap();
     let calls = Cell::new(0);
     let source = ast().map(|doc| doc.source().to_owned()).shared();
     let next = ast().map(|_| calls.set(calls.get() + 1));
+
+    let validate = prepared(
+        || Ok(()),
+        |_, document| {
+            if document.source().is_empty() {
+                return Err(ProcessingError::ResourceLimit {
+                    resource: "fixture",
+                    limit: 1,
+                    actual: None,
+                });
+            }
+
+            Ok(())
+        },
+    );
+
     let parser = grammar
-        .with_output((source.clone(), FailsOnEmpty, source, next))
+        .with_output((source.clone(), validate, source, next))
         .unwrap();
     let error = parser.parse("").unwrap_err();
 
@@ -234,4 +206,56 @@ fn failures_keep_the_typed_cause_skip_later_outputs_and_allow_reuse() {
     assert_eq!(first, "again");
     assert_eq!(repeated, first);
     assert_eq!(calls.get(), 1);
+}
+
+#[test]
+fn shared_consumers_initialize_once_per_plan_and_evaluate_once_per_document() {
+    let runtime = Runtime::new();
+    let grammar = runtime.compile(&v1()).unwrap();
+    let initialized = Cell::new(0);
+    let output = prepared(
+        || {
+            initialized.set(initialized.get() + 1);
+            Ok::<_, Infallible>(Cell::new(0))
+        },
+        |calls, document| {
+            calls.set(calls.get() + 1);
+            Ok((calls.get(), document.source().len()))
+        },
+    )
+    .shared();
+
+    let outputs = (&output, &output);
+    let parser = grammar.with_output((ast(), outputs)).unwrap();
+    let processor = runtime.prepare(outputs).unwrap();
+    assert_eq!(initialized.get(), 2);
+
+    let (doc, first) = parser.parse("abc").unwrap();
+    assert_eq!(first, ((1, 3), (1, 3)));
+    assert_eq!(parser.parse_inline("x").unwrap().1, ((2, 1), (2, 1)));
+    assert_eq!(processor.process(&doc).unwrap(), first);
+    assert_eq!(initialized.get(), 2);
+}
+
+#[test]
+fn initialization_preserves_the_typed_error_and_skips_later_consumers() {
+    let called = Cell::new(false);
+    let invalid = prepared(
+        || Err(std::io::Error::other("invalid options")),
+        |_: &(), _| Ok(()),
+    );
+    let next = prepared(
+        || {
+            called.set(true);
+            Ok::<_, Infallible>(())
+        },
+        |_, _| Ok(()),
+    );
+
+    let Err(error) = Runtime::new().prepare((invalid, next)) else {
+        panic!("expected preparation to fail");
+    };
+
+    assert!(error.source().unwrap().is::<std::io::Error>());
+    assert!(!called.get());
 }

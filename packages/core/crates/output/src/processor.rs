@@ -29,7 +29,7 @@ pub struct Processor<P> {
 
 impl<P: PreparedOutput> Processor<P> {
     pub fn prepare<O: Output<Prepared = P>>(output: O) -> Result<Self, Error> {
-        let mut plan = Preparation::default();
+        let mut plan = Preparation::new();
         let output = output.prepare(&mut plan)?;
 
         Ok(Self {
