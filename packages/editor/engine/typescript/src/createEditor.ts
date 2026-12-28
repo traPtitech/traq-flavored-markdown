@@ -59,12 +59,14 @@ export function createEditor<R = never>(
     key: options.document?.key,
     invalidateEdits: () => controller.invalidate(),
     closeSuggestions: () => suggestions.close(),
+    settleSuggestions: () => suggestions.settle(),
     createPastes: (): ReturnType<typeof createPasteQueue<R>> =>
       createPasteQueue<R>({
         ...access,
         isComposing,
         pasteParts: createPasteCommand<R>({ ...access, codec })
       }),
+    isComposing: (): boolean => composition.isComposing(),
     resetComposition: () => composition.reset(),
     publish(key) {
       analysis.reportFailure()
@@ -87,20 +89,7 @@ export function createEditor<R = never>(
       if (composing) controller.invalidate()
       mountSession.setRuntime({ composing })
     },
-    onSettled() {
-      const generation = documentSession.generation()
-      documentSession.pastes.settle()
-      if (generation !== documentSession.generation()) return
-
-      suggestions.settle()
-      if (generation !== documentSession.generation()) return
-
-      mountSession.syncAttributes()
-
-      if (generation === documentSession.generation()) {
-        mountSession.compositionEnd.emit()
-      }
-    }
+    onSettled: documentSession.settleComposition
   })
   const { isComposing } = composition
   const controller = createController<R>({

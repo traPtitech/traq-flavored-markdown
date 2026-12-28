@@ -305,6 +305,7 @@ it('isolates a late IME commit and queued suggestions from a reopened draft', as
   editor.suggestions.update()
   expect(editor.suggestions.menu?.confirm(0)).toBe(true)
 
+  editor.replaceSource('queued')
   editor.openDocument({ key: 'same', source: 'new' })
   expect(editor.element).not.toBe(old)
   expect(editor.composing).toBe(false)
@@ -317,6 +318,102 @@ it('isolates a late IME commit and queued suggestions from a reopened draft', as
   expect(editor.undo()).toBe(false)
   expect(editor.insert('ok ')).toBe(true)
   expect(editor.snapshot.document.source).toBe('ok new')
+})
+
+it('publishes the latest external source after composition as a single history event', async () => {
+  const { editor } = mounted({ document: { source: 'draft' } })
+  const element = editor.element!
+  const settled = vi.fn(() => editor.snapshot.document.source)
+  editor.onCompositionEnd(settled)
+
+  element.dispatchEvent(
+    new CompositionEvent('compositionstart', { bubbles: true })
+  )
+
+  editor.replaceSource('older')
+  editor.replaceSource('newer')
+  expect(editor.snapshot.document.source).toBe('draft')
+
+  element.dispatchEvent(
+    new CompositionEvent('compositionend', { bubbles: true })
+  )
+
+  editor.replaceSource('latest')
+  expect(editor.snapshot.document.source).toBe('draft')
+
+  await vi.waitFor(() => expect(settled).toHaveReturnedWith('latest'))
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('draft')
+  expect(editor.undo()).toBe(false)
+})
+
+it('reports a failed deferred replacement and keeps the committed draft editable', async () => {
+  const cause = new Error('invalid reference')
+  const onError = vi.fn()
+  const { editor } = mounted<TestReference>({
+    document: { key: 7, source: 'draft' },
+    onError,
+    config: {
+      references: {
+        codec: {
+          ...referenceCodec,
+          scan(source) {
+            if (source === 'invalid') throw cause
+            return []
+          }
+        },
+        label: item => item.label
+      }
+    }
+  })
+
+  const element = editor.element!
+  element.dispatchEvent(
+    new CompositionEvent('compositionstart', { bubbles: true })
+  )
+
+  editor.replaceSource('invalid')
+
+  element.dispatchEvent(
+    new CompositionEvent('compositionend', { bubbles: true })
+  )
+
+  await vi.waitFor(() =>
+    expect(onError).toHaveBeenCalledWith({
+      operation: 'replaceSource',
+      documentKey: 7,
+      cause
+    })
+  )
+
+  expect(editor.snapshot.document.source).toBe('draft')
+  expect(editor.insert('ok')).toBe(true)
+  expect(() => editor.replaceSource('invalid')).toThrow(cause)
+})
+
+it('keeps a queued replacement across mounts and folds it into a pending open', () => {
+  const { editor, mount, host } = mounted({
+    document: { key: 1, source: 'draft' }
+  })
+
+  editor.element!.dispatchEvent(
+    new CompositionEvent('compositionstart', { bubbles: true })
+  )
+
+  editor.replaceSource('queued')
+  mount.dispose()
+
+  expect(editor.snapshot.document.source).toBe('draft')
+  const next = editor.mount(host)
+  expect(editor.snapshot.document.source).toBe('queued')
+  expect(editor.undo()).toBe(true)
+
+  next.dispose()
+  editor.openDocument({ key: 2, source: 'initial' })
+  editor.replaceSource('final')
+  editor.mount(host)
+  expect(editor.snapshot.document).toMatchObject({ key: 2, source: 'final' })
+  expect(editor.undo()).toBe(false)
 })
 
 it('notifies composition subscribers after ordinary editing is available again', async () => {

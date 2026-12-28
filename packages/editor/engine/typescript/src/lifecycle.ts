@@ -20,6 +20,7 @@ export interface EditorDocumentInput {
 export interface EditorErrorEvent {
   readonly operation:
     | 'analysis'
+    | 'replaceSource'
     | 'preview'
     | 'lineBreak'
     | 'suggestions'
@@ -73,7 +74,7 @@ export interface EditorLifecycle<R = never> {
   mount(host: HTMLElement, options?: EditorMountOptions<R>): EditorMount
   setMode(mode: EditorMode): void
   setReadonly(value: boolean): void
-  /** Replace the current draft as one undoable edit. */
+  /** Apply the latest replacement as one undoable edit once mounted and composition has settled. */
   replaceSource(source: string): void
   /** Start a fresh history, even when reopening the same key. */
   openDocument(document: EditorDocumentInput): void

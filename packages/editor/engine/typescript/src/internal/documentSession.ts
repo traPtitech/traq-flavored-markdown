@@ -17,6 +17,9 @@ import type { createPasteQueue } from './input/paste.js'
 type Operation = EditorErrorEvent['operation']
 export type CaptureError = (operation: Operation) => (cause: unknown) => void
 
+type PendingDocument =
+  ({ kind: 'open' } & EditorDocumentInput) | { kind: 'replace'; source: string }
+
 interface Generation {
   state: 'installing' | 'active' | 'disposed'
   key: DocumentKey | undefined
@@ -39,7 +42,9 @@ export function createDocumentSession<R>(options: {
   key: DocumentKey | undefined
   invalidateEdits: () => void
   closeSuggestions: () => void
+  settleSuggestions: () => void
   createPastes: () => ReturnType<typeof createPasteQueue<R>>
+  isComposing: () => boolean
   resetComposition: () => void
   publish: (key: DocumentKey | undefined) => void
 }) {
@@ -50,7 +55,7 @@ export function createDocumentSession<R>(options: {
     report: mountSession.errors.emit
   }
   let pastes: ReturnType<typeof createPasteQueue<R>> | undefined
-  let pending: EditorDocumentInput | string | undefined
+  let pending: PendingDocument | undefined
 
   function cancelPending() {
     const previous = current
@@ -98,7 +103,7 @@ export function createDocumentSession<R>(options: {
     if (mountSession.disposed()) return
 
     if (!mountSession.mounted) {
-      pending = { key, source }
+      pending = { kind: 'open', key, source }
       return
     }
 
@@ -109,6 +114,7 @@ export function createDocumentSession<R>(options: {
     )
     if (previous !== current) return
 
+    pending = undefined
     const next = rotate(generation => {
       mountSession.installDocument(state)
       generation.key = key
@@ -123,11 +129,16 @@ export function createDocumentSession<R>(options: {
   function replaceSource(source: string) {
     if (mountSession.disposed()) return
 
-    if (!mountSession.mounted) {
-      pending = typeof pending === 'object' ? { ...pending, source } : source
+    if (!mountSession.mounted || options.isComposing()) {
+      pending =
+        pending?.kind === 'open'
+          ? { ...pending, source }
+          : { kind: 'replace', source }
+
       return
     }
 
+    pending = undefined
     const previous = current
     if (
       !replaceInputDocument(options.editor(), source, codec) ||
@@ -141,20 +152,44 @@ export function createDocumentSession<R>(options: {
   }
 
   function flush() {
+    if (!pending) return false
+
     const previous = current
     const update = pending
     pending = undefined
 
-    if (typeof update === 'object') {
+    if (update.kind === 'open') {
       openDocument(update)
-    } else if (update !== undefined) {
-      replaceSource(update)
+    } else {
+      replaceSource(update.source)
     }
 
     return previous !== current
   }
 
+  function settleComposition() {
+    const previous = current
+    pastes?.settle()
+    if (previous !== current) return
+
+    options.settleSuggestions()
+    if (previous !== current) return
+
+    // The caller of replaceSource has already returned by the time the IME settles.
+    try {
+      flush()
+    } catch (cause) {
+      reporter(previous, 'replaceSource')(cause)
+    }
+
+    if (previous !== current) return
+    mountSession.syncAttributes()
+
+    if (previous === current) mountSession.compositionEnd.emit()
+  }
+
   return {
+    settleComposition,
     openDocument,
     replaceSource,
     flush,
