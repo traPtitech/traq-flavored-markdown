@@ -152,11 +152,7 @@ export function createDocumentSession<R>(options: {
     cancelPending,
     undoPending: () => pastes?.undoPending() ?? false,
     mapPastes(transaction: Transaction, appended: readonly Transaction[]) {
-      const queue = pastes
-      if (!queue) return
-
-      queue.map(transaction)
-      for (const step of appended) queue.map(step)
+      return pastes?.map(transaction, appended)
     },
     get pastes() {
       return (pastes ??= options.createPastes())

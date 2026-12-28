@@ -80,12 +80,21 @@ export function createController<R>(access: ControllerOptions<R>) {
     for (const request of previous) request.abort()
   }
 
-  function publish(next: EditorSnapshot<R>, origin: EditorChange['origin']) {
-    if (current === next) return
-
+  function publish(
+    next: EditorSnapshot<R>,
+    origin: EditorChange['origin'],
+    cancelled: readonly AbortController[] = []
+  ) {
+    const changed = current !== next
     const generation = access.generation()
-    current = next
-    invalidate()
+
+    if (changed) {
+      current = next
+      invalidate()
+    }
+
+    for (const request of cancelled) request.abort()
+    if (!changed) return
 
     // Cancellation and listeners can reenter. Each listener needs the last
     // snapshot it saw, even if a selection change supersedes a document edit.
@@ -208,11 +217,12 @@ export function createController<R>(access: ControllerOptions<R>) {
     get snapshot() {
       return current
     },
-    update(transaction: Transaction) {
+    update(transaction: Transaction, cancelled?: readonly AbortController[]) {
       if (current) {
         publish(
           snapshots(access.editor().state, current),
-          changeOrigin(transaction)
+          changeOrigin(transaction),
+          cancelled
         )
       }
     },

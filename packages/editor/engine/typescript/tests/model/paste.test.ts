@@ -42,8 +42,8 @@ function setup() {
   })
 
   editor.on('transaction', ({ transaction, appendedTransactions }) => {
-    pastes.map(transaction)
-    for (const appended of appendedTransactions) pastes.map(appended)
+    const cancelled = pastes.map(transaction, appendedTransactions)
+    for (const request of cancelled) request.abort()
   })
 
   const { view } = editor

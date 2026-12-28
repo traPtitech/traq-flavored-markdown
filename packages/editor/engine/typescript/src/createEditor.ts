@@ -175,11 +175,13 @@ export function createEditor<R = never>(
       analysis.reportFailure()
       if (current !== generation()) return
 
-      documentSession.mapPastes(transaction, appendedTransactions)
-      if (current !== generation()) return
+      const cancelled = documentSession.mapPastes(
+        transaction,
+        appendedTransactions
+      )
 
       const state = tiptap.state
-      controller.update(transaction)
+      controller.update(transaction, cancelled)
 
       if (
         current === generation() &&

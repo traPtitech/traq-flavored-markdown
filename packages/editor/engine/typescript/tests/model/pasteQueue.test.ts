@@ -225,6 +225,52 @@ describe('paste reservations', () => {
     expect(editor.snapshot.selection).toEqual(selection.cursor(3))
   })
 
+  it('counts a synchronous edit from a paste listener as later work for Undo', async () => {
+    const { send, first, second, editor, read, signals } = setup()
+    send('A')
+    send('B')
+
+    editor.onChange(({ origin }) => {
+      if (origin === 'paste') editor.insert('t')
+    })
+
+    first.resolve('a')
+    await Promise.resolve()
+    expect(read()).toBe('atX')
+
+    expect(editor.undo()).toBe(true)
+    expect(read()).toBe('aX')
+    expect(signals[1]?.aborted).toBe(false)
+    expect(editor.undo()).toBe(true)
+    expect(signals[1]?.aborted).toBe(true)
+    second.resolve('b')
+    await Promise.resolve()
+    expect(read()).toBe('aX')
+  })
+
+  it('pauses ready pastes if the previous paste starts composition', async () => {
+    const { send, first, second, editor, read } = setup()
+    const dom = editor.element!
+    send('A')
+    send('B')
+
+    editor.onChange(({ origin, current }) => {
+      if (origin === 'paste' && current.document.source === 'aX') {
+        dom.dispatchEvent(
+          new CompositionEvent('compositionstart', { bubbles: true })
+        )
+      }
+    })
+
+    second.resolve('b')
+    first.resolve('a')
+    await Promise.resolve()
+    expect(read()).toBe('aX')
+
+    dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    await vi.waitFor(() => expect(read()).toBe('abX'))
+  })
+
   it('keeps a later pending paste ahead of a completed predecessor in the undo order', async () => {
     const { send, read, first, second, editor, signals } = setup()
     send('A')
@@ -340,6 +386,45 @@ describe('paste reservations', () => {
     payload = ''
     await Promise.resolve()
     expect(editor.snapshot.document.source).toBe('capturedX')
+  })
+
+  it('reserves a paste started by an abort listener against the updated draft', async () => {
+    const first = Promise.withResolvers<string>()
+    const second = Promise.withResolvers<string>()
+    const onError = vi.fn()
+    const drafts: string[] = []
+    const editor = makeInput(
+      'X',
+      {
+        paste({ text, signal, snapshot }) {
+          drafts.push(snapshot.document.source)
+
+          if (text === 'first') {
+            signal.addEventListener('abort', () =>
+              paste(editor.element!, 'second')
+            )
+
+            return first.promise
+          }
+
+          return second.promise
+        }
+      },
+      onError
+    )
+
+    editor.setSelection(selection.range(0, 1))
+    paste(editor.element!, 'first')
+    editor.insert('fresh')
+    first.resolve('stale')
+    second.resolve('!')
+    await Promise.resolve()
+
+    expect(editor.snapshot.document.source).toBe('fresh!')
+    expect(drafts).toEqual(['X', 'fresh'])
+    expect(onError).not.toHaveBeenCalled()
+    expect(editor.undo()).toBe(true)
+    expect(editor.snapshot.document.source).toBe('fresh')
   })
 
   it('discards a replacement when cancelling the previous paste opens another draft', () => {
