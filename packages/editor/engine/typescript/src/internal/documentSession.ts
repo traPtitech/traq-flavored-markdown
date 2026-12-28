@@ -1,102 +1,53 @@
 import type { Editor } from '@tiptap/core'
+import type { Transaction } from '@tiptap/pm/state'
 
-import type {
-  DocumentKey,
-  EditorDocumentInput,
-  EditorErrorEvent
-} from '../lifecycle.js'
+import type { DocumentKey, EditorDocumentInput } from '../lifecycle.js'
 import type { ReferenceCodec } from '../types.js'
-import type { createEditorSession } from './editorSession.js'
+import type { DocumentLifetime } from './documentLifetime.js'
 import {
   prepareInputDocument,
   replaceInputDocument,
   sourceToContent
 } from './input/document.js'
 import type { createPasteQueue } from './input/paste.js'
-
-type Operation = EditorErrorEvent['operation']
-export type CaptureError = (operation: Operation) => (cause: unknown) => void
+import type { createMountSession } from './mountSession.js'
 
 type PendingDocument =
   ({ kind: 'open' } & EditorDocumentInput) | { kind: 'replace'; source: string }
 
-interface Generation {
-  state: 'installing' | 'active' | 'disposed'
-  key: DocumentKey | undefined
-  report?: (event: EditorErrorEvent) => void
-}
-
-// A file handoff may outlive the editor. Retain only its detachable reporter.
-function reporter(generation: Generation, operation: Operation) {
-  return (cause: unknown) => {
-    generation.report?.(
-      Object.freeze({ operation, documentKey: generation.key, cause })
-    )
-  }
-}
-
 export function createDocumentSession<R>(options: {
   editor: () => Editor
-  mountSession: ReturnType<typeof createEditorSession<R>>
+  lifetime: DocumentLifetime
+  mountSession: ReturnType<typeof createMountSession<R>>
   codec: ReferenceCodec<R>
-  key: DocumentKey | undefined
   invalidateEdits: () => void
   closeSuggestions: () => void
   settleSuggestions: () => void
   createPastes: () => ReturnType<typeof createPasteQueue<R>>
-  isComposing: () => boolean
   resetInput: () => void
   publish: (key: DocumentKey | undefined) => void
 }) {
-  const { mountSession, codec } = options
-  let current: Generation = {
-    state: 'active',
-    key: options.key,
-    report: mountSession.errors.emit
-  }
+  const { mountSession, codec, lifetime } = options
+  const { generation } = lifetime
   let pastes: ReturnType<typeof createPasteQueue<R>> | undefined
   let pending: PendingDocument | undefined
 
   function cancelPending() {
-    const previous = current
+    const previous = generation()
     const previousPastes = pastes
     pastes = undefined
 
     try {
       options.invalidateEdits()
-      if (previous === current) options.closeSuggestions()
+      if (previous === generation()) options.closeSuggestions()
     } finally {
       previousPastes?.cancelAll()
     }
   }
 
-  // An abort handler may synchronously open another document, even with the same key.
-  function rotate(install?: (next: Generation) => void) {
-    deactivate()
-    const next: Generation = { state: 'installing', key: current.key }
-    current = next
-
-    try {
-      cancelPending()
-      if (current === next) install?.(next)
-    } finally {
-      if (current === next && !mountSession.disposed()) {
-        next.state = 'active'
-        next.report = mountSession.errors.emit
-      }
-    }
-
-    return next
-  }
-
-  function deactivate() {
-    current.state = 'disposed'
-    delete current.report
-  }
-
   function unmount() {
     options.resetInput()
-    rotate()
+    lifetime.rotate(cancelPending)
   }
 
   function openDocument({ key, source }: EditorDocumentInput) {
@@ -107,29 +58,31 @@ export function createDocumentSession<R>(options: {
       return
     }
 
-    const previous = current
+    const previous = generation()
     const state = prepareInputDocument(
       options.editor(),
       sourceToContent(source, codec)
     )
-    if (previous !== current) return
+    if (previous !== generation()) return
 
     pending = undefined
-    const next = rotate(generation => {
+    const installed = lifetime.rotate(cancelPending, () => {
       mountSession.installDocument(state)
-      generation.key = key
+      return key
     })
-    if (current !== next) return
+    if (!installed) return
+
+    const next = generation()
 
     options.resetInput()
     options.publish(key)
-    if (current === next) mountSession.events?.onLayoutChange?.()
+    if (generation() === next) mountSession.events?.onLayoutChange?.()
   }
 
   function replaceSource(source: string) {
     if (mountSession.disposed()) return
 
-    if (!mountSession.mounted || options.isComposing()) {
+    if (!mountSession.mounted || mountSession.composition.isComposing()) {
       pending =
         pending?.kind === 'open'
           ? { ...pending, source }
@@ -139,22 +92,22 @@ export function createDocumentSession<R>(options: {
     }
 
     pending = undefined
-    const previous = current
+    const previous = generation()
     if (
       !replaceInputDocument(options.editor(), source, codec) ||
-      previous !== current
+      previous !== generation()
     ) {
       return
     }
 
     options.closeSuggestions()
-    if (previous === current) mountSession.events?.onLayoutChange?.()
+    if (previous === generation()) mountSession.events?.onLayoutChange?.()
   }
 
   function flush() {
     if (!pending) return false
 
-    const previous = current
+    const previous = generation()
     const update = pending
     pending = undefined
 
@@ -164,28 +117,30 @@ export function createDocumentSession<R>(options: {
       replaceSource(update.source)
     }
 
-    return previous !== current
+    return previous !== generation()
   }
 
   function settleComposition() {
-    const previous = current
+    const previous = generation()
     pastes?.settle()
-    if (previous !== current) return
+    if (previous !== generation()) return
 
     options.settleSuggestions()
-    if (previous !== current) return
+    if (previous !== generation()) return
 
     // The caller of replaceSource has already returned by the time the IME settles.
+    const report = lifetime.captureError('replaceSource')
+
     try {
       flush()
     } catch (cause) {
-      reporter(previous, 'replaceSource')(cause)
+      report(cause)
     }
 
-    if (previous !== current) return
+    if (previous !== generation()) return
     mountSession.syncAttributes()
 
-    if (previous === current) mountSession.compositionEnd.emit()
+    if (previous === generation()) lifetime.compositionEnd.emit()
   }
 
   return {
@@ -195,15 +150,20 @@ export function createDocumentSession<R>(options: {
     flush,
     unmount,
     cancelPending,
-    generation: () => current,
-    active: () => current.state === 'active',
+    undoPending: () => pastes?.undoPending() ?? false,
+    mapPastes(transaction: Transaction, appended: readonly Transaction[]) {
+      const queue = pastes
+      if (!queue) return
+
+      queue.map(transaction)
+      for (const step of appended) queue.map(step)
+    },
     get pastes() {
       return (pastes ??= options.createPastes())
     },
-    captureError: (operation: Operation) => reporter(current, operation),
     dispose() {
       pending = undefined
-      deactivate()
+      lifetime.dispose()
       pastes?.cancelAll()
       pastes = undefined
     }

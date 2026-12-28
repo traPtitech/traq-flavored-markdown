@@ -1,21 +1,58 @@
 import type { Editor } from '@tiptap/core'
 
 import type { EditorAnalysisState, MarkdownServices } from '../../types.js'
+import type { CaptureError } from '../documentLifetime.js'
 import {
   currentAnalysisFailure,
   documentAnalysisResult,
   resetDocumentAnalysis
 } from './analysis.js'
-import { getMarkdownServices, refreshMarkdown } from './services.js'
+import {
+  type MarkdownServices as ScopedMarkdownServices,
+  getMarkdownServices,
+  refreshMarkdown
+} from './services.js'
 
 export function createAnalysisAccess(options: {
   editor: () => Editor
   services: MarkdownServices | undefined
+  mount: () => object | undefined
+  captureError: CaptureError
   isComposing: () => boolean
   generation: () => object
 }) {
   const reported = new WeakMap<object, object>()
-  const analyze = options.services?.analyze
+  const host = options.services
+  const services = host && {
+    analyze: host.analyze.bind(host),
+    render: host.render.bind(host)
+  }
+  const analyze = services?.analyze
+
+  function documentServices(): ScopedMarkdownServices {
+    if (!services) throw new Error('Missing Markdown services')
+
+    const scoped: ScopedMarkdownServices = {
+      ...services,
+      reportError(cause, operation = 'preview') {
+        const mount = options.mount()
+        if (!mount) return
+
+        // Preview rendering can run while preparing a new state, before its
+        // key is published. Only report failures from the installed state.
+        queueMicrotask(() => {
+          if (
+            mount === options.mount() &&
+            getMarkdownServices(options.editor().state) === scoped
+          ) {
+            options.captureError(operation)(cause)
+          }
+        })
+      }
+    }
+
+    return scoped
+  }
 
   function reportFailure() {
     const editor = options.editor()
@@ -74,5 +111,5 @@ export function createAnalysisAccess(options: {
     }
   }
 
-  return { read, refresh, reportFailure }
+  return { read, refresh, reportFailure, documentServices }
 }

@@ -9,7 +9,7 @@ import type { EditorView } from '@tiptap/pm/view'
 
 import type { PasteContent } from '../../clipboard.js'
 import type { InputPart } from '../../types.js'
-import type { CaptureError } from '../documentSession.js'
+import type { CaptureError } from '../documentLifetime.js'
 import { observe } from '../observe.js'
 import { hasInsertion } from './commands.js'
 import { type DocumentRange, checkedDocumentRange } from './coordinates.js'

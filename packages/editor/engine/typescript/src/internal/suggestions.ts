@@ -10,7 +10,7 @@ import type {
   SuggestionMenuState,
   SuggestionResult
 } from '../types.js'
-import type { CaptureError } from './documentSession.js'
+import type { CaptureError } from './documentLifetime.js'
 import { hasInsertion } from './input/commands.js'
 import { documentToProjectedRange } from './input/coordinates.js'
 import { documentProjection } from './input/document.js'
