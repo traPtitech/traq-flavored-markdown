@@ -30,7 +30,7 @@ type NodeContract = {
 
 type NodeManifest = { nodes: Record<string, NodeContract> }
 
-type DocumentLimits = {
+export type DocumentLimits = {
   sourceBytes: number
   payloadBytes: number
   nodes: number

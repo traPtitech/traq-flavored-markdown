@@ -3,7 +3,7 @@ package ast
 
 const (
 	maxSourceBytes   = 65536
-	maxJSONBytes     = 8388608
+	maxPayloadBytes  = 8388608
 	maxDocumentNodes = 16384
 	maxDocumentDepth = 64
 )

@@ -17,16 +17,16 @@ func validStrings(v reflect.Value, seen map[uintptr]bool, depth int, payloadByte
 		return limit("", "payload_depth", maxPayloadDepth, uint64(depth))
 	}
 
-	if *payloadBytes >= maxJSONBytes {
-		return limit("", "payload_bytes", maxJSONBytes, uint64(*payloadBytes)+1)
+	if *payloadBytes >= maxPayloadBytes {
+		return limit("", "payload_bytes", maxPayloadBytes, uint64(*payloadBytes)+1)
 	}
 
 	*payloadBytes++
 
 	switch v.Kind() {
 	case reflect.String:
-		if v.Len() > maxJSONBytes-*payloadBytes {
-			return limit("", "payload_bytes", maxJSONBytes, uint64(*payloadBytes)+uint64(v.Len()))
+		if v.Len() > maxPayloadBytes-*payloadBytes {
+			return limit("", "payload_bytes", maxPayloadBytes, uint64(*payloadBytes)+uint64(v.Len()))
 		}
 
 		*payloadBytes += v.Len()
@@ -60,8 +60,8 @@ func validStrings(v reflect.Value, seen map[uintptr]bool, depth int, payloadByte
 		}
 
 	case reflect.Slice, reflect.Array:
-		if v.Len() > maxJSONBytes-*payloadBytes {
-			return limit("", "payload_bytes", maxJSONBytes, uint64(*payloadBytes)+uint64(v.Len()))
+		if v.Len() > maxPayloadBytes-*payloadBytes {
+			return limit("", "payload_bytes", maxPayloadBytes, uint64(*payloadBytes)+uint64(v.Len()))
 		}
 
 		for i := 0; i < v.Len(); i++ {
@@ -71,8 +71,8 @@ func validStrings(v reflect.Value, seen map[uintptr]bool, depth int, payloadByte
 		}
 
 	case reflect.Map:
-		if v.Len() > maxJSONBytes-*payloadBytes {
-			return limit("", "payload_bytes", maxJSONBytes, uint64(*payloadBytes)+uint64(v.Len()))
+		if v.Len() > maxPayloadBytes-*payloadBytes {
+			return limit("", "payload_bytes", maxPayloadBytes, uint64(*payloadBytes)+uint64(v.Len()))
 		}
 
 		iterator := v.MapRange()

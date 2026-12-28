@@ -103,7 +103,7 @@ func (l *Layout) readFrame(raw []byte, original string) (*Frame, error) {
 	d := frameDecoder{
 		Frame: &Frame{source: source, records: make(recordTable, 0, count)}, layout: l,
 		table: table, payload: payload,
-		budget: payloadBudget{maximum: l.limits.PayloadBytes, work: maxJSONBytes},
+		budget: payloadBudget{maximum: l.limits.PayloadBytes, work: maxPayloadBytes},
 	}
 
 	if err := d.children(-1, int(count), Span{End: uint32(len(source))}, 1); err != nil {

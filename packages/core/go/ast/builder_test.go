@@ -32,7 +32,7 @@ func BuildDocument(source string, factory func(string) Payload, roots ...NodeInp
 	builder := documentBuilder{
 		decoder:            decoder{records: []record{}, source: source, factory: factory},
 		activePointers:     make(map[uintptr]bool),
-		remainingJSONBytes: maxJSONBytes,
+		remainingJSONBytes: maxPayloadBytes,
 	}
 
 	bounds := Span{End: uint32(len(source))}
@@ -119,7 +119,7 @@ func (b *documentBuilder) snapshotPayload(data Payload, path string) (payloadDat
 
 	b.remainingJSONBytes -= len(raw)
 	if b.remainingJSONBytes < 0 {
-		return payloadData{}, limit(path, "payload_bytes", maxJSONBytes, uint64(maxJSONBytes-b.remainingJSONBytes))
+		return payloadData{}, limit(path, "payload_bytes", maxPayloadBytes, uint64(maxPayloadBytes-b.remainingJSONBytes))
 	}
 
 	if string(raw) == "null" || contract.ValidateJSON(raw) != nil {

@@ -43,21 +43,43 @@ func (l *Layout) Owns(view View) bool {
 	return d != nil && d.transfer.owner == l.identity
 }
 
+func documentOf(view View) *Document {
+	if view == nil {
+		return nil
+	}
+
+	return view.tree()
+}
+
+// ValidateFor checks the receiving layout and host policies without copying the source into a frame.
+func (l *Layout) ValidateFor(view View, factory func(string) Payload) error {
+	_, err := l.prepareTransfer(documentOf(view), factory)
+	return err
+}
+
 // EncodeFor verifies both the wire layout and the receiving host's payload policies.
 func (l *Layout) EncodeFor(view View, factory func(string) Payload) (string, error) {
-	frame, err := l.Encode(view)
+	document := documentOf(view)
+	raw, err := l.prepareTransfer(document, factory)
 	if err != nil {
 		return "", err
 	}
 
-	d := view.tree()
+	return l.completeFrame(document, raw), nil
+}
+
+func (l *Layout) prepareTransfer(d *Document, factory func(string) Payload) ([]byte, error) {
+	raw, err := l.encodeRecords(d)
+	if err != nil {
+		return nil, err
+	}
+
 	records := d.records
-	if d.transfer.owner != l.identity {
-		// Re-read the target layout before host code runs, including its
-		// expansion budget and choice of scalar or JSON payload decoding.
-		target, err := l.readFrame([]byte(frame), d.source)
+	if raw != nil {
+		// Read with the receiver's scalar policy and expansion budget before invoking host code.
+		target, err := l.readFrame(raw, d.source)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 
 		records = target.records
@@ -65,45 +87,59 @@ func (l *Layout) EncodeFor(view View, factory func(string) Payload) (string, err
 
 	types, err := records.bind(factory)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	for id, node := range d.records {
 		if types[id] != d.payloadTypes[id] {
-			return "", d.records.nodeError(id, invalid("$.data", "payload type does not match "+node.kind))
+			return nil, d.records.nodeError(id, invalid("$.data", "payload type does not match "+node.kind))
 		}
 	}
 
-	return frame, nil
+	return raw, nil
 }
 
 // Encode returns an immutable binary frame suitable for passing to Wasm.
 func (l *Layout) Encode(view View) (string, error) {
-	if view == nil {
-		return "", malformed
+	document := documentOf(view)
+	raw, err := l.encodeRecords(document)
+	if err != nil {
+		return "", err
 	}
 
-	d := view.tree()
+	return l.completeFrame(document, raw), nil
+}
+
+func (l *Layout) completeFrame(d *Document, raw []byte) string {
+	if raw == nil {
+		return d.transfer.data
+	}
+
+	return l.retain(raw, d.source).data
+}
+
+// A nil result reuses the immutable frame retained by the original layout.
+func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 	if !d.IsValid() || l == nil || l.identity == nil {
-		return "", malformed
+		return nil, malformed
 	}
 
 	if d.transfer.owner == l.identity {
-		return d.transfer.data, nil
+		return nil, nil
 	}
 
 	if len(d.source) > l.limits.SourceBytes {
-		return "", limit("$", "source_bytes", l.limits.SourceBytes, uint64(len(d.source)))
+		return nil, limit("$", "source_bytes", l.limits.SourceBytes, uint64(len(d.source)))
 	}
 	if len(d.records) > l.limits.Nodes {
-		return "", limit("$", "nodes", l.limits.Nodes, uint64(len(d.records)))
+		return nil, limit("$", "nodes", l.limits.Nodes, uint64(len(d.records)))
 	}
 
 	base := headerSize + recordSize*len(d.records)
-	out := make([]byte, base, base+len(d.source))
+	out := make([]byte, base)
 	contract.Header(out).SetMagic(contract.DocumentMagic)
 	contract.Header(out).SetCount(uint32(len(d.records)))
-	contract.Header(out).SetSource(uint32(len(d.source)))
+	contract.Header(out).SetSource(contract.ExternalSource)
 
 	budget := payloadBudget{maximum: l.limits.PayloadBytes}
 	var ancestors []int
@@ -113,7 +149,7 @@ func (l *Layout) Encode(view View) (string, error) {
 			ancestors = ancestors[:len(ancestors)-1]
 		}
 		if len(ancestors) >= l.limits.Depth {
-			return "", d.records.nodeError(id, limit("$", "depth", l.limits.Depth, uint64(len(ancestors)+1)))
+			return nil, d.records.nodeError(id, limit("$", "depth", l.limits.Depth, uint64(len(ancestors)+1)))
 		}
 		if node.end > id+1 {
 			ancestors = append(ancestors, node.end)
@@ -121,7 +157,7 @@ func (l *Layout) Encode(view View) (string, error) {
 
 		index, ok := l.ids[node.kind]
 		if !ok {
-			return "", d.records.nodeError(id, invalid("$.kind", "unsupported node: "+node.kind))
+			return nil, d.records.nodeError(id, invalid("$.kind", "unsupported node: "+node.kind))
 		}
 
 		entry := contract.Record(out[headerSize+id*recordSize:])
@@ -135,12 +171,12 @@ func (l *Layout) Encode(view View) (string, error) {
 		var err error
 		out, err = l.writePayload(out, l.kinds[index], node.data, d.source[node.span.Start:node.span.End], entry, &budget)
 		if err != nil {
-			return "", d.records.nodeError(id, err)
+			return nil, d.records.nodeError(id, err)
 		}
 	}
 
 	contract.Header(out).SetPayload(uint32(len(out) - base))
-	return string(append(out, d.source...)), nil
+	return out, nil
 }
 
 // A scalar already has the shape of an object with zero or one field. The

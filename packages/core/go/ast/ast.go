@@ -10,7 +10,7 @@ type Limits struct {
 }
 
 func DefaultLimits() Limits {
-	return Limits{SourceBytes: maxSourceBytes, PayloadBytes: maxJSONBytes, Nodes: maxDocumentNodes, Depth: maxDocumentDepth}
+	return Limits{SourceBytes: maxSourceBytes, PayloadBytes: maxPayloadBytes, Nodes: maxDocumentNodes, Depth: maxDocumentDepth}
 }
 
 type Span struct {

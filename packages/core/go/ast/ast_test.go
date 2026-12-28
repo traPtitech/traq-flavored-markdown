@@ -53,7 +53,7 @@ func TestDecodeDocumentValidatesStructuralLimits(t *testing.T) {
 		{"nested span", []byte(`{"source":"ab","children":[{"kind":"text","span":{"start":0,"end":1},"data":{},"children":[{"kind":"text","span":{"start":1,"end":2},"data":{}}]}]}`), "outside its parent"},
 		{"depth", []byte(`{"source":"a","children":[` + deep + `]}`), "depth limit"},
 		{"nodes", []byte(`{"source":"a","children":[` + strings.TrimSuffix(strings.Repeat(node+",", maxDocumentNodes+1), ",") + `]}`), "nodes limit"},
-		{"JSON bytes", []byte(strings.Repeat(" ", maxJSONBytes+1)), "json_bytes limit"},
+		{"JSON bytes", []byte(strings.Repeat(" ", maxPayloadBytes+1)), "json_bytes limit"},
 	}
 
 	longSource, err := json.Marshal(wireDocument{Source: strings.Repeat("x", maxSourceBytes+1), Children: []wireNode{}})

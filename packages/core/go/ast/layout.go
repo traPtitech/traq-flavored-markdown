@@ -56,7 +56,7 @@ func CompileLayout(raw []byte, options LayoutOptions) (*Layout, error) {
 		return nil, malformed
 	}
 	limits.SourceBytes = min(limits.SourceBytes, maxSourceBytes)
-	limits.PayloadBytes = min(limits.PayloadBytes, maxJSONBytes)
+	limits.PayloadBytes = min(limits.PayloadBytes, maxPayloadBytes)
 	limits.Nodes = min(limits.Nodes, maxDocumentNodes)
 	limits.Depth = min(limits.Depth, maxDocumentDepth)
 

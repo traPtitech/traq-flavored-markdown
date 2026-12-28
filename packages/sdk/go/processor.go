@@ -140,7 +140,14 @@ func (p *processorPlan[T]) validate(document Document) (string, error) {
 
 	// Each SDK runtime has a private layout paired with one payload factory.
 	if p.runtime.layout.Owns(document) {
+		if p.native == nil {
+			return "", nil
+		}
 		return p.runtime.layout.Encode(document)
+	}
+
+	if p.native == nil {
+		return "", wasm.DocumentError(p.runtime.layout.ValidateFor(document, p.runtime.payloads))
 	}
 
 	frame, err := p.runtime.layout.EncodeFor(document, p.runtime.payloads)
