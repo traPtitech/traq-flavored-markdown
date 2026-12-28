@@ -313,6 +313,11 @@ Host limits and wire error decoders are generated from those contracts.
 The SDK owns the shared parser contract and exports its schemas for host binding
 generation. The traQ runtime assembles that contract with its concrete grammar
 catalog, node contracts, and processing extension.
+The `traq-markdown-nodes` crate selects the catalogs used by the runtime codec
+and the wire build script. The build script and Wasm exporter use its `contracts`
+feature to resolve the same layouts through the library in `tools/contracts/rust`.
+Standalone core and plugin export commands live in `tools/contracts/cli`.
+
 Shared generators belong in `tools/contracts/model`, `emitters`, and `io`; their
 tests live in `tools/contracts/tests`. `tools/workspace/generate.ts` assembles
 owner-specific targets. Contract generation, TypeScript, styles, Wasm, and artifact

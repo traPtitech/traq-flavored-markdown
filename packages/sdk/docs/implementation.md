@@ -13,7 +13,7 @@ the [syntax catalog](../../profiles/traq/crates/features/src/profiles.rs). The t
 defines its syntax and plain-text selections independently. Optional Cargo
 features keep the parser and renderer dependencies separate. The profile also
 owns the frozen TLD policy passed to the configurable link recognizer.
-[The node codec](../../runtimes/traq/crates/wire/src/nodes.rs) registers the
+[The node codec](../../runtimes/traq/crates/nodes/src/lib.rs) registers the
 selected node contracts.
 
 ### Grammar configuration

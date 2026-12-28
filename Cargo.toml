@@ -31,10 +31,12 @@ members = [
   "packages/profiles/commonmark/crates/features",
   "packages/profiles/traq/crates/features",
   "packages/profiles/traq/crates/processing",
+  "packages/runtimes/traq/crates/nodes",
   "packages/runtimes/traq/crates/wire",
   "packages/runtimes/traq/crates/wasm",
   "packages/runtimes/traq/crates/c-api",
   "examples/traq/rust",
+  "tools/contracts/cli",
   "tools/contracts/rust"
 ]
 resolver = "3"

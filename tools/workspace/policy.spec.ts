@@ -3,9 +3,55 @@ import { expect, test } from 'bun:test'
 import { crateRestrictions } from './descriptor.ts'
 import {
   type WorkspaceModule,
+  cargoDependencies,
   validateCapabilities,
   validateModules
 } from './policy.ts'
+
+test('wire layout generation is isolated from runtime capability checks', () => {
+  const nodes = { name: 'traq-markdown-nodes', kind: 'build', optional: false }
+  const json = { ...nodes, name: 'serde_json' }
+  const runtime = { ...nodes, kind: null }
+
+  expect(
+    cargoDependencies('traq-markdown-wire', [nodes, json, runtime])
+  ).toEqual([nodes.name])
+  expect(() => cargoDependencies('markdown-ast', [nodes])).toThrow(
+    'disallowed build dependency'
+  )
+  expect(() =>
+    cargoDependencies('traq-markdown-wire', [
+      { ...nodes, name: 'markdown-parser' }
+    ])
+  ).toThrow('disallowed build dependency')
+})
+
+test('contract libraries stay optional and CLI dependencies stay outside production', () => {
+  const library = {
+    name: 'markdown-contract-export',
+    kind: null,
+    optional: true
+  }
+  const cli = { ...library, name: 'markdown-contract-cli' }
+  const nodes = 'traq-markdown-nodes'
+
+  expect(cargoDependencies(nodes, [library])).toEqual([])
+  expect(() =>
+    cargoDependencies(nodes, [{ ...library, optional: false }])
+  ).toThrow('disallowed contract dependency')
+  expect(() => cargoDependencies('markdown-parser', [library])).toThrow(
+    'disallowed contract dependency'
+  )
+  expect(() => cargoDependencies(nodes, [cli])).toThrow(
+    'disallowed CLI dependency'
+  )
+  expect(() => cargoDependencies(nodes, [{ ...cli, kind: 'build' }])).toThrow(
+    'disallowed build dependency'
+  )
+  expect(() => validateCapabilities(nodes, new Set([library.name]))).toThrow(
+    'contract tooling'
+  )
+})
 
 test('core and every plugin layer reject capabilities belonging to another stage', () => {
   for (const [root, forbidden] of [

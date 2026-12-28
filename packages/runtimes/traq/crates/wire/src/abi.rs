@@ -1,4 +1,5 @@
 use markdown_runtime_wire::{Error, ErrorCode, describe_error, wire_span};
+
 #[derive(serde::Serialize)]
 pub struct SourceTextLayout {
     pub kind: &'static str,

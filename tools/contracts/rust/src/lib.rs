@@ -1,4 +1,4 @@
-//! Development-only contract collection. Runtime crates do not depend on exporters.
+//! Contract collection and layout resolution shared by build scripts and exporters.
 #![forbid(unsafe_code)]
 
 mod layout;

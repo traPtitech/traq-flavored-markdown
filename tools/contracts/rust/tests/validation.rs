@@ -143,7 +143,6 @@ fn registration_selects_the_wire_direction_for_schemars() {
     );
 }
 
-#[cfg(feature = "plugin-contracts")]
 #[test]
 fn exported_parent_names_are_resolved_after_registration_and_sorted() {
     use markdown_contract_export::NodeExporter;
@@ -170,7 +169,6 @@ fn exported_parent_names_are_resolved_after_registration_and_sorted() {
     assert!(nodes["table"]["structure"].get("parents").is_none());
 }
 
-#[cfg(feature = "plugin-contracts")]
 #[test]
 fn node_payload_names_are_local_to_their_plugin_group() {
     use markdown_commonmark_contracts::{Softbreak, Text};

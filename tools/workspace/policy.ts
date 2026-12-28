@@ -1,6 +1,8 @@
 import {
   type WorkspaceOwner,
   allowsOwner,
+  buildDependencies,
+  contractExporters,
   crateRestrictions,
   grammarCrate
 } from './descriptor.ts'
@@ -20,6 +22,49 @@ const featureCapabilities = {
 type Feature = keyof typeof featureCapabilities
 const allFeatures = Object.keys(featureCapabilities) as Feature[]
 const featureAssembly = 'traq-markdown-features'
+
+export function cargoDependencies(
+  crate: string,
+  dependencies: readonly {
+    name: string
+    kind: string | null
+    optional: boolean
+  }[]
+) {
+  const normal: string[] = []
+
+  for (const { name, kind, optional } of dependencies) {
+    if (kind === 'dev') continue
+
+    if (kind === 'build') {
+      if (!buildDependencies[crate]?.includes(name)) {
+        throw new Error(`${crate}: disallowed build dependency ${name}`)
+      }
+
+      continue
+    }
+
+    if (kind !== null && kind !== 'normal') {
+      throw new Error(`${crate}: unexpected dependency kind ${kind}`)
+    }
+
+    if (name === 'markdown-contract-export') {
+      if (!optional || !contractExporters.has(crate)) {
+        throw new Error(`${crate}: disallowed contract dependency ${name}`)
+      }
+
+      continue
+    }
+
+    if (name === 'markdown-contract-cli') {
+      throw new Error(`${crate}: disallowed CLI dependency ${name}`)
+    }
+
+    normal.push(name)
+  }
+
+  return normal
+}
 
 /** Check actual module edges and transitive capabilities against explicit policy. */
 export function validateModules(
@@ -86,6 +131,14 @@ export function validateCapabilities(
   dependencies: ReadonlySet<string>,
   features: readonly Feature[] = []
 ) {
+  for (const tool of ['markdown-contract-export', 'markdown-contract-cli']) {
+    if (dependencies.has(tool)) {
+      throw new Error(
+        `${name}: contract tooling in runtime dependencies: ${tool}`
+      )
+    }
+  }
+
   const allowed = new Set<string>(
     name === featureAssembly
       ? features.flatMap<string>(feature => featureCapabilities[feature])

@@ -336,6 +336,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-contract-cli"
+version = "0.1.0"
+dependencies = [
+ "markdown-commonmark-contracts",
+ "markdown-contract-export",
+ "markdown-extensions-contracts",
+ "markdown-traq-contracts",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "markdown-contract-export"
 version = "0.1.0"
 dependencies = [
@@ -343,7 +355,6 @@ dependencies = [
  "markdown-commonmark-contracts",
  "markdown-extensions-contracts",
  "markdown-runtime-frame",
- "markdown-traq-contracts",
  "schemars",
  "serde",
  "serde_json",
@@ -973,6 +984,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "traq-markdown-nodes"
+version = "0.1.0"
+dependencies = [
+ "markdown-codec",
+ "markdown-commonmark-contracts",
+ "markdown-contract-export",
+ "markdown-extensions-contracts",
+ "markdown-traq-contracts",
+]
+
+[[package]]
 name = "traq-markdown-processing"
 version = "0.1.0"
 dependencies = [
@@ -1017,17 +1039,15 @@ dependencies = [
  "markdown-ast",
  "markdown-codec",
  "markdown-commonmark-contracts",
- "markdown-contract-export",
- "markdown-extensions-contracts",
  "markdown-renderer",
  "markdown-runtime",
  "markdown-runtime-frame",
  "markdown-runtime-wire",
- "markdown-traq-contracts",
  "schemars",
  "serde",
  "serde_json",
  "traq-markdown-grammar",
+ "traq-markdown-nodes",
  "traq-markdown-processing",
 ]
 

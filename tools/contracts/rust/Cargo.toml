@@ -4,28 +4,18 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Development-only typed contract export for Markdown owners."
-
-[features]
-plugin-contracts = [
-  "dep:markdown-commonmark-contracts",
-  "dep:markdown-extensions-contracts",
-  "dep:markdown-traq-contracts",
-]
+description = "Shared contract resolution for build scripts and Markdown exporters."
 
 [dependencies]
-markdown-commonmark-contracts = { workspace = true, features = ["contracts"], optional = true }
-markdown-extensions-contracts = { workspace = true, features = ["contracts"], optional = true }
-markdown-traq-contracts = { workspace = true, features = ["contracts"], optional = true }
 markdown-ast.workspace = true
 markdown-runtime-frame.workspace = true
 schemars = "=1.2.3"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 
-[[bin]]
-name = "export-plugin-contracts"
-required-features = ["plugin-contracts"]
+[dev-dependencies]
+markdown-commonmark-contracts = { workspace = true, features = ["contracts"] }
+markdown-extensions-contracts = { workspace = true, features = ["contracts"] }
 
 [lints]
 workspace = true

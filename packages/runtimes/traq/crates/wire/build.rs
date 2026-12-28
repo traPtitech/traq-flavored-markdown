@@ -1,20 +1,12 @@
 #![forbid(unsafe_code)]
 
 #[cfg(feature = "runtime")]
-#[path = "src/node_catalog.rs"]
-mod node_catalog;
-#[cfg(feature = "runtime")]
-#[path = "src/node_export.rs"]
-mod node_export;
-
-#[cfg(feature = "runtime")]
-fn main() -> markdown_contract_export::Result<()> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     use std::{env, fs, path::PathBuf};
 
-    println!("cargo::rerun-if-changed=src/node_catalog.rs");
-    println!("cargo::rerun-if-changed=src/node_export.rs");
+    println!("cargo::rerun-if-changed=build.rs");
 
-    let nodes = node_export::node_contracts()?.resolve()?;
+    let nodes = traq_markdown_nodes::contracts()?.resolve()?;
     let output = PathBuf::from(env::var("OUT_DIR")?).join("payload-layout.json");
     fs::write(output, serde_json::to_vec(nodes.payload_layout())?)?;
     Ok(())

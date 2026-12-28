@@ -139,6 +139,7 @@ const protocolCrates = [
 ] as const
 const assemblies = [
   'traq-markdown-grammar',
+  'traq-markdown-nodes',
   'traq-markdown-processing',
   'traq-markdown-wire',
   ...transports
@@ -233,6 +234,11 @@ restrictions['traq-markdown-processing'] = without(
   'markdown-extractor'
 )
 
+restrictions['traq-markdown-nodes'] = without(
+  isolatedCapabilities,
+  'traq-markdown-nodes',
+  'markdown-codec'
+)
 restrictions['traq-markdown-wire'] = [outputCrate, ...abis, ...transports]
 restrictions['traq-markdown-wasm'] = [
   outputCrate,
@@ -273,3 +279,14 @@ for (const name of abis) {
 
 export const crateRestrictions: Readonly<Record<string, readonly string[]>> =
   Object.freeze(restrictions)
+
+// Build scripts run on the host and have a separate dependency graph.
+export const buildDependencies: Readonly<Record<string, readonly string[]>> = {
+  'traq-markdown-wire': ['traq-markdown-nodes', 'serde_json']
+}
+
+export const contractExporters = new Set([
+  'markdown-runtime-abi-wasm',
+  'traq-markdown-nodes',
+  'traq-markdown-wasm'
+])

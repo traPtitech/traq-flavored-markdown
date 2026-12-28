@@ -19,6 +19,7 @@ import { sdkRoot } from '../paths.ts'
 import {
   type WorkspaceModule,
   capabilityChecks,
+  cargoDependencies,
   validateCapabilities,
   validateModules
 } from '../policy.ts'
@@ -48,17 +49,20 @@ for (const value of packages) {
   modules.push({
     name,
     owner: source,
-    dependencies: jsonArray(crate.dependencies, name + '.dependencies').flatMap(
-      value => {
+    dependencies: cargoDependencies(
+      name,
+      jsonArray(crate.dependencies, name + '.dependencies').map(value => {
         const dependency = jsonObject(value, name + ' dependency')
         const kind =
           dependency.kind === null
             ? null
             : jsonString(dependency.kind, name + ' dependency kind')
-        return kind === null || kind === 'normal'
-          ? [jsonString(dependency.name, name + ' dependency name')]
-          : []
-      }
+        return {
+          name: jsonString(dependency.name, name + ' dependency name'),
+          kind,
+          optional: dependency.optional === true
+        }
+      })
     )
   })
 }
