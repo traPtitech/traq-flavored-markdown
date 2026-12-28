@@ -36,7 +36,7 @@ func prepareOutput[T any](source OutputSource[T]) (preparedOutput[T], projection
 
 type projections []projection
 
-func (jobs projections) snapshot(extensions negotiatedExtensions, transfer documentOutput, operations ...spi.Operation) (string, error) {
+func (jobs projections) snapshot(extensions negotiatedExtensions, transfer *documentOutput, operations ...spi.Operation) (string, error) {
 	first := jobs[0]
 
 	for _, operation := range operations {
@@ -60,11 +60,19 @@ func (jobs projections) snapshot(extensions negotiatedExtensions, transfer docum
 		requests[i] = request
 	}
 
+	var document string
+	if transfer != nil {
+		document = [...]string{
+			noDocument:         "omit",
+			documentOnly:       "plain",
+			documentWithSyntax: "withSyntax",
+		}[*transfer]
+	}
+
 	return marshalConfig(struct {
-		AST    bool  `json:"ast"`
-		Syntax bool  `json:"syntax"`
-		Jobs   []any `json:"jobs"`
-	}{transfer != noDocument, transfer == documentWithSyntax, requests})
+		Document string `json:"document,omitempty"`
+		Jobs     []any  `json:"jobs"`
+	}{document, requests})
 }
 
 // The document section is requested only when the host needs a newly parsed tree.

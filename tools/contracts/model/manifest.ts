@@ -59,7 +59,8 @@ export type Operation = {
   params: WasmType[]
   requestSchema?: string
   responseSchema?: string
-  projectionResponses?: Record<string, string>
+  native?: boolean
+  projections?: Record<string, { options?: string; result: string }>
 } & (
   | { result: 'configuration'; configuration: true }
   | { result: Exclude<OperationResult, 'configuration'>; configuration: false }
@@ -290,6 +291,9 @@ function parseProtocol(
         }
 
         return {
+          ...(operation.native === undefined
+            ? {}
+            : { native: boolean(operation.native, path + '.native') }),
           export: string(operation.export, path + '.export'),
           input: operation.input,
           params: wasmTypes(operation.params, path + '.params'),
@@ -312,13 +316,21 @@ function parseProtocol(
                   path + '.responseSchema'
                 )
               }),
-          ...(operation.projectionResponses === undefined
+          ...(operation.projections === undefined
             ? {}
             : {
-                projectionResponses: entries(
-                  operation.projectionResponses,
-                  path + '.projectionResponses',
-                  string
+                projections: entries(
+                  operation.projections,
+                  path + '.projections',
+                  (value, path) => {
+                    const job = record(value, path)
+                    return {
+                      result: string(job.result, path + '.result'),
+                      ...(job.options === undefined
+                        ? {}
+                        : { options: string(job.options, path + '.options') })
+                    }
+                  }
                 )
               })
         }
@@ -420,7 +432,7 @@ export function parseArtifactManifest(value: unknown): ArtifactManifest {
 type OperationUses = Readonly<
   Record<
     string,
-    Pick<Operation, 'requestSchema' | 'responseSchema' | 'projectionResponses'>
+    Pick<Operation, 'requestSchema' | 'responseSchema' | 'projections'>
   >
 >
 
@@ -485,9 +497,13 @@ export function selectOperationSchemas(
     }
 
     for (const [kind, reference] of Object.entries(
-      operation.projectionResponses ?? {}
+      operation.projections ?? {}
     )) {
-      visitSchema(reference, 'response', `${path}.projectionResponses.${kind}`)
+      const jobPath = path + '.projections.' + kind
+      if (reference.options !== undefined) {
+        visitSchema(reference.options, 'request', jobPath + '.options')
+      }
+      visitSchema(reference.result, 'response', jobPath + '.result')
     }
   }
 

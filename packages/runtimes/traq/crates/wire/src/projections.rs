@@ -1,5 +1,5 @@
 use crate::{
-    abi::{self, DocumentProjection, DocumentProjections, ProjectionOptions},
+    abi::{self, DocumentOutput, DocumentProjection, ParserOptions, ProcessorOptions},
     binary::{self, ReplyDocument},
     grammar,
     limits::MAX_PROJECTION_JOBS,
@@ -63,13 +63,9 @@ impl Consumer {
     }
 }
 
-// One-shot requests can reuse recent consumers. Long-lived plans hold their own references.
-const RECENT_CONSUMERS: usize = 8;
-
 #[derive(Default)]
 pub struct ProjectionConsumers {
     shared: HashMap<DocumentProjection, Weak<Consumer>>,
-    recent: Vec<Arc<Consumer>>,
 }
 
 impl ProjectionConsumers {
@@ -77,20 +73,9 @@ impl ProjectionConsumers {
         Self::default()
     }
 
-    pub fn prepare(&mut self, options: ProjectionOptions) -> Result<ProjectionPlan, Error> {
-        let document = match (options.ast, options.syntax) {
-            (false, false) => DocumentOutput::Omit,
-            (true, false) => DocumentOutput::Plain,
-            (true, true) => DocumentOutput::WithSyntax,
-            (false, true) => {
-                let mut error = Error::request("syntax requires ast");
-                error.path = Some("$.syntax".into());
-                return Err(error);
-            }
-        };
-
+    pub fn prepare(&mut self, options: ParserOptions) -> Result<ProjectionPlan, Error> {
         Ok(ProjectionPlan {
-            document,
+            document: options.document,
             processor: self.prepare_jobs(&options.jobs)?,
         })
     }
@@ -126,17 +111,6 @@ impl ProjectionConsumers {
                 }
             };
 
-            if let Some(index) = self
-                .recent
-                .iter()
-                .position(|item| Arc::ptr_eq(item, &consumer))
-            {
-                self.recent[..=index].rotate_right(1);
-            } else {
-                self.recent.truncate(RECENT_CONSUMERS - 1);
-                self.recent.insert(0, Arc::clone(&consumer));
-            }
-
             jobs.push(consumer);
         }
 
@@ -155,12 +129,6 @@ pub struct ProjectionPlan {
 pub struct DocumentProcessor {
     jobs: Vec<Arc<Consumer>>,
     consumer_count: usize,
-}
-
-enum DocumentOutput {
-    Omit,
-    Plain,
-    WithSyntax,
 }
 
 impl ProjectionPlan {
@@ -194,14 +162,7 @@ impl ProjectionPlan {
 
 impl DocumentProcessor {
     pub fn prepare(request: &str) -> Result<Self, Error> {
-        let options = ProjectionOptions::decode(request)?;
-
-        if options.ast || options.syntax {
-            let mut error = Error::request("document processing returns only job results");
-            error.path = Some(if options.ast { "$.ast" } else { "$.syntax" }.into());
-            return Err(error);
-        }
-
+        let options: ProcessorOptions = serde_json::from_str(request).map_err(Error::request)?;
         ProjectionConsumers::new().prepare_jobs(&options.jobs)
     }
 
@@ -219,32 +180,9 @@ impl DocumentProcessor {
     }
 }
 
-impl ProjectionOptions {
+impl ParserOptions {
     pub fn decode(request: &str) -> Result<Self, Error> {
         serde_json::from_str(request).map_err(Error::request)
-    }
-}
-
-impl DocumentProjections {
-    pub fn decode(request: &str) -> Result<Self, Error> {
-        serde_json::from_str(request).map_err(Error::request)
-    }
-
-    pub fn execute(
-        self,
-        grammar: &CompiledRules,
-        mode: ParseMode,
-        consumers: &mut ProjectionConsumers,
-    ) -> Result<Vec<u8>, Error> {
-        let options = ProjectionOptions {
-            ast: self.ast,
-            syntax: self.syntax,
-            jobs: self.jobs,
-        };
-
-        consumers
-            .prepare(options)?
-            .execute(grammar, &self.source, mode)
     }
 }
 
@@ -256,19 +194,18 @@ mod tests {
     use traq_markdown_grammar::presets::traq::v1;
     use traq_markdown_processing::extraction::MessageExtractorOptions;
 
-    fn options(jobs: serde_json::Value) -> ProjectionOptions {
-        ProjectionOptions::decode(&json!({"ast": false, "jobs": jobs}).to_string()).unwrap()
+    fn options(jobs: serde_json::Value) -> ParserOptions {
+        ParserOptions::decode(&json!({"document": "omit", "jobs": jobs}).to_string()).unwrap()
     }
 
     #[test]
     fn prepared_outputs_survive_the_cache_and_accept_new_sources_and_modes() {
         let request = r#"{
-            "ast": true,
-            "syntax": true,
+            "document": "withSyntax",
             "jobs": [{"kind":"plainText","options":{}}, {"kind":"unembedReferences"}]
         }"#;
         let plan = ProjectionConsumers::new()
-            .prepare(ProjectionOptions::decode(request).unwrap())
+            .prepare(ParserOptions::decode(request).unwrap())
             .unwrap();
         let grammar = v1::grammar();
 
@@ -304,7 +241,7 @@ mod tests {
             &first.processor.jobs[2]
         ));
 
-        for index in 0..RECENT_CONSUMERS {
+        for index in 0..8 {
             let job = json!({"kind":"plainText","options":{"origin":format!("https://site{index}.example")}});
             consumers.prepare(options(json!([job]))).unwrap();
         }
@@ -342,23 +279,19 @@ mod tests {
         assert_eq!(error.actual, Some(2049));
         assert_eq!(error.path.as_deref(), Some("$.jobs[1].options"));
 
-        let invalid =
-            ProjectionOptions::decode(r#"{"ast":false,"syntax":true,"jobs":[]}"#).unwrap();
-        let Err(error) = consumers.prepare(invalid) else {
-            panic!("syntax without document accepted");
-        };
-        assert_eq!(error.path.as_deref(), Some("$.syntax"));
+        for invalid in [
+            r#"{"ast":false,"syntax":true,"jobs":[]}"#,
+            r#"{"document":"unknown","jobs":[]}"#,
+            r#"{"source":"hello","document":"omit","jobs":[]}"#,
+            r#"{"jobs":[]}"#,
+        ] {
+            assert!(ParserOptions::decode(invalid).is_err());
+        }
 
-        let request = r#"{"source":"hello","ast":false,"jobs":[{"kind":"extract","options":{}}]}"#;
-        assert!(ProjectionOptions::decode(request).is_err());
-        let one_shot = DocumentProjections::decode(request)
-            .unwrap()
-            .execute(v1::grammar(), ParseMode::Document, &mut consumers)
-            .unwrap();
-        assert_eq!(
+        assert!(DocumentProcessor::prepare(r#"{"document":"omit","jobs":[]}"#).is_err());
+        assert!(
             plan.execute(v1::grammar(), "hello", ParseMode::Document)
-                .unwrap(),
-            one_shot
+                .is_ok()
         );
     }
 
@@ -372,9 +305,8 @@ mod tests {
                 origin: index.to_string(),
             })
         }));
-        let options = |jobs| ProjectionOptions {
-            ast: false,
-            syntax: false,
+        let options = |jobs| ParserOptions {
+            document: DocumentOutput::Omit,
             jobs,
         };
         let plan = consumers.prepare(options(jobs.clone())).unwrap();

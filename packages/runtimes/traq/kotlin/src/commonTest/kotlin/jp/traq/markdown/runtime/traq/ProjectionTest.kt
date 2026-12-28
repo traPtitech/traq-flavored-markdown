@@ -83,7 +83,7 @@ class ProjectionTest {
         val text = DocumentProjection.PlainText(PlainTextRendererOptions())
 
         for (jobs in listOf(emptyList(), listOf(text.encode()))) {
-            val options = projectionOptions(includeDocument = true, includeSyntax = true, jobs = jobs)
+            val options = projectionOptions(jobs, DocumentMode.WITH_SYNTAX)
             val parser = nativeGrammar().use { it.prepare(options) }
             options.fill(0)
 
@@ -116,9 +116,9 @@ class ProjectionTest {
         nativeGrammar().use { grammar ->
             val invalid = """{"ast":false,"syntax":true,"jobs":[]}""".encodeToByteArray()
             val failure = assertFailsWith<MarkdownException> { grammar.prepare(invalid).close() }
-            assertEquals("$.syntax", failure.error.path)
+            assertEquals(ErrorCode.INVALID_REQUEST, failure.error.code)
 
-            val options = projectionOptions(includeDocument = false, includeSyntax = false, jobs = emptyList())
+            val options = projectionOptions(emptyList(), DocumentMode.OMIT)
             grammar.prepare(options).use { parser ->
                 val bytes = parser.parse(byteArrayOf(), ParseMode.INLINE)
                 val reply = Native.binding.codec.decodeProjection(bytes, "", includeDocument = false, resultCount = 0)

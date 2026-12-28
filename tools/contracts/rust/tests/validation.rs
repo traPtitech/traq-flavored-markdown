@@ -14,7 +14,7 @@ fn example_parser() -> ParserContract {
     let operation = WasmExport::new("project", &[], &[WasmType::I32])
         .operation(Input::Json, Output::Processing)
         .request_schema("Request")
-        .projection_response("plainText", "Text");
+        .projection("plainText", None, "Text");
 
     let abi = AbiContract::buffered(
         named("Error", json!({"type": "string"})),
@@ -279,7 +279,7 @@ fn validates_schema_keys_and_operation_bindings_with_manifest_paths() {
         .insert(Direction::Request);
     invalid(
         &parser,
-        "$.abi.operations.project.projectionResponses.plainText",
+        "$.abi.operations.project.projections.plainText.result",
     );
 
     parser.schemas.get_mut("Text").unwrap().directions = [Direction::Response].into();

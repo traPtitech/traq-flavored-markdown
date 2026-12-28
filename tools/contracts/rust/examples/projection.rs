@@ -32,7 +32,7 @@ fn main() -> Result<()> {
     let project = WasmExport::new("project", &[WasmType::I32], &[WasmType::I32])
         .operation(Input::Json, Output::Processing)
         .request_schema("Projection")
-        .projection_response("plainText", "Text");
+        .projection("plainText", None, "Text");
 
     let abi = AbiContract::buffered(
         ContractSchema::of::<AnalysisError>(Contract::Serialize, "$.abi.error", Some("Error"))?,

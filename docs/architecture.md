@@ -120,8 +120,8 @@ Applications can derive a grammar with `with` and `without`. The native
 
 The Rust runtime has two host boundaries. Both use `traq-markdown-wire` to
 compile grammar configurations, encode documents and syntax facts, decode
-and validate existing documents, configure extractors and renderers, process
-ordered projection jobs, and write bounded binary or JSON replies. The wire
+and validate existing documents, prepare and execute ordered projection jobs,
+and write bounded binary or JSON replies. The wire
 crate depends on the grammar and processing crates and has no host-specific state.
 
 - `traq-markdown-wasm` owns the instance's configured grammar, input and output
@@ -131,8 +131,7 @@ crate depends on the grammar and processing crates and has no host-specific stat
 - `traq-markdown-c-api` exposes the [native C ABI](../packages/runtimes/traq/include/traq_markdown.h).
   A grammar handle parses documents with optional syntax. A prepared parser
   retains the grammar and its native jobs across calls. A processor runs those
-  jobs on a serialized document. The C ABI also exposes independent handles for
-  extraction and plain-text rendering. Calls borrow host input and return
+  jobs on a serialized document. Calls borrow host input and return
   independently owned buffers.
   The generated C header and library expose the same C ABI ID for callers to
   compare before passing handles or buffers. The native runtime reports its

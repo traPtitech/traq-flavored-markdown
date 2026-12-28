@@ -8,6 +8,7 @@ import {
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
+import { validateProjectionContracts } from '../../../packages/runtimes/traq/scripts/generate-bindings.js'
 import { nativeContractId } from '../../../packages/runtimes/traq/scripts/native-contract.js'
 import { nodeContractsDirectory } from '../../../packages/runtimes/traq/scripts/node-contracts.js'
 import { goPayload } from '../../contracts/emitters/go.js'
@@ -56,7 +57,6 @@ test('the native contract identifies node schemas across Wasm builds', () => {
   changed.abi.operations.parse!.export = 'other_wasm_export'
   changed.abi.operations.parse!.params = []
   delete changed.abi.operations.dropParser
-  delete changed.abi.operations.projectDocument
   changed.limits.memoryBytes *= 2
   expect(nativeContractId(changed)).toBe(baseline)
 
@@ -66,15 +66,30 @@ test('the native contract identifies node schemas across Wasm builds', () => {
   expect(nativeContractId(changed)).not.toBe(baseline)
 })
 
+test('parser and processor jobs agree with each other and the request union', () => {
+  validateProjectionContracts(manifest)
+  const changed = structuredClone(manifest)
+  const job = changed.abi.operations.process!.projections!.plainText!
+  job.result = 'MessageExtraction'
+  expect(() => validateProjectionContracts(changed)).toThrow('plainText')
+  job.result = 'Text'
+  job.options = 'MessageExtractorOptions'
+  changed.abi.operations.parsePrepared!.projections!.plainText!.options =
+    job.options
+  expect(() => validateProjectionContracts(changed)).toThrow('plainText')
+})
+
 test('the native contract covers preparation and prepared execution', () => {
   const baseline = nativeContractId(manifest)
   const changed = structuredClone(manifest)
-  fieldOf(changed.processing.ProjectionOptions!, 'syntax').default = true
+  fieldOf(changed.processing.ParserOptions!, 'document').shape = {
+    kind: 'string'
+  }
   expect(nativeContractId(changed)).not.toBe(baseline)
 
   const incomplete = structuredClone(manifest)
   delete incomplete.abi.operations.parsePrepared
-  expect(() => nativeContractId(incomplete)).toThrow('parsePrepared')
+  expect(nativeContractId(incomplete)).not.toBe(baseline)
 })
 
 function exampleObject(

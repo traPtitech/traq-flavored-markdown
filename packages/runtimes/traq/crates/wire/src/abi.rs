@@ -1,7 +1,4 @@
 use markdown_runtime_wire::{Error, ErrorCode, describe_error, wire_span};
-use serde::de::DeserializeOwned;
-use traq_markdown_processing::{extraction::MessageExtractor, rendering::PlainTextRenderer};
-
 #[derive(serde::Serialize)]
 pub struct SourceTextLayout {
     pub kind: &'static str,
@@ -13,39 +10,27 @@ pub const SOURCE_TEXT_LAYOUT: SourceTextLayout = SourceTextLayout {
     field: "value",
 };
 
-fn decode_options<T: DeserializeOwned + Default>(source: Option<&str>) -> Result<T, Error> {
-    match source {
-        Some(json) => serde_json::from_str(json).map_err(Error::request),
-        None => Ok(T::default()),
-    }
-}
-
-pub fn create_extractor(source: Option<&str>) -> Result<MessageExtractor, Error> {
-    MessageExtractor::new(decode_options(source)?).map_err(processing_error)
-}
-
-pub fn create_renderer(source: Option<&str>) -> Result<PlainTextRenderer, Error> {
-    PlainTextRenderer::new(decode_options(source)?).map_err(processing_error)
+#[derive(serde::Deserialize, serde::Serialize)]
+#[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum DocumentOutput {
+    Omit,
+    Plain,
+    WithSyntax,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DocumentProjections {
-    pub(crate) source: String,
-    pub(crate) ast: bool,
-    #[serde(default)]
-    pub(crate) syntax: bool,
+#[serde(deny_unknown_fields)]
+pub struct ParserOptions {
+    pub(crate) document: DocumentOutput,
     pub(crate) jobs: Vec<DocumentProjection>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProjectionOptions {
-    pub(crate) ast: bool,
-    #[serde(default)]
-    pub(crate) syntax: bool,
+#[serde(deny_unknown_fields)]
+pub struct ProcessorOptions {
     pub(crate) jobs: Vec<DocumentProjection>,
 }
 

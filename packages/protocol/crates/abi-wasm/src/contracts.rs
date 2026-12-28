@@ -24,16 +24,20 @@ pub fn parser_contract() -> markdown_contract_export::Result<ParserContract> {
                 "configureGrammar",
                 exports::configure_grammar()
                     .operation(Input::Json, Output::Configuration)
+                    .native()
                     .request_schema("GrammarConfiguration"),
             ),
             (
                 "parse",
-                exports::parse().operation(Input::Text, Output::Document),
+                exports::parse()
+                    .operation(Input::Text, Output::Document)
+                    .native(),
             ),
             (
                 "parseWithSyntax",
                 exports::parse_with_syntax()
                     .operation(Input::Text, Output::Syntax)
+                    .native()
                     .response_schema("SyntaxRecords"),
             ),
         ],

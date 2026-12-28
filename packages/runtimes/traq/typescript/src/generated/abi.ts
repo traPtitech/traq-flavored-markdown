@@ -1,7 +1,7 @@
 // Generated from the Rust processing ABI. Do not edit.
 
 export const wasmContractId =
-  '2725f7f76467cee073938d460230ee2f0c52622745dd13bfa24f709a34caf604'
+  'e6552ec7a04c2191e9b60a40d9cd3e957066f051cebeba754cb214ecb5727323'
 
 export const processingLimits = Object.freeze({
   originBytes: 2048,
@@ -9,125 +9,81 @@ export const processingLimits = Object.freeze({
 } as const)
 
 export const operations = Object.freeze({
-  configureExtractor: {
-    name: 'configureExtractor',
-    export: 'configure_extractor',
-    input: 'json',
-    params: [],
-    result: 'configuration',
-    configuration: true,
-    requestSchema: 'MessageExtractorOptions'
-  },
   configureProcessor: {
     name: 'configureProcessor',
+    native: true,
     export: 'configure_processor',
     input: 'json',
     params: [],
     result: 'configuration',
     configuration: true,
-    requestSchema: 'ProjectionOptions'
-  },
-  configureRenderer: {
-    name: 'configureRenderer',
-    export: 'configure_renderer',
-    input: 'json',
-    params: [],
-    result: 'configuration',
-    configuration: true,
-    requestSchema: 'PlainTextRendererOptions'
+    requestSchema: 'ProcessorOptions'
   },
   dropParser: {
     name: 'dropParser',
+    native: false,
     export: 'drop_parser',
     input: 'text',
     params: ['i32'],
     result: 'configuration',
     configuration: true
   },
-  extract: {
-    name: 'extract',
-    export: 'extract',
-    input: 'document',
-    params: [],
-    result: 'extraction',
-    configuration: false,
-    responseSchema: 'MessageExtraction'
-  },
   parsePrepared: {
     name: 'parsePrepared',
+    native: true,
     export: 'parse_prepared',
     input: 'text',
     params: ['i32', 'i32'],
     result: 'processing',
     configuration: false,
-    projectionResponses: {
-      extract: 'MessageExtraction',
-      plainText: 'Text',
-      planReferenceEmbedding: 'ReferenceEmbeddingPlan',
-      unembedReferences: 'Text'
+    projections: {
+      extract: {
+        result: 'MessageExtraction',
+        options: 'MessageExtractorOptions'
+      },
+      plainText: { result: 'Text', options: 'PlainTextRendererOptions' },
+      planReferenceEmbedding: { result: 'ReferenceEmbeddingPlan' },
+      unembedReferences: { result: 'Text' }
     }
   },
   prepareParser: {
     name: 'prepareParser',
+    native: true,
     export: 'prepare_parser',
     input: 'json',
     params: ['i32'],
     result: 'configuration',
     configuration: true,
-    requestSchema: 'ProjectionOptions'
+    requestSchema: 'ParserOptions'
   },
   process: {
     name: 'process',
+    native: true,
     export: 'process',
     input: 'document',
     params: [],
     result: 'processing',
     configuration: false,
-    projectionResponses: {
-      extract: 'MessageExtraction',
-      plainText: 'Text',
-      planReferenceEmbedding: 'ReferenceEmbeddingPlan',
-      unembedReferences: 'Text'
+    projections: {
+      extract: {
+        result: 'MessageExtraction',
+        options: 'MessageExtractorOptions'
+      },
+      plainText: { result: 'Text', options: 'PlainTextRendererOptions' },
+      planReferenceEmbedding: { result: 'ReferenceEmbeddingPlan' },
+      unembedReferences: { result: 'Text' }
     }
-  },
-  projectDocument: {
-    name: 'projectDocument',
-    export: 'project_document',
-    input: 'json',
-    params: ['i32'],
-    result: 'processing',
-    configuration: false,
-    requestSchema: 'DocumentProjections',
-    projectionResponses: {
-      extract: 'MessageExtraction',
-      plainText: 'Text',
-      planReferenceEmbedding: 'ReferenceEmbeddingPlan',
-      unembedReferences: 'Text'
-    }
-  },
-  render: {
-    name: 'render',
-    export: 'render',
-    input: 'document',
-    params: [],
-    result: 'text',
-    configuration: false
   }
 } as const)
 
 export const processingExtension = Object.freeze({
   name: 'traq.processing',
-  id: '731efb302c233382a8f0967684abd1930483eb189eebcbe81a3c51211d92b9af',
+  id: '1730f73fdc9123a865102c5d8333c59d2a993658b34637c324f624bde0c6fb20',
   exports: {
-    configure_extractor: { params: [], results: ['i32'] },
     configure_processor: { params: [], results: ['i32'] },
-    configure_renderer: { params: [], results: ['i32'] },
     drop_parser: { params: ['i32'], results: ['i32'] },
-    extract: { params: [], results: ['i32'] },
     parse_prepared: { params: ['i32', 'i32'], results: ['i32'] },
     prepare_parser: { params: ['i32'], results: ['i32'] },
-    process: { params: [], results: ['i32'] },
-    project_document: { params: ['i32'], results: ['i32'] },
-    render: { params: [], results: ['i32'] }
+    process: { params: [], results: ['i32'] }
   }
 } as const)

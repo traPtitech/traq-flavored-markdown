@@ -370,7 +370,7 @@ test('the parser manifest checks both directions of a shared registration', () =
     result: 'processing',
     configuration: false,
     requestSchema: 'Shared',
-    projectionResponses: { text: 'Shared' }
+    projections: { text: { result: 'Shared' } }
   }
   const source = {
     documentFormat,
@@ -392,7 +392,7 @@ test('the parser manifest checks both directions of a shared registration', () =
   const wrong = structuredClone(source)
   wrong.schemas.Shared.directions = ['request']
   expect(() => parseParserManifest(wrong)).toThrow(
-    '$.abi.operations.parse.projectionResponses.text'
+    '$.abi.operations.parse.projections.text.result'
   )
 
   for (const directions of [
@@ -414,7 +414,7 @@ test('the parser manifest checks both directions of a shared registration', () =
       ...source,
       abi: {
         ...source.abi,
-        operations: { parse: { ...operation, projectionResponses: {} } }
+        operations: { parse: { ...operation, projections: {} } }
       }
     })
   ).toThrow('$.schemas.Shared.directions')

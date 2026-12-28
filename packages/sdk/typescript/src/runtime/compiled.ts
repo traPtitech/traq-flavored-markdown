@@ -68,7 +68,7 @@ export function compileSession(session: Session): CompiledGrammar {
         'parsePrepared',
         'dropParser'
       ])
-      const snapshot = runtime.snapshotConfiguration({ ast, syntax, jobs })
+      const snapshot = runtime.snapshotConfiguration({ document, jobs })
 
       const maxId = 0x7fffffff
 

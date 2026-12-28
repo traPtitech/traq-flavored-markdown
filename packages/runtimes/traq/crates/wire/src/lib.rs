@@ -8,8 +8,7 @@ mod node_catalog;
 pub mod nodes;
 
 pub use abi::{
-    DocumentProjections, ProjectionOptions, SOURCE_TEXT_LAYOUT, SourceTextLayout, create_extractor,
-    create_renderer, processing_error,
+    ParserOptions, ProcessorOptions, SOURCE_TEXT_LAYOUT, SourceTextLayout, processing_error,
 };
 
 #[cfg(feature = "contracts")]

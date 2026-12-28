@@ -133,7 +133,7 @@ class RuntimeBindingTest {
         var closes = 0
 
         fun backend(options: ByteArray): DocumentBackend {
-            assertContentEquals(projectionOptions(false, false, listOf(job)), options)
+            assertContentEquals(projectionOptions(listOf(job)), options)
 
             return object : DocumentBackend {
                 override fun consume(document: ByteArray): ByteArray {
@@ -208,7 +208,7 @@ class RuntimeBindingTest {
                     preparations++
                     val request = decodeJson(options).jsonObject
                     assertFalse("source" in request)
-                    assertFalse(request.getValue("ast").jsonPrimitive.boolean)
+                    assertEquals("omit", request.getValue("document").jsonPrimitive.content)
                     assertEquals(listOf(job), request.getValue("jobs").jsonArray.toList())
                     TestParser(parse)
                 },
@@ -246,7 +246,7 @@ class RuntimeBindingTest {
     @Test
     fun checksOptionsSourceAndReplySizeAtTheirOwnBoundaries() {
         val job = buildJsonObject { put("kind", "word") }
-        val limit = projectionOptions(false, false, listOf(job)).size
+        val limit = projectionOptions(listOf(job), DocumentMode.OMIT).size
         val source = "x".repeat(limit)
         val valid = replyFrame(results = "[1]")
         val small = RuntimeBinding(DocumentSchema(emptyMap()), JsonArray(emptyList()), limit, valid.size)

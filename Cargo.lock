@@ -923,7 +923,6 @@ dependencies = [
  "serde",
  "serde_json",
  "traq-markdown-grammar",
- "traq-markdown-processing",
  "traq-markdown-wire",
 ]
 

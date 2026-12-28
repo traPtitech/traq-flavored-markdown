@@ -35,7 +35,7 @@ One Wasm instance owns a compiled grammar. Each host parser keeps an immutable
 copy of its output settings and a positive signed 32-bit ID within that grammar.
 The host serializes calls on the instance through response validation.
 
-1. `prepare_parser(id)` takes `{"ast":true,"syntax":true,"jobs":[{"kind":"plainText","options":{}}]}`
+1. `prepare_parser(id)` takes `{"document":"withSyntax","jobs":[{"kind":"plainText","options":{}}]}`
    as UTF-8 JSON. A successful preparation installs the plan and returns the
    contract ID. A failed replacement leaves the previous plan usable.
 2. `parse_prepared(id, mode)` takes raw Markdown and returns a
@@ -46,14 +46,14 @@ The host serializes calls on the instance through response validation.
    replaces the entire cache.
 
 For existing documents, use a separate instance. `configure_processor()` takes
-the ordered jobs with both document flags set to false. Each `process()` call
+a JSON object containing only the ordered `jobs` array. Each `process()` call
 takes one TFMB frame and returns a TFMR reply containing only the results.
 The host keeps the original document and any matching syntax markers.
 
 Each plan supports 256 distinct native job configurations. Repeated settings
 share a prepared consumer and retain their requested positions in the results.
 Exceeding the limit reports `resource_limit` for `projection_jobs` at the first
-excess job. The same limit applies to one-shot Wasm projections and prepared C parsers.
+excess job. The same limit applies to prepared C parsers and processors.
 
 The cache retains the most recently used plans up to 32 entries, 1 MiB of
 total request sizes and 256 summed distinct-job counts. The host can retain
@@ -99,8 +99,7 @@ options such as
 
 ```json
 {
-  "ast": true,
-  "syntax": true,
+  "document": "withSyntax",
   "jobs": [
     { "kind": "plainText", "options": {} },
     { "kind": "extract", "options": { "origin": "https://q.example.test" } },
@@ -117,9 +116,15 @@ grammar and output settings, so the caller can free the grammar after preparatio
 Call `tfm_parse_prepared(parser, source, source_len, mode)` with raw Markdown
 as often as needed. The runtime parses once per call and returns the JSON results
 array in job order in the last section of a [TFMR reply](binary.md#composite-reply).
-An empty job list returns `[]`. Set `ast` to include
-the document. The optional `syntax` flag requires `ast: true` and adds source
-facts for the same document. All operations use the limits reported by
+An empty job list returns `[]`. The `document` mode determines which sections accompany the results.
+
+| Mode         | Additional sections        |
+| ------------ | -------------------------- |
+| `omit`       | None                       |
+| `plain`      | Document                   |
+| `withSyntax` | Document and source syntax |
+
+All operations use the limits reported by
 `tfm_contract()`, including separate bounds for request bytes, Markdown source
 bytes and serialized response bytes.
 
@@ -129,8 +134,20 @@ calls using that parser finish.
 
 ### Process an existing document
 
-Call `tfm_processor_create(options, options_len, &processor)` with the same
-ordered jobs and both `ast` and `syntax` set to false. Pass a standalone
+Call `tfm_processor_create(options, options_len, &processor)` with a JSON object
+containing the ordered jobs. For example, this plan extracts the original
+Markdown and renders plain text from the same tree.
+
+```json
+{
+  "jobs": [
+    { "kind": "extract", "options": { "origin": "https://q.example.test" } },
+    { "kind": "plainText", "options": { "whitespace": "preserve" } }
+  ]
+}
+```
+
+Pass a standalone
 [TFMB](binary.md) document to `tfm_process(processor, document, document_len)`.
 The processor evaluates the supplied tree and returns just the results section
 of a TFMR reply. The host retains the original tree and any syntax records.
@@ -147,29 +164,6 @@ or returns `TfmBuffer`.
 including the frame definition, payload layouts, request and response schemas,
 node contracts, grammar catalog and native limits. Exchange frames within a
 single build.
-
-### Extract or render an existing AST
-
-Use `tfm_extract` and `tfm_render` when the caller already has a document.
-Pass the `data` and `len` of a successful `tfm_parse` buffer directly. Each
-consumer validates the standalone frame and borrows it until the call returns.
-Keep the buffer alive until all readers finish. For multiple results from raw Markdown,
-`tfm_parse_prepared` avoids the AST round trip.
-
-| Create a handle        | Example options                                               | Operation     | Value of `ok`                                               |
-| ---------------------- | ------------------------------------------------------------- | ------------- | ----------------------------------------------------------- |
-| `tfm_extractor_create` | `{"origin":"https://q.example.test"}`                         | `tfm_extract` | `messageMarkdown`, `attachments`, `citations`, `references` |
-| `tfm_renderer_create`  | `{"origin":"https://q.example.test","whitespace":"preserve"}` | `tfm_render`  | Plain text string                                           |
-
-Each create function accepts `(NULL, 0)` for the default options. An empty
-`origin` leaves traQ URLs as text. The renderer defaults to `"collapse"` for
-whitespace. For example, given the AST for `**hello**`, extraction keeps
-`**hello**` in `messageMarkdown` and rendering returns `"hello"`.
-
-Each handle owns its configuration and can be shared across threads. After
-its last call completes, release it with `tfm_extractor_free` or
-`tfm_renderer_free`. The same buffer ownership rules apply to all three
-handle types.
 
 ## Process a message
 

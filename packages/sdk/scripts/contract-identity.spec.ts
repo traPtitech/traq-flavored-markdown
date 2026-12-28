@@ -153,7 +153,9 @@ test('the parser and extension fingerprints track their own operation schemas', 
       ...reference.abi,
       operations: {
         ...reference.abi.operations,
-        project: { projectionResponses: { plan: 'Plan' } }
+        project: {
+          projections: { plan: { options: 'Extractor', result: 'Plan' } }
+        }
       }
     },
     processing: {
@@ -168,6 +170,16 @@ test('the parser and extension fingerprints track their own operation schemas', 
       Plan: operationSchema('Plan', flag, 'response')
     }
   }
+
+  const changedOptions = structuredClone(withProjection)
+  changedOptions.processing.Extractor = operationSchema(
+    'Extractor',
+    flag,
+    'request'
+  )
+  expect(extensionProtocolId(changedOptions, new Set(['project']))).not.toBe(
+    extensionProtocolId(withProjection, new Set(['project']))
+  )
 
   expect(extensionProtocolId(changedProjection, new Set(['project']))).not.toBe(
     extensionProtocolId(withProjection, new Set(['project']))
@@ -466,7 +478,7 @@ test('operation subsets keep only the selected directions of shared types and th
   const helper = operationSchema('Helper', text, ['request', 'response'])
   const send = { requestSchema: 'Shared' }
   const receive = { responseSchema: 'Shared' }
-  const project = { projectionResponses: { value: 'Shared' } }
+  const project = { projections: { value: { result: 'Shared' } } }
   const manifest = {
     documentFormat,
     abi: { operations: { send, receive, project } },

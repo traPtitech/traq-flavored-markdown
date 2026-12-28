@@ -1,6 +1,7 @@
 use super::*;
 use markdown_runtime_frame::{REPLY_MAGIC, header, record, reply};
 use serde_json::{Value, json};
+use traq_markdown_grammar::Document;
 
 const CORE_ONLY: &[u8] = br#"{"order":"commonmark","plugins":[{"plugin":"commonmark/core"}]}"#;
 
@@ -136,9 +137,13 @@ fn ordered_projections_share_the_same_document_and_syntax_as_direct_parsing() {
     let direct = bytes(unsafe { tfm_parse_with_syntax(grammar, source.as_ptr(), source.len(), 0) });
     let (expected_document, expected_syntax, _) = reply_sections(&direct);
 
-    for (ast, syntax) in [(false, false), (true, false), (true, true)] {
+    for (mode, ast, syntax) in [
+        ("omit", false, false),
+        ("plain", true, false),
+        ("withSyntax", true, true),
+    ] {
         let options = json!({
-            "ast": ast, "syntax": syntax,
+            "document": mode,
             "jobs": [
                 {"kind": "plainText", "options": {}},
                 {"kind": "extract", "options": {}},
@@ -169,8 +174,7 @@ fn ordered_projections_share_the_same_document_and_syntax_as_direct_parsing() {
 
 #[test]
 fn processor_reuses_the_supplied_tree_and_recovers_from_bad_input() {
-    let options =
-        br#"{"ast":false,"jobs":[{"kind":"plainText","options":{}},{"kind":"unembedReferences"}]}"#;
+    let options = br#"{"jobs":[{"kind":"plainText","options":{}},{"kind":"unembedReferences"}]}"#;
     let processor = create(tfm_processor_create, Some(options));
     let source = "**hello**";
 
@@ -199,9 +203,9 @@ fn processor_reuses_the_supplied_tree_and_recovers_from_bad_input() {
 
 #[test]
 fn processors_reject_document_requests_and_require_a_live_handle() {
-    for (request, path) in [
-        (r#"{"ast":true,"jobs":[]}"#, "$.ast"),
-        (r#"{"ast":false,"syntax":true,"jobs":[]}"#, "$.syntax"),
+    for request in [
+        r#"{"document":"omit","jobs":[]}"#,
+        r#"{"syntax":false,"jobs":[]}"#,
     ] {
         let mut processor = ptr::dangling_mut();
         let error =
@@ -209,7 +213,6 @@ fn processors_reject_document_requests_and_require_a_live_handle() {
 
         assert!(processor.is_null());
         assert_eq!(error["error"]["code"], "invalid_request");
-        assert_eq!(error["error"]["path"], path);
     }
 
     let error = take(unsafe { tfm_process(ptr::null(), ptr::null(), 0) });
@@ -220,7 +223,7 @@ fn processors_reject_document_requests_and_require_a_live_handle() {
 #[test]
 fn prepared_parsers_own_their_grammar_and_options_and_accept_new_inputs() {
     let grammar = create(tfm_grammar_create, Some(CORE_ONLY));
-    let mut options = br#"{"ast":true,"jobs":[]}"#.to_vec();
+    let mut options = br#"{"document":"plain","jobs":[]}"#.to_vec();
     let parser = unsafe { prepare(grammar, &options) };
     options.fill(0);
     unsafe { tfm_grammar_free(grammar) };
@@ -264,12 +267,11 @@ fn invalid_plans_are_rejected_before_publication() {
             &mut parser,
         ));
         assert_eq!(error["error"]["code"], "invalid_request");
-        assert_eq!(error["error"]["path"], "$.syntax");
         assert!(parser.is_null());
 
         for options in [
-            r#"{"ast":true,"jobs":[{"kind":"unknown"}]}"#,
-            r#"{"ast":true,"jobs":[],"source":"unexpected"}"#,
+            r#"{"document":"plain","jobs":[{"kind":"unknown"}]}"#,
+            r#"{"document":"plain","jobs":[],"source":"unexpected"}"#,
             r#"{"jobs":[]}"#,
         ] {
             parser = ptr::dangling_mut();
@@ -284,7 +286,7 @@ fn invalid_plans_are_rejected_before_publication() {
         }
 
         let overlong = json!({
-            "ast": false,
+            "document": "omit",
             "jobs": [{"kind":"extract", "options":{"origin":"x".repeat(2049)}}]
         })
         .to_string();
@@ -305,7 +307,7 @@ fn invalid_plans_are_rejected_before_publication() {
 #[test]
 fn empty_projection_jobs_return_a_json_array_after_parse_errors() {
     let grammar = create(tfm_grammar_create, None);
-    let parser = unsafe { prepare(grammar, br#"{"ast":false,"jobs":[]}"#) };
+    let parser = unsafe { prepare(grammar, br#"{"document":"omit","jobs":[]}"#) };
 
     unsafe {
         let error = take(tfm_parse_prepared(ptr::null(), ptr::null(), 0, 0));
@@ -327,7 +329,7 @@ fn empty_projection_jobs_return_a_json_array_after_parse_errors() {
 }
 
 #[test]
-fn standalone_consumers_match_projections_after_the_parser_is_freed() {
+fn processors_match_projections_after_the_parser_is_freed() {
     let grammar = create(tfm_grammar_create, None);
     let user = "00000000-0000-0000-0000-000000000001";
     let file = "00000000-0000-0000-0000-000000000002";
@@ -336,7 +338,7 @@ fn standalone_consumers_match_projections_after_the_parser_is_freed() {
         format!(r#"**!{{"type":"user","id":"{user}","raw":"@alice"}}** {origin}/files/{file}"#);
     let options = json!({"origin": origin});
     let request = json!({
-        "ast": false,
+        "document": "omit",
         "jobs": [{"kind": "extract", "options": options}, {"kind": "plainText", "options": options}]
     })
     .to_string();
@@ -351,119 +353,112 @@ fn standalone_consumers_match_projections_after_the_parser_is_freed() {
     let projected: Value = serde_json::from_slice(results).unwrap();
     unsafe { tfm_grammar_free(grammar) };
 
-    let options = serde_json::to_vec(&options).unwrap();
-    let extractor = create(tfm_extractor_create, Some(&options));
-    let renderer = create(tfm_renderer_create, Some(&options));
-    drop(options);
-    let default_extractor = create(tfm_extractor_create, None);
-    unsafe {
-        for handle in [extractor, default_extractor, extractor] {
-            let extraction = take(tfm_extract(handle, ast.as_ptr(), ast.len()));
-            let result = &extraction["ok"];
-            assert_eq!(result["references"]["mentions"], json!([user]));
-            if handle == extractor {
-                assert_eq!(result, &projected[0]);
-                assert_eq!(result["attachments"], json!([file]));
-                assert_eq!(result["messageMarkdown"], "**@alice** [添付ファイル]");
-            } else {
-                assert_eq!(result["attachments"], json!([]));
-            }
-        }
-        tfm_extractor_free(default_extractor);
-        tfm_extractor_free(extractor);
-        let text = tfm_render(renderer, ast.as_ptr(), ast.len());
-        tfm_renderer_free(renderer);
-        let text = take(text);
-        assert_eq!(text["ok"], projected[1]);
-        assert_eq!(text["ok"], "@alice [添付ファイル]");
+    let jobs = json!({"jobs":[
+        {"kind":"extract","options":options},
+        {"kind":"plainText","options":options},
+        {"kind":"extract","options":{}}
+    ]})
+    .to_string();
+    let processor = create(tfm_processor_create, Some(jobs.as_bytes()));
+    drop(jobs);
+
+    for _ in 0..2 {
+        let results = unsafe { process_results(processor, &ast) };
+        assert_eq!(results[0], projected[0]);
+        assert_eq!(results[0]["references"]["mentions"], json!([user]));
+        assert_eq!(results[0]["attachments"], json!([file]));
+        assert_eq!(results[0]["messageMarkdown"], "**@alice** [添付ファイル]");
+        assert_eq!(results[1], projected[1]);
+        assert_eq!(results[1], "@alice [添付ファイル]");
+        assert_eq!(results[2]["attachments"], json!([]));
     }
+
+    unsafe { tfm_processor_free(processor) };
 }
 
+unsafe fn process_results(processor: *const TfmProcessor, ast: &[u8]) -> Value {
+    let response = bytes(unsafe { tfm_process(processor, ast.as_ptr(), ast.len()) });
+    let (document, syntax, results) = reply_sections(&response);
+    assert!(document.is_empty() && syntax.is_empty());
+    serde_json::from_slice(results).unwrap()
+}
+
+const EXTRACT_AND_RENDER: &[u8] =
+    br#"{"jobs":[{"kind":"extract","options":{}},{"kind":"plainText","options":{}}]}"#;
+
 #[test]
-fn standalone_consumers_follow_the_supplied_ast_for_the_same_source() {
+fn processors_follow_the_supplied_ast_for_the_same_source() {
     let source = r#"!{"type":"user","id":"00000000-0000-0000-0000-000000000001","raw":"@alice"}"#;
-    let extractor = create(tfm_extractor_create, None);
-    let renderer = create(tfm_renderer_create, None);
+    let processor = create(tfm_processor_create, Some(EXTRACT_AND_RENDER));
+
     unsafe {
         for (config, expected) in [(Some(CORE_ONLY), source), (None, "@alice")] {
             let grammar = create(tfm_grammar_create, config);
             let ast = bytes(tfm_parse(grammar, source.as_ptr(), source.len(), 1));
             tfm_grammar_free(grammar);
 
-            let extracted = take(tfm_extract(extractor, ast.as_ptr(), ast.len()));
-            let rendered = take(tfm_render(renderer, ast.as_ptr(), ast.len()));
-            assert_eq!(extracted["ok"]["messageMarkdown"], expected);
-            assert_eq!(rendered["ok"], expected);
+            let results = process_results(processor, &ast);
+            assert_eq!(results[0]["messageMarkdown"], expected);
+            assert_eq!(results[1], expected);
         }
-        tfm_extractor_free(extractor);
-        tfm_renderer_free(renderer);
+
+        tfm_processor_free(processor);
     }
 }
 
 #[test]
-fn consumer_creation_rejects_bad_options_and_clears_output_slots() {
-    let unknown = br#"{"whitespace":"preserve"}"#;
-    let overlong = json!({"origin": "x".repeat(2049)}).to_string();
-    let mut extractor = ptr::dangling_mut();
-    let mut renderer = ptr::dangling_mut();
+fn processor_creation_rejects_bad_options_and_clears_output_slots() {
+    let unknown = br#"{"jobs":[{"kind":"extract","options":{"whitespace":"preserve"}}]}"#;
+    let overlong =
+        json!({"jobs":[{"kind":"plainText","options":{"origin": "x".repeat(2049)}}]}).to_string();
+    let mut processor = ptr::dangling_mut();
+
     unsafe {
-        let reply = take(tfm_extractor_create(
+        let reply = take(tfm_processor_create(
             unknown.as_ptr(),
             unknown.len(),
-            &mut extractor,
+            &mut processor,
         ));
         assert_eq!(reply["error"]["code"], "invalid_request");
-        assert!(extractor.is_null());
-        let reply = take(tfm_renderer_create(
+        assert!(processor.is_null());
+
+        processor = ptr::dangling_mut();
+        let reply = take(tfm_processor_create(
             overlong.as_ptr(),
             overlong.len(),
-            &mut renderer,
+            &mut processor,
         ));
         assert_eq!(reply["error"]["code"], "resource_limit");
         assert_eq!(reply["error"]["resource"], "origin_bytes");
         assert_eq!(reply["error"]["limit"], 2048);
         assert_eq!(reply["error"]["actual"], 2049);
-        assert!(renderer.is_null());
-        tfm_extractor_free(extractor);
-        tfm_renderer_free(renderer);
+        assert!(processor.is_null());
     }
 }
 
 #[test]
-fn standalone_calls_validate_the_document_and_recover_after_errors() {
+fn processors_validate_the_document_and_recover_after_errors() {
     let grammar = create(tfm_grammar_create, None);
     let source = b"one\n\ntwo";
     let ast = bytes(unsafe { tfm_parse(grammar, source.as_ptr(), source.len(), 0) });
     unsafe { tfm_grammar_free(grammar) };
     let mut invalid = ast.clone();
     record::END_BYTE.put(&mut invalid[header::SIZE..], 100);
-    let extractor = create(tfm_extractor_create, None);
-    let renderer = create(tfm_renderer_create, Some(br#"{"whitespace":"preserve"}"#));
-    let collapsed = create(tfm_renderer_create, None);
+    let options = br#"{"jobs":[{"kind":"extract","options":{}},{"kind":"plainText","options":{"whitespace":"preserve"}},{"kind":"plainText","options":{}}]}"#;
+    let processor = create(tfm_processor_create, Some(options));
+
     unsafe {
-        let reply = take(tfm_extract(ptr::null(), ast.as_ptr(), ast.len()));
-        assert_eq!(reply["error"]["code"], "not_configured");
-        let reply = take(tfm_render(renderer, b"a\xff".as_ptr(), 2));
+        let reply = take(tfm_process(processor, b"a\xff".as_ptr(), 2));
         assert_eq!(reply["error"]["code"], "invalid_document");
-        for reply in [
-            tfm_extract(extractor, invalid.as_ptr(), invalid.len()),
-            tfm_render(renderer, invalid.as_ptr(), invalid.len()),
-        ] {
-            let reply = take(reply);
-            assert_eq!(reply["error"]["code"], "invalid_document");
-            assert_eq!(reply["error"]["path"], "$.children[0]");
-        }
-        let reply = take(tfm_extract(extractor, ast.as_ptr(), ast.len()));
-        assert_eq!(reply["ok"]["messageMarkdown"], "one\n\ntwo");
-        let text = take(tfm_render(renderer, ast.as_ptr(), ast.len()));
-        assert!(text["ok"].as_str().unwrap().contains('\n'));
-        assert_eq!(
-            take(tfm_render(collapsed, ast.as_ptr(), ast.len()))["ok"],
-            "one two"
-        );
-        tfm_extractor_free(extractor);
-        tfm_renderer_free(renderer);
-        tfm_renderer_free(collapsed);
+        let reply = take(tfm_process(processor, invalid.as_ptr(), invalid.len()));
+        assert_eq!(reply["error"]["code"], "invalid_document");
+        assert_eq!(reply["error"]["path"], "$.children[0]");
+
+        let results = process_results(processor, &ast);
+        assert_eq!(results[0]["messageMarkdown"], "one\n\ntwo");
+        assert!(results[1].as_str().unwrap().contains('\n'));
+        assert_eq!(results[2], "one two");
+        tfm_processor_free(processor);
     }
 }
 
@@ -526,13 +521,14 @@ fn invalid_calls_preserve_error_details_and_allow_reuse() {
 #[test]
 fn handles_can_be_read_concurrently() {
     let grammar = TfmGrammar(presets::traq::v1::grammar().clone());
-    let extractor = TfmExtractor(wire::create_extractor(None).unwrap());
-    let renderer = TfmRenderer(wire::create_renderer(None).unwrap());
-    let options = r#"{"ast":true,"jobs":[{"kind":"plainText","options":{}}]}"#;
+    let processor = TfmProcessor(
+        wire::DocumentProcessor::prepare(std::str::from_utf8(EXTRACT_AND_RENDER).unwrap()).unwrap(),
+    );
+    let options = r#"{"document":"plain","jobs":[{"kind":"plainText","options":{}}]}"#;
     let parser = grammar.prepare(options).unwrap();
 
     std::thread::scope(|scope| {
-        let (grammar, parser, extractor, renderer) = (&grammar, &parser, &extractor, &renderer);
+        let (grammar, parser, processor) = (&grammar, &parser, &processor);
 
         for (source, text) in [
             ("one", "one"),
@@ -544,11 +540,9 @@ fn handles_can_be_read_concurrently() {
                 let ast = bytes(unsafe { tfm_parse(grammar, source.as_ptr(), source.len(), 0) });
                 assert_eq!(wire::binary::decode(&ast).unwrap().source(), source);
 
-                let extracted = take(unsafe { tfm_extract(extractor, ast.as_ptr(), ast.len()) });
-                assert_eq!(extracted["ok"]["messageMarkdown"], source);
-
-                let rendered = take(unsafe { tfm_render(renderer, ast.as_ptr(), ast.len()) });
-                assert_eq!(rendered["ok"], text);
+                let processed = unsafe { process_results(processor, &ast) };
+                assert_eq!(processed[0]["messageMarkdown"], source);
+                assert_eq!(processed[1], text);
 
                 let response =
                     bytes(unsafe { tfm_parse_prepared(parser, source.as_ptr(), source.len(), 0) });

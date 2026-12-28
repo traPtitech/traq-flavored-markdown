@@ -2,8 +2,8 @@ package traqruntime
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -18,8 +18,8 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 		Name: "test.plain-text",
 		ID:   strings.Repeat("0", len(processingExtensionID)),
 		Exports: map[string]spi.Signature{
-			"configure_renderer": {Results: []string{"i32"}},
-			"render":             {Results: []string{"i32"}},
+			"configure_processor": {Results: []string{"i32"}},
+			"process":             {Results: []string{"i32"}},
 		},
 	}
 
@@ -87,7 +87,7 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	session, err := base.OpenExtension(ctx, extension, operationConfigureRenderer, PlainTextRendererOptions{})
+	session, err := base.OpenExtension(ctx, extension, operationConfigureProcessor, map[string]any{"jobs": []any{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,15 +99,17 @@ func TestRuntimeWithAnotherExtension(t *testing.T) {
 		t.Fatalf("expected an out-of-contract operation error, got %v", err)
 	}
 
-	result, err := spi.CallDocument(ctx, session, operationRender, document, func(raw []byte) (int, error) {
+	result, err := spi.CallDocument(ctx, session, operationProcess, document, func(raw []byte) (int, error) {
 		if err := session.CheckOpen(ctx); err != nil {
 			return 0, err
 		}
-		var text string
-		err := json.Unmarshal(raw, &text)
-		return len(text), err
+		if !bytes.HasPrefix(raw, []byte("TFMR")) {
+			return 0, fmt.Errorf("expected a processing frame, got %q", raw)
+		}
+
+		return len(raw), nil
 	})
-	if err != nil || result != 0 {
-		t.Fatalf("render length = %d, error = %v", result, err)
+	if err != nil || result == 0 {
+		t.Fatalf("reply length = %d, error = %v", result, err)
 	}
 }

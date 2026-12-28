@@ -2,6 +2,7 @@ package jp.traq.markdown.sdk
 
 import jp.traq.markdown.core.Document
 import jp.traq.markdown.sdk.spi.DocumentConsumer
+import jp.traq.markdown.sdk.spi.DocumentMode
 import jp.traq.markdown.sdk.spi.RuntimeBinding
 import jp.traq.markdown.sdk.spi.RuntimeSession
 import kotlinx.serialization.json.JsonElement
@@ -23,13 +24,13 @@ open class Output<T> internal constructor(
 class AstOutput internal constructor() :
     Output<Document>(
         output { plan ->
-            plan.requireDocument(DocumentOutput.PLAIN)
+            plan.requireDocument(DocumentMode.PLAIN)
             plan.host { checkNotNull(it.document) }
         },
     ) {
         fun withSyntax(): Output<SyntaxDocument> =
             output { plan ->
-                plan.requireDocument(DocumentOutput.WITH_SYNTAX)
+                plan.requireDocument(DocumentMode.WITH_SYNTAX)
                 plan.host { it.document as SyntaxDocument }
             }
     }
@@ -68,27 +69,21 @@ internal class Slot<T>(
     fun read(call: Evaluation): T = call.values[index] as T
 }
 
-internal enum class DocumentOutput {
-    OMIT,
-    PLAIN,
-    WITH_SYNTAX,
-}
-
 internal class OutputPlan(
     val owner: RuntimeSession,
 ) {
     private val slots = mutableMapOf<Definition<*>, Int>()
     val size: Int get() = slots.size
-    var document = DocumentOutput.OMIT
+    var document = DocumentMode.OMIT
         private set
 
-    val syntax get() = document == DocumentOutput.WITH_SYNTAX
+    val syntax get() = document == DocumentMode.WITH_SYNTAX
 
     val jobs = mutableListOf<JsonObject>()
     val decoders = mutableListOf<(Evaluation, JsonElement, String) -> Unit>()
     val steps = mutableListOf<(Evaluation) -> Unit>()
 
-    fun requireDocument(output: DocumentOutput) {
+    fun requireDocument(output: DocumentMode) {
         document = maxOf(document, output)
     }
 

@@ -14,10 +14,9 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     ptr, slice,
 };
-use traq_markdown_grammar::{CompiledRules, Document, presets};
-use traq_markdown_processing::{extraction::MessageExtractor, rendering::PlainTextRenderer};
+use traq_markdown_grammar::{CompiledRules, presets};
 use traq_markdown_wire::{
-    self as wire, Output, ProjectionConsumers, ProjectionOptions, ProjectionPlan, limits::MAX_INPUT,
+    self as wire, Output, ParserOptions, ProjectionConsumers, ProjectionPlan, limits::MAX_INPUT,
 };
 
 /// Opaque to the caller. All mutable parse state is local to each call.
@@ -30,7 +29,7 @@ pub struct TfmParser {
 
 impl TfmGrammar {
     fn prepare(&self, source: &str) -> Result<TfmParser, Error> {
-        let options = ProjectionOptions::decode(source)?;
+        let options = ParserOptions::decode(source)?;
         let plan = ProjectionConsumers::new().prepare(options)?;
 
         Ok(TfmParser {
@@ -41,10 +40,6 @@ impl TfmGrammar {
 }
 
 pub struct TfmProcessor(wire::DocumentProcessor);
-
-pub struct TfmExtractor(MessageExtractor);
-
-pub struct TfmRenderer(PlainTextRenderer);
 
 fn respond(operation: impl FnOnce(&mut Output) -> Result<(), Error>) -> TfmBuffer {
     // Handles are immutable. Creation publishes the handle last.
@@ -188,8 +183,8 @@ pub unsafe extern "C" fn tfm_grammar_free(grammar: *mut TfmGrammar) {
     unsafe { free_handle(grammar) };
 }
 
-/// Prepares an immutable parser from ProjectionOptions JSON with ast, optional
-/// syntax and ordered jobs. syntax=true requires ast=true.
+/// Prepares an immutable parser from ParserOptions JSON with ordered jobs
+/// and a document mode of "omit", "plain", or "withSyntax".
 /// Success returns {"ok":null} and writes a new handle. Failure writes NULL.
 ///
 /// # Safety
@@ -326,25 +321,8 @@ pub unsafe extern "C" fn tfm_parse_prepared(
     }
 }
 
-/// # Safety
-/// Keep the consumer and document byte range live and immutable during this call.
-unsafe fn with_document<T>(
-    consumer: *const T,
-    data: *const u8,
-    len: usize,
-    operation: impl FnOnce(&mut Output, &T, &Document),
-) -> TfmBuffer {
-    respond(|output| {
-        // SAFETY: The host keeps the handle and byte range alive for this call.
-        let consumer = unsafe { consumer.as_ref() }.ok_or_else(Error::not_configured)?;
-        let document = wire::binary::decode(unsafe { input_bytes(data, len)? })?;
-        operation(output, consumer, &document);
-        Ok(())
-    })
-}
-
-/// Prepares ordered jobs for existing TFMB documents. Pass ProjectionOptions
-/// JSON with ast=false and syntax=false. Success writes a new handle and
+/// Prepares ordered jobs for existing TFMB documents. Pass ProcessorOptions
+/// JSON with a jobs array. Success writes a new handle and
 /// returns {"ok":null}. Failure writes NULL.
 ///
 /// # Safety
@@ -382,17 +360,15 @@ pub unsafe extern "C" fn tfm_process(
     document: *const u8,
     document_len: usize,
 ) -> TfmBuffer {
-    // SAFETY: The host supplies the borrows required by with_document.
-    unsafe {
-        with_document(
-            processor,
-            document,
-            document_len,
-            |output, processor, document| {
-                output.reply_binary(processor.0.process(document));
-            },
-        )
-    }
+    respond(|output| {
+        // SAFETY: The host keeps the handle and byte range alive for this call.
+        let processor = unsafe { processor.as_ref() }.ok_or_else(Error::not_configured)?;
+        let bytes = unsafe { input_bytes(document, document_len)? };
+        let document = wire::binary::decode(bytes)?;
+
+        output.reply_binary(processor.0.process(&document));
+        Ok(())
+    })
 }
 
 /// # Safety
@@ -402,125 +378,6 @@ pub unsafe extern "C" fn tfm_process(
 pub unsafe extern "C" fn tfm_processor_free(processor: *mut TfmProcessor) {
     // SAFETY: The host transfers exclusive ownership of the processor.
     unsafe { free_handle(processor) };
-}
-
-/// Pass (NULL, 0) for defaults or a UTF-8 JSON options object with "origin".
-/// Success returns {"ok":null} and writes a new handle. Failure writes NULL.
-///
-/// # Safety
-/// A non-null out_extractor must be a writable, aligned slot distinct from
-/// options. Non-null options must be readable and immutable for options_len bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tfm_extractor_create(
-    options: *const u8,
-    options_len: usize,
-    out_extractor: *mut *mut TfmExtractor,
-) -> TfmBuffer {
-    // SAFETY: The host supplies the input and output slot required by create_handle.
-    unsafe {
-        create_handle(
-            options,
-            options_len,
-            out_extractor,
-            "out_extractor is required",
-            |source| wire::create_extractor(source).map(TfmExtractor),
-        )
-    }
-}
-
-/// Consumes a standalone TFMB document and returns a MessageExtraction with messageMarkdown,
-/// attachments, citations and references.
-///
-/// # Safety
-/// Keep the extractor and document byte range live and immutable during this call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tfm_extract(
-    extractor: *const TfmExtractor,
-    document: *const u8,
-    document_len: usize,
-) -> TfmBuffer {
-    // SAFETY: The host supplies the borrows required by with_document.
-    unsafe {
-        with_document(
-            extractor,
-            document,
-            document_len,
-            |output, extractor, document| {
-                output.reply(
-                    &extractor
-                        .0
-                        .extract(document)
-                        .map_err(wire::processing_error),
-                );
-            },
-        )
-    }
-}
-
-/// # Safety
-/// Pass NULL or a live extractor returned by tfm_extractor_create exactly once,
-/// after all calls using it have completed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tfm_extractor_free(extractor: *mut TfmExtractor) {
-    // SAFETY: The host transfers exclusive ownership of the extractor.
-    unsafe { free_handle(extractor) };
-}
-
-/// Pass (NULL, 0) for defaults or a UTF-8 JSON options object with "origin"
-/// and "whitespace". Success returns {"ok":null} and writes a new handle.
-/// Failure writes NULL.
-///
-/// # Safety
-/// A non-null out_renderer must be a writable, aligned slot distinct from
-/// options. Non-null options must be readable and immutable for options_len bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tfm_renderer_create(
-    options: *const u8,
-    options_len: usize,
-    out_renderer: *mut *mut TfmRenderer,
-) -> TfmBuffer {
-    // SAFETY: The host supplies the input and output slot required by create_handle.
-    unsafe {
-        create_handle(
-            options,
-            options_len,
-            out_renderer,
-            "out_renderer is required",
-            |source| wire::create_renderer(source).map(TfmRenderer),
-        )
-    }
-}
-
-/// Consumes a standalone TFMB document and returns plain text as a JSON string in ok.
-///
-/// # Safety
-/// Keep the renderer and document byte range live and immutable during this call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tfm_render(
-    renderer: *const TfmRenderer,
-    document: *const u8,
-    document_len: usize,
-) -> TfmBuffer {
-    // SAFETY: The host supplies the borrows required by with_document.
-    unsafe {
-        with_document(
-            renderer,
-            document,
-            document_len,
-            |output, renderer, document| {
-                output.reply(&renderer.0.render(document).map_err(wire::processing_error));
-            },
-        )
-    }
-}
-
-/// # Safety
-/// Pass NULL or a live renderer returned by tfm_renderer_create exactly once,
-/// after all calls using it have completed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tfm_renderer_free(renderer: *mut TfmRenderer) {
-    // SAFETY: The host transfers exclusive ownership of the renderer.
-    unsafe { free_handle(renderer) };
 }
 
 /// # Safety

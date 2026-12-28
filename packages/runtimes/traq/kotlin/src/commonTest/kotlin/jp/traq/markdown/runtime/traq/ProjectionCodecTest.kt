@@ -51,9 +51,9 @@ class ProjectionCodecTest {
             preparedGrammar { options ->
                 preparations++
                 val request = Json.parseToJsonElement(options.decodeToString()).jsonObject
-                assertFalse(request.getValue("ast").jsonPrimitive.boolean)
+                assertEquals("omit", request.getValue("document").jsonPrimitive.content)
                 assertFalse("source" in request)
-                assertFalse(request["syntax"]?.jsonPrimitive?.boolean == true)
+                assertFalse("syntax" in request)
                 val jobs = request.getValue("jobs").jsonArray
                 assertEquals(
                     listOf("extract", "plainText"),
@@ -111,15 +111,10 @@ class ProjectionCodecTest {
     }
 
     @Test
-    fun syntaxRequestsRequireTheDocument() {
-        assertFailsWith<IllegalArgumentException> {
-            projectionOptions(includeDocument = false, includeSyntax = true, jobs = emptyList())
-        }
-
-        val request = projectionOptions(includeDocument = true, includeSyntax = true, jobs = emptyList())
+    fun syntaxRequestsUseOneDocumentMode() {
+        val request = projectionOptions(emptyList(), DocumentMode.WITH_SYNTAX)
         val fields = Json.parseToJsonElement(request.decodeToString()).jsonObject
-        assertTrue(fields.getValue("ast").jsonPrimitive.boolean)
-        assertTrue(fields.getValue("syntax").jsonPrimitive.boolean)
+        assertEquals("withSyntax", fields.getValue("document").jsonPrimitive.content)
         assertTrue(fields.getValue("jobs").jsonArray.isEmpty())
     }
 

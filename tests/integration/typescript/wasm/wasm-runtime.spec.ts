@@ -209,7 +209,6 @@ async function rawParser() {
       output_ptr: () => number
       parse: (mode: number) => number
       parse_with_syntax: (mode: number) => number
-      project_document: (mode: number) => number
       prepare_parser: (id: number) => number
       parse_prepared: (id: number, mode: number) => number
       drop_parser: (id: number) => number
@@ -222,7 +221,6 @@ async function rawParser() {
       | 'configure'
       | 'parse'
       | 'parse_with_syntax'
-      | 'project_document'
       | 'prepare_parser'
       | 'parse_prepared'
       | 'drop_parser',
@@ -278,12 +276,10 @@ test('syntax and native outputs use the same text in both parse modes', async ()
   const jobs = [{ kind: 'unembedReferences' }]
   call('configure', JSON.stringify(v1.configuration()))
 
-  const project = (ast: boolean, mode: number) =>
-    call(
-      'project_document',
-      JSON.stringify({ source, ast, syntax: true, jobs }),
-      mode
-    )
+  const options = JSON.stringify({ document: 'withSyntax', jobs })
+  expect(call('prepare_parser', options, 1).ok.contractId).toBe(
+    artifact.contractId
+  )
 
   const sections = (frame: Uint8Array) => {
     const header = new DataView(frame.buffer, frame.byteOffset, frame.length)
@@ -299,11 +295,9 @@ test('syntax and native outputs use the same text in both parse modes', async ()
     }
   }
 
-  expect(project(false, 0).error.path).toBe('$.syntax')
-
   for (const mode of [0, 1]) {
     const direct = sections(call('parse_with_syntax', source, mode).binary)
-    const mixed = sections(project(true, mode).binary)
+    const mixed = sections(call('parse_prepared', source, 1, mode).binary)
 
     expect(direct.results).toBe('')
     expect(direct.syntax.length).toBeGreaterThan(0)
@@ -315,8 +309,8 @@ test('syntax and native outputs use the same text in both parse modes', async ()
 test('one grammar runs independent prepared outputs against raw Markdown', async () => {
   const { call } = await rawParser()
   const grammar = JSON.stringify(v1.configuration())
-  const text = { ast: false, jobs: [{ kind: 'plainText', options: {} }] }
-  const mixed = { ...text, ast: true, syntax: true }
+  const text = { document: 'omit', jobs: [{ kind: 'plainText', options: {} }] }
+  const mixed = { ...text, document: 'withSyntax' }
   const prepare = (id: number, options: unknown) =>
     call('prepare_parser', JSON.stringify(options), id)
   const parse = (id: number, source: string, mode = 0) =>
@@ -327,7 +321,9 @@ test('one grammar runs independent prepared outputs against raw Markdown', async
   expect(prepare(0, text).error.code).toBe('invalid_request')
   expect(prepare(1, text).ok.contractId).toBe(artifact.contractId)
   expect(prepare(2, mixed).ok.contractId).toBe(artifact.contractId)
-  expect(prepare(2, { ...text, syntax: true }).error.path).toBe('$.syntax')
+  expect(prepare(2, { ...text, document: 'invalid' }).error.code).toBe(
+    'invalid_request'
+  )
   expect(parse(2, 'bad mode', 2).error.code).toBe('invalid_mode')
 
   for (const source of ['**猫**', '# hello', 'a\0b']) {
@@ -336,11 +332,8 @@ test('one grammar runs independent prepared outputs against raw Markdown', async
         [2, mixed],
         [1, text]
       ] as const) {
-        const expected = call(
-          'project_document',
-          JSON.stringify({ source, ...options }),
-          mode
-        )
+        expect(prepare(3, options).ok.contractId).toBe(artifact.contractId)
+        const expected = parse(3, source, mode)
         expect(expected.binary).toBeInstanceOf(Uint8Array)
         expect(parse(id, source, mode).binary).toEqual(expected.binary)
       }
@@ -362,7 +355,7 @@ test('evicted plans can be restored without displacing a recently used parser', 
   const { call } = await rawParser()
   call('configure', JSON.stringify(v1.configuration()))
   const options = JSON.stringify({
-    ast: false,
+    document: 'omit',
     jobs: [{ kind: 'unembedReferences' }]
   })
   const prepare = (id: number) => {

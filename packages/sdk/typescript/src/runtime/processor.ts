@@ -34,11 +34,7 @@ export function prepareProcessor<T>(
     const transport = runtime.openExtension(
       extension,
       operations.configureProcessor,
-      {
-        ast: false,
-        syntax: false,
-        jobs
-      }
+      { jobs }
     )
 
     return {

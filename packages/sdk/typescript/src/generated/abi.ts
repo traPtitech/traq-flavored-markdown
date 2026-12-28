@@ -135,6 +135,7 @@ export const isWireError = (value: unknown): value is WireError =>
 export const operations = Object.freeze({
   configureGrammar: {
     name: 'configureGrammar',
+    native: true,
     export: 'configure_grammar',
     input: 'json',
     params: [],
@@ -144,6 +145,7 @@ export const operations = Object.freeze({
   },
   parse: {
     name: 'parse',
+    native: true,
     export: 'parse',
     input: 'text',
     params: ['i32'],
@@ -152,6 +154,7 @@ export const operations = Object.freeze({
   },
   parseWithSyntax: {
     name: 'parseWithSyntax',
+    native: true,
     export: 'parse_with_syntax',
     input: 'text',
     params: ['i32'],

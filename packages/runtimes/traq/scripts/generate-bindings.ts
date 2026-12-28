@@ -8,7 +8,10 @@ import {
 } from '../../../../tools/contracts/emitters/source.ts'
 import { readManifest } from '../../../../tools/contracts/io/io.ts'
 import { OutputManifest } from '../../../../tools/contracts/io/output-manifest.ts'
-import { parseArtifactManifest } from '../../../../tools/contracts/model/manifest.ts'
+import {
+  type ArtifactManifest,
+  parseArtifactManifest
+} from '../../../../tools/contracts/model/manifest.ts'
 import {
   repositoryRoot,
   runtimeTraqRoot
@@ -21,6 +24,67 @@ import { exportNodeContracts } from './node-contracts.ts'
 
 const processingExtensionName = 'traq.processing'
 
+// Both entry points must accept the same job variants and decode the same results.
+export function validateProjectionContracts(manifest: ArtifactManifest) {
+  const { prepareParser, configureProcessor, parsePrepared, process } =
+    manifest.abi.operations
+  const results = parsePrepared?.projections
+  if (!results || !process?.projections) {
+    throw new Error('Missing projection results')
+  }
+
+  for (const operation of [prepareParser, configureProcessor]) {
+    const schema =
+      operation?.requestSchema && manifest.processing[operation.requestSchema]
+    const jobs =
+      schema &&
+      schema.definitions.find(def => def.name === 'DocumentProjection')?.shape
+    if (!jobs || jobs.kind !== 'union') {
+      throw new Error('Missing DocumentProjection')
+    }
+
+    const kinds = new Set<string>()
+
+    for (const variant of jobs.variants) {
+      if (variant.kind !== 'object') {
+        throw new Error('Invalid projection variant')
+      }
+      const tag = variant.fields.find(field => field.name === 'kind')?.shape
+      const options = variant.fields.find(
+        field => field.name === 'options'
+      )?.shape
+      if (
+        tag?.kind !== 'literal' ||
+        (options && options.kind !== 'reference')
+      ) {
+        throw new Error('Invalid projection fields')
+      }
+
+      const kind = tag.value
+      const job = results[kind]
+      const existing = process.projections[kind]
+      if (
+        !job ||
+        !existing ||
+        job.options !== options?.name ||
+        existing.options !== job.options ||
+        existing.result !== job.result
+      ) {
+        throw new Error('Inconsistent projection contract for ' + kind)
+      }
+
+      kinds.add(kind)
+    }
+
+    if (
+      kinds.size !== Object.keys(results).length ||
+      kinds.size !== Object.keys(process.projections).length
+    ) {
+      throw new Error('Unexpected projection results')
+    }
+  }
+}
+
 export async function planTraqBindings(input?: string) {
   const manifest = await readManifest(
     input ?? (await exportNodeContracts()),
@@ -32,6 +96,7 @@ export async function planTraqBindings(input?: string) {
     throw new Error('Missing traQ processing limits')
   }
 
+  validateProjectionContracts(manifest)
   const processingOperations = new Set(manifest.processingOperations)
   const processingId = extensionProtocolId(manifest, processingOperations)
   const operations = Object.fromEntries(
@@ -49,19 +114,14 @@ export async function planTraqBindings(input?: string) {
   const names = new Set<string>()
 
   for (const operation of Object.values(operations)) {
-    // Shared configuration requests can also describe a batch of document jobs.
-    if (
-      operation.configuration &&
-      operation.params.length === 0 &&
-      operation.requestSchema
-    ) {
-      names.add(operation.requestSchema)
-    }
-
+    if (operation.requestSchema) names.add(operation.requestSchema)
     if (operation.responseSchema) names.add(operation.responseSchema)
 
-    for (const response of Object.values(operation.projectionResponses ?? {})) {
-      if (response !== 'Text') names.add(response)
+    for (const job of Object.values(operation.projections ?? {})) {
+      if (job.options) names.add(job.options)
+      if (manifest.processing[job.result]?.shape.kind !== 'string') {
+        names.add(job.result)
+      }
     }
   }
 
@@ -73,7 +133,9 @@ export async function planTraqBindings(input?: string) {
     goPackage: 'traqruntime',
     goRoots: roots,
     goNames: {
-      ProjectionOptions: 'wireProjectionOptions',
+      ParserOptions: 'wireParserOptions',
+      ProcessorOptions: 'wireProcessorOptions',
+      DocumentOutput: 'wireDocumentOutput',
       DocumentProjection: 'wireDocumentProjection',
       ReferenceEmbeddingPlan: 'wireReferenceEmbeddingPlan',
       ReferenceEmbeddingCandidate: 'wireReferenceEmbeddingCandidate',
@@ -91,7 +153,9 @@ export async function planTraqBindings(input?: string) {
       internal: [
         'MessageExtractorOptions',
         'PlainTextRendererOptions',
-        'ProjectionOptions',
+        'ParserOptions',
+        'ProcessorOptions',
+        'DocumentOutput',
         'DocumentProjection'
       ]
     })
