@@ -124,6 +124,8 @@ The [shared document codec](../../protocol/crates/wire/src/document.rs) checks
 record offsets, flags, tree shape and byte limits. The [traQ payload codec](../../runtimes/traq/crates/wire/src/binary/payload.rs)
 maps the kind index to a concrete node and selects source-backed text.
 
+The parser contract carries the numeric values for document and inline parsing.
+The TypeScript and Go bindings derive their mode constants from the Rust ABI.
 Each operation names its request, response and projection result schemas.
 The [Rust registry](../../../tools/contracts/rust/src/manifest.rs) records
 both directions when a type has the same declaration for reading and writing.

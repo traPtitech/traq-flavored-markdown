@@ -1,7 +1,7 @@
 //! Run with `cargo run -p markdown-contract-export --example projection`.
 use markdown_contract_export::{
-    AbiContract, ContractSchema, ExportContract, Input, Output, ParserContract, Result, WasmExport,
-    WasmType,
+    AbiContract, ContractSchema, ExportContract, Input, Output, ParseModes, ParserContract, Result,
+    WasmExport, WasmType,
 };
 use schemars::{JsonSchema, generate::Contract};
 
@@ -35,6 +35,10 @@ fn main() -> Result<()> {
         .projection("plainText", None, "Text");
 
     let abi = AbiContract::buffered(
+        ParseModes {
+            document: 0,
+            inline: 1,
+        },
         ContractSchema::of::<AnalysisError>(Contract::Serialize, "$.abi.error", Some("Error"))?,
         [],
         [("project", project)],

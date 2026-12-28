@@ -1,7 +1,7 @@
 use markdown_contract_export::{
     AbiContract, ArtifactContract, ContractSchema, CoreContract, Direction, ExportContract,
-    GrammarCatalogContract, Input, NodeManifest, Output, ParserContract, Provenance, WasmExport,
-    WasmType, write,
+    GrammarCatalogContract, Input, NodeManifest, Output, ParseModes, ParserContract, Provenance,
+    WasmExport, WasmType, write,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -17,6 +17,10 @@ fn example_parser() -> ParserContract {
         .projection("plainText", None, "Text");
 
     let abi = AbiContract::buffered(
+        ParseModes {
+            document: 0,
+            inline: 1,
+        },
         named("Error", json!({"type": "string"})),
         [],
         [("project", operation)],

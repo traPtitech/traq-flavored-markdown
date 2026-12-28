@@ -1,6 +1,6 @@
 // Generated from the Rust wire contract. Do not edit.
 package jp.traq.markdown.runtime.traq
 
-internal const val CONTRACT_ID = "d04974dbdcf2acce6458acad837c79e1460497ed839616af3d9a85108735c116"
+internal const val CONTRACT_ID = "1f51f9eb5006b6f71fa821980b6b38e060bd978d93d9f16ac62c21013bea954f"
 
 internal const val MAX_ORIGIN_BYTES = 2048L

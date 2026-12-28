@@ -7,11 +7,6 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
-const (
-	parseDocumentMode uint64 = iota
-	parseInlineMode
-)
-
 // Parser owns one output plan and shares its grammar with sibling parsers.
 type Parser[T any] struct {
 	plan atomic.Pointer[parsePlan[T]]

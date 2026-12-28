@@ -261,7 +261,15 @@ pub struct Signature {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ParseModes {
+    pub document: u32,
+    pub inline: u32,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AbiContract {
+    pub parse_modes: ParseModes,
     pub operations: BTreeMap<String, Operation>,
     pub exports: BTreeMap<String, Signature>,
     pub error: ContractSchema,
@@ -269,11 +277,13 @@ pub struct AbiContract {
 
 impl AbiContract {
     pub fn buffered<'a>(
+        parse_modes: ParseModes,
         error: ContractSchema,
         transport: impl IntoIterator<Item = WasmExport>,
         operations: impl IntoIterator<Item = (&'a str, Operation)>,
     ) -> crate::Result<Self> {
         let mut abi = Self {
+            parse_modes,
             error,
             operations: BTreeMap::new(),
             exports: BTreeMap::new(),

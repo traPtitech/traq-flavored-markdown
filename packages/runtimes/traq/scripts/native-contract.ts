@@ -24,6 +24,7 @@ export function nativeContractId(manifest: ArtifactManifest): string {
     documentFormat: manifest.documentFormat,
     payloadLayout: manifest.payloadLayout,
     abi: {
+      parseModes: manifest.abi.parseModes,
       error: manifest.abi.error,
       operations,
       configurationReply: null

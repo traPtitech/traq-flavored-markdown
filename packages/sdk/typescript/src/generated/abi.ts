@@ -132,6 +132,8 @@ function validateParsePhase(value: unknown): boolean {
 export const isWireError = (value: unknown): value is WireError =>
   validateWireError(value)
 
+export const parseModes = Object.freeze({ document: 0, inline: 1 } as const)
+
 export const operations = Object.freeze({
   configureGrammar: {
     name: 'configureGrammar',

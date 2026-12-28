@@ -1,7 +1,7 @@
 pub use markdown_contract_export::ParserContract;
-use markdown_contract_export::{AbiContract, ContractSchema, Input, Output};
+use markdown_contract_export::{AbiContract, ContractSchema, Input, Output, ParseModes};
 use markdown_grammar::{GrammarCatalog, GrammarConfiguration};
-use markdown_runtime_wire::{Error, source_syntax::SyntaxRecords};
+use markdown_runtime_wire::{Error, ParseMode, source_syntax::SyntaxRecords};
 use schemars::generate::Contract;
 
 mod exports {
@@ -12,6 +12,10 @@ mod exports {
 
 pub fn parser_contract() -> markdown_contract_export::Result<ParserContract> {
     let abi = AbiContract::buffered(
+        ParseModes {
+            document: ParseMode::Document as u32,
+            inline: ParseMode::Inline as u32,
+        },
         ContractSchema::of::<Error>(Contract::Serialize, "$.abi.error", Some("Error"))?,
         [
             exports::input_ptr(),

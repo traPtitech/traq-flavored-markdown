@@ -27,6 +27,7 @@ test('the parser and extension fingerprints track their own operation schemas', 
   const parser: Omit<ParserManifest, 'grammarCatalog'> = {
     documentFormat,
     abi: {
+      parseModes: { document: 0, inline: 1 },
       error: schema('Error', text),
       operations: {
         configureGrammar: {

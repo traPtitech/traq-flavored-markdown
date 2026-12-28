@@ -4,7 +4,7 @@ import type {
   FlatInput
 } from '@traq-flavored-markdown/core/spi'
 
-import { operations } from '../generated/abi.js'
+import { operations, parseModes } from '../generated/abi.js'
 import { MarkdownError, runOperation } from './errors.js'
 import {
   type OutputSession,
@@ -16,6 +16,8 @@ import {
 import { type Output, planOutput } from './output.js'
 import { createSyntaxDocument } from './syntax.js'
 import type { Transport } from './transport.js'
+
+type ParseMode = (typeof parseModes)[keyof typeof parseModes]
 
 export interface Parser<T> extends Disposable {
   parse(source: string): T
@@ -89,7 +91,7 @@ export function compileSession(session: Session): CompiledGrammar {
       restore()
 
       return {
-        parse(source: string, mode: number) {
+        parse(source: string, mode: ParseMode) {
           const invoke = () =>
             transport.call(ops.parsePrepared, source, readReply, id, mode)
           try {
@@ -116,7 +118,7 @@ export function compileSession(session: Session): CompiledGrammar {
 
     const prepared = runOperation('withOutput', prepare)
 
-    function read(source: string, mode: number): ProjectionReply {
+    function read(source: string, mode: ParseMode): ProjectionReply {
       if (prepared) return prepared.parse(source, mode)
       if (syntax) {
         return transport.call(
@@ -133,8 +135,8 @@ export function compileSession(session: Session): CompiledGrammar {
       }
     }
 
-    function parse(source: string, mode: number) {
-      const operation = mode === 0 ? 'parse' : 'parseInline'
+    function parse(source: string, mode: ParseMode) {
+      const operation = mode === parseModes.document ? 'parse' : 'parseInline'
 
       if (closed) {
         throw new MarkdownError(
@@ -160,8 +162,8 @@ export function compileSession(session: Session): CompiledGrammar {
     }
 
     return Object.freeze({
-      parse: (source: string) => parse(source, 0),
-      parseInline: (source: string) => parse(source, 1),
+      parse: (source: string) => parse(source, parseModes.document),
+      parseInline: (source: string) => parse(source, parseModes.inline),
       dispose,
       [Symbol.dispose]: dispose
     })

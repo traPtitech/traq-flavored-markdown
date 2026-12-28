@@ -4,11 +4,13 @@ package markdown
 
 import binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 
-const protocolID = "32523dfc872679bc2cacefe833da9d9f40428c445cb6292495976f08764aa472"
+const protocolID = "9ed38ec7d6c1bcd7abeea2d4557cc98c3b7f4eac0d57f4b5bc2994cac833895b"
 const (
-	maxMessageBytes    = 1048576
-	maxWasmMemoryPages = 512
-	wasmPageBytes      = 65536
+	parseDocumentMode  uint64 = 0
+	parseInlineMode    uint64 = 1
+	maxMessageBytes           = 1048576
+	maxWasmMemoryPages        = 512
+	wasmPageBytes             = 65536
 )
 
 var operationConfigureGrammar = binding.Operation{Name: "configureGrammar", Export: "configure_grammar", Input: "json", Params: []string{}, Result: "configuration", Configuration: true}

@@ -67,6 +67,7 @@ export type Operation = {
 )
 
 type Abi = {
+  parseModes: { document: number; inline: number }
   operations: Record<string, Operation>
   exports: Record<string, Signature>
   error: ResolvedSchema
@@ -265,9 +266,18 @@ function parseProtocol(
   schemaField: 'processing' | 'schemas'
 ): ProtocolManifest {
   const abi = record(input.abi, '$.abi')
+  const modes = record(abi.parseModes, '$.abi.parseModes')
+  const document = integer(modes.document, '$.abi.parseModes.document')
+  const inline = integer(modes.inline, '$.abi.parseModes.inline')
+
+  if (document === inline || Math.max(document, inline) > 0xffffffff) {
+    invalid('$.abi.parseModes')
+  }
+
   const result: ProtocolManifest = {
     documentFormat: parseDocumentFormat(input.documentFormat),
     abi: {
+      parseModes: { document, inline },
       error: parseSchema(abi.error, '$.abi.error'),
       operations: entries(abi.operations, '$.abi.operations', (value, path) => {
         const operation = record(value, path)
