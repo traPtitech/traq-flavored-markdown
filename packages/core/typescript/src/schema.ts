@@ -5,6 +5,7 @@ import {
   type NodeDefinition,
   defineNode,
   isOwnedDefinition,
+  sameNodeStructure,
   validateStructure
 } from './nodes.js'
 import type { DeepReadonly, NodeVariant } from './tree.js'
@@ -102,8 +103,7 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
       const previous = other.#definitions.get(kind)
       if (
         previous &&
-        JSON.stringify(previous.structure) !==
-          JSON.stringify(definition.structure)
+        !sameNodeStructure(previous.structure, definition.structure)
       ) {
         throw new DocumentValidationError('Conflicting node structure: ' + kind)
       }
