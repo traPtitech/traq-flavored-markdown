@@ -1,5 +1,5 @@
 import { closeHistory, undo } from '@tiptap/pm/history'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { markdownPreviewKey } from '../../src/internal/markdown/preview.js'
 import { encodeReference } from '../helpers/references.js'
@@ -12,6 +12,53 @@ import { configure, create } from './previewFixture.js'
 installInputEditorFixture()
 
 describe('Markdown lifecycle', () => {
+  it('keeps the ordered replacements across selection changes', () => {
+    const editor = create(':x: and :y:')
+    configure(editor, { enabled: true, focused: true })
+    const ordered = markdownPreviewKey.getState(editor.state)?.replacements
+
+    expect(ordered?.map(format => format.from)).toEqual([0, 8])
+
+    for (const position of [2, 5, 10, 1]) {
+      editor.commands.setTextSelection(position)
+      expect(markdownPreviewKey.getState(editor.state)?.replacements).toBe(
+        ordered
+      )
+    }
+
+    editor.commands.insertContent('a ')
+    expect(markdownPreviewKey.getState(editor.state)?.replacements).not.toBe(
+      ordered
+    )
+  })
+
+  it('creates guides and caret anchors in the mounted document', () => {
+    const editor = create(':x:\n\n> quoted')
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+
+    try {
+      const owner = frame.contentDocument!
+      editor.unmount()
+      editor.mount(owner.body.appendChild(owner.createElement('div')))
+      const createElement = vi.spyOn(owner, 'createElement')
+
+      configure(editor, { enabled: true, focused: true })
+      editor.commands.setTextSelection(1)
+
+      for (const name of ['caret-anchor', 'container-guide', 'quote-bar']) {
+        const element = editor.view.dom.querySelector('.markdown-input-' + name)
+        expect(element).not.toBeNull()
+        expect(
+          createElement.mock.results.some(result => result.value === element)
+        ).toBe(true)
+      }
+    } finally {
+      editor.unmount()
+      frame.remove()
+    }
+  })
+
   it('reuses unchanged decorations and defers analysis until composition ends', () => {
     const editor = create('**bold** plain')
     configure(editor, { enabled: true, focused: true })

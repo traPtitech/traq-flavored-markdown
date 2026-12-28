@@ -22,6 +22,7 @@ export const markdownPreviewState: StateField<PreviewState> = {
     decorationCache: new Map(),
     syntax: [],
     formats: [],
+    replacements: [],
     widgets: [],
     revealed: []
   }),
@@ -61,6 +62,10 @@ export const markdownPreviewState: StateField<PreviewState> = {
 
       next.formats =
         result.status === 'ready' ? markdownFormats(result.value) : []
+      next.replacements = next.formats
+        .filter(format => format.kind === 'rendered')
+        .sort((a, b) => a.from - b.from || b.to - a.to)
+
       next.syntax = mergeSyntaxRanges(
         next.formats.flatMap(format => format.syntax)
       )
