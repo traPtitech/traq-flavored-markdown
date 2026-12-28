@@ -137,6 +137,26 @@ describe('editing rendered Markdown as source text', () => {
     })
   })
 
+  it('discards input when the browser target has left the editor', () => {
+    const editor = create('**aaa**')
+    const target = document.createRange()
+    target.selectNodeContents(document.createTextNode('detached'))
+
+    const event = new InputEvent('beforeinput', {
+      inputType: 'insertText',
+      data: 'X',
+      bubbles: true,
+      cancelable: true
+    })
+
+    Object.defineProperty(event, 'getTargetRanges', { value: () => [target] })
+    editor.view.dom.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(source(editor)).toBe('**aaa**')
+    expect(undo(editor.state, editor.view.dispatch)).toBe(false)
+  })
+
   it('inserts at the browser target before the clicked selection reaches editor state', () => {
     const editor = create('**aaa** and $x$')
     const { node, offset } = editor.view.domAtPos(4)

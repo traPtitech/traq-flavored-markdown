@@ -1,6 +1,7 @@
 import type { EditorProps } from '@tiptap/pm/view'
 
 import type { MarkdownLineBreakOptions } from '../../types.js'
+import { acceptsBeforeInput } from './editEvents.js'
 import { syncInputSelection } from './selection.js'
 import { createVerticalNavigation } from './verticalNavigation.js'
 
@@ -115,7 +116,7 @@ export function createInputEventHandlers(options: Options) {
         const enter = pendingIOSEnter
         pendingIOSEnter = undefined
 
-        if (options.isComposing() || event.isComposing || !event.cancelable) {
+        if (!acceptsBeforeInput(view, event, options.isComposing)) {
           return false
         }
 

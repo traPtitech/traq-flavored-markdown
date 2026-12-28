@@ -2,8 +2,9 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { type Selection, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
+import { acceptsEditingKey, dispatchInputTransaction } from './editEvents.js'
 import { adjacentPosition } from './graphemes.js'
-import { currentInputSelection } from './selection.js'
+import { currentInputSelection, inputTargetRange } from './selection.js'
 import { verticalCaretMetadata } from './verticalCaret.js'
 
 type Direction = -1 | 1
@@ -137,10 +138,7 @@ export const createVerticalNavigation = () => {
     }
 
     if (
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      !view.editable ||
+      !acceptsEditingKey(view, event) ||
       !view.dom.querySelector('.reference-token') ||
       !view.dom.getClientRects().length
     ) {
@@ -212,24 +210,21 @@ export const createVerticalNavigation = () => {
       return false
     }
 
-    const target = event.getTargetRanges?.()[0]
+    const target = inputTargetRange(view, event, selection)
     if (
       !target ||
-      !view.dom.contains(target.startContainer) ||
-      !view.dom.contains(target.endContainer)
+      (target.from === selection.from && target.to === selection.to)
     ) {
       return false
     }
 
-    const from = view.posAtDOM(target.startContainer, target.startOffset)
-    const to = view.posAtDOM(target.endContainer, target.endOffset)
-    if (from === selection.from && to === selection.to) return false
-
     // ネイティブ入力が参照前の改行をまたいで挿入点を丸めても、移動先に入力する。
     reset()
-    view.dispatch(view.state.tr.insertText(event.data).scrollIntoView())
-    event.preventDefault()
-    return true
+    return dispatchInputTransaction(
+      view,
+      event,
+      view.state.tr.insertText(event.data).scrollIntoView()
+    )
   }
 
   return { insertText, move, reset }

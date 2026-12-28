@@ -8,7 +8,8 @@ import {
 } from '@tiptap/pm/state'
 
 import type { EditorMountOptions } from '../../lifecycle.js'
-import { compositionSafeShortcuts, isComposingInput } from './composition.js'
+import { compositionSafeShortcuts } from './composition.js'
+import { acceptsBeforeInput } from './editEvents.js'
 import { readReferenceAttrs } from './referenceAttrs.js'
 import { syncInputSelection } from './selection.js'
 
@@ -97,9 +98,7 @@ export const referenceNode = <R>(
             beforeinput: (view, event) => {
               if (
                 event.inputType !== 'deleteContentBackward' ||
-                !event.cancelable ||
-                isComposingInput(view, event, isComposing) ||
-                !view.editable
+                !acceptsBeforeInput(view, event, isComposing)
               ) {
                 return false
               }

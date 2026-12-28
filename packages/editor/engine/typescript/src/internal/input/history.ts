@@ -3,7 +3,8 @@ import { closeHistory, history, redo, undo } from '@tiptap/pm/history'
 import { Plugin, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
-import { compositionSafeShortcuts, isComposingInput } from './composition.js'
+import { compositionSafeShortcuts } from './composition.js'
+import { acceptsBeforeInput } from './editEvents.js'
 
 /** Keep each document edit separate from typing on either side of it. */
 export function dispatchEdit(editor: Editor, transaction: Transaction) {
@@ -52,11 +53,7 @@ export const inputHistoryExtension = (
                 return false
               }
 
-              if (
-                !view.editable ||
-                !event.cancelable ||
-                isComposingInput(view, event, isComposing)
-              ) {
+              if (!acceptsBeforeInput(view, event, isComposing)) {
                 return true
               }
 
