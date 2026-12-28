@@ -52,9 +52,10 @@ export const inputDataTransfer = <R>(options: {
       !options.readonly() &&
       selection.$from.doc === view.state.doc
     ) {
-      syncInputSelection(view, selection)
-      if (generation === options.generation() && !options.readonly()) {
-        dispatchEdit(current, view.state.tr.deleteSelection().scrollIntoView())
+      const state = syncInputSelection(view, event, selection)
+
+      if (state && generation === options.generation() && !options.readonly()) {
+        dispatchEdit(current, state.tr.deleteSelection().scrollIntoView())
       }
     }
 
@@ -105,10 +106,10 @@ export const inputDataTransfer = <R>(options: {
 
       event.preventDefault()
       const generation = options.generation()
-      const { doc, selection } = syncInputSelection(view)
+      const state = syncInputSelection(view, event)
 
-      if (generation === options.generation() && !options.readonly()) {
-        transfer(view, data, clampDocumentRange(doc, selection))
+      if (state && generation === options.generation() && !options.readonly()) {
+        transfer(view, data, clampDocumentRange(state.doc, state.selection))
       }
 
       return true

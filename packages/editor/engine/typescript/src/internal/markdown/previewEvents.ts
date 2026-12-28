@@ -8,17 +8,10 @@ import {
   syncInputSelection
 } from '../input/selection.js'
 import { deleteMarkdownSource, enterMarkdownSource } from './editing.js'
-import {
-  type ReadyPreview,
-  markdownPreviewMetadata,
-  readyPreview
-} from './previewState.js'
+import { markdownPreviewMetadata, readyPreview } from './previewState.js'
 
-const acceptsPreviewPointer = (view: EditorView, event: MouseEvent) => {
-  const preview = readyPreview(view.state)
-
-  return (
-    !!preview &&
+function pointerPreview(view: EditorView, event: MouseEvent) {
+  if (
     view.editable &&
     !view.composing &&
     event.button === 0 &&
@@ -26,33 +19,59 @@ const acceptsPreviewPointer = (view: EditorView, event: MouseEvent) => {
     !event.ctrlKey &&
     !event.metaKey &&
     !event.altKey
-  )
+  ) {
+    return readyPreview(view.state)
+  }
 }
 
 const clickedWidget = (view: EditorView, event: MouseEvent) => {
-  if (!acceptsPreviewPointer(view, event)) return
+  const preview = pointerPreview(view, event)
+  if (!preview) return
 
   const widget =
     event.target instanceof Element
       ? event.target.closest<HTMLElement>('.markdown-input-rendered')
       : null
 
-  return widget && view.dom.contains(widget) ? widget : undefined
+  return widget && view.dom.contains(widget) ? { widget, preview } : undefined
 }
 
-const deleteAtInputSelection = (
+function syncPreviewSelection(
   view: EditorView,
-  preview: ReadyPreview,
+  event: Event,
+  selection = currentInputSelection(view)
+) {
+  const state = syncInputSelection(view, event, selection)
+  if (!state) return
+
+  const preview = readyPreview(state)
+  if (!preview || view.composing) {
+    event.preventDefault()
+    return
+  }
+
+  return { state, preview }
+}
+
+function deleteAtInputSelection(
+  view: EditorView,
+  event: Event,
   direction: 'backward' | 'forward'
-) =>
-  view.state.selection instanceof TextSelection
-    ? deleteMarkdownSource(syncInputSelection(view), preview, direction)
-    : undefined
+) {
+  if (!(view.state.selection instanceof TextSelection)) return false
+
+  const current = syncPreviewSelection(view, event)
+  if (!current) return true
+
+  const result = deleteMarkdownSource(current.state, current.preview, direction)
+
+  return result ? dispatchMarkdownEdit(view, event, result) : false
+}
 
 export const markdownPreviewEvents: EditorProps = {
   handleClick: (view, position, event) => {
-    const preview = readyPreview(view.state)
-    if (!preview || !acceptsPreviewPointer(view, event)) return false
+    const preview = pointerPreview(view, event)
+    if (!preview) return false
 
     // Chromium は原文が隠れていると、直後の空白も装飾の先頭に割り当てる。
     let caret = position
@@ -121,26 +140,29 @@ export const markdownPreviewEvents: EditorProps = {
       return false
     }
 
-    const result =
-      event.key === 'ArrowLeft' || event.key === 'ArrowRight'
-        ? enterMarkdownSource(
-            view.state,
-            preview,
-            event.key === 'ArrowLeft' ? 'backward' : 'forward',
-            event.shiftKey
-          )
-        : !event.shiftKey &&
-            (event.key === 'Backspace' || event.key === 'Delete')
-          ? deleteAtInputSelection(
-              view,
-              preview,
-              event.key === 'Backspace' ? 'backward' : 'forward'
-            )
-          : undefined
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const result = enterMarkdownSource(
+        view.state,
+        preview,
+        event.key === 'ArrowLeft' ? 'backward' : 'forward',
+        event.shiftKey
+      )
 
-    if (!result) return false
+      return result ? dispatchMarkdownEdit(view, event, result) : false
+    }
 
-    return dispatchMarkdownEdit(view, event, result)
+    if (
+      !event.shiftKey &&
+      (event.key === 'Backspace' || event.key === 'Delete')
+    ) {
+      return deleteAtInputSelection(
+        view,
+        event,
+        event.key === 'Backspace' ? 'backward' : 'forward'
+      )
+    }
+
+    return false
   },
 
   handleDOMEvents: {
@@ -152,13 +174,12 @@ export const markdownPreviewEvents: EditorProps = {
     },
 
     click: (view, event) => {
-      const widget = clickedWidget(view, event)
-      if (!widget) return false
+      const clicked = clickedWidget(view, event)
+      if (!clicked) return false
 
+      const { widget, preview } = clicked
       const position = view.posAtDOM(widget, 0)
-      const preview = readyPreview(view.state)
-
-      const format = preview?.widgets.find(
+      const format = preview.widgets.find(
         format => toDocumentPosition(format.content.from) === position
       )
 
@@ -214,8 +235,10 @@ export const markdownPreviewEvents: EditorProps = {
             }
           : selection
 
-        const state = syncInputSelection(view, selection)
-        const transaction = state.tr.insertText(event.data, from, to)
+        const current = syncPreviewSelection(view, event, selection)
+        if (!current) return true
+
+        const transaction = current.state.tr.insertText(event.data, from, to)
 
         transaction.setSelection(
           TextSelection.create(transaction.doc, from + event.data.length)
@@ -234,15 +257,11 @@ export const markdownPreviewEvents: EditorProps = {
         return false
       }
 
-      const result = deleteAtInputSelection(
+      return deleteAtInputSelection(
         view,
-        preview,
+        event,
         event.inputType === 'deleteContentBackward' ? 'backward' : 'forward'
       )
-
-      if (!result) return false
-
-      return dispatchMarkdownEdit(view, event, result)
     }
   }
 }

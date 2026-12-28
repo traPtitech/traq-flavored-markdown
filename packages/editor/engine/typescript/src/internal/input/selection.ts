@@ -28,6 +28,7 @@ export const currentInputSelection = (view: EditorView) => {
 
 export const syncInputSelection = (
   view: EditorView,
+  event: Event,
   selection: Selection = currentInputSelection(view)
 ) => {
   // 編集前に同期し、Undo にも DOM の選択位置を保存する。
@@ -35,5 +36,18 @@ export const syncInputSelection = (
     view.dispatch(view.state.tr.setSelection(selection))
   }
 
-  return view.state
+  // 選択範囲の通知先が同期的に文書や選択を切り替えた場合は、元の入力を破棄する。
+  const { state } = view
+
+  if (
+    view.isDestroyed ||
+    !view.editable ||
+    state.doc !== selection.$from.doc ||
+    !state.selection.eq(selection)
+  ) {
+    event.preventDefault()
+    return
+  }
+
+  return state
 }

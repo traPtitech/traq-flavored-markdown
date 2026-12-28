@@ -136,8 +136,12 @@ export function createInputEventHandlers(options: Options) {
         ) {
           event.preventDefault()
 
-          syncInputSelection(view)
-          if (generation !== options.generation()) return true
+          if (
+            !syncInputSelection(view, event) ||
+            generation !== options.generation()
+          ) {
+            return true
+          }
 
           if (enter && options.handleKeyAction(enter)) return true
 

@@ -533,30 +533,66 @@ it.each(['onBeforeInput', 'onKeyDown'] as const)(
   }
 )
 
+function dispatchWhileSwitchingDrafts(event: Event, markdown: boolean) {
+  const { editor } = mounted({
+    document: { key: 1, source: 'draft' },
+    config: markdown ? { markdown: markdownServices } : {}
+  })
+
+  const element = editor.element!
+  const text = element.querySelector('p')!.firstChild!
+  document.getSelection()!.setBaseAndExtent(text, 0, text, 2)
+
+  editor.onChange(({ current }) => {
+    if (current.document.key !== 1) return
+
+    editor.openDocument({ key: 2, source: 'fresh' })
+    editor.setSelection(selection.range(0, 2))
+  })
+
+  element.dispatchEvent(event)
+  expect(event.defaultPrevented).toBe(true)
+  expect(editor.snapshot.document).toMatchObject({ key: 2, source: 'fresh' })
+  expect(editor.undo()).toBe(false)
+}
+
+it.each(['insertText', 'deleteContentBackward', 'deleteContentForward'])(
+  'stops %s if synchronizing the DOM selection opens another draft',
+  inputType => {
+    const event = new InputEvent('beforeinput', {
+      inputType,
+      data: inputType === 'insertText' ? 'X' : null,
+      bubbles: true,
+      cancelable: true
+    })
+
+    dispatchWhileSwitchingDrafts(event, true)
+  }
+)
+
+it.each(['Backspace', 'Delete'])(
+  'stops %s if synchronizing the DOM selection opens another draft',
+  key => {
+    const event = new KeyboardEvent('keydown', {
+      key,
+      keyCode: key === 'Backspace' ? 8 : 46,
+      bubbles: true,
+      cancelable: true
+    })
+
+    dispatchWhileSwitchingDrafts(event, true)
+  }
+)
+
 it.each(['cut', 'paste'])(
   'stops %s if synchronizing the DOM selection opens another draft',
   type => {
-    const { editor } = mounted({ document: { key: 1, source: 'draft' } })
-    const element = editor.element!
-    const text = element.querySelector('p')!.firstChild!
-    document.getSelection()!.setBaseAndExtent(text, 0, text, 2)
-
-    editor.onChange(({ current }) => {
-      if (current.document.key !== 1) return
-
-      editor.openDocument({ key: 2, source: 'fresh' })
-      editor.setSelection(selection.range(0, 2))
-    })
-
     const event = new Event(type, { bubbles: true, cancelable: true })
     Object.defineProperty(event, 'clipboardData', {
       value: { getData: () => 'stale', setData: vi.fn(), files: [] }
     })
 
-    element.dispatchEvent(event)
-    expect(event.defaultPrevented).toBe(true)
-    expect(editor.snapshot.document).toMatchObject({ key: 2, source: 'fresh' })
-    expect(editor.undo()).toBe(false)
+    dispatchWhileSwitchingDrafts(event, false)
   }
 )
 

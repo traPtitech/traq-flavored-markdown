@@ -99,14 +99,14 @@ export const referenceNode = <R>(
                 event.inputType !== 'deleteContentBackward' ||
                 !event.cancelable ||
                 isComposingInput(view, event, isComposing) ||
-                !view.editable ||
-                !reopenReference(editText)(
-                  syncInputSelection(view),
-                  view.dispatch
-                )
+                !view.editable
               ) {
                 return false
               }
+
+              const state = syncInputSelection(view, event)
+              if (!state) return true
+              if (!reopenReference(editText)(state, view.dispatch)) return false
 
               event.preventDefault()
               return true
