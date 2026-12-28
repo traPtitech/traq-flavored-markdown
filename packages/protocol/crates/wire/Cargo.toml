@@ -10,6 +10,7 @@ contracts = ["dep:schemars", "markdown-parser/contracts"]
 
 [dependencies]
 markdown-ast.workspace = true
+markdown-runtime-frame.workspace = true
 markdown-codec.workspace = true
 markdown-parser = { workspace = true, features = ["serde"] }
 schemars = { version = "=1.2.3", optional = true }

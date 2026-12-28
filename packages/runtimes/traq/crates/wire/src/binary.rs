@@ -1,73 +1,27 @@
 //! TFMB documents and TFMR replies share one preorder index for nodes and source facts.
 mod layout;
-pub use markdown_runtime_frame::Layout;
+mod payload;
 mod syntax;
 
-use crate::{
-    SOURCE_TEXT_LAYOUT,
-    limits::{MAX_INPUT, MAX_OUTPUT},
-    nodes::codec,
+use crate::limits::{MAX_INPUT, MAX_OUTPUT};
+use layout::{ElementBudget, KINDS};
+use markdown_ast::{Document, ValidationLimits};
+use markdown_runtime_frame::reply;
+pub use markdown_runtime_frame::{Layout, MAGIC, REPLY_MAGIC};
+use markdown_runtime_wire::{
+    Error, ErrorCode,
+    document::{self, Writer},
 };
-use layout::{ElementBudget, KINDS, PayloadCodec};
-use markdown_ast::{AnyPayload, Document, DocumentBuilder, NodeInput, Span, ValidationLimits};
-use markdown_commonmark_contracts::Text;
-use markdown_runtime_wire::{Error, ErrorCode};
-use std::sync::LazyLock;
 use traq_markdown_grammar::ParsedSyntax;
-
-use markdown_runtime_frame::{
-    EXTERNAL_SOURCE, ROOT, SOURCE_TEXT, compare_utf16, header, header::SIZE as HEADER, record,
-    record::SIZE as RECORD, reply,
-};
-pub use markdown_runtime_frame::{MAGIC, REPLY_MAGIC};
 
 type Result<T> = std::result::Result<T, Error>;
 
 pub fn layout() -> &'static [(String, Layout)] {
-    LazyLock::force(&KINDS).as_slice()
+    KINDS.as_slice()
 }
 
 fn invalid() -> Error {
     Error::new(ErrorCode::InvalidDocument, "invalid binary document")
-}
-
-struct Writer(Vec<u8>);
-
-impl Writer {
-    fn bytes(&mut self, bytes: &[u8]) -> Result<()> {
-        if bytes.len() > MAX_OUTPUT - self.0.len() {
-            return Err(Error::limit(
-                "output_bytes",
-                MAX_OUTPUT,
-                self.0.len().checked_add(bytes.len()),
-            ));
-        }
-
-        self.0.extend_from_slice(bytes);
-        Ok(())
-    }
-
-    fn byte(&mut self, byte: u8) -> Result<()> {
-        self.bytes(&[byte])
-    }
-
-    fn count(&mut self, n: usize) -> Result<()> {
-        self.var(u32::try_from(n).map_err(|_| invalid())?)
-    }
-
-    fn var(&mut self, mut n: u32) -> Result<()> {
-        while n >= 128 {
-            self.byte(n as u8 | 128)?;
-            n >>= 7;
-        }
-
-        self.byte(n as u8)
-    }
-
-    fn string(&mut self, value: &str) -> Result<()> {
-        self.count(value.len())?;
-        self.bytes(value.as_bytes())
-    }
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -115,10 +69,10 @@ impl<'a> Reader<'a> {
 
 /// The caller may supply the original source separately for a parse response.
 pub fn encode(document: &Document, include_source: bool) -> Result<Vec<u8>> {
-    let mut out = Writer(Vec::new());
-    write_document(&mut out, document, include_source)?;
+    let mut out = Writer::new(MAX_OUTPUT);
+    document::write(&mut out, document, include_source, payload::encode)?;
 
-    Ok(out.0)
+    Ok(out.into_bytes())
 }
 
 pub(super) enum ReplyDocument<'a> {
@@ -148,9 +102,7 @@ pub(super) fn encode_projections<T: serde::Serialize>(
                 out.byte(b',')?;
             }
 
-            let remaining = MAX_OUTPUT - out.0.len();
-            markdown_codec::write_json(&mut out.0, &value, remaining)
-                .map_err(|error| Error::encoding(error, MAX_OUTPUT))?;
+            out.json(&value)?;
         }
 
         out.byte(b']')
@@ -162,277 +114,52 @@ fn encode_reply(
     include_source: bool,
     write_results: impl FnOnce(&mut Writer) -> Result<()>,
 ) -> Result<Vec<u8>> {
-    let mut out = Writer(vec![0; reply::SIZE]);
-    reply::MAGIC.put_bytes(&mut out.0, *REPLY_MAGIC);
+    let mut out = Writer::new(MAX_OUTPUT);
+    out.bytes(&[0; reply::SIZE])?;
+    reply::MAGIC.put_bytes(out.as_mut_slice(), *REPLY_MAGIC);
 
     let syntax = match document {
         None => None,
         Some(ReplyDocument::Plain(document)) => {
-            write_document(&mut out, document, include_source)?;
+            document::write(&mut out, document, include_source, payload::encode)?;
             None
         }
         Some(ReplyDocument::WithSyntax(parsed)) => {
-            write_document(&mut out, parsed.document(), include_source)?;
+            document::write(&mut out, parsed.document(), include_source, payload::encode)?;
             Some(parsed)
         }
     };
-    let document_end = out.0.len();
+    let document_end = out.as_slice().len();
 
     if let Some(parsed) = syntax {
         syntax::write(&mut out, parsed)?;
     }
 
-    let syntax_end = out.0.len();
+    let syntax_end = out.as_slice().len();
     write_results(&mut out)?;
-    let results_end = out.0.len();
+    let results_end = out.as_slice().len();
 
-    reply::DOCUMENT.put(&mut out.0, document_end - reply::SIZE);
-    reply::SYNTAX.put(&mut out.0, syntax_end - document_end);
-    reply::RESULTS.put(&mut out.0, results_end - syntax_end);
+    reply::DOCUMENT.put(out.as_mut_slice(), document_end - reply::SIZE);
+    reply::SYNTAX.put(out.as_mut_slice(), syntax_end - document_end);
+    reply::RESULTS.put(out.as_mut_slice(), results_end - syntax_end);
 
-    Ok(out.0)
+    Ok(out.into_bytes())
 }
 
-fn write_document(out: &mut Writer, document: &Document, include_source: bool) -> Result<()> {
-    document
-        .check_limits(ValidationLimits::default())
-        .map_err(|e| Error::validation(&e))?;
-
-    let count = document.node_count();
-    let start = out.0.len();
-    let records = start + HEADER;
-    let base = records + count * RECORD;
-    if base > MAX_OUTPUT {
-        return Err(Error::limit("output_bytes", MAX_OUTPUT, Some(base)));
-    }
-
-    out.0.resize(base, 0);
-    header::MAGIC.put_bytes(&mut out.0[start..], *MAGIC);
-    header::COUNT.put(&mut out.0[start..], count);
-
-    for node in document.nodes() {
-        let (name, data) = codec()
-            .payload_for_encoding(node.data())
-            .ok_or_else(invalid)?;
-        let kind = KINDS
-            .binary_search_by(|(key, _)| compare_utf16(key, name))
-            .map_err(|_| invalid())?;
-        let layout = &KINDS[kind].1;
-        let span = node.span();
-        let parent = node.parent().map_or(ROOT, |n| n.id().index() as u16);
-        let offset = out.0.len() - base;
-        let mut flags = 0;
-
-        if let Some(text) = node.payload::<Text>() {
-            if document.source()[span.start..span.end] == text.value {
-                flags = SOURCE_TEXT;
-            } else {
-                out.string(&text.value)?;
-            }
-        } else if !layout.is_empty_object() {
-            layout.write(out, &serde_json::to_value(data).map_err(|_| invalid())?)?;
-        }
-
-        let record = &mut out.0[records + RECORD * node.id().index()..];
-        record::KIND.put(record, kind as u16);
-        record::PARENT.put(record, parent);
-        record::END.put(record, node.subtree_end() as u16);
-        record::FLAGS.put(record, flags);
-        record::START_BYTE.put(record, span.start);
-        record::END_BYTE.put(record, span.end);
-        record::OFFSET.put(record, offset);
-    }
-
-    let payload_len = out.0.len() - base;
-    header::PAYLOAD.put(&mut out.0[start..], payload_len);
-    let source = document.source().as_bytes();
-    header::SOURCE.put(
-        &mut out.0[start..],
-        if include_source {
-            source.len()
-        } else {
-            EXTERNAL_SOURCE
-        },
-    );
-
-    if include_source {
-        out.bytes(source)?;
-    }
-
-    Ok(())
-}
-
-fn payload(
-    record: &[u8],
-    source: &str,
-    span: Span,
-    bytes: &[u8],
-    elements: &mut ElementBudget,
-) -> Result<AnyPayload> {
-    let (name, layout) = KINDS
-        .get(record::KIND.get(record) as usize)
-        .ok_or_else(invalid)?;
-    let mut input = Reader(bytes);
-    let data = match record::FLAGS.get(record) {
-        0 if name == SOURCE_TEXT_LAYOUT.kind => AnyPayload::new(Text {
-            value: input.string()?.to_owned(),
-        }),
-        0 => codec()
-            .decode_payload(name, layout.read(&mut input, elements)?)
-            .map_err(Error::document)?,
-        SOURCE_TEXT if name == SOURCE_TEXT_LAYOUT.kind => AnyPayload::new(Text {
-            value: source
-                .get(span.start..span.end)
-                .ok_or_else(invalid)?
-                .to_owned(),
-        }),
-        _ => return Err(invalid()),
-    };
-
-    if !input.0.is_empty() {
-        return Err(invalid());
-    }
-
-    Ok(data)
-}
-
-/// Consumer inputs are standalone documents with an embedded source.
 pub fn decode(bytes: &[u8]) -> Result<Document> {
-    if bytes.len() > MAX_INPUT {
-        return Err(Error::limit("input_bytes", MAX_INPUT, Some(bytes.len())));
-    }
+    let mut elements = ElementBudget::new(ValidationLimits::default().payload_bytes);
 
-    let mut input = Reader(bytes);
-    let header = input.take(HEADER)?;
-
-    if header::MAGIC.get_bytes(header) != *MAGIC || header::SOURCE.get(header) == EXTERNAL_SOURCE {
-        return Err(invalid());
-    }
-
-    let limits = ValidationLimits::default();
-    let count = header::COUNT.get(header);
-
-    if count > limits.nodes {
-        return Err(Error::limit("nodes", limits.nodes, Some(count)));
-    }
-
-    let records = input.take(count * RECORD)?;
-    let payloads = input.take(header::PAYLOAD.get(header))?;
-    let source =
-        std::str::from_utf8(input.take(header::SOURCE.get(header))?).map_err(|_| invalid())?;
-
-    if source.len() > limits.source_bytes {
-        return Err(Error::limit(
-            "source_bytes",
-            limits.source_bytes,
-            Some(source.len()),
-        ));
-    }
-
-    if !input.0.is_empty() || (count == 0 && !payloads.is_empty()) {
-        return Err(invalid());
-    }
-
-    struct Frame {
-        index: u16,
-        end: usize,
-        span: Span,
-        data: AnyPayload,
-        children: Vec<NodeInput>,
-    }
-
-    let mut builder = DocumentBuilder::new(source);
-    let mut stack: Vec<Frame> = Vec::new();
-    let mut offset = 0;
-    let mut total = 0usize;
-    let mut elements = ElementBudget::new(limits.payload_bytes);
-    let mut roots = 0;
-
-    for (i, record) in records.as_chunks::<RECORD>().0.iter().enumerate() {
-        let parent = stack.last().map_or(ROOT, |p| p.index);
-        let end = record::END.get(record) as usize;
-
-        if record::PARENT.get(record) != parent
-            || end <= i
-            || end > stack.last().map_or(count, |p| p.end)
-            || record::OFFSET.get(record) != offset
-        {
-            return Err(invalid());
-        }
-
-        let span = Span {
-            start: record::START_BYTE.get(record),
-            end: record::END_BYTE.get(record),
-        };
-
-        let at_node = |mut error: Error| {
-            let path: Vec<_> = std::iter::once(roots)
-                .chain(stack.iter().map(|frame| frame.children.len()))
-                .collect();
-            error.span = markdown_runtime_wire::wire_span(span);
-            error.at_node(&path)
-        };
-
-        if stack.len() >= limits.depth {
-            return Err(at_node(Error::limit(
-                "depth",
-                limits.depth,
-                Some(stack.len() + 1),
-            )));
-        }
-
-        let next = if i + 1 == count {
-            payloads.len()
-        } else {
-            record::OFFSET.get(&records[(i + 1) * RECORD..])
-        };
-
-        let data = payload(
-            record,
-            source,
-            span,
-            payloads
-                .get(offset..next)
-                .ok_or_else(|| at_node(invalid()))?,
-            &mut elements,
-        )
-        .map_err(at_node)?;
-
-        offset = next;
-        let actual = total.checked_add(data.payload_bytes());
-        total = actual
-            .filter(|n| *n <= limits.payload_bytes)
-            .ok_or_else(|| at_node(Error::limit("payload_bytes", limits.payload_bytes, actual)))?;
-
-        stack.push(Frame {
-            index: i as u16,
-            end,
-            span,
-            data,
-            children: vec![],
-        });
-
-        while stack.last().is_some_and(|frame| frame.end == i + 1) {
-            let frame = stack.pop().unwrap();
-            let node = NodeInput::new(frame.span, frame.data, frame.children);
-
-            if let Some(parent) = stack.last_mut() {
-                parent.children.push(node);
-            } else {
-                builder.push(node);
-                roots += 1;
-            }
-        }
-    }
-
-    builder
-        .finish_with_limits(limits)
-        .map_err(|e| Error::validation(&e))
+    document::decode(bytes, MAX_INPUT, |kind, payload| {
+        payload::decode(kind, payload, &mut elements)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use markdown_runtime_frame::{
+        EXTERNAL_SOURCE, header, header::SIZE as HEADER, record, record::SIZE as RECORD,
+    };
     use traq_markdown_grammar::presets;
 
     #[test]

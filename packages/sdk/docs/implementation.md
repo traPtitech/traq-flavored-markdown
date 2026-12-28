@@ -115,10 +115,14 @@ and emits them for both TypeScript and Go. Each binding applies those ceilings
 alongside the limits advertised by the Wasm artifact.
 
 The [frame declarations](../../protocol/crates/frame/src/lib.rs) define the
-ordered fields and marker tags for TFMB documents and TFMR replies. Rust
-derives typed field accessors from these declarations. The core, parser and
+ordered fields and marker tags for TFMB documents and TFMR replies.
+Rust derives typed field accessors from these declarations. The core, parser and
 artifact exporters include the same `documentFormat` for host code generation
 and contract identity.
+
+The [shared document codec](../../protocol/crates/wire/src/document.rs) checks
+record offsets, flags, tree shape and byte limits. The [traQ payload codec](../../runtimes/traq/crates/wire/src/binary/payload.rs)
+maps the kind index to a concrete node and selects source-backed text.
 
 Each operation names its request, response and projection result schemas.
 The [Rust registry](../../../tools/contracts/rust/src/manifest.rs) records

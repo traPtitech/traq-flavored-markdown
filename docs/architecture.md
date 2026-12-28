@@ -14,7 +14,7 @@ one shared version.
 | `packages/profiles/standard`                             | Opt-in extension choices and their precedence relative to CommonMark                |
 | `packages/profiles/traq`                                 | traQ grammar, extraction, reference embedding, rendering and styles                 |
 | `packages/core/crates/grammar`                           | Plugin selection, variants and rule ordering against a supplied catalog             |
-| `packages/protocol/crates/wire`                          | Shared parser messages and wire limit types                                         |
+| `packages/protocol/crates/wire`                          | Parser messages, TFMB document codec and wire limits                                |
 | `packages/protocol/crates/abi-{c,wasm}`                  | C buffer layout and header generation, Wasm signatures and contract generation      |
 | `packages/core/crates/output`                            | Native output definitions, preparation, parsing and document evaluation             |
 | `packages/protocol/crates/runtime`                       | Wire grammar requests, parse modes and error translation                            |

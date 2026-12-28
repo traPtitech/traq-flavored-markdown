@@ -498,6 +498,7 @@ dependencies = [
  "markdown-ast",
  "markdown-codec",
  "markdown-parser",
+ "markdown-runtime-frame",
  "schemars",
  "serde",
 ]
