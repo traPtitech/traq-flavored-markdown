@@ -62,6 +62,13 @@ test('standalone outputs snapshot their settings and outlive the runtimes using 
   expect(parsed.text).toContain('\n')
   expect(parsed.extraction.attachments).toHaveLength(1)
   expect(parsed.nested.extraction).toBe(parsed.extraction)
+  expect(Object.isFrozen(parsed.extraction)).toBe(true)
+  expect(Object.isFrozen(parsed.extraction.references)).toBe(true)
+  expect(() => {
+    // @ts-expect-error Shared extraction results are read-only.
+    parsed.extraction.references.mentions.push('modified')
+  }).toThrow(TypeError)
+  expect(parsed.nested.extraction.references.mentions).toEqual([])
   expect(parsed.length).toBe(parsed.text.length)
   first.dispose()
 

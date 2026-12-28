@@ -151,7 +151,9 @@ if (
   snapshotNode.data.effects.animations.push('rotate')
 }
 
-const mentions: string[] = output.references.mentions
+const mentions: readonly string[] = output.references.mentions
+// @ts-expect-error shared results preserve nested collection ownership
+output.references.mentions.push('changed')
 const browserRuntime = await createBrowserRuntime()
 using browserGrammar = browserRuntime.compile(v1)
 using browserParser = browserGrammar.withOutput(ast)

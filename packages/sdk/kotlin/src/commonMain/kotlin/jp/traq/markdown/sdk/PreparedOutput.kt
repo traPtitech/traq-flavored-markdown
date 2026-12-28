@@ -25,7 +25,15 @@ internal class PreparedOutput<T>(
         val call = Evaluation(size)
 
         if (hasJobs) {
-            val reply = codec.decodeProjection(bytes, source, existing == null && document, decoders.size, existing == null && syntax)
+            val reply =
+                codec.decodeProjection(
+                    bytes,
+                    source,
+                    existing == null && document != DocumentOutput.OMIT,
+                    decoders.size,
+                    existing == null && syntax,
+                )
+
             call.document = existing ?: reply.document
 
             decodeProtocol("projection results") {

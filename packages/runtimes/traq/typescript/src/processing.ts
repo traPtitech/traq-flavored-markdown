@@ -1,3 +1,4 @@
+import type { DeepReadonly } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 import { MarkdownError, type Output } from '@traq-flavored-markdown/sdk'
 import {
@@ -12,9 +13,9 @@ import {
 } from './generated/abi.js'
 import {
   type DocumentProjection,
-  type MessageExtraction,
   type MessageExtractorOptions,
   type PlainTextRendererOptions,
+  type MessageExtraction as WireMessageExtraction,
   isMessageExtraction,
   isMessageExtractorOptions,
   isPlainTextRendererOptions
@@ -29,14 +30,15 @@ export {
 } from '@traq-flavored-markdown/profile-traq/messages'
 export type { ReferenceKind } from '@traq-flavored-markdown/plugin-traq/nodes'
 export type {
-  EmbeddedInfo,
   EmbeddedKind,
-  MessageExtraction,
   MessageExtractorOptions,
   PlainTextRendererOptions,
-  References,
   WhitespacePolicy
 } from './generated/processing.js'
+
+export type MessageExtraction = DeepReadonly<WireMessageExtraction>
+export type References = MessageExtraction['references']
+export type EmbeddedInfo = References['embeddings'][number]
 
 const documentProjection = {
   extension: processingExtension,
@@ -137,7 +139,19 @@ function decodeExtraction(value: unknown): MessageExtraction {
     throw new TypeError('Malformed Wasm extraction')
   }
 
-  return value
+  // A single decoded result may feed multiple independent output transforms.
+  const { references } = value
+
+  for (const entry of references.embeddings) Object.freeze(entry)
+
+  Object.freeze(references.embeddings)
+  Object.freeze(references.channelLinks)
+  Object.freeze(references.groupMentions)
+  Object.freeze(references.mentions)
+  Object.freeze(references)
+  Object.freeze(value.attachments)
+  Object.freeze(value.citations)
+  return Object.freeze(value)
 }
 
 function decodeText(value: unknown): string {

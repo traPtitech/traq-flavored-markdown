@@ -37,12 +37,14 @@ interface Session extends OutputSession {
 export function compileSession(session: Session): CompiledGrammar {
   const { runtime, transport, limits, decodeConfiguration, decodeDocument } =
     session
-  let lastId = 0
+  let lastParserId = 0
 
   function withOutput<T>(output: Output<T>): Parser<T> {
     transport.checkOpen('withOutput')
     const plan = planOutput(output, runtime.schema)
-    const { ast, syntax, native } = plan
+    const { document, native } = plan
+    const ast = document !== 'omit'
+    const syntax = document === 'withSyntax'
     let closed = false
 
     const requested = ast
@@ -70,17 +72,17 @@ export function compileSession(session: Session): CompiledGrammar {
 
       const maxId = 0x7fffffff
 
-      if (lastId === maxId) {
+      if (lastParserId === maxId) {
         throw new MarkdownError({
           code: 'resource_limit',
           resource: 'parser_ids',
           limit: maxId,
-          actual: lastId + 1,
+          actual: lastParserId + 1,
           message: 'Parser ID space exhausted'
         })
       }
 
-      const id = ++lastId
+      const id = ++lastParserId
       const restore = () =>
         transport.call(ops.prepareParser, snapshot, decodeConfiguration, id)
       restore()

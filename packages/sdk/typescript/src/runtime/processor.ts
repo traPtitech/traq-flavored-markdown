@@ -22,7 +22,7 @@ export function prepareProcessor<T>(
   const { runtime, validateDocument } = session
   runtime.checkOpen('prepare')
   const plan = planOutput(output, runtime.schema)
-  const { syntax, native } = plan
+  const { native } = plan
 
   function prepare() {
     if (!native.length) return
@@ -74,7 +74,7 @@ export function prepareProcessor<T>(
 
     const document = checkedInput('process', () => {
       const validated = validateDocument(input)
-      if (syntax) requireSyntax(validated)
+      if (plan.document === 'withSyntax') requireSyntax(validated)
       return validated
     })
 

@@ -23,14 +23,13 @@ open class Output<T> internal constructor(
 class AstOutput internal constructor() :
     Output<Document>(
         output { plan ->
-            plan.document = true
+            plan.requireDocument(DocumentOutput.PLAIN)
             plan.host { checkNotNull(it.document) }
         },
     ) {
         fun withSyntax(): Output<SyntaxDocument> =
             output { plan ->
-                plan.document = true
-                plan.syntax = true
+                plan.requireDocument(DocumentOutput.WITH_SYNTAX)
                 plan.host { it.document as SyntaxDocument }
             }
     }
@@ -69,16 +68,29 @@ internal class Slot<T>(
     fun read(call: Evaluation): T = call.values[index] as T
 }
 
+internal enum class DocumentOutput {
+    OMIT,
+    PLAIN,
+    WITH_SYNTAX,
+}
+
 internal class OutputPlan(
     val owner: RuntimeSession,
 ) {
     private val slots = mutableMapOf<Definition<*>, Int>()
     val size: Int get() = slots.size
-    var document = false
-    var syntax = false
+    var document = DocumentOutput.OMIT
+        private set
+
+    val syntax get() = document == DocumentOutput.WITH_SYNTAX
+
     val jobs = mutableListOf<JsonObject>()
     val decoders = mutableListOf<(Evaluation, JsonElement, String) -> Unit>()
     val steps = mutableListOf<(Evaluation) -> Unit>()
+
+    fun requireDocument(output: DocumentOutput) {
+        document = maxOf(document, output)
+    }
 
     fun <T> prepare(output: Output<T>): Slot<T> {
         val key = output.definition
