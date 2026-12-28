@@ -8,7 +8,7 @@ use markdown_ast::Document;
 use markdown_runtime_wire::{Error, ParseMode};
 use serde::Serialize;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{Arc, Weak},
 };
 use traq_markdown_grammar::CompiledRules;
@@ -87,13 +87,22 @@ impl ProjectionConsumers {
         self.shared
             .retain(|_, consumer| consumer.strong_count() > 0);
 
-        let mut distinct = HashSet::new();
-        let mut jobs = Vec::with_capacity(requests.len());
+        let mut distinct = HashMap::new();
+        let mut consumers = Vec::new();
+        let mut slots = Vec::with_capacity(requests.len());
 
         for (index, job) in requests.iter().enumerate() {
-            if distinct.insert(job) && distinct.len() > MAX_PROJECTION_JOBS {
-                let mut error =
-                    Error::limit("projection_jobs", MAX_PROJECTION_JOBS, Some(distinct.len()));
+            if let Some(&slot) = distinct.get(job) {
+                slots.push(slot);
+                continue;
+            }
+
+            if consumers.len() == MAX_PROJECTION_JOBS {
+                let mut error = Error::limit(
+                    "projection_jobs",
+                    MAX_PROJECTION_JOBS,
+                    Some(consumers.len() + 1),
+                );
                 error.path = Some(format!("$.jobs[{index}]").into());
                 return Err(error);
             }
@@ -111,13 +120,13 @@ impl ProjectionConsumers {
                 }
             };
 
-            jobs.push(consumer);
+            let slot = consumers.len();
+            consumers.push(consumer);
+            distinct.insert(job, slot);
+            slots.push(slot);
         }
 
-        Ok(DocumentProcessor {
-            jobs,
-            consumer_count: distinct.len(),
-        })
+        Ok(DocumentProcessor { consumers, slots })
     }
 }
 
@@ -127,14 +136,15 @@ pub struct ProjectionPlan {
 }
 
 pub struct DocumentProcessor {
-    jobs: Vec<Arc<Consumer>>,
-    consumer_count: usize,
+    consumers: Vec<Arc<Consumer>>,
+    // Consumer indices in request order, assigned at first occurrence.
+    slots: Vec<usize>,
 }
 
 impl ProjectionPlan {
     /// Repeated output slots share a single prepared consumer.
     pub fn consumer_count(&self) -> usize {
-        self.processor.consumer_count
+        self.processor.consumers.len()
     }
 
     pub fn execute(
@@ -175,8 +185,14 @@ impl DocumentProcessor {
         document: &Document,
         frame: Option<ReplyDocument<'_>>,
     ) -> Result<Vec<u8>, Error> {
-        let results = self.jobs.iter().map(|job| job.project(document));
-        binary::encode_projections(frame, results)
+        if self.slots.len() == self.consumers.len() {
+            let results = self.consumers.iter().map(|job| job.project(document));
+            return binary::encode_projections(frame, results);
+        }
+
+        binary::encode_repeated(frame, &self.slots, |slot| {
+            self.consumers[slot].project(document)
+        })
     }
 }
 
@@ -196,6 +212,55 @@ mod tests {
 
     fn options(jobs: serde_json::Value) -> ParserOptions {
         ParserOptions::decode(&json!({"document": "omit", "jobs": jobs}).to_string()).unwrap()
+    }
+
+    #[test]
+    #[ignore = "measurement only"]
+    fn benchmark_projection_slots() {
+        use std::{hint::black_box, time::Instant};
+
+        let source = "日😀 **abc** [text](https://example.org)\n\n".repeat(500);
+        let document = grammar::parse(v1::grammar(), &source, ParseMode::Document).unwrap();
+        let job = DocumentProjection::PlainText(Default::default());
+        let consumer = Consumer::prepare(&job).unwrap();
+        let value = consumer.project(&document).unwrap();
+
+        fn measure<T>(mut f: impl FnMut() -> T) -> u128 {
+            let mut samples = [0; 7];
+
+            for sample in &mut samples {
+                let start = Instant::now();
+
+                for _ in 0..20 {
+                    black_box(f());
+                }
+
+                *sample = start.elapsed().as_nanos() / 20;
+            }
+
+            samples.sort_unstable();
+            samples[3]
+        }
+
+        for slots in [1, 2, 16] {
+            let jobs = vec![job.clone(); slots];
+            let prepare = || ProjectionConsumers::new().prepare_jobs(&jobs).unwrap();
+            let processor = prepare();
+            let prepare_ns = measure(prepare);
+            let project_ns = measure(|| consumer.project(black_box(&document)).unwrap());
+            let encode_ns = measure(|| {
+                binary::encode_projections(None, (0..slots).map(|_| Ok(&value))).unwrap()
+            });
+            let independent_ns = measure(|| {
+                let results = (0..slots).map(|_| consumer.project(black_box(&document)));
+                binary::encode_projections(None, results).unwrap()
+            });
+            let total_ns = measure(|| processor.process(black_box(&document)).unwrap());
+
+            println!(
+                "slots={slots} prepare={prepare_ns} project_one={project_ns} encode={encode_ns} independent={independent_ns} total={total_ns} ns"
+            );
+        }
     }
 
     #[test]
@@ -224,6 +289,43 @@ mod tests {
     }
 
     #[test]
+    fn repeated_slots_copy_only_completed_results_within_the_reply_budget() {
+        let mut calls = Vec::new();
+        let bytes = binary::encode_repeated(None, &[0, 1, 0, 0, 1], |slot| {
+            calls.push(slot);
+            Ok(["日\n", "😀"][slot])
+        })
+        .unwrap();
+
+        assert_eq!(calls, [0, 1]);
+        assert_eq!(
+            bytes,
+            binary::encode_projections(
+                None,
+                [Ok("日\n"), Ok("😀"), Ok("日\n"), Ok("日\n"), Ok("😀")]
+            )
+            .unwrap()
+        );
+
+        let mut calls = Vec::new();
+        let error = binary::encode_repeated(None, &[0, 0, 1, 2], |slot| {
+            calls.push(slot);
+            if slot == 1 {
+                return Err(Error::request("invalid slot"));
+            }
+
+            Ok("ok")
+        })
+        .unwrap_err();
+        assert_eq!(calls, [0, 1]);
+        assert_eq!(error.message, "invalid slot");
+
+        let large = "x".repeat(crate::limits::MAX_OUTPUT / 2);
+        let error = binary::encode_repeated(None, &[0, 0], |_| Ok(&large)).unwrap_err();
+        assert_eq!(error.resource.as_deref(), Some("output_bytes"));
+    }
+
+    #[test]
     fn repeated_slots_and_live_plans_share_prepared_consumers() {
         let mut consumers = ProjectionConsumers::new();
         let request = || {
@@ -236,10 +338,7 @@ mod tests {
         let first = consumers.prepare(request()).unwrap();
 
         assert_eq!(first.consumer_count(), 2);
-        assert!(Arc::ptr_eq(
-            &first.processor.jobs[0],
-            &first.processor.jobs[2]
-        ));
+        assert_eq!(first.processor.slots, [0, 1, 0]);
 
         for index in 0..8 {
             let job = json!({"kind":"plainText","options":{"origin":format!("https://site{index}.example")}});
@@ -248,8 +347,8 @@ mod tests {
 
         let next = consumers.prepare(request()).unwrap();
         assert!(Arc::ptr_eq(
-            &first.processor.jobs[0],
-            &next.processor.jobs[0]
+            &first.processor.consumers[0],
+            &next.processor.consumers[0]
         ));
 
         let output = first
@@ -312,7 +411,7 @@ mod tests {
         let plan = consumers.prepare(options(jobs.clone())).unwrap();
 
         assert_eq!(plan.consumer_count(), MAX_PROJECTION_JOBS);
-        assert_eq!(plan.processor.jobs.len(), jobs.len());
+        assert_eq!(plan.processor.slots.len(), jobs.len());
 
         jobs.push(DocumentProjection::PlainText(Default::default()));
         let Err(error) = consumers.prepare(options(jobs)) else {
@@ -324,7 +423,7 @@ mod tests {
         assert_eq!(error.actual, Some(MAX_PROJECTION_JOBS as u32 + 1));
         assert_eq!(
             error.path.as_deref().unwrap(),
-            format!("$.jobs[{}]", plan.processor.jobs.len())
+            format!("$.jobs[{}]", plan.processor.slots.len())
         );
     }
 }

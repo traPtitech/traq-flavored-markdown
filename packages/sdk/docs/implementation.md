@@ -175,6 +175,12 @@ one. The host validates the reply against the original Markdown and shares
 the document among callbacks. For an existing tree, `runtime.prepare(output)`
 creates a processor that evaluates the same jobs on the supplied document.
 
+The traQ runtime prepares one consumer per distinct projection configuration.
+During each call it computes and serializes the first occurrence, then copies
+those bytes for repeated slots. Every slot counts toward the response size
+limit and each decoder receives its own result. Reusing an output definition
+also avoids duplicate slots in the SDK plan.
+
 The traQ profile derives message outputs from a single AST input. The SDK
 evaluates shared input steps once per parse, even inside nested combinations.
 Standard and condensed views use separate handler registries and share one

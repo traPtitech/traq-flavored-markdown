@@ -59,15 +59,33 @@ impl Writer {
             .map_err(|error| Error::encoding(error, self.limit))
     }
 
-    pub fn bytes(&mut self, bytes: &[u8]) -> Result<()> {
-        if bytes.len() > self.limit - self.bytes.len() {
+    fn check_capacity(&self, length: usize) -> Result<()> {
+        if length > self.limit - self.bytes.len() {
             return Err(Error::limit(
                 "output_bytes",
                 self.limit,
-                self.bytes.len().checked_add(bytes.len()),
+                self.bytes.len().checked_add(length),
             ));
         }
 
+        Ok(())
+    }
+
+    pub fn repeat(&mut self, range: std::ops::Range<usize>) -> Result<()> {
+        if self.bytes.get(range.clone()).is_none() {
+            return Err(Error::new(
+                ErrorCode::InternalError,
+                "invalid reply byte range",
+            ));
+        }
+
+        self.check_capacity(range.len())?;
+        self.bytes.extend_from_within(range);
+        Ok(())
+    }
+
+    pub fn bytes(&mut self, bytes: &[u8]) -> Result<()> {
+        self.check_capacity(bytes.len())?;
         self.bytes.extend_from_slice(bytes);
         Ok(())
     }

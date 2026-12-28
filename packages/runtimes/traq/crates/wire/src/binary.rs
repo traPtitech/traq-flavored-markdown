@@ -92,17 +92,62 @@ pub(super) fn encode_projections<T: serde::Serialize>(
     document: Option<ReplyDocument<'_>>,
     results: impl IntoIterator<Item = Result<T>>,
 ) -> Result<Vec<u8>> {
+    encode_array(document, results, |out, result| out.json(&result))
+}
+
+/// Each consumer's first slot supplies the serialized bytes for its later slots.
+pub(super) fn encode_repeated<T: serde::Serialize>(
+    document: Option<ReplyDocument<'_>>,
+    slots: &[usize],
+    mut project: impl FnMut(usize) -> Result<T>,
+) -> Result<Vec<u8>> {
+    let mut encoded: Vec<std::ops::Range<usize>> = Vec::new();
+
+    enum Slot<T> {
+        First(T),
+        Repeated(usize),
+    }
+
+    let mut next = 0;
+    let results = slots.iter().map(|&slot| {
+        if slot < next {
+            return Ok(Slot::Repeated(slot));
+        }
+
+        debug_assert_eq!(slot, next);
+        next += 1;
+        project(slot).map(Slot::First)
+    });
+
+    encode_array(document, results, |out, result| {
+        let value = match result {
+            Slot::First(value) => value,
+            Slot::Repeated(slot) => return out.repeat(encoded[slot].clone()),
+        };
+
+        let start = out.as_slice().len();
+        out.json(&value)?;
+        encoded.push(start..out.as_slice().len());
+        Ok(())
+    })
+}
+
+fn encode_array<T>(
+    document: Option<ReplyDocument<'_>>,
+    slots: impl IntoIterator<Item = Result<T>>,
+    mut write: impl FnMut(&mut Writer, T) -> Result<()>,
+) -> Result<Vec<u8>> {
     encode_reply(document, true, |out| {
         out.byte(b'[')?;
 
-        for (index, result) in results.into_iter().enumerate() {
-            let value = result?;
+        for (index, slot) in slots.into_iter().enumerate() {
+            let slot = slot?;
 
             if index > 0 {
                 out.byte(b',')?;
             }
 
-            out.json(&value)?;
+            write(out, slot)?;
         }
 
         out.byte(b']')
