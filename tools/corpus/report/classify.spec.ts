@@ -271,6 +271,16 @@ test('classification indexes validate version, bit ranges, lengths and coverage 
       { render: [], inline: [], plainText: [] }
     )
   ).toThrow('classification version')
+
+  expect(() =>
+    parseReport(
+      {
+        ...metadata,
+        classificationIds: [...metadata.classificationIds].reverse()
+      },
+      { render: [], inline: [], plainText: [] }
+    )
+  ).toThrow('classification IDs')
 })
 
 test('inline image and list-number changes have separate mechanical rules', () => {
@@ -966,11 +976,11 @@ test('composed rewrites preserve rule order and the persisted coverage bit', () 
   ]
   const complete = classifyDifference(render(''))
   expect(complete).toEqual({ tags, complete: true })
-  expect(encodeClassification(complete)).toBe('800000000000c301')
+  expect(encodeClassification(complete)).toBe('8200200000010011')
 
   const partial = classifyDifference(render('!'))
   expect(partial).toEqual({ tags, complete: false })
-  expect(encodeClassification(partial)).toBe('000000000000c301')
+  expect(encodeClassification(partial)).toBe('0200200000010011')
 
   const inline = classifyDifference({
     ...row('1. A  1. b', '1. a 2. b', '1. A\n1. b'),
@@ -980,7 +990,7 @@ test('composed rewrites preserve rule order and the persisted coverage bit', () 
     tags: ['block.numbering', 'text.inline_spacing', 'text.case'],
     complete: true
   })
-  expect(encodeClassification(inline)).toBe('8000000020408000')
+  expect(encodeClassification(inline)).toBe('8000600000000008')
 })
 
 test('specific link evidence is retained before structural and spelling rewrites', () => {
@@ -1001,7 +1011,7 @@ test('specific link evidence is retained before structural and spelling rewrites
     ],
     complete: true
   })
-  expect(encodeClassification(result)).toBe('800400000000c300')
+  expect(encodeClassification(result)).toBe('8200200000200011')
 })
 
 test('known combinations replace partial edits in order of size then filter bit', () => {

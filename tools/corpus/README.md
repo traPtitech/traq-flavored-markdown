@@ -143,9 +143,10 @@ classified row is not necessarily accepted or correct.
 The classification index stores one bit per rule and a coverage bit, independently
 of the seven normalization rules and their combinations. Category/review queries
 use this index without decompressing every output chunk. The report validates
-its classification version, known bits and row alignment; old generated reports
-must be regenerated. Append rules without moving existing bits, and increment
-the version if an existing rule's meaning or bit assignment changes.
+the classification version, ordered IDs, known bits and row alignment. Sorted
+rule IDs determine bit positions, while declaration order controls display.
+Regenerate reports when the ID set changes. Increment the version when an
+existing rule changes meaning.
 
 `corpus:report` also writes `classification-summary.json` with per-profile group,
 rule, residual and review counts. Both outputs are derived artifacts; regenerating
