@@ -1,6 +1,6 @@
 [package]
 name = "markdown-definitions"
-version = "0.1.0"
+version.workspace = true
 description = "Shared plugin declarations and generated node type metadata."
 edition.workspace = true
 license.workspace = true

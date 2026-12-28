@@ -79,6 +79,7 @@ test('release labels are strict and choose the dist-tag', () => {
     expect(() => parseRelease([label])).toThrow('usage:')
   }
 
+  expect(() => parseRelease(['vv1.2.3'])).toThrow('usage:')
   expect(() => parseRelease([])).toThrow('usage:')
   expect(() => parseRelease(['v1.2.3', '--unknown'])).toThrow('usage:')
 

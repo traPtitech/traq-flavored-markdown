@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { crateRestrictions } from './descriptor.ts'
+import { crateRestrictions } from './crate-policy.ts'
 import {
   type WorkspaceModule,
   cargoDependencies,

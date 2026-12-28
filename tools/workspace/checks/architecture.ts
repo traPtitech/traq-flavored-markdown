@@ -2,7 +2,7 @@ import path from 'node:path'
 
 import { $ } from 'bun'
 
-import { crateRestrictions } from '../descriptor.ts'
+import { crateRestrictions } from '../crate-policy.ts'
 import {
   jsonArray,
   jsonObject,

@@ -65,8 +65,12 @@ const validVersion = (version: string) => {
 
 export const parseRelease = (args: string[]): Release => {
   const [label, ...options] = args
-  const version = label?.startsWith('v') ? label.slice(1) : undefined
-  if (!version || !validVersion(version) || options.length > 1) {
+  if (!label || options.length > 1) throw new Error(usage)
+
+  let version
+  try {
+    version = parseVersion(label, true)
+  } catch {
     throw new Error(usage)
   }
 
@@ -77,7 +81,7 @@ export const parseRelease = (args: string[]): Release => {
       : modes.find(mode => option === '--' + mode)
   if (!mode) throw new Error(usage)
 
-  return { version, tag: version.includes('-') ? 'next' : 'latest', mode }
+  return { version: version.npm, tag: version.distTag, mode }
 }
 
 export const validateWorkspace = (workspace: Workspace, version?: string) => {
