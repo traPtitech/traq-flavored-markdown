@@ -6,7 +6,7 @@ owns public usage examples.
 ## Ownership and generated contracts
 
 Rust owns grammar composition, parsing, typed payloads, and semantic validation.
-[The feature table](../../profiles/traq/crates/features/src/table.rs) joins
+[The feature table](../../profiles/traq/crates/features/src/registry.rs) joins
 node contracts and implementation factories. CommonMark syntax plugins such as
 `commonmark/heading` share the core node contracts and register separately in
 the [syntax catalog](../../profiles/traq/crates/features/src/profiles.rs). The traQ profile
@@ -48,7 +48,7 @@ produces this configuration.
 }
 ```
 
-The [grammar compiler in Rust](../../core/crates/grammar/src/recipe.rs)
+The [grammar compiler in Rust](../../core/crates/grammar/src/configuration.rs)
 resolves the order and each selection in the runtime's catalog. It rejects unknown
 names, unsupported variants and duplicate plugin entries in the request.
 The compiler adds required providers, filters each phase's ordered rules to
@@ -56,6 +56,14 @@ the resulting plugins and checks that the order covers their rules. For example,
 a host selects `commonmark/link` or `commonmark/image` and the compiler adds
 `commonmark/references` once. Numeric IDs identify records within a catalog.
 The configuration uses stable names throughout.
+
+### Projection bindings
+
+The [wire crate](../../protocol/crates/wire/src/projection.rs) owns the
+document modes used in parser requests. The SDK generator reads their
+serialized names from the Rust export and emits TypeScript, Go and Kotlin
+bindings. The [projection generator](../scripts/codegen/projection.ts)
+also supplies the operation signatures used by the TypeScript and Go hosts.
 
 ### Document contracts
 

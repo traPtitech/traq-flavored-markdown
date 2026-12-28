@@ -1,3 +1,4 @@
+pub(crate) use markdown_runtime_wire::projection::DocumentOutput;
 use markdown_runtime_wire::{Error, ErrorCode, describe_error, wire_span};
 
 #[derive(serde::Serialize)]
@@ -10,15 +11,6 @@ pub const SOURCE_TEXT_LAYOUT: SourceTextLayout = SourceTextLayout {
     kind: "commonmark.text",
     field: "value",
 };
-
-#[derive(serde::Deserialize, serde::Serialize)]
-#[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum DocumentOutput {
-    Omit,
-    Plain,
-    WithSyntax,
-}
 
 #[derive(serde::Deserialize, serde::Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]

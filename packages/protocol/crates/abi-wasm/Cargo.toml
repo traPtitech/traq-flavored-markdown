@@ -10,6 +10,7 @@ contracts = [
     "dep:markdown-contract-export",
     "dep:markdown-grammar",
     "dep:schemars",
+    "dep:serde_json",
     "markdown-runtime-wire/contracts",
     "markdown-grammar/contracts",
 ]
@@ -23,6 +24,7 @@ markdown-runtime-wire.workspace = true
 markdown-contract-export = { workspace = true, optional = true }
 markdown-grammar = { workspace = true, optional = true }
 schemars = { version = "=1.2.3", optional = true }
+serde_json = { version = "=1.0.154", optional = true }
 serde = { version = "=1.0.229", features = ["derive"] }
 
 [lints]

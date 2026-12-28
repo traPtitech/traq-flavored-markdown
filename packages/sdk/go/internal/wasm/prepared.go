@@ -29,16 +29,16 @@ type operationRole struct {
 func (ops ParserOperations) validate(exports map[string]Signature) error {
 	// Preparation and release have the same Wasm signature but accept different inputs.
 	return validateOperations(exports, []operationRole{
-		{ops.Prepare, "json", "configuration", 1},
-		{ops.Parse, "text", "processing", 2},
-		{ops.Drop, "text", "configuration", 1},
+		prepareParserRole(ops.Prepare),
+		parsePreparedRole(ops.Parse),
+		dropParserRole(ops.Drop),
 	})
 }
 
 func (r *Runtime) PrepareProcessor(ctx context.Context, ops ProcessorOperations, snapshot string) (*Instance, error) {
 	if err := validateOperations(r.artifact.Exports, []operationRole{
-		{ops.Configure, "json", "configuration", 0},
-		{ops.Process, "document", "processing", 0},
+		configureProcessorRole(ops.Configure),
+		processRole(ops.Process),
 	}); err != nil {
 		return nil, err
 	}

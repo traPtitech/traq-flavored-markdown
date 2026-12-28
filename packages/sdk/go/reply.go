@@ -8,14 +8,6 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
 
-type documentOutput uint8
-
-const (
-	noDocument documentOutput = iota
-	documentOnly
-	documentWithSyntax
-)
-
 // A parse reply is validated under the session lock, before binding host payloads.
 type parseReply struct {
 	frame  *ast.Frame

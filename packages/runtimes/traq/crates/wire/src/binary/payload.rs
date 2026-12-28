@@ -1,10 +1,10 @@
 //! Concrete node types and the traQ payload table.
-use super::layout::{ElementBudget, KINDS, PayloadCodec};
-use super::{Reader, Result, Writer, invalid};
+use super::{KINDS, Result};
 use crate::{SOURCE_TEXT_LAYOUT, nodes::codec};
 use markdown_ast::AnyPayload;
 use markdown_commonmark_contracts::Text;
 use markdown_runtime_frame::compare_utf16;
+use markdown_runtime_wire::binary::{ElementBudget, PayloadCodec, Reader, Writer, invalid};
 use markdown_runtime_wire::{
     Error,
     document::{Encoding, Payload},
@@ -39,7 +39,7 @@ pub(super) fn decode(
     let (name, layout) = KINDS.get(usize::from(kind)).ok_or_else(invalid)?;
 
     let mut input = match payload {
-        Payload::Inline(bytes) => Reader(bytes),
+        Payload::Inline(bytes) => Reader::new(bytes),
         Payload::SourceText(value) if name == SOURCE_TEXT_LAYOUT.kind => {
             return Ok(AnyPayload::new(Text {
                 value: value.to_owned(),
@@ -58,9 +58,7 @@ pub(super) fn decode(
             .map_err(Error::document)?
     };
 
-    if !input.0.is_empty() {
-        return Err(invalid());
-    }
+    input.finish()?;
 
     Ok(data)
 }

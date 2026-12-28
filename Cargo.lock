@@ -482,6 +482,7 @@ dependencies = [
  "markdown-runtime-wire",
  "schemars",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -501,6 +502,7 @@ dependencies = [
  "markdown-runtime-frame",
  "schemars",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

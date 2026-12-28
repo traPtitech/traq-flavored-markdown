@@ -62,11 +62,7 @@ func (jobs projections) snapshot(extensions negotiatedExtensions, transfer *docu
 
 	var document string
 	if transfer != nil {
-		document = [...]string{
-			noDocument:         "omit",
-			documentOnly:       "plain",
-			documentWithSyntax: "withSyntax",
-		}[*transfer]
+		document = documentModes[*transfer]
 	}
 
 	return marshalConfig(struct {

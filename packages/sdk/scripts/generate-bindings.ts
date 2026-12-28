@@ -21,6 +21,7 @@ import {
 } from '../../../tools/workspace/paths.ts'
 import { abiFiles } from './codegen/abi.ts'
 import { processingFiles } from './codegen/processing.ts'
+import { addProjectionBindings } from './codegen/projection.ts'
 import { exportParserContract } from './parser-contract.ts'
 
 function sdkOutputManifest(manifest: ParserManifest) {
@@ -75,6 +76,7 @@ export async function planSdkBindings(input?: string) {
   const contracts = input ?? (await exportParserContract())
   const manifest = await readManifest(contracts, parseParserManifest)
   const plan = sdkOutputManifest(manifest)
+  await addProjectionBindings(plan, contracts)
 
   console.log(
     `Generated ${plan.outputs.size} SDK bindings from the Rust parser contract`
