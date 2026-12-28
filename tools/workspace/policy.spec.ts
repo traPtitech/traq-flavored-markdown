@@ -152,6 +152,7 @@ test('profiles and runtimes can compose grammars from parser rules', () => {
 
   for (const [name, owner] of [
     ['markdown-commonmark-features', 'profile-commonmark'],
+    ['markdown-standard-features', 'profile-standard'],
     ['markdown-standard-runtime', 'runtime-standard'],
     ['traq-markdown-grammar', 'runtime-traq'],
     ['markdown-runtime', 'protocol'],
@@ -175,6 +176,7 @@ test('profiles and runtimes can compose grammars from parser rules', () => {
 test('profiles and protocol adapters reject native output dependencies', () => {
   for (const [name, owner] of [
     ['markdown-commonmark-features', 'profile-commonmark'],
+    ['markdown-standard-features', 'profile-standard'],
     ['traq-markdown-features', 'profile-traq'],
     ['traq-markdown-grammar', 'runtime-traq'],
     ['traq-markdown-wire', 'runtime-traq'],
@@ -247,7 +249,11 @@ test('the native traQ entry point rejects transitive dependencies on wire types'
 })
 
 test('profiles stay independent of protocol crates', () => {
-  for (const owner of ['profile-commonmark', 'profile-traq'] as const) {
+  for (const owner of [
+    'profile-commonmark',
+    'profile-standard',
+    'profile-traq'
+  ] as const) {
     expect(() =>
       validateModules(
         [

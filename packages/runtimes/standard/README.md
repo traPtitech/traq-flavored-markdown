@@ -26,7 +26,7 @@ ATX and Setext headings.
 
 Use the `standard` order to add extensions to either selection.
 The available extensions are `math`, `mark`, `strikethrough`, `table`
-and `linkify`. The [order declarations](../../profiles/commonmark/crates/features/src/order.rs)
+and `linkify`. The [order declarations](../../profiles/standard/crates/features/src/lib.rs)
 place their rules relative to CommonMark.
 
 ## Process existing documents

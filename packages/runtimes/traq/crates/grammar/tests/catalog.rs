@@ -65,7 +65,7 @@ fn stored_grammar_names_select_independent_parsers_without_fallback() {
         );
     }
 
-    for version in ["", "traq", "traq.v999", "traq.v1.extra"] {
+    for version in ["", "traq", "traq/v1", "traq.v999", "traq.v1.extra"] {
         assert!(bindings::parser(version).is_err());
     }
 }

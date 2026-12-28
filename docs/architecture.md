@@ -10,7 +10,8 @@ one shared version.
 | `packages/plugins/commonmark`                            | CommonMark contracts, syntax, and rendering                                         |
 | `packages/plugins/extensions`                            | Optional math, table, mark, strikethrough, and linkify features                     |
 | `packages/plugins/traq`                                  | traQ extension contracts, syntax, rendering, and extraction                         |
-| `packages/profiles/commonmark`                           | CommonMark grammar and rule orders for CommonMark and standard extensions           |
+| `packages/profiles/commonmark`                           | CommonMark grammar and base rule order                                              |
+| `packages/profiles/standard`                             | Opt-in extension choices and their precedence relative to CommonMark                |
 | `packages/profiles/traq`                                 | traQ grammar, extraction, reference embedding, rendering and styles                 |
 | `packages/core/crates/grammar`                           | Plugin selection, variants and rule ordering against a supplied catalog             |
 | `packages/protocol/crates/wire`                          | Shared parser messages and wire limit types                                         |
@@ -56,9 +57,9 @@ JavaScript and declarations through their npm exports.
 runtime-traq (Go, TypeScript, Kotlin) ──> SDK ──> core
 runtime-traq (Go, TypeScript, Kotlin) ──> profile-traq
 runtime-traq (Rust) ──> core/output, core/grammar, profile-traq, and plugin crates
-runtime-standard (Rust) ──> core/output, core/grammar, profile-commonmark, plugin-extensions
+runtime-standard (Rust) ──> core/output, core/grammar, profile-standard, profile-commonmark, plugin-extensions
 Rust syntax profiles ──> core/grammar ──> core/parser, core/definitions
-profile-traq ──> profile-commonmark
+profile-traq ──> profile-standard ──> profile-commonmark
 SDK binding generation ──> protocol
 protocol ──> core
 profile-traq (Go, TypeScript, Kotlin) ──> SDK and plugin packages ──> core
@@ -92,8 +93,10 @@ Rust defines three immutable grammar values for the traQ distribution.
   the `traq/v1` order.
 
 The [CommonMark profile](../packages/profiles/commonmark/crates/features/src/order.rs)
-orders rules by phase and derives the standard extension order. The traQ
-profile inserts its rules into that order, placing the spoiler rule before
+orders its own rules by phase. The [standard profile](../packages/profiles/standard/crates/features/src/lib.rs)
+places [extension rules](../packages/plugins/extensions/crates/syntax/src/rules.rs)
+relative to CommonMark. The traQ profile selects its plugins and inserts
+its rules into the standard order, placing the spoiler rule before
 strikethrough, for example. Plugins can reuse CommonMark contracts and syntax.
 Linkify constructs CommonMark `Link` and `Text` nodes directly.
 

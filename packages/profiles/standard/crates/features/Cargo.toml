@@ -1,0 +1,17 @@
+[package]
+name = "markdown-standard-features"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Standard extension choices and rule order for CommonMark grammars."
+
+[dependencies]
+markdown-commonmark-features.workspace = true
+markdown-parser.workspace = true
+markdown-grammar.workspace = true
+markdown-extensions-contracts.workspace = true
+markdown-extensions-syntax.workspace = true
+
+[lints]
+workspace = true

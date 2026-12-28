@@ -8,7 +8,7 @@ with the individual CommonMark syntax plugins that share the core node contracts
 The [traQ profile](../../../../profiles/traq/crates/features/src/profiles.rs)
 supplies `minimal()` for the CommonMark core and `v1()` for traQ messages.
 Both use the `traq/v1` order, derived from the
-[standard rule order](../../../../profiles/commonmark/crates/features/src/order.rs).
+[standard rule order](../../../../profiles/standard/crates/features/src/lib.rs).
 The full [`commonmark()` grammar](../../../../profiles/commonmark/crates/features/src/lib.rs)
 includes HTML and uses the `commonmark` order.
 

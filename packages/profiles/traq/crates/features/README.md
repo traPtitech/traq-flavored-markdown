@@ -7,7 +7,7 @@ Adding a payload does not require another list in the SDK.
 
 The [syntax profile](src/profiles.rs) exports `minimal()` for the CommonMark
 core and `v1()` for traQ messages. Both use the `traq/v1` rule order, derived
-from the [standard order](../../../commonmark/crates/features/src/order.rs).
+from the [standard order](../../../standard/crates/features/src/lib.rs).
 `GrammarProfile::Commonmark.selection()` returns the full
 [`commonmark()` grammar](../../../commonmark/crates/features/src/lib.rs)
 under the `commonmark` order.

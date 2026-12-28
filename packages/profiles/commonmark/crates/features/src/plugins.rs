@@ -18,27 +18,3 @@ pub mod commonmark {
 
     markdown_commonmark_contracts::syntax_features!(declare);
 }
-
-pub mod extensions {
-    use markdown_grammar::Plugin;
-
-    pub const fn math() -> Plugin<'static> {
-        const { Plugin::new("extensions/math").unwrap() }
-    }
-
-    pub const fn mark() -> Plugin<'static> {
-        const { Plugin::new("extensions/mark").unwrap() }
-    }
-
-    pub const fn strikethrough() -> Plugin<'static> {
-        const { Plugin::new("extensions/strikethrough").unwrap() }
-    }
-
-    pub const fn table() -> Plugin<'static> {
-        const { Plugin::new("extensions/table").unwrap() }
-    }
-
-    pub const fn linkify() -> Plugin<'static> {
-        const { Plugin::new("extensions/linkify").unwrap() }
-    }
-}

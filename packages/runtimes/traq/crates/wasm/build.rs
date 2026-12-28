@@ -110,6 +110,7 @@ fn main() {
         "../../../../plugins/extensions/crates",
         "../../../../plugins/traq/crates",
         "../../../../profiles/commonmark/crates",
+        "../../../../profiles/standard/crates",
         "../../../../profiles/traq/crates",
     ] {
         crate_sources(Path::new(root), &mut hash);

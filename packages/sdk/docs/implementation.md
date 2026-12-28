@@ -19,7 +19,8 @@ selected node contracts.
 ### Grammar configuration
 
 Rust defines the [CommonMark selection](../../profiles/commonmark/crates/features/src/lib.rs)
-and the [CommonMark and standard rule orders](../../profiles/commonmark/crates/features/src/order.rs).
+and [rule order](../../profiles/commonmark/crates/features/src/order.rs).
+The [standard profile](../../profiles/standard/crates/features/src/lib.rs) inserts extension rules into that order.
 The [traQ profile](../../profiles/traq/crates/features/src/profiles.rs) extends
 the standard order with traQ rules. Both `minimal` (core only) and `v1`
 use this `traq/v1` order. The full `commonmark` selection uses the

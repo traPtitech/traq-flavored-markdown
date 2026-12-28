@@ -19,6 +19,10 @@ export const owners = {
     directory: 'packages/profiles/commonmark',
     allows: ['core', 'plugin-commonmark']
   },
+  'profile-standard': {
+    directory: 'packages/profiles/standard',
+    allows: ['core', 'profile-commonmark', 'plugin-extensions']
+  },
   'profile-traq': {
     directory: 'packages/profiles/traq',
     allows: [
@@ -28,6 +32,7 @@ export const owners = {
       'plugin-extensions',
       'plugin-traq',
       'profile-commonmark',
+      'profile-standard',
       'sdk'
     ]
   },
@@ -40,6 +45,7 @@ export const owners = {
     allows: [
       'core',
       'profile-commonmark',
+      'profile-standard',
       'plugin-commonmark',
       'plugin-extensions'
     ]
@@ -219,6 +225,8 @@ restrictions['markdown-commonmark-features'] = without(
   'markdown-parser',
   grammarCrate
 )
+restrictions['markdown-standard-features'] =
+  restrictions['markdown-commonmark-features']
 
 restrictions['traq-markdown-grammar'] = without(
   isolatedCapabilities,

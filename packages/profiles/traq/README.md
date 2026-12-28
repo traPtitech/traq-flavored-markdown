@@ -6,7 +6,7 @@ the core and full CommonMark selections. The [traQ profile](crates/features/src/
 derives `v1` from CommonMark by removing HTML and adding extensions and traQ
 plugins. For example, `traq/spoiler` uses `!!` to delimit hidden text.
 
-The traQ rule order extends the [standard order](../commonmark/crates/features/src/order.rs)
+The traQ rule order extends the [standard order](../standard/crates/features/src/lib.rs)
 with phase-specific rules. The compiler filters this order to the selected
 plugins and their required providers. Run `bun run generate` after changing
 the Rust definitions to update the host bindings and bundled Wasm.

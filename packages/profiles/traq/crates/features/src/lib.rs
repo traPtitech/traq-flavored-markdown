@@ -108,7 +108,11 @@ mod tests {
     #[cfg(feature = "syntax")]
     #[test]
     fn profile_orders_are_complete_and_unambiguous() {
-        for profile in [GrammarProfile::Commonmark, GrammarProfile::TraqV1] {
+        let mut names = HashSet::new();
+
+        for profile in GrammarProfile::ALL {
+            assert!(names.insert(profile.preset_name()));
+            assert_eq!(profile.selection().order(), profile.order_key());
             assert!(profile.grammar_builder().unwrap().build().is_ok());
         }
 
@@ -134,6 +138,22 @@ mod tests {
                 .plugins()
                 .any(|selection| selection.key() == "commonmark/html")
         );
+    }
+
+    #[cfg(feature = "syntax")]
+    #[test]
+    fn v1_selects_each_published_extension() {
+        use markdown_extensions_contracts::Feature;
+
+        let v1 = GrammarProfile::TraqV1.selection();
+        let published = &syntax_catalog().exports().plugins["extensions"];
+
+        for &feature in Feature::ALL {
+            assert!(published.contains_key(feature.member()));
+            assert!(v1.plugins().any(|plugin| plugin.key() == feature.key()));
+        }
+
+        assert_eq!(published.len(), Feature::ALL.len());
     }
 
     #[cfg(feature = "syntax")]

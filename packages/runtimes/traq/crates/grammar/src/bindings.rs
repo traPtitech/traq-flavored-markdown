@@ -3,12 +3,17 @@ pub use markdown_grammar::*;
 pub use traq_markdown_features::syntax_catalog;
 
 use crate::presets;
+use traq_markdown_features::GrammarProfile;
 
 pub fn grammar(version: &str) -> Result<crate::CompiledRules, UnknownPreset> {
-    let grammar = match version {
-        "commonmark" => presets::commonmark::grammar(),
-        "traq.v1" => presets::traq::v1::grammar(),
-        _ => return Err(UnknownPreset(version.to_owned())),
+    let profile = GrammarProfile::ALL
+        .into_iter()
+        .find(|profile| profile.preset_name() == version)
+        .ok_or_else(|| UnknownPreset(version.to_owned()))?;
+
+    let grammar = match profile {
+        GrammarProfile::Commonmark => presets::commonmark::grammar(),
+        GrammarProfile::TraqV1 => presets::traq::v1::grammar(),
     };
 
     Ok(grammar.clone())

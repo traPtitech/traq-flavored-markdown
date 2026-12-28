@@ -29,6 +29,7 @@ members = [
   "packages/runtimes/traq/crates/traq-markdown",
   "packages/runtimes/traq/crates/grammar",
   "packages/profiles/commonmark/crates/features",
+  "packages/profiles/standard/crates/features",
   "packages/profiles/traq/crates/features",
   "packages/profiles/traq/crates/processing",
   "packages/runtimes/traq/crates/nodes",
@@ -74,6 +75,7 @@ markdown-traq-extraction = { path = "packages/plugins/traq/crates/extraction" }
 markdown-traq-syntax = { path = "packages/plugins/traq/crates/syntax" }
 markdown-traq-text = { path = "packages/plugins/traq/crates/text" }
 markdown-commonmark-features = { path = "packages/profiles/commonmark/crates/features" }
+markdown-standard-features = { path = "packages/profiles/standard/crates/features" }
 traq-markdown-features = { path = "packages/profiles/traq/crates/features", default-features = false }
 traq-markdown-processing = { path = "packages/profiles/traq/crates/processing" }
 

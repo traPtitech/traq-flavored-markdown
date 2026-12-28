@@ -1,4 +1,5 @@
 use super::{Export, FeatureDefinition};
+use markdown_extensions_contracts::Feature as Extension;
 
 #[cfg(feature = "syntax")]
 use crate::commonmark_syntax;
@@ -9,7 +10,7 @@ use std::sync::LazyLock;
 // An identifier cannot be added without supplying its definition.
 macro_rules! feature_definitions {
     ($(
-        $id:ident => ($group:literal, $member:literal, $contract:expr, $syntax:expr)
+        $id:ident => ($group:literal, $member:expr, $contract:expr, $syntax:expr)
     ),+ $(,)?) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum FeatureId {
@@ -51,28 +52,28 @@ feature_definitions! {
         markdown_commonmark_syntax::html::plugin
     ),
     Math => (
-        "extensions", "math",
-        markdown_extensions_contracts::Feature::Math.contract(),
+        "extensions", Extension::Math.member(),
+        Extension::Math.contract(),
         markdown_extensions_syntax::math::plugin
     ),
     Mark => (
-        "extensions", "mark",
-        markdown_extensions_contracts::Feature::Mark.contract(),
+        "extensions", Extension::Mark.member(),
+        Extension::Mark.contract(),
         markdown_extensions_syntax::mark::plugin
     ),
     Strikethrough => (
-        "extensions", "strikethrough",
-        markdown_extensions_contracts::Feature::Strikethrough.contract(),
+        "extensions", Extension::Strikethrough.member(),
+        Extension::Strikethrough.contract(),
         markdown_extensions_syntax::strikethrough::plugin
     ),
     Table => (
-        "extensions", "table",
-        markdown_extensions_contracts::Feature::Table.contract(),
+        "extensions", Extension::Table.member(),
+        Extension::Table.contract(),
         markdown_extensions_syntax::table::plugin
     ),
     Linkify => (
-        "extensions", "linkify",
-        markdown_extensions_contracts::Feature::Linkify.contract(),
+        "extensions", Extension::Linkify.member(),
+        Extension::Linkify.contract(),
         || &crate::traq_linkify_syntax().plugin
     ),
     Spoiler => (
