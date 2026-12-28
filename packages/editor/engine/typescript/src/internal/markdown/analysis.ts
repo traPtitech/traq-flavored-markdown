@@ -1,11 +1,10 @@
 import type { Node } from '@tiptap/pm/model'
 
 import type { ProjectedInputAnalysis } from '../../projection.js'
-import { editorTextBetween } from '../input/text.js'
+import { documentProjection } from '../input/document.js'
 import type { MarkdownServices } from './services.js'
 
 type DocumentAnalysis = {
-  editorText: string
   result?:
     | { status: 'ready'; value: ProjectedInputAnalysis }
     | { status: 'failed'; error: unknown }
@@ -26,7 +25,7 @@ const documentAnalysis = (doc: Node, analyze: Analyzer) => {
   let cached = documents.get(doc)
 
   if (!cached) {
-    cached = { editorText: editorTextBetween(doc) }
+    cached = {}
     documents.set(doc, cached)
   }
 
@@ -38,7 +37,10 @@ export const documentAnalysisResult = (doc: Node, analyze: Analyzer) => {
   if (cached.result) return cached.result
 
   try {
-    cached.result = { status: 'ready', value: analyze(cached.editorText) }
+    cached.result = {
+      status: 'ready',
+      value: analyze(documentProjection(doc).projectedText)
+    }
   } catch (error) {
     cached.result = { status: 'failed', error }
   }
@@ -69,7 +71,10 @@ export const analyzeEditorProbe = (
 ) => {
   const cached = documentAnalysis(doc, analyze)
 
-  if (source === cached.editorText) return analyzeEditorDocument(doc, analyze)
+  if (source === documentProjection(doc).projectedText) {
+    return analyzeEditorDocument(doc, analyze)
+  }
+
   if (source === cached.probe?.source) return cached.probe
 
   return (cached.probe = analyze(source))

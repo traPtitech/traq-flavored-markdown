@@ -5,7 +5,7 @@ import { type EditorState, Plugin, type Transaction } from '@tiptap/pm/state'
 import type { EditorReferences, ReferenceCodec } from '../../types.js'
 import { documentAnalysisResult } from '../markdown/analysis.js'
 import { getMarkdownServices, refreshMarkdown } from '../markdown/services.js'
-import { contentToParts, scanInput } from './document.js'
+import { documentProjection, scanInput } from './document.js'
 import { inputLifecycleKey, inputLifecycleMetadata } from './lifecycle.js'
 import { StoredReference, readReferenceAttrs } from './referenceAttrs.js'
 
@@ -112,7 +112,7 @@ export const createReferenceNormalizationExtension = <R>(
               return null
             }
 
-            const parts = contentToParts<R>(state.doc)
+            const { parts } = documentProjection<R>(state.doc)
             if (!parts.some(part => part.type === 'reference')) return null
 
             const services = getMarkdownServices(state)

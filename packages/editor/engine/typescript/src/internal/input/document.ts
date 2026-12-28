@@ -1,7 +1,12 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
-import { assertEditorRange } from '@traq-flavored-markdown/editor-core'
+import {
+  type StoredPart,
+  type TextProjection,
+  assertEditorRange,
+  createTextProjection
+} from '@traq-flavored-markdown/editor-core'
 
 import type { InputPart, ReferenceCodec, ReferenceMatch } from '../../types.js'
 import { refreshMarkdown } from '../markdown/services.js'
@@ -111,16 +116,10 @@ export function sourceToContent<R>(source: string, codec: ReferenceCodec<R>) {
   return partsToContent(parts, codec)
 }
 
-// A reference's spelling is fixed when its atom enters the editor.
-type DocumentPart<R> = Required<InputPart<R>>
-
-export const storedPartText = <R>(part: DocumentPart<R>) =>
-  part.type === 'text' ? part.text : part.originalSource
-
 export const contentToParts = <R = unknown>(
   doc: ProseMirrorNode | Fragment
-): DocumentPart<R>[] => {
-  const parts: DocumentPart<R>[] = []
+): StoredPart<R>[] => {
+  const parts: StoredPart<R>[] = []
 
   doc.descendants(node => {
     if (node.isText) {
@@ -136,8 +135,21 @@ export const contentToParts = <R = unknown>(
   return parts
 }
 
-export const readInputDocument = (editor: Editor) =>
-  contentToParts(editor.state.doc).map(storedPartText).join('')
+// ProseMirror nodes are immutable. Selection changes and undo can reuse this projection.
+const projections = new WeakMap<ProseMirrorNode, TextProjection<unknown>>()
+
+export function documentProjection<R = unknown>(
+  doc: ProseMirrorNode
+): TextProjection<R> {
+  let projection = projections.get(doc)
+
+  if (!projection) {
+    projection = createTextProjection(contentToParts(doc))
+    projections.set(doc, projection)
+  }
+
+  return projection as TextProjection<R>
+}
 
 export const prepareInputDocument = (editor: Editor, content: JSONContent) => {
   const doc = editor.schema.nodeFromJSON(content)
@@ -160,7 +172,7 @@ export const replaceInputDocument = <R>(
   source: string,
   codec: ReferenceCodec<R>
 ) => {
-  if (source === readInputDocument(editor)) return false
+  if (source === documentProjection(editor.state.doc).source) return false
 
   const next = editor.schema.nodeFromJSON(sourceToContent(source, codec))
   const from = editor.state.doc.content.findDiffStart(next.content)

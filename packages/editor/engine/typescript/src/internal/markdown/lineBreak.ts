@@ -8,7 +8,7 @@ import {
   documentToProjectedRange,
   toDocumentPosition
 } from '../input/coordinates.js'
-import { editorTextBetween } from '../input/text.js'
+import { documentProjection } from '../input/document.js'
 import { analyzeEditorProbe, currentAnalysisFailure } from './analysis.js'
 import { markdownListMetadata } from './listInput.js'
 import { applyMarkdownPlan } from './operations.js'
@@ -38,7 +38,7 @@ export function applyMarkdownLineBreak(
   options: MarkdownLineBreakOptions = {}
 ) {
   const { doc, selection } = transaction
-  const source = editorTextBetween(doc)
+  const source = documentProjection(doc).projectedText
   const services = requireMarkdownServices(state)
   let plan
   let probing = false

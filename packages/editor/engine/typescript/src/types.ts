@@ -4,7 +4,7 @@ import type {
   InputPart,
   LineBreakOptions,
   ProjectedRange,
-  StoredRange
+  TextProjection
 } from '@traq-flavored-markdown/editor-core'
 
 import type { EditorClipboard } from './clipboard.js'
@@ -37,16 +37,9 @@ export type EditorAnalysisState =
 
 export type MarkdownLineBreakOptions = Pick<LineBreakOptions, 'continueItem'>
 
-export interface EditorDocument<R = never> {
+export interface EditorDocument<R = never> extends TextProjection<R> {
   readonly key: DocumentKey | undefined
   readonly deferredReferences?: { readonly cause: unknown }
-  readonly source: string
-  readonly projectedText: string
-  readonly parts: readonly InputPart<R>[]
-  /** Convert valid UTF-16 boundaries in the projection to saved source boundaries. */
-  toStoredRange(range: ProjectedRange): StoredRange | undefined
-  /** A position inside a saved reference has no unique projected boundary. */
-  toProjectedRange(range: StoredRange): ProjectedRange | undefined
 }
 
 export interface EditorSelection extends ProjectedRange {

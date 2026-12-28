@@ -13,7 +13,7 @@ import type {
 import type { CaptureError } from './documentSession.js'
 import { hasInsertion } from './input/commands.js'
 import { documentToProjectedRange } from './input/coordinates.js'
-import { editorTextBetween } from './input/text.js'
+import { documentProjection } from './input/document.js'
 import { observe } from './observe.js'
 
 interface Request<R> {
@@ -172,7 +172,7 @@ export function createSuggestionController<R>(options: {
 
     const { doc, selection } = editor.state
     const query = {
-      text: editorTextBetween(doc),
+      text: documentProjection(doc).projectedText,
       selection: documentToProjectedRange(doc, selection)
     }
 

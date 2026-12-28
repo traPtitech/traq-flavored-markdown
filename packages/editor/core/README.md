@@ -4,6 +4,14 @@
 and the reference and preview contracts used by browser editors. These modules
 can also run in a worker or on the server.
 
+## Project stored text
+
+Use `createTextProjection(parts)` with the exact `originalSource` of each
+reference. The projection exposes the stored `source` and the editable
+`projectedText`, where each reference occupies one UTF-16 code unit.
+`toProjectedRange` and `toStoredRange` convert between their boundaries.
+A range that splits a surrogate pair or a stored reference returns `undefined`.
+
 ## Plan an edit
 
 Use a parser with `ast.withSyntax()` when an operation needs Markdown context.
