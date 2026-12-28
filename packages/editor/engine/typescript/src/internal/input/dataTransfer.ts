@@ -55,7 +55,11 @@ export const inputDataTransfer = <R>(options: {
       const state = syncInputSelection(view, event, selection)
 
       if (state && generation === options.generation() && !options.readonly()) {
-        dispatchEdit(current, state.tr.deleteSelection().scrollIntoView())
+        dispatchEdit(
+          current,
+          state.tr.deleteSelection().scrollIntoView(),
+          'input'
+        )
       }
     }
 

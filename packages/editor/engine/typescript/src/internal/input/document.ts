@@ -193,5 +193,5 @@ export const replaceInputDocument = <R>(
     next.slice(from, nextTo).content
   )
 
-  return dispatchEdit(editor, transaction.setMeta('preventUpdate', true))
+  return dispatchEdit(editor, transaction, 'external')
 }

@@ -64,7 +64,6 @@ export function replaceInput<R>(
   const atSelection = selected.from === from && selected.to === to
 
   transaction.replaceWith(from, to, fragment)
-  if (origin === 'paste') transaction.setMeta('uiEvent', 'paste')
 
   // Preserve a selection moved while the clipboard conversion was pending.
   if (origin !== 'paste' || atSelection) {
@@ -97,7 +96,7 @@ export function createPasteCommand<R>(options: {
         'paste'
       )
     ) {
-      dispatchEdit(editor, tr)
+      dispatchEdit(editor, tr, 'paste')
     }
   }
 }

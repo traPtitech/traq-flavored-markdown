@@ -1,9 +1,5 @@
 import type { Editor } from '@tiptap/core'
-import {
-  closeHistory,
-  isHistoryTransaction,
-  undoDepth
-} from '@tiptap/pm/history'
+import { isHistoryTransaction, undoDepth } from '@tiptap/pm/history'
 import type { Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
@@ -13,6 +9,7 @@ import type { CaptureError } from '../documentLifetime.js'
 import { observe } from '../observe.js'
 import { hasInsertion } from './commands.js'
 import { type DocumentRange, checkedDocumentRange } from './coordinates.js'
+import { finishTyping } from './history.js'
 
 interface PendingPaste<R> {
   range: DocumentRange
@@ -196,7 +193,7 @@ export function createPasteQueue<R>(options: {
       }
 
       // A synchronous conversion can also be waiting for IME or another paste.
-      if (pending.has(request)) view.dispatch(closeHistory(view.state.tr))
+      if (pending.has(request)) finishTyping(view)
     } catch (error) {
       fail(error)
     }

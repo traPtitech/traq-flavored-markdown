@@ -128,6 +128,39 @@ it('cancels a stale edit even if the initial selection is restored', async () =>
   expect(editor.undo()).toBe(false)
 })
 
+it('separates typing triggered synchronously by a change listener from the published edit', () => {
+  const { editor } = mounted({ config: { markdown: markdownServices } })
+
+  editor.onChange(({ origin }) => {
+    if (origin !== 'edit') return
+
+    for (const data of ['b', 'c']) {
+      const event = new InputEvent('beforeinput', {
+        inputType: 'insertText',
+        data,
+        bubbles: true,
+        cancelable: true
+      })
+
+      editor.element!.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(true)
+    }
+  })
+
+  editor.insert('a')
+  expect(editor.snapshot.document.source).toBe('abc')
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('a')
+  expect(editor.snapshot.selection).toEqual(selection.cursor(1))
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('')
+  expect(editor.undo()).toBe(false)
+  expect(editor.redo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('a')
+  expect(editor.redo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('abc')
+})
+
 it('awaits a draft and commits line continuation and typing in one history event', async () => {
   const { editor } = mounted({ config: { markdown: markdownServices } })
   expect(

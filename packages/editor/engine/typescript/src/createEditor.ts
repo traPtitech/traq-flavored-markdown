@@ -1,7 +1,7 @@
 import { Editor as TiptapEditor } from '@tiptap/core'
 
 import { plainText } from './config.js'
-import { createController, isSuggestionEdit } from './internal/controller.js'
+import { createController } from './internal/controller.js'
 import { createDocumentLifetime } from './internal/documentLifetime.js'
 import { createDocumentSession } from './internal/documentSession.js'
 import { inputExtensions } from './internal/editor.js'
@@ -9,7 +9,11 @@ import { createPasteCommand } from './internal/input/commands.js'
 import { inputDataTransfer } from './internal/input/dataTransfer.js'
 import { sourceToContent } from './internal/input/document.js'
 import { createInputEventHandlers } from './internal/input/events.js'
-import { redoInput, undoInput } from './internal/input/history.js'
+import {
+  isSuggestionEdit,
+  redoInput,
+  undoInput
+} from './internal/input/history.js'
 import { createPasteQueue } from './internal/input/paste.js'
 import { isIOS } from './internal/input/platform.js'
 import { createAnalysisAccess } from './internal/markdown/currentAnalysis.js'

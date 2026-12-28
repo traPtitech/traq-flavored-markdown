@@ -1,26 +1,62 @@
 import { type Editor, Extension } from '@tiptap/core'
-import { closeHistory, history, redo, undo } from '@tiptap/pm/history'
-import { Plugin, type Transaction } from '@tiptap/pm/state'
+import {
+  closeHistory,
+  history,
+  isHistoryTransaction,
+  redo,
+  undo
+} from '@tiptap/pm/history'
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
+import type { EditorChange } from '../../types.js'
 import { compositionSafeShortcuts } from './composition.js'
 import { acceptsBeforeInput } from './editEvents.js'
+import { transactionMetadata } from './metadata.js'
 
-/** Keep each document edit separate from typing on either side of it. */
-export function dispatchEdit(editor: Editor, transaction: Transaction) {
+type EditKind = 'edit' | 'suggestion' | 'external' | 'paste' | 'input'
+
+const editKey = new PluginKey('inputEdit')
+const editKind = transactionMetadata<EditKind>(editKey)
+
+export function changeOrigin(transaction: Transaction): EditorChange['origin'] {
+  const kind = editKind.get(transaction)
+  if (kind === 'suggestion') return 'edit'
+  if (kind) return kind
+  if (isHistoryTransaction(transaction)) return 'history'
+  if (transaction.getMeta('uiEvent') === 'paste') return 'paste'
+  return 'input'
+}
+
+export const isSuggestionEdit = (transaction: Transaction) =>
+  editKind.get(transaction) === 'suggestion'
+
+export function asHistoryStep(
+  transaction: Transaction,
+  kind: EditKind = 'input'
+) {
+  editKind.set(transaction, kind)
+  if (kind === 'external') transaction.setMeta('preventUpdate', true)
+  if (kind === 'paste') transaction.setMeta('uiEvent', 'paste')
+
+  return transaction.docChanged ? closeHistory(transaction) : transaction
+}
+
+export function dispatchEdit(
+  editor: Editor,
+  transaction: Transaction,
+  kind: EditKind
+) {
   if (editor.isDestroyed || transaction.before !== editor.state.doc) {
     return false
   }
 
-  const view = editor.view
-  if (transaction.docChanged) closeHistory(transaction)
-  view.dispatch(transaction)
-
-  if (transaction.docChanged && !editor.isDestroyed && editor.view === view) {
-    view.dispatch(closeHistory(editor.state.tr))
-  }
-
+  editor.view.dispatch(asHistoryStep(transaction, kind))
   return true
+}
+
+export function finishTyping(view: EditorView) {
+  view.dispatch(closeHistory(view.state.tr))
 }
 
 export function undoInput(view: EditorView, undoPending?: () => boolean) {
@@ -43,8 +79,19 @@ export const inputHistoryExtension = (
     name: 'inputHistory',
 
     addProseMirrorPlugins() {
-      // Handle native history gestures before the history plugin can skip a reservation.
-      const gestures = new Plugin({
+      const inputHistory = new Plugin({
+        key: editKey,
+
+        // Close after normalization and before a change listener can start the next edit.
+        appendTransaction(transactions, _previous, state) {
+          if (transactions.some(tr => tr.docChanged && editKind.get(tr))) {
+            return closeHistory(state.tr)
+          }
+
+          return null
+        },
+
+        // Handle native history gestures before the history plugin can skip a reservation.
         props: {
           handleDOMEvents: {
             beforeinput(view, event) {
@@ -69,7 +116,7 @@ export const inputHistoryExtension = (
         }
       })
 
-      return [gestures, history()]
+      return [inputHistory, history()]
     },
 
     addKeyboardShortcuts() {

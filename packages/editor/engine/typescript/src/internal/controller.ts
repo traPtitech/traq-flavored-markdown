@@ -1,5 +1,4 @@
 import type { Editor as TiptapEditor } from '@tiptap/core'
-import { isHistoryTransaction } from '@tiptap/pm/history'
 import type { Transaction } from '@tiptap/pm/state'
 
 import type { DocumentKey } from '../lifecycle.js'
@@ -13,7 +12,7 @@ import type {
 } from '../types.js'
 import { createDraft } from './draft.js'
 import { checkedProjectedToDocumentRange } from './input/coordinates.js'
-import { dispatchEdit } from './input/history.js'
+import { changeOrigin, dispatchEdit } from './input/history.js'
 import { createSnapshots } from './snapshot.js'
 
 type ChangeListener<R> = (change: EditorChange<R>) => void
@@ -28,17 +27,6 @@ interface ControllerOptions<R> {
   markdown: () => boolean
   generation: () => object
 }
-
-function origin(transaction: Transaction): EditorChange['origin'] {
-  if (transaction.getMeta('preventUpdate')) return 'external'
-  if (transaction.getMeta('tfmEdit')) return 'edit'
-  if (isHistoryTransaction(transaction)) return 'history'
-  if (transaction.getMeta('uiEvent') === 'paste') return 'paste'
-  return 'input'
-}
-
-export const isSuggestionEdit = (transaction: Transaction) =>
-  transaction.getMeta('tfmEdit') === 'suggestion'
 
 export function createController<R>(access: ControllerOptions<R>) {
   let snapshots = createSnapshots<R>(access.documentKey)
@@ -138,7 +126,7 @@ export function createController<R>(access: ControllerOptions<R>) {
         return false
       }
 
-      return dispatchEdit(editor, transaction.setMeta('tfmEdit', kind))
+      return dispatchEdit(editor, transaction, kind)
     }
 
     function fail(error: unknown): false {
@@ -202,7 +190,10 @@ export function createController<R>(access: ControllerOptions<R>) {
     },
     update(transaction: Transaction) {
       if (current) {
-        publish(snapshots(access.editor().state, current), origin(transaction))
+        publish(
+          snapshots(access.editor().state, current),
+          changeOrigin(transaction)
+        )
       }
     },
     open(key: DocumentKey | undefined) {

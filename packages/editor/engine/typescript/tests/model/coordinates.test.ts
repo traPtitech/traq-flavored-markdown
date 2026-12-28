@@ -112,6 +112,20 @@ it('maps authored and adjacent references without interpreting literal placehold
   expect(encode).not.toHaveBeenCalled()
 })
 
+it('undoes reference insertion and normalization as a single edit', () => {
+  const { editor } = mount('abc')
+  editor.setSelection(selection.range(3, 1))
+  editor.insert({ type: 'reference', reference: '0' })
+
+  expect(editor.snapshot.document.source).toBe('adone')
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('abc')
+  expect(editor.snapshot.selection).toEqual(selection.range(3, 1))
+  expect(editor.undo()).toBe(false)
+  expect(editor.redo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('adone')
+})
+
 it('keeps coordinates of immutable snapshots through normalization and canonical insertion', () => {
   const { editor, encode } = mount('[[task:0]][[task:003]]')
   const previous = editor.snapshot.document
