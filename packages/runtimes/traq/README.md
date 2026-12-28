@@ -245,7 +245,8 @@ candidates against that source and preserve all other bytes.
 The runtime advertises the extension as `traq.processing`. The TypeScript
 `runtime.capabilities.extensions` list and Go `runtime.Capabilities().Processing` field report
 whether the loaded artifact supports this contract. To use the bindings with
-your own compatible Wasm, register `processingExtension` with the TypeScript
-SDK and select the exported output definitions. In Go, `traqruntime.NewRuntimeFromWasm(ctx, wasm)`
+your own compatible Wasm, import `processingExtension` from
+`@traq-flavored-markdown/traq/spi` and register it with the TypeScript SDK.
+Select `plainText`, `extractMessage` and `references` from `@traq-flavored-markdown/traq`. In Go, `traqruntime.NewRuntimeFromWasm(ctx, wasm)`
 requires the generated traQ contract ID. Use `markdown.NewRuntime` from the
 Go SDK for a custom contract.

@@ -1,26 +1,13 @@
-import type { Document, FlatInput } from '@traq-flavored-markdown/core/spi'
+import type { Document, DocumentSchema } from '@traq-flavored-markdown/core'
+import type { FlatInput } from '@traq-flavored-markdown/core/spi'
 
+import { projectionRoles as roles } from '../generated/projection.js'
+import type { Output } from './api.js'
 import { ParseReply } from './binary/reply.js'
 import { MarkdownError, decodeOwned } from './errors.js'
-import { type Output, defineOutput } from './output.js'
-import type {
-  Runtime,
-  WasmExports,
-  WasmExtension,
-  WasmOperation
-} from './types.js'
-
-const roles = {
-  prepareParser: { input: 'json', params: ['i32'], result: 'configuration' },
-  parsePrepared: {
-    input: 'text',
-    params: ['i32', 'i32'],
-    result: 'processing'
-  },
-  dropParser: { input: 'text', params: ['i32'], result: 'configuration' },
-  configureProcessor: { input: 'json', params: [], result: 'configuration' },
-  process: { input: 'document', params: [], result: 'processing' }
-} as const
+import { snapshotConfiguration } from './json.js'
+import { defineOutput } from './output-plan.js'
+import type { WasmExports, WasmExtension, WasmOperation } from './types.js'
 
 type PreparedOperations = {
   [K in keyof typeof roles]: WasmOperation & (typeof roles)[K]
@@ -34,11 +21,19 @@ export interface WasmProjection<T> {
 }
 
 export function nativeOutput<T>(projection: WasmProjection<T>): Output<T> {
-  return defineOutput<T, object>({ kind: 'native', projection }, {})
+  const { extension, operations, request, decode } = projection
+  const owned = {
+    extension: { name: extension.name, id: extension.id },
+    operations: structuredClone(operations),
+    request: snapshotConfiguration(request),
+    decode
+  }
+
+  return defineOutput<T, object>({ kind: 'native', projection: owned }, {})
 }
 
 export interface OutputSession {
-  runtime: Runtime
+  readonly schema: DocumentSchema
   requireExtensionExport(
     extension: Pick<WasmExtension, 'name' | 'id'>,
     operation: WasmOperation

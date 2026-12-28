@@ -77,6 +77,9 @@ for (const node of document.walk()) {
 
 `parseInline` returns inline roots. Use `combine` to compute several outputs
 from one parse. See the [processing example](../../examples/traq/typescript/01_process.ts).
+`Output.map` accepts synchronous transformations. Await asynchronous work
+after `parse` or `process` returns.
+
 Runtime owners with a framework lifecycle can call `dispose()` during teardown.
 
 For `ast.withSyntax()`, pass a document parsed with syntax by this SDK.
@@ -264,6 +267,18 @@ for a custom schema and the [traQ runtime](../runtimes/traq/kotlin/src/commonMai
 for native factories.
 
 ## Runtime extensions
+
+The TypeScript `Runtime` interface in `@traq-flavored-markdown/sdk` covers
+compilation, processing, capabilities and disposal. Use it for application
+parameters that accept either bundled or custom runtimes. The `RuntimeImplementation`
+interface from `@traq-flavored-markdown/sdk/spi` extends it with a schema and
+extension sessions. Import `processingExtension` from
+`@traq-flavored-markdown/traq/spi` to register the traQ bindings.
+
+Go runtime authors use `markdown.NativeOutput` for projections and
+`(*markdown.Runtime).OpenExtension` for standalone sessions. Both use contract
+types from `packages/sdk/go/spi`. Applications using `tfm` receive a runtime
+with the traQ bindings already registered.
 
 A module can advertise named extension contracts in its `extensions` metadata.
 Each host binding supplies its extension name, contract ID, and export signatures

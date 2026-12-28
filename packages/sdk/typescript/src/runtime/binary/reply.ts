@@ -1,7 +1,5 @@
-import type {
-  DocumentLimits,
-  FlatInput
-} from '@traq-flavored-markdown/core/spi'
+import type { DocumentLimits } from '@traq-flavored-markdown/core'
+import type { FlatInput } from '@traq-flavored-markdown/core/spi'
 
 import {
   markers as markerKinds,

@@ -1,6 +1,6 @@
 import { schema } from '@traq-flavored-markdown/profile-traq/nodes'
 import { createRuntime as runtime } from '@traq-flavored-markdown/sdk/spi'
-import { processingExtension } from '@traq-flavored-markdown/traq/processing'
+import { processingExtension } from '@traq-flavored-markdown/traq/spi'
 
 export {
   analyzeMessage,

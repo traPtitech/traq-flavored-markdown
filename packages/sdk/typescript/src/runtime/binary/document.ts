@@ -2,10 +2,9 @@ import {
   type Document,
   type DocumentLimits,
   DocumentValidationError,
-  FlatInput,
-  type FlatRecord,
   documentLimits
-} from '@traq-flavored-markdown/core/spi'
+} from '@traq-flavored-markdown/core'
+import { FlatInput, type FlatRecord } from '@traq-flavored-markdown/core/spi'
 import { ByteBudget } from '@traq-flavored-markdown/core/validation'
 
 import {

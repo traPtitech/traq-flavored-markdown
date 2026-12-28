@@ -1,11 +1,13 @@
+import {
+  createDocumentSchema,
+  defineNode,
+  documentLimits
+} from '@traq-flavored-markdown/core'
 import { createRenderer, html } from '@traq-flavored-markdown/core/renderer'
 import {
   Document,
   type NodeInput,
-  createDocument,
-  createDocumentSchema,
-  defineNode,
-  documentLimits
+  createDocument
 } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 

@@ -3,7 +3,6 @@ import type { DocumentLimits } from './document/limits.js'
 import { type DocumentSchema, selectSchema } from './schema.js'
 import type { NodeVariant } from './tree.js'
 
-export * from './ast.js'
 export {
   Document,
   type DocumentInput,

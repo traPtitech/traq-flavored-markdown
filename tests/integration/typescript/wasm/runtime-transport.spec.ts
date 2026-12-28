@@ -13,9 +13,9 @@ import {
 } from '@traq-flavored-markdown/sdk/spi'
 import {
   extractMessage,
-  plainText,
-  processingExtension
+  plainText
 } from '@traq-flavored-markdown/traq/processing'
+import { processingExtension } from '@traq-flavored-markdown/traq/spi'
 import { expect, test } from 'bun:test'
 
 import { wasmBytes, wasmMetadata } from './artifact.ts'
@@ -788,6 +788,36 @@ const projectionOperations = {
   }
 } as const
 
+test('prepared outputs own their decoder and operation descriptors', async () => {
+  using runtime = await createRuntime(
+    moduleBytes(composite(new Uint8Array(), [], [3]))
+  )
+  using grammar = runtime.compile(recipe)
+  const job = {
+    extension: processingExtension,
+    operations: structuredClone(projectionOperations),
+    request: { options: {} },
+    decode: (value: unknown) => String(value)
+  }
+
+  const output = nativeOutput(job)
+  Object.assign(job.request.options, { cycle: job.request })
+
+  using parser = grammar.withOutput(output)
+  using processor = runtime.prepare(output)
+  job.decode = () => 'changed'
+
+  expect(parser.parse('x')).toBe('3')
+  Object.assign(job.operations.parsePrepared, { export: 'missing' })
+  Object.assign(job.operations.process, { export: 'missing' })
+  expect(parser.parse('x')).toBe('3')
+  expect(
+    processor.process(
+      createDocument({ schema, input: { source: 'x', children: [] } })
+    )
+  ).toBe('3')
+})
+
 test('processor operations must have distinct exports even with identical Wasm signatures', async () => {
   using runtime = await createRuntime(moduleBytes(frame()))
   const output = nativeOutput({
@@ -847,6 +877,13 @@ test('the SDK runs a host-registered extension with its own response format', as
     expect(runtime.supportsExtension(extension)).toBe(true)
     expect(runtime.supportsExtension(processingExtension)).toBe(false)
     const session = runtime.openExtension(extension, configure, {})
+    const request = Object.defineProperty({}, 'source', {
+      get() {
+        throw new Error('non-enumerable source read after encoding')
+      }
+    })
+    session.call(configure, request, () => undefined)
+
     const failure = new Error('decoder failed')
     expect(
       thrown(() =>

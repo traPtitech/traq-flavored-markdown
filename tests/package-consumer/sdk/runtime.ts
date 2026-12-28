@@ -15,6 +15,7 @@ import {
 } from '@traq-flavored-markdown/traq'
 import { names } from '@traq-flavored-markdown/traq/nodes'
 import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
+import { processingExtension } from '@traq-flavored-markdown/traq/spi'
 import {
   commonmark,
   extensions,
@@ -52,6 +53,12 @@ const output = combine({
   restored: references.unembeddedSource
 })
 const runtime = await createRuntime()
+
+check(
+  runtime.capabilities.extensions.includes(processingExtension.name),
+  'The packed runtime must support the published processing extension'
+)
+
 using grammar = runtime.compile(v1)
 using parser = grammar.withOutput(ast)
 using syntaxParser = grammar.withOutput(ast.withSyntax())

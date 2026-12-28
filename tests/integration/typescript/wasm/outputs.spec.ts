@@ -1,7 +1,5 @@
-import {
-  Document,
-  createDocumentSchema
-} from '@traq-flavored-markdown/core/spi'
+import { createDocumentSchema } from '@traq-flavored-markdown/core'
+import { Document } from '@traq-flavored-markdown/core/spi'
 import {
   type NodeVariant,
   schema

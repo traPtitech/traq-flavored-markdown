@@ -14,6 +14,24 @@ export type Check = (value: unknown) => boolean
 type Checked<C> = C extends (value: unknown) => value is infer T ? T : unknown
 export type Shape<S> = { [K in keyof S]: Checked<S[K]> }
 
+export type Synchronous<T> = T &
+  ([Extract<T, { then: (...args: never[]) => unknown }>] extends [never]
+    ? unknown
+    : never)
+
+export function assertSynchronous<T>(
+  value: T
+): asserts value is Synchronous<T> {
+  if (
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    'then' in value &&
+    typeof value.then === 'function'
+  ) {
+    throw new TypeError('Output transforms must be synchronous')
+  }
+}
+
 export const string = (value: unknown): value is string =>
   typeof value === 'string'
 

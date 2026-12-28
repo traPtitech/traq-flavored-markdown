@@ -30,6 +30,10 @@
       "types": "./dist/node.d.ts",
       "import": "./dist/node.js"
     },
+    "./spi": {
+      "types": "./dist/spi.d.ts",
+      "import": "./dist/spi.js"
+    },
     "./processing": {
       "types": "./dist/processing.d.ts",
       "import": "./dist/processing.js"

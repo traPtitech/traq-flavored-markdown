@@ -1,5 +1,4 @@
 import type {
-  SyntaxDocument as CoreSyntaxDocument,
   DocumentLimits,
   DocumentSchema,
   Node,
@@ -22,10 +21,8 @@ import {
   type SyntaxMarker as WireSyntaxMarker,
   isSyntaxRecords
 } from '../generated/protocol.js'
+import type { SyntaxDocument } from './api.js'
 import { MarkdownError } from './errors.js'
-
-export type SyntaxDocument<V extends NodeVariant = NodeVariant> =
-  CoreSyntaxDocument<V, SourceSyntax, SyntaxMarker>
 
 interface SyntaxRecords {
   readonly nodes: readonly (SourceSyntax | null)[]

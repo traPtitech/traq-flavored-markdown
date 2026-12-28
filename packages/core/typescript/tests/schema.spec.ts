@@ -1,14 +1,16 @@
-import { createRenderer } from '@traq-flavored-markdown/core/renderer'
 import {
-  Document,
   type DocumentSchema,
   DocumentValidationError,
-  FlatInput,
   type Node,
-  createDocument,
   createDocumentSchema,
   defineNode,
   documentLimits
+} from '@traq-flavored-markdown/core'
+import { createRenderer } from '@traq-flavored-markdown/core/renderer'
+import {
+  Document,
+  FlatInput,
+  createDocument
 } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 

@@ -1,5 +1,6 @@
-import type { Document } from '@traq-flavored-markdown/core/spi'
+import type { Document } from '@traq-flavored-markdown/core'
 
+import type { Output, Processor } from './api.js'
 import { MarkdownError, runOperation } from './errors.js'
 import {
   type OutputSession,
@@ -7,17 +8,14 @@ import {
   prepareJobs,
   readProjections
 } from './native.js'
-import { type Output, planOutput } from './output.js'
+import { planOutput } from './output-plan.js'
 import { requireSyntax } from './syntax.js'
 import { checkedInput } from './transport.js'
-
-export interface Processor<T> extends Disposable {
-  process(document: Document): T
-  dispose(): void
-}
+import type { RuntimeImplementation } from './types.js'
 
 interface Session extends OutputSession {
-  openExtensionTransport: OutputSession['runtime']['openExtension']
+  checkRuntimeOpen(operation: string): void
+  openExtensionTransport: RuntimeImplementation['openExtension']
   validateDocument(input: unknown): Document
 }
 
@@ -25,9 +23,9 @@ export function prepareProcessor<T>(
   session: Session,
   output: Output<T>
 ): Processor<T> {
-  const { runtime, validateDocument } = session
-  runtime.checkOpen('prepare')
-  const plan = planOutput(output, runtime.schema)
+  const { checkRuntimeOpen, schema, validateDocument } = session
+  checkRuntimeOpen('prepare')
+  const plan = planOutput(output, schema)
   const { native } = plan
 
   function prepare() {
@@ -67,7 +65,7 @@ export function prepareProcessor<T>(
       )
     }
 
-    runtime.checkOpen('process')
+    checkRuntimeOpen('process')
     prepared?.checkOpen('process')
   }
 

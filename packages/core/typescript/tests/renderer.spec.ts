@@ -1,3 +1,4 @@
+import { createDocumentSchema, defineNode } from '@traq-flavored-markdown/core'
 import {
   type RenderHandlers,
   type RenderPlugin,
@@ -5,12 +6,7 @@ import {
   defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
-import {
-  Document,
-  createDocument,
-  createDocumentSchema,
-  defineNode
-} from '@traq-flavored-markdown/core/spi'
+import { Document, createDocument } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
 const text = defineNode({

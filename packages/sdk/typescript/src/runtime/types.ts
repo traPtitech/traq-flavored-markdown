@@ -1,16 +1,10 @@
-/// <reference lib="esnext.disposable" preserve="true" />
 import type {
   Document,
   DocumentSchema,
   NodeVariant
 } from '@traq-flavored-markdown/core'
 
-import type { GrammarCatalog } from '../generated/protocol.js'
-import type { CompiledGrammar } from './compiled.js'
-import type { Grammar } from './grammar.js'
-import type { Output } from './output.js'
-import type { Processor } from './processor.js'
-import type { RuntimeMetadata } from './wasm-instance.js'
+import type { Runtime } from './api.js'
 
 export type WasmExports = Readonly<
   Record<
@@ -65,24 +59,14 @@ export interface WasmSession {
   dispose(): void
 }
 
-export interface Runtime<
+export interface RuntimeImplementation<
   V extends NodeVariant = NodeVariant
-> extends Disposable {
-  readonly capabilities: {
-    readonly catalog: GrammarCatalog
-    readonly limits: RuntimeMetadata['limits']
-    readonly extensions: readonly string[]
-  }
-  checkOpen(operation: string): void
+> extends Runtime {
   readonly schema: DocumentSchema<V>
-  snapshotConfiguration(options: unknown): unknown
-  compile(grammar: Grammar): CompiledGrammar
-  prepare<T>(output: Output<T>): Processor<T>
   supportsExtension(extension: Pick<WasmExtension, 'name' | 'id'>): boolean
   openExtension(
     extension: Pick<WasmExtension, 'name' | 'id'>,
     configure: WasmOperation<'json'> & { readonly params: readonly [] },
     options: unknown
   ): WasmSession
-  dispose(): void
 }

@@ -1,7 +1,4 @@
-import {
-  type DocumentLimits,
-  documentLimits
-} from '@traq-flavored-markdown/core'
+import { documentLimits } from '@traq-flavored-markdown/core'
 import { object } from '@traq-flavored-markdown/core/validation'
 
 import { abiExports } from '../generated/abi.js'
@@ -13,6 +10,7 @@ import {
 } from '../generated/artifact.js'
 import { magic, replyMagic } from '../generated/frame.js'
 import { type GrammarCatalog, isGrammarCatalog } from '../generated/protocol.js'
+import type { RuntimeCapabilities } from './api.js'
 import { readDocument } from './binary/document.js'
 import { type Layout, compileLayout } from './binary/fields.js'
 import { readReply } from './binary/reply.js'
@@ -27,11 +25,7 @@ export interface RuntimeMetadata {
   readonly contractId: string
   readonly catalog: GrammarCatalog
   readonly extensions: ReadonlyMap<string, string>
-  readonly limits: Readonly<DocumentLimits> & {
-    readonly inputBytes: number
-    readonly outputBytes: number
-    readonly memoryBytes: number
-  }
+  readonly limits: RuntimeCapabilities['limits']
 }
 
 /** Checked ABI calls and bounded memory access for one independently owned instance. */

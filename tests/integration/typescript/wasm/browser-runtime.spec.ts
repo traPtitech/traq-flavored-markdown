@@ -26,6 +26,8 @@ test('browser runtime retries failed loads and only caches compatible Wasm', asy
     stale.fill(48, index, index + wasmMetadata.contractId.length)
 
     using custom = await createGenericRuntime(stale, schema)
+    expect(custom).not.toHaveProperty('checkOpen')
+    expect(custom).not.toHaveProperty('snapshotConfiguration')
     expect(custom.capabilities.catalog.plugins.length).toBeGreaterThan(0)
 
     response = new Response(stale)
@@ -37,6 +39,8 @@ test('browser runtime retries failed loads and only caches compatible Wasm', asy
   }
 
   const [first, second] = await Promise.all([createRuntime(), createRuntime()])
+  expect(first).not.toHaveProperty('openExtension')
+  expect(first).not.toHaveProperty('schema')
   expect(first).not.toBe(second)
   const parser = first.compile(v1).withOutput(ast)
   first.dispose()

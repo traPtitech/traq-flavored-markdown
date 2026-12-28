@@ -10,9 +10,28 @@ import { names as extensionNames } from '@traq-flavored-markdown/plugin-extensio
 import { expect, test } from 'bun:test'
 
 import * as traq from '../../../../support/traq-markdown.ts'
-import { commonParser, parser } from './setup.js'
+import { commonParser, grammar, parser } from './setup.js'
 
 const math = createMathRenderer({ output: 'html' })
+
+test('direct rendering and outputs reject thenables from untyped serializers', () => {
+  const serialize = (): unknown => Promise.resolve('html')
+  const document = parser.parse('text')
+  const html = traq.createHtmlRenderer({ serialize })
+  const renderers = traq.createMessageRenderers({ serialize })
+  const messages = traq.createMessageView({
+    origin: 'https://q.example.test',
+    renderers
+  })
+
+  using htmlParser = grammar.withOutput(html.output)
+  using messageParser = grammar.withOutput(messages.standard())
+
+  expect(() => htmlParser.parse('text')).toThrow(TypeError)
+  expect(() => messageParser.parse('text')).toThrow(TypeError)
+  expect(() => html.render(document)).toThrow(TypeError)
+  expect(() => messages.prepare(document).renderCondensed()).toThrow(TypeError)
+})
 
 test('scheme URLs, email addresses, angle links and selected bare domains are linked', () => {
   const view = traq.createHtmlRenderer()

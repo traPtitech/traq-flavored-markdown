@@ -1,4 +1,11 @@
 // Package markdown runs composed Markdown grammars in Wasm.
+//
+// Applications compile grammars and prepare outputs through [Runtime].
+//
+// # Runtime implementations
+//
+// Use [NativeOutput] to add projections and [Runtime.OpenExtension] for
+// standalone sessions. The spi package defines the Wasm contracts for both.
 package markdown
 
 import (

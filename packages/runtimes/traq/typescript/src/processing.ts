@@ -22,7 +22,6 @@ import {
 } from './generated/processing.js'
 import { decodeReferenceEmbedding } from './reference-embedding.js'
 
-export { processingExtension }
 export {
   type ReferenceEmbeddingCandidate,
   type ReferenceEmbeddingPlan,

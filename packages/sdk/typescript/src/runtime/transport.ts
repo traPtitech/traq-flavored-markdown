@@ -160,15 +160,9 @@ export function createTransport(
           source,
           byteLength,
           params,
-          descriptor.input === 'text'
-            ? (input as string)
-            : descriptor.input === 'json' &&
-                input &&
-                typeof input === 'object' &&
-                'source' in input &&
-                typeof input.source === 'string'
-              ? input.source
-              : undefined
+          descriptor.input === 'text' && typeof source === 'string'
+            ? source
+            : undefined
         ),
         decode
       )
