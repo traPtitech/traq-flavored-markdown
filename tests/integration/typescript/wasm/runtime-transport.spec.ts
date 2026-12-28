@@ -818,6 +818,24 @@ test('prepared outputs own their decoder and operation descriptors', async () =>
   ).toBe('3')
 })
 
+test('untyped projection descriptors must match the declared parameter types', async () => {
+  using runtime = await createRuntime(moduleBytes(frame()))
+  using grammar = runtime.compile(recipe)
+  const operations = structuredClone(projectionOperations)
+  Object.assign(operations.parsePrepared, { params: ['i32', 'i64'] })
+  const output = nativeOutput({
+    extension: processingExtension,
+    operations,
+    request: {},
+    decode: value => value
+  })
+
+  expect(thrown(() => grammar.withOutput(output))).toMatchObject({
+    code: 'invalid_request',
+    cause: { operation: 'parsePrepared' }
+  })
+})
+
 test('processor operations must have distinct exports even with identical Wasm signatures', async () => {
   using runtime = await createRuntime(moduleBytes(frame()))
   const output = nativeOutput({

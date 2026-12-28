@@ -76,9 +76,14 @@ export function prepareJobs(
       seen.has(op.export) ||
       op.input !== role.input ||
       op.result !== role.result ||
+      !Array.isArray(op.params) ||
       op.params.length !== role.params.length ||
       signature.params.length !== role.params.length ||
-      signature.results.length !== 1
+      role.params.some(
+        (type, i) => op.params[i] !== type || signature.params[i] !== type
+      ) ||
+      signature.results.length !== 1 ||
+      signature.results[0] !== 'i32'
     ) {
       throw new MarkdownError(
         {

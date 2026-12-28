@@ -98,7 +98,19 @@ accepts the SDK's closed set of built-in contracts.
 
 [The parser contract exporter](../../protocol/crates/abi-wasm/src/contracts.rs) defines the
 shared operations, argument shapes, required exports, and schemas for host bindings.
-The traQ Wasm exporter uses that contract alongside the concrete node contracts,
+
+The [projection roles](../../protocol/crates/abi-wasm/src/contracts/projection.rs)
+define the input encoding, Wasm parameters and result for each prepared parser
+and processor operation. The Rust exporter checks the signatures of the
+concrete functions when binding these roles. The SDK generator reads the
+roles and document mode names from `projection.json`. Wasm assembly checks
+the runtime's declared processing operations against the SDK roles.
+
+TypeScript and Go check extension descriptors against those roles when
+preparing outputs. The native Kotlin backend manages its own handles and
+uses the shared document modes when serializing projection requests.
+
+The traQ Wasm exporter uses that contract alongside the concrete node contracts.
 grammar catalog, and traQ processing schemas. During assembly it verifies that
 its parser contract matches the SDK contract. The TypeScript transport and core
 Go binding use the generated descriptors. Each reply contains either `ok` or

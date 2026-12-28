@@ -20,6 +20,10 @@ import {
   semanticContractId
 } from '../../../sdk/scripts/contract-identity.ts'
 import { parserContractDirectory } from '../../../sdk/scripts/parser-contract.ts'
+import {
+  readProjectionContract,
+  validateProjectionRoles
+} from '../../../sdk/scripts/projection-contract.ts'
 
 export const nodeContractsDirectory = () =>
   path.join(cargoTargetDirectory(), 'node-contracts')
@@ -104,9 +108,10 @@ export function assertNoHostPaths(bytes: Uint8Array) {
 }
 
 export async function buildWasm(contracts: string) {
-  const [manifest, parser] = await Promise.all([
+  const [manifest, parser, projection] = await Promise.all([
     readManifest(contracts, parseArtifactManifest),
-    readManifest(parserContractDirectory(), parseParserManifest)
+    readManifest(parserContractDirectory(), parseParserManifest),
+    readProjectionContract(parserContractDirectory())
   ])
   if (manifest.contractId !== semanticContractId(manifest)) {
     throw new Error('Export current node contracts before building Wasm')
@@ -134,6 +139,8 @@ export async function buildWasm(contracts: string) {
       'Runtime parser contract differs from the SDK parser contract'
     )
   }
+
+  validateProjectionRoles(manifest, projection.roles)
 
   const processingId = extensionProtocolId(
     manifest,
