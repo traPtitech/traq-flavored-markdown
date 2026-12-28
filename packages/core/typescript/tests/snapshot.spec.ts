@@ -25,6 +25,23 @@ function inputs(children: NodeInput[]) {
   ]
 }
 
+test('flat snapshots reuse validated text and still enforce each document limit', () => {
+  const input = new FlatInput('猫😀', [])
+  const text = FlatInput.sourceText(input)
+  expect(new Document(input).source).toBe(text)
+
+  expect(
+    () =>
+      new Document(input, {
+        limits: { ...documentLimits, sourceBytes: 6 }
+      })
+  ).toThrow(/source byte limit/)
+
+  Object.defineProperty(input, 'source', { value: 'new' })
+  expect(new Document(input).source.text).toBe('new')
+  expect(text.text).toBe('猫😀')
+})
+
 test('tree and flat readers share depth, node and cumulative payload budgets', () => {
   const limits = { depth: 2, nodes: 3, payloadBytes: 6, sourceBytes: 5 }
 

@@ -1,5 +1,6 @@
 import { dataField } from '../boundary.js'
 import { DocumentValidationError } from '../errors.js'
+import { SourceText } from '../source.js'
 import type { NodeVariant, Span } from '../tree.js'
 
 export interface NodeInput extends NodeVariant {
@@ -20,10 +21,18 @@ export interface FlatRecord {
 
 /** Preorder input supplied by a document codec. IDs belong to this snapshot. */
 export class FlatInput {
+  #text?: SourceText
+
   constructor(
     readonly source: string,
     readonly records: readonly FlatRecord[]
   ) {}
+
+  // A codec can validate spans before the document snapshot takes ownership.
+  static sourceText(input: FlatInput, source = input.source): SourceText {
+    if (input.#text?.text !== source) input.#text = new SourceText(source)
+    return input.#text
+  }
 }
 
 export type DecodedDocument = DocumentTree | FlatInput
