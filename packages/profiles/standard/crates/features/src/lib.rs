@@ -3,7 +3,7 @@
 
 use markdown_commonmark_features::order::{CODE, EMPHASIS, FENCE, HTML_INLINE, commonmark};
 use markdown_extensions_syntax::rules;
-use markdown_grammar::RuleOrder;
+use markdown_grammar::{CatalogBuilder, RuleOrder};
 use markdown_parser::BuildError;
 
 pub const ORDER: &str = "standard";
@@ -31,6 +31,19 @@ pub mod extensions {
     pub const fn linkify() -> Plugin<'static> {
         const { Plugin::new(Feature::Linkify.key()).unwrap() }
     }
+}
+
+pub fn register(builder: &mut CatalogBuilder) -> Result<(), BuildError> {
+    for &feature in markdown_extensions_contracts::Feature::ALL {
+        builder.export_plugin(
+            "extensions",
+            feature.member(),
+            markdown_extensions_syntax::plugin(feature),
+        )?;
+    }
+
+    builder.register_order(ORDER, rule_order()?)?;
+    Ok(())
 }
 
 pub fn rule_order() -> Result<RuleOrder, BuildError> {

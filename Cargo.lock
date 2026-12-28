@@ -521,7 +521,6 @@ dependencies = [
  "markdown-commonmark-contracts",
  "markdown-commonmark-features",
  "markdown-extensions-contracts",
- "markdown-extensions-syntax",
  "markdown-grammar",
  "markdown-output",
  "markdown-parser",

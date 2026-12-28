@@ -3,7 +3,7 @@
 This crate combines CommonMark, extensions and traQ syntax. Each syntax crate
 owns the rules for its plugins.
 
-`traq-markdown-features` combines the [feature table](../../../../profiles/traq/crates/features/src/table.rs)
+`traq-markdown-features` combines the [feature table](../../../../profiles/traq/crates/features/src/registry.rs)
 with the individual CommonMark syntax plugins that share the core node contracts.
 The [traQ profile](../../../../profiles/traq/crates/features/src/profiles.rs)
 supplies `minimal()` for the CommonMark core and `v1()` for traQ messages.
@@ -34,6 +34,10 @@ the compiled rules on first use.
 variants and named orders used by both native and SDK configurations. The
 SDKs send stable plugin names and a rule order. The parser resolves the selected
 rules by phase and name when compiling the grammar.
+
+Use `bindings` for the catalog and serialized configuration types. Import
+`Grammar`, `Plugin` and `GrammarConfigurationError` from `traq_markdown_grammar`.
+For a custom catalog, import `CatalogBuilder` and `RuleOrder` from `markdown_grammar`.
 
 Run the example with `cargo run -p traq-markdown-grammar --example parse`.
 `bun run check:architecture` verifies the dependency direction and confirms that

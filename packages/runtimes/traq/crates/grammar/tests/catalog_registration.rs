@@ -1,10 +1,10 @@
 use markdown_definitions::PluginDeclaration as Declaration;
+use markdown_grammar::{CatalogBuilder, RuleOrder};
 use markdown_parser::NodeData;
 use markdown_parser::NodeRole;
 use markdown_parser::SyntaxPlugin;
 use markdown_parser::grammar::RuleId;
 use markdown_parser::rules::block::{BlockRule, BlockStart};
-use traq_markdown_grammar::bindings::CatalogBuilder;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Text(String);
@@ -30,9 +30,8 @@ fn line_fallback() -> BlockRule {
 #[test]
 fn recipe_checks_the_fallback_against_the_selected_block_rules() {
     use markdown_parser::{BuildError, ParsePhase};
-    use traq_markdown_grammar::bindings::{
-        GrammarConfiguration, GrammarConfigurationError, PluginSelection, RuleOrder,
-    };
+    use traq_markdown_grammar::GrammarConfigurationError;
+    use traq_markdown_grammar::bindings::{GrammarConfiguration, PluginSelection};
 
     let mut core = SyntaxPlugin::new(&Declaration::new("core"));
     core.text(Text);

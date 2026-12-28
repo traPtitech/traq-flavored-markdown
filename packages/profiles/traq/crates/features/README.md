@@ -12,7 +12,7 @@ from the [standard order](../../../standard/crates/features/src/lib.rs).
 [`commonmark()` grammar](../../../commonmark/crates/features/src/lib.rs)
 under the `commonmark` order.
 
-`syntax_catalog()` combines the [feature table](src/table.rs) with individual
+`syntax_catalog()` combines the [feature table](src/registry.rs) with individual
 CommonMark syntax plugins that share the core node contracts. It registers
 both orders and the supported plugin variants. `TextProfile` selects the
 features that supply plain-text rendering.

@@ -11,6 +11,29 @@ pub enum GrammarProfile {
     TraqV1,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownPreset(pub String);
+
+impl std::fmt::Display for UnknownPreset {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "unknown grammar preset: {}", self.0)
+    }
+}
+
+impl std::error::Error for UnknownPreset {}
+
+#[cfg(feature = "syntax")]
+impl std::str::FromStr for GrammarProfile {
+    type Err = UnknownPreset;
+
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|profile| profile.preset_name() == name)
+            .ok_or_else(|| UnknownPreset(name.to_owned()))
+    }
+}
+
 #[cfg(feature = "syntax")]
 pub fn minimal() -> Grammar {
     markdown_commonmark_features::minimal(GrammarProfile::TraqV1.order_key())

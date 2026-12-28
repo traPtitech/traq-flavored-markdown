@@ -9,13 +9,12 @@ description = "A CommonMark runtime with opt-in Markdown extensions."
 [dependencies]
 markdown-commonmark-features.workspace = true
 markdown-standard-features.workspace = true
-markdown-extensions-contracts.workspace = true
-markdown-extensions-syntax.workspace = true
 markdown-grammar.workspace = true
 markdown-output.workspace = true
 markdown-parser.workspace = true
 
 [dev-dependencies]
+markdown-extensions-contracts.workspace = true
 markdown-commonmark-contracts.workspace = true
 
 [lints]

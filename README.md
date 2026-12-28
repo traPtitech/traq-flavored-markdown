@@ -13,8 +13,11 @@ by language within each package.
 | [packages/plugins/traq](packages/plugins/traq/README.md)             | traP references, stamps, spoilers and their rendering/extraction | `@traq-flavored-markdown/plugin-traq`       |
 | [packages/protocol](packages/protocol)                               | Runtime, document frame and ABI contracts                        |                                             |
 | [packages/syntax-support](packages/syntax-support/README.md)         | Shared Rust syntax conventions                                   |                                             |
+| [packages/profiles/commonmark](packages/profiles/commonmark)         | CommonMark plugin selection and rule order for Rust              |                                             |
+| [packages/profiles/standard](packages/profiles/standard)             | Opt-in extension registration and rule order for Rust            |                                             |
 | [packages/profiles/traq](packages/profiles/traq/README.md)           | traQ v1 syntax selection, rule order, rendering and styles       | `@traq-flavored-markdown/profile-traq`      |
 | [packages/sdk](packages/sdk/README.md)                               | Host bindings and grammar configuration                          | `@traq-flavored-markdown/sdk`               |
+| [packages/runtimes/standard](packages/runtimes/standard/README.md)   | Rust runtime for CommonMark with optional extensions             |                                             |
 | [packages/runtimes/traq](packages/runtimes/traq/README.md)           | Bundled traQ WebAssembly, native C ABI, and host bindings        | `@traq-flavored-markdown/traq`              |
 | [packages/editor/core](packages/editor/core/README.md)               | Source analysis, edit plans and Markdown service contracts       | `@traq-flavored-markdown/editor-core`       |
 | [packages/editor/engine](packages/editor/engine/README.md)           | Browser editor, selection, history and previews                  | `@traq-flavored-markdown/editor`            |
