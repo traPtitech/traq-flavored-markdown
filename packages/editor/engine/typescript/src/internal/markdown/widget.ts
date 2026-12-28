@@ -71,10 +71,10 @@ export function revealFailedWidgets(view: EditorView) {
   queueMicrotask(() => {
     if (view.isDestroyed || failures.get(view) !== pending) return
     const preview = markdownPreviewKey.getState(view.state)
-    if (preview?.composing) return
+    if (preview?.phase === 'composing') return
 
     failures.delete(view)
-    if (!preview?.enabled) return
+    if (preview?.phase !== 'ready') return
 
     const positions = new Set([...pending].map(getPos => getPos()))
     const failedWidgets = preview.widgets.filter(format =>

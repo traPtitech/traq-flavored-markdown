@@ -154,20 +154,48 @@ const toFormat = (
   }
 }
 
-const formatsByAnalysis = new WeakMap<
-  MarkdownSourceAnalysis,
-  readonly MarkdownFormat[]
->()
+const mergeSyntaxRanges = (ranges: MarkdownFormat['content'][]) => {
+  const merged: { from: number; to: number }[] = []
 
-export const markdownFormats = (
-  analysis: MarkdownSourceAnalysis
-): readonly MarkdownFormat[] => {
-  let formats = formatsByAnalysis.get(analysis)
+  for (const range of ranges.sort((a, b) => a.from - b.from)) {
+    const previous = merged.at(-1)
 
-  if (!formats) {
-    formats = analysis.nodes.map(node => toFormat(node, analysis))
-    formatsByAnalysis.set(analysis, formats)
+    if (previous && range.from <= previous.to) {
+      previous.to = Math.max(previous.to, range.to)
+    } else {
+      merged.push({ ...range })
+    }
   }
 
-  return formats
+  return merged
+}
+
+export type RenderedFormat = Extract<MarkdownFormat, { kind: 'rendered' }>
+
+export interface MarkdownLayout {
+  readonly formats: readonly MarkdownFormat[]
+  readonly replacements: readonly RenderedFormat[]
+  readonly syntax: readonly ProjectedRange[]
+}
+
+const layouts = new WeakMap<MarkdownSourceAnalysis, MarkdownLayout>()
+
+/** Formatting and outermost-first replacement order depend only on the analysis. */
+export function markdownLayout(
+  analysis: MarkdownSourceAnalysis
+): MarkdownLayout {
+  const cached = layouts.get(analysis)
+  if (cached) return cached
+
+  const formats = analysis.nodes.map(node => toFormat(node, analysis))
+  const layout = {
+    formats,
+    replacements: formats
+      .filter(format => format.kind === 'rendered')
+      .sort((a, b) => a.from - b.from || b.to - a.to),
+    syntax: mergeSyntaxRanges(formats.flatMap(format => format.syntax))
+  }
+
+  layouts.set(analysis, layout)
+  return layout
 }

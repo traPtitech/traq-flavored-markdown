@@ -2,45 +2,37 @@ import type { EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 import { toDocumentPosition } from '../input/coordinates.js'
-import { markdownSourceActive } from './editing.js'
+import { type PreviewContext, markdownSourceActive } from './editing.js'
 import { type MarkdownFormat, isMarkdownSourceOnly } from './formats.js'
-import type { PreviewDecorations, WidgetContent } from './previewState.js'
+import type {
+  CachedDecoration,
+  PreviewDecorations,
+  ReadyPreview,
+  WidgetContent
+} from './previewState.js'
 import { requireMarkdownServices } from './services.js'
 import { markdownWidget } from './widget.js'
 
 export const buildMarkdownDecorations = (
   state: EditorState,
-  preview: PreviewDecorations,
-  previous?: PreviewDecorations
-): Pick<
-  PreviewDecorations,
-  'decorations' | 'decorationCache' | 'anchor' | 'widgets' | 'failedWidgets'
-> => {
-  if (!preview.enabled) {
-    return {
-      decorations: DecorationSet.empty,
-      failedWidgets: new Set(),
-      decorationCache: new Map(),
-      widgets: [],
-      anchor: undefined
-    }
-  }
-
-  const reusable = previous?.enabled && previous.formats === preview.formats
-
-  let result = reusable ? previous.decorations : DecorationSet.empty
+  preview: PreviewContext,
+  previous?: ReadyPreview,
+  failures: readonly MarkdownFormat[] = []
+): PreviewDecorations => {
+  const reusable = previous?.layout === preview.layout ? previous : undefined
+  let result = reusable?.decorations ?? DecorationSet.empty
   const added: Decoration[] = []
   const removed: Decoration[] = []
-  const decorationCache: PreviewDecorations['decorationCache'] = new Map()
-  const syntax = preview.syntax
-  const previousAnchor = reusable ? previous.anchor : undefined
+  const decorationCache = new Map<MarkdownFormat, CachedDecoration>()
+  const { formats, syntax, replacements } = preview.layout
+  const previousAnchor = reusable?.anchor
   let anchor: PreviewDecorations['anchor']
-
-  const replacements = preview.replacements
 
   // A closed outer preview already renders its entire subtree.
   const widgets = new Map<(typeof replacements)[number], WidgetContent>()
-  const failedWidgets = new Set(reusable ? preview.failedWidgets : [])
+  const failedWidgets = new Set(reusable?.failedWidgets)
+  for (const format of failures) failedWidgets.add(format)
+
   const services = requireMarkdownServices(state)
   let coveredUntil = -1
 
@@ -53,7 +45,7 @@ export const buildMarkdownDecorations = (
       continue
     }
 
-    const cached = reusable ? previous.decorationCache.get(format) : undefined
+    const cached = reusable?.decorationCache.get(format)
 
     try {
       const { document, node } = format.replacement
@@ -110,7 +102,7 @@ export const buildMarkdownDecorations = (
     removed.push(previousAnchor.decoration)
   }
 
-  for (const format of preview.formats) {
+  for (const format of formats) {
     const active =
       format.kind === 'text-style' &&
       format.revealWhenActive === true &&
@@ -119,7 +111,7 @@ export const buildMarkdownDecorations = (
     const widget = format.kind === 'rendered' ? widgets.get(format) : undefined
     const sourceVisible = widget === undefined
 
-    const cached = reusable ? previous.decorationCache.get(format) : undefined
+    const cached = reusable?.decorationCache.get(format)
 
     if (
       cached &&
@@ -290,20 +282,4 @@ const markdownContentRanges = (
   if (from < content.to) ranges.push({ from, to: content.to })
 
   return ranges
-}
-
-export const mergeSyntaxRanges = (ranges: MarkdownFormat['content'][]) => {
-  const merged: { from: number; to: number }[] = []
-
-  for (const range of ranges.sort((a, b) => a.from - b.from)) {
-    const previous = merged.at(-1)
-
-    if (previous && range.from <= previous.to) {
-      previous.to = Math.max(previous.to, range.to)
-    } else {
-      merged.push({ ...range })
-    }
-  }
-
-  return merged
 }

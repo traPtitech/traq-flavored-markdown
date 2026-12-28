@@ -9,18 +9,17 @@ import {
 } from '../input/selection.js'
 import { deleteMarkdownSource, enterMarkdownSource } from './editing.js'
 import {
-  type PreviewState,
-  markdownPreviewKey,
-  markdownPreviewMetadata
+  type ReadyPreview,
+  markdownPreviewMetadata,
+  readyPreview
 } from './previewState.js'
 
 const acceptsPreviewPointer = (view: EditorView, event: MouseEvent) => {
-  const preview = markdownPreviewKey.getState(view.state)
+  const preview = readyPreview(view.state)
 
   return (
-    preview?.enabled &&
+    !!preview &&
     view.editable &&
-    !preview.composing &&
     !view.composing &&
     event.button === 0 &&
     !event.shiftKey &&
@@ -43,7 +42,7 @@ const clickedWidget = (view: EditorView, event: MouseEvent) => {
 
 const deleteAtInputSelection = (
   view: EditorView,
-  preview: PreviewState,
+  preview: ReadyPreview,
   direction: 'backward' | 'forward'
 ) =>
   view.state.selection instanceof TextSelection
@@ -52,7 +51,7 @@ const deleteAtInputSelection = (
 
 export const markdownPreviewEvents: EditorProps = {
   handleClick: (view, position, event) => {
-    const preview = markdownPreviewKey.getState(view.state)
+    const preview = readyPreview(view.state)
     if (!preview || !acceptsPreviewPointer(view, event)) return false
 
     // Chromium は原文が隠れていると、直後の空白も装飾の先頭に割り当てる。
@@ -109,12 +108,12 @@ export const markdownPreviewEvents: EditorProps = {
   },
 
   handleKeyDown: (view, event) => {
-    const preview = markdownPreviewKey.getState(view.state)
+    const preview = readyPreview(view.state)
 
     if (
-      !preview?.enabled ||
+      !preview ||
       !view.editable ||
-      isComposingInput(view, event, () => preview.composing) ||
+      isComposingInput(view, event) ||
       event.ctrlKey ||
       event.metaKey ||
       event.altKey
@@ -157,7 +156,7 @@ export const markdownPreviewEvents: EditorProps = {
       if (!widget) return false
 
       const position = view.posAtDOM(widget, 0)
-      const preview = markdownPreviewKey.getState(view.state)
+      const preview = readyPreview(view.state)
 
       const format = preview?.widgets.find(
         format => toDocumentPosition(format.content.from) === position
@@ -187,12 +186,12 @@ export const markdownPreviewEvents: EditorProps = {
     },
 
     beforeinput: (view, event) => {
-      const preview = markdownPreviewKey.getState(view.state)
+      const preview = readyPreview(view.state)
 
       if (
-        !preview?.enabled ||
+        !preview ||
         !view.editable ||
-        isComposingInput(view, event, () => preview.composing) ||
+        isComposingInput(view, event) ||
         !event.cancelable
       ) {
         return false

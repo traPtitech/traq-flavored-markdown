@@ -4,7 +4,7 @@ import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq/node'
 import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
 import { afterAll, vi } from 'vitest'
 
-import { markdownFormats as formats } from '../../src/internal/markdown/formats.js'
+import { markdownLayout } from '../../src/internal/markdown/formats.js'
 import type { MarkdownServices } from '../../src/types.js'
 
 const runtime = await createRuntime()
@@ -25,7 +25,7 @@ export const markdownServices: MarkdownServices = {
 }
 
 export const markdownFormats = (source: string) =>
-  formats(analyzeMarkdownSource(source))
+  markdownLayout(analyzeMarkdownSource(source)).formats
 
 export const renderMarkdown = (source: string) =>
   renderer.render(markdownParser.parse(source))
