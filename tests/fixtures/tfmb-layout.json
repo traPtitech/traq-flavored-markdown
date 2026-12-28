@@ -1,5 +1,9 @@
 [
   {
+    "name": "null catalog", "valid": false,
+    "layout": null
+  },
+  {
     "name": "empty catalog", "valid": true,
     "layout": []
   },
@@ -70,6 +74,10 @@
   {
     "name": "empty tag", "valid": false,
     "layout": [["node", {"choice": [{"object": [["kind", {"literal": ""}]]}]}]]
+  },
+  {
+    "name": "duplicate tag field", "valid": false,
+    "layout": [["node", {"choice": [{"object": [["kind", {"literal": "a"}], ["kind", "string"]]}]}]]
   },
   {
     "name": "ambiguous tag", "valid": false,

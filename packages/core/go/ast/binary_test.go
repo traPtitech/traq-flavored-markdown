@@ -2,6 +2,7 @@ package ast
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -22,7 +23,7 @@ func TestChoiceUsesSharedLiteralAndPreservesIndices(t *testing.T) {
 	]}]]`
 	const source = `{"source":"","children":[{"kind":"style","span":{"start":0,"end":0},"data":{"$tag":"active","flag":true}}]}`
 
-	for _, name := range []string{"type", "kind"} {
+	for _, name := range []string{"type", "kind", "__proto__"} {
 		layout, err := CompileLayout([]byte(strings.ReplaceAll(schema, "$tag", name)), LayoutOptions{})
 		if err != nil {
 			t.Fatal(err)
@@ -54,25 +55,6 @@ func TestChoiceUsesSharedLiteralAndPreservesIndices(t *testing.T) {
 	}
 }
 
-func TestChoiceRequiresOneConsistentAndUniqueLiteralPerObject(t *testing.T) {
-	for _, branches := range []string{
-		`[]`,
-		`[{"literal":"plain"}]`,
-		`[{"object":[["kind","string"]]}]`,
-		`[{"object":[["kind",{"literal":""}]]}]`,
-		`[{"object":[["kind",{"literal":"a"}],["kind","string"]]}]`,
-		`[{"object":[["kind",{"literal":"a"}],["type",{"literal":"b"}]]}]`,
-		`[{"object":[["kind",{"literal":"plain"}]]},{"object":[["type",{"literal":"active"}]]}]`,
-		`[{"object":[["kind",{"literal":"plain"}]]},{"object":[["kind",{"literal":"plain"}]]}]`,
-		`[{"object":[["nested",{"object":[["kind",{"literal":"plain"}]]}]]}]`,
-	} {
-		schema := `[["style",{"choice":` + branches + `}]]`
-		if _, err := CompileLayout([]byte(schema), LayoutOptions{}); err == nil {
-			t.Errorf("accepted invalid choice: %s", branches)
-		}
-	}
-}
-
 func TestLayoutRoundTrip(t *testing.T) {
 	l, err := CompileLayout([]byte(`[["commonmark.text",{"object":[["value","string"]]}],["custom",{"object":[["items",{"array":{"choice":[{"object":[["type",{"literal":"amount"}],["value","float"]]},{"object":[["type",{"literal":"flag"}],["value","boolean"]]}]}}],["size","uint"],["label",{"nullable":"string"}],["color",{"variants":["red","blue"]}]]}]]`), textLayout)
 	if err != nil {
@@ -90,7 +72,7 @@ func TestLayoutRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if order.Uint16([]byte(frame)[headerSize+recordSize+6:]) != 1 {
+	if binary.LittleEndian.Uint16([]byte(frame)[headerSize+recordSize+6:]) != 1 {
 		t.Fatal("missing source reference")
 	}
 
