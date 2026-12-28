@@ -5,11 +5,11 @@ pub use traq_markdown_features::syntax_catalog;
 use crate::presets;
 use traq_markdown_features::GrammarProfile;
 
-pub fn grammar(version: &str) -> Result<crate::CompiledRules, UnknownPreset> {
+pub fn grammar(preset: &str) -> Result<crate::CompiledRules, UnknownPreset> {
     let profile = GrammarProfile::ALL
         .into_iter()
-        .find(|profile| profile.preset_name() == version)
-        .ok_or_else(|| UnknownPreset(version.to_owned()))?;
+        .find(|profile| profile.preset_name() == preset)
+        .ok_or_else(|| UnknownPreset(preset.to_owned()))?;
 
     let grammar = match profile {
         GrammarProfile::Commonmark => presets::commonmark::grammar(),
@@ -19,8 +19,8 @@ pub fn grammar(version: &str) -> Result<crate::CompiledRules, UnknownPreset> {
     Ok(grammar.clone())
 }
 
-pub fn parser(version: &str) -> Result<crate::Parser, UnknownPreset> {
-    grammar(version).map(|grammar| crate::Parser::new(&grammar))
+pub fn parser(preset: &str) -> Result<crate::Parser, UnknownPreset> {
+    grammar(preset).map(|grammar| crate::Parser::new(&grammar))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub struct UnknownPreset(pub String);
 
 impl std::fmt::Display for UnknownPreset {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "unknown grammar version: {}", self.0)
+        write!(f, "unknown grammar preset: {}", self.0)
     }
 }
 

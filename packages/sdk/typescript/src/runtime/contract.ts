@@ -55,7 +55,7 @@ export function inspectRuntime(
     )
   }
 
-  const parserExports: WasmExports = Object.fromEntries([
+  const sessionExports: WasmExports = Object.fromEntries([
     ...Object.entries(abiExports),
     ...[...extensions.values()].flatMap(({ exports }) =>
       Object.entries(exports)
@@ -64,7 +64,7 @@ export function inspectRuntime(
 
   return {
     metadata,
-    parserExports,
+    sessionExports,
     extensionNames: [...extensions.keys()],
     supportsExtension: (extension: Pick<WasmExtension, 'name' | 'id'>) =>
       findExtensionExports(extension) !== undefined,

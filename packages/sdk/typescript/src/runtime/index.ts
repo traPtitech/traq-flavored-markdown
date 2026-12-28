@@ -38,7 +38,7 @@ export async function createRuntime<V extends NodeVariant>(
   const instances = new Set<WasmSession>()
   const {
     metadata,
-    parserExports,
+    sessionExports,
     extensionNames,
     supportsExtension,
     requireExtensionExport
@@ -141,7 +141,7 @@ export async function createRuntime<V extends NodeVariant>(
     const configuration = grammar.configuration()
 
     return runOperation('compile', () =>
-      instantiate(operations.configureGrammar, configuration, parserExports)
+      instantiate(operations.configureGrammar, configuration, sessionExports)
     )
   }
 
