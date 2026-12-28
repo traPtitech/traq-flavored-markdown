@@ -65,16 +65,18 @@ async function checkPortableConsumer(
   compiler: string
 ) {
   const consumer = owner + '.ts'
+
   await Bun.write(
     path.join(directory, consumer),
     Bun.file(path.join(repositoryRoot, 'tests/package-consumer', consumer))
   )
 
-  await captureProcess(
+  const files = await captureProcess(
     Bun.argv[0],
     [
       compiler,
       '--noEmit',
+      '--listFiles',
       '--strict',
       '--target',
       'ES2022',
@@ -86,6 +88,19 @@ async function checkPortableConsumer(
     ],
     directory
   )
+
+  if (owner === 'runtime-traq') {
+    const declarations = files.replaceAll('\\', '/').split(/\r?\n/)
+    const spi = declarations.find(file =>
+      /\/@traq-flavored-markdown\/[^/]+\/dist\/spi\.d\.ts$/.test(file)
+    )
+
+    if (spi) {
+      throw new Error(
+        'The application entry point loads a runtime SPI declaration: ' + spi
+      )
+    }
+  }
 
   await captureProcess('node', [consumer], directory)
 }
