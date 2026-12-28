@@ -1,6 +1,8 @@
 import { documentLimits } from '@traq-flavored-markdown/core'
 import { ByteBudget, object } from '@traq-flavored-markdown/core/validation'
 
+import { maxLayoutDepth, maxLayoutKinds } from '../../generated/frame.js'
+
 export function invalid(): never {
   throw new TypeError('Invalid TFMB document')
 }
@@ -138,7 +140,7 @@ interface Field {
 }
 
 function field(shape: unknown, depth = 1): Field {
-  if (depth > 32) return invalid()
+  if (depth > maxLayoutDepth) return invalid()
   const nested = (value: unknown) => field(value, depth + 1)
 
   switch (shape) {
@@ -312,7 +314,7 @@ function field(shape: unknown, depth = 1): Field {
 }
 
 export function compileLayout(layout: unknown, sourceText?: unknown) {
-  if (!Array.isArray(layout) || layout.length > 65536) return invalid()
+  if (!Array.isArray(layout) || layout.length > maxLayoutKinds) return invalid()
   const ids = new Map<string, number>()
   const kinds = layout.map((pair: unknown, index) => {
     if (

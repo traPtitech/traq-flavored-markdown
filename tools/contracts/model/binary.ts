@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 
+import type { DocumentFormat } from './frame.ts'
 import { invalid } from './input.ts'
 import type { ResolvedSchema } from './ir.ts'
 import { type Shape, expandSchema } from './schema.ts'
@@ -18,7 +19,11 @@ export type Layout =
 
 export type PayloadLayout = readonly (readonly [kind: string, layout: Layout])[]
 
-export function layout(value: Shape): Layout {
+export function layout(value: Shape, remaining = Infinity): Layout {
+  if (remaining < 1) invalid('$.payloadLayout: binary layout depth exceeded')
+
+  const nested = (shape: Shape) => layout(shape, remaining - 1)
+
   switch (value.kind) {
     case 'string':
     case 'boolean':
@@ -41,10 +46,10 @@ export function layout(value: Shape): Layout {
       return { variants: [...value.values].sort() }
 
     case 'nullable':
-      return { nullable: layout(value.inner) }
+      return { nullable: nested(value.inner) }
 
     case 'array':
-      return { array: layout(value.items) }
+      return { array: nested(value.items) }
 
     case 'object': {
       const fields = [...value.fields].sort((a, b) =>
@@ -53,11 +58,12 @@ export function layout(value: Shape): Layout {
 
       return {
         object: fields.map(field => {
+          if (!field.name) invalid('$.payloadLayout: empty binary field name')
           if (!field.required) {
             throw new Error('Optional binary field: ' + field.name)
           }
 
-          return [field.name, layout(field.shape)]
+          return [field.name, nested(field.shape)]
         })
       }
     }
@@ -73,7 +79,7 @@ export function layout(value: Shape): Layout {
           throw new Error('Binary union needs a literal discriminator')
         }
 
-        return { tag: tag.value, layout: layout(variant) }
+        return { tag: tag.value, layout: nested(variant) }
       })
 
       return {
@@ -88,20 +94,25 @@ export function layout(value: Shape): Layout {
 /** Check that host codecs can use the exact kind IDs and fields exported by Rust. */
 export function parsePayloadLayout(
   value: unknown,
-  nodes: Record<string, { schema: ResolvedSchema }>
+  nodes: Record<string, { schema: ResolvedSchema }>,
+  format: DocumentFormat
 ): PayloadLayout {
   const names = Object.keys(nodes).sort()
 
   if (
     !Array.isArray(value) ||
     value.length !== names.length ||
-    names.length > 65536
+    names.length > format.maxLayoutKinds ||
+    names.includes('')
   ) {
     invalid('$.payloadLayout')
   }
 
   for (const [id, name] of names.entries()) {
-    const expected = layout(expandSchema(nodes[name]!.schema))
+    const expected = layout(
+      expandSchema(nodes[name]!.schema),
+      format.maxLayoutDepth
+    )
 
     if (!isDeepStrictEqual(value[id], [name, expected])) {
       invalid('$.payloadLayout[' + id + ']')

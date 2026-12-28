@@ -34,6 +34,8 @@ export function goFrame(format: DocumentFormat) {
       `RootID = ${format.root}`,
       `ExternalSource = ${format.externalSource}`,
       `SourceText = ${format.sourceText}`,
+      `MaxLayoutDepth = ${format.maxLayoutDepth}`,
+      `MaxLayoutKinds = ${format.maxLayoutKinds}`,
       ')'
     ),
     `var markerKinds = [...]string{${format.markers.map(v => JSON.stringify(v)).join(',')}}`,
@@ -65,6 +67,8 @@ export function tsFrame(format: DocumentFormat) {
       `export const root = ${format.root}`,
       `export const external = ${format.externalSource}`,
       `export const sourceText = ${format.sourceText}`,
+      `export const maxLayoutDepth = ${format.maxLayoutDepth}`,
+      `export const maxLayoutKinds = ${format.maxLayoutKinds}`,
       `export const markers = ${JSON.stringify(format.markers)} as const`
     ),
     names.map(name => {
@@ -94,6 +98,8 @@ export function kotlinFrame(format: DocumentFormat) {
       `internal const val ROOT = ${format.root}`,
       `internal const val EXTERNAL_SOURCE = ${format.externalSource | 0}`,
       `internal const val SOURCE_TEXT = ${format.sourceText}`,
+      `internal const val MAX_LAYOUT_DEPTH = ${format.maxLayoutDepth}`,
+      `internal const val MAX_LAYOUT_KINDS = ${format.maxLayoutKinds}`,
       'internal enum class MarkerKind {',
       format.markers.map(m => `    ${upper(m)},`),
       '}'

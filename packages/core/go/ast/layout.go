@@ -38,13 +38,13 @@ type field struct {
 }
 
 func CompileLayout(raw []byte, options LayoutOptions) (*Layout, error) {
-	var schema any
-	if json.Unmarshal(raw, &schema) != nil {
+	var schema []any
+	if json.Unmarshal(raw, &schema) != nil || schema == nil || len(schema) > contract.MaxLayoutKinds {
 		return nil, malformed
 	}
 
 	kinds, err := namedFields(schema, 0)
-	if err != nil || len(kinds) > 65536 {
+	if err != nil {
 		return nil, malformed
 	}
 
@@ -117,7 +117,7 @@ func namedFields(schema any, depth int) ([]field, error) {
 }
 
 func compileField(schema any, depth int) (field, error) {
-	if depth > 32 {
+	if depth > contract.MaxLayoutDepth {
 		return field{}, malformed
 	}
 

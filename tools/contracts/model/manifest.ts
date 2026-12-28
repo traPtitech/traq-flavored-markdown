@@ -431,7 +431,11 @@ export function parseArtifactManifest(value: unknown): ArtifactManifest {
   return {
     ...metadata,
     nodes,
-    payloadLayout: parsePayloadLayout(input.payloadLayout, nodes),
+    payloadLayout: parsePayloadLayout(
+      input.payloadLayout,
+      nodes,
+      documentFormat
+    ),
     documentFormat,
     ...(catalog && {
       grammarCatalog: {

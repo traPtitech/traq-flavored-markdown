@@ -10,6 +10,8 @@ export const documentFormat = {
   root: 0xffff,
   externalSource: 0xffffffff,
   sourceText: 1,
+  maxLayoutDepth: 32,
+  maxLayoutKinds: 65_536,
   header: [
     ['magic', 32],
     ['count', 32],

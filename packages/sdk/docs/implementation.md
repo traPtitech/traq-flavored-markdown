@@ -158,6 +158,14 @@ selected node catalogs. The wire build embeds its result from Cargo's
 `OUT_DIR`. Assembly checks the exported `payloadLayout` against the host
 schemas and the actual layout embedded in Wasm.
 
+The [frame contract](../../protocol/crates/frame/src/lib.rs) supplies layout
+limits to the Rust resolver and the generated TypeScript, Go and Kotlin codecs.
+A catalog holds up to 65,536 kinds with zero-based 16-bit IDs. Each payload
+has at most 32 levels, counting the root as one. Array elements, nullable
+values, record fields and choice branches each add a level. Schema references
+resolve at the depth of the referring field. Kind names and field names must
+be nonempty and unique within their catalog or record.
+
 The semantic contract ID covers the ABI, node and processing schemas,
 binary layout, `sourceText` mapping, grammar catalog and limits. The catalog includes supported order names
 and each plugin's available variant names. The contents of the selection

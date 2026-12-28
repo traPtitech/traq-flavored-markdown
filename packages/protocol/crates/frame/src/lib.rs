@@ -11,6 +11,8 @@ pub const REPLY_MAGIC: &[u8; 4] = b"TFMR";
 pub const ROOT: u16 = u16::MAX;
 pub const EXTERNAL_SOURCE: usize = u32::MAX as usize;
 pub const SOURCE_TEXT: u16 = 1;
+pub const MAX_LAYOUT_DEPTH: usize = 32;
+pub const MAX_LAYOUT_KINDS: usize = u16::MAX as usize + 1;
 
 /// Callers bound the entire header or record before accessing individual fields.
 #[derive(Clone, Copy)]
@@ -125,6 +127,8 @@ pub struct DocumentFormat {
     root: u16,
     external_source: usize,
     source_text: u16,
+    max_layout_depth: usize,
+    max_layout_kinds: usize,
     header: Fields,
     reply: Fields,
     record: Fields,
@@ -149,6 +153,8 @@ pub static DOCUMENT_FORMAT: DocumentFormat = DocumentFormat {
     root: ROOT,
     external_source: EXTERNAL_SOURCE,
     source_text: SOURCE_TEXT,
+    max_layout_depth: MAX_LAYOUT_DEPTH,
+    max_layout_kinds: MAX_LAYOUT_KINDS,
     header: header::FIELDS,
     reply: reply::FIELDS,
     record: record::FIELDS,

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 
-import { integer, invalid, record, string, strings } from './input.ts'
+import { integer, invalid, positive, record, string, strings } from './input.ts'
 
 type Member = readonly [key: string, bits: 16 | 32]
 
@@ -13,6 +13,8 @@ export interface DocumentFormat {
   root: number
   externalSource: number
   sourceText: number
+  maxLayoutDepth: number
+  maxLayoutKinds: number
   header: readonly Member[]
   record: readonly Member[]
   reply: readonly Member[]
@@ -88,6 +90,12 @@ export function parseDocumentFormat(value: unknown): DocumentFormat {
     invalid(path + '.markers')
   }
 
+  const recordFields = members(input.record, path + '.record')
+  const kind = recordFields.find(([name]) => name === 'kind')
+  if (kind?.[1] !== 16) invalid(path + '.record')
+  const maxLayoutKinds = 2 ** kind[1]
+  if (input.maxLayoutKinds !== maxLayoutKinds) invalid(path + '.maxLayoutKinds')
+
   return {
     magic: documentTag,
     replyMagic: replyTag,
@@ -102,7 +110,9 @@ export function parseDocumentFormat(value: unknown): DocumentFormat {
     ),
     sourceText: unsigned(input.sourceText, 0xffff, path + '.sourceText'),
     header: members(input.header, path + '.header'),
-    record: members(input.record, path + '.record'),
+    record: recordFields,
+    maxLayoutDepth: positive(input.maxLayoutDepth, path + '.maxLayoutDepth'),
+    maxLayoutKinds,
     reply: members(input.reply, path + '.reply'),
     sections,
     replySections,

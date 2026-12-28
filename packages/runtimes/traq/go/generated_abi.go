@@ -10,7 +10,7 @@ const inputBytes = 1048576
 
 const maxOriginBytes = 2048
 
-const wasmContractID = "3b8b3bcb0e4ee385cba37c1598cecbd3eb278cb5d64343bbbca60c2f0f7ce880"
+const wasmContractID = "bd03f16d5118ced3978b7a0d7fd6ec017c794234b02bcd942c2380641a191f71"
 
 var operationConfigureProcessor = binding.Operation{Name: "configureProcessor", Export: "configure_processor", Input: "json", Params: []string{}, Result: "configuration", Configuration: true}
 
@@ -24,7 +24,7 @@ var operationProcess = binding.Operation{Name: "process", Export: "process", Inp
 
 const processingExtensionName = "traq.processing"
 
-const processingExtensionID = "1730f73fdc9123a865102c5d8333c59d2a993658b34637c324f624bde0c6fb20"
+const processingExtensionID = "97698e4d796e9a9a7f308a8ad45e8e8dc74cb92dd709e2f0e77e350e0230d5e1"
 
 // ProcessingExtension describes the Wasm contract for traQ processing.
 
