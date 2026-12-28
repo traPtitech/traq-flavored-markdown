@@ -235,6 +235,8 @@ accept UTF-8 source and a parse mode. Return owned bytes in the
 TFMR with a document and syntax markers for `parseWithSyntax`.
 Return engine errors in the shared JSON envelope. Release native resources
 in `close()` and clean up partially opened handles if the factory fails.
+If a factory closes its parent before returning a backend, the SDK closes
+the returned backend and fails the operation with `IllegalStateException`.
 
 - For native outputs, implement `GrammarBackend.prepare(options)`. The SDK
   supplies the selected document and syntax flags and ordered jobs once.

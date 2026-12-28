@@ -96,6 +96,80 @@ class ParserLifetimeTest {
     }
 
     @Test
+    fun closingRuntimeDuringOpenReleasesTheUnregisteredGrammar() {
+        val runtime = testBinding.openRuntime()
+        val releaseFailure = IllegalArgumentException("release")
+        var closes = 0
+
+        val failure =
+            assertFailsWith<IllegalStateException> {
+                runtime.openGrammar {
+                    runtime.close()
+                    TestBackend(release = {
+                        closes++
+                        throw releaseFailure
+                    })
+                }
+            }
+
+        assertSame(releaseFailure, failure.suppressedExceptions.single())
+        runtime.close()
+        assertEquals(1, closes)
+    }
+
+    @Test
+    fun closingRuntimeDuringOpenReleasesTheUnregisteredDocumentBackend() {
+        fun verify(open: (RuntimeSession, () -> DocumentBackend) -> Unit) {
+            val runtime = testBinding.openRuntime()
+            var closes = 0
+
+            assertFailsWith<IllegalStateException> {
+                open(runtime) {
+                    runtime.close()
+
+                    object : DocumentBackend {
+                        override fun consume(document: ByteArray): ByteArray = fail("Unexpected processing")
+
+                        override fun close() {
+                            closes++
+                        }
+                    }
+                }
+            }
+
+            runtime.close()
+            assertEquals(1, closes)
+        }
+
+        verify { runtime, open -> runtime.openConsumer(open) }
+        verify { runtime, open -> runtime.prepare(testOutput) { open() } }
+    }
+
+    @Test
+    fun closingGrammarDuringPreparationReleasesTheParserAndPreservesSiblingGrammars() {
+        testBinding.openRuntime().use { runtime ->
+            val sibling = runtime.openGrammar { TestBackend(reply = { _, _ -> emptyFrame() }) }
+            var closes = 0
+            lateinit var grammar: CompiledGrammar
+
+            grammar =
+                runtime.openGrammar {
+                    TestBackend(
+                        prepareParser = {
+                            grammar.close()
+                            TestParser({ _, _ -> fail("Unexpected parse") }) { closes++ }
+                        },
+                    )
+                }
+
+            assertFailsWith<IllegalStateException> { grammar.withOutput(testOutput) }
+            grammar.close()
+            assertEquals(1, closes)
+            assertEquals("ok", sibling.withOutput(ast).parse("ok").source)
+        }
+    }
+
+    @Test
     fun onlyProtocolErrorsDuringPreparationCloseTheGrammar() {
         val rejected = MarkdownException(MarkdownError(code = ErrorCode.INVALID_REQUEST, message = "invalid options"))
         val broken = ProtocolException("invalid prepare reply")
