@@ -250,7 +250,6 @@ function field(shape: unknown, depth = 1): Field {
         entry.length !== 2 ||
         typeof entry[0] !== 'string' ||
         !entry[0] ||
-        entry[0] === '__proto__' ||
         names.has(entry[0])
       ) {
         return invalid()
@@ -265,17 +264,17 @@ function field(shape: unknown, depth = 1): Field {
 
     return {
       ...(tags.length === 1 && { tag: tags[0]! }),
-      read(r) {
-        const data: Record<string, unknown> = {}
-        for (const [name, item] of fields) data[name] = item.read(r)
-        return data
-      },
+      read: r =>
+        Object.fromEntries(fields.map(([name, item]) => [name, item.read(r)])),
       write(w, v) {
         if (!object(v) || Object.keys(v).length !== fields.length) {
           return invalid()
         }
 
-        for (const [name, item] of fields) item.write(w, v[name])
+        for (const [name, item] of fields) {
+          if (!Object.hasOwn(v, name)) return invalid()
+          item.write(w, v[name])
+        }
       }
     }
   }

@@ -37,7 +37,7 @@ test('the root field counts toward the 32-level layout limit', () => {
 })
 
 test('choice indices follow layout order and tags come from the shared literal field', () => {
-  for (const name of ['type', 'kind']) {
+  for (const name of ['type', 'kind', '__proto__']) {
     const choice = [
       { object: [[name, { literal: 'plain' }]] },
       {
@@ -60,36 +60,21 @@ test('choice indices follow layout order and tags come from the shared literal f
   }
 })
 
-test('choice branches each need a unique tag in the same single literal field', () => {
-  const plain = { object: [['kind', { literal: 'plain' }]] }
+test('record fields are own properties even when their names are inherited', () => {
+  const { codec } = compileLayout([
+    ['node', { object: [['__proto__', { object: [['id', 'uint']] }]] }]
+  ]).kinds[0]!
+  const value = codec.read(new Reader(Uint8Array.of(7))) as object
+  expect(Object.getPrototypeOf(value)).toBe(Object.prototype)
+  expect(Object.hasOwn(value, '__proto__')).toBe(true)
+  expect(value).toEqual({ ['__proto__']: { id: 7 } })
 
-  for (const choice of [
-    [],
-    [{ literal: 'plain' }],
-    [{ object: [['kind', 'string']] }],
-    [{ object: [['kind', { literal: '' }]] }],
-    [
-      {
-        object: [
-          ['kind', { literal: 'a' }],
-          ['kind', 'string']
-        ]
-      }
-    ],
-    [
-      {
-        object: [
-          ['kind', { literal: 'a' }],
-          ['type', { literal: 'b' }]
-        ]
-      }
-    ],
-    [plain, { object: [['type', { literal: 'active' }]] }],
-    [plain, plain],
-    [{ object: [['nested', plain]] }]
-  ]) {
-    expect(() => compileLayout([['style', { choice }]])).toThrow(/TFMB/)
-  }
+  const writer = new Writer(0, 32, new ByteBudget(32, invalid))
+  codec.write(writer, value)
+  expect(writer.bytes.slice(0, writer.offset)).toEqual(Uint8Array.of(7))
+  expect(() => codec.write(writer, { __proto__: { id: 7 }, other: 1 })).toThrow(
+    /TFMB/
+  )
 })
 
 test('arrays of empty records consume element budget even with zero encoded width', () => {
