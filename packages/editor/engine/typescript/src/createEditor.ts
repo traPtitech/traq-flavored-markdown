@@ -93,7 +93,7 @@ export function createEditor<R = never>(
     documentKey: options.document?.key,
     isComposing,
     markdown,
-    onChange: events.changes.emit
+    generation: events.generation
   })
   const suggestions = createSuggestionController<R>({
     ...access,
@@ -333,7 +333,7 @@ export function createEditor<R = never>(
 
       tiptap.setEditable(!value, false)
     },
-    onChange: events.changes.subscribe,
+    onChange: controller.subscribe,
     onError: events.errors.subscribe,
     onCompositionEnd: events.compositionEnd.subscribe,
     focus(position) {
@@ -353,10 +353,8 @@ export function createEditor<R = never>(
     dispose() {
       if (disposed) return
       disposed = true
+      controller.dispose()
       if (dom.mounted) dom.unmount()
-      else {
-        controller.invalidate()
-      }
 
       events.dispose()
       suggestions.dispose()
@@ -365,5 +363,7 @@ export function createEditor<R = never>(
   }
 
   controller.initialize()
+  if (options.onChange) controller.subscribe(options.onChange.bind(options))
+
   return engine
 }

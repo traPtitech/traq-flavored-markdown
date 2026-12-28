@@ -15,6 +15,8 @@ import { createDraft } from './draft.js'
 import { checkedProjectedToDocumentRange } from './input/coordinates.js'
 import { createSnapshots } from './snapshot.js'
 
+type ChangeListener<R> = (change: EditorChange<R>) => void
+
 interface ControllerOptions<R> {
   editor: () => TiptapEditor
   codec: ReferenceCodec<R>
@@ -23,7 +25,7 @@ interface ControllerOptions<R> {
   singleLine: () => boolean
   isComposing: () => boolean
   markdown: () => boolean
-  onChange?: ((change: EditorChange<R>) => void) | undefined
+  generation: () => object
 }
 
 function origin(transaction: Transaction): EditorChange['origin'] {
@@ -40,7 +42,14 @@ export const isSuggestionEdit = (transaction: Transaction) =>
 export function createController<R>(access: ControllerOptions<R>) {
   let snapshots = createSnapshots<R>(access.documentKey)
   const pending = new Set<AbortController>()
+  const listeners = new Map<ChangeListener<R>, EditorSnapshot<R>>()
   let current: EditorSnapshot<R>
+
+  function subscribe(listener: ChangeListener<R>) {
+    if (!listeners.has(listener)) listeners.set(listener, current)
+
+    return () => listeners.delete(listener)
+  }
 
   function invalidate() {
     const previous = [...pending]
@@ -49,15 +58,24 @@ export function createController<R>(access: ControllerOptions<R>) {
     for (const request of previous) request.abort()
   }
 
-  function publish(next: EditorSnapshot<R>, reason: EditorChange['origin']) {
-    const previous = current
-    if (previous === next) return
+  function publish(next: EditorSnapshot<R>, origin: EditorChange['origin']) {
+    if (current === next) return
 
+    const generation = access.generation()
     current = next
     invalidate()
-    access.onChange?.(
-      Object.freeze({ previous, current: next, origin: reason })
-    )
+
+    // Cancellation and listeners can reenter. Each listener needs the last
+    // snapshot it saw, even if a selection change supersedes a document edit.
+    for (const listener of [...listeners.keys()]) {
+      if (current !== next || access.generation() !== generation) return
+
+      const previous = listeners.get(listener)
+      if (!previous || previous === next) continue
+
+      listeners.set(listener, next)
+      listener(Object.freeze({ previous, current: next, origin }))
+    }
   }
 
   function edit(
@@ -175,6 +193,11 @@ export function createController<R>(access: ControllerOptions<R>) {
 
   return {
     commands,
+    subscribe,
+    dispose() {
+      listeners.clear()
+      invalidate()
+    },
     confirm: (callback: (edit: EditorEdit<R>) => unknown) =>
       applyEdit(callback, 'suggestion'),
     initialize() {

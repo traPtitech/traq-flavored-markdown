@@ -3,7 +3,6 @@ import type {
   EditorErrorEvent,
   EditorOptions
 } from '../lifecycle.js'
-import type { EditorChange } from '../types.js'
 
 type Operation = EditorErrorEvent['operation']
 export type CaptureError = (operation: Operation) => (cause: unknown) => void
@@ -50,16 +49,13 @@ export function createEditorEvents<R>(options: EditorOptions<R>) {
     }
   }
 
-  const changes = channel<EditorChange<R>>()
   const errors = channel<EditorErrorEvent>()
   const compositionEnd = channel<void>()
   generation.report = errors.emit
 
-  if (options.onChange) changes.subscribe(options.onChange.bind(options))
   if (options.onError) errors.subscribe(options.onError.bind(options))
 
   return {
-    changes,
     errors,
     compositionEnd,
     generation: () => generation,
@@ -70,7 +66,6 @@ export function createEditorEvents<R>(options: EditorOptions<R>) {
     },
     dispose() {
       delete generation.report
-      changes.clear()
       errors.clear()
       compositionEnd.clear()
     }
