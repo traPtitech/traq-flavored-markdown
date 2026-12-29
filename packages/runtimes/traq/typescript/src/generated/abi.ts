@@ -1,7 +1,7 @@
 // Generated from the Rust processing ABI. Do not edit.
 
 export const wasmContractId =
-  '07dad7934034037df7aecd6189da9ac2decb7d669a84cd52479ec9ed6536114f'
+  '99d66dce7ba98650c0e29e8fc383c21400cb543c6a517a3e26201220082976a9'
 
 export const processingLimits = Object.freeze({
   originBytes: 2048,
