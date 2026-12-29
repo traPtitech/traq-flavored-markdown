@@ -214,6 +214,6 @@ Run the benchmarks from the repository root after building the runtime.
 
 ```sh
 cargo test -p traq-markdown-wasm --release benchmark_pipeline_stages -- --ignored --nocapture
-bun packages/runtimes/traq/scripts/benchmark.ts
+bun packages/runtimes/traq/scripts/benchmark-sdk.ts
 go test ./packages/runtimes/traq/go -run '^$' -bench '^BenchmarkDocument$' -count 3 -benchtime 50x
 ```

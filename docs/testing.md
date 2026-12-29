@@ -187,6 +187,7 @@ TypeScript packages before running the renderer benchmark.
 ```sh
 cargo test -p traq-markdown-wasm --release benchmark_pipeline_stages -- --ignored --nocapture
 cargo test --release -p traq-markdown-wire --lib benchmark_projection_slots -- --ignored --nocapture
+bun packages/runtimes/traq/scripts/benchmark-sdk.ts
 node packages/runtimes/traq/scripts/benchmark-source.ts
 node packages/runtimes/traq/scripts/benchmark-renderer.ts
 cd packages/core/go
@@ -195,8 +196,11 @@ go test ./ast -run '^$' -fuzz '^FuzzDocumentRoundtrip$' -fuzztime=30s
 ```
 
 The native benchmark measures parse, syntax capture, codec, and processing stages
-separately. The Node benchmark reports median elapsed time and V8 allocation
-per call on pre-parsed wide and deeply nested inputs. The Go transfer
+separately. The Bun SDK benchmark compares parsing with and without syntax
+capture. The Node benchmarks measure parsing across source shapes and rendering
+on pre-parsed trees. All three report median time per call and a checksum.
+Node also reports V8 allocation per call. Compare checksums for the same
+workload and sample counts before comparing timings. The Go transfer
 benchmark measures frame decoding, reuse with the original layout, conversion
 to another layout and validation against a receiving payload factory.
 Timings depend on the host.
