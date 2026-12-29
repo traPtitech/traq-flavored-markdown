@@ -34,6 +34,7 @@ function outputPath(relative: string): string {
 /** A complete, deterministic set of generated sources for the selected owners. */
 export class OutputManifest {
   readonly #outputs = new Map<string, Output>()
+  readonly #pathsIgnoringCase = new Set<string>()
   readonly #owners = new Set<NpmOwner>()
 
   get outputs(): ReadonlyMap<string, Output> {
@@ -56,15 +57,14 @@ export class OutputManifest {
   add(owner: NpmOwner, relative: string, source: string) {
     const normalized = outputPath(relative)
 
-    if (
-      [...this.#outputs.keys()].some(
-        existing => existing.toLowerCase() === normalized.toLowerCase()
-      )
-    ) {
+    const key = normalized.toLowerCase()
+
+    if (this.#pathsIgnoringCase.has(key)) {
       throw new Error('Duplicate generated output: ' + normalized)
     }
 
     this.own(owner)
+    this.#pathsIgnoringCase.add(key)
 
     this.#outputs.set(
       normalized,
@@ -75,11 +75,11 @@ export class OutputManifest {
   }
 
   merge(other: OutputManifest) {
-    for (const output of other.outputs.values()) {
+    for (const output of other.#outputs.values()) {
       this.add(output.owner, output.path, output.source)
     }
 
-    for (const owner of other.owners) this.own(owner)
+    for (const owner of other.#owners) this.own(owner)
     return this
   }
 }
