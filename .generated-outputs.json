@@ -135,7 +135,15 @@
     },
     {
       "owner": "sdk",
+      "path": "packages/sdk/go/generated_projection.go"
+    },
+    {
+      "owner": "sdk",
       "path": "packages/sdk/go/generated_protocol.go"
+    },
+    {
+      "owner": "sdk",
+      "path": "packages/sdk/go/internal/wasm/generated_roles.go"
     },
     {
       "owner": "sdk",
@@ -144,6 +152,10 @@
     {
       "owner": "sdk",
       "path": "packages/sdk/kotlin/src/commonMain/kotlin/jp/traq/markdown/sdk/internal/GeneratedFrame.kt"
+    },
+    {
+      "owner": "sdk",
+      "path": "packages/sdk/kotlin/src/commonMain/kotlin/jp/traq/markdown/sdk/spi/GeneratedDocumentMode.kt"
     },
     {
       "owner": "sdk",
@@ -156,6 +168,10 @@
     {
       "owner": "sdk",
       "path": "packages/sdk/typescript/src/generated/frame.ts"
+    },
+    {
+      "owner": "sdk",
+      "path": "packages/sdk/typescript/src/generated/projection.ts"
     },
     {
       "owner": "sdk",

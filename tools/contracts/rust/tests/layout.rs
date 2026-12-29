@@ -62,6 +62,37 @@ fn rejects_empty_kind_names_before_assigning_ids() {
 }
 
 #[test]
+fn rejects_empty_binary_field_names() {
+    invalid(
+        json!({
+            "type": "object", "additionalProperties": false,
+            "required": [""], "properties": {"": {"type": "string"}}
+        }),
+        "empty binary field name",
+    );
+}
+
+#[test]
+fn layout_depth_counts_values_but_not_references() {
+    let mut shape = json!({"$ref": "#/$defs/Value"});
+
+    for _ in 1..32 {
+        shape = json!({"type": "array", "items": shape});
+    }
+
+    let schema = |mut root: Value| {
+        root["$defs"] = json!({"Value": {"type": "string"}});
+        root
+    };
+
+    manifest(schema(shape.clone())).unwrap().resolve().unwrap();
+    invalid(
+        schema(json!({"type": "array", "items": shape})),
+        "binary layout depth",
+    );
+}
+
+#[test]
 fn kind_field_enum_and_choice_indices_follow_utf16_code_units() {
     let first = "😀";
     let last = "\u{e000}";

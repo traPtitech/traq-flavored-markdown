@@ -1,32 +1,23 @@
 import type { Node } from '@tiptap/pm/model'
 import type { EditorState } from '@tiptap/pm/state'
-import { isEditorRange } from '@traq-flavored-markdown/editor-core'
+import type {
+  ProjectedRange,
+  StoredRange,
+  TextProjection
+} from '@traq-flavored-markdown/editor-core'
 
 import type { DocumentKey } from '../lifecycle.js'
-import { referencePlaceholder } from '../projection.js'
 import { selection } from '../selection.js'
-import type {
-  EditorDocument,
-  EditorSnapshot,
-  InputPart,
-  ProjectedRange,
-  StoredRange
-} from '../types.js'
+import type { EditorDocument, EditorSnapshot } from '../types.js'
 import { documentToProjectedRange } from './input/coordinates.js'
-import { contentToParts, storedPartText } from './input/document.js'
+import { documentProjection } from './input/document.js'
 import { DeferredReferences } from './input/referenceAttrs.js'
 
-interface ReferenceOffset {
-  readonly stored: number
-  readonly storedEnd: number
-  readonly projected: number
-}
-
 class SnapshotDocument<R> implements EditorDocument<R> {
-  readonly #references: ReferenceOffset[] = []
+  readonly #projection: TextProjection<R>
   readonly source: string
   readonly projectedText: string
-  readonly parts: readonly InputPart<R>[]
+  readonly parts: TextProjection<R>['parts']
   declare readonly deferredReferences?: DeferredReferences
 
   constructor(
@@ -38,79 +29,18 @@ class SnapshotDocument<R> implements EditorDocument<R> {
       this.deferredReferences = deferred
     }
 
-    const parts = contentToParts<R>(doc)
-    let source = ''
-    let projectedText = ''
-
-    for (const part of parts) {
-      Object.freeze(part)
-      const spelling = storedPartText(part)
-
-      if (part.type === 'reference') {
-        this.#references.push({
-          stored: source.length,
-          storedEnd: source.length + spelling.length,
-          projected: projectedText.length
-        })
-        projectedText += referencePlaceholder
-      } else {
-        projectedText += part.text
-      }
-
-      source += spelling
-    }
-
-    this.source = source
-    this.projectedText = projectedText
-    this.parts = Object.freeze(parts)
+    this.#projection = documentProjection<R>(doc)
+    this.source = this.#projection.source
+    this.projectedText = this.#projection.projectedText
+    this.parts = this.#projection.parts
   }
 
-  // Between references the strings differ by a constant offset. At a shared
-  // boundary use the preceding reference, so adjacent atoms round-trip too.
-  #preceding(space: 'stored' | 'projected', position: number) {
-    let low = 0
-    let high = this.#references.length
-
-    while (low < high) {
-      const middle = (low + high) >>> 1
-      if (this.#references[middle]![space] < position) low = middle + 1
-      else high = middle
-    }
-
-    return this.#references[low - 1]
+  toStoredRange(range: ProjectedRange) {
+    return this.#projection.toStoredRange(range)
   }
 
-  #stored(position: number) {
-    const reference = this.#preceding('projected', position)
-    return reference
-      ? reference.storedEnd + position - (reference.projected + 1)
-      : position
-  }
-
-  #projected(position: number) {
-    const reference = this.#preceding('stored', position)
-    if (!reference) return position
-    if (position < reference.storedEnd) return undefined
-    return reference.projected + 1 + position - reference.storedEnd
-  }
-
-  toStoredRange(range: ProjectedRange): StoredRange | undefined {
-    if (!isEditorRange(this.projectedText, range)) return undefined
-
-    return Object.freeze({
-      from: this.#stored(range.from),
-      to: this.#stored(range.to)
-    })
-  }
-
-  toProjectedRange(range: StoredRange): ProjectedRange | undefined {
-    if (!isEditorRange(this.source, range)) return undefined
-
-    const from = this.#projected(range.from)
-    const to = this.#projected(range.to)
-    if (from === undefined || to === undefined) return undefined
-
-    return Object.freeze({ from, to })
+  toProjectedRange(range: StoredRange) {
+    return this.#projection.toProjectedRange(range)
   }
 }
 

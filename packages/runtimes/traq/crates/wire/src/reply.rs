@@ -55,7 +55,9 @@ impl Output {
         include_source: bool,
     ) {
         self.reply_binary(
-            result.and_then(|parsed| crate::binary::encode_with_syntax(&parsed, include_source)),
+            result.and_then(|parsed| {
+                crate::binary::REPLIES.encode_with_syntax(&parsed, include_source)
+            }),
         );
     }
 
@@ -139,17 +141,18 @@ mod tests {
 
     #[test]
     fn projection_budget_includes_document_and_syntax_and_discards_partial_output() {
-        use crate::binary::{ReplyDocument, encode_projections, encode_with_syntax};
+        use crate::binary::REPLIES;
+        use markdown_runtime_wire::binary::ReplyDocument;
 
         let parsed = traq_markdown_grammar::presets::traq::v1::parser()
             .parse_with_syntax("**a**")
             .unwrap();
         let frame = || Some(ReplyDocument::WithSyntax(&parsed));
-        let prefix = encode_with_syntax(&parsed, true).unwrap().len();
+        let prefix = REPLIES.encode_with_syntax(&parsed, true).unwrap().len();
         let mut io = Output::default();
         let mut value = "x".repeat(MAX_OUTPUT - prefix - br#"[""]"#.len());
 
-        io.reply_binary(encode_projections(frame(), [Ok(&value)]));
+        io.reply_binary(REPLIES.encode_projections(frame(), [Ok(&value)]));
         assert_eq!(io.bytes.len(), MAX_OUTPUT);
         assert_eq!(
             serde_json::from_slice::<Vec<&str>>(&io.bytes[prefix..]).unwrap(),
@@ -158,17 +161,16 @@ mod tests {
 
         for _ in 0..2 {
             value.push('x');
-            io.reply_binary(encode_projections(frame(), [Ok(&value)]));
+            io.reply_binary(REPLIES.encode_projections(frame(), [Ok(&value)]));
             let reply: serde_json::Value = serde_json::from_slice(&io.bytes).unwrap();
 
             assert_eq!(reply["error"]["resource"], "output_bytes");
             assert_eq!(reply["error"]["limit"], MAX_OUTPUT);
         }
 
-        io.reply_binary(encode_projections(
-            frame(),
-            [Ok("first"), Err(Error::request("invalid job"))],
-        ));
+        io.reply_binary(
+            REPLIES.encode_projections(frame(), [Ok("first"), Err(Error::request("invalid job"))]),
+        );
         let reply: serde_json::Value = serde_json::from_slice(&io.bytes).unwrap();
 
         assert_eq!(reply["error"]["message"], "invalid job");

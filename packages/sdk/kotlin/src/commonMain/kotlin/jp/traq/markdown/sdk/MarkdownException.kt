@@ -12,20 +12,6 @@ class MarkdownException(
     }
 }
 
-internal inline fun <T> withOperation(
-    operation: String,
-    action: () -> T,
-): T =
-    try {
-        action()
-    } catch (failure: MarkdownException) {
-        if (failure.operation == operation) throw failure
-        throw MarkdownException(failure.error, operation, failure)
-    } catch (failure: ProtocolException) {
-        if (failure.operation == operation) throw failure
-        throw ProtocolException(failure.message, failure, operation)
-    }
-
 internal fun resourceLimit(
     resource: String,
     limit: Int,

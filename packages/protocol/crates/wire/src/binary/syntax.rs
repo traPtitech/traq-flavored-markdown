@@ -1,6 +1,7 @@
 use super::{Result, Writer};
+use markdown_ast::Span;
+use markdown_parser::syntax::{MarkerKind, ParsedSyntax, SyntaxMarker};
 use markdown_runtime_frame::Marker;
-use traq_markdown_grammar::{MarkerKind, ParsedSyntax, Span, SyntaxMarker};
 
 fn spans(out: &mut Writer, values: &[Span]) -> Result<()> {
     out.count(values.len())?;

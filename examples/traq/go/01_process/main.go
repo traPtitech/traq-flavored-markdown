@@ -24,7 +24,10 @@ func newMessage(text string, extraction tfm.MessageExtraction) (message, error) 
 
 func process(ctx context.Context, runtime *tfm.Runtime) error {
 	const origin = "https://q.example.test"
-	const source = "**Release notes**\n\n" + origin + "/files/00000000-0000-0000-0000-000000000001"
+	const aliceID = "00000000-0000-0000-0000-000000000003"
+	const groupID = "00000000-0000-0000-0000-000000000002"
+	const team = `!{"type":"group","raw":"@team","id":"` + groupID + `"}`
+	const source = "**Release notes** " + team + "\n\n" + origin + "/files/00000000-0000-0000-0000-000000000001"
 
 	grammar, err := runtime.Compile(ctx, tfm.V1())
 	if err != nil {
@@ -46,6 +49,7 @@ func process(ctx context.Context, runtime *tfm.Runtime) error {
 
 	fmt.Println("Attachments:", result.extraction.Attachments)
 	fmt.Println("Plain text:", result.text)
+	fmt.Println("Mentions Alice:", tfm.MentionsUser(result.extraction.References, aliceID, []string{groupID}))
 
 	reader, err := grammar.WithOutput(ctx, tfm.AST())
 	if err != nil {

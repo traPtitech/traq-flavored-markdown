@@ -9,10 +9,11 @@ parent. Each document has its own ID space.
 
 Frames are transient values for a runtime and bindings built together.
 The [Rust frame definition](../../protocol/crates/frame/src/lib.rs) determines
-field offsets, sizes and marker tags. Core, parser and artifact manifests carry
-the same ordered declaration to Go, Kotlin and TypeScript. The contract hash
-includes this definition and the ordered payload layouts. The wire crate and
-the artifact exporter share a [payload layout resolver](../../../tools/contracts/rust/src/layout.rs).
+field offsets, sizes, marker tags and payload layout limits. Core, parser
+and artifact manifests carry the same ordered declaration to Go, Kotlin and
+TypeScript. The contract hash includes this definition and the ordered payload
+layouts. The wire crate and the artifact exporter share a
+[payload layout resolver](../../../tools/contracts/rust/src/layout.rs).
 The four-byte tag distinguishes documents, composite replies and JSON envelopes.
 
 ## Document frame
@@ -96,14 +97,19 @@ Use the negotiated limits for custom artifacts.
 
 ## Payloads
 
-The [layout generator](../../../tools/contracts/model/binary.ts) derives
-ordered kind, field and variant tables from Rust node contracts. Use the
-layout in the loaded runtime's contract metadata. Adding a kind can shift the indices.
+The Rust resolver assigns kind, field and variant indices. The
+[host generator](../../../tools/contracts/model/binary.ts) checks the resulting
+tables against the node schemas. Use the layout in the loaded runtime's
+contract metadata. Adding a kind can shift the indices.
 
-Kind names and object field names must be nonempty and unique within their
-respective tables. Each enum has at least one value and all values are distinct
-strings. SDK layout readers count the root payload as level 1 and accept up to
-32 levels, including each choice branch and its literal tag.
+Each catalog holds up to 65,536 kinds with zero-based 16-bit IDs. Kind names
+and object field names must be nonempty and unique within their respective
+tables. Each enum has at least one value and all values are distinct strings.
+
+A payload layout has at most 32 levels, counting the root as one. Array
+elements, nullable values, record fields and choice branches each add a level.
+A choice with a literal tag therefore takes at least three levels. Schema
+references resolve at the depth of the referring field.
 
 Lengths, counts, variant indices and unsigned integers use canonical unsigned
 LEB128 bounded to 32 bits. Strings store a byte length and UTF-8 bytes.
@@ -112,7 +118,9 @@ use finite IEEE 754 binary64 in little-endian order.
 
 - Objects concatenate values in field order. Literal strings are implicit.
 - Enums store the variant index. A tagged choice stores the selected index
-  followed by its fields. The literal `type` field comes from the layout.
+  followed by the selected object's fields. Each branch has one literal
+  field. The field name is shared across branches and the nonempty values
+  uniquely identify them.
 - Nullable fields store a presence tag and the value when present.
 - Arrays store a count followed by each element.
 

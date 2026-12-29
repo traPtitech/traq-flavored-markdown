@@ -16,14 +16,15 @@ const mounted = new Set<Editor<TestReference>>()
 function makeInput(
   source: string,
   clipboard: EditorClipboard<TestReference>,
-  onError = vi.fn()
+  onError = vi.fn(),
+  codec = referenceCodec
 ) {
   const editor = createEditor<TestReference>({
     document: { source },
     onError,
     config: {
       clipboard,
-      references: { codec: referenceCodec, label: reference => reference.label }
+      references: { codec, label: reference => reference.label }
     }
   })
 
@@ -173,6 +174,59 @@ describe('paste reservations', () => {
     expect(read()).toBe('aX')
   })
 
+  it.each([
+    'readonly',
+    'selection',
+    'composition',
+    'document',
+    'temporary readonly'
+  ])('discards a stale paste during reference encoding (%s)', change => {
+    const onError = vi.fn()
+    const reference = { key: 'stable-key', label: '@alice' }
+    const editor = makeInput(
+      'abc',
+      createClipboard({ paste: () => [{ type: 'reference', reference }] }),
+      onError,
+      {
+        ...referenceCodec,
+        encode(value) {
+          switch (change) {
+            case 'readonly':
+              editor.setReadonly(true)
+              break
+            case 'temporary readonly':
+              editor.setReadonly(true)
+              editor.setReadonly(false)
+              break
+            case 'selection':
+              editor.setSelection(selection.cursor(3))
+              break
+            case 'composition':
+              editor.element!.dispatchEvent(
+                new CompositionEvent('compositionstart', { bubbles: true })
+              )
+
+              break
+            case 'document':
+              editor.openDocument({ key: 'new', source: 'abc' })
+              break
+          }
+
+          return encodeReference(value)
+        }
+      }
+    )
+
+    paste(editor.element!, 'reference')
+    expect(editor.snapshot.document.source).toBe('abc')
+    expect(editor.snapshot.selection).toEqual(
+      selection.cursor(change === 'selection' ? 3 : 0)
+    )
+
+    expect(onError).not.toHaveBeenCalled()
+    expect(editor.undo()).toBe(false)
+  })
+
   it('keeps a later selection at its own target when the paste moves it', async () => {
     const { send, read, first, editor } = setup()
     send('A')
@@ -223,6 +277,52 @@ describe('paste reservations', () => {
 
     expect(editor.snapshot.document.source).toBe('a' + embedded + 'tX')
     expect(editor.snapshot.selection).toEqual(selection.cursor(3))
+  })
+
+  it('counts a synchronous edit from a paste listener as later work for Undo', async () => {
+    const { send, first, second, editor, read, signals } = setup()
+    send('A')
+    send('B')
+
+    editor.onChange(({ origin }) => {
+      if (origin === 'paste') editor.insert('t')
+    })
+
+    first.resolve('a')
+    await Promise.resolve()
+    expect(read()).toBe('atX')
+
+    expect(editor.undo()).toBe(true)
+    expect(read()).toBe('aX')
+    expect(signals[1]?.aborted).toBe(false)
+    expect(editor.undo()).toBe(true)
+    expect(signals[1]?.aborted).toBe(true)
+    second.resolve('b')
+    await Promise.resolve()
+    expect(read()).toBe('aX')
+  })
+
+  it('pauses ready pastes if the previous paste starts composition', async () => {
+    const { send, first, second, editor, read } = setup()
+    const dom = editor.element!
+    send('A')
+    send('B')
+
+    editor.onChange(({ origin, current }) => {
+      if (origin === 'paste' && current.document.source === 'aX') {
+        dom.dispatchEvent(
+          new CompositionEvent('compositionstart', { bubbles: true })
+        )
+      }
+    })
+
+    second.resolve('b')
+    first.resolve('a')
+    await Promise.resolve()
+    expect(read()).toBe('aX')
+
+    dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    await vi.waitFor(() => expect(read()).toBe('abX'))
   })
 
   it('keeps a later pending paste ahead of a completed predecessor in the undo order', async () => {
@@ -342,6 +442,68 @@ describe('paste reservations', () => {
     expect(editor.snapshot.document.source).toBe('capturedX')
   })
 
+  it('reserves a paste started by an abort listener against the updated draft', async () => {
+    const first = Promise.withResolvers<string>()
+    const second = Promise.withResolvers<string>()
+    const onError = vi.fn()
+    const drafts: string[] = []
+    const editor = makeInput(
+      'X',
+      {
+        paste({ text, signal, snapshot }) {
+          drafts.push(snapshot.document.source)
+
+          if (text === 'first') {
+            signal.addEventListener('abort', () =>
+              paste(editor.element!, 'second')
+            )
+
+            return first.promise
+          }
+
+          return second.promise
+        }
+      },
+      onError
+    )
+
+    editor.setSelection(selection.range(0, 1))
+    paste(editor.element!, 'first')
+    editor.insert('fresh')
+    first.resolve('stale')
+    second.resolve('!')
+    await Promise.resolve()
+
+    expect(editor.snapshot.document.source).toBe('fresh!')
+    expect(drafts).toEqual(['X', 'fresh'])
+    expect(onError).not.toHaveBeenCalled()
+    expect(editor.undo()).toBe(true)
+    expect(editor.snapshot.document.source).toBe('fresh')
+  })
+
+  it('discards a replacement when cancelling the previous paste opens another draft', () => {
+    const convert = vi.fn()
+    const editor = makeInput('aaa', {
+      paste({ signal }) {
+        convert()
+        signal.addEventListener('abort', () => {
+          editor.openDocument({ source: 'bbb' })
+        })
+        return convert.mock.calls.length === 1
+          ? Promise.withResolvers<string>().promise
+          : undefined
+      }
+    })
+
+    editor.setSelection(selection.range(0, 1))
+    paste(editor.element!, 'first')
+    paste(editor.element!, 'second')
+
+    expect(editor.snapshot.document.source).toBe('bbb')
+    expect(convert).toHaveBeenCalledOnce()
+    expect(editor.undo()).toBe(false)
+  })
+
   it('lets the latest pending replacement own the selected range', async () => {
     const { send, read, first, second, editor, signals } = setup()
     editor.setSelection(selection.range(0, 1))
@@ -352,6 +514,27 @@ describe('paste reservations', () => {
     second.resolve('b')
     await Promise.resolve()
     expect(read()).toBe('b')
+  })
+
+  it('keeps a reserved selection when intermediate replacements cancel out', async () => {
+    const { editor, send, first, signals, read } = setup()
+    editor.setSelection(selection.range(0, 1))
+    send('A')
+
+    editor.edit(edit => {
+      edit.insert('temporary')
+      edit.replace(selection.range(0, edit.snapshot.selection.head), 'X')
+    })
+
+    expect(editor.snapshot.selection).toEqual(selection.cursor(1))
+    expect(signals[0]?.aborted).toBe(false)
+    first.resolve('converted')
+    await Promise.resolve()
+
+    expect(read()).toBe('converted')
+    expect(editor.undo()).toBe(true)
+    expect(read()).toBe('X')
+    expect(editor.undo()).toBe(false)
   })
 
   it('undoes later typing before cancelling the most recent pending paste', async () => {

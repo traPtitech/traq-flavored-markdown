@@ -1,4 +1,8 @@
-import type { Operation, ParserManifest } from '../model/manifest.ts'
+import type {
+  Operation,
+  OperationRole,
+  ParserManifest
+} from '../model/manifest.ts'
 import { GoNames } from './go-names.ts'
 
 const strings = (values: string[]) =>
@@ -13,6 +17,18 @@ export function goOperations(operations: Record<string, Operation>) {
     )
 
     return `var ${variable} = binding.Operation{Name:${JSON.stringify(name)}, Export:${JSON.stringify(op.export)}, Input:${JSON.stringify(op.input)}, Params:${strings(op.params)}, Result:${JSON.stringify(op.result)}, Configuration:${op.configuration}}`
+  })
+}
+
+export function goOperationRoles(roles: Record<string, OperationRole>) {
+  const names = new GoNames('Wasm projection roles')
+
+  return Object.entries(roles).map(([name, role]) => {
+    const fn = names.add(name + 'Role')
+
+    return `func ${fn}(op Operation) operationRole {
+      return operationRole{op: op, input: ${JSON.stringify(role.input)}, result: ${JSON.stringify(role.result)}, params: ${strings(role.params)}}
+    }`
   })
 }
 

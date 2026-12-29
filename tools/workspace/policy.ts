@@ -1,11 +1,10 @@
 import {
-  type WorkspaceOwner,
-  allowsOwner,
   buildDependencies,
   contractExporters,
   crateRestrictions,
   grammarCrate
-} from './descriptor.ts'
+} from './crate-policy.ts'
+import { type WorkspaceOwner, allowsOwner } from './descriptor.ts'
 import { dependencyGraph } from './package-graph.ts'
 
 export type WorkspaceModule = {

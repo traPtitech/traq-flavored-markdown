@@ -1,4 +1,3 @@
-import type { Editor } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 
@@ -63,7 +62,6 @@ export function replaceInput<R>(
   const atSelection = selected.from === from && selected.to === to
 
   transaction.replaceWith(from, to, fragment)
-  if (origin === 'paste') transaction.setMeta('uiEvent', 'paste')
 
   // Preserve a selection moved while the clipboard conversion was pending.
   if (origin !== 'paste' || atSelection) {
@@ -73,30 +71,4 @@ export function replaceInput<R>(
   }
 
   return true
-}
-
-export function createPasteCommand<R>(options: {
-  editor: () => Editor | undefined
-  readonly: () => boolean
-  singleLine: () => boolean
-  codec: ReferenceCodec<R> | undefined
-}) {
-  return (parts: readonly InputPart<R>[], range: DocumentRange) => {
-    const editor = options.editor()
-    if (!editor || editor.isDestroyed || options.readonly()) return
-
-    const { tr } = editor.state
-    if (
-      replaceInput(
-        tr,
-        range,
-        parts,
-        options.codec,
-        options.singleLine(),
-        'paste'
-      )
-    ) {
-      editor.view.dispatch(tr)
-    }
-  }
 }

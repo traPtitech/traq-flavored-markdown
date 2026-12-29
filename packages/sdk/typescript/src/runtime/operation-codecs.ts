@@ -1,10 +1,9 @@
 import {
-  Document,
   type DocumentLimits,
   type DocumentSchema,
-  DocumentValidationError,
-  createDocument
-} from '@traq-flavored-markdown/core/spi'
+  DocumentValidationError
+} from '@traq-flavored-markdown/core'
+import { Document, createDocument } from '@traq-flavored-markdown/core/spi'
 import { fields, object, string } from '@traq-flavored-markdown/core/validation'
 
 import { isWireError } from '../generated/abi.js'

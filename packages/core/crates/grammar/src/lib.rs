@@ -13,18 +13,18 @@
 #![forbid(unsafe_code)]
 
 mod catalog;
+mod configuration;
 mod ids;
 mod metadata;
 mod order;
-mod recipe;
 mod selection;
 
 pub use catalog::{
     Catalog, CatalogBuilder, CatalogDescription, CatalogExports, GroupSpec, PluginRegistration,
     PluginSpec, RuleSpec,
 };
+pub use configuration::{GrammarConfiguration, GrammarConfigurationError, PluginSelection};
 pub use ids::{CatalogGroupIndex, CatalogPluginIndex, CatalogRuleIndex};
 pub use metadata::{GrammarCatalog, PluginExport};
 pub use order::{PhaseOrder, RuleOrder};
-pub use recipe::{GrammarConfiguration, GrammarConfigurationError, PluginSelection};
 pub use selection::{Grammar, Plugin};

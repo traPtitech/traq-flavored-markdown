@@ -12,12 +12,8 @@ import {
   readDocument,
   writeDocument
 } from '../../src/runtime/binary/document.js'
-import {
-  Reader,
-  Writer,
-  compileLayout,
-  invalid
-} from '../../src/runtime/binary/fields.js'
+import { Reader, Writer, invalid } from '../../src/runtime/binary/io.js'
+import { compileLayout } from '../../src/runtime/binary/layout.js'
 import { readReply } from '../../src/runtime/binary/reply.js'
 
 test.each(layouts)('TFMB layout: $name', ({ layout, sourceText, valid }) => {
@@ -37,7 +33,7 @@ test('the root field counts toward the 32-level layout limit', () => {
 })
 
 test('choice indices follow layout order and tags come from the shared literal field', () => {
-  for (const name of ['type', 'kind']) {
+  for (const name of ['type', 'kind', '__proto__', 'constructor', 'toString']) {
     const choice = [
       { object: [[name, { literal: 'plain' }]] },
       {
@@ -60,35 +56,35 @@ test('choice indices follow layout order and tags come from the shared literal f
   }
 })
 
-test('choice branches each need a unique tag in the same single literal field', () => {
-  const plain = { object: [['kind', { literal: 'plain' }]] }
+test('record fields are own properties even when their names are inherited', () => {
+  const { codec } = compileLayout([
+    ['node', { object: [['__proto__', { object: [['id', 'uint']] }]] }]
+  ]).kinds[0]!
+  const value = codec.read(new Reader(Uint8Array.of(7))) as object
+  expect(Object.getPrototypeOf(value)).toBe(Object.prototype)
+  expect(Object.hasOwn(value, '__proto__')).toBe(true)
+  expect(value).toEqual({ ['__proto__']: { id: 7 } })
 
-  for (const choice of [
-    [],
-    [{ literal: 'plain' }],
-    [{ object: [['kind', 'string']] }],
-    [{ object: [['kind', { literal: '' }]] }],
-    [
-      {
-        object: [
-          ['kind', { literal: 'a' }],
-          ['kind', 'string']
-        ]
-      }
-    ],
-    [
-      {
-        object: [
-          ['kind', { literal: 'a' }],
-          ['type', { literal: 'b' }]
-        ]
-      }
-    ],
-    [plain, { object: [['type', { literal: 'active' }]] }],
-    [plain, plain],
-    [{ object: [['nested', plain]] }]
-  ]) {
-    expect(() => compileLayout([['style', { choice }]])).toThrow(/TFMB/)
+  const writer = new Writer(0, 32, new ByteBudget(32, invalid))
+  codec.write(writer, value)
+  expect(writer.bytes.slice(0, writer.offset)).toEqual(Uint8Array.of(7))
+  expect(() => codec.write(writer, { __proto__: { id: 7 }, other: 1 })).toThrow(
+    /TFMB/
+  )
+})
+
+test('TFMB floats use little-endian finite doubles', () => {
+  const { codec } = compileLayout([['number', 'float']]).kinds[0]!
+  const writer = new Writer(0, 8, new ByteBudget(8, invalid))
+  codec.write(writer, -1.5)
+  expect(writer.bytes).toEqual(Uint8Array.of(0, 0, 0, 0, 0, 0, 248, 191))
+  expect(codec.read(new Reader(writer.bytes))).toBe(-1.5)
+
+  for (const value of [NaN, Infinity, -Infinity]) {
+    const bytes = new Uint8Array(8)
+    new DataView(bytes.buffer).setFloat64(0, value, true)
+    expect(() => codec.read(new Reader(bytes))).toThrow(/TFMB/)
+    expect(() => codec.write(writer, value)).toThrow(/TFMB/)
   }
 })
 

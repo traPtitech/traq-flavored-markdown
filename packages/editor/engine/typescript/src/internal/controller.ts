@@ -1,5 +1,4 @@
 import type { Editor as TiptapEditor } from '@tiptap/core'
-import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
 import type { Transaction } from '@tiptap/pm/state'
 
 import type { DocumentKey } from '../lifecycle.js'
@@ -9,11 +8,49 @@ import type {
   EditorCommands,
   EditorEdit,
   EditorSnapshot,
+  InputPart,
   ReferenceCodec
 } from '../types.js'
 import { createDraft } from './draft.js'
-import { checkedProjectedToDocumentRange } from './input/coordinates.js'
+import {
+  type DocumentRange,
+  checkedProjectedToDocumentRange
+} from './input/coordinates.js'
+import { changeOrigin, dispatchEdit } from './input/history.js'
+import { takeUntilAbort } from './observe.js'
 import { createSnapshots } from './snapshot.js'
+
+type EditKind = 'edit' | 'suggestion' | 'paste'
+
+function editFailure(
+  kind: EditKind,
+  signal: AbortSignal,
+  cause: unknown
+): false {
+  // Public edits propagate application errors even when the draft became stale.
+  if (signal.aborted && (kind === 'suggestion' || cause === signal.reason)) {
+    return false
+  }
+
+  throw cause
+}
+
+function finishAsyncEdit(
+  result: Promise<unknown>,
+  signal: AbortSignal,
+  kind: EditKind,
+  callbacks: { commit(): boolean; close(): void }
+) {
+  const take = takeUntilAbort(signal, callbacks)
+
+  return result.then(
+    () => take()?.commit() ?? false,
+    cause => {
+      take()?.close()
+      return editFailure(kind, signal, cause)
+    }
+  )
+}
 
 type ChangeListener<R> = (change: EditorChange<R>) => void
 
@@ -27,17 +64,6 @@ interface ControllerOptions<R> {
   markdown: () => boolean
   generation: () => object
 }
-
-function origin(transaction: Transaction): EditorChange['origin'] {
-  if (transaction.getMeta('preventUpdate')) return 'external'
-  if (transaction.getMeta('tfmEdit')) return 'edit'
-  if (isHistoryTransaction(transaction)) return 'history'
-  if (transaction.getMeta('uiEvent') === 'paste') return 'paste'
-  return 'input'
-}
-
-export const isSuggestionEdit = (transaction: Transaction) =>
-  transaction.getMeta('tfmEdit') === 'suggestion'
 
 export function createController<R>(access: ControllerOptions<R>) {
   let snapshots = createSnapshots<R>(access.documentKey)
@@ -58,12 +84,21 @@ export function createController<R>(access: ControllerOptions<R>) {
     for (const request of previous) request.abort()
   }
 
-  function publish(next: EditorSnapshot<R>, origin: EditorChange['origin']) {
-    if (current === next) return
-
+  function publish(
+    next: EditorSnapshot<R>,
+    origin: EditorChange['origin'],
+    cancelled: readonly AbortController[] = []
+  ) {
+    const changed = current !== next
     const generation = access.generation()
-    current = next
-    invalidate()
+
+    if (changed) {
+      current = next
+      invalidate()
+    }
+
+    for (const request of cancelled) request.abort()
+    if (!changed) return
 
     // Cancellation and listeners can reenter. Each listener needs the last
     // snapshot it saw, even if a selection change supersedes a document edit.
@@ -85,12 +120,12 @@ export function createController<R>(access: ControllerOptions<R>) {
   function edit(
     callback: (edit: EditorEdit<R>) => unknown
   ): boolean | Promise<boolean> {
-    return applyEdit(callback, 'edit')
+    return applyEdit(draft => callback(draft.edit), 'edit')
   }
 
   function applyEdit(
-    callback: (edit: EditorEdit<R>) => unknown,
-    kind: 'edit' | 'suggestion'
+    callback: (draft: ReturnType<typeof createDraft<R>>) => unknown,
+    kind: EditKind
   ): boolean | Promise<boolean> {
     const editor = access.editor()
     if (editor.isDestroyed || access.readonly() || access.isComposing()) {
@@ -129,36 +164,12 @@ export function createController<R>(access: ControllerOptions<R>) {
         return false
       }
 
-      const { transaction } = draft
-      if (
-        transaction.doc.eq(editor.state.doc) &&
-        transaction.selection.eq(editor.state.selection)
-      ) {
-        return false
-      }
-
-      if (transaction.docChanged) closeHistory(transaction)
-      editor.view.dispatch(transaction.setMeta('tfmEdit', kind))
-
-      if (transaction.docChanged && !editor.isDestroyed) {
-        editor.view.dispatch(closeHistory(editor.state.tr))
-      }
-
-      return true
-    }
-
-    function fail(error: unknown): false {
-      close()
-
-      if (request.signal.aborted && error === request.signal.reason) {
-        return false
-      }
-
-      throw error
+      const transaction = draft.result()
+      return transaction ? dispatchEdit(editor, transaction, kind) : false
     }
 
     try {
-      const result = callback(draft.edit)
+      const result = callback(draft)
 
       if (
         result &&
@@ -166,10 +177,14 @@ export function createController<R>(access: ControllerOptions<R>) {
         'then' in result &&
         typeof result.then === 'function'
       ) {
-        return Promise.resolve(result).then(commit, fail)
+        return finishAsyncEdit(Promise.resolve(result), request.signal, kind, {
+          commit,
+          close
+        })
       }
     } catch (error) {
-      return fail(error)
+      close()
+      return editFailure(kind, request.signal, error)
     }
 
     return commit()
@@ -199,16 +214,24 @@ export function createController<R>(access: ControllerOptions<R>) {
       invalidate()
     },
     confirm: (callback: (edit: EditorEdit<R>) => unknown) =>
-      applyEdit(callback, 'suggestion'),
+      applyEdit(draft => callback(draft.edit), 'suggestion'),
+    paste(parts: readonly InputPart<R>[], range: DocumentRange) {
+      // Only the synchronous insertion belongs to this draft. The queue tracks the target until then.
+      applyEdit(draft => draft.paste(parts, range), 'paste')
+    },
     initialize() {
       current = snapshots(access.editor().state)
     },
     get snapshot() {
       return current
     },
-    update(transaction: Transaction) {
+    update(transaction: Transaction, cancelled?: readonly AbortController[]) {
       if (current) {
-        publish(snapshots(access.editor().state, current), origin(transaction))
+        publish(
+          snapshots(access.editor().state, current),
+          changeOrigin(transaction),
+          cancelled
+        )
       }
     },
     open(key: DocumentKey | undefined) {

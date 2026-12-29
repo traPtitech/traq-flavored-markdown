@@ -165,6 +165,11 @@ function renderMessages<T>(
 }
 ```
 
+Serializers run synchronously. For a generic wrapper, accept a
+`SynchronousSerializer<T>` from `@traq-flavored-markdown/traq/renderer`.
+Both direct rendering and parser outputs throw a `TypeError` if the serializer
+returns a promise or another object with a callable `then` method.
+
 The default serializer returns a string. Use `trustedHTML(policy)` to return
 the policy's value directly. With `dom({ policy })`, the result exposes that
 value as `.html` and provides `.mount(element)`. The application owns the policy

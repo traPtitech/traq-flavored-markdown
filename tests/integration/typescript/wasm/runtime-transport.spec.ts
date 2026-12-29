@@ -11,11 +11,8 @@ import {
   createRuntime as createRuntimeWithSchema,
   nativeOutput
 } from '@traq-flavored-markdown/sdk/spi'
-import {
-  extractMessage,
-  plainText,
-  processingExtension
-} from '@traq-flavored-markdown/traq/processing'
+import { extractMessage, plainText } from '@traq-flavored-markdown/traq'
+import { processingExtension } from '@traq-flavored-markdown/traq/spi'
 import { expect, test } from 'bun:test'
 
 import { wasmBytes, wasmMetadata } from './artifact.ts'
@@ -788,6 +785,63 @@ const projectionOperations = {
   }
 } as const
 
+test('prepared outputs own their decoder and operation descriptors', async () => {
+  using runtime = await createRuntime(
+    moduleBytes(composite(new Uint8Array(), [], [3]))
+  )
+  using grammar = runtime.compile(recipe)
+  const job = {
+    extension: processingExtension,
+    operations: structuredClone(projectionOperations),
+    request: { options: {} },
+    decode: (value: unknown) => String(value)
+  }
+
+  const output = nativeOutput(job)
+  Object.assign(job.request.options, { cycle: job.request })
+
+  using parser = grammar.withOutput(output)
+  using processor = runtime.prepare(output)
+  job.decode = () => 'changed'
+
+  expect(parser.parse('x')).toBe('3')
+  Object.assign(job.operations.parsePrepared, { export: 'missing' })
+  Object.assign(job.operations.process, { export: 'missing' })
+  expect(parser.parse('x')).toBe('3')
+  expect(
+    processor.process(
+      createDocument({ schema, input: { source: 'x', children: [] } })
+    )
+  ).toBe('3')
+})
+
+test('each combined projection must satisfy the parser and processor roles in either order', async () => {
+  using runtime = await createRuntime(moduleBytes(frame()))
+  using grammar = runtime.compile(recipe)
+  const operations = structuredClone(projectionOperations)
+  Object.assign(operations.parsePrepared, { params: ['i32', 'i64'] })
+  Object.assign(operations.process, { input: 'text' })
+  const bad = nativeOutput({
+    extension: processingExtension,
+    operations,
+    request: {},
+    decode: value => value
+  })
+  const good = plainText()
+
+  for (const output of [bad, combine({ good, bad }), combine({ bad, good })]) {
+    expect(thrown(() => grammar.withOutput(output))).toMatchObject({
+      code: 'invalid_request',
+      cause: { operation: 'parsePrepared' }
+    })
+
+    expect(thrown(() => runtime.prepare(output))).toMatchObject({
+      code: 'invalid_request',
+      cause: { operation: 'process' }
+    })
+  }
+})
+
 test('processor operations must have distinct exports even with identical Wasm signatures', async () => {
   using runtime = await createRuntime(moduleBytes(frame()))
   const output = nativeOutput({
@@ -847,6 +901,13 @@ test('the SDK runs a host-registered extension with its own response format', as
     expect(runtime.supportsExtension(extension)).toBe(true)
     expect(runtime.supportsExtension(processingExtension)).toBe(false)
     const session = runtime.openExtension(extension, configure, {})
+    const request = Object.defineProperty({}, 'source', {
+      get() {
+        throw new Error('non-enumerable source read after encoding')
+      }
+    })
+    session.call(configure, request, () => undefined)
+
     const failure = new Error('decoder failed')
     expect(
       thrown(() =>

@@ -1,0 +1,90 @@
+[
+  {
+    "source": "**お知らせ** です\n\n!!**秘密**!! `!!literal!!`",
+    "options": {},
+    "expected": "お知らせ です ██ !!literal!!"
+  },
+  {
+    "source": "**お知らせ** です\n\n!!**秘密**!! `!!literal!!`",
+    "options": {
+      "spoilers": "reveal"
+    },
+    "expected": "お知らせ です 秘密 !!literal!!"
+  },
+  {
+    "source": "A  B\nC  D",
+    "options": {},
+    "expected": "A B C D"
+  },
+  {
+    "source": "A  B\nC  D",
+    "options": {
+      "whitespace": "preserve"
+    },
+    "expected": "A  B\nC  D\n"
+  },
+  {
+    "source": "A  B\nC  D",
+    "options": {
+      "lineBreaks": "preserve"
+    },
+    "expected": "A B\nC D\n"
+  },
+  {
+    "source": "A  B\nC  D",
+    "options": {
+      "whitespace": "preserve",
+      "lineBreaks": "collapse"
+    },
+    "expected": "A  B C  D"
+  },
+  {
+    "source": "A  B\nC  D",
+    "options": {
+      "whitespace": "collapse",
+      "lineBreaks": "collapse"
+    },
+    "expected": "A B C D"
+  },
+  {
+    "source": "A  B\nC  D",
+    "options": {
+      "whitespace": "preserve",
+      "lineBreaks": "preserve"
+    },
+    "expected": "A  B\nC  D\n"
+  },
+  {
+    "source": "!{\"type\":\"file\",\"id\":\"00000000-0000-0000-0000-000000000001\",\"raw\":\"file\"} !{\"type\":\"message\",\"id\":\"00000000-0000-0000-0000-000000000002\",\"raw\":\"quote\"}",
+    "options": {
+      "attachmentLabel": "📎",
+      "citationLabel": "[quote]"
+    },
+    "expected": "📎 [quote]"
+  },
+  {
+    "source": "https://q.example.test/files/00000000-0000-0000-0000-000000000001 https://q.example.test/messages/00000000-0000-0000-0000-000000000002",
+    "options": {
+      "origin": "https://q.example.test",
+      "attachmentLabel": "[file]",
+      "citationLabel": "💬"
+    },
+    "expected": "[file] 💬"
+  },
+  {
+    "source": "https://q.example.test/files/00000000-0000-0000-0000-000000000001 https://q.example.test/messages/00000000-0000-0000-0000-000000000002",
+    "options": {
+      "origin": "https://q.example.test",
+      "attachmentLabel": ""
+    },
+    "expected": "[引用メッセージ]"
+  },
+  {
+    "source": "https://q.example.test/files/00000000-0000-0000-0000-000000000001 https://q.example.test/messages/00000000-0000-0000-0000-000000000002",
+    "options": {
+      "origin": "https://q.example.test",
+      "citationLabel": ""
+    },
+    "expected": "[添付ファイル]"
+  }
+]

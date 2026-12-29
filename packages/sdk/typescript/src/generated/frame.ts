@@ -5,6 +5,8 @@ export const replyMagic = 1380795988
 export const root = 65535
 export const external = 4294967295
 export const sourceText = 1
+export const maxLayoutDepth = 32
+export const maxLayoutKinds = 65536
 export const markers = [
   'open',
   'close',

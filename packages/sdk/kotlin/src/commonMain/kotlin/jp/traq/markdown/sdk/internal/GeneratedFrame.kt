@@ -6,6 +6,8 @@ internal const val REPLY_MAGIC = 1380795988
 internal const val ROOT = 65535
 internal const val EXTERNAL_SOURCE = -1
 internal const val SOURCE_TEXT = 1
+internal const val MAX_LAYOUT_DEPTH = 32
+internal const val MAX_LAYOUT_KINDS = 65536
 internal enum class MarkerKind {
     OPEN,
     CLOSE,

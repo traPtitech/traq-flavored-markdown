@@ -1,6 +1,6 @@
 # Renderer fixtures
 
-The CommonMark fixtures are shared from the [root fixture directory](../../../../fixtures/README.md).
+The CommonMark fixtures are shared from the [root fixture directory](../../../../../fixtures/README.md).
 
 `renderer-corpus-regressions.json` contains synthetic, minimal examples of
 rendering regressions found while comparing private corpus messages.

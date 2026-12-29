@@ -107,15 +107,6 @@ class DocumentConsumer internal constructor(
 }
 
 @RuntimeImplementationApi
-enum class DocumentMode(
-    internal val wireName: String,
-) {
-    OMIT("omit"),
-    PLAIN("plain"),
-    WITH_SYNTAX("withSyntax"),
-}
-
-@RuntimeImplementationApi
 fun projectionOptions(
     jobs: List<JsonObject>,
     document: DocumentMode? = null,

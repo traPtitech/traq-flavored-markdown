@@ -1,11 +1,18 @@
-use std::{collections::hash_map::DefaultHasher, fs, hash::Hasher, path::Path};
+use serde::Deserialize;
+use std::{
+    collections::{BTreeMap, BTreeSet, hash_map::DefaultHasher},
+    fs,
+    hash::Hasher,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 #[path = "src/memory.rs"]
 mod memory;
 
 // An accidental-mismatch identifier, not an authenticity signature. Hash bytes
 // directly and normalize text/paths so Windows and Unix export the same ID.
-fn input(path: &Path, hash: &mut DefaultHasher) {
+fn input(root: &Path, path: &Path, hash: &mut DefaultHasher) {
     println!("cargo::rerun-if-changed={}", path.display());
 
     if path.is_dir() {
@@ -17,10 +24,17 @@ fn input(path: &Path, hash: &mut DefaultHasher) {
         entries.sort();
 
         for entry in entries {
-            input(&entry, hash);
+            input(root, &entry, hash);
         }
     } else {
-        hash.write(path.to_str().unwrap().replace('\\', "/").as_bytes());
+        hash.write(
+            path.strip_prefix(root)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .replace('\\', "/")
+                .as_bytes(),
+        );
         hash.write(&[0]);
 
         hash.write(
@@ -34,26 +48,88 @@ fn input(path: &Path, hash: &mut DefaultHasher) {
     }
 }
 
-fn crate_sources(root: &Path, hash: &mut DefaultHasher) {
-    println!("cargo::rerun-if-changed={}", root.display());
+#[derive(Deserialize)]
+struct Workspace {
+    workspace_root: PathBuf,
+    packages: Vec<Package>,
+}
 
-    let mut crates: Vec<_> = fs::read_dir(root)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.join("Cargo.toml").is_file())
+#[derive(Deserialize)]
+struct Package {
+    name: String,
+    manifest_path: PathBuf,
+    dependencies: Vec<Dependency>,
+}
+
+#[derive(Deserialize)]
+struct Dependency {
+    name: String,
+    kind: Option<String>,
+    path: Option<PathBuf>,
+}
+
+// Contract export and Wasm compilation use different features. Include optional
+// local dependencies in both fingerprints so they identify the same source.
+fn fingerprint() -> u64 {
+    let output = Command::new(std::env::var_os("CARGO").expect("Cargo executable"))
+        .args([
+            "metadata",
+            "--offline",
+            "--no-deps",
+            "--format-version",
+            "1",
+        ])
+        .output()
+        .expect("read workspace metadata");
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let workspace: Workspace = serde_json::from_slice(&output.stdout).expect("Cargo metadata");
+    let root = &workspace.workspace_root;
+    let packages: BTreeMap<_, _> = workspace
+        .packages
+        .iter()
+        .map(|package| (package.name.as_str(), package))
         .collect();
 
-    crates.sort();
+    let mut pending = vec![env!("CARGO_PKG_NAME")];
+    let mut sources = BTreeSet::new();
 
-    for path in crates {
-        input(&path.join("Cargo.toml"), hash);
-        input(&path.join("src"), hash);
-        let build_script = path.join("build.rs");
+    while let Some(name) = pending.pop() {
+        if !sources.insert(name) {
+            continue;
+        }
 
-        if build_script.is_file() {
-            input(&build_script, hash);
+        for dependency in &packages[name].dependencies {
+            if dependency.path.is_some() && dependency.kind.as_deref() != Some("dev") {
+                pending.push(&dependency.name);
+            }
         }
     }
+
+    let mut hash = DefaultHasher::new();
+
+    for file in ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"] {
+        input(root, &root.join(file), &mut hash);
+    }
+
+    for name in sources {
+        let manifest = &packages[name].manifest_path;
+        let directory = manifest.parent().unwrap();
+
+        input(root, manifest, &mut hash);
+        input(root, &directory.join("src"), &mut hash);
+
+        let build = directory.join("build.rs");
+        if build.is_file() {
+            input(root, &build, &mut hash);
+        }
+    }
+
+    hash.finish()
 }
 
 fn main() {
@@ -74,50 +150,9 @@ fn main() {
             println!("cargo::rustc-env={name}=development-unbound");
         }
     }
-    let mut hash = DefaultHasher::new();
-
-    for path in [
-        "src",
-        "../grammar/src",
-        "../grammar/Cargo.toml",
-        "../nodes/src",
-        "../nodes/Cargo.toml",
-        "../../../../syntax-support/src",
-        "../../../../syntax-support/Cargo.toml",
-        "../wire/src",
-        "../wire/Cargo.toml",
-        "../wire/build.rs",
-        "build.rs",
-        "Cargo.toml",
-        "../../../../../Cargo.toml",
-        "../../../../../Cargo.lock",
-        "../../../../../rust-toolchain.toml",
-        "../../../../../tools/contracts/rust/Cargo.toml",
-        "../../../../../tools/contracts/rust/src",
-    ] {
-        input(Path::new(path), &mut hash);
-    }
-
-    for name in ["frame", "runtime", "wire", "abi-wasm"] {
-        let path = Path::new("../../../../protocol/crates").join(name);
-        input(&path.join("Cargo.toml"), &mut hash);
-        input(&path.join("src"), &mut hash);
-    }
-
-    for root in [
-        "../../../../core/crates",
-        "../../../../plugins/commonmark/crates",
-        "../../../../plugins/extensions/crates",
-        "../../../../plugins/traq/crates",
-        "../../../../profiles/commonmark/crates",
-        "../../../../profiles/standard/crates",
-        "../../../../profiles/traq/crates",
-    ] {
-        crate_sources(Path::new(root), &mut hash);
-    }
 
     println!(
         "cargo::rustc-env=MARKDOWN_SOURCE_FINGERPRINT={:016x}",
-        hash.finish()
+        fingerprint()
     );
 }

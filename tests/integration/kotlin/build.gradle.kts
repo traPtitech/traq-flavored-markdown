@@ -21,7 +21,9 @@ tasks.named<ProcessResources>("jvmTestProcessResources") {
             "source-spans.json",
             "traq/traq-v1-*.json",
             "traq/processing-plain-text.json",
+            "traq/plain-text-options.json",
             "traq/embedding.json",
+            "traq/reference-ids.json",
         )
     }
 }

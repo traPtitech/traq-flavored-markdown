@@ -45,7 +45,13 @@ reasoned `allow` when a shared file legitimately differs across build targets.
 
 `check:package` packs each public npm package and checks its exports in
 isolation. It verifies declarations, AST parsing, HTML, CSS and the Wasm
-digest. A separate Vue consumer installs only `vue`,
+digest. The [standalone application](../tests/package-consumer/runtime-traq.ts)
+checks the bundled runtime members, output sharing and processor reuse. Its
+TypeScript file list must stay independent of the SPI entry points. Update the
+consumer alongside deliberate changes to the public runtime interface.
+See [Public API and runtime integration](public-api.md) for the API boundaries.
+
+A separate Vue consumer installs only `vue`,
 `@traq-flavored-markdown/traq` and `@traq-flavored-markdown/editor-vue` as
 direct dependencies. It type-checks the component props and runs the editor
 with the bundled parser in Bun and Node.js.

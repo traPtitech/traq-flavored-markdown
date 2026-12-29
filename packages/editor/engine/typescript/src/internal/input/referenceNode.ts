@@ -1,5 +1,4 @@
 import { Node } from '@tiptap/core'
-import { closeHistory } from '@tiptap/pm/history'
 import {
   type Command,
   NodeSelection,
@@ -8,7 +7,9 @@ import {
 } from '@tiptap/pm/state'
 
 import type { EditorMountOptions } from '../../lifecycle.js'
-import { compositionSafeShortcuts, isComposingInput } from './composition.js'
+import { compositionSafeShortcuts } from './composition.js'
+import { acceptsBeforeInput } from './editEvents.js'
+import { asHistoryStep } from './history.js'
 import { readReferenceAttrs } from './referenceAttrs.js'
 import { syncInputSelection } from './selection.js'
 
@@ -33,15 +34,10 @@ const reopenReference =
 
       const text = editText(readReferenceAttrs<R>(node).reference)
 
-      // 再編集に戻す操作は、直前の補完確定とは独立して Undo できるようにする。
-      const tr = closeHistory(state.tr).insertText(
-        text,
-        from,
-        from + node.nodeSize
-      )
+      const tr = state.tr.insertText(text, from, from + node.nodeSize)
 
       tr.setSelection(TextSelection.create(tr.doc, from + text.length))
-      dispatch(tr.scrollIntoView())
+      dispatch(asHistoryStep(tr.scrollIntoView()))
     }
 
     return true
@@ -97,16 +93,14 @@ export const referenceNode = <R>(
             beforeinput: (view, event) => {
               if (
                 event.inputType !== 'deleteContentBackward' ||
-                !event.cancelable ||
-                isComposingInput(view, event, isComposing) ||
-                !view.editable ||
-                !reopenReference(editText)(
-                  syncInputSelection(view),
-                  view.dispatch
-                )
+                !acceptsBeforeInput(view, event, isComposing)
               ) {
                 return false
               }
+
+              const state = syncInputSelection(view, event)
+              if (!state) return true
+              if (!reopenReference(editText)(state, view.dispatch)) return false
 
               event.preventDefault()
               return true
@@ -134,7 +128,9 @@ export const referenceNode = <R>(
             }
 
             this.editor.view.dispatch(
-              tr.delete(selection.from, selection.from + node.nodeSize)
+              asHistoryStep(
+                tr.delete(selection.from, selection.from + node.nodeSize)
+              )
             )
 
             return true

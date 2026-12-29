@@ -4,7 +4,7 @@ package markdown
 
 import binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 
-const protocolID = "9ed38ec7d6c1bcd7abeea2d4557cc98c3b7f4eac0d57f4b5bc2994cac833895b"
+const protocolID = "8f707ca141b5de1be1dfba67e6dca2931e5a78f8f686f4e12e0c836b0c6dc52f"
 const (
 	parseDocumentMode  uint64 = 0
 	parseInlineMode    uint64 = 1

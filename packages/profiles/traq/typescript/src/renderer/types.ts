@@ -1,11 +1,12 @@
 import type { Document } from '@traq-flavored-markdown/core'
 import type { HtmlRenderer as CoreRenderer } from '@traq-flavored-markdown/core/renderer'
+import type { Synchronous } from '@traq-flavored-markdown/core/validation'
 import type { Output } from '@traq-flavored-markdown/sdk'
 
 import type { MessageResourceLink } from '../messages/analysis.js'
 import type { MessageRenderers } from './message.js'
 
-export interface HtmlRenderer<T = string> extends CoreRenderer<T> {
+export interface HtmlRenderer<T = string> extends CoreRenderer<Synchronous<T>> {
   readonly output: Output<T>
 }
 

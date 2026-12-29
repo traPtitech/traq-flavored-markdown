@@ -1,8 +1,15 @@
+export type {
+  AstOutput,
+  CompiledGrammar,
+  Output,
+  Parser,
+  Processor,
+  Runtime,
+  RuntimeCapabilities,
+  SyntaxDocument
+} from './runtime/api.js'
 export { Grammar } from './runtime/grammar.js'
-export { combine, type AstOutput, type Output } from './runtime/output.js'
-export type { SyntaxDocument } from './runtime/syntax.js'
-export type { CompiledGrammar, Parser } from './runtime/compiled.js'
-export type { Processor } from './runtime/processor.js'
+export { combine } from './runtime/output.js'
 export { MarkdownError } from './runtime/errors.js'
 export type { MarkdownErrorCode } from './runtime/errors.js'
 export type { ParsePhase } from './generated/abi.js'

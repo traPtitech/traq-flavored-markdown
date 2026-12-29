@@ -15,13 +15,13 @@ includeBuild("../traq-flavored-markdown")
 
 Choose one dependency in `commonMain`. Each includes the modules it needs.
 
-| Gradle module under `jp.traq.markdown`                        | Use                                                    |
-| ------------------------------------------------------------- | ------------------------------------------------------ |
-| [`core`](../../../core/README.md#kotlin-multiplatform)        | Generic document model, source edits and validation    |
-| `plugin-commonmark`, `plugin-extensions`, `plugin-traq`       | Typed nodes, schema and syntax plugin selections       |
-| [`profile-traq`](../../../profiles/traq/README.md)            | All three plugins, combined traQ schema and v1 grammar |
-| [`sdk`](../../../sdk/README.md#implementing-a-kotlin-runtime) | Parser API, grammar values and SPI for runtime authors |
-| `runtime-traq`                                                | The SDK, traQ profile and native backend               |
+| Gradle module under `jp.traq.markdown`                                     | Use                                                    |
+| -------------------------------------------------------------------------- | ------------------------------------------------------ |
+| [`core`](../../../core/README.md#kotlin-multiplatform)                     | Generic document model, source edits and validation    |
+| `plugin-commonmark`, `plugin-extensions`, `plugin-traq`                    | Typed nodes, schema and syntax plugin selections       |
+| [`profile-traq`](../../../profiles/traq/README.md)                         | All three plugins, combined traQ schema and v1 grammar |
+| [`sdk`](../../../sdk/docs/implementation.md#implementing-a-kotlin-runtime) | Parser API, grammar values and SPI for runtime authors |
+| `runtime-traq`                                                             | The SDK, traQ profile and native backend               |
 
 Only `runtime-traq` needs the Rust library. To parse Markdown, use the following.
 
@@ -81,8 +81,10 @@ for fragments such as a message title. Import `ast` and `combine` from
 
 Use `Origin(baseUrl)` to recognize links to your traQ instance. Omit
 `origin` for the default. The extractor's `messageMarkdown` retains
-Markdown formatting. For plain text with line breaks, pass
-`WhitespacePolicy.PRESERVE` to `plainText`.
+Markdown formatting. Use `plainText(lineBreaks = WhitespacePolicy.PRESERVE)`
+to keep line breaks while collapsing spaces. See
+[plain-text options](../../../../docs/public-api.md#render-plain-text)
+for spoiler visibility and attachment and citation labels.
 
 Use `output.map { ... }` to transform a result. Combine two outputs with
 `combine(a, b, ::Pair)` or a constructor such as `::Preview`. You can nest
@@ -178,9 +180,12 @@ Reuse `plainText` and `extractMessage` definitions across parsers, processors
 and runtimes. Kotlin transformations run after reply validation, outside
 the session lock.
 
-- `ValidationError` reports local source and document errors, including
-  invalid Unicode (`INVALID_UTF8`) and invalid source edits (`INVALID_EDIT`).
-- `MarkdownException` reports engine errors and incompatible documents.
+- Core operations such as source edits and document construction throw
+  `ValidationError` with the failing path.
+- `MarkdownException` reports invalid runtime input, engine errors and
+  incompatible documents. For example, an isolated surrogate in Markdown
+  or an origin produces `INVALID_UTF8` and retains the original
+  `ValidationError` as its cause.
   Inspect `error.code`, `error.path` and `error.span`. When present,
   `error.nodePath` lists zero-based child indices starting at the root.
 - `ProtocolException` reports malformed replies or incompatible contracts.
@@ -188,13 +193,14 @@ the session lock.
   `IllegalStateException` reports closed handles.
 
 For `RESOURCE_LIMIT`, inspect `resource` and `limit` on the diagnostic.
-`actual` gives the measured usage when available. A failed `compile`,
-`withOutput`, `prepare`, `process`, `parse` or `parseInline` sets `operation` on `MarkdownException`
-and `ProtocolException`. The cause retains the backend operation.
+`actual` gives the measured usage when available. For `plainText`, `extractMessage`, `compile`,
+`withOutput`, `prepare`, `process`, `parse` and `parseInline`, the
+`operation` property on `MarkdownException` or `ProtocolException`
+identifies the public call. The cause retains any backend operation.
 
 Import `jp.traq.markdown.runtime.traq.capabilities` for the grammar catalog
 and resource limits. For the native contract and transfer format, see
-[the SDK](../../../sdk/README.md#implementing-a-kotlin-runtime) and
+[the SDK](../../../sdk/docs/implementation.md#implementing-a-kotlin-runtime) and
 [the binary layout](../binary.md).
 
 ## Build and test

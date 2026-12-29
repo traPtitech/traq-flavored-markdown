@@ -2,7 +2,7 @@ import { closeHistory, undoDepth } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import { expect, it, vi } from 'vitest'
 
-import { createPasteCommand } from '../../src/internal/input/commands.js'
+import { createController } from '../../src/internal/controller.js'
 import { checkedDocumentRange } from '../../src/internal/input/coordinates.js'
 import { redoInput, undoInput } from '../../src/internal/input/history.js'
 import { createPasteQueue } from '../../src/internal/input/paste.js'
@@ -23,27 +23,32 @@ function setup() {
   const editor = createInputEditor('X')
   const access = {
     editor: () => editor,
-    readonly: () => false
+    readonly: () => false,
+    isComposing: () => false
   }
 
-  const pasteParts = vi.fn(
-    createPasteCommand({
-      ...access,
-      singleLine: () => false,
-      codec: referenceCodec
-    })
-  )
+  const controller = createController({
+    ...access,
+    documentKey: undefined,
+    generation: () => editor,
+    singleLine: () => false,
+    markdown: () => false,
+    codec: referenceCodec
+  })
+
+  controller.initialize()
+
+  const pasteParts = vi.fn(controller.paste)
   const onError = vi.fn()
   const pastes = createPasteQueue<TestReference>({
     ...access,
     pasteParts,
-    isComposing: () => false,
     captureError: () => onError
   })
 
   editor.on('transaction', ({ transaction, appendedTransactions }) => {
-    pastes.map(transaction)
-    for (const appended of appendedTransactions) pastes.map(appended)
+    const cancelled = pastes.map(transaction, appendedTransactions)
+    controller.update(transaction, cancelled)
   })
 
   const { view } = editor

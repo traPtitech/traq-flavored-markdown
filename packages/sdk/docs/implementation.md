@@ -6,7 +6,7 @@ owns public usage examples.
 ## Ownership and generated contracts
 
 Rust owns grammar composition, parsing, typed payloads, and semantic validation.
-[The feature table](../../profiles/traq/crates/features/src/table.rs) joins
+[The feature table](../../profiles/traq/crates/features/src/registry.rs) joins
 node contracts and implementation factories. CommonMark syntax plugins such as
 `commonmark/heading` share the core node contracts and register separately in
 the [syntax catalog](../../profiles/traq/crates/features/src/profiles.rs). The traQ profile
@@ -26,9 +26,9 @@ the standard order with traQ rules. Both `minimal` (core only) and `v1`
 use this `traq/v1` order. The full `commonmark` selection uses the
 `commonmark` order.
 
-The [Rust exporter](../../runtimes/traq/crates/wasm/src/bin/export-node-contracts.rs)
-resolves all three selections against the runtime catalog and writes their
-configurations to `recipes.json`. The [profile generator](../../profiles/traq/scripts/generate-bindings.ts)
+The [Rust exporter](../../profiles/traq/crates/features/src/bin/export-traq-recipes.rs)
+resolves all three selections against the profile’s syntax catalog.
+The [profile generator](../../profiles/traq/scripts/generate-bindings.ts)
 turns those configurations into immutable grammar values for TypeScript, Go
 and Kotlin.
 
@@ -48,7 +48,7 @@ produces this configuration.
 }
 ```
 
-The [grammar compiler in Rust](../../core/crates/grammar/src/recipe.rs)
+The [grammar compiler in Rust](../../core/crates/grammar/src/configuration.rs)
 resolves the order and each selection in the runtime's catalog. It rejects unknown
 names, unsupported variants and duplicate plugin entries in the request.
 The compiler adds required providers, filters each phase's ordered rules to
@@ -56,6 +56,14 @@ the resulting plugins and checks that the order covers their rules. For example,
 a host selects `commonmark/link` or `commonmark/image` and the compiler adds
 `commonmark/references` once. Numeric IDs identify records within a catalog.
 The configuration uses stable names throughout.
+
+### Projection bindings
+
+The [wire crate](../../protocol/crates/wire/src/projection.rs) owns the
+document modes used in parser requests. The SDK generator reads their
+serialized names from the Rust export and emits TypeScript, Go and Kotlin
+bindings. The [projection generator](../scripts/codegen/projection.ts)
+also supplies the operation signatures used by the TypeScript and Go hosts.
 
 ### Document contracts
 
@@ -86,11 +94,93 @@ open schema. Rust borrows a `Document` as `&Document`. Go retains a read-only
 tree and checked wire snapshot. The Wasm wire codec
 accepts the SDK's closed set of built-in contracts.
 
+## Implementing a Kotlin runtime
+
+Depend on `jp.traq.markdown:sdk` and the schemas your runtime supports.
+Opt in to `jp.traq.markdown.sdk.spi.RuntimeImplementationApi` in the runtime
+implementation. Application code can use the public parser API directly.
+
+Use `jp.traq.markdown.sdk.spi.withOperation` around runtime-specific input
+checks, such as the origin for `plainText`. It translates Core validation
+failures to `MarkdownException` and keeps the cause, source location and
+resource details. Run application callbacks outside that block so failures
+from nested calls retain their own operation names.
+
+Create a `RuntimeBinding` with a `DocumentSchema`, the ordered payload
+layout and byte limits. The binding checks canonical node names and field
+shapes against the [node schemas](../../core/README.md#define-a-kotlin-node).
+Supply `sourceText = SourceTextLayout(kind, field)` for a source-backed
+payload field and `catalog` for a read-only grammar catalog. Share this
+binding across independent runtime sessions.
+
+```kotlin
+import jp.traq.markdown.sdk.Grammar
+import jp.traq.markdown.sdk.ast
+import jp.traq.markdown.sdk.spi.GrammarBackend
+import jp.traq.markdown.sdk.spi.RuntimeBinding
+import jp.traq.markdown.sdk.spi.RuntimeImplementationApi
+
+@OptIn(RuntimeImplementationApi::class)
+internal fun parseMessages(
+    binding: RuntimeBinding,
+    open: (ByteArray) -> GrammarBackend,
+    grammar: Grammar,
+    sources: List<String>,
+) = binding.openRuntime().use { session ->
+    val compiled = session.openGrammar { open(binding.encodeGrammar(grammar)) }
+    val parser = compiled.withOutput(ast)
+    sources.map(parser::parse)
+}
+```
+
+Implement `GrammarBackend` for one compiled grammar. Both parse methods
+accept UTF-8 source and a parse mode. Return owned bytes in the
+[binary format](../../runtimes/traq/binary.md). Use TFMB for `parse` and
+TFMR with a document and syntax markers for `parseWithSyntax`.
+Return engine errors in the shared JSON envelope. Release native resources
+in `close()` and clean up partially opened handles if the factory fails.
+If a factory closes its parent before returning a backend, the SDK closes
+the returned backend and fails the operation with `IllegalStateException`.
+
+- For native outputs, implement `GrammarBackend.prepare(options)`. The SDK
+  supplies the selected document and syntax flags and ordered jobs once.
+  The returned `PreparedBackend` accepts each source and mode and returns
+  a TFMR reply with the requested sections and ordered JSON results.
+- Use `binding.output(request, decode)` for a stateless job. For a batch
+  over existing documents, call `session.prepare(output, ::openProcessor)`.
+  The factory receives the jobs once. Its `DocumentBackend` accepts a TFMB
+  frame on each call and returns a TFMR reply containing just the results.
+- For a standalone operation, use `session.openConsumer { ... }` with a
+  `DocumentBackend`. The returned `DocumentConsumer` sends a standalone TFMB
+  frame from `consume(document)`. Its `output(request, decode)` method
+  binds a job to that session. Use `decodeReply` for a JSON envelope.
+
+The SDK serializes parsing and reply validation per grammar. Keep result
+decoders free of application callbacks. The SDK runs `map` and `combine`
+callbacks after releasing the grammar lock. A malformed parse reply raises
+`ProtocolException` and closes the affected grammar and its parsers.
+
+See the [in-memory backend test](../kotlin/src/commonTest/kotlin/jp/traq/markdown/sdk/spi/RuntimeBindingTest.kt)
+for a custom schema and the [traQ runtime](../../runtimes/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/runtime/traq/Sessions.kt)
+for native factories.
+
 ## Artifact identity and transport
 
 [The parser contract exporter](../../protocol/crates/abi-wasm/src/contracts.rs) defines the
 shared operations, argument shapes, required exports, and schemas for host bindings.
-The traQ Wasm exporter uses that contract alongside the concrete node contracts,
+
+The [projection roles](../../protocol/crates/abi-wasm/src/contracts/projection.rs)
+define the input encoding, Wasm parameters and result for each prepared parser
+and processor operation. The Rust exporter checks the signatures of the
+concrete functions when binding these roles. The SDK generator reads the
+roles and document mode names from `projection.json`. Wasm assembly checks
+the runtime's declared processing operations against the SDK roles.
+
+TypeScript and Go check extension descriptors against those roles when
+preparing outputs. The native Kotlin backend manages its own handles and
+uses the shared document modes when serializing projection requests.
+
+The traQ Wasm exporter uses that contract alongside the concrete node contracts.
 grammar catalog, and traQ processing schemas. During assembly it verifies that
 its parser contract matches the SDK contract. The TypeScript transport and core
 Go binding use the generated descriptors. Each reply contains either `ok` or
@@ -137,6 +227,11 @@ The Rust payload resolver assigns kind IDs and field positions from the
 selected node catalogs. The wire build embeds its result from Cargo's
 `OUT_DIR`. Assembly checks the exported `payloadLayout` against the host
 schemas and the actual layout embedded in Wasm.
+
+The [frame contract](../../protocol/crates/frame/src/lib.rs) supplies layout
+limits to the Rust resolver and the generated TypeScript, Go and Kotlin codecs.
+See the [TFMB payload rules](../../runtimes/traq/binary.md#payloads) for the
+kind ID range, depth calculation and choice tags.
 
 The semantic contract ID covers the ABI, node and processing schemas,
 binary layout, `sourceText` mapping, grammar catalog and limits. The catalog includes supported order names

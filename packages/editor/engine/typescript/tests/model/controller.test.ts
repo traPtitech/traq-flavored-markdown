@@ -128,6 +128,57 @@ it('cancels a stale edit even if the initial selection is restored', async () =>
   expect(editor.undo()).toBe(false)
 })
 
+it('keeps Redo when a draft cancels its text changes and moves only the selection', () => {
+  const { editor } = mounted({ document: { source: 'abc' } })
+  editor.insert('!')
+  expect(editor.undo()).toBe(true)
+
+  const changed = editor.edit(edit => {
+    edit.insert('x')
+    edit.delete(selection.range(0, 1))
+    edit.setSelection(selection.range(3, 1))
+  })
+
+  expect(changed).toBe(true)
+  expect(editor.snapshot.selection).toEqual(selection.range(3, 1))
+  expect(editor.undo()).toBe(false)
+  expect(editor.redo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('!abc')
+})
+
+it('separates typing triggered synchronously by a change listener from the published edit', () => {
+  const { editor } = mounted({ config: { markdown: markdownServices } })
+
+  editor.onChange(({ origin }) => {
+    if (origin !== 'edit') return
+
+    for (const data of ['b', 'c']) {
+      const event = new InputEvent('beforeinput', {
+        inputType: 'insertText',
+        data,
+        bubbles: true,
+        cancelable: true
+      })
+
+      editor.element!.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(true)
+    }
+  })
+
+  editor.insert('a')
+  expect(editor.snapshot.document.source).toBe('abc')
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('a')
+  expect(editor.snapshot.selection).toEqual(selection.cursor(1))
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('')
+  expect(editor.undo()).toBe(false)
+  expect(editor.redo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('a')
+  expect(editor.redo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('abc')
+})
+
 it('awaits a draft and commits line continuation and typing in one history event', async () => {
   const { editor } = mounted({ config: { markdown: markdownServices } })
   expect(
@@ -305,6 +356,7 @@ it('isolates a late IME commit and queued suggestions from a reopened draft', as
   editor.suggestions.update()
   expect(editor.suggestions.menu?.confirm(0)).toBe(true)
 
+  editor.replaceSource('queued')
   editor.openDocument({ key: 'same', source: 'new' })
   expect(editor.element).not.toBe(old)
   expect(editor.composing).toBe(false)
@@ -317,6 +369,147 @@ it('isolates a late IME commit and queued suggestions from a reopened draft', as
   expect(editor.undo()).toBe(false)
   expect(editor.insert('ok ')).toBe(true)
   expect(editor.snapshot.document.source).toBe('ok new')
+})
+
+it('publishes the latest external source after composition as a single history event', async () => {
+  const { editor } = mounted({ document: { source: 'draft' } })
+  const element = editor.element!
+  const settled = vi.fn(() => editor.snapshot.document.source)
+  editor.onCompositionEnd(settled)
+
+  element.dispatchEvent(
+    new CompositionEvent('compositionstart', { bubbles: true })
+  )
+
+  editor.replaceSource('older')
+  editor.replaceSource('newer')
+  expect(editor.snapshot.document.source).toBe('draft')
+
+  element.dispatchEvent(
+    new CompositionEvent('compositionend', { bubbles: true })
+  )
+
+  editor.replaceSource('latest')
+  expect(editor.snapshot.document.source).toBe('draft')
+
+  await vi.waitFor(() => expect(settled).toHaveReturnedWith('latest'))
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('draft')
+  expect(editor.undo()).toBe(false)
+})
+
+it('reports a failed deferred replacement and keeps the committed draft editable', async () => {
+  const cause = new Error('invalid reference')
+  const onError = vi.fn()
+  const { editor } = mounted<TestReference>({
+    document: { key: 7, source: 'draft' },
+    onError,
+    config: {
+      references: {
+        codec: {
+          ...referenceCodec,
+          scan(source) {
+            if (source === 'invalid') throw cause
+            return []
+          }
+        },
+        label: item => item.label
+      }
+    }
+  })
+
+  const element = editor.element!
+  element.dispatchEvent(
+    new CompositionEvent('compositionstart', { bubbles: true })
+  )
+
+  editor.replaceSource('invalid')
+
+  element.dispatchEvent(
+    new CompositionEvent('compositionend', { bubbles: true })
+  )
+
+  await vi.waitFor(() =>
+    expect(onError).toHaveBeenCalledWith({
+      operation: 'replaceSource',
+      documentKey: 7,
+      cause
+    })
+  )
+
+  expect(editor.snapshot.document.source).toBe('draft')
+  expect(editor.insert('ok')).toBe(true)
+  expect(() => editor.replaceSource('invalid')).toThrow(cause)
+})
+
+it('holds the mount until abort listeners and DOM teardown have finished', async () => {
+  const { editor, mount, host } = mounted({ document: { source: 'draft' } })
+  const next = document.createElement('div')
+  let failure: unknown
+
+  const edit = editor.edit(async ({ signal }) => {
+    signal.addEventListener('abort', () => {
+      try {
+        editor.mount(next)
+      } catch (cause) {
+        failure = cause
+      }
+    })
+  })
+
+  mount.dispose()
+  expect(await edit).toBe(false)
+  expect(failure).toBeInstanceOf(Error)
+  expect(editor.element).toBeUndefined()
+  expect(host.childElementCount).toBe(0)
+  expect(next.childElementCount).toBe(0)
+
+  editor.mount(next)
+  expect(next.contains(editor.element!)).toBe(true)
+  expect(editor.insert('new ')).toBe(true)
+  expect(editor.snapshot.document.source).toBe('new draft')
+})
+
+it('keeps disposal final when an abort listener disposes the editor during unmount', async () => {
+  const { editor, mount, host } = mounted()
+  const edit = editor.edit(async ({ signal }) => {
+    signal.addEventListener('abort', () => editor.dispose())
+  })
+
+  mount.dispose()
+  expect(await edit).toBe(false)
+  expect(editor.disposed).toBe(true)
+  expect(() => editor.mount(host)).toThrow(/disposed/)
+
+  const replacement = createEditor()
+  cleanup.add(() => replacement.dispose())
+  replacement.mount(host)
+  expect(host.contains(replacement.element!)).toBe(true)
+})
+
+it('keeps a queued replacement across mounts and folds it into a pending open', () => {
+  const { editor, mount, host } = mounted({
+    document: { key: 1, source: 'draft' }
+  })
+
+  editor.element!.dispatchEvent(
+    new CompositionEvent('compositionstart', { bubbles: true })
+  )
+
+  editor.replaceSource('queued')
+  mount.dispose()
+
+  expect(editor.snapshot.document.source).toBe('draft')
+  const next = editor.mount(host)
+  expect(editor.snapshot.document.source).toBe('queued')
+  expect(editor.undo()).toBe(true)
+
+  next.dispose()
+  editor.openDocument({ key: 2, source: 'initial' })
+  editor.replaceSource('final')
+  editor.mount(host)
+  expect(editor.snapshot.document).toMatchObject({ key: 2, source: 'final' })
+  expect(editor.undo()).toBe(false)
 })
 
 it('notifies composition subscribers after ordinary editing is available again', async () => {
@@ -370,6 +563,134 @@ it('expires queued analysis errors and retries when reopening the same key', asy
   expect(onError).not.toHaveBeenCalled()
   expect(editor.analysis.status).toBe('ready')
 })
+
+it('discards an external replacement when scanning its references opens a different draft', () => {
+  const switchDocument = vi.fn()
+  const { editor } = mounted<TestReference>({
+    config: {
+      references: {
+        codec: {
+          ...referenceCodec,
+          scan(source) {
+            if (source === 'stale') switchDocument()
+            return []
+          }
+        },
+        label: item => item.label
+      }
+    }
+  })
+
+  switchDocument.mockImplementation(() =>
+    editor.openDocument({ key: 'next', source: 'fresh' })
+  )
+
+  editor.replaceSource('stale')
+
+  expect(editor.snapshot.document).toMatchObject({
+    key: 'next',
+    source: 'fresh'
+  })
+
+  expect(editor.undo()).toBe(false)
+})
+
+it.each(['onBeforeInput', 'onKeyDown'] as const)(
+  'stops the event when %s reopens the same document key',
+  callback => {
+    const { editor, mount, host } = mounted({
+      document: { key: 1, source: 'draft' }
+    })
+
+    mount.dispose()
+    editor.mount(host, {
+      [callback]: () => editor.openDocument({ key: 1, source: 'fresh' })
+    })
+
+    const event =
+      callback === 'onBeforeInput'
+        ? new InputEvent('beforeinput', {
+            inputType: 'insertParagraph',
+            cancelable: true,
+            bubbles: true
+          })
+        : new KeyboardEvent('keydown', {
+            key: 'Enter',
+            keyCode: 13,
+            cancelable: true,
+            bubbles: true
+          })
+
+    editor.element!.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(editor.snapshot.document.source).toBe('fresh')
+    expect(editor.undo()).toBe(false)
+  }
+)
+
+function dispatchWhileSwitchingDrafts(event: Event, markdown: boolean) {
+  const { editor } = mounted({
+    document: { key: 1, source: 'draft' },
+    config: markdown ? { markdown: markdownServices } : {}
+  })
+
+  const element = editor.element!
+  const text = element.querySelector('p')!.firstChild!
+  document.getSelection()!.setBaseAndExtent(text, 0, text, 2)
+
+  editor.onChange(({ current }) => {
+    if (current.document.key !== 1) return
+
+    editor.openDocument({ key: 2, source: 'fresh' })
+    editor.setSelection(selection.range(0, 2))
+  })
+
+  element.dispatchEvent(event)
+  expect(event.defaultPrevented).toBe(true)
+  expect(editor.snapshot.document).toMatchObject({ key: 2, source: 'fresh' })
+  expect(editor.undo()).toBe(false)
+}
+
+it.each(['insertText', 'deleteContentBackward', 'deleteContentForward'])(
+  'stops %s if synchronizing the DOM selection opens another draft',
+  inputType => {
+    const event = new InputEvent('beforeinput', {
+      inputType,
+      data: inputType === 'insertText' ? 'X' : null,
+      bubbles: true,
+      cancelable: true
+    })
+
+    dispatchWhileSwitchingDrafts(event, true)
+  }
+)
+
+it.each(['Backspace', 'Delete'])(
+  'stops %s if synchronizing the DOM selection opens another draft',
+  key => {
+    const event = new KeyboardEvent('keydown', {
+      key,
+      keyCode: key === 'Backspace' ? 8 : 46,
+      bubbles: true,
+      cancelable: true
+    })
+
+    dispatchWhileSwitchingDrafts(event, true)
+  }
+)
+
+it.each(['cut', 'paste'])(
+  'stops %s if synchronizing the DOM selection opens another draft',
+  type => {
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: { getData: () => 'stale', setData: vi.fn(), files: [] }
+    })
+
+    dispatchWhileSwitchingDrafts(event, false)
+  }
+)
 
 it('can reset a submitted draft without changing its key', () => {
   const { editor } = mounted({ document: { key: 0, source: 'old' } })

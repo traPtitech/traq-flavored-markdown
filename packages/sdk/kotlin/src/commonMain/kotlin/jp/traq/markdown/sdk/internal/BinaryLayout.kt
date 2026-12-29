@@ -17,7 +17,7 @@ internal class BinaryLayout(
     sourceText: SourceTextLayout? = null,
 ) {
     init {
-        require(layout.size <= 65536)
+        require(layout.size <= MAX_LAYOUT_KINDS)
     }
 
     internal val kinds =

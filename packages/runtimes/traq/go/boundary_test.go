@@ -37,7 +37,7 @@ func TestEmbeddingPreservesSourceBytes(t *testing.T) {
 		t.Fatalf("no-op %q %v", unchanged, err)
 	}
 
-	result, err := plan.Apply(func(ReferenceKind, string) (string, bool) { return "caller-defined-id", true })
+	result, err := plan.Apply(func(ReferenceKind, string) (string, bool) { return "00000000-0000-0000-0000-000000000001", true })
 
 	if err != nil || !strings.HasPrefix(result, "\ufeff!{") || !strings.HasSuffix(result, "\r\n\x00") {
 		t.Fatalf("%q %v", result, err)
@@ -56,10 +56,10 @@ func TestEmbeddingResolverCannotChangeValidatedPlan(t *testing.T) {
 		seen = append(seen, name)
 		plan.Candidates()[1].End = 1000
 		plan.Candidates()[1].Name = "changed"
-		return name, true
+		return "00000000-0000-0000-0000-000000000001", true
 	})
 
-	if err != nil || strings.Join(seen, ",") != "a,b" || !strings.Contains(output, `"id":"b"`) {
+	if err != nil || strings.Join(seen, ",") != "a,b" || !strings.Contains(output, `"raw":"@b"`) {
 		t.Fatalf("plan changed after validation: %q %+v %v", output, seen, err)
 	}
 }

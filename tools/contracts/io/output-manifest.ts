@@ -1,4 +1,4 @@
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { hasErrorCode } from '../../workspace/infrastructure/errors.ts'
@@ -149,16 +149,30 @@ export async function applyOutputManifest(
     a.path.localeCompare(b.path, 'en')
   )
 
-  const previousOwners = new Map(
+  const previousOutputsByPath = new Map(
     previous.outputs.map(output => [output.path.toLowerCase(), output])
   )
 
   for (const output of outputs) {
-    const previous = previousOwners.get(output.path.toLowerCase())
-    if (
-      previous &&
-      (previous.owner !== output.owner || previous.path !== output.path)
-    ) {
+    const previous = previousOutputsByPath.get(output.path.toLowerCase())
+
+    if (!previous) {
+      const existing = await lstat(destination(root, output.path)).catch(
+        (error: unknown) => {
+          if (!hasErrorCode(error, 'ENOENT')) throw error
+        }
+      )
+
+      if (existing) {
+        throw new Error(
+          'Refusing to overwrite unmanaged output: ' + output.path
+        )
+      }
+
+      continue
+    }
+
+    if (previous.owner !== output.owner || previous.path !== output.path) {
       throw new Error('Generated output ownership conflict: ' + output.path)
     }
   }

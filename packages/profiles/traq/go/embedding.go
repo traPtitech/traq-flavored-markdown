@@ -115,6 +115,14 @@ func (plan ReferenceEmbeddingPlan) Apply(resolve func(ReferenceKind, string) (st
 			}
 		}
 
+		if _, valid := referenceID(id); !valid {
+			return "", &markdown.Error{
+				Code:      markdown.ErrorCodeInvalidRequest,
+				Operation: "embedReferences",
+				Message:   "reference resolver returned an invalid UUID",
+			}
+		}
+
 		value := struct {
 			Type string `json:"type"`
 			Raw  string `json:"raw"`
@@ -136,13 +144,6 @@ func (plan ReferenceEmbeddingPlan) Apply(resolve func(ReferenceKind, string) (st
 	}
 
 	return plan.source.Replace(edits)
-}
-
-// MentionsUser matches direct user mentions and memberships in mentioned groups.
-func MentionsUser(mentions, groupMentions []string, userID string, groupIDs []string) bool {
-	return slices.Contains(mentions, userID) || slices.ContainsFunc(groupMentions, func(id string) bool {
-		return slices.Contains(groupIDs, id)
-	})
 }
 
 // Go escapes JavaScript line separators even with HTML escaping disabled.

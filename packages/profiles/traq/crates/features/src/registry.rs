@@ -54,27 +54,27 @@ feature_definitions! {
     Math => (
         "extensions", Extension::Math.member(),
         Extension::Math.contract(),
-        markdown_extensions_syntax::math::plugin
+        || markdown_extensions_syntax::plugin(Extension::Math)
     ),
     Mark => (
         "extensions", Extension::Mark.member(),
         Extension::Mark.contract(),
-        markdown_extensions_syntax::mark::plugin
+        || markdown_extensions_syntax::plugin(Extension::Mark)
     ),
     Strikethrough => (
         "extensions", Extension::Strikethrough.member(),
         Extension::Strikethrough.contract(),
-        markdown_extensions_syntax::strikethrough::plugin
+        || markdown_extensions_syntax::plugin(Extension::Strikethrough)
     ),
     Table => (
         "extensions", Extension::Table.member(),
         Extension::Table.contract(),
-        markdown_extensions_syntax::table::plugin
+        || markdown_extensions_syntax::plugin(Extension::Table)
     ),
     Linkify => (
         "extensions", Extension::Linkify.member(),
         Extension::Linkify.contract(),
-        || &crate::traq_linkify_syntax().plugin
+        || markdown_extensions_syntax::plugin(Extension::Linkify)
     ),
     Spoiler => (
         "traq", "spoiler",

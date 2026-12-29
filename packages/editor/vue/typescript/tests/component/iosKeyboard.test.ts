@@ -56,6 +56,16 @@ it('inserts one newline per iOS Enter, including after the delayed fallback', as
   }
 })
 
+it('drops a pending iOS Enter when the editor opens a new draft', async () => {
+  const wrapper = await makeInput({ source: 'draft' })
+  await focus(wrapper)
+  press(wrapper, 'Enter', { keyCode: 13 })
+  wrapper.vm.editor.openDocument({ key: 'other', source: 'new' })
+
+  beforeEnter(wrapper)
+  expect(wrapper.emitted('keydown')).toBeUndefined()
+})
+
 it('handles a software keyboard newline without a keydown', async () => {
   const wrapper = await makeInput()
   await focus(wrapper)

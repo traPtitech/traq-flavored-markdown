@@ -1,15 +1,15 @@
 import {
-  Document,
-  FlatInput,
-  createDocument,
   createDocumentSchema,
   defineNode,
   documentLimits
+} from '@traq-flavored-markdown/core'
+import type { NodeStructure } from '@traq-flavored-markdown/core'
+import {
+  Document,
+  FlatInput,
+  createDocument
 } from '@traq-flavored-markdown/core/spi'
-import type {
-  NodeInput as Node,
-  NodeStructure
-} from '@traq-flavored-markdown/core/spi'
+import type { NodeInput as Node } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
 const valid = () => true

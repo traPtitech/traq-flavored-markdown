@@ -1,15 +1,21 @@
 //! Typed outputs for source parsing and existing documents.
 #![forbid(unsafe_code)]
 
+mod custom;
 mod document;
 mod parser;
+mod plan;
 mod processor;
 mod shared;
 
+pub use custom::{CustomOutput, prepared};
 pub use document::{Ast, AstWithSyntax, SyntaxDocument, ast};
 pub use parser::{CompiledGrammar, Parser};
 pub use processor::{DocumentInput, Processor};
-pub use shared::{Evaluation, Preparation, Shared};
+pub use shared::Shared;
+
+use plan::{Prepare, PreparedOutput};
+use shared::{Evaluation, Preparation};
 
 use markdown_parser::ParseError;
 use std::{error, fmt, sync::Arc};
@@ -19,6 +25,7 @@ use std::{error, fmt, sync::Arc};
 pub enum Error {
     Parse(ParseError),
     MissingSyntax,
+    InvalidEvaluation,
     Output(Box<dyn error::Error + Send + Sync>),
 }
 
@@ -33,6 +40,7 @@ impl fmt::Display for Error {
         match self {
             Self::Parse(cause) => write!(f, "Markdown parsing failed: {cause}"),
             Self::MissingSyntax => f.write_str("The output requires a document with source syntax"),
+            Self::InvalidEvaluation => f.write_str("Inconsistent shared output state"),
             Self::Output(cause) => write!(f, "Markdown output failed: {cause}"),
         }
     }
@@ -42,19 +50,28 @@ impl error::Error for Error {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
             Self::Parse(cause) => Some(cause),
-            Self::MissingSyntax => None,
+            Self::MissingSyntax | Self::InvalidEvaluation => None,
             Self::Output(cause) => Some(cause.as_ref()),
         }
     }
 }
 
-/// A prepared output owns its settings. Borrowing clones the settings at preparation time.
-/// Each occurrence runs independently unless it shares a handle from [`Output::shared`].
-pub trait Output: Sized {
+/// A result definition for a parser or processor. Borrowing a definition clones it
+/// during preparation. Each occurrence runs independently unless it is [shared](Output::shared).
+///
+/// Use [prepared] for custom consumers and tuples to combine definitions.
+/// The runtime owns preparation and evaluation order.
+///
+/// ```compile_fail
+/// use markdown_output::Output;
+///
+/// struct Custom;
+/// impl Output for Custom {
+///     type Value = usize;
+/// }
+/// ```
+pub trait Output: Prepare<Prepared: PreparedOutput<Value = Self::Value>> {
     type Value;
-    type Prepared: PreparedOutput<Value = Self::Value>;
-
-    fn prepare(self, plan: &mut Preparation) -> Result<Self::Prepared, Error>;
 
     /// Clones of this handle evaluate the output once per parse or process call.
     /// Each call to `shared` creates an independent handle.
@@ -90,21 +107,16 @@ pub trait Output: Sized {
     }
 }
 
-impl<O: Output + Clone> Output for &O {
-    type Value = O::Value;
+impl<O: Prepare> Output for O {
+    type Value = <O::Prepared as PreparedOutput>::Value;
+}
+
+impl<O: Output + Clone> Prepare for &O {
     type Prepared = O::Prepared;
 
     fn prepare(self, plan: &mut Preparation) -> Result<Self::Prepared, Error> {
         self.clone().prepare(plan)
     }
-}
-
-/// A prepared output owns its settings and can be evaluated against successive documents.
-/// Composite outputs evaluate each child once, in preparation order, stopping at the first error.
-pub trait PreparedOutput {
-    type Value;
-
-    fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<Self::Value, Error>;
 }
 
 pub struct Mapped<O, F> {
@@ -121,8 +133,7 @@ impl<O: Clone, F> Clone for Mapped<O, F> {
     }
 }
 
-impl<O: Output, F: Fn(O::Value) -> Result<T, Error>, T> Output for Mapped<O, F> {
-    type Value = T;
+impl<O: Output, F: Fn(O::Value) -> Result<T, Error>, T> Prepare for Mapped<O, F> {
     type Prepared = Mapped<O::Prepared, F>;
 
     fn prepare(self, plan: &mut Preparation) -> Result<Self::Prepared, Error> {
@@ -143,8 +154,7 @@ impl<O: PreparedOutput, F: Fn(O::Value) -> Result<T, Error>, T> PreparedOutput f
 
 macro_rules! tuple {
     ($($index:tt: $output:ident),+) => {
-        impl<$($output: Output),+> Output for ($($output,)+) {
-            type Value = ($($output::Value,)+);
+        impl<$($output: Output),+> Prepare for ($($output,)+) {
             type Prepared = ($($output::Prepared,)+);
 
             fn prepare(self, plan: &mut Preparation) -> Result<Self::Prepared, Error> {

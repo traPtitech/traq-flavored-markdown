@@ -1,8 +1,10 @@
 import { redo, undo } from '@tiptap/pm/history'
 import { expect, it } from 'vitest'
 
-import { contentToParts } from '../../src/internal/input/document.js'
-import { editorTextBetween } from '../../src/internal/input/text.js'
+import {
+  contentToParts,
+  documentProjection
+} from '../../src/internal/input/document.js'
 import { partsToProjectedText } from '../../src/projection.js'
 import { corpusReference, markdownCorpus } from '../helpers/markdownCorpus.js'
 import { normalizeSource } from '../helpers/markdownReferences.js'
@@ -35,11 +37,15 @@ it.each(markdownCorpus)(
     expect(doc.childCount).toBe(1)
     expect(doc.firstChild?.type.name).toBe('paragraph')
 
-    expect(editorTextBetween(doc)).toBe(
+    const projection = documentProjection(doc)
+    expect(documentProjection(doc)).toBe(projection)
+    expect(projection.projectedText).toBe(
       partsToProjectedText(contentToParts(doc))
     )
 
-    expect(editorTextBetween(doc).length).toBe(doc.content.size - 2)
+    expect(documentProjection(doc).projectedText.length).toBe(
+      doc.content.size - 2
+    )
   }
 )
 

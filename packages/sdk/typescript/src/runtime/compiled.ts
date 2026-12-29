@@ -1,10 +1,9 @@
-import type {
-  Document,
-  DocumentLimits,
-  FlatInput
-} from '@traq-flavored-markdown/core/spi'
+import type { Document, DocumentLimits } from '@traq-flavored-markdown/core'
+import type { FlatInput } from '@traq-flavored-markdown/core/spi'
 
 import { operations, parseModes } from '../generated/abi.js'
+import { documentModes } from '../generated/projection.js'
+import type { CompiledGrammar, Output, Parser } from './api.js'
 import { MarkdownError, runOperation } from './errors.js'
 import {
   type OutputSession,
@@ -13,24 +12,14 @@ import {
   prepareJobs,
   readProjections
 } from './native.js'
-import { type Output, planOutput } from './output.js'
+import { planOutput } from './output-plan.js'
 import { createSyntaxDocument } from './syntax.js'
 import type { Transport } from './transport.js'
 
 type ParseMode = (typeof parseModes)[keyof typeof parseModes]
 
-export interface Parser<T> extends Disposable {
-  parse(source: string): T
-  parseInline(source: string): T
-  dispose(): void
-}
-
-export interface CompiledGrammar extends Disposable {
-  withOutput<T>(output: Output<T>): Parser<T>
-  dispose(): void
-}
-
 interface Session extends OutputSession {
+  snapshotConfiguration(options: unknown): unknown
   transport: Transport
   limits: Readonly<DocumentLimits>
   decodeConfiguration(value: unknown): void
@@ -38,13 +27,13 @@ interface Session extends OutputSession {
 }
 
 export function compileSession(session: Session): CompiledGrammar {
-  const { runtime, transport, limits, decodeConfiguration, decodeDocument } =
+  const { schema, transport, limits, decodeConfiguration, decodeDocument } =
     session
   let lastParserId = 0
 
   function withOutput<T>(output: Output<T>): Parser<T> {
     transport.checkOpen('withOutput')
-    const plan = planOutput(output, runtime.schema)
+    const plan = planOutput(output, schema)
     const { document, native } = plan
     const ast = document !== 'omit'
     const syntax = document === 'withSyntax'
@@ -55,7 +44,7 @@ export function compileSession(session: Session): CompiledGrammar {
           syntax,
           decode: (input: FlatInput, records: unknown) =>
             syntax
-              ? createSyntaxDocument(input, runtime.schema, limits, records)
+              ? createSyntaxDocument(input, schema, limits, records)
               : decodeDocument(input)
         }
       : undefined
@@ -71,15 +60,18 @@ export function compileSession(session: Session): CompiledGrammar {
         'parsePrepared',
         'dropParser'
       ])
-      const snapshot = runtime.snapshotConfiguration({ document, jobs })
+      const snapshot = session.snapshotConfiguration({
+        document: documentModes[document],
+        jobs
+      })
 
-      const maxId = 0x7fffffff
+      const maxParserId = 0x7fffffff
 
-      if (lastParserId === maxId) {
+      if (lastParserId === maxParserId) {
         throw new MarkdownError({
           code: 'resource_limit',
           resource: 'parser_ids',
-          limit: maxId,
+          limit: maxParserId,
           actual: lastParserId + 1,
           message: 'Parser ID space exhausted'
         })

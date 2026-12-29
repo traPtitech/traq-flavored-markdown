@@ -16,10 +16,15 @@ export {
   Grammar,
   combine,
   type CompiledGrammar,
+  type GrammarCatalog,
+  type GrammarConfiguration,
   type Output,
   type Parser,
   type Processor,
+  type ParsePhase,
   type Plugin,
+  type Runtime,
+  type RuntimeCapabilities,
   MarkdownError,
   type MarkdownErrorCode
 } from '@traq-flavored-markdown/sdk'
@@ -33,7 +38,6 @@ export type { NodeVariant }
 export type Document = CoreDocument<NodeVariant>
 export type SyntaxDocument = SdkSyntaxDocument<NodeVariant>
 export type Node = CoreNode<NodeVariant>
-export type { BundledRuntime as Runtime } from './bundled.js'
 export {
   extractMessage,
   mentionsUser,
@@ -50,5 +54,6 @@ export type {
   References,
   EmbeddedInfo,
   EmbeddedKind,
+  SpoilerPolicy,
   WhitespacePolicy
 } from './processing.js'

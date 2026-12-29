@@ -23,22 +23,22 @@ type ProcessorOperations struct {
 type operationRole struct {
 	op            Operation
 	input, result string
-	arity         int
+	params        []string
 }
 
 func (ops ParserOperations) validate(exports map[string]Signature) error {
 	// Preparation and release have the same Wasm signature but accept different inputs.
 	return validateOperations(exports, []operationRole{
-		{ops.Prepare, "json", "configuration", 1},
-		{ops.Parse, "text", "processing", 2},
-		{ops.Drop, "text", "configuration", 1},
+		prepareParserRole(ops.Prepare),
+		parsePreparedRole(ops.Parse),
+		dropParserRole(ops.Drop),
 	})
 }
 
 func (r *Runtime) PrepareProcessor(ctx context.Context, ops ProcessorOperations, snapshot string) (*Instance, error) {
 	if err := validateOperations(r.artifact.Exports, []operationRole{
-		{ops.Configure, "json", "configuration", 0},
-		{ops.Process, "document", "processing", 0},
+		configureProcessorRole(ops.Configure),
+		processRole(ops.Process),
 	}); err != nil {
 		return nil, err
 	}
@@ -58,7 +58,8 @@ func validateOperations(exports map[string]Signature, roles []operationRole) err
 
 		seen[op.Export] = true
 		signature, ok := exports[op.Export]
-		if !ok || len(op.Params) != role.arity || !slices.Equal(op.Params, signature.Params) || !slices.Equal(signature.Results, []string{"i32"}) {
+		if !ok || !slices.Equal(op.Params, role.params) ||
+			!slices.Equal(signature.Params, role.params) || !slices.Equal(signature.Results, []string{"i32"}) {
 			return failure("invalid_request", "invalid output operation signature: "+op.Export)
 		}
 	}

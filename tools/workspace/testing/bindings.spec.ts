@@ -11,6 +11,12 @@ import { expect, test } from 'bun:test'
 import { validateProjectionContracts } from '../../../packages/runtimes/traq/scripts/generate-bindings.js'
 import { nativeContractId } from '../../../packages/runtimes/traq/scripts/native-contract.js'
 import { nodeContractsDirectory } from '../../../packages/runtimes/traq/scripts/node-contracts.js'
+import { parserContractDirectory } from '../../../packages/sdk/scripts/parser-contract.js'
+import {
+  parseProjectionContract,
+  readProjectionContract,
+  validateProjectionRoles
+} from '../../../packages/sdk/scripts/projection-contract.js'
 import { goPayload } from '../../contracts/emitters/go.js'
 import { emitTypeScriptValidators } from '../../contracts/emitters/typescript-validators.js'
 import type { ResolvedSchema } from '../../contracts/model/ir.js'
@@ -23,6 +29,53 @@ import { object, ref, schema } from '../../contracts/tests/fixtures.js'
 const manifest = parseArtifactManifest(
   await file(path.join(nodeContractsDirectory(), 'contracts.json')).json()
 )
+
+const projection = await readProjectionContract(parserContractDirectory())
+
+test('the projection contract requires a complete role set and distinct document modes', () => {
+  const missing = structuredClone(projection)
+  delete missing.roles.dropParser
+  expect(() => parseProjectionContract(missing)).toThrow('$.roles')
+
+  const duplicate = structuredClone(projection)
+  duplicate.modes.plain = duplicate.modes.omit
+  expect(() => parseProjectionContract(duplicate)).toThrow('$.modes')
+
+  const invalid = structuredClone(projection)
+  Object.assign(invalid.roles.parsePrepared!, { params: ['i64', 'i32'] })
+  expect(() => parseProjectionContract(invalid)).toThrow(
+    '$.roles.parsePrepared.params'
+  )
+})
+
+test('the runtime must implement exactly the SDK projection roles', () => {
+  validateProjectionRoles(manifest, projection.roles)
+  const validate = (value: typeof manifest) =>
+    validateProjectionRoles(value, projection.roles)
+  const missing = structuredClone(manifest)
+  missing.processingOperations = missing.processingOperations.filter(
+    name => name !== 'dropParser'
+  )
+
+  expect(() => validate(missing)).toThrow('dropParser')
+
+  const extra = structuredClone(manifest)
+  extra.processingOperations.push('parse')
+  expect(() => validate(extra)).toThrow('parse')
+
+  const swapped = structuredClone(manifest)
+  swapped.abi.operations.prepareParser!.input =
+    swapped.abi.operations.dropParser!.input
+  expect(() => validate(swapped)).toThrow('prepareParser')
+
+  const arity = structuredClone(manifest)
+  arity.abi.operations.parsePrepared!.params.pop()
+  expect(() => validate(arity)).toThrow('parsePrepared')
+
+  const wrongResult = structuredClone(manifest)
+  Object.assign(wrongResult.abi.operations.process!, { result: 'document' })
+  expect(() => validate(wrongResult)).toThrow('process')
+})
 
 function fieldOf(contract: ResolvedSchema, name: string) {
   if (contract.shape.kind !== 'object') {

@@ -1,4 +1,4 @@
-use crate::{FeatureDefinition, FeatureId, TextOptions};
+use crate::TextOptions;
 
 /// Only features that implement plain-text rendering can inhabit this type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,22 +16,6 @@ pub enum TextFeature {
 }
 
 impl TextFeature {
-    pub fn definition(self) -> &'static FeatureDefinition {
-        match self {
-            Self::Core => FeatureId::Core,
-            Self::Html => FeatureId::Html,
-            Self::Math => FeatureId::Math,
-            Self::Mark => FeatureId::Mark,
-            Self::Strikethrough => FeatureId::Strikethrough,
-            Self::Table => FeatureId::Table,
-            Self::References => FeatureId::References,
-            Self::Stamp => FeatureId::Stamp,
-            Self::Spoiler => FeatureId::Spoiler,
-            Self::Spacing => FeatureId::Spacing,
-        }
-        .definition()
-    }
-
     pub fn plugin(self, options: TextOptions) -> markdown_renderer::RenderPlugin {
         match self {
             Self::Core => {

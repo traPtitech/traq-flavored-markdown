@@ -102,7 +102,7 @@ fn invalid_ast_and_oversized_configuration_are_rejected() {
 
 #[test]
 fn source_edit_consumers_require_a_canonical_ast() {
-    use traq_markdown_processing::presets::traq::embedding;
+    use traq_markdown_processing::embedding;
 
     let parser = support::parser(GrammarProfile::TraqV1);
 
@@ -262,8 +262,8 @@ fn aggregate_analysis_matches_the_standalone_policies() {
 fn custom_parser_limits_flow_through_validated_consumers() {
     use markdown_ast::{ValidationError, ValidationLimits};
     use markdown_parser::ParseLimits;
-    use traq_markdown_processing::presets::traq::{embedding, message};
     use traq_markdown_processing::rendering::{PlainTextRenderer, PlainTextRendererOptions};
+    use traq_markdown_processing::{embedding, presets::traq::message};
 
     let source = "x".repeat(ValidationLimits::default().source_bytes + 1);
 

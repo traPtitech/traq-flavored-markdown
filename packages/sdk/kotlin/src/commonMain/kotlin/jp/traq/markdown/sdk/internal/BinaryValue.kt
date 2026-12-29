@@ -13,8 +13,6 @@ internal class BinaryValue<T>(
     val minimumBytes: Int = 1,
 )
 
-private const val MAX_LAYOUT_DEPTH = 32
-
 private fun tagged(
     name: String,
     value: JsonElement,

@@ -3,12 +3,15 @@
 #![forbid(unsafe_code)]
 
 mod abi;
+mod embedding;
 pub mod limits;
 pub use traq_markdown_nodes as nodes;
 
 pub use abi::{
     ParserOptions, ProcessorOptions, SOURCE_TEXT_LAYOUT, SourceTextLayout, processing_error,
 };
+
+pub use embedding::ReferenceEmbeddingPlan;
 
 #[cfg(feature = "runtime")]
 pub mod binary;

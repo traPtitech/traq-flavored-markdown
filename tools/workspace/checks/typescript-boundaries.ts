@@ -79,7 +79,9 @@ async function checkDevelopmentTree(
     if (!existsSync(cwd)) continue
 
     const sharedHelpers =
-      root === packageRoot('editor-vue') && directory === 'typescript/tests'
+      directory === 'typescript/tests' &&
+      (root === packageRoot('editor-vue') ||
+        root === packageRoot('editor-engine'))
         ? path.join(packageRoot('editor-engine'), 'typescript/tests/helpers')
         : undefined
 

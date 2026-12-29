@@ -46,7 +46,9 @@ fn benchmark_pipeline_stages() {
     let parsed = parser.parse_with_syntax(&source).unwrap();
 
     measure("TFMR encode with syntax", 200, || {
-        traq_markdown_wire::binary::encode_with_syntax(black_box(&parsed), false).unwrap()
+        traq_markdown_wire::binary::REPLIES
+            .encode_with_syntax(black_box(&parsed), false)
+            .unwrap()
     });
 
     let binary = traq_markdown_wire::binary::encode(&document, true).unwrap();

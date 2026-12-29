@@ -1,26 +1,13 @@
-import type { Document, FlatInput } from '@traq-flavored-markdown/core/spi'
+import type { Document, DocumentSchema } from '@traq-flavored-markdown/core'
+import type { FlatInput } from '@traq-flavored-markdown/core/spi'
 
+import { projectionRoles as roles } from '../generated/projection.js'
+import type { Output } from './api.js'
 import { ParseReply } from './binary/reply.js'
 import { MarkdownError, decodeOwned } from './errors.js'
-import { type Output, defineOutput } from './output.js'
-import type {
-  Runtime,
-  WasmExports,
-  WasmExtension,
-  WasmOperation
-} from './types.js'
-
-const roles = {
-  prepareParser: { input: 'json', params: ['i32'], result: 'configuration' },
-  parsePrepared: {
-    input: 'text',
-    params: ['i32', 'i32'],
-    result: 'processing'
-  },
-  dropParser: { input: 'text', params: ['i32'], result: 'configuration' },
-  configureProcessor: { input: 'json', params: [], result: 'configuration' },
-  process: { input: 'document', params: [], result: 'processing' }
-} as const
+import { snapshotConfiguration } from './json.js'
+import { defineOutput } from './output-plan.js'
+import type { WasmExports, WasmExtension, WasmOperation } from './types.js'
 
 type PreparedOperations = {
   [K in keyof typeof roles]: WasmOperation & (typeof roles)[K]
@@ -34,15 +21,31 @@ export interface WasmProjection<T> {
 }
 
 export function nativeOutput<T>(projection: WasmProjection<T>): Output<T> {
-  return defineOutput<T, object>({ kind: 'native', projection }, {})
+  const { extension, operations, request, decode } = projection
+  const owned = {
+    extension: { name: extension.name, id: extension.id },
+    operations: structuredClone(operations),
+    request: snapshotConfiguration(request),
+    decode
+  }
+
+  return defineOutput<T, object>({ kind: 'native', projection: owned }, {})
 }
 
 export interface OutputSession {
-  runtime: Runtime
+  readonly schema: DocumentSchema
   requireExtensionExport(
     extension: Pick<WasmExtension, 'name' | 'id'>,
     operation: WasmOperation
   ): WasmExports
+}
+
+function matchesParameters(actual: unknown, expected: readonly string[]) {
+  return (
+    Array.isArray(actual) &&
+    actual.length === expected.length &&
+    expected.every((type, index) => actual[index] === type)
+  )
 }
 
 export function prepareJobs(
@@ -55,17 +58,33 @@ export function prepareJobs(
   for (const job of native) {
     if (
       job.extension.name !== extension.name ||
-      job.extension.id !== extension.id ||
-      required.some(
-        key =>
-          !operations[key] ||
-          job.operations[key]?.export !== operations[key].export
-      )
+      job.extension.id !== extension.id
     ) {
       throw new MarkdownError({
         code: 'invalid_request',
         message: 'Incompatible prepared output'
       })
+    }
+
+    for (const key of required) {
+      const op = job.operations[key]
+      const role = roles[key]
+
+      if (
+        !op ||
+        op.export !== operations[key].export ||
+        op.input !== role.input ||
+        op.result !== role.result ||
+        !matchesParameters(op.params, role.params)
+      ) {
+        throw new MarkdownError(
+          {
+            code: 'invalid_request',
+            message: 'Invalid output operation for ' + key
+          },
+          op?.name
+        )
+      }
     }
   }
 
@@ -79,16 +98,14 @@ export function prepareJobs(
 
     if (
       seen.has(op.export) ||
-      op.input !== role.input ||
-      op.result !== role.result ||
-      op.params.length !== role.params.length ||
-      signature.params.length !== role.params.length ||
-      signature.results.length !== 1
+      !matchesParameters(signature.params, role.params) ||
+      signature.results.length !== 1 ||
+      signature.results[0] !== 'i32'
     ) {
       throw new MarkdownError(
         {
           code: 'invalid_request',
-          message: 'Invalid output operation for ' + key
+          message: 'Invalid Wasm export for ' + key
         },
         op.name
       )

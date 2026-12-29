@@ -1,6 +1,9 @@
 import type { Document, Node, NodeVariant } from '@traq-flavored-markdown/core'
 import { assertSyntaxMarker } from '@traq-flavored-markdown/core/validation'
 
+import { recordContainers } from './analysis/containers.js'
+import { displayRanges } from './analysis/display.js'
+import { indexLines, lineIndexAt } from './analysis/lines.js'
 import type { EditorRange } from './coordinates.js'
 import type { SyntaxDocument, SyntaxMarker } from './syntax.js'
 
@@ -78,31 +81,6 @@ export interface EditingSyntax<V extends NodeVariant = NodeVariant> {
   listMarkers(marker: string): { next: string; child: string }
 }
 
-function displayRanges(
-  range: EditorRange,
-  content: readonly EditorRange[],
-  markers: readonly EditorMarker[]
-): EditorDisplay {
-  const clip = (part: EditorRange) =>
-    part.to <= range.to
-      ? part
-      : Object.freeze({ from: Math.min(part.from, range.to), to: range.to })
-
-  const syntax = markers.flatMap(marker =>
-    marker.kind === 'info' ? [] : marker.ranges.map(clip)
-  )
-
-  if (!content.length) {
-    const opening = markers.find(marker => marker.kind === 'open')
-    const empty = Math.min(range.to, opening?.ranges.at(-1)?.to ?? range.from)
-    content = Object.freeze([Object.freeze({ from: empty, to: empty })])
-  } else if (content.some(part => part.to > range.to)) {
-    content = Object.freeze(content.map(clip))
-  }
-
-  return Object.freeze({ range, content, markers: Object.freeze(syntax) })
-}
-
 /** Project source facts using the application's container and literal roles. */
 export function createEditingAnalyzer<V extends NodeVariant>(
   syntax: EditingSyntax<V>
@@ -142,63 +120,7 @@ function analyze<V extends NodeVariant>(
     return Object.freeze({ kind: value.kind, ranges })
   }
 
-  type Line = {
-    from: number
-    to: number
-    contentFrom: number
-    containers: EditorContainer[]
-    quoteDepth: number
-    indent: number
-    literal: boolean
-  }
-
-  const lines: Line[] = []
-  let from = 0
-
-  for (const match of source.text.matchAll(/\r\n|\r|\n/g)) {
-    lines.push({
-      from,
-      to: match.index,
-      contentFrom: from,
-      containers: [],
-      quoteDepth: 0,
-      indent: 0,
-      literal: false
-    })
-
-    from = match.index + match[0].length
-  }
-
-  lines.push({
-    from,
-    to: source.text.length,
-    contentFrom: from,
-    containers: [],
-    quoteDepth: 0,
-    indent: 0,
-    literal: false
-  })
-
-  const lineAt = (position: number) => {
-    let lo = 0
-    let hi = lines.length
-
-    while (lo + 1 < hi) {
-      const middle = (lo + hi) >>> 1
-
-      const line = lines[middle]
-      if (!line) throw new Error('Invalid editor line index')
-
-      if (line.from <= position) {
-        lo = middle
-      } else {
-        hi = middle
-      }
-    }
-
-    return lo
-  }
-
+  const lines = indexLines(source.text)
   const nodes: EditorNode<V>[] = []
 
   for (const node of document.walk()) {
@@ -208,7 +130,7 @@ function analyze<V extends NodeVariant>(
     const span = range(node.span)
     const content = Object.freeze(facts.content.map(range))
     const markers = Object.freeze(facts.markers.map(marker))
-    const lastIndex = lineAt(span.to)
+    const lastIndex = lineIndexAt(lines, span.to)
     const last = lines[lastIndex]!
 
     // Parents have already recorded their prefixes. A sparse node such as a
@@ -239,101 +161,7 @@ function analyze<V extends NodeVariant>(
       })
     )
 
-    const role = syntax.role(node)
-    if (!role) continue
-
-    const isQuote = role === 'quote'
-    const isList = role === 'list'
-    const literal = role === 'literal'
-
-    const byLine = new Map<number, EditorPrefix>()
-    let first: EditorPrefix | undefined
-
-    for (const marker of markers) {
-      const start = marker.ranges[0]
-      if (marker.kind !== 'prefix' || !start) continue
-
-      first ??= marker
-      byLine.set(lineAt(start.from), marker)
-    }
-
-    const { text, columns } = first ?? { text: '', columns: 0 }
-    const opening = markers.find(m => m.kind === 'open')
-
-    const symbol =
-      isList && opening
-        ? opening.ranges.map(r => source.text.slice(r.from, r.to)).join('')
-        : ''
-
-    const leadingLength = symbol ? text.indexOf(symbol) : -1
-
-    const list =
-      leadingLength < 0
-        ? undefined
-        : Object.freeze({
-            marker: symbol,
-            ...syntax.listMarkers(symbol),
-            leading: text.slice(0, leadingLength),
-            spacing: text.slice(leadingLength + symbol.length) || ' '
-          })
-
-    const width = columns + (list && text.endsWith(symbol) ? 1 : 0)
-
-    const continuation = isQuote
-      ? text || syntax.quotePrefix
-      : ' '.repeat(width)
-
-    // An unclosed root fence includes the EOF line, even when the block line
-    // index omitted its empty or whitespace-only tail. Container prefixes are
-    // still required to continue a fence inside a quote or list item.
-    const openAtEof =
-      literal &&
-      opening !== undefined &&
-      !markers.some(m => m.kind === 'close') &&
-      !document.location(node).ancestors.some(ancestor => {
-        const role = syntax.role(ancestor)
-        return role === 'quote' || role === 'list'
-      }) &&
-      /^[ \t\r\n]*$/.test(source.text.slice(end))
-
-    for (let index = lineAt(span.from); index < lines.length; index++) {
-      const line = lines[index]
-      if (!line || (line.from >= end && !openAtEof)) break
-
-      if (literal) {
-        line.literal = true
-        continue
-      }
-
-      const prefix = byLine.get(index)
-
-      const base = {
-        node,
-        ...(prefix ? { prefix } : {}),
-        continuation
-      }
-
-      const container: EditorContainer = isQuote
-        ? { ...base, kind: 'quote' }
-        : {
-            ...base,
-            kind: 'list',
-            ...(opening ? { marker: opening } : {}),
-            ...(list ? { list } : {})
-          }
-
-      line.containers.push(Object.freeze(container))
-
-      if (prefix) {
-        for (const part of prefix.ranges) {
-          line.contentFrom = Math.max(line.contentFrom, part.to)
-        }
-      }
-
-      if (isQuote) line.quoteDepth++
-
-      line.indent += prefix ? Math.max(0, width - prefix.columns) : width
-    }
+    recordContainers(document, syntax, lines, node, span, markers, end)
   }
 
   return Object.freeze({

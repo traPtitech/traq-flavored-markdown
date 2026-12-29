@@ -1,8 +1,7 @@
 use markdown_parser::{ParsePhase, Parser};
 use traq_markdown_features::GrammarProfile;
-use traq_markdown_grammar::bindings::GrammarConfiguration;
-use traq_markdown_grammar::bindings::{GrammarConfigurationError, PluginSelection, syntax_catalog};
-use traq_markdown_grammar::presets;
+use traq_markdown_grammar::bindings::{GrammarConfiguration, PluginSelection, syntax_catalog};
+use traq_markdown_grammar::{GrammarConfigurationError, presets};
 
 #[test]
 fn bundled_recipes_match_native_presets() {
@@ -181,7 +180,7 @@ fn plugin_order_and_the_choice_of_default_variant_do_not_affect_v1() {
 
 #[test]
 fn the_same_selection_works_across_different_registration_ids() {
-    use traq_markdown_grammar::bindings::CatalogBuilder;
+    use markdown_grammar::CatalogBuilder;
 
     let mut builder = CatalogBuilder::new();
 

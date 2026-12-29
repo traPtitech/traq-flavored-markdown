@@ -27,8 +27,9 @@ mount.dispose()
 
 Each editor has one active mount. Dispose the mount to remove the input and
 keep the snapshot and history. Use `editor.replaceSource(source)` for one
-undoable update. Use `editor.openDocument({ key, source })` to start a fresh
-history, even for the same key or source. The next mount applies pending
+undoable update. During IME composition, the latest replacement waits until
+the browser commits the text. `editor.openDocument({ key, source })` discards
+queued replacements and starts a fresh history, even for the same key or source. The next mount applies pending
 updates. Save `current.document.key` and `current.document.source` together
 in `onChange`. If a callback makes another edit, each listener receives the
 latest snapshot as `current` and its last observed snapshot as `previous`.
@@ -63,9 +64,21 @@ Call `editor.dispose()` at the end of the draft's lifetime.
   `editor.analysis.status` is `unavailable`, `pending`, `ready` or `failed`.
   A failed result offers `retry()` for the current document.
 - `editor.onError(({ operation, documentKey, cause }) => …)` subscribes to
-  failures in analysis, previews, suggestions and clipboard operations.
-  Call the returned function to unsubscribe. Direct edits and document
-  changes surface exceptions to the caller.
+  failures in analysis, previews, suggestions, clipboard operations and
+  replacements deferred during composition (`replaceSource`). Call the returned
+  function to unsubscribe. Synchronous edits and document changes surface
+  exceptions to the caller.
+
+## Undo and Redo
+
+Each `editor.edit()` that changes the document forms one Undo step, including
+reference normalization. Moving only the selection preserves the Redo stack,
+even when intermediate draft operations changed the text.
+
+Typing before and after an explicit command stays separate from that command.
+This applies to suggestion confirmation, cut, paste, external replacements,
+list shortcuts and reopening or deleting a reference. Undo restores the
+selection from before the command, including its direction.
 
 ## Input extensions
 

@@ -192,7 +192,9 @@ retains its own set of validated definitions.
 sequence of child indices in `nodePath`. Limit errors report `resource` and
 `limit`, including a zero limit. `actual` is present when the amount was measured.
 
-Codec and runtime authors can import `createDocument` from
+Import `Document`, `Node`, `SourceText` and schema definitions from
+`@traq-flavored-markdown/core`. Codec and runtime authors can import
+`createDocument` and `FlatInput` from
 `@traq-flavored-markdown/core/spi`. Call `createDocument({ input, schema, limits })`
 to validate decoded tree or flat input and own an immutable snapshot.
 

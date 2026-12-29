@@ -7,7 +7,7 @@ import {
   referencePlaceholder,
   selection
 } from '../../src/index.js'
-import { editorTextBetween } from '../../src/internal/input/text.js'
+import { documentProjection } from '../../src/internal/input/document.js'
 import { markdownParser, markdownServices } from '../helpers/markdown.js'
 import { encodeReference, referenceCodec } from '../helpers/references.js'
 import { createInputEditor, installInputEditorFixture } from './fixture.js'
@@ -155,15 +155,21 @@ it('waits for a composition edit to settle and groups recovery with that edit', 
   editor.view.dispatch(
     editor.state.tr.delete(source.length + 1, source.length + 2)
   )
-  expect(editorTextBetween(editor.state.doc)).toBe(source)
+  expect(documentProjection(editor.state.doc).projectedText).toBe(source)
   expect(scan).toHaveBeenCalledTimes(1)
 
   configure(editor, { composing: false })
-  expect(editorTextBetween(editor.state.doc)).toBe(referencePlaceholder)
+  expect(documentProjection(editor.state.doc).projectedText).toBe(
+    referencePlaceholder
+  )
+
   expect(undo(editor.state, editor.view.dispatch)).toBe(true)
-  expect(editorTextBetween(editor.state.doc)).toBe(source + 'x')
+  expect(documentProjection(editor.state.doc).projectedText).toBe(source + 'x')
   expect(redo(editor.state, editor.view.dispatch)).toBe(true)
-  expect(editorTextBetween(editor.state.doc)).toBe(referencePlaceholder)
+  expect(documentProjection(editor.state.doc).projectedText).toBe(
+    referencePlaceholder
+  )
+
   expect(scan).toHaveBeenCalledTimes(2)
 })
 

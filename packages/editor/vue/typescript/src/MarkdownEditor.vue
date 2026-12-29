@@ -39,7 +39,7 @@ import {
   type EditorMode,
   modes
 } from '@traq-flavored-markdown/editor'
-import { computed, onScopeDispose, toRaw, watch } from 'vue'
+import { computed, toRaw, watch } from 'vue'
 
 import EditorContent from './EditorContent.vue'
 import SuggestionMenu from './SuggestionMenu.vue'
@@ -107,30 +107,18 @@ const owned = props.editor
     })
 
 if (owned) {
-  let pendingSource: string | undefined
-  onScopeDispose(
-    owned.onCompositionEnd(() => {
-      const source = pendingSource
-      pendingSource = undefined
-      if (source !== undefined) owned.replaceSource(source)
-    })
-  )
-
   watch(
     [() => props.modelValue, () => props.documentKey],
     ([source = '', key]) => {
       const current = owned.snapshot.document
 
       if (key !== current.key) {
-        pendingSource = undefined
         owned.openDocument({ key, source })
         return
       }
 
       // A v-model echo must preserve an external edit queued during composition.
-      if (source === current.source) return
-      if (owned.composing) pendingSource = source
-      else owned.replaceSource(source)
+      if (source !== current.source) owned.replaceSource(source)
     }
   )
 
@@ -146,7 +134,7 @@ if (owned) {
 
 const editor = computed(() => {
   const current = props.editor ?? owned
-  if (!current) {
+  if (!current || (owned && props.editor)) {
     throw new Error('Remount MarkdownEditor to change editor ownership')
   }
 

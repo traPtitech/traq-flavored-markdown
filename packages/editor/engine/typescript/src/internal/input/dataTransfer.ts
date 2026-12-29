@@ -4,10 +4,10 @@ import type { EditorProps, EditorView } from '@tiptap/pm/view'
 import type { EditorClipboard } from '../../clipboard.js'
 import { partsToDisplayText } from '../../projection.js'
 import type { EditorSnapshot } from '../../types.js'
-import type { CaptureError } from '../documentSession.js'
+import type { CaptureError } from '../documentLifetime.js'
 import { type DocumentRange, clampDocumentRange } from './coordinates.js'
 import { contentToParts } from './document.js'
-import { editInput } from './editOperation.js'
+import { dispatchEdit } from './history.js'
 import type { createPasteQueue } from './paste.js'
 import { currentInputSelection, syncInputSelection } from './selection.js'
 
@@ -17,6 +17,7 @@ export const inputDataTransfer = <R>(options: {
   label: (reference: R) => string
   clipboard: EditorClipboard<R> | undefined
   pastes: ReturnType<typeof createPasteQueue<R>>
+  generation: () => object
   snapshot: () => EditorSnapshot<R>
   captureError: CaptureError
 }): NonNullable<EditorProps['handleDOMEvents']> => {
@@ -28,6 +29,7 @@ export const inputDataTransfer = <R>(options: {
     if (selection.empty) return false
 
     event.preventDefault()
+    const generation = options.generation()
     const report = options.captureError('copy')
 
     try {
@@ -44,15 +46,21 @@ export const inputDataTransfer = <R>(options: {
 
     if (
       cut &&
+      generation === options.generation() &&
       current &&
       !current.isDestroyed &&
       !options.readonly() &&
       selection.$from.doc === view.state.doc
     ) {
-      syncInputSelection(view, selection)
-      editInput(current, () =>
-        view.dispatch(view.state.tr.deleteSelection().scrollIntoView())
-      )
+      const state = syncInputSelection(view, event, selection)
+
+      if (state && generation === options.generation() && !options.readonly()) {
+        dispatchEdit(
+          current,
+          state.tr.deleteSelection().scrollIntoView(),
+          'input'
+        )
+      }
     }
 
     return true
@@ -101,8 +109,13 @@ export const inputDataTransfer = <R>(options: {
       if (!data || options.readonly()) return false
 
       event.preventDefault()
-      const { doc, selection } = syncInputSelection(view)
-      transfer(view, data, clampDocumentRange(doc, selection))
+      const generation = options.generation()
+      const state = syncInputSelection(view, event)
+
+      if (state && generation === options.generation() && !options.readonly()) {
+        transfer(view, data, clampDocumentRange(state.doc, state.selection))
+      }
+
       return true
     },
 

@@ -14,6 +14,24 @@ export type Check = (value: unknown) => boolean
 type Checked<C> = C extends (value: unknown) => value is infer T ? T : unknown
 export type Shape<S> = { [K in keyof S]: Checked<S[K]> }
 
+export type Synchronous<T> = T &
+  ([Extract<T, { then: (...args: never[]) => unknown }>] extends [never]
+    ? unknown
+    : never)
+
+export function assertSynchronous<T>(
+  value: T
+): asserts value is Synchronous<T> {
+  if (
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    'then' in value &&
+    typeof value.then === 'function'
+  ) {
+    throw new TypeError('Output transforms must be synchronous')
+  }
+}
+
 export const string = (value: unknown): value is string =>
   typeof value === 'string'
 
@@ -66,13 +84,18 @@ export function fields<
   required: R,
   optional: O = {} as O
 ): value is Shape<R> & Partial<Shape<O>> {
+  if (!object(value)) return false
+
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) return false
+
   return (
-    object(value) &&
     Object.entries(required).every(([key, check]) =>
       checkOwn(value, key, check)
     ) &&
     Object.entries(optional).every(
-      ([key, check]) => !(key in value) || checkOwn(value, key, check)
+      ([key, check]) =>
+        !Object.hasOwn(value, key) || checkOwn(value, key, check)
     ) &&
     Object.keys(value).every(
       key => Object.hasOwn(required, key) || Object.hasOwn(optional, key)

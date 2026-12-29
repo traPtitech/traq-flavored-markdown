@@ -1,3 +1,5 @@
+import { isHyphenatedId } from './reference-id.js'
+
 export type TraqLink = { type: 'file' | 'message'; id: string }
 export type ResourceLink = TraqLink | { type: 'url'; url: string }
 
@@ -19,12 +21,8 @@ function pathAtOrigin(value: string, origin: string) {
 function resourceAtPath(rest: string): TraqLink | undefined {
   const [path = ''] = rest.split(/[?#]/, 1)
 
-  const match =
-    /^\/(files|messages)\/([\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12})$/.exec(
-      path
-    )
-  const [full, type, id] = match ?? []
-  if (full !== path || !type || !id) return
+  const [, type, id] = /^\/(files|messages)\/(.*)$/.exec(path) ?? []
+  if (!id || !isHyphenatedId(id)) return
 
   return {
     type: type === 'files' ? 'file' : 'message',

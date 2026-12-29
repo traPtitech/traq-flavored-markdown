@@ -131,6 +131,24 @@ func TestFrameBindingIsIndependentOfHostAndInputBuffer(t *testing.T) {
 	}
 }
 
+func TestTransferKeepsOriginalTreeWhenFactoryChangesView(t *testing.T) {
+	_, doc, _ := transferFixture(t, 2)
+	view := &struct{ *Document }{doc}
+	target := transferLayout(t, LayoutOptions{}, textKind, nestedKind, groupKind)
+	raw, err := target.EncodeFor(view, func(kind string) Payload {
+		view.Document = nil
+		return transferFactory(kind)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := target.Decode([]byte(raw), "", transferFactory)
+	if err != nil || !bytes.Equal(result.JSON(), doc.JSON()) {
+		t.Fatalf("transfer changed during validation: %v", err)
+	}
+}
+
 func TestTransferRevalidatesLayoutAndReceivingFactory(t *testing.T) {
 	original, doc, _ := transferFixture(t, 2)
 	if !original.Owns(doc) {
@@ -141,6 +159,14 @@ func TestTransferRevalidatesLayoutAndReceivingFactory(t *testing.T) {
 	*original = *transferLayout(t, LayoutOptions{}, textKind, nestedKind, groupKind)
 	if original.Owns(doc) {
 		t.Fatal("a different layout accepted the old frame as its own")
+	}
+
+	if err := original.ValidateFor(doc, transferFactory); err != nil {
+		t.Fatalf("host-only validation rejected a compatible layout: %v", err)
+	}
+
+	if err := original.ValidateFor(doc, func(string) Payload { return nil }); err == nil {
+		t.Fatal("host-only validation skipped the receiving factory")
 	}
 
 	raw, err := original.EncodeFor(doc, transferFactory)

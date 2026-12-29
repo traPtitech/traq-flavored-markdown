@@ -8,7 +8,12 @@
 - `traq-v1-extensions.json`: 21 synthetic inputs covering traQ and generic
   extensions, their opaque code contexts, malformed syntax, tabs and Unicode.
 - `embedding.json` pairs the shared user, group and channel lookup tables with
-  the source and expected Markdown for each Go, Kotlin and TypeScript case.
+  the source and expected Markdown for Rust, Go, Kotlin and TypeScript.
+- `plain-text-options.json` covers notification previews and configurable
+  plain-text rendering in all four runtimes.
+- `reference-ids.json` pairs authored UUIDs with their canonical forms.
+  A null canonical value marks an invalid ID. Rust, Go, Kotlin and TypeScript
+  check both direct and group mentions in both directions.
 
 These fixtures contain no production messages. They allow tests to run without
 the prototype, an application checkout, private corpora, or network access.

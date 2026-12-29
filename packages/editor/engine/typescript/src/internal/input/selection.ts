@@ -26,8 +26,32 @@ export const currentInputSelection = (view: EditorView) => {
   return TextSelection.between(doc.resolve(anchor), doc.resolve(head))
 }
 
+// クリック直後は selectionchange に先行するブラウザの挿入範囲を優先する。
+export function inputTargetRange(
+  view: EditorView,
+  event: InputEvent,
+  selection: Selection
+) {
+  const target = event.getTargetRanges?.()[0]
+  if (!target) return selection
+
+  if (
+    !view.dom.contains(target.startContainer) ||
+    !view.dom.contains(target.endContainer)
+  ) {
+    return
+  }
+
+  const from = view.posAtDOM(target.startContainer, target.startOffset)
+  const to = view.posAtDOM(target.endContainer, target.endOffset)
+  if (from < 1 || to < from || to >= view.state.doc.content.size) return
+
+  return { from, to }
+}
+
 export const syncInputSelection = (
   view: EditorView,
+  event: Event,
   selection: Selection = currentInputSelection(view)
 ) => {
   // 編集前に同期し、Undo にも DOM の選択位置を保存する。
@@ -35,5 +59,18 @@ export const syncInputSelection = (
     view.dispatch(view.state.tr.setSelection(selection))
   }
 
-  return view.state
+  // 選択範囲の通知先が同期的に文書や選択を切り替えた場合は、元の入力を破棄する。
+  const { state } = view
+
+  if (
+    view.isDestroyed ||
+    !view.editable ||
+    state.doc !== selection.$from.doc ||
+    !state.selection.eq(selection)
+  ) {
+    event.preventDefault()
+    return
+  }
+
+  return state
 }

@@ -10,6 +10,8 @@ const (
 	RootID         = 65535
 	ExternalSource = 4294967295
 	SourceText     = 1
+	MaxLayoutDepth = 32
+	MaxLayoutKinds = 65536
 )
 
 var markerKinds = [...]string{"open", "close", "prefix", "info", "separator", "definition"}

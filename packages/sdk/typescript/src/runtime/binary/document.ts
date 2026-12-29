@@ -2,10 +2,9 @@ import {
   type Document,
   type DocumentLimits,
   DocumentValidationError,
-  FlatInput,
-  type FlatRecord,
   documentLimits
-} from '@traq-flavored-markdown/core/spi'
+} from '@traq-flavored-markdown/core'
+import { FlatInput, type FlatRecord } from '@traq-flavored-markdown/core/spi'
 import { ByteBudget } from '@traq-flavored-markdown/core/validation'
 
 import {
@@ -16,7 +15,8 @@ import {
   root,
   sourceText
 } from '../../generated/frame.js'
-import { type Layout, Reader, Writer, decoder, invalid } from './fields.js'
+import { Reader, Writer, decoder, invalid } from './io.js'
+import type { Layout } from './layout.js'
 
 export function readDocument(
   bytes: Uint8Array,
@@ -63,7 +63,8 @@ export function readDocument(
 
   for (let i = 0; i < count; i++) {
     const at = header.size + i * record.size
-    const { kind, codec } = layout.kinds[record.kind(view, at)] ?? invalid()
+    const { name: kind, codec } =
+      layout.kinds[record.kind(view, at)] ?? invalid()
     const parent = record.parent(view, at)
     const end = record.end(view, at)
     const flags = record.flags(view, at)

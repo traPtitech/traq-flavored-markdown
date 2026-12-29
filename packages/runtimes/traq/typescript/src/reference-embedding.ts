@@ -1,4 +1,4 @@
-import { bindReferenceEmbedding } from '@traq-flavored-markdown/profile-traq/messages'
+import { bindReferenceEmbedding } from '@traq-flavored-markdown/profile-traq/spi'
 
 import { isReferenceEmbeddingPlan } from './generated/processing.js'
 

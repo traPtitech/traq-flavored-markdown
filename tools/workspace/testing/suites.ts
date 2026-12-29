@@ -40,7 +40,7 @@ export const suites = {
       'packages/profiles/traq/scripts/recipes.spec.ts',
       'tools/workspace/{build,checks,infrastructure,testing,release}/**/*.spec.ts',
       'tools/workspace/{release,policy,toolchains}.spec.ts',
-      'tools/contracts/tests/{generation,groups,ir,manifest,output-manifest,source}.spec.ts'
+      'tools/contracts/tests/{contract-fields,generation,groups,ir,manifest,output-manifest,source}.spec.ts'
     ],
     exclude: ['tools/workspace/testing/bindings.spec.ts']
   },

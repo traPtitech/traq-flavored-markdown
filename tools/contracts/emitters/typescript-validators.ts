@@ -81,7 +81,11 @@ function validator(s: ContractShape): string {
       '{' +
       s.fields
         .filter(f => f.required === required)
-        .map(f => q(f.name) + ':' + validator(f.shape))
+        .map(({ name, shape }) => {
+          // A literal __proto__ key would set the validator record's prototype.
+          const key = name === '__proto__' ? `[${q(name)}]` : q(name)
+          return `${key}:${validator(shape)}`
+        })
         .join(',') +
       '}'
 

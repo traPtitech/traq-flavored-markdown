@@ -4,9 +4,9 @@
 mod consumers;
 pub mod references;
 pub use consumers::{extract_message, plain_text};
-pub use references::{
-    ReferenceEmbeddingCandidate, ReferenceEmbeddingPlan, plan_reference_embedding,
-    unembed_references,
+pub use markdown_traq_contracts::ReferenceKind;
+pub use traq_markdown_processing::embedding::{
+    ReferenceEmbeddingCandidate, ReferenceEmbeddingPlan,
 };
 
 pub use markdown_ast::{
@@ -22,9 +22,9 @@ pub use traq_markdown_grammar::{
     minimal, plugins, syntax, v1,
 };
 pub use traq_markdown_processing::{
-    Error as ProcessingError, ErrorCategory, References,
+    EmbeddedInfo, EmbeddedKind, Error as ProcessingError, ErrorCategory, References,
     extraction::{MessageExtraction, MessageExtractorOptions},
-    rendering::{PlainTextRendererOptions, WhitespacePolicy},
+    rendering::{PlainTextRendererOptions, SpoilerPolicy, WhitespacePolicy},
 };
 
 #[derive(Debug, Default)]

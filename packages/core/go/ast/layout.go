@@ -1,16 +1,10 @@
 package ast
 
 import (
-	"encoding/binary"
 	"encoding/json"
-	"math"
-	"slices"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
-
-var malformed = contract.ErrBinary
-var order = binary.LittleEndian
 
 // SourceTextLayout selects the payload field that may borrow its value from the original source.
 type SourceTextLayout struct{ Kind, Field string }
@@ -38,58 +32,76 @@ type field struct {
 }
 
 func CompileLayout(raw []byte, options LayoutOptions) (*Layout, error) {
-	var schema any
-	if json.Unmarshal(raw, &schema) != nil {
+	var schema []any
+	if json.Unmarshal(raw, &schema) != nil || schema == nil || len(schema) > contract.MaxLayoutKinds {
 		return nil, malformed
 	}
 
-	kinds, err := namedFields(schema, 0)
-	if err != nil || len(kinds) > 65536 {
+	kinds, err := compileNamedFields(schema, 1)
+	if err != nil {
 		return nil, malformed
 	}
 
-	limits := options.Limits
+	limits, err := layoutLimits(options.Limits)
+	if err != nil {
+		return nil, err
+	}
+
+	ids := make(map[string]uint16, len(kinds))
+	for index, kind := range kinds {
+		ids[kind.name] = uint16(index)
+	}
+
+	if text := options.SourceText; text != (SourceTextLayout{}) {
+		index, ok := ids[text.Kind]
+		if !ok || text.Field == "" || kinds[index].singleStringField() != text.Field {
+			return nil, malformed
+		}
+	}
+
+	return &Layout{
+		identity:   new(layoutIdentity),
+		sourceText: options.SourceText,
+		limits:     limits,
+		kinds:      kinds,
+		ids:        ids,
+	}, nil
+}
+
+func (f field) singleStringField() string {
+	if f.kind == "object" && len(f.members) == 1 && f.members[0].kind == "string" {
+		return f.members[0].name
+	}
+
+	return ""
+}
+
+func layoutLimits(limits Limits) (Limits, error) {
 	if limits == (Limits{}) {
-		limits = DefaultLimits()
+		return DefaultLimits(), nil
 	}
+
 	if limits.SourceBytes <= 0 || limits.PayloadBytes <= 0 || limits.Nodes <= 0 || limits.Depth <= 0 {
-		return nil, malformed
+		return Limits{}, malformed
 	}
+
 	limits.SourceBytes = min(limits.SourceBytes, maxSourceBytes)
-	limits.PayloadBytes = min(limits.PayloadBytes, maxJSONBytes)
+	limits.PayloadBytes = min(limits.PayloadBytes, maxPayloadBytes)
 	limits.Nodes = min(limits.Nodes, maxDocumentNodes)
 	limits.Depth = min(limits.Depth, maxDocumentDepth)
 
-	l := &Layout{identity: new(layoutIdentity), sourceText: options.SourceText, limits: limits, kinds: kinds, ids: make(map[string]uint16, len(kinds))}
-
-	for i, k := range kinds {
-		l.ids[k.name] = uint16(i)
-	}
-
-	if text := l.sourceText; text != (SourceTextLayout{}) {
-		index, ok := l.ids[text.Kind]
-		if !ok || text.Field == "" || text.Kind == "" {
-			return nil, malformed
-		}
-
-		kind := kinds[index]
-		if kind.kind != "object" || len(kind.members) != 1 || kind.members[0].kind != "string" || kind.members[0].name != text.Field {
-			return nil, malformed
-		}
-	}
-
-	return l, nil
+	return limits, nil
 }
 
 func (l *Layout) Limits() Limits { return l.limits }
 
-func namedFields(schema any, depth int) ([]field, error) {
+func compileNamedFields(schema any, depth int) ([]field, error) {
 	list, ok := schema.([]any)
 	if !ok {
 		return nil, malformed
 	}
 
-	seen := map[string]bool{}
+	seen := make(map[string]bool, len(list))
 	fields := make([]field, len(list))
 
 	for i, pair := range list {
@@ -104,7 +116,7 @@ func namedFields(schema any, depth int) ([]field, error) {
 		}
 
 		seen[name] = true
-		f, err := compileField(p[1], depth+1)
+		f, err := compileField(p[1], depth)
 		if err != nil {
 			return nil, err
 		}
@@ -117,7 +129,7 @@ func namedFields(schema any, depth int) ([]field, error) {
 }
 
 func compileField(schema any, depth int) (field, error) {
-	if depth > 32 {
+	if depth > contract.MaxLayoutDepth {
 		return field{}, malformed
 	}
 
@@ -145,7 +157,7 @@ func compileField(schema any, depth int) (field, error) {
 
 			f.literal = literal
 		case "object":
-			fields, err := namedFields(v, depth)
+			fields, err := compileNamedFields(v, depth+1)
 			if err != nil {
 				return field{}, err
 			}
@@ -231,212 +243,4 @@ func compileChoice(schema any, depth int) (field, error) {
 	}
 
 	return choice, nil
-}
-
-// Logical payload bytes count strings and array slots. Layout names and
-// zero-width fields still cost work when expanding a compact binary frame.
-type payloadBudget struct {
-	maximum int
-	used    int
-	work    int
-}
-
-func (b *payloadBudget) charge(n int) error {
-	if n > b.maximum-b.used {
-		return limit("$", "payload_bytes", b.maximum, uint64(b.used)+uint64(n))
-	}
-
-	b.used += n
-	return nil
-}
-
-func (b *payloadBudget) expand(r *contract.BinaryReader, n int) {
-	if n > b.work {
-		r.Err = malformed
-		return
-	}
-
-	b.work -= n
-}
-
-func (f field) read(r *contract.BinaryReader, budget *payloadBudget) any {
-	budget.expand(r, 1+len(f.name))
-	if r.Err != nil {
-		return nil
-	}
-
-	switch f.kind {
-	case "uint":
-		return r.Uint()
-	case "boolean":
-		return r.Bool()
-	case "string":
-		s := r.String()
-		if r.Err == nil {
-			r.Err = budget.charge(len(s))
-		}
-		return s
-	case "float":
-		if b := r.Take(8); b != nil {
-			return math.Float64frombits(order.Uint64(b))
-		}
-	case "literal":
-		budget.expand(r, len(f.literal))
-		return f.literal
-	case "object":
-		if len(f.members) > budget.work {
-			r.Err = malformed
-			return nil
-		}
-		data := make(map[string]any, len(f.members))
-
-		for _, m := range f.members {
-			data[m.name] = m.read(r, budget)
-			if r.Err != nil {
-				return nil
-			}
-		}
-
-		return data
-	case "nullable":
-		if r.Bool() {
-			return f.members[0].read(r, budget)
-		}
-
-		return nil
-	case "array":
-		// Literal and empty-object items occupy zero bytes. Bound their count by the payload budget.
-		count := r.Uint()
-		if r.Err != nil || uint64(count) > uint64(budget.work) {
-			break
-		}
-		if r.Err = budget.charge(int(count)); r.Err != nil {
-			return nil
-		}
-
-		items := make([]any, int(count))
-
-		for i := range items {
-			items[i] = f.members[0].read(r, budget)
-			if r.Err != nil {
-				return nil
-			}
-		}
-
-		return items
-	case "variants", "choice":
-		id := r.Uint()
-		if uint64(id) >= uint64(len(f.variants)) {
-			break
-		}
-
-		if f.kind == "choice" {
-			return f.members[id].read(r, budget)
-		}
-
-		budget.expand(r, len(f.variants[id]))
-		return f.variants[id]
-	}
-
-	r.Err = malformed
-	return nil
-}
-
-func (f field) write(out []byte, v any, budget *payloadBudget) ([]byte, error) {
-	switch f.kind {
-	case "uint":
-		if n, ok := v.(float64); ok && n >= 0 && n <= math.MaxUint32 && math.Trunc(n) == n {
-			return binary.AppendUvarint(out, uint64(n)), nil
-		}
-	case "float":
-		if n, ok := v.(float64); ok {
-			return order.AppendUint64(out, math.Float64bits(n)), nil
-		}
-	case "string":
-		if s, ok := v.(string); ok {
-			if err := budget.charge(len(s)); err != nil {
-				return nil, err
-			}
-
-			return append(binary.AppendUvarint(out, uint64(len(s))), s...), nil
-		}
-	case "boolean":
-		if b, ok := v.(bool); ok {
-			if b {
-				return append(out, 1), nil
-			}
-
-			return append(out, 0), nil
-		}
-	case "literal":
-		if v == f.literal {
-			return out, nil
-		}
-	case "nullable":
-		if v == nil {
-			return append(out, 0), nil
-		}
-
-		return f.members[0].write(append(out, 1), v, budget)
-	case "array":
-		items, ok := v.([]any)
-		if !ok {
-			break
-		}
-
-		if err := budget.charge(len(items)); err != nil {
-			return nil, err
-		}
-
-		out = binary.AppendUvarint(out, uint64(len(items)))
-
-		for _, item := range items {
-			var err error
-			out, err = f.members[0].write(out, item, budget)
-			if err != nil {
-				return nil, err
-			}
-		}
-
-		return out, nil
-	case "object":
-		obj, ok := v.(map[string]any)
-		if !ok || len(obj) != len(f.members) {
-			break
-		}
-
-		for _, m := range f.members {
-			value, ok := obj[m.name]
-			if !ok {
-				return nil, malformed
-			}
-
-			var err error
-			out, err = m.write(out, value, budget)
-			if err != nil {
-				return nil, err
-			}
-		}
-
-		return out, nil
-	case "variants", "choice":
-		tag, ok := v.(string)
-		if f.kind == "choice" {
-			obj, _ := v.(map[string]any)
-			tag, ok = obj[f.discriminator].(string)
-		}
-
-		index := slices.Index(f.variants, tag)
-		if !ok || index < 0 {
-			break
-		}
-
-		out = binary.AppendUvarint(out, uint64(index))
-		if f.kind == "choice" {
-			return f.members[index].write(out, v, budget)
-		}
-
-		return out, nil
-	}
-	return nil, malformed
 }

@@ -1,7 +1,10 @@
 import { closeHistory, undo } from '@tiptap/pm/history'
 import { describe, expect, it, vi } from 'vitest'
 
-import { markdownPreviewKey } from '../../src/internal/markdown/preview.js'
+import {
+  markdownPreviewKey,
+  readyPreview
+} from '../../src/internal/markdown/previewState.js'
 import { encodeReference } from '../helpers/references.js'
 import {
   installInputEditorFixture,
@@ -15,21 +18,51 @@ describe('Markdown lifecycle', () => {
   it('keeps the ordered replacements across selection changes', () => {
     const editor = create(':x: and :y:')
     configure(editor, { enabled: true, focused: true })
-    const ordered = markdownPreviewKey.getState(editor.state)?.replacements
+    const ordered = readyPreview(editor.state)?.layout.replacements
 
     expect(ordered?.map(format => format.from)).toEqual([0, 8])
 
     for (const position of [2, 5, 10, 1]) {
       editor.commands.setTextSelection(position)
-      expect(markdownPreviewKey.getState(editor.state)?.replacements).toBe(
-        ordered
-      )
+      expect(readyPreview(editor.state)?.layout.replacements).toBe(ordered)
     }
 
     editor.commands.insertContent('a ')
-    expect(markdownPreviewKey.getState(editor.state)?.replacements).not.toBe(
-      ordered
-    )
+    expect(readyPreview(editor.state)?.layout.replacements).not.toBe(ordered)
+  })
+
+  it('keeps the entire preview for history-only transactions', () => {
+    const editor = create(':x: tail')
+    configure(editor, { enabled: true, focused: true })
+    const preview = readyPreview(editor.state)
+    expect(preview).toBeDefined()
+
+    editor.view.dispatch(closeHistory(editor.state.tr))
+
+    expect(readyPreview(editor.state)).toBe(preview)
+  })
+
+  it('drops the preview when disabled during composition and resumes from the edited text', () => {
+    const editor = create('**bold**')
+    configure(editor, { enabled: true })
+    const strong = () => editor.view.dom.querySelector('.markdown-input-strong')
+    expect(strong()?.textContent).toBe('bold')
+
+    configure(editor, { composing: true })
+    configure(editor, { enabled: false })
+    const disabled = markdownPreviewKey.getState(editor.state)
+    expect(disabled?.phase).toBe('disabled')
+    expect(disabled).not.toHaveProperty('layout')
+    expect(disabled).not.toHaveProperty('base')
+    expect(strong()).toBeNull()
+
+    editor.commands.setTextSelection({ from: 3, to: 7 })
+    editor.commands.insertContent('new')
+    configure(editor, { enabled: true })
+    expect(strong()).toBeNull()
+
+    configure(editor, { composing: false })
+    expect(strong()?.textContent).toBe('new')
   })
 
   it('creates guides and caret anchors in the mounted document', () => {
@@ -62,25 +95,28 @@ describe('Markdown lifecycle', () => {
   it('reuses unchanged decorations and defers analysis until composition ends', () => {
     const editor = create('**bold** plain')
     configure(editor, { enabled: true, focused: true })
-    const initial = markdownPreviewKey.getState(editor.state)
+    const initial = readyPreview(editor.state)
     editor.commands.setTextSelection(11)
 
     expect(markdownPreviewKey.getState(editor.state)?.decorations).toBe(
       initial?.decorations
     )
 
+    const beforeComposition = readyPreview(editor.state)
     configure(editor, { composing: true })
     editor.commands.insertContent('new ')
 
-    expect(markdownPreviewKey.getState(editor.state)?.formats).toBe(
-      initial?.formats
-    )
+    const composing = markdownPreviewKey.getState(editor.state)
+    expect(composing?.phase).toBe('composing')
+    if (composing?.phase !== 'composing') {
+      throw new Error('Expected composition')
+    }
+
+    expect(composing.base).toBe(beforeComposition)
 
     configure(editor, { composing: false })
 
-    expect(markdownPreviewKey.getState(editor.state)?.formats).not.toBe(
-      initial?.formats
-    )
+    expect(readyPreview(editor.state)?.layout).not.toBe(initial?.layout)
 
     expect(
       editor.view.dom.querySelector('.markdown-input-strong')?.textContent

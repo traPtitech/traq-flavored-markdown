@@ -225,6 +225,25 @@ test('development imports use direct declarations and published entry points', (
   expect(() => check('../../tests/support/helper.ts')).toThrow('escapes')
 })
 
+test('shared editor fixtures depend only on other fixtures and public exports', () => {
+  const root = path.resolve('packages/editor/engine')
+  const sharedHelpers = path.join(root, 'typescript/tests/helpers')
+  const check = (specifier: string) =>
+    validateDevelopmentDependency({
+      root,
+      file: path.join(sharedHelpers, 'markdown.ts'),
+      specifier,
+      manifest: { name: 'editor-engine' },
+      workspaceExports: new Map(),
+      fixturesRoot: path.resolve('tests/fixtures'),
+      sharedHelpers
+    })
+
+  expect(() => check('./references.js')).not.toThrow()
+  expect(() => check('../../src/types.js')).toThrow('escapes')
+  expect(() => check('../model/helper.js')).toThrow('escapes')
+})
+
 test('shared editor test helpers keep the engine source private', () => {
   const root = path.resolve('packages/editor/vue')
   const check = (specifier: string) =>

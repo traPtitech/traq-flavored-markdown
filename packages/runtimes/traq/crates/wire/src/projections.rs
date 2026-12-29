@@ -1,10 +1,12 @@
 use crate::{
+    ReferenceEmbeddingPlan,
     abi::{self, DocumentOutput, DocumentProjection, ParserOptions, ProcessorOptions},
-    binary::{self, ReplyDocument},
+    binary::REPLIES,
     grammar,
     limits::MAX_PROJECTION_JOBS,
 };
 use markdown_ast::Document;
+use markdown_runtime_wire::binary::ReplyDocument;
 use markdown_runtime_wire::{Error, ParseMode};
 use serde::Serialize;
 use std::{
@@ -13,8 +15,8 @@ use std::{
 };
 use traq_markdown_grammar::CompiledRules;
 use traq_markdown_processing::{
+    embedding,
     extraction::{MessageExtraction, MessageExtractor},
-    presets::traq::embedding::{self, ReferenceEmbeddingPlan},
     rendering::PlainTextRenderer,
 };
 
@@ -53,9 +55,8 @@ impl Consumer {
                 .extract(document)
                 .map(|value| ProjectionResult::MessageExtraction(Box::new(value))),
             Self::PlainText(renderer) => renderer.render(document).map(ProjectionResult::Text),
-            Self::PlanReferenceEmbedding => {
-                embedding::plan(document).map(ProjectionResult::ReferenceEmbeddingPlan)
-            }
+            Self::PlanReferenceEmbedding => ReferenceEmbeddingPlan::project(document)
+                .map(ProjectionResult::ReferenceEmbeddingPlan),
             Self::UnembedReferences => embedding::unembed(document).map(ProjectionResult::Text),
         };
 
@@ -76,13 +77,13 @@ impl ProjectionConsumers {
     pub fn prepare(&mut self, options: ParserOptions) -> Result<ProjectionPlan, Error> {
         Ok(ProjectionPlan {
             document: options.document,
-            processor: self.prepare_jobs(&options.jobs)?,
+            processor: self.prepare_jobs(options.jobs)?,
         })
     }
 
     fn prepare_jobs(
         &mut self,
-        requests: &[DocumentProjection],
+        mut requests: Vec<DocumentProjection>,
     ) -> Result<DocumentProcessor, Error> {
         self.shared
             .retain(|_, consumer| consumer.strong_count() > 0);
@@ -90,6 +91,12 @@ impl ProjectionConsumers {
         let mut distinct = HashMap::new();
         let mut consumers = Vec::new();
         let mut slots = Vec::with_capacity(requests.len());
+
+        for request in &mut requests {
+            if let DocumentProjection::PlainText(options) = request {
+                options.canonicalize();
+            }
+        }
 
         for (index, job) in requests.iter().enumerate() {
             if let Some(&slot) = distinct.get(job) {
@@ -173,7 +180,7 @@ impl ProjectionPlan {
 impl DocumentProcessor {
     pub fn prepare(request: &str) -> Result<Self, Error> {
         let options: ProcessorOptions = serde_json::from_str(request).map_err(Error::request)?;
-        ProjectionConsumers::new().prepare_jobs(&options.jobs)
+        ProjectionConsumers::new().prepare_jobs(options.jobs)
     }
 
     pub fn process(&self, document: &Document) -> Result<Vec<u8>, Error> {
@@ -187,10 +194,10 @@ impl DocumentProcessor {
     ) -> Result<Vec<u8>, Error> {
         if self.slots.len() == self.consumers.len() {
             let results = self.consumers.iter().map(|job| job.project(document));
-            return binary::encode_projections(frame, results);
+            return REPLIES.encode_projections(frame, results);
         }
 
-        binary::encode_repeated(frame, &self.slots, |slot| {
+        REPLIES.encode_repeated(frame, &self.slots, |slot| {
             self.consumers[slot].project(document)
         })
     }
@@ -212,6 +219,20 @@ mod tests {
 
     fn options(jobs: serde_json::Value) -> ParserOptions {
         ParserOptions::decode(&json!({"document": "omit", "jobs": jobs}).to_string()).unwrap()
+    }
+
+    #[test]
+    fn reference_projection_contains_only_ordered_candidates_with_utf8_offsets() {
+        let document = grammar::parse(v1::grammar(), "😀 @A", ParseMode::Inline).unwrap();
+        let result = Consumer::PlanReferenceEmbedding.project(&document).unwrap();
+
+        assert_eq!(
+            serde_json::to_value(result).unwrap(),
+            json!({"candidates": [
+                {"start": 5, "end": 7, "raw": "@A", "name": "a", "kind": "user"},
+                {"start": 5, "end": 7, "raw": "@A", "name": "a", "kind": "group"}
+            ]})
+        );
     }
 
     #[test]
@@ -244,16 +265,22 @@ mod tests {
 
         for slots in [1, 2, 16] {
             let jobs = vec![job.clone(); slots];
-            let prepare = || ProjectionConsumers::new().prepare_jobs(&jobs).unwrap();
+            let prepare = || {
+                ProjectionConsumers::new()
+                    .prepare_jobs(jobs.clone())
+                    .unwrap()
+            };
             let processor = prepare();
             let prepare_ns = measure(prepare);
             let project_ns = measure(|| consumer.project(black_box(&document)).unwrap());
             let encode_ns = measure(|| {
-                binary::encode_projections(None, (0..slots).map(|_| Ok(&value))).unwrap()
+                REPLIES
+                    .encode_projections(None, (0..slots).map(|_| Ok(&value)))
+                    .unwrap()
             });
             let independent_ns = measure(|| {
                 let results = (0..slots).map(|_| consumer.project(black_box(&document)));
-                binary::encode_projections(None, results).unwrap()
+                REPLIES.encode_projections(None, results).unwrap()
             });
             let total_ns = measure(|| processor.process(black_box(&document)).unwrap());
 
@@ -279,11 +306,12 @@ mod tests {
             (ParseMode::Inline, "**次**", "次"),
         ] {
             let parsed = grammar::parse_with_syntax(grammar, source, mode).unwrap();
-            let expected = binary::encode_projections(
-                Some(ReplyDocument::WithSyntax(&parsed)),
-                [Ok(text), Ok(source)],
-            )
-            .unwrap();
+            let expected = REPLIES
+                .encode_projections(
+                    Some(ReplyDocument::WithSyntax(&parsed)),
+                    [Ok(text), Ok(source)],
+                )
+                .unwrap();
             assert_eq!(plan.execute(grammar, source, mode).unwrap(), expected);
         }
     }
@@ -291,37 +319,42 @@ mod tests {
     #[test]
     fn repeated_slots_copy_only_completed_results_within_the_reply_budget() {
         let mut calls = Vec::new();
-        let bytes = binary::encode_repeated(None, &[0, 1, 0, 0, 1], |slot| {
-            calls.push(slot);
-            Ok(["日\n", "😀"][slot])
-        })
-        .unwrap();
+        let bytes = REPLIES
+            .encode_repeated(None, &[0, 1, 0, 0, 1], |slot| {
+                calls.push(slot);
+                Ok(["日\n", "😀"][slot])
+            })
+            .unwrap();
 
         assert_eq!(calls, [0, 1]);
         assert_eq!(
             bytes,
-            binary::encode_projections(
-                None,
-                [Ok("日\n"), Ok("😀"), Ok("日\n"), Ok("日\n"), Ok("😀")]
-            )
-            .unwrap()
+            REPLIES
+                .encode_projections(
+                    None,
+                    [Ok("日\n"), Ok("😀"), Ok("日\n"), Ok("日\n"), Ok("😀")]
+                )
+                .unwrap()
         );
 
         let mut calls = Vec::new();
-        let error = binary::encode_repeated(None, &[0, 0, 1, 2], |slot| {
-            calls.push(slot);
-            if slot == 1 {
-                return Err(Error::request("invalid slot"));
-            }
+        let error = REPLIES
+            .encode_repeated(None, &[0, 0, 1, 2], |slot| {
+                calls.push(slot);
+                if slot == 1 {
+                    return Err(Error::request("invalid slot"));
+                }
 
-            Ok("ok")
-        })
-        .unwrap_err();
+                Ok("ok")
+            })
+            .unwrap_err();
         assert_eq!(calls, [0, 1]);
         assert_eq!(error.message, "invalid slot");
 
         let large = "x".repeat(crate::limits::MAX_OUTPUT / 2);
-        let error = binary::encode_repeated(None, &[0, 0], |_| Ok(&large)).unwrap_err();
+        let error = REPLIES
+            .encode_repeated(None, &[0, 0], |_| Ok(&large))
+            .unwrap_err();
         assert_eq!(error.resource.as_deref(), Some("output_bytes"));
     }
 
@@ -354,8 +387,9 @@ mod tests {
         let output = first
             .execute(v1::grammar(), "**first**", ParseMode::Inline)
             .unwrap();
-        let expected =
-            binary::encode_projections(None, [Ok("first"), Ok("**first**"), Ok("first")]).unwrap();
+        let expected = REPLIES
+            .encode_projections(None, [Ok("first"), Ok("**first**"), Ok("first")])
+            .unwrap();
         assert_eq!(output, expected);
     }
 
@@ -392,6 +426,27 @@ mod tests {
             plan.execute(v1::grammar(), "hello", ParseMode::Document)
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn plain_text_cache_keys_use_effective_settings() {
+        let mut consumers = ProjectionConsumers::new();
+        let jobs = json!([
+            {"kind": "plainText", "options": {}},
+            {"kind": "plainText", "options": {
+                "lineBreaks": "collapse",
+                "attachmentLabel": "[添付ファイル]",
+                "citationLabel": "[引用メッセージ]"
+            }},
+            {"kind": "plainText", "options": {"whitespace": "preserve"}},
+            {"kind": "plainText", "options": {"whitespace": "preserve", "lineBreaks": "preserve"}},
+            {"kind": "plainText", "options": {"whitespace": "preserve", "lineBreaks": "collapse"}},
+            {"kind": "plainText", "options": {"attachmentLabel": ""}}
+        ]);
+
+        let plan = consumers.prepare(options(jobs)).unwrap();
+
+        assert_eq!(plan.processor.slots, [0, 0, 1, 1, 2, 3]);
     }
 
     #[test]

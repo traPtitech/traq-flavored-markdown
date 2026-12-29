@@ -135,9 +135,9 @@ bun run build:corpus
 After changing a Rust contract, run `bun run generate`, review the generated diff,
 then run `bun run check`. The SDK generator exports the shared parser contract
 to `target/parser-contract/contracts.json` through the `markdown-runtime-abi-wasm`
-crate. The traQ runtime generator exports its assembled contract separately to
-`target/node-contracts/contracts.json`. The same export writes the minimal,
-CommonMark and traQ v1 selections to `recipes.json` for the host bindings.
+crate. The traQ profile generator runs `export-traq-recipes` to resolve the minimal,
+CommonMark and traQ v1 selections for the host bindings. The traQ runtime
+generator exports its assembled contract to `target/node-contracts/contracts.json`.
 The build checks each requested package's
 bindings in a temporary directory. Use `generate:bindings` for source-only work.
 
@@ -153,7 +153,7 @@ modules. It resolves their release version to this checkout. Run
 `bun run check:go-mod-tidy` to check each manifest before publication.
 
 `bun run check:architecture` checks dependencies against the owners and crate
-restrictions in `tools/workspace/descriptor.ts`. It reads npm manifests,
+restrictions in `tools/workspace/descriptor.ts` and `tools/workspace/crate-policy.ts`. It reads npm manifests,
 production imports from `go list`, Cargo metadata and the Gradle project
 dependencies of each Kotlin target's main source sets. Run
 `./gradlew :checkKotlinArchitecture` for just the Kotlin checks.

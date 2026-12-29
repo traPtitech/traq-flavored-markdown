@@ -1,11 +1,11 @@
 import { Extension } from '@tiptap/core'
-import { isHistoryTransaction } from '@tiptap/pm/history'
 import { type EditorState, Plugin, type Transaction } from '@tiptap/pm/state'
 
 import type { EditorReferences, ReferenceCodec } from '../../types.js'
 import { documentAnalysisResult } from '../markdown/analysis.js'
 import { getMarkdownServices, refreshMarkdown } from '../markdown/services.js'
-import { contentToParts, scanInput } from './document.js'
+import { documentProjection, scanInput } from './document.js'
+import { changeOrigin } from './history.js'
 import { inputLifecycleKey, inputLifecycleMetadata } from './lifecycle.js'
 import { StoredReference, readReferenceAttrs } from './referenceAttrs.js'
 
@@ -52,8 +52,12 @@ function recoverReferences<R>(state: EditorState, codec: ReferenceCodec<R>) {
 }
 
 // External replacements already scanned the source. History restores the original scan state.
-const needsScan = (tr: Transaction) =>
-  tr.docChanged && !tr.getMeta('preventUpdate') && !isHistoryTransaction(tr)
+const needsScan = (transaction: Transaction) => {
+  if (!transaction.docChanged) return false
+
+  const origin = changeOrigin(transaction)
+  return origin !== 'external' && origin !== 'history'
+}
 
 const deferredReferencesPlugin = <R>(codec: ReferenceCodec<R>) =>
   new Plugin<boolean>({
@@ -112,7 +116,7 @@ export const createReferenceNormalizationExtension = <R>(
               return null
             }
 
-            const parts = contentToParts<R>(state.doc)
+            const { parts } = documentProjection<R>(state.doc)
             if (!parts.some(part => part.type === 'reference')) return null
 
             const services = getMarkdownServices(state)

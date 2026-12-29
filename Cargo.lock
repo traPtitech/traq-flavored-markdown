@@ -482,6 +482,7 @@ dependencies = [
  "markdown-runtime-wire",
  "schemars",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -501,6 +502,7 @@ dependencies = [
  "markdown-runtime-frame",
  "schemars",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -521,7 +523,6 @@ dependencies = [
  "markdown-commonmark-contracts",
  "markdown-commonmark-features",
  "markdown-extensions-contracts",
- "markdown-extensions-syntax",
  "markdown-grammar",
  "markdown-output",
  "markdown-parser",
@@ -931,8 +932,6 @@ dependencies = [
  "markdown-extensions-contracts",
  "markdown-output",
  "markdown-traq-contracts",
- "serde",
- "serde_json",
  "traq-markdown-grammar",
  "traq-markdown-processing",
 ]
@@ -976,6 +975,7 @@ dependencies = [
  "markdown-traq-contracts",
  "markdown-traq-syntax",
  "markdown-traq-text",
+ "serde_json",
 ]
 
 [[package]]
@@ -1057,6 +1057,7 @@ dependencies = [
  "markdown-runtime",
  "markdown-runtime-frame",
  "markdown-runtime-wire",
+ "markdown-traq-contracts",
  "schemars",
  "serde",
  "serde_json",

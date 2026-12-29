@@ -5,20 +5,17 @@
 use markdown_definitions::FeatureContract;
 
 #[cfg(feature = "syntax")]
-mod linkify;
-
-#[cfg(feature = "syntax")]
 pub mod plugins;
 
 mod profiles;
-mod table;
+mod registry;
 
 #[cfg(feature = "syntax")]
-pub use linkify::syntax as traq_linkify_syntax;
-pub use profiles::{GrammarProfile, TextProfile};
+pub use markdown_extensions_syntax::linkify_syntax as traq_linkify_syntax;
+pub use profiles::{GrammarProfile, TextProfile, UnknownPreset};
 #[cfg(feature = "syntax")]
 pub use profiles::{minimal, syntax_catalog, v1};
-pub use table::{FeatureId, all};
+pub use registry::{FeatureId, all};
 
 #[cfg(feature = "text")]
 mod text;

@@ -1,12 +1,9 @@
 import {
-  FlatInput,
-  createDocument,
+  type DocumentSchema,
+  type NodeVariant,
   documentLimits
-} from '@traq-flavored-markdown/core/spi'
-import type {
-  DocumentSchema,
-  NodeVariant
-} from '@traq-flavored-markdown/core/spi'
+} from '@traq-flavored-markdown/core'
+import { FlatInput, createDocument } from '@traq-flavored-markdown/core/spi'
 
 import { operations } from '../generated/abi.js'
 import { compileSession } from './compiled.js'
@@ -18,7 +15,7 @@ import { checkConfiguration, createRequestCodecs } from './operation-codecs.js'
 import { prepareProcessor } from './processor.js'
 import { createTransport, extensionSession } from './transport.js'
 import type {
-  Runtime,
+  RuntimeImplementation,
   RuntimeOptions,
   WasmExports,
   WasmOperation,
@@ -30,7 +27,7 @@ export async function createRuntime<V extends NodeVariant>(
   bytes: Uint8Array | WebAssembly.Module,
   schema: DocumentSchema<V>,
   options: RuntimeOptions = {}
-): Promise<Runtime<V>> {
+): Promise<RuntimeImplementation<V>> {
   const compiled =
     bytes instanceof WebAssembly.Module ? bytes : await compileRuntime(bytes)
   let module: WebAssembly.Module | undefined = compiled
@@ -62,7 +59,7 @@ export async function createRuntime<V extends NodeVariant>(
   const decodeConfiguration = (value: unknown) =>
     checkConfiguration(value, metadata.contractId)
 
-  const openExtensionTransport: Runtime<V>['openExtension'] = (
+  const openExtensionTransport: RuntimeImplementation<V>['openExtension'] = (
     extension,
     configure,
     options
@@ -76,18 +73,14 @@ export async function createRuntime<V extends NodeVariant>(
     )
   }
 
-  const runtime: Runtime<V> = {
+  const runtime: RuntimeImplementation<V> = {
     schema,
-    snapshotConfiguration,
     get capabilities() {
       return {
         catalog: structuredClone(metadata.catalog),
         limits: { ...metadata.limits },
         extensions: [...extensionNames]
       }
-    },
-    checkOpen(operation) {
-      assertOpen(operation)
     },
     [Symbol.dispose]() {
       runtime.dispose()
@@ -102,7 +95,8 @@ export async function createRuntime<V extends NodeVariant>(
 
     compile(grammar) {
       return compileSession({
-        runtime,
+        schema,
+        snapshotConfiguration,
         transport: openGrammar(grammar),
         limits: snapshotLimits,
         decodeConfiguration,
@@ -114,7 +108,8 @@ export async function createRuntime<V extends NodeVariant>(
     prepare(output) {
       return prepareProcessor(
         {
-          runtime,
+          schema,
+          checkRuntimeOpen: assertOpen,
           validateDocument,
           requireExtensionExport,
           openExtensionTransport
@@ -207,7 +202,7 @@ export async function compileRuntime(
   } catch (cause) {
     throw new MarkdownError(
       { code: 'transport_error', message: 'Unable to compile Wasm' },
-      undefined,
+      'compileRuntime',
       cause
     )
   }

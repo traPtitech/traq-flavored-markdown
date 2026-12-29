@@ -1,0 +1,47 @@
+[
+  {
+    "id": "01234567-89ab-cdef-0123-456789abcdef",
+    "canonical": "01234567-89ab-cdef-0123-456789abcdef"
+  },
+  {
+    "id": "01234567-89AB-CDEF-0123-456789ABCDEF",
+    "canonical": "01234567-89ab-cdef-0123-456789abcdef"
+  },
+  {
+    "id": "0123456789ABCDEF0123456789abcdef",
+    "canonical": "01234567-89ab-cdef-0123-456789abcdef"
+  },
+  {
+    "id": "{01234567-89AB-cdef-0123-456789ABCDEF}",
+    "canonical": "01234567-89ab-cdef-0123-456789abcdef"
+  },
+  {
+    "id": "{0123456789ABCDEF0123456789abcdef}",
+    "canonical": "01234567-89ab-cdef-0123-456789abcdef"
+  },
+  {
+    "id": "urn:uuid:01234567-89AB-cdef-0123-456789ABCDEF",
+    "canonical": "01234567-89ab-cdef-0123-456789abcdef"
+  },
+  {
+    "id": "urn:uuid:0123456789ABCDEF0123456789abcdef",
+    "canonical": "01234567-89ab-cdef-0123-456789abcdef"
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000000",
+    "canonical": "00000000-0000-0000-0000-000000000000"
+  },
+  { "id": "", "canonical": null },
+  { "id": "alice", "canonical": null },
+  { "id": "0123456789abcdef0123456789abcde", "canonical": null },
+  { "id": "0123456789abcdef0123456789abcdef0", "canonical": null },
+  { "id": "01234567-89ab-cdef-0123-456789abcdeX", "canonical": null },
+  { "id": "0123456-789ab-cdef-0123-456789abcdef", "canonical": null },
+  { "id": "0123456789abcdef0123456789abcde０", "canonical": null },
+  { "id": "0123456789abcdef0123456789abcde-", "canonical": null },
+  { "id": " 01234567-89ab-cdef-0123-456789abcdef", "canonical": null },
+  { "id": "01234567-89ab-cdef-0123-456789abcdef\n", "canonical": null },
+  { "id": "(01234567-89ab-cdef-0123-456789abcdef)", "canonical": null },
+  { "id": "URN:UUID:01234567-89ab-cdef-0123-456789abcdef", "canonical": null },
+  { "id": "urn:uuid:{0123456789abcdef0123456789abcdef}", "canonical": null }
+]

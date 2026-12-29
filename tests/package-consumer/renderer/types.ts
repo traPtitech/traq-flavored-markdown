@@ -16,6 +16,7 @@ import {
   dom,
   trustedHTML
 } from '@traq-flavored-markdown/traq/adapters'
+import type { SynchronousSerializer } from '@traq-flavored-markdown/traq/renderer'
 
 import * as rendering from '../../support/traq-markdown.ts'
 import { createRuntime } from '../../support/traq-markdown.ts'
@@ -23,6 +24,27 @@ import { createRuntime } from '../../support/traq-markdown.ts'
 const runtime = await createRuntime(new Uint8Array())
 using grammar = runtime.compile(v1)
 using parser = grammar.withOutput(createAst(rendering.schema))
+
+// @ts-expect-error A renderer's output must be synchronous.
+rendering.createHtmlRenderer({ serialize: async markup => markup })
+// @ts-expect-error Message views share the same synchronous output contract.
+rendering.createMessageRenderers({ serialize: async markup => markup })
+declare const sometimesAsync: (markup: string) => string | Promise<string>
+// @ts-expect-error Every possible result must be synchronous.
+rendering.createHtmlRenderer({ serialize: sometimesAsync })
+
+function wrap<T>(serialize: SynchronousSerializer<T>) {
+  return rendering.createHtmlRenderer<T>({ serialize })
+}
+
+const length: number = wrap(markup => markup.length).render(
+  parser.parse('text')
+)
+
+void length
+// @ts-expect-error Generic wrappers preserve the synchronous constraint.
+wrap(async markup => markup)
+
 const view = rendering.createHtmlRenderer()
 const result: string = view.render(parser.parse('text'))
 

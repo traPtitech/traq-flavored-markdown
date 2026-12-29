@@ -30,7 +30,7 @@ type NodeContract = {
 
 type NodeManifest = { nodes: Record<string, NodeContract> }
 
-type DocumentLimits = {
+export type DocumentLimits = {
   sourceBytes: number
   payloadBytes: number
   nodes: number
@@ -126,6 +126,29 @@ function operationResult(value: unknown, path: string): OperationResult {
   }
 
   return value
+}
+
+export type OperationRole = Pick<Operation, 'input' | 'params' | 'result'>
+
+export function parseOperationRole(
+  value: unknown,
+  path: string
+): OperationRole {
+  const operation = record(value, path)
+
+  if (
+    operation.input !== 'text' &&
+    operation.input !== 'json' &&
+    operation.input !== 'document'
+  ) {
+    invalid(path + '.input')
+  }
+
+  return {
+    input: operation.input,
+    params: wasmTypes(operation.params, path + '.params'),
+    result: operationResult(operation.result, path + '.result')
+  }
 }
 
 const nodeRoles = ['block', 'inline', 'structural', 'opaque'] as const
@@ -282,15 +305,7 @@ function parseProtocol(
       operations: entries(abi.operations, '$.abi.operations', (value, path) => {
         const operation = record(value, path)
 
-        if (
-          operation.input !== 'text' &&
-          operation.input !== 'json' &&
-          operation.input !== 'document'
-        ) {
-          invalid(path + '.input')
-        }
-
-        const result = operationResult(operation.result, path + '.result')
+        const { input, params, result } = parseOperationRole(operation, path)
         const configuration = boolean(
           operation.configuration,
           path + '.configuration'
@@ -305,8 +320,8 @@ function parseProtocol(
             ? {}
             : { native: boolean(operation.native, path + '.native') }),
           export: string(operation.export, path + '.export'),
-          input: operation.input,
-          params: wasmTypes(operation.params, path + '.params'),
+          input,
+          params,
           ...(result === 'configuration'
             ? { result, configuration: true as const }
             : { result, configuration: false as const }),
@@ -416,7 +431,11 @@ export function parseArtifactManifest(value: unknown): ArtifactManifest {
   return {
     ...metadata,
     nodes,
-    payloadLayout: parsePayloadLayout(input.payloadLayout, nodes),
+    payloadLayout: parsePayloadLayout(
+      input.payloadLayout,
+      nodes,
+      documentFormat
+    ),
     documentFormat,
     ...(catalog && {
       grammarCatalog: {

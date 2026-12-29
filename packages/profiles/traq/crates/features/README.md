@@ -12,13 +12,15 @@ from the [standard order](../../../standard/crates/features/src/lib.rs).
 [`commonmark()` grammar](../../../commonmark/crates/features/src/lib.rs)
 under the `commonmark` order.
 
-`syntax_catalog()` combines the [feature table](src/table.rs) with individual
+`syntax_catalog()` combines the [feature table](src/registry.rs) with individual
 CommonMark syntax plugins that share the core node contracts. It registers
 both orders and the supported plugin variants. `TextProfile` selects the
 features that supply plain-text rendering.
 
 The default build depends on definitions and payload contract crates. Enable
-`syntax` for grammar assembly or `text` for plain-text assembly.
+`syntax` for grammar assembly or `text` for plain-text assembly. The `contracts`
+feature enables the [recipe exporter](src/bin/export-traq-recipes.rs) for
+TypeScript, Go and Kotlin bindings.
 
 `GrammarProfile::grammar_builder()` assembles syntax. Processing presets retain
 application-specific link and reference overrides. Both native grammar presets

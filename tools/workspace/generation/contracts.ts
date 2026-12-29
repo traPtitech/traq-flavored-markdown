@@ -4,8 +4,12 @@ import { commonmarkSyntax } from '../../contracts/emitters/commonmark-syntax.ts'
 import { goFrame } from '../../contracts/emitters/frame.ts'
 import { goNodes as contractGoNodes } from '../../contracts/emitters/go.ts'
 import { kotlinContracts } from '../../contracts/emitters/kotlin.ts'
+import {
+  goLimits,
+  kotlinLimits,
+  tsLimits
+} from '../../contracts/emitters/limits.ts'
 import { nodeFiles } from '../../contracts/emitters/nodes.ts'
-import { block, lines, sourceFile } from '../../contracts/emitters/source.ts'
 import { spoilerOptions } from '../../contracts/emitters/spoiler-options.ts'
 import { readManifest, runCommand } from '../../contracts/io/io.ts'
 import { OutputManifest } from '../../contracts/io/output-manifest.ts'
@@ -59,46 +63,14 @@ export async function planCoreContracts() {
   plan.add(
     'core',
     kotlinSource('core', 'core/GeneratedLimits.kt'),
-    sourceFile(
-      lines(
-        '// Generated from Rust AST validation defaults. Do not edit.',
-        'package jp.traq.markdown.core'
-      ),
-      `val documentLimits = DocumentLimits(sourceBytes = ${limits.sourceBytes}, payloadBytes = ${limits.payloadBytes}, nodes = ${limits.nodes}, depth = ${limits.depth})`
-    )
+    kotlinLimits(limits)
   )
-
   plan.add(
     'core',
     'packages/core/typescript/src/generated/limits.ts',
-    sourceFile(
-      lines(
-        '// Generated from Rust AST validation defaults. Do not edit.',
-        `export const documentLimits = Object.freeze(${JSON.stringify(limits)} as const)`
-      )
-    )
+    tsLimits(limits)
   )
-
-  plan.add(
-    'core',
-    'packages/core/go/ast/generated_limits.go',
-    sourceFile(
-      lines(
-        '// Code generated from Rust AST validation defaults. DO NOT EDIT.',
-        'package ast'
-      ),
-      block(
-        'const (',
-        lines(
-          `maxSourceBytes = ${limits.sourceBytes}`,
-          `maxJSONBytes = ${limits.payloadBytes}`,
-          `maxDocumentNodes = ${limits.nodes}`,
-          `maxDocumentDepth = ${limits.depth}`
-        ),
-        ')'
-      )
-    )
-  )
+  plan.add('core', 'packages/core/go/ast/generated_limits.go', goLimits(limits))
 
   plan.add(
     'core',

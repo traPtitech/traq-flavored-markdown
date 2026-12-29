@@ -30,8 +30,11 @@ class ProjectionTest {
     fun standaloneOutputsRejectAnOversizedOrigin() {
         val origin = Origin("x".repeat(MAX_ORIGIN_BYTES.toInt() + 1))
 
-        for (create in listOf<() -> Any>({ plainText(origin) }, { extractMessage(origin) })) {
+        val outputs = listOf("plainText" to { plainText(origin) }, "extractMessage" to { extractMessage(origin) })
+
+        for ((operation, create) in outputs) {
             val failure = assertFailsWith<MarkdownException> { create() }
+            assertEquals(operation, failure.operation)
             assertEquals(ErrorCode.RESOURCE_LIMIT, failure.error.code)
             assertEquals("origin_bytes", failure.error.resource)
         }
@@ -249,11 +252,16 @@ class ProjectionTest {
         withRuntime { runtime ->
             val parser = runtime.compile(v1).withOutput(references.embeddingPlan)
             val candidates = parser.parseInline("😀 @alice").candidates
-            assertEquals(listOf(ReferenceKind.USER, ReferenceKind.GROUP), candidates.map { it.kind })
+            val prefixes = listOf("@alice", "@alic", "@ali", "@al", "@a")
+            assertEquals(prefixes.size * 2, candidates.size)
 
-            for (candidate in candidates) {
-                assertEquals(Span(5, 11), candidate.span)
-                assertEquals("@alice", candidate.raw)
+            for ((prefix, pair) in prefixes.zip(candidates.chunked(2))) {
+                assertEquals(listOf(ReferenceKind.USER, ReferenceKind.GROUP), pair.map { it.kind })
+
+                for (candidate in pair) {
+                    assertEquals(Span(5, 5 + prefix.length), candidate.span)
+                    assertEquals(prefix, candidate.raw)
+                }
             }
         }
 
@@ -274,13 +282,13 @@ class ProjectionTest {
     }
 
     @Test
-    fun preservesSourceBytesAndEscapesResolvedIdentifiers() {
+    fun preservesSourceBytesAndAuthoredUuidSpelling() {
         val source = "\uFEFF@a\r\n\u0000"
         val candidate = """{"start":3,"end":5,"kind":"user","name":"a","raw":"@a"}"""
         val plan = decodeCandidates(candidate, source)
 
-        val id = "a&b<c>\u2028\\u2029"
-        val expected = "\uFEFF" + """!{"type":"user","raw":"@a","id":"a&b<c>${'\u2028'}\\u2029"}""" + "\r\n\u0000"
+        val id = "urn:uuid:00000000-0000-0000-0000-000000000001"
+        val expected = "\uFEFF" + """!{"type":"user","raw":"@a","id":"$id"}""" + "\r\n\u0000"
 
         assertEquals(expected, plan.apply { _, _ -> id })
     }

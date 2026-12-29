@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { parsePayloadLayout } from '../model/binary.ts'
 import {
   parseArtifactManifest,
   parseArtifactMetadata,
@@ -24,6 +25,8 @@ test('frame declarations preserve field order and reject unsupported encodings',
     float: 'f32',
     root: 65536,
     sourceText: -1,
+    maxLayoutDepth: 0,
+    maxLayoutKinds: 65_535,
     externalSource: 0x1_0000_0000,
     markers: ['open', 'open'],
     header: [
@@ -39,6 +42,22 @@ test('frame declarations preserve field order and reject unsupported encodings',
       '$.documentFormat.' + key
     )
   }
+})
+
+test('layout depth counts the root and the referenced value once', () => {
+  const nodes = {
+    item: {
+      schema: schema('Item', object({ value: ref('Value') }), [
+        { name: 'Value', shape: { kind: 'string' } }
+      ])
+    }
+  }
+  const payload = [['item', { object: [['value', 'string']] }]] as const
+  const parse = (maxLayoutDepth: number) =>
+    parsePayloadLayout(payload, nodes, { ...documentFormat, maxLayoutDepth })
+
+  expect(parse(2)).toEqual(payload)
+  expect(() => parse(1)).toThrow('$.payloadLayout')
 })
 
 test('parent constraints are nonempty, unique and independent of declaration order', () => {

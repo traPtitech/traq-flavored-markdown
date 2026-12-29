@@ -3,7 +3,7 @@ import { afterEach } from 'vitest'
 
 import { inputExtensions } from '../../src/internal/editor.js'
 import {
-  readInputDocument,
+  documentProjection,
   sourceToContent
 } from '../../src/internal/input/document.js'
 import { type TestReference, referenceCodec } from '../helpers/references.js'
@@ -32,7 +32,8 @@ export const createInputEditor = (
   return editor
 }
 
-export const readSource = (editor: Editor) => readInputDocument(editor)
+export const readSource = (editor: Editor) =>
+  documentProjection(editor.state.doc).source
 
 export const pressKey = (
   editor: Editor,

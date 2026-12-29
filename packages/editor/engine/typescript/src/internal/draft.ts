@@ -5,11 +5,13 @@ import type {
   EditorContentValue,
   EditorEdit,
   EditorSnapshot,
+  InputPart,
   ProjectedRange,
   ReferenceCodec
 } from '../types.js'
 import { replaceInput } from './input/commands.js'
 import {
+  type DocumentRange,
   checkedProjectedToDocumentRange,
   toDocumentPosition
 } from './input/coordinates.js'
@@ -88,7 +90,18 @@ export function createDraft<R>(
 
   return {
     edit: Object.freeze(edit),
-    transaction,
+    paste(parts: readonly InputPart<R>[], range: DocumentRange) {
+      replaceInput(transaction, range, parts, codec, singleLine, 'paste')
+    },
+    result() {
+      if (!transaction.doc.eq(state.doc)) return transaction
+      if (transaction.selection.eq(state.selection)) return
+      if (!transaction.docChanged) return transaction
+
+      // Cancelling intermediate steps must preserve Redo and pending paste positions.
+      const selection = transaction.selection.getBookmark().resolve(state.doc)
+      return state.tr.setSelection(selection)
+    },
     close() {
       open = false
     }

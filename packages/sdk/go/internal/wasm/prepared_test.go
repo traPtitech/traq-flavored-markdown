@@ -25,6 +25,20 @@ const (
 	options    = `{"document":"omit","jobs":[]}`
 )
 
+func TestProjectionRolesRejectMatchingDescriptorsWithWrongParameterTypes(t *testing.T) {
+	ops := testParserOps
+	ops.Parse.Params = []string{"i32", "i64"}
+	exports := map[string]Signature{}
+
+	for _, op := range []Operation{ops.Prepare, ops.Parse, ops.Drop} {
+		exports[op.Export] = Signature{Params: op.Params, Results: []string{"i32"}}
+	}
+
+	if err := ops.validate(exports); err == nil {
+		t.Fatal("expected the host to require two i32 parameters for parsing")
+	}
+}
+
 type parserCall struct {
 	export string
 	id     uint32

@@ -1,5 +1,9 @@
 [
   {
+    "name": "null catalog", "valid": false,
+    "layout": null
+  },
+  {
     "name": "empty catalog", "valid": true,
     "layout": []
   },
@@ -46,5 +50,57 @@
   {
     "name": "source text field missing", "valid": false,
     "layout": [["text", {"object": [["value", "string"]]}]], "sourceText": {"kind": "text", "field": "missing"}
+  },
+  {
+    "name": "JavaScript property names", "valid": true,
+    "layout": [["node", {"object": [["__proto__", "string"], ["constructor", "uint"], ["toString", "boolean"]]}]]
+  },
+  {
+    "name": "nested choice", "valid": true,
+    "layout": [["node", {"array": {"nullable": {"choice": [{"object": [["kind", {"literal": "a"}]]}, {"object": [["kind", {"literal": "b"}]]}]}}}]]
+  },
+  {
+    "name": "empty choice", "valid": false,
+    "layout": [["node", {"choice": []}]]
+  },
+  {
+    "name": "non-record choice", "valid": false,
+    "layout": [["node", {"choice": [{"literal": "a"}]}]]
+  },
+  {
+    "name": "non-literal tag", "valid": false,
+    "layout": [["node", {"choice": [{"object": [["kind", "string"]]}]}]]
+  },
+  {
+    "name": "empty tag", "valid": false,
+    "layout": [["node", {"choice": [{"object": [["kind", {"literal": ""}]]}]}]]
+  },
+  {
+    "name": "duplicate tag field", "valid": false,
+    "layout": [["node", {"choice": [{"object": [["kind", {"literal": "a"}], ["kind", "string"]]}]}]]
+  },
+  {
+    "name": "ambiguous tag", "valid": false,
+    "layout": [["node", {"choice": [{"object": [["kind", {"literal": "a"}], ["type", {"literal": "b"}]]}]}]]
+  },
+  {
+    "name": "inconsistent tag names", "valid": false,
+    "layout": [["node", {"choice": [{"object": [["kind", {"literal": "a"}]]}, {"object": [["type", {"literal": "b"}]]}]}]]
+  },
+  {
+    "name": "duplicate tag value", "valid": false,
+    "layout": [["node", {"choice": [{"object": [["kind", {"literal": "a"}]]}, {"object": [["kind", {"literal": "a"}]]}]}]]
+  },
+  {
+    "name": "nested tag only", "valid": false,
+    "layout": [["node", {"choice": [{"object": [["nested", {"object": [["kind", {"literal": "a"}]]}]]}]}]]
+  },
+  {
+    "name": "non-string source text", "valid": false,
+    "layout": [["node", {"object": [["value", {"nullable": "string"}]]}]], "sourceText": {"kind": "node", "field": "value"}
+  },
+  {
+    "name": "extra source text field", "valid": false,
+    "layout": [["node", {"object": [["value", "string"], ["other", "uint"]]}]], "sourceText": {"kind": "node", "field": "value"}
   }
 ]

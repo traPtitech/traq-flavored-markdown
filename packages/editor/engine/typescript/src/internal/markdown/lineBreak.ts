@@ -1,4 +1,3 @@
-import { closeHistory } from '@tiptap/pm/history'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { planLineBreak } from '@traq-flavored-markdown/editor-core'
 
@@ -8,13 +7,11 @@ import {
   documentToProjectedRange,
   toDocumentPosition
 } from '../input/coordinates.js'
-import { editorTextBetween } from '../input/text.js'
+import { documentProjection } from '../input/document.js'
 import { analyzeEditorProbe, currentAnalysisFailure } from './analysis.js'
 import { markdownListMetadata } from './listInput.js'
 import { applyMarkdownPlan } from './operations.js'
 import { requireMarkdownServices } from './services.js'
-
-export type { MarkdownLineBreakOptions } from '../../types.js'
 
 function isResourceLimit(cause: unknown) {
   return (
@@ -25,20 +22,13 @@ function isResourceLimit(cause: unknown) {
   )
 }
 
-export const markdownLineBreak = (
-  state: EditorState,
-  options: MarkdownLineBreakOptions = {}
-) => {
-  return applyMarkdownLineBreak(state, closeHistory(state.tr), options)
-}
-
 export function applyMarkdownLineBreak(
   state: EditorState,
   transaction: Transaction,
   options: MarkdownLineBreakOptions = {}
 ) {
   const { doc, selection } = transaction
-  const source = editorTextBetween(doc)
+  const source = documentProjection(doc).projectedText
   const services = requireMarkdownServices(state)
   let plan
   let probing = false

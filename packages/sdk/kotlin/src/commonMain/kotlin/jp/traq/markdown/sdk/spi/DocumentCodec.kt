@@ -5,9 +5,6 @@ package jp.traq.markdown.sdk.spi
 import jp.traq.markdown.core.Document
 import jp.traq.markdown.core.DocumentSchema
 import jp.traq.markdown.core.ValidationError
-import jp.traq.markdown.sdk.ErrorCode
-import jp.traq.markdown.sdk.MarkdownError
-import jp.traq.markdown.sdk.MarkdownException
 import jp.traq.markdown.sdk.SyntaxDocument
 import jp.traq.markdown.sdk.internal.*
 import kotlinx.serialization.json.JsonArray
@@ -31,27 +28,7 @@ class DocumentCodec internal constructor(
         try {
             document.validateFor(binary.schema)
         } catch (error: ValidationError) {
-            val code =
-                when (error.code) {
-                    ValidationError.Code.INVALID_DOCUMENT -> ErrorCode.INVALID_DOCUMENT
-                    ValidationError.Code.INVALID_EDIT -> ErrorCode.INVALID_EDIT
-                    ValidationError.Code.INVALID_UTF8 -> ErrorCode.INVALID_UTF8
-                    ValidationError.Code.RESOURCE_LIMIT -> ErrorCode.RESOURCE_LIMIT
-                }
-
-            throw MarkdownException(
-                MarkdownError(
-                    code = code,
-                    message = error.message ?: "Invalid document",
-                    path = error.path,
-                    nodePath = error.nodePath,
-                    span = error.span,
-                    resource = error.resource,
-                    limit = error.limit,
-                    actual = error.actual,
-                ),
-                cause = error,
-            )
+            throw error.asMarkdownException()
         }
     }
 

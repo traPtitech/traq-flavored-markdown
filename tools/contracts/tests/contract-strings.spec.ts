@@ -1,16 +1,10 @@
-import path from 'node:path'
-
-import { pathToFileURL, write } from 'bun'
 import { expect, test } from 'bun:test'
-import ts from 'typescript'
 
-import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
-import { packageRoot } from '../../workspace/paths.ts'
-import { emitTypeScriptValidators } from '../emitters/typescript-validators.ts'
 import { contractModule } from '../model/ir.ts'
 import { parseSchema } from '../model/read-schema.ts'
 import { expandSchema } from '../model/schema.ts'
 import { object, schema } from './fixtures.ts'
+import { loadValidator } from './validator.ts'
 
 test('resolved string contracts preserve bounds and reject malformed constraints', () => {
   const bounded = { kind: 'string', minLength: 2, maxLength: 2 } as const
@@ -51,49 +45,28 @@ test('generated string validators count Unicode scalars rather than bytes, UTF-1
     })
   )
 
-  const generated = emitTypeScriptValidators(
-    [['example::Text', text]],
-    pathToFileURL(
-      path.join(packageRoot('core'), 'typescript', 'src', 'validation.ts')
-    ).href,
-    pathToFileURL(path.join(packageRoot('core'), 'typescript', 'src', 'ast.ts'))
-      .href
-  )
+  const validate = await loadValidator(text)
+  const fields = { lower: '日😀字', upper: '', empty: '' }
 
-  const compiled = ts.transpileModule(generated, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext
-    }
-  }).outputText
+  for (const value of ['ab', '日😀', 'e\u0301']) {
+    expect(validate({ ...fields, value })).toBe(true)
+  }
 
-  await withTempDirectory('traq-string-', async directory => {
-    const filename = path.join(directory, 'text.mjs')
-    await write(filename, compiled)
-    const { definitions } = await import(pathToFileURL(filename).href)
-    const validate = definitions.Text.validateData
-    const fields = { lower: '日😀字', upper: '', empty: '' }
+  for (const value of [
+    '',
+    '日',
+    '😀',
+    'abc',
+    '日😀字',
+    '\ud800x',
+    'x\udc00',
+    null,
+    2
+  ]) {
+    expect(validate({ ...fields, value })).toBe(false)
+  }
 
-    for (const value of ['ab', '日😀', 'e\u0301']) {
-      expect(validate({ ...fields, value })).toBe(true)
-    }
-
-    for (const value of [
-      '',
-      '日',
-      '😀',
-      'abc',
-      '日😀字',
-      '\ud800x',
-      'x\udc00',
-      null,
-      2
-    ]) {
-      expect(validate({ ...fields, value })).toBe(false)
-    }
-
-    expect(validate({ ...fields, value: '日😀', lower: '😀' })).toBe(false)
-    expect(validate({ ...fields, value: '日😀', upper: '日😀字' })).toBe(false)
-    expect(validate({ ...fields, value: '日😀', empty: '😀' })).toBe(false)
-  })
+  expect(validate({ ...fields, value: '日😀', lower: '😀' })).toBe(false)
+  expect(validate({ ...fields, value: '日😀', upper: '日😀字' })).toBe(false)
+  expect(validate({ ...fields, value: '日😀', empty: '😀' })).toBe(false)
 })

@@ -2,6 +2,7 @@ import { createDocument } from '@traq-flavored-markdown/core/spi'
 import {
   type Document,
   type Output,
+  type PlainTextRendererOptions,
   ast,
   combine,
   commonmark,
@@ -13,6 +14,7 @@ import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
 import structureFixtures from '../../../fixtures/document-structure.json' with { type: 'json' }
+import plainTextOptions from '../../../fixtures/traq/plain-text-options.json' with { type: 'json' }
 import plainTextFixtures from '../../../fixtures/traq/processing-plain-text.json' with { type: 'json' }
 import {
   createHtmlRenderer,
@@ -106,6 +108,45 @@ test('a processor uses the supplied tree and preserves syntax across compatible 
   expect(restored.syntaxFor(original.children[0]!)).toBe(
     original.syntaxFor(original.children[0]!)
   )
+})
+
+test('plain-text settings match the shared rendering cases', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  using grammar = runtime.compile(v1)
+
+  for (const { source, options, expected } of plainTextOptions) {
+    using parser = grammar.withOutput(
+      plainText(options as PlainTextRendererOptions)
+    )
+    expect(parser.parse(source), source).toBe(expected)
+  }
+})
+
+test('a notification preview stays masked alongside a revealed view and extraction', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  using grammar = runtime.compile(v1)
+  const origin = 'https://q.example.test'
+  const id = '00000000-0000-0000-0000-000000000001'
+  const source = `**News**  !!secret!!\n\n${origin}/files/${id}`
+
+  using parser = grammar.withOutput(
+    combine({
+      preview: plainText({ origin }),
+      detail: plainText({
+        origin,
+        spoilers: 'reveal',
+        lineBreaks: 'preserve',
+        attachmentLabel: '[file]'
+      }),
+      message: extractMessage({ origin })
+    })
+  )
+
+  const { preview, detail, message } = parser.parse(source)
+  expect(preview).toBe('News ██████ [添付ファイル]')
+  expect(detail).toBe('News secret\n[file]\n')
+  expect(message.attachments).toEqual([id])
+  expect(message.messageMarkdown).toBe('**News**  !!secret!!\n\n[添付ファイル]')
 })
 
 test('plain-text rendering matches the shared traQ v1 fixtures', async () => {

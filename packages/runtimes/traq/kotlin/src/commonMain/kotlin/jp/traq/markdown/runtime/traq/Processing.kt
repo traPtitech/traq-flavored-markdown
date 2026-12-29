@@ -1,6 +1,7 @@
 package jp.traq.markdown.runtime.traq
 
 import jp.traq.markdown.core.utf8ByteLength
+import jp.traq.markdown.profile.traq.referenceId
 import jp.traq.markdown.runtime.traq.internal.Native
 import jp.traq.markdown.runtime.traq.internal.decodeReferenceEmbedding
 import jp.traq.markdown.runtime.traq.internal.encode
@@ -8,6 +9,7 @@ import jp.traq.markdown.sdk.ErrorCode
 import jp.traq.markdown.sdk.MarkdownError
 import jp.traq.markdown.sdk.MarkdownException
 import jp.traq.markdown.sdk.Output
+import jp.traq.markdown.sdk.spi.withOperation
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlin.jvm.JvmInline
@@ -18,6 +20,7 @@ value class Origin(
     val value: String,
 )
 
+typealias ReferenceKind = jp.traq.markdown.plugins.traq.ReferenceKind
 typealias ReferenceEmbeddingPlan = jp.traq.markdown.profile.traq.ReferenceEmbeddingPlan
 typealias ReferenceEmbeddingCandidate = jp.traq.markdown.profile.traq.ReferenceEmbeddingCandidate
 
@@ -45,10 +48,45 @@ private fun checkedOrigin(origin: Origin): String {
 fun plainText(
     origin: Origin = Origin(""),
     whitespace: WhitespacePolicy = WhitespacePolicy.COLLAPSE,
-): Output<String> = DocumentProjection.PlainText(PlainTextRendererOptions(checkedOrigin(origin), whitespace)).output()
+    lineBreaks: WhitespacePolicy? = null,
+    spoilers: SpoilerPolicy = SpoilerPolicy.MASK,
+    attachmentLabel: String? = null,
+    citationLabel: String? = null,
+): Output<String> =
+    withOperation("plainText") {
+        attachmentLabel?.utf8ByteLength("$.attachmentLabel")
+        citationLabel?.utf8ByteLength("$.citationLabel")
+
+        val options =
+            PlainTextRendererOptions(
+                origin = checkedOrigin(origin),
+                whitespace = whitespace,
+                lineBreaks = lineBreaks,
+                spoilers = spoilers,
+                attachmentLabel = attachmentLabel,
+                citationLabel = citationLabel,
+            )
+
+        DocumentProjection.PlainText(options).output()
+    }
 
 fun extractMessage(origin: Origin = Origin("")): Output<MessageExtraction> =
-    DocumentProjection.Extract(MessageExtractorOptions(checkedOrigin(origin))).output()
+    withOperation("extractMessage") {
+        DocumentProjection.Extract(MessageExtractorOptions(checkedOrigin(origin))).output()
+    }
+
+/** Matches direct and group mentions by UUID, skipping invalid IDs independently. */
+fun References.mentionsUser(
+    userId: String,
+    groupIds: Collection<String> = emptyList(),
+): Boolean {
+    val user = referenceId(userId)
+    if (user != null && mentions.any { referenceId(it) == user }) return true
+    if (groupMentions.isEmpty() || groupIds.isEmpty()) return false
+
+    val mentioned = groupMentions.mapNotNullTo(mutableSetOf(), ::referenceId)
+    return groupIds.any { referenceId(it) in mentioned }
+}
 
 class ReferenceOutputs internal constructor() {
     val embeddingPlan: Output<ReferenceEmbeddingPlan> =

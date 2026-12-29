@@ -1,18 +1,15 @@
 import { Decoration, type EditorView } from '@tiptap/pm/view'
 
 import { toDocumentPosition } from '../input/coordinates.js'
-import type { MarkdownFormat } from './formats.js'
-import {
-  type WidgetContent,
-  markdownPreviewKey,
-  markdownPreviewMetadata
-} from './previewState.js'
+import type { RenderedFormat } from './formats.js'
+import type { WidgetContent } from './previewDisplay.js'
+import { markdownPreviewKey, markdownPreviewMetadata } from './previewState.js'
 
 const mounted = new WeakMap<Node, ReturnType<WidgetContent['mount']>>()
 const failures = new WeakMap<EditorView, Set<() => number | undefined>>()
 
 export const markdownWidget = (
-  format: Extract<MarkdownFormat, { kind: 'rendered' }>,
+  format: RenderedFormat,
   content: WidgetContent,
   reportError: ((error: unknown) => void) | undefined
 ) => {
@@ -71,10 +68,10 @@ export function revealFailedWidgets(view: EditorView) {
   queueMicrotask(() => {
     if (view.isDestroyed || failures.get(view) !== pending) return
     const preview = markdownPreviewKey.getState(view.state)
-    if (preview?.composing) return
+    if (preview?.phase === 'composing') return
 
     failures.delete(view)
-    if (!preview?.enabled) return
+    if (preview?.phase !== 'ready') return
 
     const positions = new Set([...pending].map(getPos => getPos()))
     const failedWidgets = preview.widgets.filter(format =>

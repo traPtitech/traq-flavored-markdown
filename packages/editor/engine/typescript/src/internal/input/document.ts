@@ -1,11 +1,16 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
-import { assertEditorRange } from '@traq-flavored-markdown/editor-core'
+import {
+  type StoredPart,
+  type TextProjection,
+  assertEditorRange,
+  createTextProjection
+} from '@traq-flavored-markdown/editor-core'
 
 import type { InputPart, ReferenceCodec, ReferenceMatch } from '../../types.js'
 import { refreshMarkdown } from '../markdown/services.js'
-import { editInput } from './editOperation.js'
+import { dispatchEdit } from './history.js'
 import { inputLifecycleKey, inputLifecycleMetadata } from './lifecycle.js'
 import {
   DeferredReferences,
@@ -111,16 +116,10 @@ export function sourceToContent<R>(source: string, codec: ReferenceCodec<R>) {
   return partsToContent(parts, codec)
 }
 
-// A reference's spelling is fixed when its atom enters the editor.
-type DocumentPart<R> = Required<InputPart<R>>
-
-export const storedPartText = <R>(part: DocumentPart<R>) =>
-  part.type === 'text' ? part.text : part.originalSource
-
 export const contentToParts = <R = unknown>(
   doc: ProseMirrorNode | Fragment
-): DocumentPart<R>[] => {
-  const parts: DocumentPart<R>[] = []
+): StoredPart<R>[] => {
+  const parts: StoredPart<R>[] = []
 
   doc.descendants(node => {
     if (node.isText) {
@@ -136,8 +135,21 @@ export const contentToParts = <R = unknown>(
   return parts
 }
 
-export const readInputDocument = (editor: Editor) =>
-  contentToParts(editor.state.doc).map(storedPartText).join('')
+// ProseMirror nodes are immutable. Selection changes and undo can reuse this projection.
+const projections = new WeakMap<ProseMirrorNode, TextProjection<unknown>>()
+
+export function documentProjection<R = unknown>(
+  doc: ProseMirrorNode
+): TextProjection<R> {
+  let projection = projections.get(doc)
+
+  if (!projection) {
+    projection = createTextProjection(contentToParts(doc))
+    projections.set(doc, projection)
+  }
+
+  return projection as TextProjection<R>
+}
 
 export const prepareInputDocument = (editor: Editor, content: JSONContent) => {
   const doc = editor.schema.nodeFromJSON(content)
@@ -160,26 +172,26 @@ export const replaceInputDocument = <R>(
   source: string,
   codec: ReferenceCodec<R>
 ) => {
-  if (source === readInputDocument(editor)) return false
+  const { state } = editor
+  if (source === documentProjection(state.doc).source) return false
 
   const next = editor.schema.nodeFromJSON(sourceToContent(source, codec))
-  const from = editor.state.doc.content.findDiffStart(next.content)
-  const end = editor.state.doc.content.findDiffEnd(next.content)
+  // A host codec can reenter the editor while scanning the replacement.
+  if (editor.isDestroyed || editor.state !== state) return false
+
+  const from = state.doc.content.findDiffStart(next.content)
+  const end = state.doc.content.findDiffEnd(next.content)
   if (from === null || !end) return false
 
   const overlap = from - Math.min(end.a, end.b)
   const to = end.a + Math.max(0, overlap)
   const nextTo = end.b + Math.max(0, overlap)
 
-  editInput(editor, () => {
-    const transaction = editor.state.tr.replaceWith(
-      from,
-      to,
-      next.slice(from, nextTo).content
-    )
+  const transaction = state.tr.replaceWith(
+    from,
+    to,
+    next.slice(from, nextTo).content
+  )
 
-    editor.view.dispatch(transaction.setMeta('preventUpdate', true))
-  })
-
-  return true
+  return dispatchEdit(editor, transaction, 'external')
 }

@@ -67,16 +67,24 @@ class NativeContractTest {
             val text = grammar.withOutput(plainText())
             val bad = "\uD800"
 
-            for (failure in listOf(
-                assertFailsWith<ValidationError> { plain.parse(bad) },
-                assertFailsWith<ValidationError> { syntax.parseInline(bad) },
-                assertFailsWith<ValidationError> { text.parse(bad) },
-            )) {
-                assertEquals(ValidationError.Code.INVALID_UTF8, failure.code)
-                assertEquals("$.source", failure.path)
+            fun checkFailure(
+                operation: String,
+                path: String,
+                action: () -> Unit,
+            ) {
+                val failure = assertFailsWith<MarkdownException> { action() }
+                assertEquals(operation, failure.operation)
+                assertEquals(ErrorCode.INVALID_UTF8, failure.error.code)
+                assertEquals(path, failure.error.path)
+                assertIs<ValidationError>(failure.cause)
             }
 
-            assertEquals("$.origin", assertFailsWith<ValidationError> { plainText(Origin(bad)) }.path)
+            checkFailure("parse", "$.source") { plain.parse(bad) }
+            checkFailure("parseInline", "$.source") { syntax.parseInline(bad) }
+            checkFailure("parse", "$.source") { text.parse(bad) }
+            checkFailure("plainText", "$.origin") { plainText(Origin(bad)) }
+            checkFailure("extractMessage", "$.origin") { extractMessage(Origin(bad)) }
+
             assertEquals("ok", plain.parse("ok").source)
         }
 }

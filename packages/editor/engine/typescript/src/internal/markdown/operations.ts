@@ -1,20 +1,7 @@
-import { closeHistory } from '@tiptap/pm/history'
-import {
-  type EditorState,
-  TextSelection,
-  type Transaction
-} from '@tiptap/pm/state'
+import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import type { EditPlan } from '@traq-flavored-markdown/editor-core'
 
 import { toDocumentPosition } from '../input/coordinates.js'
-
-export const createMarkdownTransaction = (
-  state: EditorState,
-  plan: EditPlan,
-  preserveSelection = false
-) => {
-  return applyMarkdownPlan(closeHistory(state.tr), plan, preserveSelection)
-}
 
 export function applyMarkdownPlan(
   transaction: Transaction,

@@ -66,8 +66,8 @@ func TestEmbeddingAttemptsOverlapsUntilFirstResolution(t *testing.T) {
 		calls []string
 		want  string
 	}{
-		{true, []string{"a", "c"}, `!{"type":"user","raw":"@a","id":"a"}b @c`},
-		{false, []string{"a", "ab", "c"}, `!{"type":"group","raw":"@ab","id":"ab"} @c`},
+		{true, []string{"a", "c"}, `!{"type":"user","raw":"@a","id":"00000000-0000-0000-0000-000000000001"}b @c`},
+		{false, []string{"a", "ab", "c"}, `!{"type":"group","raw":"@ab","id":"00000000-0000-0000-0000-000000000001"} @c`},
 	} {
 		var calls []string
 		result, err := plan.Apply(func(_ ReferenceKind, name string) (string, bool) {
@@ -76,7 +76,7 @@ func TestEmbeddingAttemptsOverlapsUntilFirstResolution(t *testing.T) {
 				return "", true
 			}
 
-			return name, name != "a" || test.first
+			return "00000000-0000-0000-0000-000000000001", name != "a" || test.first
 		})
 
 		if err != nil || result != test.want || !reflect.DeepEqual(calls, test.calls) {
@@ -86,15 +86,15 @@ func TestEmbeddingAttemptsOverlapsUntilFirstResolution(t *testing.T) {
 }
 
 func TestEmbeddingUsesJavaScriptJSONEscaping(t *testing.T) {
-	const source = "@R&D<>"
+	const source = "@R&D<>\u2028\\u2029"
 	plan := embeddingPlan(t, source, ReferenceEmbeddingCandidate{
 		Start: 0, End: uint32(len(source)), Raw: source, Name: "r&d<>", Kind: ReferenceKindGroup,
 	})
 
 	result, err := plan.Apply(func(ReferenceKind, string) (string, bool) {
-		return "a&b<c>\u2028\\u2029", true
+		return "00000000-0000-0000-0000-000000000001", true
 	})
-	const want = `!{"type":"group","raw":"@R&D<>","id":"a&b<c>` + "\u2028" + `\\u2029"}`
+	const want = `!{"type":"group","raw":"@R&D<>` + "\u2028" + `\\u2029","id":"00000000-0000-0000-0000-000000000001"}`
 	if err != nil || result != want {
 		t.Fatalf("got %q, %v; want %s", result, err, want)
 	}
@@ -108,6 +108,7 @@ func TestEmbeddingErrorsRetainCodeAndOperation(t *testing.T) {
 		code    markdown.ErrorCode
 	}{
 		{code: markdown.ErrorCodeInvalidRequest},
+		{resolve: func(ReferenceKind, string) (string, bool) { return "invalid", true }, code: markdown.ErrorCodeInvalidRequest},
 		{resolve: func(ReferenceKind, string) (string, bool) { return "\xff", true }, code: markdown.ErrorCodeInvalidUTF8},
 	} {
 		_, err := plan.Apply(test.resolve)
@@ -123,12 +124,15 @@ func TestEmbeddingErrorsRetainCodeAndOperation(t *testing.T) {
 }
 
 func TestMentionsUserMatchesUserOrGroup(t *testing.T) {
-	references := References{Mentions: []string{"alice"}, GroupMentions: []string{"team"}}
-	if !MentionsUser(references, "alice", nil) || !MentionsUser(references, "bob", []string{"team"}) {
+	const alice = "00000000-0000-0000-0000-000000000001"
+	const bob = "00000000-0000-0000-0000-000000000002"
+	const team = "00000000-0000-0000-0000-000000000003"
+	references := References{Mentions: []string{alice}, GroupMentions: []string{team}}
+	if !MentionsUser(references, alice, nil) || !MentionsUser(references, bob, []string{team}) {
 		t.Fatal("missed a direct or group mention")
 	}
 
-	if MentionsUser(references, "bob", []string{"other"}) {
+	if MentionsUser(references, bob, []string{alice}) {
 		t.Fatal("an unrelated user matched")
 	}
 }

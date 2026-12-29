@@ -11,6 +11,8 @@ import {
   definitions
 } from '@traq-flavored-markdown/plugin-traq/nodes'
 
+import { referenceId } from './reference-id.js'
+
 export function encodeReference({
   type,
   id,
@@ -87,6 +89,11 @@ export function bindReferenceEmbedding(
           continue
         }
 
+        if (!referenceId(id)) {
+          utf8ByteLength(id)
+          throw new TypeError('Reference resolver returned an invalid UUID')
+        }
+
         edits.push({
           span: { start, end },
           text: encodeReference({ type: kind, label: raw, id })
@@ -99,19 +106,4 @@ export function bindReferenceEmbedding(
     }
   }
   return Object.freeze(bound)
-}
-
-/** Uses parsed references, including those inside spoilers but excluding code/math. */
-export function mentionsUser(
-  references: {
-    readonly mentions: readonly string[]
-    readonly groupMentions: readonly string[]
-  },
-  userId: string,
-  groupIds: readonly string[]
-): boolean {
-  return (
-    references.mentions.includes(userId) ||
-    references.groupMentions.some(id => groupIds.includes(id))
-  )
 }

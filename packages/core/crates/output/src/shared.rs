@@ -1,4 +1,4 @@
-use super::{DocumentInput, Error, Output, PreparedOutput, SyntaxDocument};
+use super::{DocumentInput, Error, Output, Prepare, PreparedOutput, SyntaxDocument};
 use markdown_parser::Document;
 use std::{
     any::Any,
@@ -25,7 +25,6 @@ impl Hash for SharedId {
     }
 }
 
-#[derive(Default)]
 pub struct Preparation {
     pub(super) syntax: bool,
     uses: Vec<usize>,
@@ -33,16 +32,20 @@ pub struct Preparation {
 }
 
 impl Preparation {
-    pub fn require_syntax(&mut self) {
+    pub(super) fn new() -> Self {
+        Self {
+            syntax: false,
+            uses: Vec::new(),
+            slots: HashMap::new(),
+        }
+    }
+
+    pub(super) fn require_syntax(&mut self) {
         self.syntax = true;
     }
 
     pub(super) fn shared_uses(self) -> Vec<usize> {
-        if self.uses.iter().any(|&count| count > 1) {
-            self.uses
-        } else {
-            Vec::new()
-        }
+        self.uses
     }
 }
 
@@ -70,14 +73,14 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    pub fn document(&self) -> &Document {
+    pub(super) fn document(&self) -> &Document {
         match self.input {
             DocumentInput::Plain(document) => document,
             DocumentInput::WithSyntax(document) => document,
         }
     }
 
-    pub fn syntax(&self) -> Option<&SyntaxDocument> {
+    pub(super) fn syntax(&self) -> Option<&SyntaxDocument> {
         match self.input {
             DocumentInput::Plain(_) => None,
             DocumentInput::WithSyntax(document) => Some(document),
@@ -101,12 +104,11 @@ impl<O> Shared<O> {
     }
 }
 
-impl<O> Output for Shared<O>
+impl<O> Prepare for Shared<O>
 where
     O: Output,
     O::Value: Clone + 'static,
 {
-    type Value = O::Value;
     type Prepared = PreparedShared<O::Prepared>;
 
     fn prepare(self, plan: &mut Preparation) -> Result<Self::Prepared, Error> {
@@ -140,12 +142,21 @@ where
     type Value = P::Value;
 
     fn evaluate(&self, evaluation: &mut Evaluation<'_>) -> Result<Self::Value, Error> {
-        if let Some(first) = &self.first {
-            let value = first.evaluate(evaluation)?;
-            let Some(slot) = evaluation.slots.get_mut(self.slot) else {
-                return Ok(value);
-            };
+        let slot = evaluation
+            .slots
+            .get_mut(self.slot)
+            .ok_or(Error::InvalidEvaluation)?;
+        if slot.remaining == 0 {
+            return Err(Error::InvalidEvaluation);
+        }
 
+        if let Some(first) = &self.first {
+            if slot.value.is_some() {
+                return Err(Error::InvalidEvaluation);
+            }
+
+            let value = first.evaluate(evaluation)?;
+            let slot = &mut evaluation.slots[self.slot];
             slot.remaining -= 1;
 
             if slot.remaining > 0 {
@@ -155,24 +166,20 @@ where
             return Ok(value);
         }
 
-        let slot = &mut evaluation.slots[self.slot];
+        let value = slot.value.as_ref().ok_or(Error::InvalidEvaluation)?;
         slot.remaining -= 1;
 
-        if slot.remaining == 0 {
-            let value = slot
-                .value
-                .take()
-                .expect("prepared output evaluated in order");
-            return Ok(*value
-                .downcast::<Self::Value>()
-                .expect("matching result type"));
+        if slot.remaining > 0 {
+            return value
+                .downcast_ref::<Self::Value>()
+                .cloned()
+                .ok_or(Error::InvalidEvaluation);
         }
 
-        Ok(slot
-            .value
-            .as_ref()
-            .and_then(|value| value.downcast_ref::<Self::Value>())
-            .expect("prepared output evaluated in order")
-            .clone())
+        slot.value
+            .take()
+            .and_then(|value| value.downcast::<Self::Value>().ok())
+            .map(|value| *value)
+            .ok_or(Error::InvalidEvaluation)
     }
 }

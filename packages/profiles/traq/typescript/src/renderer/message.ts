@@ -5,7 +5,10 @@ import {
   RenderCache,
   type RenderPlan
 } from '@traq-flavored-markdown/core/renderer'
-import { deriveOutput } from '@traq-flavored-markdown/sdk/spi'
+import {
+  type Synchronous,
+  assertSynchronous
+} from '@traq-flavored-markdown/core/validation'
 
 import { ast } from '../ast.js'
 import { analyzeMessage } from '../messages/analysis.js'
@@ -31,12 +34,15 @@ export function htmlRenderer<T>(
   serialize: HtmlSerializer<T>,
   input: RenderInput
 ): HtmlRenderer<T> {
-  const render = (document: Document, plan?: RenderPlan) =>
-    serialize(renderer.render(document, plan))
-  const output = deriveOutput(
-    input,
-    ({ document, cache }) => render(document, { cache }),
-    {}
+  const render = (document: Document, plan?: RenderPlan) => {
+    const value = serialize(renderer.render(document, plan))
+    assertSynchronous(value)
+
+    return value
+  }
+
+  const output = input.map<T>(({ document, cache }) =>
+    render(document, { cache })
   )
 
   return Object.freeze({ render, output })
@@ -72,7 +78,7 @@ export class MessageRenderers<T = string> {
     ) {
       const omit = choices?.omitTrailingLinks
       const options = omit && { omitTrailingLinks: [...omit] }
-      return deriveOutput(prepared, message => message[method](options), {})
+      return prepared.map<T>(message => message[method](options))
     }
 
     return Object.freeze({
@@ -105,7 +111,7 @@ function createPreparation<T>(
   return function prepare(
     document: Document,
     cache = new RenderCache()
-  ): PreparedMessage<T> {
+  ): PreparedMessage<Synchronous<T>> {
     const analysis = analyzeMessage(document, resourceOrigin, destination =>
       cache.resolve(validateLink, destination)
     )
@@ -118,7 +124,7 @@ function createPreparation<T>(
       return defaults
     }
 
-    const result: PreparedMessage<T> = {
+    const result: PreparedMessage<Synchronous<T>> = {
       renderStandard(choices) {
         const { roots, omittedNodes } = plan(choices)
         return standard.render(document, { roots, omittedNodes, cache })

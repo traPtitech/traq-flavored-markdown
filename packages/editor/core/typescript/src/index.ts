@@ -1,5 +1,10 @@
 export * from './analysis.js'
 export {
+  createTextProjection,
+  type StoredPart,
+  type TextProjection
+} from './projection.js'
+export {
   assertEditorRange,
   isEditorRange,
   type EditorRange,

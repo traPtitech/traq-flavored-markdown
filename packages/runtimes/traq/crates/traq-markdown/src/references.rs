@@ -1,100 +1,30 @@
-use crate::{Document, ProcessingError, SourceEdit, SourceText};
-use markdown_output::{Output, ast};
-use markdown_traq_contracts::ReferenceKind;
-use serde::Serialize;
-use traq_markdown_processing::presets::traq::embedding;
+//! Outputs for resolving reference names and recovering their original labels.
 
-pub use embedding::{ReferenceEmbeddingCandidate, unembed as unembed_references};
+use crate::ReferenceEmbeddingPlan;
+use markdown_output::{Output, ast};
+use traq_markdown_processing::embedding;
 
 pub fn embedding_plan() -> impl Output<Value = ReferenceEmbeddingPlan> + Clone {
-    ast().try_map(|document| plan_reference_embedding(&document))
+    ast().try_map(|document| embedding::plan(&document))
 }
 
 pub fn unembedded_source() -> impl Output<Value = String> + Clone {
-    ast().try_map(|document| unembed_references(&document))
-}
-
-/// An independent snapshot of the source and its ordered lookup attempts.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ReferenceEmbeddingPlan {
-    source: String,
-    candidates: Vec<ReferenceEmbeddingCandidate>,
-}
-
-pub fn plan_reference_embedding(
-    document: &Document,
-) -> Result<ReferenceEmbeddingPlan, ProcessingError> {
-    Ok(ReferenceEmbeddingPlan {
-        source: document.source().to_owned(),
-        candidates: embedding::plan(document)?.candidates,
-    })
-}
-
-impl ReferenceEmbeddingPlan {
-    pub fn candidates(&self) -> &[ReferenceEmbeddingCandidate] {
-        &self.candidates
-    }
-
-    /// Return the resolved ID or None to try the next candidate.
-    pub fn apply(
-        &self,
-        mut resolve: impl FnMut(ReferenceKind, &str) -> Option<String>,
-    ) -> Result<String, ProcessingError> {
-        #[derive(Serialize)]
-        struct Reference<'a> {
-            #[serde(rename = "type")]
-            kind: ReferenceKind,
-            raw: &'a str,
-            id: String,
-        }
-
-        let mut replacements = Vec::new();
-        let mut position = 0;
-
-        for candidate in &self.candidates {
-            let span = candidate.span;
-            if span.start < position {
-                continue;
-            }
-
-            let Some(id) = resolve(candidate.kind, &candidate.name).filter(|id| !id.is_empty())
-            else {
-                continue;
-            };
-
-            let reference = Reference {
-                kind: candidate.kind,
-                raw: &candidate.raw,
-                id,
-            };
-            let json = serde_json::to_string(&reference)
-                .map_err(|_| ProcessingError::InvalidEdit { span })?;
-
-            replacements.push((span, format!("!{json}")));
-            position = span.end;
-        }
-
-        let edits: Vec<_> = replacements
-            .iter()
-            .map(|(span, text)| SourceEdit { span: *span, text })
-            .collect();
-
-        SourceText::new(&self.source)
-            .replace(&edits)
-            .map_err(Into::into)
-    }
+    ast().try_map(|document| embedding::unembed(&document))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::{ReferenceKind, Runtime, references, v1};
 
     #[test]
     fn resolving_one_candidate_keeps_the_original_source_and_consumes_its_range() {
-        let parser = traq_markdown_grammar::presets::traq::v1::parser();
+        let grammar = Runtime::new().compile(&v1()).unwrap();
+        let planner = grammar.with_output(references::embedding_plan()).unwrap();
+        let restore = grammar
+            .with_output(references::unembedded_source())
+            .unwrap();
         let source = "😀 @alice ";
-        let document = parser.parse_inline(source).unwrap();
-        let plan = plan_reference_embedding(&document).unwrap();
+        let plan = planner.parse_inline(source).unwrap();
         let mut attempts = Vec::new();
 
         assert_eq!(plan.apply(|_, _| None).unwrap(), source);
@@ -109,9 +39,6 @@ mod tests {
 
         assert_eq!(attempts, [ReferenceKind::User]);
         assert!(embedded.starts_with("😀 !{"));
-        assert_eq!(
-            unembed_references(&parser.parse_inline(&embedded).unwrap()).unwrap(),
-            source
-        );
+        assert_eq!(restore.parse_inline(&embedded).unwrap(), source);
     }
 }

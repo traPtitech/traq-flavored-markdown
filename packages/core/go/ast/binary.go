@@ -7,6 +7,8 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
 
+var malformed = contract.ErrBinary
+
 const headerSize = contract.HeaderSize
 const recordSize = contract.RecordSize
 
@@ -103,7 +105,7 @@ func (l *Layout) readFrame(raw []byte, original string) (*Frame, error) {
 	d := frameDecoder{
 		Frame: &Frame{source: source, records: make(recordTable, 0, count)}, layout: l,
 		table: table, payload: payload,
-		budget: payloadBudget{maximum: l.limits.PayloadBytes, work: maxJSONBytes},
+		budget: payloadBudget{maximum: l.limits.PayloadBytes, work: maxPayloadBytes},
 	}
 
 	if err := d.children(-1, int(count), Span{End: uint32(len(source))}, 1); err != nil {
@@ -182,20 +184,17 @@ func (d *frameDecoder) data(kind field, flags uint16, span Span, raw []byte) (pa
 	}
 
 	r := contract.BinaryReader{Data: raw}
-	if kind.kind == "object" {
-		switch len(kind.members) {
-		case 0:
-			return payloadData{simple: &scalar{}}, r.Finish()
-		case 1:
-			member := kind.members[0]
-			if member.kind == "string" && member.name != "" {
-				text := r.String()
-				if err := r.Finish(); err != nil {
-					return payloadData{}, err
-				}
-				return d.scalar(member.name, text)
-			}
+	if kind.kind == "object" && len(kind.members) == 0 {
+		return payloadData{simple: &scalar{}}, r.Finish()
+	}
+
+	if name := kind.singleStringField(); name != "" {
+		text := r.String()
+		if err := r.Finish(); err != nil {
+			return payloadData{}, err
 		}
+
+		return d.scalar(name, text)
 	}
 
 	value := kind.read(&r, &d.budget)

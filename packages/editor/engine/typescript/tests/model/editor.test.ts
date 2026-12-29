@@ -151,6 +151,28 @@ describe('plain Markdown editor with atomic references', () => {
     expect(source(editor)).toBe('@alice')
   })
 
+  it.each(['Backspace', 'Delete'])(
+    'separates %s on a reference from adjacent typing',
+    key => {
+      const editor = createEditor(embedded)
+      const position = key === 'Backspace' ? 2 : 1
+      editor.commands.setTextSelection(position)
+
+      press(editor, key)
+      const after = key === 'Backspace' ? '@renamed-id-before-rename' : ''
+      expect(source(editor)).toBe(after)
+
+      editor.view.dispatch(editor.state.tr.insertText('x'))
+      expect(undo(editor.state, editor.view.dispatch)).toBe(true)
+      expect(source(editor)).toBe(after)
+      expect(undo(editor.state, editor.view.dispatch)).toBe(true)
+      expect(source(editor)).toBe(embedded)
+      expect(editor.state.selection.head).toBe(position)
+      expect(redo(editor.state, editor.view.dispatch)).toBe(true)
+      expect(source(editor)).toBe(after)
+    }
+  )
+
   it('deletes a selected text range containing a reference', () => {
     const editor = createEditor(`before ${embedded} after`)
     editor.commands.setTextSelection({ from: 1, to: 9 })

@@ -1,9 +1,9 @@
+import { documentLimits } from '@traq-flavored-markdown/core'
 import {
   Document,
   FlatInput,
   type FlatRecord,
-  type NodeInput,
-  documentLimits
+  type NodeInput
 } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 

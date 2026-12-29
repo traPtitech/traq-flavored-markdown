@@ -2,14 +2,14 @@ import type { EditorState } from '@tiptap/pm/state'
 import { planIndent } from '@traq-flavored-markdown/editor-core'
 
 import { documentToProjectedRange } from '../input/coordinates.js'
-import { editorTextBetween } from '../input/text.js'
-import { createMarkdownTransaction } from './operations.js'
+import { documentProjection } from '../input/document.js'
+import { applyMarkdownPlan } from './operations.js'
 
 export const markdownIndent = (
   state: EditorState,
   direction: 'indent' | 'outdent' = 'indent'
 ) => {
-  const source = editorTextBetween(state.doc)
+  const source = documentProjection(state.doc).projectedText
 
   const plan = planIndent(
     source,
@@ -19,8 +19,8 @@ export const markdownIndent = (
     }
   )
 
-  return createMarkdownTransaction(
-    state,
+  return applyMarkdownPlan(
+    state.tr,
     plan,
     !(state.selection.empty && direction === 'indent')
   )

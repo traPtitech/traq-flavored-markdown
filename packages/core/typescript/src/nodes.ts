@@ -29,6 +29,55 @@ export interface NodeStructure {
       }
 }
 
+function sameNames(left: readonly string[], right: readonly string[]) {
+  return (
+    left.length === right.length &&
+    left.every((name, index) => name === right[index])
+  )
+}
+
+// Definitions normalize unordered constraints while preserving sequence order.
+export function sameNodeStructure(
+  left: NodeStructure,
+  right: NodeStructure
+): boolean {
+  if (left === right) return true
+  if (
+    left.role !== right.role ||
+    !sameNames(left.parents ?? [], right.parents ?? [])
+  ) {
+    return false
+  }
+
+  const a = left.children
+  const b = right.children
+
+  switch (a.kind) {
+    case 'any':
+    case 'leaf':
+      return a.kind === b.kind
+    case 'roles':
+      return (
+        b.kind === 'roles' &&
+        a.nonempty === b.nonempty &&
+        sameNames(a.roles, b.roles)
+      )
+    case 'types':
+      return (
+        b.kind === 'types' &&
+        a.nonempty === b.nonempty &&
+        sameNames(a.types, b.types)
+      )
+    case 'sequence':
+      return (
+        b.kind === 'sequence' &&
+        a.rest === b.rest &&
+        a.arityField === b.arityField &&
+        sameNames(a.prefix, b.prefix)
+      )
+  }
+}
+
 const roles = new Set<NodeRole>(['block', 'inline', 'structural', 'opaque'])
 const ownedDefinitions = new WeakSet<NodeDefinition>()
 

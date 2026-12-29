@@ -109,7 +109,7 @@ pub struct Operation {
     pub native: bool,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Input {
     Text,
@@ -117,7 +117,7 @@ pub enum Input {
     Document,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Output {
     Configuration,
@@ -154,6 +154,23 @@ impl WasmExport {
             params,
             results,
         }
+    }
+
+    pub fn check_signature(
+        &self,
+        role: &str,
+        params: &[WasmType],
+        results: &[WasmType],
+    ) -> crate::Result<()> {
+        if self.params != params || self.results != results {
+            return Err(format!(
+                "{role}: expected {params:?} -> {results:?}, got {} {:?} -> {:?}",
+                self.name, self.params, self.results
+            )
+            .into());
+        }
+
+        Ok(())
     }
 
     pub fn operation(self, input: Input, result: Output) -> Operation {

@@ -1,3 +1,6 @@
+import * as coreSpi from '@traq-flavored-markdown/core/spi'
+import * as messages from '@traq-flavored-markdown/profile-traq/messages'
+import * as traq from '@traq-flavored-markdown/traq'
 import type { Node as UnknownNode } from '@traq-flavored-markdown/core'
 import type { EditorPrefix } from '@traq-flavored-markdown/editor-core'
 import {
@@ -10,7 +13,9 @@ import {
 } from '@traq-flavored-markdown/plugin-traq/nodes'
 import { dom } from '@traq-flavored-markdown/profile-traq/adapters'
 import type { NodeVariant } from '@traq-flavored-markdown/profile-traq/nodes'
-import type { Document } from '@traq-flavored-markdown/sdk'
+import { bindReferenceEmbedding } from '@traq-flavored-markdown/profile-traq/spi'
+import type { Document, Runtime } from '@traq-flavored-markdown/sdk'
+import type { RuntimeImplementation } from '@traq-flavored-markdown/sdk/spi'
 import {
   type EmbeddedKind,
   type MessageExtraction,
@@ -48,7 +53,35 @@ plainText({ whitespace: 'unknown' })
 // @ts-expect-error Whitespace policy belongs to plain text.
 extractMessage({ whitespace: 'preserve' })
 
+declare const implementation: RuntimeImplementation
+const application: Runtime = implementation
 const runtime = await createRuntime()
+const bundled: Runtime = runtime
+void [application, bundled]
+
+// @ts-expect-error Extension sessions belong to runtime implementations.
+void application.openExtension
+// @ts-expect-error Bundled runtimes expose only application methods.
+void runtime.openExtension
+// @ts-expect-error Lifecycle checks are private to the SDK.
+void implementation.checkOpen
+// @ts-expect-error Request snapshots use the active transport limits internally.
+void implementation.snapshotConfiguration
+// @ts-expect-error The extension descriptor belongs to traq/spi.
+void traq.processingExtension
+const capabilities: traq.RuntimeCapabilities = runtime.capabilities
+const catalog: traq.GrammarCatalog = capabilities.catalog
+declare const failure: traq.MarkdownError
+const phase: traq.ParsePhase | undefined = failure.phase
+const selection: traq.GrammarConfiguration = v1.configuration()
+void [catalog, phase, selection]
+// @ts-expect-error Runtime bindings construct plans through profile-traq/spi.
+void messages.bindReferenceEmbedding
+const boundPlan: ReferenceEmbeddingPlan = bindReferenceEmbedding('', [])
+void boundPlan
+// @ts-expect-error SourceText belongs to the public core entry point.
+void coreSpi.SourceText
+
 using grammar = runtime.compile(v1)
 using parser = grammar.withOutput(ast)
 using syntaxParser = grammar.withOutput(ast.withSyntax())
@@ -126,6 +159,13 @@ combine({ text: processor.process })
 ast.map(async doc => doc.nodeCount)
 // @ts-expect-error Promise-returning callbacks are not synchronous.
 ast.map(() => Promise.resolve(1))
+declare const mixed: () => number | Promise<number>
+// @ts-expect-error A single asynchronous branch makes the result unsafe.
+ast.map(mixed)
+// @ts-expect-error The runtime also rejects thenables with a custom signature.
+ast.map(() => ({ then: (callback: () => void) => callback() }))
+const record: Output<{ then: string }> = ast.map(() => ({ then: 'later' }))
+void record
 const markdown: string = processed.extraction.messageMarkdown
 const snapshot: TraqDocument = processed.document
 const plan: ReferenceEmbeddingPlan = processed.plan

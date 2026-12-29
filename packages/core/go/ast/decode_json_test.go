@@ -11,8 +11,8 @@ import (
 
 // decodeOwnedDocument validates payloads while constructing their immutable wire views.
 func decodeOwnedDocument(raw []byte, factory func(string) Payload) (*Document, error) {
-	if len(raw) > maxJSONBytes {
-		return nil, limit("$", "json_bytes", maxJSONBytes, uint64(len(raw)))
+	if len(raw) > maxPayloadBytes {
+		return nil, limit("$", "json_bytes", maxPayloadBytes, uint64(len(raw)))
 	}
 
 	if err := contract.ValidateJSON(raw); err != nil {

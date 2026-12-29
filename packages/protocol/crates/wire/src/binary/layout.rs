@@ -1,84 +1,77 @@
-use super::{Layout, Reader, Result, Writer, invalid};
+use super::{Reader, Result, Writer, invalid};
+use markdown_runtime_frame::Layout;
 use serde_json::Value;
-use std::sync::LazyLock;
-
-pub static KINDS: LazyLock<Vec<(String, Layout)>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(concat!(
-        env!("OUT_DIR"),
-        "/payload-layout.json"
-    )))
-    .expect("validated AST layout")
-});
 
 // Empty records and literal fields can consume zero encoded bytes.
-pub(super) struct ElementBudget {
+pub struct ElementBudget {
     limit: usize,
     used: usize,
 }
 
 impl ElementBudget {
-    pub(super) fn new(limit: usize) -> Self {
+    pub fn new(limit: usize) -> Self {
         Self { limit, used: 0 }
     }
 
     fn charge(&mut self, count: usize) -> Result<()> {
         let actual = self.used.checked_add(count);
-        self.used = actual.filter(|&n| n <= self.limit).ok_or_else(|| {
-            markdown_runtime_wire::Error::limit("payload_bytes", self.limit, actual)
-        })?;
+        self.used = actual
+            .filter(|&n| n <= self.limit)
+            .ok_or_else(|| crate::Error::limit("payload_bytes", self.limit, actual))?;
         Ok(())
     }
 }
 
-pub(super) trait PayloadCodec {
-    fn write(&self, w: &mut Writer, value: &Value) -> Result<()>;
-    fn read(&self, r: &mut Reader<'_>, elements: &mut ElementBudget) -> Result<Value>;
+pub trait PayloadCodec {
+    fn write(&self, writer: &mut Writer, value: &Value) -> Result<()>;
+    fn read(&self, reader: &mut Reader<'_>, elements: &mut ElementBudget) -> Result<Value>;
     fn minimum_bytes(&self) -> usize;
 }
 
 impl PayloadCodec for Layout {
-    fn write(&self, w: &mut Writer, v: &Value) -> Result<()> {
+    fn write(&self, writer: &mut Writer, value: &Value) -> Result<()> {
         match self {
-            Self::String => w.string(v.as_str().ok_or_else(invalid)?)?,
-            Self::Boolean => w.byte(u8::from(v.as_bool().ok_or_else(invalid)?))?,
-            Self::Uint => w.var(
-                v.as_u64()
+            Self::String => writer.string(value.as_str().ok_or_else(invalid)?)?,
+            Self::Boolean => writer.byte(u8::from(value.as_bool().ok_or_else(invalid)?))?,
+            Self::Uint => writer.var(
+                value
+                    .as_u64()
                     .and_then(|n| u32::try_from(n).ok())
                     .ok_or_else(invalid)?,
             )?,
-            Self::Float => w.bytes(&v.as_f64().ok_or_else(invalid)?.to_le_bytes())?,
-            Self::Literal(text) if v.as_str() == Some(text) => (),
+            Self::Float => writer.bytes(&value.as_f64().ok_or_else(invalid)?.to_le_bytes())?,
+            Self::Literal(text) if value.as_str() == Some(text) => (),
             Self::Literal(_) => return Err(invalid()),
-            Self::Variants(items) => w.count(
+            Self::Variants(items) => writer.count(
                 items
                     .iter()
-                    .position(|item| v.as_str() == Some(item))
+                    .position(|item| value.as_str() == Some(item))
                     .ok_or_else(invalid)?,
             )?,
             Self::Nullable(inner) => {
-                w.byte(u8::from(!v.is_null()))?;
+                writer.byte(u8::from(!value.is_null()))?;
 
-                if !v.is_null() {
-                    inner.write(w, v)?;
+                if !value.is_null() {
+                    inner.write(writer, value)?;
                 }
             }
             Self::Array(item) => {
-                let values = v.as_array().ok_or_else(invalid)?;
-                w.count(values.len())?;
+                let values = value.as_array().ok_or_else(invalid)?;
+                writer.count(values.len())?;
 
                 for value in values {
-                    item.write(w, value)?;
+                    item.write(writer, value)?;
                 }
             }
             Self::Object(fields) => {
-                let data = v.as_object().ok_or_else(invalid)?;
+                let data = value.as_object().ok_or_else(invalid)?;
 
                 if data.len() != fields.len() {
                     return Err(invalid());
                 }
 
                 for (name, field) in fields {
-                    field.write(w, data.get(name).ok_or_else(invalid)?)?;
+                    field.write(writer, data.get(name).ok_or_else(invalid)?)?;
                 }
             }
             Self::Choice(items) => {
@@ -86,13 +79,13 @@ impl PayloadCodec for Layout {
                     .iter()
                     .position(|item| {
                         item.choice_tag().is_some_and(|(name, tag)| {
-                            v.get(name).and_then(Value::as_str) == Some(tag)
+                            value.get(name).and_then(Value::as_str) == Some(tag)
                         })
                     })
                     .ok_or_else(invalid)?;
 
-                w.count(index)?;
-                items[index].write(w, v)?;
+                writer.count(index)?;
+                items[index].write(writer, value)?;
             }
         }
 
@@ -114,42 +107,45 @@ impl PayloadCodec for Layout {
         }
     }
 
-    fn read(&self, r: &mut Reader<'_>, elements: &mut ElementBudget) -> Result<Value> {
+    fn read(&self, reader: &mut Reader<'_>, elements: &mut ElementBudget) -> Result<Value> {
         Ok(match self {
-            Self::String => Value::String(r.string()?.to_owned()),
-            Self::Boolean => Value::Bool(r.boolean()?),
-            Self::Uint => r.var()?.into(),
+            Self::String => Value::String(reader.string()?.to_owned()),
+            Self::Boolean => Value::Bool(reader.boolean()?),
+            Self::Uint => reader.var()?.into(),
             Self::Float => {
-                let value = f64::from_le_bytes(r.take(8)?.try_into().unwrap());
+                let value = f64::from_le_bytes(reader.take(8)?.try_into().unwrap());
 
                 serde_json::Number::from_f64(value)
                     .ok_or_else(invalid)?
                     .into()
             }
             Self::Literal(text) => Value::String(text.clone()),
-            Self::Variants(items) => {
-                Value::String(items.get(r.var()? as usize).ok_or_else(invalid)?.clone())
-            }
+            Self::Variants(items) => Value::String(
+                items
+                    .get(reader.var()? as usize)
+                    .ok_or_else(invalid)?
+                    .clone(),
+            ),
             Self::Nullable(inner) => {
-                if r.boolean()? {
-                    inner.read(r, elements)?
+                if reader.boolean()? {
+                    inner.read(reader, elements)?
                 } else {
                     Value::Null
                 }
             }
             Self::Array(item) => {
-                let length = r.var()? as usize;
+                let length = reader.var()? as usize;
 
                 elements.charge(length)?;
 
-                if length.saturating_mul(item.minimum_bytes()) > r.0.len() {
+                if length.saturating_mul(item.minimum_bytes()) > reader.remaining().len() {
                     return Err(invalid());
                 }
 
                 let mut values = Vec::new();
 
                 for _ in 0..length {
-                    values.push(item.read(r, elements)?);
+                    values.push(item.read(reader, elements)?);
                 }
 
                 Value::Array(values)
@@ -158,15 +154,15 @@ impl PayloadCodec for Layout {
                 let mut data = serde_json::Map::new();
 
                 for (name, field) in fields {
-                    data.insert(name.clone(), field.read(r, elements)?);
+                    data.insert(name.clone(), field.read(reader, elements)?);
                 }
 
                 Value::Object(data)
             }
             Self::Choice(items) => items
-                .get(r.var()? as usize)
+                .get(reader.var()? as usize)
                 .ok_or_else(invalid)?
-                .read(r, elements)?,
+                .read(reader, elements)?,
         })
     }
 }
@@ -192,7 +188,10 @@ mod tests {
             assert_eq!(writer.as_slice(), [1, 1]);
             assert_eq!(
                 layout
-                    .read(&mut Reader(writer.as_slice()), &mut ElementBudget::new(0))
+                    .read(
+                        &mut Reader::new(writer.as_slice()),
+                        &mut ElementBudget::new(0)
+                    )
                     .unwrap(),
                 value
             );
@@ -203,7 +202,7 @@ mod tests {
             );
             assert!(
                 layout
-                    .read(&mut Reader(&[2]), &mut ElementBudget::new(0))
+                    .read(&mut Reader::new(&[2]), &mut ElementBudget::new(0))
                     .is_err()
             );
         }
@@ -242,19 +241,21 @@ mod tests {
             assert_eq!(writer.as_slice(), [encoded]);
             assert_eq!(
                 flags
-                    .read(&mut Reader(writer.as_slice()), &mut remaining)
+                    .read(&mut Reader::new(writer.as_slice()), &mut remaining)
                     .unwrap(),
                 expected
             );
         }
 
-        let error = flags.read(&mut Reader(&[1]), &mut remaining).unwrap_err();
+        let error = flags
+            .read(&mut Reader::new(&[1]), &mut remaining)
+            .unwrap_err();
         assert_eq!(error.limit, Some(2));
         assert_eq!(error.actual, Some(3));
         assert!(
             flags
                 .read(
-                    &mut Reader(&[255, 255, 255, 255, 15]),
+                    &mut Reader::new(&[255, 255, 255, 255, 15]),
                     &mut ElementBudget::new(2)
                 )
                 .is_err()
@@ -268,8 +269,8 @@ mod tests {
             ("value".into(), Layout::Float),
         ])));
 
-        let mut input = Reader(&[2, 0, 0]);
+        let mut input = Reader::new(&[2, 0, 0]);
         assert!(pair.read(&mut input, &mut ElementBudget::new(2)).is_err());
-        assert_eq!(input.0, [0, 0]);
+        assert_eq!(input.remaining(), [0, 0]);
     }
 }
