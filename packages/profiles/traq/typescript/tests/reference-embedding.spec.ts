@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test'
 
 import {
   type ReferenceEmbeddingCandidate,
-  bindReferenceEmbedding,
   encodeReference
-} from '../src/messages/reference-embedding.js'
+} from '../src/messages.js'
+import { bindReferenceEmbedding } from '../src/spi.js'
 
 const candidate: ReferenceEmbeddingCandidate = {
   start: 8,

@@ -1,4 +1,5 @@
 import * as coreSpi from '@traq-flavored-markdown/core/spi'
+import * as messages from '@traq-flavored-markdown/profile-traq/messages'
 import * as processing from '@traq-flavored-markdown/traq/processing'
 import type { Node as UnknownNode } from '@traq-flavored-markdown/core'
 import type { EditorPrefix } from '@traq-flavored-markdown/editor-core'
@@ -12,6 +13,7 @@ import {
 } from '@traq-flavored-markdown/plugin-traq/nodes'
 import { dom } from '@traq-flavored-markdown/profile-traq/adapters'
 import type { NodeVariant } from '@traq-flavored-markdown/profile-traq/nodes'
+import { bindReferenceEmbedding } from '@traq-flavored-markdown/profile-traq/spi'
 import type { Document, Runtime } from '@traq-flavored-markdown/sdk'
 import type { RuntimeImplementation } from '@traq-flavored-markdown/sdk/spi'
 import {
@@ -67,6 +69,10 @@ void implementation.checkOpen
 void implementation.snapshotConfiguration
 // @ts-expect-error The extension descriptor belongs to traq/spi.
 void processing.processingExtension
+// @ts-expect-error Runtime bindings construct plans through profile-traq/spi.
+void messages.bindReferenceEmbedding
+const boundPlan: ReferenceEmbeddingPlan = bindReferenceEmbedding('', [])
+void boundPlan
 // @ts-expect-error SourceText belongs to the public core entry point.
 void coreSpi.SourceText
 

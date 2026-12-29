@@ -25,6 +25,10 @@
       "types": "./dist/nodes.d.ts",
       "import": "./dist/nodes.js"
     },
+    "./spi": {
+      "types": "./dist/spi.d.ts",
+      "import": "./dist/spi.js"
+    },
     "./renderer": {
       "types": "./dist/renderer/index.d.ts",
       "import": "./dist/renderer/index.js"
