@@ -34,10 +34,6 @@
       "types": "./dist/spi.d.ts",
       "import": "./dist/spi.js"
     },
-    "./processing": {
-      "types": "./dist/processing.d.ts",
-      "import": "./dist/processing.js"
-    },
     "./parser.wasm": "./dist/parser.wasm",
     "./contract.json": "./dist/contract.json",
     "./renderer": {

@@ -1,6 +1,6 @@
 import * as coreSpi from '@traq-flavored-markdown/core/spi'
 import * as messages from '@traq-flavored-markdown/profile-traq/messages'
-import * as processing from '@traq-flavored-markdown/traq/processing'
+import * as traq from '@traq-flavored-markdown/traq'
 import type { Node as UnknownNode } from '@traq-flavored-markdown/core'
 import type { EditorPrefix } from '@traq-flavored-markdown/editor-core'
 import {
@@ -68,7 +68,13 @@ void implementation.checkOpen
 // @ts-expect-error Request snapshots use the active transport limits internally.
 void implementation.snapshotConfiguration
 // @ts-expect-error The extension descriptor belongs to traq/spi.
-void processing.processingExtension
+void traq.processingExtension
+const capabilities: traq.RuntimeCapabilities = runtime.capabilities
+const catalog: traq.GrammarCatalog = capabilities.catalog
+declare const failure: traq.MarkdownError
+const phase: traq.ParsePhase | undefined = failure.phase
+const selection: traq.GrammarConfiguration = v1.configuration()
+void [catalog, phase, selection]
 // @ts-expect-error Runtime bindings construct plans through profile-traq/spi.
 void messages.bindReferenceEmbedding
 const boundPlan: ReferenceEmbeddingPlan = bindReferenceEmbedding('', [])

@@ -16,11 +16,15 @@ export {
   Grammar,
   combine,
   type CompiledGrammar,
+  type GrammarCatalog,
+  type GrammarConfiguration,
   type Output,
   type Parser,
   type Processor,
-  type Runtime,
+  type ParsePhase,
   type Plugin,
+  type Runtime,
+  type RuntimeCapabilities,
   MarkdownError,
   type MarkdownErrorCode
 } from '@traq-flavored-markdown/sdk'

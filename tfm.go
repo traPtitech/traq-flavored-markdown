@@ -11,6 +11,8 @@ import (
 
 type Runtime = traqruntime.Runtime
 type Capabilities = traqruntime.Capabilities
+type GrammarCatalog = markdown.GrammarCatalog
+type DocumentLimits = markdown.DocumentLimits
 type CompiledGrammar = markdown.CompiledGrammar
 type Parser[T any] = markdown.Parser[T]
 type Processor[T any] = markdown.Processor[T]
@@ -26,12 +28,22 @@ type Span = markdown.Span
 type SourceText = markdown.SourceText
 type SourceEdit = markdown.SourceEdit
 type Grammar = markdown.Grammar
+type GrammarConfiguration = markdown.GrammarConfiguration
+type PluginSelection = markdown.PluginSelection
+type PluginExport = markdown.PluginExport
 type GrammarOption = markdown.GrammarOption
 type Plugin = markdown.Plugin
 type Selection = markdown.Selection
 type Error = markdown.Error
 type ErrorCode = markdown.ErrorCode
+type ParsePhase = markdown.ParsePhase
 type ValidationError = markdown.ValidationError
+
+const (
+	ParsePhaseBlock  = markdown.ParsePhaseBlock
+	ParsePhaseInline = markdown.ParsePhaseInline
+	ParsePhaseText   = markdown.ParsePhaseText
+)
 
 const (
 	ErrorCodeInvalidUTF8       = markdown.ErrorCodeInvalidUTF8

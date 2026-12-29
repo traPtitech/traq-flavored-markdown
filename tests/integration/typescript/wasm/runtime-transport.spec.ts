@@ -11,10 +11,7 @@ import {
   createRuntime as createRuntimeWithSchema,
   nativeOutput
 } from '@traq-flavored-markdown/sdk/spi'
-import {
-  extractMessage,
-  plainText
-} from '@traq-flavored-markdown/traq/processing'
+import { extractMessage, plainText } from '@traq-flavored-markdown/traq'
 import { processingExtension } from '@traq-flavored-markdown/traq/spi'
 import { expect, test } from 'bun:test'
 
