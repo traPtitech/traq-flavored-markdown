@@ -1,8 +1,26 @@
 use std::{cell::Cell, convert::Infallible, error::Error as _};
 use traq_markdown::{
-    Error, Output, ParseError, ProcessingError, Runtime, ast, extract_message, output::prepared,
-    plain_text, references, v1,
+    EmbeddedInfo, EmbeddedKind, Error, Output, ParseError, ProcessingError, Runtime, ast,
+    extract_message, output::prepared, plain_text, references, v1,
 };
+
+#[test]
+fn extracted_references_distinguish_group_membership_from_direct_mentions() {
+    let parser = Runtime::new()
+        .compile(&v1())
+        .unwrap()
+        .with_output(extract_message(Default::default()))
+        .unwrap();
+    let source = r#"!{"type":"group","raw":"@team","id":"00000000-0000-0000-0000-000000000001"}"#;
+    let refs = parser.parse_inline(source).unwrap().references;
+    let [EmbeddedInfo { kind, id, .. }] = refs.embeddings.as_slice() else {
+        panic!("expected one group embedding");
+    };
+
+    assert_eq!(*kind, EmbeddedKind::Group);
+    assert!(refs.mentions_user("alice", [id.as_str()]));
+    assert!(!refs.mentions_user(id, []));
+}
 
 #[test]
 fn parsers_and_processors_own_their_settings_and_share_a_definition() {

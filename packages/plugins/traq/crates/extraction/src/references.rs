@@ -60,8 +60,19 @@ fn build() -> Result<ExtractionPlugin<References>> {
 }
 
 impl References {
-    /// Record one reference in document order, preserving duplicates.
-    pub fn record_reference(&mut self, reference: &Reference) {
+    /// Match a direct mention or a mention of one of the user's groups.
+    pub fn mentions_user<'a>(
+        &self,
+        user_id: &str,
+        group_ids: impl IntoIterator<Item = &'a str>,
+    ) -> bool {
+        self.mentions.iter().any(|id| id == user_id)
+            || group_ids
+                .into_iter()
+                .any(|group| self.group_mentions.iter().any(|id| id == group))
+    }
+
+    fn record_reference(&mut self, reference: &Reference) {
         if !reference.id.is_empty() {
             self.embeddings.push(EmbeddedInfo {
                 raw: reference.label.clone(),
@@ -85,8 +96,7 @@ impl References {
         }
     }
 
-    /// Record one embedding in document order.
-    pub fn record_embedding(&mut self, embedding: &Embedding) {
+    fn record_embedding(&mut self, embedding: &Embedding) {
         if !embedding.id.is_empty() {
             self.embeddings.push(EmbeddedInfo {
                 raw: embedding.label.clone(),

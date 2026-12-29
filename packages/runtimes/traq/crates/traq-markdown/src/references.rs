@@ -1,28 +1,30 @@
+//! Outputs for resolving reference names and recovering their original labels.
+
+use crate::ReferenceEmbeddingPlan;
 use markdown_output::{Output, ast};
-pub use traq_markdown_processing::embedding::{
-    ReferenceEmbeddingCandidate, ReferenceEmbeddingPlan, plan as plan_reference_embedding,
-    unembed as unembed_references,
-};
+use traq_markdown_processing::embedding;
 
 pub fn embedding_plan() -> impl Output<Value = ReferenceEmbeddingPlan> + Clone {
-    ast().try_map(|document| plan_reference_embedding(&document))
+    ast().try_map(|document| embedding::plan(&document))
 }
 
 pub fn unembedded_source() -> impl Output<Value = String> + Clone {
-    ast().try_map(|document| unembed_references(&document))
+    ast().try_map(|document| embedding::unembed(&document))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use markdown_traq_contracts::ReferenceKind;
+    use crate::{ReferenceKind, Runtime, references, v1};
 
     #[test]
     fn resolving_one_candidate_keeps_the_original_source_and_consumes_its_range() {
-        let parser = traq_markdown_grammar::presets::traq::v1::parser();
+        let grammar = Runtime::new().compile(&v1()).unwrap();
+        let planner = grammar.with_output(references::embedding_plan()).unwrap();
+        let restore = grammar
+            .with_output(references::unembedded_source())
+            .unwrap();
         let source = "😀 @alice ";
-        let document = parser.parse_inline(source).unwrap();
-        let plan = plan_reference_embedding(&document).unwrap();
+        let plan = planner.parse_inline(source).unwrap();
         let mut attempts = Vec::new();
 
         assert_eq!(plan.apply(|_, _| None).unwrap(), source);
@@ -37,9 +39,6 @@ mod tests {
 
         assert_eq!(attempts, [ReferenceKind::User]);
         assert!(embedded.starts_with("😀 !{"));
-        assert_eq!(
-            unembed_references(&parser.parse_inline(&embedded).unwrap()).unwrap(),
-            source
-        );
+        assert_eq!(restore.parse_inline(&embedded).unwrap(), source);
     }
 }
