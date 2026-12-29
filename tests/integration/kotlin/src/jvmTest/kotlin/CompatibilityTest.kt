@@ -5,11 +5,13 @@ import jp.traq.markdown.core.SourceText
 import jp.traq.markdown.core.Span
 import jp.traq.markdown.core.ValidationError
 import jp.traq.markdown.plugins.traq.Reference
-import jp.traq.markdown.plugins.traq.ReferenceKind
 import jp.traq.markdown.profile.traq.v1
+import jp.traq.markdown.runtime.traq.EmbeddedKind
 import jp.traq.markdown.runtime.traq.Origin
+import jp.traq.markdown.runtime.traq.ReferenceKind
 import jp.traq.markdown.runtime.traq.capabilities
 import jp.traq.markdown.runtime.traq.extractMessage
+import jp.traq.markdown.runtime.traq.mentionsUser
 import jp.traq.markdown.runtime.traq.plainText
 import jp.traq.markdown.runtime.traq.references
 import jp.traq.markdown.runtime.traq.withRuntime
@@ -141,6 +143,19 @@ class CompatibilityTest {
                     checkTree(tree, document.children, "$mode of $source")
                 }
             }
+        }
+
+    @Test
+    fun extractedReferencesDistinguishGroupsFromUsers() =
+        withRuntime { runtime ->
+            val parser = runtime.compile(v1).withOutput(extractMessage())
+            val groupId = "00000000-0000-0000-0000-000000000001"
+            val source = """!{"type":"group","raw":"@team","id":"$groupId"}"""
+            val refs = parser.parseInline(source).references
+
+            assertEquals(EmbeddedKind.GROUP, refs.embeddings.single().type)
+            assertTrue(refs.mentionsUser("alice", setOf(groupId)))
+            assertFalse(refs.mentionsUser(groupId))
         }
 
     @Test

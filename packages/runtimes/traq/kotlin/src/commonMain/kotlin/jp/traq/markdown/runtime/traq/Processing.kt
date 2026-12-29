@@ -18,6 +18,7 @@ value class Origin(
     val value: String,
 )
 
+typealias ReferenceKind = jp.traq.markdown.plugins.traq.ReferenceKind
 typealias ReferenceEmbeddingPlan = jp.traq.markdown.profile.traq.ReferenceEmbeddingPlan
 typealias ReferenceEmbeddingCandidate = jp.traq.markdown.profile.traq.ReferenceEmbeddingCandidate
 
@@ -49,6 +50,12 @@ fun plainText(
 
 fun extractMessage(origin: Origin = Origin("")): Output<MessageExtraction> =
     DocumentProjection.Extract(MessageExtractorOptions(checkedOrigin(origin))).output()
+
+/** Matches direct mentions and memberships in mentioned groups. */
+fun References.mentionsUser(
+    userId: String,
+    groupIds: Collection<String> = emptyList(),
+): Boolean = userId in mentions || groupMentions.any { it in groupIds }
 
 class ReferenceOutputs internal constructor() {
     val embeddingPlan: Output<ReferenceEmbeddingPlan> =
