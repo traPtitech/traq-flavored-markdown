@@ -76,6 +76,12 @@ macro_rules! define_plugin_declarations {
             $(pub $member: $crate::PluginDeclaration,)+
         }
 
+        impl PluginDeclarations {
+            pub fn syntax_exports(&self) -> impl Iterator<Item = &$crate::PluginDeclaration> {
+                [$(&self.$member,)+].into_iter()
+            }
+        }
+
         pub fn declarations() -> &'static PluginDeclarations {
             static PLUGINS: std::sync::LazyLock<PluginDeclarations> = std::sync::LazyLock::new(|| {
                 let group = $crate::PluginDeclaration::group($group);

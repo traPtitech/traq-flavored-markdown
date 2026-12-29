@@ -1,16 +1,30 @@
+// Code generated from Rust contracts. DO NOT EDIT.
+
 package traq
 
-import "github.com/traPtitech/traq-flavored-markdown/packages/core/go/syntax"
+import (
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/syntax"
+)
 
 const (
-	SyntaxReferences syntax.Plugin = "traq/references"
 	SyntaxStamp      syntax.Plugin = "traq/stamp"
+	SyntaxReferences syntax.Plugin = "traq/references"
 	SyntaxSpacing    syntax.Plugin = "traq/spacing"
 )
 
-// SyntaxSpoiler preserves the current delimiter when options omit it.
+type SpoilerDelimiter string
+
+const (
+	SpoilerBang SpoilerDelimiter = "bang"
+)
+
+type SpoilerOptions struct {
+	Delimiter SpoilerDelimiter
+}
+
 func SyntaxSpoiler(options SpoilerOptions) syntax.Selection {
 	const plugin syntax.Plugin = "traq/spoiler"
+
 	if options.Delimiter == "" {
 		return plugin
 	}

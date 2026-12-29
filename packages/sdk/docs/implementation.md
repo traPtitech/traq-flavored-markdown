@@ -162,6 +162,20 @@ See the [in-memory backend test](../kotlin/src/commonTest/kotlin/jp/traq/markdow
 for a custom schema and the [traQ runtime](../../runtimes/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/runtime/traq/Sessions.kt)
 for native factories.
 
+## Plugin bindings
+
+The [plugin exporter](../../../tools/contracts/cli/src/bin/export-plugin-contracts.rs)
+writes one `contracts.json` per plugin group. It contains the node schemas,
+selectable syntax members and delimiter choices. Syntax membership comes from
+`declarations().syntax_exports()` independently of the payload list. This keeps
+`extensions/linkify` selectable and the shared CommonMark reference provider private.
+
+The [syntax generator](../../../tools/contracts/emitters/syntax.ts) emits the
+TypeScript, Go and Kotlin plugin APIs from that manifest. Run
+`bun scripts/generate-bindings.ts plugin-traq` to refresh one group's bindings.
+Run `bun run generate` after changing the runtime catalog to refresh the
+runtime IDs and bundled Wasm as well.
+
 ## Artifact identity and transport
 
 [The parser contract exporter](../../protocol/crates/abi-wasm/src/contracts.rs) defines the
@@ -178,8 +192,8 @@ TypeScript and Go check extension descriptors against those roles when
 preparing outputs. The native Kotlin backend manages its own handles and
 uses the shared document modes when serializing projection requests.
 
-The traQ Wasm exporter uses that contract alongside the concrete node contracts.
-grammar catalog, and traQ processing schemas. During assembly it verifies that
+The traQ Wasm exporter uses that contract alongside the concrete node contracts,
+grammar catalog and traQ processing schemas. During assembly it verifies that
 its parser contract matches the SDK contract. The TypeScript transport and core
 Go binding use the generated descriptors. Each reply contains either `ok` or
 `error`. Errors carry a code and message. The generated contract also supports
@@ -233,7 +247,9 @@ kind ID range, depth calculation and choice tags.
 
 The semantic contract ID covers the ABI, node and processing schemas,
 binary layout, `sourceText` mapping, grammar catalog and limits. The catalog includes supported order names
-and each plugin's available variant names. The contents of the selection
+and each plugin's available variant names. The builder assigns local indices
+in public export order, followed by shared providers. Registering the same
+plugins in another order preserves the catalog and its ID. The contents of the selection
 and rule-order files contribute to the [Wasm source fingerprint](../../runtimes/traq/crates/wasm/build.rs).
 Changing the v1 selection alone changes that fingerprint while preserving
 the contract ID.

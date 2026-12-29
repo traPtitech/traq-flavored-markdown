@@ -1,6 +1,5 @@
 import path from 'node:path'
 
-import { commonmarkSyntax } from '../../contracts/emitters/commonmark-syntax.ts'
 import { goFrame } from '../../contracts/emitters/frame.ts'
 import { goNodes as contractGoNodes } from '../../contracts/emitters/go.ts'
 import { kotlinContracts } from '../../contracts/emitters/kotlin.ts'
@@ -10,7 +9,7 @@ import {
   tsLimits
 } from '../../contracts/emitters/limits.ts'
 import { nodeFiles } from '../../contracts/emitters/nodes.ts'
-import { spoilerOptions } from '../../contracts/emitters/spoiler-options.ts'
+import { pluginSyntax } from '../../contracts/emitters/syntax.ts'
 import { readManifest, runCommand } from '../../contracts/io/io.ts'
 import { OutputManifest } from '../../contracts/io/output-manifest.ts'
 import {
@@ -19,13 +18,11 @@ import {
   nodeGroup,
   nodeGroups
 } from '../../contracts/model/groups.ts'
-import { strings } from '../../contracts/model/input.ts'
 import type { ResolvedSchema } from '../../contracts/model/ir.ts'
 import {
   parseCoreManifest,
-  parseNodeManifest
+  parsePluginManifest
 } from '../../contracts/model/manifest.ts'
-import { readJson } from '../infrastructure/json.ts'
 import {
   cargoTargetDirectory,
   kotlinSource,
@@ -108,7 +105,9 @@ async function generateContractGroup(
     input
   ])
 
-  const manifest = await readManifest(input, parseNodeManifest)
+  const manifest = await readManifest(input, value =>
+    parsePluginManifest(value, group)
+  )
   assertNodeGroup(group, manifest.nodes)
   const goPath = path.join(destination, metadata.goGeneratedPath)
 
@@ -160,46 +159,19 @@ async function generateContractGroup(
 
   const root = path.relative(repositoryRoot, destination)
 
-  if (group === 'traq') {
-    const options = spoilerOptions(
-      await readJson(path.join(input, 'spoiler.json'))
-    )
-    plan.add(
-      packageName,
-      path.join(root, 'typescript/src/generated/spoiler.ts'),
-      options.typescript
-    )
-    plan.add(
-      packageName,
-      path.join(root, 'go/generated_spoiler.go'),
-      options.go
-    )
-    plan.add(
-      packageName,
-      kotlinSource(packageName, 'plugins/traq/GeneratedSpoiler.kt'),
-      options.kotlin
-    )
-  }
+  const syntax = pluginSyntax(manifest.syntax)
 
-  if (group === 'commonmark') {
-    const members = strings(
-      await readJson(path.join(input, 'syntax.json')),
-      'syntax'
-    )
-    const syntax = commonmarkSyntax(members)
-
-    plan.add(
-      packageName,
-      path.join(root, 'typescript/src/syntax.ts'),
-      syntax.typescript
-    )
-    plan.add(packageName, path.join(root, 'go/syntax.go'), syntax.go)
-    plan.add(
-      packageName,
-      kotlinSource(packageName, 'plugins/commonmark/Syntax.kt'),
-      syntax.kotlin
-    )
-  }
+  plan.add(
+    packageName,
+    path.join(root, 'typescript/src/syntax.ts'),
+    syntax.typescript
+  )
+  plan.add(packageName, path.join(root, 'go/syntax.go'), syntax.go)
+  plan.add(
+    packageName,
+    kotlinSource(packageName, `plugins/${group}/Syntax.kt`),
+    syntax.kotlin
+  )
 
   return plan
 }

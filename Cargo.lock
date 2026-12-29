@@ -344,7 +344,6 @@ dependencies = [
  "markdown-extensions-contracts",
  "markdown-traq-contracts",
  "serde",
- "serde_json",
 ]
 
 [[package]]
