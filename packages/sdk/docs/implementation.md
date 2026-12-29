@@ -94,6 +94,76 @@ open schema. Rust borrows a `Document` as `&Document`. Go retains a read-only
 tree and checked wire snapshot. The Wasm wire codec
 accepts the SDK's closed set of built-in contracts.
 
+## Implementing a Kotlin runtime
+
+Depend on `jp.traq.markdown:sdk` and the schemas your runtime supports.
+Opt in to `jp.traq.markdown.sdk.spi.RuntimeImplementationApi` in the runtime
+implementation. Application code can use the public parser API directly.
+
+Use `jp.traq.markdown.sdk.spi.withOperation` around runtime-specific input
+checks, such as the origin for `plainText`. It translates Core validation
+failures to `MarkdownException` and keeps the cause, source location and
+resource details. Run application callbacks outside that block so failures
+from nested calls retain their own operation names.
+
+Create a `RuntimeBinding` with a `DocumentSchema`, the ordered payload
+layout and byte limits. The binding checks canonical node names and field
+shapes against the [node schemas](../../core/README.md#define-a-kotlin-node).
+Supply `sourceText = SourceTextLayout(kind, field)` for a source-backed
+payload field and `catalog` for a read-only grammar catalog. Share this
+binding across independent runtime sessions.
+
+```kotlin
+import jp.traq.markdown.sdk.Grammar
+import jp.traq.markdown.sdk.ast
+import jp.traq.markdown.sdk.spi.GrammarBackend
+import jp.traq.markdown.sdk.spi.RuntimeBinding
+import jp.traq.markdown.sdk.spi.RuntimeImplementationApi
+
+@OptIn(RuntimeImplementationApi::class)
+internal fun parseMessages(
+    binding: RuntimeBinding,
+    open: (ByteArray) -> GrammarBackend,
+    grammar: Grammar,
+    sources: List<String>,
+) = binding.openRuntime().use { session ->
+    val compiled = session.openGrammar { open(binding.encodeGrammar(grammar)) }
+    val parser = compiled.withOutput(ast)
+    sources.map(parser::parse)
+}
+```
+
+Implement `GrammarBackend` for one compiled grammar. Both parse methods
+accept UTF-8 source and a parse mode. Return owned bytes in the
+[binary format](../../runtimes/traq/binary.md). Use TFMB for `parse` and
+TFMR with a document and syntax markers for `parseWithSyntax`.
+Return engine errors in the shared JSON envelope. Release native resources
+in `close()` and clean up partially opened handles if the factory fails.
+If a factory closes its parent before returning a backend, the SDK closes
+the returned backend and fails the operation with `IllegalStateException`.
+
+- For native outputs, implement `GrammarBackend.prepare(options)`. The SDK
+  supplies the selected document and syntax flags and ordered jobs once.
+  The returned `PreparedBackend` accepts each source and mode and returns
+  a TFMR reply with the requested sections and ordered JSON results.
+- Use `binding.output(request, decode)` for a stateless job. For a batch
+  over existing documents, call `session.prepare(output, ::openProcessor)`.
+  The factory receives the jobs once. Its `DocumentBackend` accepts a TFMB
+  frame on each call and returns a TFMR reply containing just the results.
+- For a standalone operation, use `session.openConsumer { ... }` with a
+  `DocumentBackend`. The returned `DocumentConsumer` sends a standalone TFMB
+  frame from `consume(document)`. Its `output(request, decode)` method
+  binds a job to that session. Use `decodeReply` for a JSON envelope.
+
+The SDK serializes parsing and reply validation per grammar. Keep result
+decoders free of application callbacks. The SDK runs `map` and `combine`
+callbacks after releasing the grammar lock. A malformed parse reply raises
+`ProtocolException` and closes the affected grammar and its parsers.
+
+See the [in-memory backend test](../kotlin/src/commonTest/kotlin/jp/traq/markdown/sdk/spi/RuntimeBindingTest.kt)
+for a custom schema and the [traQ runtime](../../runtimes/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/runtime/traq/Sessions.kt)
+for native factories.
+
 ## Artifact identity and transport
 
 [The parser contract exporter](../../protocol/crates/abi-wasm/src/contracts.rs) defines the

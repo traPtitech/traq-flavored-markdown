@@ -80,6 +80,24 @@ Each extracted `EmbeddedInfo` has an `EmbeddedKind`, which also covers files and
 quoted messages. See [editing references](../packages/runtimes/traq/README.md#edit-references)
 for a complete lookup and restore example.
 
+## Handle runtime failures
+
+Inspect the failure type or code before deciding whether to retry. For a
+resource limit, compare the measured usage with the limit when the host
+provides both. For a missing syntax error, parse again with syntax enabled.
+
+| Language   | How to inspect a failure                                                                                                                                                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TypeScript | Catch `MarkdownError` and inspect `code` and `operation`. For bundled Wasm, `load` identifies a fetch or file read failure and `compileRuntime` identifies a compilation failure. The original exception is available as `cause`. |
+| Go         | Use `errors.As` with a `*tfm.Error`, then inspect `Code` and `Operation`. Use `errors.Is` for context cancellation and deadlines.                                                                                                 |
+| Rust       | Match `Error::Parse` or `Error::MissingSyntax`. For `Error::Output`, inspect the source and downcast to `ProcessingError` for traQ processing diagnostics.                                                                        |
+| Kotlin     | Inspect `MarkdownException.error.code` and `operation`. A malformed backend response raises `ProtocolException`. Direct source editing and document construction use Core's `ValidationError`.                                    |
+
+The bundled TypeScript and Go runtimes expose the parser stage as `ParsePhase`.
+It distinguishes block, inline and text rules when a diagnostic identifies a
+specific rule. For an invalid grammar, use the reported configuration path
+to locate the selection.
+
 ## Runtime SPI
 
 The runtime service provider interface (SPI) is for authors who supply a

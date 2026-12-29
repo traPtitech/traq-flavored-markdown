@@ -15,13 +15,13 @@ includeBuild("../traq-flavored-markdown")
 
 Choose one dependency in `commonMain`. Each includes the modules it needs.
 
-| Gradle module under `jp.traq.markdown`                        | Use                                                    |
-| ------------------------------------------------------------- | ------------------------------------------------------ |
-| [`core`](../../../core/README.md#kotlin-multiplatform)        | Generic document model, source edits and validation    |
-| `plugin-commonmark`, `plugin-extensions`, `plugin-traq`       | Typed nodes, schema and syntax plugin selections       |
-| [`profile-traq`](../../../profiles/traq/README.md)            | All three plugins, combined traQ schema and v1 grammar |
-| [`sdk`](../../../sdk/README.md#implementing-a-kotlin-runtime) | Parser API, grammar values and SPI for runtime authors |
-| `runtime-traq`                                                | The SDK, traQ profile and native backend               |
+| Gradle module under `jp.traq.markdown`                                     | Use                                                    |
+| -------------------------------------------------------------------------- | ------------------------------------------------------ |
+| [`core`](../../../core/README.md#kotlin-multiplatform)                     | Generic document model, source edits and validation    |
+| `plugin-commonmark`, `plugin-extensions`, `plugin-traq`                    | Typed nodes, schema and syntax plugin selections       |
+| [`profile-traq`](../../../profiles/traq/README.md)                         | All three plugins, combined traQ schema and v1 grammar |
+| [`sdk`](../../../sdk/docs/implementation.md#implementing-a-kotlin-runtime) | Parser API, grammar values and SPI for runtime authors |
+| `runtime-traq`                                                             | The SDK, traQ profile and native backend               |
 
 Only `runtime-traq` needs the Rust library. To parse Markdown, use the following.
 
@@ -198,7 +198,7 @@ identifies the public call. The cause retains any backend operation.
 
 Import `jp.traq.markdown.runtime.traq.capabilities` for the grammar catalog
 and resource limits. For the native contract and transfer format, see
-[the SDK](../../../sdk/README.md#implementing-a-kotlin-runtime) and
+[the SDK](../../../sdk/docs/implementation.md#implementing-a-kotlin-runtime) and
 [the binary layout](../binary.md).
 
 ## Build and test

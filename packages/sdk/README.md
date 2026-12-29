@@ -205,112 +205,6 @@ syntax facts returns `null`. A node from another document raises
 available for [traversal and source edits](../core/README.md#kotlin-multiplatform).
 For a long-lived runtime, call `createRuntime()` and close it during teardown.
 
-#### Implementing a Kotlin runtime
-
-Depend on `jp.traq.markdown:sdk` and the schemas your runtime supports.
-Opt in to `jp.traq.markdown.sdk.spi.RuntimeImplementationApi` in the runtime
-implementation. Application code can use the public parser API directly.
-
-Create a `RuntimeBinding` with a `DocumentSchema`, the ordered payload
-layout and byte limits. The binding checks canonical node names and field
-shapes against the [node schemas](../core/README.md#define-a-kotlin-node).
-Supply `sourceText = SourceTextLayout(kind, field)` for a source-backed
-payload field and `catalog` for a read-only grammar catalog. Share this
-binding across independent runtime sessions.
-
-```kotlin
-import jp.traq.markdown.sdk.Grammar
-import jp.traq.markdown.sdk.ast
-import jp.traq.markdown.sdk.spi.GrammarBackend
-import jp.traq.markdown.sdk.spi.RuntimeBinding
-import jp.traq.markdown.sdk.spi.RuntimeImplementationApi
-
-@OptIn(RuntimeImplementationApi::class)
-internal fun parseMessages(
-    binding: RuntimeBinding,
-    open: (ByteArray) -> GrammarBackend,
-    grammar: Grammar,
-    sources: List<String>,
-) = binding.openRuntime().use { session ->
-    val compiled = session.openGrammar { open(binding.encodeGrammar(grammar)) }
-    val parser = compiled.withOutput(ast)
-    sources.map(parser::parse)
-}
-```
-
-Implement `GrammarBackend` for one compiled grammar. Both parse methods
-accept UTF-8 source and a parse mode. Return owned bytes in the
-[binary format](../runtimes/traq/binary.md). Use TFMB for `parse` and
-TFMR with a document and syntax markers for `parseWithSyntax`.
-Return engine errors in the shared JSON envelope. Release native resources
-in `close()` and clean up partially opened handles if the factory fails.
-If a factory closes its parent before returning a backend, the SDK closes
-the returned backend and fails the operation with `IllegalStateException`.
-
-- For native outputs, implement `GrammarBackend.prepare(options)`. The SDK
-  supplies the selected document and syntax flags and ordered jobs once.
-  The returned `PreparedBackend` accepts each source and mode and returns
-  a TFMR reply with the requested sections and ordered JSON results.
-- Use `binding.output(request, decode)` for a stateless job. For a batch
-  over existing documents, call `session.prepare(output, ::openProcessor)`.
-  The factory receives the jobs once. Its `DocumentBackend` accepts a TFMB
-  frame on each call and returns a TFMR reply containing just the results.
-- For a standalone operation, use `session.openConsumer { ... }` with a
-  `DocumentBackend`. The returned `DocumentConsumer` sends a standalone TFMB
-  frame from `consume(document)`. Its `output(request, decode)` method
-  binds a job to that session. Use `decodeReply` for a JSON envelope.
-
-The SDK serializes parsing and reply validation per grammar. Keep result
-decoders free of application callbacks. The SDK runs `map` and `combine`
-callbacks after releasing the grammar lock. A malformed parse reply raises
-`ProtocolException` and closes the affected grammar and its parsers.
-
-See the [in-memory backend test](kotlin/src/commonTest/kotlin/jp/traq/markdown/sdk/spi/RuntimeBindingTest.kt)
-for a custom schema and the [traQ runtime](../runtimes/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/runtime/traq/Sessions.kt)
-for native factories.
-
-## Runtime extensions
-
-The TypeScript `Runtime` interface in `@traq-flavored-markdown/sdk` covers
-compilation, processing, capabilities and disposal. Use it for application
-parameters that accept either bundled or custom runtimes. The `RuntimeImplementation`
-interface from `@traq-flavored-markdown/sdk/spi` extends it with a schema and
-extension sessions. Import `processingExtension` from
-`@traq-flavored-markdown/traq/spi` to register the traQ bindings.
-
-Go runtime authors use `markdown.NativeOutput` for projections and
-`(*markdown.Runtime).OpenExtension` for standalone sessions. Both use contract
-types from `packages/sdk/go/spi`. Applications using `tfm` receive a runtime
-with the traQ bindings already registered.
-
-A module can advertise named extension contracts in its `extensions` metadata.
-Each host binding supplies its extension name, contract ID, and export signatures
-to `createRuntime(bytes, schema, { extensions })` from `@traq-flavored-markdown/sdk/spi` or
-`markdown.NewRuntime(ctx, wasm, options)` in Go. The Go SDK accepts a
-`markdown.RuntimeOptions` value with `Payloads` and `Extensions`.
-The module declares the optional source-backed string field in its `sourceText`
-metadata. The SDK checks the field against the TFMB layout at startup.
-Use `supportsExtension` or `runtime.Capabilities().Supports(extension)` to check availability.
-An unavailable extension leaves the parser usable.
-
-`openExtension` and `OpenExtension` configure an independent session.
-Give the session an operation descriptor and a response decoder. Use
-`session.call` in TypeScript or `spi.CallExtension` from `packages/sdk/go/spi` in Go.
-Use `spi.CallDocument` for Go operations with a document input. The SDK
-encodes the document using the negotiated binary layout. The runtime can reuse a
-parsed document's validated frame across calls. JSON remains available for
-configuration, errors, and projection results.
-
-Extension decoders receive owned results and can call the same session again.
-A decoder failure leaves the session available for subsequent requests.
-
-TypeScript runtime failures are `MarkdownError` values with `code`, `operation`,
-and optional `resource`, `path`, `offset`, `span`, `phase`, `rule`, and
-`payloadType`. Invalid requests and native
-domain errors leave an instance reusable. After a trap the SDK reports the failure and recreates the configured instance on the next request. A malformed response envelope or binary frame closes the session. `contract_mismatch` identifies
-an artifact whose semantic contract differs from the generated SDK. The original
-wire details are also retained in `cause`.
-
 ## HTML and source editing
 
 Use `createHtmlRenderer({ plugins })` from `@traq-flavored-markdown/traq/renderer`
@@ -447,3 +341,48 @@ Inspect `runtime.capabilities.catalog` in TypeScript,
 for supported rule orders and plugin variants. Numeric IDs are local to the
 catalog. Store the source and your application's grammar version together,
 and map the version to a grammar when reading the message.
+
+## Runtime extensions
+
+For Kotlin, see [implementing a runtime](docs/implementation.md#implementing-a-kotlin-runtime).
+For Wasm and native handles, see the [traQ ABI](../runtimes/traq/abi.md).
+
+The TypeScript `Runtime` interface in `@traq-flavored-markdown/sdk` covers
+compilation, processing, capabilities and disposal. Use it for application
+parameters that accept either bundled or custom runtimes. The `RuntimeImplementation`
+interface from `@traq-flavored-markdown/sdk/spi` extends it with a schema and
+extension sessions. Import `processingExtension` from
+`@traq-flavored-markdown/traq/spi` to register the traQ bindings.
+
+Go runtime authors use `markdown.NativeOutput` for projections and
+`(*markdown.Runtime).OpenExtension` for standalone sessions. Both use contract
+types from `packages/sdk/go/spi`. Applications using `tfm` receive a runtime
+with the traQ bindings already registered.
+
+A module can advertise named extension contracts in its `extensions` metadata.
+Each host binding supplies its extension name, contract ID, and export signatures
+to `createRuntime(bytes, schema, { extensions })` from `@traq-flavored-markdown/sdk/spi` or
+`markdown.NewRuntime(ctx, wasm, options)` in Go. The Go SDK accepts a
+`markdown.RuntimeOptions` value with `Payloads` and `Extensions`.
+The module declares the optional source-backed string field in its `sourceText`
+metadata. The SDK checks the field against the TFMB layout at startup.
+Use `supportsExtension` or `runtime.Capabilities().Supports(extension)` to check availability.
+An unavailable extension leaves the parser usable.
+
+`openExtension` and `OpenExtension` configure an independent session.
+Give the session an operation descriptor and a response decoder. Use
+`session.call` in TypeScript or `spi.CallExtension` from `packages/sdk/go/spi` in Go.
+Use `spi.CallDocument` for Go operations with a document input. The SDK
+encodes the document using the negotiated binary layout. The runtime can reuse a
+parsed document's validated frame across calls. JSON remains available for
+configuration, errors, and projection results.
+
+Extension decoders receive owned results and can call the same session again.
+A decoder failure leaves the session available for subsequent requests.
+
+TypeScript runtime failures are `MarkdownError` values with `code`, `operation`,
+and optional `resource`, `path`, `offset`, `span`, `phase`, `rule`, and
+`payloadType`. Invalid requests and native
+domain errors leave an instance reusable. After a trap the SDK reports the failure and recreates the configured instance on the next request. A malformed response envelope or binary frame closes the session. `contract_mismatch` identifies
+an artifact whose semantic contract differs from the generated SDK. The original
+wire details are also retained in `cause`.
