@@ -1,4 +1,4 @@
-use super::{mentions, urls};
+use super::{mentions, protected};
 use markdown_ast::Span;
 use markdown_commonmark_contracts::{CodeBlock, Image, InlineCode, Link, LinkForm, Text};
 use markdown_traq_contracts::ReferenceKind;
@@ -16,23 +16,46 @@ pub struct ReferenceEmbeddingCandidate {
 pub fn candidates(
     document: &markdown_ast::Document,
 ) -> crate::Result<Vec<ReferenceEmbeddingCandidate>> {
-    let mut collector = CandidateCollector::default();
-    markdown_extractor::collect(document, &mut collector)?;
+    let mut spans = EmbeddingSpans::default();
+    markdown_extractor::collect(document, &mut spans)?;
 
-    let mut candidates = collector.candidates;
-    candidates.sort_by_key(|candidate| candidate.span.start);
-    urls::exclude_url_candidates(document.source(), &collector.boundaries, &mut candidates);
+    let source = document.source();
+    let mut candidates = Vec::new();
+
+    if !spans
+        .text
+        .iter()
+        .any(|span| source[span.start..span.end].contains(['@', '＠', '#', '＃']))
+    {
+        return Ok(candidates);
+    }
+
+    let mut protected = protected::ranges(source, &spans.boundaries, &spans.text)
+        .into_iter()
+        .peekable();
+
+    for span in spans.text {
+        collect(source, span, &mut candidates, |position| {
+            while protected.peek().is_some_and(|range| range.end <= position) {
+                protected.next();
+            }
+
+            protected
+                .peek()
+                .is_some_and(|range| range.contains(&position))
+        });
+    }
 
     Ok(candidates)
 }
 
 #[derive(Default)]
-struct CandidateCollector {
-    candidates: Vec<ReferenceEmbeddingCandidate>,
+struct EmbeddingSpans {
+    text: Vec<Span>,
     boundaries: Vec<Span>,
 }
 
-impl<'a> markdown_extractor::Collector<'a> for CandidateCollector {
+impl<'a> markdown_extractor::Collector<'a> for EmbeddingSpans {
     type Scope = bool;
     type Error = crate::Error;
 
@@ -70,19 +93,19 @@ impl<'a> markdown_extractor::Collector<'a> for CandidateCollector {
         }
 
         if node.payload::<Text>().is_some() {
-            collect(
-                context.source,
-                node.span().start,
-                node.span().end,
-                &mut self.candidates,
-            );
+            self.text.push(node.span());
         }
 
         Ok(true)
     }
 }
 
-fn collect(source: &str, start: usize, end: usize, result: &mut Vec<ReferenceEmbeddingCandidate>) {
+fn collect(
+    source: &str,
+    Span { start, end }: Span,
+    result: &mut Vec<ReferenceEmbeddingCandidate>,
+    mut is_protected: impl FnMut(usize) -> bool,
+) {
     let text = &source[start..end];
     let mut escaped = false;
 
@@ -102,6 +125,10 @@ fn collect(source: &str, start: usize, end: usize, result: &mut Vec<ReferenceEmb
         }
 
         let position = start + offset;
+        if is_protected(position) {
+            continue;
+        }
+
         let name_start = position + marker.len_utf8();
         let tail = &source[name_start..end];
 
@@ -138,10 +165,6 @@ fn collect(source: &str, start: usize, end: usize, result: &mut Vec<ReferenceEmb
         }
 
         if source[..position].ends_with(':') {
-            continue;
-        }
-
-        if marker == '@' && urls::is_email(&text[..offset], tail) {
             continue;
         }
 

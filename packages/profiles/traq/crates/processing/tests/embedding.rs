@@ -178,6 +178,33 @@ fn email_addresses_are_protected_even_without_linkify() {
 }
 
 #[test]
+fn email_protection_spans_formatting_but_requires_local_part_text() {
+    for profile in [GrammarProfile::Commonmark, GrammarProfile::TraqV1] {
+        let parser = support::parser(profile);
+
+        for source in [
+            "foo+_test_@a.jp",
+            "foo+*test*@team.dev",
+            "連絡先：foo#a+_test_@team.dev。",
+            "foo#a@team.dev",
+        ] {
+            let document = parser.parse_inline(source).unwrap();
+            assert!(
+                embedding::candidates(&document).unwrap().is_empty(),
+                "{source}"
+            );
+        }
+
+        for source in ["**@team.dev**", "`code`@team.dev", "[link](/x)@team.dev"] {
+            let document = parser.parse_inline(source).unwrap();
+            let candidates = embedding::candidates(&document).unwrap();
+
+            assert_eq!(candidates[0].raw, "@team.dev", "{source}");
+        }
+    }
+}
+
+#[test]
 fn invalid_resolver_ids_abort_before_trying_shorter_names() {
     let parser = support::parser(GrammarProfile::TraqV1);
     let plan = embedding::plan(&parser.parse_inline("@alice。").unwrap()).unwrap();
