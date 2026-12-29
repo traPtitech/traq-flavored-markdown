@@ -31,6 +31,24 @@ class DocumentTest {
     private fun DocumentBuilder.group(children: (DocumentBuilder.() -> Unit)? = null) = node("group", Span(0, 0), Group, children)
 
     @Test
+    fun checksSourceBytesBeforeBuildingNodes() {
+        val exact = "é".repeat(documentLimits.sourceBytes / 2)
+        assertEquals(exact, schema.buildDocument(SourceText(exact)) {}.source)
+
+        val error =
+            assertFailsWith<ValidationError> {
+                schema.buildDocument(SourceText(exact + "x")) { fail("Unexpected node construction") }
+            }
+
+        assertEquals(ValidationError.Code.RESOURCE_LIMIT, error.code)
+        assertEquals("source_bytes", error.resource)
+        assertEquals("$.source", error.path)
+        assertEquals(documentLimits.sourceBytes.toLong(), error.limit)
+        assertEquals(documentLimits.sourceBytes + 1L, error.actual)
+        assertNull(error.nodePath)
+    }
+
+    @Test
     fun buildsAndValidatesNestedNodesInSourceOrder() {
         val items = mutableListOf("a")
         val labels = Labels(items)

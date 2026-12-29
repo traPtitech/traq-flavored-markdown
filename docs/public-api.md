@@ -184,6 +184,10 @@ for a complete lookup and restore example.
 
 ## Handle runtime failures
 
+Standalone `SourceText` values support UTF-8 byte offsets and edits beyond
+the document byte limit. Parsing and document construction enforce that
+limit on the original UTF-8 bytes.
+
 Inspect the failure type or code before deciding whether to retry. For a
 resource limit, compare the measured usage with the limit when the host
 provides both. For a missing syntax error, parse again with syntax enabled.
