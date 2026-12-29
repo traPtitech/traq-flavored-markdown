@@ -9,6 +9,7 @@ import jp.traq.markdown.profile.traq.v1
 import jp.traq.markdown.runtime.traq.EmbeddedKind
 import jp.traq.markdown.runtime.traq.Origin
 import jp.traq.markdown.runtime.traq.ReferenceKind
+import jp.traq.markdown.runtime.traq.References
 import jp.traq.markdown.runtime.traq.capabilities
 import jp.traq.markdown.runtime.traq.extractMessage
 import jp.traq.markdown.runtime.traq.mentionsUser
@@ -146,15 +147,42 @@ class CompatibilityTest {
         }
 
     @Test
+    fun mentionsCompareUuidIdentitiesInBothDirections() {
+        val fixtures = cases("traq/reference-ids")
+        assertTrue(fixtures.isNotEmpty())
+
+        for (case in fixtures) {
+            val id = case.string("id")
+            val canonical = case.getValue("canonical").jsonPrimitive.contentOrNull
+            val other = canonical ?: id
+
+            for ((stored, query) in listOf(other to id, id to other)) {
+                val refs =
+                    References(
+                        mentions = listOf(stored),
+                        groupMentions = listOf(stored),
+                        channelLinks = emptyList(),
+                        embeddings = emptyList(),
+                    )
+
+                assertEquals(canonical != null, refs.mentionsUser(query), id)
+                assertEquals(canonical != null, refs.mentionsUser("", listOf("invalid", query)), id)
+            }
+        }
+    }
+
+    @Test
     fun extractedReferencesDistinguishGroupsFromUsers() =
         withRuntime { runtime ->
             val parser = runtime.compile(v1).withOutput(extractMessage())
-            val groupId = "00000000-0000-0000-0000-000000000001"
+            val groupId = "ABCDEF01-1234-4567-8123-123456789ABC"
             val source = """!{"type":"group","raw":"@team","id":"$groupId"}"""
             val refs = parser.parseInline(source).references
 
             assertEquals(EmbeddedKind.GROUP, refs.embeddings.single().type)
-            assertTrue(refs.mentionsUser("alice", setOf(groupId)))
+            assertEquals(groupId, refs.embeddings.single().id)
+            assertEquals(groupId.lowercase(), refs.groupMentions.single())
+            assertTrue(refs.mentionsUser("00000000-0000-0000-0000-000000000003", setOf(groupId)))
             assertFalse(refs.mentionsUser(groupId))
         }
 

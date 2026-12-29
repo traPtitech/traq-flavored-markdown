@@ -12,6 +12,7 @@ import jp.traq.markdown.sdk.spi.withOperation
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlin.jvm.JvmInline
+import kotlin.uuid.Uuid
 
 /** Link origin for extraction and rendering. An empty value uses the backend default. */
 @JvmInline
@@ -57,11 +58,29 @@ fun extractMessage(origin: Origin = Origin("")): Output<MessageExtraction> =
         DocumentProjection.Extract(MessageExtractorOptions(checkedOrigin(origin))).output()
     }
 
-/** Matches direct mentions and memberships in mentioned groups. */
+private fun referenceId(raw: String): Uuid? {
+    val id =
+        if (raw.startsWith('{') && raw.endsWith('}')) {
+            raw.substring(1, raw.lastIndex)
+        } else {
+            raw.removePrefix("urn:uuid:")
+        }
+
+    return Uuid.parseOrNull(id)
+}
+
+/** Matches direct and group mentions by UUID, skipping invalid IDs independently. */
 fun References.mentionsUser(
     userId: String,
     groupIds: Collection<String> = emptyList(),
-): Boolean = userId in mentions || groupMentions.any { it in groupIds }
+): Boolean {
+    val user = referenceId(userId)
+    if (user != null && mentions.any { referenceId(it) == user }) return true
+    if (groupMentions.isEmpty() || groupIds.isEmpty()) return false
+
+    val mentioned = groupMentions.mapNotNullTo(mutableSetOf(), ::referenceId)
+    return groupIds.any { referenceId(it) in mentioned }
+}
 
 class ReferenceOutputs internal constructor() {
     val embeddingPlan: Output<ReferenceEmbeddingPlan> =
