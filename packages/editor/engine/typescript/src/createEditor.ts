@@ -299,11 +299,14 @@ export function createEditor<R = never>(
       redoInput(tiptap.view),
     dispose() {
       if (mountSession.disposed()) return
-      mountSession.dispose()
-      documentSession.dispose()
-      controller.dispose()
-      suggestions.dispose()
-      tiptap.destroy()
+      try {
+        mountSession.dispose()
+      } finally {
+        documentSession.dispose()
+        controller.dispose()
+        suggestions.dispose()
+        tiptap.destroy()
+      }
     }
   }
 
