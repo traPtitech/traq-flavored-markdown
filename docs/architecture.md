@@ -313,7 +313,9 @@ optional plugin integrations.
 
 The contract ID covers wire semantics, including constraints, defaults, ordered
 ABI parameters, limits and the grammar catalog's supported order and variant
-names. Documentation and generated type display names do not affect it.
+names. The catalog assigns indices after validation in public export order.
+Wasm assembly compares the embedded catalog with the exported Rust value.
+Documentation and generated type display names do not affect the ID.
 The Wasm build script follows local Cargo dependencies, including optional
 and build dependencies, and skips development dependencies. It fingerprints
 each package's manifest, source tree and build script together with the
