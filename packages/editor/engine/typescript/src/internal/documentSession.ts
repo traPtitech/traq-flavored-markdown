@@ -10,6 +10,7 @@ import {
   sourceToContent
 } from './input/document.js'
 import type { createPasteQueue } from './input/paste.js'
+import { assertSingleLine } from './input/singleLine.js'
 import type { createMountSession } from './mountSession.js'
 
 type PendingDocument =
@@ -17,6 +18,7 @@ type PendingDocument =
 
 export function createDocumentSession<R>(options: {
   editor: () => Editor
+  singleLine: boolean
   lifetime: DocumentLifetime
   mountSession: ReturnType<typeof createMountSession<R>>
   codec: ReferenceCodec<R>
@@ -52,6 +54,7 @@ export function createDocumentSession<R>(options: {
 
   function openDocument({ key, source }: EditorDocumentInput) {
     if (mountSession.disposed()) return
+    if (options.singleLine) assertSingleLine(source)
 
     if (!mountSession.mounted) {
       pending = { kind: 'open', key, source }
@@ -81,6 +84,7 @@ export function createDocumentSession<R>(options: {
 
   function replaceSource(source: string) {
     if (mountSession.disposed()) return
+    if (options.singleLine) assertSingleLine(source)
 
     if (!mountSession.mounted || mountSession.composition.isComposing()) {
       pending =

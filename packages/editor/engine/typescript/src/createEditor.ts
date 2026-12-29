@@ -15,6 +15,7 @@ import {
 } from './internal/input/history.js'
 import { createPasteQueue } from './internal/input/paste.js'
 import { isIOS } from './internal/input/platform.js'
+import { assertSingleLine } from './internal/input/singleLine.js'
 import { createAnalysisAccess } from './internal/markdown/currentAnalysis.js'
 import { refreshMarkdown } from './internal/markdown/services.js'
 import { createMountSession } from './internal/mountSession.js'
@@ -26,6 +27,9 @@ export function createEditor<R = never>(
   options: CreateEditorOptions<R> = {}
 ): Editor<R> {
   const { config = {}, singleLine = false } = options
+  const initialSource = options.document?.source ?? ''
+  if (singleLine) assertSingleLine(initialSource)
+
   const references = config.references ?? plainText<R>()
   const { codec } = references
   let readOnly = options.readonly ?? false
@@ -104,6 +108,7 @@ export function createEditor<R = never>(
 
   const documentSession = createDocumentSession<R>({
     editor,
+    singleLine,
     mountSession,
     codec,
     lifetime,
@@ -148,7 +153,7 @@ export function createEditor<R = never>(
       normalize: references.normalize?.bind(references),
       mountReference: mountSession.mountReference
     }),
-    content: sourceToContent(options.document?.source ?? '', codec),
+    content: sourceToContent(initialSource, codec),
     editable: !readOnly,
     enableCoreExtensions: { keymap: false },
     enableInputRules: false,

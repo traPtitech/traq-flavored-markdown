@@ -39,6 +39,11 @@ Call `editor.dispose()` at the end of the draft's lifetime.
 
 ## Editing and display
 
+- With `singleLine: true`, each run of CR or LF characters in inserted or
+  pasted text becomes a space, even across adjacent text parts. A reference
+  ends the run. The initial source, `openDocument` and
+  `replaceSource` require a single line and throw `RangeError` immediately
+  for multiline input, including while unmounted or composing.
 - `snapshot.document.source` is the stored string. `projectedText` counts each reference
   as one U+FFFC code unit. `parts` retains the text and reference values.
 - If scanning is deferred, `snapshot.document.deferredReferences.cause`

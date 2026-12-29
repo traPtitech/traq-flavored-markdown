@@ -100,7 +100,10 @@ describe('Markdown editor empty state', () => {
         'true'
       )
 
-      for (const text of ['text', 'text\n', '\n', ' ', embedded]) {
+      const values = ['text', ' ', embedded]
+      if (mode === 'multiline') values.push('text\n', '\n')
+
+      for (const text of values) {
         await wrapper.setProps({ modelValue: text })
 
         expect(wrapper.vm.editor.element?.getAttribute('data-tfm-empty')).toBe(
@@ -115,6 +118,16 @@ describe('Markdown editor empty state', () => {
       }
     }
   )
+
+  it('rejects multiline model values without changing a single-line draft', async () => {
+    const wrapper = await makeInput({ mode: 'single-line', source: 'query' })
+    const initial = wrapper.vm.editor.snapshot
+
+    await expect(wrapper.setProps({ modelValue: 'text\n' })).rejects.toThrow(
+      RangeError
+    )
+    expect(wrapper.vm.editor.snapshot).toBe(initial)
+  })
 
   it.each([false, true])(
     'keeps a trailing newline nonempty while typing and clearing with Markdown %s',

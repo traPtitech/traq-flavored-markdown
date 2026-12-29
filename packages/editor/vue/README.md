@@ -47,7 +47,8 @@ All configuration fields are optional. Use `<MarkdownEditor v-model="source" />`
 for plain text. A mounted editor keeps its configuration and `singleLine` setting.
 Remount to change these services. The `mode` prop accepts `modes.inline`
 (default) or `modes.source`. Both modes support reference normalization.
-Single-line editors replace inserted line breaks with spaces.
+Single-line editors replace inserted line breaks with spaces. Supply a
+single line for `v-model`. A multiline model value raises a `RangeError`.
 
 ## Ownership and lifecycle
 

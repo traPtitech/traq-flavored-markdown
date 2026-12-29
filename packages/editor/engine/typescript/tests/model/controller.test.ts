@@ -734,6 +734,98 @@ it.each(['cut', 'paste'])(
   }
 )
 
+it.each(['\n', '\r', '\r\n'])(
+  'validates single-line sources before replacing history or pending updates (%j)',
+  newline => {
+    const source = 'a' + newline + 'b'
+
+    expect(() =>
+      createEditor({ singleLine: true, document: { source } })
+    ).toThrow(RangeError)
+
+    const { editor, mount, host } = mounted({ singleLine: true })
+    editor.insert(source)
+    expect(editor.snapshot.document.source).toBe('a b')
+    expect(editor.insertLineBreak()).toBe(false)
+
+    const before = editor.snapshot
+    expect(() => editor.openDocument({ source })).toThrow(RangeError)
+    expect(() => editor.replaceSource(source)).toThrow(RangeError)
+    expect(editor.snapshot).toBe(before)
+    expect(editor.undo()).toBe(true)
+
+    mount.dispose()
+    editor.openDocument({ key: 'next', source: 'queued' })
+    expect(() => editor.replaceSource(source)).toThrow(RangeError)
+    expect(() => editor.openDocument({ source })).toThrow(RangeError)
+    editor.mount(host)
+    expect(editor.snapshot.document).toMatchObject({
+      key: 'next',
+      source: 'queued'
+    })
+  }
+)
+
+it('keeps the queued single-line replacement when an invalid update arrives during composition', async () => {
+  const { editor } = mounted({ singleLine: true })
+  const element = editor.element!
+
+  element.dispatchEvent(
+    new CompositionEvent('compositionstart', { bubbles: true })
+  )
+  editor.replaceSource('queued')
+  expect(() => editor.replaceSource('invalid\nsource')).toThrow(RangeError)
+  expect(editor.snapshot.document.source).toBe('')
+
+  element.dispatchEvent(
+    new CompositionEvent('compositionend', { bubbles: true })
+  )
+  await vi.waitFor(() => expect(editor.snapshot.document.source).toBe('queued'))
+})
+
+it('normalizes single-line text across adjacent parts up to each reference', () => {
+  const { editor } = mounted<TestReference>({
+    singleLine: true,
+    config: { references: { codec: referenceCodec, label: item => item.label } }
+  })
+
+  editor.insert([
+    { type: 'text', text: 'a\r' },
+    { type: 'text', text: '' },
+    { type: 'text', text: '\nb\n' },
+    { type: 'reference', reference: { key: 'id', label: '猫' } },
+    { type: 'text', text: '\rc' }
+  ])
+
+  expect(editor.snapshot.document.projectedText).toBe('a b \uFFFC c')
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('')
+})
+
+it('keeps multiline reference spellings and normalization out of single-line history', () => {
+  const reference = { key: 'id', label: 'x' }
+  const { editor } = mounted<TestReference>({
+    singleLine: true,
+    config: {
+      references: {
+        codec: { ...referenceCodec, encode: () => 'a\nb' },
+        label: item => item.label,
+        normalize: () => [{ index: 0, text: 'x\ny' }]
+      }
+    }
+  })
+
+  const before = editor.snapshot
+  expect(() => editor.insert({ type: 'reference', reference })).toThrow(
+    RangeError
+  )
+  expect(() =>
+    editor.openDocument({ source: encodeReference(reference) })
+  ).toThrow(RangeError)
+  expect(editor.snapshot).toBe(before)
+  expect(editor.undo()).toBe(false)
+})
+
 it('can reset a submitted draft without changing its key', () => {
   const { editor } = mounted({ document: { key: 0, source: 'old' } })
   editor.replaceSource('sent')
