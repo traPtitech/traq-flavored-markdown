@@ -40,6 +40,14 @@ export interface OutputSession {
   ): WasmExports
 }
 
+function matchesParameters(actual: unknown, expected: readonly string[]) {
+  return (
+    Array.isArray(actual) &&
+    actual.length === expected.length &&
+    expected.every((type, index) => actual[index] === type)
+  )
+}
+
 export function prepareJobs(
   session: OutputSession,
   native: readonly WasmProjection<unknown>[],
@@ -50,17 +58,33 @@ export function prepareJobs(
   for (const job of native) {
     if (
       job.extension.name !== extension.name ||
-      job.extension.id !== extension.id ||
-      required.some(
-        key =>
-          !operations[key] ||
-          job.operations[key]?.export !== operations[key].export
-      )
+      job.extension.id !== extension.id
     ) {
       throw new MarkdownError({
         code: 'invalid_request',
         message: 'Incompatible prepared output'
       })
+    }
+
+    for (const key of required) {
+      const op = job.operations[key]
+      const role = roles[key]
+
+      if (
+        !op ||
+        op.export !== operations[key].export ||
+        op.input !== role.input ||
+        op.result !== role.result ||
+        !matchesParameters(op.params, role.params)
+      ) {
+        throw new MarkdownError(
+          {
+            code: 'invalid_request',
+            message: 'Invalid output operation for ' + key
+          },
+          op?.name
+        )
+      }
     }
   }
 
@@ -74,21 +98,14 @@ export function prepareJobs(
 
     if (
       seen.has(op.export) ||
-      op.input !== role.input ||
-      op.result !== role.result ||
-      !Array.isArray(op.params) ||
-      op.params.length !== role.params.length ||
-      signature.params.length !== role.params.length ||
-      role.params.some(
-        (type, i) => op.params[i] !== type || signature.params[i] !== type
-      ) ||
+      !matchesParameters(signature.params, role.params) ||
       signature.results.length !== 1 ||
       signature.results[0] !== 'i32'
     ) {
       throw new MarkdownError(
         {
           code: 'invalid_request',
-          message: 'Invalid output operation for ' + key
+          message: 'Invalid Wasm export for ' + key
         },
         op.name
       )
