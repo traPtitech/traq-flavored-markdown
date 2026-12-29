@@ -89,14 +89,42 @@ fn collect_emails(source: &str, offset: usize, text: &[Span], ranges: &mut Vec<R
             continue;
         }
 
-        let host = source[at + 1..]
-            .split(|c: char| !c.is_ascii_alphanumeric() && !matches!(c, '.' | '-'))
-            .next()
-            .unwrap_or_default()
-            .trim_end_matches('.');
-
-        if host.contains('.') && host.split('.').all(|label| !label.is_empty()) {
-            ranges.push(start..offset + at + 1 + host.len());
+        let domain_start = offset + at + 1;
+        if let Some(end) = email_domain_end(&source[at + 1..], domain_start, text) {
+            ranges.push(start..end);
         }
     }
+}
+
+fn email_domain_end(source: &str, offset: usize, text: &[Span]) -> Option<usize> {
+    let mut end = offset;
+    let mut dots = 0;
+    let mut dotted = false;
+
+    for (index, ch) in source.char_indices() {
+        let position = offset + index;
+
+        if ch == '.' {
+            dots += 1;
+        } else if ch.is_ascii_alphanumeric() || ch == '-' {
+            if dots > 1 || (dots == 1 && end == offset) {
+                return None;
+            }
+
+            dotted |= dots == 1;
+            dots = 0;
+            end = position + 1;
+        } else if matches!(ch, '*' | '_' | '~' | '!' | '=') {
+            // Skip delimiters consumed by Markdown, preserving literal punctuation.
+            let next = text.partition_point(|span| span.end <= position);
+
+            if text.get(next).is_none_or(|span| span.start <= position) {
+                break;
+            }
+        } else {
+            break;
+        }
+    }
+
+    dotted.then_some(end)
 }

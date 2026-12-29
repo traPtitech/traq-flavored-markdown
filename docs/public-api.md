@@ -154,7 +154,8 @@ For example, `(@alice。)` prefers the group `alice。` over the user `alice`.
 If only `開発` exists, `@開発部` mentions it and leaves `部` as text. The same
 rule applies to `@ab` when only `a` exists and to dotted names like
 `@team.dev`. Email addresses and URLs stay intact even when Markdown
-formatting splits them across nodes, as in `foo+_test_@team.dev`.
+formatting splits them across nodes, as in `foo+_test_@team.dev` or
+`foo@team.**dev**`.
 
 Return a UUID from the resolver to accept a candidate. An unresolved lookup
 or an empty ID tries the next candidate. A malformed nonempty ID stops the

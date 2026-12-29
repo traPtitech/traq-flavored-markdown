@@ -185,10 +185,28 @@ fn email_protection_spans_formatting_but_requires_local_part_text() {
             "foo+*test*@team.dev",
             "連絡先：foo#a+_test_@team.dev。",
             "foo#a@team.dev",
+            "連絡先：foo#a@team.**dev**。",
+            "foo@**team**.dev",
+            "foo@team._dev_",
         ] {
             let document = parser.parse_inline(source).unwrap();
             assert!(
                 embedding::candidates(&document).unwrap().is_empty(),
+                "{source}"
+            );
+        }
+
+        for source in [
+            "foo@team. **dev**",
+            "foo@team.`dev`",
+            "foo@team.**dev",
+            "foo@team..**dev**",
+        ] {
+            let document = parser.parse_inline(source).unwrap();
+            let candidates = embedding::candidates(&document).unwrap();
+
+            assert!(
+                candidates.iter().any(|candidate| candidate.raw == "@team"),
                 "{source}"
             );
         }

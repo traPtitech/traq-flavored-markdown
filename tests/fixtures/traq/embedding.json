@@ -247,6 +247,10 @@
       "expected": "foo+_test_@a.jp foo+*test*@team.dev"
     },
     {
+      "source": "foo@team.**dev** user@a._jp_ foo@team.~~dev~~",
+      "expected": "foo@team.**dev** user@a._jp_ foo@team.~~dev~~"
+    },
+    {
       "source": "foo#a+_test_@team.dev `code`@team.dev",
       "expected": "foo#a+_test_@team.dev `code`!{\"type\":\"group\",\"raw\":\"@team.dev\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d49\"}"
     },
