@@ -132,8 +132,18 @@ fn collect(source: &str, start: usize, end: usize, result: &mut Vec<ReferenceEmb
             if length > 0 {
                 emit(ReferenceKind::Channel, &tail[..length]);
             }
-        } else if !source[..position].ends_with(':') {
-            mentions::collect(tail, emit);
+
+            continue;
         }
+
+        if source[..position].ends_with(':') {
+            continue;
+        }
+
+        if marker == '@' && urls::is_email(&text[..offset], tail) {
+            continue;
+        }
+
+        mentions::collect(tail, emit);
     }
 }

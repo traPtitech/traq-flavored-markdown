@@ -1,8 +1,112 @@
 mod support;
 
 use markdown_traq_contracts::ReferenceKind;
+use serde::Deserialize;
+use std::collections::HashMap;
 use traq_markdown_features::GrammarProfile;
 use traq_markdown_processing::embedding;
+
+#[test]
+fn embedding_matches_shared_traq_v1_fixtures() {
+    #[derive(Deserialize)]
+    struct Fixtures {
+        identities: Identities,
+        cases: Vec<Case>,
+    }
+
+    #[derive(Deserialize)]
+    struct Identities {
+        user: HashMap<String, String>,
+        group: HashMap<String, String>,
+        channel: HashMap<String, String>,
+    }
+
+    #[derive(Deserialize)]
+    struct Case {
+        source: String,
+        expected: String,
+    }
+
+    let Fixtures { identities, cases } = serde_json::from_str(include_str!(
+        "../../../../../../tests/fixtures/traq/embedding.json"
+    ))
+    .unwrap();
+
+    let parser = support::parser(GrammarProfile::TraqV1);
+
+    assert!(!cases.is_empty());
+
+    for Case { source, expected } in cases {
+        let plan = embedding::plan(&parser.parse(&source).unwrap()).unwrap();
+        let actual = plan
+            .apply(|kind, name| {
+                let names = match kind {
+                    ReferenceKind::User => &identities.user,
+                    ReferenceKind::Group => &identities.group,
+                    ReferenceKind::Channel => &identities.channel,
+                };
+
+                names.get(name).cloned()
+            })
+            .unwrap();
+
+        assert_eq!(actual, expected, "{source}");
+        assert_eq!(
+            embedding::unembed(&parser.parse(&actual).unwrap()).unwrap(),
+            source
+        );
+    }
+}
+
+#[test]
+fn mention_lookups_prioritize_whole_names_and_preserve_the_source_spelling() {
+    use ReferenceKind::{Group, User};
+
+    let parser = support::parser(GrammarProfile::TraqV1);
+    let source = "😀 ＠A。 @Team.Dev. @開発さん @Aさん！";
+    let document = parser.parse_inline(source).unwrap();
+    let candidates = embedding::candidates(&document).unwrap();
+
+    let attempts: Vec<_> = candidates
+        .iter()
+        .map(|candidate| {
+            let span = candidate.span;
+            assert_eq!(&source[span.start..span.end], candidate.raw);
+            (
+                candidate.kind,
+                candidate.name.as_str(),
+                candidate.raw.as_str(),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        attempts,
+        [
+            (Group, "a。", "＠A。"),
+            (User, "a", "＠A"),
+            (Group, "a", "＠A"),
+            (Group, "team.dev.", "@Team.Dev."),
+            (Group, "team.dev", "@Team.Dev"),
+            (Group, "開発さん", "@開発さん"),
+            (Group, "aさん！", "@Aさん！"),
+            (Group, "aさん", "@Aさん"),
+            (User, "a", "@A"),
+        ]
+    );
+}
+
+#[test]
+fn email_addresses_are_protected_even_without_linkify() {
+    let parser = support::parser(GrammarProfile::Commonmark);
+    let source = "info@a.jp <mail@a.jp> user+tag@team.dev (@team.dev)";
+    let document = parser.parse_inline(source).unwrap();
+    let candidates = embedding::candidates(&document).unwrap();
+
+    assert_eq!(candidates.len(), 2);
+    assert_eq!(candidates[0].raw, "@team.dev)");
+    assert_eq!(candidates[1].raw, "@team.dev");
+}
 
 #[test]
 fn the_plan_owns_its_source_and_retries_unresolved_candidates_in_order() {

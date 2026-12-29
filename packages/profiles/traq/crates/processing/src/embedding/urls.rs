@@ -84,3 +84,22 @@ fn url_start(value: &str) -> Option<usize> {
         }))
     .then_some(0)
 }
+
+// A grammar without linkification leaves bare email addresses in text nodes.
+pub(super) fn is_email(before: &str, after: &str) -> bool {
+    let Some(last) = before.as_bytes().last() else {
+        return false;
+    };
+
+    if !last.is_ascii_alphanumeric() && !b".!#$%&'*+/=?^_`{|}~-".contains(last) {
+        return false;
+    }
+
+    let host = after
+        .split(|c: char| !c.is_ascii_alphanumeric() && !matches!(c, '.' | '-'))
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches('.');
+
+    host.contains('.') && host.split('.').all(|label| !label.is_empty())
+}

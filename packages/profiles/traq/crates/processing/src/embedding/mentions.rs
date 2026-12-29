@@ -1,32 +1,47 @@
 use markdown_traq_contracts::ReferenceKind;
 
+const MAX_USER_CHARS: usize = 32;
+const MAX_GROUP_CHARS: usize = 30;
+const TRAILING_PUNCTUATION: &str = ".,!?;:。、！？：；)]}）】」』〉》";
+
 pub(super) fn collect(tail: &str, mut emit: impl FnMut(ReferenceKind, &str)) {
-    // Name grammar only: Markdown boundaries were determined by the parser.
-    let length = tail
-        .chars()
-        .take_while(|c| !c.is_whitespace() && !matches!(c, '@' | '＠' | '.'))
-        .take(32)
-        .map(char::len_utf8)
-        .sum::<usize>();
+    let end = tail
+        .find(|c: char| c.is_whitespace() || matches!(c, '@' | '＠'))
+        .unwrap_or(tail.len());
+    let whole = &tail[..end];
+    let trimmed = whole.trim_end_matches(|c| TRAILING_PUNCTUATION.contains(c));
 
-    if tail[length..].starts_with('.') {
+    // Punctuation can belong to a group name, so let the directory decide first.
+    if whole != trimmed {
+        lookup(whole, &mut emit);
+    }
+
+    if trimmed.is_empty() {
         return;
     }
 
-    let name = tail[..length].trim_end_matches(':');
-    if name.is_empty() {
-        return;
+    lookup(trimmed, &mut emit);
+
+    // Japanese suffixes can follow a user name. A dotted name must resolve as a whole.
+    if !trimmed.contains('.') {
+        let prefix = trimmed.bytes().take_while(|&byte| user_char(byte)).count();
+
+        if (1..=MAX_USER_CHARS).contains(&prefix) && prefix < trimmed.len() {
+            emit(ReferenceKind::User, &trimmed[..prefix]);
+        }
+    }
+}
+
+fn lookup(name: &str, emit: &mut impl FnMut(ReferenceKind, &str)) {
+    if name.len() <= MAX_USER_CHARS && name.bytes().all(user_char) {
+        emit(ReferenceKind::User, name);
     }
 
-    emit(ReferenceKind::User, name);
-    emit(ReferenceKind::Group, name);
-
-    let prefix = name
-        .bytes()
-        .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
-        .count();
-
-    if prefix > 0 && prefix < name.len() {
-        emit(ReferenceKind::User, &name[..prefix]);
+    if name.chars().count() <= MAX_GROUP_CHARS && !name.contains(['#', '＃', ':', '：']) {
+        emit(ReferenceKind::Group, name);
     }
+}
+
+fn user_char(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')
 }

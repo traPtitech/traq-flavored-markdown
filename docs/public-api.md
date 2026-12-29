@@ -72,6 +72,19 @@ a member of a mentioned group.
 
 Name resolution and label restoration use outputs. Select them on a grammar
 to parse Markdown or prepare them on a runtime to process an existing document.
+
+The embedding plan tries the whole name first, then retries after removing
+trailing punctuation and closing brackets. Each spelling is looked up as a
+user before a group when both are valid. For example, `@team。` selects a
+group named `team。` if it exists. Otherwise, resolving `team` leaves `。` in
+the surrounding text. The resolver receives lowercase names, and the
+embedded label keeps the original spelling.
+
+A name with an internal period such as `@team.dev` requires a matching group.
+Email addresses and URLs stay intact. For a suffix such as `@aliceさん`, the
+last lookup tries the ASCII user name `alice`. Groups require a complete
+name, so `@開発部` cannot notify `開発`.
+
 The mention check matches a user UUID or any of their group UUIDs. It accepts
 32 hexadecimal digits or the hyphenated 8-4-4-4-12 form, with upper- or
 lowercase digits. Either form can be enclosed in braces or prefixed with

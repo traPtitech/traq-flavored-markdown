@@ -9,7 +9,12 @@
     "group": {
       "okあok": "dfabf0c9-5de0-46ee-9721-2525e8bb3d45",
       "takashi_trapo": "dfabf0c9-5de0-46ee-9721-2525e8bb3d46",
-      "a\"}": "dfabf0c9-5de0-46ee-9721-2525e8bb3d45"
+      "a\"}": "dfabf0c9-5de0-46ee-9721-2525e8bb3d45",
+      "team": "dfabf0c9-5de0-46ee-9721-2525e8bb3d47",
+      "開発": "dfabf0c9-5de0-46ee-9721-2525e8bb3d48",
+      "team.dev": "dfabf0c9-5de0-46ee-9721-2525e8bb3d49",
+      "a。": "dfabf0c9-5de0-46ee-9721-2525e8bb3d50",
+      "a.jp": "dfabf0c9-5de0-46ee-9721-2525e8bb3d51"
     },
     "channel": {
       "a": "ea452867-553b-4808-a14f-a47ee0009ee6"
@@ -171,6 +176,86 @@
     {
       "source": "\\@a &#64;a \\#a",
       "expected": "\\@a &#64;a \\#a"
+    },
+    {
+      "source": "@a. Hello",
+      "expected": "!{\"type\":\"user\",\"raw\":\"@a\",\"id\":\"dfdff0c9-5de0-46ee-9721-2525e8bb3d44\"}. Hello"
+    },
+    {
+      "source": "@a...",
+      "expected": "!{\"type\":\"user\",\"raw\":\"@a\",\"id\":\"dfdff0c9-5de0-46ee-9721-2525e8bb3d44\"}..."
+    },
+    {
+      "source": "@team。",
+      "expected": "!{\"type\":\"group\",\"raw\":\"@team\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d47\"}。"
+    },
+    {
+      "source": "@team, @team！ @team：",
+      "expected": "!{\"type\":\"group\",\"raw\":\"@team\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d47\"}, !{\"type\":\"group\",\"raw\":\"@team\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d47\"}！ !{\"type\":\"group\",\"raw\":\"@team\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d47\"}："
+    },
+    {
+      "source": "(@team).",
+      "expected": "(!{\"type\":\"group\",\"raw\":\"@team\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d47\"})."
+    },
+    {
+      "source": "「@開発」",
+      "expected": "「!{\"type\":\"group\",\"raw\":\"@開発\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d48\"}」"
+    },
+    {
+      "source": "＠開発！！",
+      "expected": "!{\"type\":\"group\",\"raw\":\"＠開発\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d48\"}！！"
+    },
+    {
+      "source": "@team、@開発。",
+      "expected": "!{\"type\":\"group\",\"raw\":\"@team\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d47\"}、!{\"type\":\"group\",\"raw\":\"@開発\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d48\"}。"
+    },
+    {
+      "source": "@a。",
+      "expected": "!{\"type\":\"group\",\"raw\":\"@a。\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d50\"}"
+    },
+    {
+      "source": "@aさん",
+      "expected": "!{\"type\":\"user\",\"raw\":\"@a\",\"id\":\"dfdff0c9-5de0-46ee-9721-2525e8bb3d44\"}さん"
+    },
+    {
+      "source": "@開発部 @teamさん",
+      "expected": "@開発部 @teamさん"
+    },
+    {
+      "source": "@Team.Dev.",
+      "expected": "!{\"type\":\"group\",\"raw\":\"@Team.Dev\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d49\"}."
+    },
+    {
+      "source": "@team.dev",
+      "expected": "!{\"type\":\"group\",\"raw\":\"@team.dev\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d49\"}"
+    },
+    {
+      "source": "@a.com @a.com. @team.invalid",
+      "expected": "@a.com @a.com. @team.invalid"
+    },
+    {
+      "source": "@a.jp",
+      "expected": "!{\"type\":\"group\",\"raw\":\"@a.jp\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d51\"}"
+    },
+    {
+      "source": "info@a.jp user+tag@team.dev",
+      "expected": "info@a.jp user+tag@team.dev"
+    },
+    {
+      "source": "https://example.com/@team.dev",
+      "expected": "https://example.com/@team.dev"
+    },
+    {
+      "source": "@very_long_long_long_long_lo_nameX",
+      "expected": "@very_long_long_long_long_lo_nameX"
+    },
+    {
+      "source": "@very_long_long_long_long_lo_name.",
+      "expected": "!{\"type\":\"user\",\"raw\":\"@very_long_long_long_long_lo_name\",\"id\":\"dfdff0c9-5de0-46ee-9721-2525e8bb3d47\"}."
+    },
+    {
+      "source": "**@team.dev**",
+      "expected": "**!{\"type\":\"group\",\"raw\":\"@team.dev\",\"id\":\"dfabf0c9-5de0-46ee-9721-2525e8bb3d49\"}**"
     }
   ]
 }
