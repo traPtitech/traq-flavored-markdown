@@ -155,6 +155,16 @@ If only `開発` exists, `@開発部` mentions it and leaves `部` as text. The 
 rule applies to `@ab` when only `a` exists and to dotted names like
 `@team.dev`. Email addresses and URLs stay intact.
 
+Return a UUID from the resolver to accept a candidate. An unresolved lookup
+or an empty ID tries the next candidate. A malformed nonempty ID stops the
+operation with an error so a shorter name cannot receive the mention.
+
+When a run of bangs ends with a valid `!{...}` reference, the final bang
+belongs to that reference. To close a spoiler immediately before literal
+JSON, escape the opening brace as in `!!hidden!!\{...}`. To include a literal
+pair of bangs inside the spoiler, use `!!hidden\!\!{...}!!`. Wrap a JSON
+example in inline code to protect names such as `@alice` during embedding.
+
 The mention check matches a user UUID or any of their group UUIDs. It accepts
 32 hexadecimal digits or the hyphenated 8-4-4-4-12 form, with upper- or
 lowercase digits. Either form can be enclosed in braces or prefixed with
