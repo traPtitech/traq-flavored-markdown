@@ -217,14 +217,14 @@ mod tests {
 
     #[test]
     fn reference_projection_contains_only_ordered_candidates_with_utf8_offsets() {
-        let document = grammar::parse(v1::grammar(), "😀 @Alice", ParseMode::Inline).unwrap();
+        let document = grammar::parse(v1::grammar(), "😀 @A", ParseMode::Inline).unwrap();
         let result = Consumer::PlanReferenceEmbedding.project(&document).unwrap();
 
         assert_eq!(
             serde_json::to_value(result).unwrap(),
             json!({"candidates": [
-                {"start": 5, "end": 11, "raw": "@Alice", "name": "alice", "kind": "user"},
-                {"start": 5, "end": 11, "raw": "@Alice", "name": "alice", "kind": "group"}
+                {"start": 5, "end": 7, "raw": "@A", "name": "a", "kind": "user"},
+                {"start": 5, "end": 7, "raw": "@A", "name": "a", "kind": "group"}
             ]})
         );
     }

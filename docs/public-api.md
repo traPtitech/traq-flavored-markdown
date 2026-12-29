@@ -144,17 +144,16 @@ a member of a mentioned group.
 Name resolution and label restoration use outputs. Select them on a grammar
 to parse Markdown or prepare them on a runtime to process an existing document.
 
-The embedding plan tries the whole name first, then retries after removing
-trailing punctuation and closing brackets. Each spelling is looked up as a
-user before a group when both are valid. For example, `@team。` selects a
-group named `team。` if it exists. Otherwise, resolving `team` leaves `。` in
-the surrounding text. The resolver receives lowercase names, and the
-embedded label keeps the original spelling.
+The embedding plan resolves mentions by longest matching prefix within a
+Markdown text node. It tries each spelling as a user before a group when both
+are valid. User names are limited to 32 ASCII characters and group names to
+30 Unicode scalar values. The resolver receives lowercase names. The embedded
+label keeps the original spelling and the remaining text stays in place.
 
-A name with an internal period such as `@team.dev` requires a matching group.
-Email addresses and URLs stay intact. For a suffix such as `@aliceさん`, the
-last lookup tries the ASCII user name `alice`. Groups require a complete
-name, so `@開発部` cannot notify `開発`.
+For example, `(@alice。)` prefers the group `alice。` over the user `alice`.
+If only `開発` exists, `@開発部` mentions it and leaves `部` as text. The same
+rule applies to `@ab` when only `a` exists and to dotted names like
+`@team.dev`. Email addresses and URLs stay intact.
 
 The mention check matches a user UUID or any of their group UUIDs. It accepts
 32 hexadecimal digits or the hyphenated 8-4-4-4-12 form, with upper- or

@@ -4,7 +4,7 @@ use std::ops::Range;
 
 // Scan the original spelling across formatting nodes, but never extend a URL
 // through an explicit link, an image or code into adjacent prose.
-pub(super) fn exclude(
+pub(super) fn exclude_url_candidates(
     source: &str,
     boundaries: &[Span],
     candidates: &mut Vec<ReferenceEmbeddingCandidate>,

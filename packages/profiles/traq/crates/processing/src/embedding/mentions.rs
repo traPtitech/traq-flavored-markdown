@@ -2,46 +2,38 @@ use markdown_traq_contracts::ReferenceKind;
 
 const MAX_USER_CHARS: usize = 32;
 const MAX_GROUP_CHARS: usize = 30;
-const TRAILING_PUNCTUATION: &str = ".,!?;:。、！？：；)]}）】」』〉》";
 
-pub(super) fn collect(tail: &str, mut emit: impl FnMut(ReferenceKind, &str)) {
-    let end = tail
-        .find(|c: char| c.is_whitespace() || matches!(c, '@' | '＠'))
-        .unwrap_or(tail.len());
-    let whole = &tail[..end];
-    let trimmed = whole.trim_end_matches(|c| TRAILING_PUNCTUATION.contains(c));
+/// Longest prefix first. A user wins a tie with a group of the same name.
+pub(super) fn emit_candidates(tail: &str, mut emit: impl FnMut(ReferenceKind, &str)) {
+    let mut length = 0;
+    let mut end = 0;
 
-    // Punctuation can belong to a group name, so let the directory decide first.
-    if whole != trimmed {
-        lookup(whole, &mut emit);
-    }
-
-    if trimmed.is_empty() {
-        return;
-    }
-
-    lookup(trimmed, &mut emit);
-
-    // Japanese suffixes can follow a user name. A dotted name must resolve as a whole.
-    if !trimmed.contains('.') {
-        let prefix = trimmed.bytes().take_while(|&byte| user_char(byte)).count();
-
-        if (1..=MAX_USER_CHARS).contains(&prefix) && prefix < trimmed.len() {
-            emit(ReferenceKind::User, &trimmed[..prefix]);
+    for ch in tail.chars().take(MAX_USER_CHARS.max(MAX_GROUP_CHARS)) {
+        if ch.is_whitespace() || matches!(ch, '@' | '＠' | '#' | '＃' | ':' | '：') {
+            break;
         }
-    }
-}
 
-fn lookup(name: &str, emit: &mut impl FnMut(ReferenceKind, &str)) {
-    if name.len() <= MAX_USER_CHARS && name.bytes().all(user_char) {
-        emit(ReferenceKind::User, name);
+        end += ch.len_utf8();
+        length += 1;
     }
 
-    if name.chars().count() <= MAX_GROUP_CHARS && !name.contains(['#', '＃', ':', '：']) {
-        emit(ReferenceKind::Group, name);
-    }
-}
+    let name = &tail[..end];
+    let user_end = name
+        .bytes()
+        .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        .count();
 
-fn user_char(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')
+    for (start, ch) in name.char_indices().rev() {
+        let prefix = &name[..start + ch.len_utf8()];
+
+        if length <= MAX_USER_CHARS && prefix.len() <= user_end {
+            emit(ReferenceKind::User, prefix);
+        }
+
+        if length <= MAX_GROUP_CHARS {
+            emit(ReferenceKind::Group, prefix);
+        }
+
+        length -= 1;
+    }
 }

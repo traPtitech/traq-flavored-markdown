@@ -21,7 +21,7 @@ pub fn candidates(
 
     let mut candidates = collector.candidates;
     candidates.sort_by_key(|candidate| candidate.span.start);
-    urls::exclude(document.source(), &collector.boundaries, &mut candidates);
+    urls::exclude_url_candidates(document.source(), &collector.boundaries, &mut candidates);
 
     Ok(candidates)
 }
@@ -52,8 +52,9 @@ impl<'a> markdown_extractor::Collector<'a> for CandidateCollector {
         let node = context.visit.node;
 
         if let Some(link) = node.payload::<Link>() {
-            // Linkify may consume only part of a bare URL split by formatting.
-            if link.form != LinkForm::Linkify {
+            // Formatting can split a bare URL. An unmatched ')' ends it unambiguously.
+            if link.form != LinkForm::Linkify || context.source[node.span().end..].starts_with(')')
+            {
                 self.boundaries.push(node.span());
             }
 
@@ -144,6 +145,6 @@ fn collect(source: &str, start: usize, end: usize, result: &mut Vec<ReferenceEmb
             continue;
         }
 
-        mentions::collect(tail, emit);
+        mentions::emit_candidates(tail, emit);
     }
 }

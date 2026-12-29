@@ -252,11 +252,16 @@ class ProjectionTest {
         withRuntime { runtime ->
             val parser = runtime.compile(v1).withOutput(references.embeddingPlan)
             val candidates = parser.parseInline("😀 @alice").candidates
-            assertEquals(listOf(ReferenceKind.USER, ReferenceKind.GROUP), candidates.map { it.kind })
+            val prefixes = listOf("@alice", "@alic", "@ali", "@al", "@a")
+            assertEquals(prefixes.size * 2, candidates.size)
 
-            for (candidate in candidates) {
-                assertEquals(Span(5, 11), candidate.span)
-                assertEquals("@alice", candidate.raw)
+            for ((prefix, pair) in prefixes.zip(candidates.chunked(2))) {
+                assertEquals(listOf(ReferenceKind.USER, ReferenceKind.GROUP), pair.map { it.kind })
+
+                for (candidate in pair) {
+                    assertEquals(Span(5, 5 + prefix.length), candidate.span)
+                    assertEquals(prefix, candidate.raw)
+                }
             }
         }
 
