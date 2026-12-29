@@ -77,17 +77,18 @@ export function createDocumentSession<R>(options: {
 
     const next = generation()
 
-    options.resetInput()
-    options.publish()
-    if (generation() === next) mountSession.events?.onLayoutChange?.()
+    lifetime.publish(() => {
+      options.resetInput()
+      options.publish()
+      if (generation() === next) mountSession.events?.onLayoutChange?.()
+    })
   }
 
   function replaceSource(source: string) {
     if (mountSession.disposed()) return
     if (options.singleLine) assertSingleLine(source)
 
-    // A cancellation callback still belongs to the outgoing document.
-    if (mountSession.mounted && !lifetime.active()) return
+    if (!lifetime.active()) return
 
     // Mount callbacks can run before the queued document has been installed.
     if (pending?.kind === 'open') {

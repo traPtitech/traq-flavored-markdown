@@ -56,6 +56,7 @@ export function createEditor<R = never>(
     readonly: () => readOnly || mountSession.disposed() || !lifetime.active(),
     singleLine: () => singleLine,
     captureError,
+    createRequest: lifetime.createRequest,
     generation,
     isComposing
   }

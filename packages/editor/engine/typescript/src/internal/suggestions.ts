@@ -32,6 +32,7 @@ export function createSuggestionController<R>(options: {
   confirm: (
     callback: (edit: EditorEdit<R>) => unknown
   ) => boolean | Promise<boolean>
+  createRequest: () => AbortController
   captureError: CaptureError
 }) {
   const listeners = new Set<
@@ -179,7 +180,7 @@ export function createSuggestionController<R>(options: {
     // A later edit may restore the same text and selection. Only this request can commit.
     const request: Request<R> = {
       provider,
-      controller: new AbortController(),
+      controller: options.createRequest(),
       text: query.text,
       report: options.captureError('suggestions'),
       atTarget: () =>

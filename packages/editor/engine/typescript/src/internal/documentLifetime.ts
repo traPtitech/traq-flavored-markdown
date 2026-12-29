@@ -43,6 +43,30 @@ export function createDocumentLifetime(key?: DocumentKey) {
   const compositionEnd = channel<void>()
   let current: Generation = { state: 'active', key, report: errors.emit }
 
+  let abortOwner: Generation | undefined
+
+  function withAbortOwner(owner: Generation | undefined, run: () => void) {
+    const previous = abortOwner
+    abortOwner = owner
+
+    try {
+      run()
+    } finally {
+      abortOwner = previous
+    }
+  }
+
+  // One abort listener can open another document before its siblings run.
+  function createRequest(): AbortController {
+    const owner = current
+    const controller = new AbortController()
+
+    return {
+      signal: controller.signal,
+      abort: reason => withAbortOwner(owner, () => controller.abort(reason))
+    }
+  }
+
   function deactivate() {
     current.state = 'disposed'
     delete current.report
@@ -76,7 +100,10 @@ export function createDocumentLifetime(key?: DocumentKey) {
       return current.key
     },
     generation: (): object => current,
-    active: () => current.state === 'active',
+    active: () =>
+      current.state === 'active' && (!abortOwner || abortOwner === current),
+    createRequest,
+    publish: (notify: () => void) => withAbortOwner(undefined, notify),
     captureError: (operation: Operation) => reporter(current, operation),
     errors,
     compositionEnd,

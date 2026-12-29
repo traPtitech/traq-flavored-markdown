@@ -28,10 +28,11 @@ function setup() {
     isComposing: () => false
   }
 
+  const lifetime = createDocumentLifetime()
   const controller = createController({
     ...access,
     editor,
-    lifetime: createDocumentLifetime(),
+    lifetime,
     singleLine: () => false,
     markdown: () => false,
     codec: referenceCodec
@@ -42,6 +43,7 @@ function setup() {
   const pastes = createPasteQueue<TestReference>({
     ...access,
     pasteParts,
+    createRequest: lifetime.createRequest,
     captureError: () => onError
   })
 

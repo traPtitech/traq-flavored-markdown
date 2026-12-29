@@ -92,7 +92,7 @@ export function createController<R>(access: ControllerOptions<R>) {
     }
 
     const start = snapshots.current
-    const request = new AbortController()
+    const request = lifetime.createRequest()
     const draft = createDraft({
       state: editor.state,
       project: snapshots.project,

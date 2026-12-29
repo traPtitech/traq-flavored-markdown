@@ -356,6 +356,73 @@ it('delivers the last edit to every subscriber when the first detaches the input
   })
 })
 
+it.each(['open', 'unmount', 'edit', 'readonly'])(
+  'isolates a reopened document from remaining abort handlers during %s',
+  async trigger => {
+    const { editor, mount, host } = mounted({
+      document: { key: 'same', source: 'old' }
+    })
+
+    function onCancel(callback: () => void) {
+      return editor.editAsync(({ signal }) => {
+        signal.addEventListener('abort', callback)
+        return Promise.resolve()
+      })
+    }
+
+    const reopen = onCancel(() => {
+      editor.openDocument({ key: 'same', source: 'newest' })
+    })
+    const stale = onCancel(() => editor.replaceSource('expired'))
+
+    switch (trigger) {
+      case 'open':
+        editor.openDocument({ key: 'other', source: 'intermediate' })
+        break
+      case 'unmount':
+        mount.dispose()
+        editor.mount(host)
+        break
+      case 'edit':
+        editor.insert('x')
+        break
+      case 'readonly':
+        editor.setReadonly(true)
+        editor.setReadonly(false)
+        break
+    }
+
+    expect(await Promise.all([reopen, stale])).toEqual([false, false])
+    expect(editor.snapshot.document).toMatchObject({
+      key: 'same',
+      source: 'newest'
+    })
+    expect(editor.undo()).toBe(false)
+    editor.replaceSource('current')
+    expect(editor.snapshot.document.source).toBe('current')
+  }
+)
+
+it('allows listeners of a document opened during cancellation to edit it', async () => {
+  const { editor } = mounted({ document: { source: 'old' } })
+
+  editor.onChange(({ current }) => {
+    if (current.document.source === 'new') editor.replaceSource('updated')
+  })
+
+  const pending = editor.editAsync(({ signal }) => {
+    signal.addEventListener('abort', () => {
+      editor.openDocument({ key: 'next', source: 'new' })
+      editor.replaceSource('expired')
+    })
+    return Promise.resolve()
+  })
+
+  editor.insert('x')
+  expect(await pending).toBe(false)
+  expect(editor.snapshot.document.source).toBe('updated')
+})
+
 it('discards replacements from the outgoing draft during cancellation', async () => {
   const changes: EditorChange[] = []
   const { editor } = mounted({
