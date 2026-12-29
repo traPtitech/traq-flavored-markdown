@@ -1,5 +1,4 @@
 use markdown_parser::ParseError;
-use markdown_parser::grammar::RuleId;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::inline::InlineMatch;
 use markdown_parser::rules::inline::InlineRule;
@@ -10,7 +9,7 @@ use std::sync::LazyLock;
 
 pub fn inline_rule() -> &'static InlineRule {
     static RULE: std::sync::LazyLock<InlineRule> = std::sync::LazyLock::new(|| {
-        InlineRule::new(b":", parse).identified_by(RuleId::new("traq/stamp", "stamp"))
+        InlineRule::new(b":", parse).identified_by(crate::rules::STAMP)
     });
 
     &RULE
