@@ -72,6 +72,28 @@ test('output manifest rejects duplicate and escaping paths', () => {
   expect(() => plan.add('sdk', 'X.txt', 'x')).toThrow('Duplicate')
 })
 
+test('unmanaged files cannot be replaced or silently adopted', async () => {
+  await withTempDirectory('manifest-unmanaged-', async root => {
+    const pathA = path.join(root, 'a.txt')
+    const notes = path.join(root, 'notes.txt')
+    await Bun.write(notes, 'handwritten')
+
+    for (const content of ['generated', 'handwritten']) {
+      const plan = new OutputManifest()
+        .add('core', 'a.txt', 'new')
+        .add('core', 'notes.txt', content)
+
+      await expect(applyOutputManifest(root, plan)).rejects.toThrow(
+        'unmanaged output: notes.txt'
+      )
+
+      expect(await Bun.file(pathA).exists()).toBe(false)
+      expect(await Bun.file(notes).text()).toBe('handwritten')
+      expect((await readOutputIndex(root)).outputs).toEqual([])
+    }
+  })
+})
+
 test('ownership conflicts fail before changing any selected output', async () => {
   await withTempDirectory('manifest-conflict-', async root => {
     await applyOutputManifest(
