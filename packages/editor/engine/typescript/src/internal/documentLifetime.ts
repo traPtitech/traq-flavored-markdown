@@ -72,6 +72,9 @@ export function createDocumentLifetime(key?: DocumentKey) {
   }
 
   return {
+    get key() {
+      return current.key
+    },
     generation: (): object => current,
     active: () => current.state === 'active',
     captureError: (operation: Operation) => reporter(current, operation),

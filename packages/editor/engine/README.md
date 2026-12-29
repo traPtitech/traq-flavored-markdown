@@ -29,11 +29,16 @@ Each editor has one active mount. Dispose the mount to remove the input and
 keep the snapshot and history. Use `editor.replaceSource(source)` for one
 undoable update. During IME composition, the latest replacement waits until
 the browser commits the text. `editor.openDocument({ key, source })` discards
-queued replacements and starts a fresh history, even for the same key or source. The next mount applies pending
-updates. Save `current.document.key` and `current.document.source` together
+queued replacements and starts a fresh history, even for the same key or
+source. Replacements from cancellation handlers expire with the outgoing
+document. While detached, replacements update the pending document's source.
+The next mount applies the pending update.
+
+Save `current.document.key` and `current.document.source` together
 in `onChange`. If a callback makes another edit, each listener receives the
 latest snapshot as `current` and its last observed snapshot as `previous`.
-The first change uses the snapshot at subscription time as `previous`.
+Subscriptions stay active across mounts. The first change uses the snapshot
+at subscription time as `previous`.
 `origin` describes the edit that produced `current`.
 Call `editor.dispose()` at the end of the draft's lifetime.
 

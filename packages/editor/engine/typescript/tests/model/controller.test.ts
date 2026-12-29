@@ -339,6 +339,48 @@ it('preserves the source change when cancellation moves the caret', async () => 
   expect(editor.snapshot.selection).toEqual(selection.cursor(0))
 })
 
+it('delivers the last edit to every subscriber when the first detaches the input', () => {
+  const { editor, mount } = mounted()
+  const initial = editor.snapshot
+  const listener = vi.fn()
+  editor.onChange(() => mount.dispose())
+  editor.onChange(listener)
+
+  editor.insert('saved')
+
+  expect(editor.element).toBeUndefined()
+  expect(listener).toHaveBeenCalledExactlyOnceWith({
+    previous: initial,
+    current: editor.snapshot,
+    origin: 'edit'
+  })
+})
+
+it('discards replacements from the outgoing draft during cancellation', async () => {
+  const changes: EditorChange[] = []
+  const { editor } = mounted({
+    document: { key: 'old', source: 'first' },
+    onChange: change => changes.push(change)
+  })
+  const initial = editor.snapshot
+  const pending = editor.editAsync(({ signal }) => {
+    signal.addEventListener('abort', () => editor.replaceSource('obsolete'))
+    return Promise.resolve()
+  })
+
+  editor.openDocument({ key: 'new', source: 'second' })
+
+  expect(await pending).toBe(false)
+  expect(editor.snapshot.document).toMatchObject({
+    key: 'new',
+    source: 'second'
+  })
+  expect(changes).toEqual([
+    { previous: initial, current: editor.snapshot, origin: 'external' }
+  ])
+  expect(editor.undo()).toBe(false)
+})
+
 it('keeps the document opened by a synchronous suggestion abort handler', () => {
   const query = Promise.withResolvers<undefined>()
   const { editor } = mounted({
@@ -527,6 +569,31 @@ it('keeps disposal final when an abort listener disposes the editor during unmou
   cleanup.add(() => replacement.dispose())
   replacement.mount(host)
   expect(host.contains(replacement.element!)).toBe(true)
+})
+
+it('keeps a pending document key when the first layout callback replaces its source', () => {
+  const { editor, mount, host } = mounted({
+    document: { key: 'first', source: 'old' },
+    config: { markdown: markdownServices },
+    mode: 'source'
+  })
+
+  editor.insert('edit')
+  mount.dispose()
+  editor.setMode('inline')
+  editor.openDocument({ key: 'second', source: 'initial' })
+
+  editor.mount(host, {
+    onLayoutChange: vi
+      .fn()
+      .mockImplementationOnce(() => editor.replaceSource('latest'))
+  })
+
+  expect(editor.snapshot.document).toMatchObject({
+    key: 'second',
+    source: 'latest'
+  })
+  expect(editor.undo()).toBe(false)
 })
 
 it('keeps a queued replacement across mounts and folds it into a pending open', () => {

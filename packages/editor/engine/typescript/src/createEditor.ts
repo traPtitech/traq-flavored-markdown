@@ -66,16 +66,10 @@ export function createEditor<R = never>(
     mount: () => mountSession.current
   })
 
-  const controller = createController<R>({
-    ...access,
-    codec,
-    documentKey: options.document?.key,
-    markdown
-  })
   const suggestions = createSuggestionController<R>({
     ...access,
     suggestions: config.suggestions,
-    confirm: controller.confirm
+    confirm: callback => controller.confirm(callback)
   })
 
   const inputEvents = createInputEventHandlers({
@@ -98,7 +92,7 @@ export function createEditor<R = never>(
       mountSession.events?.onKeyDown?.(event)
       return event.defaultPrevented || current !== generation()
     },
-    insertLineBreak: controller.commands.insertLineBreak,
+    insertLineBreak: options => controller.commands.insertLineBreak(options),
     startComposition: composition.start,
     endComposition: composition.end,
     hideSuggestions: suggestions.close,
@@ -112,7 +106,7 @@ export function createEditor<R = never>(
     mountSession,
     codec,
     lifetime,
-    invalidateEdits: controller.invalidate,
+    invalidateEdits: () => controller.invalidate(),
     closeSuggestions: suggestions.close,
     settleSuggestions: suggestions.settle,
     createPastes: () =>
@@ -124,18 +118,11 @@ export function createEditor<R = never>(
       composition.reset()
       inputEvents.reset()
     },
-    publish(key) {
+    publish() {
       analysis.reportFailure()
-      controller.open(key)
+      controller.open()
     }
   })
-
-  const hooks = {
-    afterMount,
-    beforeUnmount: documentSession.unmount,
-    startComposition: controller.invalidate,
-    settleComposition: documentSession.settleComposition
-  }
 
   const tiptap = new TiptapEditor({
     element: null,
@@ -216,6 +203,23 @@ export function createEditor<R = never>(
       if (current === generation()) mountSession.events?.onBlur?.()
     }
   })
+
+  const controller = createController<R>({
+    editor: tiptap,
+    codec,
+    lifetime,
+    singleLine: access.singleLine,
+    readonly: access.readonly,
+    isComposing,
+    markdown
+  })
+
+  const hooks = {
+    afterMount,
+    beforeUnmount: documentSession.unmount,
+    startComposition: controller.invalidate,
+    settleComposition: documentSession.settleComposition
+  }
 
   function afterMount() {
     mountSession.setRuntime({ markdown: markdown() })
@@ -303,7 +307,6 @@ export function createEditor<R = never>(
     }
   }
 
-  controller.initialize()
   if (options.onError) lifetime.errors.subscribe(options.onError.bind(options))
   if (options.onChange) controller.subscribe(options.onChange.bind(options))
 

@@ -18,15 +18,25 @@ import {
 import { applyMarkdownLineBreak } from './markdown/lineBreak.js'
 import type { createSnapshots } from './snapshot.js'
 
-export function createDraft<R>(
-  state: EditorState,
-  snapshot: ReturnType<typeof createSnapshots<R>>,
-  initial: EditorSnapshot<R>,
-  codec: ReferenceCodec<R>,
-  singleLine: boolean,
-  markdown: boolean,
+interface DraftOptions<R> {
+  state: EditorState
+  project: ReturnType<typeof createSnapshots<R>>
+  initial: EditorSnapshot<R>
+  codec: ReferenceCodec<R>
+  singleLine: boolean
+  markdown: boolean
   signal: AbortSignal
-) {
+}
+
+export function createDraft<R>({
+  state,
+  project,
+  initial,
+  codec,
+  singleLine,
+  markdown,
+  signal
+}: DraftOptions<R>) {
   // Only dispatch the finished transaction. Intermediate edits stay out of plugins and history.
   const transaction = state.tr
   let current = initial
@@ -40,7 +50,7 @@ export function createDraft<R>(
 
   function changed() {
     const previous = current
-    current = snapshot(transaction, current)
+    current = project(transaction, current)
     return current !== previous
   }
 

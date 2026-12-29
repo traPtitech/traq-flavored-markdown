@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 
-import type { DocumentKey, EditorDocumentInput } from '../lifecycle.js'
+import type { EditorDocumentInput } from '../lifecycle.js'
 import type { ReferenceCodec } from '../types.js'
 import type { DocumentLifetime } from './documentLifetime.js'
 import {
@@ -27,7 +27,7 @@ export function createDocumentSession<R>(options: {
   settleSuggestions: () => void
   createPastes: () => ReturnType<typeof createPasteQueue<R>>
   resetInput: () => void
-  publish: (key: DocumentKey | undefined) => void
+  publish: () => void
 }) {
   const { mountSession, codec, lifetime } = options
   const { generation } = lifetime
@@ -78,7 +78,7 @@ export function createDocumentSession<R>(options: {
     const next = generation()
 
     options.resetInput()
-    options.publish(key)
+    options.publish()
     if (generation() === next) mountSession.events?.onLayoutChange?.()
   }
 
@@ -86,12 +86,17 @@ export function createDocumentSession<R>(options: {
     if (mountSession.disposed()) return
     if (options.singleLine) assertSingleLine(source)
 
-    if (!mountSession.mounted || mountSession.composition.isComposing()) {
-      pending =
-        pending?.kind === 'open'
-          ? { ...pending, source }
-          : { kind: 'replace', source }
+    // A cancellation callback still belongs to the outgoing document.
+    if (mountSession.mounted && !lifetime.active()) return
 
+    // Mount callbacks can run before the queued document has been installed.
+    if (pending?.kind === 'open') {
+      pending = { ...pending, source }
+      return
+    }
+
+    if (!mountSession.mounted || mountSession.composition.isComposing()) {
+      pending = { kind: 'replace', source }
       return
     }
 

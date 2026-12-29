@@ -1,16 +1,14 @@
 import type { Editor as TiptapEditor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 
-import type { DocumentKey } from '../lifecycle.js'
 import { selection } from '../selection.js'
 import type {
-  EditorChange,
   EditorCommands,
   EditorEdit,
-  EditorSnapshot,
   InputPart,
   ReferenceCodec
 } from '../types.js'
+import type { DocumentLifetime } from './documentLifetime.js'
 import { createDraft } from './draft.js'
 import {
   type DocumentRange,
@@ -18,7 +16,7 @@ import {
 } from './input/coordinates.js'
 import { changeOrigin, dispatchEdit } from './input/history.js'
 import { takeUntilAbort } from './observe.js'
-import { createSnapshots } from './snapshot.js'
+import { createSnapshotStore } from './snapshotStore.js'
 
 type EditKind = 'edit' | 'editAsync' | 'suggestion' | 'paste'
 
@@ -52,65 +50,26 @@ function finishAsyncEdit(
   )
 }
 
-type ChangeListener<R> = (change: EditorChange<R>) => void
-
 interface ControllerOptions<R> {
-  editor: () => TiptapEditor
+  editor: TiptapEditor
   codec: ReferenceCodec<R>
-  documentKey: DocumentKey | undefined
+  lifetime: DocumentLifetime
   readonly: () => boolean
   singleLine: () => boolean
   isComposing: () => boolean
   markdown: () => boolean
-  generation: () => object
 }
 
 export function createController<R>(access: ControllerOptions<R>) {
-  let snapshots = createSnapshots<R>(access.documentKey)
+  const { editor, lifetime } = access
+  const snapshots = createSnapshotStore<R>(editor.state, lifetime, invalidate)
   const pending = new Set<AbortController>()
-  const listeners = new Map<ChangeListener<R>, EditorSnapshot<R>>()
-  let current: EditorSnapshot<R>
-
-  function subscribe(listener: ChangeListener<R>) {
-    if (!listeners.has(listener)) listeners.set(listener, current)
-
-    return () => listeners.delete(listener)
-  }
 
   function invalidate() {
     const previous = [...pending]
     pending.clear()
 
     for (const request of previous) request.abort()
-  }
-
-  function publish(
-    next: EditorSnapshot<R>,
-    origin: EditorChange['origin'],
-    cancelled: readonly AbortController[] = []
-  ) {
-    const changed = current !== next
-    const generation = access.generation()
-
-    if (changed) {
-      current = next
-      invalidate()
-    }
-
-    for (const request of cancelled) request.abort()
-    if (!changed) return
-
-    // Cancellation and listeners can reenter. Each listener needs the last
-    // snapshot it saw, even if a selection change supersedes a document edit.
-    for (const listener of [...listeners.keys()]) {
-      if (current !== next || access.generation() !== generation) return
-
-      const previous = listeners.get(listener)
-      if (!previous || previous === next) continue
-
-      listeners.set(listener, next)
-      listener(Object.freeze({ previous, current: next, origin }))
-    }
   }
 
   const edit: EditorCommands<R>['edit'] = callback => {
@@ -128,22 +87,21 @@ export function createController<R>(access: ControllerOptions<R>) {
     callback: DraftCallback,
     kind: EditKind
   ): boolean | Promise<boolean> {
-    const editor = access.editor()
     if (editor.isDestroyed || access.readonly() || access.isComposing()) {
       return false
     }
 
-    const start = current
+    const start = snapshots.current
     const request = new AbortController()
-    const draft = createDraft(
-      editor.state,
-      snapshots,
-      start,
-      access.codec,
-      access.singleLine(),
-      access.markdown(),
-      request.signal
-    )
+    const draft = createDraft({
+      state: editor.state,
+      project: snapshots.project,
+      initial: start,
+      codec: access.codec,
+      singleLine: access.singleLine(),
+      markdown: access.markdown(),
+      signal: request.signal
+    })
 
     pending.add(request)
 
@@ -157,7 +115,7 @@ export function createController<R>(access: ControllerOptions<R>) {
 
       if (
         request.signal.aborted ||
-        start !== current ||
+        start !== snapshots.current ||
         editor.isDestroyed ||
         access.readonly() ||
         access.isComposing()
@@ -211,18 +169,18 @@ export function createController<R>(access: ControllerOptions<R>) {
     insertLineBreak: options => edit(change => change.insertLineBreak(options)),
     coordsAt(position) {
       const { from } = checkedProjectedToDocumentRange(
-        current.document.projectedText,
+        snapshots.current.document.projectedText,
         selection.cursor(position)
       )
-      return access.editor().view.coordsAtPos(from)
+      return editor.view.coordsAtPos(from)
     }
   }
 
   return {
     commands,
-    subscribe,
+    subscribe: snapshots.subscribe,
     dispose() {
-      listeners.clear()
+      snapshots.clear()
       invalidate()
     },
     confirm: (callback: (edit: EditorEdit<R>) => unknown) =>
@@ -231,25 +189,13 @@ export function createController<R>(access: ControllerOptions<R>) {
       // Only the synchronous insertion belongs to this draft. The queue tracks the target until then.
       applyEdit(draft => draft.paste(parts, range), 'paste')
     },
-    initialize() {
-      current = snapshots(access.editor().state)
-    },
     get snapshot() {
-      return current
+      return snapshots.current
     },
     update(transaction: Transaction, cancelled?: readonly AbortController[]) {
-      if (current) {
-        publish(
-          snapshots(access.editor().state, current),
-          changeOrigin(transaction),
-          cancelled
-        )
-      }
+      snapshots.update(editor.state, changeOrigin(transaction), cancelled)
     },
-    open(key: DocumentKey | undefined) {
-      snapshots = createSnapshots<R>(key)
-      publish(snapshots(access.editor().state), 'external')
-    },
+    open: () => snapshots.open(editor.state),
     invalidate
   }
 }
