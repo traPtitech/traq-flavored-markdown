@@ -442,6 +442,51 @@ it('reports a failed deferred replacement and keeps the committed draft editable
   expect(() => editor.replaceSource('invalid')).toThrow(cause)
 })
 
+it('holds the mount until abort listeners and DOM teardown have finished', async () => {
+  const { editor, mount, host } = mounted({ document: { source: 'draft' } })
+  const next = document.createElement('div')
+  let failure: unknown
+
+  const edit = editor.edit(async ({ signal }) => {
+    signal.addEventListener('abort', () => {
+      try {
+        editor.mount(next)
+      } catch (cause) {
+        failure = cause
+      }
+    })
+  })
+
+  mount.dispose()
+  expect(await edit).toBe(false)
+  expect(failure).toBeInstanceOf(Error)
+  expect(editor.element).toBeUndefined()
+  expect(host.childElementCount).toBe(0)
+  expect(next.childElementCount).toBe(0)
+
+  editor.mount(next)
+  expect(next.contains(editor.element!)).toBe(true)
+  expect(editor.insert('new ')).toBe(true)
+  expect(editor.snapshot.document.source).toBe('new draft')
+})
+
+it('keeps disposal final when an abort listener disposes the editor during unmount', async () => {
+  const { editor, mount, host } = mounted()
+  const edit = editor.edit(async ({ signal }) => {
+    signal.addEventListener('abort', () => editor.dispose())
+  })
+
+  mount.dispose()
+  expect(await edit).toBe(false)
+  expect(editor.disposed).toBe(true)
+  expect(() => editor.mount(host)).toThrow(/disposed/)
+
+  const replacement = createEditor()
+  cleanup.add(() => replacement.dispose())
+  replacement.mount(host)
+  expect(host.contains(replacement.element!)).toBe(true)
+})
+
 it('keeps a queued replacement across mounts and folds it into a pending open', () => {
   const { editor, mount, host } = mounted({
     document: { key: 1, source: 'draft' }
