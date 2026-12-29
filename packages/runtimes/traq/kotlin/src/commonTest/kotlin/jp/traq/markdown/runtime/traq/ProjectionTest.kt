@@ -30,8 +30,11 @@ class ProjectionTest {
     fun standaloneOutputsRejectAnOversizedOrigin() {
         val origin = Origin("x".repeat(MAX_ORIGIN_BYTES.toInt() + 1))
 
-        for (create in listOf<() -> Any>({ plainText(origin) }, { extractMessage(origin) })) {
+        val outputs = listOf("plainText" to { plainText(origin) }, "extractMessage" to { extractMessage(origin) })
+
+        for ((operation, create) in outputs) {
             val failure = assertFailsWith<MarkdownException> { create() }
+            assertEquals(operation, failure.operation)
             assertEquals(ErrorCode.RESOURCE_LIMIT, failure.error.code)
             assertEquals("origin_bytes", failure.error.resource)
         }

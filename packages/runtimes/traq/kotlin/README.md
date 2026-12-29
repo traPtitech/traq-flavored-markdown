@@ -178,9 +178,12 @@ Reuse `plainText` and `extractMessage` definitions across parsers, processors
 and runtimes. Kotlin transformations run after reply validation, outside
 the session lock.
 
-- `ValidationError` reports local source and document errors, including
-  invalid Unicode (`INVALID_UTF8`) and invalid source edits (`INVALID_EDIT`).
-- `MarkdownException` reports engine errors and incompatible documents.
+- Core operations such as source edits and document construction throw
+  `ValidationError` with the failing path.
+- `MarkdownException` reports invalid runtime input, engine errors and
+  incompatible documents. For example, an isolated surrogate in Markdown
+  or an origin produces `INVALID_UTF8` and retains the original
+  `ValidationError` as its cause.
   Inspect `error.code`, `error.path` and `error.span`. When present,
   `error.nodePath` lists zero-based child indices starting at the root.
 - `ProtocolException` reports malformed replies or incompatible contracts.
@@ -188,9 +191,10 @@ the session lock.
   `IllegalStateException` reports closed handles.
 
 For `RESOURCE_LIMIT`, inspect `resource` and `limit` on the diagnostic.
-`actual` gives the measured usage when available. A failed `compile`,
-`withOutput`, `prepare`, `process`, `parse` or `parseInline` sets `operation` on `MarkdownException`
-and `ProtocolException`. The cause retains the backend operation.
+`actual` gives the measured usage when available. For `plainText`, `extractMessage`, `compile`,
+`withOutput`, `prepare`, `process`, `parse` and `parseInline`, the
+`operation` property on `MarkdownException` or `ProtocolException`
+identifies the public call. The cause retains any backend operation.
 
 Import `jp.traq.markdown.runtime.traq.capabilities` for the grammar catalog
 and resource limits. For the native contract and transfer format, see

@@ -3,6 +3,7 @@ package jp.traq.markdown.sdk
 import jp.traq.markdown.core.Document
 import jp.traq.markdown.sdk.internal.Handle
 import jp.traq.markdown.sdk.spi.DocumentBackend
+import jp.traq.markdown.sdk.spi.withOperation
 
 /** A reusable output plan for an existing document. */
 class Processor<T> internal constructor(

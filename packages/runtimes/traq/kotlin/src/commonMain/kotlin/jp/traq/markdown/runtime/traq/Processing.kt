@@ -8,6 +8,7 @@ import jp.traq.markdown.sdk.ErrorCode
 import jp.traq.markdown.sdk.MarkdownError
 import jp.traq.markdown.sdk.MarkdownException
 import jp.traq.markdown.sdk.Output
+import jp.traq.markdown.sdk.spi.withOperation
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlin.jvm.JvmInline
@@ -46,10 +47,15 @@ private fun checkedOrigin(origin: Origin): String {
 fun plainText(
     origin: Origin = Origin(""),
     whitespace: WhitespacePolicy = WhitespacePolicy.COLLAPSE,
-): Output<String> = DocumentProjection.PlainText(PlainTextRendererOptions(checkedOrigin(origin), whitespace)).output()
+): Output<String> =
+    withOperation("plainText") {
+        DocumentProjection.PlainText(PlainTextRendererOptions(checkedOrigin(origin), whitespace)).output()
+    }
 
 fun extractMessage(origin: Origin = Origin("")): Output<MessageExtraction> =
-    DocumentProjection.Extract(MessageExtractorOptions(checkedOrigin(origin))).output()
+    withOperation("extractMessage") {
+        DocumentProjection.Extract(MessageExtractorOptions(checkedOrigin(origin))).output()
+    }
 
 /** Matches direct mentions and memberships in mentioned groups. */
 fun References.mentionsUser(
