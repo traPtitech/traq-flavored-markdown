@@ -104,7 +104,7 @@ export async function generateWorkspace() {
   await generation.generateBindings()
 
   const { generateBundledWasm } =
-    await import('../../packages/runtimes/traq/scripts/build.ts')
+    await import('../../packages/runtimes/traq/scripts/wasm-artifacts.ts')
 
   await generateBundledWasm(await generation.runtimeContract())
 }

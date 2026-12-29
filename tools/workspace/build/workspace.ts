@@ -118,7 +118,8 @@ export async function buildWorkspace({
       styles: name => $.cwd(packageRoot(name))`${Bun.argv[0]} run build:styles`,
       wasm: async () => {
         const { buildTraqWasm } =
-          await import('../../../packages/runtimes/traq/scripts/build.ts')
+          await import('../../../packages/runtimes/traq/scripts/wasm-artifacts.ts')
+
         return buildTraqWasm(await generation.runtimeContract(), check)
       },
       metadata: async () => {
