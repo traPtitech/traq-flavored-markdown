@@ -11,14 +11,16 @@ fn extracted_references_distinguish_group_membership_from_direct_mentions() {
         .unwrap()
         .with_output(extract_message(Default::default()))
         .unwrap();
-    let source = r#"!{"type":"group","raw":"@team","id":"00000000-0000-0000-0000-000000000001"}"#;
+    let source = r#"!{"type":"group","raw":"@team","id":"ABCDEF01-1234-4567-8123-123456789ABC"}"#;
     let refs = parser.parse_inline(source).unwrap().references;
     let [EmbeddedInfo { kind, id, .. }] = refs.embeddings.as_slice() else {
         panic!("expected one group embedding");
     };
 
     assert_eq!(*kind, EmbeddedKind::Group);
-    assert!(refs.mentions_user("alice", [id.as_str()]));
+    assert_eq!(id, "ABCDEF01-1234-4567-8123-123456789ABC");
+    assert_eq!(refs.group_mentions, [id.to_ascii_lowercase()]);
+    assert!(refs.mentions_user("00000000-0000-0000-0000-000000000003", [id.as_str()]));
     assert!(!refs.mentions_user(id, []));
 }
 

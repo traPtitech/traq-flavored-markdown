@@ -9,6 +9,9 @@
   extensions, their opaque code contexts, malformed syntax, tabs and Unicode.
 - `embedding.json` pairs the shared user, group and channel lookup tables with
   the source and expected Markdown for each Go, Kotlin and TypeScript case.
+- `reference-ids.json` pairs authored UUIDs with their canonical forms.
+  A null canonical value marks an invalid ID. Rust, Go, Kotlin and TypeScript
+  check both direct and group mentions in both directions.
 
 These fixtures contain no production messages. They allow tests to run without
 the prototype, an application checkout, private corpora, or network access.

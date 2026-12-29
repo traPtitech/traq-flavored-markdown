@@ -1,7 +1,8 @@
 use markdown_extractor::ExtractionPlugin;
 use markdown_extractor::Result;
-use markdown_traq_contracts::{Embedding, EmbeddingKind, Reference, ReferenceKind};
+use markdown_traq_contracts::{Embedding, EmbeddingKind, Reference, ReferenceId, ReferenceKind};
 use serde::Serialize;
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
@@ -60,16 +61,35 @@ fn build() -> Result<ExtractionPlugin<References>> {
 }
 
 impl References {
-    /// Match a direct mention or a mention of one of the user's groups.
+    /// Match a direct or group mention by UUID, skipping invalid IDs independently.
     pub fn mentions_user<'a>(
         &self,
         user_id: &str,
         group_ids: impl IntoIterator<Item = &'a str>,
     ) -> bool {
-        self.mentions.iter().any(|id| id == user_id)
-            || group_ids
-                .into_iter()
-                .any(|group| self.group_mentions.iter().any(|id| id == group))
+        if let Some(user) = ReferenceId::parse(user_id)
+            && self
+                .mentions
+                .iter()
+                .any(|id| ReferenceId::parse(id) == Some(user))
+        {
+            return true;
+        }
+
+        if self.group_mentions.is_empty() {
+            return false;
+        }
+
+        let mentioned: HashSet<_> = self
+            .group_mentions
+            .iter()
+            .filter_map(|id| ReferenceId::parse(id))
+            .collect();
+
+        group_ids
+            .into_iter()
+            .filter_map(ReferenceId::parse)
+            .any(|group| mentioned.contains(&group))
     }
 
     fn record_reference(&mut self, reference: &Reference) {
