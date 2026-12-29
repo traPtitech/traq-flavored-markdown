@@ -100,18 +100,3 @@ export function bindReferenceEmbedding(
   }
   return Object.freeze(bound)
 }
-
-/** Uses parsed references, including those inside spoilers but excluding code/math. */
-export function mentionsUser(
-  references: {
-    readonly mentions: readonly string[]
-    readonly groupMentions: readonly string[]
-  },
-  userId: string,
-  groupIds: readonly string[]
-): boolean {
-  return (
-    references.mentions.includes(userId) ||
-    references.groupMentions.some(id => groupIds.includes(id))
-  )
-}

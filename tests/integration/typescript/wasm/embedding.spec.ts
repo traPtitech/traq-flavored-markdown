@@ -11,6 +11,7 @@ import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
 import fixtures from '../../../fixtures/traq/embedding.json' with { type: 'json' }
+import referenceIds from '../../../fixtures/traq/reference-ids.json' with { type: 'json' }
 import { createProcessingRuntime } from '../../../support/traq-markdown.ts'
 
 const bytes = await file(
@@ -28,6 +29,25 @@ function resolve(kind: ReferenceKind, name: string) {
   const ids = identities[kind]
   return Object.hasOwn(ids, name) ? ids[name] : undefined
 }
+
+test('mentions compare UUID identities in both directions', () => {
+  expect(referenceIds.length).toBeGreaterThan(0)
+
+  for (const { id, canonical } of referenceIds) {
+    const other = canonical ?? id
+
+    for (const [stored, query] of [
+      [id, other],
+      [other, id]
+    ] as const) {
+      const refs = { mentions: [stored], groupMentions: [stored] }
+      expect(mentionsUser(refs, query, []), id).toBe(canonical !== null)
+      expect(mentionsUser(refs, '', ['invalid', query]), id).toBe(
+        canonical !== null
+      )
+    }
+  }
+})
 
 test('reference embedding matches the shared traQ v1 fixtures', async () => {
   using runtime = await createProcessingRuntime(bytes)
@@ -116,6 +136,13 @@ test('embedding and restoration use Rust AST ranges without reparsing source tex
   )
 
   expect(mentionsUser(output.references, userId, [])).toBe(true)
+
+  const authoredId = `urn:uuid:${userId.toUpperCase()}`
+  const embedded = plans.parse('@a').apply(() => authoredId)
+  const refs = extract(embedded).references
+  expect(refs.embeddings[0]?.id).toBe(authoredId)
+  expect(refs.mentions).toEqual([userId])
+  expect(mentionsUser(refs, authoredId, [])).toBe(true)
 
   expect(mentionsUser(extract(`\`${reference}\``).references, userId, [])).toBe(
     false

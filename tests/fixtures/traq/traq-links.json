@@ -135,6 +135,18 @@
     "target": null
   },
   {
+    "name": "compact UUID",
+    "origin": "https://q.example.test",
+    "url": "https://q.example.test/files/abcdef00000000000000000000000001",
+    "target": null
+  },
+  {
+    "name": "braced UUID",
+    "origin": "https://q.example.test",
+    "url": "https://q.example.test/messages/{abcdef00-0000-0000-0000-000000000001}",
+    "target": null
+  },
+  {
     "name": "invalid UUID",
     "origin": "https://q.example.test",
     "url": "https://q.example.test/files/not-a-uuid",
