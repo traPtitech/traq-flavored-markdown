@@ -201,7 +201,8 @@ stored value `😀 [[task:17]]` projects to `😀 \uFFFC`, with the atom at
 
 The component accepts `readonly`, `placeholder`, `labelledBy`,
 `dir` and `role` props. It emits `keydown`, `keyup`, `beforeInput`, `focus`,
-`blur`, `layoutChange` and `error`.
+`blur`, `layoutChange` and `error`. Layout notifications are batched per Vue
+tick and delivered only for the current mount.
 
 ## Completion and clipboard
 

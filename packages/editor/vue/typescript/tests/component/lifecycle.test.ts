@@ -1,3 +1,5 @@
+import { createEditor } from '@traq-flavored-markdown/editor'
+import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
@@ -13,6 +15,36 @@ import {
 } from './markdownFixture.js'
 
 installMarkdownEditorFixture()
+
+it('emits layout changes only for the current mount, once per tick', async () => {
+  const first = createEditor()
+  const second = createEditor()
+  const layout = vi.fn()
+  const wrapper = mount(EditorContent<never>, {
+    props: { editor: first, onLayoutChange: layout }
+  })
+
+  try {
+    await nextTick()
+    await nextTick()
+    layout.mockClear()
+
+    const switching = wrapper.setProps({ editor: second })
+    first.insert('old')
+    await switching
+    await nextTick()
+    expect(layout).not.toHaveBeenCalled()
+
+    second.insert('one')
+    second.insert('two')
+    await nextTick()
+    expect(layout).toHaveBeenCalledTimes(1)
+  } finally {
+    wrapper.unmount()
+    first.dispose()
+    second.dispose()
+  }
+})
 
 describe('Markdown editor padding focus', () => {
   it.each(['multiline', 'single-line'] as const)(
