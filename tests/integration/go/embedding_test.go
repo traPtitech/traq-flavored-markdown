@@ -3,6 +3,7 @@ package integration
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/traPtitech/traq-flavored-markdown"
@@ -87,8 +88,48 @@ func TestEmbeddingFixtures(t *testing.T) {
 	}
 }
 
+func TestMentionIdentities(t *testing.T) {
+	raw, err := os.ReadFile("../../fixtures/traq/reference-ids.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var cases []struct {
+		ID        string
+		Canonical *string
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(cases) == 0 {
+		t.Fatal("missing reference IDs")
+	}
+
+	for _, fixture := range cases {
+		other := fixture.ID
+		valid := fixture.Canonical != nil
+		if valid {
+			other = *fixture.Canonical
+		}
+
+		for _, pair := range [][2]string{{fixture.ID, other}, {other, fixture.ID}} {
+			stored, query := pair[0], pair[1]
+			refs := tfm.References{Mentions: []string{stored}, GroupMentions: []string{stored}}
+
+			if tfm.MentionsUser(refs, query, nil) != valid {
+				t.Errorf("direct mention %q, user %q: want %t", stored, query, valid)
+			}
+
+			if tfm.MentionsUser(refs, "", []string{"invalid", query}) != valid {
+				t.Errorf("group mention %q, membership %q: want %t", stored, query, valid)
+			}
+		}
+	}
+}
+
 func TestExtractedReferences(t *testing.T) {
-	const groupID = "00000000-0000-0000-0000-000000000001"
+	const groupID = "ABCDEF01-1234-4567-8123-123456789ABC"
 	const source = `!{"type":"group","raw":"@team","id":"` + groupID + `"}`
 	grammar := compileGrammar(t, newRuntime(t), tfm.V1())
 	parser := withOutput(t, grammar, tfm.ExtractMessage(tfm.MessageExtractorOptions{}))
@@ -103,7 +144,12 @@ func TestExtractedReferences(t *testing.T) {
 		t.Fatalf("unexpected embeddings: %+v", refs.Embeddings)
 	}
 
-	if !tfm.MentionsUser(refs, "alice", []string{groupID}) || tfm.MentionsUser(refs, groupID, nil) {
+	if len(refs.GroupMentions) != 1 || refs.GroupMentions[0] != strings.ToLower(groupID) {
+		t.Fatalf("unexpected group mentions: %+v", refs.GroupMentions)
+	}
+
+	const userID = "00000000-0000-0000-0000-000000000003"
+	if !tfm.MentionsUser(refs, userID, []string{groupID}) || tfm.MentionsUser(refs, groupID, nil) {
 		t.Fatal("group mentions must match membership, not the user ID")
 	}
 }

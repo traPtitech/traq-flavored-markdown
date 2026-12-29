@@ -123,12 +123,15 @@ func TestEmbeddingErrorsRetainCodeAndOperation(t *testing.T) {
 }
 
 func TestMentionsUserMatchesUserOrGroup(t *testing.T) {
-	references := References{Mentions: []string{"alice"}, GroupMentions: []string{"team"}}
-	if !MentionsUser(references, "alice", nil) || !MentionsUser(references, "bob", []string{"team"}) {
+	const alice = "00000000-0000-0000-0000-000000000001"
+	const bob = "00000000-0000-0000-0000-000000000002"
+	const team = "00000000-0000-0000-0000-000000000003"
+	references := References{Mentions: []string{alice}, GroupMentions: []string{team}}
+	if !MentionsUser(references, alice, nil) || !MentionsUser(references, bob, []string{team}) {
 		t.Fatal("missed a direct or group mention")
 	}
 
-	if MentionsUser(references, "bob", []string{"other"}) {
+	if MentionsUser(references, bob, []string{alice}) {
 		t.Fatal("an unrelated user matched")
 	}
 }
