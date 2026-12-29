@@ -1,6 +1,8 @@
 package traqruntime
 
 import (
+	"fmt"
+
 	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
@@ -27,15 +29,33 @@ func decodeEmbeddingPlan(source string, raw []byte) (ReferenceEmbeddingPlan, err
 		return ReferenceEmbeddingPlan{}, invalidEmbeddingPlan(err)
 	}
 
-	candidates := make([]ReferenceEmbeddingCandidate, len(wire.Candidates))
+	var candidates []ReferenceEmbeddingCandidate
 
-	for i, candidate := range wire.Candidates {
-		candidates[i] = ReferenceEmbeddingCandidate{
-			Start: candidate.Start,
-			End:   candidate.End,
-			Kind:  ReferenceKind(candidate.Kind),
-			Name:  candidate.Name,
-			Raw:   candidate.Raw,
+	for _, target := range wire.Targets {
+		if len(target.Prefixes) == 0 {
+			return ReferenceEmbeddingPlan{}, invalidEmbeddingPlan(fmt.Errorf("missing reference prefixes"))
+		}
+
+		previousEnd := uint32(0)
+
+		for index, prefix := range target.Prefixes {
+			if prefix.End <= target.Start || len(prefix.Kinds) == 0 || (index > 0 && prefix.End >= previousEnd) {
+				return ReferenceEmbeddingPlan{}, invalidEmbeddingPlan(fmt.Errorf("invalid reference prefix"))
+			}
+
+			length := prefix.End - target.Start
+			if index == 0 && uint64(length) != uint64(len(target.Raw)) {
+				return ReferenceEmbeddingPlan{}, invalidEmbeddingPlan(fmt.Errorf("invalid reference length"))
+			}
+
+			for _, kind := range prefix.Kinds {
+				candidates = append(candidates, ReferenceEmbeddingCandidate{
+					Start: target.Start, End: prefix.End, Kind: ReferenceKind(kind),
+					Name: prefix.Name, Raw: target.Raw[:length],
+				})
+			}
+
+			previousEnd = prefix.End
 		}
 	}
 

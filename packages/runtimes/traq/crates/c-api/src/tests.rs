@@ -165,7 +165,7 @@ fn ordered_projections_share_the_same_document_and_syntax_as_direct_parsing() {
         let results: Value = serde_json::from_slice(results).unwrap();
         assert_eq!(results[0], "Hello :stamp:");
         assert_eq!(results[1]["messageMarkdown"], "**Hello** :stamp:");
-        assert_eq!(results[2]["candidates"], json!([]));
+        assert_eq!(results[2], json!({"targets": []}));
         assert_eq!(results[3], "**Hello** :stamp:");
     }
 

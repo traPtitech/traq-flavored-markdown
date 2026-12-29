@@ -237,10 +237,12 @@ dependency boundaries for each crate and its package owner.
 
 The [traQ profile](../packages/profiles/traq/crates/processing/src/embedding.rs)
 owns reference lookup order, source edits and label restoration. A Rust plan
-keeps the source with its candidates so applications can resolve them after
-dropping the document. The [wire projection](../packages/runtimes/traq/crates/wire/src/embedding.rs)
-sends ordered candidates with UTF-8 byte offsets. TypeScript, Go and Kotlin
-bind those candidates to the source already held by the host.
+keeps a source snapshot and one UTF-8 byte range per target. It expands
+prefixes from longest to shortest as the resolver needs them, even after
+the document has been dropped. The [wire projection](../packages/runtimes/traq/crates/wire/src/embedding.rs)
+sends the original label once per target, with the end offset, lookup name
+and ordered kinds for each prefix. TypeScript, Go and Kotlin expand the
+candidates and validate their spans against the source held by the host.
 
 Source span operations preserve UTF-8 byte boundaries and original BOM, CRLF,
 and NUL characters. Parsers, decoders and builders produce immutable documents.

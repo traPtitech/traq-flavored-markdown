@@ -11,16 +11,16 @@ fn options(jobs: serde_json::Value) -> ParserOptions {
 
 #[test]
 fn reference_projection_contains_only_ordered_candidates_with_utf8_offsets() {
-    let document =
-        grammar::parse(Preset::TraqV1.grammar(), "😀 @A", ParseMode::Inline).unwrap();
+    let document = grammar::parse(Preset::TraqV1.grammar(), "😀 @A", ParseMode::Inline).unwrap();
     let result = Consumer::PlanReferenceEmbedding.project(&document).unwrap();
 
     assert_eq!(
         serde_json::to_value(result).unwrap(),
-        json!({"candidates": [
-            {"start": 5, "end": 7, "raw": "@A", "name": "a", "kind": "user"},
-            {"start": 5, "end": 7, "raw": "@A", "name": "a", "kind": "group"}
-        ]})
+        json!({"targets": [{
+            "start": 5, "raw": "@A", "prefixes": [
+                {"end":7, "name":"a", "kinds":["user", "group"]}
+            ]
+        }]})
     );
 }
 
@@ -308,4 +308,22 @@ fn job_limit_counts_distinct_settings_including_stateless_jobs() {
         error.path.as_deref().unwrap(),
         format!("$.jobs[{}]", plan.processor.slots.len())
     );
+}
+
+#[test]
+fn reference_projection_shares_prefixes_and_preserves_unicode_case_mapping() {
+    let source = format!("@{} ＠ΟΣΑ", "A".repeat(32));
+    let document = grammar::parse(Preset::TraqV1.grammar(), &source, ParseMode::Inline).unwrap();
+    let result = Consumer::PlanReferenceEmbedding.project(&document).unwrap();
+    let value = serde_json::to_value(result).unwrap();
+    let targets = value["targets"].as_array().unwrap();
+
+    assert_eq!(targets.len(), 2);
+    let prefixes = targets[0]["prefixes"].as_array().unwrap();
+    assert_eq!(prefixes.len(), 32);
+    assert_eq!(prefixes[0]["kinds"], json!(["user"]));
+    assert_eq!(prefixes[1]["kinds"], json!(["user"]));
+    assert_eq!(prefixes[2]["kinds"], json!(["user", "group"]));
+    assert_eq!(targets[1]["prefixes"][0]["name"], "οσα");
+    assert_eq!(targets[1]["prefixes"][1]["name"], "ος");
 }

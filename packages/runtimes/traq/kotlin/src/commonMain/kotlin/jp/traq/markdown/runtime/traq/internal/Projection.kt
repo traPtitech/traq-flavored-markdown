@@ -15,13 +15,30 @@ internal fun decodeReferenceEmbedding(
 ): ReferenceEmbeddingPlan {
     val wire = Json.decodeFromJsonElement<WireReferenceEmbeddingPlan>(value)
 
-    return bindReferenceEmbedding(
-        SourceText(source),
-        wire.candidates.map {
-            val span = checkedSpan(it.start, it.end)
-            ReferenceEmbeddingCandidate(span, it.kind.toReferenceKind(), it.name, it.raw)
-        },
-    )
+    val text = SourceText(source)
+    val candidates =
+        buildList {
+            for (target in wire.targets) {
+                check(target.prefixes.isNotEmpty()) { "Missing reference prefixes" }
+                var previousEnd: Int? = null
+
+                for (prefix in target.prefixes) {
+                    val span = checkedSpan(target.start, prefix.end)
+                    val limit = previousEnd
+                    check(prefix.kinds.isNotEmpty() && (limit == null || span.end < limit)) { "Invalid reference prefix" }
+
+                    val raw = if (limit == null) target.raw else text.slice(span)
+
+                    for (kind in prefix.kinds) {
+                        add(ReferenceEmbeddingCandidate(span, kind.toReferenceKind(), prefix.name, raw))
+                    }
+
+                    previousEnd = span.end
+                }
+            }
+        }
+
+    return bindReferenceEmbedding(text, candidates)
 }
 
 private fun WireReferenceKind.toReferenceKind(): ReferenceKind =

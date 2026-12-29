@@ -125,34 +125,34 @@ export async function planTraqBindings(input: string) {
   const schemas = Object.fromEntries(
     Object.entries(manifest.processing).filter(([name]) => names.has(name))
   )
+  const requests = [
+    'ParserOptions',
+    'ProcessorOptions',
+    'DocumentOutput',
+    'DocumentProjection'
+  ]
+  const embedding = [
+    'ReferenceEmbeddingPlan',
+    'ReferenceEmbeddingTarget',
+    'ReferenceEmbeddingPrefix',
+    'ReferenceKind'
+  ]
   const files = processingFiles(schemas, {
     goPackage: 'traqruntime',
     goRoots: roots,
-    goNames: {
-      ParserOptions: 'wireParserOptions',
-      ProcessorOptions: 'wireProcessorOptions',
-      DocumentOutput: 'wireDocumentOutput',
-      DocumentProjection: 'wireDocumentProjection',
-      ReferenceEmbeddingPlan: 'wireReferenceEmbeddingPlan',
-      ReferenceEmbeddingCandidate: 'wireReferenceEmbeddingCandidate',
-      ReferenceKind: 'wireReferenceKind'
-    }
+    goNames: Object.fromEntries(
+      [...requests, ...embedding].map(name => [name, 'wire' + name])
+    )
   })
+
   files.set(
     'kotlin/src/commonMain/kotlin/jp/traq/markdown/runtime/traq/GeneratedProcessing.kt',
     kotlinContracts('runtime.traq', Object.values(schemas), {
-      wireTypes: [
-        'ReferenceEmbeddingPlan',
-        'ReferenceEmbeddingCandidate',
-        'ReferenceKind'
-      ],
+      wireTypes: embedding,
       internal: [
         'MessageExtractorOptions',
         'PlainTextRendererOptions',
-        'ParserOptions',
-        'ProcessorOptions',
-        'DocumentOutput',
-        'DocumentProjection'
+        ...requests
       ]
     })
   )

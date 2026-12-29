@@ -77,6 +77,26 @@ test('reference embedding matches the shared traQ v1 fixtures', async () => {
   }
 })
 
+test('large embedding plans share prefix data and recover from the reply limit', async () => {
+  using runtime = await createProcessingRuntime(bytes)
+  using grammar = runtime.compile(v1)
+  using plans = grammar.withOutput(references.embeddingPlan)
+  const mention = '@' + 'A'.repeat(32) + ' '
+
+  expect(() => plans.parseInline(mention.repeat(640))).toThrow(/output_bytes/)
+
+  const plan = plans.parseInline(mention.repeat(256))
+  expect(plan.candidates).toHaveLength(256 * (32 + 30))
+
+  let calls = 0
+  plan.apply(() => {
+    calls++
+    return userId
+  })
+
+  expect(calls).toBe(256)
+})
+
 test('embedding and restoration use Rust AST ranges without reparsing source text', async () => {
   using runtime = await createProcessingRuntime(bytes)
   const grammar = runtime.compile(v1)

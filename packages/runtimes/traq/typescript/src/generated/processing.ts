@@ -81,16 +81,17 @@ export type ProcessorOptions = {
 }
 
 export type ReferenceEmbeddingPlan = {
-  /**
-   * Ordered lookup attempts. A successful attempt consumes its source range.
-   */
-  candidates: Array<ReferenceEmbeddingCandidate>
+  targets: Array<ReferenceEmbeddingTarget>
 }
 
-export type ReferenceEmbeddingCandidate = {
+export type ReferenceEmbeddingPrefix = {
   end: number
-  kind: ReferenceKind
+  kinds: Array<ReferenceKind>
   name: string
+}
+
+export type ReferenceEmbeddingTarget = {
+  prefixes: Array<ReferenceEmbeddingPrefix>
   raw: string
   start: number
 }
@@ -212,14 +213,12 @@ function validateProcessorOptions(value: unknown): boolean {
 
 function validateReferenceEmbeddingPlan(value: unknown): boolean {
   return ((value: unknown) =>
-    fields(
-      value,
-      { candidates: arrayOf(validateReferenceEmbeddingCandidate) },
-      {}
-    ))(value)
+    fields(value, { targets: arrayOf(validateReferenceEmbeddingTarget) }, {}))(
+    value
+  )
 }
 
-function validateReferenceEmbeddingCandidate(value: unknown): boolean {
+function validateReferenceEmbeddingPrefix(value: unknown): boolean {
   return ((value: unknown) =>
     fields(
       value,
@@ -229,8 +228,19 @@ function validateReferenceEmbeddingCandidate(value: unknown): boolean {
           Number.isInteger(value) &&
           value >= 0 &&
           value <= 4294967295,
-        kind: validateReferenceKind,
-        name: string,
+        kinds: arrayOf(validateReferenceKind),
+        name: string
+      },
+      {}
+    ))(value)
+}
+
+function validateReferenceEmbeddingTarget(value: unknown): boolean {
+  return ((value: unknown) =>
+    fields(
+      value,
+      {
+        prefixes: arrayOf(validateReferenceEmbeddingPrefix),
         raw: string,
         start: (value: unknown) =>
           typeof value === 'number' &&
