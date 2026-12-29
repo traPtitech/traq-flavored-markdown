@@ -1,12 +1,10 @@
-#![cfg(feature = "syntax")]
-
 use markdown_commonmark_contracts::{Link, LinkForm, Text};
 use markdown_parser::GrammarBuilder;
 use markdown_parser::Parser;
 
 fn parser() -> Parser {
     let commonmark = markdown_commonmark_syntax::Syntax::new();
-    let linkify = traq_markdown_features::traq_linkify_syntax();
+    let linkify = markdown_extensions_syntax::linkify_syntax();
     let mut builder = GrammarBuilder::new();
     commonmark.register(&mut builder).unwrap();
     builder.add(&linkify.plugin).unwrap();

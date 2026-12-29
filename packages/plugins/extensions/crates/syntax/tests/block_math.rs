@@ -1,5 +1,3 @@
-#![cfg(feature = "syntax")]
-
 use markdown_commonmark_contracts::{CodeBlock, Paragraph};
 use markdown_extensions_syntax::math::{self, BlockMath};
 use markdown_parser::{GrammarBuilder, Parser};
