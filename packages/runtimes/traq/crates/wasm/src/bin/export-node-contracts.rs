@@ -92,16 +92,11 @@ fn artifact_contract() -> markdown_contract_export::Result<
 }
 
 fn projection_operation(operation: Operation) -> Operation {
-    operation
-        .native()
-        .projection(
-            "extract",
-            Some("MessageExtractorOptions"),
-            "MessageExtraction",
-        )
-        .projection("plainText", Some("PlainTextRendererOptions"), "Text")
-        .projection("planReferenceEmbedding", None, "ReferenceEmbeddingPlan")
-        .projection("unembedReferences", None, "Text")
+    traq_markdown_wire::PROJECTIONS
+        .iter()
+        .fold(operation.native(), |op, projection| {
+            op.projection(projection.kind, projection.options, projection.result)
+        })
 }
 
 fn processing_operations()
