@@ -1118,6 +1118,41 @@ test('processors accept only native result sections and isolate malformed replie
   }
 })
 
+test('projection decoders must finish synchronously before host transforms', async () => {
+  using runtime = await createRuntime(
+    moduleBytes(composite(new Uint8Array(), [], [3]))
+  )
+  using grammar = runtime.compile(recipe)
+  const document = createDocument({
+    schema,
+    input: { source: 'x', children: [] }
+  })
+  let calls = 0
+  const output = nativeOutput({
+    extension: processingExtension,
+    operations: projectionOperations,
+    request: {},
+    // @ts-expect-error JavaScript extensions can still return a promise.
+    decode: async () => {
+      throw new Error('late')
+    }
+  }).map(() => ++calls)
+  using parser = grammar.withOutput(output)
+  using processor = runtime.prepare(output)
+
+  expect(thrown(() => parser.parse('x'))).toMatchObject({
+    code: 'transport_error',
+    operation: 'parse',
+    cause: expect.any(TypeError)
+  })
+  expect(thrown(() => processor.process(document))).toMatchObject({
+    code: 'transport_error',
+    operation: 'process',
+    cause: expect.any(TypeError)
+  })
+  expect(calls).toBe(0)
+})
+
 test('projection decoders can reenter the session after a failed decode', async () => {
   const document = createDocument({
     schema,

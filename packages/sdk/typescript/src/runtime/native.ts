@@ -1,5 +1,9 @@
 import type { Document, DocumentSchema } from '@traq-flavored-markdown/core'
 import type { FlatInput } from '@traq-flavored-markdown/core/spi'
+import {
+  type Synchronous,
+  assertSynchronous
+} from '@traq-flavored-markdown/core/validation'
 
 import { projectionRoles as roles } from '../generated/projection.js'
 import type { Output } from './api.js'
@@ -17,7 +21,7 @@ export interface WasmProjection<T> {
   extension: Pick<WasmExtension, 'name' | 'id'>
   operations: PreparedOperations
   request: unknown
-  decode(value: unknown, source: string): T
+  decode(value: unknown, source: string): Synchronous<T>
 }
 
 export function nativeOutput<T>(projection: WasmProjection<T>): Output<T> {
@@ -152,6 +156,10 @@ export function decodeProjections(
   if (!native.length) return parts
 
   return decodeOwned(operation, () =>
-    native.map((job, index) => job.decode(parts[index], source))
+    native.map((job, index) => {
+      const value = job.decode(parts[index], source)
+      assertSynchronous(value)
+      return value
+    })
   )
 }

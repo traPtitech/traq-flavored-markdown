@@ -1,3 +1,5 @@
+import { runInNewContext } from 'node:vm'
+
 import { createDocumentSchema } from '@traq-flavored-markdown/core'
 import { Document } from '@traq-flavored-markdown/core/spi'
 import {
@@ -344,6 +346,36 @@ test('a dynamic transform cannot defer work into a promise', async () => {
 
   expect(() => parser.parse('later')).toThrow(/synchronous/)
   expect(parser.parse('now')).toBe('now')
+})
+
+test('a rejected transform from another realm only raises the synchronous error', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  const foreign = runInNewContext(
+    'Promise.withResolvers()'
+  ) as PromiseWithResolvers<void>
+  expect(foreign.promise).not.toBeInstanceOf(Promise)
+  using parser = grammar.withOutput(ast.map((): unknown => foreign.promise))
+
+  expect(() => parser.parse('example')).toThrow(/synchronous/)
+  foreign.reject(new Error('foreign'))
+  await new Promise<void>(resolve => setImmediate(resolve))
+})
+
+test('rejecting a custom thenable leaves its then method untouched', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  let called = false
+  const thenable: unknown = {
+    then() {
+      called = true
+    }
+  }
+  using parser = grammar.withOutput(ast.map(() => thenable))
+
+  expect(() => parser.parse('example')).toThrow(/synchronous/)
+  await Promise.resolve()
+  expect(called).toBe(false)
 })
 
 test('the preparation limit counts distinct settings within one plan', async () => {
