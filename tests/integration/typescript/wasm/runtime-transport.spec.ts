@@ -5,7 +5,7 @@ import {
 } from '@traq-flavored-markdown/core'
 import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { schema } from '@traq-flavored-markdown/plugin-commonmark/nodes'
-import { Grammar, MarkdownError, combine } from '@traq-flavored-markdown/sdk'
+import { Grammar, combine } from '@traq-flavored-markdown/sdk'
 import {
   createAst,
   createRuntime as createRuntimeWithSchema,
@@ -16,6 +16,7 @@ import { processingExtension } from '@traq-flavored-markdown/traq/spi'
 import { expect, test } from 'bun:test'
 
 import { wasmBytes, wasmMetadata } from './artifact.ts'
+import { thrown } from './markdown-error.ts'
 
 const { protocolId, limits } = wasmMetadata
 const { document: documentLimits } = limits
@@ -239,17 +240,6 @@ function composite(doc: Uint8Array, syntax: number[], results?: unknown) {
   bytes.set(syntax, 16 + doc.length)
   bytes.set(extra, bytes.length - extra.length)
   return bytes
-}
-
-const thrown = (run: () => unknown): MarkdownError => {
-  try {
-    run()
-  } catch (error) {
-    expect(error).toBeInstanceOf(MarkdownError)
-    return error as MarkdownError
-  }
-
-  throw new Error('Expected MarkdownError')
 }
 
 test('a runtime disposed while reading grammar configuration cannot open a session', async () => {
