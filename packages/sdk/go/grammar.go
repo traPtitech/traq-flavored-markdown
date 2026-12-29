@@ -27,9 +27,14 @@ type pluginVariant struct {
 	explicit bool
 }
 
+// JSON encoding replaces invalid bytes, which can silently change a grammar key.
+func validGrammarKey(key string) bool {
+	return key != "" && utf8.ValidString(key)
+}
+
 func validateOrder(order string) error {
-	if order == "" {
-		return &Error{Code: ErrorCodeInvalidGrammar, Path: "$.order", Message: "expected a rule order"}
+	if !validGrammarKey(order) {
+		return &Error{Code: ErrorCodeInvalidGrammar, Path: "$.order", Message: "expected a nonempty UTF-8 rule order"}
 	}
 
 	return nil
@@ -42,8 +47,8 @@ func readSelection(selection Selection) (Plugin, pluginVariant, error) {
 	}
 
 	plugin, name, explicit := selection.Syntax()
-	if plugin == "" || explicit && name == "" {
-		return "", pluginVariant{}, &Error{Code: ErrorCodeInvalidGrammar, Message: "expected nonempty plugin and variant keys"}
+	if !validGrammarKey(string(plugin)) || explicit && !validGrammarKey(name) {
+		return "", pluginVariant{}, &Error{Code: ErrorCodeInvalidGrammar, Message: "expected nonempty UTF-8 plugin and variant keys"}
 	}
 
 	return plugin, pluginVariant{name: name, explicit: explicit}, nil
@@ -147,8 +152,8 @@ func WithPlugin(selection Selection) GrammarOption {
 // WithoutPlugin removes both the plugin and its variant.
 func WithoutPlugin(plugin Plugin) GrammarOption {
 	return func(draft *grammarDraft) error {
-		if plugin == "" {
-			return &Error{Code: ErrorCodeInvalidGrammar, Message: "expected a nonempty plugin key"}
+		if !validGrammarKey(string(plugin)) {
+			return &Error{Code: ErrorCodeInvalidGrammar, Message: "expected a nonempty UTF-8 plugin key"}
 		}
 
 		delete(draft.plugins, plugin)
