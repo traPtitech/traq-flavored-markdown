@@ -5,6 +5,7 @@ use traq_markdown::{
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let origin = "https://q.example.test";
+    let alice_id = "00000000-0000-0000-0000-000000000003";
     let group_id = "00000000-0000-0000-0000-000000000002";
     let team = format!(r#"!{{"type":"group","raw":"@team","id":"{group_id}"}}"#);
     let source =
@@ -35,7 +36,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Plain text: {text}");
     println!(
         "Mentions Alice: {}",
-        message.references.mentions_user("alice", [group_id])
+        message.references.mentions_user(alice_id, [group_id])
     );
 
     Ok(())

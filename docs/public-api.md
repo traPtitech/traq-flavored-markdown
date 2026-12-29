@@ -72,8 +72,16 @@ a member of a mentioned group.
 
 Name resolution and label restoration use outputs. Select them on a grammar
 to parse Markdown or prepare them on a runtime to process an existing document.
-The mention check reads the extracted references directly. It matches either
-a direct user mention or a mention of any group the user belongs to.
+The mention check matches a user UUID or any of their group UUIDs. It accepts
+32 hexadecimal digits or the hyphenated 8-4-4-4-12 form, with upper- or
+lowercase digits. Either form can be enclosed in braces or prefixed with
+`urn:uuid:`. Invalid IDs are skipped individually, so one malformed membership
+still allows another group to match.
+
+The AST and `EmbeddedInfo.id` preserve the authored spelling. The extractor
+returns lowercase, hyphenated UUIDs in the user, group and channel lists.
+For example, a group ID of `{01234567-89AB-CDEF-0123-456789ABCDEF}` matches a
+membership supplied as `0123456789abcdef0123456789abcdef`.
 
 Use `ReferenceKind` to distinguish user, group and channel lookups.
 Each extracted `EmbeddedInfo` has an `EmbeddedKind`, which also covers files and
