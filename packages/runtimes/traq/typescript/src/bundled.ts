@@ -1,5 +1,5 @@
 import { schema } from '@traq-flavored-markdown/profile-traq/nodes'
-import type { Runtime } from '@traq-flavored-markdown/sdk'
+import { MarkdownError, type Runtime } from '@traq-flavored-markdown/sdk'
 import { compileRuntime, createRuntime } from '@traq-flavored-markdown/sdk/spi'
 
 import { processingExtension, wasmContractId } from './generated/abi.js'
@@ -24,9 +24,26 @@ export async function createBundledRuntime(
 }
 
 export function runtimeFactory(load: () => Promise<Uint8Array>) {
+  async function loadModule() {
+    let bytes: Uint8Array
+
+    try {
+      bytes = await load()
+    } catch (cause) {
+      throw new MarkdownError(
+        { code: 'transport_error', message: 'Unable to load Wasm' },
+        'load',
+        cause
+      )
+    }
+
+    return compileRuntime(bytes)
+  }
+
   let compiled: Promise<WebAssembly.Module> | undefined
+
   return async function createRuntime() {
-    compiled ??= load().then(compileRuntime)
+    compiled ??= loadModule()
     const pending = compiled
 
     try {

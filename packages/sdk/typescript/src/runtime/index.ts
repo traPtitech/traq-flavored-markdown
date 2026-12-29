@@ -202,7 +202,7 @@ export async function compileRuntime(
   } catch (cause) {
     throw new MarkdownError(
       { code: 'transport_error', message: 'Unable to compile Wasm' },
-      undefined,
+      'compileRuntime',
       cause
     )
   }
