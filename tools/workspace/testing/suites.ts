@@ -1,4 +1,5 @@
 import { repositoryRoot } from '../paths.ts'
+import { editorTestPattern } from './editor.ts'
 
 export function discoverTests(): string[] {
   return [
@@ -8,18 +9,34 @@ export function discoverTests(): string[] {
     'tools/contracts'
   ]
     .flatMap(root => [
-      ...new Bun.Glob(root + '/**/*.spec.ts').scanSync({
+      ...new Bun.Glob(root + '/**/*.{spec,test}.ts').scanSync({
         cwd: repositoryRoot,
         onlyFiles: true
       })
     ])
-    .filter(
-      file =>
-        !file
-          .split(/[\\/]/)
-          .some(part => part === 'node_modules' || part === 'dist')
-    )
+    .map(file => file.replaceAll('\\', '/'))
+    .filter(file => {
+      // Playwright owns the editor demo, which runs in the browser job.
+      if (
+        file.startsWith('packages/editor/vue/browser-tests/') &&
+        file.endsWith('.test.ts')
+      ) {
+        return false
+      }
+
+      return !file
+        .split('/')
+        .some(part => part === 'node_modules' || part === 'dist')
+    })
     .sort()
+}
+
+function editorSuite(project: 'engine' | 'vue') {
+  return {
+    project: `editor-${project}` as const,
+    resources: 'Built editor packages, runtime Wasm and jsdom',
+    include: [`packages/editor/${project}/${editorTestPattern}`]
+  }
 }
 
 export const suites = {
@@ -71,7 +88,9 @@ export const suites = {
       'packages/sdk/scripts/wasm-contract.spec.ts',
       'tests/integration/typescript/wasm/**/*.spec.ts'
     ]
-  }
+  },
+  editor: editorSuite('engine'),
+  vue: editorSuite('vue')
 } as const
 
 export type SuiteName = keyof typeof suites

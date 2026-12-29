@@ -50,6 +50,7 @@ After that, commit as usual.
 | `bun run build`               | Verify bindings and build TypeScript, Wasm, and CSS in dist              |
 | `bun run build:checked`       | Build and verify generated sources and the committed Go Wasm             |
 | `bun run check:workspace`     | Check Rust, Go and TypeScript dependency boundaries                      |
+| `bun run check:editor`        | Rebuild TypeScript and run unit, Engine and Vue tests with existing Wasm |
 | `bun run build:typescript`    | Build TypeScript from checked-in bindings without Cargo or Wasm          |
 | `bun run test:unit`           | Run pure TypeScript and contract unit tests                              |
 | `bun run typecheck`           | Type-check all TypeScript packages                                       |
