@@ -1,9 +1,9 @@
 import path from 'node:path'
 
+import { publishedGoModule } from '../go-workspace.ts'
 import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
-import { publishedGoModule } from '../package-graph.ts'
 import { repositoryRoot } from '../paths.ts'
 import { goVersion } from '../release/version.ts'
 

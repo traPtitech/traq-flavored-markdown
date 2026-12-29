@@ -25,7 +25,8 @@ test('test resources are explicit across owner, runtime, compiler, and workspace
 
   expect(suiteFor('tools/contracts/tests/contract-fields.spec.ts')).toBe('unit')
   expect(suiteFor('tools/contracts/tests/go-contract.spec.ts')).toBe('codegen')
-  expect(suiteFor('tools/workspace/package-graph.spec.ts')).toBe('workspace')
+  expect(suiteFor('tools/workspace/package-graph.spec.ts')).toBe('unit')
+  expect(suiteFor('tools/workspace/go-workspace.spec.ts')).toBe('workspace')
 })
 
 test('every current test declares exactly one resource suite', () => {

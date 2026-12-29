@@ -10,11 +10,8 @@ import {
   parseJson
 } from '../infrastructure/json.ts'
 import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
-import {
-  packageOwner,
-  readNpmPackageGraph,
-  validateGoOwnership
-} from '../package-graph.ts'
+import { validateGoOwnership } from '../go-workspace.ts'
+import { packageOwner, readNpmPackageGraph } from '../package-graph.ts'
 import { sdkRoot } from '../paths.ts'
 import {
   type WorkspaceModule,

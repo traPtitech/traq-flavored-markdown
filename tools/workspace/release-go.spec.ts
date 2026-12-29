@@ -3,12 +3,12 @@ import path from 'node:path'
 
 import { expect, test } from 'bun:test'
 
-import { withTempDirectory } from './infrastructure/temp-directory.ts'
 import {
   goModules,
   publishedGoModule,
   readGoWorkspace
-} from './package-graph.ts'
+} from './go-workspace.ts'
+import { withTempDirectory } from './infrastructure/temp-directory.ts'
 import { repositoryRoot } from './paths.ts'
 import { runGoRelease, validateGoMod, validateGoWork } from './release-go.ts'
 

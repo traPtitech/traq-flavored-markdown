@@ -3,8 +3,8 @@ import {
   contractExporters,
   crateRestrictions
 } from './crate-policy.ts'
+import { dependencyGraph } from './dependency-graph.ts'
 import { type WorkspaceOwner, allowsOwner } from './descriptor.ts'
-import { dependencyGraph } from './package-graph.ts'
 
 export type WorkspaceModule = {
   name: string

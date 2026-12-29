@@ -5,7 +5,8 @@ import {
   readOutputIndex
 } from '../../contracts/io/output-manifest.ts'
 import { captureProcess } from '../infrastructure/process.ts'
-import { goModules, readNpmPackageGraph } from '../package-graph.ts'
+import { goModules } from '../go-workspace.ts'
+import { readNpmPackageGraph } from '../package-graph.ts'
 import { type PackageName, packageRoot, repositoryRoot } from '../paths.ts'
 import { type Version, goVersion } from './version.ts'
 

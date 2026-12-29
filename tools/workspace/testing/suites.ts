@@ -55,7 +55,7 @@ export const suites = {
       'packages/sdk/scripts/{contract-identity,generation}.spec.ts',
       'packages/profiles/traq/scripts/recipes.spec.ts',
       'tools/workspace/{build,checks,infrastructure,testing,release}/**/*.spec.ts',
-      'tools/workspace/{release,policy,toolchains}.spec.ts',
+      'tools/workspace/{package-graph,release,policy,toolchains}.spec.ts',
       'tools/contracts/tests/{contract-fields,generation,groups,ir,manifest,output-manifest,source}.spec.ts'
     ],
     exclude: ['tools/workspace/testing/bindings.spec.ts']
@@ -79,7 +79,7 @@ export const suites = {
   workspace: {
     timeout: 60000,
     resources: 'Go module commands and temporary workspaces; run serially',
-    include: ['tools/workspace/{go-mod-tidy,package-graph,release-go}.spec.ts']
+    include: ['tools/workspace/{go-mod-tidy,go-workspace,release-go}.spec.ts']
   },
   wasm: {
     timeout: 30000,

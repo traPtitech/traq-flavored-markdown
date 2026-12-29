@@ -4,7 +4,7 @@ import path from 'node:path'
 import { expect, test } from 'bun:test'
 
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
-import { dependencyGraph } from '../package-graph.ts'
+import { dependencyGraph } from '../dependency-graph.ts'
 import { repositoryRoot } from '../paths.ts'
 import type { PackageName } from '../paths.ts'
 import { runTasks } from './tasks.ts'
