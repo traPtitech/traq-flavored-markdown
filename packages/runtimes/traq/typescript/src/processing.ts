@@ -32,6 +32,7 @@ export type {
   EmbeddedKind,
   MessageExtractorOptions,
   PlainTextRendererOptions,
+  SpoilerPolicy,
   WhitespacePolicy
 } from './generated/processing.js'
 

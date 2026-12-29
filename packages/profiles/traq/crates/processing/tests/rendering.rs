@@ -35,6 +35,36 @@ fn plain_text_renderer_preserves_all_plain_text_fixtures() {
 }
 
 #[test]
+fn plain_text_options_match_the_shared_rendering_cases() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        source: String,
+        options: PlainTextRendererOptions,
+        expected: String,
+    }
+
+    let cases: Vec<Case> = serde_json::from_str(include_str!(
+        "../../../../../../tests/fixtures/traq/plain-text-options.json"
+    ))
+    .unwrap();
+
+    let parser = support::parser(GrammarProfile::TraqV1);
+    assert!(!cases.is_empty());
+
+    for Case {
+        source,
+        options,
+        expected,
+    } in cases
+    {
+        let document = parser.parse(&source).unwrap();
+        let renderer = PlainTextRenderer::new(options).unwrap();
+
+        assert_eq!(renderer.render(&document).unwrap(), expected, "{source}");
+    }
+}
+
+#[test]
 fn rendering_depends_on_the_supplied_ast_not_a_grammar_version() {
     let renderer = PlainTextRenderer::new(PlainTextRendererOptions::default()).unwrap();
 

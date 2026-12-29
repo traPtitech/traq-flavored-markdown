@@ -81,9 +81,19 @@ internal sealed interface DocumentProjection {
 
 @Serializable
 internal data class PlainTextRendererOptions(
+    val attachmentLabel: String? = null,
+    val citationLabel: String? = null,
+    val lineBreaks: WhitespacePolicy? = null,
     val origin: String = "",
+    val spoilers: SpoilerPolicy = SpoilerPolicy.MASK,
     val whitespace: WhitespacePolicy = WhitespacePolicy.COLLAPSE,
 )
+
+@Serializable
+enum class SpoilerPolicy {
+    @SerialName("mask") MASK,
+    @SerialName("reveal") REVEAL,
+}
 
 @Serializable
 enum class WhitespacePolicy {

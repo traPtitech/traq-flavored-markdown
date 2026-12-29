@@ -11,8 +11,21 @@ import (
 
 // PlainText selects plain text with the given rendering options.
 func PlainText(options PlainTextRendererOptions) markdown.Output[string] {
+	// The request can be prepared long after the caller reuses its options.
+	options.LineBreaks = cloneOption(options.LineBreaks)
+	options.AttachmentLabel = cloneOption(options.AttachmentLabel)
+	options.CitationLabel = cloneOption(options.CitationLabel)
+
 	job := wireDocumentProjection{PlainText: &wireDocumentProjectionPlainText{Options: options}}
 	return project(job, decodeText)
+}
+
+func cloneOption[T ~string](value *T) *T {
+	if value == nil {
+		return nil
+	}
+
+	return new(*value)
 }
 
 // ExtractMessage selects message text, references, attachments, and citations.
@@ -64,7 +77,15 @@ var outputOperations = spi.OutputOperations{
 func (job wireDocumentProjection) request() (any, error) {
 	switch {
 	case job.PlainText != nil:
-		return job, validateOrigin(job.PlainText.Options.Origin)
+		options := job.PlainText.Options
+
+		for _, label := range []*string{options.AttachmentLabel, options.CitationLabel} {
+			if label != nil && !utf8.ValidString(*label) {
+				return nil, &markdown.Error{Code: markdown.ErrorCodeInvalidUTF8, Message: "plain text label is not valid UTF-8"}
+			}
+		}
+
+		return job, validateOrigin(options.Origin)
 	case job.Extract != nil:
 		return job, validateOrigin(job.Extract.Options.Origin)
 	default:

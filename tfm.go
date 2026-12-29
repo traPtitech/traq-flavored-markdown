@@ -66,6 +66,7 @@ const (
 
 type PlainTextRendererOptions = traqruntime.PlainTextRendererOptions
 type WhitespacePolicy = traqruntime.WhitespacePolicy
+type SpoilerPolicy = traqruntime.SpoilerPolicy
 type MessageExtractorOptions = traqruntime.MessageExtractorOptions
 type MessageExtraction = traqruntime.MessageExtraction
 type References = traqruntime.References
@@ -78,6 +79,8 @@ type ReferenceEmbeddingCandidate = traqruntime.ReferenceEmbeddingCandidate
 const (
 	WhitespacePolicyCollapse = traqruntime.WhitespacePolicyCollapse
 	WhitespacePolicyPreserve = traqruntime.WhitespacePolicyPreserve
+	SpoilerPolicyMask        = traqruntime.SpoilerPolicyMask
+	SpoilerPolicyReveal      = traqruntime.SpoilerPolicyReveal
 	EmbeddedKindUser         = traqruntime.EmbeddedKindUser
 	EmbeddedKindGroup        = traqruntime.EmbeddedKindGroup
 	EmbeddedKindChannel      = traqruntime.EmbeddedKindChannel

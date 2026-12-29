@@ -509,8 +509,12 @@ func (value wireDocumentProjection) MarshalJSON() ([]byte, error) {
 
 // PlainTextRendererOptions represents the PlainTextRendererOptions contract.
 type PlainTextRendererOptions struct {
-	Origin     string           `json:"origin,omitempty"`
-	Whitespace WhitespacePolicy `json:"whitespace,omitempty"`
+	AttachmentLabel *string           `json:"attachmentLabel,omitempty"`
+	CitationLabel   *string           `json:"citationLabel,omitempty"`
+	LineBreaks      *WhitespacePolicy `json:"lineBreaks,omitempty"`
+	Origin          string            `json:"origin,omitempty"`
+	Spoilers        SpoilerPolicy     `json:"spoilers,omitempty"`
+	Whitespace      WhitespacePolicy  `json:"whitespace,omitempty"`
 }
 
 func (value *PlainTextRendererOptions) UnmarshalJSON(raw []byte) error {
@@ -522,8 +526,50 @@ func (value *PlainTextRendererOptions) UnmarshalJSON(raw []byte) error {
 	type wire PlainTextRendererOptions
 	var decoded wire
 
-	if err := contract.Fields(object, "origin", "whitespace"); err != nil {
+	if err := contract.Fields(object, "attachmentLabel", "citationLabel", "lineBreaks", "origin", "spoilers", "whitespace"); err != nil {
 		return err
+	}
+
+	if raw, present := object["attachmentLabel"]; present {
+		if err := (func(raw json.RawMessage, value **string) error {
+			return contract.Nullable(raw, value, contract.Decode[string])
+		})(raw, &decoded.AttachmentLabel); err != nil {
+			return fmt.Errorf("field %q: %w", "attachmentLabel", err)
+		}
+	} else {
+		if err := (func(raw json.RawMessage, value **string) error {
+			return contract.Nullable(raw, value, contract.Decode[string])
+		})(json.RawMessage("null"), &decoded.AttachmentLabel); err != nil {
+			return err
+		}
+	}
+
+	if raw, present := object["citationLabel"]; present {
+		if err := (func(raw json.RawMessage, value **string) error {
+			return contract.Nullable(raw, value, contract.Decode[string])
+		})(raw, &decoded.CitationLabel); err != nil {
+			return fmt.Errorf("field %q: %w", "citationLabel", err)
+		}
+	} else {
+		if err := (func(raw json.RawMessage, value **string) error {
+			return contract.Nullable(raw, value, contract.Decode[string])
+		})(json.RawMessage("null"), &decoded.CitationLabel); err != nil {
+			return err
+		}
+	}
+
+	if raw, present := object["lineBreaks"]; present {
+		if err := (func(raw json.RawMessage, value **WhitespacePolicy) error {
+			return contract.Nullable(raw, value, contract.Decode[WhitespacePolicy])
+		})(raw, &decoded.LineBreaks); err != nil {
+			return fmt.Errorf("field %q: %w", "lineBreaks", err)
+		}
+	} else {
+		if err := (func(raw json.RawMessage, value **WhitespacePolicy) error {
+			return contract.Nullable(raw, value, contract.Decode[WhitespacePolicy])
+		})(json.RawMessage("null"), &decoded.LineBreaks); err != nil {
+			return err
+		}
 	}
 
 	if raw, present := object["origin"]; present {
@@ -532,6 +578,16 @@ func (value *PlainTextRendererOptions) UnmarshalJSON(raw []byte) error {
 		}
 	} else {
 		if err := (contract.Decode[string])(json.RawMessage("\"\""), &decoded.Origin); err != nil {
+			return err
+		}
+	}
+
+	if raw, present := object["spoilers"]; present {
+		if err := (contract.Decode[SpoilerPolicy])(raw, &decoded.Spoilers); err != nil {
+			return fmt.Errorf("field %q: %w", "spoilers", err)
+		}
+	} else {
+		if err := (contract.Decode[SpoilerPolicy])(json.RawMessage("\"mask\""), &decoded.Spoilers); err != nil {
 			return err
 		}
 	}
@@ -548,6 +604,36 @@ func (value *PlainTextRendererOptions) UnmarshalJSON(raw []byte) error {
 
 	*value = PlainTextRendererOptions(decoded)
 	return nil
+}
+
+// SpoilerPolicy represents the SpoilerPolicy contract.
+type SpoilerPolicy string
+
+const (
+	SpoilerPolicyMask   SpoilerPolicy = "mask"
+	SpoilerPolicyReveal SpoilerPolicy = "reveal"
+)
+
+func (value *SpoilerPolicy) UnmarshalJSON(raw []byte) error {
+	var decoded string
+	if err := contract.Decode(raw, &decoded); err != nil {
+		return err
+	}
+
+	if err := contract.Enum(decoded, "mask", "reveal"); err != nil {
+		return err
+	}
+
+	*value = SpoilerPolicy(decoded)
+	return nil
+}
+
+func (value SpoilerPolicy) MarshalJSON() ([]byte, error) {
+	if err := contract.Enum(string(value), "mask", "reveal"); err != nil {
+		return nil, err
+	}
+
+	return json.Marshal(string(value))
 }
 
 // WhitespacePolicy represents the WhitespacePolicy contract.

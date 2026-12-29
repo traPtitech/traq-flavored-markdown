@@ -10,6 +10,8 @@ import jp.traq.markdown.runtime.traq.EmbeddedKind
 import jp.traq.markdown.runtime.traq.Origin
 import jp.traq.markdown.runtime.traq.ReferenceKind
 import jp.traq.markdown.runtime.traq.References
+import jp.traq.markdown.runtime.traq.SpoilerPolicy
+import jp.traq.markdown.runtime.traq.WhitespacePolicy
 import jp.traq.markdown.runtime.traq.capabilities
 import jp.traq.markdown.runtime.traq.extractMessage
 import jp.traq.markdown.runtime.traq.mentionsUser
@@ -27,6 +29,8 @@ class CompatibilityTest {
     }
 
     private fun JsonObject.string(key: String) = getValue(key).jsonPrimitive.content
+
+    private inline fun <reified T> JsonObject.option(key: String): T? = get(key)?.let { Json.decodeFromJsonElement<T?>(it) }
 
     @Test
     fun selectsOutputsWithoutRuntimeOptIn() {
@@ -213,6 +217,34 @@ class CompatibilityTest {
                     }
 
                 assertEquals(expected, actual, source)
+            }
+        }
+
+    @Test
+    fun plainTextOptionsMatchSharedFixtures() =
+        withRuntime { runtime ->
+            val grammar = runtime.compile(v1)
+
+            val fixtures = cases("traq/plain-text-options")
+            assertTrue(fixtures.isNotEmpty())
+
+            for (case in fixtures) {
+                val options = case.getValue("options").jsonObject
+
+                val output =
+                    plainText(
+                        origin = Origin(options.option<String>("origin").orEmpty()),
+                        whitespace = options.option<WhitespacePolicy>("whitespace") ?: WhitespacePolicy.COLLAPSE,
+                        lineBreaks = options.option<WhitespacePolicy>("lineBreaks"),
+                        spoilers = options.option<SpoilerPolicy>("spoilers") ?: SpoilerPolicy.MASK,
+                        attachmentLabel = options.option<String>("attachmentLabel"),
+                        citationLabel = options.option<String>("citationLabel"),
+                    )
+
+                grammar.withOutput(output).use { parser ->
+                    val source = case.string("source")
+                    assertEquals(case.string("expected"), parser.parse(source), source)
+                }
             }
         }
 

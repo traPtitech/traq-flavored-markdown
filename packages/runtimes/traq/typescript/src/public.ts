@@ -54,5 +54,6 @@ export type {
   References,
   EmbeddedInfo,
   EmbeddedKind,
+  SpoilerPolicy,
   WhitespacePolicy
 } from './processing.js'

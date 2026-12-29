@@ -24,7 +24,7 @@ pub use traq_markdown_grammar::{
 pub use traq_markdown_processing::{
     EmbeddedInfo, EmbeddedKind, Error as ProcessingError, ErrorCategory, References,
     extraction::{MessageExtraction, MessageExtractorOptions},
-    rendering::{PlainTextRendererOptions, WhitespacePolicy},
+    rendering::{PlainTextRendererOptions, SpoilerPolicy, WhitespacePolicy},
 };
 
 #[derive(Debug, Default)]

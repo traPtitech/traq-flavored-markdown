@@ -2,7 +2,9 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,6 +15,41 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
+
+func TestPlainTextOptionsMatchSharedFixtures(t *testing.T) {
+	raw, err := os.ReadFile("../../fixtures/traq/plain-text-options.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var cases []struct {
+		Source   string
+		Options  tfm.PlainTextRendererOptions
+		Expected string
+	}
+
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(cases) == 0 {
+		t.Fatal("missing plain text cases")
+	}
+
+	grammar := compileGrammar(t, newRuntime(t), tfm.V1())
+
+	for _, fixture := range cases {
+		parser := withOutput(t, grammar, tfm.PlainText(fixture.Options))
+		actual, err := parser.Parse(t.Context(), fixture.Source)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if actual != fixture.Expected {
+			t.Errorf("source %q: got %q, want %q", fixture.Source, actual, fixture.Expected)
+		}
+	}
+}
 
 func TestIndependentOutputsKeepOptionsAcrossRuntimes(t *testing.T) {
 	ctx := t.Context()
@@ -56,10 +93,42 @@ func TestIndependentOutputsKeepOptionsAcrossRuntimes(t *testing.T) {
 	}
 }
 
+func TestPlainTextCapturesOptionalSettings(t *testing.T) {
+	const origin = "https://q.example.test"
+	const source = "!!secret!!\n" + origin + "/files/00000000-0000-0000-0000-000000000001"
+	options := tfm.PlainTextRendererOptions{
+		Origin:          origin,
+		AttachmentLabel: new("[file]"),
+		LineBreaks:      new(tfm.WhitespacePolicyPreserve),
+		Spoilers:        tfm.SpoilerPolicyReveal,
+	}
+
+	output := tfm.PlainText(options)
+	*options.AttachmentLabel = "changed"
+	*options.LineBreaks = tfm.WhitespacePolicyCollapse
+
+	grammar := compileGrammar(t, newRuntime(t), tfm.V1())
+	text, err := withOutput(t, grammar, output).Parse(t.Context(), source)
+	if err != nil || text != "secret\n[file]\n" {
+		t.Fatalf("unexpected plain text %q: %v", text, err)
+	}
+}
+
 func TestIndependentOutputsValidateBeforeEncoding(t *testing.T) {
 	ctx := t.Context()
 	runtime := newRuntime(t)
 	grammar := compileGrammar(t, runtime, tfm.V1())
+
+	for _, options := range []tfm.PlainTextRendererOptions{
+		{AttachmentLabel: new("\xff")},
+		{CitationLabel: new("\xff")},
+	} {
+		_, err := grammar.WithOutput(ctx, tfm.PlainText(options))
+		var detail *tfm.Error
+		if !errors.As(err, &detail) || detail.Code != tfm.ErrorCodeInvalidUTF8 {
+			t.Fatalf("expected invalid UTF-8 for label, got %v", err)
+		}
+	}
 
 	for _, check := range []struct {
 		origin string

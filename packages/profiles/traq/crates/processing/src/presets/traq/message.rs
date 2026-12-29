@@ -45,7 +45,7 @@ impl Extractor {
             }
         } else if let Some(embedding) = node.payload::<Embedding>() {
             if let Some(id) = embedding.id.canonical() {
-                let label = labels::for_embedding(embedding.kind);
+                let label = labels::DEFAULT.for_embedding(embedding.kind);
 
                 match embedding.kind {
                     EmbeddingKind::File => message.attachments.push(id.to_string()),
@@ -57,7 +57,7 @@ impl Extractor {
         } else if let Some(link) = node.payload::<Link>()
             && let Some(target) = self.links.classify_link(link)
         {
-            let label = labels::for_target(&target);
+            let label = labels::DEFAULT.for_target(&target);
 
             match target {
                 Target::File { id } => message.attachments.push(id),

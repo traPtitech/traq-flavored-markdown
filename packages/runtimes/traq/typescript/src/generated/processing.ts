@@ -61,9 +61,18 @@ export type DocumentProjection =
     }
 
 export type PlainTextRendererOptions = {
+  attachmentLabel?: string | null
+  citationLabel?: string | null
+  /**
+   * Inherits `whitespace` when omitted.
+   */
+  lineBreaks?: WhitespacePolicy | null
   origin?: string
+  spoilers?: SpoilerPolicy
   whitespace?: WhitespacePolicy
 }
+
+export type SpoilerPolicy = 'mask' | 'reveal'
 
 export type WhitespacePolicy = 'preserve' | 'collapse'
 
@@ -177,8 +186,19 @@ function validatePlainTextRendererOptions(value: unknown): boolean {
     fields(
       value,
       {},
-      { origin: string, whitespace: validateWhitespacePolicy }
+      {
+        attachmentLabel: nullable(string),
+        citationLabel: nullable(string),
+        lineBreaks: nullable(validateWhitespacePolicy),
+        origin: string,
+        spoilers: validateSpoilerPolicy,
+        whitespace: validateWhitespacePolicy
+      }
     ))(value)
+}
+
+function validateSpoilerPolicy(value: unknown): boolean {
+  return oneOf('mask', 'reveal')(value)
 }
 
 function validateWhitespacePolicy(value: unknown): boolean {

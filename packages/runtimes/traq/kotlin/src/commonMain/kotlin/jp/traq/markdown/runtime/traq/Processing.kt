@@ -48,9 +48,26 @@ private fun checkedOrigin(origin: Origin): String {
 fun plainText(
     origin: Origin = Origin(""),
     whitespace: WhitespacePolicy = WhitespacePolicy.COLLAPSE,
+    lineBreaks: WhitespacePolicy? = null,
+    spoilers: SpoilerPolicy = SpoilerPolicy.MASK,
+    attachmentLabel: String? = null,
+    citationLabel: String? = null,
 ): Output<String> =
     withOperation("plainText") {
-        DocumentProjection.PlainText(PlainTextRendererOptions(checkedOrigin(origin), whitespace)).output()
+        attachmentLabel?.utf8ByteLength("$.attachmentLabel")
+        citationLabel?.utf8ByteLength("$.citationLabel")
+
+        val options =
+            PlainTextRendererOptions(
+                origin = checkedOrigin(origin),
+                whitespace = whitespace,
+                lineBreaks = lineBreaks,
+                spoilers = spoilers,
+                attachmentLabel = attachmentLabel,
+                citationLabel = citationLabel,
+            )
+
+        DocumentProjection.PlainText(options).output()
     }
 
 fun extractMessage(origin: Origin = Origin("")): Output<MessageExtraction> =

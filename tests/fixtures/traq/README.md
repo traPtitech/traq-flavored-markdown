@@ -9,6 +9,8 @@
   extensions, their opaque code contexts, malformed syntax, tabs and Unicode.
 - `embedding.json` pairs the shared user, group and channel lookup tables with
   the source and expected Markdown for Rust, Go, Kotlin and TypeScript.
+- `plain-text-options.json` covers notification previews and configurable
+  plain-text rendering in all four runtimes.
 - `reference-ids.json` pairs authored UUIDs with their canonical forms.
   A null canonical value marks an invalid ID. Rust, Go, Kotlin and TypeScript
   check both direct and group mentions in both directions.
