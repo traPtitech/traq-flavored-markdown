@@ -81,8 +81,10 @@ for fragments such as a message title. Import `ast` and `combine` from
 
 Use `Origin(baseUrl)` to recognize links to your traQ instance. Omit
 `origin` for the default. The extractor's `messageMarkdown` retains
-Markdown formatting. For plain text with line breaks, pass
-`WhitespacePolicy.PRESERVE` to `plainText`.
+Markdown formatting. Use `plainText(lineBreaks = WhitespacePolicy.PRESERVE)`
+to keep line breaks while collapsing spaces. See
+[plain-text options](../../../../docs/public-api.md#render-plain-text)
+for spoiler visibility and attachment and citation labels.
 
 Use `output.map { ... }` to transform a result. Combine two outputs with
 `combine(a, b, ::Pair)` or a constructor such as `::Preview`. You can nest

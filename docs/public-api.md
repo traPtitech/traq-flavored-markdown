@@ -55,6 +55,77 @@ The [byte limit example](../examples/traq/rust/07_custom_output.rs) parses
 the configured limit during preparation and shares the resulting count between
 two outputs. Each parser or processor prepares its own state.
 
+## Render plain text
+
+For a single-line notification preview, use `plainText({ origin })` with the
+traQ v1 grammar. It masks spoiler nodes, collapses whitespace and renders
+recognized file and message links as labels. For example,
+`**News**  !!secret!!` becomes `News ██████`. A code span containing
+`!!secret!!` remains literal because the parser treats it as code.
+Add sender names and apply delivery-specific length limits in the application.
+
+| Option            | Default              | Effect                                                                                                                                     |
+| ----------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `spoilers`        | `mask`               | Replace each rendered character in a spoiler with `█`, retaining line breaks for formatting. Use `reveal` to include the rendered content. |
+| `attachmentLabel` | `[添付ファイル]`     | Text for a file embedding or a recognized file URL.                                                                                        |
+| `citationLabel`   | `[引用メッセージ]`   | Text for a message embedding or a recognized message URL.                                                                                  |
+| `whitespace`      | `collapse`           | Collapse whitespace runs to one space and trim the edges, or choose `preserve`.                                                            |
+| `lineBreaks`      | Inherit `whitespace` | Choose `preserve` to keep rendered breaks or `collapse` to join lines with spaces.                                                         |
+
+Preserved breaks include block separators and can include a final newline.
+With `lineBreaks: 'preserve'` and `whitespace: 'collapse'`, each line is
+normalized separately. Use an empty label to omit its text. Label settings
+apply only to the plain-text view. You can combine that view with
+`extractMessage` to get the original reference IDs and message Markdown.
+
+The following settings keep line breaks, collapse spaces, reveal spoilers
+and customize both labels for a detail view.
+
+### TypeScript
+
+```ts
+const detail = plainText({
+  lineBreaks: 'preserve',
+  spoilers: 'reveal',
+  attachmentLabel: '[file]',
+  citationLabel: '[quote]'
+})
+```
+
+### Rust
+
+```rust
+let detail = plain_text(PlainTextRendererOptions {
+    line_breaks: Some(WhitespacePolicy::Preserve),
+    spoilers: SpoilerPolicy::Reveal,
+    attachment_label: Some("[file]".into()),
+    citation_label: Some("[quote]".into()),
+    ..Default::default()
+});
+```
+
+### Go
+
+```go
+detail := tfm.PlainText(tfm.PlainTextRendererOptions{
+    LineBreaks:      new(tfm.WhitespacePolicyPreserve),
+    Spoilers:        tfm.SpoilerPolicyReveal,
+    AttachmentLabel: new("[file]"),
+    CitationLabel:   new("[quote]"),
+})
+```
+
+### Kotlin
+
+```kotlin
+val detail = plainText(
+    lineBreaks = WhitespacePolicy.PRESERVE,
+    spoilers = SpoilerPolicy.REVEAL,
+    attachmentLabel = "[file]",
+    citationLabel = "[quote]",
+)
+```
+
 ## Resolve references and check mentions
 
 For a draft such as `Hello @alice`, use the embedding plan to look up names
