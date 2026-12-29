@@ -35,13 +35,17 @@ class ReferenceEmbeddingTest {
         val plan = ReferenceEmbeddingPlan(SourceText("@a日"), candidates)
         val tried = mutableListOf<ReferenceKind>()
 
+        assertFailsWith<IllegalArgumentException> {
+            plan.apply { _, _ -> "invalid" }
+        }
+
         val result =
             plan.apply { kind, _ ->
                 tried.add(kind)
-                if (kind == ReferenceKind.GROUP) "id" else null
+                if (kind == ReferenceKind.GROUP) "00000000-0000-0000-0000-000000000001" else null
             }
 
-        assertEquals("""!{"type":"group","raw":"@a日","id":"id"}""", result)
+        assertEquals("""!{"type":"group","raw":"@a日","id":"00000000-0000-0000-0000-000000000001"}""", result)
         assertEquals(listOf(ReferenceKind.USER, ReferenceKind.GROUP), tried)
     }
 }

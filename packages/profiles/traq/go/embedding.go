@@ -115,6 +115,14 @@ func (plan ReferenceEmbeddingPlan) Apply(resolve func(ReferenceKind, string) (st
 			}
 		}
 
+		if _, valid := referenceID(id); !valid {
+			return "", &markdown.Error{
+				Code:      markdown.ErrorCodeInvalidRequest,
+				Operation: "embedReferences",
+				Message:   "reference resolver returned an invalid UUID",
+			}
+		}
+
 		value := struct {
 			Type string `json:"type"`
 			Raw  string `json:"raw"`

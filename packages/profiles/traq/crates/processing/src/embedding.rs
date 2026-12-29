@@ -4,7 +4,7 @@ mod mentions;
 mod urls;
 
 use markdown_ast::{Document, SourceEdit, SourceText, Span};
-use markdown_traq_contracts::{Embedding, Reference, ReferenceKind};
+use markdown_traq_contracts::{Embedding, Reference, ReferenceId, ReferenceKind};
 use serde::Serialize;
 
 pub use candidates::{ReferenceEmbeddingCandidate, candidates};
@@ -28,7 +28,8 @@ impl ReferenceEmbeddingPlan {
         &self.candidates
     }
 
-    /// Return the resolved ID or None to try the next candidate.
+    /// Return a UUID, or None or an empty string to try the next candidate.
+    /// An invalid nonempty ID aborts resolution before any shorter match.
     pub fn apply(
         &self,
         mut resolve: impl FnMut(ReferenceKind, &str) -> Option<String>,
@@ -54,6 +55,10 @@ impl ReferenceEmbeddingPlan {
             else {
                 continue;
             };
+
+            if ReferenceId::parse(&id).is_none() {
+                return Err(crate::Error::InvalidReferenceId { span });
+            }
 
             let reference = EncodedReference {
                 kind: candidate.kind,

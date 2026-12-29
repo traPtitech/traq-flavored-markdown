@@ -11,6 +11,8 @@ import {
   definitions
 } from '@traq-flavored-markdown/plugin-traq/nodes'
 
+import { referenceId } from './reference-id.js'
+
 export function encodeReference({
   type,
   id,
@@ -85,6 +87,11 @@ export function bindReferenceEmbedding(
         const id = resolve(kind, name)
         if (!id) {
           continue
+        }
+
+        if (!referenceId(id)) {
+          utf8ByteLength(id)
+          throw new TypeError('Reference resolver returned an invalid UUID')
         }
 
         edits.push({

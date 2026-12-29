@@ -77,7 +77,7 @@ uses `tfm.Combine` with `tfm.PlainText` and `tfm.ExtractMessage` for both paths.
 ## Edit references
 
 Reuse the grammar from the previous example. A plan keeps the exact source used
-for parsing. Its resolver receives the reference kind and name and returns an ID
+for parsing. Its resolver receives the reference kind and name and returns a UUID
 or `undefined`.
 
 ```ts

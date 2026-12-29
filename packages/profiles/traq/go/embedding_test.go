@@ -19,9 +19,11 @@ func TestEmbeddingOwnsCandidates(t *testing.T) {
 
 	candidates[0].Name = "changed"
 	plan.Candidates()[0].Raw = "changed"
-	result, err := plan.Apply(func(_ ReferenceKind, name string) (string, bool) { return name, true })
+	result, err := plan.Apply(func(_ ReferenceKind, name string) (string, bool) {
+		return "00000000-0000-0000-0000-000000000001", name == "a"
+	})
 
-	if err != nil || result != `!{"type":"user","raw":"@a","id":"a"}` {
+	if err != nil || result != `!{"type":"user","raw":"@a","id":"00000000-0000-0000-0000-000000000001"}` {
 		t.Fatalf("plan changed after validation: %q %v", result, err)
 	}
 }
@@ -69,10 +71,10 @@ func TestEmbeddingTriesAlternativesInOrderUntilOneSucceeds(t *testing.T) {
 
 	result, err := plan.Apply(func(kind ReferenceKind, name string) (string, bool) {
 		tried = append(tried, kind)
-		return "id", kind == ReferenceKindGroup
+		return "00000000-0000-0000-0000-000000000001", kind == ReferenceKindGroup
 	})
 
-	if err != nil || result != `!{"type":"group","raw":"@a日","id":"id"}` {
+	if err != nil || result != `!{"type":"group","raw":"@a日","id":"00000000-0000-0000-0000-000000000001"}` {
 		t.Fatalf("unexpected embedding: %q %v", result, err)
 	}
 

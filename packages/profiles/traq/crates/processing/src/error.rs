@@ -12,6 +12,9 @@ pub enum Error {
         limit: usize,
         actual: Option<usize>,
     },
+    InvalidReferenceId {
+        span: Span,
+    },
     InvalidEdit {
         span: Span,
     },
@@ -52,9 +55,10 @@ impl Error {
                 ErrorCategory::ResourceLimit
             }
 
-            Self::Source(_) | Self::InvalidEdit { .. } | Self::OverlappingEdits { .. } => {
-                ErrorCategory::InvalidEdit
-            }
+            Self::Source(_)
+            | Self::InvalidReferenceId { .. }
+            | Self::InvalidEdit { .. }
+            | Self::OverlappingEdits { .. } => ErrorCategory::InvalidEdit,
 
             Self::Rendering(Render::InvalidPayload { .. } | Render::UnsupportedNode { .. })
             | Self::Extraction(Extract::InvalidPayload { .. }) => ErrorCategory::InvalidDocument,
@@ -112,6 +116,7 @@ impl Error {
             Self::Extraction(error) => error.code(),
             Self::ResourceLimit { .. }
             | Self::Source(markdown_ast::SourceError::ResourceLimit { .. }) => "resource_limit",
+            Self::InvalidReferenceId { .. } => "invalid_reference_id",
             Self::InvalidEdit { .. } | Self::Source(_) => "invalid_edit",
             Self::OverlappingEdits { .. } => "overlapping_edits",
         }
@@ -170,6 +175,14 @@ impl std::fmt::Display for Error {
             Self::ResourceLimit {
                 resource, limit, ..
             } => write!(f, "{resource} limit: {limit}"),
+
+            Self::InvalidReferenceId { span } => {
+                write!(
+                    f,
+                    "resolver returned an invalid UUID at {}..{}",
+                    span.start, span.end
+                )
+            }
 
             Self::InvalidEdit { span } => {
                 write!(f, "invalid source edit at {}..{}", span.start, span.end)

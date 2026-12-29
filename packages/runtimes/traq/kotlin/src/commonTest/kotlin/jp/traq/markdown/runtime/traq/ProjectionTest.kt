@@ -282,13 +282,13 @@ class ProjectionTest {
     }
 
     @Test
-    fun preservesSourceBytesAndEscapesResolvedIdentifiers() {
+    fun preservesSourceBytesAndAuthoredUuidSpelling() {
         val source = "\uFEFF@a\r\n\u0000"
         val candidate = """{"start":3,"end":5,"kind":"user","name":"a","raw":"@a"}"""
         val plan = decodeCandidates(candidate, source)
 
-        val id = "a&b<c>\u2028\\u2029"
-        val expected = "\uFEFF" + """!{"type":"user","raw":"@a","id":"a&b<c>${'\u2028'}\\u2029"}""" + "\r\n\u0000"
+        val id = "urn:uuid:00000000-0000-0000-0000-000000000001"
+        val expected = "\uFEFF" + """!{"type":"user","raw":"@a","id":"$id"}""" + "\r\n\u0000"
 
         assertEquals(expected, plan.apply { _, _ -> id })
     }

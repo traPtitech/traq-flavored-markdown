@@ -6,6 +6,8 @@ import {
 } from '../src/messages.js'
 import { bindReferenceEmbedding } from '../src/spi.js'
 
+const id = '00000000-0000-0000-0000-000000000001'
+
 const candidate: ReferenceEmbeddingCandidate = {
   start: 8,
   end: 10,
@@ -18,7 +20,6 @@ const source = '\uFEFF😀 @a\r\n\0'
 
 test('editing and resolution encode the same escaped reference', () => {
   const label = '@a"\\😀'
-  const id = 'u"\\😀'
   const encoded = encodeReference({ type: 'user', label, id })
   const input = {
     ...candidate,
@@ -37,8 +38,8 @@ test('editing and resolution encode the same escaped reference', () => {
 test('reference edits preserve all original bytes outside validated candidates', () => {
   expect(bindReferenceEmbedding(source, []).apply(() => undefined)).toBe(source)
 
-  expect(bindReferenceEmbedding(source, [candidate]).apply(() => 'id')).toBe(
-    '\uFEFF😀 !{"type":"user","raw":"@a","id":"id"}\r\n\0'
+  expect(bindReferenceEmbedding(source, [candidate]).apply(() => id)).toBe(
+    '\uFEFF😀 !{"type":"user","raw":"@a","id":"00000000-0000-0000-0000-000000000001"}\r\n\0'
   )
 
   expect(
@@ -55,7 +56,7 @@ test('all candidates are validated before any resolver, including overlapping al
 
   const resolve = () => {
     calls++
-    return 'id'
+    return id
   }
 
   for (const bad of [
@@ -76,7 +77,7 @@ test('all candidates are validated before any resolver, including overlapping al
   expect(
     bindReferenceEmbedding(source, alternatives).apply(kind => {
       tried.push(kind)
-      return kind === 'group' ? 'id' : undefined
+      return kind === 'group' ? id : undefined
     })
   ).toContain('"type":"group"')
 
@@ -85,8 +86,18 @@ test('all candidates are validated before any resolver, including overlapping al
 
   bindReferenceEmbedding(source, alternatives).apply(kind => {
     tried.push(kind)
-    return 'id'
+    return id
   })
+
+  expect(tried).toEqual(['user'])
+
+  tried.length = 0
+  expect(() =>
+    bindReferenceEmbedding(source, alternatives).apply(kind => {
+      tried.push(kind)
+      return 'invalid'
+    })
+  ).toThrow(/UUID/)
 
   expect(tried).toEqual(['user'])
 })
@@ -99,7 +110,7 @@ test('out-of-order candidates fail before any lookup', () => {
   expect(() =>
     bindReferenceEmbedding('@a @b', [second, first]).apply(() => {
       calls++
-      return 'id'
+      return id
     })
   ).toThrow(/does not match source/)
 
@@ -129,13 +140,13 @@ test('resolvers operate on the validated plan even if they mutate the caller cop
       second.name = 'changed'
       second.end = 1000
       input.candidates.length = 1
-      return name
+      return id
     }
   )
 
   expect(seen).toEqual(['a', 'b'])
 
   expect(output).toBe(
-    '!{"type":"user","raw":"@a","id":"a"} !{"type":"user","raw":"@b","id":"b"}'
+    '!{"type":"user","raw":"@a","id":"00000000-0000-0000-0000-000000000001"} !{"type":"user","raw":"@b","id":"00000000-0000-0000-0000-000000000001"}'
   )
 })

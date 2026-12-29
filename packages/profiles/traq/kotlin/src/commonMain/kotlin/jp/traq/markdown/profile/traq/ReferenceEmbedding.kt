@@ -7,6 +7,19 @@ import jp.traq.markdown.plugins.traq.ReferenceKind
 import jp.traq.markdown.sdk.spi.RuntimeImplementationApi
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlin.uuid.Uuid
+
+@RuntimeImplementationApi
+fun referenceId(raw: String): Uuid? {
+    val id =
+        if (raw.startsWith('{') && raw.endsWith('}')) {
+            raw.substring(1, raw.lastIndex)
+        } else {
+            raw.removePrefix("urn:uuid:")
+        }
+
+    return Uuid.parseOrNull(id)
+}
 
 @RuntimeImplementationApi
 fun bindReferenceEmbedding(
@@ -36,6 +49,7 @@ class ReferenceEmbeddingPlan internal constructor(
     }
 
     /** The first successful resolution consumes the corresponding source range. */
+    @OptIn(RuntimeImplementationApi::class)
     fun apply(resolve: (ReferenceKind, String) -> String?): String {
         val edits = mutableListOf<SourceEdit>()
         var position = 0
@@ -45,6 +59,8 @@ class ReferenceEmbeddingPlan internal constructor(
 
             val id = resolve(candidate.kind, candidate.name)
             if (id.isNullOrEmpty()) continue
+
+            require(referenceId(id) != null) { "Reference resolver returned an invalid UUID" }
 
             val reference =
                 buildJsonObject {

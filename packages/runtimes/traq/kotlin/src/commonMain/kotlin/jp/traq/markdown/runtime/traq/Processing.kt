@@ -1,6 +1,7 @@
 package jp.traq.markdown.runtime.traq
 
 import jp.traq.markdown.core.utf8ByteLength
+import jp.traq.markdown.profile.traq.referenceId
 import jp.traq.markdown.runtime.traq.internal.Native
 import jp.traq.markdown.runtime.traq.internal.decodeReferenceEmbedding
 import jp.traq.markdown.runtime.traq.internal.encode
@@ -12,7 +13,6 @@ import jp.traq.markdown.sdk.spi.withOperation
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlin.jvm.JvmInline
-import kotlin.uuid.Uuid
 
 /** Link origin for extraction and rendering. An empty value uses the backend default. */
 @JvmInline
@@ -74,17 +74,6 @@ fun extractMessage(origin: Origin = Origin("")): Output<MessageExtraction> =
     withOperation("extractMessage") {
         DocumentProjection.Extract(MessageExtractorOptions(checkedOrigin(origin))).output()
     }
-
-private fun referenceId(raw: String): Uuid? {
-    val id =
-        if (raw.startsWith('{') && raw.endsWith('}')) {
-            raw.substring(1, raw.lastIndex)
-        } else {
-            raw.removePrefix("urn:uuid:")
-        }
-
-    return Uuid.parseOrNull(id)
-}
 
 /** Matches direct and group mentions by UUID, skipping invalid IDs independently. */
 fun References.mentionsUser(

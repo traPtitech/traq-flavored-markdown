@@ -178,6 +178,21 @@ fn email_addresses_are_protected_even_without_linkify() {
 }
 
 #[test]
+fn invalid_resolver_ids_abort_before_trying_shorter_names() {
+    let parser = support::parser(GrammarProfile::TraqV1);
+    let plan = embedding::plan(&parser.parse_inline("@alice。").unwrap()).unwrap();
+
+    let error = plan
+        .apply(|_, name| {
+            assert_eq!(name, "alice。");
+            Some("not-a-uuid".into())
+        })
+        .unwrap_err();
+
+    assert_eq!(error.code(), "invalid_reference_id");
+}
+
+#[test]
 fn the_plan_owns_its_source_and_retries_unresolved_candidates_in_order() {
     let parser = support::parser(GrammarProfile::TraqV1);
     let source = "😀 @Alice #general";
