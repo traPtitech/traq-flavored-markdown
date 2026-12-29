@@ -163,6 +163,13 @@ The root Go module distributes `tfm` and the Go packages under `packages/`.
 modules. It resolves their release version to this checkout. Run
 `bun run check:go-mod-tidy` to check each manifest before publication.
 
+Each entry in `tools/workspace/descriptor.ts` defines an owner, its directory
+and its allowed dependencies. An owner with an `npm` field also publishes a
+package. For example, `editor-engine` publishes `@traq-flavored-markdown/editor`.
+The build reads dependencies and stylesheet tasks from each package manifest.
+Register binding generators in `tools/workspace/generate.ts`. Plugin generators
+use the owners listed in `tools/contracts/model/groups.ts`.
+
 `bun run check:architecture` checks dependencies against the owners and crate
 restrictions in `tools/workspace/descriptor.ts` and `tools/workspace/crate-policy.ts`. It reads npm manifests,
 production imports from `go list`, Cargo metadata and the Gradle project

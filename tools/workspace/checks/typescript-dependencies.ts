@@ -1,17 +1,16 @@
 import { isBuiltin } from 'node:module'
 import path from 'node:path'
 
-import { allowsOwner } from '../descriptor.ts'
+import { type NpmOwner, allowsOwner } from '../descriptor.ts'
 import type { NpmManifest } from '../package-graph.ts'
-import type { PackageName } from '../paths.ts'
 
 export function validateTypescriptDependency(options: {
-  owner: PackageName
+  owner: NpmOwner
   root: string
   file: string
   specifier: string
   manifest: NpmManifest
-  owners: ReadonlyMap<string, PackageName>
+  owners: ReadonlyMap<string, NpmOwner>
 }): void {
   const { owner, root, file, specifier, manifest, owners } = options
 

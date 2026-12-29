@@ -1,17 +1,20 @@
-/** Ownership is architectural policy; manifest order and publication peers are not. */
+/** Owner IDs are stable within the workspace. npm names identify published packages. */
 export const owners = {
-  core: { directory: 'packages/core', allows: [] },
+  core: { npm: 'core', directory: 'packages/core', allows: [] },
   protocol: { directory: 'packages/protocol', allows: ['core'] },
   'syntax-support': { directory: 'packages/syntax-support', allows: ['core'] },
   'plugin-commonmark': {
+    npm: 'plugin-commonmark',
     directory: 'packages/plugins/commonmark',
     allows: ['core', 'syntax-support']
   },
   'plugin-extensions': {
+    npm: 'plugin-extensions',
     directory: 'packages/plugins/extensions',
     allows: ['core', 'syntax-support', 'plugin-commonmark']
   },
   'plugin-traq': {
+    npm: 'plugin-traq',
     directory: 'packages/plugins/traq',
     allows: ['core', 'syntax-support', 'plugin-commonmark']
   },
@@ -23,7 +26,18 @@ export const owners = {
     directory: 'packages/profiles/standard',
     allows: ['core', 'profile-commonmark', 'plugin-extensions']
   },
+  sdk: {
+    npm: 'sdk',
+    directory: 'packages/sdk',
+    allows: ['core', 'protocol']
+  },
+  'editor-core': {
+    npm: 'editor-core',
+    directory: 'packages/editor/core',
+    allows: ['core']
+  },
   'profile-traq': {
+    npm: 'profile-traq',
     directory: 'packages/profiles/traq',
     allows: [
       'core',
@@ -36,10 +50,6 @@ export const owners = {
       'sdk'
     ]
   },
-  sdk: {
-    directory: 'packages/sdk',
-    allows: ['core', 'protocol']
-  },
   'runtime-standard': {
     directory: 'packages/runtimes/standard',
     allows: [
@@ -51,6 +61,7 @@ export const owners = {
     ]
   },
   'runtime-traq': {
+    npm: 'traq',
     directory: 'packages/runtimes/traq',
     allows: [
       'core',
@@ -64,19 +75,18 @@ export const owners = {
       'plugin-traq'
     ]
   },
-  'editor-core': {
-    directory: 'packages/editor/core',
-    allows: ['core']
-  },
   'editor-engine': {
+    npm: 'editor',
     directory: 'packages/editor/engine',
     allows: ['editor-core']
   },
   'editor-traq': {
+    npm: 'editor-traq',
     directory: 'packages/editor/traq',
     allows: ['core', 'editor-core', 'profile-traq']
   },
   'editor-vue': {
+    npm: 'editor-vue',
     directory: 'packages/editor/vue',
     allows: ['editor-core', 'editor-engine']
   }
@@ -85,37 +95,21 @@ export const owners = {
 export type WorkspaceOwner = keyof typeof owners
 export const workspaceOwners = Object.keys(owners) as WorkspaceOwner[]
 
-export const npmPackages = {
-  core: 'core',
-  'plugin-commonmark': 'plugin-commonmark',
-  'plugin-extensions': 'plugin-extensions',
-  'plugin-traq': 'plugin-traq',
-  sdk: 'sdk',
-  'editor-core': 'editor-core',
-  'profile-traq': 'profile-traq',
-  'runtime-traq': 'traq',
-  'editor-engine': 'editor',
-  'editor-traq': 'editor-traq',
-  'editor-vue': 'editor-vue'
-} as const satisfies Partial<Record<WorkspaceOwner, string>>
+export type NpmOwner = {
+  [Owner in WorkspaceOwner]: (typeof owners)[Owner] extends { npm: string }
+    ? Owner
+    : never
+}[WorkspaceOwner]
 
-export type PackageName = keyof typeof npmPackages
-export const packageNames = Object.keys(npmPackages) as PackageName[]
+export const isNpmOwner = (owner: unknown): owner is NpmOwner =>
+  typeof owner === 'string' &&
+  Object.hasOwn(owners, owner) &&
+  'npm' in owners[owner as WorkspaceOwner]
 
-export const bindingOwners = [
-  'core',
-  'plugin-commonmark',
-  'plugin-extensions',
-  'plugin-traq',
-  'profile-traq',
-  'sdk',
-  'runtime-traq'
-] as const satisfies readonly PackageName[]
+export const npmOwners = workspaceOwners.filter(isNpmOwner)
 
-export const hasBindings = (
-  name: string
-): name is (typeof bindingOwners)[number] =>
-  bindingOwners.some(owner => owner === name)
+export const npmPackageName = (owner: NpmOwner) =>
+  '@traq-flavored-markdown/' + owners[owner].npm
 
 export function allowsOwner(
   source: WorkspaceOwner,

@@ -1,20 +1,17 @@
 import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
+import { type NpmOwner, isNpmOwner } from '../../workspace/descriptor.ts'
 import { hasErrorCode } from '../../workspace/infrastructure/errors.ts'
 import { gofmtPath } from '../../workspace/infrastructure/go.ts'
 import { isRecord, readJson } from '../../workspace/infrastructure/json.ts'
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
-import {
-  type PackageName,
-  packageNames,
-  repositoryRoot
-} from '../../workspace/paths.ts'
+import { repositoryRoot } from '../../workspace/paths.ts'
 
 export const outputIndex = '.generated-outputs.json'
 
 type Output = Readonly<{
-  owner: PackageName
+  owner: NpmOwner
   path: string
   source: string
 }>
@@ -37,18 +34,18 @@ function outputPath(relative: string): string {
 /** A complete, deterministic set of generated sources for the selected owners. */
 export class OutputManifest {
   readonly #outputs = new Map<string, Output>()
-  readonly #owners = new Set<PackageName>()
+  readonly #owners = new Set<NpmOwner>()
 
   get outputs(): ReadonlyMap<string, Output> {
     return new Map(this.#outputs)
   }
 
-  get owners(): ReadonlySet<PackageName> {
+  get owners(): ReadonlySet<NpmOwner> {
     return new Set(this.#owners)
   }
 
-  own(owner: PackageName) {
-    if (!packageNames.includes(owner)) {
+  own(owner: NpmOwner) {
+    if (!isNpmOwner(owner)) {
       throw new Error('Unknown output owner: ' + owner)
     }
 
@@ -56,7 +53,7 @@ export class OutputManifest {
     return this
   }
 
-  add(owner: PackageName, relative: string, source: string) {
+  add(owner: NpmOwner, relative: string, source: string) {
     const normalized = outputPath(relative)
 
     if (
@@ -105,8 +102,10 @@ export async function readOutputIndex(root: string): Promise<OutputIndex> {
         throw new Error('Invalid generated output owner or path')
       }
 
-      const owner = packageNames.find(name => name === output.owner)
-      if (!owner) throw new Error('Invalid generated output owner or path')
+      const { owner } = output
+      if (!isNpmOwner(owner)) {
+        throw new Error('Invalid generated output owner or path')
+      }
 
       const normalized = outputPath(output.path)
       if (normalized !== output.path || paths.has(normalized.toLowerCase())) {

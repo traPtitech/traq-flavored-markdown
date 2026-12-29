@@ -42,6 +42,15 @@ test('dependency order and ownership follow the manifest graph', async () => {
   expect(graph.allows('editor-engine', 'sdk')).toBe(false)
 })
 
+test('an internal owner cannot replace a public npm name', async () => {
+  const { manifests } = await readNpmPackageGraph()
+  manifests['editor-engine'].name = '@traq-flavored-markdown/editor-engine'
+
+  expect(() => npmPackageGraph(manifests)).toThrow(
+    'editor-engine: expected npm package @traq-flavored-markdown/editor, got @traq-flavored-markdown/editor-engine'
+  )
+})
+
 test('only the traQ editor adapter connects editing and profile policy', async () => {
   const { manifests } = await readNpmPackageGraph()
 

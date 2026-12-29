@@ -26,7 +26,7 @@ import {
 import {
   cargoTargetDirectory,
   kotlinSource,
-  packageOutputRoot,
+  packagePath,
   repositoryRoot
 } from '../paths.ts'
 
@@ -77,17 +77,11 @@ export async function planCoreContracts() {
   return plan
 }
 
-async function generateContractGroup(
-  packageName: ContractPackage,
-  group: string
-) {
-  const destination = packageOutputRoot(packageName)
+async function generateContractGroup(owner: ContractPackage, group: string) {
   const metadata = nodeGroup(group)
 
-  if (metadata.owner !== packageName) {
-    throw new Error(
-      `Node contract group ${group} does not belong to ${packageName}`
-    )
+  if (metadata.owner !== owner) {
+    throw new Error(`Node contract group ${group} does not belong to ${owner}`)
   }
 
   const input = path.join(cargoTargetDirectory(), 'typescript-contracts', group)
@@ -109,7 +103,6 @@ async function generateContractGroup(
     parsePluginManifest(value, group)
   )
   assertNodeGroup(group, manifest.nodes)
-  const goPath = path.join(destination, metadata.goGeneratedPath)
 
   const entries: [string, ResolvedSchema][] = Object.entries(
     manifest.nodes
@@ -118,8 +111,8 @@ async function generateContractGroup(
   const plan = new OutputManifest()
 
   plan.add(
-    packageName,
-    kotlinSource(packageName, `plugins/${group}/GeneratedNodes.kt`),
+    owner,
+    kotlinSource(owner, `plugins/${group}/GeneratedNodes.kt`),
     kotlinContracts(
       'plugins.' + group,
       entries.map(([, schema]) => schema),
@@ -128,8 +121,8 @@ async function generateContractGroup(
   )
 
   plan.add(
-    packageName,
-    path.relative(repositoryRoot, goPath),
+    owner,
+    packagePath(owner, metadata.goGeneratedPath),
     contractGoNodes(
       entries,
       group,
@@ -149,39 +142,34 @@ async function generateContractGroup(
   }
 
   plan.add(
-    packageName,
-    path.relative(
-      repositoryRoot,
-      path.join(destination, metadata.typescriptGeneratedPath)
-    ),
+    owner,
+    packagePath(owner, metadata.typescriptGeneratedPath),
     typescript
   )
-
-  const root = path.relative(repositoryRoot, destination)
 
   const syntax = pluginSyntax(manifest.syntax)
 
   plan.add(
-    packageName,
-    path.join(root, 'typescript/src/syntax.ts'),
+    owner,
+    packagePath(owner, 'typescript/src/syntax.ts'),
     syntax.typescript
   )
-  plan.add(packageName, path.join(root, 'go/syntax.go'), syntax.go)
+  plan.add(owner, packagePath(owner, 'go/syntax.go'), syntax.go)
   plan.add(
-    packageName,
-    kotlinSource(packageName, `plugins/${group}/Syntax.kt`),
+    owner,
+    kotlinSource(owner, `plugins/${group}/Syntax.kt`),
     syntax.kotlin
   )
 
   return plan
 }
 
-export async function planPluginContracts(packageName: ContractPackage) {
+export async function planPluginContracts(owner: ContractPackage) {
   const plan = new OutputManifest()
 
   for (const [group, metadata] of Object.entries(nodeGroups)) {
-    if (metadata.owner === packageName) {
-      plan.merge(await generateContractGroup(packageName, group))
+    if (metadata.owner === owner) {
+      plan.merge(await generateContractGroup(owner, group))
     }
   }
 

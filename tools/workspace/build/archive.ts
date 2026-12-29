@@ -4,12 +4,8 @@ import { $ } from 'bun'
 
 import { nodeContractsDirectory } from '../../../packages/runtimes/traq/scripts/node-contracts.ts'
 import { parserContractDirectory } from '../../../packages/sdk/scripts/parser-contract.ts'
-import {
-  corpusRoot,
-  packageNames,
-  packageRoot,
-  repositoryRoot
-} from '../paths.ts'
+import { npmOwners } from '../descriptor.ts'
+import { corpusRoot, packageRoot, repositoryRoot } from '../paths.ts'
 
 const [archive, ...rest] = Bun.argv.slice(2)
 if (!archive || rest.length) {
@@ -33,7 +29,7 @@ function archivePath(directory: string) {
 
 // Assembly tests consume the same contract exports as the binding generators.
 const outputs = [
-  ...packageNames.map(name => path.join(packageRoot(name), 'dist')),
+  ...npmOwners.map(name => path.join(packageRoot(name), 'dist')),
   path.join(corpusRoot, 'dist'),
   nodeContractsDirectory(),
   parserContractDirectory()

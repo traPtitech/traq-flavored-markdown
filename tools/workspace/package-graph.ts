@@ -2,18 +2,13 @@ import path from 'node:path'
 
 import { dependencyGraph } from './dependency-graph.ts'
 import {
-  type WorkspaceOwner,
+  type NpmOwner,
   allowsOwner,
-  owners,
-  workspaceOwners
+  npmOwners,
+  npmPackageName
 } from './descriptor.ts'
 import { readPackageManifest } from './infrastructure/npm-manifest.ts'
-import {
-  type PackageName,
-  packageNames,
-  packageRoot,
-  repositoryRoot
-} from './paths.ts'
+import { packagePath, repositoryRoot } from './paths.ts'
 
 export type NpmManifest = {
   name: string
@@ -27,31 +22,39 @@ type WorkspaceDependency = {
   section: 'peerDependencies' | 'dependencies'
   name: string
   version: string
-  target: PackageName
+  target: NpmOwner
 }
 
-export function npmPackageGraph(manifests: Record<PackageName, NpmManifest>) {
-  const names = new Map<string, PackageName>()
+export function npmPackageGraph(manifests: Record<NpmOwner, NpmManifest>) {
+  const ownerByName = new Map<string, NpmOwner>()
 
-  for (const owner of packageNames) {
+  for (const owner of npmOwners) {
     const name = manifests[owner]?.name
     if (!name) throw new Error(`Missing package manifest: ${owner}`)
 
-    if (names.has(name)) throw new Error(`Duplicate npm package name: ${name}`)
+    const expected = npmPackageName(owner)
 
-    names.set(name, owner)
+    if (name !== expected) {
+      throw new Error(`${owner}: expected npm package ${expected}, got ${name}`)
+    }
+
+    if (ownerByName.has(name)) {
+      throw new Error(`Duplicate npm package name: ${name}`)
+    }
+
+    ownerByName.set(name, owner)
   }
 
-  const declarations = new Map<PackageName, readonly WorkspaceDependency[]>()
+  const declarations = new Map<NpmOwner, readonly WorkspaceDependency[]>()
 
-  for (const owner of packageNames) {
+  for (const owner of npmOwners) {
     const dependencies: WorkspaceDependency[] = []
 
     for (const section of ['peerDependencies', 'dependencies'] as const) {
       for (const [name, version] of Object.entries(
         manifests[owner][section] ?? {}
       )) {
-        const target = names.get(name)
+        const target = ownerByName.get(name)
 
         if (target) {
           dependencies.push({ section, name, version, target })
@@ -66,11 +69,11 @@ export function npmPackageGraph(manifests: Record<PackageName, NpmManifest>) {
     declarations.set(owner, dependencies)
   }
 
-  const workspaceDependencies = (owner: PackageName) =>
+  const workspaceDependencies = (owner: NpmOwner) =>
     declarations.get(owner) ?? []
 
   const graph = dependencyGraph(
-    packageNames.map(
+    npmOwners.map(
       owner =>
         [
           owner,
@@ -79,7 +82,7 @@ export function npmPackageGraph(manifests: Record<PackageName, NpmManifest>) {
     )
   )
 
-  for (const owner of packageNames) {
+  for (const owner of npmOwners) {
     for (const { target, section } of workspaceDependencies(owner)) {
       if (target === owner || !allowsOwner(owner, target)) {
         throw new Error(`${owner}: upward npm dependency ${target}`)
@@ -91,47 +94,26 @@ export function npmPackageGraph(manifests: Record<PackageName, NpmManifest>) {
     }
   }
 
-  return { ...graph, workspaceDependencies }
+  return { ...graph, workspaceDependencies, ownerByName }
 }
 
 export async function readPackageManifests(root = repositoryRoot) {
   return Object.fromEntries(
     await Promise.all(
-      packageNames.map(
+      npmOwners.map(
         async name =>
           [
             name,
             await readPackageManifest(
-              path.join(
-                root,
-                path.relative(repositoryRoot, packageRoot(name)),
-                'package.json'
-              )
+              path.join(root, packagePath(name, 'package.json'))
             )
           ] as const
       )
     )
-  ) as Record<PackageName, Awaited<ReturnType<typeof readPackageManifest>>>
+  ) as Record<NpmOwner, Awaited<ReturnType<typeof readPackageManifest>>>
 }
 
 export async function readNpmPackageGraph(root = repositoryRoot) {
   const manifests = await readPackageManifests(root)
   return { manifests, graph: npmPackageGraph(manifests) }
-}
-
-export function packageOwner(directory: string): WorkspaceOwner | undefined {
-  for (const name of workspaceOwners) {
-    const relative = path.relative(
-      path.join(repositoryRoot, owners[name].directory),
-      directory
-    )
-    if (
-      relative === '' ||
-      (relative !== '..' &&
-        !relative.startsWith('..' + path.sep) &&
-        !path.isAbsolute(relative))
-    ) {
-      return name
-    }
-  }
 }

@@ -3,31 +3,15 @@ import path from 'node:path'
 
 import { expect, test } from 'bun:test'
 
-import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { dependencyGraph } from '../dependency-graph.ts'
+import type { NpmOwner } from '../descriptor.ts'
+import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { repositoryRoot } from '../paths.ts'
-import type { PackageName } from '../paths.ts'
 import { runTasks } from './tasks.ts'
-import { workspaceTasks } from './workspace.ts'
+import { readBuildGraph, workspaceTasks } from './workspace.ts'
 
 test('selective builds generate only artifacts reachable from the requested package', async () => {
-  const graph = dependencyGraph<PackageName>([
-    ['core', []],
-    ['plugin-commonmark', ['core']],
-    ['plugin-extensions', ['core']],
-    ['plugin-traq', ['core']],
-    ['sdk', ['core']],
-    ['editor-core', ['core']],
-    ['editor-engine', ['editor-core']],
-    ['editor-traq', ['core', 'editor-core', 'profile-traq']],
-    ['editor-vue', ['editor-engine', 'editor-core']],
-    [
-      'profile-traq',
-      ['sdk', 'plugin-commonmark', 'plugin-extensions', 'plugin-traq']
-    ],
-    ['runtime-traq', ['sdk', 'profile-traq']]
-  ])
-
+  const { graph, styles } = await readBuildGraph()
   const calls: string[] = []
 
   const tasks = workspaceTasks(
@@ -57,7 +41,7 @@ test('selective builds generate only artifacts reachable from the requested pack
         calls.push('metadata:runtime-traq')
       }
     },
-    new Set(['profile-traq', 'plugin-traq', 'editor-engine', 'editor-vue'])
+    styles
   )
 
   await runTasks(tasks, ['build:core'])
@@ -70,7 +54,10 @@ test('selective builds generate only artifacts reachable from the requested pack
 
   expect(calls).not.toContain('typescript:plugin-commonmark')
 
-  expect(calls.at(-1)).toBe('typescript:plugin-extensions')
+  expect(calls).toContain('styles:plugin-extensions')
+  expect(calls.indexOf('typescript:plugin-extensions')).toBeGreaterThan(
+    calls.indexOf('typescript:core')
+  )
   calls.length = 0
   await runTasks(tasks, ['build:sdk'])
   expect(calls.filter(call => call === 'prepare:sdk')).toHaveLength(1)
@@ -83,6 +70,9 @@ test('selective builds generate only artifacts reachable from the requested pack
   await runTasks(tasks, ['build:editor-vue'])
   expect(calls).toContain('typescript:editor-core')
   expect(calls).toContain('styles:editor-engine')
+  expect(calls.filter(call => call.startsWith('contracts:'))).toEqual([
+    'contracts:core'
+  ])
 
   expect(calls.indexOf('styles:editor-vue')).toBeGreaterThan(
     calls.indexOf('styles:editor-engine')
@@ -97,6 +87,7 @@ test('selective builds generate only artifacts reachable from the requested pack
   await runTasks(tasks, ['build:profile-traq'])
 
   expect(calls).toContain('styles:plugin-traq')
+  expect(calls).toContain('styles:plugin-extensions')
   expect(calls).not.toContain('typescript:editor-core')
   expect(calls).not.toContain('typescript:editor-engine')
 
@@ -126,18 +117,19 @@ test('selective builds generate only artifacts reachable from the requested pack
   )
 
   expect(calls).toContain('styles:profile-traq')
+  expect(calls).toContain('styles:runtime-traq')
   expect(calls).not.toContain('typescript:editor-core')
   expect(calls).not.toContain('typescript:editor-traq')
 })
 
 test('TypeScript builds follow package dependencies using committed bindings', async () => {
-  const graph = dependencyGraph<PackageName>([
+  const graph = dependencyGraph<NpmOwner>([
     ['editor-engine', ['editor-core']],
     ['editor-core', ['core']],
     ['core', []],
     ['sdk', ['core']]
   ])
-  const compiled: PackageName[] = []
+  const compiled: NpmOwner[] = []
   const unexpected = async () => {
     throw new Error('Unexpected artifact task')
   }

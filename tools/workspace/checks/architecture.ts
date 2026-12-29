@@ -3,6 +3,7 @@ import path from 'node:path'
 import { $ } from 'bun'
 
 import { crateRestrictions } from '../crate-policy.ts'
+import { validateGoOwnership } from '../go-workspace.ts'
 import {
   jsonArray,
   jsonObject,
@@ -10,9 +11,8 @@ import {
   parseJson
 } from '../infrastructure/json.ts'
 import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
-import { validateGoOwnership } from '../go-workspace.ts'
-import { packageOwner, readNpmPackageGraph } from '../package-graph.ts'
-import { sdkRoot } from '../paths.ts'
+import { readNpmPackageGraph } from '../package-graph.ts'
+import { packageOwner, sdkRoot } from '../paths.ts'
 import {
   type WorkspaceModule,
   cargoDependencies,
