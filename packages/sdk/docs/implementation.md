@@ -14,6 +14,16 @@ and processing crates own parsing and plain-text rendering independently.
 [The node codec](../../runtimes/traq/crates/nodes/src/lib.rs) registers the
 selected node contracts.
 
+### TypeScript output definitions
+
+The [output factories](../typescript/src/runtime/output.ts) expose `combine`
+and `createAst`. The [step registry](../typescript/src/runtime/output-step.ts)
+associates each output with its internal definition. Keeping these types in
+a separate module lets application declarations depend only on public types.
+The [planner](../typescript/src/runtime/output-plan.ts) assigns one slot per
+step identity. Parsers and processors share this planner and allocate fresh
+result slots for every call.
+
 ### Grammar configuration
 
 Rust defines the [CommonMark selection](../../profiles/commonmark/crates/features/src/lib.rs)

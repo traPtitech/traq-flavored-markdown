@@ -1,28 +1,14 @@
 import type { Document, DocumentSchema } from '@traq-flavored-markdown/core'
 import type { FlatInput } from '@traq-flavored-markdown/core/spi'
-import {
-  type Synchronous,
-  assertSynchronous
-} from '@traq-flavored-markdown/core/validation'
+import { assertSynchronous } from '@traq-flavored-markdown/core/validation'
 
 import { projectionRoles as roles } from '../generated/projection.js'
 import type { Output } from './api.js'
 import { ParseReply } from './binary/reply.js'
 import { MarkdownError, decodeOwned } from './errors.js'
 import { snapshotConfiguration } from './json.js'
-import { defineOutput } from './output-plan.js'
+import { type WasmProjection, defineOutput } from './output-step.js'
 import type { WasmExports, WasmExtension, WasmOperation } from './types.js'
-
-type PreparedOperations = {
-  [K in keyof typeof roles]: WasmOperation & (typeof roles)[K]
-}
-
-export interface WasmProjection<T> {
-  extension: Pick<WasmExtension, 'name' | 'id'>
-  operations: PreparedOperations
-  request: unknown
-  decode(value: unknown, source: string): Synchronous<T>
-}
 
 export function nativeOutput<T>(projection: WasmProjection<T>): Output<T> {
   const { extension, operations, request, decode } = projection
@@ -55,8 +41,14 @@ function matchesParameters(actual: unknown, expected: readonly string[]) {
 export function prepareJobs(
   session: OutputSession,
   native: readonly WasmProjection<unknown>[],
-  required: readonly (keyof PreparedOperations)[]
+  target: 'parser' | 'processor'
 ) {
+  if (!native.length) return
+
+  const required: readonly (keyof typeof roles)[] =
+    target === 'parser'
+      ? ['prepareParser', 'parsePrepared', 'dropParser']
+      : ['configureProcessor', 'process']
   const { extension, operations } = native[0]!
 
   for (const job of native) {
@@ -126,13 +118,15 @@ export interface ProjectionReply {
   document?: Document | undefined
 }
 
+export interface RequestedDocument {
+  syntax: boolean
+  decode(input: FlatInput, syntax: unknown): Document
+}
+
 export function readProjections(
   value: unknown,
   count: number,
-  requested?: {
-    syntax: boolean
-    decode(input: FlatInput, syntax: unknown): Document
-  }
+  requested?: RequestedDocument
 ): ProjectionReply {
   if (
     !(value instanceof ParseReply) ||
