@@ -193,7 +193,9 @@ class CompatibilityTest {
     @Test
     fun embedsReferencesFromSharedFixtures() =
         withRuntime { runtime ->
-            val parser = runtime.compile(v1).withOutput(references.embeddingPlan)
+            val grammar = runtime.compile(v1)
+            val parser = grammar.withOutput(references.embeddingPlan)
+            val restore = grammar.withOutput(references.unembeddedSource)
             val file = requireNotNull(javaClass.getResource("/traq/embedding.json"))
             val fixtures = Json.parseToJsonElement(file.readText()).jsonObject
             val identities =
@@ -217,6 +219,7 @@ class CompatibilityTest {
                     }
 
                 assertEquals(expected, actual, source)
+                assertEquals(source, restore.parse(actual), source)
             }
         }
 

@@ -1,7 +1,7 @@
 use super::{
     ResolvedRules, RuleId, SyntaxRule,
     block::{BlockDefinition, BlockPolicy, BlockRule},
-    inline::{InlineRule, TextRule},
+    inline::{InlineDefinition, InlineRule, TextRule},
     plugin::TextFactory,
 };
 use std::collections::HashSet;
@@ -15,6 +15,7 @@ pub struct CompiledRules {
 
 struct RuleTables {
     inline: Vec<InlineRule>,
+    inline_ids: HashSet<RuleId<InlineDefinition>>,
     block: Vec<BlockRule>,
     block_ids: HashSet<RuleId<BlockDefinition>>,
     text: Vec<TextRule>,
@@ -57,6 +58,7 @@ impl CompiledRules {
         Self {
             tables: Arc::new(RuleTables {
                 text_factory: resolved.text_factory,
+                inline_ids: inline.iter().filter_map(InlineRule::id).collect(),
                 inline,
                 block_ids: block.iter().filter_map(BlockRule::id).collect(),
                 block,
@@ -73,6 +75,10 @@ impl CompiledRules {
 
     pub(super) fn block_rules(&self) -> &[BlockRule] {
         &self.tables.block
+    }
+
+    pub(super) fn has_inline_rule(&self, id: RuleId<InlineDefinition>) -> bool {
+        self.tables.inline_ids.contains(&id)
     }
 
     pub(super) fn has_block_rule(&self, id: RuleId<BlockDefinition>) -> bool {

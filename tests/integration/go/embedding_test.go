@@ -43,6 +43,7 @@ func TestEmbeddingFixtures(t *testing.T) {
 	grammar := compileGrammar(t, runtime, tfm.V1())
 	embedding := tfm.PlanReferenceEmbedding()
 	parser := withOutput(t, grammar, embedding)
+	restore := withOutput(t, grammar, tfm.UnembedReferences())
 
 	for _, fixture := range fixtures.Cases {
 		plan, err := parser.Parse(ctx, fixture.Source)
@@ -62,6 +63,10 @@ func TestEmbeddingFixtures(t *testing.T) {
 
 		if actual != fixture.Expected {
 			t.Errorf("source %q\ngot  %s\nwant %s", fixture.Source, actual, fixture.Expected)
+		}
+
+		if source, err := restore.Parse(ctx, actual); err != nil || source != fixture.Source {
+			t.Fatalf("restoring %q: got %q, %v", fixture.Source, source, err)
 		}
 	}
 

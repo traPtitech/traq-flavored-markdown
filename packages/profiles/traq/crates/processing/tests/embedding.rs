@@ -59,6 +59,68 @@ fn embedding_matches_shared_traq_v1_fixtures() {
 }
 
 #[test]
+fn embedding_preserves_spoiler_scope_and_reference_identity() {
+    use traq_markdown_processing::{extraction::MessageExtractor, rendering::PlainTextRenderer};
+
+    let parser = support::parser(GrammarProfile::TraqV1);
+    let renderer = PlainTextRenderer::new(Default::default()).unwrap();
+    let extractor = MessageExtractor::new(Default::default()).unwrap();
+    let id = "00000000-0000-0000-0000-000000000001";
+
+    for source in [
+        "!!注意!@alice 非公開!!",
+        "!!@alice!!",
+        "!!注意!#ch 非公開!!",
+    ] {
+        let original = parser.parse_inline(source).unwrap();
+        let embedded = embedding::plan(&original)
+            .unwrap()
+            .apply(|_, _| Some(id.into()))
+            .unwrap();
+        let document = parser.parse_inline(&embedded).unwrap();
+
+        assert_eq!(
+            renderer.render(&document).unwrap(),
+            renderer.render(&original).unwrap(),
+            "{source}"
+        );
+
+        let references = extractor.extract(&document).unwrap().references;
+        assert_eq!(references.embeddings.len(), 1);
+        assert_eq!(references.embeddings[0].id, id);
+        assert_eq!(embedding::unembed(&document).unwrap(), source);
+    }
+
+    let invalid = parser.parse_inline("!!{not a reference}!!").unwrap();
+    assert!(renderer.render(&invalid).unwrap().chars().all(|c| c == '█'));
+}
+
+#[test]
+fn escaped_delimiters_and_braces_keep_reference_json_literal() {
+    use traq_markdown_processing::{extraction::MessageExtractor, rendering::PlainTextRenderer};
+
+    let parser = support::parser(GrammarProfile::TraqV1);
+    let renderer = PlainTextRenderer::new(Default::default()).unwrap();
+    let extractor = MessageExtractor::new(Default::default()).unwrap();
+    let json = r#"{"type":"user","raw":"@alice","id":"00000000-0000-0000-0000-000000000001"}"#;
+
+    for (source, expected) in [
+        (r"!!あああ!!{...}!!".to_owned(), "███{...}!!".to_owned()),
+        (format!(r"!!あああ!!\{json}!!"), format!("███{json}!!")),
+        (
+            format!(r"!!あああ\!\!{json}!!"),
+            "█".repeat(5 + json.chars().count()),
+        ),
+    ] {
+        let document = parser.parse_inline(&source).unwrap();
+        let references = extractor.extract(&document).unwrap().references;
+
+        assert!(references.embeddings.is_empty(), "{source}");
+        assert_eq!(renderer.render(&document).unwrap(), expected, "{source}");
+    }
+}
+
+#[test]
 fn mention_lookups_prioritize_whole_names_and_preserve_the_source_spelling() {
     use ReferenceKind::{Group, User};
 

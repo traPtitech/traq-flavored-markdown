@@ -4,6 +4,7 @@ import {
   combine,
   extractMessage,
   mentionsUser,
+  plainText,
   references,
   v1
 } from '@traq-flavored-markdown/traq'
@@ -51,12 +52,28 @@ test('mentions compare UUID identities in both directions', () => {
 
 test('reference embedding matches the shared traQ v1 fixtures', async () => {
   using runtime = await createProcessingRuntime(bytes)
-  const parser = runtime.compile(v1).withOutput(references.embeddingPlan)
+  const grammar = runtime.compile(v1)
+  const parser = grammar.withOutput(references.embeddingPlan)
+  const readBack = grammar.withOutput(
+    combine({
+      restored: references.unembeddedSource,
+      preview: plainText(),
+      message: extractMessage()
+    })
+  )
 
   expect(fixtures.cases.length).toBeGreaterThan(0)
 
   for (const { source, expected } of fixtures.cases) {
-    expect(parser.parse(source).apply(resolve), source).toBe(expected)
+    const embedded = parser.parse(source).apply(resolve)
+    expect(embedded, source).toBe(expected)
+    const { restored, preview, message } = readBack.parse(embedded)
+    expect(restored, source).toBe(source)
+
+    if (source.startsWith('!!') && source.endsWith('!!')) {
+      expect(preview, source).toBe(readBack.parse(source).preview)
+      expect(message.references.embeddings, source).toHaveLength(1)
+    }
   }
 })
 

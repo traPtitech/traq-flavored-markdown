@@ -1,8 +1,8 @@
 use markdown_parser::AnyPayload;
 use markdown_parser::grammar::RuleId;
 use markdown_parser::grammar::SyntaxPlugin;
-use markdown_parser::rules::inline::InlineRule;
-use markdown_syntax::delimiters::paired_rule;
+use markdown_parser::rules::inline::{DelimiterPolicy, InlineAction, InlineRule};
+use markdown_syntax::delimiters::paired;
 pub use markdown_traq_contracts::{Spoiler, SpoilerDelimiter};
 use std::num::NonZeroUsize;
 use std::sync::OnceLock;
@@ -24,12 +24,31 @@ impl Syntax {
             "paired rules require one repeated ASCII character"
         );
 
-        let inline_rule = paired_rule(
-            &bytes[..1],
-            RuleId::new("traq/spoiler", "spoiler"),
-            width,
-            || AnyPayload::new(Spoiler {}),
-        );
+        let inline_rule = InlineRule::new(&bytes[..1], move |input, budget| {
+            let policy = DelimiterPolicy::simple(|| AnyPayload::new(Spoiler {}));
+            let Some(mut matched) = paired(input, budget, width, policy)? else {
+                return Ok(None);
+            };
+
+            // An even run can consume the bang that starts an embedded reference.
+            if marker == SpoilerDelimiter::Bang.marker()
+                && input.source.text().as_bytes().get(matched.end.get()) == Some(&b'{')
+                && input.has_rule(crate::references::JSON_REFERENCE)
+                && crate::references::parse_at(input, matched.end - 1, budget)?.is_some()
+            {
+                if matched.end - input.position == width.get() {
+                    return Ok(None);
+                }
+
+                matched.end = matched.end - width.get();
+                if let InlineAction::Delimiter(pairing) = &mut matched.action {
+                    pairing.run_length -= 1;
+                }
+            }
+
+            Ok(Some(matched))
+        })
+        .identified_by(RuleId::new("traq/spoiler", "spoiler"));
 
         let plugin = SyntaxPlugin::from_rule(
             &markdown_traq_contracts::declarations().spoiler,
@@ -82,6 +101,25 @@ mod tests {
             let rule = SyntaxRule::from(&syntax(delimiter).inline_rule);
             assert!(plugin_for(delimiter).rules()[0].same(&rule));
         }
+    }
+
+    #[test]
+    fn standalone_spoilers_treat_reference_json_as_text() {
+        let commonmark = markdown_commonmark_syntax::Syntax::default();
+        let mut builder = GrammarBuilder::new();
+        commonmark.register(&mut builder).unwrap();
+        builder.add(plugin()).unwrap();
+
+        let parser = builder.build_parser().unwrap();
+        let source =
+            r#"!!{"type":"user","raw":"@a","id":"00000000-0000-0000-0000-000000000001"}!!"#;
+        let document = parser.parse_inline(source).unwrap();
+
+        assert!(
+            document
+                .nodes()
+                .any(|node| node.payload::<Spoiler>().is_some())
+        );
     }
 
     #[test]

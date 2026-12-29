@@ -5,8 +5,8 @@ use serde::{
 use std::{borrow::Cow, fmt};
 
 use markdown_parser::ParseError;
-use markdown_parser::grammar::RuleId;
 use markdown_parser::grammar::SyntaxPlugin;
+use markdown_parser::grammar::{Inline, RuleId};
 use markdown_parser::rules::Budget;
 use markdown_parser::rules::inline::InlineInput;
 use markdown_parser::rules::inline::InlineMatch;
@@ -15,10 +15,11 @@ use markdown_parser::source::ViewOffset;
 
 pub use markdown_traq_contracts::{Embedding, EmbeddingKind, Reference, ReferenceKind};
 
+pub(super) const JSON_REFERENCE: RuleId<Inline> = RuleId::new("traq/references", "json_reference");
+
 pub fn inline_rule() -> &'static InlineRule {
-    static RULE: std::sync::LazyLock<InlineRule> = std::sync::LazyLock::new(|| {
-        InlineRule::new(b"!", parse).identified_by(RuleId::new("traq/references", "json_reference"))
-    });
+    static RULE: std::sync::LazyLock<InlineRule> =
+        std::sync::LazyLock::new(|| InlineRule::new(b"!", parse).identified_by(JSON_REFERENCE));
 
     &RULE
 }
@@ -34,17 +35,25 @@ pub fn plugin() -> &'static SyntaxPlugin {
 }
 
 fn parse(input: &InlineInput<'_>, budget: &mut Budget) -> Result<Option<InlineMatch>, ParseError> {
-    if !input.tail().starts_with("!{") {
+    parse_at(input, input.position, budget)
+}
+
+pub(super) fn parse_at(
+    input: &InlineInput<'_>,
+    position: ViewOffset,
+    budget: &mut Budget,
+) -> Result<Option<InlineMatch>, ParseError> {
+    if !input.source.text()[position.get()..].starts_with("!{") {
         return Ok(None);
     }
 
-    let Some(end) = json_end(input, budget)? else {
+    let Some(end) = json_end(input, position, budget)? else {
         return Ok(None);
     };
 
-    budget.spend(end - input.position)?;
+    budget.spend(end - position)?;
 
-    let text = &input.source[input.position + 1..end];
+    let text = &input.source[position + 1..end];
 
     let Some(data) = reference_data(text) else {
         return Ok(None);
@@ -55,6 +64,7 @@ fn parse(input: &InlineInput<'_>, budget: &mut Budget) -> Result<Option<InlineMa
 
 fn json_end(
     input: &InlineInput<'_>,
+    position: ViewOffset,
     budget: &mut Budget,
 ) -> Result<Option<ViewOffset>, ParseError> {
     let bytes = input.source.text().as_bytes();
@@ -63,7 +73,7 @@ fn json_end(
     let mut quote = false;
     let mut escaped = false;
 
-    for (index, &byte) in bytes.iter().enumerate().skip((input.position + 1).get()) {
+    for (index, &byte) in bytes.iter().enumerate().skip((position + 1).get()) {
         budget.spend(1)?;
 
         if quote {

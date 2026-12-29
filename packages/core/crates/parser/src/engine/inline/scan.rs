@@ -14,9 +14,15 @@ pub struct InlineInput<'a> {
     pub inside_brackets: bool,
     pub trailing_text: &'a str,
     state: &'a ParseState,
+    rules: &'a CompiledRules,
 }
 
 impl InlineInput<'_> {
+    /// Query a cooperating rule by its public ID, including after plugin composition.
+    pub fn has_rule(&self, id: crate::engine::RuleId<super::InlineDefinition>) -> bool {
+        self.rules.has_inline_rule(id)
+    }
+
     pub fn tail(&self) -> &str {
         &self.source.text()[self.position.get()..]
     }
@@ -118,6 +124,7 @@ fn find_match(
             source: state.source,
             position: state.source.offset(state.position)?,
             state: parse_state,
+            rules,
             bracket: state.brackets.last().map(|b| b.info),
             inside_brackets: !state.brackets.is_empty(),
             trailing_text: match state.tokens.last() {
