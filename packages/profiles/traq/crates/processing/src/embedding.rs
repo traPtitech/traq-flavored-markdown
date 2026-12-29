@@ -1,5 +1,7 @@
 //! traQ editing policy over a parsed document. Identity lookup belongs to the caller.
 mod candidates;
+mod mentions;
+mod urls;
 
 use markdown_ast::{Document, SourceEdit, SourceText, Span};
 use markdown_traq_contracts::{Embedding, Reference, ReferenceKind};
