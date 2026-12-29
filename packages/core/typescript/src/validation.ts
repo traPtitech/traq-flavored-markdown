@@ -84,13 +84,18 @@ export function fields<
   required: R,
   optional: O = {} as O
 ): value is Shape<R> & Partial<Shape<O>> {
+  if (!object(value)) return false
+
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) return false
+
   return (
-    object(value) &&
     Object.entries(required).every(([key, check]) =>
       checkOwn(value, key, check)
     ) &&
     Object.entries(optional).every(
-      ([key, check]) => !(key in value) || checkOwn(value, key, check)
+      ([key, check]) =>
+        !Object.hasOwn(value, key) || checkOwn(value, key, check)
     ) &&
     Object.keys(value).every(
       key => Object.hasOwn(required, key) || Object.hasOwn(optional, key)

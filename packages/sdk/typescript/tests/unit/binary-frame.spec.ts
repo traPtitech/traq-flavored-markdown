@@ -33,7 +33,7 @@ test('the root field counts toward the 32-level layout limit', () => {
 })
 
 test('choice indices follow layout order and tags come from the shared literal field', () => {
-  for (const name of ['type', 'kind', '__proto__']) {
+  for (const name of ['type', 'kind', '__proto__', 'constructor', 'toString']) {
     const choice = [
       { object: [[name, { literal: 'plain' }]] },
       {
