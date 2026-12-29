@@ -15,6 +15,9 @@ const distributions = packageNames.map(name =>
     .replaceAll(path.sep, '/')
 )
 
-await $`tar -czf ${path.resolve(archive)} ${distributions} tools/corpus/dist target/node-contracts/contracts.json`.cwd(
+// The assembly tests compare the runtime exports with the SDK's parser contract.
+const contracts = ['target/node-contracts', 'target/parser-contract']
+
+await $`tar -czf ${path.resolve(archive)} ${distributions} tools/corpus/dist ${contracts}`.cwd(
   repositoryRoot
 )
