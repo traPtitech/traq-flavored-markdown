@@ -57,12 +57,20 @@ type WhitespacePolicy = traqruntime.WhitespacePolicy
 type MessageExtractorOptions = traqruntime.MessageExtractorOptions
 type MessageExtraction = traqruntime.MessageExtraction
 type References = traqruntime.References
+type EmbeddedInfo = traqruntime.EmbeddedInfo
+type EmbeddedKind = traqruntime.EmbeddedKind
 type ReferenceKind = traqruntime.ReferenceKind
 type ReferenceEmbeddingPlan = traqruntime.ReferenceEmbeddingPlan
+type ReferenceEmbeddingCandidate = traqruntime.ReferenceEmbeddingCandidate
 
 const (
 	WhitespacePolicyCollapse = traqruntime.WhitespacePolicyCollapse
 	WhitespacePolicyPreserve = traqruntime.WhitespacePolicyPreserve
+	EmbeddedKindUser         = traqruntime.EmbeddedKindUser
+	EmbeddedKindGroup        = traqruntime.EmbeddedKindGroup
+	EmbeddedKindChannel      = traqruntime.EmbeddedKindChannel
+	EmbeddedKindFile         = traqruntime.EmbeddedKindFile
+	EmbeddedKindMessage      = traqruntime.EmbeddedKindMessage
 	ReferenceKindUser        = traqruntime.ReferenceKindUser
 	ReferenceKindGroup       = traqruntime.ReferenceKindGroup
 	ReferenceKindChannel     = traqruntime.ReferenceKindChannel
@@ -117,12 +125,15 @@ func ExtractMessage(options MessageExtractorOptions) Output[MessageExtraction] {
 	return traqruntime.ExtractMessage(options)
 }
 
+// PlanReferenceEmbedding collects ordered name lookups for unresolved references.
 func PlanReferenceEmbedding() Output[ReferenceEmbeddingPlan] {
 	return traqruntime.PlanReferenceEmbedding()
 }
 
+// UnembedReferences restores embedded references to their original labels.
 func UnembedReferences() Output[string] { return traqruntime.UnembedReferences() }
 
+// MentionsUser matches direct mentions and memberships in mentioned groups.
 func MentionsUser(references References, userID string, groupIDs []string) bool {
 	return traqruntime.MentionsUser(references, userID, groupIDs)
 }

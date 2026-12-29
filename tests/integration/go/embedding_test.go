@@ -5,9 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
-	"github.com/traPtitech/traq-flavored-markdown/packages/runtimes/traq/go"
-	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
+	"github.com/traPtitech/traq-flavored-markdown"
 )
 
 func TestEmbeddingFixtures(t *testing.T) {
@@ -21,7 +19,7 @@ func TestEmbeddingFixtures(t *testing.T) {
 	}
 
 	var fixtures struct {
-		Identities map[traqruntime.ReferenceKind]map[string]string
+		Identities map[tfm.ReferenceKind]map[string]string
 		Cases      []struct {
 			Source   string
 			Expected string
@@ -36,13 +34,13 @@ func TestEmbeddingFixtures(t *testing.T) {
 		t.Fatal("missing reference embedding fixtures")
 	}
 
-	resolve := func(kind traqruntime.ReferenceKind, name string) (string, bool) {
+	resolve := func(kind tfm.ReferenceKind, name string) (string, bool) {
 		id, ok := fixtures.Identities[kind][name]
 		return id, ok
 	}
 
-	grammar := compileGrammar(t, runtime, traqprofile.V1())
-	embedding := traqruntime.PlanReferenceEmbedding()
+	grammar := compileGrammar(t, runtime, tfm.V1())
+	embedding := tfm.PlanReferenceEmbedding()
 	parser := withOutput(t, grammar, embedding)
 
 	for _, fixture := range fixtures.Cases {
@@ -70,11 +68,11 @@ func TestEmbeddingFixtures(t *testing.T) {
 
 	type references struct {
 		source string
-		plan   traqruntime.ReferenceEmbeddingPlan
+		plan   tfm.ReferenceEmbeddingPlan
 	}
 
-	output := markdown.Combine(traqruntime.UnembedReferences(), embedding,
-		func(source string, plan traqruntime.ReferenceEmbeddingPlan) (references, error) {
+	output := tfm.Combine(tfm.UnembedReferences(), embedding,
+		func(source string, plan tfm.ReferenceEmbeddingPlan) (references, error) {
 			return references{source, plan}, nil
 		})
 
@@ -83,7 +81,29 @@ func TestEmbeddingFixtures(t *testing.T) {
 		t.Fatalf("restored source %q: %v", result.source, err)
 	}
 
-	if len(result.plan.Candidates()) != 2 {
+	var candidates []tfm.ReferenceEmbeddingCandidate = result.plan.Candidates()
+	if len(candidates) != 2 {
 		t.Fatalf("embedding plan %+v", result.plan)
+	}
+}
+
+func TestExtractedReferences(t *testing.T) {
+	const groupID = "00000000-0000-0000-0000-000000000001"
+	const source = `!{"type":"group","raw":"@team","id":"` + groupID + `"}`
+	grammar := compileGrammar(t, newRuntime(t), tfm.V1())
+	parser := withOutput(t, grammar, tfm.ExtractMessage(tfm.MessageExtractorOptions{}))
+	message, err := parser.ParseInline(t.Context(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	refs := message.References
+	want := tfm.EmbeddedInfo{Type: tfm.EmbeddedKindGroup, Raw: "@team", ID: groupID}
+	if len(refs.Embeddings) != 1 || refs.Embeddings[0] != want {
+		t.Fatalf("unexpected embeddings: %+v", refs.Embeddings)
+	}
+
+	if !tfm.MentionsUser(refs, "alice", []string{groupID}) || tfm.MentionsUser(refs, groupID, nil) {
+		t.Fatal("group mentions must match membership, not the user ID")
 	}
 }
