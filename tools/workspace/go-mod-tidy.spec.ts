@@ -45,4 +45,4 @@ test('Go module check identifies stale indirect requirements before publication'
     await Bun.write(manifest, expected)
     await checkGoModTidy(root)
   })
-}, 30000)
+})

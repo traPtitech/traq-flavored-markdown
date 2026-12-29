@@ -109,4 +109,4 @@ test('Go release preparation synchronizes all module and workspace versions', as
     expect(exitCode).toBe(0)
     expect(modules.trim().split(/\r?\n/)).toEqual(publishedModules)
   })
-}, 30_000)
+})

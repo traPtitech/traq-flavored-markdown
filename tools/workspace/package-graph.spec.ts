@@ -160,4 +160,4 @@ test('Go package ownership follows imports inside the shared module', async () =
       'upward Go dependency'
     )
   })
-}, 30000)
+})
