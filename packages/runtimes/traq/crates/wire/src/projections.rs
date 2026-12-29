@@ -92,13 +92,22 @@ impl ProjectionConsumers {
         let mut consumers = Vec::new();
         let mut slots = Vec::with_capacity(requests.len());
 
-        for request in &mut requests {
-            if let DocumentProjection::PlainText(options) = request {
-                options.canonicalize();
-            }
-        }
+        for (index, request) in requests.iter_mut().enumerate() {
+            let option_error = |mut error: Error| {
+                error.path = Some(format!("$.jobs[{index}].options").into());
+                error
+            };
 
-        for (index, job) in requests.iter().enumerate() {
+            match request {
+                DocumentProjection::PlainText(options) => options.canonicalize(),
+                DocumentProjection::Extract(options) => options.canonicalize(),
+                DocumentProjection::PlanReferenceEmbedding
+                | DocumentProjection::UnembedReferences => Ok(()),
+            }
+            .map_err(abi::processing_error)
+            .map_err(option_error)?;
+
+            let job = &*request;
             if let Some(&slot) = distinct.get(job) {
                 slots.push(slot);
                 continue;
@@ -117,10 +126,7 @@ impl ProjectionConsumers {
             let consumer = match self.shared.get(job).and_then(Weak::upgrade) {
                 Some(consumer) => consumer,
                 None => {
-                    let consumer = Arc::new(Consumer::prepare(job).map_err(|mut error| {
-                        error.path = Some(format!("$.jobs[{index}].options").into());
-                        error
-                    })?);
+                    let consumer = Arc::new(Consumer::prepare(job).map_err(option_error)?);
 
                     self.shared.insert(job.clone(), Arc::downgrade(&consumer));
                     consumer
@@ -447,6 +453,39 @@ mod tests {
         let plan = consumers.prepare(options(jobs)).unwrap();
 
         assert_eq!(plan.processor.slots, [0, 0, 1, 1, 2, 3]);
+    }
+
+    #[test]
+    fn equivalent_origins_share_consumers_after_checking_the_raw_byte_limit() {
+        let mut consumers = ProjectionConsumers::new();
+
+        for kind in ["extract", "plainText"] {
+            let job = |slashes| {
+                json!({
+                    "kind": kind,
+                    "options": { "origin": format!("https://site{}", "/".repeat(slashes)) }
+                })
+            };
+            let jobs = (0..=MAX_PROJECTION_JOBS).map(job).collect::<Vec<_>>();
+            let plan = consumers.prepare(options(json!(jobs))).unwrap();
+            let next = consumers.prepare(options(json!([job(1)]))).unwrap();
+
+            assert_eq!(plan.consumer_count(), 1);
+            assert_eq!(plan.processor.slots, vec![0; MAX_PROJECTION_JOBS + 1]);
+            assert!(Arc::ptr_eq(
+                &plan.processor.consumers[0],
+                &next.processor.consumers[0]
+            ));
+
+            let invalid = options(json!([job(0), job(2049 - "https://site".len())]));
+            let Err(error) = consumers.prepare(invalid) else {
+                panic!("oversized origin reused a cached consumer");
+            };
+
+            assert_eq!(error.resource.as_deref(), Some("origin_bytes"));
+            assert_eq!(error.actual, Some(2049));
+            assert_eq!(error.path.as_deref(), Some("$.jobs[1].options"));
+        }
     }
 
     #[test]

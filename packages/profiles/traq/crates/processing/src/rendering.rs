@@ -44,7 +44,9 @@ pub struct PlainTextRendererOptions {
 
 impl PlainTextRendererOptions {
     /// Collapse explicit defaults into the same cache key as omitted options.
-    pub fn canonicalize(&mut self) {
+    pub fn canonicalize(&mut self) -> crate::Result<()> {
+        crate::links::canonicalize_origin(&mut self.origin)?;
+
         if self.line_breaks == Some(self.whitespace) {
             self.line_breaks = None;
         }
@@ -56,6 +58,8 @@ impl PlainTextRendererOptions {
         if self.citation_label.as_deref() == Some(DEFAULT.for_embedding(EmbeddingKind::Message)) {
             self.citation_label = None;
         }
+
+        Ok(())
     }
 }
 
