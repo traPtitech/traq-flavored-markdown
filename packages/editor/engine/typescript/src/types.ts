@@ -75,10 +75,10 @@ export interface EditorEdit<R = never> extends EditCommands<R> {
 }
 
 export interface EditorCommands<R> extends EditCommands<R> {
-  edit(
-    callback: (edit: EditorEdit<R>) => Promise<unknown>
-  ): false | Promise<boolean>
-  edit(callback: (edit: EditorEdit<R>) => unknown): boolean
+  edit(callback: (edit: EditorEdit<R>) => void | boolean): boolean
+  editAsync(
+    callback: (edit: EditorEdit<R>) => void | boolean | PromiseLike<unknown>
+  ): Promise<boolean>
   coordsAt(
     position: number
   ): Readonly<{ top: number; left: number; bottom: number; right: number }>

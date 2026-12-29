@@ -51,8 +51,10 @@ Call `editor.dispose()` at the end of the draft's lifetime.
   `undefined` for invalid boundaries, including offsets inside surrogate pairs.
   A position inside the stored spelling of a reference also has no projection.
   In `😀 [[task:17]]`, the stored range `[3, 14)` projects to `[3, 4)`.
-- Each draft operation updates `edit.snapshot` immediately. A single successful
-  `edit` commits one transaction. Await asynchronous edits and pass
+- Each draft operation updates `edit.snapshot` immediately. Use
+  `editor.edit(callback)` for synchronous changes and
+  `await editor.editAsync(callback)` when the callback may return a promise.
+  They return `boolean` and `Promise<boolean>` respectively. Pass
   `edit.signal` into cancellable work. A stale document or selection aborts
   the signal and yields `false`. Callback failures propagate. Edits, Undo and
   Redo require a mounted, editable input.
@@ -71,7 +73,7 @@ Call `editor.dispose()` at the end of the draft's lifetime.
 
 ## Undo and Redo
 
-Each `editor.edit()` that changes the document forms one Undo step, including
+Each `edit` or `editAsync` that changes the document forms one Undo step, including
 reference normalization. Moving only the selection preserves the Redo stack,
 even when intermediate draft operations changed the text.
 

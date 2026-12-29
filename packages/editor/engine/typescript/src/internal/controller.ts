@@ -20,7 +20,7 @@ import { changeOrigin, dispatchEdit } from './input/history.js'
 import { takeUntilAbort } from './observe.js'
 import { createSnapshots } from './snapshot.js'
 
-type EditKind = 'edit' | 'suggestion' | 'paste'
+type EditKind = 'edit' | 'editAsync' | 'suggestion' | 'paste'
 
 function editFailure(
   kind: EditKind,
@@ -113,18 +113,19 @@ export function createController<R>(access: ControllerOptions<R>) {
     }
   }
 
-  function edit(
-    callback: (edit: EditorEdit<R>) => Promise<unknown>
-  ): false | Promise<boolean>
-  function edit(callback: (edit: EditorEdit<R>) => unknown): boolean
-  function edit(
-    callback: (edit: EditorEdit<R>) => unknown
-  ): boolean | Promise<boolean> {
+  const edit: EditorCommands<R>['edit'] = callback => {
     return applyEdit(draft => callback(draft.edit), 'edit')
   }
 
+  type DraftCallback = (draft: ReturnType<typeof createDraft<R>>) => unknown
+
+  function applyEdit(callback: DraftCallback, kind: 'edit' | 'paste'): boolean
   function applyEdit(
-    callback: (draft: ReturnType<typeof createDraft<R>>) => unknown,
+    callback: DraftCallback,
+    kind: 'editAsync' | 'suggestion'
+  ): boolean | Promise<boolean>
+  function applyEdit(
+    callback: DraftCallback,
     kind: EditKind
   ): boolean | Promise<boolean> {
     const editor = access.editor()
@@ -165,18 +166,26 @@ export function createController<R>(access: ControllerOptions<R>) {
       }
 
       const transaction = draft.result()
-      return transaction ? dispatchEdit(editor, transaction, kind) : false
+      const origin = kind === 'editAsync' ? 'edit' : kind
+      return transaction ? dispatchEdit(editor, transaction, origin) : false
     }
 
     try {
       const result = callback(draft)
 
       if (
-        result &&
-        typeof result === 'object' &&
+        result !== null &&
+        (typeof result === 'object' || typeof result === 'function') &&
         'then' in result &&
         typeof result.then === 'function'
       ) {
+        if (kind === 'edit' || kind === 'paste') {
+          // The caller receives a synchronous error and cannot observe a late rejection.
+          void Promise.resolve(result).catch(() => undefined)
+          request.abort()
+          throw new TypeError('Use editAsync for asynchronous edits')
+        }
+
         return finishAsyncEdit(Promise.resolve(result), request.signal, kind, {
           commit,
           close
@@ -192,6 +201,9 @@ export function createController<R>(access: ControllerOptions<R>) {
 
   const commands: EditorCommands<R> = {
     edit,
+    async editAsync(callback) {
+      return applyEdit(draft => callback(draft.edit), 'editAsync')
+    },
     insert: value => edit(change => change.insert(value)),
     replace: (range, value) => edit(change => change.replace(range, value)),
     delete: range => edit(change => change.delete(range)),

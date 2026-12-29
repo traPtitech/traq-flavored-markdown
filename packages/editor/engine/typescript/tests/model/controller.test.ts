@@ -107,12 +107,52 @@ it('re-encodes inserted references while retaining scanned source and projected 
   expect(editor.snapshot.selection).toEqual(selection.cursor(3))
 })
 
+it('discards thenables returned to edit before committing the draft', async () => {
+  const { editor } = mounted()
+  const before = editor.snapshot
+  let draft!: EditorEdit
+
+  function maybeAsync(edit: EditorEdit) {
+    draft = edit
+    if (edit.insert('discard')) return Promise.resolve()
+  }
+
+  expect(() => {
+    // @ts-expect-error A conditional promise also requires editAsync.
+    editor.edit(maybeAsync)
+  }).toThrow(/editAsync/)
+
+  expect(draft.signal.aborted).toBe(true)
+  expect(draft.insert('late')).toBe(false)
+  expect(editor.snapshot).toBe(before)
+  expect(editor.undo()).toBe(false)
+
+  const pending: Promise<boolean> = editor.editAsync(maybeAsync)
+  await expect(pending).resolves.toBe(true)
+  expect(editor.snapshot.document.source).toBe('discard')
+})
+
+it('returns a promise for blocked edits and synchronous callback failures', async () => {
+  const { editor } = mounted()
+
+  await expect(
+    editor.editAsync(() => {
+      throw new Error('failed')
+    })
+  ).rejects.toThrow('failed')
+
+  editor.setReadonly(true)
+  const callback = vi.fn()
+  await expect(editor.editAsync(callback)).resolves.toBe(false)
+  expect(callback).not.toHaveBeenCalled()
+})
+
 it('cancels a stale edit even if the initial selection is restored', async () => {
   const { editor } = mounted({ document: { source: 'abc' } })
   const initial = editor.snapshot.selection
   const gate = Promise.withResolvers<void>()
   let signal!: AbortSignal
-  const pending = editor.edit(async edit => {
+  const pending = editor.editAsync(async edit => {
     signal = edit.signal
     edit.insert('first')
     await gate.promise
@@ -182,7 +222,7 @@ it('separates typing triggered synchronously by a change listener from the publi
 it('awaits a draft and commits line continuation and typing in one history event', async () => {
   const { editor } = mounted({ config: { markdown: markdownServices } })
   expect(
-    await editor.edit(async edit => {
+    await editor.editAsync(async edit => {
       edit.insert('- alpha')
       await Promise.resolve()
       edit.insertLineBreak()
@@ -204,7 +244,9 @@ it('discards throwing drafts and isolates the next edit', async () => {
     throw new Error('stop')
   }
   expect(() => editor.edit(fail)).toThrow('stop')
-  await expect(editor.edit(async edit => fail(edit))).rejects.toThrow('stop')
+  await expect(editor.editAsync(async edit => fail(edit))).rejects.toThrow(
+    'stop'
+  )
   expect(onError).not.toHaveBeenCalled()
   editor.insert('ok')
   expect(editor.snapshot.document.source).toBe('ok')
@@ -239,7 +281,7 @@ it.each(['a', 'b'])(
     const changes: EditorChange[] = []
     editor.onChange(change => changes.push(change))
 
-    const pending = editor.edit(async edit => {
+    const pending = editor.editAsync(async edit => {
       edit.signal.addEventListener('abort', () => {
         editor.openDocument({ key, source: 'B' })
       })
@@ -281,7 +323,7 @@ it('preserves the source change when cancellation moves the caret', async () => 
   const { editor } = mounted({ onChange: change => changes.push(change) })
   const initial = editor.snapshot
 
-  const pending = editor.edit(async edit => {
+  const pending = editor.editAsync(async edit => {
     edit.signal.addEventListener('abort', () => {
       editor.setSelection(selection.cursor(0))
     })
@@ -447,7 +489,7 @@ it('holds the mount until abort listeners and DOM teardown have finished', async
   const next = document.createElement('div')
   let failure: unknown
 
-  const edit = editor.edit(async ({ signal }) => {
+  const edit = editor.editAsync(async ({ signal }) => {
     signal.addEventListener('abort', () => {
       try {
         editor.mount(next)
@@ -472,7 +514,7 @@ it('holds the mount until abort listeners and DOM teardown have finished', async
 
 it('keeps disposal final when an abort listener disposes the editor during unmount', async () => {
   const { editor, mount, host } = mounted()
-  const edit = editor.edit(async ({ signal }) => {
+  const edit = editor.editAsync(async ({ signal }) => {
     signal.addEventListener('abort', () => editor.dispose())
   })
 
@@ -747,7 +789,7 @@ it('keeps a document and history across mounts and separates document keys', asy
   expect(editor.snapshot.document.source).toBe('a')
 
   editor.replaceSource('c')
-  const pending = editor.edit(async edit => {
+  const pending = editor.editAsync(async edit => {
     await Promise.resolve()
     edit.insert('old')
   })
@@ -768,7 +810,7 @@ it('keeps a document and history across mounts and separates document keys', asy
 
 it('treats cancellation by the draft signal separately from failures in the callback', async () => {
   const { editor } = mounted()
-  const pending = editor.edit(async edit => {
+  const pending = editor.editAsync(async edit => {
     await Promise.resolve()
     edit.signal.throwIfAborted()
   })
@@ -776,7 +818,7 @@ it('treats cancellation by the draft signal separately from failures in the call
   editor.insert('a')
   expect(await pending).toBe(false)
 
-  const failed = editor.edit(async () => {
+  const failed = editor.editAsync(async () => {
     await Promise.resolve()
     throw new Error('other failure')
   })

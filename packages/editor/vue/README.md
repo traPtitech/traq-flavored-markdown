@@ -194,8 +194,9 @@ stored value `😀 [[task:17]]` projects to `😀 \uFFFC`, with the atom at
   `replace(range, value)` and `delete(range)` target an explicit range.
 - `insertLineBreak({ continueItem: true })` continues a list item.
 - `element`, `coordsAt(offset)` and `focus('end')` support layout and focus.
-- `edit(callback)` groups changes into a single Undo step. The callback can
-  await work using `edit.signal`. A change to the starting snapshot cancels it.
+- `edit(callback)` groups synchronous changes into a single Undo step.
+  Use `await editAsync(callback)` when the callback may return a promise.
+  Pass `edit.signal` to cancel work when the starting snapshot changes.
 
 The component accepts `readonly`, `placeholder`, `labelledBy`,
 `dir` and `role` props. It emits `keydown`, `keyup`, `beforeInput`, `focus`,
