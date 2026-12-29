@@ -1,8 +1,20 @@
 import { buildWorkspace } from './build/workspace.ts'
 
-const args = Bun.argv.slice(2)
-if (args.length > 1 || (args.length === 1 && args[0] !== '--check-generated')) {
-  throw new Error('usage: bun tools/workspace/build.ts [--check-generated]')
+const [flag, ...rest] = Bun.argv.slice(2)
+if (
+  rest.length ||
+  (flag !== undefined &&
+    flag !== '--check-generated' &&
+    flag !== '--typescript')
+) {
+  throw new Error('usage: bun run build [--check-generated | --typescript]')
 }
 
-await buildWorkspace({ check: args[0] === '--check-generated' })
+await buildWorkspace({
+  mode:
+    flag === '--typescript'
+      ? 'typescript'
+      : flag === '--check-generated'
+        ? 'check-generated'
+        : 'all'
+})

@@ -130,6 +130,35 @@ test('selective builds generate only artifacts reachable from the requested pack
   expect(calls).not.toContain('typescript:editor-traq')
 })
 
+test('TypeScript builds follow package dependencies using committed bindings', async () => {
+  const graph = dependencyGraph<PackageName>([
+    ['editor-engine', ['editor-core']],
+    ['editor-core', ['core']],
+    ['core', []],
+    ['sdk', ['core']]
+  ])
+  const compiled: PackageName[] = []
+  const unexpected = async () => {
+    throw new Error('Unexpected artifact task')
+  }
+  const tasks = workspaceTasks(
+    graph,
+    {
+      prepare: async () => {},
+      typescript: async name => compiled.push(name),
+      contracts: unexpected,
+      styles: unexpected,
+      wasm: unexpected,
+      metadata: unexpected
+    },
+    new Set(['editor-engine']),
+    'typescript'
+  )
+
+  await runTasks(tasks, ['typescript:editor-engine', 'typescript:core'])
+  expect(compiled).toEqual(['core', 'editor-core', 'editor-engine'])
+})
+
 test('SDK bootstrap and profile planning work without runtime sources or built packages', async () => {
   await withTempDirectory('build-bootstrap-', async root => {
     for (const directory of [

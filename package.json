@@ -20,7 +20,7 @@
   "scripts": {
     "build": "bun run tools/workspace/build.ts",
     "build:checked": "bun run build --check-generated",
-    "build:typescript": "bun run tools/workspace/build/typescript.ts",
+    "build:typescript": "bun run build --typescript",
     "build:corpus": "bun run --cwd tools/corpus build",
     "check": "bun run format:check && bun run lint:check && bun run check:architecture && bun run check:go-mod-tidy && bun run build:checked && bun run build:corpus && bun run typecheck && bun run test && bun run lint:rust && bun run check:package && bun run check:go-consumer",
     "check:architecture": "bun run check:workspace && ./gradlew :checkKotlinArchitecture",

@@ -3,16 +3,16 @@ export type Task = {
   run: () => Promise<unknown>
 }
 
-/** Execute each prerequisite once, fail on unknown edges/cycles, and preserve order. */
-export async function runTasks(
+// Validate the entire reachable graph before any task can clean an output directory.
+function planTasks(
   tasks: ReadonlyMap<string, Task>,
   targets: readonly string[]
 ) {
-  const complete = new Set<string>()
+  const plan = new Map<string, Task>()
   const active = new Set<string>()
 
-  async function visit(name: string): Promise<void> {
-    if (complete.has(name)) return
+  function visit(name: string): void {
+    if (plan.has(name)) return
 
     if (active.has(name)) {
       throw new Error('Build task cycle: ' + [...active, name].join(' -> '))
@@ -22,11 +22,19 @@ export async function runTasks(
     if (!task) throw new Error('Unknown build task: ' + name)
 
     active.add(name)
-    for (const dependency of task.dependencies) await visit(dependency)
-    await task.run()
+    for (const dependency of task.dependencies) visit(dependency)
+
     active.delete(name)
-    complete.add(name)
+    plan.set(name, task)
   }
 
-  for (const target of targets) await visit(target)
+  for (const target of targets) visit(target)
+  return plan.values()
+}
+
+export async function runTasks(
+  tasks: ReadonlyMap<string, Task>,
+  targets: readonly string[]
+) {
+  for (const task of planTasks(tasks, targets)) await task.run()
 }

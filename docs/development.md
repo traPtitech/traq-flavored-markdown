@@ -39,22 +39,24 @@ After that, commit as usual.
 
 ## Common commands
 
-| Command                       | Purpose                                                         |
-| ----------------------------- | --------------------------------------------------------------- |
-| `bun run format`              | Apply Prettier, rustfmt, gofmt, and ktlint                      |
-| `bun run format:check`        | Check formatting without changing files                         |
-| `bun run format:kotlin`       | Format Kotlin sources and Gradle Kotlin scripts                 |
-| `bun run format:kotlin:check` | Check Kotlin formatting without changing files                  |
-| `bun run lint:check`          | Run ESLint without changing files                               |
-| `bun run generate`            | Update tracked bindings and the bundled Go Wasm                 |
-| `bun run build`               | Verify bindings and build TypeScript, Wasm, and CSS in dist     |
-| `bun run build:typescript`    | Build TypeScript from checked-in bindings without Cargo or Wasm |
-| `bun run test:unit`           | Run pure TypeScript and contract unit tests                     |
-| `bun run typecheck`           | Type-check all TypeScript packages                              |
-| `bun run test`                | Run TypeScript, Rust, Go, corpus integration, and browser tests |
-| `bun run test:browser`        | Check rendered DOM, CSS, and corpus viewer behavior in Chromium |
-| `bun run check`               | Check builds, tests and formatting, including Kotlin formatting |
-| `bun run examples`            | Run all public API examples                                     |
+| Command                       | Purpose                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| `bun run format`              | Apply Prettier, rustfmt, gofmt, and ktlint                               |
+| `bun run format:check`        | Check formatting without changing files                                  |
+| `bun run format:kotlin`       | Format Kotlin sources and Gradle Kotlin scripts                          |
+| `bun run format:kotlin:check` | Check Kotlin formatting without changing files                           |
+| `bun run lint:check`          | Run ESLint without changing files                                        |
+| `bun run generate`            | Update tracked bindings and the bundled Go Wasm                          |
+| `bun run build`               | Verify bindings and build TypeScript, Wasm, and CSS in dist              |
+| `bun run build:checked`       | Build and verify generated sources and the committed Go Wasm             |
+| `bun run check:workspace`     | Check Rust, Go and TypeScript dependency boundaries                      |
+| `bun run build:typescript`    | Build TypeScript from checked-in bindings without Cargo or Wasm          |
+| `bun run test:unit`           | Run pure TypeScript and contract unit tests                              |
+| `bun run typecheck`           | Type-check all TypeScript packages                                       |
+| `bun run test`                | Run TypeScript, Rust, Go, corpus integration, and browser tests          |
+| `bun run test:browser`        | Check rendered DOM, CSS, and corpus viewer behavior in Chromium          |
+| `bun run check`               | Check builds, tests and formatting, including Kotlin formatting          |
+| `bun run examples`            | Run all public API examples                                              |
 
 Root commands operate on every public package. Package commands, such as
 `bun run --cwd packages/sdk test`, are useful during iteration after the root
@@ -69,6 +71,9 @@ The Gradle Wrapper resolves ktlint from the
 [EditorConfig](../.editorconfig) allows wildcard imports. Gradle skips
 `Generated*.kt` files owned by the contract generators.
 
+Workspace commands live in `tools/workspace`. Add shared developer and CI
+commands to the root `package.json` and invoke them with `bun run`.
+
 ## Build and generated artifacts
 
 Rust is the source of truth for payload types, validation, presets, and
@@ -77,7 +82,12 @@ JavaScript and declaration files are build outputs. Do not hand-edit generated
 TypeScript or Go sources.
 
 Run `bun run generate` to refresh tracked bindings and the embedded Go Wasm module.
-The root build performs these steps.
+Each package exposes a `build:ts` command for its JavaScript and declarations.
+The workspace checks the requested dependency graph before cleaning outputs.
+Both build modes use the same package order. `build:typescript` uses committed
+bindings and preserves existing CSS, Wasm and metadata.
+
+The full build performs these steps.
 
 1. Exports Rust contracts and compares the expected bindings with the tracked sources.
 2. Compiles TypeScript packages in dependency order.
