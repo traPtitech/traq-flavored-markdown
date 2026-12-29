@@ -3,7 +3,7 @@ use markdown_parser::{
     NodeData, Span,
     syntax::{MarkerKind, ParsedSyntax, SourceSyntax, SyntaxMarker},
 };
-use traq_markdown_grammar::presets;
+use traq_markdown_grammar::Preset;
 
 fn find<T: NodeData>(parsed: &ParsedSyntax) -> SourceSyntax {
     let node = parsed
@@ -24,7 +24,7 @@ fn slices<'a>(source: &'a str, spans: &[Span]) -> Vec<&'a str> {
 
 #[test]
 fn source_capture_preserves_the_ast_and_exact_marker_pairing() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     for source in [
         "***a***",
@@ -86,7 +86,7 @@ fn source_capture_preserves_the_ast_and_exact_marker_pairing() {
 
 #[test]
 fn block_syntax_retains_closed_unclosed_and_indented_code_sources() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     for (source, content, close) in [
         ("> ```rs\r\n> x\r\n> ```", vec!["x\r\n"], true),
@@ -124,7 +124,7 @@ fn block_syntax_retains_closed_unclosed_and_indented_code_sources() {
 
 #[test]
 fn reference_definitions_and_partial_tab_prefixes_keep_their_source_facts() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
     let source = "![alt][asset]\n\n[asset]: https://example.com/image.png";
     let parsed = parser.parse_with_syntax(source).unwrap();
     let image = find::<Image>(&parsed);
@@ -188,7 +188,7 @@ fn invalid_external_source_facts_fail_without_changing_normal_parsing() {
         )))
     }));
 
-    let mut builder = presets::traq::v1::builder();
+    let mut builder = Preset::TraqV1.builder();
     builder.add(&plugin).unwrap();
     let parser = Parser::new(&builder.build().unwrap());
 
@@ -217,12 +217,13 @@ fn repeated_origin_scans_in_nested_emphasis_obey_the_work_limit() {
     );
 
     assert!(
-        presets::traq::v1::parser()
+        Preset::TraqV1
+            .parser()
             .parse_inline_with_syntax(&source)
             .is_ok()
     );
 
-    let parser = presets::traq::v1::parser().with_limits(ParseLimits {
+    let parser = Preset::TraqV1.parser().with_limits(ParseLimits {
         work: 75_000,
         ..ParseLimits::default()
     });
@@ -240,7 +241,7 @@ fn repeated_origin_scans_in_nested_emphasis_obey_the_work_limit() {
 
 #[test]
 fn syntax_belongs_to_its_document_even_if_node_ids_and_text_match() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
     let parsed = parser.parse_inline_with_syntax("**a**").unwrap();
     let other = parser.parse_inline("**a**").unwrap();
     let node = parsed.document().first_child().unwrap();

@@ -1,29 +1,21 @@
+use markdown_grammar::{GrammarConfiguration, PluginSelection};
 use markdown_parser::{ParsePhase, Parser};
-use traq_markdown_features::GrammarProfile;
-use traq_markdown_grammar::bindings::{GrammarConfiguration, PluginSelection, syntax_catalog};
-use traq_markdown_grammar::{GrammarConfigurationError, presets};
+use traq_markdown_grammar::{GrammarConfigurationError, Preset, syntax_catalog};
 
 #[test]
 fn bundled_recipes_match_native_presets() {
     let catalog = syntax_catalog();
 
-    for (profile, preset, native) in [
-        (
-            GrammarProfile::Commonmark,
-            presets::commonmark::builder(),
-            presets::commonmark::parser(),
-        ),
-        (
-            GrammarProfile::TraqV1,
-            presets::traq::v1::builder(),
-            presets::traq::v1::parser(),
-        ),
-    ] {
+    for profile in Preset::ALL {
+        let native = profile.parser();
         let json = serde_json::to_string(profile.selection().configuration()).unwrap();
         let configuration: GrammarConfiguration = serde_json::from_str(&json).unwrap();
         let builder = configuration.builder(catalog).unwrap();
 
-        assert_eq!(builder.describe().unwrap(), preset.describe().unwrap());
+        assert_eq!(
+            builder.describe().unwrap(),
+            profile.builder().describe().unwrap()
+        );
 
         let parser = Parser::new(&configuration.compile(catalog).unwrap());
 
@@ -40,22 +32,20 @@ fn bundled_recipes_match_native_presets() {
 
 #[test]
 fn stored_grammar_names_select_independent_parsers_without_fallback() {
-    use traq_markdown_grammar::bindings;
-
-    let commonmark = bindings::parser("commonmark").unwrap();
-    let traq = bindings::parser("traq.v1").unwrap();
+    let commonmark = "commonmark".parse::<Preset>().unwrap().parser();
+    let traq = "traq.v1".parse::<Preset>().unwrap().parser();
 
     for _ in 0..2 {
         let source = "!!secret!!";
 
         assert_eq!(
             commonmark.parse(source).unwrap(),
-            presets::commonmark::parser().parse(source).unwrap()
+            Preset::CommonMark.parser().parse(source).unwrap()
         );
 
         assert_eq!(
             traq.parse(source).unwrap(),
-            presets::traq::v1::parser().parse(source).unwrap()
+            Preset::TraqV1.parser().parse(source).unwrap()
         );
 
         assert_ne!(
@@ -65,24 +55,22 @@ fn stored_grammar_names_select_independent_parsers_without_fallback() {
     }
 
     for version in ["", "traq", "traq/v1", "traq.v999", "traq.v1.extra"] {
-        assert!(bindings::parser(version).is_err());
+        assert!(version.parse::<Preset>().is_err());
     }
 }
 
 #[test]
 fn named_grammars_share_native_compilations() {
-    use traq_markdown_grammar::bindings;
-
     let expected = [
-        ("commonmark", presets::commonmark::grammar()),
-        ("traq.v1", presets::traq::v1::grammar()),
+        ("commonmark", Preset::CommonMark.grammar()),
+        ("traq.v1", Preset::TraqV1.grammar()),
     ];
 
     for (name, native) in expected {
-        let selected = bindings::grammar(name).unwrap();
+        let selected = name.parse::<Preset>().unwrap().grammar();
 
-        assert_eq!(
-            &selected, native,
+        assert!(
+            std::ptr::eq(selected, native),
             "{name} must reuse the native compilation"
         );
     }
@@ -90,7 +78,7 @@ fn named_grammars_share_native_compilations() {
 
 #[test]
 fn traq_v1_resolves_the_full_rule_order() {
-    let builder = presets::traq::v1::builder();
+    let builder = Preset::TraqV1.builder();
     let resolved = builder.resolve().unwrap();
 
     let order = |phase: ParsePhase| {
@@ -149,11 +137,11 @@ fn traq_v1_resolves_the_full_rule_order() {
 
 #[test]
 fn plugin_order_and_the_choice_of_default_variant_do_not_affect_v1() {
-    let mut selection = GrammarProfile::TraqV1.selection().configuration().clone();
+    let mut selection = Preset::TraqV1.selection().configuration().clone();
     let catalog = syntax_catalog();
     let source = "!!x!! **y**";
-    let expected_rules = presets::traq::v1::builder().describe().unwrap();
-    let expected_document = presets::traq::v1::parser().parse_inline(source).unwrap();
+    let expected_rules = Preset::TraqV1.builder().describe().unwrap();
+    let expected_document = Preset::TraqV1.parser().parse_inline(source).unwrap();
 
     let check = |configuration: &GrammarConfiguration| {
         let builder = configuration.builder(catalog).unwrap();
@@ -179,53 +167,8 @@ fn plugin_order_and_the_choice_of_default_variant_do_not_affect_v1() {
 }
 
 #[test]
-fn the_same_selection_works_across_different_registration_ids() {
-    use markdown_grammar::CatalogBuilder;
-
-    let mut builder = CatalogBuilder::new();
-
-    for feature in traq_markdown_features::commonmark_syntax().features().rev() {
-        builder
-            .export_plugin("commonmark", feature.name(), feature)
-            .unwrap();
-    }
-
-    for feature in traq_markdown_features::all().iter().rev() {
-        let syntax = (feature.syntax)();
-        let mut registration = builder
-            .export_plugin(feature.export.group, feature.export.member, syntax)
-            .unwrap();
-
-        if feature.id == traq_markdown_features::FeatureId::Spoiler {
-            registration.variant("bang", syntax).unwrap();
-        }
-    }
-
-    builder
-        .register_order("traq/v1", GrammarProfile::TraqV1.rule_order().unwrap())
-        .unwrap();
-
-    let reversed = builder.build().unwrap();
-    let selection = GrammarProfile::TraqV1.selection();
-    assert_ne!(
-        reversed.exports().plugins,
-        syntax_catalog().exports().plugins
-    );
-
-    let reordered = selection.builder(&reversed).unwrap();
-    let original = selection.builder(syntax_catalog()).unwrap();
-    assert_eq!(reordered.describe().unwrap(), original.describe().unwrap());
-
-    let source = "!!secret!! ==mark== :stamp:";
-    assert_eq!(
-        reordered.build_parser().unwrap().parse(source).unwrap(),
-        original.build_parser().unwrap().parse(source).unwrap()
-    );
-}
-
-#[test]
 fn invalid_selections_fail_at_their_source() {
-    let mut selection = GrammarProfile::TraqV1.selection().configuration().clone();
+    let mut selection = Preset::TraqV1.selection().configuration().clone();
     let catalog = syntax_catalog();
 
     for item in [

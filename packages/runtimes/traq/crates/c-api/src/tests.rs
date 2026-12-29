@@ -520,7 +520,7 @@ fn invalid_calls_preserve_error_details_and_allow_reuse() {
 
 #[test]
 fn handles_can_be_read_concurrently() {
-    let grammar = TfmGrammar(presets::traq::v1::grammar().clone());
+    let grammar = TfmGrammar(Preset::TraqV1.grammar().clone());
     let processor = TfmProcessor(
         wire::DocumentProcessor::prepare(std::str::from_utf8(EXTRACT_AND_RENDER).unwrap()).unwrap(),
     );

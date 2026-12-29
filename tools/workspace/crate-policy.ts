@@ -22,7 +22,7 @@ const assemblies = [
   ...transports
 ] as const
 
-export const grammarCrate = 'markdown-grammar'
+const grammarCrate = 'markdown-grammar'
 const outputCrate = 'markdown-output'
 const isolatedCapabilities = [
   ...engines,
@@ -81,7 +81,6 @@ restrictions['traq-markdown'] = [
   ...transports,
   'traq-markdown-wire'
 ]
-restrictions['traq-markdown-features'] = isolatedCapabilities
 restrictions['markdown-standard-runtime'] = [
   ...without(
     isolatedCapabilities,

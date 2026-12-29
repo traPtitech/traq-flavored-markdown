@@ -158,7 +158,7 @@ test('SDK bootstrap and profile planning work without runtime sources or built p
           const recipe = { order: 'test', plugins: [] }
           mock.module('./tools/contracts/io/io.ts', () => ({
             runCommand(args) {
-              assert.ok(args.includes('traq-markdown-features'))
+              assert.ok(args.includes('traq-markdown-grammar'))
               return {
                 env() { return this },
                 json() { return { minimal: recipe, commonmark: recipe, v1: recipe } }

@@ -2,13 +2,13 @@ use markdown_commonmark_contracts::{Blockquote, List, ListItem, Paragraph};
 use markdown_parser::Span;
 use markdown_traq_contracts::BlankLine;
 use traq_markdown_grammar::Parser;
-use traq_markdown_grammar::presets;
+use traq_markdown_grammar::Preset;
 use traq_markdown_grammar::syntax::traq;
 
 #[test]
 fn source_blank_lines_keep_original_spans() {
     let source = "\n\none\n\n\nthree\n";
-    let document = presets::traq::v1::parser().parse(source).unwrap();
+    let document = Preset::TraqV1.parser().parse(source).unwrap();
 
     let spans: Vec<_> = document
         .children()
@@ -47,7 +47,7 @@ fn source_blank_lines_keep_original_spans() {
 
 #[test]
 fn blank_spacing_stays_inside_quotes_and_list_items() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
     let quote = parser.parse("> one\n>\n>\n> two").unwrap();
     let quote = quote.children().next().unwrap();
 
@@ -89,7 +89,7 @@ fn blank_spacing_stays_inside_quotes_and_list_items() {
 
 #[test]
 fn empty_quotes_have_no_synthetic_blank_line() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     for source in [">", "> ", ">\t"] {
         let document = parser.parse(source).unwrap();
@@ -125,7 +125,7 @@ fn empty_quotes_have_no_synthetic_blank_line() {
 
 #[test]
 fn spacing_is_an_independent_grammar_extension() {
-    let mut builder = presets::traq::v1::builder();
+    let mut builder = Preset::TraqV1.builder();
 
     builder
         .remove(

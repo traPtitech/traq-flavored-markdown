@@ -144,7 +144,8 @@ mod tests {
         use crate::binary::REPLIES;
         use markdown_runtime_wire::binary::ReplyDocument;
 
-        let parsed = traq_markdown_grammar::presets::traq::v1::parser()
+        let parsed = traq_markdown_grammar::Preset::TraqV1
+            .parser()
             .parse_with_syntax("**a**")
             .unwrap();
         let frame = || Some(ReplyDocument::WithSyntax(&parsed));
@@ -206,7 +207,7 @@ mod tests {
 
     #[test]
     fn parsed_documents_reuse_the_validated_owner() {
-        let parser = traq_markdown_grammar::presets::traq::v1::parser();
+        let parser = traq_markdown_grammar::Preset::TraqV1.parser();
         let result = parser.parse("\u{feff}é\r\n\0😀").map_err(Error::from);
         let mut io = Output::default();
         io.reply_document(result, true);

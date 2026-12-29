@@ -4,7 +4,7 @@ use markdown_ast::{DocumentBuilder, NodeInput, Span};
 use markdown_commonmark_contracts::{Heading, Text};
 use markdown_definitions::WireTypeKey;
 use serde_json::{Value, json};
-use traq_markdown_grammar::{Document, ParseError, presets};
+use traq_markdown_grammar::{Document, ParseError, Preset};
 use traq_markdown_wire::nodes;
 
 fn result(value: Result<Document, ParseError>) -> Value {
@@ -20,7 +20,7 @@ fn encoded_document(document: &Document) -> Value {
 }
 
 fn actual(source: &str) -> Value {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     json!({
         "block": result(parser.parse(source)),
@@ -76,7 +76,7 @@ fn extensions_preserve_the_v1_contract() {
 
 #[test]
 fn edited_grammar_matches_native_builder_and_shared_host_fixture() {
-    use traq_markdown_grammar::{Parser, bindings::syntax_catalog, presets, syntax::extensions};
+    use traq_markdown_grammar::{Parser, syntax::extensions, syntax_catalog};
 
     let fixture: Value = serde_json::from_str(include_str!(
         "../../../../../../tests/fixtures/traq/grammar-builder.json"
@@ -84,9 +84,9 @@ fn edited_grammar_matches_native_builder_and_shared_host_fixture() {
     .unwrap();
     let source = fixture["source"].as_str().unwrap();
     let selection =
-        traq_markdown_features::v1().without(traq_markdown_features::plugins::extensions::math());
+        traq_markdown_grammar::v1().without(traq_markdown_grammar::plugins::extensions::math());
     let edited = selection.compile(syntax_catalog()).unwrap();
-    let mut builder = presets::traq::v1::builder();
+    let mut builder = Preset::TraqV1.builder();
     let math = builder.registration(extensions::math::plugin()).unwrap();
     builder.remove(&math).unwrap();
     let native = builder.build().unwrap();

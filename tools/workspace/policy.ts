@@ -1,8 +1,7 @@
 import {
   buildDependencies,
   contractExporters,
-  crateRestrictions,
-  grammarCrate
+  crateRestrictions
 } from './crate-policy.ts'
 import { type WorkspaceOwner, allowsOwner } from './descriptor.ts'
 import { dependencyGraph } from './package-graph.ts'
@@ -12,15 +11,6 @@ export type WorkspaceModule = {
   owner: WorkspaceOwner
   dependencies: readonly string[]
 }
-
-const featureCapabilities = {
-  syntax: ['markdown-parser', grammarCrate],
-  text: ['markdown-renderer']
-} as const
-
-type Feature = keyof typeof featureCapabilities
-const allFeatures = Object.keys(featureCapabilities) as Feature[]
-const featureAssembly = 'traq-markdown-features'
 
 export function cargoDependencies(
   crate: string,
@@ -95,8 +85,7 @@ export function validateModules(
       }
     }
 
-    // Cargo metadata includes optional edges omitted from individual feature trees.
-    validateCapabilities(module.name, dependencies, allFeatures)
+    validateCapabilities(module.name, dependencies)
     if (!checkTransitiveCapabilities) continue
 
     for (const forbidden of crateRestrictions[module.name] ?? []) {
@@ -111,24 +100,9 @@ export function validateModules(
   return graph
 }
 
-export function* capabilityChecks() {
-  for (const name of Object.keys(crateRestrictions)) {
-    yield { name, features: [] as Feature[] }
-
-    if (name === featureAssembly) {
-      for (const feature of allFeatures) {
-        yield { name, features: [feature] }
-      }
-
-      yield { name, features: allFeatures }
-    }
-  }
-}
-
 export function validateCapabilities(
   name: string,
-  dependencies: ReadonlySet<string>,
-  features: readonly Feature[] = []
+  dependencies: ReadonlySet<string>
 ) {
   for (const tool of ['markdown-contract-export', 'markdown-contract-cli']) {
     if (dependencies.has(tool)) {
@@ -138,14 +112,8 @@ export function validateCapabilities(
     }
   }
 
-  const allowed = new Set<string>(
-    name === featureAssembly
-      ? features.flatMap<string>(feature => featureCapabilities[feature])
-      : []
-  )
-
   for (const forbidden of crateRestrictions[name] ?? []) {
-    if (!allowed.has(forbidden) && dependencies.has(forbidden)) {
+    if (dependencies.has(forbidden)) {
       throw new Error(`${name}: disallowed capability dependency ${forbidden}`)
     }
   }

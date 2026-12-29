@@ -5,10 +5,11 @@ pub use markdown_standard_features::extensions;
 
 pub mod traq {
     use markdown_grammar::Plugin;
+    use markdown_traq_contracts::Feature;
     pub use markdown_traq_contracts::{SpoilerDelimiter, SpoilerOptions};
 
     pub const fn spoiler(options: SpoilerOptions) -> Plugin<'static> {
-        let plugin = const { Plugin::new("traq/spoiler").unwrap() };
+        let plugin = const { Plugin::new(Feature::Spoiler.key()).unwrap() };
 
         match options.delimiter {
             Some(delimiter) => plugin.with_variant(delimiter.variant()).unwrap(),
@@ -17,15 +18,15 @@ pub mod traq {
     }
 
     pub const fn references() -> Plugin<'static> {
-        const { Plugin::new("traq/references").unwrap() }
+        const { Plugin::new(Feature::References.key()).unwrap() }
     }
 
     pub const fn stamp() -> Plugin<'static> {
-        const { Plugin::new("traq/stamp").unwrap() }
+        const { Plugin::new(Feature::Stamp.key()).unwrap() }
     }
 
     pub const fn spacing() -> Plugin<'static> {
-        const { Plugin::new("traq/spacing").unwrap() }
+        const { Plugin::new(Feature::Spacing.key()).unwrap() }
     }
 }
 

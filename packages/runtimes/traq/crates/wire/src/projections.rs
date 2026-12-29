@@ -220,7 +220,7 @@ mod tests {
     use super::*;
     use markdown_runtime_wire::ErrorCode;
     use serde_json::json;
-    use traq_markdown_grammar::presets::traq::v1;
+    use traq_markdown_grammar::Preset;
     use traq_markdown_processing::extraction::MessageExtractorOptions;
 
     fn options(jobs: serde_json::Value) -> ParserOptions {
@@ -229,7 +229,8 @@ mod tests {
 
     #[test]
     fn reference_projection_contains_only_ordered_candidates_with_utf8_offsets() {
-        let document = grammar::parse(v1::grammar(), "😀 @A", ParseMode::Inline).unwrap();
+        let document =
+            grammar::parse(Preset::TraqV1.grammar(), "😀 @A", ParseMode::Inline).unwrap();
         let result = Consumer::PlanReferenceEmbedding.project(&document).unwrap();
 
         assert_eq!(
@@ -247,7 +248,8 @@ mod tests {
         use std::{hint::black_box, time::Instant};
 
         let source = "日😀 **abc** [text](https://example.org)\n\n".repeat(500);
-        let document = grammar::parse(v1::grammar(), &source, ParseMode::Document).unwrap();
+        let document =
+            grammar::parse(Preset::TraqV1.grammar(), &source, ParseMode::Document).unwrap();
         let job = DocumentProjection::PlainText(Default::default());
         let consumer = Consumer::prepare(&job).unwrap();
         let value = consumer.project(&document).unwrap();
@@ -305,7 +307,7 @@ mod tests {
         let plan = ProjectionConsumers::new()
             .prepare(ParserOptions::decode(request).unwrap())
             .unwrap();
-        let grammar = v1::grammar();
+        let grammar = Preset::TraqV1.grammar();
 
         for (mode, source, text) in [
             (ParseMode::Document, "**first**", "first"),
@@ -391,7 +393,7 @@ mod tests {
         ));
 
         let output = first
-            .execute(v1::grammar(), "**first**", ParseMode::Inline)
+            .execute(Preset::TraqV1.grammar(), "**first**", ParseMode::Inline)
             .unwrap();
         let expected = REPLIES
             .encode_projections(None, [Ok("first"), Ok("**first**"), Ok("first")])
@@ -429,7 +431,7 @@ mod tests {
 
         assert!(DocumentProcessor::prepare(r#"{"document":"omit","jobs":[]}"#).is_err());
         assert!(
-            plan.execute(v1::grammar(), "hello", ParseMode::Document)
+            plan.execute(Preset::TraqV1.grammar(), "hello", ParseMode::Document)
                 .is_ok()
         );
     }

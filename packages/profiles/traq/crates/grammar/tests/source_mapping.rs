@@ -1,7 +1,7 @@
 use markdown_definitions::PluginDeclaration;
 use markdown_parser::{Parser, Span, SyntaxPlugin, rules::inline::InlineRule};
 use std::sync::{Arc, Mutex};
-use traq_markdown_grammar::presets;
+use traq_markdown_grammar::Preset;
 
 #[test]
 fn rules_can_read_exact_origins_after_real_container_and_table_transformations() {
@@ -29,14 +29,14 @@ fn rules_can_read_exact_origins_after_real_container_and_table_transformations()
             Ok(None)
         }));
 
-        let mut builder = presets::traq::v1::builder();
+        let mut builder = Preset::TraqV1.builder();
         builder.add(&observer).unwrap();
 
         let parsed = Parser::new(&builder.build().unwrap())
             .parse(source)
             .unwrap();
 
-        let baseline = presets::traq::v1::parser().parse(source).unwrap();
+        let baseline = Preset::TraqV1.parser().parse(source).unwrap();
 
         assert_eq!(parsed, baseline, "{source:?}");
 

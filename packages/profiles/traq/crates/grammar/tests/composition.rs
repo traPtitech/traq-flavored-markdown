@@ -4,15 +4,15 @@ use markdown_extensions_syntax::math::InlineMath;
 use markdown_parser::NodeData;
 use markdown_parser::NodeRole;
 use traq_markdown_grammar::Parser;
+use traq_markdown_grammar::Preset;
 use traq_markdown_grammar::grammar::SyntaxPlugin;
-use traq_markdown_grammar::presets;
 use traq_markdown_grammar::rules::inline::InlineMatch;
 use traq_markdown_grammar::rules::inline::InlineRule;
 use traq_markdown_grammar::syntax::extensions;
 
 #[test]
 fn a_table_can_only_interrupt_a_quote_with_a_prefixed_delimiter() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
     let lazy = parser.parse("> first\n> a|b\n---|---").unwrap();
     let quote = lazy.first_child().unwrap();
 
@@ -49,10 +49,10 @@ fn block_math_is_reachable_after_commonmark_and_after_re_registration() {
     minimal.add(&commonmark.quote).unwrap();
     minimal.add(math).unwrap();
 
-    let mut restored = presets::traq::v1::builder();
+    let mut restored = Preset::TraqV1.builder();
     restored.remove_plugin(math).unwrap().add(math).unwrap();
 
-    for builder in [minimal, restored, presets::traq::v1::builder()] {
+    for builder in [minimal, restored, Preset::TraqV1.builder()] {
         let parser = builder.build_parser().unwrap();
 
         for source in ["$$x$$", "hello\n$$x$$"] {
@@ -93,7 +93,7 @@ fn third_party_syntax_can_extend_a_published_preset() {
         )))
     }));
 
-    let mut builder = presets::traq::v1::builder();
+    let mut builder = Preset::TraqV1.builder();
     builder.add(&external).unwrap();
     let parser = Parser::new(&builder.build().unwrap());
 
@@ -116,8 +116,8 @@ fn third_party_syntax_can_extend_a_published_preset() {
 
 #[test]
 fn removing_an_extension_does_not_change_an_existing_parser() {
-    let original = presets::traq::v1::parser();
-    let mut builder = presets::traq::v1::builder();
+    let original = Preset::TraqV1.parser();
+    let mut builder = Preset::TraqV1.builder();
 
     builder
         .remove(
@@ -155,7 +155,7 @@ fn removing_an_extension_does_not_change_an_existing_parser() {
 
 #[test]
 fn commonmark_html_is_opted_out_in_traq() {
-    let commonmark = presets::commonmark::parser().parse_inline("<b>").unwrap();
+    let commonmark = Preset::CommonMark.parser().parse_inline("<b>").unwrap();
 
     assert!(
         commonmark
@@ -165,7 +165,7 @@ fn commonmark_html_is_opted_out_in_traq() {
             .payload::<HtmlInline>()
             .is_some()
     );
-    let traq = presets::traq::v1::parser().parse_inline("<b>").unwrap();
+    let traq = Preset::TraqV1.parser().parse_inline("<b>").unwrap();
 
     assert_eq!(
         traq.children()

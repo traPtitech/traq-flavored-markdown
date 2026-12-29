@@ -1,7 +1,5 @@
-mod support;
-
 use markdown_renderer::Renderer;
-use traq_markdown_features::GrammarProfile;
+use traq_markdown_grammar::Preset;
 use traq_markdown_processing::presets::traq::{message, plain_text};
 
 const ID: &str = "00000000-0000-0000-0000-000000000001";
@@ -14,7 +12,7 @@ fn targets_are_independent_of_display_policy() {
         .map(|p| Renderer::new(&p))
         .unwrap();
 
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
 
     for (path, label) in [
         ("files", "[添付ファイル]"),
@@ -43,7 +41,7 @@ fn targets_are_independent_of_display_policy() {
 #[test]
 fn message_extraction_and_rendering_share_resource_labels() {
     let origin = "https://q.example.test";
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
     let extractor = message::Extractor::new(origin).unwrap();
     let renderer = Renderer::new(&plain_text::preset(origin).unwrap());
 
@@ -80,7 +78,7 @@ fn flatten(text: &str) -> String {
 #[test]
 fn bare_traq_resource_urls_keep_their_spelling_without_becoming_references() {
     let origin = "https://q.trap.jp";
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
     let extractor = message::Extractor::new(origin).unwrap();
     let renderer = Renderer::new(&plain_text::preset(origin).unwrap());
 

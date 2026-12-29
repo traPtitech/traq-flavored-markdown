@@ -219,8 +219,8 @@ Test that layer against the matching SDK and runtime artifacts when upgrading.
   to decoded reference candidates with `bindReferenceEmbedding` from
   `@traq-flavored-markdown/profile-traq/spi`.
 - Rust runtime authors use `markdown_grammar` for catalog construction and
-  `traq_markdown_grammar::bindings` for the bundled catalog and configuration
-  types. The native output API manages preparation and shared evaluation.
+  configuration types. `traq_markdown_grammar::syntax_catalog()` provides the
+  bundled catalog and `Preset::TraqV1.parser()` creates a native parser. The native output API manages preparation and shared evaluation.
 - Go runtime authors use `markdown.NativeOutput` and `(*markdown.Runtime).OpenExtension`
   with descriptors from `packages/sdk/go/spi`. Application code imports the
   root `tfm` package.

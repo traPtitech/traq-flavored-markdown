@@ -1,10 +1,10 @@
 use markdown_commonmark_contracts::{Image, Link, LinkDestinationKind, LinkForm};
 
-use traq_markdown_grammar::presets;
+use traq_markdown_grammar::Preset;
 
 #[test]
 fn direct_and_reference_images_share_the_same_node_contract() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     for source in [
         "![alt](https://trap.jp/a.png)",
@@ -38,7 +38,7 @@ fn links_cannot_contain_other_links() {
         }
     }
 
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     for source in [
         "[<https://inner.example>](https://outer.example)",
@@ -59,7 +59,7 @@ fn links_cannot_contain_other_links() {
 
 #[test]
 fn images_remain_valid_inside_links_and_can_contain_autolink_labels() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
     let document = parser.parse_inline("[![alt](/image)](/page)").unwrap();
     let link = document.children().next().unwrap();
 
@@ -88,7 +88,7 @@ fn images_remain_valid_inside_links_and_can_contain_autolink_labels() {
 
 #[test]
 fn destination_syntax_is_independent_of_rendering_policy() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     for destination in [
         "javascript:alert",
@@ -135,7 +135,7 @@ fn destination_syntax_is_independent_of_rendering_policy() {
 
 #[test]
 fn destinations_are_encoded_without_losing_source_notation() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     for source in [
         "[x](<https://example.com/日本>)",
@@ -163,7 +163,7 @@ fn destinations_are_encoded_without_losing_source_notation() {
 #[test]
 fn scheme_less_angle_links_are_a_traq_extension() {
     let source = "<trap.jp> <README.md> <//trap.jp>";
-    let commonmark = presets::commonmark::parser().parse_inline(source).unwrap();
+    let commonmark = Preset::CommonMark.parser().parse_inline(source).unwrap();
 
     assert!(
         commonmark
@@ -171,7 +171,7 @@ fn scheme_less_angle_links_are_a_traq_extension() {
             .all(|node| node.payload::<Link>().is_none())
     );
 
-    let traq = presets::traq::v1::parser().parse_inline(source).unwrap();
+    let traq = Preset::TraqV1.parser().parse_inline(source).unwrap();
 
     let links: Vec<_> = traq
         .children()
@@ -192,7 +192,7 @@ fn scheme_less_angle_links_are_a_traq_extension() {
 #[test]
 fn bare_scheme_urls_are_an_opt_in_traq_extension() {
     let source = "https://trap.jp http://localhost:3000 ftp://trap.jp info@trap.jp //trap.jp";
-    let commonmark = presets::commonmark::parser().parse_inline(source).unwrap();
+    let commonmark = Preset::CommonMark.parser().parse_inline(source).unwrap();
 
     assert!(
         commonmark
@@ -200,7 +200,7 @@ fn bare_scheme_urls_are_an_opt_in_traq_extension() {
             .all(|node| node.payload::<Link>().is_none())
     );
 
-    let traq = presets::traq::v1::parser().parse_inline(source).unwrap();
+    let traq = Preset::TraqV1.parser().parse_inline(source).unwrap();
 
     let links: Vec<_> = traq
         .children()
@@ -213,7 +213,7 @@ fn bare_scheme_urls_are_an_opt_in_traq_extension() {
 
 #[test]
 fn malformed_unicode_hosts_do_not_panic_or_lose_ports() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     for (destination, encoded) in [
         ("http://😀!:80/path", "http://%F0%9F%98%80!:80/path"),
@@ -243,7 +243,7 @@ fn destination_kind_tracks_the_url_independently_of_link_form() {
     use LinkDestinationKind::{Absolute, BareDomain, Email, Relative, SchemeRelative};
     use LinkForm::{Autolink, Explicit, Linkify};
 
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     for (source, form, kind, url) in [
         ("https://trap.jp", Linkify, Absolute, "https://trap.jp"),

@@ -19,7 +19,7 @@ contracts = [
 
 [dependencies]
 traq-markdown-processing.workspace = true
-traq-markdown-grammar = { path = "../grammar" }
+traq-markdown-grammar.workspace = true
 markdown-codec.workspace = true
 traq-markdown-nodes = { path = "../nodes" }
 markdown-runtime.workspace = true

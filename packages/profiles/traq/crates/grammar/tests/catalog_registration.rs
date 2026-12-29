@@ -29,9 +29,9 @@ fn line_fallback() -> BlockRule {
 
 #[test]
 fn recipe_checks_the_fallback_against_the_selected_block_rules() {
+    use markdown_grammar::{GrammarConfiguration, PluginSelection};
     use markdown_parser::{BuildError, ParsePhase};
     use traq_markdown_grammar::GrammarConfigurationError;
-    use traq_markdown_grammar::bindings::{GrammarConfiguration, PluginSelection};
 
     let mut core = SyntaxPlugin::new(&Declaration::new("core"));
     core.text(Text);

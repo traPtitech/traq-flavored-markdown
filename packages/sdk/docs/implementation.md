@@ -6,13 +6,11 @@ owns public usage examples.
 ## Ownership and generated contracts
 
 Rust owns grammar composition, parsing, typed payloads, and semantic validation.
-[The feature table](../../profiles/traq/crates/features/src/registry.rs) joins
-node contracts and implementation factories. CommonMark syntax plugins such as
-`commonmark/heading` share the core node contracts and register separately in
-the [syntax catalog](../../profiles/traq/crates/features/src/profiles.rs). The traQ profile
-defines its syntax and plain-text selections independently. Optional Cargo
-features keep the parser and renderer dependencies separate. The profile also
-owns the frozen TLD policy passed to the configurable link recognizer.
+Each plugin catalog defines its feature keys, declarations and payloads.
+CommonMark syntax plugins such as `commonmark/heading` share the core
+payloads. The [syntax catalog](../../profiles/traq/crates/grammar/src/catalog.rs)
+combines the plugin implementations and their variants. The traQ grammar
+and processing crates own parsing and plain-text rendering independently.
 [The node codec](../../runtimes/traq/crates/nodes/src/lib.rs) registers the
 selected node contracts.
 
@@ -21,12 +19,12 @@ selected node contracts.
 Rust defines the [CommonMark selection](../../profiles/commonmark/crates/features/src/lib.rs)
 and [rule order](../../profiles/commonmark/crates/features/src/order.rs).
 The [standard profile](../../profiles/standard/crates/features/src/lib.rs) inserts extension rules into that order.
-The [traQ profile](../../profiles/traq/crates/features/src/profiles.rs) extends
+The [traQ profile](../../profiles/traq/crates/grammar/src/presets.rs) extends
 the standard order with traQ rules. Both `minimal` (core only) and `v1`
 use this `traq/v1` order. The full `commonmark` selection uses the
 `commonmark` order.
 
-The [Rust exporter](../../profiles/traq/crates/features/src/bin/export-traq-recipes.rs)
+The [Rust exporter](../../profiles/traq/crates/grammar/src/bin/export-traq-recipes.rs)
 resolves all three selections against the profile’s syntax catalog.
 The [profile generator](../../profiles/traq/scripts/generate-bindings.ts)
 turns those configurations into immutable grammar values for TypeScript, Go

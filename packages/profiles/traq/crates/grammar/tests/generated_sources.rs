@@ -1,5 +1,5 @@
 use markdown_parser::{Span, syntax::ParsedSyntax};
-use traq_markdown_grammar::presets;
+use traq_markdown_grammar::Preset;
 
 fn validate_spans(source: &str, spans: impl IntoIterator<Item = Span>) {
     for span in spans {
@@ -32,7 +32,7 @@ fn validate_syntax(source: &str, syntax: &ParsedSyntax) {
 
 #[test]
 fn composed_sources_preserve_ast_shape_and_utf8_boundaries() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
     let fragments = [
         "日😀",
         "\0",

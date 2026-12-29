@@ -1,7 +1,7 @@
 use markdown_commonmark_contracts::Text;
 use traq_markdown_grammar::Document;
 use traq_markdown_grammar::Parser;
-use traq_markdown_grammar::presets;
+use traq_markdown_grammar::Preset;
 use traq_markdown_grammar::syntax::extensions;
 
 fn print_text(document: &Document) {
@@ -13,14 +13,14 @@ fn print_text(document: &Document) {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     for source in ["**hello** :stamp:", "another message"] {
         let document = parser.parse(source)?;
         print_text(&document);
     }
 
-    let mut builder = presets::traq::v1::builder();
+    let mut builder = Preset::TraqV1.builder();
 
     builder.remove(
         &builder

@@ -9,7 +9,7 @@ use markdown_parser::rules::inline::InlineMatch;
 use markdown_parser::rules::inline::InlineRule;
 use markdown_parser::rules::inline::TextMatch;
 use markdown_parser::rules::inline::TextRule;
-use traq_markdown_grammar::presets;
+use traq_markdown_grammar::Preset;
 
 #[derive(Debug, Clone, PartialEq)]
 struct BlockNote {
@@ -136,11 +136,14 @@ fn count(nodes: markdown_parser::Children<'_>) -> usize {
 #[test]
 fn block_bodies_resolve_nested_and_later_references() {
     let (plugin, block) = note();
-    let mut builder = presets::commonmark::builder();
+    let mut builder = Preset::CommonMark.builder();
 
     builder.add(&plugin).unwrap();
     builder
-        .before(&block, &presets::commonmark::syntax().block.paragraph)
+        .before(
+            &block,
+            &markdown_commonmark_features::syntax().block.paragraph,
+        )
         .unwrap();
 
     let grammar = builder.build().unwrap();
@@ -167,15 +170,18 @@ fn block_bodies_resolve_nested_and_later_references() {
 fn removal_covers_every_phase_and_presets_do_not_leak() {
     let (plugin, block) = note();
     let source = "before\n:::note A\n~note~ NOTE\n:::\n";
-    let mut builder = presets::commonmark::builder();
+    let mut builder = Preset::CommonMark.builder();
 
     builder.add(&plugin).unwrap();
     builder
-        .before(&block, &presets::commonmark::syntax().block.paragraph)
+        .before(
+            &block,
+            &markdown_commonmark_features::syntax().block.paragraph,
+        )
         .unwrap();
 
     let enabled = builder.build().unwrap();
-    let mut builder = presets::commonmark::builder();
+    let mut builder = Preset::CommonMark.builder();
     let registration = builder.add(&plugin).unwrap();
     builder.remove(&registration).unwrap();
     let disabled = builder.build().unwrap();
@@ -188,7 +194,7 @@ fn removal_covers_every_phase_and_presets_do_not_leak() {
 
         assert_eq!(
             Parser::new(&disabled).parse(source).unwrap(),
-            presets::commonmark::parser().parse(source).unwrap()
+            Preset::CommonMark.parser().parse(source).unwrap()
         );
     }
 }

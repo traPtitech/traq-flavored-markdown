@@ -90,7 +90,7 @@ Rust defines three immutable grammar values for the traQ distribution.
 - [`commonmark`](../packages/profiles/commonmark/crates/features/src/lib.rs)
   selects all CommonMark features, including HTML, under the `commonmark`
   order. This is the [standard runtime](../packages/runtimes/standard/README.md) default.
-- [`v1`](../packages/profiles/traq/crates/features/src/profiles.rs) derives
+- [`v1`](../packages/profiles/traq/crates/grammar/src/presets.rs) derives
   from CommonMark, removes HTML and adds extensions and traQ plugins under
   the `traq/v1` order.
 
@@ -209,13 +209,11 @@ The checks read npm, Cargo and Go graphs and inspect Gradle's production
 source sets. Cross-language ownership rules are independent of package order
 and npm peer dependencies.
 
-Plugin-owned feature catalogs are the single source of payload membership and
-contract metadata. The traQ profile selects public exports, factories and
-rule precedence. `GrammarProfile` and `TextProfile` expose only their applicable
-capabilities. Selected text features always carry a text factory. Text factories
-and block sequence policies remain separate providers with independent uniqueness
-checks. Every production crate has an explicit capability policy in addition to
-its package owner policy.
+Plugin catalogs define public keys, declarations and payload membership.
+Syntax plugins own rule IDs and variants. The [traQ grammar](../packages/profiles/traq/crates/grammar/src/catalog.rs)
+combines them in precedence order. The [plain-text preset](../packages/profiles/traq/crates/processing/src/presets/traq/plain_text.rs)
+assembles rendering plugins independently. Workspace checks enforce the
+dependency boundaries for each crate and its package owner.
 
 ## Boundary vocabulary
 

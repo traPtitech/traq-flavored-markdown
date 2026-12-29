@@ -37,6 +37,6 @@ and checks that every selected rule has a position.
 `grammar.compile(&catalog)` additionally builds the dispatch tables
 used by [markdown-parser](../parser/README.md).
 
-The [traQ profile](../../../profiles/traq/crates/features/src/profiles.rs)
+The [traQ profile](../../../profiles/traq/crates/grammar/src/presets.rs)
 defines the available selections. The [SDK](../../../sdk/docs/implementation.md)
 describes their portable representation.

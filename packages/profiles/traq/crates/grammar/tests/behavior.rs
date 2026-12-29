@@ -4,7 +4,7 @@ use markdown_parser::ParseError;
 use markdown_parser::ParseLimits;
 use markdown_parser::ValidationLimits;
 use markdown_traq_contracts::{Stamp, StampKind};
-use traq_markdown_grammar::presets;
+use traq_markdown_grammar::Preset;
 
 fn has_link(nodes: markdown_parser::Children<'_>) -> bool {
     nodes
@@ -14,7 +14,7 @@ fn has_link(nodes: markdown_parser::Children<'_>) -> bool {
 
 #[test]
 fn stamp_parser_distinguishes_complete_colors_from_named_stamps() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     for (source, expected) in [
         (
@@ -58,7 +58,7 @@ fn stamp_parser_distinguishes_complete_colors_from_named_stamps() {
 
 #[test]
 fn parser_and_dispatch_can_be_shared_without_leaking_references() {
-    let parser = presets::traq::v1::parser();
+    let parser = Preset::TraqV1.parser();
 
     std::thread::scope(|scope| {
         for _ in 0..4 {
@@ -113,7 +113,7 @@ fn limits_cover_multibyte_input_and_nested_results() {
         ),
     ] {
         assert!(
-            matches!(presets::traq::v1::parser().with_limits(limits).parse(source),
+            matches!(Preset::TraqV1.parser().with_limits(limits).parse(source),
             Err(ParseError::ResourceLimit { resource: actual, .. }) if actual.as_str() == resource)
         );
     }
@@ -123,7 +123,7 @@ fn limits_cover_multibyte_input_and_nested_results() {
 fn syntax_and_rendering_policy_are_separate() {
     let source = "[x](javascript:alert) <file:///a>";
 
-    for parser in [presets::commonmark::parser(), presets::traq::v1::parser()] {
+    for parser in [Preset::CommonMark.parser(), Preset::TraqV1.parser()] {
         let document = parser.parse_inline(source).unwrap();
 
         let destinations: Vec<_> = document
@@ -178,7 +178,8 @@ fn intermediate_tokens_syntax_nesting_and_final_tree_limits_are_independent() {
             "nodes",
         ),
     ] {
-        let result = presets::traq::v1::parser()
+        let result = Preset::TraqV1
+            .parser()
             .with_limits(limits)
             .parse_inline(source);
 
@@ -189,7 +190,8 @@ fn intermediate_tokens_syntax_nesting_and_final_tree_limits_are_independent() {
     }
 
     assert!(
-        presets::traq::v1::parser()
+        Preset::TraqV1
+            .parser()
             .with_limits(ParseLimits {
                 nesting: 0,
                 document: ValidationLimits {

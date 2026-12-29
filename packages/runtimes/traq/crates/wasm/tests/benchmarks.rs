@@ -21,7 +21,7 @@ fn measure<T>(name: &str, iterations: u32, mut operation: impl FnMut() -> T) {
 #[test]
 #[ignore = "manual native pipeline benchmark; run in release mode"]
 fn benchmark_pipeline_stages() {
-    let parser = traq_markdown_grammar::presets::traq::v1::parser();
+    let parser = traq_markdown_grammar::Preset::TraqV1.parser();
     let extractor = MessageExtractor::new(Default::default()).unwrap();
     let renderer = PlainTextRenderer::new(Default::default()).unwrap();
     let process = |document: &Document| {

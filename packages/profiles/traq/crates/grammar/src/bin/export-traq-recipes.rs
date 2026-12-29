@@ -1,11 +1,11 @@
 use std::{collections::BTreeMap, io};
-use traq_markdown_features::{GrammarProfile, minimal, syntax_catalog};
+use traq_markdown_grammar::{Preset, minimal, syntax_catalog};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let profiles = [
         ("minimal", minimal()),
-        ("commonmark", GrammarProfile::Commonmark.selection()),
-        ("v1", GrammarProfile::TraqV1.selection()),
+        ("commonmark", Preset::CommonMark.selection()),
+        ("v1", Preset::TraqV1.selection()),
     ];
 
     let mut recipes = BTreeMap::new();
