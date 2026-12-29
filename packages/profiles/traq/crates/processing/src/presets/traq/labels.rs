@@ -2,12 +2,12 @@
 use crate::links::Target;
 use markdown_traq_contracts::EmbeddingKind;
 
-pub(super) struct Labels {
+pub(crate) struct Labels {
     pub attachment: Option<String>,
     pub citation: Option<String>,
 }
 
-pub(super) const DEFAULT: Labels = Labels {
+pub(crate) const DEFAULT: Labels = Labels {
     attachment: None,
     citation: None,
 };

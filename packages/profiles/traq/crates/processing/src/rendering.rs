@@ -1,6 +1,8 @@
 //! PlainText rendering policy for traQ messages.
 
+use crate::presets::traq::labels::DEFAULT;
 use markdown_renderer::Renderer;
+use markdown_traq_contracts::EmbeddingKind;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
@@ -40,6 +42,23 @@ pub struct PlainTextRendererOptions {
     pub citation_label: Option<String>,
 }
 
+impl PlainTextRendererOptions {
+    /// Collapse explicit defaults into the same cache key as omitted options.
+    pub fn canonicalize(&mut self) {
+        if self.line_breaks == Some(self.whitespace) {
+            self.line_breaks = None;
+        }
+
+        if self.attachment_label.as_deref() == Some(DEFAULT.for_embedding(EmbeddingKind::File)) {
+            self.attachment_label = None;
+        }
+
+        if self.citation_label.as_deref() == Some(DEFAULT.for_embedding(EmbeddingKind::Message)) {
+            self.citation_label = None;
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PlainTextRenderer {
     renderer: Renderer,
@@ -64,11 +83,19 @@ impl PlainTextRenderer {
     pub fn render(&self, document: &markdown_ast::Document) -> crate::Result<String> {
         let text = self.renderer.render(document)?;
 
-        Ok(normalize(text, self.whitespace, self.line_breaks))
+        Ok(normalize_whitespace(
+            text,
+            self.whitespace,
+            self.line_breaks,
+        ))
     }
 }
 
-fn normalize(text: String, whitespace: WhitespacePolicy, line_breaks: WhitespacePolicy) -> String {
+fn normalize_whitespace(
+    text: String,
+    whitespace: WhitespacePolicy,
+    line_breaks: WhitespacePolicy,
+) -> String {
     use WhitespacePolicy::{Collapse, Preserve};
 
     if (whitespace, line_breaks) == (Preserve, Preserve) {

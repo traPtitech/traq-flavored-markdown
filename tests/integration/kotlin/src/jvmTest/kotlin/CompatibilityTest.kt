@@ -30,7 +30,8 @@ class CompatibilityTest {
 
     private fun JsonObject.string(key: String) = getValue(key).jsonPrimitive.content
 
-    private inline fun <reified T> JsonObject.option(key: String): T? = get(key)?.let { Json.decodeFromJsonElement<T?>(it) }
+    private inline fun <reified T> MutableMap<String, JsonElement>.option(key: String): T? =
+        remove(key)?.let { Json.decodeFromJsonElement<T?>(it) }
 
     @Test
     fun selectsOutputsWithoutRuntimeOptIn() {
@@ -232,7 +233,7 @@ class CompatibilityTest {
             assertTrue(fixtures.isNotEmpty())
 
             for (case in fixtures) {
-                val options = case.getValue("options").jsonObject
+                val options = case.getValue("options").jsonObject.toMutableMap()
 
                 val output =
                     plainText(
@@ -243,6 +244,8 @@ class CompatibilityTest {
                         attachmentLabel = options.option<String>("attachmentLabel"),
                         citationLabel = options.option<String>("citationLabel"),
                     )
+
+                assertEquals(emptySet(), options.keys)
 
                 grammar.withOutput(output).use { parser ->
                     val source = case.string("source")

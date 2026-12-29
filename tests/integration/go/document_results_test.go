@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,7 +29,10 @@ func TestPlainTextOptionsMatchSharedFixtures(t *testing.T) {
 		Expected string
 	}
 
-	if err := json.Unmarshal(raw, &cases); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+
+	if err := decoder.Decode(&cases); err != nil {
 		t.Fatal(err)
 	}
 

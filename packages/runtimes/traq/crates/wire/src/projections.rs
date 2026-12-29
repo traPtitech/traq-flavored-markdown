@@ -77,13 +77,13 @@ impl ProjectionConsumers {
     pub fn prepare(&mut self, options: ParserOptions) -> Result<ProjectionPlan, Error> {
         Ok(ProjectionPlan {
             document: options.document,
-            processor: self.prepare_jobs(&options.jobs)?,
+            processor: self.prepare_jobs(options.jobs)?,
         })
     }
 
     fn prepare_jobs(
         &mut self,
-        requests: &[DocumentProjection],
+        mut requests: Vec<DocumentProjection>,
     ) -> Result<DocumentProcessor, Error> {
         self.shared
             .retain(|_, consumer| consumer.strong_count() > 0);
@@ -91,6 +91,12 @@ impl ProjectionConsumers {
         let mut distinct = HashMap::new();
         let mut consumers = Vec::new();
         let mut slots = Vec::with_capacity(requests.len());
+
+        for request in &mut requests {
+            if let DocumentProjection::PlainText(options) = request {
+                options.canonicalize();
+            }
+        }
 
         for (index, job) in requests.iter().enumerate() {
             if let Some(&slot) = distinct.get(job) {
@@ -174,7 +180,7 @@ impl ProjectionPlan {
 impl DocumentProcessor {
     pub fn prepare(request: &str) -> Result<Self, Error> {
         let options: ProcessorOptions = serde_json::from_str(request).map_err(Error::request)?;
-        ProjectionConsumers::new().prepare_jobs(&options.jobs)
+        ProjectionConsumers::new().prepare_jobs(options.jobs)
     }
 
     pub fn process(&self, document: &Document) -> Result<Vec<u8>, Error> {
@@ -259,7 +265,11 @@ mod tests {
 
         for slots in [1, 2, 16] {
             let jobs = vec![job.clone(); slots];
-            let prepare = || ProjectionConsumers::new().prepare_jobs(&jobs).unwrap();
+            let prepare = || {
+                ProjectionConsumers::new()
+                    .prepare_jobs(jobs.clone())
+                    .unwrap()
+            };
             let processor = prepare();
             let prepare_ns = measure(prepare);
             let project_ns = measure(|| consumer.project(black_box(&document)).unwrap());
@@ -416,6 +426,27 @@ mod tests {
             plan.execute(v1::grammar(), "hello", ParseMode::Document)
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn plain_text_cache_keys_use_effective_settings() {
+        let mut consumers = ProjectionConsumers::new();
+        let jobs = json!([
+            {"kind": "plainText", "options": {}},
+            {"kind": "plainText", "options": {
+                "lineBreaks": "collapse",
+                "attachmentLabel": "[添付ファイル]",
+                "citationLabel": "[引用メッセージ]"
+            }},
+            {"kind": "plainText", "options": {"whitespace": "preserve"}},
+            {"kind": "plainText", "options": {"whitespace": "preserve", "lineBreaks": "preserve"}},
+            {"kind": "plainText", "options": {"whitespace": "preserve", "lineBreaks": "collapse"}},
+            {"kind": "plainText", "options": {"attachmentLabel": ""}}
+        ]);
+
+        let plan = consumers.prepare(options(jobs)).unwrap();
+
+        assert_eq!(plan.processor.slots, [0, 0, 1, 1, 2, 3]);
     }
 
     #[test]
