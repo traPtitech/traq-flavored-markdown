@@ -10,7 +10,7 @@ const inputBytes = 1048576
 
 const maxOriginBytes = 2048
 
-const wasmContractID = "530b2f811a442aeaed3755375f4eae44223265d81daee35d9b927ec906f5cf6a"
+const wasmContractID = "07dad7934034037df7aecd6189da9ac2decb7d669a84cd52479ec9ed6536114f"
 
 var operationConfigureProcessor = binding.Operation{Name: "configureProcessor", Export: "configure_processor", Input: "json", Params: []string{}, Result: "configuration", Configuration: true}
 
