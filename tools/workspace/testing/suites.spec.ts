@@ -48,7 +48,7 @@ test('every current test declares exactly one resource suite', () => {
 })
 
 test('new unclassified tests and overlapping declarations fail visibly', () => {
-  expect(() => suiteFor('scripts/new-compiler.spec.ts')).toThrow(
+  expect(() => suiteFor('tools/workspace/new-compiler.spec.ts')).toThrow(
     'no resource suite'
   )
 

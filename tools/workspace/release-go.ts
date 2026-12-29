@@ -172,6 +172,6 @@ export async function runGoRelease(args: string[], root = repositoryRoot) {
   console.log(`Go module dependencies and workspace match ${version}`)
 }
 
-if (Bun.main === Bun.fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   await runGoRelease(Bun.argv.slice(2))
 }

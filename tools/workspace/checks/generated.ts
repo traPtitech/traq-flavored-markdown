@@ -137,4 +137,4 @@ export function checkGeneratedOwner(
   )
 }
 
-if (Bun.main === Bun.fileURLToPath(import.meta.url)) await checkGenerated()
+if (import.meta.main) await checkGenerated()

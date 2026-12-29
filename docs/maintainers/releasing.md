@@ -54,7 +54,7 @@ bun run release -- v0.1.8 --inspect
 
 `--prepare` updates npm versions and internal peers, `bun.lock`, all internal
 Go requirements including the example, and `go.work` replacements. It does not
-commit, tag, or publish. The lower-level `scripts/release-go.ts` commands remain
+commit, tag, or publish. The lower-level `tools/workspace/release-go.ts` commands remain
 available for isolated module diagnostics. `bun run check` verifies generated
 sources and compares the ABI, semantic contract and source fingerprint of the
 tracked Go Wasm with a fresh build. Binary hashes can differ across toolchains.
@@ -157,7 +157,7 @@ The CLI prints or performs the computed plan; it never moves an existing tag.
 The workflow creates the GitHub Release after publication. For a local
 recovery, create the GitHub Release if needed. To verify that a fresh Go
 consumer can fetch and use the published SDK, run
-`bun run scripts/checks/go-consumer.ts v0.1.8 --remote`.
+`bun run check:go-consumer v0.1.8 --remote`.
 If the published content needs correction, prepare a new version.
 
 For npm's current settings, see its

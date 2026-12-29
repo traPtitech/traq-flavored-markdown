@@ -123,11 +123,11 @@ Use the following commands when working on contracts or generated bindings:
 ```sh
 bun run generate
 bun run generate:bindings
-bun run scripts/generate-bindings.ts core
-bun run scripts/generate-bindings.ts plugin-commonmark
-bun run scripts/generate-bindings.ts plugin-extensions
-bun run scripts/generate-bindings.ts plugin-traq
-bun run scripts/generate-bindings.ts sdk
+bun run generate:bindings core
+bun run generate:bindings plugin-commonmark
+bun run generate:bindings plugin-extensions
+bun run generate:bindings plugin-traq
+bun run generate:bindings sdk
 bun run check:generated
 bun run build:corpus
 ```
@@ -165,7 +165,7 @@ The editor engine adds DOM types. The Vue adapter uses `tsconfig.browser.json`
 with Vite and `vue-tsc` to build components and declarations.
 `tsconfig.tooling.json` enables Bun for commands and tests. The root typecheck
 runs each package's `typecheck` script in dependency order. Each package checks
-its production and test configurations through `scripts/typecheck-package.ts`,
+its production and test configurations through `tools/workspace/typecheck-package.ts`,
 except the Vue adapter, which runs `vue-tsc` on components, tests and examples.
 The corpus separately checks its browser viewer and all source and test files.
 

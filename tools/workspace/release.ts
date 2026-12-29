@@ -345,6 +345,6 @@ export const runRelease = async (args: string[]) => {
   ])
 }
 
-if (Bun.main === Bun.fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   await runRelease(Bun.argv.slice(2))
 }

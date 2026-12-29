@@ -88,3 +88,5 @@ export async function checkGoModTidy(root = repositoryRoot) {
     `Go module manifests are tidy for ${modules.length} workspace modules`
   )
 }
+
+if (import.meta.main) await checkGoModTidy()

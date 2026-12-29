@@ -182,7 +182,7 @@ selectable syntax members and delimiter choices. Syntax membership comes from
 
 The [syntax generator](../../../tools/contracts/emitters/syntax.ts) emits the
 TypeScript, Go and Kotlin plugin APIs from that manifest. Run
-`bun scripts/generate-bindings.ts plugin-traq` to refresh one group's bindings.
+`bun run generate:bindings plugin-traq` to refresh one group's bindings.
 Run `bun run generate` after changing the runtime catalog to refresh the
 runtime IDs and bundled Wasm as well.
 

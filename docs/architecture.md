@@ -33,7 +33,6 @@ one shared version.
 | `packages/editor/vue`                                    | Vue components, editor lifecycle and suggestion menu                                   |
 | `tools/contracts`                                        | Typed Rust contract exports, shared Go, TypeScript, and Kotlin generators and tests    |
 | `tools/workspace`                                        | Build graph, dependency policy, checks, release, and process infrastructure            |
-| `scripts`                                                | Thin developer command entrypoints                                                     |
 | `tools/corpus`                                           | Corpus collection and comparison CLI, viewer, dependencies, and tests                  |
 | `examples/traq`                                          | Runnable examples of the public Rust, Go, Kotlin, and TypeScript APIs                  |
 | `tests/integration`                                      | Integration suites that exercise multiple packages through their public APIs           |

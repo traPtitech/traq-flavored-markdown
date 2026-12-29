@@ -168,4 +168,4 @@ export async function main() {
   await checkGoConsumer(releaseVersion, flag === '--remote')
 }
 
-if (Bun.main === Bun.fileURLToPath(import.meta.url)) await main()
+if (import.meta.main) await main()

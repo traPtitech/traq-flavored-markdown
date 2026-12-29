@@ -2,7 +2,6 @@ import { repositoryRoot } from '../paths.ts'
 
 export function discoverTests(): string[] {
   return [
-    'scripts',
     'packages',
     'tests/integration/typescript',
     'tools/workspace',

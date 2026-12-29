@@ -109,15 +109,18 @@ export async function generateWorkspace() {
   await generateBundledWasm(await generation.runtimeContract())
 }
 
-export async function main() {
-  const [owner, input, ...rest] = Bun.argv.slice(2)
+async function main() {
+  const [mode, owner, input, ...rest] = Bun.argv.slice(2)
+  if (mode === undefined) return generateWorkspace()
+
   if (
+    mode !== '--bindings' ||
     rest.length ||
     (owner !== undefined && !hasBindings(owner)) ||
     (input !== undefined && owner !== 'sdk' && owner !== 'runtime-traq')
   ) {
     throw new Error(
-      `usage: bun scripts/generate-bindings.ts [${bindingOwners.join('|')}] [contracts-dir]`
+      `usage: bun run generate:bindings [${bindingOwners.join('|')}] [contracts-dir]`
     )
   }
 
