@@ -10,7 +10,8 @@ Import `markdown_parser::grammar::RuleId` for typed public IDs. A rule registere
 Each phase stores typed IDs in precedence order. Variants share the same
 public rule IDs, phases, block fallback, and providers. Numeric indices in
 metadata (`CatalogRuleIndex`, `CatalogPluginIndex`, `CatalogGroupIndex`) are
-local to one catalog.
+local to one catalog. The builder assigns them in public export order, followed
+by shared providers, so registration order leaves the wire contract unchanged.
 
 Use `RuleOrder::default()` and edit each phase through `block()`, `inline()`
 or `text()`. Each accepts matching rule IDs for `append`, `before` and

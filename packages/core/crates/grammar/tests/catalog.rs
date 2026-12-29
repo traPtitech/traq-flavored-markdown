@@ -104,6 +104,55 @@ fn shared_rules_have_an_order_but_cannot_be_selected_by_their_internal_key() {
 }
 
 #[test]
+fn catalog_metadata_is_independent_of_plugin_registration_order() {
+    let shared = SyntaxPlugin::new(&PluginDeclaration::new("shared"));
+    let mut notes = syntax(&PluginDeclaration::group("custom").plugin("notes"));
+    let mut links = SyntaxPlugin::from_rule(
+        &PluginDeclaration::group("extras").plugin("links"),
+        InlineRule::new(b"@", |_, _| Ok(None)).identified_by(RuleId::new("extras/links", "link")),
+    );
+
+    notes.require(&shared);
+    links.require(&shared);
+
+    let build = |exports: [(&str, &str, &SyntaxPlugin); 2]| {
+        let mut builder = CatalogBuilder::new();
+
+        for (group, member, plugin) in exports {
+            builder.export_plugin(group, member, plugin).unwrap();
+        }
+
+        GrammarCatalog::from(&builder.build().unwrap())
+    };
+
+    let notes = ("custom", "notes", &notes);
+    let links = ("extras", "links", &links);
+    let catalog = build([notes, links]);
+
+    assert_eq!(catalog, build([links, notes]));
+    assert_eq!(catalog.plugins.len(), 3);
+    assert_eq!(catalog.plugin_exports.len(), 2);
+
+    for export in &catalog.plugin_exports {
+        let plugin = &catalog.plugins[export.id.index()];
+        assert_eq!(plugin.name, export.member);
+        assert_eq!(
+            catalog.groups[plugin.group.unwrap().index()].name,
+            export.group
+        );
+
+        let rule = &catalog.rules[plugin.rules[0].index()];
+        let expected = match export.member.as_str() {
+            "notes" => "note",
+            "links" => "link",
+            _ => unreachable!(),
+        };
+
+        assert_eq!(rule.name.as_deref(), Some(expected));
+    }
+}
+
+#[test]
 fn profile_orders_can_precede_their_plugin_declarations() {
     let mut builder = CatalogBuilder::new();
     builder.register_order("v1", order()).unwrap();

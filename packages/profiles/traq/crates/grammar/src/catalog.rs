@@ -56,7 +56,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_same_selection_works_across_different_registration_ids() {
+    fn registration_order_preserves_catalog_metadata_and_parsing() {
         let mut builder = CatalogBuilder::new();
         register_traq(&mut builder).unwrap();
         markdown_standard_features::register_plugins(&mut builder).unwrap();
@@ -64,9 +64,10 @@ mod tests {
 
         let reversed = builder.build().unwrap();
         let selection = Preset::TraqV1.selection();
-        assert_ne!(
-            reversed.exports().plugins,
-            syntax_catalog().exports().plugins
+
+        assert_eq!(
+            markdown_grammar::GrammarCatalog::from(&reversed),
+            markdown_grammar::GrammarCatalog::from(syntax_catalog())
         );
 
         let reordered = selection.builder(&reversed).unwrap();
