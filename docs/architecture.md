@@ -301,7 +301,11 @@ The traQ `spacing` feature retains additional source blank lines; empty quote
 visibility belongs to presentation. It is not a legacy API compatibility layer.
 
 TypeScript and Go compile each grammar in its own Wasm instance. Parser jobs
-share one tree and return a document when an output needs it. A processor
+share one tree and return a document when an output needs it.
+The traQ wire layer validates and normalizes all projection jobs before
+opening consumers. Identical jobs share a consumer and retain one result
+slot per request. The [projection declarations](../packages/runtimes/traq/crates/wire/src/abi.rs)
+define the request tags, option types and response schemas for both entry points. A processor
 evaluates an existing document directly on the host or sends one TFMB frame
 to a dedicated Wasm instance for all native jobs. The SDK validates the response envelope,
 frame and projection count before passing owned results to extension decoders
