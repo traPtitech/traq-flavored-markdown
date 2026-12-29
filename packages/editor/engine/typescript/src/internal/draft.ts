@@ -5,11 +5,13 @@ import type {
   EditorContentValue,
   EditorEdit,
   EditorSnapshot,
+  InputPart,
   ProjectedRange,
   ReferenceCodec
 } from '../types.js'
 import { replaceInput } from './input/commands.js'
 import {
+  type DocumentRange,
   checkedProjectedToDocumentRange,
   toDocumentPosition
 } from './input/coordinates.js'
@@ -88,6 +90,9 @@ export function createDraft<R>(
 
   return {
     edit: Object.freeze(edit),
+    paste(parts: readonly InputPart<R>[], range: DocumentRange) {
+      replaceInput(transaction, range, parts, codec, singleLine, 'paste')
+    },
     result() {
       if (!transaction.doc.eq(state.doc)) return transaction
       if (transaction.selection.eq(state.selection)) return

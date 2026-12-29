@@ -16,14 +16,15 @@ const mounted = new Set<Editor<TestReference>>()
 function makeInput(
   source: string,
   clipboard: EditorClipboard<TestReference>,
-  onError = vi.fn()
+  onError = vi.fn(),
+  codec = referenceCodec
 ) {
   const editor = createEditor<TestReference>({
     document: { source },
     onError,
     config: {
       clipboard,
-      references: { codec: referenceCodec, label: reference => reference.label }
+      references: { codec, label: reference => reference.label }
     }
   })
 
@@ -171,6 +172,59 @@ describe('paste reservations', () => {
     finish.resolve()
     expect(await edit).toBe(false)
     expect(read()).toBe('aX')
+  })
+
+  it.each([
+    'readonly',
+    'selection',
+    'composition',
+    'document',
+    'temporary readonly'
+  ])('discards a stale paste during reference encoding (%s)', change => {
+    const onError = vi.fn()
+    const reference = { key: 'stable-key', label: '@alice' }
+    const editor = makeInput(
+      'abc',
+      createClipboard({ paste: () => [{ type: 'reference', reference }] }),
+      onError,
+      {
+        ...referenceCodec,
+        encode(value) {
+          switch (change) {
+            case 'readonly':
+              editor.setReadonly(true)
+              break
+            case 'temporary readonly':
+              editor.setReadonly(true)
+              editor.setReadonly(false)
+              break
+            case 'selection':
+              editor.setSelection(selection.cursor(3))
+              break
+            case 'composition':
+              editor.element!.dispatchEvent(
+                new CompositionEvent('compositionstart', { bubbles: true })
+              )
+
+              break
+            case 'document':
+              editor.openDocument({ key: 'new', source: 'abc' })
+              break
+          }
+
+          return encodeReference(value)
+        }
+      }
+    )
+
+    paste(editor.element!, 'reference')
+    expect(editor.snapshot.document.source).toBe('abc')
+    expect(editor.snapshot.selection).toEqual(
+      selection.cursor(change === 'selection' ? 3 : 0)
+    )
+
+    expect(onError).not.toHaveBeenCalled()
+    expect(editor.undo()).toBe(false)
   })
 
   it('keeps a later selection at its own target when the paste moves it', async () => {

@@ -5,7 +5,6 @@ import { createController } from './internal/controller.js'
 import { createDocumentLifetime } from './internal/documentLifetime.js'
 import { createDocumentSession } from './internal/documentSession.js'
 import { inputExtensions } from './internal/editor.js'
-import { createPasteCommand } from './internal/input/commands.js'
 import { inputDataTransfer } from './internal/input/dataTransfer.js'
 import { sourceToContent } from './internal/input/document.js'
 import { createInputEventHandlers } from './internal/input/events.js'
@@ -114,7 +113,7 @@ export function createEditor<R = never>(
     createPastes: () =>
       createPasteQueue<R>({
         ...access,
-        pasteParts: createPasteCommand<R>({ ...access, codec })
+        pasteParts: controller.paste
       }),
     resetInput() {
       composition.reset()

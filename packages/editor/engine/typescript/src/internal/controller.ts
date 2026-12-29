@@ -8,15 +8,19 @@ import type {
   EditorCommands,
   EditorEdit,
   EditorSnapshot,
+  InputPart,
   ReferenceCodec
 } from '../types.js'
 import { createDraft } from './draft.js'
-import { checkedProjectedToDocumentRange } from './input/coordinates.js'
+import {
+  type DocumentRange,
+  checkedProjectedToDocumentRange
+} from './input/coordinates.js'
 import { changeOrigin, dispatchEdit } from './input/history.js'
 import { takeUntilAbort } from './observe.js'
 import { createSnapshots } from './snapshot.js'
 
-type EditKind = 'edit' | 'suggestion'
+type EditKind = 'edit' | 'suggestion' | 'paste'
 
 function editFailure(
   kind: EditKind,
@@ -116,11 +120,11 @@ export function createController<R>(access: ControllerOptions<R>) {
   function edit(
     callback: (edit: EditorEdit<R>) => unknown
   ): boolean | Promise<boolean> {
-    return applyEdit(callback, 'edit')
+    return applyEdit(draft => callback(draft.edit), 'edit')
   }
 
   function applyEdit(
-    callback: (edit: EditorEdit<R>) => unknown,
+    callback: (draft: ReturnType<typeof createDraft<R>>) => unknown,
     kind: EditKind
   ): boolean | Promise<boolean> {
     const editor = access.editor()
@@ -165,7 +169,7 @@ export function createController<R>(access: ControllerOptions<R>) {
     }
 
     try {
-      const result = callback(draft.edit)
+      const result = callback(draft)
 
       if (
         result &&
@@ -210,7 +214,11 @@ export function createController<R>(access: ControllerOptions<R>) {
       invalidate()
     },
     confirm: (callback: (edit: EditorEdit<R>) => unknown) =>
-      applyEdit(callback, 'suggestion'),
+      applyEdit(draft => callback(draft.edit), 'suggestion'),
+    paste(parts: readonly InputPart<R>[], range: DocumentRange) {
+      // Only the synchronous insertion belongs to this draft. The queue tracks the target until then.
+      applyEdit(draft => draft.paste(parts, range), 'paste')
+    },
     initialize() {
       current = snapshots(access.editor().state)
     },
