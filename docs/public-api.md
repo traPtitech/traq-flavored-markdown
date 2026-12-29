@@ -55,6 +55,31 @@ The [byte limit example](../examples/traq/rust/07_custom_output.rs) parses
 the configured limit during preparation and shares the resulting count between
 two outputs. Each parser or processor prepares its own state.
 
+## Resolve references and check mentions
+
+For a draft such as `Hello @alice`, use the embedding plan to look up names
+in your application's directory before sending the message. For incoming
+messages, use the message extractor to collect the embedded IDs. The
+[processing examples](../examples/traq/README.md) check whether to notify
+a member of a mentioned group.
+
+| Language   | Resolve draft names            | Restore labels                    | Match a user or their groups               |
+| ---------- | ------------------------------ | --------------------------------- | ------------------------------------------ |
+| TypeScript | `references.embeddingPlan`     | `references.unembeddedSource`     | `mentionsUser(refs, userId, groupIds)`     |
+| Go         | `tfm.PlanReferenceEmbedding()` | `tfm.UnembedReferences()`         | `tfm.MentionsUser(refs, userID, groupIDs)` |
+| Rust       | `references::embedding_plan()` | `references::unembedded_source()` | `refs.mentions_user(user_id, group_ids)`   |
+| Kotlin     | `references.embeddingPlan`     | `references.unembeddedSource`     | `refs.mentionsUser(userId, groupIds)`      |
+
+Name resolution and label restoration use outputs. Select them on a grammar
+to parse Markdown or prepare them on a runtime to process an existing document.
+The mention check reads the extracted references directly. It matches either
+a direct user mention or a mention of any group the user belongs to.
+
+Use `ReferenceKind` to distinguish user, group and channel lookups.
+Each extracted `EmbeddedInfo` has an `EmbeddedKind`, which also covers files and
+quoted messages. See [editing references](../packages/runtimes/traq/README.md#edit-references)
+for a complete lookup and restore example.
+
 ## Runtime SPI
 
 The runtime service provider interface (SPI) is for authors who supply a
@@ -66,7 +91,9 @@ Test that layer against the matching SDK and runtime artifacts when upgrading.
 - TypeScript applications can accept `Runtime` from `@traq-flavored-markdown/sdk`.
   Use `RuntimeImplementation` and `createRuntime` from `sdk/spi` for a custom
   Wasm runtime, `traq/spi` for the processing descriptor and `core/spi` for
-  decoded document inputs.
+  decoded document inputs. A custom traQ backend can bind the original source
+  to decoded reference candidates with `bindReferenceEmbedding` from
+  `@traq-flavored-markdown/profile-traq/spi`.
 - Rust runtime authors use `markdown_grammar` for catalog construction and
   `traq_markdown_grammar::bindings` for the bundled catalog and configuration
   types. The native output API manages preparation and shared evaluation.

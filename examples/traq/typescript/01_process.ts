@@ -3,12 +3,15 @@ import {
   combine,
   createRuntime,
   extractMessage,
+  mentionsUser,
   plainText,
   v1
 } from '@traq-flavored-markdown/traq'
 
 const origin = 'https://q.example.test'
-const source = `**Release notes**\n\n${origin}/files/00000000-0000-0000-0000-000000000001`
+const groupId = '00000000-0000-0000-0000-000000000002'
+const team = `!{"type":"group","raw":"@team","id":"${groupId}"}`
+const source = `**Release notes** ${team}\n\n${origin}/files/00000000-0000-0000-0000-000000000001`
 const text = plainText({ origin })
 const output = combine({
   text,
@@ -23,6 +26,11 @@ using parser = grammar.withOutput(output)
 const result = parser.parse(source)
 console.log('Attachments:', result.extraction.attachments)
 console.log('Plain text:', result.text)
+console.log(
+  'Mentions Alice:',
+  mentionsUser(result.extraction.references, 'alice', [groupId])
+)
+
 console.log('UTF-16 length:', result.length)
 console.log('Node count:', result.nodeCount)
 
