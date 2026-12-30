@@ -83,6 +83,14 @@ fn benchmark_pipeline_stages() {
         codec.decode(black_box(&bytes)).unwrap()
     });
 
+    measure("extract", 500, || {
+        extractor.extract(black_box(&document)).unwrap()
+    });
+
+    measure("render", 500, || {
+        renderer.render(black_box(&document)).unwrap()
+    });
+
     measure("process existing document", 200, || {
         process(black_box(&document))
     });
