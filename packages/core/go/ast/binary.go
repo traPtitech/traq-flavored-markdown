@@ -1,7 +1,6 @@
 package ast
 
 import (
-	"encoding/json"
 	"fmt"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
@@ -185,7 +184,7 @@ func (d *frameDecoder) data(kind field, flags uint16, span Span, raw []byte) (pa
 
 	r := contract.BinaryReader{Data: raw}
 	if kind.kind == "object" && len(kind.members) == 0 {
-		return payloadData{simple: &scalar{}}, r.Finish()
+		return payloadData{value: scalar{}}, r.Finish()
 	}
 
 	if name := kind.singleStringField(); name != "" {
@@ -198,20 +197,12 @@ func (d *frameDecoder) data(kind field, flags uint16, span Span, raw []byte) (pa
 	}
 
 	value := kind.read(&r, &d.budget)
-	if r.Err != nil {
-		return payloadData{}, r.Err
-	}
-	if err := r.Finish(); err != nil {
-		return payloadData{}, err
-	}
-
-	encoded, err := json.Marshal(value)
-	return payloadData{raw: encoded}, err
+	return payloadData{value: value}, r.Finish()
 }
 
 func (d *frameDecoder) scalar(key, value string) (payloadData, error) {
 	if err := d.budget.charge(len(value)); err != nil {
 		return payloadData{}, err
 	}
-	return payloadData{simple: &scalar{key, value}}, nil
+	return payloadData{value: scalar{key, value}}, nil
 }

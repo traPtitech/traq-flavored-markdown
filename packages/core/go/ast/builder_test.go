@@ -126,5 +126,10 @@ func (b *documentBuilder) snapshotPayload(data Payload, path string) (payloadDat
 		return payloadData{}, invalid(path, "invalid payload")
 	}
 
-	return payloadData{raw: raw}, nil
+	var snapshot any
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
+		return payloadData{}, invalid(path, err.Error())
+	}
+
+	return payloadData{value: snapshot}, nil
 }

@@ -197,7 +197,7 @@ func TestBinaryScalarOwnership(t *testing.T) {
 
 		clear(input)
 		node, _ := decoded.NodeAt(0)
-		if node.record().data.simple == nil {
+		if _, ok := node.record().data.value.(scalar); !ok {
 			t.Fatal("expected a scalar payload")
 		}
 

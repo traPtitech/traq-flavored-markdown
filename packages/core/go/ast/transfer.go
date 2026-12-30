@@ -1,7 +1,6 @@
 package ast
 
 import (
-	"encoding/json"
 	"strings"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
@@ -192,7 +191,7 @@ func payloadWriteError(err error) *ValidationError {
 // A scalar already has the shape of an object with zero or one field. The
 // receiver still decides how that field is encoded and charged.
 func (l *Layout) writePayload(out []byte, kind field, data payloadData, source string, entry contract.Record, budget *payloadBudget) ([]byte, error) {
-	if scalar := data.simple; scalar != nil && kind.kind == "object" {
+	if scalar, ok := data.value.(scalar); ok && kind.kind == "object" {
 		if len(kind.members) == 0 && scalar.key == "" {
 			return out, nil
 		}
@@ -205,16 +204,11 @@ func (l *Layout) writePayload(out []byte, kind field, data payloadData, source s
 			return kind.members[0].write(out, scalar.value, budget)
 		}
 	} else {
-		var fields map[string]any
-		if scalar != nil {
-			// A tagged choice can also accept a single literal discriminator.
-			fields = map[string]any{scalar.key: scalar.value}
-		} else if err := json.Unmarshal(data.raw, &fields); err != nil {
-			return nil, err
-		}
+		value := data.expanded()
+		fields, _ := value.(map[string]any)
 
 		if kind.name != l.sourceText.Kind || len(fields) != 1 || fields[l.sourceText.Field] != source {
-			return kind.write(out, fields, budget)
+			return kind.write(out, value, budget)
 		}
 	}
 

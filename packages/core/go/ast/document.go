@@ -1,42 +1,53 @@
 package ast
 
 import (
-	"bytes"
 	"encoding/json"
 	"iter"
 	"reflect"
+
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
 
-// Empty objects and single-string payloads can stay in their decoded form.
+// Empty objects and single strings need no field map on the common path.
 type scalar struct{ key, value string }
 
-type payloadData struct {
-	raw    json.RawMessage
-	simple *scalar
-}
+type payloadData struct{ value any }
 
-func (d payloadData) json() json.RawMessage {
-	if d.simple == nil {
-		return bytes.Clone(d.raw)
-	}
-	if d.simple.key == "" {
-		return json.RawMessage("{}")
+func (d payloadData) expanded() any {
+	s, ok := d.value.(scalar)
+	if !ok {
+		return d.value
 	}
 
-	raw, _ := json.Marshal(map[string]string{d.simple.key: d.simple.value})
-	return raw
+	if s.key == "" {
+		return map[string]any{}
+	}
+
+	return map[string]any{s.key: s.value}
 }
 
 func (d payloadData) decode(output Payload) error {
-	if d.simple != nil {
+	if s, ok := d.value.(scalar); ok {
 		if dst, ok := output.(interface{ DecodeScalar(key, value string) bool }); ok {
-			if !dst.DecodeScalar(d.simple.key, d.simple.value) {
+			if !dst.DecodeScalar(s.key, s.value) {
 				return malformed
 			}
+
 			return nil
 		}
 	}
-	return json.Unmarshal(d.json(), output)
+
+	if dst, ok := output.(contract.Decoder); ok {
+		return dst.DecodeContract(contract.Binary(d.expanded()))
+	}
+
+	// Custom hosts may define their payload entirely through UnmarshalJSON.
+	raw, err := json.Marshal(d.expanded())
+	if err != nil {
+		return err
+	}
+
+	return json.Unmarshal(raw, output)
 }
 
 // View exposes a validated tree shared by the document and its syntax records.

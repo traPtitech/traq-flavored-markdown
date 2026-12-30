@@ -42,7 +42,7 @@ func (f field) read(r *contract.BinaryReader, budget *payloadBudget) any {
 
 	switch f.kind {
 	case "uint":
-		return r.Uint()
+		return float64(r.Uint())
 	case "boolean":
 		return r.Bool()
 	case "string":
@@ -53,7 +53,12 @@ func (f field) read(r *contract.BinaryReader, budget *payloadBudget) any {
 		return s
 	case "float":
 		if b := r.Take(8); b != nil {
-			return math.Float64frombits(binary.LittleEndian.Uint64(b))
+			number := math.Float64frombits(binary.LittleEndian.Uint64(b))
+			if math.IsNaN(number) || math.IsInf(number, 0) {
+				break
+			}
+
+			return number
 		}
 	case "literal":
 		budget.expand(r, len(f.literal))

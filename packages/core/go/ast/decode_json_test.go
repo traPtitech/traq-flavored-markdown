@@ -67,7 +67,7 @@ func (s *decoder) decodeNodes(raw json.RawMessage, parentID int, parent Span, de
 				Start *uint32 `json:"start"`
 				End   *uint32 `json:"end"`
 			} `json:"span"`
-			Data     json.RawMessage `json:"data"`
+			Data     any             `json:"data"`
 			Children json.RawMessage `json:"children"`
 		}
 
@@ -75,7 +75,7 @@ func (s *decoder) decodeNodes(raw json.RawMessage, parentID int, parent Span, de
 			return nil, invalid(at, err.Error())
 		}
 
-		if wire.Kind == nil || wire.Span == nil || wire.Span.Start == nil || wire.Span.End == nil || len(wire.Data) == 0 || bytes.Equal(wire.Data, []byte("null")) {
+		if wire.Kind == nil || wire.Span == nil || wire.Span.Start == nil || wire.Span.End == nil || wire.Data == nil {
 			return nil, invalid(at, "kind, span.start, span.end and data are required")
 		}
 
@@ -87,7 +87,7 @@ func (s *decoder) decodeNodes(raw json.RawMessage, parentID int, parent Span, de
 		end = span.End
 
 		id := len(s.records)
-		payload, err := s.push(parentID, *wire.Kind, span, payloadData{raw: wire.Data}, at)
+		payload, err := s.push(parentID, *wire.Kind, span, payloadData{value: wire.Data}, at)
 		if err != nil {
 			return nil, err
 		}

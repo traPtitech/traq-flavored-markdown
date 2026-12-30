@@ -3,7 +3,14 @@ package ast
 import "encoding/json"
 
 // PayloadJSON returns a copy of the wire payload.
-func (n Node) PayloadJSON() []byte { return n.record().data.json() }
+func (n Node) PayloadJSON() []byte {
+	raw, err := json.Marshal(n.record().data.expanded())
+	if err != nil {
+		panic(err)
+	}
+
+	return raw
+}
 
 func (d *Document) JSON() []byte {
 	if d == nil {
