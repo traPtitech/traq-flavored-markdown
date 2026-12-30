@@ -125,6 +125,10 @@ explicit registrations. `builder.plugins()` includes their providers.
 Give a rule a public address with `.identified_by(RuleId::new("app/badges", "badge"))`.
 The plugin key, phase and rule name together identify one registered rule.
 Use `.named(...)` for its diagnostic label.
+Use `RuleId::key()` or `SyntaxRule::key()` for a `RuleKey` containing the plugin,
+phase and rule name. Rule names must be nonempty and exclude `/`.
+`builder.apply_order(&keys)?` filters a profile's order to the active rules.
+Every active rule must have a public ID and occur exactly once in the order.
 Use `builder.before_id(first, second)?` to select the current implementations
 of two addresses. The phase type (`Block`, `Inline` or `Text`) is checked at
 compile time. A block callback can query `input.has_rule(id)` to coordinate

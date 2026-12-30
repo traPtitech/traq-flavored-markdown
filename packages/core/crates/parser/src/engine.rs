@@ -27,6 +27,6 @@ pub use limits::{Budget, ParseLimits, ParseResource};
 pub use markdown_definitions::PluginGroup;
 pub use parser::Parser;
 pub use plugin::SyntaxPlugin;
-pub use rule::{Rule, RuleId};
+pub use rule::{Rule, RuleId, RuleKey, RulePhase};
 pub use state::ParseState;
 pub use syntax_rule::SyntaxRule;

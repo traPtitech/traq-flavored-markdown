@@ -71,14 +71,18 @@ impl CatalogBuilder {
     /// Resolve orders after all plugins have been registered, in any order.
     pub fn build(self) -> Result<Catalog, BuildError> {
         let registered = self.validate_exports()?;
-        let available = crate::order::indexed_rules(&registered);
+        let available = registered
+            .plugins()
+            .flat_map(SyntaxPlugin::rules)
+            .filter_map(SyntaxRule::key)
+            .collect();
         let mut requirements = Vec::with_capacity(self.exports.len());
 
         // Catalog-local indices enter the wire contract. Allocate them in export order.
         let mut layout = CatalogLayout::default();
 
         for ((group, member), entry) in self.exports {
-            let rules = crate::order::required_rules(&entry.default)?;
+            let rules = crate::order::required_rules(&entry.default);
             let id = layout.push(entry);
             requirements.push((id, rules));
 
@@ -140,11 +144,11 @@ impl CatalogBuilder {
             .filter(|plugin| registered.registration(plugin).is_none())
         {
             if let Some(first) = provider.rules().first() {
-                let (path, _) = first.key().ok_or_else(|| BuildError::Missing {
+                let key = first.key().ok_or_else(|| BuildError::Missing {
                     element: format!("public rule ID for provider {}", provider.name()),
                 })?;
 
-                plugin_contract(provider, path)?;
+                plugin_contract(provider, key.plugin)?;
             }
         }
 
@@ -186,7 +190,7 @@ impl CatalogLayout {
                 let index = CatalogRuleIndex(self.description.rules.len());
 
                 self.description.rules.push(RuleSpec {
-                    name: rule.key().map(|(_, name)| name.to_owned()),
+                    name: rule.key().map(|key| key.name.to_owned()),
                     phase: rule.phase(),
                 });
 
@@ -258,15 +262,16 @@ fn plugin_contract(plugin: &SyntaxPlugin, path: &str) -> Result<PluginContract, 
     let mut fallback = None;
 
     for rule in plugin.rules() {
-        let Some((_, name)) = rule
+        let Some(key) = rule
             .key()
-            .filter(|&(owner, name)| owner == path && !name.is_empty() && !name.contains('/'))
+            .filter(|key| key.plugin == path && key.is_valid())
         else {
             return Err(BuildError::Missing {
                 element: format!("public {} rule ID owned by {path}", rule.phase()),
             });
         };
 
+        let name = key.name;
         if !rules.insert((rule.phase(), name)) {
             return Err(BuildError::DuplicateName {
                 scope: format!("{path} / {}", rule.phase()),

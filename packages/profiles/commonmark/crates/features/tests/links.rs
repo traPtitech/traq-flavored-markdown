@@ -29,9 +29,10 @@ fn either_feature_enables_exactly_one_shared_reference_parser() {
     ] {
         let builder = selection(link, image).builder(catalog()).unwrap();
         let rules = builder.resolve().unwrap();
-        let shared = rules
-            .rules()
-            .filter(|(_, rule)| matches!(rule.key(), Some(("commonmark/references", _))));
+        let shared = rules.rules().filter(|(_, rule)| {
+            rule.key()
+                .is_some_and(|key| key.plugin == "commonmark/references")
+        });
 
         assert_eq!(shared.count(), if link || image { 2 } else { 0 });
 

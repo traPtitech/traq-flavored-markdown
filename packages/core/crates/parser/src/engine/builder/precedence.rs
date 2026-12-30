@@ -1,6 +1,7 @@
 use super::{BuildError, GrammarBuilder, ParsePhase, SyntaxRule};
+use crate::engine::RuleKey;
 use crate::engine::rule::{Rule, RuleId, RulePhase};
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap};
 
 impl GrammarBuilder {
     /// Require one rule to precede another in the same phase. Constraints are
@@ -43,9 +44,9 @@ impl GrammarBuilder {
     ) -> Result<&mut Self, BuildError> {
         let selected = |id: RuleId<P>| {
             self.registered_rules()
-                .position(|rule| rule.phase() == P::PHASE && rule.key() == Some(id.key()))
+                .position(|rule| rule.key() == Some(id.key()))
                 .ok_or_else(|| BuildError::Missing {
-                    element: format!("{}/{}/{}", id.plugin, P::PHASE, id.name),
+                    element: id.key().to_string(),
                 })
         };
 
@@ -139,24 +140,43 @@ impl GrammarBuilder {
 
     /// Select an exact order satisfying all existing constraints atomically.
     pub fn reorder(&mut self, order: &[SyntaxRule]) -> Result<&mut Self, BuildError> {
-        if order.len() != self.rules.len() {
+        let indices = order
+            .iter()
+            .map(|rule| self.index(rule))
+            .collect::<Result<Vec<_>, _>>()?;
+        self.reorder_indices(indices)
+    }
+
+    /// Apply a profile's order to its active rules. Every registered rule must occur once.
+    pub fn apply_order(&mut self, order: &[RuleKey]) -> Result<&mut Self, BuildError> {
+        let active: HashMap<_, _> = self
+            .registered_rules()
+            .enumerate()
+            .filter_map(|(index, rule)| rule.key().map(|key| (key, index)))
+            .collect();
+
+        let indices = order
+            .iter()
+            .filter_map(|key| active.get(key).copied())
+            .collect();
+        self.reorder_indices(indices)
+    }
+
+    fn reorder_indices(&mut self, indices: Vec<usize>) -> Result<&mut Self, BuildError> {
+        if indices.len() != self.rules.len() {
             return Err(BuildError::Missing {
                 element: "complete registered rule order".into(),
             });
         }
 
-        let mut positions = vec![None; order.len()];
-        let mut rules = Vec::with_capacity(order.len());
+        let mut positions = vec![None; indices.len()];
 
-        for rule in order {
-            let index = self.index(rule)?;
-            if positions[index].replace(rules.len()).is_some() {
+        for (position, &index) in indices.iter().enumerate() {
+            if positions[index].replace(position).is_some() {
                 return Err(BuildError::Duplicate {
-                    element: rule.description(),
+                    element: self.rule(index).description(),
                 });
             }
-
-            rules.push(self.rules[index]);
         }
 
         for (from, to) in self.edges(self.fallback()?) {
@@ -167,7 +187,7 @@ impl GrammarBuilder {
             }
         }
 
-        self.rules = rules;
+        self.rules = indices.into_iter().map(|index| self.rules[index]).collect();
         self.remap_precedence(&positions);
         Ok(self)
     }

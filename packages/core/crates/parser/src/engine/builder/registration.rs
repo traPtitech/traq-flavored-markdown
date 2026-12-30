@@ -60,19 +60,20 @@ impl GrammarBuilder {
             });
 
             for (local, rule) in plugin.rules().iter().enumerate() {
-                if let Some((owner, name)) = rule.key() {
-                    if owner.is_empty() || name.is_empty() {
+                if let Some(key) = rule.key() {
+                    if !key.is_valid() {
                         return Err(BuildError::Missing {
-                            element: "rule ID component".into(),
+                            element: format!("valid ID for {key}"),
                         });
                     }
 
-                    if self.registered_rules().any(|registered| {
-                        registered.phase() == rule.phase() && registered.key() == rule.key()
-                    }) {
+                    if self
+                        .registered_rules()
+                        .any(|registered| registered.key() == Some(key))
+                    {
                         return Err(BuildError::DuplicateName {
-                            scope: format!("{owner} / {}", rule.phase()),
-                            name: name.into(),
+                            scope: format!("{} / {}", key.plugin, key.phase),
+                            name: key.name.into(),
                         });
                     }
                 }

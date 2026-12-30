@@ -464,6 +464,65 @@ fn duplicate_rule_ids_across_plugins_reject_the_entire_registration() {
 }
 
 #[test]
+fn profile_order_selects_active_rules_and_rejects_partial_or_duplicate_keys_atomically() {
+    let mut syntax = text_plugin();
+    let fallback = RuleId::<Block>::new("example", "fallback");
+    let first = RuleId::<Inline>::new("example", "first");
+    let second = RuleId::<Inline>::new("example", "second");
+    let optional = RuleId::<Inline>::new("example", "optional");
+
+    syntax.add(line_fallback().identified_by(fallback));
+    syntax.add(InlineRule::new(b"x", |_, _| Ok(None)).identified_by(first));
+    syntax.add(InlineRule::new(b"x", |_, _| Ok(None)).identified_by(second));
+
+    let mut builder = GrammarBuilder::new();
+    builder.add(&syntax).unwrap();
+    builder
+        .apply_order(&[second.key(), optional.key(), first.key(), fallback.key()])
+        .unwrap();
+
+    let keys: Vec<_> = builder
+        .rules()
+        .unwrap()
+        .map(|rule| rule.key().unwrap())
+        .collect();
+    assert_eq!(keys, [second.key(), first.key(), fallback.key()]);
+
+    assert!(builder.apply_order(&[first.key(), fallback.key()]).is_err());
+    assert!(
+        builder
+            .apply_order(&[first.key(), first.key(), fallback.key()])
+            .is_err()
+    );
+    assert!(
+        builder
+            .rules()
+            .unwrap()
+            .filter_map(|rule| rule.key())
+            .eq(keys)
+    );
+}
+
+#[test]
+fn plugin_registration_checks_rule_paths_before_installing_providers() {
+    let invalid = RuleId::<Inline>::new("example", "nested/name");
+    let provider = SyntaxPlugin::from_rule(
+        &Declaration::new("provider"),
+        InlineRule::new(b"x", |_, _| Ok(None)).identified_by(invalid),
+    );
+    let mut syntax = plugin();
+    syntax.require(&provider);
+
+    let mut builder = GrammarBuilder::new();
+    assert!(matches!(
+        builder.add(&syntax),
+        Err(BuildError::Missing { .. })
+    ));
+    assert_eq!(builder.plugins().len(), 0);
+    assert_eq!(builder.rule_count(), 0);
+}
+
+#[test]
 fn identical_rule_addresses_can_be_ordered_independently_in_each_phase() {
     let mut syntax = plugin();
 

@@ -37,9 +37,35 @@ impl<Phase> RuleId<Phase> {
             phase: PhantomData,
         }
     }
+}
 
-    pub(super) fn key(self) -> (&'static str, &'static str) {
-        (self.plugin, self.name)
+impl<P: RulePhase> RuleId<P> {
+    pub const fn key(self) -> RuleKey {
+        RuleKey {
+            phase: P::PHASE,
+            plugin: self.plugin,
+            name: self.name,
+        }
+    }
+}
+
+/// A public rule address for collections spanning multiple phases.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RuleKey {
+    pub phase: ParsePhase,
+    pub plugin: &'static str,
+    pub name: &'static str,
+}
+
+impl RuleKey {
+    pub fn is_valid(self) -> bool {
+        !self.plugin.is_empty() && !self.name.is_empty() && !self.name.contains('/')
+    }
+}
+
+impl std::fmt::Display for RuleKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} rule {}/{}", self.phase, self.plugin, self.name)
     }
 }
 
@@ -53,7 +79,7 @@ impl<Phase> Clone for RuleId<Phase> {
 
 impl<Phase> PartialEq for RuleId<Phase> {
     fn eq(&self, other: &Self) -> bool {
-        self.key() == other.key()
+        self.plugin == other.plugin && self.name == other.name
     }
 }
 
@@ -61,7 +87,7 @@ impl<Phase> Eq for RuleId<Phase> {}
 
 impl<Phase> std::hash::Hash for RuleId<Phase> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.key().hash(state);
+        (self.plugin, self.name).hash(state);
     }
 }
 
