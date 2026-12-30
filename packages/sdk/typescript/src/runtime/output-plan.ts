@@ -28,16 +28,6 @@ export function planOutput<T>(output: Output<T>, schema: DocumentSchema) {
   const evaluate: Evaluate[] = []
   let document: DocumentOutput = 'omit'
 
-  function visit(step: Step): number {
-    const existing = slots.get(step)
-    if (existing !== undefined) return existing
-
-    const run = compile(step)
-    const slot = evaluate.push(run) - 1
-    slots.set(step, slot)
-    return slot
-  }
-
   function compile(step: Step): Evaluate {
     switch (step.kind) {
       case 'ast':
@@ -57,7 +47,7 @@ export function planOutput<T>(output: Output<T>, schema: DocumentSchema) {
 
       case 'map': {
         const { transform } = step
-        const input = visit(step.input)
+        const input = slots.get(step.input)!
         return call => {
           const value = transform(call.values[input])
           assertSynchronous(value)
@@ -68,7 +58,7 @@ export function planOutput<T>(output: Output<T>, schema: DocumentSchema) {
 
       case 'combine': {
         const entries = step.entries.map(
-          ([key, input]) => [key, visit(input)] as const
+          ([key, input]) => [key, slots.get(input)!] as const
         )
 
         return call =>
@@ -79,7 +69,32 @@ export function planOutput<T>(output: Output<T>, schema: DocumentSchema) {
     }
   }
 
-  const last = visit(stepOf(output))
+  // Compile children before their parents without consuming the host call stack.
+  const root = stepOf(output)
+  const pending = [{ step: root, expanded: false }]
+
+  while (pending.length) {
+    const { step, expanded } = pending.pop()!
+    if (slots.has(step)) continue
+
+    if (!expanded && (step.kind === 'map' || step.kind === 'combine')) {
+      pending.push({ step, expanded: true })
+
+      if (step.kind === 'map') {
+        pending.push({ step: step.input, expanded: false })
+      } else {
+        for (let i = step.entries.length - 1; i >= 0; i--) {
+          pending.push({ step: step.entries[i]![1], expanded: false })
+        }
+      }
+
+      continue
+    }
+
+    slots.set(step, evaluate.push(compile(step)) - 1)
+  }
+
+  const last = slots.get(root)!
 
   return {
     get document(): DocumentOutput {

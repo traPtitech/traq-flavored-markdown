@@ -21,6 +21,21 @@ import { expect, test } from 'bun:test'
 
 import { expectCode, thrown } from './markdown-error.ts'
 
+test('deep output plans preserve evaluation order and shared slots', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  let calls = 0
+  let output = ast.map(() => ++calls)
+
+  for (let i = 0; i < 10000; i++) {
+    output = output.map(value => value + 1)
+  }
+
+  using parser = grammar.withOutput(combine({ a: output, b: output }))
+  expect(parser.parse('text')).toEqual({ a: 10001, b: 10001 })
+  expect(calls).toBe(1)
+})
+
 test('standalone outputs snapshot their settings and outlive the runtimes using them', async () => {
   const origin = 'https://q.example.test'
   const textOptions: PlainTextRendererOptions = {

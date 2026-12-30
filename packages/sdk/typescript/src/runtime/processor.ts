@@ -22,7 +22,7 @@ export function prepareProcessor<T>(
   checkRuntimeOpen('prepare')
   const plan = planOutput(output, schema)
 
-  function prepare() {
+  function openNativeProcessor() {
     const batch = plan.prepare(session, 'processor')
     if (!batch) return
 
@@ -46,7 +46,7 @@ export function prepareProcessor<T>(
     }
   }
 
-  const prepared = runOperation('prepare', prepare)
+  const nativeProcessor = runOperation('prepare', openNativeProcessor)
   let closed = false
 
   function checkOpen() {
@@ -58,7 +58,7 @@ export function prepareProcessor<T>(
     }
 
     checkRuntimeOpen('process')
-    prepared?.checkOpen('process')
+    nativeProcessor?.checkOpen('process')
   }
 
   function process(input: Document): T {
@@ -73,8 +73,8 @@ export function prepareProcessor<T>(
     // A schema validator can dispose a host-only processor too.
     checkOpen()
 
-    const parts = prepared
-      ? runOperation('process', () => prepared.process(document))
+    const parts = nativeProcessor
+      ? runOperation('process', () => nativeProcessor.process(document))
       : []
 
     return plan.finish('process', document.source.text, { parts, document })
@@ -83,7 +83,7 @@ export function prepareProcessor<T>(
   function dispose() {
     if (closed) return
     closed = true
-    prepared?.dispose()
+    nativeProcessor?.dispose()
   }
 
   return Object.freeze({ process, dispose, [Symbol.dispose]: dispose })
