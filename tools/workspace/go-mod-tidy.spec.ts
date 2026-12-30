@@ -3,8 +3,8 @@ import path from 'node:path'
 import { expect, test } from 'bun:test'
 
 import { checkGoModTidy } from './checks/go-mod-tidy.ts'
+import { privateGoModules, publishedGoModule } from './go-workspace.ts'
 import { withTempDirectory } from './infrastructure/temp-directory.ts'
-import { privateGoModules, publishedGoModule } from './package-graph.ts'
 
 test('Go module check identifies stale indirect requirements before publication', async () => {
   await withTempDirectory('markdown tidy fixture-', async root => {
@@ -45,4 +45,4 @@ test('Go module check identifies stale indirect requirements before publication'
     await Bun.write(manifest, expected)
     await checkGoModTidy(root)
   })
-}, 30000)
+})

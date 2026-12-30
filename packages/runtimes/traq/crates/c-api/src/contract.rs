@@ -1,7 +1,7 @@
 use crate::generated_contract::CONTRACT_ID;
 use markdown_runtime_wire::limits::WireLimits;
 use serde::Serialize;
-use traq_markdown_grammar::bindings::{GrammarCatalog, syntax_catalog};
+use traq_markdown_grammar::{GrammarCatalog, syntax_catalog};
 use traq_markdown_wire::limits;
 
 #[derive(Serialize)]

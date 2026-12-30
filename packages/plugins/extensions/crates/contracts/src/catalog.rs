@@ -4,23 +4,23 @@ macro_rules! feature_catalog {
     ($consumer:path $(, $argument:ident)*) => {
         $consumer! { $($argument;)*
             "extensions";
-            Math => &$crate::declarations().math; [
+            Math => math; [
                 $crate::InlineMath => "extensions.inline_math",
                 $crate::BlockMath => "extensions.block_math",
             ],
-            Table => &$crate::declarations().table; [
+            Table => table; [
                 $crate::Table => "extensions.table",
                 $crate::HeaderRow => "extensions.header_row",
                 $crate::Row => "extensions.row",
                 $crate::Cell => "extensions.cell",
             ],
-            Mark => &$crate::declarations().mark; [
+            Mark => mark; [
                 $crate::Mark => "extensions.mark",
             ],
-            Strikethrough => &$crate::declarations().strikethrough; [
+            Strikethrough => strikethrough; [
                 $crate::Strikethrough => "extensions.strikethrough",
             ],
-            Linkify => &$crate::declarations().linkify; [
+            Linkify => linkify; [
 
             ],
         }
@@ -35,3 +35,4 @@ macro_rules! node_catalog {
 }
 
 feature_catalog!(markdown_definitions::define_feature_contracts);
+feature_catalog!(markdown_definitions::define_plugin_declarations);

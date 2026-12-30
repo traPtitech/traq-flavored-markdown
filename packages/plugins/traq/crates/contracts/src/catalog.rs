@@ -4,17 +4,17 @@ macro_rules! feature_catalog {
     ($consumer:path $(, $argument:ident)*) => {
         $consumer! { $($argument;)*
             "traq";
-            Stamp => &$crate::declarations().stamp; [
+            Stamp => stamp; [
                 $crate::Stamp => "traq.stamp",
             ],
-            References => &$crate::declarations().references; [
+            References => references; [
                 $crate::Reference => "traq.reference",
                 $crate::Embedding => "traq.embedding",
             ],
-            Spoiler => &$crate::declarations().spoiler; [
+            Spoiler => spoiler; [
                 $crate::Spoiler => "traq.spoiler",
             ],
-            Spacing => &$crate::declarations().spacing; [
+            Spacing => spacing; [
                 $crate::BlankLine => "traq.blank_line",
             ],
         }
@@ -29,3 +29,4 @@ macro_rules! node_catalog {
 }
 
 feature_catalog!(markdown_definitions::define_feature_contracts);
+feature_catalog!(markdown_definitions::define_plugin_declarations);

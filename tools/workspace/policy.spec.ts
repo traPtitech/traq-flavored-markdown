@@ -154,7 +154,7 @@ test('profiles and runtimes can compose grammars from parser rules', () => {
     ['markdown-commonmark-features', 'profile-commonmark'],
     ['markdown-standard-features', 'profile-standard'],
     ['markdown-standard-runtime', 'runtime-standard'],
-    ['traq-markdown-grammar', 'runtime-traq'],
+    ['traq-markdown-grammar', 'profile-traq'],
     ['markdown-runtime', 'protocol'],
     ['markdown-runtime-abi-wasm', 'protocol']
   ] as const) {
@@ -177,8 +177,7 @@ test('profiles and protocol adapters reject native output dependencies', () => {
   for (const [name, owner] of [
     ['markdown-commonmark-features', 'profile-commonmark'],
     ['markdown-standard-features', 'profile-standard'],
-    ['traq-markdown-features', 'profile-traq'],
-    ['traq-markdown-grammar', 'runtime-traq'],
+    ['traq-markdown-grammar', 'profile-traq'],
     ['traq-markdown-wire', 'runtime-traq'],
     ['traq-markdown-wasm', 'runtime-traq'],
     ['traq-markdown-c-api', 'runtime-traq'],
@@ -238,7 +237,7 @@ test('the native traQ entry point rejects transitive dependencies on wire types'
       },
       {
         name: 'traq-markdown-grammar',
-        owner: 'runtime-traq',
+        owner: 'profile-traq',
         dependencies: ['markdown-runtime-wire']
       },
       { name: 'markdown-runtime-wire', owner: 'protocol', dependencies: [] }
@@ -281,45 +280,35 @@ test('owner permissions and selected-root capabilities are independent policies'
   const processing: WorkspaceModule = {
     name: 'traq-markdown-processing',
     owner: 'profile-traq',
-    dependencies: ['traq-markdown-features']
+    dependencies: ['markdown-renderer']
   }
 
-  const features: WorkspaceModule = {
-    name: 'traq-markdown-features',
+  const grammar: WorkspaceModule = {
+    name: 'traq-markdown-grammar',
     owner: 'profile-traq',
-    dependencies: ['markdown-parser', 'markdown-renderer']
+    dependencies: ['markdown-parser', 'markdown-grammar']
   }
 
-  const engines = features.dependencies.map(name => ({
-    name,
-    owner: 'core' as const,
-    dependencies: []
-  }))
+  const engines = [...processing.dependencies, ...grammar.dependencies].map(
+    name => ({
+      name,
+      owner: 'core' as const,
+      dependencies: []
+    })
+  )
 
-  expect(() =>
-    validateModules([processing, features, ...engines], false)
-  ).not.toThrow()
+  expect(() => validateModules([processing, grammar, ...engines])).not.toThrow()
 
-  expect(() =>
-    validateModules(
-      [{ ...processing, dependencies: ['markdown-parser'] }, ...engines],
-      false
-    )
-  ).toThrow('disallowed capability dependency markdown-parser')
-
-  expect(() =>
-    validateCapabilities(
-      'traq-markdown-processing',
-      new Set([features.name, 'markdown-renderer'])
-    )
-  ).not.toThrow()
-
-  expect(() =>
-    validateCapabilities(
-      'traq-markdown-processing',
-      new Set([features.name, 'markdown-parser'])
-    )
-  ).toThrow('disallowed capability dependency markdown-parser')
+  for (const [module, forbidden] of [
+    [processing, grammar],
+    [grammar, processing]
+  ] as const) {
+    for (const name of [forbidden.name, ...forbidden.dependencies]) {
+      expect(() => validateCapabilities(module.name, new Set([name]))).toThrow(
+        'disallowed capability dependency ' + name
+      )
+    }
+  }
 })
 
 test('extensions and traQ can reuse CommonMark rules and contracts in one direction', () => {
@@ -352,49 +341,4 @@ test('extensions and traQ can reuse CommonMark rules and contracts in one direct
       ])
     ).toThrow(`disallowed owner dependency ${syntax.name}`)
   }
-})
-
-test('only the syntax feature grants grammar composition to the traQ feature assembly', () => {
-  const name = 'traq-markdown-features'
-  const grammar = new Set(['markdown-grammar'])
-
-  expect(() =>
-    validateModules(
-      [
-        { name, owner: 'profile-traq', dependencies: [...grammar] },
-        { name: 'markdown-grammar', owner: 'core', dependencies: [] }
-      ],
-      false
-    )
-  ).not.toThrow()
-
-  expect(() => validateCapabilities(name, grammar)).toThrow('markdown-grammar')
-  expect(() => validateCapabilities(name, grammar, ['text'])).toThrow(
-    'markdown-grammar'
-  )
-  expect(() => validateCapabilities(name, grammar, ['syntax'])).not.toThrow()
-  expect(() =>
-    validateCapabilities(name, grammar, ['syntax', 'text'])
-  ).not.toThrow()
-})
-
-test('each feature grants only its own engine to the traQ assembly', () => {
-  const name = 'traq-markdown-features'
-  const parser = new Set(['markdown-parser'])
-  const renderer = new Set(['markdown-renderer'])
-
-  expect(() => validateCapabilities(name, parser, ['syntax'])).not.toThrow()
-  expect(() => validateCapabilities(name, renderer, ['text'])).not.toThrow()
-  expect(() => validateCapabilities(name, renderer, ['syntax'])).toThrow(
-    'markdown-renderer'
-  )
-  expect(() => validateCapabilities(name, parser, ['text'])).toThrow(
-    'markdown-parser'
-  )
-  expect(() =>
-    validateCapabilities(name, new Set(['markdown-extractor']), [
-      'syntax',
-      'text'
-    ])
-  ).toThrow('markdown-extractor')
 })

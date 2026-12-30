@@ -1,7 +1,7 @@
 // Generated from the Rust processing ABI. Do not edit.
 
 export const wasmContractId =
-  '530b2f811a442aeaed3755375f4eae44223265d81daee35d9b927ec906f5cf6a'
+  'e160f0345b1e62f0ebdbd78dbcec027a59b80f031e39c5a1dc0cd0f9b66e3a82'
 
 export const processingLimits = Object.freeze({
   originBytes: 2048,
@@ -78,7 +78,7 @@ export const operations = Object.freeze({
 
 export const processingExtension = Object.freeze({
   name: 'traq.processing',
-  id: 'f1819e95e4ae6ef6a614ef925f8b7e173e27d4a0f44fee2abf68c399af478c84',
+  id: 'b7dd947e1f9bb44c6eb0b3bf81b4ae6da7f9dbe0f124fbc535a83015837be907',
   exports: {
     configure_processor: { params: [], results: ['i32'] },
     drop_parser: { params: ['i32'], results: ['i32'] },

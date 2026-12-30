@@ -36,7 +36,7 @@ macro_rules! declare_plugins {
 
         pub fn declarations() -> &'static PluginDeclarations {
             static PLUGINS: LazyLock<PluginDeclarations> = LazyLock::new(|| {
-                let commonmark = PluginDeclaration::group("commonmark");
+                let commonmark = PluginDeclaration::group(crate::Feature::GROUP);
 
                 PluginDeclarations {
                     core: commonmark.plugin("core"),

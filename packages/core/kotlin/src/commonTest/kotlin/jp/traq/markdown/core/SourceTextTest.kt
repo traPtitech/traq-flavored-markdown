@@ -62,20 +62,10 @@ class SourceTextTest {
     }
 
     @Test
-    fun validatesSourceByByteCountAndUnicode() {
-        val exact = "é".repeat(documentLimits.sourceBytes / 2)
-        assertEquals(documentLimits.sourceBytes, SourceText(exact).byteLength)
-        val error = assertFailsWith<ValidationError> { SourceText(exact + "x") }
-        assertEquals(ValidationError.Code.RESOURCE_LIMIT, error.code)
-        assertEquals("source_bytes", error.resource)
-        assertEquals("$.source", error.path)
-        assertEquals(documentLimits.sourceBytes.toLong(), error.limit)
-        assertEquals(documentLimits.sourceBytes + 1L, error.actual)
-        assertNull(error.nodePath)
+    fun checksUnicodeIndependentlyOfDocumentLimits() {
+        val source = SourceText("é".repeat(documentLimits.sourceBytes / 2 + 1))
 
-        val early = assertFailsWith<ValidationError> { SourceText("é".repeat(documentLimits.sourceBytes + 1)) }
-        assertEquals(documentLimits.sourceBytes.toLong(), early.limit)
-        assertNull(early.actual)
+        assertEquals("é", source.slice(Span(documentLimits.sourceBytes, source.byteLength)))
         assertEquals(ValidationError.Code.INVALID_UTF8, assertFailsWith<ValidationError> { SourceText("\uDC00") }.code)
     }
 }

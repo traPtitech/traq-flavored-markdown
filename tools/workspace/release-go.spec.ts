@@ -3,12 +3,12 @@ import path from 'node:path'
 
 import { expect, test } from 'bun:test'
 
-import { withTempDirectory } from './infrastructure/temp-directory.ts'
 import {
   goModules,
   publishedGoModule,
   readGoWorkspace
-} from './package-graph.ts'
+} from './go-workspace.ts'
+import { withTempDirectory } from './infrastructure/temp-directory.ts'
 import { repositoryRoot } from './paths.ts'
 import { runGoRelease, validateGoMod, validateGoWork } from './release-go.ts'
 
@@ -109,4 +109,4 @@ test('Go release preparation synchronizes all module and workspace versions', as
     expect(exitCode).toBe(0)
     expect(modules.trim().split(/\r?\n/)).toEqual(publishedModules)
   })
-}, 30_000)
+})

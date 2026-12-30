@@ -1,3 +1,4 @@
+import { Editor as TiptapEditor } from '@tiptap/core'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
 import {
@@ -50,6 +51,22 @@ function mounted(provider: EditorSuggestions<never> = { query }) {
 
   return { editor, suggestions: editor.suggestions, key, app, onError }
 }
+
+it('releases the editor even when a menu listener throws during disposal', () => {
+  const { editor, suggestions } = mounted()
+  const destroy = vi.spyOn(TiptapEditor.prototype, 'destroy')
+  onTestFinished(() => destroy.mockRestore())
+
+  suggestions.subscribe(() => {
+    throw new Error('menu cleanup failed')
+  })
+
+  expect(() => editor.dispose()).toThrow('menu cleanup failed')
+  expect(editor.disposed).toBe(true)
+  expect(editor.element).toBeUndefined()
+  editor.dispose()
+  expect(destroy).toHaveBeenCalledTimes(1)
+})
 
 it('moves the highlight independently of the draft and confirms only a live query', () => {
   const { editor, suggestions } = mounted()

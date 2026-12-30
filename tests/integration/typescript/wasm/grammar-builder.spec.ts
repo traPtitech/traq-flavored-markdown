@@ -121,8 +121,25 @@ test('the order diagnostic identifies the selected plugin and its missing rule',
   expect(extended.order).toBe('commonmark')
 })
 
-test('bundled grammars select the intended CommonMark plugins and rule orders', async () => {
+test('generated plugin selections match the public runtime catalog', async () => {
   using runtime = await createProcessingRuntime(bytes)
+  const plugins = [
+    ...Object.values(commonmarkSyntax),
+    ...Object.values(extensions),
+    ...Object.values(traq)
+  ].map(
+    selection =>
+      (typeof selection === 'function' ? selection() : selection).plugin
+  )
+
+  const exported = runtime.capabilities.catalog.pluginExports.map(
+    ({ group, member }) => `${group}/${member}`
+  )
+
+  expect(exported.sort()).toEqual(plugins.sort())
+})
+
+test('bundled grammars select the intended CommonMark plugins and rule orders', () => {
   expect(minimal.configuration()).toEqual({
     order: 'traq/v1',
     plugins: [commonmarkSyntax.core]
@@ -131,12 +148,6 @@ test('bundled grammars select the intended CommonMark plugins and rule orders', 
   const plugins = Object.values(commonmarkSyntax)
     .map(({ plugin }) => plugin)
     .sort()
-  const exported = runtime.capabilities.catalog.pluginExports
-    .filter(({ group }) => group === 'commonmark')
-    .map(({ group, member }) => `${group}/${member}`)
-    .sort()
-
-  expect(exported).toEqual(plugins)
 
   expect(commonmark.configuration()).toEqual({
     order: 'commonmark',

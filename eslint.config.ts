@@ -93,7 +93,6 @@ export default [
   },
   {
     files: [
-      'scripts/**/*.{mjs,ts}',
       'tools/workspace/**/*.{mjs,ts}',
       'tools/contracts/**/*.{mjs,ts}',
       'tools/corpus/{cli,collection,comparison,infrastructure,protocol,report,testing}/**/*.{mjs,ts}',

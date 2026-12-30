@@ -8,6 +8,7 @@ import type {
 } from '../../types.js'
 import { type DocumentRange, clampDocumentRange } from './coordinates.js'
 import { partsToInlineContent } from './document.js'
+import { asSingleLine } from './singleLine.js'
 
 /** An empty paste or completion must preserve the text it would replace. */
 export function hasInsertion<R>(parts: readonly InputPart<R>[]) {
@@ -27,18 +28,27 @@ function insertionParts<R>(
         : value
   const result: InputPart<R>[] = []
 
+  let text = ''
+
+  function flushText() {
+    if (!text) return
+
+    result.push({ type: 'text', text: singleLine ? asSingleLine(text) : text })
+    text = ''
+  }
+
   for (const part of parts) {
     if (part.type === 'reference') {
+      flushText()
       result.push({ type: 'reference', reference: part.reference })
     } else if (part.type === 'text' && typeof part.text === 'string') {
-      if (!part.text) continue
-      const text = singleLine ? part.text.replace(/[\r\n]+/g, ' ') : part.text
-      result.push({ type: 'text', text })
+      text += part.text
     } else {
       throw new TypeError('Expected a text or reference part')
     }
   }
 
+  flushText()
   return result
 }
 

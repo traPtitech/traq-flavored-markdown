@@ -14,7 +14,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     ptr, slice,
 };
-use traq_markdown_grammar::{CompiledRules, presets};
+use traq_markdown_grammar::{CompiledRules, Preset};
 use traq_markdown_wire::{
     self as wire, Output, ParserOptions, ProjectionConsumers, ProjectionPlan, limits::MAX_INPUT,
 };
@@ -166,7 +166,7 @@ pub unsafe extern "C" fn tfm_grammar_create(
             |source| {
                 let grammar = match source {
                     Some(source) => wire::compile(source)?,
-                    None => presets::traq::v1::grammar().clone(),
+                    None => Preset::TraqV1.grammar().clone(),
                 };
                 Ok(TfmGrammar(grammar))
             },

@@ -16,7 +16,7 @@ use markdown_runtime_abi_wasm::{
     WasmLimits,
     contracts::{ParserContract, parser_contract, projection},
 };
-use traq_markdown_grammar::bindings::{GrammarCatalog, syntax_catalog};
+use traq_markdown_grammar::{GrammarCatalog, syntax_catalog};
 use traq_markdown_processing::extraction::{MessageExtraction, MessageExtractorOptions};
 use traq_markdown_processing::rendering::PlainTextRendererOptions;
 use traq_markdown_wire::{ParserOptions, ProcessorOptions, ReferenceEmbeddingPlan, nodes};
@@ -92,16 +92,11 @@ fn artifact_contract() -> markdown_contract_export::Result<
 }
 
 fn projection_operation(operation: Operation) -> Operation {
-    operation
-        .native()
-        .projection(
-            "extract",
-            Some("MessageExtractorOptions"),
-            "MessageExtraction",
-        )
-        .projection("plainText", Some("PlainTextRendererOptions"), "Text")
-        .projection("planReferenceEmbedding", None, "ReferenceEmbeddingPlan")
-        .projection("unembedReferences", None, "Text")
+    traq_markdown_wire::PROJECTIONS
+        .iter()
+        .fold(operation.native(), |op, projection| {
+            op.projection(projection.kind, projection.options, projection.result)
+        })
 }
 
 fn processing_operations()

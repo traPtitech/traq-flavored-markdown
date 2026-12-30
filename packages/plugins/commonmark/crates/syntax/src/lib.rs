@@ -4,6 +4,7 @@ pub mod blocks;
 pub mod html;
 pub mod inlines;
 mod references;
+pub mod rules;
 
 use markdown_parser::{BuildError, GrammarBuilder, SyntaxPlugin};
 use std::sync::LazyLock;

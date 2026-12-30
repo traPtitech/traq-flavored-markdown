@@ -29,16 +29,26 @@ Each editor has one active mount. Dispose the mount to remove the input and
 keep the snapshot and history. Use `editor.replaceSource(source)` for one
 undoable update. During IME composition, the latest replacement waits until
 the browser commits the text. `editor.openDocument({ key, source })` discards
-queued replacements and starts a fresh history, even for the same key or source. The next mount applies pending
-updates. Save `current.document.key` and `current.document.source` together
+queued replacements and starts a fresh history, even for the same key or
+source. Replacements from cancellation handlers expire with the outgoing
+document. While detached, replacements update the pending document's source.
+The next mount applies the pending update.
+
+Save `current.document.key` and `current.document.source` together
 in `onChange`. If a callback makes another edit, each listener receives the
 latest snapshot as `current` and its last observed snapshot as `previous`.
-The first change uses the snapshot at subscription time as `previous`.
+Subscriptions stay active across mounts. The first change uses the snapshot
+at subscription time as `previous`.
 `origin` describes the edit that produced `current`.
 Call `editor.dispose()` at the end of the draft's lifetime.
 
 ## Editing and display
 
+- With `singleLine: true`, each run of CR or LF characters in inserted or
+  pasted text becomes a space, even across adjacent text parts. A reference
+  ends the run. The initial source, `openDocument` and
+  `replaceSource` require a single line and throw `RangeError` immediately
+  for multiline input, including while unmounted or composing.
 - `snapshot.document.source` is the stored string. `projectedText` counts each reference
   as one U+FFFC code unit. `parts` retains the text and reference values.
 - If scanning is deferred, `snapshot.document.deferredReferences.cause`
@@ -51,8 +61,10 @@ Call `editor.dispose()` at the end of the draft's lifetime.
   `undefined` for invalid boundaries, including offsets inside surrogate pairs.
   A position inside the stored spelling of a reference also has no projection.
   In `😀 [[task:17]]`, the stored range `[3, 14)` projects to `[3, 4)`.
-- Each draft operation updates `edit.snapshot` immediately. A single successful
-  `edit` commits one transaction. Await asynchronous edits and pass
+- Each draft operation updates `edit.snapshot` immediately. Use
+  `editor.edit(callback)` for synchronous changes and
+  `await editor.editAsync(callback)` when the callback may return a promise.
+  They return `boolean` and `Promise<boolean>` respectively. Pass
   `edit.signal` into cancellable work. A stale document or selection aborts
   the signal and yields `false`. Callback failures propagate. Edits, Undo and
   Redo require a mounted, editable input.
@@ -71,7 +83,7 @@ Call `editor.dispose()` at the end of the draft's lifetime.
 
 ## Undo and Redo
 
-Each `editor.edit()` that changes the document forms one Undo step, including
+Each `edit` or `editAsync` that changes the document forms one Undo step, including
 reference normalization. Moving only the selection preserves the Redo stack,
 even when intermediate draft operations changed the text.
 

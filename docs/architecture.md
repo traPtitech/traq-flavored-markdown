@@ -33,7 +33,6 @@ one shared version.
 | `packages/editor/vue`                                    | Vue components, editor lifecycle and suggestion menu                                   |
 | `tools/contracts`                                        | Typed Rust contract exports, shared Go, TypeScript, and Kotlin generators and tests    |
 | `tools/workspace`                                        | Build graph, dependency policy, checks, release, and process infrastructure            |
-| `scripts`                                                | Thin developer command entrypoints                                                     |
 | `tools/corpus`                                           | Corpus collection and comparison CLI, viewer, dependencies, and tests                  |
 | `examples/traq`                                          | Runnable examples of the public Rust, Go, Kotlin, and TypeScript APIs                  |
 | `tests/integration`                                      | Integration suites that exercise multiple packages through their public APIs           |
@@ -90,7 +89,7 @@ Rust defines three immutable grammar values for the traQ distribution.
 - [`commonmark`](../packages/profiles/commonmark/crates/features/src/lib.rs)
   selects all CommonMark features, including HTML, under the `commonmark`
   order. This is the [standard runtime](../packages/runtimes/standard/README.md) default.
-- [`v1`](../packages/profiles/traq/crates/features/src/profiles.rs) derives
+- [`v1`](../packages/profiles/traq/crates/grammar/src/presets.rs) derives
   from CommonMark, removes HTML and adds extensions and traQ plugins under
   the `traq/v1` order.
 
@@ -209,13 +208,11 @@ The checks read npm, Cargo and Go graphs and inspect Gradle's production
 source sets. Cross-language ownership rules are independent of package order
 and npm peer dependencies.
 
-Plugin-owned feature catalogs are the single source of payload membership and
-contract metadata. The traQ profile selects public exports, factories and
-rule precedence. `GrammarProfile` and `TextProfile` expose only their applicable
-capabilities. Selected text features always carry a text factory. Text factories
-and block sequence policies remain separate providers with independent uniqueness
-checks. Every production crate has an explicit capability policy in addition to
-its package owner policy.
+Plugin catalogs define public keys, declarations and payload membership.
+Syntax plugins own rule IDs and variants. The [traQ grammar](../packages/profiles/traq/crates/grammar/src/catalog.rs)
+combines them in precedence order. The [plain-text preset](../packages/profiles/traq/crates/processing/src/presets/traq/plain_text.rs)
+assembles rendering plugins independently. Workspace checks enforce the
+dependency boundaries for each crate and its package owner.
 
 ## Boundary vocabulary
 
@@ -239,10 +236,12 @@ its package owner policy.
 
 The [traQ profile](../packages/profiles/traq/crates/processing/src/embedding.rs)
 owns reference lookup order, source edits and label restoration. A Rust plan
-keeps the source with its candidates so applications can resolve them after
-dropping the document. The [wire projection](../packages/runtimes/traq/crates/wire/src/embedding.rs)
-sends ordered candidates with UTF-8 byte offsets. TypeScript, Go and Kotlin
-bind those candidates to the source already held by the host.
+keeps a source snapshot and one UTF-8 byte range per target. It expands
+prefixes from longest to shortest as the resolver needs them, even after
+the document has been dropped. The [wire projection](../packages/runtimes/traq/crates/wire/src/embedding.rs)
+sends the original label once per target, with the end offset, lookup name
+and ordered kinds for each prefix. TypeScript, Go and Kotlin expand the
+candidates and validate their spans against the source held by the host.
 
 Source span operations preserve UTF-8 byte boundaries and original BOM, CRLF,
 and NUL characters. Parsers, decoders and builders produce immutable documents.
@@ -303,7 +302,11 @@ The traQ `spacing` feature retains additional source blank lines; empty quote
 visibility belongs to presentation. It is not a legacy API compatibility layer.
 
 TypeScript and Go compile each grammar in its own Wasm instance. Parser jobs
-share one tree and return a document when an output needs it. A processor
+share one tree and return a document when an output needs it.
+The traQ wire layer validates and normalizes all projection jobs before
+opening consumers. Identical jobs share a consumer and retain one result
+slot per request. The [projection declarations](../packages/runtimes/traq/crates/wire/src/abi.rs)
+define the request tags, option types and response schemas for both entry points. A processor
 evaluates an existing document directly on the host or sends one TFMB frame
 to a dedicated Wasm instance for all native jobs. The SDK validates the response envelope,
 frame and projection count before passing owned results to extension decoders
@@ -315,7 +318,9 @@ optional plugin integrations.
 
 The contract ID covers wire semantics, including constraints, defaults, ordered
 ABI parameters, limits and the grammar catalog's supported order and variant
-names. Documentation and generated type display names do not affect it.
+names. The catalog assigns indices after validation in public export order.
+Wasm assembly compares the embedded catalog with the exported Rust value.
+Documentation and generated type display names do not affect the ID.
 The Wasm build script follows local Cargo dependencies, including optional
 and build dependencies, and skips development dependencies. It fingerprints
 each package's manifest, source tree and build script together with the

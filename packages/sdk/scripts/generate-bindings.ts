@@ -16,7 +16,7 @@ import {
 } from '../../../tools/contracts/model/manifest.ts'
 import {
   kotlinSource,
-  packageOutputRoot,
+  packagePath,
   repositoryRoot
 } from '../../../tools/workspace/paths.ts'
 import { abiFiles } from './codegen/abi.ts'
@@ -62,11 +62,7 @@ function sdkOutputManifest(manifest: ParserManifest) {
   )
 
   for (const [name, source] of files) {
-    plan.add(
-      'sdk',
-      path.relative(repositoryRoot, path.join(packageOutputRoot('sdk'), name)),
-      source
-    )
+    plan.add('sdk', packagePath('sdk', name), source)
   }
 
   return plan

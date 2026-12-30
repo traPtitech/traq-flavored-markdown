@@ -1,9 +1,11 @@
-import path from 'node:path'
-
 import { expect, test } from 'bun:test'
 
-import { packageNames, packageRoot, repositoryRoot } from './paths.ts'
-import { type Manifest, parseRelease, validateWorkspace } from './release.ts'
+import {
+  type Manifest,
+  parseRelease,
+  readWorkspace,
+  validateWorkspace
+} from './release.ts'
 
 const names = {
   core: '@traq-flavored-markdown/core',
@@ -125,25 +127,7 @@ test('workspace validation identifies mismatched versions and dependency section
 })
 
 test('repository root keeps package and workspace dependency versions synchronized', async () => {
-  const root = (await Bun.file(
-    path.join(repositoryRoot, 'package.json')
-  ).json()) as Manifest
+  const current = await readWorkspace()
 
-  const packages = Object.fromEntries(
-    await Promise.all(
-      packageNames.map(
-        async name =>
-          [
-            name,
-            (await Bun.file(
-              path.join(packageRoot(name), 'package.json')
-            ).json()) as Manifest
-          ] as const
-      )
-    )
-  ) as ReturnType<typeof workspace>['packages']
-
-  expect(() =>
-    validateWorkspace({ root, packages }, root.version)
-  ).not.toThrow()
+  expect(() => validateWorkspace(current, current.root.version)).not.toThrow()
 })

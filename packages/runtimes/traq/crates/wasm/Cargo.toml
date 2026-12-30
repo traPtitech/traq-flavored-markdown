@@ -26,9 +26,8 @@ required-features = ["contracts"]
 
 [dependencies]
 traq-markdown-wire = { path = "../wire", default-features = false }
-traq-markdown-features.workspace = true
 traq-markdown-processing.workspace = true
-traq-markdown-grammar = { path = "../grammar" }
+traq-markdown-grammar.workspace = true
 markdown-runtime-abi-wasm.workspace = true
 markdown-runtime-wire.workspace = true
 markdown-ast.workspace = true

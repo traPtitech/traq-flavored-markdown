@@ -11,6 +11,8 @@ pub use abi::{
     ParserOptions, ProcessorOptions, SOURCE_TEXT_LAYOUT, SourceTextLayout, processing_error,
 };
 
+#[cfg(feature = "contracts")]
+pub use abi::{PROJECTIONS, ProjectionContract};
 pub use embedding::ReferenceEmbeddingPlan;
 
 #[cfg(feature = "runtime")]

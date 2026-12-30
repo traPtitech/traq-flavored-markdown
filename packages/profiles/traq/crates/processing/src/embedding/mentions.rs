@@ -3,37 +3,44 @@ use markdown_traq_contracts::ReferenceKind;
 const MAX_USER_CHARS: usize = 32;
 const MAX_GROUP_CHARS: usize = 30;
 
-/// Longest prefix first. A user wins a tie with a group of the same name.
-pub(super) fn emit_candidates(tail: &str, mut emit: impl FnMut(ReferenceKind, &str)) {
-    let mut length = 0;
-    let mut end = 0;
+fn user_byte(byte: &u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')
+}
 
-    for ch in tail.chars().take(MAX_USER_CHARS.max(MAX_GROUP_CHARS)) {
-        if ch.is_whitespace() || matches!(ch, '@' | '＠' | '#' | '＃' | ':' | '：') {
-            break;
-        }
-
-        end += ch.len_utf8();
-        length += 1;
-    }
-
-    let name = &tail[..end];
-    let user_end = name
+pub(super) fn longest(tail: &str) -> &str {
+    let user = tail
         .bytes()
-        .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        .take(MAX_USER_CHARS)
+        .take_while(user_byte)
         .count();
+    let group = tail
+        .chars()
+        .take(MAX_GROUP_CHARS)
+        .take_while(|ch| !ch.is_whitespace() && !matches!(ch, '@' | '＠' | '#' | '＃' | ':' | '：'))
+        .map(char::len_utf8)
+        .sum::<usize>();
 
-    for (start, ch) in name.char_indices().rev() {
-        let prefix = &name[..start + ch.len_utf8()];
+    &tail[..user.max(group)]
+}
 
-        if length <= MAX_USER_CHARS && prefix.len() <= user_end {
-            emit(ReferenceKind::User, prefix);
-        }
+/// A user wins a tie with a group of the same name.
+pub(super) fn prefixes(name: &str) -> impl Iterator<Item = (&str, &'static [ReferenceKind])> {
+    use ReferenceKind::{Group, User};
 
-        if length <= MAX_GROUP_CHARS {
-            emit(ReferenceKind::Group, prefix);
-        }
+    let user_end = name.bytes().take_while(user_byte).count();
+    let mut length = name.chars().count();
+
+    name.char_indices().rev().map(move |(start, ch)| {
+        let end = start + ch.len_utf8();
+        let kinds: &'static [ReferenceKind] = if end > user_end {
+            &[Group]
+        } else if length > MAX_GROUP_CHARS {
+            &[User]
+        } else {
+            &[User, Group]
+        };
 
         length -= 1;
-    }
+        (&name[..end], kinds)
+    })
 }

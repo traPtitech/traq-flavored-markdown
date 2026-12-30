@@ -15,7 +15,7 @@ import {
   repositoryRoot
 } from '../../../../tools/workspace/paths.ts'
 import {
-  extensionProtocolId,
+  extensionProtocol,
   parserProtocolId,
   semanticContractId
 } from '../../../sdk/scripts/contract-identity.ts'
@@ -142,7 +142,7 @@ export async function buildWasm(contracts: string) {
 
   validateProjectionRoles(manifest, projection.roles)
 
-  const processingId = extensionProtocolId(
+  const { id: processingId } = extensionProtocol(
     manifest,
     new Set(manifest.processingOperations)
   )
@@ -175,6 +175,7 @@ export async function buildWasm(contracts: string) {
     metadata.provenance.sourceFingerprint !==
       manifest.provenance?.sourceFingerprint ||
     !Bun.deepEquals(metadata.limits, manifest.limits) ||
+    !Bun.deepEquals(metadata.catalog, manifest.grammarCatalog?.value) ||
     !Bun.deepEquals(metadata.sourceText, manifest.sourceText)
   ) {
     throw new Error(

@@ -1,11 +1,10 @@
 use markdown_parser::AnyPayload;
-use markdown_parser::grammar::RuleId;
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::inline::{DelimiterPolicy, InlineAction, InlineRule};
 use markdown_syntax::delimiters::paired;
 pub use markdown_traq_contracts::{Spoiler, SpoilerDelimiter};
 use std::num::NonZeroUsize;
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock};
 
 const DEFAULT: SpoilerDelimiter = SpoilerDelimiter::Bang;
 
@@ -33,7 +32,7 @@ impl Syntax {
             // An even run can consume the bang that starts an embedded reference.
             if marker == SpoilerDelimiter::Bang.marker()
                 && input.source.text().as_bytes().get(matched.end.get()) == Some(&b'{')
-                && input.has_rule(crate::references::JSON_REFERENCE)
+                && input.has_rule(crate::rules::JSON_REFERENCE)
                 && crate::references::parse_at(input, matched.end - 1, budget)?.is_some()
             {
                 if matched.end - input.position == width.get() {
@@ -48,7 +47,7 @@ impl Syntax {
 
             Ok(Some(matched))
         })
-        .identified_by(RuleId::new("traq/spoiler", "spoiler"));
+        .identified_by(crate::rules::SPOILER);
 
         let plugin = SyntaxPlugin::from_rule(
             &markdown_traq_contracts::declarations().spoiler,
@@ -81,6 +80,15 @@ pub fn plugin() -> &'static SyntaxPlugin {
 
 pub fn plugin_for(delimiter: SpoilerDelimiter) -> &'static SyntaxPlugin {
     &syntax(delimiter).plugin
+}
+
+pub(super) fn variants() -> &'static [(&'static str, &'static SyntaxPlugin)] {
+    static VARIANTS: LazyLock<[(&str, &SyntaxPlugin); SpoilerDelimiter::ALL.len()]> =
+        LazyLock::new(|| {
+            SpoilerDelimiter::ALL.map(|delimiter| (delimiter.variant(), plugin_for(delimiter)))
+        });
+
+    VARIANTS.as_slice()
 }
 
 #[cfg(test)]

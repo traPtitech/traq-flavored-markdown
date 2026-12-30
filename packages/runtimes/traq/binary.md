@@ -52,6 +52,19 @@ document and its syntax in the same parse. A request for native results alone
 uses only the last section. Configuration and error replies use UTF-8 JSON
 envelopes. The output budget covers the header and all sections together.
 
+### Reference embedding
+
+The `planReferenceEmbedding` result contains `targets` in source order.
+Each target stores the UTF-8 byte offset `start`, the longest original spelling
+`raw` including its marker, and a nonempty list of `prefixes`. Each prefix
+has an absolute exclusive byte offset `end`, a normalized lookup `name`,
+and the ordered reference `kinds` to try. The first prefix spans the entire
+spelling. Subsequent prefixes have strictly decreasing end offsets.
+
+Rust normalizes each prefix separately because lowercasing can depend on
+its final character. Hosts validate the original spelling and byte ranges
+before invoking the resolver. A successful lookup consumes its range.
+
 ### Worked example
 
 For the inline source `**猫**`, a projection that requests the document,
@@ -201,6 +214,6 @@ Run the benchmarks from the repository root after building the runtime.
 
 ```sh
 cargo test -p traq-markdown-wasm --release benchmark_pipeline_stages -- --ignored --nocapture
-bun packages/runtimes/traq/scripts/benchmark.ts
+bun packages/runtimes/traq/scripts/benchmark-sdk.ts
 go test ./packages/runtimes/traq/go -run '^$' -bench '^BenchmarkDocument$' -count 3 -benchtime 50x
 ```

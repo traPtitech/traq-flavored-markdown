@@ -2,9 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod catalog;
-pub use catalog::Feature;
-mod declarations;
-pub use declarations::{PluginDeclarations, declarations};
+pub use catalog::{Feature, PluginDeclarations, declarations};
 
 mod math;
 pub use math::*;

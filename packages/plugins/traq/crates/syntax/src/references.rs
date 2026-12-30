@@ -6,7 +6,6 @@ use std::{borrow::Cow, fmt};
 
 use markdown_parser::ParseError;
 use markdown_parser::grammar::SyntaxPlugin;
-use markdown_parser::grammar::{Inline, RuleId};
 use markdown_parser::rules::Budget;
 use markdown_parser::rules::inline::InlineInput;
 use markdown_parser::rules::inline::InlineMatch;
@@ -15,11 +14,10 @@ use markdown_parser::source::ViewOffset;
 
 pub use markdown_traq_contracts::{Embedding, EmbeddingKind, Reference, ReferenceKind};
 
-pub(super) const JSON_REFERENCE: RuleId<Inline> = RuleId::new("traq/references", "json_reference");
-
 pub fn inline_rule() -> &'static InlineRule {
-    static RULE: std::sync::LazyLock<InlineRule> =
-        std::sync::LazyLock::new(|| InlineRule::new(b"!", parse).identified_by(JSON_REFERENCE));
+    static RULE: std::sync::LazyLock<InlineRule> = std::sync::LazyLock::new(|| {
+        InlineRule::new(b"!", parse).identified_by(crate::rules::JSON_REFERENCE)
+    });
 
     &RULE
 }

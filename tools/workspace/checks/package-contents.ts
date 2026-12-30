@@ -18,12 +18,12 @@ const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 
 const workspace = await readNpmPackageGraph()
 const { manifests } = workspace
-const packageNames = workspace.graph.order
+const npmOwners = workspace.graph.order
 
 await withTempDirectory('markdown-packages-', async temporaryDirectory => {
   const archives: Record<string, string> = {}
 
-  for (const owner of packageNames) {
+  for (const owner of npmOwners) {
     const manifest = manifests[owner]
     const cwd = packageRoot(owner)
 
@@ -213,6 +213,6 @@ await withTempDirectory('markdown-packages-', async temporaryDirectory => {
   })
 
   console.log(
-    `${packageNames.length} packed packages: SDK, renderer, declarations, CSS and Wasm integration passed`
+    `${npmOwners.length} packed packages: SDK, renderer, declarations, CSS and Wasm integration passed`
   )
 })

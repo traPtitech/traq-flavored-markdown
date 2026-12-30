@@ -704,7 +704,7 @@ func (value *wireProcessorOptions) UnmarshalJSON(raw []byte) error {
 
 // wireReferenceEmbeddingPlan represents the ReferenceEmbeddingPlan contract.
 type wireReferenceEmbeddingPlan struct {
-	Candidates []wireReferenceEmbeddingCandidate `json:"candidates"`
+	Targets []wireReferenceEmbeddingTarget `json:"targets"`
 }
 
 func (value *wireReferenceEmbeddingPlan) UnmarshalJSON(raw []byte) error {
@@ -716,47 +716,45 @@ func (value *wireReferenceEmbeddingPlan) UnmarshalJSON(raw []byte) error {
 	type wire wireReferenceEmbeddingPlan
 	var decoded wire
 
-	if err := contract.Fields(object, "candidates"); err != nil {
+	if err := contract.Fields(object, "targets"); err != nil {
 		return err
 	}
 
-	if raw, present := object["candidates"]; present {
-		if err := (func(raw json.RawMessage, value *[]wireReferenceEmbeddingCandidate) error {
-			if err := contract.Array(raw, value, contract.Decode[wireReferenceEmbeddingCandidate]); err != nil {
+	if raw, present := object["targets"]; present {
+		if err := (func(raw json.RawMessage, value *[]wireReferenceEmbeddingTarget) error {
+			if err := contract.Array(raw, value, contract.Decode[wireReferenceEmbeddingTarget]); err != nil {
 				return err
 			}
 
 			return nil
-		})(raw, &decoded.Candidates); err != nil {
-			return fmt.Errorf("field %q: %w", "candidates", err)
+		})(raw, &decoded.Targets); err != nil {
+			return fmt.Errorf("field %q: %w", "targets", err)
 		}
 	} else {
-		return fmt.Errorf("missing required field %q", "candidates")
+		return fmt.Errorf("missing required field %q", "targets")
 	}
 
 	*value = wireReferenceEmbeddingPlan(decoded)
 	return nil
 }
 
-// wireReferenceEmbeddingCandidate represents the ReferenceEmbeddingCandidate contract.
-type wireReferenceEmbeddingCandidate struct {
-	End   uint32            `json:"end"`
-	Kind  wireReferenceKind `json:"kind"`
-	Name  string            `json:"name"`
-	Raw   string            `json:"raw"`
-	Start uint32            `json:"start"`
+// wireReferenceEmbeddingPrefix represents the ReferenceEmbeddingPrefix contract.
+type wireReferenceEmbeddingPrefix struct {
+	End   uint32              `json:"end"`
+	Kinds []wireReferenceKind `json:"kinds"`
+	Name  string              `json:"name"`
 }
 
-func (value *wireReferenceEmbeddingCandidate) UnmarshalJSON(raw []byte) error {
+func (value *wireReferenceEmbeddingPrefix) UnmarshalJSON(raw []byte) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire wireReferenceEmbeddingCandidate
+	type wire wireReferenceEmbeddingPrefix
 	var decoded wire
 
-	if err := contract.Fields(object, "end", "kind", "name", "raw", "start"); err != nil {
+	if err := contract.Fields(object, "end", "kinds", "name"); err != nil {
 		return err
 	}
 
@@ -778,12 +776,18 @@ func (value *wireReferenceEmbeddingCandidate) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "end")
 	}
 
-	if raw, present := object["kind"]; present {
-		if err := (contract.Decode[wireReferenceKind])(raw, &decoded.Kind); err != nil {
-			return fmt.Errorf("field %q: %w", "kind", err)
+	if raw, present := object["kinds"]; present {
+		if err := (func(raw json.RawMessage, value *[]wireReferenceKind) error {
+			if err := contract.Array(raw, value, contract.Decode[wireReferenceKind]); err != nil {
+				return err
+			}
+
+			return nil
+		})(raw, &decoded.Kinds); err != nil {
+			return fmt.Errorf("field %q: %w", "kinds", err)
 		}
 	} else {
-		return fmt.Errorf("missing required field %q", "kind")
+		return fmt.Errorf("missing required field %q", "kinds")
 	}
 
 	if raw, present := object["name"]; present {
@@ -792,6 +796,44 @@ func (value *wireReferenceEmbeddingCandidate) UnmarshalJSON(raw []byte) error {
 		}
 	} else {
 		return fmt.Errorf("missing required field %q", "name")
+	}
+
+	*value = wireReferenceEmbeddingPrefix(decoded)
+	return nil
+}
+
+// wireReferenceEmbeddingTarget represents the ReferenceEmbeddingTarget contract.
+type wireReferenceEmbeddingTarget struct {
+	Prefixes []wireReferenceEmbeddingPrefix `json:"prefixes"`
+	Raw      string                         `json:"raw"`
+	Start    uint32                         `json:"start"`
+}
+
+func (value *wireReferenceEmbeddingTarget) UnmarshalJSON(raw []byte) error {
+	object, err := contract.Object(raw)
+	if err != nil {
+		return err
+	}
+
+	type wire wireReferenceEmbeddingTarget
+	var decoded wire
+
+	if err := contract.Fields(object, "prefixes", "raw", "start"); err != nil {
+		return err
+	}
+
+	if raw, present := object["prefixes"]; present {
+		if err := (func(raw json.RawMessage, value *[]wireReferenceEmbeddingPrefix) error {
+			if err := contract.Array(raw, value, contract.Decode[wireReferenceEmbeddingPrefix]); err != nil {
+				return err
+			}
+
+			return nil
+		})(raw, &decoded.Prefixes); err != nil {
+			return fmt.Errorf("field %q: %w", "prefixes", err)
+		}
+	} else {
+		return fmt.Errorf("missing required field %q", "prefixes")
 	}
 
 	if raw, present := object["raw"]; present {
@@ -820,7 +862,7 @@ func (value *wireReferenceEmbeddingCandidate) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "start")
 	}
 
-	*value = wireReferenceEmbeddingCandidate(decoded)
+	*value = wireReferenceEmbeddingTarget(decoded)
 	return nil
 }
 

@@ -1,7 +1,10 @@
 //! Opt-in extensions for grammars derived from CommonMark.
 #![forbid(unsafe_code)]
 
-use markdown_commonmark_features::order::{CODE, EMPHASIS, FENCE, HTML_INLINE, commonmark};
+use markdown_commonmark_features::order::{
+    commonmark,
+    rules::{CODE, EMPHASIS, FENCE, HTML_INLINE},
+};
 use markdown_extensions_syntax::rules;
 use markdown_grammar::{CatalogBuilder, RuleOrder};
 use markdown_parser::BuildError;
@@ -34,15 +37,21 @@ pub mod extensions {
 }
 
 pub fn register(builder: &mut CatalogBuilder) -> Result<(), BuildError> {
-    for &feature in markdown_extensions_contracts::Feature::ALL {
+    register_plugins(builder)?;
+    builder.register_order(ORDER, rule_order()?)
+}
+
+pub fn register_plugins(builder: &mut CatalogBuilder) -> Result<(), BuildError> {
+    use markdown_extensions_contracts::Feature;
+
+    for &feature in Feature::ALL {
         builder.export_plugin(
-            "extensions",
+            Feature::GROUP,
             feature.member(),
             markdown_extensions_syntax::plugin(feature),
         )?;
     }
 
-    builder.register_order(ORDER, rule_order()?)?;
     Ok(())
 }
 

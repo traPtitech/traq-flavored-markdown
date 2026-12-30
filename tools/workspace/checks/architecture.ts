@@ -3,6 +3,7 @@ import path from 'node:path'
 import { $ } from 'bun'
 
 import { crateRestrictions } from '../crate-policy.ts'
+import { validateGoOwnership } from '../go-workspace.ts'
 import {
   jsonArray,
   jsonObject,
@@ -10,15 +11,10 @@ import {
   parseJson
 } from '../infrastructure/json.ts'
 import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
-import {
-  packageOwner,
-  readNpmPackageGraph,
-  validateGoOwnership
-} from '../package-graph.ts'
-import { sdkRoot } from '../paths.ts'
+import { readNpmPackageGraph } from '../package-graph.ts'
+import { packageOwner, sdkRoot } from '../paths.ts'
 import {
   type WorkspaceModule,
-  capabilityChecks,
   cargoDependencies,
   validateCapabilities,
   validateModules
@@ -69,15 +65,10 @@ for (const value of packages) {
 
 validateModules(modules, false)
 
-// Resolve each restricted root separately: workspace feature unification would
-// otherwise combine optional syntax/text capabilities from unrelated consumers.
-for (const { name, features } of capabilityChecks()) {
-  const args = features.length
-    ? ['--no-default-features', '--features', features.join(',')]
-    : []
-
+// Resolve each root separately so other workspace members cannot enable its optional dependencies.
+for (const name of Object.keys(crateRestrictions)) {
   const tree = (
-    await $`cargo tree --locked --package ${name} ${args} --edges normal --prefix none --format {p}`.quiet()
+    await $`cargo tree --locked --package ${name} --edges normal --prefix none --format {p}`.quiet()
   ).text()
 
   validateCapabilities(
@@ -87,8 +78,7 @@ for (const { name, features } of capabilityChecks()) {
         .trim()
         .split(/\r?\n/)
         .map(line => line.split(' ')[0])
-    ),
-    features
+    )
   )
 }
 
