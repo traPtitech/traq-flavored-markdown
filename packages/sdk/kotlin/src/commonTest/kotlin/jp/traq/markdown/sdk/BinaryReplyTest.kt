@@ -1,6 +1,7 @@
 package jp.traq.markdown.sdk
 
 import jp.traq.markdown.sdk.internal.*
+import jp.traq.markdown.sdk.spi.DocumentMode
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.*
 
@@ -30,13 +31,13 @@ class BinaryReplyTest {
 
         assertEquals("text", codec.decodeSyntax(parsed, "text").source)
         assertFailsWith<ProtocolException> { codec.decodeSyntax(projected, "text") }
-        assertFailsWith<ProtocolException> { codec.decodeProjection(parsed, "text", true, 0, includeSyntax = true) }
+        assertFailsWith<ProtocolException> { codec.decodeProjection(parsed, "text", DocumentMode.WITH_SYNTAX, 0) }
 
-        for (includeDocument in listOf(false, true)) {
-            val bytes = if (includeDocument) document else byteArrayOf()
-            val frame = codec.decodeProjection(replyFrame(bytes, results = "[]"), "text", includeDocument, 0)
-            assertEquals(includeDocument, frame.document != null)
-            assertNull(frame.syntax)
+        for (mode in listOf(DocumentMode.OMIT, DocumentMode.PLAIN)) {
+            val bytes = if (mode == DocumentMode.PLAIN) document else byteArrayOf()
+            val frame = codec.decodeProjection(replyFrame(bytes, results = "[]"), "text", mode, 0)
+            assertEquals(mode == DocumentMode.PLAIN, frame.document != null)
+            assertFalse(frame.document is SyntaxDocument)
             assertTrue(frame.results.isEmpty())
         }
     }
@@ -46,11 +47,10 @@ class BinaryReplyTest {
         val marker = byteArrayOf(1, 0, 1, 0, 3)
         val document = emptyFrame().also { Header.source.write(it, 3) } + "日".encodeToByteArray()
         val bytes = replyFrame(document, marker, """["日","😀"]""")
-        val frame = codec.decodeProjection(bytes, "日", true, 2, includeSyntax = true)
+        val frame = codec.decodeProjection(bytes, "日", DocumentMode.WITH_SYNTAX, 2)
         bytes.fill(0)
 
-        val parsed = assertNotNull(frame.syntax)
-        assertSame(parsed, frame.document)
+        val parsed = assertIs<SyntaxDocument>(frame.document)
         assertEquals(
             "日",
             parsed.slice(
@@ -87,13 +87,12 @@ class BinaryReplyTest {
             withoutDocument,
             """{"ok":{"results":[]}}""".encodeToByteArray(),
         )) {
-            assertFailsWith<ProtocolException> { codec.decodeProjection(invalid, "", true, 0) }
+            assertFailsWith<ProtocolException> { codec.decodeProjection(invalid, "", DocumentMode.PLAIN, 0) }
         }
 
-        assertFailsWith<ProtocolException> { codec.decodeProjection(withResults, "", false, 0) }
-        assertFailsWith<ProtocolException> { codec.decodeProjection(withResults, "", true, 0, includeSyntax = true) }
-        assertFailsWith<ProtocolException> { codec.decodeProjection(replyFrame(syntax = syntax, results = "[]"), "", false, 0) }
-        assertFailsWith<IllegalArgumentException> { codec.decodeProjection(withoutDocument, "", false, 0, includeSyntax = true) }
+        assertFailsWith<ProtocolException> { codec.decodeProjection(withResults, "", DocumentMode.OMIT, 0) }
+        assertFailsWith<ProtocolException> { codec.decodeProjection(withResults, "", DocumentMode.WITH_SYNTAX, 0) }
+        assertFailsWith<ProtocolException> { codec.decodeProjection(replyFrame(syntax = syntax, results = "[]"), "", DocumentMode.OMIT, 0) }
     }
 
     @Test
@@ -122,19 +121,19 @@ class BinaryReplyTest {
             replyFrame(document, byteArrayOf(0, 1), "[]"),
             replyFrame(document, syntax, " ".repeat(1024) + "[]"),
         )) {
-            assertFailsWith<ProtocolException> { codec.decodeProjection(invalid, "", true, 0, includeSyntax = true) }
+            assertFailsWith<ProtocolException> { codec.decodeProjection(invalid, "", DocumentMode.WITH_SYNTAX, 0) }
         }
     }
 
     @Test
     fun checksStrictJsonAndExactResultCount() {
         for (invalid in listOf("", "[]", "[1,2]", "null", "{}", """[{"a":1,"a":2}]""", "[1]x")) {
-            assertFailsWith<ProtocolException> { codec.decodeProjection(replyFrame(results = invalid), "", false, 1) }
+            assertFailsWith<ProtocolException> { codec.decodeProjection(replyFrame(results = invalid), "", DocumentMode.OMIT, 1) }
         }
 
         val malformed = replyFrame(results = """["x"]""")
         malformed[Reply.SIZE + 2] = -1
-        assertFailsWith<ProtocolException> { codec.decodeProjection(malformed, "", false, 1) }
+        assertFailsWith<ProtocolException> { codec.decodeProjection(malformed, "", DocumentMode.OMIT, 1) }
     }
 
     @Test
@@ -143,7 +142,7 @@ class BinaryReplyTest {
         for (failure in listOf(
             assertFailsWith<MarkdownException> { codec.decode(error, "") },
             assertFailsWith<MarkdownException> { codec.decodeSyntax(error, "") },
-            assertFailsWith<MarkdownException> { codec.decodeProjection(error, "", false, 1) },
+            assertFailsWith<MarkdownException> { codec.decodeProjection(error, "", DocumentMode.OMIT, 1) },
         )) {
             assertEquals(ErrorCode.INVALID_REQUEST, failure.error.code)
         }

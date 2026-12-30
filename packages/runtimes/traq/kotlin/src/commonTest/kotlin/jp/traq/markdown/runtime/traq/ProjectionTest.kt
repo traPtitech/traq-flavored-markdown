@@ -93,9 +93,8 @@ class ProjectionTest {
             parser.use {
                 for (mode in ParseMode.entries) {
                     val bytes = parser.parse(source.encodeToByteArray(), mode)
-                    val frame = codec.decodeProjection(bytes, source, true, jobs.size, includeSyntax = true)
-                    val syntax = assertNotNull(frame.syntax)
-                    assertSame(frame.document, syntax)
+                    val frame = codec.decodeProjection(bytes, source, DocumentMode.WITH_SYNTAX, jobs.size)
+                    val syntax = assertIs<SyntaxDocument>(frame.document)
 
                     val strong =
                         syntax
@@ -124,7 +123,7 @@ class ProjectionTest {
             val options = projectionOptions(emptyList(), DocumentMode.OMIT)
             grammar.prepare(options).use { parser ->
                 val bytes = parser.parse(byteArrayOf(), ParseMode.INLINE)
-                val reply = Native.binding.codec.decodeProjection(bytes, "", includeDocument = false, resultCount = 0)
+                val reply = Native.binding.codec.decodeProjection(bytes, "", DocumentMode.OMIT, resultCount = 0)
                 assertTrue(reply.results.isEmpty())
             }
         }

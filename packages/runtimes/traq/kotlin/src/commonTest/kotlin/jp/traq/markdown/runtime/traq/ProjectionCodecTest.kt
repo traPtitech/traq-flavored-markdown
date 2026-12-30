@@ -21,7 +21,7 @@ internal fun decodeTargets(
     source: String,
 ): ReferenceEmbeddingPlan {
     val bytes = resultsFrame("""[{"targets":[$targets]}]""")
-    val frame = Native.binding.codec.decodeProjection(bytes, source, includeDocument = false, resultCount = 1)
+    val frame = Native.binding.codec.decodeProjection(bytes, source, DocumentMode.OMIT, resultCount = 1)
 
     return decodeProtocol("reference candidates") {
         decodeReferenceEmbedding(frame.results.single(), source)

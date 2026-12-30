@@ -10,8 +10,8 @@ internal class PreparedOutput<T>(
     private val result: Slot<T>,
 ) {
     val binding = plan.owner.binding
-    val syntax = plan.syntax
     private val document = plan.document
+    val syntax get() = document == DocumentMode.WITH_SYNTAX
     private val size = plan.size
     private val decoders = plan.decoders.toList()
     private val steps = plan.steps.toList()
@@ -30,9 +30,8 @@ internal class PreparedOutput<T>(
                 codec.decodeProjection(
                     bytes,
                     source,
-                    existing == null && document != DocumentMode.OMIT,
+                    if (existing == null) document else DocumentMode.OMIT,
                     decoders.size,
-                    existing == null && syntax,
                 )
 
             call.document = existing ?: reply.document

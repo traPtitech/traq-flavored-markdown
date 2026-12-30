@@ -1,19 +1,7 @@
 package jp.traq.markdown.sdk
 
-import jp.traq.markdown.core.Document
-import jp.traq.markdown.core.Node
 import jp.traq.markdown.sdk.internal.Handle
 import jp.traq.markdown.sdk.spi.*
-
-class SyntaxDocument internal constructor(
-    document: Document,
-    syntax: SyntaxRecords,
-) : Document(document) {
-    val detachedMarkers: List<SyntaxMarker> = syntax.detached
-    private val records = syntax.nodes
-
-    fun syntaxFor(node: Node): SourceSyntax? = records[indexOf(node)]
-}
 
 /** Each grammar serializes backend operations and owns its prepared parsers. */
 class CompiledGrammar internal constructor(
