@@ -25,7 +25,7 @@ pub(super) fn close(
     delimiters::balance(
         &mut state.tokens,
         &mut state.delimiters[bracket.bottom..],
-        state.budget,
+        &mut state.output.budget,
     )?;
     state.delimiters.truncate(bracket.bottom);
 
@@ -33,7 +33,7 @@ pub(super) fn close(
         state.tokens.drain(bracket.token + 1..),
         state.source,
         state.text_factory,
-        state.budget,
+        state.output,
     )?;
 
     let opening = state.tokens.pop().ok_or(ParseError::InternalError)?;
@@ -41,19 +41,10 @@ pub(super) fn close(
     let syntax = match syntax {
         Some(syntax) => Some(syntax),
 
-        None => state.source.syntax(
-            &[state.source.range(opening.end..state.position)?],
-            &[
-                (
-                    crate::syntax::MarkerKind::Open,
-                    state.source.range(opening.start..opening.end)?,
-                ),
-                (
-                    crate::syntax::MarkerKind::Close,
-                    state.source.range(state.position..end)?,
-                ),
-            ],
-            state.budget,
+        None => state.source.delimited_syntax(
+            opening.start..opening.end,
+            state.position..end,
+            &mut state.output.budget,
         )?,
     };
 

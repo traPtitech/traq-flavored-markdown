@@ -6,9 +6,9 @@ use super::{
 use crate::{
     AnyPayload, NodeInput, ParseError,
     engine::{
-        Budget, CompiledRules, ParsePhase,
+        CompiledRules, ParsePhase,
+        output::Output,
         source::{SourceView, ViewOffset, ViewRange},
-        syntax::ParsedNodes,
     },
 };
 
@@ -38,24 +38,24 @@ pub struct TextMatches<'a> {
     position: usize,
     cursor: usize,
     tokens: &'a mut Vec<Token>,
-    budget: &'a mut Budget,
+    output: &'a mut Output,
     failure: Option<ParseError>,
 }
 
 impl TextMatches<'_> {
     /// Charge extra work such as lookahead, including rejected candidates.
     pub fn spend(&mut self, work: usize) -> Result<(), ParseError> {
-        self.attempt(|output| output.budget.spend(work))
+        self.attempt(|matches| matches.output.budget.spend(work))
     }
 
     /// Reserve expanded payload bytes before copying them into a match.
     pub fn reserve_payload(&mut self, bytes: usize) -> Result<(), ParseError> {
-        self.attempt(|output| output.budget.reserve_payload(bytes))
+        self.attempt(|matches| matches.output.budget.reserve_payload(bytes))
     }
 
     /// Emit a nonempty match in view coordinates, after all preceding matches.
     pub fn emit(&mut self, found: TextMatch) -> Result<(), ParseError> {
-        self.attempt(|output| output.push(found))
+        self.attempt(|matches| matches.push(found))
     }
 
     fn attempt(
@@ -92,14 +92,13 @@ impl TextMatches<'_> {
         }
 
         if self.cursor < start {
-            self.budget.token()?;
+            self.output.budget.token()?;
             self.push_literal(start);
         }
 
-        self.budget.token()?;
+        self.output.budget.token()?;
 
-        let children =
-            ParsedNodes::supplied(found.children, source.captures_syntax(), self.budget)?;
+        let children = self.output.supplied(found.children)?;
 
         self.tokens.push(Token {
             start,
@@ -140,13 +139,13 @@ pub(super) fn process(
     tokens: Vec<Token>,
     source: &SourceView,
     rules: &CompiledRules,
-    budget: &mut Budget,
+    output: &mut Output,
 ) -> Result<Vec<Token>, ParseError> {
     let mut joined = join_text_tokens(tokens);
     let mut result = Vec::new();
 
     for entry in rules.text_rules() {
-        process_rule(joined.drain(..), source, entry, budget, &mut result)?;
+        process_rule(joined.drain(..), source, entry, output, &mut result)?;
         std::mem::swap(&mut joined, &mut result);
     }
 
@@ -181,7 +180,7 @@ fn process_rule(
     tokens: impl IntoIterator<Item = Token>,
     source: &SourceView,
     entry: &TextRule,
-    budget: &mut Budget,
+    output: &mut Output,
     result: &mut Vec<Token>,
 ) -> Result<(), ParseError> {
     let mut after_decoded_text = false;
@@ -193,7 +192,7 @@ fn process_rule(
             continue;
         };
 
-        budget.spend(token.end - token.start)?;
+        output.budget.spend(token.end - token.start)?;
 
         let input = TextInput {
             source,
@@ -207,7 +206,7 @@ fn process_rule(
             position: source.source_offset(input.range.start)?.get(),
             cursor: token.start,
             tokens: result,
-            budget,
+            output,
             failure: None,
         };
 
@@ -226,7 +225,10 @@ mod tests {
     #[test]
     fn unmatched_text_drops_zero_width_tokens() {
         let source = SourceView::new("a");
-        let mut budget = Budget::new(Default::default());
+        let mut output = Output::new(
+            Default::default(),
+            crate::engine::output::SyntaxCapture::Disabled,
+        );
         let rule = TextRule::new(|_, _| Ok(()));
 
         let tokens = vec![
@@ -243,7 +245,7 @@ mod tests {
         ];
 
         let mut result = vec![];
-        process_rule(tokens, &source, &rule, &mut budget, &mut result).unwrap();
+        process_rule(tokens, &source, &rule, &mut output, &mut result).unwrap();
         assert!(matches!(
             result.as_slice(),
             [Token {

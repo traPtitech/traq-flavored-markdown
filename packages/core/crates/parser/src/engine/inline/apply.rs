@@ -77,9 +77,10 @@ pub(super) fn matched(
 }
 
 fn advance(state: &mut State<'_, '_>, end: usize) -> Result<(), ParseError> {
-    let mut cursor = state
-        .source
-        .cursor(state.source.offset(state.position)?, state.budget)?;
+    let mut cursor = state.source.cursor(
+        state.source.offset(state.position)?,
+        &mut state.output.budget,
+    )?;
 
     cursor.advance(end - state.position)?;
     state.position = cursor.position().get();
@@ -96,11 +97,7 @@ fn apply_node(
     inhibit_brackets: bool,
     syntax: Option<crate::syntax::SourceSyntax>,
 ) -> Result<(), ParseError> {
-    let children = crate::engine::syntax::ParsedNodes::supplied(
-        children,
-        state.source.captures_syntax(),
-        state.budget,
-    )?;
+    let children = state.output.supplied(children)?;
 
     state.push(start, end, TokenKind::Atom(payload, children, syntax))?;
 
@@ -146,7 +143,7 @@ fn apply_trimmed_node(
         end,
         TokenKind::Atom(
             payload,
-            crate::engine::syntax::ParsedNodes::new(state.source.captures_syntax()),
+            crate::engine::output::ParsedNodes::default(),
             syntax,
         ),
     )
@@ -207,7 +204,7 @@ fn open_bracket(
     tag: &'static str,
     inhibit_on_inner: bool,
 ) -> Result<(), ParseError> {
-    state.budget.nesting(state.brackets.len() + 1)?;
+    state.output.budget.nesting(state.brackets.len() + 1)?;
 
     state.brackets.push(Bracket {
         token: state.tokens.len(),

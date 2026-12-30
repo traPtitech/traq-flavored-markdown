@@ -2,6 +2,30 @@ use super::{Budget, ParseError, SourceView, ViewRange};
 use crate::engine::syntax::{MarkerKind, SourceSyntax, SyntaxMarker};
 
 impl SourceView {
+    pub(in crate::engine) fn content_syntax(
+        &self,
+        range: std::ops::Range<usize>,
+        budget: &mut Budget,
+    ) -> Result<Option<SourceSyntax>, ParseError> {
+        self.syntax(&[self.range(range)?], &[], budget)
+    }
+
+    pub(in crate::engine) fn delimited_syntax(
+        &self,
+        open: std::ops::Range<usize>,
+        close: std::ops::Range<usize>,
+        budget: &mut Budget,
+    ) -> Result<Option<SourceSyntax>, ParseError> {
+        self.syntax(
+            &[self.range(open.end..close.start)?],
+            &[
+                (MarkerKind::Open, self.range(open)?),
+                (MarkerKind::Close, self.range(close)?),
+            ],
+            budget,
+        )
+    }
+
     /// Map rule-owned content and markers only when parsing with syntax capture.
     /// Each visited origin segment is charged before output spans are coalesced.
     pub fn syntax(

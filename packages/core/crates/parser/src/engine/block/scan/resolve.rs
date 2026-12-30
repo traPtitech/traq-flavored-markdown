@@ -1,18 +1,16 @@
 use super::{
-    Budget, CompiledRules, DraftContent, DraftNode, ParseError, ParseState, ResolvedBlock,
-    SyntaxCapture, tokenize,
+    CompiledRules, DraftContent, DraftNode, Output, ParseError, ParseState, ResolvedBlock, tokenize,
 };
-use crate::engine::{block::draft::ResolvedContent, inline, syntax::ParsedNodes};
+use crate::engine::{block::draft::ResolvedContent, inline, output::ParsedNodes};
 
 pub(super) fn resolve_blocks(
     draft: DraftNode,
     rules: &CompiledRules,
-    budget: &mut Budget,
+    output: &mut Output,
     state: &mut ParseState,
-    capture: &mut SyntaxCapture,
     depth: usize,
 ) -> Result<ResolvedBlock, ParseError> {
-    budget.nesting(depth)?;
+    output.budget.nesting(depth)?;
     let mut metadata = ParseState::default();
     let mut syntax = draft.syntax;
 
@@ -21,7 +19,7 @@ pub(super) fn resolve_blocks(
 
         DraftContent::Inline(source) => {
             if syntax.is_none() {
-                syntax = source.syntax(&[source.range(0..source.text().len())?], &[], budget)?;
+                syntax = source.content_syntax(0..source.text().len(), &mut output.budget)?;
             }
 
             ResolvedContent::Inline(source)
@@ -29,16 +27,16 @@ pub(super) fn resolve_blocks(
 
         DraftContent::Blocks(source) => {
             if syntax.is_none() {
-                syntax = source.syntax(&[source.range(0..source.text().len())?], &[], budget)?;
+                syntax = source.content_syntax(0..source.text().len(), &mut output.budget)?;
             }
 
-            let batch = tokenize(&source, rules, budget, state, capture, depth + 1)?;
+            let batch = tokenize(&source, rules, output, state, depth + 1)?;
             metadata = batch.metadata;
             ResolvedContent::Nodes(batch.nodes)
         }
 
         DraftContent::Parsed(children) => {
-            let batch = children.resolve(rules, budget, state, capture, depth + 1)?;
+            let batch = children.resolve(rules, output, state, depth + 1)?;
             metadata = batch.metadata;
             ResolvedContent::Nodes(batch.nodes)
         }
@@ -47,14 +45,7 @@ pub(super) fn resolve_blocks(
             let mut resolved = Vec::with_capacity(children.len());
 
             for child in children {
-                resolved.push(resolve_blocks(
-                    child,
-                    rules,
-                    budget,
-                    state,
-                    capture,
-                    depth + 1,
-                )?);
+                resolved.push(resolve_blocks(child, rules, output, state, depth + 1)?);
             }
 
             ResolvedContent::Nodes(resolved)
@@ -73,30 +64,30 @@ pub(super) fn resolve_blocks(
 pub(super) fn resolve_inlines(
     drafts: Vec<ResolvedBlock>,
     rules: &CompiledRules,
-    budget: &mut Budget,
+    output: &mut Output,
     state: &ParseState,
     depth: usize,
-    capture: bool,
 ) -> Result<ParsedNodes, ParseError> {
-    budget.nesting(depth)?;
+    output.budget.nesting(depth)?;
 
-    let mut nodes = ParsedNodes::new(capture);
+    let mut nodes = ParsedNodes::default();
 
     for draft in drafts {
         let children = match draft.content {
-            ResolvedContent::Leaf => ParsedNodes::new(capture),
+            ResolvedContent::Leaf => ParsedNodes::default(),
 
             ResolvedContent::Inline(source) => {
-                inline::parse(&source.restore_tabs(), rules, budget, state)?
+                inline::parse(&source.restore_tabs(), rules, output, state)?
             }
 
             ResolvedContent::Nodes(children) => {
-                resolve_inlines(children, rules, budget, state, depth + 1, capture)?
+                resolve_inlines(children, rules, output, state, depth + 1)?
             }
         };
 
-        budget.node()?;
-        nodes.push(draft.span, draft.payload, children, draft.syntax)?;
+        output.push(&mut nodes, draft.span, children, |_| {
+            Ok((draft.payload, draft.syntax))
+        })?;
     }
 
     Ok(nodes)

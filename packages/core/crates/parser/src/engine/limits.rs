@@ -1,5 +1,5 @@
 use super::ParseError;
-use markdown_ast::ValidationLimits;
+use markdown_ast::{Document, DocumentBuilder, NodeInput, ValidationErrorKind, ValidationLimits};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ParseLimits {
@@ -66,13 +66,52 @@ impl Budget {
         ParseResource::Tokens.charge(&mut self.tokens, 1, self.limits)
     }
 
-    /// Charge a final AST node before it is inserted into an output vector.
-    pub fn node(&mut self) -> Result<(), ParseError> {
-        self.reserve_nodes(1)
-    }
-
     pub(super) fn reserve_nodes(&mut self, count: usize) -> Result<(), ParseError> {
         ParseResource::Nodes.charge(&mut self.nodes, count, self.limits)
+    }
+
+    pub(super) fn finish_document(
+        &mut self,
+        source: &str,
+        nodes: Vec<NodeInput>,
+    ) -> Result<Document, ParseError> {
+        let remaining_work = self.remaining_work();
+
+        let document = DocumentBuilder::from_nodes(source.into(), nodes)
+            .finish_with_limits(ValidationLimits {
+                nodes: self.limits.document.nodes.min(remaining_work),
+                ..self.limits.document
+            })
+            .map_err(|error| {
+                let resource = match error.kind {
+                    ValidationErrorKind::SourceBytes => ParseResource::SourceBytes,
+                    ValidationErrorKind::PayloadBytes => ParseResource::PayloadBytes,
+                    ValidationErrorKind::Nodes if remaining_work <= self.limits.document.nodes => {
+                        ParseResource::Work
+                    }
+                    ValidationErrorKind::Nodes => ParseResource::Nodes,
+                    ValidationErrorKind::Depth => ParseResource::Depth,
+                    _ => return ParseError::InvalidDocument(error),
+                };
+
+                // Final node validation consumes the remainder of the parser work budget.
+                let actual = if resource == ParseResource::Work {
+                    error.actual.and_then(|nodes| self.work.checked_add(nodes))
+                } else {
+                    error.actual
+                };
+
+                ParseError::ResourceLimit {
+                    resource,
+                    limit: resource.limit(self.limits),
+                    actual,
+                    validation: Some(Box::new(error)),
+                }
+            })?;
+
+        self.spend(document.node_count())?;
+
+        Ok(document)
     }
 
     pub fn nesting(&self, depth: usize) -> Result<(), ParseError> {

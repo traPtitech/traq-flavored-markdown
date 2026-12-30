@@ -6,6 +6,7 @@ mod error;
 pub mod inline;
 mod limits;
 mod names;
+mod output;
 mod parser;
 mod plugin;
 mod rule;

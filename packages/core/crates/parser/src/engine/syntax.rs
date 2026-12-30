@@ -1,5 +1,5 @@
 use super::{Budget, ParsePhase};
-use crate::{AnyPayload, Document, NodeInput, ParseError, Span};
+use crate::{Document, ParseError, Span};
 
 /// Source facts supplied by syntax rules, independent of rendering policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,140 +117,6 @@ impl ParsedSyntax {
     }
 }
 
-pub(super) enum SyntaxCapture {
-    Disabled,
-    Enabled(Vec<SyntaxMarker>),
-}
-
-impl SyntaxCapture {
-    pub(super) fn enabled(&self) -> bool {
-        matches!(self, Self::Enabled(_))
-    }
-
-    pub(super) fn extend(
-        &mut self,
-        markers: Vec<SyntaxMarker>,
-        budget: &mut Budget,
-    ) -> Result<(), ParseError> {
-        if let Self::Enabled(detached) = self {
-            budget.spend(markers.len())?;
-            detached.extend(markers);
-        }
-
-        Ok(())
-    }
-}
-
-pub(super) struct ParsedNodes(ParsedNodesKind);
-
-enum ParsedNodesKind {
-    Plain(Vec<NodeInput>),
-    Captured(CapturedNodes),
-}
-
-#[derive(Default)]
-struct CapturedNodes {
-    nodes: Vec<NodeInput>,
-    syntax: Vec<NodeSyntax>,
-}
-
-impl ParsedNodes {
-    pub fn new(capture: bool) -> Self {
-        Self(if capture {
-            ParsedNodesKind::Captured(CapturedNodes::default())
-        } else {
-            ParsedNodesKind::Plain(vec![])
-        })
-    }
-
-    pub fn supplied(
-        nodes: Vec<NodeInput>,
-        capture: bool,
-        budget: &mut Budget,
-    ) -> Result<Self, ParseError> {
-        let count = nodes.iter().map(NodeInput::subtree_len).sum();
-        budget.reserve_nodes(count)?;
-
-        if !capture {
-            return Ok(Self(ParsedNodesKind::Plain(nodes)));
-        }
-
-        if count == nodes.len() {
-            budget.spend(count)?;
-        } else {
-            check_supplied_syntax(&nodes, budget)?;
-        }
-
-        let syntax = nodes.iter().map(|_| NodeSyntax::Supplied).collect();
-
-        Ok(Self(ParsedNodesKind::Captured(CapturedNodes {
-            nodes,
-            syntax,
-        })))
-    }
-
-    pub fn push(
-        &mut self,
-        span: Span,
-        payload: AnyPayload,
-        children: Self,
-        source: Option<SourceSyntax>,
-    ) -> Result<(), ParseError> {
-        match (&mut self.0, children.0) {
-            (ParsedNodesKind::Plain(nodes), ParsedNodesKind::Plain(children)) => {
-                nodes.push(NodeInput::new(span, payload, children));
-            }
-
-            (ParsedNodesKind::Captured(parent), ParsedNodesKind::Captured(children)) => {
-                parent
-                    .nodes
-                    .push(NodeInput::new(span, payload, children.nodes));
-                parent.syntax.push(NodeSyntax::Captured {
-                    source,
-                    children: children.syntax,
-                });
-            }
-
-            _ => return Err(ParseError::InternalError),
-        }
-
-        Ok(())
-    }
-
-    pub fn into_parts(
-        self,
-        capture: bool,
-    ) -> Result<(Vec<NodeInput>, Vec<NodeSyntax>), ParseError> {
-        match (capture, self.0) {
-            (true, ParsedNodesKind::Captured(parsed)) => Ok((parsed.nodes, parsed.syntax)),
-            (false, ParsedNodesKind::Plain(nodes)) => Ok((nodes, vec![])),
-            _ => Err(ParseError::InternalError),
-        }
-    }
-}
-
-// Keep the capture budget independent of the compact representation of missing facts.
-fn check_supplied_syntax(nodes: &[NodeInput], budget: &mut Budget) -> Result<(), ParseError> {
-    budget.spend(nodes.len())?;
-    let mut stack = vec![nodes.iter()];
-
-    while let Some(siblings) = stack.last_mut() {
-        let Some(node) = siblings.next() else {
-            stack.pop();
-            continue;
-        };
-
-        let children = node.children();
-        if !children.is_empty() {
-            budget.nesting(stack.len())?;
-            budget.spend(children.len())?;
-            stack.push(children.iter());
-        }
-    }
-
-    Ok(())
-}
-
 fn check_span(source: &str, span: Span, phase: ParsePhase) -> Result<(), ParseError> {
     source.get(span.start..span.end).map(|_| ()).ok_or_else(|| {
         ParseError::invalid_rule(phase, None, span.start, "invalid source syntax span")
@@ -342,7 +208,7 @@ impl SyntaxTable {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{DocumentBuilder, NodeData, ParseLimits};
+    use crate::{DocumentBuilder, NodeData, NodeInput, ParseLimits};
 
     #[derive(Debug, Clone, PartialEq)]
     struct Opaque;
@@ -355,105 +221,6 @@ mod tests {
         fn payload_bytes(&self) -> usize {
             0
         }
-    }
-
-    #[test]
-    fn capture_mismatches_are_rejected_before_appending_nodes() {
-        let mut parsed = ParsedNodes::new(true);
-
-        assert!(
-            parsed
-                .push(
-                    Span { start: 0, end: 0 },
-                    Opaque.into(),
-                    ParsedNodes::new(false),
-                    None
-                )
-                .is_err()
-        );
-
-        let (nodes, syntax) = parsed.into_parts(true).unwrap();
-        assert!(nodes.is_empty());
-        assert!(syntax.is_empty());
-    }
-
-    #[test]
-    fn capture_counts_nodes_instead_of_empty_child_collections_for_nesting() {
-        let span = Span { start: 0, end: 0 };
-        let mut budget = Budget::new(ParseLimits {
-            nesting: 0,
-            ..ParseLimits::default()
-        });
-
-        let leaf =
-            ParsedNodes::supplied(vec![NodeInput::leaf(span, Opaque)], true, &mut budget).unwrap();
-
-        assert_eq!(leaf.into_parts(true).unwrap().1, [NodeSyntax::Supplied]);
-
-        assert!(
-            ParsedNodes::supplied(
-                vec![NodeInput::new(
-                    span,
-                    Opaque,
-                    vec![NodeInput::leaf(span, Opaque)]
-                )],
-                true,
-                &mut budget,
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn supplied_subtrees_preserve_node_limits_and_following_syntax() {
-        let span = Span { start: 0, end: 1 };
-        let inputs = || {
-            vec![NodeInput::new(
-                span,
-                Opaque,
-                vec![NodeInput::leaf(span, Opaque)],
-            )]
-        };
-
-        for capture in [false, true] {
-            let mut limits = ParseLimits::default();
-            limits.document.nodes = 1;
-            let mut budget = Budget::new(limits);
-
-            assert!(matches!(
-                ParsedNodes::supplied(inputs(), capture, &mut budget),
-                Err(ParseError::ResourceLimit {
-                    resource: crate::ParseResource::Nodes,
-                    actual: Some(2),
-                    ..
-                })
-            ));
-        }
-
-        let mut budget = Budget::new(ParseLimits::default());
-        let mut parsed = ParsedNodes::supplied(inputs(), true, &mut budget).unwrap();
-        let following = Span { start: 1, end: 2 };
-        let facts = SourceSyntax {
-            content: vec![following],
-            markers: vec![],
-        };
-
-        parsed
-            .push(
-                following,
-                Opaque.into(),
-                ParsedNodes::new(true),
-                Some(facts.clone()),
-            )
-            .unwrap();
-
-        let (roots, syntax) = parsed.into_parts(true).unwrap();
-        let document = DocumentBuilder::from_nodes("ab".to_owned(), roots)
-            .finish()
-            .unwrap();
-        let table = SyntaxTable::finish(syntax, vec![], &document, &mut budget).unwrap();
-
-        assert_eq!(table.nodes, [None, None, Some(facts)]);
     }
 
     #[test]

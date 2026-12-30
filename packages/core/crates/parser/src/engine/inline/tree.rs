@@ -1,10 +1,11 @@
 use super::token::{Token, TokenKind};
 use std::borrow::Cow;
 
-use crate::engine::syntax::{MarkerKind, ParsedNodes};
-use crate::{
+use crate::engine::{
     ParseError,
-    engine::{Budget, plugin::TextFactory, source::SourceView},
+    output::{Output, ParsedNodes},
+    plugin::TextFactory,
+    source::SourceView,
 };
 
 /// Join strings before creating payloads. Opaque nodes always form a boundary.
@@ -12,15 +13,14 @@ pub(super) fn build(
     tokens: impl IntoIterator<Item = Token>,
     source: &SourceView,
     text_factory: &TextFactory,
-    budget: &mut Budget,
+    output: &mut Output,
 ) -> Result<ParsedNodes, ParseError> {
-    let capture = source.captures_syntax();
     let mut stack = vec![];
-    let mut children = ParsedNodes::new(capture);
+    let mut children = ParsedNodes::default();
     let mut text = None;
 
     for token in tokens {
-        budget.spend(1)?;
+        output.budget.spend(1)?;
 
         match token.kind {
             TokenKind::Empty => {}
@@ -39,56 +39,58 @@ pub(super) fn build(
             }
 
             TokenKind::Atom(kind, nested, syntax) => {
-                flush(&mut text, &mut children, source, text_factory, budget)?;
+                flush(&mut text, &mut children, source, text_factory, output)?;
 
-                budget.node()?;
+                output.push(
+                    &mut children,
+                    source.span(token.start, token.end),
+                    nested,
+                    |budget| {
+                        let syntax = match syntax {
+                            Some(syntax) => Some(syntax),
+                            None => source.content_syntax(token.start..token.end, budget)?,
+                        };
 
-                let syntax = match syntax {
-                    Some(syntax) => Some(syntax),
-                    None => source.syntax(&[source.range(token.start..token.end)?], &[], budget)?,
-                };
-
-                children.push(source.span(token.start, token.end), kind, nested, syntax)?;
+                        Ok((kind, syntax))
+                    },
+                )?;
             }
 
             TokenKind::Open(make) => {
-                flush(&mut text, &mut children, source, text_factory, budget)?;
+                flush(&mut text, &mut children, source, text_factory, output)?;
 
-                budget.nesting(stack.len() + 1)?;
+                output.budget.nesting(stack.len() + 1)?;
 
-                stack.push((
-                    make,
-                    token.start,
-                    token.end,
-                    std::mem::replace(&mut children, ParsedNodes::new(capture)),
-                ));
+                stack.push((make, token.start, token.end, std::mem::take(&mut children)));
             }
 
             TokenKind::Close => {
-                flush(&mut text, &mut children, source, text_factory, budget)?;
-
-                budget.node()?;
+                flush(&mut text, &mut children, source, text_factory, output)?;
 
                 let (make, start, open_end, previous) =
                     stack.pop().ok_or(ParseError::InternalError)?;
 
                 let nested = std::mem::replace(&mut children, previous);
 
-                let syntax = source.syntax(
-                    &[source.range(open_end..token.start)?],
-                    &[
-                        (MarkerKind::Open, source.range(start..open_end)?),
-                        (MarkerKind::Close, source.range(token.start..token.end)?),
-                    ],
-                    budget,
-                )?;
+                output.push(
+                    &mut children,
+                    source.span(start, token.end),
+                    nested,
+                    |budget| {
+                        let syntax = source.delimited_syntax(
+                            start..open_end,
+                            token.start..token.end,
+                            budget,
+                        )?;
 
-                children.push(source.span(start, token.end), make(), nested, syntax)?;
+                        Ok((make(), syntax))
+                    },
+                )?;
             }
         }
     }
 
-    flush(&mut text, &mut children, source, text_factory, budget)?;
+    flush(&mut text, &mut children, source, text_factory, output)?;
 
     if !stack.is_empty() {
         return Err(ParseError::InternalError);
@@ -125,16 +127,19 @@ fn flush(
     children: &mut ParsedNodes,
     source: &SourceView,
     text_factory: &TextFactory,
-    budget: &mut Budget,
+    output: &mut Output,
 ) -> Result<(), ParseError> {
     if let Some(PendingText { start, end, value }) = text.take() {
-        budget.node()?;
-
-        children.push(
+        output.push(
+            children,
             source.span(start, end),
-            text_factory(value),
-            ParsedNodes::new(source.captures_syntax()),
-            source.syntax(&[source.range(start..end)?], &[], budget)?,
+            ParsedNodes::default(),
+            |budget| {
+                Ok((
+                    text_factory(value),
+                    source.content_syntax(start..end, budget)?,
+                ))
+            },
         )?;
     }
 

@@ -145,6 +145,14 @@ Use `resolved.rules()` to inspect each plugin and rule together and
 order into shared `CompiledRules` for `Parser::new`. The parser can outlive
 the builder. `builder.build()?` combines resolution and compilation.
 
+## Resource accounting
+
+The parser charges nodes when accepting supplied subtrees and building each
+parent. Rules use `Budget::token` for additional intermediate items such as
+table cells, `Budget::spend` for extra scans and `Budget::reserve_payload`
+before copying expanded payloads such as a repeated link destination.
+Final document validation shares the remaining work budget.
+
 ## Starting a block
 
 `BlockRule::new(start)` takes a function returning

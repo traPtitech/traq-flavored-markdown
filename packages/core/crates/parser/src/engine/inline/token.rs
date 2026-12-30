@@ -131,7 +131,7 @@ pub(super) enum TokenKind {
     Marker,
     Atom(
         AnyPayload,
-        crate::engine::syntax::ParsedNodes,
+        crate::engine::output::ParsedNodes,
         Option<crate::syntax::SourceSyntax>,
     ),
     Open(fn() -> AnyPayload),

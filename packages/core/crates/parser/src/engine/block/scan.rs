@@ -10,8 +10,8 @@ use crate::{
     ParseError, Span,
     engine::{
         Budget, CompiledRules, ParsePhase, ParseState,
+        output::{Output, ParsedNodes},
         source::{SourceView, ViewRange},
-        syntax::SyntaxCapture,
     },
 };
 
@@ -27,41 +27,32 @@ struct BlockBatch {
 pub(in crate::engine) fn parse(
     source: &SourceView,
     rules: &CompiledRules,
-    budget: &mut Budget,
+    output: &mut Output,
     state: &mut ParseState,
-    capture: &mut SyntaxCapture,
-) -> Result<crate::engine::syntax::ParsedNodes, ParseError> {
+) -> Result<ParsedNodes, ParseError> {
     let expanded;
 
     let source = if source.text().contains('\t') {
-        budget.spend(source.text().len())?;
+        output.budget.spend(source.text().len())?;
         expanded = source.expand_tabs();
         &expanded
     } else {
         source
     };
 
-    let batch = tokenize(source, rules, budget, state, capture, 0)?;
+    let batch = tokenize(source, rules, output, state, 0)?;
 
-    resolve_inlines(
-        batch.nodes,
-        rules,
-        budget,
-        state,
-        0,
-        source.captures_syntax(),
-    )
+    resolve_inlines(batch.nodes, rules, output, state, 0)
 }
 
 fn tokenize(
     source: &SourceView,
     rules: &CompiledRules,
-    budget: &mut Budget,
+    output: &mut Output,
     state: &mut ParseState,
-    capture: &mut SyntaxCapture,
     depth: usize,
 ) -> Result<BlockBatch, ParseError> {
-    scan(source, rules, budget, depth, &[])?.resolve(rules, budget, state, capture, depth)
+    scan(source, rules, &mut output.budget, depth, &[])?.resolve(rules, output, state, depth)
 }
 
 struct AcceptedBlock {
@@ -91,19 +82,18 @@ impl ChildBlocks {
     fn resolve(
         self,
         rules: &CompiledRules,
-        budget: &mut Budget,
+        output: &mut Output,
         state: &mut ParseState,
-        capture: &mut SyntaxCapture,
         depth: usize,
     ) -> Result<BlockBatch, ParseError> {
         let mut nodes = Vec::new();
 
         for accepted in self.matches {
             let block = accepted.block;
-            capture.extend(block.detached_markers, budget)?;
+            output.detach(block.detached_markers)?;
 
             for commit in block.commits {
-                commit(state, budget).map_err(|error| {
+                commit(state, &mut output.budget).map_err(|error| {
                     error.at_rule(
                         ParsePhase::Block,
                         accepted.rule_name.as_deref(),
@@ -113,7 +103,7 @@ impl ChildBlocks {
             }
 
             if let Some(node) = block.node {
-                nodes.push(resolve_blocks(node, rules, budget, state, capture, depth)?);
+                nodes.push(resolve_blocks(node, rules, output, state, depth)?);
             }
         }
 
