@@ -136,7 +136,7 @@ test('custom runtimes retain syntax across repeated validation', () => {
   expectTypeOf(second.syntaxFor(second.nodeAt(0))).toEqualTypeOf<
     string | undefined
   >()
-  expect(second.syntaxFor(second.nodeAt(0))).toBe('abc')
+  expect(second.syntaxFor(original.nodeAt(0))).toBe('abc')
   expectTypeOf(second.detachedMarkers).toEqualTypeOf<readonly string[]>()
 })
 
@@ -158,4 +158,31 @@ test('syntax providers require one entry per node', () => {
   expect(() =>
     provider.create({ input, schema }, () => ({ nodes: [null], detached: [] }))
   ).toThrow(/count/)
+})
+
+test('reusing an input node requires explicit resolution into the new snapshot', () => {
+  const schema = createDocumentSchema().withUnknownNodes()
+  const source = 'a'
+  const first = createDocument({
+    schema,
+    input: {
+      source,
+      children: [{ kind: 'text', span: { start: 0, end: 1 }, data: {} }]
+    }
+  })
+  const reused = first.nodeAt(0)
+  const second = createSyntaxProvider<string>().create(
+    {
+      input: { source, children: [reused] },
+      schema
+    },
+    () => ({ nodes: ['a'], detached: [] })
+  )
+
+  const owned = second.resolveNode(reused)
+  expect(owned).not.toBe(reused)
+  expect(second.syntaxFor(owned)).toBe('a')
+  expect(() => second.syntaxFor(reused)).toThrow(/owned snapshot/)
+  expect(() => second.parentOf(reused)).toThrow(/owned snapshot/)
+  expect(() => [...second.walk([reused])]).toThrow(/owned snapshot/)
 })

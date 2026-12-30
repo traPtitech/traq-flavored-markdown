@@ -140,13 +140,13 @@ export function createRenderer(
       }
     }
 
-    const roots = (plan.roots ?? context.children).map(node =>
-      context.node(node)
-    )
+    function owned(node: Node) {
+      context.indexOf(node)
+      return node
+    }
 
-    const omitted = new Set(
-      [...(plan.omittedNodes ?? [])].map(node => context.node(node))
-    )
+    const roots = (plan.roots ?? context.children).map(owned)
+    const omitted = new Set([...(plan.omittedNodes ?? [])].map(owned))
 
     const replacements = new Map(
       [...(plan.childText ?? [])].map(([node, text]) => {
@@ -154,7 +154,7 @@ export function createRenderer(
           throw new TypeError('Child text must be a string')
         }
 
-        return [context.node(node), text] as const
+        return [owned(node), text] as const
       })
     )
 
@@ -169,12 +169,12 @@ export function createRenderer(
     const resolve = cache.resolve.bind(cache)
 
     const fallback = (value: Node) => {
-      const node = context.node(value)
+      const node = owned(value)
       return asHtml(renderFallback(context.source.slice(node.span)))
     }
 
     function visibleChildren(value: Node): readonly Node[] | string {
-      const node = context.node(value)
+      const node = owned(value)
       const replacement = replacements.get(node)
       if (replacement !== undefined) return replacement
       if (!omitted.size) return node.children
@@ -183,7 +183,7 @@ export function createRenderer(
     }
 
     function renderNode(value: Node, insideLink = false): Html {
-      const node = context.node(value)
+      const node = owned(value)
       if (omitted.has(node)) return asHtml('')
 
       const handler = handlers.get(node.kind)

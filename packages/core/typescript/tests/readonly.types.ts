@@ -28,6 +28,16 @@ export function snapshotTypes(context: Document) {
 
   const opaque = defineNode({ kind: 'opaque', data: () => true })
 
+  const input = {
+    kind: 'text',
+    data: 'hello',
+    children: [],
+    span: { start: 0, end: 5 }
+  }
+  // @ts-expect-error Only a snapshot node can identify a position.
+  context.indexOf(input)
+  context.indexOf(context.resolveNode(input))
+
   const node = context.children[0]!
 
   if (opaque.is(node)) {

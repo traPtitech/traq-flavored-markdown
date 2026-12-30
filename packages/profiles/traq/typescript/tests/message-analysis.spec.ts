@@ -35,11 +35,12 @@ test('empty quote presentation still honors a node-bound child replacement', () 
     children: []
   }
 
+  const document = messageContext({ source: '>', children: [quote] })
+
   expect(
-    createHtmlRenderer().render(
-      messageContext({ source: '>', children: [quote] }),
-      { childText: new Map([[quote, '<replacement>']]) }
-    )
+    createHtmlRenderer().render(document, {
+      childText: new Map([[document.resolveNode(quote), '<replacement>']])
+    })
   ).toBe('<blockquote>\n&lt;replacement&gt;</blockquote>\n')
 })
 
@@ -314,10 +315,7 @@ test('condensed labels come from an overlay while explicit links retain markup',
   const context = document.withSchema(permissiveSchema)
   const analysis = messageRenderPlan(analyzeMessage(context, origin))
 
-  analysis.childText.set(
-    context.node(document.children[0]!.children![0]!),
-    '<img src=x>'
-  )
+  analysis.childText.set(document.children[0]!.children[0]!, '<img src=x>')
 
   expect(createHtmlRenderer().render(context, analysis)).toContain(
     '>&lt;img src=x&gt;</a>'

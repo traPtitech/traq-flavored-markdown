@@ -1,4 +1,4 @@
-import type { DecodedDocument } from './document/input.js'
+import type { DecodedDocument, NodeInput } from './document/input.js'
 import type { DocumentLimits } from './document/limits.js'
 import {
   type DocumentSnapshot,
@@ -53,19 +53,28 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
     return typeof value === 'object' && value !== null && #snapshot in value
   }
 
-  /** Resolve either a caller node or a snapshot node; external nodes are rejected. */
-  node(value: Node): Node<Variant> {
-    return this.nodeAt(this.indexOf(value))
+  /** Translate a codec input object to its immutable snapshot node. */
+  resolveNode(input: NodeInput): Node<Variant> {
+    return this.nodeAt(this.#lookup(input))
   }
 
   get nodeCount() {
     return this.#snapshot.records.length
   }
 
-  indexOf(value: Node): number {
+  #lookup(value: NodeInput): number {
     const id = this.#snapshot.ids.get(value)
     if (id === undefined) {
       throw new TypeError('Node does not belong to this document')
+    }
+
+    return id
+  }
+
+  indexOf(node: Node): number {
+    const id = this.#lookup(node)
+    if (this.#snapshot.records[id]!.node !== node) {
+      throw new DocumentValidationError('Expected an owned snapshot node')
     }
 
     return id
@@ -81,11 +90,12 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   }
 
   *childrenOf(parent?: Node): Generator<Node<Variant>> {
-    const first = parent ? this.indexOf(parent) + 1 : 0
-    const end = parent ? this.subtreeEnd(parent) : this.nodeCount
-    for (let id = first; id < end; id = this.#snapshot.records[id]!.end) {
-      yield this.nodeAt(id)
+    if (parent === undefined) {
+      yield* this.children
+      return
     }
+
+    yield* this.nodeAt(this.indexOf(parent)).children
   }
 
   parentOf(node: Node) {
@@ -138,11 +148,7 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
     node: Node,
     definition: NodeDefinition<Selected>
   ): node is Node & DeepReadonly<Selected> {
-    if (this.#snapshot.records[this.indexOf(node)]!.node !== node) {
-      throw new DocumentValidationError(
-        'Only owned snapshot nodes can be narrowed'
-      )
-    }
+    this.indexOf(node)
 
     if (!this.hasDefinition(definition)) {
       throw new DocumentValidationError(

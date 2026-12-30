@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import sourceFixtures from '../../../../tests/fixtures/source-spans.json' with { type: 'json' }
 import type { Node } from '../src/ast.js'
 import { createDocument } from '../src/document.js'
+import type { NodeInput } from '../src/document/input.js'
 import { SourceEditError } from '../src/errors.js'
 import { createDocumentSchema } from '../src/schema.js'
 import { SourceText } from '../src/source.js'
@@ -190,7 +191,7 @@ test('document contexts own snapshots without freezing or trusting mutable calle
 
   const original = { source: '猫', children: [node] }
   const context = createDocument({ input: original, schema: opaqueSchema })
-  const snapshot = context.node(node)
+  const snapshot = context.resolveNode(node)
   node.data.label = 'changed'
   node.span.end = 0
   original.source = 'x'
@@ -200,17 +201,17 @@ test('document contexts own snapshots without freezing or trusting mutable calle
   expect(context.children).toHaveLength(1)
   expect(Object.isFrozen(node)).toBe(false)
   expect(Object.isFrozen(snapshot.data)).toBe(true)
-  expect(() => context.node({ ...node })).toThrow(/does not belong/)
+  expect(() => context.resolveNode({ ...node })).toThrow(/does not belong/)
 })
 
 test('walking rejects malformed roots after yielding earlier nodes', () => {
-  const first: Node = {
+  const first: NodeInput = {
     children: [],
     kind: 'custom',
     span: { start: 0, end: 1 },
     data: {}
   }
-  const last: Node = {
+  const last: NodeInput = {
     children: [],
     kind: 'custom',
     span: { start: 1, end: 2 },
@@ -220,13 +221,15 @@ test('walking rejects malformed roots after yielding earlier nodes', () => {
     input: { source: 'ab', children: [first, last] },
     schema: opaqueSchema
   })
+  const a = context.resolveNode(first)
+  const b = context.resolveNode(last)
   const sparse = new Array<Node>(3)
-  sparse[0] = first
-  sparse[2] = last
+  sparse[0] = a
+  sparse[2] = b
 
-  for (const roots of [[first, null, last], [first, undefined, last], sparse]) {
+  for (const roots of [[a, null, b], [a, undefined, b], sparse]) {
     const walk = context.walk(roots as Node[])
-    expect(walk.next().value).toBe(context.node(first))
+    expect(walk.next().value).toBe(a)
     expect(() => walk.next()).toThrow(
       new TypeError('Node does not belong to this document')
     )
@@ -234,8 +237,8 @@ test('walking rejects malformed roots after yielding earlier nodes', () => {
 })
 
 test('document context validates the whole tree before a consumer can traverse it', () => {
-  const children: Node[] = []
-  const node: Node = {
+  const children: NodeInput[] = []
+  const node: NodeInput = {
     kind: 'custom',
     span: { start: 0, end: 0 },
     data: {},

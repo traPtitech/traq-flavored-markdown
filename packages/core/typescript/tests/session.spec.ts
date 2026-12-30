@@ -10,8 +10,6 @@ import {
 } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
-import type { Node } from '../src/ast.js'
-
 const opaqueSchema = createDocumentSchema().withUnknownNodes()
 
 test('rendering a link label propagates link context through descendants within one call', () => {
@@ -82,6 +80,13 @@ test('every render plan node must belong to the document before dispatch', () =>
     expect(() => view.render(document, plan)).toThrow(/does not belong/)
   }
 
+  const copy = createDocument({
+    schema,
+    input: { source: input.source, children: document.children }
+  })
+  expect(() => view.render(copy, { roots: document.children })).toThrow(
+    /owned snapshot/
+  )
   expect(calls).toBe(0)
 })
 
@@ -172,7 +177,7 @@ test('fallback preserves BOM and cyclic documents fail before rendering', () => 
       createDocument({ input, schema: opaqueSchema })
     )
   ).toBe('\uFEFFx')
-  const children: Node[] = []
+  const children: NodeInput[] = []
   const cycle = {
     kind: 'cycle',
     data: {},

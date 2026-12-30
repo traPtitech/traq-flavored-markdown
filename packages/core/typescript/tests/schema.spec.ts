@@ -324,8 +324,8 @@ test('cached narrowing accepts only the owned snapshot, never the mutable source
   })
 
   input.data = 42
-  expect(() => context.matches(input, text)).toThrow(/owned snapshot/)
-  const snapshot = context.node(input)
+  expect(() => context.matches(input as never, text)).toThrow(/owned snapshot/)
+  const snapshot = context.resolveNode(input)
   expect(context.matches(snapshot, text)).toBe(true)
   expect(snapshot.data).toBe('before')
 })
@@ -348,7 +348,7 @@ test('narrowing requires snapshot ownership and a validated contract', () => {
     schema: opaqueSchema
   })
 
-  expect(() => document.matches(input, text)).toThrow(/owned snapshot/)
+  expect(() => document.matches(input as never, text)).toThrow(/owned snapshot/)
   expect(() => document.matches(document.nodeAt(0), text)).toThrow(
     /not been validated/
   )
@@ -362,7 +362,11 @@ test('preorder IDs resolve the same children, parents and sibling boundaries', (
     { node: { ...node, span: { start: 1, end: 2 } }, parent: -1, end: 3 }
   ])
   const doc = createDocument({ input, schema: opaqueSchema })
-  const [a, b, c] = [doc.nodeAt(0), doc.nodeAt(1), doc.nodeAt(2)]
+  const a = doc.resolveNode(node)
+  const b = doc.nodeAt(1)
+  const c = doc.nodeAt(2)
+
+  expect(a).toBe(doc.nodeAt(0))
   expect(doc.nodeCount).toBe(3)
   expect(doc.indexOf(a)).toBe(0)
   expect([...doc.childrenOf()]).toEqual([a, c])

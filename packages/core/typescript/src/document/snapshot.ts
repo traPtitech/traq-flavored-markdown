@@ -6,6 +6,7 @@ import type { Node, NodeVariant, Span } from '../tree.js'
 import {
   type DecodedDocument,
   FlatInput,
+  type NodeInput,
   documentField,
   plainRecord
 } from './input.js'
@@ -149,7 +150,7 @@ export interface DocumentSnapshot {
   readonly source: SourceText
   readonly children: readonly Node[]
   readonly records: readonly SnapshotRecord[]
-  readonly ids: Pick<WeakMap<Node, number>, 'get'>
+  readonly ids: Pick<WeakMap<NodeInput, number>, 'get'>
   readonly depth: number
   readonly payloadBytes: number
 }
@@ -182,7 +183,7 @@ export function snapshotDocument(
     parent: number,
     path: string,
     span: Readonly<Span>
-  ) {
+  ): readonly Node[] {
     if (!reader) return empty
 
     if (stack.length >= bound.depth) {
@@ -282,7 +283,7 @@ export function snapshotDocument(
       span,
       data,
       children: enter(next.children, id, path, span)
-    })
+    }) as Node
 
     ids.set(node, id)
     ids.set(snapshot, id)

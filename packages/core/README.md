@@ -157,7 +157,10 @@ usable after the parser is released. Leaves expose an empty `children` array.
 
 - `document.children` contains the roots. `document.walk()` visits nodes in preorder.
 - `document.indexOf(node)`, `nodeAt(index)`, `parentOf(node)`, `previousSiblingOf(node)`
-  and `nextSiblingOf(node)` check membership in the document.
+  and `nextSiblingOf(node)` require a node from the same snapshot.
+- `document.resolveNode(input)` maps an original codec input to its owned node.
+  Use that node for navigation, rendering, payload narrowing and syntax lookup.
+  Schema views share nodes. Decoding the same tree again creates new identities.
 - `document.source.slice(span)` reads a half-open range of UTF-8 bytes.
   `utf16Range(span)` and `byteSpan(range)` translate boundaries for string editing.
 - `document.source.replace(edits)` reports a `SourceEditError` with the edit
