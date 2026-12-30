@@ -1,6 +1,7 @@
 use super::{
     ResolvedRules, RuleId, SyntaxRule,
     block::{BlockDefinition, BlockPolicy, BlockRule},
+    dispatch::Dispatch,
     inline::{InlineDefinition, InlineRule, TextRule},
     plugin::TextFactory,
 };
@@ -21,7 +22,7 @@ struct RuleTables {
     text: Vec<TextRule>,
     block_policy: Option<Arc<dyn BlockPolicy>>,
     text_factory: TextFactory,
-    dispatch: [Vec<usize>; 256],
+    dispatch: Dispatch,
 }
 
 impl CompiledRules {
@@ -43,17 +44,7 @@ impl CompiledRules {
             }
         }
 
-        let mut dispatch = std::array::from_fn(|_| Vec::new());
-
-        for (index, rule) in inline.iter().enumerate() {
-            let markers = rule.markers();
-
-            for (byte, candidates) in dispatch.iter_mut().enumerate() {
-                if markers.is_empty() || markers.contains(&(byte as u8)) {
-                    candidates.push(index);
-                }
-            }
-        }
+        let dispatch = Dispatch::compile(&inline);
 
         Self {
             tables: Arc::new(RuleTables {
@@ -98,7 +89,7 @@ impl CompiledRules {
     }
 
     pub(super) fn inline_candidates(&self, byte: u8) -> &[usize] {
-        &self.tables.dispatch[byte as usize]
+        self.tables.dispatch.candidates(byte)
     }
 }
 

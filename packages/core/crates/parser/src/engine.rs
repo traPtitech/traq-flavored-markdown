@@ -2,6 +2,7 @@ pub mod block;
 mod build_error;
 mod builder;
 mod compiled;
+mod dispatch;
 mod error;
 pub mod inline;
 mod limits;
