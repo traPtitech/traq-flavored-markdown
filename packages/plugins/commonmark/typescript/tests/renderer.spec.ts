@@ -100,6 +100,20 @@ test('display defaults resolve undefined before HTML and link handlers run', () 
       createDocument({ schema, input: unsafe })
     )
   ).toBe('x')
+
+  for (const policy of [
+    () => Promise.resolve(false),
+    () => Promise.reject(new Error('rejected')),
+    () => 'false',
+    () => ({ then: () => false })
+  ]) {
+    const validateLink = policy as unknown as () => boolean
+    expect(() =>
+      createHtmlRenderer({ validateLink }).render(
+        createDocument({ schema, input: unsafe })
+      )
+    ).toThrow(/URL policy/)
+  }
 })
 
 test('rejected images use the link policy and escape their labels and attributes', () => {
@@ -123,6 +137,13 @@ test('rejected images use the link policy and escape their labels and attributes
       }
     ]
   }
+
+  expect(() =>
+    createHtmlRenderer({
+      // @ts-expect-error JavaScript policies can return a promise.
+      validateImage: async () => false
+    }).render(createDocument({ schema, input: document }))
+  ).toThrow(/URL policy/)
 
   expect(
     createHtmlRenderer({

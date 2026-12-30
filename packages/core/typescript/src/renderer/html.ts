@@ -1,3 +1,19 @@
+import { assertSynchronous } from '../validation.js'
+
+export function evaluateUrlPolicy(
+  policy: (destination: string) => boolean,
+  destination: string
+): boolean {
+  const decision = policy(destination)
+  assertSynchronous(decision, 'URL policy must be synchronous')
+
+  if (typeof decision !== 'boolean') {
+    throw new TypeError('URL policy must return a boolean')
+  }
+
+  return decision
+}
+
 const escapes: Record<string, string> = {
   '&': '&amp;',
   '<': '&lt;',

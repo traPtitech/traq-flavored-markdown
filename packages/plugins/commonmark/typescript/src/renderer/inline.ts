@@ -1,3 +1,4 @@
+import { evaluateUrlPolicy } from '@traq-flavored-markdown/core/html'
 import {
   type RenderContext,
   type RenderHandlers,
@@ -70,7 +71,7 @@ export function registerInlineHandlers(
 
   handlers.add(definitions.Image, (node, ctx) => {
     const { destination, title } = node.data
-    if (validateImage(destination)) {
+    if (evaluateUrlPolicy(validateImage, destination)) {
       const alt = imageLabelText(node, ctx)
       return ctx.voidElement('img', { src: destination, alt, title }, xhtmlOut)
     }

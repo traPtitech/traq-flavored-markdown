@@ -1,3 +1,5 @@
+import { evaluateUrlPolicy } from './html.js'
+
 type Policy = (destination: string) => boolean
 
 /** A prepared message shares decisions only across its own renderings. */
@@ -15,7 +17,7 @@ export class RenderCache {
     const prior = values.get(destination)
     if (prior !== undefined) return prior
 
-    const value = policy(destination)
+    const value = evaluateUrlPolicy(policy, destination)
     values.set(destination, value)
     return value
   }

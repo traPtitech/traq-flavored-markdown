@@ -20,7 +20,8 @@ export type Synchronous<T> = T &
     : never)
 
 export function assertSynchronous<T>(
-  value: T
+  value: T,
+  message = 'Output transforms must be synchronous'
 ): asserts value is Synchronous<T> {
   if (
     value !== null &&
@@ -35,7 +36,7 @@ export function assertSynchronous<T>(
       // A plain thenable lacks the internal Promise slots.
     }
 
-    throw new TypeError('Output transforms must be synchronous')
+    throw new TypeError(message)
   }
 }
 

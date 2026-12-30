@@ -152,6 +152,18 @@ function link(
   }
 }
 
+test('analysis rejects asynchronous link policies before preparing resource cards', () => {
+  const document = messageContext({
+    source: file,
+    children: [link('linkify', file, 0)]
+  })
+
+  expect(() =>
+    // @ts-expect-error A JavaScript caller may return a promise.
+    analyzeMessage(document, origin, async () => false)
+  ).toThrow(/URL policy/)
+})
+
 test('nested rendering restores the outer link decisions', () => {
   const document = messageContext({
     source: file,

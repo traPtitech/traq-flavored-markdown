@@ -1,5 +1,8 @@
 import type { Document, Node } from '@traq-flavored-markdown/core'
-import { validateLink as defaultLinkPolicy } from '@traq-flavored-markdown/core/html'
+import {
+  validateLink as defaultLinkPolicy,
+  evaluateUrlPolicy
+} from '@traq-flavored-markdown/core/html'
 import type {
   LinkDestination,
   LinkForm
@@ -87,7 +90,7 @@ export function analyzeMessage(
   )) {
     if (document.matches(node, definitions.Link)) {
       const { destination, form } = node.data
-      if (!validateLink(destination.url)) continue
+      if (!evaluateUrlPolicy(validateLink, destination.url)) continue
 
       const value = parseResourceLink(destination.url, origin)
       if (!value) continue
