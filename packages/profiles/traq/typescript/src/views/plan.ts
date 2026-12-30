@@ -1,67 +1,89 @@
 import type { Node } from '@traq-flavored-markdown/core'
 
-import {
-  type MessageAnalysis,
-  trailingParagraph,
-  trailingStandaloneLink
-} from '../messages/analysis.js'
+import type { MessageAnalysis } from '../messages/analysis.js'
 import { resourceLabels } from '../messages/labels.js'
 import type { MessageRenderOptions } from '../renderer/types.js'
 
-/** Build view choices from a reusable semantic result. */
+type Labels = Readonly<{ file: string; message: string }>
+
+/** Only the final run of one resource kind, or the full card suffix, can be hidden. */
+function createSuffixSelector({ trailingLinks }: MessageAnalysis) {
+  const end = trailingLinks.length
+  const last = trailingLinks.at(-1)?.target.type
+  if (!last || last === 'url') return () => end
+
+  let sameKindStart = end
+  while (
+    sameKindStart &&
+    trailingLinks[sameKindStart - 1]!.target.type === last
+  ) {
+    sameKindStart--
+  }
+
+  let cardsStart = sameKindStart
+  while (cardsStart && trailingLinks[cardsStart - 1]!.target.type !== 'url') {
+    cardsStart--
+  }
+
+  return ({ omitTrailingLinks }: MessageRenderOptions = {}) => {
+    if (!omitTrailingLinks) return cardsStart
+    if (!omitTrailingLinks.includes(last)) return end
+
+    return omitTrailingLinks.includes(last === 'file' ? 'message' : 'file')
+      ? cardsStart
+      : sameKindStart
+  }
+}
+
+function omittedSuffix(
+  { document, trailingLinks }: MessageAnalysis,
+  start: number
+) {
+  const omitted = new Set<Node>()
+
+  for (let i = start; i < trailingLinks.length; i++) {
+    const { node } = trailingLinks[i]!
+    const previous = document.previousSiblingOf(node)
+    if (previous) omitted.add(previous)
+
+    omitted.add(node)
+  }
+
+  const first = trailingLinks[start]
+  if (first) {
+    const paragraph = document.parentOf(first.node)!
+
+    for (
+      let next = document.nextSiblingOf(paragraph);
+      next;
+      next = document.nextSiblingOf(next)
+    ) {
+      omitted.add(next)
+    }
+  }
+
+  return omitted
+}
+
 export function messageRenderPlan(
   analysis: MessageAnalysis,
-  labels: Readonly<{ file: string; message: string }> = resourceLabels,
-  { omitTrailingLinks = ['file', 'message'] }: MessageRenderOptions = {}
+  labels: Labels = resourceLabels,
+  choices?: MessageRenderOptions
 ) {
-  const children = analysis.document.children
-  const omittedNodes = new Set<Node>()
+  const omittedNodes = omittedSuffix(
+    analysis,
+    createSuffixSelector(analysis)(choices)
+  )
   const childText = new Map<Node, string>()
 
-  for (const [node, { target, form }] of analysis.links) {
-    if (target.type === 'file') {
-      childText.set(node, labels.file)
-    } else if (target.type === 'message' && form === 'linkify') {
-      childText.set(node, labels.message)
+  for (const { node, target, form } of analysis.links) {
+    if (
+      target.type === 'file' ||
+      (target.type === 'message' && form === 'linkify')
+    ) {
+      childText.set(node, labels[target.type])
     }
   }
 
-  const paragraph = trailingParagraph(analysis.document)
-
-  if (paragraph) {
-    let end = paragraph.children.length
-
-    while (end > 0) {
-      const link = trailingStandaloneLink(
-        paragraph.children,
-        analysis.links,
-        end
-      )
-      if (
-        !link ||
-        link.target.type === 'url' ||
-        !omitTrailingLinks.includes(link.target.type)
-      ) {
-        break
-      }
-
-      end = link.from
-    }
-
-    if (end < paragraph.children.length) {
-      for (const node of paragraph.children.slice(end)) {
-        omittedNodes.add(node)
-      }
-
-      for (const node of children.slice(paragraph.index + 1)) {
-        omittedNodes.add(node)
-      }
-    }
-  }
-
-  return {
-    roots: children.filter(node => !omittedNodes.has(node)),
-    omittedNodes,
-    childText
-  }
+  return { roots: analysis.document.children, omittedNodes, childText }
 }

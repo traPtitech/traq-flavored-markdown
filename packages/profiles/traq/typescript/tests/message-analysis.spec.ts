@@ -222,7 +222,13 @@ test('resource identity includes its kind when file and message UUIDs coincide',
     ]
   })
 
-  expect(analyzeMessage(document, origin).resourceLinks).toEqual([
+  const analysis = analyzeMessage(document, origin)
+  expect(Object.isFrozen(analysis.links)).toBe(true)
+  expect(Object.isFrozen(analysis.trailingLinks)).toBe(true)
+  expect(analysis.trailingLinks).toEqual(analysis.links)
+  expect(analysis.links[0]!.node).toBe(document.nodeAt(1))
+
+  expect(analysis.resourceLinks).toEqual([
     { type: 'file', id },
     { type: 'message', id }
   ])

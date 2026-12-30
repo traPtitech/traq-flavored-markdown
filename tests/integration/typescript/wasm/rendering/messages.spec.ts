@@ -458,6 +458,36 @@ test('the prepared view chooses a trailing suffix without changing its resources
   )
 })
 
+test('trailing choices stop at another card type or an ordinary URL', () => {
+  const external = 'https://example.org/page'
+  const source = [file, external, quote, file, file].join('\n')
+  const prepared = view.prepare(parser.parse(source))
+
+  for (const render of [prepared.renderStandard, prepared.renderCondensed]) {
+    const links = (markup: string) =>
+      Array.from(markup.matchAll(/href="([^"]+)"/g), match => match[1])
+
+    expect(links(render())).toEqual([file, external])
+    expect(links(render({ omitTrailingLinks: ['file'] }))).toEqual([
+      file,
+      external,
+      quote
+    ])
+    expect(links(render({ omitTrailingLinks: ['message'] }))).toEqual([
+      file,
+      external,
+      quote,
+      file,
+      file
+    ])
+    expect(render({ omitTrailingLinks: ['message', 'file', 'file'] })).toBe(
+      render()
+    )
+  }
+
+  expect(prepared.resourceLinks).toHaveLength(5)
+})
+
 test('only standalone trailing card links and their preceding breaks are omitted', () => {
   for (const [url, card] of [
     [file, { type: 'file', id: fileId }],

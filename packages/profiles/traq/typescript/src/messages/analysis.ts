@@ -12,7 +12,7 @@ import { definitions, names } from '../nodes.js'
 import { type TraqLink, parseResourceLink } from './resource-links.js'
 
 export type MessageResourceLink =
-  | TraqLink
+  | Readonly<TraqLink>
   | {
       readonly type: 'url'
       readonly form: LinkForm
@@ -20,6 +20,7 @@ export type MessageResourceLink =
     }
 
 export interface MessageLink {
+  readonly node: Node
   readonly target: MessageResourceLink
   readonly form: LinkForm
 }
@@ -27,52 +28,53 @@ export interface MessageLink {
 /** Semantic targets; presentation overlays are built independently by each view. */
 export interface MessageAnalysis {
   readonly document: Document
-  readonly links: ReadonlyMap<Node, MessageLink>
+  readonly links: readonly MessageLink[]
+  /** Contiguous standalone links at the end, in source order. */
+  readonly trailingLinks: readonly MessageLink[]
   readonly resourceLinks: readonly MessageResourceLink[]
   readonly endsWithStandaloneLink: boolean
 }
 
-export function trailingParagraph(document: Document) {
-  const { children } = document
-  let index = children.length - 1
-
-  while (children[index]?.kind === names.BlankLine) index--
-
-  const paragraph = children[index]
-  if (paragraph?.kind !== names.Paragraph || !paragraph.children) return
-
-  return { index, children: paragraph.children }
-}
-
-/** Inspect the last line of a paragraph prefix, including its leading break. */
-export function trailingStandaloneLink(
-  children: readonly Node[],
-  links: ReadonlyMap<Node, MessageLink>,
-  end = children.length
+function trailingLinks(
+  document: Document,
+  links: ReadonlyMap<Node, MessageLink>
 ) {
-  const node = children[end - 1]
-  if (!node) return
+  const roots = document.children
+  let index = roots.length - 1
 
-  const link = links.get(node)
-  if (link?.form !== 'linkify') return
+  while (roots[index]?.kind === names.BlankLine) index--
 
-  if (
-    link.target.type === 'url' &&
-    link.target.destination.kind === 'bareDomain'
-  ) {
-    return
+  const paragraph = roots[index]
+  const result: MessageLink[] = []
+
+  if (paragraph?.kind === names.Paragraph) {
+    const { children } = paragraph
+
+    for (let i = children.length - 1; i >= 0; i -= 2) {
+      const link = links.get(children[i]!)
+      if (!link || link.form !== 'linkify') break
+
+      if (
+        link.target.type === 'url' &&
+        link.target.destination.kind === 'bareDomain'
+      ) {
+        break
+      }
+
+      const previous = children[i - 1]
+      if (
+        previous &&
+        previous.kind !== names.Softbreak &&
+        previous.kind !== names.Hardbreak
+      ) {
+        break
+      }
+
+      result.push(link)
+    }
   }
 
-  const previous = children[end - 2]
-  if (
-    previous &&
-    previous.kind !== names.Softbreak &&
-    previous.kind !== names.Hardbreak
-  ) {
-    return
-  }
-
-  return { target: link.target, from: previous ? end - 2 : end - 1 }
+  return Object.freeze(result.reverse())
 }
 
 /** Analyze each visible link once without making rendering choices. */
@@ -106,20 +108,20 @@ export function analyzeMessage(
       const target = Object.freeze(
         value.type === 'url' ? { type: value.type, form, destination } : value
       )
-      links.set(node, Object.freeze({ target, form }))
+      links.set(node, Object.freeze({ node, target, form }))
 
       resourceLinks.push(target)
     }
   }
 
-  const paragraph = trailingParagraph(document)
+  const trailing = trailingLinks(document, links)
 
   return Object.freeze({
     document,
-    links,
+    links: Object.freeze(Array.from(links.values())),
+    trailingLinks: trailing,
     resourceLinks: Object.freeze(resourceLinks),
-    endsWithStandaloneLink:
-      !!paragraph && !!trailingStandaloneLink(paragraph.children, links)
+    endsWithStandaloneLink: trailing.length > 0
   })
 }
 
