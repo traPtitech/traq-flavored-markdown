@@ -1,6 +1,6 @@
 use markdown_parser::rules::inline::{DelimiterPolicy, InlineInput, InlineMatch};
 use markdown_parser::{AnyPayload, ParseError, rules::Budget};
-pub use markdown_syntax::delimiters::{paired, paired_rule, punctuation, whitespace};
+use markdown_syntax::delimiters::paired;
 use std::num::NonZeroUsize;
 
 pub(super) fn emphasis(

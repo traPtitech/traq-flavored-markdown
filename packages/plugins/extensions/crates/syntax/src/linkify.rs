@@ -65,7 +65,7 @@ fn inline_rule() -> InlineRule {
             }));
         }
 
-        markdown_syntax::delimiters::angle_autolink(input, budget, |value, span| {
+        markdown_syntax::inline::angle_autolink(input, budget, |value, span| {
             let destination = recognize::destination(value)?;
 
             Some(make_link(

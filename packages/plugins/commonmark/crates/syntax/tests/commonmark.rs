@@ -234,3 +234,32 @@ fn code_info_is_decoded_once_before_rendering() {
         "<pre><code class=\"language-a+b&amp;amp;\">body\n</code></pre>\n"
     );
 }
+
+#[test]
+fn code_padding_is_normalized_only_in_the_payload() {
+    let parser = parser();
+
+    for (raw, expected) in [
+        ("\n猫\n犬 ", "猫 犬"),
+        (" \n ", "   "),
+        ("\n", " "),
+        (" \t ", "\t"),
+        ("  猫  ", " 猫 "),
+    ] {
+        let source = format!("``{raw}``");
+        let parsed = parser.parse_inline_with_syntax(&source).unwrap();
+        let node = parsed.document().children().next().unwrap();
+        let code = node
+            .payload::<markdown_commonmark_contracts::InlineCode>()
+            .unwrap();
+
+        assert_eq!(code.literal, expected);
+        let syntax = parsed.syntax_for(node).unwrap();
+        let [content] = syntax.content.as_slice() else {
+            panic!("expected one content span");
+        };
+
+        assert_eq!(&source[content.start..content.end], raw);
+        assert_eq!(syntax.markers.len(), 2);
+    }
+}

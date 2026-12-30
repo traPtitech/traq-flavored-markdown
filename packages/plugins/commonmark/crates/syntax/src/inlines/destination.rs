@@ -1,9 +1,10 @@
-use super::{entities::unescape, url};
+use super::entities::unescape;
 use markdown_commonmark_contracts::{LinkDestination, LinkDestinationKind};
 use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
 use markdown_parser::source::Cursor;
 use markdown_parser::source::ViewOffset;
+use markdown_syntax::url;
 
 pub(super) struct ParsedDestination {
     pub end: usize,

@@ -1,4 +1,5 @@
 use super::entities::decode_entity;
+use markdown_syntax::inline::delimited_syntax;
 
 use markdown_parser::AnyPayload;
 use markdown_parser::ParseError;
@@ -87,8 +88,7 @@ pub(super) fn code(
     budget: &mut Budget,
 ) -> Result<Option<InlineMatch>, ParseError> {
     let pos = input.position;
-    let source = &input.source.text();
-    let bytes = source.as_bytes();
+    let bytes = input.source.text().as_bytes();
 
     let mut open_end = pos;
 
@@ -101,26 +101,27 @@ pub(super) fn code(
         return Ok(Some(InlineMatch::literal(open_end)));
     };
 
-    let mut literal = source[open_end.get()..start].replace('\n', " ");
+    let closing = input.source.range(start..end)?;
+    let content = open_end..closing.start;
+    let raw = &input.source[content.clone()];
 
-    if literal.starts_with(' ') && literal.ends_with(' ') && literal.bytes().any(|b| b != b' ') {
-        literal = literal[1..literal.len() - 1].into();
-    }
+    // Newlines count as spaces for the one-character padding rule.
+    let padding = [' ', '\n'];
+    let trimmed = if raw.starts_with(padding)
+        && raw.ends_with(padding)
+        && !raw.trim_start_matches(padding).is_empty()
+    {
+        &raw[1..raw.len() - 1]
+    } else {
+        raw
+    };
+
+    let literal = trimmed.replace('\n', " ");
 
     Ok(Some(InlineMatch::leaf_with_syntax(
-        input.source.offset(end)?,
+        closing.end,
         AnyPayload::new(markdown_commonmark_contracts::InlineCode { literal }),
-        input.source.syntax(
-            &[open_end..input.source.offset(start)?],
-            &[
-                (markdown_parser::syntax::MarkerKind::Open, pos..open_end),
-                (
-                    markdown_parser::syntax::MarkerKind::Close,
-                    input.source.range(start..end)?,
-                ),
-            ],
-            budget,
-        )?,
+        delimited_syntax(input, content, closing.end, budget)?,
     )))
 }
 

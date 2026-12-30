@@ -1,9 +1,8 @@
 mod basic;
 pub(crate) mod destination;
-pub mod emphasis;
+mod emphasis;
 pub mod entities;
 pub mod links;
-pub mod url;
 
 use crate::rules;
 use markdown_parser::rules::inline::InlineRule;

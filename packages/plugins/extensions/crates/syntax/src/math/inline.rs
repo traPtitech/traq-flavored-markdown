@@ -1,9 +1,10 @@
 use super::InlineMath;
 
-use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
 use markdown_parser::rules::inline::InlineInput;
 use markdown_parser::rules::inline::InlineMatch;
+use markdown_parser::{AnyPayload, ParseError};
+use markdown_syntax::inline::delimited_syntax;
 
 pub(super) fn parse(
     input: &InlineInput<'_>,
@@ -33,21 +34,15 @@ pub(super) fn parse(
                 return Ok(Some(InlineMatch::literal(pos + 1)));
             }
 
+            let content = pos + 1..end;
             let data = InlineMath {
-                tex: input.source[pos + 1..end].into(),
+                tex: input.source[content.clone()].into(),
             };
 
             return Ok(Some(InlineMatch::leaf_with_syntax(
                 end + 1,
-                markdown_parser::AnyPayload::new(data),
-                input.source.syntax(
-                    &[pos + 1..end],
-                    &[
-                        (markdown_parser::syntax::MarkerKind::Open, pos..pos + 1),
-                        (markdown_parser::syntax::MarkerKind::Close, end..end + 1),
-                    ],
-                    budget,
-                )?,
+                AnyPayload::new(data),
+                delimited_syntax(input, content, end + 1, budget)?,
             )));
         }
 

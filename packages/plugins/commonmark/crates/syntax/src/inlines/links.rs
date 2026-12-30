@@ -1,9 +1,7 @@
-use super::{
-    destination::{ParsedDestination, destination},
-    url,
-};
+use super::destination::{ParsedDestination, destination};
 use crate::references;
 use markdown_commonmark_contracts::{LinkDestination, LinkDestinationKind, LinkForm};
+use markdown_syntax::url;
 
 use markdown_parser::AnyPayload;
 use markdown_parser::NodeInput;
@@ -164,20 +162,20 @@ pub fn autolink(
     input: &InlineInput<'_>,
     budget: &mut Budget,
 ) -> Result<Option<InlineMatch>, ParseError> {
-    markdown_syntax::delimiters::angle_autolink(input, budget, |value, span| {
-        let (kind, destination) = if email(value) {
-            (LinkDestinationKind::Email, format!("mailto:{value}"))
+    markdown_syntax::inline::angle_autolink(input, budget, |value, span| {
+        let (kind, url) = if email(value) {
+            (
+                LinkDestinationKind::Email,
+                url::encode(&format!("mailto:{value}")),
+            )
         } else if valid_scheme(value) {
-            (LinkDestinationKind::Absolute, value.into())
+            (LinkDestinationKind::Absolute, url::encode(value))
         } else {
             return None;
         };
 
         let link = markdown_commonmark_contracts::Link {
-            destination: LinkDestination {
-                kind,
-                url: url::encode(&destination),
-            },
+            destination: LinkDestination { kind, url },
             title: None,
             form: LinkForm::Autolink,
         };

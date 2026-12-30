@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod delimiters;
+pub mod inline;
 pub mod url;
 
 /// Context for block rules that cooperate with container parsers.
