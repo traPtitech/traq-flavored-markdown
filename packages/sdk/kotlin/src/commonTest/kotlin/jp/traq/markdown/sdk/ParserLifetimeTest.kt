@@ -198,6 +198,28 @@ class ParserLifetimeTest {
     }
 
     @Test
+    fun closingASiblingDuringShutdownReleasesEveryBackendOnce() {
+        val runtime = testBinding.openRuntime()
+        val events = mutableListOf<String>()
+        lateinit var sibling: CompiledGrammar
+
+        runtime.openGrammar {
+            TestBackend(release = {
+                events.add("first")
+                sibling.close()
+            })
+        }
+
+        sibling = runtime.openGrammar { TestBackend(release = { events.add("second") }) }
+        val last = runtime.openGrammar { TestBackend(release = { events.add("last") }) }
+
+        runtime.close()
+        runtime.close()
+        assertEquals(listOf("first", "second", "last"), events)
+        assertFailsWith<IllegalStateException> { last.withOutput(ast) }
+    }
+
+    @Test
     fun failedReleaseDoesNotSkipOtherHandlesOrHideTheFirstFailure() {
         val parserError = IllegalArgumentException("parser")
         val grammarError = IllegalStateException("grammar")

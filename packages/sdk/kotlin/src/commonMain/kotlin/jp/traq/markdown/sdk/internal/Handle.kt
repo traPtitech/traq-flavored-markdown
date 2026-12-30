@@ -12,7 +12,7 @@ internal class Handle<T : AutoCloseable>(
     private val parent: Handle<*>? = null,
 ) : AutoCloseable {
     private val lock = SynchronizedObject()
-    private val children = mutableSetOf<Handle<*>>()
+    private var children: MutableSet<Handle<*>>? = null
 
     @Volatile
     private var active: T? = backend
@@ -48,7 +48,8 @@ internal class Handle<T : AutoCloseable>(
             try {
                 // The factory can reenter close() while it owns the lock.
                 checkOpen()
-                Handle(backend, limits, this).also { children.add(it) }
+                val owned = children ?: mutableSetOf<Handle<*>>().also { children = it }
+                Handle(backend, limits, this).also { owned.add(it) }
             } catch (error: Throwable) {
                 runCatching { backend.close() }.exceptionOrNull()?.let(error::addSuppressed)
                 throw error
@@ -65,7 +66,7 @@ internal class Handle<T : AutoCloseable>(
     }
 
     private fun detach(child: Handle<*>) {
-        synchronized(lock) { children.remove(child) }
+        synchronized(lock) { children?.remove(child) }
     }
 
     // Parent shutdown always acquires locks from the owner towards its children.
@@ -74,6 +75,10 @@ internal class Handle<T : AutoCloseable>(
     private fun releaseActive() {
         val backend = active ?: return
         active = null
+
+        // A backend may close a sibling while the owner is draining its children.
+        val pending = children.orEmpty()
+        children = null
         var failure: Throwable? = null
 
         fun releaseOne(close: () -> Unit) {
@@ -85,11 +90,10 @@ internal class Handle<T : AutoCloseable>(
             }
         }
 
-        for (child in children) {
+        for (child in pending) {
             releaseOne { child.release() }
         }
 
-        children.clear()
         releaseOne { backend.close() }
         failure?.let { throw it }
     }

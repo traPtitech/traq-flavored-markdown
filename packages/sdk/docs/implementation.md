@@ -149,6 +149,10 @@ Return engine errors in the shared JSON envelope. Release native resources
 in `close()` and clean up partially opened handles if the factory fails.
 If a factory closes its parent before returning a backend, the SDK closes
 the returned backend and fails the operation with `IllegalStateException`.
+During shutdown, the owner detaches its child list before closing backends.
+A backend can close a sibling while the owner continues releasing the
+remaining children. The first release failure retains later failures as
+suppressed exceptions.
 
 - For native outputs, implement `GrammarBackend.prepare(options)`. The SDK
   supplies the selected document and syntax flags and ordered jobs once.
