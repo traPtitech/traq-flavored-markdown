@@ -11,7 +11,6 @@ use std::{any::TypeId, collections::HashMap};
 struct Entry {
     name: String,
     borrow: fn(&AnyPayload) -> Option<&dyn erased_serde::Serialize>,
-    from_value: fn(serde_json::Value) -> serde_json::Result<AnyPayload>,
     decode: fn(Fields<'_>) -> serde_json::Result<AnyPayload>,
 }
 
@@ -36,11 +35,6 @@ impl Codec {
             .get(name)
             .and_then(|id| self.entries.get(id))
             .ok_or_else(|| Error::new(ErrorKind::UnknownContract { name: name.into() }))
-    }
-
-    pub fn decode_payload(&self, name: &str, value: serde_json::Value) -> Result<AnyPayload> {
-        let entry = self.contract(name)?;
-        Ok((entry.from_value)(value)?)
     }
 
     pub fn payload_for_encoding<'a>(
@@ -78,7 +72,6 @@ impl Codec {
             Entry {
                 name,
                 borrow: |kind| kind.downcast_ref::<T>().map(|value| value as _),
-                from_value: |data| serde_json::from_value::<T>(data).map(AnyPayload::new),
                 decode: |fields| fields.deserialize_into::<T>().map(AnyPayload::new),
             },
         );
