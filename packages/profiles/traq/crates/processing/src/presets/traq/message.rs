@@ -1,7 +1,7 @@
 //! Source-preserving message text and attachment/citation extraction from one AST.
 use super::labels;
 use crate::links::{Target, TraqUrlClassifier};
-use markdown_ast::{Node, Span};
+use markdown_ast::Span;
 use markdown_commonmark_contracts::{Link, LinkForm};
 use markdown_traq_contracts::{Embedding, EmbeddingKind, Reference};
 
@@ -10,6 +10,17 @@ pub struct Message {
     pub source_text: String,
     pub attachments: Vec<String>,
     pub citations: Vec<String>,
+}
+
+impl Message {
+    fn record(&mut self, target: Target) {
+        let ids = match target.kind {
+            EmbeddingKind::File => &mut self.attachments,
+            EmbeddingKind::Message => &mut self.citations,
+        };
+
+        ids.push(target.id.to_string());
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -31,56 +42,18 @@ impl Extractor {
         markdown_extractor::collect(document, &mut collector)?;
         collector.finish(document.source())
     }
+}
 
-    fn observe<'a>(
-        &self,
-        node: Node<'a>,
-        source: &str,
-        message: &mut Message,
-        edits: &mut Vec<(Span, &'a str)>,
-    ) {
-        if let Some(reference) = node.payload::<Reference>() {
-            if reference.id.canonical().is_some() {
-                edits.push((node.span(), reference.label.as_str()));
-            }
-        } else if let Some(embedding) = node.payload::<Embedding>() {
-            if let Some(id) = embedding.id.canonical() {
-                let label = labels::DEFAULT.for_embedding(embedding.kind);
+fn link_span(span: Span, source: &str) -> Span {
+    let raw = &source[span.start..span.end];
 
-                match embedding.kind {
-                    EmbeddingKind::File => message.attachments.push(id.to_string()),
-                    EmbeddingKind::Message => message.citations.push(id.to_string()),
-                }
-
-                edits.push((node.span(), label));
-            }
-        } else if let Some(link) = node.payload::<Link>()
-            && let Some(target) = self.links.classify_link(link)
-        {
-            let label = labels::DEFAULT.for_target(&target);
-
-            match target {
-                Target::File { id } => message.attachments.push(id),
-                Target::Message { id } => message.citations.push(id),
-            }
-
-            // Explicit labels and reference definitions retain their Markdown source.
-            // Bare and angle-bracket links are the source notation for embedded URLs.
-            if link.form != LinkForm::Explicit {
-                let raw = &source[node.span().start..node.span().end];
-
-                let span = if raw.starts_with('<') && raw.ends_with('>') {
-                    Span {
-                        start: node.span().start + 1,
-                        end: node.span().end - 1,
-                    }
-                } else {
-                    node.span()
-                };
-
-                edits.push((span, label));
-            }
+    if raw.starts_with('<') && raw.ends_with('>') {
+        Span {
+            start: span.start + 1,
+            end: span.end - 1,
         }
+    } else {
+        span
     }
 }
 
@@ -117,8 +90,29 @@ impl<'a> markdown_extractor::Collector<'a> for Collector<'a, '_> {
     ) -> crate::Result<()> {
         let (node, source) = (context.visit.node, context.source);
 
-        self.policy
-            .observe(node, source, &mut self.message, &mut self.edits);
+        if let Some(reference) = node.payload::<Reference>() {
+            if reference.id.canonical().is_some() {
+                self.edits.push((node.span(), reference.label.as_str()));
+            }
+        } else if let Some(embedding) = node.payload::<Embedding>()
+            && let Some(target) = Target::from_embedding(embedding)
+        {
+            self.message.record(target);
+            self.edits
+                .push((node.span(), labels::DEFAULT.for_kind(target.kind)));
+        } else if let Some(link) = node.payload::<Link>()
+            && let Some(target) = self.policy.links.classify_link(link)
+        {
+            self.message.record(target);
+
+            // Preserve authored labels and reference definitions in explicit Markdown.
+            if link.form != LinkForm::Explicit {
+                self.edits.push((
+                    link_span(node.span(), source),
+                    labels::DEFAULT.for_kind(target.kind),
+                ));
+            }
+        }
 
         Ok(())
     }

@@ -211,5 +211,17 @@
     "origin": "https://q.example.test",
     "url": "https://q.example.test#/files/abcdef00-0000-0000-0000-000000000001",
     "target": null
+  },
+  {
+    "name": "UUID URN",
+    "origin": "https://q.example.test",
+    "url": "https://q.example.test/files/urn:uuid:ABCDEF00-0000-0000-0000-000000000001",
+    "target": null
+  },
+  {
+    "name": "misplaced UUID hyphen",
+    "origin": "https://q.example.test",
+    "url": "https://q.example.test/messages/ABCDEF0-00000-0000-0000-000000000001",
+    "target": null
   }
 ]

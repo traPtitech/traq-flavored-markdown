@@ -1,6 +1,7 @@
 //! PlainText rendering policy for traQ messages.
 
-use crate::presets::traq::labels::DEFAULT;
+use crate::presets::traq::labels::{DEFAULT, Labels};
+use crate::presets::traq::plain_text;
 use markdown_renderer::Renderer;
 use markdown_traq_contracts::EmbeddingKind;
 use serde::{Deserialize, Serialize};
@@ -51,11 +52,11 @@ impl PlainTextRendererOptions {
             self.line_breaks = None;
         }
 
-        if self.attachment_label.as_deref() == Some(DEFAULT.for_embedding(EmbeddingKind::File)) {
+        if self.attachment_label.as_deref() == Some(DEFAULT.for_kind(EmbeddingKind::File)) {
             self.attachment_label = None;
         }
 
-        if self.citation_label.as_deref() == Some(DEFAULT.for_embedding(EmbeddingKind::Message)) {
+        if self.citation_label.as_deref() == Some(DEFAULT.for_kind(EmbeddingKind::Message)) {
             self.citation_label = None;
         }
 
@@ -72,14 +73,18 @@ pub struct PlainTextRenderer {
 
 impl PlainTextRenderer {
     pub fn new(options: PlainTextRendererOptions) -> crate::Result<Self> {
-        let whitespace = options.whitespace;
-        let line_breaks = options.line_breaks.unwrap_or(whitespace);
-        let preset = crate::presets::traq::plain_text::configured_builder(options)?.build()?;
+        let labels = Labels {
+            attachment: options.attachment_label,
+            citation: options.citation_label,
+        };
+
+        let preset =
+            plain_text::configured_builder(&options.origin, labels, options.spoilers)?.build()?;
 
         Ok(Self {
             renderer: Renderer::new(&preset),
-            whitespace,
-            line_breaks,
+            whitespace: options.whitespace,
+            line_breaks: options.line_breaks.unwrap_or(options.whitespace),
         })
     }
 

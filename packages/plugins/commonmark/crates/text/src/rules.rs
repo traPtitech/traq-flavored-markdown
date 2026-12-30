@@ -1,10 +1,7 @@
-use crate::Options;
+use crate::{ExplicitLinkStyle, Options};
 use markdown_ast::Children;
 use markdown_commonmark_contracts::*;
-use markdown_renderer::Context;
-use markdown_renderer::Output;
-use markdown_renderer::RenderPlugin;
-use markdown_renderer::Result;
+use markdown_renderer::{Context, Output, RenderPlugin, Result};
 
 fn block<T>(_: &T, nodes: Children<'_>, ctx: &Context<'_>, output: &mut Output<'_>) -> Result<()> {
     ctx.children(nodes, output)?;
@@ -32,7 +29,15 @@ pub(crate) fn register(renderer: &mut RenderPlugin, options: Options) -> Result<
     })?;
 
     renderer.on::<Link>(move |link, nodes, context, output| {
-        options.explicit_links.render(link, nodes, context, output)
+        if link.form != LinkForm::Explicit || options.explicit_links == ExplicitLinkStyle::Label {
+            return context.children(nodes, output);
+        }
+
+        output.push("[")?;
+        context.children(nodes, output)?;
+        output.push("](")?;
+        output.push(&link.destination.url)?;
+        output.push(")")
     })?;
 
     renderer.on::<List>(|list, nodes, ctx, output| {

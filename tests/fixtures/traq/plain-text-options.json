@@ -86,5 +86,21 @@
       "citationLabel": ""
     },
     "expected": "[添付ファイル]"
+  },
+  {
+    "source": "[**link**](https://q.example.test/files/ABCDEF00-0000-0000-0000-000000000001) <https://q.example.test/messages/ABCDEF00-0000-0000-0000-000000000001> https://q.example.test/files/ABCDEF00-0000-0000-0000-000000000001",
+    "options": {
+      "origin": "https://q.example.test/",
+      "attachmentLabel": "[file]",
+      "citationLabel": "[quote]"
+    },
+    "expected": "[link](https://q.example.test/files/ABCDEF00-0000-0000-0000-000000000001) [quote] [file]"
+  },
+  {
+    "source": "!{\"type\":\"file\",\"id\":\"invalid\",\"raw\":\"file\"} <https://q.example.test/files/ABCDEF00-0000-0000-0000-000000000001>",
+    "options": {
+      "attachmentLabel": "[file]"
+    },
+    "expected": "!{\"type\":\"file\",\"id\":\"invalid\",\"raw\":\"file\"} https://q.example.test/files/ABCDEF00-0000-0000-0000-000000000001"
   }
 ]
