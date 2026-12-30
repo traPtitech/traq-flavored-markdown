@@ -477,6 +477,16 @@ fn partially_selected_tabs_retain_their_origin_through_further_transformations()
 }
 
 #[test]
+fn expanding_an_already_expanded_view_retains_whole_tabs() {
+    let source = SourceView::new("a\tb\t");
+    let expanded = source.expand_tabs();
+    let repeated = expanded.expand_tabs();
+
+    assert!(Arc::ptr_eq(&expanded.backing, &repeated.backing));
+    assert_eq!(repeated.restore_tabs().text(), source.text());
+}
+
+#[test]
 fn unicode_normalization_and_multiple_tabs_keep_origins_across_nested_views() {
     let source = SourceView::new("😀\tα\r\n>\t\0z");
     let expanded = source.expand_tabs();
@@ -603,6 +613,37 @@ fn view_boundaries_survive_clipped_tabs_and_empty_join_tails() {
         [1, 1, 1, 1, 6, 0]
     );
     assert_eq!(boundaries(&clipped.join(&[]).unwrap()), [5]);
+}
+
+#[test]
+fn joining_overlapping_and_reordered_ranges_keeps_each_selected_boundary() {
+    let source = SourceView::new("a\tb\r\nc\0d").expand_tabs();
+    let offsets = boundaries(&source);
+    let positions: Vec<_> = source
+        .text()
+        .char_indices()
+        .map(|(pos, _)| pos)
+        .chain(std::iter::once(source.text().len()))
+        .collect();
+    let ranges: Vec<_> = (0..positions.len())
+        .flat_map(|start| (start..positions.len()).map(move |end| start..end))
+        .collect();
+
+    for first in &ranges {
+        for second in &ranges {
+            let selections = [first, second].map(|range| {
+                source
+                    .range(positions[range.start]..positions[range.end])
+                    .unwrap()
+            });
+
+            let joined = source.join(&selections).unwrap();
+            let mut expected = offsets[first.clone()].to_vec();
+            expected.extend_from_slice(&offsets[second.start..=second.end]);
+
+            assert_eq!(boundaries(&joined), expected, "{first:?} + {second:?}");
+        }
+    }
 }
 
 #[test]

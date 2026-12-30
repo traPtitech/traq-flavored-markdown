@@ -175,20 +175,6 @@ impl SourceView {
         )
     }
 
-    fn copy_origins(&self, range: Range<usize>, at: usize, origins: &mut SourceMap) {
-        origins.append_from(
-            &self.backing.origins,
-            self.range.start + range.start..self.range.start + range.end,
-            at,
-        );
-    }
-
-    fn character_origin(&self, range: Range<usize>) -> Span {
-        self.backing
-            .origins
-            .character_span(self.range.start + range.start..self.range.start + range.end)
-    }
-
     pub fn join(&self, ranges: &[ViewRange]) -> Result<Self, ParseError> {
         for range in ranges {
             self.check_range(range)?;
@@ -226,7 +212,7 @@ impl SourceView {
         let mut text = String::with_capacity(length);
         let source_end = self.boundary(ranges.last().map_or(0, |range| range.end.get()));
         let mut tabs = vec![];
-        let mut origins = SourceMap::default();
+        let mut projection = self.backing.origins.project(self.range.start);
 
         for range in ranges {
             let range = &(range.start.get()..range.end.get());
@@ -237,11 +223,17 @@ impl SourceView {
                     .map(|tab| start + tab.start - range.start..start + tab.end - range.start),
             );
 
-            self.copy_origins(range.clone(), start, &mut origins);
+            projection.copy(range.clone(), start);
             text.push_str(&self.text()[range.clone()]);
         }
 
-        Self::mapped(self.options.clone(), text, source_end, tabs, origins)
+        Self::mapped(
+            self.options.clone(),
+            text,
+            source_end,
+            tabs,
+            projection.finish(),
+        )
     }
 
     fn tabs_in(&self, range: &Range<usize>) -> impl Iterator<Item = Range<usize>> + '_ {
