@@ -157,6 +157,13 @@ test('text, attributes and separators are escaped once when composing trusted fr
       )
       .join('&lt;&gt;')
   )
+  expect(() =>
+    html.fragment(Promise.reject(new Error('async output')) as never)
+  ).toThrow(/synchronous/)
+  expect(() => html.element('b', Promise.resolve({}) as never)).toThrow(
+    /synchronous/
+  )
+  expect(() => html.element('b', [] as never)).toThrow(/attributes/)
   expect(() => html.element('b onclick', {})).toThrow(/element name/)
   expect(() => html.element('b', { 'x"': 1 })).toThrow(/attribute name/)
   expect(() => html.fragment({} as never)).toThrow(/Html or a string/)
