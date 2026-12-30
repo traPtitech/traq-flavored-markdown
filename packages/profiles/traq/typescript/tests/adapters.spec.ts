@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
 
-import { type MountTarget, dom, trustedHTML } from '../src/adapters/index.js'
+import {
+  type MountTarget,
+  createPresentationAdapters,
+  dom,
+  trustedHTML
+} from '../src/adapters/index.js'
 
 function host() {
   return {
@@ -206,4 +211,56 @@ test('host removal errors preserve hook cleanup failures', () => {
 
   expect(failure.errors).toEqual([cleanupError, removalError])
   mounted.dispose()
+})
+
+test('presentation factories run once and mounting is scoped to the selected serializer', () => {
+  const events: string[] = []
+  const adapters = createPresentationAdapters({
+    createHighlighter({ preClass }) {
+      events.push(preClass)
+      return () => undefined
+    },
+    createMathRenderer(options) {
+      const view = options ? 'condensed' : 'standard'
+      events.push(view)
+      return {
+        html: () => 'html',
+        dom: {
+          render: () => 'placeholder',
+          onMount() {
+            events.push('mount ' + view)
+            return () => {
+              events.push('dispose ' + view)
+            }
+          }
+        }
+      }
+    }
+  })
+
+  const base = dom().onMount(() => {
+    events.push('host')
+  })
+
+  const first = adapters.dom(base)
+  const second = adapters.dom(base)
+
+  expect(first.code).toBe(adapters.html.code)
+  expect(first.math).toBe(second.math)
+  expect(first.math.render).not.toBe(adapters.html.math.render)
+  expect(events).toEqual(['traq-code traq-lang', 'standard', 'condensed'])
+
+  events.length = 0
+  const element = host()
+  first.serialize('first').mount(element)
+  base('next').mount(element).dispose()
+
+  expect(events).toEqual([
+    'host',
+    'mount standard',
+    'mount condensed',
+    'dispose condensed',
+    'dispose standard',
+    'host'
+  ])
 })

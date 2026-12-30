@@ -4,13 +4,13 @@ import { ast, combine } from '@traq-flavored-markdown/traq'
 import { expect, test } from 'bun:test'
 
 import {
+  adapters,
   createHtmlRenderer,
   createMessageRenderers,
   createMessageView,
   defineRenderPlugin,
   definitions,
-  schema,
-  withDefaultAdapters
+  schema
 } from '../../../../support/traq-markdown.ts'
 import { commonParser, grammar, parser } from './setup.js'
 
@@ -21,7 +21,7 @@ const origin = 'https://q.example.test',
 const file = origin + '/files/' + fileId,
   quote = origin + '/messages/' + messageId
 
-const renderers = createMessageRenderers(withDefaultAdapters())
+const renderers = createMessageRenderers(adapters.html)
 const view = createMessageView({ origin, renderers })
 
 test('message renderers capture labels and adapt block math to the selected view', () => {

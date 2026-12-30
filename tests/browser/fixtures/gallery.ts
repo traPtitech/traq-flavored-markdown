@@ -8,21 +8,19 @@ import 'highlight.js/styles/default.css'
 import 'katex/dist/katex.min.css'
 
 import {
+  adapters,
   createHtmlRenderer,
   createMessageRenderers,
-  createMessageView,
-  withDefaultAdapters
+  createMessageView
 } from '../../support/traq-markdown.ts'
 
 const runtime = await createRuntime()
 const parser = runtime.compile(v1).withOutput(ast)
 
-const renderer = createHtmlRenderer(
-  withDefaultAdapters({
-    serialize: dom(),
-    images: { validate: value => value.startsWith('/tests/browser/') }
-  })
-)
+const renderer = createHtmlRenderer({
+  ...adapters.dom(dom()),
+  images: { validate: value => value.startsWith('/tests/browser/') }
+})
 
 const gallery = document.querySelector('#gallery')!
 
@@ -64,7 +62,7 @@ for (const [id, source] of Object.entries(samples)) {
 
 const messages = createMessageView({
   origin: 'https://q.example.test',
-  renderers: createMessageRenderers(withDefaultAdapters({ serialize: dom() }))
+  renderers: createMessageRenderers(adapters.dom(dom()))
 })
 
 const message = parser.parse(

@@ -17,8 +17,9 @@ formula. Indented and fenced code blocks retain their usual interpretation.
 The TypeScript package `@traq-flavored-markdown/plugin-extensions` exports
 `/nodes`, `/renderer`, and `/math`. `createHtmlPlugin({ math })` registers typed HTML
 handlers. With no math adapter supplied, the handlers preserve escaped source.
-Use `createMathRenderer({ output: 'dom' })` from `/math` with its `onMount` hook
-or choose `output: 'html'` for server rendering. The [traQ adapters](../../profiles/traq/README.md#dom-and-trusted-types)
+Call `const math = createMathRenderer()` from `/math` once. Use `math.html` for
+server rendering or pair `math.dom.render` with `math.dom.onMount` for browser
+rendering. The [traQ adapters](../../profiles/traq/README.md#dom-and-trusted-types)
 connect the DOM hook to the serializer. `katex` is an optional peer dependency.
 
 Import `@traq-flavored-markdown/plugin-extensions/index.css` for the base markup

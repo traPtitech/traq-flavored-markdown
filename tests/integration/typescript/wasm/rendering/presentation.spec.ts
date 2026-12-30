@@ -2,11 +2,10 @@ import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
 import * as rendering from '../../../../support/traq-markdown.ts'
-import { withDefaultAdapters } from '../../../../support/traq-markdown.ts'
 import { parser } from './setup.js'
 
 test('traQ presentation combines tables, marks, spoilers, math, and highlighted code', () => {
-  const view = rendering.createHtmlRenderer(withDefaultAdapters())
+  const view = rendering.createHtmlRenderer(rendering.adapters.html)
 
   const source =
     '| left | right |\n| :--- | ---: |\n| **a** | b |\n\n==mark== ~~strike~~ !!secret!! $x$\n\n```js:caption\nconst x = 1\n```'

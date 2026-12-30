@@ -15,7 +15,7 @@ import { expect, test } from 'bun:test'
 import * as traq from '../../../../support/traq-markdown.ts'
 import { commonParser, grammar, parser } from './setup.js'
 
-const math = createMathRenderer({ output: 'html' })
+const math = createMathRenderer().html
 
 test('direct rendering and outputs reject thenables from untyped serializers', () => {
   const serialize = (): unknown => Promise.resolve('html')

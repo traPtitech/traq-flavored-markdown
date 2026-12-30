@@ -108,12 +108,10 @@ const messageOptions: rendering.MessageViewOptions = {
 const messageView: rendering.MessageView =
   rendering.createMessageView(messageOptions)
 
-const rich = rendering.createMessageRenderers(
-  rendering.withDefaultAdapters({
-    serialize: dom(),
-    plugins: { shared: [rendering.defineRenderPlugin(() => {})] }
-  })
-)
+const rich = rendering.createMessageRenderers({
+  ...rendering.adapters.dom(dom()),
+  plugins: { shared: [rendering.defineRenderPlugin(() => {})] }
+})
 rich.standard.render(parser.parse('text')).mount(document.body)
 
 const message = messageView.prepare(parser.parse('text'))
@@ -126,15 +124,23 @@ const trailing: boolean = message.endsWithStandaloneLink
 type Trusted = { readonly trusted: string }
 const policy = { createHTML: (trusted: string): Trusted => ({ trusted }) }
 const trustedOptions: rendering.HtmlRendererOptions<Trusted> = {
+  ...rendering.adapters.html,
   serialize: trustedHTML(policy)
 }
 const trusted: Trusted = grammar
   .withOutput(rendering.createHtmlRenderer(trustedOptions).output)
   .parse('test')
 
+// @ts-expect-error Direct HTML policies cannot install DOM mount hooks.
+rendering.adapters.dom(trustedHTML(policy))
+// @ts-expect-error Policy results must be synchronous even inside mounted content.
+dom({ policy: { createHTML: () => Promise.resolve('later') } })
+
 const domOptions: rendering.MessageViewOptions<RenderedContent<Trusted>> = {
   origin: messageOptions.origin,
-  renderers: rendering.createMessageRenderers({ serialize: dom({ policy }) })
+  renderers: rendering.createMessageRenderers(
+    rendering.adapters.dom(dom({ policy }))
+  )
 }
 const domView = rendering.createMessageView(domOptions)
 const mounted: RenderedContent<Trusted> = grammar

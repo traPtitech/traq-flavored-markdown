@@ -8,7 +8,6 @@ import katex from 'katex'
 type KatexElement = Parameters<typeof katex.render>[1]
 
 export interface MathRendererOptions {
-  output?: 'dom' | 'html'
   maxSize?: number
   macros?: Record<string, string>
 }
@@ -19,25 +18,22 @@ type RenderMath = (
   ctx: RenderContext
 ) => Html
 
-export interface DomMathRenderer extends RenderMath {
-  onMount(host: {
-    querySelectorAll(selector: string): ArrayLike<unknown>
-  }): void
+export interface MathAdapter {
+  readonly html: RenderMath
+  readonly dom: {
+    readonly render: RenderMath
+    onMount(host: {
+      querySelectorAll(selector: string): ArrayLike<unknown>
+    }): void
+  }
 }
 
 let nextId = 0
 
-export function createMathRenderer(
-  options?: MathRendererOptions & { output?: 'dom' }
-): DomMathRenderer
-export function createMathRenderer(
-  options: MathRendererOptions & { output: 'html' }
-): RenderMath
 export function createMathRenderer({
-  output = 'dom',
   maxSize = 100,
   macros
-}: MathRendererOptions = {}): RenderMath | DomMathRenderer {
+}: MathRendererOptions = {}): MathAdapter {
   const defaults = { ...macros }
 
   function settings(displayMode: boolean) {
@@ -54,46 +50,41 @@ export function createMathRenderer({
     }
   }
 
-  const render: RenderMath = (tex, displayMode, ctx) => {
-    const tag = displayMode ? 'p' : 'span'
-    const classes = displayMode ? 'katex-block is-scroll' : undefined
-    let node: Html
+  function expression(tex: string, displayMode: boolean, ctx: RenderContext) {
+    try {
+      const content = html.raw(katex.renderToString(tex, settings(displayMode)))
+      return displayMode
+        ? ctx.element('p', { class: 'katex-block is-scroll' }, content)
+        : content
+    } catch (error) {
+      if (!(error instanceof katex.ParseError)) throw error
 
-    if (output === 'dom') {
-      node = ctx.element(tag, { class: classes, 'data-tfm-math': id }, tex)
-    } else {
-      try {
-        const content = html.raw(
-          katex.renderToString(tex, settings(displayMode))
-        )
-        node = displayMode
-          ? ctx.element(tag, { class: classes }, content)
-          : content
-      } catch (error) {
-        if (!(error instanceof katex.ParseError)) throw error
-
-        node = ctx.element(
-          tag,
-          {
-            class: displayMode
-              ? 'katex-block katex-error is-scroll'
-              : 'katex-error',
-            title: String(error)
-          },
-          tex
-        )
-      }
+      return ctx.element(
+        displayMode ? 'p' : 'span',
+        {
+          class: displayMode
+            ? 'katex-block katex-error is-scroll'
+            : 'katex-error',
+          title: String(error)
+        },
+        tex
+      )
     }
-
-    return displayMode ? html.fragment(node, '\n') : node
   }
 
-  if (output === 'html') return render
-
-  // Find surviving placeholders after wrapping, omission and policy filtering.
+  // Each adapter handles its own surviving placeholders after policy filtering.
   const id = String(++nextId)
+  const placeholder: RenderMath = (tex, displayMode, ctx) =>
+    ctx.element(
+      displayMode ? 'p' : 'span',
+      {
+        class: displayMode ? 'katex-block is-scroll' : undefined,
+        'data-tfm-math': id
+      },
+      tex
+    )
 
-  const onMount: DomMathRenderer['onMount'] = host => {
+  const onMount: MathAdapter['dom']['onMount'] = host => {
     const nodes = host.querySelectorAll('[data-tfm-math="' + id + '"]')
 
     for (const node of Array.from(nodes) as KatexElement[]) {
@@ -111,5 +102,15 @@ export function createMathRenderer({
     }
   }
 
-  return Object.assign(render, { onMount })
+  return Object.freeze({
+    html: withBlockBreak(expression),
+    dom: Object.freeze({ render: withBlockBreak(placeholder), onMount })
+  })
+}
+
+function withBlockBreak(render: RenderMath): RenderMath {
+  return (tex, displayMode, ctx) => {
+    const node = render(tex, displayMode, ctx)
+    return displayMode ? html.fragment(node, '\n') : node
+  }
 }

@@ -209,23 +209,28 @@ import {
   createMessageView
 } from '@traq-flavored-markdown/traq/renderer'
 
-const withAdapters = createPresentationAdapters({
+const adapters = createPresentationAdapters({
   createHighlighter,
   createMathRenderer
 })
 
 function createRichMessages<T>(origin: string, policy: HtmlPolicy<T>) {
-  const renderers = createMessageRenderers(
-    withAdapters({ serialize: dom({ policy }) })
-  )
+  const renderers = createMessageRenderers(adapters.dom(dom({ policy })))
   return createMessageView({ origin, renderers })
 }
 ```
 
-For server-rendered KaTeX markup, set `mathOutput: 'html'` in
-`createPresentationAdapters` and use a string or policy serializer. This mode
-emits KaTeX inline styles. Tables and stamps use external CSS, with SVG fill
-for color stamps.
+Use `createHtmlRenderer(adapters.html)` for server-rendered KaTeX with inline
+styles. For a policy result, pass `{ ...adapters.html, serialize: trustedHTML(policy) }`.
+Pass other renderer settings alongside the adapter options, for example
+`{ ...adapters.dom(serialize), images: { domains: ['example.org'] } }`.
+
+The factories run once per adapter set. Standard and condensed math use
+separate settings. The condensed renderer always uses inline display mode.
+Each call to `adapters.dom(serialize)` adds both mount hooks to a new serializer
+and preserves the original serializer's hooks and policy.
+
+Tables and stamps use external CSS, with SVG fill for color stamps.
 
 ## Display policy
 

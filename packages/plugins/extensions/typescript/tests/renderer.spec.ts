@@ -149,7 +149,7 @@ test('custom math adapters are optional and missing adapters preserve escaped so
 
 test('KaTeX global definitions stay within the expression being rendered', () => {
   const macros = { '\\sample': 'x' }
-  const math = createMathRenderer({ macros, output: 'html' })
+  const math = createMathRenderer({ macros }).html
   const renderer = createRenderer(createHtmlPlugin({ math }))
   const render = (tex: string) => {
     const source = '$' + tex + '$'
