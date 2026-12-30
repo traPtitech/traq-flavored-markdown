@@ -230,8 +230,8 @@ fn benchmark_source_views() {
         let backing = &view.backing;
         let capacity = backing.text.capacity()
             + backing.tabs.capacity() * size_of::<std::ops::Range<usize>>()
-            + backing.offsets.capacity() * size_of::<usize>()
-            + backing.origins.storage_bytes();
+            + backing.origins.storage_bytes()
+            + backing.boundaries.storage_bytes();
         let construction = median_ns(32, build);
 
         let positions: Vec<_> = view
@@ -562,6 +562,70 @@ fn source_fragments_preserve_view_order_and_empty_selections_have_no_origin() {
     }
 
     assert_eq!(source.backing.origins.segment_count(0..5), 1);
+}
+
+fn boundaries(view: &SourceView) -> Vec<usize> {
+    (0..=view.text().len())
+        .filter_map(|pos| view.offset(pos).ok())
+        .map(|pos| view.source_offset(pos).unwrap().get())
+        .collect()
+}
+
+#[test]
+fn view_boundaries_survive_clipped_tabs_and_empty_join_tails() {
+    let source = SourceView::new("a\tb\r\nc\0d").expand_tabs();
+
+    assert_eq!(boundaries(&source), [0, 1, 1, 1, 2, 3, 5, 6, 7, 8]);
+
+    let clipped = source
+        .join(&[source.range(6..7).unwrap(), source.range(1..3).unwrap()])
+        .unwrap();
+
+    assert_eq!(clipped.text(), "c  ");
+    assert_eq!(boundaries(&clipped), [5, 1, 1, 1]);
+    assert_eq!(
+        source_fragments(&clipped, 1..3),
+        [crate::Span { start: 1, end: 2 }]
+    );
+
+    let selected = source
+        .join(&[
+            source.range(1..4).unwrap(),
+            source.range(7..10).unwrap(),
+            source.range(0..0).unwrap(),
+        ])
+        .unwrap();
+
+    assert_eq!(boundaries(&selected), [1, 1, 1, 6, 0]);
+    assert_eq!(boundaries(&selected.restore_tabs()), [1, 6, 0]);
+    assert_eq!(
+        boundaries(&selected.restore_tabs().expand_tabs()),
+        [1, 1, 1, 1, 6, 0]
+    );
+    assert_eq!(boundaries(&clipped.join(&[]).unwrap()), [5]);
+}
+
+#[test]
+fn boundary_width_depends_on_original_offsets_even_after_reordering() {
+    for last in [65_535, 65_536] {
+        let source = SourceView::new(&format!("{}x", "a".repeat(last)));
+        let reordered = source
+            .join(&[
+                source.range(last..last + 1).unwrap(),
+                source.range(0..1).unwrap(),
+            ])
+            .unwrap();
+
+        assert_eq!(boundaries(&reordered), [last, 0, 1]);
+        assert_eq!(
+            boundaries(
+                &source
+                    .join(&[source.range(last..last + 1).unwrap()])
+                    .unwrap()
+            ),
+            [last, last + 1]
+        );
+    }
 }
 
 #[test]

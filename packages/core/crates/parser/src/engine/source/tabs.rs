@@ -5,7 +5,7 @@ impl SourceView {
     #[must_use]
     pub fn expand_tabs(&self) -> Self {
         let mut text = String::with_capacity(self.text().len());
-        let mut offsets = vec![self.offsets()[0]];
+
         let mut tabs = vec![];
         let mut origins = SourceMap::default();
         let mut column = 0;
@@ -25,21 +25,25 @@ impl SourceView {
                 tabs.push(text.len()..text.len() + width);
                 text.extend(std::iter::repeat_n(' ', width));
 
-                offsets.extend(std::iter::repeat_n(self.offsets()[pos], width - 1));
-                offsets.push(self.offsets()[pos + 1]);
                 column += width;
                 copied_from = pos + 1;
                 copied_to = text.len();
             } else {
                 text.push(ch);
-                offsets.extend_from_slice(&self.offsets()[pos + 1..=pos + ch.len_utf8()]);
+
                 column = if ch == '\n' { 0 } else { column + 1 };
             }
         }
 
         self.copy_origins(copied_from..self.text().len(), copied_to, &mut origins);
 
-        Self::mapped(self.options.clone(), text, offsets, tabs, origins)
+        Self::mapped(
+            self.options.clone(),
+            text,
+            self.boundary(self.text().len()),
+            tabs,
+            origins,
+        )
     }
 
     pub fn literal(&self, range: ViewRange) -> Result<Cow<'_, str>, ParseError> {
@@ -71,14 +75,13 @@ impl SourceView {
         }
 
         let mut text = String::new();
-        let mut offsets = vec![self.offsets()[0]];
+
         let mut origins = SourceMap::default();
         let mut pos = 0;
 
         for tab in self.tabs_in(&(0..self.text().len())) {
             self.copy_origins(pos..tab.start, text.len(), &mut origins);
             text.push_str(&self.text()[pos..tab.start]);
-            offsets.extend_from_slice(&self.offsets()[pos + 1..=tab.start]);
 
             origins.append(
                 text.len()..text.len() + 1,
@@ -86,14 +89,19 @@ impl SourceView {
             );
 
             text.push('\t');
-            offsets.push(self.offsets()[tab.end]);
+
             pos = tab.end;
         }
 
         self.copy_origins(pos..self.text().len(), text.len(), &mut origins);
         text.push_str(&self.text()[pos..]);
-        offsets.extend_from_slice(&self.offsets()[pos + 1..]);
 
-        Self::mapped(self.options.clone(), text, offsets, vec![], origins)
+        Self::mapped(
+            self.options.clone(),
+            text,
+            self.boundary(self.text().len()),
+            vec![],
+            origins,
+        )
     }
 }

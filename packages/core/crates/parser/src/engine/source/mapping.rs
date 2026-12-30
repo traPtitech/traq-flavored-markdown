@@ -1,12 +1,37 @@
 use crate::{ParseError, Span, engine::Budget};
 use std::ops::Range;
 
-/// Exact origins, independently of the boundary offsets used for AST envelopes.
-/// Ordinary source is one linear segment; normalization and selection split it
-/// only where necessary. A replacement character or expanded tab is atomic.
+/// Source intervals in view order. At a join, the following interval owns the boundary.
+/// Normalization and selection split linear runs. A replacement character or expanded tab is atomic.
 #[derive(Default)]
 pub(super) struct SourceMap {
     segments: Vec<Segment>,
+}
+
+/// Derived from the finished origin segments, excluding the final boundary.
+pub(super) enum Boundaries {
+    Linear(usize),
+    Compact(Box<[u16]>),
+    Wide(Box<[usize]>),
+}
+
+impl Boundaries {
+    pub fn offset(&self, position: usize) -> usize {
+        match self {
+            Self::Linear(start) => start + position,
+            Self::Compact(offsets) => usize::from(offsets[position]),
+            Self::Wide(offsets) => offsets[position],
+        }
+    }
+
+    #[cfg(test)]
+    pub fn storage_bytes(&self) -> usize {
+        match self {
+            Self::Linear(_) => 0,
+            Self::Compact(offsets) => std::mem::size_of_val(&**offsets),
+            Self::Wide(offsets) => std::mem::size_of_val(&**offsets),
+        }
+    }
 }
 
 struct Segment {
@@ -19,6 +44,42 @@ impl SourceMap {
     #[cfg(test)]
     pub fn storage_bytes(&self) -> usize {
         self.segments.capacity() * size_of::<Segment>()
+    }
+
+    pub fn boundaries(&self) -> Boundaries {
+        let Some(last) = self.segments.last() else {
+            return Boundaries::Linear(0);
+        };
+
+        if self.segments.len() == 1 && last.linear {
+            return Boundaries::Linear(last.source.start);
+        }
+
+        // Interior offsets for a source up to 64 KiB fit in 16 bits.
+        if self
+            .segments
+            .iter()
+            .all(|segment| segment.source.end <= usize::from(u16::MAX) + 1)
+        {
+            Boundaries::Compact(self.build_index(last.view.end, |offset| offset as u16))
+        } else {
+            Boundaries::Wide(self.build_index(last.view.end, |offset| offset))
+        }
+    }
+
+    fn build_index<T>(&self, len: usize, encode: impl Fn(usize) -> T) -> Box<[T]> {
+        let mut index = Vec::with_capacity(len);
+
+        for segment in &self.segments {
+            if segment.linear {
+                index.extend((segment.source.start..segment.source.end).map(&encode));
+            } else {
+                index.extend((0..segment.view.len()).map(|_| encode(segment.source.start)));
+            }
+        }
+
+        debug_assert_eq!(index.len(), len);
+        index.into_boxed_slice()
     }
 
     pub fn append(&mut self, view: Range<usize>, source: Span) {
@@ -60,10 +121,10 @@ impl SourceMap {
 
     /// Transformations of a tab always originate in one source character,
     /// including when that tab was previously expanded and restored.
-    pub fn character_span(&self, range: Range<usize>) -> Option<Span> {
+    pub fn character_span(&self, range: Range<usize>) -> Span {
         let mut segments = self.selected(range);
-        let span = segments.next().map(|segment| segment.source);
-        debug_assert!(span.is_some() && segments.next().is_none());
+        let span = segments.next().expect("a tab has a source interval").source;
+        debug_assert!(segments.next().is_none());
         span
     }
 

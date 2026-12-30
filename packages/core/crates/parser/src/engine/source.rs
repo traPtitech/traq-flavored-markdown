@@ -8,7 +8,7 @@ mod cursor;
 mod mapping;
 mod tabs;
 pub use cursor::{Cursor, SourceOffset, ViewOffset, ViewRange};
-use mapping::SourceMap;
+use mapping::{Boundaries, SourceMap};
 
 #[cfg(test)]
 mod tests;
@@ -28,12 +28,10 @@ struct SourceOptions {
 
 struct MappedSource {
     text: String,
-    // SourceView UTF-8 byte boundary -> original UTF-8 byte boundary.
-    // Only character boundaries are used; replacement-character interiors are
-    // mapped to the original start and never sliced by the parser.
-    offsets: Vec<usize>,
-    // Exact selected source, including the ends lost at joined boundaries.
     origins: SourceMap,
+    boundaries: Boundaries,
+    // A trailing empty selection or clipped tab can end outside its last origin.
+    source_end: usize,
     // Whole tab expansions in the block view. A partially consumed tab is
     // deliberately absent: its remaining columns are literal spaces.
     tabs: Vec<Range<usize>>,
@@ -78,7 +76,7 @@ impl SourceView {
 
     pub fn source_offset(&self, position: ViewOffset) -> Result<SourceOffset, ParseError> {
         self.offset(position.get())?;
-        Ok(SourceOffset::new(self.offsets()[position.get()]))
+        Ok(SourceOffset::new(self.boundary(position.get())))
     }
 
     pub fn cursor<'a, 'b>(
@@ -103,14 +101,19 @@ impl SourceView {
         &self.backing.text[self.range.clone()]
     }
 
-    fn offsets(&self) -> &[usize] {
-        &self.backing.offsets[self.range.start..=self.range.end]
+    fn boundary(&self, position: usize) -> usize {
+        let position = self.range.start + position;
+        if position == self.backing.text.len() {
+            return self.backing.source_end;
+        }
+
+        self.backing.boundaries.offset(position)
     }
 
     fn mapped(
         options: SourceOptions,
         text: String,
-        offsets: Vec<usize>,
+        source_end: usize,
         tabs: Vec<Range<usize>>,
         origins: SourceMap,
     ) -> Self {
@@ -120,8 +123,9 @@ impl SourceView {
             options,
             backing: Arc::new(MappedSource {
                 text,
-                offsets,
+                source_end,
                 tabs,
+                boundaries: origins.boundaries(),
                 origins,
             }),
             range,
@@ -183,10 +187,6 @@ impl SourceView {
         self.backing
             .origins
             .character_span(self.range.start + range.start..self.range.start + range.end)
-            .unwrap_or_else(|| Span {
-                start: self.offsets()[range.start],
-                end: self.offsets()[range.end],
-            })
     }
 
     pub fn join(&self, ranges: &[ViewRange]) -> Result<Self, ParseError> {
@@ -222,8 +222,9 @@ impl SourceView {
             };
         }
 
-        let mut text = String::new();
-        let mut offsets = vec![self.offsets()[0]];
+        let length = ranges.iter().map(|range| range.end - range.start).sum();
+        let mut text = String::with_capacity(length);
+        let source_end = self.boundary(ranges.last().map_or(0, |range| range.end.get()));
         let mut tabs = vec![];
         let mut origins = SourceMap::default();
 
@@ -236,13 +237,11 @@ impl SourceView {
                     .map(|tab| start + tab.start - range.start..start + tab.end - range.start),
             );
 
-            offsets.pop();
-            offsets.extend_from_slice(&self.offsets()[range.start..=range.end]);
             self.copy_origins(range.clone(), start, &mut origins);
             text.push_str(&self.text()[range.clone()]);
         }
 
-        Self::mapped(self.options.clone(), text, offsets, tabs, origins)
+        Self::mapped(self.options.clone(), text, source_end, tabs, origins)
     }
 
     fn tabs_in(&self, range: &Range<usize>) -> impl Iterator<Item = Range<usize>> + '_ {
@@ -257,56 +256,43 @@ impl SourceView {
 
     pub(super) fn new(source: &str) -> Self {
         let mut text = String::with_capacity(source.len());
-        let mut offsets = vec![0];
         let mut origins = SourceMap::default();
-        let mut chars = source.char_indices().peekable();
+        let mut unchanged_start = 0;
 
-        while let Some((start, ch)) = chars.next() {
-            let view_start = text.len();
-
-            match ch {
-                '\r' => {
-                    let end = if chars.peek().is_some_and(|(_, ch)| *ch == '\n') {
-                        chars.next();
-                        start + 2
-                    } else {
-                        start + 1
-                    };
-
-                    text.push('\n');
-                    offsets.push(end);
-                    origins.append(view_start..text.len(), Span { start, end });
-                }
-
-                '\0' => {
-                    text.push('\u{fffd}');
-                    offsets.extend([start, start, start + 1]);
-
-                    origins.append(
-                        view_start..text.len(),
-                        Span {
-                            start,
-                            end: start + 1,
-                        },
-                    );
-                }
-
-                _ => {
-                    text.push(ch);
-                    offsets.extend(start + 1..=start + ch.len_utf8());
-
-                    origins.append(
-                        view_start..text.len(),
-                        Span {
-                            start,
-                            end: start + ch.len_utf8(),
-                        },
-                    );
-                }
+        for (start, byte) in source.bytes().enumerate() {
+            if byte != b'\r' && byte != 0 {
+                continue;
             }
+
+            append_unchanged(source, unchanged_start..start, &mut text, &mut origins);
+
+            let before = text.len();
+            let end = if byte == 0 {
+                text.push('\u{fffd}');
+                start + 1
+            } else {
+                text.push('\n');
+                start + 1 + usize::from(source.as_bytes().get(start + 1) == Some(&b'\n'))
+            };
+
+            origins.append(before..text.len(), Span { start, end });
+            unchanged_start = end;
         }
 
-        Self::mapped(SourceOptions::default(), text, offsets, vec![], origins)
+        append_unchanged(
+            source,
+            unchanged_start..source.len(),
+            &mut text,
+            &mut origins,
+        );
+
+        Self::mapped(
+            SourceOptions::default(),
+            text,
+            source.len(),
+            vec![],
+            origins,
+        )
     }
 
     pub(super) fn span(&self, start: usize, end: usize) -> Span {
@@ -317,10 +303,22 @@ impl SourceView {
         );
 
         Span {
-            start: self.offsets()[start],
-            end: self.offsets()[end],
+            start: self.boundary(start),
+            end: self.boundary(end),
         }
     }
+}
+
+fn append_unchanged(source: &str, range: Range<usize>, text: &mut String, origins: &mut SourceMap) {
+    let before = text.len();
+    text.push_str(&source[range.clone()]);
+    origins.append(
+        before..text.len(),
+        Span {
+            start: range.start,
+            end: range.end,
+        },
+    );
 }
 
 impl std::ops::Index<ViewRange> for SourceView {
