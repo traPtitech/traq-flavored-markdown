@@ -1,4 +1,3 @@
-import { utf8ByteLength } from '../boundary.js'
 import { JsonBoundaryError, JsonSnapshot } from '../bounded-json.js'
 import { DocumentValidationError } from '../errors.js'
 import { documentLimits } from '../generated/limits.js'
@@ -83,29 +82,32 @@ function snapshotSource(
   source: string,
   limit: number
 ) {
-  try {
-    const actual = source.length > limit ? undefined : utf8ByteLength(source)
+  let text: SourceText | undefined
 
-    if (actual === undefined || actual > limit) {
-      throw new DocumentValidationError('Document source byte limit', {
+  if (source.length <= limit) {
+    try {
+      text =
+        document instanceof FlatInput
+          ? FlatInput.sourceText(document, source)
+          : new SourceText(source)
+    } catch (cause) {
+      throw new DocumentValidationError('Text contains an unpaired surrogate', {
         path: '$.source',
-        resource: 'source_bytes',
-        limit,
-        actual
+        cause
       })
     }
-  } catch (cause) {
-    if (cause instanceof DocumentValidationError) throw cause
+  }
 
-    throw new DocumentValidationError('Text contains an unpaired surrogate', {
+  if (!text || text.byteLength > limit) {
+    throw new DocumentValidationError('Document source byte limit', {
       path: '$.source',
-      cause
+      resource: 'source_bytes',
+      limit,
+      actual: text?.byteLength
     })
   }
 
-  return document instanceof FlatInput
-    ? FlatInput.sourceText(document, source)
-    : new SourceText(source)
+  return text
 }
 
 interface Siblings {

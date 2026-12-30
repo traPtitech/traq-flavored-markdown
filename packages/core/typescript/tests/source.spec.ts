@@ -38,6 +38,36 @@ test('UTF-8 and UTF-16 offsets roundtrip scalar boundaries and preserve original
   expect(new SourceText('').utf16Offset(0)).toBe(0)
 })
 
+test('ASCII offsets preserve all boundaries and source byte ownership', () => {
+  const source = new SourceText('abc\r\n\0')
+  source.bytes().fill(0)
+  expect(source.slice({ start: 1, end: 4 })).toBe('bc\r')
+
+  for (let offset = 0; offset <= source.byteLength; offset++) {
+    expect(source.utf16Offset(offset)).toBe(offset)
+    expect(source.byteOffset(offset)).toBe(offset)
+  }
+
+  for (const offset of [-1, 0.5, 7, NaN]) {
+    expect(source.isBoundary(offset)).toBe(false)
+    expect(() => source.utf16Offset(offset)).toThrow()
+    expect(() => source.byteOffset(offset)).toThrow()
+  }
+})
+
+test.each([65535, 65536, 65537, 131072])(
+  'offsets retain interior and final positions at %i bytes',
+  length => {
+    const source = new SourceText('😀' + 'a'.repeat(length - 4))
+    expect(source.utf16Offset(length - 1)).toBe(length - 3)
+    expect(source.byteOffset(length - 3)).toBe(length - 1)
+    expect(source.utf16Offset(length)).toBe(length - 2)
+    expect(source.byteOffset(length - 2)).toBe(length)
+    expect(() => source.utf16Offset(3)).toThrow()
+    expect(() => source.byteOffset(1)).toThrow()
+  }
+)
+
 test('offset conversions use private tables even when a subclass defines offsets', () => {
   class ExtendedSource extends SourceText {
     offsets() {
