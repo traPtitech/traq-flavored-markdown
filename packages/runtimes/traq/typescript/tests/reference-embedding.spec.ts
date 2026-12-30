@@ -45,3 +45,29 @@ test('every prefix is validated before returning a plan', () => {
     ).toThrow()
   }
 })
+
+test('grouped lookups own their input and materialize candidates on demand', () => {
+  const kinds = ['user', 'group']
+  const prefixes = [
+    { end: 3, name: 'ab', kinds },
+    { end: 2, name: 'a', kinds }
+  ]
+  const plan = decodeReferenceEmbedding(
+    { targets: [{ start: 0, raw: '@ab', prefixes }] },
+    '@ab'
+  )
+  kinds.length = 0
+  prefixes.length = 0
+
+  const seen: string[] = []
+  const result = plan.apply((kind, name) => {
+    seen.push(kind + '/' + name)
+    return name === 'a' ? '00000000-0000-0000-0000-000000000001' : undefined
+  })
+
+  expect(seen).toEqual(['user/ab', 'group/ab', 'user/a'])
+  expect(result).toEndWith('}b')
+  expect(plan.candidates).toHaveLength(4)
+  expect(plan.candidates).toBe(plan.candidates)
+  expect(Object.isFrozen(plan.candidates)).toBe(true)
+})

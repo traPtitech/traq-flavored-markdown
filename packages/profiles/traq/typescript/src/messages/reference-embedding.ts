@@ -40,70 +40,114 @@ export interface ReferenceEmbeddingPlan {
   ): string
 }
 
-export function bindReferenceEmbedding(
-  source: string | SourceText,
-  input: readonly ReferenceEmbeddingCandidate[]
-): ReferenceEmbeddingPlan {
-  const text = typeof source === 'string' ? new SourceText(source) : source
+interface ReferencePrefix {
+  readonly end: number
+  readonly name: string
+  readonly kinds: readonly ReferenceKind[]
+}
+
+interface ReferenceTarget {
+  readonly start: number
+  readonly raw: string
+  readonly prefixes: readonly ReferencePrefix[]
+}
+
+function bindTargets(text: SourceText, input: readonly ReferenceTarget[]) {
   let previousStart = 0
 
-  // Validate the complete plan before calling application resolvers.
-  const candidates = Array.from(input, ({ start, end, raw, name, kind }) => {
-    try {
-      if (
-        start < previousStart ||
-        end <= start ||
-        text.slice({ start, end }) !== raw
-      ) {
-        throw new TypeError('Invalid candidate')
-      }
-
-      if (!contractValues.ReferenceKind.includes(kind)) {
-        throw new TypeError('Invalid lookup kind')
-      }
-
-      utf8ByteLength(name)
-    } catch {
+  // Check even the alternatives that an earlier successful lookup will skip.
+  return Array.from(input, ({ start, raw, prefixes }) => {
+    const longest = prefixes[0]
+    if (
+      !longest ||
+      start < previousStart ||
+      !text.isBoundary(start) ||
+      !text.isBoundary(longest.end) ||
+      longest.end <= start ||
+      text.slice({ start, end: longest.end }) !== raw
+    ) {
       throw new TypeError('Embedding plan does not match source')
     }
 
     previousStart = start
-    return Object.freeze({ start, end, raw, name, kind })
+    let previousEnd = Infinity
+
+    const choices = Array.from(prefixes, ({ end, name, kinds }) => {
+      if (
+        end <= start ||
+        end >= previousEnd ||
+        !text.isBoundary(end) ||
+        !kinds.length ||
+        !kinds.every(kind => contractValues.ReferenceKind.includes(kind)) ||
+        typeof name !== 'string' ||
+        !name.isWellFormed()
+      ) {
+        throw new TypeError('Embedding plan does not match source')
+      }
+
+      previousEnd = end
+      return { end, name, kinds: [...kinds] }
+    })
+
+    return { start, prefixes: choices }
   })
+}
+
+export function bindReferenceEmbedding(
+  source: string,
+  input: readonly ReferenceTarget[]
+): ReferenceEmbeddingPlan {
+  const text = new SourceText(source)
+  const targets = bindTargets(text, input)
+  let candidates: ReferenceEmbeddingPlan['candidates'] | undefined
+
+  function* enumerate() {
+    for (const { start, prefixes } of targets) {
+      for (const { end, name, kinds } of prefixes) {
+        const raw = text.slice({ start, end })
+
+        for (const kind of kinds) {
+          yield Object.freeze({ start, end, raw, name, kind })
+        }
+      }
+    }
+  }
 
   const bound: ReferenceEmbeddingPlan = {
-    candidates: Object.freeze(candidates),
+    get candidates() {
+      return (candidates ??= Object.freeze([...enumerate()]))
+    },
     apply(resolve) {
       let position = 0
       const edits: SourceEdit[] = []
 
-      for (const candidate of candidates) {
-        const { start, end, raw, kind, name } = candidate
+      target: for (const { start, prefixes } of targets) {
+        if (start < position) continue
 
-        if (start < position) {
-          continue
+        for (const { end, name, kinds } of prefixes) {
+          for (const kind of kinds) {
+            const id = resolve(kind, name)
+            if (!id) continue
+
+            if (!referenceId(id)) {
+              utf8ByteLength(id)
+              throw new TypeError('Reference resolver returned an invalid UUID')
+            }
+
+            const span = { start, end }
+            edits.push({
+              span,
+              text: encodeReference({ type: kind, label: text.slice(span), id })
+            })
+            position = end
+            continue target
+          }
         }
-
-        const id = resolve(kind, name)
-        if (!id) {
-          continue
-        }
-
-        if (!referenceId(id)) {
-          utf8ByteLength(id)
-          throw new TypeError('Reference resolver returned an invalid UUID')
-        }
-
-        edits.push({
-          span: { start, end },
-          text: encodeReference({ type: kind, label: raw, id })
-        })
-
-        position = end
       }
 
       return text.replace(edits)
     }
   }
+
   return Object.freeze(bound)
 }

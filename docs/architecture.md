@@ -241,8 +241,9 @@ keeps a source snapshot and one UTF-8 byte range per target. It expands
 prefixes from longest to shortest as the resolver needs them, even after
 the document has been dropped. The [wire projection](../packages/runtimes/traq/crates/wire/src/embedding.rs)
 sends the original label once per target, with the end offset, lookup name
-and ordered kinds for each prefix. TypeScript, Go and Kotlin expand the
-candidates and validate their spans against the source held by the host.
+and ordered kinds for each prefix. Hosts validate the entire plan against
+the source before calling a resolver. TypeScript keeps lookups grouped by
+target and expands the public candidate list on first access.
 
 Source span operations preserve UTF-8 byte boundaries and original BOM, CRLF,
 and NUL characters. Parsers, decoders and builders produce immutable documents.
