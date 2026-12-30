@@ -435,3 +435,16 @@ test('highlighting preserves complete captions and omits absent classes', () => 
     '<pre><cite>line:column</cite><code>&lt;x&gt;\n</code></pre>\n'
   )
 })
+
+test('highlighters capture auto detection languages independently', () => {
+  const languages = ['javascript']
+  const javascript = createHighlighter({ autoLanguages: languages })
+  languages.length = 0
+  const disabled = createHighlighter({ autoLanguages: languages })
+  languages.push('javascript')
+
+  const code = 'function increment(value) { return value + 1 }'
+  expect(javascript(code, 'unknown').language).toBe('javascript')
+  expect(disabled(code, 'unknown').language).toBeUndefined()
+  expect(disabled(code, 'javascript').language).toBe('javascript')
+})
