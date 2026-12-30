@@ -1,4 +1,4 @@
-use super::{BlockInput, CompletedBlock, DraftContent, DraftNode, LineIndex};
+use super::{BlockInput, CompletedBlock, DraftNode, LineIndex};
 use crate::{AnyPayload, ParseError, Span, engine::source::SourceView};
 use std::ops::Range;
 
@@ -31,20 +31,11 @@ impl BlockInput<'_> {
         }
     }
 
-    pub fn matched(
-        &self,
-        end: LineIndex,
-        payload: AnyPayload,
-        content: DraftContent,
-    ) -> Result<CompletedBlock, ParseError> {
+    pub fn leaf(&self, end: LineIndex, payload: AnyPayload) -> Result<CompletedBlock, ParseError> {
         Ok(CompletedBlock::node(
             end,
-            DraftNode::new(self.span_until(end)?, payload, content),
+            DraftNode::leaf(self.span_until(end)?, payload),
         ))
-    }
-
-    pub fn leaf(&self, end: LineIndex, payload: AnyPayload) -> Result<CompletedBlock, ParseError> {
-        self.matched(end, payload, DraftContent::Leaf)
     }
 
     pub fn blocks(
@@ -58,6 +49,9 @@ impl BlockInput<'_> {
             return Err(ParseError::InternalError);
         }
 
-        self.matched(end, payload, DraftContent::Blocks(self.body(body)?))
+        Ok(CompletedBlock::node(
+            end,
+            DraftNode::blocks(self.span_until(end)?, payload, self.body(body)?),
+        ))
     }
 }

@@ -45,7 +45,7 @@ impl ContainerBody {
         let span = input
             .source
             .source_span(input.lines[start].start..input.lines[end - 1].end)?;
-        let node = DraftNode::new(span, payload, children.into_content()).with_syntax(syntax);
+        let node = DraftNode::projected(span, payload, children).with_syntax(syntax);
 
         Ok((end, node))
     }

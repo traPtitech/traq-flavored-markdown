@@ -168,7 +168,8 @@ remaining line.
 - `BlockStart::container(finish)` gives the callback a `ContainerInput`.
   Use `input.prefixed` for a repeated line prefix or `input.children` for a
   custom projection such as a list item. The returned `ChildBlocks` reports
-  the number of accepted lines through `consumed_lines()`.
+  the number of accepted lines through `consumed_lines()`. Attach it to the
+  parent with `DraftNode::projected(span, payload, children)`.
 
 Both callbacks return `Result<CompletedBlock, ParseError>`. Attach state updates
 with `CompletedBlock::on_accept` and detached markers with

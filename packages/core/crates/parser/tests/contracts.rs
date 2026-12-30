@@ -12,7 +12,6 @@ use markdown_parser::ValidationLimits;
 use markdown_parser::rules::block::BlockRule;
 use markdown_parser::rules::block::BlockStart;
 use markdown_parser::rules::block::CompletedBlock;
-use markdown_parser::rules::block::DraftContent;
 use markdown_parser::rules::block::DraftNode;
 use markdown_parser::rules::inline::InlineAction;
 use markdown_parser::rules::inline::InlineMatch;
@@ -620,13 +619,14 @@ fn accepted_block_matches_share_parse_scoped_state_with_inline_rules() {
             return Ok(Some(BlockStart::Complete(definition)));
         }
 
-        let completed = input.matched(
-            input.start + 1,
+        let end = input.start + 1;
+        let node = DraftNode::inline(
+            input.span_until(end)?,
             Text("container".into()).into(),
-            DraftContent::Inline(input.body(input.start..input.start + 1)?),
-        )?;
+            input.body(input.start..end)?,
+        );
 
-        Ok(Some(BlockStart::Complete(completed)))
+        Ok(Some(BlockStart::node(end, node)))
     }));
 
     plugin.add(InlineRule::new(b"x", |input, _| {
@@ -770,37 +770,45 @@ fn projected_blocks_cannot_commit_definitions_outside_their_parent() {
     ) -> Result<CompletedBlock, ParseError> {
         let end = input.start + 1;
         let following = end..end + 1;
-        let body = match projection {
-            Parsed | NestedParsed => input
-                .children(&input.lines[following], &[], budget)?
-                .into_content(),
+        let nested = matches!(projection, NestedBlocks | NestedParsed);
+        let span = input.span_until(if matches!(projection, WidenedParent) {
+            end + 1
+        } else {
+            end
+        })?;
+        let payload = Text(if nested { "inner" } else { "outer" }.into()).into();
+
+        let node = match projection {
+            Parsed | NestedParsed => DraftNode::projected(
+                span,
+                payload,
+                input.children(&input.lines[following], &[], budget)?,
+            ),
             Reordered => {
                 // The endpoints are inside the parent, but the middle fragment is not.
                 let line = input.lines[input.start].clone();
                 let split = line.start + 1;
-                DraftContent::Blocks(input.source.join(&[
+                let body = input.source.join(&[
                     line.start..split,
                     input.lines[end].clone(),
                     split..line.end,
-                ])?)
+                ])?;
+
+                DraftNode::blocks(span, payload, body)
             }
-            _ => DraftContent::Blocks(input.body(following)?),
+            _ => DraftNode::blocks(span, payload, input.body(following)?),
         };
 
-        let payload = Text("outer".into()).into();
-
-        match projection {
-            NestedBlocks | NestedParsed => {
-                let inner =
-                    DraftNode::new(input.span_until(end)?, Text("inner".into()).into(), body);
-                input.matched(end + 1, payload, DraftContent::Nodes(vec![inner]))
-            }
-            WidenedParent => Ok(CompletedBlock::node(
-                end,
-                DraftNode::new(input.span_until(end + 1)?, payload, body),
-            )),
-            _ => input.matched(end, payload, body),
+        if nested {
+            let outer = DraftNode::nodes(
+                input.span_until(end + 1)?,
+                Text("outer".into()).into(),
+                vec![node],
+            );
+            return Ok(CompletedBlock::node(end + 1, outer));
         }
+
+        Ok(CompletedBlock::node(end, node))
     }
 
     for projection in [
@@ -880,6 +888,31 @@ fn deferred_block_errors_identify_the_accepting_rule() {
             position: 5,
             ..
         } if name == "definition"
+    ));
+}
+
+#[test]
+fn rejected_deep_drafts_release_the_entire_unvalidated_tail() {
+    let mut syntax = plugin();
+
+    syntax.add(BlockRule::new(|input, _| {
+        let end = input.start + 1;
+        let span = input.span_until(end)?;
+        let mut draft = DraftNode::leaf(span, Text(String::new()).into());
+
+        for _ in 0..32_768 {
+            draft = DraftNode::nodes(span, Text(String::new()).into(), vec![draft]);
+        }
+
+        Ok(Some(BlockStart::node(end, draft)))
+    }));
+
+    assert!(matches!(
+        parser(&syntax).parse("x"),
+        Err(ParseError::ResourceLimit {
+            resource: markdown_parser::ParseResource::Nesting,
+            ..
+        })
     ));
 }
 
