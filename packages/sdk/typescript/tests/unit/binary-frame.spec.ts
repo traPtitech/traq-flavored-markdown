@@ -7,7 +7,13 @@ import { ByteBudget } from '@traq-flavored-markdown/core/validation'
 import { expect, test } from 'bun:test'
 
 import layouts from '../../../../../tests/fixtures/tfmb-layout.json' with { type: 'json' }
-import { header, magic, reply, replyMagic } from '../../src/generated/frame.js'
+import {
+  header,
+  magic,
+  record,
+  reply,
+  replyMagic
+} from '../../src/generated/frame.js'
 import {
   readDocument,
   writeDocument
@@ -148,6 +154,48 @@ test('document writes preserve earlier records across buffer growth and exact by
       payloadBytes: limits.payloadBytes - 1
     })
   ).toThrow(/payload byte limit/)
+})
+
+test('each record consumes exactly its payload inside a sliced frame', () => {
+  const layout = compileLayout([
+    ['flag', 'boolean'],
+    ['number', 'float'],
+    ['text', 'string']
+  ])
+  const input = {
+    source: '',
+    children: [
+      { kind: 'flag', data: true, span: { start: 0, end: 0 } },
+      { kind: 'number', data: -2.5, span: { start: 0, end: 0 } },
+      { kind: 'text', data: 'abc', span: { start: 0, end: 0 } }
+    ]
+  }
+
+  const document = createDocument({ input, schema: opaqueSchema })
+  const encoded = writeDocument(document, layout, {
+    inputBytes: 512,
+    payloadBytes: 64
+  })
+  const frame = new Uint8Array(encoded.length + 4).subarray(2, -2)
+  frame.set(encoded)
+
+  const decode = () => readDocument(frame, layout, input.source)
+  expect(decode().records.map(row => row.node)).toEqual(input.children)
+
+  const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength)
+
+  for (const [index, offset] of [
+    [0, 1],
+    [1, 0],
+    [1, 2],
+    [2, 8],
+    [2, 10],
+    [2, 14]
+  ] as const) {
+    frame.set(encoded)
+    record.setOffset(view, offset, header.size + index * record.size)
+    expect(decode).toThrow(/TFMB/)
+  }
 })
 
 test('TFMB floats use little-endian finite doubles', () => {

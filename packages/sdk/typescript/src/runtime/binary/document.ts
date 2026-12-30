@@ -36,14 +36,12 @@ export function readDocument(
   if (count > limits.nodes) return invalid()
 
   const base = header.size + count * record.size
-  const payloadEnd = base + header.payload(view)
+  const payloadLength = header.payload(view)
+  const payloadEnd = base + payloadLength
   const sourceLength = header.source(view)
   const sourceEnd = payloadEnd + (sourceLength === external ? 0 : sourceLength)
 
-  if (
-    sourceEnd !== bytes.length ||
-    (count === 0 && header.payload(view) !== 0)
-  ) {
+  if (sourceEnd !== bytes.length || (count === 0 && payloadLength !== 0)) {
     return invalid()
   }
 
@@ -60,8 +58,10 @@ export function readDocument(
     return invalid()
   }
 
-  let offset = base
+  if (count > 0 && record.offset(view, header.size) !== 0) return invalid()
+
   const budget = new ByteBudget(limits.payloadBytes, invalid)
+  const payload = new Reader(bytes.subarray(base, payloadEnd), budget)
 
   for (let i = 0; i < count; i++) {
     const at = header.size + i * record.size
@@ -75,18 +75,9 @@ export function readDocument(
       end: record.endByte(view, at)
     }
 
-    const next =
-      i + 1 === count
-        ? payloadEnd
-        : base + record.offset(view, at + record.size)
-
-    if (
-      base + record.offset(view, at) !== offset ||
-      next < offset ||
-      next > payloadEnd
-    ) {
-      return invalid()
-    }
+    payload.limitTo(
+      i + 1 === count ? payloadLength : record.offset(view, at + record.size)
+    )
 
     let data: unknown
 
@@ -95,21 +86,18 @@ export function readDocument(
       layout.sourceText &&
       kind === layout.sourceText.kind
     ) {
-      if (next !== offset) return invalid()
       budget.reserve(span.end - span.start)
       data = { [layout.sourceText.field]: source.slice(span) }
     } else if (flags === 0) {
-      const input = new Reader(bytes.subarray(offset, next), budget)
-      data = codec.read(input)
-      input.finish()
+      data = codec.read(payload)
     } else return invalid()
 
+    payload.finish()
     records.push({
       node: { kind, span, data },
       parent: parent === root ? -1 : parent,
       end
     })
-    offset = next
   }
 
   return input

@@ -22,24 +22,34 @@ function writeUtf8(value: string, destination: Uint8Array<ArrayBuffer>) {
 }
 
 export class Reader {
-  offset = 0
+  private offset = 0
+  private end: number
+  private view?: DataView
+
   constructor(
-    readonly bytes: Uint8Array,
+    private readonly bytes: Uint8Array,
     private readonly budget = new ByteBudget(
       documentLimits.payloadBytes,
       invalid
     )
-  ) {}
+  ) {
+    this.end = bytes.length
+  }
 
-  take(n: number) {
+  limitTo(end: number) {
+    if (end < this.offset || end > this.bytes.length) return invalid()
+    this.end = end
+  }
+
+  private advance(length: number) {
     const start = this.offset
-    if (n < 0 || n > this.bytes.length - start) return invalid()
-    this.offset += n
-    return this.bytes.subarray(start, start + n)
+    if (length > this.end - start) return invalid()
+    this.offset += length
+    return start
   }
 
   byte() {
-    return this.bytes[this.offset++] ?? invalid()
+    return this.bytes[this.advance(1)]!
   }
 
   boolean() {
@@ -62,11 +72,10 @@ export class Reader {
   }
 
   float() {
-    const data = this.take(8)
-    const value = new DataView(data.buffer, data.byteOffset, 8).getFloat64(
-      0,
-      true
-    )
+    const start = this.advance(8)
+    const { buffer, byteOffset, byteLength } = this.bytes
+    this.view ??= new DataView(buffer, byteOffset, byteLength)
+    const value = this.view.getFloat64(start, true)
 
     return Number.isFinite(value) ? value : invalid()
   }
@@ -84,11 +93,12 @@ export class Reader {
   string() {
     const length = this.uint()
     this.budget.reserve(length)
-    return decoder.decode(this.take(length))
+    const start = this.advance(length)
+    return decoder.decode(this.bytes.subarray(start, this.offset))
   }
 
   finish() {
-    if (this.offset !== this.bytes.length) invalid()
+    if (this.offset !== this.end) invalid()
   }
 }
 

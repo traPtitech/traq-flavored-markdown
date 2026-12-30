@@ -33,6 +33,22 @@ export function compileNamedFields(entries: readonly unknown[], depth = 1) {
   return { ids, fields }
 }
 
+function objectReader(
+  fields: readonly { name: string; codec: Field }[]
+): Field['read'] {
+  if (fields.length === 0) return () => ({})
+
+  if (fields.length === 1) {
+    const { name, codec } = fields[0]!
+    return reader => ({ [name]: codec.read(reader) })
+  }
+
+  return reader =>
+    Object.fromEntries(
+      fields.map(({ name, codec }) => [name, codec.read(reader)])
+    )
+}
+
 function compileField(shape: unknown, depth: number): Field {
   if (depth > maxLayoutDepth) return invalid()
   const nested = (value: unknown) => compileField(value, depth + 1)
@@ -136,10 +152,7 @@ function compileField(shape: unknown, depth: number): Field {
     return {
       ...(sourceTextField && { sourceTextField }),
       ...(tags.length === 1 && { tag: tags[0]! }),
-      read: r =>
-        Object.fromEntries(
-          fields.map(({ name, codec }) => [name, codec.read(r)])
-        ),
+      read: objectReader(fields),
       write(w, v) {
         if (!object(v) || Object.keys(v).length !== fields.length) {
           return invalid()
