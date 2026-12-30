@@ -96,6 +96,25 @@ class ParserLifetimeTest {
     }
 
     @Test
+    fun closingRuntimeDuringTransformPreservesCurrentEvaluation() {
+        testBinding.openRuntime().use { runtime ->
+            val grammar = runtime.openGrammar { TestBackend({ _, _ -> emptyFrame() }) }
+            val sibling = grammar.withOutput(ast)
+            val output =
+                ast
+                    .map { document ->
+                        runtime.close()
+                        document.source
+                    }.map { text -> "$text!" }
+
+            val parser = grammar.withOutput(output)
+            assertEquals("ok!", parser.parse("ok"))
+            assertFailsWith<IllegalStateException> { parser.parse("again") }
+            assertFailsWith<IllegalStateException> { sibling.parse("again") }
+        }
+    }
+
+    @Test
     fun closingRuntimeDuringOpenReleasesTheUnregisteredGrammar() {
         val runtime = testBinding.openRuntime()
         val releaseFailure = IllegalArgumentException("release")

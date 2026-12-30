@@ -50,6 +50,17 @@ the ownership and error handling conventions of each language.
 | Go         | `tfm.Combine` and `.Map`                       | Reuse the output definition          | Context, explicit errors and `Close()`         |
 | Kotlin     | `combine` with an assembly function and `.map` | Reuse the output definition          | `withRuntime` and exceptions                   |
 
+In TypeScript, Go and Kotlin, the runtime owns its grammars and processors.
+Each grammar owns its parsers. Closing an owner releases the execution plans
+of all its descendants, including their references to host transformations.
+Closing one parser leaves its siblings usable. Documents and reusable output
+definitions have independent lifetimes.
+
+A transformation can close its owner. Once host evaluation has started,
+the current call can finish its remaining transformations. Subsequent calls
+on a closed handle report a disposed error in TypeScript and Go, or throw
+`IllegalStateException` in Kotlin.
+
 Rust consumers with initialization use `output::prepared(create, evaluate)`.
 The [byte limit example](../examples/traq/rust/07_custom_output.rs) parses
 the configured limit during preparation and shares the resulting count between

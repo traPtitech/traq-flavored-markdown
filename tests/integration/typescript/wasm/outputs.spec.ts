@@ -433,6 +433,23 @@ test('a map can reenter its grammar and close its parser while later maps finish
   expect(sibling.parse('still open')).toBe('still open')
 })
 
+test('closing the runtime in a transform preserves the current evaluation', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  using sibling = grammar.withOutput(ast)
+  const output = plainText()
+    .map(text => {
+      runtime.dispose()
+      return text
+    })
+    .map(text => text + '!')
+
+  using parser = grammar.withOutput(output)
+  expect(parser.parse('ok')).toBe('ok!')
+  expectCode(() => parser.parse('again'), 'disposed')
+  expectCode(() => sibling.parse('again'), 'disposed')
+})
+
 test('only prepared instances belong to their runtime and returned documents stay usable', async () => {
   const shared = plainText()
   using runtime = await createRuntime()
