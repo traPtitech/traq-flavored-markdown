@@ -13,10 +13,7 @@ pub(super) fn next_nonblank(
     budget: &mut Budget,
 ) -> Result<Option<LineIndex>, ParseError> {
     while index < input.lines.end() {
-        let range = &input.lines[index];
-        budget.spend(range.end - range.start)?;
-
-        if !blank(input.line(index)) {
+        if !blank(input.lookahead(index, budget)?) {
             return Ok(Some(index));
         }
 
@@ -28,13 +25,6 @@ pub(super) fn next_nonblank(
 
 pub(super) fn ascii_space(ch: char) -> bool {
     matches!(ch, ' ' | '\t' | '\n' | '\r')
-}
-
-pub(super) fn content<'a>(
-    source: &'a markdown_parser::source::SourceView,
-    line: &markdown_parser::source::ViewRange,
-) -> &'a str {
-    source[line.clone()].trim_end_matches('\n')
 }
 
 pub(super) fn underline(line: &str) -> Option<u8> {
@@ -78,62 +68,10 @@ pub(super) fn thematic(line: &str) -> bool {
         return false;
     };
 
-    b"-*_".contains(&marker) && chars.clone().count() >= 2 && chars.all(|b| b == marker)
-}
-
-// Prefix width, ordered, starting number. Indentation is handled by the caller.
-pub(super) struct Marker {
-    pub marker: std::ops::Range<usize>,
-    pub content: usize,
-    pub width: usize,
-    pub ordered: bool,
-    pub start: u32,
-    pub delimiter: u8,
-}
-
-pub(super) fn item(line: &str) -> Option<Marker> {
-    let indent = line.len() - line.trim_start_matches(' ').len();
-
-    if indent > 3 {
-        return None;
-    }
-
-    let line = &line[indent..];
-    let bytes = line.as_bytes();
-    let count = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
-
-    let (end, ordered, start) =
-        if count > 0 && count <= 9 && matches!(bytes.get(count), Some(b'.' | b')')) {
-            (count + 1, true, line[..count].parse().ok()?)
-        } else if matches!(bytes.first(), Some(b'-' | b'+' | b'*')) {
-            (1, false, 1)
-        } else {
-            return None;
-        };
-
-    if !matches!(bytes.get(end), None | Some(b' ' | b'\t')) {
-        return None;
-    }
-
-    let spaces = line[end..]
-        .bytes()
-        .take_while(|b| *b == b' ' || *b == b'\t')
-        .count();
-
-    let after = if spaces > 4 || end + spaces == line.len() {
-        1
-    } else {
-        spaces.max(1)
-    };
-
-    Some(Marker {
-        marker: indent..indent + end,
-        content: indent + end + spaces.min(after),
-        width: indent + end + after,
-        ordered,
-        start,
-        delimiter: bytes[end - 1],
-    })
+    b"-*_".contains(&marker)
+        && chars.next() == Some(marker)
+        && chars.next() == Some(marker)
+        && chars.all(|b| b == marker)
 }
 
 pub(super) fn quote(line: &str) -> Option<usize> {

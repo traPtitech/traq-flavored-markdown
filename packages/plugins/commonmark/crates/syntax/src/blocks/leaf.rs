@@ -59,10 +59,9 @@ fn indented_content(
     // A blank line belongs to an indented block only when another indented
     // line follows it.
     while end < lines.end() {
-        budget.spend(lines[end].end - lines[end].start)?;
-        let raw = &source[lines[end].clone()];
+        let text = input.lookahead(end, budget)?;
 
-        if blank(input.line(end)) {
+        if blank(text) {
             let next = next_nonblank(input, end + 1, budget)?;
 
             if let Some(next) = next.filter(|&i| input.line(i).starts_with("    ")) {
@@ -82,7 +81,7 @@ fn indented_content(
             break;
         }
 
-        if raw.starts_with("    ") {
+        if text.starts_with("    ") {
             literal.push_str(&source.literal(lines[end].start + 4..lines[end].end)?);
             end += 1;
         } else {
