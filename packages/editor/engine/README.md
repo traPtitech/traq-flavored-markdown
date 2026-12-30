@@ -34,6 +34,11 @@ source. Replacements from cancellation handlers expire with the outgoing
 document. While detached, replacements update the pending document's source.
 The next mount applies the pending update.
 
+If preparation fails, the current draft stays active. If installing the view
+fails partway through a document switch, the editor disposes itself and
+propagates the error. Create a new editor from the last saved draft in that
+case. A change listener runs after the new document is committed.
+
 Save `current.document.key` and `current.document.source` together
 in `onChange`. If a callback makes another edit, each listener receives the
 latest snapshot as `current` and its last observed snapshot as `previous`.

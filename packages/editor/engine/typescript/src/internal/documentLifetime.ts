@@ -80,19 +80,26 @@ export function createDocumentLifetime(key?: DocumentKey) {
     const next: Generation = { state: 'installing', key: current.key }
     current = next
 
-    try {
-      cancel()
-      if (current === next && next.state === 'installing' && install) {
-        next.key = install()
-      }
-    } finally {
-      if (current === next && next.state === 'installing') {
-        next.state = 'active'
-        next.report = errors.emit
-      }
+    function activate() {
+      if (current !== next || next.state !== 'installing') return false
+
+      next.state = 'active'
+      next.report = errors.emit
+      return true
     }
 
-    return current === next && next.state === 'active'
+    try {
+      cancel()
+    } catch (error) {
+      // Cancellation precedes any mutation of the editor state.
+      activate()
+      throw error
+    }
+
+    if (current !== next || next.state !== 'installing') return false
+    if (install) next.key = install()
+
+    return activate()
   }
 
   return {

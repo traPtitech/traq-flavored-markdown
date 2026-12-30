@@ -35,8 +35,9 @@ export function createEditor<R = never>(
   let readOnly = options.readonly ?? false
   let mode = options.mode ?? modes.inline
 
-  const hostServices = config.markdown
-  const markdown = () => !singleLine && mode === modes.inline && !!hostServices
+  const markdownServices = config.markdown
+  const isInlineMarkdownEnabled = () =>
+    !singleLine && mode === modes.inline && !!markdownServices
   const editor = (): TiptapEditor => tiptap
   const lifetime = createDocumentLifetime(options.document?.key)
   const { generation, captureError } = lifetime
@@ -51,9 +52,11 @@ export function createEditor<R = never>(
 
   const { composition } = mountSession
   const { isComposing } = composition
+  const isEditBlocked = () =>
+    readOnly || mountSession.disposed() || !lifetime.active()
   const access = {
     editor,
-    readonly: () => readOnly || mountSession.disposed() || !lifetime.active(),
+    readonly: isEditBlocked,
     singleLine: () => singleLine,
     captureError,
     createRequest: lifetime.createRequest,
@@ -63,7 +66,7 @@ export function createEditor<R = never>(
 
   const analysis = createAnalysisAccess({
     ...access,
-    services: hostServices,
+    services: markdownServices,
     mount: () => mountSession.current
   })
 
@@ -119,6 +122,7 @@ export function createEditor<R = never>(
       composition.reset()
       inputEvents.reset()
     },
+    disposeEditor: () => engine.dispose(),
     publish() {
       analysis.reportFailure()
       controller.open()
@@ -137,7 +141,7 @@ export function createEditor<R = never>(
       ...(references.editText
         ? { editText: references.editText.bind(references) }
         : {}),
-      ...(hostServices && { markdown: analysis.documentServices }),
+      ...(markdownServices && { markdown: analysis.documentServices }),
       normalize: references.normalize?.bind(references),
       mountReference: mountSession.mountReference
     }),
@@ -163,6 +167,8 @@ export function createEditor<R = never>(
       }
     },
     onTransaction: ({ transaction, appendedTransactions }) => {
+      if (mountSession.disposed() || !lifetime.active()) return
+
       const current = generation()
       analysis.reportFailure()
       if (current !== generation()) return
@@ -212,7 +218,7 @@ export function createEditor<R = never>(
     singleLine: access.singleLine,
     readonly: access.readonly,
     isComposing,
-    markdown
+    markdown: isInlineMarkdownEnabled
   })
 
   const hooks = {
@@ -223,10 +229,10 @@ export function createEditor<R = never>(
   }
 
   function afterMount() {
-    mountSession.setRuntime({ markdown: markdown() })
+    mountSession.setRuntime({ markdown: isInlineMarkdownEnabled() })
     analysis.reportFailure()
 
-    if (documentSession.flush()) return
+    if (documentSession.flushPendingDocument()) return
 
     if (references.normalize) {
       // Initial content bypasses appendTransaction, unlike later document loads.
@@ -266,14 +272,14 @@ export function createEditor<R = never>(
     setMode(next) {
       if (next === mode || mountSession.disposed()) return
       mode = next
-      mountSession.setRuntime({ markdown: markdown() })
+      mountSession.setRuntime({ markdown: isInlineMarkdownEnabled() })
       mountSession.syncAttributes()
     },
     setReadonly(value) {
       if (mountSession.disposed() || value === readOnly) return
       readOnly = value
 
-      if (value) documentSession.cancelPending()
+      if (value) documentSession.cancelInteractions()
       if (!mountSession.disposed() && value === readOnly) {
         tiptap.setEditable(!value, false)
       }
@@ -290,12 +296,12 @@ export function createEditor<R = never>(
     refreshMarkdown: analysis.refresh,
     undo: () =>
       mountSession.mounted &&
-      !access.readonly() &&
+      !isEditBlocked() &&
       !isComposing() &&
       undoInput(tiptap.view, documentSession.undoPending),
     redo: () =>
       mountSession.mounted &&
-      !access.readonly() &&
+      !isEditBlocked() &&
       !isComposing() &&
       redoInput(tiptap.view),
     dispose() {

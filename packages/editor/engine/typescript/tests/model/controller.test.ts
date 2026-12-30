@@ -101,10 +101,58 @@ it('re-encodes inserted references while retaining scanned source and projected 
 
   expect(editor.snapshot.document.projectedText).toBe('a\uFFFCb')
   editor.setSelection(selection.cursor(2))
+  // @ts-expect-error Untrusted callers cannot set the stored spelling.
   editor.insert({ type: 'reference', reference, originalSource: 'unrelated' })
   expect(editor.snapshot.document.source).toBe('a' + spelled + canonical + 'b')
   expect(editor.snapshot.document.projectedText).toBe('a\uFFFC\uFFFCb')
   expect(editor.snapshot.selection).toEqual(selection.cursor(3))
+})
+
+it('stops edits when a failed view installation could mix two documents', () => {
+  const onChange = vi.fn()
+  const editor = createEditor<TestReference>({
+    document: { key: 'A', source: 'old' },
+    config: {
+      references: { codec: referenceCodec, label: item => item.label }
+    },
+    onChange
+  })
+  const host = document.createElement('div')
+  editor.mount(host, {
+    mountReference() {
+      throw new Error('render failed')
+    }
+  })
+  cleanup.add(() => editor.dispose())
+  const before = editor.snapshot
+  const source = encodeReference({ key: 'id', label: 'alice' }) + 'next'
+
+  expect(() => editor.openDocument({ key: 'B', source })).toThrow(
+    'render failed'
+  )
+  expect(editor.disposed).toBe(true)
+  expect(editor.insert('x')).toBe(false)
+  expect(editor.undo()).toBe(false)
+  expect(editor.snapshot).toBe(before)
+  expect(onChange).not.toHaveBeenCalled()
+
+  const replacement = createEditor()
+  cleanup.add(() => replacement.dispose())
+  replacement.mount(host)
+})
+
+it('keeps the committed document if a change listener throws', () => {
+  const { editor } = mounted({ document: { key: 'A', source: 'old' } })
+  const unsubscribe = editor.onChange(() => {
+    throw new Error('notification failed')
+  })
+
+  expect(() => editor.openDocument({ key: 'B', source: 'next' })).toThrow(
+    'notification failed'
+  )
+  unsubscribe()
+  expect(editor.insert('x')).toBe(true)
+  expect(editor.snapshot.document).toMatchObject({ key: 'B', source: 'xnext' })
 })
 
 it('discards thenables returned to edit before committing the draft', async () => {

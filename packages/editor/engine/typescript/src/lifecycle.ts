@@ -76,7 +76,10 @@ export interface EditorLifecycle<R = never> {
   setReadonly(value: boolean): void
   /** Apply the latest replacement as one undoable edit once mounted and composition has settled. */
   replaceSource(source: string): void
-  /** Start a fresh history, even when reopening the same key. */
+  /**
+   * Start a fresh history, even when reopening the same key.
+   * A failed view installation disposes the editor to protect the previous document.
+   */
   openDocument(document: EditorDocumentInput): void
   focus(position?: 'end'): void
   refreshMarkdown(): void
