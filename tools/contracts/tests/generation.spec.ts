@@ -4,18 +4,42 @@ import {
   arrayLimits,
   contractValues
 } from '../../../packages/plugins/traq/typescript/src/generated/nodes.js'
-import { commonmarkSyntax } from '../emitters/commonmark-syntax.ts'
 import { goNodes } from '../emitters/go.ts'
 import { kotlinContracts } from '../emitters/kotlin.ts'
 import { nodeFiles } from '../emitters/nodes.ts'
-import { spoilerOptions } from '../emitters/spoiler-options.ts'
+import { pluginSyntax } from '../emitters/syntax.ts'
 import type { ContractShape } from '../model/ir.ts'
+import { parseSyntax } from '../model/syntax.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
 
 test('spoiler delimiters map typed choices to the same portable variants', () => {
   const bang = { marker: '!!', variant: 'bang' }
   const other = { marker: '??', variant: 'question' }
-  const { typescript, go, kotlin } = spoilerOptions([bang, other])
+  const syntax = (choices: unknown) =>
+    pluginSyntax(
+      parseSyntax(
+        {
+          group: 'traq',
+          members: ['stamp', 'spoiler'],
+          delimiters: { spoiler: choices }
+        },
+        'traq'
+      )
+    )
+  const { typescript, go, kotlin } = syntax([bang, other])
+
+  for (const source of [typescript, go, kotlin]) {
+    expect(source).toContain('"traq/spoiler"')
+    expect(source).toContain('"traq/stamp"')
+  }
+
+  expect(typescript).toContain(
+    'defineVariant(spoilerBase, spoilerDelimiters[delimiter])'
+  )
+  expect(go).toContain(
+    'func SyntaxSpoiler(options SpoilerOptions) syntax.Selection'
+  )
+  expect(kotlin).toContain('Plugin("traq/spoiler", options.delimiter?.variant)')
 
   expect(typescript).toContain('["!!"]: "bang"')
   expect(typescript).toContain('["??"]: "question"')
@@ -28,16 +52,21 @@ test('spoiler delimiters map typed choices to the same portable variants', () =>
     [bang, { ...other, variant: 'bang' }],
     [{ marker: '', variant: 'empty' }]
   ]) {
-    expect(() => spoilerOptions(invalid)).toThrow()
+    expect(() => syntax(invalid)).toThrow()
   }
 })
 
 test('public CommonMark declarations preserve syntax order and host naming', () => {
-  const { typescript, go, kotlin } = commonmarkSyntax([
-    'core',
-    'thematic',
-    'html'
-  ])
+  const { typescript, go, kotlin } = pluginSyntax(
+    parseSyntax(
+      {
+        group: 'commonmark',
+        members: ['core', 'thematic', 'html'],
+        delimiters: {}
+      },
+      'commonmark'
+    )
+  )
 
   for (const source of [typescript, go, kotlin]) {
     expect(source.match(/commonmark\/[a-z]+/g)).toEqual([
@@ -53,16 +82,46 @@ test('public CommonMark declarations preserve syntax order and host naming', () 
   expect(kotlin).toContain('val THEMATIC = Plugin("commonmark/thematic")')
 })
 
-test('invalid CommonMark exports fail before source generation', () => {
-  expect(() => commonmarkSyntax([])).toThrow(
-    'Missing CommonMark syntax exports'
+test('all SDKs expose plugin declarations without requiring node payloads', () => {
+  const sources = pluginSyntax(
+    parseSyntax(
+      {
+        group: 'extensions',
+        members: ['linkify'],
+        delimiters: {}
+      },
+      'extensions'
+    )
   )
-  expect(() => commonmarkSyntax(['core', 'html', 'core'])).toThrow(
-    'Conflicting Go identifier SyntaxCore'
+
+  for (const source of Object.values(sources)) {
+    expect(source).toContain('"extensions/linkify"')
+  }
+})
+
+test('invalid syntax contracts fail before writing generated files', () => {
+  const syntax = { group: 'traq', members: ['stamp'], delimiters: {} }
+  const generate = (input: unknown) => pluginSyntax(parseSyntax(input, 'traq'))
+
+  for (const members of [
+    [],
+    ['core', 'core'],
+    ['bad/key'],
+    ['a1', 'a_1'],
+    ['id', 'i_d']
+  ]) {
+    expect(() => generate({ ...syntax, members })).toThrow()
+  }
+
+  expect(() => generate({ ...syntax, group: 'foreign' })).toThrow(
+    '$.syntax.group'
   )
-  expect(() => commonmarkSyntax(['core', 'not/a/member'])).toThrow(
-    'Invalid CommonMark syntax member'
-  )
+  expect(() =>
+    generate({
+      ...syntax,
+      delimiters: { spoiler: [{ marker: '!!', variant: 'bang' }] }
+    })
+  ).toThrow('$.syntax.delimiters.spoiler')
 })
 
 test('Kotlin numeric defaults preserve the declared type', () => {

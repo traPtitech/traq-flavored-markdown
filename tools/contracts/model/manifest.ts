@@ -19,6 +19,7 @@ import {
 import { parseOperationSchema, parseSchema } from './read-schema.ts'
 import { inspectSchema } from './schema.ts'
 import type { NodeRole, NodeStructure } from './structure.ts'
+import { parseSyntax } from './syntax.ts'
 
 export const wasmPageBytes = 65_536
 
@@ -218,6 +219,15 @@ function structure(value: unknown, path: string): NodeStructure {
   }
 
   return { ...placement, parents: parents.sort() }
+}
+
+export function parsePluginManifest(value: unknown, group: string) {
+  const input = record(value, '$')
+
+  return {
+    ...parseNodeManifest(input),
+    syntax: parseSyntax(input.syntax, group)
+  }
 }
 
 export function parseNodeManifest(value: unknown): NodeManifest {

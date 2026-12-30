@@ -106,13 +106,13 @@ jobs:
       - name: Verify CI for the pinned release source
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: bun run scripts/release/verify-source.ts
+        run: bun run tools/workspace/release/verify-source.ts
 
       - name: Calculate release version
         if: env.RESUME_COMMIT == ''
         env:
           RELEASE_TYPE: ${{ inputs.release_type }}
-        run: bun run scripts/release/next-version.ts
+        run: bun run tools/workspace/release/next-version.ts
 
       - run: npm install --global "npm@$NPM_VERSION"
         env:
@@ -132,7 +132,7 @@ jobs:
         run: bun run generate
 
       - name: Verify and build release artifacts
-        run: bun run scripts/build.ts --check-generated
+        run: bun run build:checked
 
       - name: Exercise the Go release candidate
         run: bun run check:go-consumer
@@ -140,7 +140,7 @@ jobs:
       - name: Stage release metadata
         if: env.PUBLISH == 'true' || env.RESUME_COMMIT != ''
         run: |
-          release_files="$(bun run scripts/release.ts "$RELEASE_TAG" --files)"
+          release_files="$(bun run release -- "$RELEASE_TAG" --files)"
           mapfile -t paths <<< "$release_files"
           git add -- "${paths[@]}"
 
@@ -217,11 +217,11 @@ jobs:
         run: |
           repository_url="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git remote set-url origin "$repository_url"
-          bun run scripts/release.ts "$RELEASE_TAG" --resume
+          bun run release -- "$RELEASE_TAG" --resume
 
       - name: Create GitHub Release
         if: env.PUBLISH == 'true'
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         env:
           GITHUB_TOKEN: ${{ github.token }}
         with:

@@ -31,18 +31,16 @@ pub fn minimal(order: &str) -> Grammar {
 }
 
 pub fn register(builder: &mut CatalogBuilder) -> Result<(), BuildError> {
-    builder.export_plugin("commonmark", "core", &syntax().core)?;
-    register_features(builder)?;
-    builder.export_plugin("commonmark", "html", html::plugin())?;
-    builder.register_order(ORDER, order::commonmark()?)
-}
+    use markdown_commonmark_contracts::Feature;
 
-pub fn register_features(builder: &mut CatalogBuilder) -> Result<(), BuildError> {
+    builder.export_plugin(Feature::GROUP, Feature::Core.member(), &syntax().core)?;
+
     for feature in syntax().features() {
-        builder.export_plugin("commonmark", feature.name(), feature)?;
+        builder.export_plugin(Feature::GROUP, feature.name(), feature)?;
     }
 
-    Ok(())
+    builder.export_plugin(Feature::GROUP, Feature::Html.member(), html::plugin())?;
+    builder.register_order(ORDER, order::commonmark()?)
 }
 
 fn build_catalog() -> Result<Catalog, BuildError> {

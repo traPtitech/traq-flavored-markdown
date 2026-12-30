@@ -6,27 +6,35 @@ owns public usage examples.
 ## Ownership and generated contracts
 
 Rust owns grammar composition, parsing, typed payloads, and semantic validation.
-[The feature table](../../profiles/traq/crates/features/src/registry.rs) joins
-node contracts and implementation factories. CommonMark syntax plugins such as
-`commonmark/heading` share the core node contracts and register separately in
-the [syntax catalog](../../profiles/traq/crates/features/src/profiles.rs). The traQ profile
-defines its syntax and plain-text selections independently. Optional Cargo
-features keep the parser and renderer dependencies separate. The profile also
-owns the frozen TLD policy passed to the configurable link recognizer.
+Each plugin catalog defines its feature keys, declarations and payloads.
+CommonMark syntax plugins such as `commonmark/heading` share the core
+payloads. The [syntax catalog](../../profiles/traq/crates/grammar/src/catalog.rs)
+combines the plugin implementations and their variants. The traQ grammar
+and processing crates own parsing and plain-text rendering independently.
 [The node codec](../../runtimes/traq/crates/nodes/src/lib.rs) registers the
 selected node contracts.
+
+### TypeScript output definitions
+
+The [output factories](../typescript/src/runtime/output.ts) expose `combine`
+and `createAst`. The [step registry](../typescript/src/runtime/output-step.ts)
+associates each output with its internal definition. Keeping these types in
+a separate module lets application declarations depend only on public types.
+The [planner](../typescript/src/runtime/output-plan.ts) assigns one slot per
+step identity. Parsers and processors share this planner and allocate fresh
+result slots for every call.
 
 ### Grammar configuration
 
 Rust defines the [CommonMark selection](../../profiles/commonmark/crates/features/src/lib.rs)
 and [rule order](../../profiles/commonmark/crates/features/src/order.rs).
 The [standard profile](../../profiles/standard/crates/features/src/lib.rs) inserts extension rules into that order.
-The [traQ profile](../../profiles/traq/crates/features/src/profiles.rs) extends
+The [traQ profile](../../profiles/traq/crates/grammar/src/presets.rs) extends
 the standard order with traQ rules. Both `minimal` (core only) and `v1`
 use this `traq/v1` order. The full `commonmark` selection uses the
 `commonmark` order.
 
-The [Rust exporter](../../profiles/traq/crates/features/src/bin/export-traq-recipes.rs)
+The [Rust exporter](../../profiles/traq/crates/grammar/src/bin/export-traq-recipes.rs)
 resolves all three selections against the profile’s syntax catalog.
 The [profile generator](../../profiles/traq/scripts/generate-bindings.ts)
 turns those configurations into immutable grammar values for TypeScript, Go
@@ -164,6 +172,20 @@ See the [in-memory backend test](../kotlin/src/commonTest/kotlin/jp/traq/markdow
 for a custom schema and the [traQ runtime](../../runtimes/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/runtime/traq/Sessions.kt)
 for native factories.
 
+## Plugin bindings
+
+The [plugin exporter](../../../tools/contracts/cli/src/bin/export-plugin-contracts.rs)
+writes one `contracts.json` per plugin group. It contains the node schemas,
+selectable syntax members and delimiter choices. Syntax membership comes from
+`declarations().syntax_exports()` independently of the payload list. This keeps
+`extensions/linkify` selectable and the shared CommonMark reference provider private.
+
+The [syntax generator](../../../tools/contracts/emitters/syntax.ts) emits the
+TypeScript, Go and Kotlin plugin APIs from that manifest. Run
+`bun run generate:bindings plugin-traq` to refresh one group's bindings.
+Run `bun run generate` after changing the runtime catalog to refresh the
+runtime IDs and bundled Wasm as well.
+
 ## Artifact identity and transport
 
 [The parser contract exporter](../../protocol/crates/abi-wasm/src/contracts.rs) defines the
@@ -180,8 +202,8 @@ TypeScript and Go check extension descriptors against those roles when
 preparing outputs. The native Kotlin backend manages its own handles and
 uses the shared document modes when serializing projection requests.
 
-The traQ Wasm exporter uses that contract alongside the concrete node contracts.
-grammar catalog, and traQ processing schemas. During assembly it verifies that
+The traQ Wasm exporter uses that contract alongside the concrete node contracts,
+grammar catalog and traQ processing schemas. During assembly it verifies that
 its parser contract matches the SDK contract. The TypeScript transport and core
 Go binding use the generated descriptors. Each reply contains either `ok` or
 `error`. Errors carry a code and message. The generated contract also supports
@@ -235,7 +257,9 @@ kind ID range, depth calculation and choice tags.
 
 The semantic contract ID covers the ABI, node and processing schemas,
 binary layout, `sourceText` mapping, grammar catalog and limits. The catalog includes supported order names
-and each plugin's available variant names. The contents of the selection
+and each plugin's available variant names. The builder assigns local indices
+in public export order, followed by shared providers. Registering the same
+plugins in another order preserves the catalog and its ID. The contents of the selection
 and rule-order files contribute to the [Wasm source fingerprint](../../runtimes/traq/crates/wasm/build.rs).
 Changing the v1 selection alone changes that fingerprint while preserving
 the contract ID.

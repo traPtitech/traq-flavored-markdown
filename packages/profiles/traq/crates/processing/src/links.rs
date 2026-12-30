@@ -5,7 +5,7 @@ use markdown_traq_contracts::ReferenceId;
 
 pub const MAX_ORIGIN_BYTES: usize = 2048;
 
-fn validate_origin(origin: &str) -> crate::Result<()> {
+fn canonical_origin(origin: &str) -> crate::Result<&str> {
     if origin.len() > MAX_ORIGIN_BYTES {
         Err(crate::Error::ResourceLimit {
             resource: "origin_bytes",
@@ -13,8 +13,13 @@ fn validate_origin(origin: &str) -> crate::Result<()> {
             actual: Some(origin.len()),
         })
     } else {
-        Ok(())
+        Ok(origin.trim_end_matches('/'))
     }
+}
+
+pub(crate) fn canonicalize_origin(origin: &mut String) -> crate::Result<()> {
+    origin.truncate(canonical_origin(origin)?.len());
+    Ok(())
 }
 
 #[derive(Debug, PartialEq)]
@@ -33,8 +38,7 @@ pub struct TraqUrlClassifier {
 
 impl TraqUrlClassifier {
     pub fn new(origin: &str) -> crate::Result<Self> {
-        validate_origin(origin)?;
-        let origin = origin.trim_end_matches('/');
+        let origin = canonical_origin(origin)?;
 
         Ok(Self {
             origin: (!origin.is_empty()).then(|| origin.into()),

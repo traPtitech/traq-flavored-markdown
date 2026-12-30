@@ -27,7 +27,7 @@ used by the SDK and runtime implementations.
 
 Generated TypeScript, Go, and Kotlin sources are committed and must be
 regenerated from their Rust contracts.
-Run `bun run scripts/generate-bindings.ts sdk` from the repository root to
+Run `bun run generate:bindings sdk` from the repository root to
 regenerate them from the SDK parser contract.
 
 ## Choose an input

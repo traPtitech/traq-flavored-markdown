@@ -5,13 +5,7 @@ import { operations, parseModes } from '../generated/abi.js'
 import { documentModes } from '../generated/projection.js'
 import type { CompiledGrammar, Output, Parser } from './api.js'
 import { MarkdownError, runOperation } from './errors.js'
-import {
-  type OutputSession,
-  type ProjectionReply,
-  decodeProjections,
-  prepareJobs,
-  readProjections
-} from './native.js'
+import type { OutputSession, ProjectionReply } from './native.js'
 import { planOutput } from './output-plan.js'
 import { createSyntaxDocument } from './syntax.js'
 import type { Transport } from './transport.js'
@@ -34,7 +28,7 @@ export function compileSession(session: Session): CompiledGrammar {
   function withOutput<T>(output: Output<T>): Parser<T> {
     transport.checkOpen('withOutput')
     const plan = planOutput(output, schema)
-    const { document, native } = plan
+    const { document } = plan
     const ast = document !== 'omit'
     const syntax = document === 'withSyntax'
     let closed = false
@@ -49,17 +43,13 @@ export function compileSession(session: Session): CompiledGrammar {
         }
       : undefined
 
-    const readReply = (value: unknown) =>
-      readProjections(value, native.length, requested)
+    const readReply = (value: unknown) => plan.read(value, requested)
 
     function prepare() {
-      if (!native.length) return
+      const batch = plan.prepare(session, 'parser')
+      if (!batch) return
 
-      const { operations: ops, jobs } = prepareJobs(session, native, [
-        'prepareParser',
-        'parsePrepared',
-        'dropParser'
-      ])
+      const { operations: ops, jobs } = batch
       const snapshot = session.snapshotConfiguration({
         document: documentModes[document],
         jobs
@@ -142,9 +132,7 @@ export function compileSession(session: Session): CompiledGrammar {
 
       const result = runOperation(operation, () => read(source, mode))
 
-      // Host code can reenter or dispose the session after the reply is owned.
-      const values = decodeProjections(operation, source, native, result.parts)
-      return plan.finish(values, result.document)
+      return plan.finish(operation, source, result)
     }
 
     function dispose() {

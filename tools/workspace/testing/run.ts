@@ -1,4 +1,4 @@
-import { repositoryRoot } from '../paths.ts'
+import { packageRoot, repositoryRoot } from '../paths.ts'
 import { type SuiteName, discoverTests, suiteFor, suites } from './suites.ts'
 
 const isSuite = (name: string): name is SuiteName => Object.hasOwn(suites, name)
@@ -17,30 +17,33 @@ const classified = files.map(file => ({ file, suite: suiteFor(file) }))
 for (const suite of selected.length
   ? selected
   : Object.keys(suites).filter(isSuite)) {
+  const definition = suites[suite]
   const tests = classified
     .filter(test => test.suite === suite)
-    .map(({ file }) => './' + file.replaceAll('\\', '/'))
-  if (!tests.length) continue
+    .map(({ file }) => './' + file)
 
-  console.log(`${suite}: ${suites[suite].resources}`)
+  if (!tests.length) throw new Error(`Empty test suite: ${suite}`)
 
-  const process = Bun.spawn(
-    [
-      Bun.argv[0],
-      'test',
-      '--timeout',
-      String(suites[suite].timeout),
-      '--max-concurrency',
-      '1',
-      ...tests
-    ],
-    {
-      cwd: repositoryRoot,
-      stdin: 'inherit',
-      stdout: 'inherit',
-      stderr: 'inherit'
-    }
-  )
+  console.log(`${suite}: ${definition.resources}`)
+
+  const vitest = 'project' in definition
+  const args = vitest
+    ? ['run', 'test']
+    : [
+        'test',
+        '--timeout',
+        String(definition.timeout),
+        '--max-concurrency',
+        '1',
+        ...tests
+      ]
+
+  const process = Bun.spawn([Bun.argv[0], ...args], {
+    cwd: vitest ? packageRoot(definition.project) : repositoryRoot,
+    stdin: 'inherit',
+    stdout: 'inherit',
+    stderr: 'inherit'
+  })
   if ((await process.exited) !== 0) {
     throw new Error(`${suite} test suite failed`)
   }

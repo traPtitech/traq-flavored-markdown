@@ -4,15 +4,17 @@ import {
   outputIndex,
   readOutputIndex
 } from '../../contracts/io/output-manifest.ts'
+import { type NpmOwner, owners } from '../descriptor.ts'
+import { goModules } from '../go-workspace.ts'
 import { captureProcess } from '../infrastructure/process.ts'
-import { goModules, readNpmPackageGraph } from '../package-graph.ts'
-import { type PackageName, packageRoot, repositoryRoot } from '../paths.ts'
+import { readNpmPackageGraph } from '../package-graph.ts'
+import { repositoryRoot } from '../paths.ts'
 import { type Version, goVersion } from './version.ts'
 
 type ReleasePlan = {
   sourceRevision: string
   version: Version
-  packages: { owner: PackageName; name: string; directory: string }[]
+  packages: { owner: NpmOwner; name: string; directory: string }[]
   changedFiles: string[]
   artifacts: string[]
 }
@@ -63,9 +65,7 @@ export async function loadReleasePlan(
     graph.order.map(owner => ({
       owner,
       name: manifests[owner].name,
-      directory: path
-        .relative(repositoryRoot, packageRoot(owner))
-        .replaceAll('\\', '/')
+      directory: owners[owner].directory
     })),
     generated.outputs.map(output => output.path),
     sourceRevision ??

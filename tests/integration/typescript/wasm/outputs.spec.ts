@@ -1,3 +1,5 @@
+import { runInNewContext } from 'node:vm'
+
 import { createDocumentSchema } from '@traq-flavored-markdown/core'
 import { Document } from '@traq-flavored-markdown/core/spi'
 import {
@@ -17,21 +19,7 @@ import {
 } from '@traq-flavored-markdown/traq/node'
 import { expect, test } from 'bun:test'
 
-function failure(run: () => unknown): unknown {
-  try {
-    run()
-  } catch (error) {
-    return error
-  }
-
-  throw new Error('Expected an exception')
-}
-
-function expectCode(run: () => unknown, code: MarkdownError['code']) {
-  const error = failure(run)
-  expect(error).toBeInstanceOf(MarkdownError)
-  expect(error).toMatchObject({ code })
-}
+import { expectCode, thrown } from './markdown-error.ts'
 
 test('standalone outputs snapshot their settings and outlive the runtimes using them', async () => {
   const origin = 'https://q.example.test'
@@ -84,18 +72,18 @@ test('standalone processing settings fail at definition with the public operatio
     ['plainText', plainText],
     ['extractMessage', extractMessage]
   ] as const) {
-    expect(failure(() => create({ origin: '猫'.repeat(683) }))).toMatchObject({
+    expect(thrown(() => create({ origin: '猫'.repeat(683) }))).toMatchObject({
       operation,
       code: 'resource_limit',
       resource: 'origin_bytes',
       limit: 2048,
       actual: 2049
     })
-    expect(failure(() => create({ origin: '\ud800' }))).toMatchObject({
+    expect(thrown(() => create({ origin: '\ud800' }))).toMatchObject({
       operation,
       code: 'invalid_utf8'
     })
-    expect(failure(() => create({ extra: true } as never))).toMatchObject({
+    expect(thrown(() => create({ extra: true } as never))).toMatchObject({
       operation,
       code: 'invalid_request'
     })
@@ -203,7 +191,7 @@ test('missing syntax fails before any transform and leaves the processor reusabl
     })
   )
 
-  expect(failure(() => processor.process(plain.parse('plain')))).toMatchObject({
+  expect(thrown(() => processor.process(plain.parse('plain')))).toMatchObject({
     code: 'missing_syntax',
     operation: 'process'
   })
@@ -246,7 +234,7 @@ test('syntax outputs require SDK records and preserve them across schema views a
   expect(tree.process(custom)).toBe(custom)
 
   for (const input of [custom, alternate.validate(custom)]) {
-    expect(failure(() => syntax.process(input))).toMatchObject({
+    expect(thrown(() => syntax.process(input))).toMatchObject({
       code: 'invalid_document',
       operation: 'process'
     })
@@ -292,7 +280,7 @@ test('processor transforms can reenter, fail and dispose without affecting sibli
   using sibling = runtime.prepare(textOutput)
   using host = runtime.prepare(ast)
 
-  expect(failure(() => processor.process(bad))).toBe(problem)
+  expect(thrown(() => processor.process(bad))).toBe(problem)
   expect(calls).toEqual([])
   expect(processor.process(outer)).toBe('outer/inner')
   expect(calls).toEqual(['inner', 'outer/inner'])
@@ -329,7 +317,7 @@ test('nested maps evaluate once, preserve the thrown value and stop the batch', 
     combine({ pair, later: shared.map(value => calls.push('later ' + value)) })
   )
 
-  expect(failure(() => parser.parse('bad'))).toBe(problem)
+  expect(thrown(() => parser.parse('bad'))).toBe(problem)
   expect(calls).toEqual(['bad'])
   expect(parser.parse('ok').pair).toBe('okok')
   expect(calls).toEqual(['bad', 'ok', 'later ok'])
@@ -346,6 +334,36 @@ test('a dynamic transform cannot defer work into a promise', async () => {
   expect(parser.parse('now')).toBe('now')
 })
 
+test('a rejected transform from another realm only raises the synchronous error', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  const foreign = runInNewContext(
+    'Promise.withResolvers()'
+  ) as PromiseWithResolvers<void>
+  expect(foreign.promise).not.toBeInstanceOf(Promise)
+  using parser = grammar.withOutput(ast.map((): unknown => foreign.promise))
+
+  expect(() => parser.parse('example')).toThrow(/synchronous/)
+  foreign.reject(new Error('foreign'))
+  await new Promise<void>(resolve => setImmediate(resolve))
+})
+
+test('rejecting a custom thenable leaves its then method untouched', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  let called = false
+  const thenable: unknown = {
+    then() {
+      called = true
+    }
+  }
+  using parser = grammar.withOutput(ast.map(() => thenable))
+
+  expect(() => parser.parse('example')).toThrow(/synchronous/)
+  await Promise.resolve()
+  expect(called).toBe(false)
+})
+
 test('the preparation limit counts distinct settings within one plan', async () => {
   using runtime = await createRuntime()
   using grammar = runtime.compile(v1)
@@ -359,7 +377,7 @@ test('the preparation limit counts distinct settings within one plan', async () 
   using parser = grammar.withOutput(combine({ ...jobs, repeated }))
 
   const extra = extractMessage()
-  const error = failure(() => grammar.withOutput(combine({ ...jobs, extra })))
+  const error = thrown(() => grammar.withOutput(combine({ ...jobs, extra })))
   expect(error).toMatchObject({
     code: 'resource_limit',
     resource: 'projection_jobs',
@@ -369,7 +387,7 @@ test('the preparation limit counts distinct settings within one plan', async () 
     path: '$.jobs[256]'
   })
   expect(
-    failure(() => runtime.prepare(combine({ ...jobs, extra })))
+    thrown(() => runtime.prepare(combine({ ...jobs, extra })))
   ).toMatchObject({
     code: 'resource_limit',
     resource: 'projection_jobs',

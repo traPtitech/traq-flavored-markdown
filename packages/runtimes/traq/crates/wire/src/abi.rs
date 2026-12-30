@@ -1,5 +1,8 @@
 pub(crate) use markdown_runtime_wire::projection::DocumentOutput;
 use markdown_runtime_wire::{Error, ErrorCode, describe_error, wire_span};
+use traq_markdown_processing::{
+    extraction::MessageExtractorOptions, rendering::PlainTextRendererOptions,
+};
 
 #[derive(serde::Serialize)]
 pub struct SourceTextLayout {
@@ -27,19 +30,41 @@ pub struct ProcessorOptions {
     pub(crate) jobs: Vec<DocumentProjection>,
 }
 
-#[derive(Clone, PartialEq, Eq, Hash, serde::Deserialize, serde::Serialize)]
-#[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
-#[serde(
-    tag = "kind",
-    content = "options",
-    rename_all = "camelCase",
-    deny_unknown_fields
-)]
-pub(crate) enum DocumentProjection {
-    Extract(traq_markdown_processing::extraction::MessageExtractorOptions),
-    PlainText(traq_markdown_processing::rendering::PlainTextRendererOptions),
-    PlanReferenceEmbedding,
-    UnembedReferences,
+#[cfg(feature = "contracts")]
+pub struct ProjectionContract {
+    pub kind: &'static str,
+    pub options: Option<&'static str>,
+    pub result: &'static str,
+}
+
+// The request tag and the projected response must agree for both entry points.
+macro_rules! projections {
+    ($($variant:ident $(($options:ident))? => $kind:literal, $result:literal;)+) => {
+        #[derive(Clone, PartialEq, Eq, Hash, serde::Deserialize, serde::Serialize)]
+        #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
+        #[serde(tag = "kind", content = "options", deny_unknown_fields)]
+        pub(crate) enum DocumentProjection {
+            $(#[serde(rename = $kind)] $variant $(($options))?,)+
+        }
+
+        #[cfg(feature = "contracts")]
+        pub const PROJECTIONS: &[ProjectionContract] = &[
+            $(ProjectionContract {
+                kind: $kind,
+                options: projections!(@options $($options)?),
+                result: $result,
+            },)+
+        ];
+    };
+    (@options $options:ident) => { Some(stringify!($options)) };
+    (@options) => { None };
+}
+
+projections! {
+    Extract(MessageExtractorOptions) => "extract", "MessageExtraction";
+    PlainText(PlainTextRendererOptions) => "plainText", "Text";
+    PlanReferenceEmbedding => "planReferenceEmbedding", "ReferenceEmbeddingPlan";
+    UnembedReferences => "unembedReferences", "Text";
 }
 
 pub fn processing_error(error: traq_markdown_processing::Error) -> Error {

@@ -36,7 +36,7 @@ impl Runtime {
     }
 
     pub fn compile(&self, grammar: &Grammar) -> Result<CompiledGrammar, GrammarConfigurationError> {
-        let rules = grammar.compile(traq_markdown_grammar::bindings::syntax_catalog())?;
+        let rules = grammar.compile(traq_markdown_grammar::syntax_catalog())?;
         Ok(CompiledGrammar::new(&rules))
     }
 

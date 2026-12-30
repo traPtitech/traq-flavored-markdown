@@ -1,13 +1,11 @@
-mod support;
-
 use markdown_ast::{DocumentBuilder, NodeInput, Span};
 use markdown_commonmark_contracts::{Heading, Paragraph};
-use traq_markdown_features::GrammarProfile;
+use traq_markdown_grammar::Preset;
 use traq_markdown_processing::rendering::{PlainTextRenderer, PlainTextRendererOptions};
 
 #[test]
 fn plain_text_renderer_preserves_all_plain_text_fixtures() {
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
 
     let renderer = PlainTextRenderer::new(PlainTextRendererOptions {
         origin: "https://q.example.test".into(),
@@ -48,7 +46,7 @@ fn plain_text_options_match_the_shared_rendering_cases() {
     ))
     .unwrap();
 
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
     assert!(!cases.is_empty());
 
     for Case {
@@ -69,11 +67,11 @@ fn rendering_depends_on_the_supplied_ast_not_a_grammar_version() {
     let renderer = PlainTextRenderer::new(PlainTextRendererOptions::default()).unwrap();
 
     for (profile, expected) in [
-        (GrammarProfile::Commonmark, "!!secret!!"),
-        (GrammarProfile::TraqV1, "██████"),
-        (GrammarProfile::Commonmark, "!!secret!!"),
+        (Preset::CommonMark, "!!secret!!"),
+        (Preset::TraqV1, "██████"),
+        (Preset::CommonMark, "!!secret!!"),
     ] {
-        let document = support::parser(profile).parse("!!secret!!").unwrap();
+        let document = profile.parser().parse("!!secret!!").unwrap();
 
         assert_eq!(renderer.render(&document).unwrap(), expected);
         assert_eq!(document.source(), "!!secret!!");
@@ -82,7 +80,7 @@ fn rendering_depends_on_the_supplied_ast_not_a_grammar_version() {
 
 #[test]
 fn plain_text_renderer_keeps_math_delimiters_and_explicit_link_destinations() {
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
     let renderer = PlainTextRenderer::new(PlainTextRendererOptions::default()).unwrap();
 
     for (source, expected) in [

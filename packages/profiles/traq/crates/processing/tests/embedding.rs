@@ -1,9 +1,7 @@
-mod support;
-
 use markdown_traq_contracts::ReferenceKind;
 use serde::Deserialize;
 use std::collections::HashMap;
-use traq_markdown_features::GrammarProfile;
+use traq_markdown_grammar::Preset;
 use traq_markdown_processing::embedding;
 
 #[test]
@@ -32,7 +30,7 @@ fn embedding_matches_shared_traq_v1_fixtures() {
     ))
     .unwrap();
 
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
 
     assert!(!cases.is_empty());
 
@@ -62,7 +60,7 @@ fn embedding_matches_shared_traq_v1_fixtures() {
 fn embedding_preserves_spoiler_scope_and_reference_identity() {
     use traq_markdown_processing::{extraction::MessageExtractor, rendering::PlainTextRenderer};
 
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
     let renderer = PlainTextRenderer::new(Default::default()).unwrap();
     let extractor = MessageExtractor::new(Default::default()).unwrap();
     let id = "00000000-0000-0000-0000-000000000001";
@@ -99,7 +97,7 @@ fn embedding_preserves_spoiler_scope_and_reference_identity() {
 fn escaped_delimiters_and_braces_keep_reference_json_literal() {
     use traq_markdown_processing::{extraction::MessageExtractor, rendering::PlainTextRenderer};
 
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
     let renderer = PlainTextRenderer::new(Default::default()).unwrap();
     let extractor = MessageExtractor::new(Default::default()).unwrap();
     let json = r#"{"type":"user","raw":"@alice","id":"00000000-0000-0000-0000-000000000001"}"#;
@@ -124,7 +122,7 @@ fn escaped_delimiters_and_braces_keep_reference_json_literal() {
 fn mention_lookups_prioritize_longest_names_and_preserve_the_source_spelling() {
     use ReferenceKind::{Group, User};
 
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
     let source = "😀 ＠A。 @開発部 @Aさん！";
     let document = parser.parse_inline(source).unwrap();
     let candidates = embedding::candidates(&document).unwrap();
@@ -162,7 +160,7 @@ fn mention_lookups_prioritize_longest_names_and_preserve_the_source_spelling() {
 
 #[test]
 fn email_addresses_are_protected_even_without_linkify() {
-    let parser = support::parser(GrammarProfile::Commonmark);
+    let parser = Preset::CommonMark.parser();
     let source = "info@a.jp <mail@a.jp> user+tag@team.dev (@team.dev)";
     let document = parser.parse_inline(source).unwrap();
     let candidates = embedding::candidates(&document).unwrap();
@@ -178,8 +176,53 @@ fn email_addresses_are_protected_even_without_linkify() {
 }
 
 #[test]
+fn email_protection_spans_formatting_but_requires_local_part_text() {
+    for profile in [Preset::CommonMark, Preset::TraqV1] {
+        let parser = profile.parser();
+
+        for source in [
+            "foo+_test_@a.jp",
+            "foo+*test*@team.dev",
+            "連絡先：foo#a+_test_@team.dev。",
+            "foo#a@team.dev",
+            "連絡先：foo#a@team.**dev**。",
+            "foo@**team**.dev",
+            "foo@team._dev_",
+        ] {
+            let document = parser.parse_inline(source).unwrap();
+            assert!(
+                embedding::candidates(&document).unwrap().is_empty(),
+                "{source}"
+            );
+        }
+
+        for source in [
+            "foo@team. **dev**",
+            "foo@team.`dev`",
+            "foo@team.**dev",
+            "foo@team..**dev**",
+        ] {
+            let document = parser.parse_inline(source).unwrap();
+            let candidates = embedding::candidates(&document).unwrap();
+
+            assert!(
+                candidates.iter().any(|candidate| candidate.raw == "@team"),
+                "{source}"
+            );
+        }
+
+        for source in ["**@team.dev**", "`code`@team.dev", "[link](/x)@team.dev"] {
+            let document = parser.parse_inline(source).unwrap();
+            let candidates = embedding::candidates(&document).unwrap();
+
+            assert_eq!(candidates[0].raw, "@team.dev", "{source}");
+        }
+    }
+}
+
+#[test]
 fn invalid_resolver_ids_abort_before_trying_shorter_names() {
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
     let plan = embedding::plan(&parser.parse_inline("@alice。").unwrap()).unwrap();
 
     let error = plan
@@ -194,7 +237,7 @@ fn invalid_resolver_ids_abort_before_trying_shorter_names() {
 
 #[test]
 fn the_plan_owns_its_source_and_retries_unresolved_candidates_in_order() {
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
     let source = "😀 @Alice #general";
     let plan = embedding::plan(&parser.parse_inline(source).unwrap()).unwrap();
     let mut attempts = Vec::new();
@@ -237,7 +280,7 @@ fn the_plan_owns_its_source_and_retries_unresolved_candidates_in_order() {
 
 #[test]
 fn reference_candidates_resume_after_markdown_boundaries() {
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
 
     for protected in [
         "[source](https://example.org)",
@@ -280,7 +323,7 @@ fn reference_candidates_resume_after_markdown_boundaries() {
 
 #[test]
 fn bare_urls_are_not_reference_embedding_candidates_even_across_formatting() {
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
 
     for source in [
         "https://example.com#a",
@@ -321,9 +364,7 @@ fn bare_urls_are_not_reference_embedding_candidates_even_across_formatting() {
 fn email_links_do_not_become_reference_embedding_candidates() {
     let source = "info@trap.jp contact@midorimu.si @alice";
 
-    let document = support::parser(GrammarProfile::TraqV1)
-        .parse_inline(source)
-        .unwrap();
+    let document = Preset::TraqV1.parser().parse_inline(source).unwrap();
 
     let candidates = embedding::candidates(&document).unwrap();
 

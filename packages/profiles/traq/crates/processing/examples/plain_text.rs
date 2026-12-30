@@ -1,13 +1,10 @@
 use markdown_extractor::Extractor;
 use markdown_renderer::Renderer;
-use traq_markdown_features::GrammarProfile;
+use traq_markdown_grammar::Preset;
 use traq_markdown_processing::presets::traq;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let parser = GrammarProfile::TraqV1
-        .grammar_builder()
-        .expect("valid v1 recipe")
-        .build_parser()?;
+    let parser = Preset::TraqV1.parser();
     let renderer = Renderer::new(&traq::plain_text::preset("https://q.example.test")?);
     let extractor = Extractor::new(&traq::references::preset()?);
 

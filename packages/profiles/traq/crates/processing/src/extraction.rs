@@ -11,6 +11,12 @@ pub struct MessageExtractorOptions {
     pub origin: String,
 }
 
+impl MessageExtractorOptions {
+    pub fn canonicalize(&mut self) -> Result<()> {
+        crate::links::canonicalize_origin(&mut self.origin)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

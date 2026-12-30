@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 
-import type { DocumentKey, EditorDocumentInput } from '../lifecycle.js'
+import type { EditorDocumentInput } from '../lifecycle.js'
 import type { ReferenceCodec } from '../types.js'
 import type { DocumentLifetime } from './documentLifetime.js'
 import {
@@ -10,6 +10,7 @@ import {
   sourceToContent
 } from './input/document.js'
 import type { createPasteQueue } from './input/paste.js'
+import { assertSingleLine } from './input/singleLine.js'
 import type { createMountSession } from './mountSession.js'
 
 type PendingDocument =
@@ -17,6 +18,7 @@ type PendingDocument =
 
 export function createDocumentSession<R>(options: {
   editor: () => Editor
+  singleLine: boolean
   lifetime: DocumentLifetime
   mountSession: ReturnType<typeof createMountSession<R>>
   codec: ReferenceCodec<R>
@@ -25,7 +27,7 @@ export function createDocumentSession<R>(options: {
   settleSuggestions: () => void
   createPastes: () => ReturnType<typeof createPasteQueue<R>>
   resetInput: () => void
-  publish: (key: DocumentKey | undefined) => void
+  publish: () => void
 }) {
   const { mountSession, codec, lifetime } = options
   const { generation } = lifetime
@@ -52,6 +54,7 @@ export function createDocumentSession<R>(options: {
 
   function openDocument({ key, source }: EditorDocumentInput) {
     if (mountSession.disposed()) return
+    if (options.singleLine) assertSingleLine(source)
 
     if (!mountSession.mounted) {
       pending = { kind: 'open', key, source }
@@ -74,20 +77,27 @@ export function createDocumentSession<R>(options: {
 
     const next = generation()
 
-    options.resetInput()
-    options.publish(key)
-    if (generation() === next) mountSession.events?.onLayoutChange?.()
+    lifetime.publish(() => {
+      options.resetInput()
+      options.publish()
+      if (generation() === next) mountSession.events?.onLayoutChange?.()
+    })
   }
 
   function replaceSource(source: string) {
     if (mountSession.disposed()) return
+    if (options.singleLine) assertSingleLine(source)
+
+    if (!lifetime.active()) return
+
+    // Mount callbacks can run before the queued document has been installed.
+    if (pending?.kind === 'open') {
+      pending = { ...pending, source }
+      return
+    }
 
     if (!mountSession.mounted || mountSession.composition.isComposing()) {
-      pending =
-        pending?.kind === 'open'
-          ? { ...pending, source }
-          : { kind: 'replace', source }
-
+      pending = { kind: 'replace', source }
       return
     }
 

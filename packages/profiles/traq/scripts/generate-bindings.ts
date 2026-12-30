@@ -79,7 +79,7 @@ export async function generateProfileBindings() {
     'run',
     '--locked',
     '-p',
-    'traq-markdown-features',
+    'traq-markdown-grammar',
     '--features',
     'contracts',
     '--bin',

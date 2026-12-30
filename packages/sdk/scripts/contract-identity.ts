@@ -114,38 +114,85 @@ export function operationSchemas(
   }
 }
 
-export function extensionProtocolId(
+export function extensionProtocol<T extends Partial<Operation>, Signature>(
   manifest: Pick<
     IdentityContract,
-    'documentFormat' | 'abi' | 'processing' | 'processingLimits'
-  >,
+    'documentFormat' | 'processing' | 'processingLimits'
+  > & {
+    abi: { operations: Record<string, T>; exports: Record<string, Signature> }
+  },
   names: ReadonlySet<string>
 ) {
   const operations = Object.fromEntries(
-    Object.entries(manifest.abi.operations ?? {}).filter(([name]) =>
-      names.has(name)
-    )
+    Object.entries(manifest.abi.operations).filter(([name]) => names.has(name))
   )
   const requiredExports = new Set(
     Object.entries(operations).map(
       ([name, operation]) => operation.export ?? name
     )
   )
-  const exports = (manifest.abi.exports ?? {}) as Record<string, unknown>
+  const exports = Object.fromEntries(
+    Object.entries(manifest.abi.exports).filter(([name]) =>
+      requiredExports.has(name)
+    )
+  )
 
-  return semanticContractId({
+  const id = semanticContractId({
     documentFormat: manifest.documentFormat,
     payloadLayout: [],
-    abi: {
-      operations,
-      exports: Object.fromEntries(
-        Object.entries(exports).filter(([name]) => requiredExports.has(name))
-      )
-    },
+    abi: { operations, exports },
     nodes: {},
     processingLimits: manifest.processingLimits,
     ...operationSchemas(manifest, operations)
   })
+
+  return { id, operations, exports }
+}
+
+function wireOperations(
+  operations: Record<string, Partial<Operation>>,
+  processing: Record<string, OperationSchema>
+) {
+  const operationSchema = (name: string | undefined) => {
+    if (name === undefined) return undefined
+
+    const schema = processing[name]
+    if (!schema) throw new Error('Missing operation schema: ' + name)
+
+    return wireSchema(schema)
+  }
+
+  return Object.fromEntries(
+    Object.entries(operations).map(([name, operation]) => {
+      const {
+        requestSchema,
+        responseSchema,
+        native: _native,
+        projections,
+        ...descriptor
+      } = operation
+
+      return [
+        name,
+        {
+          ...descriptor,
+          requestSchema: operationSchema(requestSchema),
+          responseSchema: operationSchema(responseSchema),
+          projections:
+            projections &&
+            Object.fromEntries(
+              Object.entries(projections).map(([kind, schema]) => [
+                kind,
+                {
+                  options: operationSchema(schema.options),
+                  result: operationSchema(schema.result)
+                }
+              ])
+            )
+        }
+      ]
+    })
+  )
 }
 
 /** Hash only validated wire semantics; provenance and bytes have separate identities. */
@@ -154,13 +201,6 @@ export function semanticContractId(manifest: IdentityContract) {
 
   validateOperationSchemas(manifest.abi.operations ?? {}, processing)
 
-  const operationSchema = (name: string) => {
-    const schema = processing[name]
-    if (!schema) throw new Error('Missing operation schema: ' + name)
-
-    return wireSchema(schema)
-  }
-
   const contract = {
     documentFormat: manifest.documentFormat,
     payloadLayout: manifest.payloadLayout,
@@ -168,61 +208,9 @@ export function semanticContractId(manifest: IdentityContract) {
     abi: {
       ...manifest.abi,
       ...(manifest.abi.error ? { error: wireSchema(manifest.abi.error) } : {}),
-      ...(manifest.abi.operations
-        ? {
-            operations: Object.fromEntries(
-              Object.entries(manifest.abi.operations).map(
-                ([name, operation]) => {
-                  const {
-                    requestSchema,
-                    responseSchema,
-                    native: _native,
-                    projections,
-                    ...descriptor
-                  } = operation
-
-                  return [
-                    name,
-                    {
-                      ...descriptor,
-                      ...(requestSchema === undefined
-                        ? {}
-                        : {
-                            requestSchema: operationSchema(requestSchema)
-                          }),
-                      ...(responseSchema === undefined
-                        ? {}
-                        : {
-                            responseSchema: operationSchema(responseSchema)
-                          }),
-                      ...(projections === undefined
-                        ? {}
-                        : {
-                            projections: Object.fromEntries(
-                              Object.entries(projections).map(
-                                ([kind, schema]) => [
-                                  kind,
-                                  {
-                                    ...(schema.options === undefined
-                                      ? {}
-                                      : {
-                                          options: operationSchema(
-                                            schema.options
-                                          )
-                                        }),
-                                    result: operationSchema(schema.result)
-                                  }
-                                ]
-                              )
-                            )
-                          })
-                    }
-                  ]
-                }
-              )
-            )
-          }
-        : {})
+      operations:
+        manifest.abi.operations &&
+        wireOperations(manifest.abi.operations, processing)
     },
     nodes: Object.fromEntries(
       Object.entries(manifest.nodes).map(([kind, node]) => [

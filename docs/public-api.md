@@ -153,7 +153,9 @@ label keeps the original spelling and the remaining text stays in place.
 For example, `(@alice。)` prefers the group `alice。` over the user `alice`.
 If only `開発` exists, `@開発部` mentions it and leaves `部` as text. The same
 rule applies to `@ab` when only `a` exists and to dotted names like
-`@team.dev`. Email addresses and URLs stay intact.
+`@team.dev`. Email addresses and URLs stay intact even when Markdown
+formatting splits them across nodes, as in `foo+_test_@team.dev` or
+`foo@team.**dev**`.
 
 Return a UUID from the resolver to accept a candidate. An unresolved lookup
 or an empty ID tries the next candidate. A malformed nonempty ID stops the
@@ -182,6 +184,10 @@ quoted messages. See [editing references](../packages/runtimes/traq/README.md#ed
 for a complete lookup and restore example.
 
 ## Handle runtime failures
+
+Standalone `SourceText` values support UTF-8 byte offsets and edits beyond
+the document byte limit. Parsing and document construction enforce that
+limit on the original UTF-8 bytes.
 
 Inspect the failure type or code before deciding whether to retry. For a
 resource limit, compare the measured usage with the limit when the host
@@ -214,8 +220,8 @@ Test that layer against the matching SDK and runtime artifacts when upgrading.
   to decoded reference candidates with `bindReferenceEmbedding` from
   `@traq-flavored-markdown/profile-traq/spi`.
 - Rust runtime authors use `markdown_grammar` for catalog construction and
-  `traq_markdown_grammar::bindings` for the bundled catalog and configuration
-  types. The native output API manages preparation and shared evaluation.
+  configuration types. `traq_markdown_grammar::syntax_catalog()` provides the
+  bundled catalog and `Preset::TraqV1.parser()` creates a native parser. The native output API manages preparation and shared evaluation.
 - Go runtime authors use `markdown.NativeOutput` and `(*markdown.Runtime).OpenExtension`
   with descriptors from `packages/sdk/go/spi`. Application code imports the
   root `tfm` package.

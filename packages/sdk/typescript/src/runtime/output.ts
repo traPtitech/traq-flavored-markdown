@@ -1,7 +1,7 @@
 import type { DocumentSchema, NodeVariant } from '@traq-flavored-markdown/core'
 
 import type { AstOutput, Output, SyntaxDocument } from './api.js'
-import { type Step, defineOutput, stepOf } from './output-plan.js'
+import { type Step, defineOutput, stepOf } from './output-step.js'
 
 export function createAst<V extends NodeVariant>(
   schema: DocumentSchema<V>

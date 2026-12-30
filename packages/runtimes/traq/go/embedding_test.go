@@ -12,9 +12,21 @@ import (
 func embeddingPlan(t *testing.T, source string, candidates ...ReferenceEmbeddingCandidate) ReferenceEmbeddingPlan {
 	t.Helper()
 
-	raw, err := json.Marshal(struct {
-		Candidates []ReferenceEmbeddingCandidate `json:"candidates"`
-	}{Candidates: append([]ReferenceEmbeddingCandidate{}, candidates...)})
+	targets := make([]wireReferenceEmbeddingTarget, 0, len(candidates))
+
+	for _, candidate := range candidates {
+		targets = append(targets, wireReferenceEmbeddingTarget{
+			Start: candidate.Start,
+			Raw:   candidate.Raw,
+			Prefixes: []wireReferenceEmbeddingPrefix{{
+				End:   candidate.End,
+				Name:  candidate.Name,
+				Kinds: []wireReferenceKind{wireReferenceKind(candidate.Kind)},
+			}},
+		})
+	}
+
+	raw, err := json.Marshal(wireReferenceEmbeddingPlan{Targets: targets})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,18 +41,21 @@ func embeddingPlan(t *testing.T, source string, candidates ...ReferenceEmbedding
 
 func TestEmbeddingRejectsMalformedRepliesBeforeResolution(t *testing.T) {
 	const source = "@é"
-	const valid = `{"start":0,"end":3,"kind":"user","name":"é","raw":"@é"}`
+	const valid = `{"start":0,"raw":"@é","prefixes":[{"end":3,"name":"é","kinds":["user"]}]}`
 
 	for _, candidate := range []string{
-		`{"start":0,"end":3,"kind":"group","name":"é","raw":"@x"}`,
-		`{"start":0,"end":2,"kind":"group","name":"é","raw":"@"}`,
-		`{"start":2,"end":3,"kind":"group","name":"é","raw":"é"}`,
-		`{"start":0,"end":4,"kind":"group","name":"é","raw":"@é"}`,
-		`{"start":0,"end":0,"kind":"group","name":"é","raw":""}`,
-		`{"start":0,"end":3,"kind":"file","name":"é","raw":"@é"}`,
+		`{"start":0,"raw":"@x","prefixes":[{"end":3,"name":"é","kinds":["group"]}]}`,
+		`{"start":0,"raw":"@","prefixes":[{"end":2,"name":"é","kinds":["group"]}]}`,
+		`{"start":2,"raw":"é","prefixes":[{"end":3,"name":"é","kinds":["group"]}]}`,
+		`{"start":0,"raw":"@é","prefixes":[{"end":4,"name":"é","kinds":["group"]}]}`,
+		`{"start":0,"raw":"","prefixes":[{"end":0,"name":"é","kinds":["group"]}]}`,
+		`{"start":0,"raw":"@é","prefixes":[{"end":3,"name":"é","kinds":["file"]}]}`,
+		`{"start":0,"raw":"@é","prefixes":[]}`,
+		`{"start":0,"raw":"@é","prefixes":[{"end":3,"name":"é","kinds":[]}]}`,
+		`{"start":0,"raw":"@é","prefixes":[{"end":3,"name":"é","kinds":["group"]},{"end":4,"name":"a","kinds":["user"]}]}`,
 		`{}`,
 	} {
-		raw := []byte(`{"candidates":[` + valid + "," + candidate + "]}")
+		raw := []byte(`{"targets":[` + valid + "," + candidate + "]}")
 		plan, err := decodeEmbeddingPlan(source, raw)
 		var detail *markdown.Error
 

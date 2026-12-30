@@ -12,7 +12,7 @@
     "test:go": "bun run testing/go.ts",
     "generate:protocol": "bun run protocol/generate.ts",
     "check:protocol": "bun run protocol/generate.ts --check",
-    "typecheck": "bun run --bun ../../scripts/tsc.ts -p tsconfig.browser.json && bun run --bun ../../scripts/tsc.ts -p tsconfig.json"
+    "typecheck": "bun run --bun ../../tools/workspace/tsc.ts -p tsconfig.browser.json && bun run --bun ../../tools/workspace/tsc.ts -p tsconfig.json"
   },
   "dependencies": {
     "@traq-flavored-markdown/core": "workspace:*",
@@ -33,7 +33,7 @@
     "@fontsource/m-plus-1p": "5.3.1",
     "@playwright/test": "1.65.2",
     "@types/punycode": "2.1.4",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "highlight.js": "11.12.0",

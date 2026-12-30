@@ -25,7 +25,8 @@ test('test resources are explicit across owner, runtime, compiler, and workspace
 
   expect(suiteFor('tools/contracts/tests/contract-fields.spec.ts')).toBe('unit')
   expect(suiteFor('tools/contracts/tests/go-contract.spec.ts')).toBe('codegen')
-  expect(suiteFor('tools/workspace/package-graph.spec.ts')).toBe('workspace')
+  expect(suiteFor('tools/workspace/package-graph.spec.ts')).toBe('unit')
+  expect(suiteFor('tools/workspace/go-workspace.spec.ts')).toBe('workspace')
 })
 
 test('every current test declares exactly one resource suite', () => {
@@ -37,9 +38,7 @@ test('every current test declares exactly one resource suite', () => {
     'tools/workspace/',
     'tools/contracts/'
   ]) {
-    expect(
-      files.some(file => file.replaceAll('\\', '/').startsWith(root))
-    ).toBe(true)
+    expect(files.some(file => file.startsWith(root))).toBe(true)
   }
 
   for (const file of files) {
@@ -47,8 +46,31 @@ test('every current test declares exactly one resource suite', () => {
   }
 })
 
+test('editor test discovery separates jsdom projects from Playwright', () => {
+  const files = discoverTests()
+
+  for (const [project, suite] of [
+    ['engine', 'editor'],
+    ['vue', 'vue']
+  ] as const) {
+    const projectFiles = files.filter(file =>
+      file.startsWith(`packages/editor/${project}/typescript/tests/`)
+    )
+    expect(projectFiles.length).toBeGreaterThan(0)
+
+    for (const file of projectFiles) {
+      expect(suiteFor(file.replaceAll('/', '\\'))).toBe(suite)
+    }
+  }
+
+  expect(files.some(file => file.includes('/browser-tests/'))).toBe(false)
+  expect(() => suiteFor('packages/editor/vue/untracked.test.ts')).toThrow(
+    'no resource suite'
+  )
+})
+
 test('new unclassified tests and overlapping declarations fail visibly', () => {
-  expect(() => suiteFor('scripts/new-compiler.spec.ts')).toThrow(
+  expect(() => suiteFor('tools/workspace/new-compiler.spec.ts')).toThrow(
     'no resource suite'
   )
 

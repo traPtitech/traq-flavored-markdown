@@ -41,10 +41,11 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "bun run ../../scripts/tsc.ts -p typescript/tsconfig.build.json",
+    "build": "bun run build:ts",
+    "build:ts": "bun run ../../tools/workspace/tsc.ts -p typescript/tsconfig.build.json",
     "test": "bun test ./typescript/tests",
     "test:go": "go -C go test ./...",
-    "typecheck": "bun run ../../scripts/typecheck-package.ts"
+    "typecheck": "bun run ../../tools/workspace/typecheck-package.ts"
   },
   "engines": {
     "node": ">=24"

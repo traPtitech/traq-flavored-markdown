@@ -107,12 +107,52 @@ it('re-encodes inserted references while retaining scanned source and projected 
   expect(editor.snapshot.selection).toEqual(selection.cursor(3))
 })
 
+it('discards thenables returned to edit before committing the draft', async () => {
+  const { editor } = mounted()
+  const before = editor.snapshot
+  let draft!: EditorEdit
+
+  function maybeAsync(edit: EditorEdit) {
+    draft = edit
+    if (edit.insert('discard')) return Promise.resolve()
+  }
+
+  expect(() => {
+    // @ts-expect-error A conditional promise also requires editAsync.
+    editor.edit(maybeAsync)
+  }).toThrow(/editAsync/)
+
+  expect(draft.signal.aborted).toBe(true)
+  expect(draft.insert('late')).toBe(false)
+  expect(editor.snapshot).toBe(before)
+  expect(editor.undo()).toBe(false)
+
+  const pending: Promise<boolean> = editor.editAsync(maybeAsync)
+  await expect(pending).resolves.toBe(true)
+  expect(editor.snapshot.document.source).toBe('discard')
+})
+
+it('returns a promise for blocked edits and synchronous callback failures', async () => {
+  const { editor } = mounted()
+
+  await expect(
+    editor.editAsync(() => {
+      throw new Error('failed')
+    })
+  ).rejects.toThrow('failed')
+
+  editor.setReadonly(true)
+  const callback = vi.fn()
+  await expect(editor.editAsync(callback)).resolves.toBe(false)
+  expect(callback).not.toHaveBeenCalled()
+})
+
 it('cancels a stale edit even if the initial selection is restored', async () => {
   const { editor } = mounted({ document: { source: 'abc' } })
   const initial = editor.snapshot.selection
   const gate = Promise.withResolvers<void>()
   let signal!: AbortSignal
-  const pending = editor.edit(async edit => {
+  const pending = editor.editAsync(async edit => {
     signal = edit.signal
     edit.insert('first')
     await gate.promise
@@ -182,7 +222,7 @@ it('separates typing triggered synchronously by a change listener from the publi
 it('awaits a draft and commits line continuation and typing in one history event', async () => {
   const { editor } = mounted({ config: { markdown: markdownServices } })
   expect(
-    await editor.edit(async edit => {
+    await editor.editAsync(async edit => {
       edit.insert('- alpha')
       await Promise.resolve()
       edit.insertLineBreak()
@@ -204,7 +244,9 @@ it('discards throwing drafts and isolates the next edit', async () => {
     throw new Error('stop')
   }
   expect(() => editor.edit(fail)).toThrow('stop')
-  await expect(editor.edit(async edit => fail(edit))).rejects.toThrow('stop')
+  await expect(editor.editAsync(async edit => fail(edit))).rejects.toThrow(
+    'stop'
+  )
   expect(onError).not.toHaveBeenCalled()
   editor.insert('ok')
   expect(editor.snapshot.document.source).toBe('ok')
@@ -239,7 +281,7 @@ it.each(['a', 'b'])(
     const changes: EditorChange[] = []
     editor.onChange(change => changes.push(change))
 
-    const pending = editor.edit(async edit => {
+    const pending = editor.editAsync(async edit => {
       edit.signal.addEventListener('abort', () => {
         editor.openDocument({ key, source: 'B' })
       })
@@ -281,7 +323,7 @@ it('preserves the source change when cancellation moves the caret', async () => 
   const { editor } = mounted({ onChange: change => changes.push(change) })
   const initial = editor.snapshot
 
-  const pending = editor.edit(async edit => {
+  const pending = editor.editAsync(async edit => {
     edit.signal.addEventListener('abort', () => {
       editor.setSelection(selection.cursor(0))
     })
@@ -295,6 +337,115 @@ it('preserves the source change when cancellation moves the caret', async () => 
   expect(changes[0]?.current).toBe(editor.snapshot)
   expect(editor.snapshot.document.source).toBe('a')
   expect(editor.snapshot.selection).toEqual(selection.cursor(0))
+})
+
+it('delivers the last edit to every subscriber when the first detaches the input', () => {
+  const { editor, mount } = mounted()
+  const initial = editor.snapshot
+  const listener = vi.fn()
+  editor.onChange(() => mount.dispose())
+  editor.onChange(listener)
+
+  editor.insert('saved')
+
+  expect(editor.element).toBeUndefined()
+  expect(listener).toHaveBeenCalledExactlyOnceWith({
+    previous: initial,
+    current: editor.snapshot,
+    origin: 'edit'
+  })
+})
+
+it.each(['open', 'unmount', 'edit', 'readonly'])(
+  'isolates a reopened document from remaining abort handlers during %s',
+  async trigger => {
+    const { editor, mount, host } = mounted({
+      document: { key: 'same', source: 'old' }
+    })
+
+    function onCancel(callback: () => void) {
+      return editor.editAsync(({ signal }) => {
+        signal.addEventListener('abort', callback)
+        return Promise.resolve()
+      })
+    }
+
+    const reopen = onCancel(() => {
+      editor.openDocument({ key: 'same', source: 'newest' })
+    })
+    const stale = onCancel(() => editor.replaceSource('expired'))
+
+    switch (trigger) {
+      case 'open':
+        editor.openDocument({ key: 'other', source: 'intermediate' })
+        break
+      case 'unmount':
+        mount.dispose()
+        editor.mount(host)
+        break
+      case 'edit':
+        editor.insert('x')
+        break
+      case 'readonly':
+        editor.setReadonly(true)
+        editor.setReadonly(false)
+        break
+    }
+
+    expect(await Promise.all([reopen, stale])).toEqual([false, false])
+    expect(editor.snapshot.document).toMatchObject({
+      key: 'same',
+      source: 'newest'
+    })
+    expect(editor.undo()).toBe(false)
+    editor.replaceSource('current')
+    expect(editor.snapshot.document.source).toBe('current')
+  }
+)
+
+it('allows listeners of a document opened during cancellation to edit it', async () => {
+  const { editor } = mounted({ document: { source: 'old' } })
+
+  editor.onChange(({ current }) => {
+    if (current.document.source === 'new') editor.replaceSource('updated')
+  })
+
+  const pending = editor.editAsync(({ signal }) => {
+    signal.addEventListener('abort', () => {
+      editor.openDocument({ key: 'next', source: 'new' })
+      editor.replaceSource('expired')
+    })
+    return Promise.resolve()
+  })
+
+  editor.insert('x')
+  expect(await pending).toBe(false)
+  expect(editor.snapshot.document.source).toBe('updated')
+})
+
+it('discards replacements from the outgoing draft during cancellation', async () => {
+  const changes: EditorChange[] = []
+  const { editor } = mounted({
+    document: { key: 'old', source: 'first' },
+    onChange: change => changes.push(change)
+  })
+  const initial = editor.snapshot
+  const pending = editor.editAsync(({ signal }) => {
+    signal.addEventListener('abort', () => editor.replaceSource('obsolete'))
+    return Promise.resolve()
+  })
+
+  editor.openDocument({ key: 'new', source: 'second' })
+
+  expect(await pending).toBe(false)
+  expect(editor.snapshot.document).toMatchObject({
+    key: 'new',
+    source: 'second'
+  })
+  expect(changes).toEqual([
+    { previous: initial, current: editor.snapshot, origin: 'external' }
+  ])
+  expect(editor.undo()).toBe(false)
 })
 
 it('keeps the document opened by a synchronous suggestion abort handler', () => {
@@ -447,7 +598,7 @@ it('holds the mount until abort listeners and DOM teardown have finished', async
   const next = document.createElement('div')
   let failure: unknown
 
-  const edit = editor.edit(async ({ signal }) => {
+  const edit = editor.editAsync(async ({ signal }) => {
     signal.addEventListener('abort', () => {
       try {
         editor.mount(next)
@@ -472,7 +623,7 @@ it('holds the mount until abort listeners and DOM teardown have finished', async
 
 it('keeps disposal final when an abort listener disposes the editor during unmount', async () => {
   const { editor, mount, host } = mounted()
-  const edit = editor.edit(async ({ signal }) => {
+  const edit = editor.editAsync(async ({ signal }) => {
     signal.addEventListener('abort', () => editor.dispose())
   })
 
@@ -485,6 +636,31 @@ it('keeps disposal final when an abort listener disposes the editor during unmou
   cleanup.add(() => replacement.dispose())
   replacement.mount(host)
   expect(host.contains(replacement.element!)).toBe(true)
+})
+
+it('keeps a pending document key when the first layout callback replaces its source', () => {
+  const { editor, mount, host } = mounted({
+    document: { key: 'first', source: 'old' },
+    config: { markdown: markdownServices },
+    mode: 'source'
+  })
+
+  editor.insert('edit')
+  mount.dispose()
+  editor.setMode('inline')
+  editor.openDocument({ key: 'second', source: 'initial' })
+
+  editor.mount(host, {
+    onLayoutChange: vi
+      .fn()
+      .mockImplementationOnce(() => editor.replaceSource('latest'))
+  })
+
+  expect(editor.snapshot.document).toMatchObject({
+    key: 'second',
+    source: 'latest'
+  })
+  expect(editor.undo()).toBe(false)
 })
 
 it('keeps a queued replacement across mounts and folds it into a pending open', () => {
@@ -692,6 +868,98 @@ it.each(['cut', 'paste'])(
   }
 )
 
+it.each(['\n', '\r', '\r\n'])(
+  'validates single-line sources before replacing history or pending updates (%j)',
+  newline => {
+    const source = 'a' + newline + 'b'
+
+    expect(() =>
+      createEditor({ singleLine: true, document: { source } })
+    ).toThrow(RangeError)
+
+    const { editor, mount, host } = mounted({ singleLine: true })
+    editor.insert(source)
+    expect(editor.snapshot.document.source).toBe('a b')
+    expect(editor.insertLineBreak()).toBe(false)
+
+    const before = editor.snapshot
+    expect(() => editor.openDocument({ source })).toThrow(RangeError)
+    expect(() => editor.replaceSource(source)).toThrow(RangeError)
+    expect(editor.snapshot).toBe(before)
+    expect(editor.undo()).toBe(true)
+
+    mount.dispose()
+    editor.openDocument({ key: 'next', source: 'queued' })
+    expect(() => editor.replaceSource(source)).toThrow(RangeError)
+    expect(() => editor.openDocument({ source })).toThrow(RangeError)
+    editor.mount(host)
+    expect(editor.snapshot.document).toMatchObject({
+      key: 'next',
+      source: 'queued'
+    })
+  }
+)
+
+it('keeps the queued single-line replacement when an invalid update arrives during composition', async () => {
+  const { editor } = mounted({ singleLine: true })
+  const element = editor.element!
+
+  element.dispatchEvent(
+    new CompositionEvent('compositionstart', { bubbles: true })
+  )
+  editor.replaceSource('queued')
+  expect(() => editor.replaceSource('invalid\nsource')).toThrow(RangeError)
+  expect(editor.snapshot.document.source).toBe('')
+
+  element.dispatchEvent(
+    new CompositionEvent('compositionend', { bubbles: true })
+  )
+  await vi.waitFor(() => expect(editor.snapshot.document.source).toBe('queued'))
+})
+
+it('normalizes single-line text across adjacent parts up to each reference', () => {
+  const { editor } = mounted<TestReference>({
+    singleLine: true,
+    config: { references: { codec: referenceCodec, label: item => item.label } }
+  })
+
+  editor.insert([
+    { type: 'text', text: 'a\r' },
+    { type: 'text', text: '' },
+    { type: 'text', text: '\nb\n' },
+    { type: 'reference', reference: { key: 'id', label: '猫' } },
+    { type: 'text', text: '\rc' }
+  ])
+
+  expect(editor.snapshot.document.projectedText).toBe('a b \uFFFC c')
+  expect(editor.undo()).toBe(true)
+  expect(editor.snapshot.document.source).toBe('')
+})
+
+it('keeps multiline reference spellings and normalization out of single-line history', () => {
+  const reference = { key: 'id', label: 'x' }
+  const { editor } = mounted<TestReference>({
+    singleLine: true,
+    config: {
+      references: {
+        codec: { ...referenceCodec, encode: () => 'a\nb' },
+        label: item => item.label,
+        normalize: () => [{ index: 0, text: 'x\ny' }]
+      }
+    }
+  })
+
+  const before = editor.snapshot
+  expect(() => editor.insert({ type: 'reference', reference })).toThrow(
+    RangeError
+  )
+  expect(() =>
+    editor.openDocument({ source: encodeReference(reference) })
+  ).toThrow(RangeError)
+  expect(editor.snapshot).toBe(before)
+  expect(editor.undo()).toBe(false)
+})
+
 it('can reset a submitted draft without changing its key', () => {
   const { editor } = mounted({ document: { key: 0, source: 'old' } })
   editor.replaceSource('sent')
@@ -747,7 +1015,7 @@ it('keeps a document and history across mounts and separates document keys', asy
   expect(editor.snapshot.document.source).toBe('a')
 
   editor.replaceSource('c')
-  const pending = editor.edit(async edit => {
+  const pending = editor.editAsync(async edit => {
     await Promise.resolve()
     edit.insert('old')
   })
@@ -768,7 +1036,7 @@ it('keeps a document and history across mounts and separates document keys', asy
 
 it('treats cancellation by the draft signal separately from failures in the callback', async () => {
   const { editor } = mounted()
-  const pending = editor.edit(async edit => {
+  const pending = editor.editAsync(async edit => {
     await Promise.resolve()
     edit.signal.throwIfAborted()
   })
@@ -776,7 +1044,7 @@ it('treats cancellation by the draft signal separately from failures in the call
   editor.insert('a')
   expect(await pending).toBe(false)
 
-  const failed = editor.edit(async () => {
+  const failed = editor.editAsync(async () => {
     await Promise.resolve()
     throw new Error('other failure')
   })

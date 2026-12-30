@@ -1,10 +1,11 @@
 import path from 'node:path'
 
+import { type NpmOwner } from '../descriptor.ts'
 import { jsonObject } from '../infrastructure/json.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import type { readNpmPackageGraph } from '../package-graph.ts'
-import { type PackageName, repositoryRoot } from '../paths.ts'
+import { repositoryRoot } from '../paths.ts'
 
 const optionalEntries = new Set([
   '@traq-flavored-markdown/plugin-commonmark/highlight',
@@ -39,7 +40,7 @@ type Workspace = Awaited<ReturnType<typeof readNpmPackageGraph>>
 
 async function checkInstalledDependencies(
   directory: string,
-  owner: PackageName,
+  owner: NpmOwner,
   { graph, manifests }: Workspace
 ) {
   const excluded = graph.order
@@ -111,7 +112,7 @@ export async function checkIsolatedPackages(
   overrides: Record<string, string>,
   compiler: string
 ) {
-  const check = async (owner: PackageName) => {
+  const check = async (owner: NpmOwner) => {
     const manifest = workspace.manifests[owner]
 
     await withTempDirectory('markdown-isolated-', async directory => {

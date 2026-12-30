@@ -5,21 +5,42 @@ import {
   OutputManifest,
   applyOutputManifest
 } from '../contracts/io/output-manifest.ts'
-import { type ContractPackage, nodeGroups } from '../contracts/model/groups.ts'
-import { bindingOwners, hasBindings } from './descriptor.ts'
+import { nodeGroups } from '../contracts/model/groups.ts'
+import { type NpmOwner, isNpmOwner, npmOwners } from './descriptor.ts'
 import {
   planCoreContracts,
   planPluginContracts
 } from './generation/contracts.ts'
 import { readNpmPackageGraph } from './package-graph.ts'
-import { type PackageName, repositoryRoot } from './paths.ts'
+import { repositoryRoot } from './paths.ts'
 
-const contractPackages: ReadonlySet<string> = new Set(
-  Object.values(nodeGroups).map(group => group.owner)
-)
+type BindingPlanner = (
+  runtimeContract: () => Promise<string>,
+  input?: string
+) => Promise<OutputManifest>
 
-const isContractPackage = (name: string): name is ContractPackage =>
-  contractPackages.has(name)
+const planners: Partial<Record<NpmOwner, BindingPlanner>> = {
+  core: planCoreContracts,
+  sdk: (_, input) => planSdkBindings(input),
+  async 'profile-traq'() {
+    const { generateProfileBindings } =
+      await import('../../packages/profiles/traq/scripts/generate-bindings.ts')
+
+    return generateProfileBindings()
+  },
+  async 'runtime-traq'(runtimeContract, input) {
+    const { planTraqBindings } =
+      await import('../../packages/runtimes/traq/scripts/generate-bindings.ts')
+
+    return planTraqBindings(input ?? (await runtimeContract()))
+  }
+}
+
+for (const { owner } of Object.values(nodeGroups)) {
+  planners[owner] = () => planPluginContracts(owner)
+}
+
+export const hasBindings = (owner: NpmOwner) => Object.hasOwn(planners, owner)
 
 async function exportRuntimeContract() {
   const { exportNodeContracts } =
@@ -32,46 +53,17 @@ export function createBindingGeneration() {
   let contract: Promise<string> | undefined
   const runtimeContract = () => (contract ??= exportRuntimeContract())
 
-  async function planBindings(packageName: PackageName, input?: string) {
-    if (packageName === 'core') return planCoreContracts()
-
-    if (packageName === 'profile-traq') {
-      const { generateProfileBindings } =
-        await import('../../packages/profiles/traq/scripts/generate-bindings.ts')
-
-      return generateProfileBindings()
-    }
-
-    if (!hasBindings(packageName)) {
-      return new OutputManifest()
-    }
-
-    if (packageName === 'sdk') {
-      return planSdkBindings(input)
-    }
-
-    if (packageName === 'runtime-traq') {
-      const { planTraqBindings } =
-        await import('../../packages/runtimes/traq/scripts/generate-bindings.ts')
-
-      return planTraqBindings(input ?? (await runtimeContract()))
-    }
-
-    if (isContractPackage(packageName)) {
-      return planPluginContracts(packageName)
-    }
-
-    throw new Error('Unknown generation target: ' + packageName)
+  async function planBindings(owner: NpmOwner, input?: string) {
+    const plan = planners[owner]
+    return plan ? plan(runtimeContract, input) : new OutputManifest()
   }
 
   async function generateBindings(
-    packageName?: PackageName,
+    target?: NpmOwner,
     input?: string,
     outputRoot = repositoryRoot
   ) {
-    const owners = packageName
-      ? [packageName]
-      : (await readNpmPackageGraph()).graph.order
+    const owners = target ? [target] : (await readNpmPackageGraph()).graph.order
     const plan = new OutputManifest()
 
     const directory = input ? path.resolve(input) : undefined
@@ -88,15 +80,11 @@ export function createBindingGeneration() {
 }
 
 export async function generateBindings(
-  packageName?: PackageName,
+  target?: NpmOwner,
   input?: string,
   outputRoot = repositoryRoot
 ) {
-  return createBindingGeneration().generateBindings(
-    packageName,
-    input,
-    outputRoot
-  )
+  return createBindingGeneration().generateBindings(target, input, outputRoot)
 }
 
 export async function generateWorkspace() {
@@ -109,15 +97,18 @@ export async function generateWorkspace() {
   await generateBundledWasm(await generation.runtimeContract())
 }
 
-export async function main() {
-  const [owner, input, ...rest] = Bun.argv.slice(2)
+async function main() {
+  const [mode, owner, input, ...rest] = Bun.argv.slice(2)
+  if (mode === undefined) return generateWorkspace()
+
   if (
+    mode !== '--bindings' ||
     rest.length ||
-    (owner !== undefined && !hasBindings(owner)) ||
+    (owner !== undefined && (!isNpmOwner(owner) || !hasBindings(owner))) ||
     (input !== undefined && owner !== 'sdk' && owner !== 'runtime-traq')
   ) {
     throw new Error(
-      `usage: bun scripts/generate-bindings.ts [${bindingOwners.join('|')}] [contracts-dir]`
+      `usage: bun run generate:bindings [${npmOwners.filter(hasBindings).join('|')}] [contracts-dir]`
     )
   }
 
