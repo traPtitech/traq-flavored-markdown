@@ -6,7 +6,7 @@ import jp.traq.markdown.sdk.spi.decodeProtocol
 
 /** Retain just the evaluation steps, independent of the original consumer handles. */
 internal class PreparedOutput<T>(
-    plan: OutputPlan,
+    plan: OutputPlan<T>,
     private val result: Slot<T>,
 ) {
     val binding = plan.owner.binding

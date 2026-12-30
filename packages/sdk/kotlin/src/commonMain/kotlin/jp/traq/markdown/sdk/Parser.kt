@@ -24,8 +24,7 @@ class CompiledGrammar internal constructor(
 
     private fun <T> prepare(output: Output<T>): Parser<T> {
         handle.checkOpen()
-        val plan = OutputPlan(owner)
-        val result = plan.prepare(output)
+        val plan = OutputPlan(owner, output)
         val syntax = plan.syntax
         val options =
             if (plan.jobs.isEmpty()) {
@@ -37,7 +36,7 @@ class CompiledGrammar internal constructor(
         val parser =
             handle.child { grammar ->
                 val backend = if (options == null) DocumentParser(grammar, syntax) else grammar.prepare(options)
-                ParserExecution(backend, PreparedOutput(plan, result))
+                ParserExecution(backend, plan.prepared)
             }
 
         return Parser(handle, parser)
