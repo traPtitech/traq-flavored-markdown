@@ -2,7 +2,7 @@ import {
   createDocumentSchema,
   documentLimits
 } from '@traq-flavored-markdown/core'
-import { createDocument } from '@traq-flavored-markdown/core/spi'
+import { Document, createDocument } from '@traq-flavored-markdown/core/spi'
 import { ByteBudget } from '@traq-flavored-markdown/core/validation'
 import { expect, test } from 'bun:test'
 
@@ -15,6 +15,41 @@ import {
 import { Reader, Writer, invalid } from '../../src/runtime/binary/io.js'
 import { compileLayout } from '../../src/runtime/binary/layout.js'
 import { readReply } from '../../src/runtime/binary/reply.js'
+import { createRequestCodecs } from '../../src/runtime/operation-codecs.js'
+
+test('a runtime shares a lazy frame between the input and its validated view', () => {
+  const schema = createDocumentSchema().withUnknownNodes()
+  const limits = {
+    ...documentLimits,
+    inputBytes: 256,
+    outputBytes: 256,
+    memoryBytes: 65536
+  }
+  const layout = compileLayout([['text', 'string']])
+  const codecs = () =>
+    createRequestCodecs(schema, { limits, layout }, documentLimits)
+  const first = codecs()
+  const input = new Document({
+    source: 'ab',
+    children: [{ kind: 'text', span: { start: 0, end: 2 }, data: 'ab' }]
+  })
+
+  const view = first.validateDocument(input)
+  expect(view).not.toBe(input)
+  expect(first.validateDocument(input)).toBe(view)
+  const frame = first.encode('document', view)
+  expect(first.encode('document', input)).toBe(frame)
+  expect(codecs().encode('document', input)).not.toBe(frame)
+
+  const hostOnly = new Document({
+    source: 'ab',
+    children: [{ kind: 'unknown', span: { start: 0, end: 2 }, data: 'ab' }]
+  })
+  const validated = first.validateDocument(hostOnly)
+  expect(() => first.encode('document', validated)).toThrow(
+    expect.objectContaining({ code: 'invalid_document' })
+  )
+})
 
 test.each(layouts)('TFMB layout: $name', ({ layout, sourceText, valid }) => {
   const compile = () => compileLayout(layout, sourceText)

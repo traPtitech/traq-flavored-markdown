@@ -5,7 +5,7 @@ import { operations, parseModes } from '../generated/abi.js'
 import { documentModes } from '../generated/projection.js'
 import type { CompiledGrammar, Output, Parser } from './api.js'
 import { MarkdownError, runOperation } from './errors.js'
-import { parserHandle } from './execution.js'
+import { grammarHandle, parserHandle } from './execution.js'
 import type { OutputSession, ProjectionReply } from './native.js'
 import { planOutput } from './output-plan.js'
 import { createSyntaxDocument } from './syntax.js'
@@ -27,7 +27,6 @@ export function compileSession(session: Session): CompiledGrammar {
   let lastParserId = 0
 
   function withOutput<T>(output: Output<T>): Parser<T> {
-    transport.checkOpen('withOutput')
     const plan = planOutput(output, schema)
     const { document } = plan
     const ast = document !== 'omit'
@@ -130,9 +129,5 @@ export function compileSession(session: Session): CompiledGrammar {
     )
   }
 
-  return Object.freeze({
-    withOutput,
-    dispose: transport.dispose,
-    [Symbol.dispose]: transport.dispose
-  })
+  return grammarHandle(transport.executions, withOutput, transport.dispose)
 }

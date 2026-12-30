@@ -23,6 +23,10 @@ import type {
   WasmSession
 } from './types.js'
 
+type RuntimeResources = ReturnType<typeof createRequestCodecs> & {
+  module: WebAssembly.Module
+}
+
 /** Compile once; each configured session owns an independent Wasm instance. */
 export async function createRuntime<V extends NodeVariant>(
   bytes: Uint8Array | WebAssembly.Module,
@@ -31,7 +35,6 @@ export async function createRuntime<V extends NodeVariant>(
 ): Promise<RuntimeImplementation<V>> {
   const compiled =
     bytes instanceof WebAssembly.Module ? bytes : await compileRuntime(bytes)
-  let module: WebAssembly.Module | undefined = compiled
 
   const hostProcessors = new ExecutionScope()
   const instances = new Set<WasmSession>()
@@ -53,11 +56,11 @@ export async function createRuntime<V extends NodeVariant>(
     payloadBytes: documentLimits.payloadBytes
   }
 
-  const { encode, validateDocument } = createRequestCodecs(
-    schema,
-    metadata,
-    snapshotLimits
-  )
+  let resources: RuntimeResources | undefined = {
+    module: compiled,
+    ...createRequestCodecs(schema, metadata, snapshotLimits)
+  }
+
   const decodeConfiguration = (value: unknown) =>
     checkConfiguration(value, metadata.contractId)
 
@@ -66,7 +69,7 @@ export async function createRuntime<V extends NodeVariant>(
     configure,
     options
   ) => {
-    assertOpen(configure.name)
+    requireResources(configure.name)
 
     return instantiate(
       configure,
@@ -108,7 +111,7 @@ export async function createRuntime<V extends NodeVariant>(
     },
 
     prepare(output) {
-      assertOpen('prepare')
+      const { validateDocument } = requireResources('prepare')
 
       return prepareProcessor(
         {
@@ -123,7 +126,7 @@ export async function createRuntime<V extends NodeVariant>(
     },
 
     dispose() {
-      module = undefined
+      resources = undefined
       hostProcessors.dispose()
 
       for (const instance of instances) instance.dispose()
@@ -137,7 +140,7 @@ export async function createRuntime<V extends NodeVariant>(
       throw new TypeError('Expected a Grammar')
     }
 
-    assertOpen('compile')
+    requireResources('compile')
     const configuration = grammar.configuration()
 
     return runOperation('compile', () =>
@@ -150,15 +153,15 @@ export async function createRuntime<V extends NodeVariant>(
     return createDocument({ schema, input: value, limits: snapshotLimits })
   }
 
-  function assertOpen(operation: string): WebAssembly.Module {
-    if (!module) {
+  function requireResources(operation: string): RuntimeResources {
+    if (!resources) {
       throw new MarkdownError(
         { code: 'disposed', message: 'Runtime is disposed' },
         operation
       )
     }
 
-    return module
+    return resources
   }
 
   function snapshotConfiguration(options: unknown): unknown {
@@ -173,14 +176,15 @@ export async function createRuntime<V extends NodeVariant>(
     const snapshot = snapshotConfiguration(options)
 
     // Reading caller-owned settings can dispose the runtime.
-    const instance = createTransport(
-      assertOpen(operation.name),
+    const { module, encode } = requireResources(operation.name)
+    const instance = createTransport({
+      module,
       encode,
       metadata,
       exports,
-      closed => instances.delete(closed),
-      session => session.call(operation, snapshot, decodeConfiguration)
-    )
+      onDispose: closed => instances.delete(closed),
+      restore: session => session.call(operation, snapshot, decodeConfiguration)
+    })
 
     instances.add(instance)
 

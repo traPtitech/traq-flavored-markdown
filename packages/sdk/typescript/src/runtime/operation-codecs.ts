@@ -24,7 +24,7 @@ interface DocumentRequest {
 
 export function createRequestCodecs(
   schema: DocumentSchema,
-  { limits, layout }: RuntimeMetadata,
+  { limits, layout }: Pick<RuntimeMetadata, 'limits' | 'layout'>,
   snapshotLimits: Readonly<DocumentLimits>
 ) {
   const documentRequests = new WeakMap<Document, DocumentRequest>()

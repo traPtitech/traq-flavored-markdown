@@ -1,7 +1,13 @@
 import type { Document } from '@traq-flavored-markdown/core'
 
-import type { Parser, Processor } from './api.js'
+import type { CompiledGrammar, Parser, Processor } from './api.js'
 import { MarkdownError } from './errors.js'
+
+const creationOperations = {
+  Grammar: 'compile',
+  Parser: 'withOutput',
+  Processor: 'prepare'
+} as const
 
 interface Execution<Run> {
   run: Run
@@ -16,11 +22,15 @@ export class ExecutionScope {
     this.#plans = undefined
   }
 
-  own<Run>(name: 'Parser' | 'Processor', run: Run, release?: () => void) {
+  own<Run>(
+    name: keyof typeof creationOperations,
+    run: Run,
+    release?: () => void
+  ) {
     if (!this.#plans) {
       throw new MarkdownError(
         { code: 'disposed', message: name + ' owner is disposed' },
-        name === 'Parser' ? 'withOutput' : 'prepare'
+        creationOperations[name]
       )
     }
 
@@ -48,6 +58,19 @@ export class ExecutionScope {
 
     return { requireRun, dispose, [Symbol.dispose]: dispose }
   }
+}
+
+export function grammarHandle(
+  scope: ExecutionScope,
+  withOutput: CompiledGrammar['withOutput'],
+  release: () => void
+): CompiledGrammar {
+  const { requireRun, ...lifetime } = scope.own('Grammar', withOutput, release)
+
+  return Object.freeze<CompiledGrammar>({
+    withOutput: output => requireRun('withOutput')(output),
+    ...lifetime
+  })
 }
 
 type ParseOperation = 'parse' | 'parseInline'
