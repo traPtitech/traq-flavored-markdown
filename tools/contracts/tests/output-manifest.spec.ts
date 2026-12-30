@@ -1,4 +1,4 @@
-import { stat, utimes } from 'node:fs/promises'
+import { mkdir, rm, stat, utimes } from 'node:fs/promises'
 import path from 'node:path'
 
 import { expect, test } from 'bun:test'
@@ -160,5 +160,43 @@ test('an empty selected owner retires its outputs and snapshots cannot mutate pl
     await applyOutputManifest(root, plan)
     await applyOutputManifest(root, new OutputManifest().own('core'))
     expect(await Bun.file(path.join(root, 'old.txt')).exists()).toBe(false)
+  })
+})
+
+test('resumes interrupted additions without claiming modified or unrelated files', async () => {
+  await withTempDirectory('manifest-resume-', async root => {
+    const old = path.join(root, 'old.txt')
+    const added = path.join(root, 'added.txt')
+    const initial = new OutputManifest().add('core', 'old.txt', 'old')
+    const next = new OutputManifest().add('core', 'added.txt', 'generated')
+    await applyOutputManifest(root, initial)
+
+    // An obstructed retirement fails after the new file is installed.
+    await rm(old)
+    await mkdir(old)
+    await expect(applyOutputManifest(root, next)).rejects.toThrow()
+    expect(await Bun.file(added).text()).toBe('generated')
+    expect((await readOutputIndex(root)).outputs).toEqual([
+      { owner: 'core', path: 'old.txt' }
+    ])
+
+    await rm(old, { recursive: true })
+    const other = new OutputManifest().add('sdk', 'added.txt', 'generated')
+    await expect(applyOutputManifest(root, other)).rejects.toThrow(
+      'same output plan'
+    )
+
+    await Bun.write(added, 'handwritten')
+    await expect(applyOutputManifest(root, next)).rejects.toThrow(
+      'unmanaged output'
+    )
+    expect(await Bun.file(added).text()).toBe('handwritten')
+
+    await Bun.write(added, 'generated')
+    await applyOutputManifest(root, next)
+    expect((await readOutputIndex(root)).outputs).toEqual([
+      { owner: 'core', path: 'added.txt' }
+    ])
+    await applyOutputManifest(root, initial)
   })
 })

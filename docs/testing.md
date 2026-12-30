@@ -73,6 +73,11 @@ remote check.
 
 ## Generated sources
 
+When generation stops after adding a new output, repeat the same generation
+command. The workspace checks the previous index, planned ownership and new
+file contents against `.generated-outputs.pending.json` before resuming.
+A modified addition requires resolving the local edit first.
+
 `bun run check:generated` generates into an isolated directory and compares all
 managed output paths and contents with the checkout. The full check performs
 the same check and compares the tracked Go Wasm's source fingerprint, semantic
