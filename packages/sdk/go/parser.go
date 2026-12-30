@@ -2,14 +2,13 @@ package markdown
 
 import (
 	"context"
-	"sync/atomic"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
 // Parser owns one output plan and shares its grammar with sibling parsers.
 type Parser[T any] struct {
-	plan atomic.Pointer[parsePlan[T]]
+	plan wasm.Plan[parsePlan[T]]
 }
 
 // Each call keeps the plan it started with, even when a host callback closes the parser.
@@ -49,7 +48,10 @@ func (g *CompiledGrammar) WithOutput[T any](ctx context.Context, source OutputSo
 	}
 
 	parser = &Parser[T]{}
-	parser.plan.Store(prepared)
+	if err := parser.plan.Bind(&g.instance.Scope, prepared); err != nil {
+		return nil, err
+	}
+
 	return parser, nil
 }
 
@@ -71,7 +73,7 @@ func (p *Parser[T]) Close() error {
 		return nil
 	}
 
-	plan := p.plan.Swap(nil)
+	plan := p.plan.Take()
 	if plan == nil {
 		return nil
 	}

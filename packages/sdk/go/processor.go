@@ -2,7 +2,6 @@ package markdown
 
 import (
 	"context"
-	"sync/atomic"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
@@ -10,7 +9,7 @@ import (
 
 // Processor applies a reusable output to existing documents independently of any grammar.
 type Processor[T any] struct {
-	plan atomic.Pointer[processorPlan[T]]
+	plan wasm.Plan[processorPlan[T]]
 }
 
 type processorPlan[T any] struct {
@@ -34,6 +33,8 @@ func (r *Runtime) Prepare[T any](ctx context.Context, source OutputSource[T]) (p
 	}
 
 	plan := &processorPlan[T]{runtime: r, preparedOutput: output}
+	owner := &r.runtime.Scope
+
 	if len(jobs) > 0 {
 		ops := jobs[0].operations.Processor
 		snapshot, err := jobs.snapshot(r.extensions, nil, ops.Configure, ops.Process)
@@ -46,11 +47,15 @@ func (r *Runtime) Prepare[T any](ctx context.Context, source OutputSource[T]) (p
 			return nil, wasm.WithOperation(err, ops.Configure.OperationName())
 		}
 
+		owner = &plan.native.Scope
 		plan.operation = ops.Process
 	}
 
 	processor = &Processor[T]{}
-	processor.plan.Store(plan)
+	if err := processor.plan.Bind(owner, plan); err != nil {
+		return nil, err
+	}
+
 	return processor, nil
 }
 
@@ -60,7 +65,7 @@ func (p *Processor[T]) Close() error {
 		return nil
 	}
 
-	plan := p.plan.Swap(nil)
+	plan := p.plan.Take()
 	if plan == nil {
 		return nil
 	}

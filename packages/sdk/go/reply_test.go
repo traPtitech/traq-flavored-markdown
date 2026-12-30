@@ -229,19 +229,81 @@ func TestCloseDetachesPlanWhileHostStepsFinish(t *testing.T) {
 	}
 }
 
-func TestParserCloseDetachesPlanAfterGrammarShutdown(t *testing.T) {
+func TestGrammarShutdownDetachesParserBeforeExplicitClose(t *testing.T) {
 	g := replyGrammar(t, nil)
 	parser := parserFor(t, g, textProjection())
 	if err := g.Close(); err != nil {
 		t.Fatal(err)
 	}
 
+	if parser.plan.Load() != nil {
+		t.Fatal("parser retained the closed grammar")
+	}
+
 	if err := parser.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
 
-	if parser.plan.Load() != nil {
-		t.Fatal("parser retained the closed grammar")
+func TestOwnerCloseDetachesOnlyItsDescendants(t *testing.T) {
+	g := replyGrammar(t, nil)
+	rt := &Runtime{runtime: g.instance.Owner(), layout: g.layout, payloads: g.payloads, extensions: g.extensions}
+	parser := parserFor(t, g, AST())
+	host, err := rt.Prepare(t.Context(), AST())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	native, err := rt.Prepare(t.Context(), textProjection())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := g.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if parser.plan.Load() != nil || host.plan.Load() == nil || native.plan.Load() == nil {
+		t.Fatal("grammar shutdown must affect only its parsers")
+	}
+
+	if err := rt.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if host.plan.Load() != nil || native.plan.Load() != nil {
+		t.Fatal("runtime shutdown retained processor callbacks")
+	}
+
+	for _, closeChild := range []func() error{parser.Close, host.Close, native.Close} {
+		if err := closeChild(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRuntimeCloseDuringHostStepKeepsCurrentEvaluation(t *testing.T) {
+	g := replyGrammar(t, replyFrame(nil, nil, `["ok"]`))
+	rt := g.instance.Owner()
+	sibling := parserFor(t, g, AST())
+	out := textProjection().Map(func(value string) (string, error) {
+		return value, rt.Close()
+	})
+	parser := parserFor(t, g, out.Map(func(value string) (string, error) {
+		return value + "!", nil
+	}))
+
+	if got, err := parser.Parse(t.Context(), "source"); err != nil || got != "ok!" {
+		t.Fatalf("in-flight parse: %q, %v", got, err)
+	}
+
+	if parser.plan.Load() != nil || sibling.plan.Load() != nil {
+		t.Fatal("runtime shutdown retained parser callbacks")
+	}
+
+	var detail *Error
+	if _, err := parser.Parse(t.Context(), "again"); !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed || detail.Operation != "parse" {
+		t.Fatalf("parse after runtime shutdown: %v", err)
 	}
 }
 
@@ -493,6 +555,10 @@ func TestUnexpectedProcessorDocumentClosesOnlyThatSession(t *testing.T) {
 		if got, err := processor.Process(ctx, doc); got != nil || !errors.As(err, &detail) || detail.Code != expected || detail.Operation != "process" {
 			t.Fatalf("expected %s processing an unexpected document, got %v, %v", expected, got, err)
 		}
+	}
+
+	if processor.plan.Load() != nil {
+		t.Fatal("permanently failed processor retained its plan")
 	}
 
 	if got, err := parser.Parse(ctx, "again"); err != nil || got.Source() != "again" {
