@@ -12,6 +12,7 @@ import { documentLimits } from './generated/limits.js'
 import type { NodeDefinition } from './nodes.js'
 import { DocumentSchema, selectSchema } from './schema.js'
 import type { SourceText } from './source.js'
+import type { SourceSyntax, SyntaxMarker } from './syntax.js'
 import type { DeepReadonly, Node, NodeVariant } from './tree.js'
 
 export type DocumentInput = DecodedDocument | Document
@@ -23,9 +24,9 @@ export interface DocumentOptions<Variant extends NodeVariant = NodeVariant> {
 
 /** Syntax records share ownership and traversal order with the document. */
 export interface SyntaxDocument<
-  Variant extends NodeVariant,
-  Facts,
-  Marker
+  Variant extends NodeVariant = NodeVariant,
+  Facts = SourceSyntax,
+  Marker = SyntaxMarker
 > extends Document<Variant> {
   readonly detachedMarkers: readonly Marker[]
   syntaxFor(node: Node): Facts | undefined
