@@ -136,7 +136,7 @@ fn empty_trees_allow_zero_limits_and_deep_trees_do_not_recurse() {
 }
 
 #[test]
-fn rejected_and_unfinished_inputs_release_deep_trees_iteratively() {
+fn deep_inputs_are_stack_safe_before_validation_and_on_rejection() {
     fn deep_input() -> NodeInput {
         let span = Span { start: 0, end: 0 };
         let mut node = leaf(0, 0);
@@ -148,13 +148,31 @@ fn rejected_and_unfinished_inputs_release_deep_trees_iteratively() {
         node
     }
 
-    drop(deep_input());
+    let input = deep_input();
+    let copy = input.clone();
 
-    let document = DocumentBuilder::from_nodes(String::new(), vec![deep_input()]);
+    assert_eq!(input, copy);
+    assert!(format!("{input:?}").contains("32769"));
+    drop(input);
+
+    let document = DocumentBuilder::from_nodes(String::new(), vec![copy]);
     let error = document.finish().unwrap_err();
 
     assert_eq!(error.kind, Error::Depth);
     assert_eq!(error.actual, Some(ValidationLimits::default().depth + 1));
+}
+
+#[test]
+fn input_equality_preserves_branching_and_sibling_order() {
+    let span = Span { start: 0, end: 0 };
+    let branch = |nodes| NodeInput::new(span, Data(true), nodes);
+    let first = || leaf(0, 0);
+    let last = || NodeInput::leaf(span, Data(false));
+    let tree = branch(vec![branch(vec![first(), last()]), first()]);
+
+    assert_eq!(tree, tree.clone());
+    assert_ne!(tree, branch(vec![branch(vec![last(), first()]), first()]));
+    assert_ne!(tree, branch(vec![first(), branch(vec![last()]), first()]));
 }
 
 #[test]

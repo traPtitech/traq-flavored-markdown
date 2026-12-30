@@ -1,7 +1,6 @@
 use crate::{AnyPayload, Document, NodeData, NodeRole, Span, ValidationError, ValidationLimits};
 
 /// A subtree supplied to a builder or a payload validator.
-#[derive(Debug, Clone, PartialEq)]
 pub struct NodeInput {
     span: Span,
     payload: AnyPayload,
@@ -9,7 +8,6 @@ pub struct NodeInput {
     subtree_len: usize,
 }
 
-#[derive(Debug, Clone, PartialEq)]
 struct ChildInputs(Box<[NodeInput]>);
 
 impl Drop for ChildInputs {
@@ -24,6 +22,66 @@ impl Drop for ChildInputs {
         while let Some(mut node) = pending.pop() {
             pending.extend(std::mem::take(&mut node.children.0).into_vec());
         }
+    }
+}
+
+// Inputs can exceed the depth limit until validation finishes.
+impl NodeInput {
+    fn postorder(&self) -> impl Iterator<Item = &Self> {
+        let mut stack = vec![(self, self.children().iter())];
+
+        std::iter::from_fn(move || {
+            while let Some((_, children)) = stack.last_mut() {
+                match children.next() {
+                    Some(child) => stack.push((child, child.children().iter())),
+                    None => return stack.pop().map(|(node, _)| node),
+                }
+            }
+
+            None
+        })
+    }
+}
+
+impl Clone for NodeInput {
+    fn clone(&self) -> Self {
+        if self.children().is_empty() {
+            return Self::leaf(self.span, self.payload.clone());
+        }
+
+        let mut completed = Vec::new();
+
+        for node in self.postorder() {
+            let children = completed.split_off(completed.len() - node.children().len());
+            completed.push(Self::new(node.span, node.payload.clone(), children));
+        }
+
+        completed.pop().expect("postorder ends with the root")
+    }
+}
+
+impl PartialEq for NodeInput {
+    fn eq(&self, other: &Self) -> bool {
+        self.subtree_len == other.subtree_len
+            && self
+                .postorder()
+                .zip(other.postorder())
+                .all(|(left, right)| {
+                    left.span == right.span
+                        && left.children().len() == right.children().len()
+                        && left.payload == right.payload
+                })
+    }
+}
+
+impl std::fmt::Debug for NodeInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NodeInput")
+            .field("span", &self.span)
+            .field("payload", &self.payload)
+            .field("child_count", &self.children().len())
+            .field("subtree_len", &self.subtree_len)
+            .finish()
     }
 }
 
