@@ -14,6 +14,11 @@ func (table recordTable) nodeError(id int, err error) error {
 func (table recordTable) bindingError(id int, err error) error {
 	if detail, ok := err.(*ValidationError); ok {
 		detail.Path = fmt.Sprintf("$.nodes[%d]%s", id, detail.Path)
+
+		if detail.Span == nil {
+			span := table[id].span
+			detail.Span = &span
+		}
 	}
 
 	return table.nodeError(id, err)
@@ -76,7 +81,7 @@ func (table recordTable) bindNode(factory func(string) Payload, node record, pat
 	}
 
 	if err := node.data.decode(payload); err != nil {
-		return boundPayload{}, invalid(path+".data", err.Error())
+		return boundPayload{}, &ValidationError{Path: path + ".data", Message: err.Error(), cause: err}
 	}
 
 	if named, ok := payload.(interface{ NodeKind() string }); ok && named.NodeKind() != kind {

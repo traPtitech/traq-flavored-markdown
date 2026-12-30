@@ -193,6 +193,41 @@ func TestTransferRevalidatesLayoutAndReceivingFactory(t *testing.T) {
 	}
 }
 
+func TestTransferRetainsNodeLocationAndPayloadCause(t *testing.T) {
+	original, doc, _ := transferFixture(t, 1)
+	unknown := transferLayout(t, LayoutOptions{}, nestedKind)
+	incompatible := transferLayout(t, LayoutOptions{}, nestedKind, `["commonmark.text",{"object":[["other","string"]]}]`)
+
+	check := func(err error, field string) {
+		t.Helper()
+
+		var detail *ValidationError
+		if !errors.As(err, &detail) || detail.Path != "$.nodes[1]."+field || !slices.Equal(detail.NodePath, []uint32{0, 0}) ||
+			detail.Span == nil || *detail.Span != (Span{Start: 0, End: 3}) {
+			t.Fatalf("missing node context for %s: %#v", field, err)
+		}
+
+		if field == "data" && !errors.Is(err, contract.ErrBinary) {
+			t.Fatalf("lost scalar codec failure: %v", err)
+		}
+	}
+
+	_, err := unknown.Encode(doc)
+	check(err, "kind")
+
+	_, err = incompatible.Encode(doc)
+	check(err, "data")
+
+	_, err = original.EncodeFor(doc, func(kind string) Payload {
+		if kind == "commonmark.text" {
+			return &groupPayload{}
+		}
+
+		return transferFactory(kind)
+	})
+	check(err, "data")
+}
+
 func TestTransferChecksTargetScalarShape(t *testing.T) {
 	_, doc, _ := transferFixture(t, 2)
 

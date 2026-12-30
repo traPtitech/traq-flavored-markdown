@@ -92,7 +92,7 @@ func (l *Layout) prepareTransfer(d *Document, factory func(string) Payload) ([]b
 
 	for id, node := range d.records {
 		if types[id] != d.payloadTypes[id] {
-			return nil, d.records.nodeError(id, invalid("$.data", "payload type does not match "+node.kind))
+			return nil, d.records.bindingError(id, invalid(".data", "payload type does not match "+node.kind))
 		}
 	}
 
@@ -157,7 +157,7 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 
 		index, ok := l.ids[node.kind]
 		if !ok {
-			return nil, d.records.nodeError(id, invalid("$.kind", "unsupported node: "+node.kind))
+			return nil, d.records.bindingError(id, invalid(".kind", "unsupported node: "+node.kind))
 		}
 
 		entry := contract.Record(out[headerSize+id*recordSize:])
@@ -171,12 +171,22 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 		var err error
 		out, err = l.writePayload(out, l.kinds[index], node.data, d.source[node.span.Start:node.span.End], entry, &budget)
 		if err != nil {
-			return nil, d.records.nodeError(id, err)
+			return nil, d.records.bindingError(id, payloadWriteError(err))
 		}
 	}
 
 	contract.Header(out).SetPayload(uint32(len(out) - base))
 	return out, nil
+}
+
+func payloadWriteError(err error) *ValidationError {
+	if limit, ok := err.(*ValidationError); ok {
+		detail := *limit
+		detail.Path = ".data"
+		return &detail
+	}
+
+	return &ValidationError{Path: ".data", Message: err.Error(), cause: err}
 }
 
 // A scalar already has the shape of an object with zero or one field. The
