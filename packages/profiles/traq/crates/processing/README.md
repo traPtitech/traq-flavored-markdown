@@ -58,6 +58,12 @@ UTF-8 byte offsets into the original source. For application lookups,
 candidates. Call `plan.apply(resolve)` to replace resolved references or
 `embedding::unembed(&document)` to restore labels for copying.
 
+For several origins or a combination of extraction and label restoration,
+`ReferenceIndex::new(&document)` retains the original visits for references,
+embeddings and links. `ReferenceIndex::with_embedding_plan(&document)` also
+collects candidate ranges during that traversal. Each output uses fresh state
+and the same source. A single projection can use its direct consumer.
+
 Both consumers borrow the same validated document. Default limits are 65,536
 source bytes, 8 MiB of logical payload, 16,384 nodes and depth 64. Custom nodes
 declare their structure and payload size through `NodeData`.

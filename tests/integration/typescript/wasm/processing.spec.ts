@@ -138,13 +138,16 @@ test('a notification preview stays masked alongside a revealed view and extracti
         lineBreaks: 'preserve',
         attachmentLabel: '[file]'
       }),
-      message: extractMessage({ origin })
+      message: extractMessage({ origin }),
+      external: extractMessage()
     })
   )
 
-  const { preview, detail, message } = parser.parse(source)
+  const { preview, detail, message, external } = parser.parse(source)
   expect(preview).toBe('News ██████ [添付ファイル]')
   expect(detail).toBe('News secret\n[file]\n')
+  expect(external.attachments).toEqual([])
+  expect(external.messageMarkdown).toBe(source)
   expect(message.attachments).toEqual([id])
   expect(message.messageMarkdown).toBe('**News**  !!secret!!\n\n[添付ファイル]')
 })

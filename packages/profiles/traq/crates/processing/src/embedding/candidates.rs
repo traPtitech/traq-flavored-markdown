@@ -93,7 +93,7 @@ pub(super) fn target_spans(document: &markdown_ast::Document) -> crate::Result<V
 }
 
 #[derive(Default)]
-struct EmbeddingSpans {
+pub(crate) struct EmbeddingSpans {
     candidates: Vec<Span>,
     visible: Vec<Span>,
     boundaries: Vec<Span>,

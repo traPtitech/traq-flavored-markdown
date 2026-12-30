@@ -1,4 +1,5 @@
 mod consumer;
+mod input;
 mod jobs;
 #[cfg(test)]
 mod tests;
@@ -9,6 +10,7 @@ use crate::{
     grammar,
 };
 use consumer::Consumer;
+use input::Analysis;
 use jobs::{Jobs, option_error};
 use markdown_ast::Document;
 use markdown_runtime_wire::binary::ReplyDocument;
@@ -46,6 +48,7 @@ impl ProjectionConsumers {
         } = Jobs::validate(&mut requests)?;
         self.shared
             .retain(|_, consumer| consumer.strong_count() > 0);
+        let analysis = Analysis::for_jobs(distinct.iter().map(|(_, job)| *job));
         let mut consumers = Vec::with_capacity(distinct.len());
 
         for (index, job) in distinct {
@@ -64,6 +67,7 @@ impl ProjectionConsumers {
         }
 
         Ok(DocumentProcessor {
+            analysis,
             consumers,
             consumer_index_by_request,
         })
@@ -76,6 +80,7 @@ pub struct ProjectionPlan {
 }
 
 pub struct DocumentProcessor {
+    analysis: Analysis,
     consumers: Vec<Arc<Consumer>>,
     // Consumer indices in request order, assigned at first occurrence.
     consumer_index_by_request: Vec<usize>,
@@ -125,13 +130,15 @@ impl DocumentProcessor {
         document: &Document,
         frame: Option<ReplyDocument<'_>>,
     ) -> Result<Vec<u8>, Error> {
+        let mut input = self.analysis.prepare(document)?;
+
         if self.consumer_index_by_request.len() == self.consumers.len() {
-            let results = self.consumers.iter().map(|job| job.project(document));
+            let results = self.consumers.iter().map(|job| job.project(&mut input));
             return REPLIES.encode_projections(frame, results);
         }
 
         REPLIES.encode_repeated(frame, &self.consumer_index_by_request, |slot| {
-            self.consumers[slot].project(document)
+            self.consumers[slot].project(&mut input)
         })
     }
 }

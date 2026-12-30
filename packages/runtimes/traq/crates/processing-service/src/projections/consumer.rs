@@ -1,12 +1,7 @@
-use crate::{
-    ReferenceEmbeddingPlan,
-    abi::{self, DocumentProjection, ProjectionResult},
-};
-use markdown_ast::Document;
+use super::input::ProjectionInput;
+use crate::abi::{self, DocumentProjection, ProjectionResult};
 use markdown_runtime_wire::Error;
-use traq_markdown_processing::{
-    embedding, extraction::MessageExtractor, rendering::PlainTextRenderer,
-};
+use traq_markdown_processing::{extraction::MessageExtractor, rendering::PlainTextRenderer};
 
 pub(super) enum Consumer {
     Extract(MessageExtractor),
@@ -29,17 +24,21 @@ impl Consumer {
         }
     }
 
-    pub(super) fn project(&self, document: &Document) -> Result<ProjectionResult, Error> {
+    pub(super) fn project(
+        &self,
+        input: &mut ProjectionInput<'_>,
+    ) -> Result<ProjectionResult, Error> {
         let result = match self {
-            Self::Extract(extractor) => extractor
-                .extract(document)
+            Self::Extract(extractor) => input
+                .extract(extractor)
                 .map(|value| ProjectionResult::Extract(Box::new(value))),
-            Self::PlainText(renderer) => renderer.render(document).map(ProjectionResult::PlainText),
-            Self::PlanReferenceEmbedding => ReferenceEmbeddingPlan::project(document)
-                .map(ProjectionResult::PlanReferenceEmbedding),
-            Self::UnembedReferences => {
-                embedding::unembed(document).map(ProjectionResult::UnembedReferences)
-            }
+            Self::PlainText(renderer) => renderer
+                .render(input.document)
+                .map(ProjectionResult::PlainText),
+            Self::PlanReferenceEmbedding => input
+                .embedding_plan()
+                .map(|plan| ProjectionResult::PlanReferenceEmbedding(plan.into())),
+            Self::UnembedReferences => input.unembed().map(ProjectionResult::UnembedReferences),
         };
 
         result.map_err(abi::processing_error)

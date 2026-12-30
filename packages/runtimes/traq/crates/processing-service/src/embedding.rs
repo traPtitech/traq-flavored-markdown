@@ -84,12 +84,8 @@ fn serialize_targets<S: Serializer>(
 }
 
 #[cfg(feature = "runtime")]
-impl ReferenceEmbeddingPlan {
-    pub(crate) fn project(
-        document: &markdown_ast::Document,
-    ) -> traq_markdown_processing::Result<Self> {
-        Ok(Self {
-            targets: embedding::plan(document)?,
-        })
+impl From<embedding::ReferenceEmbeddingPlan> for ReferenceEmbeddingPlan {
+    fn from(targets: embedding::ReferenceEmbeddingPlan) -> Self {
+        Self { targets }
     }
 }

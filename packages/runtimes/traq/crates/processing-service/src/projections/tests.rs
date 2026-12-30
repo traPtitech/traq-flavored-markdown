@@ -1,3 +1,4 @@
+use super::input::ProjectionInput;
 use super::*;
 use crate::limits::MAX_DISTINCT_PROJECTION_JOBS;
 use markdown_runtime_wire::ErrorCode;
@@ -12,7 +13,9 @@ fn options(jobs: serde_json::Value) -> ParserOptions {
 #[test]
 fn reference_projection_contains_only_ordered_candidates_with_utf8_offsets() {
     let document = grammar::parse(Preset::TraqV1.grammar(), "😀 @A", ParseMode::Inline).unwrap();
-    let result = Consumer::PlanReferenceEmbedding.project(&document).unwrap();
+    let result = Consumer::PlanReferenceEmbedding
+        .project(&mut ProjectionInput::new(&document))
+        .unwrap();
 
     assert_eq!(
         serde_json::to_value(result).unwrap(),
@@ -33,7 +36,9 @@ fn benchmark_projection_slots() {
     let document = grammar::parse(Preset::TraqV1.grammar(), &source, ParseMode::Document).unwrap();
     let job = DocumentProjection::PlainText(Default::default());
     let consumer = Consumer::prepare(&job).unwrap();
-    let value = consumer.project(&document).unwrap();
+    let value = consumer
+        .project(&mut ProjectionInput::new(&document))
+        .unwrap();
 
     fn measure<T>(mut f: impl FnMut() -> T) -> u128 {
         let mut samples = [0; 7];
@@ -61,14 +66,19 @@ fn benchmark_projection_slots() {
         };
         let processor = prepare();
         let prepare_ns = measure(prepare);
-        let project_ns = measure(|| consumer.project(black_box(&document)).unwrap());
+        let project_ns = measure(|| {
+            consumer
+                .project(&mut ProjectionInput::new(black_box(&document)))
+                .unwrap()
+        });
         let encode_ns = measure(|| {
             REPLIES
                 .encode_projections(None, (0..slots).map(|_| Ok(&value)))
                 .unwrap()
         });
         let independent_ns = measure(|| {
-            let results = (0..slots).map(|_| consumer.project(black_box(&document)));
+            let results = (0..slots)
+                .map(|_| consumer.project(&mut ProjectionInput::new(black_box(&document))));
             REPLIES.encode_projections(None, results).unwrap()
         });
         let total_ns = measure(|| processor.process(black_box(&document)).unwrap());
@@ -319,7 +329,9 @@ fn job_limit_counts_distinct_settings_including_stateless_jobs() {
 fn reference_projection_shares_prefixes_and_preserves_unicode_case_mapping() {
     let source = format!("@{} ＠ΟΣΑ", "A".repeat(32));
     let document = grammar::parse(Preset::TraqV1.grammar(), &source, ParseMode::Inline).unwrap();
-    let result = Consumer::PlanReferenceEmbedding.project(&document).unwrap();
+    let result = Consumer::PlanReferenceEmbedding
+        .project(&mut ProjectionInput::new(&document))
+        .unwrap();
     let value = serde_json::to_value(result).unwrap();
     let targets = value["targets"].as_array().unwrap();
 
@@ -341,4 +353,54 @@ fn reference_projection_shares_prefixes_and_preserves_unicode_case_mapping() {
     assert_eq!(targets[1]["prefixes"][0]["count"], 1);
     assert_eq!(targets[1]["prefixes"][0]["name"], "οσα");
     assert_eq!(targets[1]["prefixes"][1]["name"], "ος");
+}
+
+#[test]
+fn mixed_projections_match_independent_results_in_request_order() {
+    let plan = DocumentProjection::PlanReferenceEmbedding;
+    let unembed = DocumentProjection::UnembedReferences;
+    let plain = DocumentProjection::PlainText(Default::default());
+    let extract = DocumentProjection::Extract(Default::default());
+    let local = DocumentProjection::Extract(MessageExtractorOptions {
+        origin: "https://q.example.test".into(),
+    });
+
+    let cases = [
+        (Analysis::Direct, vec![&extract, &plain, &extract]),
+        (Analysis::Direct, vec![&plan, &plan]),
+        (Analysis::Indexed, vec![&extract, &local]),
+        (Analysis::Indexed, vec![&unembed, &extract, &unembed]),
+        (Analysis::IndexedWithPlan, vec![&unembed, &plan]),
+        (
+            Analysis::IndexedWithPlan,
+            vec![&plan, &plain, &local, &extract, &unembed, &plan],
+        ),
+        (Analysis::IndexedWithPlan, vec![&local, &extract, &plan]),
+    ];
+
+    let sources = [
+        r#"😀 @first **@second** [@skip](https://q.example.test/files/abcdef00-0000-0000-0000-000000000001) `@skip`"#,
+        r#"!! !{"type":"user","id":"ABCDEF00-0000-0000-0000-000000000001","raw":"@Alice"} !! !{"type":"file","id":"invalid","raw":"file"}"#,
+        "<https://q.example.test/messages/abcdef00-0000-0000-0000-000000000002> #channel",
+        "",
+    ];
+
+    for (analysis, jobs) in cases {
+        let processor = ProjectionConsumers::new()
+            .prepare_jobs(jobs.into_iter().cloned().collect())
+            .unwrap();
+
+        assert_eq!(processor.analysis, analysis);
+
+        for source in sources {
+            let document =
+                grammar::parse(Preset::TraqV1.grammar(), source, ParseMode::Document).unwrap();
+            let results = processor.consumer_index_by_request.iter().map(|&slot| {
+                processor.consumers[slot].project(&mut ProjectionInput::new(&document))
+            });
+
+            let expected = REPLIES.encode_projections(None, results).unwrap();
+            assert_eq!(processor.process(&document).unwrap(), expected, "{source}");
+        }
+    }
 }

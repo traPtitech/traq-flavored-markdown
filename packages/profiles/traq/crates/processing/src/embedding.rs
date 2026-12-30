@@ -7,6 +7,7 @@ use markdown_ast::{Document, SourceEdit, SourceText, Span};
 use markdown_traq_contracts::{Embedding, Reference, ReferenceId, ReferenceKind};
 use serde::Serialize;
 
+pub(crate) use candidates::EmbeddingSpans;
 pub use candidates::{ReferenceEmbeddingCandidate, ReferencePrefix, ReferenceTarget, candidates};
 pub use mentions::MAX_PREFIXES_PER_TARGET;
 
@@ -18,13 +19,20 @@ pub struct ReferenceEmbeddingPlan {
 }
 
 pub fn plan(document: &Document) -> crate::Result<ReferenceEmbeddingPlan> {
-    Ok(ReferenceEmbeddingPlan {
-        targets: candidates::target_spans(document)?,
-        source: document.source().to_owned(),
-    })
+    Ok(ReferenceEmbeddingPlan::new(
+        document.source(),
+        candidates::target_spans(document)?,
+    ))
 }
 
 impl ReferenceEmbeddingPlan {
+    pub(crate) fn new(source: &str, targets: Vec<Span>) -> Self {
+        Self {
+            source: source.to_owned(),
+            targets,
+        }
+    }
+
     pub fn targets(&self) -> impl Iterator<Item = ReferenceTarget<'_>> {
         self.targets.iter().map(|span| ReferenceTarget {
             start: span.start,
@@ -100,7 +108,7 @@ pub fn unembed(document: &Document) -> crate::Result<String> {
 }
 
 #[derive(Default)]
-struct UnembedCollector<'a> {
+pub(crate) struct UnembedCollector<'a> {
     edits: Vec<SourceEdit<'a>>,
 }
 
