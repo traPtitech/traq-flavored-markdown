@@ -1,5 +1,5 @@
 use super::*;
-use crate::limits::MAX_PROJECTION_JOBS;
+use crate::limits::MAX_DISTINCT_PROJECTION_JOBS;
 use markdown_runtime_wire::ErrorCode;
 use serde_json::json;
 use traq_markdown_grammar::Preset;
@@ -160,7 +160,7 @@ fn repeated_slots_and_live_plans_share_prepared_consumers() {
     let first = consumers.prepare(request()).unwrap();
 
     assert_eq!(first.consumer_count(), 2);
-    assert_eq!(first.processor.slots, [0, 1, 0]);
+    assert_eq!(first.processor.consumer_index_by_request, [0, 1, 0]);
 
     for index in 0..8 {
         let job =
@@ -241,7 +241,7 @@ fn plain_text_cache_keys_use_effective_settings() {
 
     let plan = consumers.prepare(options(jobs)).unwrap();
 
-    assert_eq!(plan.processor.slots, [0, 0, 1, 1, 2, 3]);
+    assert_eq!(plan.processor.consumer_index_by_request, [0, 0, 1, 1, 2, 3]);
 }
 
 #[test]
@@ -255,12 +255,17 @@ fn equivalent_origins_share_consumers_after_checking_the_raw_byte_limit() {
                 "options": { "origin": format!("https://site{}", "/".repeat(slashes)) }
             })
         };
-        let jobs = (0..=MAX_PROJECTION_JOBS).map(job).collect::<Vec<_>>();
+        let jobs = (0..=MAX_DISTINCT_PROJECTION_JOBS)
+            .map(job)
+            .collect::<Vec<_>>();
         let plan = consumers.prepare(options(json!(jobs))).unwrap();
         let next = consumers.prepare(options(json!([job(1)]))).unwrap();
 
         assert_eq!(plan.consumer_count(), 1);
-        assert_eq!(plan.processor.slots, vec![0; MAX_PROJECTION_JOBS + 1]);
+        assert_eq!(
+            plan.processor.consumer_index_by_request,
+            vec![0; MAX_DISTINCT_PROJECTION_JOBS + 1]
+        );
         assert!(Arc::ptr_eq(
             &plan.processor.consumers[0],
             &next.processor.consumers[0]
@@ -280,9 +285,9 @@ fn equivalent_origins_share_consumers_after_checking_the_raw_byte_limit() {
 #[test]
 fn job_limit_counts_distinct_settings_including_stateless_jobs() {
     let mut consumers = ProjectionConsumers::new();
-    let mut jobs = vec![DocumentProjection::PlanReferenceEmbedding; MAX_PROJECTION_JOBS];
+    let mut jobs = vec![DocumentProjection::PlanReferenceEmbedding; MAX_DISTINCT_PROJECTION_JOBS];
     jobs.push(DocumentProjection::UnembedReferences);
-    jobs.extend((0..MAX_PROJECTION_JOBS - 2).map(|index| {
+    jobs.extend((0..MAX_DISTINCT_PROJECTION_JOBS - 2).map(|index| {
         DocumentProjection::Extract(MessageExtractorOptions {
             origin: index.to_string(),
         })
@@ -293,8 +298,8 @@ fn job_limit_counts_distinct_settings_including_stateless_jobs() {
     };
     let plan = consumers.prepare(options(jobs.clone())).unwrap();
 
-    assert_eq!(plan.consumer_count(), MAX_PROJECTION_JOBS);
-    assert_eq!(plan.processor.slots.len(), jobs.len());
+    assert_eq!(plan.consumer_count(), MAX_DISTINCT_PROJECTION_JOBS);
+    assert_eq!(plan.processor.consumer_index_by_request.len(), jobs.len());
 
     jobs.push(DocumentProjection::PlainText(Default::default()));
     let Err(error) = consumers.prepare(options(jobs)) else {
@@ -302,11 +307,11 @@ fn job_limit_counts_distinct_settings_including_stateless_jobs() {
     };
     assert!(matches!(error.code, ErrorCode::ResourceLimit));
     assert_eq!(error.resource.as_deref(), Some("projection_jobs"));
-    assert_eq!(error.limit, Some(MAX_PROJECTION_JOBS as u32));
-    assert_eq!(error.actual, Some(MAX_PROJECTION_JOBS as u32 + 1));
+    assert_eq!(error.limit, Some(MAX_DISTINCT_PROJECTION_JOBS as u32));
+    assert_eq!(error.actual, Some(MAX_DISTINCT_PROJECTION_JOBS as u32 + 1));
     assert_eq!(
         error.path.as_deref().unwrap(),
-        format!("$.jobs[{}]", plan.processor.slots.len())
+        format!("$.jobs[{}]", plan.processor.consumer_index_by_request.len())
     );
 }
 

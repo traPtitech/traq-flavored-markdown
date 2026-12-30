@@ -1029,6 +1029,7 @@ dependencies = [
  "markdown-ast",
  "markdown-codec",
  "markdown-commonmark-contracts",
+ "markdown-contract-export",
  "markdown-renderer",
  "markdown-runtime",
  "markdown-runtime-frame",

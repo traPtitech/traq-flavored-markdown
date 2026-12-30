@@ -17,9 +17,7 @@ use markdown_runtime_abi_wasm::{
     contracts::{ParserContract, parser_contract, projection},
 };
 use traq_markdown_grammar::{GrammarCatalog, syntax_catalog};
-use traq_markdown_processing::extraction::{MessageExtraction, MessageExtractorOptions};
-use traq_markdown_processing::rendering::PlainTextRendererOptions;
-use traq_markdown_wire::{ParserOptions, ProcessorOptions, ReferenceEmbeddingPlan, nodes};
+use traq_markdown_wire::{ParserOptions, ProcessorOptions, nodes, register_projection_schemas};
 
 mod exports {
     use markdown_contract_export::wasm_export_descriptors;
@@ -42,13 +40,9 @@ fn artifact_contract() -> markdown_contract_export::Result<
     let _ = nodes::codec();
 
     let mut parser = parser_contract()?;
-    parser.request::<MessageExtractorOptions>("MessageExtractorOptions")?;
-    parser.request::<PlainTextRendererOptions>("PlainTextRendererOptions")?;
+    register_projection_schemas(&mut parser)?;
     parser.request::<ParserOptions>("ParserOptions")?;
     parser.request::<ProcessorOptions>("ProcessorOptions")?;
-    parser.response::<MessageExtraction>("MessageExtraction")?;
-    parser.response::<ReferenceEmbeddingPlan>("ReferenceEmbeddingPlan")?;
-    parser.response::<String>("Text")?;
 
     let ParserContract {
         document_format,
@@ -69,7 +63,7 @@ fn artifact_contract() -> markdown_contract_export::Result<
             ),
             (
                 "projectionJobs",
-                traq_markdown_wire::limits::MAX_PROJECTION_JOBS.try_into()?,
+                traq_markdown_wire::limits::MAX_DISTINCT_PROJECTION_JOBS.try_into()?,
             ),
         ]
         .into(),

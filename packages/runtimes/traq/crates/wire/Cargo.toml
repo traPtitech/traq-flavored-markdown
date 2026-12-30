@@ -10,6 +10,7 @@ publish.workspace = true
 default = ["runtime"]
 runtime = ["dep:markdown-runtime-frame"]
 contracts = [
+    "dep:markdown-contract-export",
     "dep:schemars",
     "markdown-runtime-wire/contracts",
     "markdown-traq-contracts/contracts",
@@ -18,6 +19,7 @@ contracts = [
 ]
 
 [dependencies]
+markdown-contract-export = { workspace = true, optional = true }
 traq-markdown-processing.workspace = true
 traq-markdown-grammar.workspace = true
 markdown-codec.workspace = true

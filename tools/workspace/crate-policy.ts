@@ -167,5 +167,6 @@ export const buildDependencies: Readonly<Record<string, readonly string[]>> = {
 export const contractExporters = new Set([
   'markdown-runtime-abi-wasm',
   'traq-markdown-nodes',
-  'traq-markdown-wasm'
+  'traq-markdown-wasm',
+  'traq-markdown-wire'
 ])

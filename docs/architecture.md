@@ -19,6 +19,7 @@ one shared version.
 | `packages/core/crates/output`                            | Native output definitions, preparation, parsing and document evaluation                |
 | `packages/protocol/crates/runtime`                       | Wire grammar requests, parse modes and error translation                               |
 | `packages/runtimes/standard`                             | Rust runtime for CommonMark and opt-in extensions                                      |
+| `packages/runtimes/traq/crates/wire`                     | Shared traQ grammar execution, projection consumers and bounded processing replies     |
 | `packages/runtimes/traq`                                 | traQ runtime assembly, native C ABI, Wasm distribution and bundled loaders             |
 | `packages/sdk/typescript/src/runtime`, `packages/sdk/go` | ABI transport, processor lifecycle, and artifact selection                             |
 | `packages/core/kotlin`                                   | Generic Kotlin document model, source editing and schema validation                    |
@@ -306,7 +307,9 @@ share one tree and return a document when an output needs it.
 The traQ wire layer validates and normalizes all projection jobs before
 opening consumers. Identical jobs share a consumer and retain one result
 slot per request. The [projection declarations](../packages/runtimes/traq/crates/wire/src/abi.rs)
-define the request tags, option types and response schemas for both entry points. A processor
+bind each request tag and option type to a Rust result type. The same
+declarations generate the response enum and register the schemas for both
+entry points. A processor
 evaluates an existing document directly on the host or sends one TFMB frame
 to a dedicated Wasm instance for all native jobs. The SDK validates the response envelope,
 frame and projection count before passing owned results to extension decoders

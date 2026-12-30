@@ -1,23 +1,12 @@
 use crate::{
     ReferenceEmbeddingPlan,
-    abi::{self, DocumentProjection},
+    abi::{self, DocumentProjection, ProjectionResult},
 };
 use markdown_ast::Document;
 use markdown_runtime_wire::Error;
-use serde::Serialize;
 use traq_markdown_processing::{
-    embedding,
-    extraction::{MessageExtraction, MessageExtractor},
-    rendering::PlainTextRenderer,
+    embedding, extraction::MessageExtractor, rendering::PlainTextRenderer,
 };
-
-#[derive(Serialize)]
-#[serde(untagged)]
-pub(super) enum ProjectionResult {
-    MessageExtraction(Box<MessageExtraction>),
-    ReferenceEmbeddingPlan(ReferenceEmbeddingPlan),
-    Text(String),
-}
 
 pub(super) enum Consumer {
     Extract(MessageExtractor),
@@ -44,11 +33,13 @@ impl Consumer {
         let result = match self {
             Self::Extract(extractor) => extractor
                 .extract(document)
-                .map(|value| ProjectionResult::MessageExtraction(Box::new(value))),
-            Self::PlainText(renderer) => renderer.render(document).map(ProjectionResult::Text),
+                .map(|value| ProjectionResult::Extract(Box::new(value))),
+            Self::PlainText(renderer) => renderer.render(document).map(ProjectionResult::PlainText),
             Self::PlanReferenceEmbedding => ReferenceEmbeddingPlan::project(document)
-                .map(ProjectionResult::ReferenceEmbeddingPlan),
-            Self::UnembedReferences => embedding::unembed(document).map(ProjectionResult::Text),
+                .map(ProjectionResult::PlanReferenceEmbedding),
+            Self::UnembedReferences => {
+                embedding::unembed(document).map(ProjectionResult::UnembedReferences)
+            }
         };
 
         result.map_err(abi::processing_error)

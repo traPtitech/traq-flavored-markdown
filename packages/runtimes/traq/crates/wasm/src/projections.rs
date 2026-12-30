@@ -3,7 +3,7 @@ use markdown_runtime_wire::Error;
 use std::{cell::RefCell, collections::VecDeque};
 use traq_markdown_wire::{
     DocumentProcessor, ParserOptions, ProjectionConsumers, ProjectionPlan,
-    limits::{MAX_INPUT, MAX_PROJECTION_JOBS},
+    limits::{MAX_DISTINCT_PROJECTION_JOBS, MAX_INPUT},
 };
 
 // The host owns each parser's options. Eviction only costs a new preparation.
@@ -42,7 +42,7 @@ impl Projections {
             .take_while(|entry| {
                 bytes += entry.request_bytes;
                 consumer_count += entry.plan.consumer_count();
-                bytes <= MAX_INPUT && consumer_count <= MAX_PROJECTION_JOBS
+                bytes <= MAX_INPUT && consumer_count <= MAX_DISTINCT_PROJECTION_JOBS
             })
             .count();
 
@@ -159,7 +159,7 @@ mod tests {
         assert!(projections.get(1).is_err());
         assert!(projections.get(2).is_ok());
 
-        let jobs: Vec<_> = (0..MAX_PROJECTION_JOBS)
+        let jobs: Vec<_> = (0..MAX_DISTINCT_PROJECTION_JOBS)
             .map(|index| {
                 json!({"kind": "extract", "options": {"origin": format!("https://{index}.example")}})
             })
@@ -169,7 +169,7 @@ mod tests {
         assert!(projections.get(2).is_err());
         assert_eq!(
             projections.get(3).unwrap().consumer_count(),
-            MAX_PROJECTION_JOBS
+            MAX_DISTINCT_PROJECTION_JOBS
         );
 
         let last = r#"{"document":"omit","jobs":[{"kind":"unembedReferences"}]}"#;

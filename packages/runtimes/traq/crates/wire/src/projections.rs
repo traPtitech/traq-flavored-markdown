@@ -40,7 +40,10 @@ impl ProjectionConsumers {
         &mut self,
         mut requests: Vec<DocumentProjection>,
     ) -> Result<DocumentProcessor, Error> {
-        let Jobs { distinct, slots } = Jobs::validate(&mut requests)?;
+        let Jobs {
+            distinct,
+            consumer_index_by_request,
+        } = Jobs::validate(&mut requests)?;
         self.shared
             .retain(|_, consumer| consumer.strong_count() > 0);
         let mut consumers = Vec::with_capacity(distinct.len());
@@ -60,7 +63,10 @@ impl ProjectionConsumers {
             consumers.push(consumer);
         }
 
-        Ok(DocumentProcessor { consumers, slots })
+        Ok(DocumentProcessor {
+            consumers,
+            consumer_index_by_request,
+        })
     }
 }
 
@@ -72,11 +78,11 @@ pub struct ProjectionPlan {
 pub struct DocumentProcessor {
     consumers: Vec<Arc<Consumer>>,
     // Consumer indices in request order, assigned at first occurrence.
-    slots: Vec<usize>,
+    consumer_index_by_request: Vec<usize>,
 }
 
 impl ProjectionPlan {
-    /// Repeated output slots share a single prepared consumer.
+    /// Repeated outputs share a single prepared consumer.
     pub fn consumer_count(&self) -> usize {
         self.processor.consumers.len()
     }
@@ -119,12 +125,12 @@ impl DocumentProcessor {
         document: &Document,
         frame: Option<ReplyDocument<'_>>,
     ) -> Result<Vec<u8>, Error> {
-        if self.slots.len() == self.consumers.len() {
+        if self.consumer_index_by_request.len() == self.consumers.len() {
             let results = self.consumers.iter().map(|job| job.project(document));
             return REPLIES.encode_projections(frame, results);
         }
 
-        REPLIES.encode_repeated(frame, &self.slots, |slot| {
+        REPLIES.encode_repeated(frame, &self.consumer_index_by_request, |slot| {
             self.consumers[slot].project(document)
         })
     }

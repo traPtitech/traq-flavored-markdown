@@ -36,6 +36,10 @@ test('contract libraries stay optional and CLI dependencies stay outside product
   const nodes = 'traq-markdown-nodes'
 
   expect(cargoDependencies(nodes, [library])).toEqual([])
+  expect(cargoDependencies('traq-markdown-wire', [library])).toEqual([])
+  expect(() =>
+    cargoDependencies('traq-markdown-wire', [{ ...library, optional: false }])
+  ).toThrow('disallowed contract dependency')
   expect(() =>
     cargoDependencies(nodes, [{ ...library, optional: false }])
   ).toThrow('disallowed contract dependency')

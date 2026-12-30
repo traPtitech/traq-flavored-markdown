@@ -12,7 +12,7 @@ pub use abi::{
 };
 
 #[cfg(feature = "contracts")]
-pub use abi::{PROJECTIONS, ProjectionContract};
+pub use abi::{PROJECTIONS, ProjectionContract, register_projection_schemas};
 pub use embedding::ReferenceEmbeddingPlan;
 
 #[cfg(feature = "runtime")]

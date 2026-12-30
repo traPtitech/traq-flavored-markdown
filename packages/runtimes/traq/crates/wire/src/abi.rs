@@ -39,7 +39,31 @@ pub struct ProjectionContract {
 
 // The request tag and the projected response must agree for both entry points.
 macro_rules! projections {
-    ($($variant:ident $(($options:ident))? => $kind:literal, $result:literal;)+) => {
+    (
+        responses { $($response:ident($payload:ty)),+ $(,)? }
+        $($variant:ident $(($options:ident))? => $kind:literal, $result:ident;)+
+    ) => {
+        #[cfg(any(feature = "runtime", feature = "contracts"))]
+        mod response {
+            $(pub(super) type $response = $payload;)+
+        }
+
+        #[cfg(feature = "runtime")]
+        #[derive(serde::Serialize)]
+        #[serde(untagged)]
+        pub(crate) enum ProjectionResult {
+            $($variant(response::$result),)+
+        }
+
+        #[cfg(feature = "contracts")]
+        pub fn register_projection_schemas(
+            parser: &mut markdown_contract_export::ParserContract,
+        ) -> markdown_contract_export::Result<()> {
+            $($(parser.request::<$options>(stringify!($options))?;)?)+
+            $(parser.response::<response::$response>(stringify!($response))?;)+
+            Ok(())
+        }
+
         #[derive(Clone, PartialEq, Eq, Hash, serde::Deserialize, serde::Serialize)]
         #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
         #[serde(tag = "kind", content = "options", deny_unknown_fields)]
@@ -52,7 +76,7 @@ macro_rules! projections {
             $(ProjectionContract {
                 kind: $kind,
                 options: projections!(@options $($options)?),
-                result: $result,
+                result: stringify!($result),
             },)+
         ];
     };
@@ -61,10 +85,16 @@ macro_rules! projections {
 }
 
 projections! {
-    Extract(MessageExtractorOptions) => "extract", "MessageExtraction";
-    PlainText(PlainTextRendererOptions) => "plainText", "Text";
-    PlanReferenceEmbedding => "planReferenceEmbedding", "ReferenceEmbeddingPlan";
-    UnembedReferences => "unembedReferences", "Text";
+    responses {
+        MessageExtraction(Box<traq_markdown_processing::extraction::MessageExtraction>),
+        ReferenceEmbeddingPlan(crate::ReferenceEmbeddingPlan),
+        Text(String),
+    }
+
+    Extract(MessageExtractorOptions) => "extract", MessageExtraction;
+    PlainText(PlainTextRendererOptions) => "plainText", Text;
+    PlanReferenceEmbedding => "planReferenceEmbedding", ReferenceEmbeddingPlan;
+    UnembedReferences => "unembedReferences", Text;
 }
 
 pub fn processing_error(error: traq_markdown_processing::Error) -> Error {
