@@ -9,6 +9,106 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/spi"
 )
 
+// Each slot keeps its writer's type until its last reader. Boxing keeps a nil interface of type T readable.
+type slot[T any] int
+type value[T any] struct{ result T }
+
+func (s slot[T]) read(values []any) T { return values[s].(value[T]).result }
+
+type evaluation struct {
+	document Document
+	values   []any
+}
+
+func host[T any](plan *outputPlan, compute func(*evaluation) (T, error)) slot[T] {
+	index := slot[T](plan.hostSlot())
+	plan.host = append(plan.host, func(call *evaluation) error {
+		result, err := compute(call)
+		if err != nil {
+			return err
+		}
+
+		call.values[index] = value[T]{result}
+		return nil
+	})
+
+	return index
+}
+
+type step interface {
+	inputs() []step
+	emit(*outputPlan) int
+}
+
+type allocation struct {
+	readers int
+	index   int
+}
+
+type outputPlan struct {
+	slots     map[step]*allocation
+	available []int
+	size      int
+	document  documentOutput
+	native    []projection
+	host      []func(*evaluation) error
+}
+
+// Visit inputs left to right. A shared definition contributes its own inputs only once.
+func (p *outputPlan) schedule(root step) []step {
+	var order []step
+	pending := []step{root}
+
+visit:
+	for len(pending) > 0 {
+		current := pending[len(pending)-1]
+		for _, input := range current.inputs() {
+			if p.slots[input] == nil {
+				pending = append(pending, input)
+				continue visit
+			}
+		}
+
+		pending = pending[:len(pending)-1]
+		for _, input := range current.inputs() {
+			p.slots[input].readers++
+		}
+
+		p.slots[current] = &allocation{}
+		order = append(order, current)
+	}
+
+	return order
+}
+
+func (p *outputPlan) input[T any](output Output[T]) slot[T] {
+	entry := p.slots[output.definition]
+	entry.readers--
+	if entry.readers == 0 {
+		p.available = append(p.available, entry.index)
+	}
+
+	return slot[T](entry.index)
+}
+
+// All native decoders run before the first host step, so only host writes can reuse slots.
+func (p *outputPlan) hostSlot() int {
+	if len(p.available) == 0 {
+		return p.newSlot()
+	}
+
+	last := len(p.available) - 1
+	index := p.available[last]
+	p.available = p.available[:last]
+	return index
+}
+
+func (p *outputPlan) newSlot() int {
+	index := p.size
+	p.size++
+	return index
+}
+
 // Parsers and processors share the same decoder slots and host computations.
 type preparedOutput[T any] struct {
 	document documentOutput
@@ -19,13 +119,22 @@ type preparedOutput[T any] struct {
 }
 
 func prepareOutput[T any](source OutputSource[T]) (preparedOutput[T], projections, error) {
-	plan := outputPlan{slots: make(map[any]int)}
-	result, err := request(source).prepare(&plan)
-	if err != nil {
-		return preparedOutput[T]{}, nil, err
+	root := request(source).definition
+	if root == nil {
+		return preparedOutput[T]{}, nil, &Error{Code: ErrorCodeInvalidRequest, Message: "an output is required"}
 	}
 
-	prepared := preparedOutput[T]{document: plan.document, size: len(plan.slots), steps: plan.host, result: result}
+	plan := outputPlan{slots: make(map[step]*allocation)}
+	for _, node := range plan.schedule(root) {
+		plan.slots[node].index = node.emit(&plan)
+	}
+
+	prepared := preparedOutput[T]{
+		document: plan.document,
+		size:     plan.size,
+		steps:    plan.host,
+		result:   slot[T](plan.slots[root].index),
+	}
 
 	for _, job := range plan.native {
 		prepared.decoders = append(prepared.decoders, job.decode)
