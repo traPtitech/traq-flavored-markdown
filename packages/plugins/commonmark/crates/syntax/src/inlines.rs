@@ -1,5 +1,4 @@
 mod basic;
-pub(crate) mod destination;
 mod emphasis;
 pub mod entities;
 pub mod links;

@@ -263,3 +263,76 @@ fn code_padding_is_normalized_only_in_the_payload() {
         assert_eq!(syntax.markers.len(), 2);
     }
 }
+
+#[test]
+fn inline_and_reference_links_share_destination_decoding() {
+    use markdown_commonmark_contracts::{Link, LinkDestinationKind};
+
+    let parser = parser();
+    let target = r#"<https://example.org/a\>b?x=1&amp;y=2> "猫\"&amp;犬""#;
+    let source = format!(
+        "[Straße   猫]: {target}\n[strasse 猫]: /ignored\n\n[a]({target}) [b][STRASSE 猫] [straße 猫][] [Straße 猫]"
+    );
+    let document = parser.parse(&source).unwrap();
+    let links: Vec<_> = document
+        .nodes()
+        .filter_map(|node| node.payload::<Link>())
+        .collect();
+
+    assert_eq!(links.len(), 4);
+
+    for link in links {
+        assert_eq!(link.destination.kind, LinkDestinationKind::Absolute);
+        assert_eq!(link.destination.url, "https://example.org/a%3Eb?x=1&y=2");
+        assert_eq!(link.title.as_deref(), Some("猫\"&犬"));
+    }
+}
+
+#[test]
+fn a_rejected_title_only_preserves_a_complete_definition_line() {
+    use markdown_commonmark_contracts::Link;
+
+    let parser = parser();
+
+    for (definition, title) in [
+        ("[a]: /猫\n  'first\n  second'", Some("first\nsecond")),
+        ("[a]: /猫\n  'unfinished", None),
+        ("[a]: /猫\n  'extra' text", None),
+        ("[a]: /猫\n  'first\tsecond'", Some("first\tsecond")),
+    ] {
+        let document = parser.parse(&format!("{definition}\n\n[a]")).unwrap();
+        let link = document
+            .nodes()
+            .find_map(|node| node.payload::<Link>())
+            .unwrap();
+
+        assert_eq!(link.title.as_deref(), title, "{definition:?}");
+        assert_eq!(link.destination.url, "/%E7%8C%AB");
+    }
+
+    let document = parser.parse("[a]: /x 'unfinished\n\n[a]").unwrap();
+    assert!(
+        document
+            .nodes()
+            .all(|node| node.payload::<Link>().is_none())
+    );
+}
+
+#[test]
+fn escaped_brackets_and_incomplete_labels_keep_the_right_link_boundaries() {
+    use markdown_commonmark_contracts::Link;
+
+    let source = "[r]: /short\n[foo\\]bar]: /long\n\n[猫][foo\\]bar] [r][unfinished";
+    let document = parser().parse(source).unwrap();
+
+    let links: Vec<_> = document
+        .nodes()
+        .filter_map(|node| {
+            let link = node.payload::<Link>()?;
+            let span = node.span();
+            Some((&source[span.start..span.end], link.destination.url.as_str()))
+        })
+        .collect();
+
+    assert_eq!(links, [(r"[猫][foo\]bar]", "/long"), ("[r]", "/short")]);
+}

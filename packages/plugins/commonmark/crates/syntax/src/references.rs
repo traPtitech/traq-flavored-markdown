@@ -1,148 +1,174 @@
-use super::inlines::destination::{parse_title, skip_spaces, target};
-use markdown_commonmark_contracts::LinkDestination;
+use crate::destination::{self, Destination};
+use crate::inlines::entities::unescape;
 use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
+use markdown_parser::source::{Cursor, ViewOffset};
 use std::collections::HashMap;
 
 #[derive(Default)]
-pub(crate) struct ReferenceMap(HashMap<String, (LinkDestination, Option<String>)>);
+pub(crate) struct ReferenceMap(HashMap<String, Destination>);
 
 impl ReferenceMap {
-    pub(crate) fn get(&self, label: &str) -> Option<&(LinkDestination, Option<String>)> {
-        self.0.get(&key(label))
+    pub fn get(&self, label: &str, budget: &mut Budget) -> Result<Option<Destination>, ParseError> {
+        // Nested shortcut references may repeatedly normalize overlapping labels.
+        budget.spend(label.len())?;
+
+        let Some(destination) = self.0.get(&key(label)) else {
+            return Ok(None);
+        };
+
+        budget.reserve_payload(
+            destination
+                .target
+                .url
+                .len()
+                .saturating_add(destination.title.as_ref().map_or(0, String::len)),
+        )?;
+
+        Ok(Some(destination.clone()))
     }
 
-    pub(crate) fn insert(&mut self, label: &str, target: LinkDestination, title: Option<String>) {
-        self.0.entry(key(label)).or_insert((target, title));
+    pub fn insert(&mut self, label: String, destination: Destination) {
+        self.0.entry(label).or_insert(destination);
     }
 }
 
 fn key(value: &str) -> String {
-    value
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
-        .to_uppercase()
-}
+    let mut result = String::with_capacity(value.len());
 
-pub(crate) fn label_end(source: &str) -> Option<usize> {
-    if !source.starts_with('[') {
-        return None;
-    }
-
-    let mut escaped = false;
-
-    for (index, ch) in source[1..].char_indices() {
-        if escaped {
-            escaped = false;
-            continue;
+    for word in value.split_whitespace() {
+        if !result.is_empty() {
+            result.push(' ');
         }
 
+        result.push_str(word);
+    }
+
+    if result.is_ascii() {
+        result.make_ascii_uppercase();
+        result
+    } else {
+        result.to_lowercase().to_uppercase()
+    }
+}
+
+pub(crate) fn label<'a>(cursor: &mut Cursor<'a, '_>) -> Result<Option<&'a str>, ParseError> {
+    if cursor.peek() != Some('[') {
+        return Ok(None);
+    }
+
+    cursor.advance(1)?;
+    let start = cursor.position();
+
+    while let Some(ch) = cursor.peek() {
         match ch {
-            '\\' => escaped = true,
-            '[' => return None,
-            ']' => return Some(index + 1),
-            _ => {}
+            '\\' => {
+                cursor.advance(1)?;
+                cursor.next_char()?;
+            }
+
+            '[' => return Ok(None),
+
+            ']' => {
+                let label = cursor.consumed_since(start)?;
+                cursor.advance(1)?;
+                return Ok(Some(label));
+            }
+
+            _ => cursor.advance(ch.len_utf8())?,
         }
     }
 
-    None
+    Ok(None)
 }
 
-pub(crate) struct ParsedDefinition {
-    pub end: usize,
-    pub label: String,
-    pub target: LinkDestination,
-    pub title: Option<String>,
+pub(crate) struct Definition<'a> {
+    pub end: ViewOffset,
+    label: &'a str,
+    target: &'a str,
+    title: Option<&'a str>,
 }
 
-pub(crate) fn definition(
-    source: &str,
+impl Definition<'_> {
+    pub fn resolve(self) -> (String, Destination) {
+        let title = self.title.map(|title| {
+            let decoded = unescape(title);
+
+            if !decoded.contains('\n') && !decoded.starts_with([' ', '\t']) {
+                return decoded.into_owned();
+            }
+
+            let mut title = String::with_capacity(decoded.len());
+
+            for line in decoded.split_inclusive('\n') {
+                title.push_str(line.trim_start_matches([' ', '\t']));
+            }
+
+            title
+        });
+
+        (key(self.label), Destination::new(self.target, title))
+    }
+}
+
+pub(crate) fn definition<'a>(
+    source: &'a str,
     budget: &mut Budget,
-) -> Result<Option<ParsedDefinition>, ParseError> {
-    let trimmed = source.trim_start_matches([' ', '\t']);
-    let leading = source.len() - trimmed.len();
-    let source = trimmed;
+) -> Result<Option<Definition<'a>>, ParseError> {
+    let mut cursor = Cursor::from_byte_index(source, 0, budget)?;
+    cursor.skip_while(|ch| matches!(ch, ' ' | '\t'))?;
 
-    let Some(end) = label_end(source) else {
+    let Some(label) = label(&mut cursor)? else {
         return Ok(None);
     };
 
-    if source.as_bytes().get(end + 1) != Some(&b':') {
+    if cursor.peek() != Some(':') || label.trim().is_empty() {
         return Ok(None);
     }
 
-    let label = &source[1..end];
-    if label.trim().is_empty() {
+    cursor.advance(1)?;
+    destination::skip_spaces(&mut cursor)?;
+
+    if cursor.tail().is_empty() {
         return Ok(None);
     }
 
-    let bytes = source.as_bytes();
-    let mut position = end + 2;
-    skip_spaces(source, &mut position, budget)?;
-
-    if position == source.len() {
-        return Ok(None);
-    }
-
-    let Some(parsed) = target(source, position, budget)? else {
+    let Some(target) = destination::target(&mut cursor)? else {
         return Ok(None);
     };
 
-    position = parsed.end.get();
-    let destination_end = position;
-    let plain_end = line_end(source, destination_end);
-    skip_spaces(source, &mut position, budget)?;
+    let target_end = cursor.position();
+    let plain_end = line_end(&mut cursor)?;
+    destination::skip_spaces(&mut cursor)?;
 
-    if position > destination_end
-        && bytes
-            .get(position)
-            .is_some_and(|b| matches!(b, b'"' | b'\'' | b'('))
+    if cursor.position() != target_end
+        && destination::starts_title(&cursor)
+        && let Some(title) = destination::title(&mut cursor)?
+        && let Some(end) = line_end(&mut cursor)?
     {
-        let mut title_end = position;
-        if let Some(title) = parse_title(source, &mut title_end, budget)?
-            && let Some(end) = line_end(source, title_end)
-        {
-            return Ok(Some(ParsedDefinition {
-                end: leading + end,
-                label: label.into(),
-                target: parsed.target,
-                title: Some(
-                    title
-                        .split('\n')
-                        .map(|line| line.trim_start_matches([' ', '\t']))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                ),
-            }));
-        }
-
-        // A malformed title on a later line leaves the preceding destination
-        // definition valid. An invalid title on the same line invalidates it.
-        if !source[destination_end..position].contains('\n') {
-            return Ok(None);
-        }
+        return Ok(Some(Definition {
+            end,
+            label,
+            target,
+            title: Some(title),
+        }));
     }
 
-    Ok(plain_end.map(|end| ParsedDefinition {
-        end: leading + end,
-        label: label.into(),
-        target: parsed.target,
+    // A malformed title can leave a complete definition on the preceding line.
+    Ok(plain_end.map(|end| Definition {
+        end,
+        label,
+        target,
         title: None,
     }))
 }
 
-fn line_end(source: &str, position: usize) -> Option<usize> {
-    let tail = &source[position..];
-    let trimmed = tail.trim_start_matches([' ', '\t']);
-    let end = position + tail.len() - trimmed.len();
+fn line_end(cursor: &mut Cursor<'_, '_>) -> Result<Option<ViewOffset>, ParseError> {
+    cursor.skip_while(|ch| matches!(ch, ' ' | '\t'))?;
 
-    if trimmed.starts_with('\n') {
-        Some(end + 1)
-    } else if trimmed.is_empty() {
-        Some(end)
-    } else {
-        None
-    }
+    Ok(match cursor.peek() {
+        Some('\n') => Some(cursor.position() + 1),
+        None => Some(cursor.position()),
+        Some(_) => None,
+    })
 }

@@ -22,7 +22,8 @@ pub(super) fn fenced(
 
     let info = super::super::inlines::entities::unescape(
         &source.literal(info_end - info.len()..info_end)?,
-    );
+    )
+    .into_owned();
 
     let indent = input.current().len() - input.current().trim_start_matches(' ').len();
 
