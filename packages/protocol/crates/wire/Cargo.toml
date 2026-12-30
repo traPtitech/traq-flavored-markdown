@@ -14,8 +14,11 @@ markdown-runtime-frame.workspace = true
 markdown-codec.workspace = true
 markdown-parser = { workspace = true, features = ["serde"] }
 schemars = { version = "=1.2.3", optional = true }
-serde_json = "=1.0.154"
+smallvec = "=1.16.3"
 serde = { version = "=1.0.229", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "=1.0.154"
 
 [lints]
 workspace = true

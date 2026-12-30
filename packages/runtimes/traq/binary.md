@@ -146,6 +146,18 @@ use finite IEEE 754 binary64 in little-endian order.
 - Nullable fields store a presence tag and the value when present.
 - Arrays store a count followed by each element.
 
+### Rust payload bindings
+
+The processing service binds the plugin catalog to the generated layout once.
+A Rust type ID selects a numeric kind for encoding. A kind indexes the matching
+typed decoder. Both operations use the same layout exported to the host SDKs.
+
+Use named Serde structs for objects, unit variants for string enums and
+internally tagged enums for choices. Emit the tag first. The encoder places
+field bytes in contract order even when the Rust declaration order differs.
+The decoder borrows the input as it reads fields and charges array lengths
+against the document's shared element budget.
+
 ## Syntax
 
 Read one presence tag for each node ID. A present entry contains an array
@@ -158,6 +170,15 @@ five designate open, close, prefix, info, separator and definition in that
 order. A prefix additionally carries the column count and text string.
 
 ## Measurements
+
+Run the native release benchmarks from the repository root to compare short
+messages, nested formatting and documents with links and stamps. Each case
+checks the document round trip before measuring TFMB encoding, TFMB decoding
+and TFMR encoding with syntax.
+
+```sh
+cargo test --release --locked -p traq-markdown-wasm --test benchmarks -- --ignored --nocapture --test-threads=1
+```
 
 ### Same-build transport and payload decoding
 

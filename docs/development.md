@@ -106,8 +106,8 @@ and tagged unions. It checks local references and rejects conflicting declaratio
 The TypeScript, Go and Kotlin generators consume this resolved model.
 
 Cargo derives the traQ payload layout from the same model and writes
-`payload-layout.json` in the wire crate's `OUT_DIR`. Assembly checks the
-layout embedded in Wasm against the exported layout and host declarations,
+`payload-layout.json` in the traQ processing service's `OUT_DIR`. Assembly checks
+the layout embedded in Wasm against the exported layout and host declarations,
 including the numeric kind IDs.
 
 Generated sources belong to each package. Intermediate Rust contracts are under
