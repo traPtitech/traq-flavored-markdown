@@ -11,22 +11,15 @@ use markdown_parser::rules::inline::InlineInput;
 use markdown_parser::rules::inline::InlineMatch;
 use markdown_parser::rules::inline::InlineRule;
 use markdown_parser::source::ViewOffset;
+use std::sync::LazyLock;
 
 pub use markdown_traq_contracts::{Embedding, EmbeddingKind, Reference, ReferenceKind};
 
-pub fn inline_rule() -> &'static InlineRule {
-    static RULE: std::sync::LazyLock<InlineRule> = std::sync::LazyLock::new(|| {
-        InlineRule::new(b"!", parse).identified_by(crate::rules::JSON_REFERENCE)
-    });
-
-    &RULE
-}
-
 pub fn plugin() -> &'static SyntaxPlugin {
-    static PLUGIN: std::sync::LazyLock<SyntaxPlugin> = std::sync::LazyLock::new(|| {
-        let mut plugin = SyntaxPlugin::new(&markdown_traq_contracts::declarations().references);
-        plugin.add(inline_rule());
-        plugin
+    static PLUGIN: LazyLock<SyntaxPlugin> = LazyLock::new(|| {
+        let rule = InlineRule::new(b"!", parse).identified_by(crate::rules::JSON_REFERENCE);
+
+        SyntaxPlugin::from_rule(&markdown_traq_contracts::declarations().references, rule)
     });
 
     &PLUGIN

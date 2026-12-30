@@ -9,7 +9,10 @@ fn parser() -> Parser {
     builder.add(math::plugin()).unwrap();
 
     builder
-        .before(math::block_rule(), &commonmark.block.fence)
+        .before_id(
+            markdown_extensions_syntax::rules::BLOCK_MATH,
+            markdown_commonmark_syntax::rules::FENCE,
+        )
         .unwrap();
 
     Parser::new(&builder.build().unwrap())

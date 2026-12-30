@@ -1,5 +1,5 @@
 use markdown_commonmark_contracts::{Link, LinkDestinationKind, LinkForm, Text};
-use markdown_extensions_syntax::linkify::Syntax;
+use markdown_extensions_syntax::linkify::{self, TldPattern};
 use markdown_parser::{GrammarBuilder, ParseError, ParseLimits, ParseResource, Parser};
 
 fn commonmark() -> GrammarBuilder {
@@ -11,8 +11,8 @@ fn commonmark() -> GrammarBuilder {
 
 fn parser() -> Parser {
     let mut builder = commonmark();
-    let linkify = Syntax::with_bare_domains(&["co", "com"]);
-    builder.add(&linkify.plugin).unwrap();
+    let linkify = linkify::with_tld_pattern(TldPattern::from_tlds(["co", "com"]));
+    builder.add(&linkify).unwrap();
     builder.build_parser().unwrap()
 }
 

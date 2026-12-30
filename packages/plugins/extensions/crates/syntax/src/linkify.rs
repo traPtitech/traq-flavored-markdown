@@ -123,43 +123,21 @@ fn text_rule(pattern: Regex) -> TextRule {
     .identified_by(rules::TEXT_LINKIFY)
 }
 
-/// Linkifies scheme URLs, scheme-relative URLs and email addresses, and extends
-/// angle autolinks with scheme-less domains. Profiles can enable bare domains by TLD.
-pub struct Syntax {
-    pub plugin: SyntaxPlugin,
-    pub inline: InlineRule,
-    pub text: TextRule,
+/// Use the default TLD list and Punycode endings for bare domains.
+pub fn plugin() -> &'static SyntaxPlugin {
+    static PLUGIN: std::sync::LazyLock<SyntaxPlugin> =
+        std::sync::LazyLock::new(|| with_tld_pattern(TldPattern::default()));
+
+    &PLUGIN
 }
 
-impl Syntax {
-    pub fn new() -> Self {
-        Self::with_bare_domains(&[])
-    }
+/// An empty TLD list disables bare domains while retaining URLs and email addresses.
+pub fn with_tld_pattern(pattern: TldPattern) -> SyntaxPlugin {
+    let mut plugin = SyntaxPlugin::new(&markdown_extensions_contracts::declarations().linkify);
+    plugin.add(inline_rule());
+    plugin.add(text_rule(recognize::bare_pattern(
+        pattern.into_regex_source().as_deref(),
+    )));
 
-    pub fn with_bare_domains(tlds: &[&str]) -> Self {
-        Self::with_tld_pattern(TldPattern::from_tlds(tlds.iter().copied()))
-    }
-
-    pub fn with_tld_pattern(tld_pattern: TldPattern) -> Self {
-        let inline = inline_rule();
-        let text = text_rule(recognize::bare_pattern(
-            tld_pattern.into_regex_source().as_deref(),
-        ));
-
-        let mut plugin = SyntaxPlugin::new(&markdown_extensions_contracts::declarations().linkify);
-        plugin.add(&inline);
-        plugin.add(&text);
-
-        Self {
-            plugin,
-            inline,
-            text,
-        }
-    }
-}
-
-impl Default for Syntax {
-    fn default() -> Self {
-        Self::new()
-    }
+    plugin
 }

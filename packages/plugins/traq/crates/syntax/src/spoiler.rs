@@ -8,70 +8,45 @@ use std::sync::{LazyLock, OnceLock};
 
 const DEFAULT: SpoilerDelimiter = SpoilerDelimiter::Bang;
 
-struct Syntax {
-    plugin: SyntaxPlugin,
-    inline_rule: InlineRule,
-}
+fn make_plugin(marker: &'static str) -> SyntaxPlugin {
+    let bytes = marker.as_bytes();
+    let width = NonZeroUsize::new(bytes.len()).expect("nonempty spoiler marker");
 
-impl Syntax {
-    fn new(marker: &'static str) -> Self {
-        let bytes = marker.as_bytes();
-        let width = NonZeroUsize::new(bytes.len()).expect("nonempty spoiler marker");
+    assert!(
+        marker.is_ascii() && bytes.iter().all(|&byte| byte == bytes[0]),
+        "paired rules require one repeated ASCII character"
+    );
 
-        assert!(
-            marker.is_ascii() && bytes.iter().all(|&byte| byte == bytes[0]),
-            "paired rules require one repeated ASCII character"
-        );
+    let inline_rule = InlineRule::new(&bytes[..1], move |input, budget| {
+        let policy = DelimiterPolicy::simple(|| AnyPayload::new(Spoiler {}));
+        let Some(mut matched) = paired(input, budget, width, policy)? else {
+            return Ok(None);
+        };
 
-        let inline_rule = InlineRule::new(&bytes[..1], move |input, budget| {
-            let policy = DelimiterPolicy::simple(|| AnyPayload::new(Spoiler {}));
-            let Some(mut matched) = paired(input, budget, width, policy)? else {
+        // An even run can consume the bang that starts an embedded reference.
+        if marker == SpoilerDelimiter::Bang.marker()
+            && input.source.text().as_bytes().get(matched.end.get()) == Some(&b'{')
+            && input.has_rule(crate::rules::JSON_REFERENCE)
+            && crate::references::parse_at(input, matched.end - 1, budget)?.is_some()
+        {
+            if matched.end - input.position == width.get() {
                 return Ok(None);
-            };
-
-            // An even run can consume the bang that starts an embedded reference.
-            if marker == SpoilerDelimiter::Bang.marker()
-                && input.source.text().as_bytes().get(matched.end.get()) == Some(&b'{')
-                && input.has_rule(crate::rules::JSON_REFERENCE)
-                && crate::references::parse_at(input, matched.end - 1, budget)?.is_some()
-            {
-                if matched.end - input.position == width.get() {
-                    return Ok(None);
-                }
-
-                matched.end = matched.end - width.get();
-                if let InlineAction::Delimiter(pairing) = &mut matched.action {
-                    pairing.run_length -= 1;
-                }
             }
 
-            Ok(Some(matched))
-        })
-        .identified_by(crate::rules::SPOILER);
-
-        let plugin = SyntaxPlugin::from_rule(
-            &markdown_traq_contracts::declarations().spoiler,
-            &inline_rule,
-        );
-
-        Self {
-            plugin,
-            inline_rule,
+            matched.end = matched.end - width.get();
+            if let InlineAction::Delimiter(pairing) = &mut matched.action {
+                pairing.run_length -= 1;
+            }
         }
-    }
-}
 
-fn syntax(delimiter: SpoilerDelimiter) -> &'static Syntax {
-    static BANG: OnceLock<Syntax> = OnceLock::new();
-    let cache = match delimiter {
-        SpoilerDelimiter::Bang => &BANG,
-    };
+        Ok(Some(matched))
+    })
+    .identified_by(crate::rules::SPOILER);
 
-    cache.get_or_init(|| Syntax::new(delimiter.marker()))
-}
-
-pub fn inline_rule() -> &'static InlineRule {
-    &syntax(DEFAULT).inline_rule
+    SyntaxPlugin::from_rule(
+        &markdown_traq_contracts::declarations().spoiler,
+        inline_rule,
+    )
 }
 
 pub fn plugin() -> &'static SyntaxPlugin {
@@ -79,7 +54,12 @@ pub fn plugin() -> &'static SyntaxPlugin {
 }
 
 pub fn plugin_for(delimiter: SpoilerDelimiter) -> &'static SyntaxPlugin {
-    &syntax(delimiter).plugin
+    static BANG: OnceLock<SyntaxPlugin> = OnceLock::new();
+    let cache = match delimiter {
+        SpoilerDelimiter::Bang => &BANG,
+    };
+
+    cache.get_or_init(|| make_plugin(delimiter.marker()))
 }
 
 pub(super) fn variants() -> &'static [(&'static str, &'static SyntaxPlugin)] {
@@ -95,19 +75,17 @@ pub(super) fn variants() -> &'static [(&'static str, &'static SyntaxPlugin)] {
 mod tests {
     use super::*;
     use markdown_parser::GrammarBuilder;
-    use markdown_parser::rules::SyntaxRule;
 
     #[test]
-    fn default_plugin_and_precedence_anchor_share_the_bang_rule() {
+    fn variants_share_the_default_plugin_and_rule_id() {
         assert!(plugin().same(plugin_for(SpoilerDelimiter::Bang)));
-        assert!(std::ptr::eq(
-            inline_rule(),
-            &syntax(SpoilerDelimiter::Bang).inline_rule
-        ));
 
         for delimiter in SpoilerDelimiter::ALL {
-            let rule = SyntaxRule::from(&syntax(delimiter).inline_rule);
-            assert!(plugin_for(delimiter).rules()[0].same(&rule));
+            let [rule] = plugin_for(delimiter).rules() else {
+                panic!("expected a single spoiler rule");
+            };
+
+            assert_eq!(rule.key(), Some(crate::rules::SPOILER.key()));
         }
     }
 
@@ -134,9 +112,9 @@ mod tests {
     fn each_grammar_recognizes_only_its_selected_delimiter() {
         let commonmark = markdown_commonmark_syntax::Syntax::default();
         let source = "!!bang!! ||pipe||";
-        let pipe = Syntax::new("||");
+        let pipe = make_plugin("||");
 
-        for (selected, expected) in [(plugin(), "!!bang!!"), (&pipe.plugin, "||pipe||")] {
+        for (selected, expected) in [(plugin(), "!!bang!!"), (&pipe, "||pipe||")] {
             let mut builder = GrammarBuilder::new();
             commonmark.register(&mut builder).unwrap();
             builder.add(selected).unwrap();

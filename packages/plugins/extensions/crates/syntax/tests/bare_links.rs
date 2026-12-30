@@ -4,10 +4,10 @@ use markdown_parser::Parser;
 
 fn parser() -> Parser {
     let commonmark = markdown_commonmark_syntax::Syntax::new();
-    let linkify = markdown_extensions_syntax::linkify_syntax();
+    let linkify = markdown_extensions_syntax::linkify::plugin();
     let mut builder = GrammarBuilder::new();
     commonmark.register(&mut builder).unwrap();
-    builder.add(&linkify.plugin).unwrap();
+    builder.add(linkify).unwrap();
     Parser::new(&builder.build().unwrap())
 }
 

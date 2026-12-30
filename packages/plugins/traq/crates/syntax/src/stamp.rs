@@ -7,14 +7,6 @@ use markdown_traq_contracts::{StampAnimation, StampEffects, StampKind, StampSize
 use regex::Regex;
 use std::sync::LazyLock;
 
-pub fn inline_rule() -> &'static InlineRule {
-    static RULE: std::sync::LazyLock<InlineRule> = std::sync::LazyLock::new(|| {
-        InlineRule::new(b":", parse).identified_by(crate::rules::STAMP)
-    });
-
-    &RULE
-}
-
 fn parse(
     input: &markdown_parser::rules::inline::InlineInput<'_>,
     budget: &mut markdown_parser::rules::Budget,
@@ -168,10 +160,10 @@ fn parse_effects(suffix: &str) -> Option<StampEffects> {
 }
 
 pub fn plugin() -> &'static SyntaxPlugin {
-    static PLUGIN: std::sync::LazyLock<SyntaxPlugin> = std::sync::LazyLock::new(|| {
-        let mut plugin = SyntaxPlugin::new(&markdown_traq_contracts::declarations().stamp);
-        plugin.add(inline_rule());
-        plugin
+    static PLUGIN: LazyLock<SyntaxPlugin> = LazyLock::new(|| {
+        let rule = InlineRule::new(b":", parse).identified_by(crate::rules::STAMP);
+
+        SyntaxPlugin::from_rule(&markdown_traq_contracts::declarations().stamp, rule)
     });
 
     &PLUGIN

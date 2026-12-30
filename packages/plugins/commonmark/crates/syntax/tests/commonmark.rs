@@ -1,7 +1,7 @@
 #[path = "../../../../../../tests/support/commonmark_html.rs"]
 mod html;
 
-use markdown_commonmark_syntax::{Syntax, html as syntax_html};
+use markdown_commonmark_syntax::{Syntax, html as syntax_html, rules};
 use markdown_parser::GrammarBuilder;
 use markdown_parser::Parser;
 
@@ -119,11 +119,11 @@ fn parser() -> Parser {
     builder.add(syntax_html::plugin()).unwrap();
 
     builder
-        .before(syntax_html::inline_rule(), &syntax.inline.entity)
+        .before_id(rules::HTML_INLINE, rules::ENTITY)
         .unwrap();
 
     builder
-        .before(syntax_html::block_rule(), &syntax.block.heading)
+        .before_id(rules::HTML_BLOCK, rules::HEADING)
         .unwrap();
 
     Parser::new(&builder.build().unwrap())

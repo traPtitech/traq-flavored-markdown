@@ -1,12 +1,13 @@
 //! Preserve source blank lines left after a block's paragraph separator.
 use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::block::{BlockRule, BlockStart, Following};
+use std::sync::LazyLock;
 
 pub use markdown_traq_contracts::BlankLine;
 
-pub fn blank_rule() -> &'static BlockRule {
-    static RULE: std::sync::LazyLock<BlockRule> = std::sync::LazyLock::new(|| {
-        BlockRule::new(|input, _| {
+pub fn plugin() -> &'static SyntaxPlugin {
+    static PLUGIN: LazyLock<SyntaxPlugin> = LazyLock::new(|| {
+        let rule = BlockRule::new(|input, _| {
             if !input.current().bytes().all(|b| b == b' ' || b == b'\t') {
                 return Ok(None);
             }
@@ -16,17 +17,9 @@ pub fn blank_rule() -> &'static BlockRule {
 
             Ok(Some(BlockStart::Complete(completed)))
         })
-        .identified_by(crate::rules::BLANK)
-    });
+        .identified_by(crate::rules::BLANK);
 
-    &RULE
-}
-
-pub fn plugin() -> &'static SyntaxPlugin {
-    static PLUGIN: std::sync::LazyLock<SyntaxPlugin> = std::sync::LazyLock::new(|| {
-        let mut plugin = SyntaxPlugin::new(&markdown_traq_contracts::declarations().spacing);
-        plugin.add(blank_rule());
-        plugin
+        SyntaxPlugin::from_rule(&markdown_traq_contracts::declarations().spacing, rule)
     });
 
     &PLUGIN
