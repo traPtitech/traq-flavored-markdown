@@ -11,10 +11,26 @@ import (
 
 func isNull(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
 
-type ObjectValue struct{ fields map[string]any }
+// ObjectFields stores values in field order. Binary records share their layout index.
+type ObjectFields struct {
+	Index  map[string]int
+	Values []any
+}
+
+func (o *ObjectFields) Lookup(name string) (any, bool) {
+	index, ok := o.Index[name]
+	if !ok || index < 0 || index >= len(o.Values) {
+		return nil, false
+	}
+
+	return o.Values[index], true
+}
+
+// ObjectValue keeps the backing storage private to the decoder.
+type ObjectValue struct{ fields *ObjectFields }
 
 func (o ObjectValue) Lookup(name string) (Value, bool) {
-	field, ok := o.fields[name]
+	field, ok := o.fields.Lookup(name)
 	return Value{field}, ok
 }
 
@@ -23,14 +39,16 @@ func Object(v Value) (ObjectValue, error) {
 	case json.RawMessage:
 		fields, err := jsonObject(data)
 		return ObjectValue{fields}, err
-	case map[string]any:
-		return ObjectValue{data}, nil
-	default:
-		return ObjectValue{}, fmt.Errorf("expected object")
+	case *ObjectFields:
+		if data != nil && len(data.Index) == len(data.Values) {
+			return ObjectValue{data}, nil
+		}
 	}
+
+	return ObjectValue{}, fmt.Errorf("expected object")
 }
 
-func jsonObject(raw json.RawMessage) (map[string]any, error) {
+func jsonObject(raw json.RawMessage) (*ObjectFields, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	token, err := decoder.Token()
 	if err != nil {
@@ -41,7 +59,7 @@ func jsonObject(raw json.RawMessage) (map[string]any, error) {
 		return nil, fmt.Errorf("expected object")
 	}
 
-	object := make(map[string]any)
+	object := &ObjectFields{Index: make(map[string]int)}
 
 	for decoder.More() {
 		token, err := decoder.Token()
@@ -54,7 +72,7 @@ func jsonObject(raw json.RawMessage) (map[string]any, error) {
 			return nil, fmt.Errorf("expected field name")
 		}
 
-		if _, exists := object[name]; exists {
+		if _, exists := object.Index[name]; exists {
 			return nil, fmt.Errorf("duplicate field %q", name)
 		}
 
@@ -63,7 +81,8 @@ func jsonObject(raw json.RawMessage) (map[string]any, error) {
 			return nil, err
 		}
 
-		object[name] = field
+		object.Index[name] = len(object.Values)
+		object.Values = append(object.Values, field)
 	}
 
 	if _, err := decoder.Token(); err != nil {
@@ -78,7 +97,7 @@ func jsonObject(raw json.RawMessage) (map[string]any, error) {
 }
 
 func Fields(object ObjectValue, names ...string) error {
-	for name := range object.fields {
+	for name := range object.fields.Index {
 		if !slices.Contains(names, name) {
 			return fmt.Errorf("unknown field %q", name)
 		}

@@ -4,7 +4,7 @@ import "encoding/json"
 
 // PayloadJSON returns a copy of the wire payload.
 func (n Node) PayloadJSON() []byte {
-	raw, err := json.Marshal(n.record().data.expanded())
+	raw, err := json.Marshal(jsonValue(n.record().data.expanded()))
 	if err != nil {
 		panic(err)
 	}

@@ -298,3 +298,37 @@ func BenchmarkDocumentTransfer(b *testing.B) {
 		}
 	})
 }
+
+func TestTransferResolvesNestedFieldsByName(t *testing.T) {
+	const left = `["name","string"],["count","uint"]`
+	const right = `["count","uint"],["name","string"]`
+
+	layout := func(fields string) *Layout {
+		return transferLayout(t, LayoutOptions{}, `["node",{"object":[["items",{"array":{"object":[`+fields+`]}}]]}]`)
+	}
+
+	original, receiver := layout(left), layout(right)
+	const input = `{"source":"","children":[{"kind":"node","span":{"start":0,"end":0},"data":{"items":[{"name":"a","count":1},{"name":"b","count":2}]}}]}`
+	doc, err := DecodeDocument([]byte(input), binaryFactory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, target := range []*Layout{original, receiver, original} {
+		raw, err := target.Encode(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		next, err := target.Decode([]byte(raw), "", binaryFactory)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !bytes.Equal(next.JSON(), doc.JSON()) {
+			t.Fatalf("reordered fields changed the payload: %s", next.JSON())
+		}
+
+		doc = next
+	}
+}

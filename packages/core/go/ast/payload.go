@@ -68,16 +68,16 @@ func (f field) read(r *contract.BinaryReader, budget *payloadBudget) any {
 			r.Err = malformed
 			return nil
 		}
-		data := make(map[string]any, len(f.members))
+		values := make([]any, len(f.members))
 
-		for _, m := range f.members {
-			data[m.name] = m.read(r, budget)
+		for i, member := range f.members {
+			values[i] = member.read(r, budget)
 			if r.Err != nil {
 				return nil
 			}
 		}
 
-		return data
+		return &contract.ObjectFields{Index: f.index, Values: values}
 	case "nullable":
 		if r.Bool() {
 			return f.members[0].read(r, budget)
@@ -180,13 +180,13 @@ func (f field) write(out []byte, v any, budget *payloadBudget) ([]byte, error) {
 
 		return out, nil
 	case "object":
-		obj, ok := v.(map[string]any)
-		if !ok || len(obj) != len(f.members) {
+		object, ok := v.(*contract.ObjectFields)
+		if !ok || len(object.Values) != len(f.members) {
 			break
 		}
 
 		for _, m := range f.members {
-			value, ok := obj[m.name]
+			value, ok := object.Lookup(m.name)
 			if !ok {
 				return nil, malformed
 			}
@@ -202,8 +202,13 @@ func (f field) write(out []byte, v any, budget *payloadBudget) ([]byte, error) {
 	case "variants", "choice":
 		tag, ok := v.(string)
 		if f.kind == "choice" {
-			obj, _ := v.(map[string]any)
-			tag, ok = obj[f.discriminator].(string)
+			object, isObject := v.(*contract.ObjectFields)
+			if !isObject {
+				return nil, malformed
+			}
+
+			value, _ := object.Lookup(f.discriminator)
+			tag, ok = value.(string)
 		}
 
 		index := slices.Index(f.variants, tag)

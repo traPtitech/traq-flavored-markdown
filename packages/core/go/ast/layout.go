@@ -20,7 +20,7 @@ type Layout struct {
 	sourceText SourceTextLayout
 	limits     Limits
 	kinds      []field
-	ids        map[string]uint16
+	ids        map[string]int
 }
 
 type field struct {
@@ -28,6 +28,7 @@ type field struct {
 	literal       string
 	discriminator string
 	members       []field
+	index         map[string]int
 	variants      []string
 }
 
@@ -37,7 +38,7 @@ func CompileLayout(raw []byte, options LayoutOptions) (*Layout, error) {
 		return nil, malformed
 	}
 
-	kinds, err := compileNamedFields(schema, 1)
+	kinds, ids, err := compileNamedFields(schema, 1)
 	if err != nil {
 		return nil, malformed
 	}
@@ -45,11 +46,6 @@ func CompileLayout(raw []byte, options LayoutOptions) (*Layout, error) {
 	limits, err := layoutLimits(options.Limits)
 	if err != nil {
 		return nil, err
-	}
-
-	ids := make(map[string]uint16, len(kinds))
-	for index, kind := range kinds {
-		ids[kind.name] = uint16(index)
 	}
 
 	if text := options.SourceText; text != (SourceTextLayout{}) {
@@ -95,37 +91,37 @@ func layoutLimits(limits Limits) (Limits, error) {
 
 func (l *Layout) Limits() Limits { return l.limits }
 
-func compileNamedFields(schema any, depth int) ([]field, error) {
+func compileNamedFields(schema any, depth int) ([]field, map[string]int, error) {
 	list, ok := schema.([]any)
 	if !ok {
-		return nil, malformed
+		return nil, nil, malformed
 	}
 
-	seen := make(map[string]bool, len(list))
+	index := make(map[string]int, len(list))
 	fields := make([]field, len(list))
 
 	for i, pair := range list {
 		p, ok := pair.([]any)
 		if !ok || len(p) != 2 {
-			return nil, malformed
+			return nil, nil, malformed
 		}
 
 		name, ok := p[0].(string)
-		if !ok || name == "" || seen[name] {
-			return nil, malformed
+		if _, exists := index[name]; !ok || name == "" || exists {
+			return nil, nil, malformed
 		}
 
-		seen[name] = true
+		index[name] = i
 		f, err := compileField(p[1], depth)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		f.name = name
 		fields[i] = f
 	}
 
-	return fields, nil
+	return fields, index, nil
 }
 
 func compileField(schema any, depth int) (field, error) {
@@ -157,12 +153,13 @@ func compileField(schema any, depth int) (field, error) {
 
 			f.literal = literal
 		case "object":
-			fields, err := compileNamedFields(v, depth+1)
+			fields, index, err := compileNamedFields(v, depth+1)
 			if err != nil {
 				return field{}, err
 			}
 
 			f.members = fields
+			f.index = index
 		case "array", "nullable":
 			member, err := compileField(v, depth+1)
 			if err != nil {

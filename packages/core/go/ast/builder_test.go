@@ -131,5 +131,5 @@ func (b *documentBuilder) snapshotPayload(data Payload, path string) (payloadDat
 		return payloadData{}, invalid(path, err.Error())
 	}
 
-	return payloadData{value: snapshot}, nil
+	return payloadData{value: fixtureValue(snapshot)}, nil
 }

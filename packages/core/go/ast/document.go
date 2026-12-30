@@ -20,10 +20,10 @@ func (d payloadData) expanded() any {
 	}
 
 	if s.key == "" {
-		return map[string]any{}
+		return &contract.ObjectFields{}
 	}
 
-	return map[string]any{s.key: s.value}
+	return &contract.ObjectFields{Index: map[string]int{s.key: 0}, Values: []any{s.value}}
 }
 
 func (d payloadData) decode(output Payload) error {
@@ -42,7 +42,7 @@ func (d payloadData) decode(output Payload) error {
 	}
 
 	// Custom hosts may define their payload entirely through UnmarshalJSON.
-	raw, err := json.Marshal(d.expanded())
+	raw, err := json.Marshal(jsonValue(d.expanded()))
 	if err != nil {
 		return err
 	}

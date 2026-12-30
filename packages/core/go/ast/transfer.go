@@ -160,7 +160,7 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 		}
 
 		entry := contract.Record(out[headerSize+id*recordSize:])
-		entry.SetKind(index)
+		entry.SetKind(uint16(index))
 		entry.SetParent(uint16(node.parent))
 		entry.SetEnd(uint16(node.end))
 		entry.SetStartByte(node.span.Start)
@@ -205,9 +205,12 @@ func (l *Layout) writePayload(out []byte, kind field, data payloadData, source s
 		}
 	} else {
 		value := data.expanded()
-		fields, _ := value.(map[string]any)
+		object, ok := value.(*contract.ObjectFields)
+		if kind.name != l.sourceText.Kind || !ok || len(object.Values) != 1 {
+			return kind.write(out, value, budget)
+		}
 
-		if kind.name != l.sourceText.Kind || len(fields) != 1 || fields[l.sourceText.Field] != source {
+		if text, _ := object.Lookup(l.sourceText.Field); text != source {
 			return kind.write(out, value, budget)
 		}
 	}

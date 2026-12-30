@@ -87,7 +87,7 @@ func (s *decoder) decodeNodes(raw json.RawMessage, parentID int, parent Span, de
 		end = span.End
 
 		id := len(s.records)
-		payload, err := s.push(parentID, *wire.Kind, span, payloadData{value: wire.Data}, at)
+		payload, err := s.push(parentID, *wire.Kind, span, payloadData{value: fixtureValue(wire.Data)}, at)
 		if err != nil {
 			return nil, err
 		}
@@ -157,4 +157,24 @@ func (s *decoder) span(span, parent Span, end uint32, path string) error {
 	}
 
 	return nil
+}
+
+func fixtureValue(v any) any {
+	switch data := v.(type) {
+	case map[string]any:
+		fields := &contract.ObjectFields{Index: make(map[string]int, len(data)), Values: make([]any, 0, len(data))}
+
+		for name, item := range data {
+			fields.Index[name] = len(fields.Values)
+			fields.Values = append(fields.Values, fixtureValue(item))
+		}
+
+		return fields
+	case []any:
+		for i, item := range data {
+			data[i] = fixtureValue(item)
+		}
+	}
+
+	return v
 }
