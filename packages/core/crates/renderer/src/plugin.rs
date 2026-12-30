@@ -12,11 +12,15 @@ pub type Next<'a> = &'a dyn Fn(&mut Output<'_>) -> Result<()>;
 
 #[derive(Clone)]
 pub(crate) struct Handler {
-    render: Arc<Render>,
+    render: Option<Arc<Render>>,
     wrappers: Vec<Arc<Wrapper>>,
 }
 
 impl Handler {
+    pub(crate) fn is_transparent(&self) -> bool {
+        self.render.is_none() && self.wrappers.is_empty()
+    }
+
     pub(crate) fn run(
         &self,
         node: Node<'_>,
@@ -34,7 +38,10 @@ impl Handler {
         output: &mut Output<'_>,
     ) -> Result<()> {
         let Some((outer, rest)) = wrappers.split_last() else {
-            return (self.render)(node, context, output);
+            return match &self.render {
+                Some(render) => render(node, context, output),
+                None => context.children(node.children(), output),
+            };
         };
 
         outer(node, output, &|output| {
@@ -70,7 +77,7 @@ impl RenderPlugin {
         + 'static,
     ) -> Result<()> {
         self.handlers.on::<T>(Handler {
-            render: erase(handler),
+            render: Some(erase(handler)),
             wrappers: Vec::new(),
         })?;
 
@@ -79,7 +86,12 @@ impl RenderPlugin {
 
     /// Render a structural wrapper through the normal child dispatch path.
     pub fn transparent<T: NodeData>(&mut self) -> Result<()> {
-        self.on::<T>(|_, children, context, output| context.children(children, output))
+        self.handlers.on::<T>(Handler {
+            render: None,
+            wrappers: Vec::new(),
+        })?;
+
+        Ok(())
     }
 
     /// Replace the implementation in this snapshot, preserving its wrappers.
@@ -91,7 +103,7 @@ impl RenderPlugin {
         + 'static,
     ) -> Result<()> {
         self.handlers
-            .update::<T>(|entry| entry.render = erase(handler))?;
+            .update::<T>(|entry| entry.render = Some(erase(handler)))?;
         Ok(())
     }
 

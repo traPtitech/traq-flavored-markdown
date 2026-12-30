@@ -44,12 +44,17 @@ surround earlier ones and stay in place across replacements. A wrapper calls
 Missing and duplicate registrations leave the plugin unchanged. Builders,
 presets and renderers retain the snapshot selected at registration.
 
-`render(&document)` checks handler coverage across the whole tree before rendering. Handlers own escaping and other output semantics.
-Default limits are 65,536 source bytes, 8 MiB of payload, 16,384 nodes, depth 64, 1 MiB output,
-and 8 MiB of written bytes, including temporary captures. `RenderLimits` configures
-output and work limits. Handlers write through `Output`; ordinary wrappers call
-`context.children(nodes, output)` without allocating a subtree string. Use
-`capture_children` only when transforming rendered children.
+`render(&document)` resolves handlers for every node before rendering and reuses
+those references for the duration of the call. Register `transparent::<T>()`
+for containers that simply forward their children. The renderer traverses
+these containers iteratively. Custom handlers and wrappers control delegation
+and use the call stack when they invoke child handlers.
+
+The document carries the tree limits checked at construction. `RenderLimits`
+defaults to 1 MiB of output and 8 MiB of writes including temporary captures.
+Handlers write through `Output`. Call `context.children(nodes, output)` to stream
+children directly into the output. Use `capture_children` when transforming
+rendered children.
 
 `builder.add(&plugin)` returns a `RegistrationHandle`. Removal uses that
 handle, so editing the plugin never changes which registration is removed.

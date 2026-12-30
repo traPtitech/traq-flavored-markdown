@@ -323,3 +323,99 @@ fn writer_charges_each_byte_once_through_deep_wrappers_and_bounds_captures() {
         })
     ));
 }
+
+#[test]
+fn transparent_nodes_forward_deep_trees_and_leave_subtrees_to_handlers() {
+    let mut plugin = RenderPlugin::new(&Declaration::new("transparent"));
+    plugin.transparent::<Hidden>().unwrap();
+    plugin
+        .on::<Text>(|text, _, _, output| output.push(&text.0))
+        .unwrap();
+
+    let mut builder = RenderPresetBuilder::new();
+    builder.add(&plugin).unwrap();
+    let renderer = Renderer::new(&builder.build().unwrap());
+    let span = Span { start: 0, end: 0 };
+    let mut node = NodeInput::new(span, Text("a".into()), vec![leaf(Text("skipped".into()))]);
+
+    for _ in 0..32_768 {
+        node = NodeInput::new(span, Hidden, vec![node]);
+    }
+
+    let root = NodeInput::new(span, Hidden, vec![node, leaf(Text("b".into()))]);
+    let document = DocumentBuilder::from_nodes(String::new(), vec![root, leaf(Text("c".into()))])
+        .finish_with_limits(markdown_ast::ValidationLimits {
+            depth: 40_000,
+            nodes: 40_000,
+            ..Default::default()
+        })
+        .unwrap();
+
+    assert_eq!(renderer.render(&document).unwrap(), "abc");
+}
+
+#[test]
+fn wrapping_and_replacing_a_transparent_handler_preserves_delegation() {
+    let mut plugin = RenderPlugin::new(&Declaration::new("wrapped"));
+    plugin.transparent::<Hidden>().unwrap();
+    plugin
+        .on::<Text>(|text, _, _, output| output.push(&text.0))
+        .unwrap();
+
+    plugin
+        .wrap::<Hidden>(|_, output, next| {
+            output.push("[")?;
+            next(output)?;
+            output.push("]")
+        })
+        .unwrap();
+
+    let root = NodeInput::new(
+        Span { start: 0, end: 0 },
+        Hidden,
+        vec![leaf(Text("x".into()))],
+    );
+    let document = DocumentBuilder::from_nodes(String::new(), vec![root])
+        .finish()
+        .unwrap();
+    let render = |plugin: &RenderPlugin| {
+        let mut builder = RenderPresetBuilder::new();
+        builder.add(plugin).unwrap();
+        Renderer::new(&builder.build().unwrap())
+            .render(&document)
+            .unwrap()
+    };
+
+    assert_eq!(render(&plugin), "[x]");
+    plugin
+        .replace::<Hidden>(|_, _, _, output| output.push("y"))
+        .unwrap();
+
+    assert_eq!(render(&plugin), "[y]");
+}
+
+#[test]
+fn matching_node_ids_from_other_documents_resolve_their_own_payload_type() {
+    let foreign = DocumentBuilder::from_nodes(String::new(), vec![leaf(Text("foreign".into()))])
+        .finish()
+        .unwrap();
+    let local = DocumentBuilder::from_nodes(String::new(), vec![leaf(Hidden)])
+        .finish()
+        .unwrap();
+    let mut plugin = RenderPlugin::new(&Declaration::new("snapshots"));
+    plugin
+        .on::<Text>(|text, _, _, output| output.push(&text.0))
+        .unwrap();
+
+    plugin
+        .on::<Hidden>(move |_, _, context, output| {
+            context.node(foreign.first_child().unwrap(), output)
+        })
+        .unwrap();
+
+    let mut builder = RenderPresetBuilder::new();
+    builder.add(&plugin).unwrap();
+    let renderer = Renderer::new(&builder.build().unwrap());
+
+    assert_eq!(renderer.render(&local).unwrap(), "foreign");
+}

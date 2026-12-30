@@ -1,5 +1,5 @@
-use crate::{Error, RenderPreset, Result};
-use markdown_ast::Node;
+use crate::{Error, RenderPreset, Result, plugin::Handler};
+use markdown_ast::{Document, Node};
 use std::cell::Cell;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -38,18 +38,26 @@ impl Renderer {
         self
     }
 
-    /// Validation and handler support cover even descendants hidden by a handler.
-    pub fn render(&self, document: &markdown_ast::Document) -> Result<String> {
+    fn handler(&self, node: Node<'_>) -> Result<&Handler> {
+        self.preset
+            .handler(node.payload_type_id())
+            .ok_or_else(|| Error::UnsupportedNode {
+                payload_type: node.payload_type_name(),
+            })
+    }
+
+    /// Resolve the whole document before any handler can suppress descendants.
+    pub fn render(&self, document: &Document) -> Result<String> {
+        let mut handlers = Vec::with_capacity(document.node_count());
+
         for node in document.nodes() {
-            if self.preset.handler(node.payload_type_id()).is_none() {
-                return Err(Error::UnsupportedNode {
-                    payload_type: node.payload_type_name(),
-                });
-            }
+            handlers.push(self.handler(node)?);
         }
 
         let context = Context {
             renderer: self,
+            document,
+            handlers,
             work: Cell::new(0),
         };
 
@@ -61,6 +69,8 @@ impl Renderer {
 
 pub struct Context<'a> {
     renderer: &'a Renderer,
+    document: &'a Document,
+    handlers: Vec<&'a Handler>,
     work: Cell<usize>,
 }
 
@@ -73,16 +83,37 @@ impl Context<'_> {
         }
     }
 
-    pub fn node(&self, node: Node<'_>, output: &mut Output<'_>) -> Result<()> {
-        let handler =
-            self.renderer
-                .preset
-                .handler(node.payload_type_id())
-                .ok_or(Error::UnsupportedNode {
-                    payload_type: node.payload_type_name(),
-                })?;
+    fn handler(&self, node: Node<'_>) -> Result<&Handler> {
+        if self.document.contains(node) {
+            return Ok(self.handlers[node.id().index()]);
+        }
 
-        handler.run(node, self, output)
+        // Plugins can also supply nodes from another snapshot.
+        self.renderer.handler(node)
+    }
+
+    pub fn node(&self, node: Node<'_>, output: &mut Output<'_>) -> Result<()> {
+        let handler = self.handler(node)?;
+        if !handler.is_transparent() {
+            return handler.run(node, self, output);
+        }
+
+        let mut descendants = node.descendants();
+        let mut next = descendants.next();
+
+        while let Some(child) = next {
+            let handler = self.handler(child)?;
+
+            next = if handler.is_transparent() {
+                descendants.next()
+            } else {
+                // The handler owns the entire subtree, including any suppressed children.
+                handler.run(child, self, output)?;
+                descendants.nth(child.descendants().len())
+            };
+        }
+
+        Ok(())
     }
 
     pub fn children<'a>(
