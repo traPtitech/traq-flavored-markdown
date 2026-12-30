@@ -147,7 +147,7 @@ export function decodeProjections(
   native: readonly WasmProjection<unknown>[],
   parts: readonly unknown[]
 ) {
-  if (!native.length) return parts
+  if (!native.length) return []
 
   return decodeOwned(operation, () =>
     native.map((job, index) => {

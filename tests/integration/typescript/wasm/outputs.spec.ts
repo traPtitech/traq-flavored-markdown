@@ -34,6 +34,45 @@ test('deep output plans preserve evaluation order and shared slots', async () =>
   using parser = grammar.withOutput(combine({ a: output, b: output }))
   expect(parser.parse('text')).toEqual({ a: 10001, b: 10001 })
   expect(calls).toBe(1)
+
+  using processor = runtime.prepare(combine({ a: output, b: output }))
+  using read = grammar.withOutput(ast)
+  expect(processor.process(read.parse('text'))).toEqual({ a: 10002, b: 10002 })
+  expect(calls).toBe(2)
+})
+
+test('shared values survive both branches and later native outputs', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  const events: string[] = []
+  const shared = ast.map(doc => {
+    events.push('shared')
+    return doc.source.text
+  })
+
+  const first = shared.map(value => {
+    events.push('first')
+    return value.length
+  })
+
+  const second = shared.map(value => {
+    events.push('second')
+    return value.toUpperCase()
+  })
+
+  using parser = grammar.withOutput(
+    combine({
+      left: combine({ first, second }),
+      right: shared,
+      text: plainText()
+    })
+  )
+  expect(parser.parse('**abc**')).toEqual({
+    left: { first: 7, second: '**ABC**' },
+    right: '**abc**',
+    text: 'abc'
+  })
+  expect(events).toEqual(['shared', 'first', 'second'])
 })
 
 test('standalone outputs snapshot their settings and outlive the runtimes using them', async () => {
