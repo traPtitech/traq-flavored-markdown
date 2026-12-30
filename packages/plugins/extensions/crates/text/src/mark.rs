@@ -1,6 +1,5 @@
-use markdown_extensions_contracts::*;
-use markdown_renderer::RenderPlugin;
-use markdown_renderer::Result;
+use markdown_extensions_contracts::Mark;
+use markdown_renderer::{RenderPlugin, Result};
 use std::sync::LazyLock;
 
 pub fn plugin() -> RenderPlugin {

@@ -1,7 +1,5 @@
-use markdown_renderer::RenderPlugin;
-use markdown_renderer::Result;
+use markdown_renderer::{RenderPlugin, Result};
 use markdown_traq_contracts::Stamp;
-
 use std::sync::LazyLock;
 
 pub fn plugin() -> RenderPlugin {
@@ -12,7 +10,7 @@ pub fn plugin() -> RenderPlugin {
 }
 
 fn build() -> Result<RenderPlugin> {
-    let mut stamp = RenderPlugin::new(&markdown_traq_contracts::declarations().stamp);
-    stamp.on::<Stamp>(|v, _, _, output| output.push(&v.literal))?;
-    Ok(stamp)
+    let mut plugin = RenderPlugin::new(&markdown_traq_contracts::declarations().stamp);
+    plugin.on::<Stamp>(|stamp, _, _, output| output.push(&stamp.literal))?;
+    Ok(plugin)
 }
