@@ -591,6 +591,10 @@ test('TFMB charges array slots and UTF-8 contents independently of fixed tags an
   expect(thrown(() => renderer.process(oversized))).toMatchObject({
     code: 'resource_limit',
     resource: 'payload_bytes',
+    limit: 4,
+    path: '$.children[0].data',
+    nodePath: [0],
+    span: { start: 0, end: 1 },
     operation: 'process'
   })
   expect(renderer.process(document)).toBe('text')

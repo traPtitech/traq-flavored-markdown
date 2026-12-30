@@ -62,15 +62,11 @@ export function createRequestCodecs(
       request.encoded = writeDocument(request.document, layout, limits)
       return request.encoded
     } catch (cause) {
-      if (cause instanceof DocumentValidationError) throw cause
-
-      if (cause instanceof RangeError) {
-        throw new MarkdownError({
-          code: 'resource_limit',
-          resource: 'input_bytes',
-          limit: limits.inputBytes,
-          message: 'input_bytes limit exceeded'
-        })
+      if (
+        cause instanceof DocumentValidationError ||
+        cause instanceof MarkdownError
+      ) {
+        throw cause
       }
 
       throw new MarkdownError(

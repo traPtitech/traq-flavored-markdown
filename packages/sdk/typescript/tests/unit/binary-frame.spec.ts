@@ -127,6 +127,76 @@ test('source-backed strings consume their UTF-8 length in both directions', () =
   )
 })
 
+test('encoding identifies the failing nested node and preserves codec errors', () => {
+  const span = { start: 0, end: 1 }
+  const text = { kind: 'text', data: 'a', span }
+  const document = createDocument({
+    schema: createDocumentSchema().withUnknownNodes(),
+    input: {
+      source: 'ab',
+      children: [
+        { ...text, span: { start: 0, end: 0 } },
+        {
+          ...text,
+          span: { start: 0, end: 2 },
+          children: [
+            text,
+            { kind: 'other', data: false, span: { start: 1, end: 2 } }
+          ]
+        }
+      ]
+    }
+  })
+  const limits = { inputBytes: 512, payloadBytes: 128 }
+  const location = {
+    nodePath: [1, 1],
+    span: { start: 1, end: 2 },
+    code: 'invalid_document'
+  }
+  const unknown = compileLayout([['text', 'string']])
+  const mismatch = compileLayout([
+    ['text', 'string'],
+    ['other', 'string']
+  ])
+
+  expect(() => writeDocument(document, unknown, limits)).toThrow(
+    expect.objectContaining({
+      ...location,
+      path: '$.children[1].children[1].kind'
+    })
+  )
+
+  expect(() => writeDocument(document, mismatch, limits)).toThrow(
+    expect.objectContaining({
+      ...location,
+      path: '$.children[1].children[1].data',
+      cause: expect.any(TypeError)
+    })
+  )
+})
+
+test('frame header and source overflow report the same input budget', () => {
+  const document = createDocument({
+    schema: createDocumentSchema(),
+    input: { source: 'a', children: [] }
+  })
+
+  for (const inputBytes of [header.size - 1, header.size]) {
+    expect(() =>
+      writeDocument(document, compileLayout([]), {
+        inputBytes,
+        payloadBytes: 0
+      })
+    ).toThrow(
+      expect.objectContaining({
+        code: 'resource_limit',
+        resource: 'input_bytes',
+        limit: inputBytes
+      })
+    )
+  }
+})
+
 test('an embedded original must match the requested Markdown even at equal length', () => {
   const bytes = new Uint8Array(header.size + 1)
   const view = new DataView(bytes.buffer)

@@ -1,6 +1,8 @@
 import { documentLimits } from '@traq-flavored-markdown/core'
 import { ByteBudget } from '@traq-flavored-markdown/core/validation'
 
+import { MarkdownError } from '../errors.js'
+
 export function invalid(): never {
   throw new TypeError('Invalid TFMB document')
 }
@@ -89,14 +91,25 @@ export class Writer {
     readonly limit: number,
     readonly payload: ByteBudget
   ) {
-    if (offset > limit) throw new RangeError('input_bytes')
+    this.checkCapacity(offset)
     this.bytes = new Uint8Array(Math.min(limit, offset + 256))
+  }
+
+  private checkCapacity(required: number) {
+    if (required > this.limit) {
+      throw new MarkdownError({
+        code: 'resource_limit',
+        resource: 'input_bytes',
+        limit: this.limit,
+        message: 'input_bytes limit exceeded'
+      })
+    }
   }
 
   reserve(n: number) {
     const start = this.offset
     const end = start + n
-    if (end > this.limit) throw new RangeError('input_bytes')
+    this.checkCapacity(end)
 
     if (end > this.bytes.length) {
       const next = new Uint8Array(
