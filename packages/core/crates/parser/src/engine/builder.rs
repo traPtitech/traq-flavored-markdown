@@ -1,14 +1,25 @@
 mod precedence;
 mod registration;
 
-use super::{BuildError, CompiledRules, ParsePhase, SyntaxPlugin, SyntaxRule};
+use super::{
+    BuildError, CompiledRules, ParsePhase, SyntaxPlugin, SyntaxRule, block::BlockPolicy,
+    plugin::TextFactory,
+};
 use markdown_definitions::RegistrationHandle;
+use std::sync::Arc;
 
 #[derive(Clone, Default)]
 pub struct GrammarBuilder {
     registrations: Vec<RegisteredPlugin>,
-    rules: Vec<(SyntaxPlugin, SyntaxRule)>,
-    precedence: Vec<(SyntaxRule, SyntaxRule)>,
+    rules: Vec<RuleSlot>,
+    precedence: Vec<(usize, usize)>,
+}
+
+/// The implementation and its rules are owned by the registration snapshot.
+#[derive(Clone, Copy)]
+struct RuleSlot {
+    plugin: usize,
+    local: usize,
 }
 
 #[derive(Clone)]
@@ -21,7 +32,8 @@ struct RegisteredPlugin {
 pub struct ResolvedRules<'a> {
     definition: &'a GrammarBuilder,
     order: Vec<usize>,
-    pub(super) text_factory: super::plugin::TextFactory,
+    pub(super) text_factory: TextFactory,
+    pub(super) block_policy: Option<Arc<dyn BlockPolicy>>,
 }
 
 impl ResolvedRules<'_> {
@@ -65,28 +77,63 @@ impl GrammarBuilder {
     }
 
     pub fn rules(&self) -> Result<impl Iterator<Item = &SyntaxRule>, BuildError> {
-        Ok(self
-            .ordered_indices()?
-            .into_iter()
-            .map(|i| &self.rules[i].1))
+        Ok(self.ordered_indices()?.into_iter().map(|i| self.rule(i)))
     }
 
     pub fn resolve(&self) -> Result<ResolvedRules<'_>, BuildError> {
+        super::names::validate(self.plugins())?;
+
+        let mut providers = self.plugins().filter_map(SyntaxPlugin::text_factory);
+        let text_factory = providers.next().ok_or_else(|| BuildError::Missing {
+            element: "text provider".into(),
+        })?;
+
+        if providers.next().is_some() {
+            return Err(BuildError::Duplicate {
+                element: "text provider".into(),
+            });
+        }
+
+        let fallback = self.fallback()?.ok_or_else(|| BuildError::Missing {
+            element: "block fallback".into(),
+        })?;
+
+        let mut policies = self.plugins().filter_map(SyntaxPlugin::sequence_policy);
+        let block_policy = policies.next();
+
+        if policies.next().is_some() {
+            return Err(BuildError::Duplicate {
+                element: "block sequence policy".into(),
+            });
+        }
+
         Ok(ResolvedRules {
             definition: self,
-            text_factory: self.validate()?,
-            order: self.ordered_indices()?,
+            text_factory: text_factory.clone(),
+            block_policy: block_policy.cloned(),
+            order: self.resolve_order(Some(fallback))?,
         })
+    }
+
+    fn entry(&self, index: usize) -> (&SyntaxPlugin, &SyntaxRule) {
+        let slot = self.rules[index];
+        let plugin = &self.registrations[slot.plugin].implementation;
+        (plugin, &plugin.rules()[slot.local])
+    }
+
+    fn rule(&self, index: usize) -> &SyntaxRule {
+        self.entry(index).1
+    }
+
+    fn registered_rules(&self) -> impl ExactSizeIterator<Item = &SyntaxRule> {
+        (0..self.rules.len()).map(|index| self.rule(index))
     }
 
     fn ordered_rules<'a>(
         &'a self,
         order: &'a [usize],
     ) -> impl ExactSizeIterator<Item = (&'a SyntaxPlugin, &'a SyntaxRule)> {
-        order.iter().map(|&index| {
-            let (plugin, rule) = &self.rules[index];
-            (plugin, rule)
-        })
+        order.iter().map(|&index| self.entry(index))
     }
 
     pub fn describe(&self) -> Result<String, BuildError> {
@@ -118,48 +165,6 @@ impl GrammarBuilder {
         }
 
         lines.join("\n")
-    }
-
-    fn validate(&self) -> Result<super::plugin::TextFactory, BuildError> {
-        super::names::validate(self.plugins())?;
-
-        let mut providers = self.plugins().filter_map(|p| p.text_factory());
-
-        let text_factory = providers
-            .next()
-            .ok_or_else(|| BuildError::Missing {
-                element: "text provider".into(),
-            })?
-            .clone();
-
-        if providers.next().is_some() {
-            return Err(BuildError::Duplicate {
-                element: "text provider".into(),
-            });
-        }
-
-        if !self
-            .plugins()
-            .flat_map(SyntaxPlugin::block_rules)
-            .any(|rule| rule.is_fallback())
-        {
-            return Err(BuildError::Missing {
-                element: "block fallback".into(),
-            });
-        }
-
-        if self
-            .plugins()
-            .map(|plugin| usize::from(plugin.has_block_policy()))
-            .sum::<usize>()
-            > 1
-        {
-            return Err(BuildError::Duplicate {
-                element: "block sequence policy".into(),
-            });
-        }
-
-        Ok(text_factory)
     }
 
     pub fn build_parser(&self) -> Result<super::Parser, BuildError> {

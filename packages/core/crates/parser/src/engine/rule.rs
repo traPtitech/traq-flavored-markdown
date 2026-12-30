@@ -78,7 +78,7 @@ impl<Phase> std::fmt::Debug for RuleId<Phase> {
 #[derive(Clone)]
 pub struct Rule<T: Clone> {
     implementation: Arc<T>,
-    label: Option<String>,
+    label: Option<Arc<str>>,
     id: Option<RuleId<T>>,
 }
 
@@ -101,7 +101,7 @@ impl<T: Clone> Rule<T> {
 
     #[must_use]
     pub fn named(mut self, name: impl Into<String>) -> Self {
-        self.label = Some(name.into());
+        self.label = Some(Arc::from(name.into()));
         self
     }
 

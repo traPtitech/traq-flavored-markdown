@@ -27,11 +27,6 @@ struct RuleTables {
 
 impl CompiledRules {
     pub(super) fn new(resolved: ResolvedRules<'_>) -> Self {
-        let block_policy = resolved
-            .plugins()
-            .find_map(|plugin| plugin.sequence_policy())
-            .cloned();
-
         let mut inline = Vec::new();
         let mut block = Vec::new();
         let mut text = Vec::new();
@@ -54,7 +49,7 @@ impl CompiledRules {
                 block_ids: block.iter().filter_map(BlockRule::id).collect(),
                 block,
                 text,
-                block_policy,
+                block_policy: resolved.block_policy,
                 dispatch,
             }),
         }

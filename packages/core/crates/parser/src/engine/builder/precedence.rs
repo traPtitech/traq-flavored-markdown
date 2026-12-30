@@ -1,4 +1,4 @@
-use super::{BuildError, GrammarBuilder, ParsePhase, SyntaxPlugin, SyntaxRule};
+use super::{BuildError, GrammarBuilder, ParsePhase, SyntaxRule};
 use crate::engine::rule::{Rule, RuleId, RulePhase};
 use std::collections::BinaryHeap;
 
@@ -22,9 +22,8 @@ impl GrammarBuilder {
     {
         let (rule, anchor) = (SyntaxRule::from(rule), SyntaxRule::from(anchor));
 
-        self.index(&rule)?;
-        self.index(&anchor)?;
-        self.precedence.push((rule, anchor));
+        self.precedence
+            .push((self.index(&rule)?, self.index(&anchor)?));
 
         Ok(self)
     }
@@ -43,10 +42,8 @@ impl GrammarBuilder {
         anchor: RuleId<P>,
     ) -> Result<&mut Self, BuildError> {
         let selected = |id: RuleId<P>| {
-            self.rules
-                .iter()
-                .find(|(_, rule)| rule.phase() == P::PHASE && rule.key() == Some(id.key()))
-                .map(|(_, rule)| rule.clone())
+            self.registered_rules()
+                .position(|rule| rule.phase() == P::PHASE && rule.key() == Some(id.key()))
                 .ok_or_else(|| BuildError::Missing {
                     element: format!("{}/{}/{}", id.plugin, P::PHASE, id.name),
                 })
@@ -58,29 +55,20 @@ impl GrammarBuilder {
     }
 
     fn index(&self, rule: &SyntaxRule) -> Result<usize, BuildError> {
-        self.rules
-            .iter()
-            .position(|(_, existing)| existing.same(rule))
+        self.registered_rules()
+            .position(|existing| existing.same(rule))
             .ok_or_else(|| BuildError::Missing {
                 element: rule.description(),
             })
     }
 
-    /// Both exact orders and partial constraints must respect the same mandatory edges.
-    fn block_precedence(
-        rules: &[(SyntaxPlugin, SyntaxRule)],
-    ) -> Result<impl Iterator<Item = (usize, usize)>, BuildError> {
-        let blocks = rules.iter().enumerate().filter_map(|(index, (_, rule))| {
-            if let SyntaxRule::Block(block) = rule {
-                Some((index, block))
-            } else {
-                None
-            }
-        });
-
-        let mut fallbacks = blocks
-            .clone()
-            .filter_map(|(index, block)| block.is_fallback().then_some(index));
+    pub(super) fn fallback(&self) -> Result<Option<usize>, BuildError> {
+        let mut fallbacks = self
+            .registered_rules()
+            .enumerate()
+            .filter_map(|(index, rule)| {
+                matches!(rule, SyntaxRule::Block(block) if block.is_fallback()).then_some(index)
+            });
         let fallback = fallbacks.next();
 
         if fallbacks.next().is_some() {
@@ -89,17 +77,28 @@ impl GrammarBuilder {
             });
         }
 
-        Ok(blocks.filter_map(move |(index, _)| {
-            let last = fallback?;
-            (index != last).then_some((index, last))
-        }))
+        Ok(fallback)
+    }
+
+    fn edges(&self, fallback: Option<usize>) -> impl Iterator<Item = (usize, usize)> {
+        let mandatory = self
+            .registered_rules()
+            .enumerate()
+            .filter_map(move |(index, rule)| {
+                let last = fallback?;
+                (index != last && rule.phase() == ParsePhase::Block).then_some((index, last))
+            });
+
+        mandatory.chain(self.precedence.iter().copied())
     }
 
     pub(super) fn ordered_indices(&self) -> Result<Vec<usize>, BuildError> {
-        let count = self.rules.len();
-        let mut block_precedence = Self::block_precedence(&self.rules)?.peekable();
+        self.resolve_order(self.fallback()?)
+    }
 
-        if self.precedence.is_empty() && block_precedence.peek().is_none() {
+    pub(super) fn resolve_order(&self, fallback: Option<usize>) -> Result<Vec<usize>, BuildError> {
+        let count = self.rules.len();
+        if self.edges(fallback).all(|(from, to)| from < to) {
             return Ok((0..count).collect());
         }
 
@@ -109,14 +108,7 @@ impl GrammarBuilder {
         let mut predecessors = vec![Vec::new(); count];
         let mut successors = vec![0; count];
 
-        for (from, to) in block_precedence {
-            predecessors[to].push(from);
-            successors[from] += 1;
-        }
-
-        for (rule, anchor) in &self.precedence {
-            let from = self.index(rule)?;
-            let to = self.index(anchor)?;
+        for (from, to) in self.edges(fallback) {
             predecessors[to].push(from);
             successors[from] += 1;
         }
@@ -137,7 +129,7 @@ impl GrammarBuilder {
 
         if let Some(index) = successors.iter().position(|&n| n != 0) {
             return Err(BuildError::PrecedenceCycle {
-                phase: self.rules[index].1.phase(),
+                phase: self.rule(index).phase(),
             });
         }
 
@@ -164,25 +156,31 @@ impl GrammarBuilder {
                 });
             }
 
-            rules.push(self.rules[index].clone());
+            rules.push(self.rules[index]);
         }
 
-        if Self::block_precedence(&rules)?.any(|(from, to)| from > to) {
-            return Err(BuildError::PrecedenceCycle {
-                phase: ParsePhase::Block,
-            });
-        }
-
-        for (rule, anchor) in &self.precedence {
-            if positions[self.index(rule)?] >= positions[self.index(anchor)?] {
+        for (from, to) in self.edges(self.fallback()?) {
+            if positions[from] >= positions[to] {
                 return Err(BuildError::PrecedenceCycle {
-                    phase: rule.phase(),
+                    phase: self.rule(from).phase(),
                 });
             }
         }
 
         self.rules = rules;
-
+        self.remap_precedence(&positions);
         Ok(self)
+    }
+
+    pub(super) fn remap_precedence(&mut self, positions: &[Option<usize>]) {
+        self.precedence.retain_mut(|(from, to)| {
+            let (Some(start), Some(end)) = (positions[*from], positions[*to]) else {
+                return false;
+            };
+
+            *from = start;
+            *to = end;
+            true
+        });
     }
 }

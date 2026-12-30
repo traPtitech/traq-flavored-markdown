@@ -331,6 +331,46 @@ fn mutation_and_rejected_changes_preserve_existing_snapshots() {
 }
 
 #[test]
+fn removing_a_provider_chain_preserves_reordered_constraints_and_snapshot_identity() {
+    let first = InlineRule::new(b"x", |_, _| Ok(None)).named("first");
+    let last = InlineRule::new(b"x", |_, _| Ok(None)).named("last");
+    let extra = InlineRule::new(b"!", |_, _| Ok(None)).named("extra");
+    let provider = SyntaxPlugin::from_rule(&Declaration::new("provider"), &extra);
+    let mut feature = SyntaxPlugin::new(&Declaration::new("feature"));
+    feature.require(&provider);
+
+    let mut builder = GrammarBuilder::new();
+    let handle = builder.add(&feature).unwrap();
+    let fallback = line_fallback();
+    let mut base = text_plugin();
+    base.add(&last).add(&first).add(&fallback);
+    builder.add(&base).unwrap();
+    builder.before(&first, &last).unwrap();
+    builder.before(&first, &extra).unwrap();
+
+    builder
+        .reorder(&[
+            (&first).into(),
+            (&extra).into(),
+            (&last).into(),
+            (&fallback).into(),
+        ])
+        .unwrap();
+
+    let snapshot = builder.clone();
+    builder.remove(&handle).unwrap();
+
+    assert_eq!(snapshot.resolve().unwrap().rules().len(), 4);
+    assert_eq!(builder.resolve().unwrap().rules().len(), 3);
+    assert!(builder.before(&extra, &last).is_err());
+    builder.before(&last, &first).unwrap();
+    assert!(matches!(
+        builder.resolve(),
+        Err(BuildError::PrecedenceCycle { .. })
+    ));
+}
+
+#[test]
 fn providers_live_until_their_last_consumer_or_explicit_registration_is_removed() {
     let mut builder = GrammarBuilder::new();
     builder.add(&plugin()).unwrap();
