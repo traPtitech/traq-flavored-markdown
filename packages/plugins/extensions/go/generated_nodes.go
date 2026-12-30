@@ -15,19 +15,22 @@ type BlockMath struct {
 }
 
 func (value *BlockMath) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *BlockMath) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire BlockMath
-	var decoded wire
+	var decoded BlockMath
 
 	if err := contract.Fields(object, "tex"); err != nil {
 		return err
 	}
 
-	if raw, present := object["tex"]; present {
+	if raw, present := object.Lookup("tex"); present {
 		if err := (contract.Decode[string])(raw, &decoded.Tex); err != nil {
 			return fmt.Errorf("field %q: %w", "tex", err)
 		}
@@ -35,7 +38,7 @@ func (value *BlockMath) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "tex")
 	}
 
-	*value = BlockMath(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -44,19 +47,22 @@ type Cell struct {
 }
 
 func (value *Cell) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *Cell) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire Cell
-	var decoded wire
+	var decoded Cell
 
 	if err := contract.Fields(object); err != nil {
 		return err
 	}
 
-	*value = Cell(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -65,19 +71,22 @@ type HeaderRow struct {
 }
 
 func (value *HeaderRow) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *HeaderRow) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire HeaderRow
-	var decoded wire
+	var decoded HeaderRow
 
 	if err := contract.Fields(object); err != nil {
 		return err
 	}
 
-	*value = HeaderRow(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -87,19 +96,22 @@ type InlineMath struct {
 }
 
 func (value *InlineMath) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *InlineMath) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire InlineMath
-	var decoded wire
+	var decoded InlineMath
 
 	if err := contract.Fields(object, "tex"); err != nil {
 		return err
 	}
 
-	if raw, present := object["tex"]; present {
+	if raw, present := object.Lookup("tex"); present {
 		if err := (contract.Decode[string])(raw, &decoded.Tex); err != nil {
 			return fmt.Errorf("field %q: %w", "tex", err)
 		}
@@ -107,7 +119,7 @@ func (value *InlineMath) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "tex")
 	}
 
-	*value = InlineMath(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -116,19 +128,22 @@ type Mark struct {
 }
 
 func (value *Mark) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *Mark) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire Mark
-	var decoded wire
+	var decoded Mark
 
 	if err := contract.Fields(object); err != nil {
 		return err
 	}
 
-	*value = Mark(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -137,19 +152,22 @@ type Row struct {
 }
 
 func (value *Row) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *Row) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire Row
-	var decoded wire
+	var decoded Row
 
 	if err := contract.Fields(object); err != nil {
 		return err
 	}
 
-	*value = Row(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -158,19 +176,22 @@ type Strikethrough struct {
 }
 
 func (value *Strikethrough) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *Strikethrough) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire Strikethrough
-	var decoded wire
+	var decoded Strikethrough
 
 	if err := contract.Fields(object); err != nil {
 		return err
 	}
 
-	*value = Strikethrough(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -180,21 +201,24 @@ type Table struct {
 }
 
 func (value *Table) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *Table) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire Table
-	var decoded wire
+	var decoded Table
 
 	if err := contract.Fields(object, "alignments"); err != nil {
 		return err
 	}
 
-	if raw, present := object["alignments"]; present {
-		if err := (func(raw json.RawMessage, value *[]*Alignment) error {
-			if err := contract.Array(raw, value, func(raw json.RawMessage, value **Alignment) error {
+	if raw, present := object.Lookup("alignments"); present {
+		if err := (func(raw contract.Value, value *[]*Alignment) error {
+			if err := contract.Array(raw, value, func(raw contract.Value, value **Alignment) error {
 				return contract.Nullable(raw, value, contract.Decode[Alignment])
 			}); err != nil {
 				return err
@@ -212,7 +236,7 @@ func (value *Table) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "alignments")
 	}
 
-	*value = Table(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -226,6 +250,10 @@ const (
 )
 
 func (value *Alignment) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *Alignment) DecodeContract(raw contract.Value) error {
 	var decoded string
 	if err := contract.Decode(raw, &decoded); err != nil {
 		return err

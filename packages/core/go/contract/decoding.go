@@ -1,4 +1,4 @@
-// Package contract supplies strict JSON primitives for generated wire contracts.
+// Package contract supplies strict decoding primitives for generated wire contracts.
 package contract
 
 import (
@@ -11,7 +11,26 @@ import (
 
 func isNull(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
 
-func Object(raw json.RawMessage) (map[string]json.RawMessage, error) {
+type ObjectValue struct{ fields map[string]any }
+
+func (o ObjectValue) Lookup(name string) (Value, bool) {
+	field, ok := o.fields[name]
+	return Value{field}, ok
+}
+
+func Object(v Value) (ObjectValue, error) {
+	switch data := v.data.(type) {
+	case json.RawMessage:
+		fields, err := jsonObject(data)
+		return ObjectValue{fields}, err
+	case map[string]any:
+		return ObjectValue{data}, nil
+	default:
+		return ObjectValue{}, fmt.Errorf("expected object")
+	}
+}
+
+func jsonObject(raw json.RawMessage) (map[string]any, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	token, err := decoder.Token()
 	if err != nil {
@@ -22,7 +41,7 @@ func Object(raw json.RawMessage) (map[string]json.RawMessage, error) {
 		return nil, fmt.Errorf("expected object")
 	}
 
-	object := make(map[string]json.RawMessage)
+	object := make(map[string]any)
 
 	for decoder.More() {
 		token, err := decoder.Token()
@@ -58,8 +77,8 @@ func Object(raw json.RawMessage) (map[string]json.RawMessage, error) {
 	return object, nil
 }
 
-func Fields(object map[string]json.RawMessage, names ...string) error {
-	for name := range object {
+func Fields(object ObjectValue, names ...string) error {
+	for name := range object.fields {
 		if !slices.Contains(names, name) {
 			return fmt.Errorf("unknown field %q", name)
 		}
@@ -68,7 +87,7 @@ func Fields(object map[string]json.RawMessage, names ...string) error {
 	return nil
 }
 
-func Decode[T any](raw json.RawMessage, value *T) error {
+func decodeJSON[T any](raw json.RawMessage, value *T) error {
 	if isNull(raw) {
 		return fmt.Errorf("unexpected null")
 	}
@@ -91,43 +110,6 @@ func decodeString(raw json.RawMessage, value *string) error {
 	}
 
 	return validateUnicode(raw)
-}
-
-func Nullable[T any](raw json.RawMessage, value **T, decode func(json.RawMessage, *T) error) error {
-	if isNull(raw) {
-		*value = nil
-		return nil
-	}
-
-	var decoded T
-	if err := decode(raw, &decoded); err != nil {
-		return err
-	}
-
-	*value = &decoded
-	return nil
-}
-
-func Array[T any](raw json.RawMessage, value *[]T, decode func(json.RawMessage, *T) error) error {
-	var items []json.RawMessage
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return err
-	}
-
-	if items == nil {
-		return fmt.Errorf("expected array")
-	}
-
-	decoded := make([]T, len(items))
-
-	for index, item := range items {
-		if err := decode(item, &decoded[index]); err != nil {
-			return fmt.Errorf("item %d: %w", index, err)
-		}
-	}
-
-	*value = decoded
-	return nil
 }
 
 func Enum(value string, choices ...string) error {

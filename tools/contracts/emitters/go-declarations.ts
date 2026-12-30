@@ -21,7 +21,20 @@ import {
   typeName,
   useImports
 } from './go-types.ts'
-import { block, lines, sections, sourceFile } from './source.ts'
+import { type Source, block, lines, sections, sourceFile } from './source.ts'
+
+function contractDecoder(name: string, ...body: Source[]) {
+  return sections(
+    goFunction(
+      `func (value *${name}) UnmarshalJSON(raw []byte) error`,
+      'return value.DecodeContract(contract.JSON(raw))'
+    ),
+    goFunction(
+      `func (value *${name}) DecodeContract(raw contract.Value) error`,
+      ...body
+    )
+  )
+}
 
 function objectDeclaration(
   name: string,
@@ -30,15 +43,15 @@ function objectDeclaration(
 ) {
   return sections(
     block(`type ${name} struct {`, fields(value.fields, context)),
-    goFunction(
-      `func (value *${name}) UnmarshalJSON(raw []byte) error`,
+    contractDecoder(
+      name,
       lines(
         'object, err := contract.Object(raw)',
         'if err != nil { return err }'
       ),
-      lines(`type wire ${name}`, 'var decoded wire'),
+      `var decoded ${name}`,
       decodeFields(value.fields, context, 'decoded'),
-      lines(`*value = ${name}(decoded)`, 'return nil')
+      lines('*value = decoded', 'return nil')
     )
   )
 }
@@ -63,8 +76,8 @@ function enumDeclaration(name: string, values: string[], context: GoContext) {
       ),
       ')'
     ),
-    goFunction(
-      `func (value *${name}) UnmarshalJSON(raw []byte) error`,
+    contractDecoder(
+      name,
       lines('var decoded string', checked('contract.Decode(raw, &decoded)')),
       checked(`contract.Enum(decoded, ${choices})`),
       lines(`*value = ${name}(decoded)`, 'return nil')
@@ -93,21 +106,23 @@ function unionDeclaration(
   }))
 
   const members = new GoNames(name)
+  members.add('DecodeContract')
 
   for (const variant of variants) {
     members.add(variant.member)
     context.names.add(name + variant.member)
   }
 
-  const unmarshal = goFunction(
-    `func (value *${name}) UnmarshalJSON(raw []byte) error`,
+  const unmarshal = contractDecoder(
+    name,
     lines(
       'object, err := contract.Object(raw)',
       'if err != nil { return err }'
     ),
     lines(
       'var tag string',
-      checked(`contract.Decode(object[${q(discriminator)}], &tag)`)
+      `tagValue, _ := object.Lookup(${q(discriminator)})`,
+      checked('contract.Decode(tagValue, &tag)')
     ),
     block(
       'switch tag {',
@@ -184,6 +199,7 @@ function emitGoType(name: string, value: ContractShape, context: GoContext) {
   if (value.kind === 'object') {
     const names = new GoNames(name)
     names.add('UnmarshalJSON')
+    names.add('DecodeContract')
     for (const field of value.fields) names.add(fieldName(field.name))
   }
 
@@ -204,8 +220,8 @@ function emitGoType(name: string, value: ContractShape, context: GoContext) {
 
     return sections(
       `type ${name} ${type}`,
-      goFunction(
-        `func (value *${name}) UnmarshalJSON(raw []byte) error`,
+      contractDecoder(
+        name,
         lines(
           `var decoded ${type}`,
           checked(`(${decoder(value, context)})(raw, &decoded)`)

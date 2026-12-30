@@ -13,7 +13,7 @@ import {
 import { type Source, block, lines, sections } from './source.ts'
 
 const decoderFunction = (type: string, ...body: Source[]) =>
-  goFunction(`func(raw json.RawMessage, value *${type}) error`, body)
+  goFunction(`func(raw contract.Value, value *${type}) error`, body)
 
 /** A decoder builds each value once; named references invoke their own decoder. */
 export function decoder(shape: ContractShape, context: GoContext): string {
@@ -26,7 +26,7 @@ export function decoder(shape: ContractShape, context: GoContext): string {
         return 'contract.Decode[string]'
       }
 
-      useImports(context, 'json', 'fmt', 'utf8')
+      useImports(context, 'fmt', 'utf8')
 
       const bounds: string[] = []
 
@@ -53,7 +53,7 @@ export function decoder(shape: ContractShape, context: GoContext): string {
 
     case 'integer':
     case 'number':
-      useImports(context, 'json', 'fmt')
+      useImports(context, 'fmt')
 
       return decoderFunction(
         type,
@@ -63,16 +63,12 @@ export function decoder(shape: ContractShape, context: GoContext): string {
       )
 
     case 'nullable':
-      useImports(context, 'json')
-
       return inlineFunction(
-        `func(raw json.RawMessage, value *${type}) error`,
+        `func(raw contract.Value, value *${type}) error`,
         `contract.Nullable(raw, value, ${decoder(shape.inner, context)})`
       )
 
     case 'array':
-      useImports(context, 'json')
-
       if (shape.minItems !== undefined || shape.maxItems !== undefined) {
         useImports(context, 'fmt')
       }
@@ -89,7 +85,6 @@ export function decoder(shape: ContractShape, context: GoContext): string {
 
     case 'enum':
     case 'literal': {
-      useImports(context, 'json')
       const choices = shape.kind === 'literal' ? [shape.value] : shape.values
 
       return decoderFunction(
@@ -100,8 +95,6 @@ export function decoder(shape: ContractShape, context: GoContext): string {
     }
 
     case 'object':
-      useImports(context, 'json')
-
       return decoderFunction(
         type,
         lines(
@@ -167,12 +160,12 @@ export function decodeFields(
         ? `return fmt.Errorf("missing required field %q", ${q(field.name)})`
         : Object.hasOwn(field, 'default')
           ? checked(
-              `(${decoder(field.shape, context)})(json.RawMessage(${q(JSON.stringify(field.default))}), &${member})`
+              `(${decoder(field.shape, context)})(contract.JSON([]byte(${q(JSON.stringify(field.default))})), &${member})`
             )
           : ''
 
       return block(
-        `if raw, present := object[${q(field.name)}]; present {`,
+        `if raw, present := object.Lookup(${q(field.name)}); present {`,
         decode,
         missing ? block('} else {', missing) : '}'
       )
