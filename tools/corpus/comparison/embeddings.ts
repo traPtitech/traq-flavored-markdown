@@ -1,4 +1,4 @@
-import { isRecord } from '../../workspace/infrastructure/json.ts'
+import { isRecord } from '../../infrastructure/json.ts'
 
 function target(value: unknown) {
   if (!isRecord(value)) return value

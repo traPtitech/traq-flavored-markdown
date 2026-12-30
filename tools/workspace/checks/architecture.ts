@@ -2,14 +2,14 @@ import path from 'node:path'
 
 import { $ } from 'bun'
 
-import { crateRestrictions } from '../crate-policy.ts'
-import { validateGoOwnership } from '../go-workspace.ts'
 import {
   jsonArray,
   jsonObject,
   jsonString,
   parseJson
-} from '../infrastructure/json.ts'
+} from '../../infrastructure/json.ts'
+import { crateRestrictions } from '../crate-policy.ts'
+import { validateGoOwnership } from '../go-workspace.ts'
 import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { readNpmPackageGraph } from '../package-graph.ts'
 import { packageOwner, sdkRoot } from '../paths.ts'

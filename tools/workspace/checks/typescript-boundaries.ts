@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
-import { jsonObject } from '../infrastructure/json.ts'
+import { jsonObject } from '../../infrastructure/json.ts'
 import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { type NpmManifest, readNpmPackageGraph } from '../package-graph.ts'
 import {

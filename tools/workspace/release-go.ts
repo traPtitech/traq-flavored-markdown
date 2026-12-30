@@ -1,18 +1,18 @@
 import path from 'node:path'
 
 import {
-  type GoModule,
-  goModules,
-  publishedGoModule,
-  readGoWorkspace
-} from './go-workspace.ts'
-import {
   jsonArray,
   jsonObject,
   jsonString,
   optionalField,
   parseJson
-} from './infrastructure/json.ts'
+} from '../infrastructure/json.ts'
+import {
+  type GoModule,
+  goModules,
+  publishedGoModule,
+  readGoWorkspace
+} from './go-workspace.ts'
 import { captureProcess } from './infrastructure/process.ts'
 import { repositoryRoot } from './paths.ts'
 import { goVersion } from './release/version.ts'

@@ -9,7 +9,7 @@ import {
   parseParserManifest,
   selectOperationSchemas
 } from '../../../../tools/contracts/model/manifest.ts'
-import { isRecord } from '../../../../tools/workspace/infrastructure/json.ts'
+import { isRecord } from '../../../../tools/infrastructure/json.ts'
 import {
   cargoTargetDirectory,
   repositoryRoot

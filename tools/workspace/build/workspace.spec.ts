@@ -156,6 +156,7 @@ test('SDK bootstrap and profile planning work without runtime sources or built p
     for (const directory of [
       'tools/workspace',
       'tools/contracts',
+      'tools/infrastructure',
       'packages/profiles/traq/scripts',
       'packages/sdk/scripts',
       'packages/sdk/typescript/src/generated'

@@ -6,7 +6,7 @@ import {
   jsonObject,
   jsonString,
   parseJson
-} from '../infrastructure/json.ts'
+} from '../../infrastructure/json.ts'
 
 export type CargoMetadata = {
   workspace_members: string[]

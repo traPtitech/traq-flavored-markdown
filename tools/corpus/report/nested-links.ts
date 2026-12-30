@@ -1,7 +1,7 @@
 import { decodeHTML } from 'entities'
 import { type Token, Tokenizer } from 'parse5'
 
-import { isRecord } from '../../workspace/infrastructure/json.ts'
+import { isRecord } from '../../infrastructure/json.ts'
 import type { DifferenceRow } from '../protocol/comparison.ts'
 import { type HtmlEdit, applyHtmlEdits } from './edits.ts'
 

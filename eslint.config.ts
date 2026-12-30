@@ -95,6 +95,7 @@ export default [
     files: [
       'tools/workspace/**/*.{mjs,ts}',
       'tools/contracts/**/*.{mjs,ts}',
+      'tools/infrastructure/**/*.{mjs,ts}',
       'tools/corpus/{cli,collection,comparison,infrastructure,protocol,report,testing}/**/*.{mjs,ts}',
       'tests/**/*.{mjs,ts}',
       'packages/**/scripts/**/*.{js,mjs,ts,mts}'

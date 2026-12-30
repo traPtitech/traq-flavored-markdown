@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
 
-import { owners, workspaceOwners } from '../descriptor.ts'
 import {
   jsonArray,
   jsonObject,
   jsonString,
   parseJson
-} from '../infrastructure/json.ts'
+} from '../../infrastructure/json.ts'
+import { owners, workspaceOwners } from '../descriptor.ts'
 import { validateModules } from '../policy.ts'
 
 export function validateKotlinModules(value: unknown) {

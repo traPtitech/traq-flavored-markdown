@@ -9,7 +9,7 @@ import {
   jsonArray,
   jsonObject,
   jsonString
-} from '../../../../tools/workspace/infrastructure/json.ts'
+} from '../../../../tools/infrastructure/json.ts'
 import {
   cargoTargetDirectory,
   kotlinSource

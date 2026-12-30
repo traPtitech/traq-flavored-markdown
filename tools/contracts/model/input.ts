@@ -1,4 +1,4 @@
-import { isRecord } from '../../workspace/infrastructure/json.ts'
+import { isRecord } from '../../infrastructure/json.ts'
 
 export function invalid(path: string): never {
   throw new TypeError('Invalid contract manifest: ' + path)

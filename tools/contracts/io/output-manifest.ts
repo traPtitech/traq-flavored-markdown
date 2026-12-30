@@ -4,7 +4,7 @@ import path from 'node:path'
 import { type NpmOwner, isNpmOwner } from '../../workspace/descriptor.ts'
 import { hasErrorCode } from '../../workspace/infrastructure/errors.ts'
 import { gofmtPath } from '../../workspace/infrastructure/go.ts'
-import { isRecord, readJson } from '../../workspace/infrastructure/json.ts'
+import { isRecord, readJson } from '../../infrastructure/json.ts'
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import { repositoryRoot } from '../../workspace/paths.ts'
 

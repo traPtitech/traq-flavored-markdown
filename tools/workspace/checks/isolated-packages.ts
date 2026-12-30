@@ -1,7 +1,7 @@
 import path from 'node:path'
 
+import { jsonObject } from '../../infrastructure/json.ts'
 import { type NpmOwner } from '../descriptor.ts'
-import { jsonObject } from '../infrastructure/json.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import type { readNpmPackageGraph } from '../package-graph.ts'

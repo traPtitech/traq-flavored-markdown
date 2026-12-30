@@ -1,12 +1,12 @@
 import path from 'node:path'
 
-import { allowsOwner, owners, workspaceOwners } from './descriptor.ts'
 import {
   jsonArray,
   jsonObject,
   jsonString,
   parseJson
-} from './infrastructure/json.ts'
+} from '../infrastructure/json.ts'
+import { allowsOwner, owners, workspaceOwners } from './descriptor.ts'
 import { captureProcess } from './infrastructure/process.ts'
 import { repositoryRoot } from './paths.ts'
 

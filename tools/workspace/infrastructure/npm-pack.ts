@@ -1,4 +1,4 @@
-import { isRecord, parseJson } from './json.ts'
+import { isRecord, parseJson } from '../../infrastructure/json.ts'
 
 type PackedPackage = {
   name: string

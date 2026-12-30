@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import { jsonObject, jsonString, readJson } from '../infrastructure/json.ts'
+import { jsonObject, jsonString, readJson } from '../../infrastructure/json.ts'
 import { readNpmPack } from '../infrastructure/npm-pack.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'

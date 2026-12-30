@@ -7,7 +7,7 @@ import {
   jsonString,
   parseJson,
   readJson
-} from './infrastructure/json.ts'
+} from '../infrastructure/json.ts'
 
 export function parseToolchains(
   packageManager: string,
