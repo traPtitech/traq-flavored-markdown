@@ -15,17 +15,28 @@ pub(super) struct Match {
     pub label: String,
 }
 
+fn host_pattern() -> String {
+    format!(r"{DOMAIN_LABEL}(?:\.{DOMAIN_LABEL})*")
+}
+
+fn url_pattern(host: &str) -> String {
+    format!(
+        r"(?:(?:https?|ftp)://|(?P<relative>//))(?:[^\s@/\[\]()<>]{{1,50}}@)?(?P<host>{host}|\[[0-9a-f:.]+\])(?::(?P<port>[0-9]{{1,5}}))?"
+    )
+}
+
 pub(super) fn bare_pattern(tld_pattern: Option<&str>) -> Regex {
-    let host = format!(r"{DOMAIN_LABEL}(?:\.{DOMAIN_LABEL})*");
+    let host = host_pattern();
+    let url = url_pattern(&host);
     let local = r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}";
     let mail_host = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?";
     let mut pattern = format!(
-        r"(?i)(?:(?:https?|ftp)://|(?P<relative>//))(?:[^\s@/\[\]()<>]{{1,50}}@)?(?P<host>{host}|\[[0-9a-f:.]+\])(?P<port>:[0-9]{{1,5}})?|(?P<mail>mailto:)?(?P<email>{local}@(?P<email_host>{mail_host}(?:\.{mail_host})+))"
+        r"(?i){url}|(?P<mail>mailto:)?(?P<email>{local}@(?P<email_host>{mail_host}(?:\.{mail_host})+))"
     );
 
     if let Some(tld_pattern) = tld_pattern {
         pattern.push_str(&format!(
-            r"|(?P<bare_host>{host}\.(?-u:{tld_pattern}))(?P<bare_port>:[0-9]{{1,5}})?"
+            r"|(?P<bare_host>{host}\.(?-u:{tld_pattern}))(?::(?P<bare_port>[0-9]{{1,5}}))?"
         ));
     }
 
@@ -37,23 +48,41 @@ pub(super) fn bare_at(
     position: usize,
     budget: &mut Budget,
 ) -> Result<Option<Match>, ParseError> {
-    static PATTERN: LazyLock<Regex> = LazyLock::new(|| bare_pattern(None));
+    static PATTERN: LazyLock<Regex> = LazyLock::new(|| {
+        let url = url_pattern(&host_pattern());
+        Regex::new(&format!("(?i)^{url}")).expect("valid inline URL pattern")
+    });
 
-    // Bound failed authority searches too. A slash after the scheme can only
-    // start a path, whose own scanner accounts for discarded lookahead.
     let tail = &text[position..];
-    let Some((scheme, rest)) = tail.split_once("//") else {
+    let Some(prefix) = ["http://", "https://", "ftp://", "//"]
+        .into_iter()
+        .find(|prefix| {
+            tail.get(..prefix.len())
+                .is_some_and(|value| value.eq_ignore_ascii_case(prefix))
+        })
+    else {
         return Ok(None);
     };
 
-    let authority = rest
+    let relative = prefix == "//";
+    if text[..position]
+        .chars()
+        .next_back()
+        .is_some_and(|ch| blocks_url(ch, relative))
+    {
+        return Ok(None);
+    }
+
+    // Bound failed authority searches too. A slash after the scheme can only
+    // start a path, whose own scanner accounts for discarded lookahead.
+    let authority = tail[prefix.len()..]
         .split(|ch: char| ch.is_whitespace() || ch.is_control() || "/()<>".contains(ch))
         .next()
         .unwrap_or_default();
-    let length = scheme.len() + 2 + authority.len();
+    let length = prefix.len() + authority.len();
     budget.spend(length)?;
 
-    if scheme.is_empty() {
+    if relative {
         let host = authority.split(['?', '#']).next().unwrap_or_default();
 
         if !host.contains(['.', '[']) {
@@ -65,24 +94,30 @@ pub(super) fn bare_at(
         return Ok(None);
     };
 
-    if candidate.get_match().start() != 0 {
-        return Ok(None);
-    }
-
-    bare_match(text, candidate, position, |work| budget.spend(work))
+    finish_match(text, candidate, position, |work| budget.spend(work))
 }
 
-pub(super) fn bare_match(
+fn blocks_url(ch: char, relative: bool) -> bool {
+    ch.is_ascii_alphanumeric()
+        || if relative {
+            "+-/:;.&\\".contains(ch)
+        } else {
+            matches!(ch, '+' | '[')
+        }
+}
+
+fn valid_authority(host: &str, port: Option<regex::Match<'_>>) -> bool {
+    host.split('.')
+        .all(|part| part.encode_utf16().count() <= 63)
+        && port.is_none_or(|port| port.as_str().parse::<u16>().is_ok())
+}
+
+pub(super) fn text_match(
     text: &str,
     candidate: regex::Captures<'_>,
-    offset: usize,
-    mut spend: impl FnMut(usize) -> Result<(), ParseError>,
+    spend: impl FnMut(usize) -> Result<(), ParseError>,
 ) -> Result<Option<Match>, ParseError> {
-    let matched = candidate.get_match();
-    let start = offset + matched.start();
     let email = candidate.name("email");
-    let relative = candidate.name("relative").is_some();
-    let bare_host = candidate.name("bare_host");
 
     // Case-insensitive regex matching also accepts Unicode aliases of ASCII
     // letters. Bare email syntax uses the ASCII CommonMark character set.
@@ -92,20 +127,36 @@ pub(super) fn bare_match(
 
     let email = email.is_some();
 
-    if text[..start].chars().next_back().is_some_and(|ch| {
-        ch.is_ascii_alphanumeric()
-            || if email {
-                ".!#$%&'*+/=?^_`{|}~-@".contains(ch)
-            } else if relative {
-                "+-/:;.&\\".contains(ch)
-            } else if bare_host.is_some() {
-                ".-+_@/:<\\".contains(ch)
+    if text[..candidate.get_match().start()]
+        .chars()
+        .next_back()
+        .is_some_and(|ch| {
+            if email {
+                ch.is_ascii_alphanumeric() || ".!#$%&'*+/=?^_`{|}~-@".contains(ch)
+            } else if candidate.name("bare_host").is_some() {
+                ch.is_ascii_alphanumeric() || ".-+_@/:<\\".contains(ch)
             } else {
-                matches!(ch, '+' | '[')
+                blocks_url(ch, candidate.name("relative").is_some())
             }
-    }) {
+        })
+    {
         return Ok(None);
     }
+
+    finish_match(text, candidate, 0, spend)
+}
+
+fn finish_match(
+    text: &str,
+    candidate: regex::Captures<'_>,
+    offset: usize,
+    mut spend: impl FnMut(usize) -> Result<(), ParseError>,
+) -> Result<Option<Match>, ParseError> {
+    let matched = candidate.get_match();
+    let start = offset + matched.start();
+    let email = candidate.name("email").is_some();
+    let relative = candidate.name("relative").is_some();
+    let bare_host = candidate.name("bare_host");
 
     let Some(host) = candidate
         .name("host")
@@ -129,15 +180,11 @@ pub(super) fn bare_match(
         return Ok(None);
     }
 
-    if host.split('.').any(|part| part.encode_utf16().count() > 63) {
-        return Ok(None);
-    }
-
     let port = candidate
         .name("port")
         .or_else(|| candidate.name("bare_port"));
 
-    if port.is_some_and(|port| port.as_str()[1..].parse::<u16>().is_err()) {
+    if !valid_authority(host, port) {
         return Ok(None);
     }
 
@@ -221,12 +268,8 @@ pub(super) fn destination(value: &str) -> Option<LinkDestination> {
     let authority = &value[..authority_end];
     let matched = AUTHORITY.captures(authority)?;
     let host = matched.name("host")?.as_str();
-    if host.split('.').any(|part| part.encode_utf16().count() > 63) {
+    if !valid_authority(host, matched.name("port")) {
         return None;
-    }
-
-    if let Some(port) = matched.name("port") {
-        port.as_str().parse::<u16>().ok()?;
     }
 
     Some(LinkDestination {

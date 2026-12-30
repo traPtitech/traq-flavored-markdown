@@ -29,52 +29,41 @@ fn make_link(
 
 fn inline_rule() -> InlineRule {
     InlineRule::new(b"<hHfF/", |input, budget| {
-        if !input.tail().starts_with('<') {
-            if input.inside_brackets
-                || !["http://", "https://", "ftp://", "//"]
-                    .iter()
-                    .any(|prefix| {
-                        input
-                            .tail()
-                            .get(..prefix.len())
-                            .is_some_and(|value| value.eq_ignore_ascii_case(prefix))
-                    })
-            {
-                return Ok(None);
-            }
+        if input.tail().starts_with('<') {
+            return markdown_syntax::inline::angle_autolink(input, budget, |value, span| {
+                let destination = recognize::destination(value)?;
 
-            let Some(found) =
-                recognize::bare_at(input.source.text(), input.position.get(), budget)?
-            else {
-                return Ok(None);
-            };
-
-            let range = input.source.range(found.start..found.end)?;
-            let span = input.source.source_span(range.clone())?;
-            let (payload, label) =
-                make_link(LinkForm::Linkify, found.destination, span, found.label);
-
-            return Ok(Some(InlineMatch {
-                end: range.end,
-                action: InlineAction::Node {
-                    syntax: None,
-                    payload,
-                    children: vec![label],
-                    inhibit_brackets: false,
-                },
-            }));
+                Some(make_link(
+                    LinkForm::Autolink,
+                    destination,
+                    span,
+                    value.into(),
+                ))
+            });
         }
 
-        markdown_syntax::inline::angle_autolink(input, budget, |value, span| {
-            let destination = recognize::destination(value)?;
+        if input.inside_brackets {
+            return Ok(None);
+        }
 
-            Some(make_link(
-                LinkForm::Autolink,
-                destination,
-                span,
-                value.into(),
-            ))
-        })
+        let Some(found) = recognize::bare_at(input.source.text(), input.position.get(), budget)?
+        else {
+            return Ok(None);
+        };
+
+        let range = input.source.range(found.start..found.end)?;
+        let span = input.source.source_span(range.clone())?;
+        let (payload, label) = make_link(LinkForm::Linkify, found.destination, span, found.label);
+
+        Ok(Some(InlineMatch {
+            end: range.end,
+            action: InlineAction::Node {
+                syntax: None,
+                payload,
+                children: vec![label],
+                inhibit_brackets: false,
+            },
+        }))
     })
     .identified_by(rules::INLINE_LINKIFY)
 }
@@ -92,8 +81,7 @@ fn text_rule(pattern: Regex) -> TextRule {
             }
 
             matches.spend(authority.len())?;
-            let Some(found) =
-                recognize::bare_match(text, candidate, 0, |work| matches.spend(work))?
+            let Some(found) = recognize::text_match(text, candidate, |work| matches.spend(work))?
             else {
                 continue;
             };
