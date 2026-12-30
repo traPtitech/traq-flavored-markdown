@@ -78,31 +78,41 @@ func (s *Scope) close() {
 	}
 }
 
-// Plan lets a call finish with its original value even if a host step closes the owner.
-type Plan[T any] struct {
+// Handle gives in-flight calls a stable value while the owner can revoke future access.
+type Handle[T any] struct {
 	active atomic.Pointer[T]
 	parent *registration
 }
 
-func (p *Plan[T]) Bind(owner *Scope, value *T) error {
-	p.active.Store(value)
-	parent, err := owner.attach(func() { p.active.Store(nil) })
+func Bind[T any](owner *Scope, value *T) (*Handle[T], error) {
+	h := &Handle[T]{}
+	h.active.Store(value)
+	parent, err := owner.attach(func() { h.active.Store(nil) })
 	if err != nil {
-		p.active.Store(nil)
-		return err
+		return nil, err
 	}
 
-	p.parent = parent
-	return nil
+	h.parent = parent
+	return h, nil
 }
 
-func (p *Plan[T]) Load() *T { return p.active.Load() }
+func (h *Handle[T]) Load() *T {
+	if h == nil {
+		return nil
+	}
+
+	return h.active.Load()
+}
 
 // Take transfers responsibility for native cleanup to the first explicit closer.
-func (p *Plan[T]) Take() *T {
-	value := p.active.Swap(nil)
+func (h *Handle[T]) Take() *T {
+	if h == nil {
+		return nil
+	}
+
+	value := h.active.Swap(nil)
 	if value != nil {
-		p.parent.unlink()
+		h.parent.unlink()
 	}
 
 	return value

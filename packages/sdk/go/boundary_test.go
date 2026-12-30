@@ -26,7 +26,7 @@ func TestNegotiatesArtifactLimits(t *testing.T) {
 		}
 	}`, protocolID)
 
-	contract, err := runtime.negotiate([]byte(metadata), nil)
+	contract, err := runtime.negotiate([]byte(metadata), nil, &documentCodec{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -88,8 +88,9 @@ func (extensions negotiatedExtensions) exportsFor(extension spi.WasmExtension, n
 func (r *Runtime) OpenExtension(ctx context.Context, extension spi.WasmExtension, operation spi.Operation, options any) (session *spi.WasmSession, err error) {
 	defer func() { err = binding.WithOperation(err, operation.OperationName()) }()
 
-	if r.binding() == nil {
-		return nil, &Error{Code: ErrorCodeDisposed, Message: "Wasm runtime is closed"}
+	codec, err := r.documentCodec()
+	if err != nil {
+		return nil, err
 	}
 
 	exports, err := r.extensions.exportsFor(extension, operation.Export)
@@ -101,5 +102,5 @@ func (r *Runtime) OpenExtension(ctx context.Context, extension spi.WasmExtension
 	if err != nil {
 		return nil, err
 	}
-	return r.runtime.PrepareExtension(ctx, r.layout, exports, operation, config)
+	return r.runtime.PrepareExtension(ctx, codec.layout, exports, operation, config)
 }

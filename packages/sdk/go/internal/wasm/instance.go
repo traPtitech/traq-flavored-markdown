@@ -129,8 +129,6 @@ func (i *Instance) closeModule() error {
 	return module.Close(context.Background())
 }
 
-func (i *Instance) Owner() *Runtime { return i.runtime }
-
 // CheckOpen reports whether the session can accept another call.
 func (i *Instance) CheckOpen(ctx context.Context) error {
 	if err := i.lockOpen(ctx); err != nil {

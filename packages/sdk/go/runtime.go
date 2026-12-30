@@ -11,6 +11,7 @@ package markdown
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
@@ -20,8 +21,7 @@ import (
 // Runtime owns the compiled Wasm module and its sessions.
 type Runtime struct {
 	runtime    *binding.Runtime
-	payloads   PayloadFactory
-	layout     *ast.Layout
+	codec      *binding.Handle[documentCodec]
 	catalog    json.RawMessage
 	limits     ast.Limits
 	extensions negotiatedExtensions
@@ -29,10 +29,18 @@ type Runtime struct {
 
 // CompiledGrammar shares one grammar among independently prepared parsers.
 type CompiledGrammar struct {
-	instance   *binding.Instance
-	payloads   PayloadFactory
-	layout     *ast.Layout
-	extensions negotiatedExtensions
+	session *binding.Handle[grammarSession]
+}
+
+type documentCodec struct {
+	layout   *ast.Layout
+	payloads PayloadFactory
+}
+
+type grammarSession struct {
+	instance *binding.Instance
+	owner    *Runtime
+	*documentCodec
 }
 
 type RuntimeOptions struct {
@@ -53,7 +61,8 @@ func NewRuntime(ctx context.Context, wasm []byte, options RuntimeOptions) (*Runt
 		return nil, err
 	}
 
-	result := &Runtime{payloads: options.Payloads, extensions: make(negotiatedExtensions)}
+	result := &Runtime{extensions: make(negotiatedExtensions)}
+	codec := &documentCodec{payloads: options.Payloads}
 	runtime, err := binding.NewRuntime(
 		ctx,
 		wasm,
@@ -66,7 +75,7 @@ func NewRuntime(ctx context.Context, wasm []byte, options RuntimeOptions) (*Runt
 			Exports:     abiExports,
 			DecodeError: decodeWireError,
 			Negotiate: func(raw []byte) (binding.NegotiatedContract, error) {
-				return result.negotiate(raw, requested)
+				return result.negotiate(raw, requested, codec)
 			},
 		},
 	)
@@ -74,11 +83,16 @@ func NewRuntime(ctx context.Context, wasm []byte, options RuntimeOptions) (*Runt
 		return nil, err
 	}
 
+	result.codec, err = binding.Bind(&runtime.Scope, codec)
+	if err != nil {
+		return nil, errors.Join(err, runtime.Close())
+	}
+
 	result.runtime = runtime
 	return result, nil
 }
 
-func (r *Runtime) negotiate(raw []byte, requested map[string]spi.WasmExtension) (binding.NegotiatedContract, error) {
+func (r *Runtime) negotiate(raw []byte, requested map[string]spi.WasmExtension, codec *documentCodec) (binding.NegotiatedContract, error) {
 	var metadata struct {
 		ContractID string
 		ProtocolID string
@@ -121,7 +135,7 @@ func (r *Runtime) negotiate(raw []byte, requested map[string]spi.WasmExtension) 
 		return binding.NegotiatedContract{}, &Error{Code: ErrorCodeContractMismatch, Message: "invalid TFMB layout", Cause: err}
 	}
 
-	r.layout = layout
+	codec.layout = layout
 	r.catalog = metadata.Catalog
 	r.limits = layout.Limits()
 	selected.Limits = &binding.MessageLimits{
@@ -172,7 +186,11 @@ func (g *CompiledGrammar) Close() error {
 		return nil
 	}
 
-	return g.instance.Close()
+	if session := g.session.Load(); session != nil {
+		return session.instance.Close()
+	}
+
+	return nil
 }
 
 // Compile opens a shared Wasm instance for a grammar.
@@ -182,5 +200,36 @@ func (r *Runtime) Compile(ctx context.Context, grammar Grammar) (*CompiledGramma
 		return nil, binding.WithOperation(err, "compile")
 	}
 
-	return &CompiledGrammar{instance: instance, layout: r.layout, payloads: r.payloads, extensions: r.extensions}, nil
+	return r.bindGrammar(instance)
+}
+
+func (r *Runtime) documentCodec() (*documentCodec, error) {
+	var codec *documentCodec
+	if r != nil {
+		codec = r.codec.Load()
+	}
+
+	if codec == nil {
+		return nil, &Error{Code: ErrorCodeDisposed, Message: "runtime is closed"}
+	}
+
+	return codec, nil
+}
+
+func (r *Runtime) bindGrammar(instance *binding.Instance) (*CompiledGrammar, error) {
+	codec, err := r.documentCodec()
+	if err != nil {
+		return nil, binding.WithOperation(err, "compile")
+	}
+
+	session, err := binding.Bind(&instance.Scope, &grammarSession{
+		instance:      instance,
+		owner:         r,
+		documentCodec: codec,
+	})
+	if err != nil {
+		return nil, binding.WithOperation(err, "compile")
+	}
+
+	return &CompiledGrammar{session: session}, nil
 }
