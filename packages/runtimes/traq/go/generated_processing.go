@@ -765,7 +765,7 @@ func (value *wireReferenceEmbeddingPrefix) UnmarshalJSON(raw []byte) error {
 				return err
 			}
 
-			if *value < 0 || *value > 4294967295 {
+			if *value < 1 || *value > 32 {
 				return fmt.Errorf("number outside schema range")
 			}
 
@@ -799,6 +799,14 @@ func (value *wireReferenceEmbeddingPrefix) UnmarshalJSON(raw []byte) error {
 		if err := (func(raw json.RawMessage, value *[]wireReferenceKind) error {
 			if err := contract.Array(raw, value, contract.Decode[wireReferenceKind]); err != nil {
 				return err
+			}
+
+			if len(*value) < 1 {
+				return fmt.Errorf("array shorter than schema bound")
+			}
+
+			if len(*value) > 2 {
+				return fmt.Errorf("array longer than schema bound")
 			}
 
 			return nil
@@ -845,6 +853,14 @@ func (value *wireReferenceEmbeddingTarget) UnmarshalJSON(raw []byte) error {
 		if err := (func(raw json.RawMessage, value *[]wireReferenceEmbeddingPrefix) error {
 			if err := contract.Array(raw, value, contract.Decode[wireReferenceEmbeddingPrefix]); err != nil {
 				return err
+			}
+
+			if len(*value) < 1 {
+				return fmt.Errorf("array shorter than schema bound")
+			}
+
+			if len(*value) > 32 {
+				return fmt.Errorf("array longer than schema bound")
 			}
 
 			return nil

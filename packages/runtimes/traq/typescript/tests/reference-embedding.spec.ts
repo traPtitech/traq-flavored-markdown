@@ -10,6 +10,16 @@ test('Wasm responses must match the contract and the source', () => {
     null,
     {},
     { targets: [{ ...target, prefixes: [{ ...prefix, kinds: ['file'] }] }] },
+    { targets: [{ ...target, prefixes: [{ ...prefix, count: 33 }] }] },
+    { targets: [{ ...target, prefixes: Array(33).fill(prefix) }] },
+    {
+      targets: [
+        {
+          ...target,
+          prefixes: [{ ...prefix, kinds: ['user', 'group', 'user'] }]
+        }
+      ]
+    },
     { targets: [{ ...target, start: '0' }] }
   ]) {
     expect(() => decodeReferenceEmbedding(value, '@a')).toThrow(

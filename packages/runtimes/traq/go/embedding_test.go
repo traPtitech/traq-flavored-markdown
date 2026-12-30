@@ -44,6 +44,7 @@ func TestEmbeddingRejectsMalformedRepliesBeforeResolution(t *testing.T) {
 	const valid = `{"start":0,"raw":"@é","prefixes":[{"count":1,"end":3,"name":"é","kinds":["user"]}]}`
 
 	for _, candidate := range []string{
+		`{"start":0,"raw":"@é","prefixes":[{"count":1,"end":3,"name":"é","kinds":["user","group","user"]}]}`,
 		`{"start":0,"raw":"@é","prefixes":[{"count":0,"end":3,"name":"é","kinds":["user"]}]}`,
 		`{"start":0,"raw":"@é","prefixes":[{"count":2,"end":3,"name":"ab","kinds":["user"]}]}`,
 		`{"start":0,"raw":"@x","prefixes":[{"count":1,"end":3,"name":"é","kinds":["group"]}]}`,

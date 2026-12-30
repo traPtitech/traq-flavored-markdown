@@ -227,14 +227,14 @@ function validateReferenceEmbeddingPrefix(value: unknown): boolean {
         count: (value: unknown) =>
           typeof value === 'number' &&
           Number.isInteger(value) &&
-          value >= 0 &&
-          value <= 4294967295,
+          value >= 1 &&
+          value <= 32,
         end: (value: unknown) =>
           typeof value === 'number' &&
           Number.isInteger(value) &&
           value >= 0 &&
           value <= 4294967295,
-        kinds: arrayOf(validateReferenceKind),
+        kinds: arrayOf(validateReferenceKind, 1, 2),
         name: string
       },
       {}
@@ -246,7 +246,7 @@ function validateReferenceEmbeddingTarget(value: unknown): boolean {
     fields(
       value,
       {
-        prefixes: arrayOf(validateReferenceEmbeddingPrefix),
+        prefixes: arrayOf(validateReferenceEmbeddingPrefix, 1, 32),
         raw: string,
         start: (value: unknown) =>
           typeof value === 'number' &&

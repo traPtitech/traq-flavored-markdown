@@ -55,8 +55,12 @@ type ReferenceEmbeddingPlan struct {
 }
 
 func (prefix ReferenceEmbeddingPrefix) valid(raw string) bool {
+	if prefix.Count == 0 || uint64(prefix.Count) >= uint64(len(raw)) {
+		return false
+	}
+
 	count := int(prefix.Count)
-	if prefix.Count < 1 || prefix.Count > 32 || len(raw) <= count || len(prefix.Name) < count || !utf8.ValidString(prefix.Name) {
+	if len(prefix.Name) < count || !utf8.ValidString(prefix.Name) {
 		return false
 	}
 
@@ -74,7 +78,7 @@ func (prefix ReferenceEmbeddingPrefix) valid(raw string) bool {
 		}
 	}
 
-	return len(prefix.Kinds) >= 1 && len(prefix.Kinds) <= 2
+	return len(prefix.Kinds) > 0
 }
 
 // BindReferenceEmbedding validates even overlapping alternatives before resolution begins.

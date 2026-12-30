@@ -272,6 +272,7 @@ class ProjectionTest {
         val invalidCandidates =
             listOf(
                 valid.replace("@\u00E9", "@x"),
+                valid.replace("[\"user\"]", "[\"user\",\"group\",\"user\"]"),
                 valid.replace("\"count\":1", "\"count\":0"),
                 valid.replace("\"count\":1", "\"count\":2"),
                 valid.replace("\"count\":1", "\"count\":4294967297"),

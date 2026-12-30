@@ -8,6 +8,7 @@ use markdown_traq_contracts::{Embedding, Reference, ReferenceId, ReferenceKind};
 use serde::Serialize;
 
 pub use candidates::{ReferenceEmbeddingCandidate, ReferencePrefix, ReferenceTarget, candidates};
+pub use mentions::MAX_PREFIXES_PER_TARGET;
 
 /// A source snapshot with one byte range per unresolved marker.
 #[derive(Debug, Clone, PartialEq)]

@@ -77,12 +77,10 @@ function bindTargets(text: SourceText, input: readonly ReferenceTarget[]) {
       if (
         !Number.isSafeInteger(count) ||
         count < 1 ||
-        count > 32 ||
         end - start <= count ||
         end >= previousEnd ||
         !text.isBoundary(end) ||
         !kinds.length ||
-        kinds.length > 2 ||
         !kinds.every(kind => contractValues.ReferenceKind.includes(kind)) ||
         typeof name !== 'string' ||
         name.length < count ||

@@ -56,8 +56,8 @@ envelopes. The output budget covers the header and all sections together.
 
 The `planReferenceEmbedding` result contains `targets` in source order.
 Each target stores the UTF-8 byte offset `start`, the longest original spelling
-`raw` including its marker, and a nonempty list of `prefixes`. Each entry contains the
-exclusive UTF-8 byte offset `end`, the normalized lookup `name`, the ordered
+`raw` including its marker, and a list of 1 to 32 `prefixes`. Each entry contains the
+exclusive UTF-8 byte offset `end`, the normalized lookup `name`, one or two ordered
 reference `kinds` and a `count` from 1 to 32. The first entry spans the entire
 spelling. Expanded end offsets decrease strictly within a target.
 

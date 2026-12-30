@@ -21,6 +21,7 @@ pub struct ReferenceEmbeddingPlan {
 struct ReferenceEmbeddingTarget<'a> {
     start: u32,
     raw: &'a str,
+    #[cfg_attr(feature = "contracts", schemars(length(min = 1, max = embedding::MAX_PREFIXES_PER_TARGET)))]
     prefixes: Vec<ReferenceEmbeddingPrefix>,
 }
 
@@ -29,8 +30,10 @@ struct ReferenceEmbeddingTarget<'a> {
 #[serde(deny_unknown_fields)]
 struct ReferenceEmbeddingPrefix {
     end: u32,
+    #[cfg_attr(feature = "contracts", schemars(range(min = 1, max = embedding::MAX_PREFIXES_PER_TARGET)))]
     count: u32,
     name: String,
+    #[cfg_attr(feature = "contracts", schemars(length(min = 1, max = 2)))]
     kinds: &'static [ReferenceKind],
 }
 

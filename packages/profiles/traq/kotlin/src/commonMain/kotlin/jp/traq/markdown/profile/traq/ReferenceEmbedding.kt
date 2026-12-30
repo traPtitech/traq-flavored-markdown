@@ -69,8 +69,8 @@ class ReferenceEmbeddingPlan internal constructor(
                 val limit = previousEnd
 
                 check(
-                    count in 1..32 && end - start > count && source.isBoundary(end) &&
-                        (limit == null || end < limit) && kinds.size in 1..2 && name.length >= count,
+                    count > 0 && source.isBoundary(end) && end - start > count &&
+                        (limit == null || end < limit) && kinds.isNotEmpty() && name.length >= count,
                 ) { "Invalid reference prefix" }
 
                 name.utf8ByteLength("$.name")

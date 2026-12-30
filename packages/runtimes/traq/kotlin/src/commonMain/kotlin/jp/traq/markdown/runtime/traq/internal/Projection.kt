@@ -22,9 +22,8 @@ internal fun decodeReferenceEmbedding(
             val prefixes =
                 target.prefixes.map { prefix ->
                     val span = checkedSpan(target.start, prefix.end)
-                    check(prefix.count in 1L..Int.MAX_VALUE) { "Invalid prefix count" }
 
-                    ReferenceEmbeddingPrefix(span.end, prefix.count.toInt(), prefix.name, prefix.kinds.map { it.toReferenceKind() })
+                    ReferenceEmbeddingPrefix(span.end, prefix.count, prefix.name, prefix.kinds.map { it.toReferenceKind() })
                 }
 
             ReferenceEmbeddingTarget(target.start.toInt(), target.raw, prefixes)
