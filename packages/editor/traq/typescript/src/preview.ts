@@ -1,13 +1,14 @@
-import type { DefinedNode, NodeDefinition } from '@traq-flavored-markdown/core'
+import type {
+  DefinedNode,
+  Document,
+  NodeDefinition
+} from '@traq-flavored-markdown/core'
+import { assertSynchronous } from '@traq-flavored-markdown/core/validation'
 import type {
   InlinePreviewEditing,
   SourcePreview
 } from '@traq-flavored-markdown/editor-core'
-import {
-  type Node,
-  definitions,
-  schema
-} from '@traq-flavored-markdown/profile-traq/nodes'
+import { type Node, schema } from '@traq-flavored-markdown/profile-traq/nodes'
 
 export type Preview = { readonly kind: 'source' } | SourcePreview
 
@@ -25,8 +26,15 @@ export const preview = Object.freeze({
     className: string
     revealWhenActive?: boolean
   }) {
-    if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(className)) {
+    if (
+      typeof className !== 'string' ||
+      !/^[A-Za-z_][A-Za-z0-9_-]*$/.test(className)
+    ) {
       throw new TypeError('Expected a preview class name')
+    }
+
+    if (typeof revealWhenActive !== 'boolean') {
+      throw new TypeError('Expected a boolean for revealWhenActive')
     }
 
     return Object.freeze({
@@ -36,47 +44,93 @@ export const preview = Object.freeze({
     } as const)
   },
   inline(editing?: InlinePreviewEditing) {
-    if (!editing) return inline
+    if (editing === undefined) return inline
+    if (!editing || typeof editing !== 'object' || Array.isArray(editing)) {
+      throw new TypeError('Expected inline preview editing options')
+    }
+
+    const { revealOnArrow, deleteBackward } = editing
+
+    if (
+      revealOnArrow !== undefined &&
+      revealOnArrow !== 'on-arrival' &&
+      revealOnArrow !== 'from-boundary'
+    ) {
+      throw new TypeError('Invalid revealOnArrow option')
+    }
+
+    if (
+      deleteBackward !== undefined &&
+      deleteBackward !== 'reveal-source' &&
+      deleteBackward !== 'delete-grapheme'
+    ) {
+      throw new TypeError('Invalid deleteBackward option')
+    }
 
     return Object.freeze({
       kind: 'rendered-inline' as const,
-      editing: Object.freeze({ ...editing })
+      editing: Object.freeze({
+        ...(revealOnArrow && { revealOnArrow }),
+        ...(deleteBackward && { deleteBackward })
+      })
     })
   }
 })
 
+type PreviewRule<D extends NodeDefinition> =
+  Preview | ((node: DefinedNode<D>) => Preview)
+
 export interface PreviewHandlers {
-  replace<D extends NodeDefinition>(
-    definition: D,
-    handler: (node: DefinedNode<D>) => Preview
-  ): void
+  replace<D extends NodeDefinition>(definition: D, rule: PreviewRule<D>): void
 }
 
 const registrationsKey = Symbol('preview registrations')
-type Registration = readonly [string, (node: Node) => Preview]
+interface Registration {
+  readonly definition: NodeDefinition
+  readonly select: (node: Node) => Preview
+}
 
 export interface PreviewPlugin {
   readonly [registrationsKey]: readonly Registration[]
 }
 
-const defaults = new Map<string, Preview>([
-  [definitions.Strong.kind, preview.mark({ className: 'strong' })],
-  [definitions.Emphasis.kind, preview.mark({ className: 'emphasis' })],
-  [definitions.Strikethrough.kind, preview.mark({ className: 'strike' })],
-  [definitions.Mark.kind, preview.mark({ className: 'highlight' })],
-  [
-    definitions.Spoiler.kind,
-    preview.mark({ className: 'spoiler', revealWhenActive: true })
-  ],
-  [definitions.Image.kind, preview.inline()],
-  [
-    definitions.Stamp.kind,
-    preview.inline({
-      revealOnArrow: 'from-boundary',
-      deleteBackward: 'delete-grapheme'
-    })
-  ]
-])
+function snapshotPreview(definition: NodeDefinition, value: Preview): Preview {
+  assertSynchronous(value, 'Preview handlers must be synchronous')
+  const { kind, structure } = definition
+
+  switch (value?.kind) {
+    case 'rendered-inline':
+      if (structure.role !== 'inline') {
+        throw new TypeError('Expected an inline node: ' + kind)
+      }
+
+      return preview.inline(value.editing)
+    case 'rendered-block':
+      if (structure.role !== 'block') {
+        throw new TypeError('Expected a block node: ' + kind)
+      }
+
+      return preview.block()
+    case 'style':
+      return preview.mark(value)
+    case 'source':
+      return preview.source()
+    default:
+      throw new TypeError('Invalid preview for ' + kind)
+  }
+}
+
+function selector<D extends NodeDefinition>(
+  definition: D,
+  rule: PreviewRule<D>
+): Registration['select'] {
+  if (typeof rule === 'function') {
+    return node => snapshotPreview(definition, rule(node as DefinedNode<D>))
+  }
+
+  const value = snapshotPreview(definition, rule)
+  return () => value
+}
 
 export function definePreviewPlugin(
   configure: (handlers: PreviewHandlers) => void
@@ -85,37 +139,23 @@ export function definePreviewPlugin(
   let open = true
 
   const handlers: PreviewHandlers = {
-    replace<D extends NodeDefinition>(
-      definition: D,
-      handler: (node: DefinedNode<D>) => Preview
-    ) {
+    replace<D extends NodeDefinition>(definition: D, rule: PreviewRule<D>) {
       if (!open) throw new TypeError('Preview configuration has finished')
 
       if (!schema.hasDefinition(definition)) {
         throw new TypeError('Unknown preview definition: ' + definition.kind)
       }
 
-      const { kind, structure } = definition
-      const select = (node: Node) => {
-        const result = handler(node as DefinedNode<D>)
-
-        if (result.kind === 'rendered-inline' && structure.role !== 'inline') {
-          throw new TypeError('Expected an inline node: ' + kind)
-        }
-
-        if (result.kind === 'rendered-block' && structure.role !== 'block') {
-          throw new TypeError('Expected a block node: ' + kind)
-        }
-
-        return result
-      }
-
-      registrations.push(Object.freeze([kind, select] as const))
+      const select = selector(definition, rule)
+      registrations.push(Object.freeze({ definition, select }))
     }
   }
 
   try {
-    configure(Object.freeze(handlers))
+    assertSynchronous(
+      configure(Object.freeze(handlers)),
+      'Preview configuration must be synchronous'
+    )
   } finally {
     open = false
   }
@@ -123,11 +163,29 @@ export function definePreviewPlugin(
   return Object.freeze({ [registrationsKey]: Object.freeze(registrations) })
 }
 
-export function configurePreviews(plugins: readonly PreviewPlugin[] = []) {
-  const overrides = new Map(plugins.flatMap(plugin => plugin[registrationsKey]))
+export function createPreviewOverride(plugins: readonly PreviewPlugin[] = []) {
+  const overrides = new Map<string, Registration>()
 
-  return (node: Node) => {
-    const override = overrides.get(node.kind)
-    return override ? override(node) : defaults.get(node.kind)
+  for (const plugin of plugins) {
+    if (!plugin?.[registrationsKey]) {
+      throw new TypeError('Expected a plugin from definePreviewPlugin')
+    }
+
+    for (const registration of plugin[registrationsKey]) {
+      overrides.set(registration.definition.kind, registration)
+    }
+  }
+
+  return (document: Document, node: Node) => {
+    const registration = overrides.get(node.kind)
+    if (!registration) return undefined
+
+    if (!document.hasDefinition(registration.definition)) {
+      throw new TypeError(
+        'Preview requires a document schema for: ' + node.kind
+      )
+    }
+
+    return registration.select(node)
   }
 }
