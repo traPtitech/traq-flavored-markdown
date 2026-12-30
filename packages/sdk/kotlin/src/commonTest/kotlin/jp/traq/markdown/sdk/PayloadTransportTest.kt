@@ -394,7 +394,10 @@ class PayloadTransportTest {
     fun rejectsForeignPayloadEvenWhenTheKindMatches() {
         val other = DocumentSchema(mapOf("custom.literal" to labelDefinition))
         val document = other.buildDocument(SourceText("")) { node("custom.literal", Span(0, 0), Label(Style.Plain, emptyList())) }
-        val error = assertFailsWith<MarkdownException> { layout.writeFrame(document) }.error
+        val failure = assertFailsWith<MarkdownException> { layout.writeFrame(document) }
+        assertIs<IllegalArgumentException>(failure.cause)
+
+        val error = failure.error
         assertEquals(ErrorCode.INVALID_DOCUMENT, error.code)
         assertEquals("$.records[0].data", error.path)
         assertEquals(listOf(0L), error.nodePath)

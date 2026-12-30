@@ -96,6 +96,7 @@ internal fun BinaryLayout.writeFrame(document: Document): ByteArray {
         node: Node,
         path: String,
         message: String,
+        cause: Throwable? = null,
     ): Nothing {
         val indices =
             buildList {
@@ -118,6 +119,7 @@ internal fun BinaryLayout.writeFrame(document: Document): ByteArray {
                 nodePath = indices,
                 span = node.span,
             ),
+            cause = cause,
         )
     }
 
@@ -139,8 +141,9 @@ internal fun BinaryLayout.writeFrame(document: Document): ByteArray {
         try {
             kinds[index].second.write(writer, node.payload)
         } catch (error: IllegalArgumentException) {
-            invalidNode(node, "$path.data", "Invalid payload for ${node.kind}")
+            invalidNode(node, "$path.data", "Invalid payload for ${node.kind}", error)
         }
+
         if (index == sourceTextId && writer.size == start) Record.flags.write(writer.bytes, SOURCE_TEXT, at)
         for (child in node.children) write(child, id)
         Record.end.write(writer.bytes, position, at)
