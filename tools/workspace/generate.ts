@@ -1,16 +1,16 @@
 import path from 'node:path'
 
 import { planSdkBindings } from '../../packages/sdk/scripts/generate-bindings.ts'
-import {
-  OutputManifest,
-  applyOutputManifest
-} from '../contracts/io/output-manifest.ts'
 import { nodeGroups } from '../contracts/model/groups.ts'
 import { type NpmOwner, isNpmOwner, npmOwners } from './descriptor.ts'
 import {
   planCoreContracts,
   planPluginContracts
 } from './generation/contracts.ts'
+import {
+  OutputManifest,
+  applyOutputManifest
+} from './generation/output-manifest.ts'
 import { readNpmPackageGraph } from './package-graph.ts'
 import { repositoryRoot } from './paths.ts'
 

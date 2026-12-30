@@ -11,12 +11,12 @@ import {
   sourceFile
 } from '../../../../tools/contracts/emitters/source.ts'
 import { readManifest } from '../../../../tools/contracts/io/io.ts'
-import { OutputManifest } from '../../../../tools/contracts/io/output-manifest.ts'
 import { extensionProtocol } from '../../../../tools/contracts/model/identity.ts'
 import {
   type ArtifactManifest,
   parseArtifactManifest
 } from '../../../../tools/contracts/model/manifest.ts'
+import { OutputManifest } from '../../../../tools/workspace/generation/output-manifest.ts'
 import {
   repositoryRoot,
   runtimeTraqRoot

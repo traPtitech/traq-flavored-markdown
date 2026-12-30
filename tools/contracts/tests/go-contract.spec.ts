@@ -3,12 +3,15 @@ import path from 'node:path'
 import { write } from 'bun'
 import { expect, test } from 'bun:test'
 
+import {
+  OutputManifest,
+  applyOutputManifest
+} from '../../workspace/generation/output-manifest.ts'
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import { repositoryRoot } from '../../workspace/paths.ts'
 import { goOperations } from '../emitters/go-abi.ts'
 import { emitGoDeclarations, goFile, goNodes } from '../emitters/go.ts'
 import { runCommand } from '../io/io.ts'
-import { OutputManifest, applyOutputManifest } from '../io/output-manifest.ts'
 import {
   type ContractField,
   type ContractShape,

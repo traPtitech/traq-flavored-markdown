@@ -11,7 +11,6 @@ import {
 import { nodeFiles } from '../../contracts/emitters/nodes.ts'
 import { pluginSyntax } from '../../contracts/emitters/syntax.ts'
 import { readManifest, runCommand } from '../../contracts/io/io.ts'
-import { OutputManifest } from '../../contracts/io/output-manifest.ts'
 import {
   type ContractPackage,
   assertNodeGroup,
@@ -29,6 +28,7 @@ import {
   packagePath,
   repositoryRoot
 } from '../paths.ts'
+import { OutputManifest } from './output-manifest.ts'
 
 const runCargo = (command: string[]) =>
   runCommand(command, repositoryRoot).env({

@@ -12,11 +12,39 @@ import {
 } from '../paths.ts'
 import { importSpecifiers } from './import-specifiers.ts'
 import {
+  isWithin,
   validateDevelopmentDependency,
   validateTypescriptDependency
 } from './typescript-dependencies.ts'
 
 const { manifests, graph } = await readNpmPackageGraph()
+
+// Generators may use shared I/O, but workspace ownership belongs to the caller.
+const contracts = path.join(repositoryRoot, 'tools/contracts')
+const infrastructure = path.join(repositoryRoot, 'tools/infrastructure')
+
+for (const root of [contracts, infrastructure]) {
+  const pattern = root === contracts ? '{model,emitters,io}/**/*.ts' : '**/*.ts'
+
+  for await (const relative of new Bun.Glob(pattern).scan({
+    cwd: root,
+    onlyFiles: true
+  })) {
+    const file = path.join(root, relative)
+
+    for (const specifier of importSpecifiers(
+      file,
+      await Bun.file(file).text()
+    )) {
+      if (!specifier.startsWith('.')) continue
+
+      const target = path.resolve(path.dirname(file), specifier)
+      if (!isWithin(root, target) && !isWithin(infrastructure, target)) {
+        throw new Error(file + ': upward tooling dependency ' + specifier)
+      }
+    }
+  }
+}
 
 for (const owner of graph.order) {
   const manifest = manifests[owner]

@@ -1,86 +1,25 @@
 import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import { type NpmOwner, isNpmOwner } from '../../workspace/descriptor.ts'
-import { hasErrorCode } from '../../workspace/infrastructure/errors.ts'
-import { gofmtPath } from '../../workspace/infrastructure/go.ts'
+import {
+  type Output,
+  OutputPlan,
+  outputPath
+} from '../../contracts/model/outputs.ts'
 import { isRecord, readJson } from '../../infrastructure/json.ts'
-import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
-import { repositoryRoot } from '../../workspace/paths.ts'
+import { type NpmOwner, isNpmOwner } from '../descriptor.ts'
+import { hasErrorCode } from '../infrastructure/errors.ts'
+import { gofmtPath } from '../infrastructure/go.ts'
+import { withTempDirectory } from '../infrastructure/temp-directory.ts'
+import { repositoryRoot } from '../paths.ts'
 
 export const outputIndex = '.generated-outputs.json'
 
-type Output = Readonly<{
-  owner: NpmOwner
-  path: string
-  source: string
-}>
+type OutputIndex = { version: 1; outputs: Omit<Output<NpmOwner>, 'source'>[] }
 
-type OutputIndex = { version: 1; outputs: Omit<Output, 'source'>[] }
-
-function outputPath(relative: string): string {
-  const normalized = relative.replaceAll('\\', '/')
-  if (
-    path.isAbsolute(normalized) ||
-    /[:\0]/.test(normalized) ||
-    normalized.split('/').some(part => part === '..' || part === '.' || !part)
-  ) {
-    throw new Error('Invalid generated output path: ' + relative)
-  }
-
-  return normalized
-}
-
-/** A complete, deterministic set of generated sources for the selected owners. */
-export class OutputManifest {
-  readonly #outputs = new Map<string, Output>()
-  readonly #pathsIgnoringCase = new Set<string>()
-  readonly #owners = new Set<NpmOwner>()
-
-  get outputs(): ReadonlyMap<string, Output> {
-    return new Map(this.#outputs)
-  }
-
-  get owners(): ReadonlySet<NpmOwner> {
-    return new Set(this.#owners)
-  }
-
-  own(owner: NpmOwner) {
-    if (!isNpmOwner(owner)) {
-      throw new Error('Unknown output owner: ' + owner)
-    }
-
-    this.#owners.add(owner)
-    return this
-  }
-
-  add(owner: NpmOwner, relative: string, source: string) {
-    const normalized = outputPath(relative)
-
-    const key = normalized.toLowerCase()
-
-    if (this.#pathsIgnoringCase.has(key)) {
-      throw new Error('Duplicate generated output: ' + normalized)
-    }
-
-    this.own(owner)
-    this.#pathsIgnoringCase.add(key)
-
-    this.#outputs.set(
-      normalized,
-      Object.freeze({ owner, path: normalized, source })
-    )
-
-    return this
-  }
-
-  merge(other: OutputManifest) {
-    for (const output of other.#outputs.values()) {
-      this.add(output.owner, output.path, output.source)
-    }
-
-    for (const owner of other.#owners) this.own(owner)
-    return this
+export class OutputManifest extends OutputPlan<NpmOwner> {
+  constructor() {
+    super(isNpmOwner)
   }
 }
 

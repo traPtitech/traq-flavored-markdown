@@ -1,6 +1,6 @@
 import { goOperationRoles } from '../../../../tools/contracts/emitters/go-abi.ts'
 import { sourceFile } from '../../../../tools/contracts/emitters/source.ts'
-import type { OutputManifest } from '../../../../tools/contracts/io/output-manifest.ts'
+import type { OutputManifest } from '../../../../tools/workspace/generation/output-manifest.ts'
 import { kotlinSource } from '../../../../tools/workspace/paths.ts'
 import { readProjectionContract } from '../projection-contract.ts'
 

@@ -27,6 +27,8 @@ one shared version.
 | `packages/profiles/traq/kotlin`                          | Combined traQ schema and bundled grammar values                                        |
 | `packages/runtimes/traq/kotlin`                          | Kotlin processing extensions and native backend                                        |
 | `packages/plugins/*/styles`                              | CSS required by each plugin's markup                                                   |
+| `tools/contracts/model`                                  | Node, operation and artifact contracts, protocol identity and output plans             |
+| `tools/workspace/generation`                             | Output ownership, formatting, publication and recovery                                 |
 | `packages/sdk/scripts`                                   | Host contract generation                                                               |
 | `packages/editor/core`                                   | Source analysis, edit plans and Markdown service contracts                             |
 | `packages/editor/engine`                                 | Browser editor, Tiptap and ProseMirror integration, selection, input and previews      |

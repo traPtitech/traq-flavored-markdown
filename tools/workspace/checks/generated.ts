@@ -3,12 +3,9 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 
-import {
-  outputIndex,
-  readOutputIndex
-} from '../../contracts/io/output-manifest.ts'
 import { type NpmOwner } from '../descriptor.ts'
 import { generateBindings, hasBindings } from '../generate.ts'
+import { outputIndex, readOutputIndex } from '../generation/output-manifest.ts'
 import { hasErrorCode } from '../infrastructure/errors.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { repositoryRoot } from '../paths.ts'

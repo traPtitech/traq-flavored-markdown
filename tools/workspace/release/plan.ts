@@ -1,10 +1,7 @@
 import path from 'node:path'
 
-import {
-  outputIndex,
-  readOutputIndex
-} from '../../contracts/io/output-manifest.ts'
 import { type NpmOwner, owners } from '../descriptor.ts'
+import { outputIndex, readOutputIndex } from '../generation/output-manifest.ts'
 import { goModules } from '../go-workspace.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { readNpmPackageGraph } from '../package-graph.ts'

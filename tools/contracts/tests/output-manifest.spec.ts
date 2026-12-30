@@ -3,13 +3,13 @@ import path from 'node:path'
 
 import { expect, test } from 'bun:test'
 
-import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import {
   OutputManifest,
   applyOutputManifest,
   outputIndex,
   readOutputIndex
-} from '../io/output-manifest.ts'
+} from '../../workspace/generation/output-manifest.ts'
+import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 
 test('repeated generation keeps timestamps on unchanged compiler inputs', async () => {
   await withTempDirectory('manifest-stable-', async root => {

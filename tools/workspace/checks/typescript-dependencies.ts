@@ -86,7 +86,7 @@ const dependencyName = (specifier: string) =>
     .slice(0, specifier.startsWith('@') ? 2 : 1)
     .join('/')
 
-function isWithin(root: string, file: string) {
+export function isWithin(root: string, file: string) {
   const relative = path.relative(root, file)
 
   return (

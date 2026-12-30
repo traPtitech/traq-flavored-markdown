@@ -7,13 +7,13 @@ import {
 import { kotlinContracts } from '../../../tools/contracts/emitters/kotlin.ts'
 import { readManifest } from '../../../tools/contracts/io/io.ts'
 import {
-  OutputManifest,
-  applyOutputManifest
-} from '../../../tools/contracts/io/output-manifest.ts'
-import {
   type ParserManifest,
   parseParserManifest
 } from '../../../tools/contracts/model/manifest.ts'
+import {
+  OutputManifest,
+  applyOutputManifest
+} from '../../../tools/workspace/generation/output-manifest.ts'
 import {
   kotlinSource,
   packagePath,
