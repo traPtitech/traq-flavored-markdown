@@ -50,18 +50,15 @@ impl State<'_, '_> {
     }
 
     pub fn literal(&mut self, end: usize) -> Result<(), ParseError> {
-        let value = &self.source.text()[self.position..end];
-
         if let Some(Token {
             end: previous_end,
-            kind: TokenKind::Literal(previous),
+            kind: TokenKind::Literal,
             ..
         }) = self.tokens.last_mut()
         {
-            previous.push_str(value);
             *previous_end = end;
         } else {
-            self.push(self.position, end, TokenKind::Literal(value.into()))?;
+            self.push(self.position, end, TokenKind::Literal)?;
         }
 
         Ok(())
@@ -116,28 +113,31 @@ fn find_match(
 ) -> Result<Option<(usize, InlineMatch)>, ParseError> {
     let candidates = rules.inline_candidates(state.source.text().as_bytes()[state.position]);
 
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+
+    let input = InlineInput {
+        source: state.source,
+        position: state.source.offset(state.position)?,
+        state: parse_state,
+        rules,
+        bracket: state.brackets.last().map(|bracket| bracket.info),
+        inside_brackets: !state.brackets.is_empty(),
+        trailing_text: match state.tokens.last() {
+            Some(Token {
+                start,
+                end,
+                kind: TokenKind::Literal,
+            }) => &state.source.text()[*start..*end],
+            _ => "",
+        },
+    };
+    let position = state.source.source_offset(input.position)?.get();
+
     for &rule_index in candidates {
         state.budget.spend(1)?;
         let rule = &rules.inline_rules()[rule_index];
-
-        let input = InlineInput {
-            source: state.source,
-            position: state.source.offset(state.position)?,
-            state: parse_state,
-            rules,
-            bracket: state.brackets.last().map(|b| b.info),
-            inside_brackets: !state.brackets.is_empty(),
-            trailing_text: match state.tokens.last() {
-                Some(Token {
-                    kind: TokenKind::Literal(value),
-                    ..
-                }) => value,
-
-                _ => "",
-            },
-        };
-
-        let position = state.source.source_offset(input.position)?.get();
 
         if let Some(result) = rule
             .parse(&input, state.budget)

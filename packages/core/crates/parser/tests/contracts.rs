@@ -426,6 +426,56 @@ fn unmatched_scalars_charge_their_utf8_bytes_and_share_one_literal_token() {
 }
 
 #[test]
+fn unpaired_markers_rejoin_literals_before_text_rules_and_trimming_preserves_spans() {
+    use markdown_parser::rules::inline::TextRule;
+
+    let mut syntax = plugin();
+
+    syntax.add(InlineRule::new(b"[", |input, _| {
+        Ok(Some(InlineMatch {
+            end: input.position + 1,
+            action: InlineAction::OpenBracket {
+                tag: "test",
+                inhibit_on_inner: false,
+            },
+        }))
+    }));
+
+    syntax.add(InlineRule::new(b"!", |input, _| {
+        assert_eq!(input.trailing_text, "本  ");
+
+        Ok(Some(InlineMatch {
+            end: input.position + 1,
+            action: InlineAction::TrimmedNode {
+                trim: 2,
+                payload: Text("!".into()).into(),
+                syntax: None,
+            },
+        }))
+    }));
+
+    syntax.add(TextRule::new(|input, _| {
+        assert_eq!(input.text(), "日[本");
+        Ok(())
+    }));
+
+    let parsed = parser(&syntax)
+        .parse_inline_with_syntax("日[本  !")
+        .unwrap();
+    let mut nodes = parsed.document().children();
+    let text = nodes.next().unwrap();
+    let trimmed = nodes.next().unwrap();
+
+    assert_eq!(text.payload::<Text>().unwrap().0, "日[本");
+    assert_eq!(text.span(), Span { start: 0, end: 7 });
+    assert_eq!(trimmed.span(), Span { start: 7, end: 10 });
+    assert_eq!(
+        parsed.syntax_for(trimmed).unwrap().content,
+        [trimmed.span()]
+    );
+}
+
+#[test]
 fn invalid_actions_after_unmatched_text_report_the_rule_that_accepted() {
     let mut implementation = plugin();
     implementation.add(InlineRule::new(b"", |_, _| Ok(None)).named("declined"));

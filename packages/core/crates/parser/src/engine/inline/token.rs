@@ -126,9 +126,9 @@ pub struct BracketInfo {
 }
 
 pub(super) enum TokenKind {
-    Literal(String),
+    Literal,
     DecodedText(String),
-    Marker(String),
+    Marker,
     Atom(
         AnyPayload,
         crate::engine::syntax::ParsedNodes,
@@ -148,12 +148,10 @@ pub(super) struct Token {
 #[derive(Clone, Copy)]
 pub(super) struct Delimiter {
     pub key: (usize, u8),
-    pub length: usize,
     pub token: usize,
-    pub open: bool,
-    pub close: bool,
-    pub end: Option<usize>,
-    pub pairing: Pairing,
+    pub run: DelimiterRun,
+    pub policy: DelimiterPolicy,
+    pub closer: Option<usize>,
 }
 
 pub(super) struct Bracket {
@@ -161,14 +159,4 @@ pub(super) struct Bracket {
     pub bottom: usize,
     pub info: BracketInfo,
     pub inhibit_on_inner: bool,
-}
-
-impl Delimiter {
-    pub fn run(self) -> DelimiterRun {
-        DelimiterRun {
-            length: self.length,
-            open: self.open,
-            close: self.close,
-        }
-    }
 }

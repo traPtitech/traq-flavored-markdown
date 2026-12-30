@@ -1,4 +1,5 @@
 use super::token::{Token, TokenKind};
+use std::borrow::Cow;
 
 use crate::engine::syntax::{MarkerKind, ParsedNodes};
 use crate::{
@@ -8,7 +9,7 @@ use crate::{
 
 /// Join strings before creating payloads. Opaque nodes always form a boundary.
 pub(super) fn build(
-    tokens: Vec<Token>,
+    tokens: impl IntoIterator<Item = Token>,
     source: &SourceView,
     text_factory: &TextFactory,
     budget: &mut Budget,
@@ -16,7 +17,7 @@ pub(super) fn build(
     let capture = source.captures_syntax();
     let mut stack = vec![];
     let mut children = ParsedNodes::new(capture);
-    let mut text: Option<(usize, usize, String)> = None;
+    let mut text = None;
 
     for token in tokens {
         budget.spend(1)?;
@@ -24,17 +25,17 @@ pub(super) fn build(
         match token.kind {
             TokenKind::Empty => {}
 
-            TokenKind::Literal(value)
-            | TokenKind::DecodedText(value)
-            | TokenKind::Marker(value) => {
-                if !value.is_empty() {
-                    if let Some((_, end, previous)) = &mut text {
-                        previous.push_str(&value);
-                        *end = token.end;
-                    } else {
-                        text = Some((token.start, token.end, value));
-                    }
-                }
+            TokenKind::Literal | TokenKind::Marker => {
+                append_text(
+                    &mut text,
+                    token.start,
+                    token.end,
+                    Cow::Borrowed(&source.text()[token.start..token.end]),
+                );
+            }
+
+            TokenKind::DecodedText(value) => {
+                append_text(&mut text, token.start, token.end, Cow::Owned(value));
             }
 
             TokenKind::Atom(kind, nested, syntax) => {
@@ -96,14 +97,37 @@ pub(super) fn build(
     Ok(children)
 }
 
+struct PendingText {
+    start: usize,
+    end: usize,
+    value: String,
+}
+
+fn append_text(text: &mut Option<PendingText>, start: usize, end: usize, value: Cow<'_, str>) {
+    if value.is_empty() {
+        return;
+    }
+
+    if let Some(previous) = text {
+        previous.value.push_str(&value);
+        previous.end = end;
+    } else {
+        *text = Some(PendingText {
+            start,
+            end,
+            value: value.into_owned(),
+        });
+    }
+}
+
 fn flush(
-    text: &mut Option<(usize, usize, String)>,
+    text: &mut Option<PendingText>,
     children: &mut ParsedNodes,
     source: &SourceView,
     text_factory: &TextFactory,
     budget: &mut Budget,
 ) -> Result<(), ParseError> {
-    if let Some((start, end, value)) = text.take() {
+    if let Some(PendingText { start, end, value }) = text.take() {
         budget.node()?;
 
         children.push(

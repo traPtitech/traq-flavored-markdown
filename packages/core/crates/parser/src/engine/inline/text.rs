@@ -116,23 +116,20 @@ impl TextMatches<'_> {
         self.tokens.push(Token {
             start: self.cursor,
             end,
-            kind: TokenKind::Literal(self.input.source.text()[self.cursor..end].into()),
+            kind: TokenKind::Literal,
         });
     }
 
-    fn finish(mut self, token: Token, parsed: Result<(), ParseError>) -> Result<(), ParseError> {
+    fn finish(mut self, parsed: Result<(), ParseError>) -> Result<(), ParseError> {
         self.failure
             .take()
             .map_or(parsed, Err)
             .map_err(|error| error.at_rule(ParsePhase::Text, self.rule, self.position))?;
 
         // The final literal reuses the original token's budget.
-        if self.cursor < token.end {
-            if self.cursor == token.start {
-                self.tokens.push(token);
-            } else {
-                self.push_literal(token.end);
-            }
+        let end = self.input.range.end.get();
+        if self.cursor < end {
+            self.push_literal(end);
         }
 
         Ok(())
@@ -146,62 +143,57 @@ pub(super) fn process(
     budget: &mut Budget,
 ) -> Result<Vec<Token>, ParseError> {
     let mut joined = join_text_tokens(tokens);
+    let mut result = Vec::new();
 
     for entry in rules.text_rules() {
-        joined = process_rule(joined, source, entry, budget)?;
+        process_rule(joined.drain(..), source, entry, budget, &mut result)?;
+        std::mem::swap(&mut joined, &mut result);
     }
 
     Ok(joined)
 }
 
-fn join_text_tokens(tokens: Vec<Token>) -> Vec<Token> {
-    let mut joined = vec![];
-
-    for mut token in tokens {
-        if let TokenKind::Marker(value) = token.kind {
-            token.kind = TokenKind::Literal(value);
+fn join_text_tokens(mut tokens: Vec<Token>) -> Vec<Token> {
+    tokens.retain_mut(|token| {
+        if matches!(token.kind, TokenKind::Marker) {
+            token.kind = TokenKind::Literal;
         }
 
-        if matches!(token.kind, TokenKind::Empty) {
-            continue;
-        }
+        !matches!(token.kind, TokenKind::Empty)
+    });
 
-        if let TokenKind::Literal(value) = &token.kind
-            && let Some(Token {
-                end,
-                kind: TokenKind::Literal(previous),
-                ..
-            }) = joined.last_mut()
-            && *end == token.start
+    tokens.dedup_by(|next, previous| {
+        if matches!(previous.kind, TokenKind::Literal)
+            && matches!(next.kind, TokenKind::Literal)
+            && previous.end == next.start
         {
-            previous.push_str(value);
-            *end = token.end;
-            continue;
+            previous.end = next.end;
+            return true;
         }
 
-        joined.push(token);
-    }
+        false
+    });
 
-    joined
+    tokens
 }
 
 fn process_rule(
-    tokens: Vec<Token>,
+    tokens: impl IntoIterator<Item = Token>,
     source: &SourceView,
     entry: &TextRule,
     budget: &mut Budget,
-) -> Result<Vec<Token>, ParseError> {
-    let mut result = vec![];
+    result: &mut Vec<Token>,
+) -> Result<(), ParseError> {
     let mut after_decoded_text = false;
 
     for token in tokens {
-        let TokenKind::Literal(ref value) = token.kind else {
+        let TokenKind::Literal = token.kind else {
             after_decoded_text = matches!(token.kind, TokenKind::DecodedText(_));
             result.push(token);
             continue;
         };
 
-        budget.spend(value.len())?;
+        budget.spend(token.end - token.start)?;
 
         let input = TextInput {
             source,
@@ -214,17 +206,17 @@ fn process_rule(
             rule: entry.name(),
             position: source.source_offset(input.range.start)?.get(),
             cursor: token.start,
-            tokens: &mut result,
+            tokens: result,
             budget,
             failure: None,
         };
 
         let parsed = entry.parse(&input, &mut matches);
-        matches.finish(token, parsed)?;
+        matches.finish(parsed)?;
         after_decoded_text = false;
     }
 
-    Ok(result)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -241,23 +233,24 @@ mod tests {
             Token {
                 start: 0,
                 end: 1,
-                kind: TokenKind::Literal("a".into()),
+                kind: TokenKind::Literal,
             },
             Token {
                 start: 1,
                 end: 1,
-                kind: TokenKind::Literal(String::new()),
+                kind: TokenKind::Literal,
             },
         ];
 
-        let result = process_rule(tokens, &source, &rule, &mut budget).unwrap();
+        let mut result = vec![];
+        process_rule(tokens, &source, &rule, &mut budget, &mut result).unwrap();
         assert!(matches!(
             result.as_slice(),
             [Token {
                 start: 0,
                 end: 1,
-                kind: TokenKind::Literal(value),
-            }] if value == "a"
+                kind: TokenKind::Literal,
+            }]
         ));
     }
 }

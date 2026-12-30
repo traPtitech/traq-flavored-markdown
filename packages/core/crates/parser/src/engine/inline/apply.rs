@@ -123,21 +123,22 @@ fn apply_trimmed_node(
 
     if trim > 0 {
         let Some(Token {
-            end: previous_end,
-            kind: TokenKind::Literal(value),
-            ..
+            start: literal_start,
+            end: literal_end,
+            kind: TokenKind::Literal,
         }) = state.tokens.last_mut()
         else {
             return Err(ParseError::InternalError);
         };
 
-        if trim > value.len() || trim > start || !value.is_char_boundary(value.len() - trim) {
+        if trim > *literal_end - *literal_start
+            || !state.source.text().is_char_boundary(start - trim)
+        {
             return Err(ParseError::InternalError);
         }
 
-        value.truncate(value.len() - trim);
-        *previous_end -= trim;
         node_start -= trim;
+        *literal_end = node_start;
     }
 
     state.push(
@@ -164,20 +165,18 @@ fn apply_delimiter(
     for offset in (0..end - start).step_by(width) {
         let token = state.tokens.len();
 
-        state.push(
-            start + offset,
-            start + offset + width,
-            TokenKind::Marker(state.source.text()[start + offset..start + offset + width].into()),
-        )?;
+        state.push(start + offset, start + offset + width, TokenKind::Marker)?;
 
         state.delimiters.push(Delimiter {
             key: (rule_index, pairing.marker),
-            length: pairing.run_length,
             token,
-            open: pairing.open,
-            close: pairing.close,
-            end: None,
-            pairing,
+            run: DelimiterRun {
+                length: pairing.run_length,
+                open: pairing.open,
+                close: pairing.close,
+            },
+            policy: pairing.policy,
+            closer: None,
         });
     }
 
@@ -221,9 +220,5 @@ fn open_bracket(
         inhibit_on_inner,
     });
 
-    state.push(
-        start,
-        end,
-        TokenKind::Marker(state.source.text()[start..end].into()),
-    )
+    state.push(start, end, TokenKind::Marker)
 }

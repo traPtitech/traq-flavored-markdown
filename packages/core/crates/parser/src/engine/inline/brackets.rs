@@ -22,11 +22,15 @@ pub(super) fn close(
         return Err(ParseError::InternalError);
     }
 
-    let mut delimiters = state.delimiters.split_off(bracket.bottom);
-    delimiters::balance(&mut state.tokens, &mut delimiters, state.budget)?;
+    delimiters::balance(
+        &mut state.tokens,
+        &mut state.delimiters[bracket.bottom..],
+        state.budget,
+    )?;
+    state.delimiters.truncate(bracket.bottom);
 
     let children = tree::build(
-        state.tokens.split_off(bracket.token + 1),
+        state.tokens.drain(bracket.token + 1..),
         state.source,
         state.text_factory,
         state.budget,
