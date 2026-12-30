@@ -16,6 +16,11 @@ struct Segment {
 }
 
 impl SourceMap {
+    #[cfg(test)]
+    pub fn storage_bytes(&self) -> usize {
+        self.segments.capacity() * size_of::<Segment>()
+    }
+
     pub fn append(&mut self, view: Range<usize>, source: Span) {
         let linear = view.len() == source.end - source.start;
 

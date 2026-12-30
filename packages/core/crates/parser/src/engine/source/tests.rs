@@ -204,73 +204,80 @@ fn cursor_rejects_invalid_boundaries_and_charges_utf8_bytes_without_moving_on_er
 }
 
 #[test]
-#[ignore = "manual representation benchmark; prints storage and construction timings"]
-fn benchmark_shared_views() {
+#[ignore = "manual source mapping benchmark, run in release mode with --nocapture"]
+fn benchmark_source_views() {
     use std::{hint::black_box, time::Instant};
-    let source = SourceView::new(&"a".repeat(65_536));
 
-    let ranges: Vec<_> = (0..128)
-        .map(|index| index * 512..(index + 1) * 512)
-        .collect();
+    fn median_ns<T>(iterations: u32, mut task: impl FnMut() -> T) -> u128 {
+        let mut samples = [0; 9];
 
-    let materialize = |range: &std::ops::Range<usize>| {
-        let mut origins = super::SourceMap::default();
-        source.copy_origins(range.clone(), 0, &mut origins);
+        for sample in &mut samples {
+            let start = Instant::now();
 
-        SourceView::mapped(
-            super::SourceOptions::default(),
-            source.text()[range.clone()].to_owned(),
-            source.offsets()[range.start..=range.end].to_vec(),
-            vec![],
-            origins,
-        )
-    };
+            for _ in 0..iterations {
+                black_box(task());
+            }
 
-    let backing_bytes =
-        source.backing.text.len() + source.backing.offsets.len() * std::mem::size_of::<usize>();
-
-    let copied_bytes: usize = ranges
-        .iter()
-        .map(|range| range.len() + (range.len() + 1) * std::mem::size_of::<usize>())
-        .sum();
-
-    let start = Instant::now();
-
-    for _ in 0..500 {
-        for range in &ranges {
-            black_box(materialize(range));
+            *sample = start.elapsed().as_nanos() / u128::from(iterations);
         }
+
+        samples.sort_unstable();
+        samples[samples.len() / 2]
     }
 
-    let copied_time = start.elapsed();
-    let start = Instant::now();
+    fn measure(label: &str, build: impl Fn() -> SourceView) -> SourceView {
+        let view = build();
+        let backing = &view.backing;
+        let capacity = backing.text.capacity()
+            + backing.tabs.capacity() * size_of::<std::ops::Range<usize>>()
+            + backing.offsets.capacity() * size_of::<usize>()
+            + backing.origins.storage_bytes();
+        let construction = median_ns(32, build);
 
-    for _ in 0..500 {
-        for range in &ranges {
+        let positions: Vec<_> = view
+            .text()
+            .char_indices()
+            .step_by(13)
+            .map(|(index, _)| view.offset(index).unwrap())
+            .collect();
+        let lookups = median_ns(64, || {
+            for &position in &positions {
+                black_box(view.source_offset(black_box(position)).unwrap());
+            }
+        });
+
+        println!(
+            "{label} bytes={} capacity={capacity} build_ns={construction} lookups={} lookup_batch_ns={lookups}",
+            view.text().len(),
+            positions.len()
+        );
+
+        view
+    }
+
+    let plain = "a".repeat(65_536);
+    let source = measure("plain", || SourceView::new(&plain));
+    let lines = "> 日本語\ttext\r\n".repeat(3_600);
+    let normalized = measure("normalized", || SourceView::new(&lines));
+    let expanded = measure("expanded", || normalized.expand_tabs());
+    let ranges: Vec<_> = expanded
+        .line_ranges()
+        .map(|line| line.start + 2..line.end)
+        .collect();
+    let selected = measure("joined", || expanded.join(&ranges).unwrap());
+    measure("restored", || selected.restore_tabs());
+
+    let shared = median_ns(500, || {
+        for start in (0..65_536).step_by(512) {
             black_box(
                 source
-                    .join(&[source.range(range.clone()).unwrap()])
+                    .join(&[source.range(start..start + 512).unwrap()])
                     .unwrap(),
             );
         }
-    }
+    });
 
-    let shared_time = start.elapsed();
-
-    println!(
-        "128 contiguous 512-byte views: materialized text/boundary bytes={}, shared text/boundary bytes={backing_bytes}; 64000 constructions: materialized={copied_time:?}, shared={shared_time:?}",
-        backing_bytes + copied_bytes
-    );
-
-    for range in &ranges {
-        assert!(Arc::ptr_eq(
-            &source.backing,
-            &source
-                .join(&[source.range(range.clone()).unwrap()])
-                .unwrap()
-                .backing
-        ));
-    }
+    println!("128 shared views ns={shared}");
 }
 
 fn source_fragments(view: &SourceView, range: std::ops::Range<usize>) -> Vec<crate::Span> {
