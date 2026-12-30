@@ -3,15 +3,13 @@ import { DocumentValidationError } from '../errors.js'
 import { documentLimits } from '../generated/limits.js'
 import { SourceText } from '../source.js'
 import type { Node, NodeVariant, Span } from '../tree.js'
-import {
-  type DecodedDocument,
-  FlatInput,
-  type NodeInput,
-  documentField,
-  plainRecord
-} from './input.js'
+import { type DecodedDocument, FlatInput, type NodeInput } from './input.js'
 import { type DocumentLimits, readDocumentLimits } from './limits.js'
-import { type SiblingReader, readDocumentInput } from './readers.js'
+import {
+  type InputSpan,
+  type SiblingReader,
+  readDocumentInput
+} from './readers.js'
 
 export type Location<Variant extends NodeVariant = NodeVariant> = {
   readonly ancestors: readonly Node<Variant>[]
@@ -120,30 +118,28 @@ interface Siblings {
   previousEnd: number
 }
 
+function hasNumericBounds(input: InputSpan): input is Span {
+  return typeof input.start === 'number' && typeof input.end === 'number'
+}
+
 function snapshotSpan(
-  input: unknown,
+  input: InputSpan,
   path: string,
   siblings: Siblings,
   source: SourceText
 ): Readonly<Span> {
-  plainRecord(input, path, ['start', 'end'])
-
-  const start = documentField(input, 'start', path)
-  const end = documentField(input, 'end', path)
-
   if (
-    typeof start !== 'number' ||
-    typeof end !== 'number' ||
-    start < siblings.previousEnd ||
-    end < start ||
-    end > siblings.end ||
-    !source.isBoundary(start) ||
-    !source.isBoundary(end)
+    !hasNumericBounds(input) ||
+    input.start < siblings.previousEnd ||
+    input.end < input.start ||
+    input.end > siblings.end ||
+    !source.isBoundary(input.start) ||
+    !source.isBoundary(input.end)
   ) {
     throw new DocumentValidationError('Invalid document span', { path })
   }
 
-  return Object.freeze({ start, end })
+  return Object.freeze(input)
 }
 
 export interface DocumentSnapshot {
@@ -241,14 +237,8 @@ export function snapshotDocument(
       continue
     }
 
-    const { node } = next
-    const kind = documentField(node, 'kind', path)
-    const originalSpan = documentField(node, 'span', path)
-    if (
-      typeof kind !== 'string' ||
-      !Object.hasOwn(node, 'data') ||
-      !originalSpan
-    ) {
+    const { identity, kind } = next
+    if (typeof kind !== 'string') {
       throw new DocumentValidationError('Invalid document node', { path })
     }
 
@@ -258,10 +248,10 @@ export function snapshotDocument(
       })
     }
 
-    const span = snapshotSpan(originalSpan, path + '.span', siblings, source)
+    const span = snapshotSpan(next.span, path + '.span', siblings, source)
     siblings.previousEnd = span.end
 
-    if (ids.has(node)) {
+    if (ids.has(identity)) {
       throw new DocumentValidationError('Document nodes must form a tree', {
         path
       })
@@ -270,10 +260,7 @@ export function snapshotDocument(
     let data: unknown
 
     try {
-      data = payloads.snapshot(
-        documentField(node, 'data', path),
-        path + '.data'
-      )
+      data = payloads.snapshot(next.data, path + '.data')
     } catch (cause) {
       payloadFailure(cause, payloadLimits)
     }
@@ -285,7 +272,7 @@ export function snapshotDocument(
       children: enter(next.children, id, path, span)
     }) as Node
 
-    ids.set(node, id)
+    ids.set(identity, id)
     ids.set(snapshot, id)
     records.push({ node: snapshot, parent, end: id + 1, index })
     children.push(snapshot)

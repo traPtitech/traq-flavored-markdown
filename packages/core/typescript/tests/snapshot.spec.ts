@@ -1,5 +1,8 @@
-import { createDocumentSchema } from '@traq-flavored-markdown/core'
-import { documentLimits } from '@traq-flavored-markdown/core'
+import {
+  type DocumentLimits,
+  createDocumentSchema,
+  documentLimits
+} from '@traq-flavored-markdown/core'
 import {
   FlatInput,
   type FlatRecord,
@@ -172,5 +175,60 @@ test('flat input fields and array entries never invoke accessors', () => {
     )
   }
 
+  expect(reads).toBe(0)
+})
+
+test('codec tables share immutable spans and snapshot payloads independently', () => {
+  const builder = FlatInput.builder('ab')
+  const data = { items: [1] }
+  builder.append(-1, 1, 'example', 0, 2, data)
+  const input = builder.finish()
+  const row = input.records[0]!
+  const document = createDocument({ input, schema: opaqueSchema })
+
+  for (const value of [input.records, row, row.node, row.node.span]) {
+    expect(Object.isFrozen(value)).toBe(true)
+  }
+
+  expect(() => builder.append(-1, 2, 'extra', 2, 2, {})).toThrow()
+  expect(document.nodeAt(0).span).toBe(row.node.span)
+
+  data.items[0] = 2
+  expect(document.nodeAt(0).data).toEqual({ items: [1] })
+})
+
+test('codec tables enforce topology, span, payload and resource checks', () => {
+  const create = (
+    parent: number,
+    end: number,
+    endByte: number,
+    data: unknown,
+    limits: DocumentLimits = documentLimits
+  ) => {
+    const builder = FlatInput.builder('ab')
+    builder.append(parent, end, 'example', 0, endByte, data)
+    return createDocument({
+      input: builder.finish(),
+      schema: opaqueSchema,
+      limits
+    })
+  }
+
+  expect(() => create(0, 1, 1, {})).toThrow(/subtree/)
+  expect(() => create(-1, 2, 1, {})).toThrow(/subtree/)
+  expect(() => create(-1, 1, 3, {})).toThrow(/span/)
+  expect(() => create(-1, 1, 2, { value: NaN })).toThrow(/finite/)
+  expect(() =>
+    create(-1, 1, 2, 'large', { ...documentLimits, payloadBytes: 1 })
+  ).toThrow(/payload/)
+
+  let reads = 0
+  const data = {
+    get value() {
+      return ++reads
+    }
+  }
+
+  expect(() => create(-1, 1, 2, data)).toThrow(/accessor/)
   expect(reads).toBe(0)
 })

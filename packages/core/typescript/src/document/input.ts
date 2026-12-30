@@ -19,6 +19,14 @@ export interface FlatRecord {
   readonly end: number
 }
 
+const codecTables = new WeakSet<readonly unknown[]>()
+
+export function isCodecTable(
+  records: readonly unknown[]
+): records is readonly FlatRecord[] {
+  return codecTables.has(records)
+}
+
 /** Preorder input supplied by a document codec. IDs belong to this snapshot. */
 export class FlatInput {
   #text?: SourceText
@@ -27,6 +35,34 @@ export class FlatInput {
     readonly source: string,
     readonly records: readonly FlatRecord[]
   ) {}
+
+  // Only the row structure belongs to the codec. Payloads still cross the JSON boundary.
+  static builder(source: string) {
+    const records: FlatRecord[] = []
+    const input = new FlatInput(source, records)
+
+    return {
+      source: FlatInput.sourceText(input),
+
+      append(
+        parent: number,
+        end: number,
+        kind: string,
+        startByte: number,
+        endByte: number,
+        data: unknown
+      ) {
+        const span = Object.freeze({ start: startByte, end: endByte })
+        const node = Object.freeze({ kind, span, data })
+        records.push(Object.freeze({ parent, end, node }))
+      },
+
+      finish() {
+        codecTables.add(Object.freeze(records))
+        return input
+      }
+    }
+  }
 
   // A codec can validate spans before the document snapshot takes ownership.
   static sourceText(input: FlatInput, source = input.source): SourceText {

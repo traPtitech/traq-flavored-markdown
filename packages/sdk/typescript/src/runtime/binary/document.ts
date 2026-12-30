@@ -5,7 +5,7 @@ import {
   type Node,
   documentLimits
 } from '@traq-flavored-markdown/core'
-import { FlatInput, type FlatRecord } from '@traq-flavored-markdown/core/spi'
+import { FlatInput } from '@traq-flavored-markdown/core/spi'
 import { ByteBudget } from '@traq-flavored-markdown/core/validation'
 
 import {
@@ -45,14 +45,12 @@ export function readDocument(
     return invalid()
   }
 
-  const records: FlatRecord[] = []
-  const input = new FlatInput(
+  const builder = FlatInput.builder(
     sourceLength === external
       ? original
-      : decoder.decode(bytes.subarray(payloadEnd, sourceEnd)),
-    records
+      : decoder.decode(bytes.subarray(payloadEnd, sourceEnd))
   )
-  const source = FlatInput.sourceText(input)
+  const { source } = builder
 
   if (source.text !== original || source.byteLength > limits.sourceBytes) {
     return invalid()
@@ -70,10 +68,8 @@ export function readDocument(
     const parent = record.parent(view, at)
     const end = record.end(view, at)
     const flags = record.flags(view, at)
-    const span = {
-      start: record.startByte(view, at),
-      end: record.endByte(view, at)
-    }
+    const startByte = record.startByte(view, at)
+    const endByte = record.endByte(view, at)
 
     payload.limitTo(
       i + 1 === count ? payloadLength : record.offset(view, at + record.size)
@@ -86,21 +82,29 @@ export function readDocument(
       layout.sourceText &&
       kind === layout.sourceText.kind
     ) {
-      budget.reserve(span.end - span.start)
-      data = { [layout.sourceText.field]: source.slice(span) }
+      budget.reserve(endByte - startByte)
+      data = {
+        [layout.sourceText.field]: source.slice({
+          start: startByte,
+          end: endByte
+        })
+      }
     } else if (flags === 0) {
       data = codec.read(payload)
     } else return invalid()
 
     payload.finish()
-    records.push({
-      node: { kind, span, data },
-      parent: parent === root ? -1 : parent,
-      end
-    })
+    builder.append(
+      parent === root ? -1 : parent,
+      end,
+      kind,
+      startByte,
+      endByte,
+      data
+    )
   }
 
-  return input
+  return builder.finish()
 }
 
 function writePayload(
