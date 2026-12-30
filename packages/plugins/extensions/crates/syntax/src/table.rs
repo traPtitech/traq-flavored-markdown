@@ -17,7 +17,7 @@ pub fn plugin() -> &'static SyntaxPlugin {
                 probe.context::<Interrupt>() == Some(&Interrupt::Paragraph)
                     && probe
                         .next
-                        .is_some_and(|next| cells::alignment(probe.line, next).is_some())
+                        .is_some_and(|next| cells::scan_header(probe.line, next, |_| {}))
             });
 
         SyntaxPlugin::from_rule(&markdown_extensions_contracts::declarations().table, rule)
