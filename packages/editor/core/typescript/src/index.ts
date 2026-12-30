@@ -1,4 +1,5 @@
 export * from './analysis.js'
+export type * from './analysis/model.js'
 export { createTextProjection, type TextProjection } from './projection.js'
 export {
   assertEditorRange,

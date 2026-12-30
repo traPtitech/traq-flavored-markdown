@@ -1,5 +1,5 @@
-import type { EditorLine } from './analysis.js'
 import { lineStartingAt } from './analysis/lines.js'
+import type { EditorLine } from './analysis/model.js'
 import { type EditorRange, assertEditorRange } from './coordinates.js'
 
 /** One replacement in the original UTF-16 source. Edits are ordered and disjoint. */
