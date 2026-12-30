@@ -1,8 +1,4 @@
-import {
-  type UrlPolicy,
-  validateLink as defaultLinkPolicy,
-  validateImage as defaultStampPolicy
-} from '@traq-flavored-markdown/core/html'
+import type { UrlPolicy } from '@traq-flavored-markdown/core/html'
 import type {
   Attributes,
   HtmlContent,
@@ -11,19 +7,25 @@ import type {
   RenderPlugin
 } from '@traq-flavored-markdown/core/renderer'
 import type { Synchronous } from '@traq-flavored-markdown/core/validation'
-import type { HighlightResult } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import type { CommonMarkHtmlOptions } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import type { ExtensionsHtmlOptions } from '@traq-flavored-markdown/plugin-extensions/renderer'
 import type {
   ReferenceResolver,
   StampResolver
 } from '@traq-flavored-markdown/plugin-traq/renderer'
 
-import { resourceLabels } from '../messages/labels.js'
-import { names } from '../nodes.js'
-import imageDomains from './image-domains.js'
+import type { resourceLabels } from '../messages/labels.js'
+
+export type Highlight = NonNullable<CommonMarkHtmlOptions['highlight']>
+export type MathRenderer = NonNullable<ExtensionsHtmlOptions['math']>
+export type CondensedMathRenderer = (
+  tex: string,
+  ctx: RenderContext
+) => HtmlContent
 
 export type SynchronousSerializer<T> = HtmlSerializer<Synchronous<T>>
 
-export type Serialization<T> = string extends T
+type Serialization<T> = string extends T
   ? { serialize?: SynchronousSerializer<T> | undefined }
   : { serialize: SynchronousSerializer<T> }
 
@@ -39,6 +41,10 @@ export type MessageRendererOptions<T = string> = PresentationOptions &
     }
   }
 
+export type ImageOptions =
+  | { validate: UrlPolicy; domains?: undefined }
+  | { validate?: undefined; domains?: readonly string[] | undefined }
+
 export interface PresentationOptions {
   labels?:
     Partial<Record<keyof typeof resourceLabels, string | undefined>> | undefined
@@ -50,30 +56,14 @@ export interface PresentationOptions {
       }
     | undefined
 
-  images?:
-    | { validate: UrlPolicy; domains?: undefined }
-    | { validate?: undefined; domains?: readonly string[] | undefined }
-    | undefined
+  images?: ImageOptions | undefined
 
-  code?:
-    | {
-        highlight?:
-          | ((code: string, language: string) => HighlightResult | undefined)
-          | undefined
-      }
-    | undefined
+  code?: { highlight?: Highlight | undefined } | undefined
 
   math?:
     | {
-        render?:
-          | ((
-              tex: string,
-              displayMode: boolean,
-              ctx: RenderContext
-            ) => HtmlContent)
-          | undefined
-        renderCondensed?:
-          ((tex: string, ctx: RenderContext) => HtmlContent) | undefined
+        render?: MathRenderer | undefined
+        renderCondensed?: CondensedMathRenderer | undefined
       }
     | undefined
 
@@ -87,78 +77,5 @@ export interface PresentationOptions {
     | undefined
 
   presentation?:
-    | {
-        breaks?: boolean | undefined
-        rawHtml?: 'passthrough' | 'escape' | undefined
-        xhtmlOut?: boolean | undefined
-      }
-    | undefined
+    Pick<CommonMarkHtmlOptions, 'breaks' | 'rawHtml' | 'xhtmlOut'> | undefined
 }
-
-function validateImage(value: string, domains: ReadonlySet<string>) {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' && domains.has(url.hostname)
-  } catch {
-    return false
-  }
-}
-
-function resolveLinkPolicies(options: PresentationOptions['links']) {
-  const validateLink = options?.validate ?? defaultLinkPolicy
-  const hostAttributes: Readonly<Record<string, string>> = {}
-
-  // References and condensed image links use the host's navigation behavior.
-  return {
-    standard: {
-      validateLink,
-      linkAttributes: options?.attributes
-        ? { ...options.attributes }
-        : {
-            target: '_blank',
-            rel: 'nofollow noopener noreferrer'
-          }
-    },
-    reference: { validateLink, linkAttributes: hostAttributes },
-    condensedImage: { validateLink, linkAttributes: hostAttributes }
-  }
-}
-
-/** Resolve display policy once; explicit undefined has the same meaning as omission. */
-export function resolveOptions(options: PresentationOptions = {}) {
-  const condensed = options.math?.renderCondensed
-  const customMath = options.math?.render
-  const highlight = options.code?.highlight
-  const resolveReference = options.references?.resolve
-  const resolveStamp = options.stamps?.resolve
-  const domains = new Set(options.images?.domains ?? imageDomains)
-
-  return {
-    labels: {
-      file: options.labels?.file ?? resourceLabels.file,
-      message: options.labels?.message ?? resourceLabels.message,
-      image: options.labels?.image ?? resourceLabels.image
-    },
-    breaks: options.presentation?.breaks ?? true,
-    rawHtml: options.presentation?.rawHtml ?? 'escape',
-    xhtmlOut: options.presentation?.xhtmlOut ?? false,
-    ...(highlight ? { highlight } : {}),
-    links: resolveLinkPolicies(options.links),
-    validateImage:
-      options.images?.validate ??
-      ((value: string) => validateImage(value, domains)),
-    validateStampImage: options.stamps?.validateUrl ?? defaultStampPolicy,
-    ...(resolveReference ? { resolveReference } : {}),
-    ...(resolveStamp ? { resolveStamp } : {}),
-    isBlockSpacing: (node: { kind: string }) => node.kind === names.BlankLine,
-    math: customMath,
-    condensedMath: condensed
-      ? (tex: string, _display: boolean, ctx: RenderContext) =>
-          condensed(tex, ctx)
-      : customMath &&
-        ((tex: string, _display: boolean, ctx: RenderContext) =>
-          customMath(tex, false, ctx))
-  }
-}
-
-export type ResolvedOptions = ReturnType<typeof resolveOptions>

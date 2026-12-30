@@ -187,6 +187,15 @@ test('each URL policy is shared across views and applies only to its own use', (
   expect(stamps).toEqual([url])
 })
 
+test('image policy choices are exclusive at runtime', () => {
+  expect(() =>
+    createHtmlRenderer({
+      // @ts-expect-error A JavaScript host can supply conflicting choices.
+      images: { validate: () => true, domains: [] }
+    })
+  ).toThrow(/images.validate.*images.domains/)
+})
+
 test('custom image domains are captured and apply only to HTTPS image sources', () => {
   const domains = ['assets.example.test']
   const renderer = createHtmlRenderer({ images: { domains } })

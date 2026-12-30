@@ -6,9 +6,8 @@ import type {
 } from '@traq-flavored-markdown/core/renderer'
 
 import type { MessageAnalysis } from '../messages/analysis.js'
+import type { MessageLabels } from '../messages/labels.js'
 import type { MessageRenderOptions } from '../renderer/types.js'
-
-type Labels = Readonly<{ file: string; message: string }>
 
 /** Only the final run of one resource kind, or the full card suffix, can be hidden. */
 function createSuffixSelector({ trailingLinks }: MessageAnalysis) {
@@ -69,7 +68,7 @@ function omittedSuffix(
   return omitted
 }
 
-function replacements(analysis: MessageAnalysis, labels: Labels) {
+function replacements(analysis: MessageAnalysis, labels: MessageLabels) {
   const changes: RenderChange[] = []
 
   for (const { node, target, form } of analysis.links) {
@@ -88,7 +87,7 @@ function replacements(analysis: MessageAnalysis, labels: Labels) {
 export function messageViews(
   session: RenderSession,
   analysis: MessageAnalysis,
-  labels: Labels
+  labels: MessageLabels
 ) {
   const suffixStart = createSuffixSelector(analysis)
   const suffixes = new Map<

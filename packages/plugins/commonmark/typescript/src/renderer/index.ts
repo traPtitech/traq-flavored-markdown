@@ -44,7 +44,7 @@ export function createHtmlPlugin({
     })
 
     registerBlockHandlers(handlers, {
-      ...(highlight ? { highlight } : {}),
+      highlight,
       rawHtml,
       xhtmlOut,
       isBlockSpacing

@@ -4,3 +4,5 @@ export const resourceLabels = Object.freeze({
   message: '[[引用メッセージ]]',
   image: '[[画像]]'
 })
+
+export type MessageLabels = Readonly<Record<'file' | 'message', string>>

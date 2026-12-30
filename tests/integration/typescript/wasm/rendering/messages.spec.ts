@@ -24,6 +24,34 @@ const file = origin + '/files/' + fileId,
 const renderers = createMessageRenderers(withDefaultAdapters())
 const view = createMessageView({ origin, renderers })
 
+test('message renderers capture labels and adapt block math to the selected view', () => {
+  const math = {
+    render: (tex: string, display: boolean) =>
+      (display ? 'block-' : 'inline-') + tex
+  }
+  const labels = { file: 'my-file', message: 'my-quote' }
+  const pair = createMessageRenderers({ labels, math })
+  const custom = createMessageRenderers({
+    math: { ...math, renderCondensed: tex => 'compact-' + tex }
+  })
+
+  labels.file = 'changed'
+  labels.message = 'changed'
+  math.render = () => 'changed'
+
+  const equation = parser.parse('$$x$$')
+  expect(pair.standard.render(equation)).toContain('block-x')
+  expect(pair.condensed.render(equation)).toContain('inline-x')
+  expect(custom.condensed.render(equation)).toContain('compact-x')
+
+  const message = createMessageView({ origin, renderers: pair }).prepare(
+    parser.parse(file + '\n' + quote)
+  )
+  const markup = message.renderCondensed({ omitTrailingLinks: [] })
+  expect(markup).toContain('>my-file</a>')
+  expect(markup).toContain('>my-quote</a>')
+})
+
 test('image alt projects the same child replacements and omissions as a link label', () => {
   const document = parser.parseInline('![a **b** c](https://trap.jp/)')
   const image = document.children[0]!

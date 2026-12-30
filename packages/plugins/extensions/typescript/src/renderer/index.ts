@@ -12,7 +12,9 @@ import {
 } from '@traq-flavored-markdown/plugin-extensions/nodes'
 
 export interface ExtensionsHtmlOptions {
-  math?(tex: string, displayMode: boolean, ctx: RenderContext): HtmlContent
+  math?:
+    | ((tex: string, displayMode: boolean, ctx: RenderContext) => HtmlContent)
+    | undefined
 }
 
 function table(_node: Node, ctx: RenderContext) {

@@ -1,7 +1,10 @@
 import type { createMathRenderer as mathFactory } from '@traq-flavored-markdown/plugin-extensions/math'
 
 import type {
+  CondensedMathRenderer,
+  Highlight,
   HtmlRendererOptions,
+  MathRenderer,
   MessageRendererOptions
 } from '../profile/options.js'
 import type { DomSerializer } from './dom.js'
@@ -17,13 +20,11 @@ export type {
 } from './dom.js'
 
 type Options = HtmlRendererOptions<unknown> | MessageRendererOptions<unknown>
-type Highlight = NonNullable<NonNullable<Options['code']>['highlight']>
-type MathOptions = NonNullable<Options['math']>
 type DefaultAdapters = {
   code: { highlight: Highlight }
   math: {
-    render: NonNullable<MathOptions['render']>
-    renderCondensed: NonNullable<MathOptions['renderCondensed']>
+    render: MathRenderer
+    renderCondensed: CondensedMathRenderer
   }
 }
 
@@ -94,8 +95,11 @@ export function createPresentationAdapters({
       }
 
       render = createMathRenderer({ output: 'html' })
-      const inline = createMathRenderer({ output: 'html', ...condensed })
-      renderCondensed ??= (tex, ctx) => inline(tex, false, ctx)
+
+      if (!renderCondensed) {
+        const inline = createMathRenderer({ output: 'html', ...condensed })
+        renderCondensed = (tex, ctx) => inline(tex, false, ctx)
+      }
     }
 
     const standard = render

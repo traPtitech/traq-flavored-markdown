@@ -3,12 +3,12 @@ import {
   defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
-import { renderImageLink } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import {
+  type ImageLinkOptions,
+  renderImageLink
+} from '@traq-flavored-markdown/plugin-commonmark/renderer'
 
 import { definitions } from '../nodes.js'
-import type { ResolvedOptions } from '../profile/options.js'
-
-type CondensedOptions = Pick<ResolvedOptions, 'labels' | 'links'>
 
 function registerLineBreaks(handlers: RenderHandlers) {
   for (const definition of [
@@ -60,13 +60,7 @@ function registerBlocks(handlers: RenderHandlers) {
   handlers.replace(definitions.HtmlBlock, node => node.data.literal)
 }
 
-function registerImage(handlers: RenderHandlers, options: CondensedOptions) {
-  const imageLink = {
-    validateLink: options.links.condensedImage.validateLink,
-    imageLinkLabel: options.labels.image,
-    linkAttributes: { 'data-is-image': true }
-  }
-
+function registerImage(handlers: RenderHandlers, imageLink: ImageLinkOptions) {
   handlers.replace(definitions.Image, (node, ctx) =>
     renderImageLink(node.data, ctx, imageLink)
   )
@@ -86,11 +80,11 @@ function registerTable(handlers: RenderHandlers) {
   )
 }
 
-export function createCondensedPlugin(options: CondensedOptions) {
+export function createCondensedPlugin(imageLink: ImageLinkOptions) {
   return defineRenderPlugin(handlers => {
     registerLineBreaks(handlers)
     registerBlocks(handlers)
-    registerImage(handlers, options)
+    registerImage(handlers, imageLink)
     registerTable(handlers)
   })
 }

@@ -1,4 +1,5 @@
 import type { Document } from '@traq-flavored-markdown/core'
+import type { UrlPolicy } from '@traq-flavored-markdown/core/html'
 import {
   type HtmlRenderer as CoreRenderer,
   type HtmlSerializer,
@@ -12,8 +13,8 @@ import {
 
 import { ast } from '../ast.js'
 import { analyzeMessage } from '../messages/analysis.js'
+import type { MessageLabels } from '../messages/labels.js'
 import { normalizeTraqOrigin } from '../messages/resource-links.js'
-import type { ResolvedOptions } from '../profile/options.js'
 import { messageViews } from '../views/plan.js'
 import type {
   HtmlRenderer,
@@ -50,17 +51,22 @@ export interface MessageViewOptions<T = string> {
   readonly renderers: MessageRenderers<T>
 }
 
+interface MessagePolicy {
+  readonly validateLink: UrlPolicy
+  readonly labels: MessageLabels
+}
+
 export class MessageRenderers<T = string> {
-  readonly #options: ResolvedOptions
+  readonly #policy: MessagePolicy
   readonly #input: SessionOutput
 
   constructor(
     readonly standard: HtmlRenderer<T>,
     readonly condensed: HtmlRenderer<T>,
-    options: ResolvedOptions,
+    policy: MessagePolicy,
     input: SessionOutput
   ) {
-    this.#options = options
+    this.#policy = policy
     this.#input = input
     Object.freeze(this)
   }
@@ -69,7 +75,7 @@ export class MessageRenderers<T = string> {
     origin,
     renderers
   }: MessageViewOptions<T>): MessageView<T> {
-    const prepare = createPreparation(origin, renderers.#options, renderers)
+    const prepare = createPreparation(origin, renderers.#policy, renderers)
     const prepared = renderers.#input.map(prepare)
 
     function select(
@@ -97,7 +103,7 @@ export class MessageRenderers<T = string> {
 
 function createPreparation<T>(
   origin: string,
-  options: ResolvedOptions,
+  { validateLink, labels }: MessagePolicy,
   { standard, condensed }: MessageRenderers<T>
 ) {
   const parsedOrigin = new URL(origin)
@@ -106,7 +112,6 @@ function createPreparation<T>(
   }
 
   const resourceOrigin = normalizeTraqOrigin(origin)
-  const { validateLink } = options.links.standard
 
   return function prepare(
     session: RenderSession
@@ -116,7 +121,7 @@ function createPreparation<T>(
       resourceOrigin,
       destination => session.allowsUrl(validateLink, destination)
     )
-    const view = messageViews(session, analysis, options.labels)
+    const view = messageViews(session, analysis, labels)
 
     const result: PreparedMessage<Synchronous<T>> = {
       renderStandard: choices => standard.render(view('standard', choices)),

@@ -25,7 +25,9 @@ export interface CommonMarkHtmlOptions {
   xhtmlOut?: boolean | undefined
 
   /** The handler owns the block and escapes plain strings. */
-  highlight?(code: string, language: string): HighlightResult | undefined
+  highlight?:
+    | ((code: string, language: string) => HighlightResult | undefined)
+    | undefined
 
   linkAttributes?: Attributes
 

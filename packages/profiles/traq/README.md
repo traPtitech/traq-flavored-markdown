@@ -252,6 +252,21 @@ These rules apply to both direct and reference images. Applications can
 supply `images.validate` and `links.validate` independently. Explicit `undefined`
 options use the same display defaults as omitted options.
 
+| Option               | Applies to                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------- |
+| `links.validate`     | Navigation for Markdown links, resolved references and image links, plus message resource analysis |
+| `links.attributes`   | Markdown links in both views and fallback image links in the standard view                         |
+| `images.domains`     | HTTPS image sources with a hostname in the supplied list                                           |
+| `images.validate`    | Custom image source policy in place of the domain list                                             |
+| `stamps.validateUrl` | Resolved stamp image sources                                                                       |
+
+Choose either `images.domains` or `images.validate`. References and condensed image
+links use the host's navigation behavior. Each prepared message shares URL
+decisions by policy function and destination across both views.
+
+The condensed view uses `math.renderCondensed` when supplied. Otherwise it
+calls `math.render` with inline display mode, including for block math.
+
 ## Styling messages
 
 The profile's `index.css` bundles the plugin styles inside
