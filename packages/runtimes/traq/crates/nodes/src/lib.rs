@@ -1,12 +1,20 @@
 //! The distribution selects whole plugin catalogs for both encoding and contract generation.
 #![forbid(unsafe_code)]
 
-#[cfg(any(feature = "codec", feature = "contracts"))]
+#[doc(hidden)]
+pub mod catalogs {
+    pub use markdown_commonmark_contracts::node_catalog as commonmark;
+    pub use markdown_extensions_contracts::node_catalog as extensions;
+    pub use markdown_traq_contracts::node_catalog as traq;
+}
+
+/// Apply the same distribution selection to JSON, binary and contract exporters.
+#[macro_export]
 macro_rules! selected_node_catalogs {
     ($consumer:ident) => {
-        markdown_commonmark_contracts::node_catalog!($consumer);
-        markdown_extensions_contracts::node_catalog!($consumer);
-        markdown_traq_contracts::node_catalog!($consumer);
+        $crate::catalogs::commonmark!($consumer);
+        $crate::catalogs::extensions!($consumer);
+        $crate::catalogs::traq!($consumer);
     };
 }
 
