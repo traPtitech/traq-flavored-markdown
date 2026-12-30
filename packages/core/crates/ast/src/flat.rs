@@ -32,12 +32,8 @@ impl Tree {
         stack.push((None::<NodeId>, roots.into_iter()));
 
         while let Some((parent, nodes)) = stack.last_mut() {
-            if let Some(NodeInput {
-                span,
-                payload,
-                children,
-            }) = nodes.next()
-            {
+            if let Some(node) = nodes.next() {
+                let (span, payload, children) = node.into_parts();
                 let id = NodeId(records.len());
                 records.push(Record {
                     parent: *parent,

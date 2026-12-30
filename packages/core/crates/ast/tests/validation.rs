@@ -136,6 +136,28 @@ fn empty_trees_allow_zero_limits_and_deep_trees_do_not_recurse() {
 }
 
 #[test]
+fn rejected_and_unfinished_inputs_release_deep_trees_iteratively() {
+    fn deep_input() -> NodeInput {
+        let span = Span { start: 0, end: 0 };
+        let mut node = leaf(0, 0);
+
+        for _ in 0..32_768 {
+            node = NodeInput::new(span, Data(true), vec![node]);
+        }
+
+        node
+    }
+
+    drop(deep_input());
+
+    let document = DocumentBuilder::from_nodes(String::new(), vec![deep_input()]);
+    let error = document.finish().unwrap_err();
+
+    assert_eq!(error.kind, Error::Depth);
+    assert_eq!(error.actual, Some(ValidationLimits::default().depth + 1));
+}
+
+#[test]
 fn siblings_must_follow_source_order_without_overlapping() {
     let build = |nodes| DocumentBuilder::from_nodes("abcdef".into(), nodes).finish();
 

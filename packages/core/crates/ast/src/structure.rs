@@ -263,13 +263,13 @@ impl NodeStructure {
                     }
 
                     if let Some(arity) = arity
-                        && child.children.len() != arity
+                        && child.children().len() != arity
                     {
                         return Err(
                             PayloadError::new("child arity equal to payload field length").actual(
                                 format!(
                                     "child {index}: {} children; expected {arity}",
-                                    child.children.len()
+                                    child.children().len()
                                 ),
                             ),
                         );

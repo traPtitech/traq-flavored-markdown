@@ -229,19 +229,19 @@ pub(crate) fn validate(
             return Err(error);
         }
 
-        if node.children.len() > limits.nodes - scheduled {
+        if node.children().len() > limits.nodes - scheduled {
             return Err(failure(ValidationErrorKind::Nodes)
-                .exceeded(limits.nodes, scheduled.checked_add(node.children.len())));
+                .exceeded(limits.nodes, scheduled.checked_add(node.children().len())));
         }
 
-        scheduled += node.children.len();
+        scheduled += node.children().len();
         stats.nodes += 1;
         stats.depth = stats.depth.max(path.len());
 
-        if node.children.is_empty() {
+        if node.children().is_empty() {
             path.pop();
         } else {
-            stack.push((&node.children, Some(node), 0));
+            stack.push((node.children(), Some(node), 0));
         }
     }
 
