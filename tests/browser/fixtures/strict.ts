@@ -1,4 +1,4 @@
-import { html } from '@traq-flavored-markdown/core/renderer'
+import { defineRenderPlugin, html } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-extensions/nodes'
 import { dom, trustedHTML } from '@traq-flavored-markdown/traq/adapters'
 import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq/browser'
@@ -76,13 +76,13 @@ const wrapped = createHtmlRenderer(
   withDefaultAdapters({
     serialize: dom({ policy }),
     plugins: [
-      handlers => {
+      defineRenderPlugin(handlers => {
         handlers.wrap(definitions.InlineMath, (node, _ctx, next) => {
           if (node.data.tex === 'omit') return ''
           const child = next()
           return html.fragment(child, child)
         })
-      }
+      })
     ]
   })
 )

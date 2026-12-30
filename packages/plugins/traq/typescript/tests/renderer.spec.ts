@@ -1,5 +1,8 @@
 import { defineNode } from '@traq-flavored-markdown/core'
-import { createRenderer } from '@traq-flavored-markdown/core/renderer'
+import {
+  createRenderer,
+  defineRenderPlugin
+} from '@traq-flavored-markdown/core/renderer'
 import { createDocument } from '@traq-flavored-markdown/core/spi'
 import {
   definitions,
@@ -69,10 +72,12 @@ test('standalone stamp handlers share resolver, URL and label behavior for names
 })
 
 test('standalone stamp handlers preserve parsed color variants and ordered effects', () => {
-  const renderer = createRenderer(handlers => {
-    createHtmlPlugin()(handlers)
-    handlers.attributes(definitions.Stamp, { 'data-stamp': true })
-  })
+  const renderer = createRenderer([
+    createHtmlPlugin(),
+    defineRenderPlugin(handlers => {
+      handlers.attributes(definitions.Stamp, { 'data-stamp': true })
+    })
+  ])
 
   expect(
     renderer.render(
@@ -206,10 +211,12 @@ test('standalone spoiler handlers dispatch validated children and apply overlays
     }
   })
 
-  const renderer = createRenderer(handlers => {
-    createHtmlPlugin()(handlers)
-    handlers.add(text, (node, ctx) => ctx.document.source.slice(node.span))
-  })
+  const renderer = createRenderer([
+    createHtmlPlugin(),
+    defineRenderPlugin(handlers => {
+      handlers.add(text, (node, ctx) => ctx.document.source.slice(node.span))
+    })
+  ])
 
   const child = { kind: text.kind, data: {}, span: { start: 0, end: 1 } }
 

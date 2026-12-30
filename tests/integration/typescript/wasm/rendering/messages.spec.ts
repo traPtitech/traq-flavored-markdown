@@ -598,6 +598,32 @@ test('message outputs share each decision for one parse, including nested compos
   expect(calls).toEqual([file, file])
 })
 
+test('shared decorators survive view replacements and configure once', () => {
+  let calls = 0
+  const shared = defineRenderPlugin(handlers => {
+    calls++
+    handlers.wrap(definitions.Strong, (_, ctx, next) =>
+      ctx.element('b', {}, next())
+    )
+    handlers.replace(definitions.Strong, () => 'shared')
+  })
+  const pair = createMessageRenderers({
+    plugins: {
+      shared: [shared],
+      condensed: [
+        defineRenderPlugin(handlers =>
+          handlers.replace(definitions.Strong, () => 'compact')
+        )
+      ]
+    }
+  })
+
+  const document = parser.parseInline('**x**')
+  expect(pair.standard.render(document)).toBe('<b>shared</b>')
+  expect(pair.condensed.render(document)).toBe('<b>compact</b>')
+  expect(calls).toBe(1)
+})
+
 test('one renderer pair can serve several origins with independent message analysis', () => {
   const shared = defineRenderPlugin(handlers => {
     handlers.replace(definitions.Strong, (_, ctx) => ctx.renderChildren())
@@ -606,16 +632,18 @@ test('one renderer pair can serve several origins with independent message analy
     plugins: {
       shared: [shared],
       standard: [
-        handlers =>
+        defineRenderPlugin(handlers =>
           handlers.wrap(definitions.Strong, (_, ctx, next) =>
             ctx.element('b', {}, next())
           )
+        )
       ],
       condensed: [
-        handlers =>
+        defineRenderPlugin(handlers =>
           handlers.wrap(definitions.Strong, (_, ctx, next) =>
             ctx.element('i', {}, next())
           )
+        )
       ]
     }
   })

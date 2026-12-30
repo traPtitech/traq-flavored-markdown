@@ -2,8 +2,11 @@ import {
   validateImage as defaultImagePolicy,
   validateLink as defaultPolicy
 } from '@traq-flavored-markdown/core/html'
-import type { RenderHandlers } from '@traq-flavored-markdown/core/renderer'
-import { createRenderer } from '@traq-flavored-markdown/core/renderer'
+import {
+  type RenderPlugin,
+  createRenderer,
+  defineRenderPlugin
+} from '@traq-flavored-markdown/core/renderer'
 import { names } from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 import { registerBlockHandlers } from './block.js'
@@ -27,8 +30,8 @@ export function createHtmlPlugin({
   highlight,
   isBlockSpacing = () => false,
   linkAttributes = {}
-}: CommonMarkHtmlOptions = {}) {
-  return (handlers: RenderHandlers) => {
+}: CommonMarkHtmlOptions = {}): RenderPlugin {
+  return defineRenderPlugin(handlers => {
     registerInlineHandlers(handlers, {
       validateLink,
       validateImage,
@@ -45,7 +48,7 @@ export function createHtmlPlugin({
       xhtmlOut,
       isBlockSpacing
     })
-  }
+  })
 }
 
 /** Render CommonMark with safe display defaults. */

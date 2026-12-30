@@ -1,5 +1,5 @@
 import { createDocumentSchema } from '@traq-flavored-markdown/core'
-import { html } from '@traq-flavored-markdown/core/renderer'
+import { defineRenderPlugin, html } from '@traq-flavored-markdown/core/renderer'
 import {
   definitions as commonDefinitions,
   names as commonNames
@@ -29,7 +29,7 @@ test('table rows and cells participate in ancestry, handler replacement and rend
 
   const view = createHtmlRenderer({
     plugins: [
-      handlers => {
+      defineRenderPlugin(handlers => {
         handlers.wrap(commonDefinitions.Text, (_node, context, next) => {
           ancestry.push(context.ancestors.map(parent => parent.kind))
           return next()
@@ -41,7 +41,7 @@ test('table rows and cells participate in ancestry, handler replacement and rend
             '\n'
           )
         )
-      }
+      })
     ]
   })
 

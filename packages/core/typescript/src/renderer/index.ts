@@ -11,7 +11,7 @@ import {
   voidElement
 } from './content.js'
 import { NodeContext } from './context.js'
-import { type RenderPlugin, configureHandlers } from './plugin.js'
+import { type RendererConfig, compileHandlers } from './plugin.js'
 import type { Fallback, HtmlRenderer, Node, RenderInput } from './types.js'
 import { RenderSession, RenderView } from './view.js'
 
@@ -43,14 +43,19 @@ export type {
   Handler,
   Fallback
 } from './types.js'
-export type { RenderHandlers, RenderPlugin } from './plugin.js'
+export type {
+  RenderHandlers,
+  RenderPlugin,
+  RenderSetup,
+  RendererConfig
+} from './plugin.js'
 export { defineRenderPlugin } from './plugin.js'
 
 export function createRenderer(
-  configure: RenderPlugin,
+  config: RendererConfig,
   renderFallback: Fallback = value => value
 ): HtmlRenderer {
-  const { handlers, requiredContracts } = configureHandlers(configure)
+  const handlers = compileHandlers(config)
 
   function render(...[input, plan]: RenderInput) {
     const prepared = RenderView.isView(input)
@@ -62,7 +67,7 @@ export function createRenderer(
 
     const { document, roots, rootSeparator, allowsUrl, visibleChildren } = view
 
-    for (const [kind, definition] of requiredContracts) {
+    for (const [kind, { definition }] of handlers) {
       if (!document.hasDefinition(definition)) {
         throw new TypeError('Renderer requires a document schema for: ' + kind)
       }
@@ -80,7 +85,7 @@ export function createRenderer(
       const handler = handlers.get(node.kind)
       if (!handler) return fallback(node)
 
-      return handler(node, new NodeContext(node, insideLink, dispatch))
+      return handler.render(node, new NodeContext(node, insideLink, dispatch))
     }
 
     const dispatch = {

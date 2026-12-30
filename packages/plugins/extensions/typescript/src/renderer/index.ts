@@ -2,7 +2,8 @@ import {
   type HtmlContent,
   type Node,
   type RenderContext,
-  type RenderHandlers,
+  type RenderPlugin,
+  defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
 import {
@@ -36,8 +37,10 @@ function table(_node: Node, ctx: RenderContext) {
   return html.fragment(ctx.element('table', {}, '\n', content), '\n')
 }
 
-export function createHtmlPlugin({ math }: ExtensionsHtmlOptions = {}) {
-  return (handlers: RenderHandlers) => {
+export function createHtmlPlugin({
+  math
+}: ExtensionsHtmlOptions = {}): RenderPlugin {
+  return defineRenderPlugin(handlers => {
     handlers.add(definitions.Mark, (_node, ctx) =>
       ctx.element('mark', {}, ctx.renderChildren())
     )
@@ -75,5 +78,5 @@ export function createHtmlPlugin({ math }: ExtensionsHtmlOptions = {}) {
     handlers.add(definitions.BlockMath, (node, ctx) =>
       math ? math(node.data.tex, true, ctx) : ctx.fallback(node)
     )
-  }
+  })
 }

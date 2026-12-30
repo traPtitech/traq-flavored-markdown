@@ -1,4 +1,9 @@
-import type { DefinedNode, NodeDefinition } from '../nodes.js'
+import {
+  type DefinedNode,
+  type NodeDefinition,
+  isOwnedDefinition
+} from '../nodes.js'
+import { assertSynchronous } from '../validation.js'
 import {
   type Attributes,
   type Html,
@@ -9,7 +14,7 @@ import {
 import type { NodeContext } from './context.js'
 import type { Node, RenderContext } from './types.js'
 
-export type RenderPlugin = (handlers: RenderHandlers) => void
+export type RenderSetup = (handlers: RenderHandlers) => void
 
 type Implementation<D extends NodeDefinition> = (
   node: DefinedNode<D>,
@@ -38,42 +43,101 @@ export interface RenderHandlers {
   ): void
 }
 
-/** Capture the ordered changes once, then apply them to each renderer's own handlers. */
-export function defineRenderPlugin(configure: RenderPlugin): RenderPlugin {
-  const changes: RenderPlugin[] = []
+type Render = (node: Node, context: NodeContext) => Html
+type Decorator = (next: Render) => Render
+type Registration = {
+  readonly definition: NodeDefinition
+} & (
+  | { readonly kind: 'add' | 'replace'; readonly render: Render }
+  | { readonly kind: 'decorate'; readonly decorate: Decorator }
+)
+
+const registrations = Symbol('render registrations')
+
+export interface RenderPlugin {
+  readonly [registrations]: readonly Registration[]
+}
+
+/** Capture each setup once, before a renderer chooses its implementations. */
+export function defineRenderPlugin(configure: RenderSetup): RenderPlugin {
+  const changes: Registration[] = []
   let open = true
 
-  function record(change: RenderPlugin) {
+  function check(definition: NodeDefinition) {
     if (!open) throw new TypeError('Renderer configuration has finished')
-    changes.push(change)
+    if (!isOwnedDefinition(definition)) {
+      throw new TypeError('Expected a definition from defineNode')
+    }
+  }
+
+  function checkHandler(definition: NodeDefinition, callback: unknown) {
+    check(definition)
+    if (typeof callback !== 'function') {
+      throw new TypeError('Expected a handler for ' + definition.kind)
+    }
+  }
+
+  function implementation<D extends NodeDefinition>(
+    kind: 'add' | 'replace',
+    definition: D,
+    handler: Implementation<D>
+  ) {
+    checkHandler(definition, handler)
+
+    changes.push({
+      kind,
+      definition,
+      render: (node, context) =>
+        asHtml(handler(node as DefinedNode<D>, context))
+    })
   }
 
   const handlers: RenderHandlers = {
-    add(definition, handler) {
-      record(target => target.add(definition, handler))
+    add: (definition, handler) => implementation('add', definition, handler),
+    replace: (definition, handler) =>
+      implementation('replace', definition, handler),
+    wrap<D extends NodeDefinition>(definition: D, handler: Wrapper<D>) {
+      checkHandler(definition, handler)
+
+      changes.push({
+        kind: 'decorate',
+        definition,
+        decorate: next => (node, ctx) =>
+          asHtml(handler(node as DefinedNode<D>, ctx, () => next(node, ctx)))
+      })
     },
-    replace(definition, handler) {
-      record(target => target.replace(definition, handler))
-    },
-    wrap(definition, handler) {
-      record(target => target.wrap(definition, handler))
-    },
-    attributes(definition, extra) {
-      const snapshot =
-        typeof extra === 'function' ? extra : mergeAttributes({}, extra)
-      record(target => target.attributes(definition, snapshot))
+    attributes<D extends NodeDefinition>(
+      definition: D,
+      extra: ExtraAttributes<D>
+    ) {
+      check(definition)
+      const attributes =
+        typeof extra === 'function' ? extra : constantAttributes(extra)
+
+      changes.push({
+        kind: 'decorate',
+        definition,
+        decorate: next => (node, ctx) =>
+          next(
+            node,
+            ctx.withAttributes(() => attributes(node as DefinedNode<D>, ctx))
+          )
+      })
     }
   }
 
   try {
-    configure(Object.freeze(handlers))
+    assertSynchronous(
+      configure(Object.freeze(handlers)),
+      'Renderer configuration must be synchronous'
+    )
   } finally {
     open = false
   }
 
-  return target => {
-    for (const change of changes) change(target)
-  }
+  for (const change of changes) Object.freeze(change)
+
+  return Object.freeze({ [registrations]: Object.freeze(changes) })
 }
 
 function constantAttributes(values: Attributes) {
@@ -81,80 +145,70 @@ function constantAttributes(values: Attributes) {
   return () => attributes
 }
 
-export function configureHandlers(configure: RenderPlugin) {
-  const handlers = new Map<string, (node: Node, context: NodeContext) => Html>()
-  const requiredContracts = new Map<string, NodeDefinition>()
-  let open = true
+interface Binding {
+  readonly definition: NodeDefinition
+  base?: Render
+  replacement?: Render
+  readonly decorators: Decorator[]
+}
 
-  function register<D extends NodeDefinition>(
-    definition: D,
-    handler: (node: DefinedNode<D>, context: NodeContext) => HtmlContent,
-    replace: boolean
-  ) {
-    if (!open) throw new TypeError('Renderer configuration has finished')
+export type RendererConfig =
+  RenderSetup | RenderPlugin | readonly RenderPlugin[]
 
-    const { kind } = definition
-    if (typeof kind !== 'string' || typeof handler !== 'function') {
-      throw new TypeError('Expected a node definition and a handler')
+function pluginsOf(config: RendererConfig): readonly RenderPlugin[] {
+  if (typeof config === 'function') return [defineRenderPlugin(config)]
+  return registrations in config ? [config] : config
+}
+
+export function compileHandlers(config: RendererConfig) {
+  const bindings = new Map<string, Binding>()
+
+  for (const plugin of pluginsOf(config)) {
+    if (!plugin?.[registrations]) {
+      throw new TypeError('Expected a plugin from defineRenderPlugin')
     }
 
-    const existing = requiredContracts.get(kind)
-    if (Boolean(existing) !== replace) {
-      throw new TypeError(
-        (replace ? 'Missing' : 'Duplicate') + ' handler: ' + kind
-      )
-    }
-    if (existing && existing !== definition) {
-      throw new TypeError('Conflicting node definition: ' + kind)
-    }
+    for (const change of plugin[registrations]) {
+      const { definition } = change
+      const { kind } = definition
+      let binding = bindings.get(kind)
 
-    requiredContracts.set(kind, definition)
-    handlers.set(kind, (node, context) =>
-      asHtml(handler(node as DefinedNode<D>, context))
-    )
-  }
+      if (!binding) {
+        binding = { definition, decorators: [] }
+        bindings.set(kind, binding)
+      } else if (binding.definition !== definition) {
+        throw new TypeError('Conflicting node definition: ' + kind)
+      }
 
-  const api: RenderHandlers = {
-    add(definition, handler) {
-      register(definition, handler, false)
-    },
-    replace(definition, handler) {
-      register(definition, handler, true)
-    },
-    attributes(definition, extra) {
-      const previous = handlers.get(definition.kind)
-      if (!previous) throw new TypeError('Missing handler: ' + definition.kind)
-
-      const getAttributes =
-        typeof extra === 'function' ? extra : constantAttributes(extra)
-
-      register(
-        definition,
-        (node, ctx) =>
-          previous(
-            node,
-            ctx.withAttributes(() => getAttributes(node, ctx))
-          ),
-        true
-      )
-    },
-    wrap(definition, handler) {
-      const previous = handlers.get(definition.kind)
-      if (!previous) throw new TypeError('Missing handler: ' + definition.kind)
-
-      register(
-        definition,
-        (node, context) =>
-          handler(node, context, () => previous(node, context)),
-        true
-      )
+      switch (change.kind) {
+        case 'add':
+          if (binding.base) throw new TypeError('Duplicate handler: ' + kind)
+          binding.base = change.render
+          break
+        case 'replace':
+          binding.replacement = change.render
+          break
+        case 'decorate':
+          binding.decorators.push(change.decorate)
+          break
+      }
     }
   }
 
-  try {
-    configure(Object.freeze(api))
-    return { handlers, requiredContracts }
-  } finally {
-    open = false
+  const handlers = new Map<
+    string,
+    { definition: NodeDefinition; render: Render }
+  >()
+
+  for (const [kind, binding] of bindings) {
+    const { definition, base, replacement, decorators } = binding
+    if (!base) throw new TypeError('Missing handler: ' + kind)
+
+    let render = replacement ?? base
+    for (const decorate of decorators) render = decorate(render)
+
+    handlers.set(kind, { definition, render })
   }
+
+  return handlers
 }

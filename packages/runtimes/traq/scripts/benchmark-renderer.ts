@@ -1,6 +1,9 @@
 import { ast, createRuntime, v1 } from '@traq-flavored-markdown/traq/node'
 import { definitions } from '@traq-flavored-markdown/traq/nodes'
-import { createHtmlRenderer } from '@traq-flavored-markdown/traq/renderer'
+import {
+  createHtmlRenderer,
+  defineRenderPlugin
+} from '@traq-flavored-markdown/traq/renderer'
 
 import { measure } from './measure.ts'
 
@@ -11,12 +14,12 @@ const renderer = createHtmlRenderer()
 
 const withAncestors = createHtmlRenderer({
   plugins: [
-    handlers => {
+    defineRenderPlugin(handlers => {
       handlers.wrap(definitions.Strong, (_, ctx, render) => {
         if (!ctx.ancestors.length) throw new Error('Expected paragraph')
         return render()
       })
-    }
+    })
   ]
 })
 

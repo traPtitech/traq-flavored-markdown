@@ -211,8 +211,16 @@ The codec validates the facts and markers. The provider owns the arrays and
 checks the node count. Schema views share the same records and preserve
 `provider.owns(document)` across revalidation.
 
-`createRenderer(configure)` calls a `RenderPlugin` with a handler registry.
-Use `handlers.add(definition, handler)`, `replace`, `wrap` and `attributes` during configuration.
+`defineRenderPlugin(configure)` runs a synchronous setup once and captures its
+registrations. Pass one plugin or a list of plugins to `createRenderer`.
+For a single setup, `createRenderer(configure)` captures it directly.
+
+Each handled node kind needs exactly one `handlers.add(definition, handler)`
+across the composition. All registrations for that kind must use the same
+definition. The last `replace` selects the implementation. Then `wrap` and
+`attributes` decorate it in registration order, with later decorators on
+the outside. A plugin can therefore decorate a node before its base is added.
+
 Handlers return plain text or `Html`. Use `ctx.element` or `ctx.voidElement` for the
 main element, `html.element` for supporting elements and `html.fragment` to
 combine text and elements. The renderer escapes plain text and attribute

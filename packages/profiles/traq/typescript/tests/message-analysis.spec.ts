@@ -15,7 +15,8 @@ import { schema } from '../src/nodes.js'
 import {
   createHtmlRenderer,
   createMessageRenderers,
-  createMessageView
+  createMessageView,
+  defineRenderPlugin
 } from '../src/renderer/index.js'
 
 const permissiveSchema = schema.withUnknownNodes()
@@ -60,7 +61,7 @@ test('configure adds application handlers and replaces builtins', () => {
   })
   const customized = createHtmlRenderer({
     plugins: [
-      handlers => {
+      defineRenderPlugin(handlers => {
         handlers.add(annotation, (_, ctx) =>
           ctx.element('mark', {}, 'original')
         )
@@ -70,7 +71,7 @@ test('configure adds application handlers and replaces builtins', () => {
         handlers.replace(definitions.Text, (_, ctx) =>
           ctx.element('b', {}, 'text')
         )
-      }
+      })
     ]
   })
   expect(customized.render(document)).toBe('<mark>updated</mark>')
@@ -116,11 +117,11 @@ test('message preparation includes custom inline roles before validating builtin
     renderers: createMessageRenderers({
       plugins: {
         shared: [
-          handlers => {
+          defineRenderPlugin(handlers => {
             handlers.add(annotation, (_, ctx) =>
               ctx.element('mark', {}, 'custom')
             )
-          }
+          })
         ]
       }
     })
@@ -182,7 +183,7 @@ test('nested rendering restores the outer link decisions', () => {
     links: { validate: () => allowed },
     plugins: {
       standard: [
-        standard => {
+        defineRenderPlugin(standard => {
           standard.wrap(definitions.Link, (_node, _ctx, next) => {
             if (!nested) {
               nested = true
@@ -191,7 +192,7 @@ test('nested rendering restores the outer link decisions', () => {
 
             return next()
           })
-        }
+        })
       ]
     }
   })

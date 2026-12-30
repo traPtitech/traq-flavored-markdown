@@ -5,6 +5,7 @@ import {
   type RenderPlugin,
   RenderSession,
   createRenderer,
+  defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
@@ -89,14 +90,16 @@ const messageOptions: rendering.MessageViewOptions = {
   renderers: rendering.createMessageRenderers({
     plugins: {
       standard: [
-        handlers =>
+        defineRenderPlugin(handlers =>
           handlers.wrap(definitions.Strong, (_node, _context, next) => next())
+        )
       ],
       condensed: [
-        handlers =>
+        defineRenderPlugin(handlers =>
           handlers.replace(definitions.Strong, (_node, context) =>
             context.renderChildren()
           )
+        )
       ]
     }
   })
@@ -147,8 +150,7 @@ declare const openDocument: Document
 const openResult: string = view.render(openDocument)
 
 const annotation = defineNode({ kind: 'custom::annotation', data: () => true })
-const custom: RenderPlugin = handlers => {
-  createHtmlPlugin()(handlers)
+const custom: RenderPlugin = defineRenderPlugin(handlers => {
   handlers.add(annotation, (_node, context) => context.renderChildren())
   handlers.replace(definitions.Link, (node, context) => {
     const destination: string = node.data.destination.url
@@ -161,9 +163,11 @@ const custom: RenderPlugin = handlers => {
   handlers.add(annotation, () => [])
   // @ts-expect-error Registration requires a node definition.
   handlers.add('custom::annotation', () => '')
-}
+})
 
-createRenderer(custom)
+createRenderer([createHtmlPlugin(), custom])
+// @ts-expect-error Lists compose captured plugins.
+createRenderer([() => {}])
 
 const resolve: ReferenceResolver = ({ id }) => ({
   href: '#' + id,
@@ -175,9 +179,9 @@ rendering.createHtmlRenderer({
   math: { render: tex => tex },
   code: { highlight: code => ({ content: code }) },
   plugins: [
-    handlers => {
+    defineRenderPlugin(handlers => {
       handlers.wrap(definitions.Link, (_node, _context, next) => next())
-    }
+    })
   ]
 })
 

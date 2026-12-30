@@ -122,7 +122,8 @@ to the combined output.
 
 ### Customize HTML
 
-`defineRenderPlugin` captures registrations once in declaration order.
+Use `defineRenderPlugin` for each entry in a plugin list. It captures registrations
+once, even when several renderers share a plugin.
 Pass plugins to `createHtmlRenderer({ plugins: [links] })` for standalone
 rendering. `createMessageRenderers` applies shared plugins to both renderers
 before applying the plugins for each display. Reuse the pair across message
@@ -130,7 +131,8 @@ views with different origins. Each registration uses a definition to infer
 the node payload.
 
 - `handlers.add` registers a new definition. Extend the document schema with the same definition.
-- `handlers.replace` supplies a new implementation for an existing node kind.
+- The last `handlers.replace` selects the implementation for an existing node kind.
+  Wrappers and attributes still apply when a view replaces a shared implementation.
 - `handlers.wrap` receives a `next()` function. Later wrappers surround earlier ones.
 - `handlers.attributes` accepts an object or a function of the node and context.
   It appends classes and rejects conflicting values for other attributes, including case variants.

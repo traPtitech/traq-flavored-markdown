@@ -1,8 +1,8 @@
 import { createDocumentSchema, defineNode } from '@traq-flavored-markdown/core'
 import {
   type RenderHandlers,
-  type RenderPlugin,
   RenderSession,
+  type RenderSetup,
   createRenderer,
   defineRenderPlugin,
   html
@@ -22,7 +22,7 @@ const raw = {
   children: [{ kind: 'text', span: { start: 0, end: 3 }, data: '<x>' }]
 }
 const document = createDocument({ schema, input: raw })
-const basic: RenderPlugin = handlers => handlers.add(text, node => node.data)
+const basic: RenderSetup = handlers => handlers.add(text, node => node.data)
 
 test('plugins configure independent renderers and wrappers delegate to the previous handler', () => {
   const plain = createRenderer(basic)
@@ -38,7 +38,36 @@ test('plugins configure independent renderers and wrappers delegate to the previ
   expect(plain.render(document)).toBe('&lt;x&gt;')
 })
 
-test('defined plugins snapshot changes and replay them against each target', () => {
+test('decorators surround the final replacement regardless of the base position', () => {
+  const base = defineRenderPlugin(basic)
+  const decorate = defineRenderPlugin(handlers => {
+    handlers.attributes(text, { class: 'inner' })
+    handlers.wrap(text, (_node, ctx, next) => ctx.element('strong', {}, next()))
+  })
+
+  const replace = defineRenderPlugin(handlers => {
+    handlers.replace(text, () => 'first')
+    handlers.replace(text, (_node, ctx) => ctx.element('span', {}, 'last'))
+  })
+
+  for (const plugins of [
+    [base, decorate, replace],
+    [replace, decorate, base]
+  ]) {
+    expect(createRenderer(plugins).render(document)).toBe(
+      '<strong><span class="inner">last</span></strong>'
+    )
+  }
+})
+
+test('configuration rejects asynchronous setup and uncaptured plugin lists', () => {
+  expect(() =>
+    defineRenderPlugin(() => Promise.reject(new Error('async setup')))
+  ).toThrow(/synchronous/)
+  expect(() => createRenderer([basic as never])).toThrow(/defineRenderPlugin/)
+})
+
+test('defined plugins snapshot changes and apply them to each target', () => {
   let retained!: RenderHandlers
   const attributes = { class: 'original' }
   const plugin = defineRenderPlugin(handlers => {
@@ -52,10 +81,10 @@ test('defined plugins snapshot changes and replay them against each target', () 
   expect(() => createRenderer(plugin)).toThrow(/Missing/)
 
   for (const value of ['standard', 'condensed']) {
-    const renderer = createRenderer(handlers => {
-      handlers.add(text, () => value)
-      plugin(handlers)
-    })
+    const renderer = createRenderer([
+      plugin,
+      defineRenderPlugin(handlers => handlers.add(text, () => value))
+    ])
 
     expect(renderer.render(document)).toBe(`<b class="original">${value}</b>`)
   }

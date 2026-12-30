@@ -1,5 +1,8 @@
 import * as common from '@traq-flavored-markdown/plugin-commonmark/renderer'
-import type { Node } from '@traq-flavored-markdown/core/renderer'
+import {
+  type Node,
+  defineRenderPlugin
+} from '@traq-flavored-markdown/core/renderer'
 import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
 import {
   definitions,
@@ -162,11 +165,11 @@ test('empty quote visibility belongs to traQ presentation without synthetic AST 
     traq
       .createHtmlRenderer({
         plugins: [
-          handlers => {
+          defineRenderPlugin(handlers => {
             handlers.replace(definitions.Blockquote, (_node, ctx) =>
               ctx.element('aside', {})
             )
-          }
+          })
         ]
       })
       .render(document)
