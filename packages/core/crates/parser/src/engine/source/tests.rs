@@ -191,6 +191,13 @@ fn cursor_rejects_invalid_boundaries_and_charges_utf8_bytes_without_moving_on_er
         .cursor(source.offset(0).unwrap(), &mut budget)
         .unwrap();
 
+    let start = cursor.position();
+
+    assert_eq!(cursor.consumed_since(start).unwrap(), "");
+    assert_eq!(
+        cursor.consumed_since(start + 2),
+        Err(ParseError::InternalError)
+    );
     assert_eq!(cursor.advance(1), Err(ParseError::InternalError));
     assert_eq!(cursor.position().get(), 0);
     assert_eq!(cursor.next_char().unwrap(), Some('α'));
@@ -201,6 +208,11 @@ fn cursor_rejects_invalid_boundaries_and_charges_utf8_bytes_without_moving_on_er
     );
 
     assert_eq!(cursor.position().get(), 3);
+    assert_eq!(cursor.consumed_since(start).unwrap(), "αx");
+    assert_eq!(
+        cursor.consumed_since(start + 1),
+        Err(ParseError::InternalError)
+    );
 }
 
 #[test]
