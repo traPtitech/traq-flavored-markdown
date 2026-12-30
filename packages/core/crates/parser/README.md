@@ -142,6 +142,8 @@ fails the build. Removing a plugin drops constraints involving its rules.
 `reorder` selects a complete order consistent with all registered constraints.
 Placing the fallback before another block rule or reversing a `before` edge
 rejects the order and preserves the builder's previous state.
+`BuildError::PrecedenceCycle` reports the phase and the path of conflicting
+rules, with the starting rule repeated at the end.
 
 `builder.resolve()?` returns `ResolvedRules` bound to the current registrations.
 Use `resolved.rules()` to inspect each plugin and rule together and

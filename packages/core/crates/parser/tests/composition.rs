@@ -169,6 +169,35 @@ fn block_fallback_is_unique_and_cannot_precede_an_ordinary_rule() {
 }
 
 #[test]
+fn precedence_errors_show_the_cycle_without_unrelated_predecessors() {
+    let leading = InlineRule::new(b"x", |_, _| Ok(None)).named("leading");
+    let a = InlineRule::new(b"x", |_, _| Ok(None)).identified_by(RuleId::new("ext/a", "parse"));
+    let b = InlineRule::new(b"x", |_, _| Ok(None)).named("local");
+    let c = InlineRule::new(b"x", |_, _| Ok(None))
+        .identified_by(RuleId::new("ext/c", "parse"))
+        .named("different label");
+
+    let mut builder = GrammarBuilder::new();
+    builder.add(&plugin()).unwrap();
+    let mut extension = SyntaxPlugin::new(&Declaration::new("extra"));
+    extension.add(&leading).add(&a).add(&b).add(&c);
+    builder.add(&extension).unwrap();
+
+    builder.before(&leading, &a).unwrap();
+    builder.before(&a, &b).unwrap();
+    builder.before(&b, &c).unwrap();
+    builder.before(&c, &a).unwrap();
+
+    let error = builder.build().unwrap_err();
+
+    assert_eq!(error.code(), "cyclic_precedence");
+    assert_eq!(
+        error.to_string(),
+        "cyclic inline rule precedence: ext/a/parse -> extra/local -> ext/c/parse -> ext/a/parse"
+    );
+}
+
+#[test]
 fn rejecting_an_exact_order_preserves_the_registered_rules_and_constraints() {
     let mut syntax = text_plugin();
     let first = BlockRule::new(|_, _| Ok(None)).named("first");
@@ -192,7 +221,8 @@ fn rejecting_an_exact_order_preserves_the_registered_rules_and_constraints() {
     assert!(matches!(
         builder.reorder(&invalid),
         Err(BuildError::PrecedenceCycle {
-            phase: ParsePhase::Block
+            phase: ParsePhase::Block,
+            ..
         })
     ));
 
@@ -212,7 +242,8 @@ fn rejecting_an_exact_order_preserves_the_registered_rules_and_constraints() {
     assert!(matches!(
         builder.build(),
         Err(BuildError::PrecedenceCycle {
-            phase: ParsePhase::Block
+            phase: ParsePhase::Block,
+            ..
         })
     ));
 }
@@ -236,7 +267,8 @@ fn exact_orders_preserve_explicit_constraints_in_every_phase() {
         assert!(matches!(
             builder.reorder(&invalid),
             Err(BuildError::PrecedenceCycle {
-                phase: ParsePhase::Inline
+                phase: ParsePhase::Inline,
+                ..
             })
         ));
 

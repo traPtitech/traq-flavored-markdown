@@ -129,13 +129,55 @@ impl GrammarBuilder {
         }
 
         if let Some(index) = successors.iter().position(|&n| n != 0) {
-            return Err(BuildError::PrecedenceCycle {
-                phase: self.rule(index).phase(),
-            });
+            // Every remaining vertex leads to a cycle, but may be outside it.
+            let mut next = vec![None; count];
+
+            for (from, to) in self.edges(fallback) {
+                if successors[to] > 0 {
+                    next[from] = Some(to);
+                }
+            }
+
+            let mut visited = vec![None; count];
+            let mut path = Vec::new();
+            let mut current = index;
+
+            while visited[current].is_none() {
+                visited[current] = Some(path.len());
+                path.push(current);
+                current = next[current].expect("remaining rule has a successor");
+            }
+
+            path.push(current);
+            return Err(self.cycle(&path[visited[current].unwrap()..]));
         }
 
         order.reverse();
         Ok(order)
+    }
+
+    fn cycle(&self, indices: &[usize]) -> BuildError {
+        let path = indices
+            .iter()
+            .map(|&index| {
+                let (plugin, rule) = self.entry(index);
+
+                if let Some(key) = rule.key() {
+                    return format!("{}/{}", key.plugin, key.name);
+                }
+
+                let label = rule
+                    .name()
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| format!("#{}", self.rules[index].local + 1));
+                format!("{}/{label}", plugin.description())
+            })
+            .collect();
+
+        BuildError::PrecedenceCycle {
+            phase: self.rule(indices[0]).phase(),
+            path,
+        }
     }
 
     /// Select an exact order satisfying all existing constraints atomically.
@@ -181,9 +223,8 @@ impl GrammarBuilder {
 
         for (from, to) in self.edges(self.fallback()?) {
             if positions[from] >= positions[to] {
-                return Err(BuildError::PrecedenceCycle {
-                    phase: self.rule(from).phase(),
-                });
+                // The requested order adds the reverse of the required edge.
+                return Err(self.cycle(&[from, to, from]));
             }
         }
 

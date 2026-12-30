@@ -160,7 +160,11 @@ impl<'a, P: RulePhase> PhaseOrder<'a, P> {
 
         for &rule in &rules {
             if rule == anchor {
-                return Err(BuildError::PrecedenceCycle { phase: P::PHASE });
+                let label = format!("{}/{}", rule.plugin, rule.name);
+                return Err(BuildError::PrecedenceCycle {
+                    phase: P::PHASE,
+                    path: vec![label.clone(), label],
+                });
             }
 
             self.position(rule)?;
