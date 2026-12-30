@@ -100,3 +100,46 @@ fn benchmark_pipeline_stages() {
         process(&parsed)
     });
 }
+
+#[test]
+#[ignore = "manual native binary benchmark; run in release mode"]
+fn benchmark_binary_documents() {
+    use traq_markdown_processing_service::binary::{REPLIES, decode, encode};
+
+    let parser = traq_markdown_grammar::Preset::TraqV1.parser();
+
+    for (name, source, iterations) in [
+        ("short", "hello".to_owned(), 25_000),
+        ("structure", "> **a** *b*\n\n".repeat(128), 200),
+        (
+            "payloads",
+            "1. [link](https://example.com \"title\") :stamp: `inline`\n\n".repeat(80),
+            200,
+        ),
+    ] {
+        let parsed = parser.parse_with_syntax(&source).unwrap();
+        let document = parsed.document();
+        let bytes = encode(document, true).unwrap();
+        assert_eq!(decode(&bytes).unwrap(), *document);
+
+        eprintln!(
+            "{name}: {} nodes, {} bytes",
+            document.node_count(),
+            bytes.len()
+        );
+
+        measure(&format!("{name} TFMB encode"), iterations, || {
+            encode(black_box(document), true).unwrap()
+        });
+
+        measure(&format!("{name} TFMB decode"), iterations, || {
+            decode(black_box(&bytes)).unwrap()
+        });
+
+        measure(&format!("{name} TFMR encode"), iterations, || {
+            REPLIES
+                .encode_with_syntax(black_box(&parsed), false)
+                .unwrap()
+        });
+    }
+}
