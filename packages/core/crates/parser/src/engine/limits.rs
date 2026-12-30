@@ -72,12 +72,12 @@ impl Budget {
 
     pub(super) fn finish_document(
         &mut self,
-        source: &str,
+        source: String,
         nodes: Vec<NodeInput>,
     ) -> Result<Document, ParseError> {
         let remaining_work = self.remaining_work();
 
-        let document = DocumentBuilder::from_nodes(source.into(), nodes)
+        let document = DocumentBuilder::from_nodes(source, nodes)
             .finish_with_limits(ValidationLimits {
                 nodes: self.limits.document.nodes.min(remaining_work),
                 ..self.limits.document

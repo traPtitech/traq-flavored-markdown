@@ -72,13 +72,12 @@ impl Parser {
         }
 
         let mut output = Output::new(self.limits, capture);
-        let mut state = ParseState::default();
 
         let children = match mode {
-            Mode::Inline => inline::parse(&view, rules, &mut output, &state)?,
-            Mode::Document => block::parse(&view, rules, &mut output, &mut state)?,
+            Mode::Inline => inline::parse(&view, rules, &mut output, &ParseState::default())?,
+            Mode::Document => block::parse(&view, rules, &mut output, &mut ParseState::default())?,
         };
 
-        output.finish(source, children)
+        output.finish(view.into_document_source(source), children)
     }
 }

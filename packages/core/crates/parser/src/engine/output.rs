@@ -87,7 +87,7 @@ impl Output {
 
     pub fn finish(
         mut self,
-        source: &str,
+        source: String,
         children: ParsedNodes,
     ) -> Result<ParsedSyntax, ParseError> {
         let document = self.budget.finish_document(source, children.nodes)?;
@@ -236,7 +236,7 @@ mod tests {
             })
             .unwrap();
 
-        let parsed = output.finish("ab", parsed).unwrap();
+        let parsed = output.finish("ab".into(), parsed).unwrap();
         let entries: Vec<_> = parsed
             .document()
             .nodes()

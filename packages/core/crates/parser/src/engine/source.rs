@@ -287,6 +287,17 @@ impl SourceView {
         )
     }
 
+    pub(super) fn into_document_source(self, original: &str) -> String {
+        // Normalization can change bytes even when the length stays the same.
+        if let Ok(backing) = Arc::try_unwrap(self.backing)
+            && backing.text == original
+        {
+            return backing.text;
+        }
+
+        original.to_owned()
+    }
+
     pub(super) fn span(&self, start: usize, end: usize) -> Span {
         debug_assert!(
             start <= end

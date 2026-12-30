@@ -11,6 +11,28 @@ struct ParentState(&'static str);
 struct OtherExtension(u32);
 
 #[test]
+fn document_source_reuses_only_unique_unchanged_backing() {
+    let original = "a\tb\nc";
+    let view = SourceView::new(original);
+    let allocation = view.text().as_ptr();
+    let source = view.into_document_source(original);
+
+    assert_eq!(source, original);
+    assert_eq!(source.as_ptr(), allocation);
+
+    let shared = SourceView::new(original);
+    let source = shared.clone().into_document_source(original);
+    assert_eq!(source, original);
+    assert_ne!(source.as_ptr(), shared.text().as_ptr());
+
+    for original in ["\r", "a\r\nb", "x\0y", "\r\n\r\n\0"] {
+        let view = SourceView::new(original);
+        assert_ne!(view.text(), original);
+        assert_eq!(view.into_document_source(original), original);
+    }
+}
+
+#[test]
 fn literal_checks_ranges_against_its_own_view() {
     let source = SourceView::new("日\t本");
     let ascii = SourceView::new("0123456789");
