@@ -1032,3 +1032,9 @@ test('known combinations replace partial edits in order of size then filter bit'
     complete: true
   })
 })
+
+test('complete classifications require a tag before encoding', () => {
+  expect(() => encodeClassification({ tags: [], complete: true })).toThrow(
+    /tag/
+  )
+})
