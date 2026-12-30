@@ -76,7 +76,10 @@ func TestInvalidGrammarKeys(t *testing.T) {
 
 	var missing *Plugin
 
-	for _, selection := range []Selection{nil, missing, Plugin(""), Plugin("core").Variant("")} {
+	for _, selection := range []Selection{
+		nil, missing, Plugin(""), Plugin("core").Variant(""),
+		Plugin("\xff"), Plugin("core").Variant("\xff"),
+	} {
 		if _, err := GrammarOf("example", selection); err == nil {
 			t.Fatal("invalid selection accepted at construction")
 		}
@@ -86,11 +89,15 @@ func TestInvalidGrammarKeys(t *testing.T) {
 		}
 	}
 
-	if _, err := GrammarOf(""); err == nil {
-		t.Fatal("accepted empty order")
+	for _, order := range []string{"", "\xff"} {
+		if _, err := GrammarOf(order); err == nil {
+			t.Fatalf("accepted invalid order %q", order)
+		}
 	}
 
-	for _, option := range []GrammarOption{nil, WithOrder(""), WithoutPlugin("")} {
+	for _, option := range []GrammarOption{
+		nil, WithOrder(""), WithoutPlugin(""), WithOrder("\xff"), WithoutPlugin("\xff"),
+	} {
 		_, err := base.Derive(WithPlugin(Plugin("added")), option)
 		var detail *Error
 		if !errors.As(err, &detail) || detail.Code != ErrorCodeInvalidGrammar {

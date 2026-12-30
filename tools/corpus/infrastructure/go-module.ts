@@ -1,8 +1,8 @@
 import path from 'node:path'
 
+import { publishedGoModule } from '../../workspace/go-workspace.ts'
 import { runProcess } from '../../workspace/infrastructure/process.ts'
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
-import { publishedGoModule } from '../../workspace/package-graph.ts'
 import { corpusRoot, repositoryRoot } from '../../workspace/paths.ts'
 
 const workerModule =

@@ -16,11 +16,11 @@ private fun resultsFrame(json: String): ByteArray {
     return header + results
 }
 
-internal fun decodeCandidates(
-    candidates: String,
+internal fun decodeTargets(
+    targets: String,
     source: String,
 ): ReferenceEmbeddingPlan {
-    val bytes = resultsFrame("""[{"candidates":[$candidates]}]""")
+    val bytes = resultsFrame("""[{"targets":[$targets]}]""")
     val frame = Native.binding.codec.decodeProjection(bytes, source, includeDocument = false, resultCount = 1)
 
     return decodeProtocol("reference candidates") {
@@ -88,8 +88,8 @@ class ProjectionCodecTest {
     @Test
     fun rejectsReferenceCandidatesWithMismatchedSourceOrEmptyRanges() {
         for (end in listOf(0, 4)) {
-            val candidate = """{"start":0,"end":$end,"kind":"user","name":"bob","raw":"@bob"}"""
-            assertFailsWith<ProtocolException> { decodeCandidates(candidate, "@ann") }
+            val candidate = """{"start":0,"raw":"@bob","prefixes":[{"end":$end,"name":"bob","kinds":["user"]}]}"""
+            assertFailsWith<ProtocolException> { decodeTargets(candidate, "@ann") }
         }
     }
 
@@ -142,8 +142,8 @@ class ProjectionCodecTest {
 
     @Test
     fun rejectsCandidateOffsetsInsideAMultibyteCharacter() {
-        val candidate = """{"start":1,"end":3,"kind":"user","name":"a","raw":"@a"}"""
-        assertFailsWith<ProtocolException> { decodeCandidates(candidate, "日") }
+        val candidate = """{"start":1,"raw":"@a","prefixes":[{"end":3,"name":"a","kinds":["user"]}]}"""
+        assertFailsWith<ProtocolException> { decodeTargets(candidate, "日") }
     }
 
     @Test

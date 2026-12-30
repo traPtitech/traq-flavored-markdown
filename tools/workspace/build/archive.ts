@@ -2,22 +2,37 @@ import path from 'node:path'
 
 import { $ } from 'bun'
 
-import { packageNames, packageRoot, repositoryRoot } from '../paths.ts'
+import { nodeContractsDirectory } from '../../../packages/runtimes/traq/scripts/node-contracts.ts'
+import { parserContractDirectory } from '../../../packages/sdk/scripts/parser-contract.ts'
+import { npmOwners } from '../descriptor.ts'
+import { corpusRoot, packageRoot, repositoryRoot } from '../paths.ts'
 
 const [archive, ...rest] = Bun.argv.slice(2)
 if (!archive || rest.length) {
   throw new Error('usage: bun tools/workspace/build/archive.ts <archive-path>')
 }
 
-const distributions = packageNames.map(name =>
-  path
-    .relative(repositoryRoot, path.join(packageRoot(name), 'dist'))
-    .replaceAll(path.sep, '/')
-)
+function archivePath(directory: string) {
+  const relative = path.relative(repositoryRoot, directory)
 
-// The assembly tests compare the runtime exports with the SDK's parser contract.
-const contracts = ['target/node-contracts', 'target/parser-contract']
+  if (
+    !relative ||
+    relative === '..' ||
+    relative.startsWith('..' + path.sep) ||
+    path.isAbsolute(relative)
+  ) {
+    throw new Error('Build output outside the repository: ' + directory)
+  }
 
-await $`tar -czf ${path.resolve(archive)} ${distributions} tools/corpus/dist ${contracts}`.cwd(
-  repositoryRoot
-)
+  return relative.replaceAll(path.sep, '/')
+}
+
+// Assembly tests consume the same contract exports as the binding generators.
+const outputs = [
+  ...npmOwners.map(name => path.join(packageRoot(name), 'dist')),
+  path.join(corpusRoot, 'dist'),
+  nodeContractsDirectory(),
+  parserContractDirectory()
+].map(archivePath)
+
+await $`tar -czf ${path.resolve(archive)} ${outputs}`.cwd(repositoryRoot)

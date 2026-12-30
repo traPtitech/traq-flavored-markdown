@@ -49,14 +49,13 @@ fn exported_contracts_preserve_local_definitions_and_operation_directions() {
 fn exported_types_cover_public_fixtures_and_roundtrip_the_native_tree() {
     let metadata = crate::node_metadata::export().unwrap().nodes;
 
-    let payloads: usize = traq_markdown_features::all()
-        .iter()
-        .map(|feature| feature.contract.payloads.len())
+    let payloads: usize = traq_markdown_grammar::feature_contracts()
+        .map(|feature| feature.payloads.len())
         .sum();
 
     assert_eq!(metadata.len(), payloads);
-    let commonmark = traq_markdown_grammar::presets::commonmark::parser();
-    let traq = traq_markdown_grammar::presets::traq::v1::parser();
+    let commonmark = traq_markdown_grammar::Preset::CommonMark.parser();
+    let traq = traq_markdown_grammar::Preset::TraqV1.parser();
     let mut count = 0;
 
     for (file, parser, directory) in [

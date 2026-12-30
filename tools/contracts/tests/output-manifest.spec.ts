@@ -72,6 +72,18 @@ test('output manifest rejects duplicate and escaping paths', () => {
   expect(() => plan.add('sdk', 'X.txt', 'x')).toThrow('Duplicate')
 })
 
+test('merging plans reserves normalized paths across package owners', () => {
+  const plugin = new OutputManifest().add(
+    'plugin-traq',
+    'nested/generated.ts',
+    'x'
+  )
+  const plan = new OutputManifest().merge(plugin)
+  expect(() => plan.add('sdk', 'Nested\\Generated.ts', 'y')).toThrow(
+    'Duplicate'
+  )
+})
+
 test('unmanaged files cannot be replaced or silently adopted', async () => {
   await withTempDirectory('manifest-unmanaged-', async root => {
     const pathA = path.join(root, 'a.txt')

@@ -43,3 +43,17 @@ test('build tasks prepare shared prerequisites exactly once and detect cycles', 
   tasks.set('contracts', { dependencies: ['ts'], run: async () => {} })
   await expect(runTasks(tasks, ['ts'])).rejects.toThrow('cycle')
 })
+
+test('invalid targets and cycles fail before earlier tasks can clean dist', async () => {
+  const completed: string[] = []
+  const tasks = new Map<string, Task>([
+    ['clean', { dependencies: [], run: async () => completed.push('clean') }],
+    ['cycle', { dependencies: ['clean', 'cycle'], run: async () => {} }]
+  ])
+
+  await expect(runTasks(tasks, ['clean', 'missing'])).rejects.toThrow(
+    'Unknown build task: missing'
+  )
+  await expect(runTasks(tasks, ['cycle'])).rejects.toThrow('cycle -> cycle')
+  expect(completed).toEqual([])
+})

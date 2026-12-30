@@ -3,6 +3,7 @@ import { TextSelection } from '@tiptap/pm/state'
 import { expect, it, vi } from 'vitest'
 
 import { createController } from '../../src/internal/controller.js'
+import { createDocumentLifetime } from '../../src/internal/documentLifetime.js'
 import { checkedDocumentRange } from '../../src/internal/input/coordinates.js'
 import { redoInput, undoInput } from '../../src/internal/input/history.js'
 import { createPasteQueue } from '../../src/internal/input/paste.js'
@@ -27,22 +28,22 @@ function setup() {
     isComposing: () => false
   }
 
+  const lifetime = createDocumentLifetime()
   const controller = createController({
     ...access,
-    documentKey: undefined,
-    generation: () => editor,
+    editor,
+    lifetime,
     singleLine: () => false,
     markdown: () => false,
     codec: referenceCodec
   })
-
-  controller.initialize()
 
   const pasteParts = vi.fn(controller.paste)
   const onError = vi.fn()
   const pastes = createPasteQueue<TestReference>({
     ...access,
     pasteParts,
+    createRequest: lifetime.createRequest,
     captureError: () => onError
   })
 

@@ -21,7 +21,7 @@ import {
   runtimeTraqRoot
 } from '../../../../tools/workspace/paths.ts'
 import { processingFiles } from '../../../sdk/scripts/codegen/processing.ts'
-import { extensionProtocolId } from '../../../sdk/scripts/contract-identity.ts'
+import { extensionProtocol } from '../../../sdk/scripts/contract-identity.ts'
 import { exportNativeAbi } from './native-abi.ts'
 import { nativeContractId } from './native-contract.ts'
 
@@ -97,19 +97,15 @@ export async function planTraqBindings(input: string) {
   }
 
   validateProjectionContracts(manifest)
-  const processingOperations = new Set(manifest.processingOperations)
-  const processingId = extensionProtocolId(manifest, processingOperations)
+  const {
+    id: processingId,
+    operations: selected,
+    exports
+  } = extensionProtocol(manifest, new Set(manifest.processingOperations))
   const operations = Object.fromEntries(
-    Object.entries(manifest.abi.operations)
-      .filter(([name]) => processingOperations.has(name))
-      .map(([name, op]) => [name, { name, ...op }])
+    Object.entries(selected).map(([name, op]) => [name, { name, ...op }])
   )
-  const exports = Object.fromEntries(
-    Object.values(operations).map(op => [
-      op.export,
-      manifest.abi.exports[op.export]!
-    ])
-  )
+  const nativeId = nativeContractId(manifest)
 
   const names = new Set<string>()
 
@@ -129,34 +125,34 @@ export async function planTraqBindings(input: string) {
   const schemas = Object.fromEntries(
     Object.entries(manifest.processing).filter(([name]) => names.has(name))
   )
+  const requests = [
+    'ParserOptions',
+    'ProcessorOptions',
+    'DocumentOutput',
+    'DocumentProjection'
+  ]
+  const embedding = [
+    'ReferenceEmbeddingPlan',
+    'ReferenceEmbeddingTarget',
+    'ReferenceEmbeddingPrefix',
+    'ReferenceKind'
+  ]
   const files = processingFiles(schemas, {
     goPackage: 'traqruntime',
     goRoots: roots,
-    goNames: {
-      ParserOptions: 'wireParserOptions',
-      ProcessorOptions: 'wireProcessorOptions',
-      DocumentOutput: 'wireDocumentOutput',
-      DocumentProjection: 'wireDocumentProjection',
-      ReferenceEmbeddingPlan: 'wireReferenceEmbeddingPlan',
-      ReferenceEmbeddingCandidate: 'wireReferenceEmbeddingCandidate',
-      ReferenceKind: 'wireReferenceKind'
-    }
+    goNames: Object.fromEntries(
+      [...requests, ...embedding].map(name => [name, 'wire' + name])
+    )
   })
+
   files.set(
     'kotlin/src/commonMain/kotlin/jp/traq/markdown/runtime/traq/GeneratedProcessing.kt',
     kotlinContracts('runtime.traq', Object.values(schemas), {
-      wireTypes: [
-        'ReferenceEmbeddingPlan',
-        'ReferenceEmbeddingCandidate',
-        'ReferenceKind'
-      ],
+      wireTypes: embedding,
       internal: [
         'MessageExtractorOptions',
         'PlainTextRendererOptions',
-        'ParserOptions',
-        'ProcessorOptions',
-        'DocumentOutput',
-        'DocumentProjection'
+        ...requests
       ]
     })
   )
@@ -168,7 +164,7 @@ export async function planTraqBindings(input: string) {
         '// Generated from the Rust wire contract. Do not edit.',
         'package jp.traq.markdown.runtime.traq'
       ),
-      `internal const val CONTRACT_ID = ${JSON.stringify(nativeContractId(manifest))}`,
+      `internal const val CONTRACT_ID = ${JSON.stringify(nativeId)}`,
       `internal const val MAX_ORIGIN_BYTES = ${originBytes}L`
     )
   )
@@ -179,7 +175,7 @@ export async function planTraqBindings(input: string) {
       '// Generated from the Rust wire contract. Do not edit.',
       lines(
         'pub(crate) const CONTRACT_ID: &str =',
-        `    ${JSON.stringify(nativeContractId(manifest))};`
+        `    ${JSON.stringify(nativeId)};`
       )
     )
   )

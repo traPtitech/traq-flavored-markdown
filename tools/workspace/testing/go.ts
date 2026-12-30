@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import { goModules } from '../package-graph.ts'
+import { goModules } from '../go-workspace.ts'
 import { repositoryRoot } from '../paths.ts'
 
 for (const module of goModules) {

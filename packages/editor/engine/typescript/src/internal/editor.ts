@@ -7,6 +7,7 @@ import { inputHistoryExtension } from './input/history.js'
 import { inputLifecycleExtension } from './input/lifecycle.js'
 import { referenceNode } from './input/referenceNode.js'
 import { createReferenceNormalizationExtension } from './input/referenceNormalization.js'
+import { asSingleLine, singleLinePlugin } from './input/singleLine.js'
 import { verticalCaretPlugin } from './input/verticalCaret.js'
 import { markdownExtension } from './markdown/extension.js'
 import {
@@ -55,15 +56,21 @@ export const inputExtensions = <R>({
     renderHTML: () => ['p', 0]
   }),
   Node.create({ name: 'text', group: 'inline' }),
-  referenceNode(label, isComposing, editText, mountReference),
-  ...(!singleLine
-    ? [
-        Extension.create({
-          name: 'verticalCaret',
-          addProseMirrorPlugins: () => [verticalCaretPlugin()]
-        })
-      ]
-    : []),
+  referenceNode(
+    label,
+    isComposing,
+    singleLine ? value => asSingleLine((editText ?? label)(value)) : editText,
+    mountReference
+  ),
+  singleLine
+    ? Extension.create({
+        name: 'singleLine',
+        addProseMirrorPlugins: () => [singleLinePlugin()]
+      })
+    : Extension.create({
+        name: 'verticalCaret',
+        addProseMirrorPlugins: () => [verticalCaretPlugin()]
+      }),
   inputHistoryExtension(isComposing, undoPending),
   inputLifecycleExtension,
   ...(markdown

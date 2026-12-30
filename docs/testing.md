@@ -26,20 +26,20 @@ reasoned `allow` when a shared file legitimately differs across build targets.
 
 ## Choose the smallest useful check
 
-| Change                     | Check                                                                    |
-| -------------------------- | ------------------------------------------------------------------------ |
-| Formatting-only change     | `bun run format:check`                                                   |
-| TypeScript implementation  | `bun run typecheck` and the relevant package test command                |
-| Rust contracts or grammar  | `bun run generate`, review generated files, then `bun run check`         |
-| Go or Wasm behavior        | Build first, then run the affected Go tests                              |
-| Go module dependencies     | `bun run check:go-mod-tidy`                                              |
-| Go module distribution     | `bun run check:go-consumer` after building the SDK                       |
-| Go concurrency             | `go -C packages/sdk/go test -race ./...` with a supported C compiler     |
-| Native Kotlin bindings     | [Gradle tests for JVM, Android, and iOS][kotlin-tests]                   |
-| Published API or packaging | `bun run check:package`                                                  |
-| Parser compatibility       | Fixture tests and, where appropriate, corpus comparison                  |
-| HTML, CSS, or viewer state | `bun run test:browser` after building all packages                       |
-| Browser editor or Vue      | `bun run test:editor`, `bun run test:vue` and `bun run test:vue:browser` |
+| Change                     | Check                                                                |
+| -------------------------- | -------------------------------------------------------------------- |
+| Formatting-only change     | `bun run format:check`                                               |
+| TypeScript implementation  | `bun run typecheck` and the relevant package test command            |
+| Rust contracts or grammar  | `bun run generate`, review generated files, then `bun run check`     |
+| Go or Wasm behavior        | Build first, then run the affected Go tests                          |
+| Go module dependencies     | `bun run check:go-mod-tidy`                                          |
+| Go module distribution     | `bun run check:go-consumer` after building the SDK                   |
+| Go concurrency             | `go -C packages/sdk/go test -race ./...` with a supported C compiler |
+| Native Kotlin bindings     | [Gradle tests for JVM, Android, and iOS][kotlin-tests]               |
+| Published API or packaging | `bun run check:package`                                              |
+| Parser compatibility       | Fixture tests and, where appropriate, corpus comparison              |
+| HTML, CSS, or viewer state | `bun run test:browser` after building all packages                   |
+| Browser editor or Vue      | `bun run check:editor` and `bun run test:vue:browser`                |
 
 [kotlin-tests]: ../packages/runtimes/traq/kotlin/README.md#build-and-test
 
@@ -91,15 +91,22 @@ private state next to the implementation.
 ## Resource-specific suites
 
 `bun run test:typescript` runs the unit, assembly, codegen, workspace and Wasm
-suites, followed by the editor engine and Vue tests. The Bun suite classifier
+suites, followed by the editor engine and Vue tests. The suite classifier
 in `tools/workspace/testing/suites.ts` uses include and exclude globs to declare
-the resources each suite needs. The runner checks that every discovered
-`.spec.ts` file matches exactly one suite before running tests. Keep package-level
+the resources each suite needs. The runner checks that each discovered
+`.spec.ts` and `.test.ts` file belongs to exactly one suite, even for a
+single-suite run. Playwright owns the Vue demo's browser tests. Keep package-level
 tests next to the package implementation. Put tests that assemble public packages in `tests/integration/typescript` or
 `tests/integration/go`, and package installation probes in
 `tests/package-consumer`. Choose the TypeScript suite according to the
 resources the test reads. CI also validates direct imports and workspace package
 exports in TypeScript tests and examples.
+
+Run `bun run build` once to prepare the runtime Wasm. While editing the
+TypeScript packages, `bun run check:editor` rebuilds their outputs before
+running the unit, Engine and Vue suites together. This keeps the Engine
+imported by Vue tests in sync with local changes. Repeat the full build
+after changes to Rust or generated contracts.
 
 Editor core tests run in the Bun unit suite. Engine and Vue `.test.ts` files
 run in separate Vitest projects using jsdom. Vue component tests share the
@@ -180,6 +187,7 @@ TypeScript packages before running the renderer benchmark.
 ```sh
 cargo test -p traq-markdown-wasm --release benchmark_pipeline_stages -- --ignored --nocapture
 cargo test --release -p traq-markdown-wire --lib benchmark_projection_slots -- --ignored --nocapture
+bun packages/runtimes/traq/scripts/benchmark-sdk.ts
 node packages/runtimes/traq/scripts/benchmark-source.ts
 node packages/runtimes/traq/scripts/benchmark-renderer.ts
 cd packages/core/go
@@ -188,8 +196,11 @@ go test ./ast -run '^$' -fuzz '^FuzzDocumentRoundtrip$' -fuzztime=30s
 ```
 
 The native benchmark measures parse, syntax capture, codec, and processing stages
-separately. The Node benchmark reports median elapsed time and V8 allocation
-per call on pre-parsed wide and deeply nested inputs. The Go transfer
+separately. The Bun SDK benchmark compares parsing with and without syntax
+capture. The Node benchmarks measure parsing across source shapes and rendering
+on pre-parsed trees. All three report median time per call and a checksum.
+Node also reports V8 allocation per call. Compare checksums for the same
+workload and sample counts before comparing timings. The Go transfer
 benchmark measures frame decoding, reuse with the original layout, conversion
 to another layout and validation against a receiving payload factory.
 Timings depend on the host.

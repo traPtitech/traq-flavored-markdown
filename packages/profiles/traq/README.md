@@ -2,7 +2,7 @@
 
 Rust defines three immutable grammar values shared by all four languages.
 The [CommonMark profile](../commonmark/crates/features/src/lib.rs) supplies
-the core and full CommonMark selections. The [traQ profile](crates/features/src/profiles.rs)
+the core and full CommonMark selections. The [traQ profile](crates/grammar/src/presets.rs)
 derives `v1` from CommonMark by removing HTML and adding extensions and traQ
 plugins. For example, `traq/spoiler` uses `!!` to delimit hidden text.
 

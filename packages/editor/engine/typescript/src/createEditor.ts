@@ -15,6 +15,7 @@ import {
 } from './internal/input/history.js'
 import { createPasteQueue } from './internal/input/paste.js'
 import { isIOS } from './internal/input/platform.js'
+import { assertSingleLine } from './internal/input/singleLine.js'
 import { createAnalysisAccess } from './internal/markdown/currentAnalysis.js'
 import { refreshMarkdown } from './internal/markdown/services.js'
 import { createMountSession } from './internal/mountSession.js'
@@ -26,6 +27,9 @@ export function createEditor<R = never>(
   options: CreateEditorOptions<R> = {}
 ): Editor<R> {
   const { config = {}, singleLine = false } = options
+  const initialSource = options.document?.source ?? ''
+  if (singleLine) assertSingleLine(initialSource)
+
   const references = config.references ?? plainText<R>()
   const { codec } = references
   let readOnly = options.readonly ?? false
@@ -52,6 +56,7 @@ export function createEditor<R = never>(
     readonly: () => readOnly || mountSession.disposed() || !lifetime.active(),
     singleLine: () => singleLine,
     captureError,
+    createRequest: lifetime.createRequest,
     generation,
     isComposing
   }
@@ -62,16 +67,10 @@ export function createEditor<R = never>(
     mount: () => mountSession.current
   })
 
-  const controller = createController<R>({
-    ...access,
-    codec,
-    documentKey: options.document?.key,
-    markdown
-  })
   const suggestions = createSuggestionController<R>({
     ...access,
     suggestions: config.suggestions,
-    confirm: controller.confirm
+    confirm: callback => controller.confirm(callback)
   })
 
   const inputEvents = createInputEventHandlers({
@@ -94,7 +93,7 @@ export function createEditor<R = never>(
       mountSession.events?.onKeyDown?.(event)
       return event.defaultPrevented || current !== generation()
     },
-    insertLineBreak: controller.commands.insertLineBreak,
+    insertLineBreak: options => controller.commands.insertLineBreak(options),
     startComposition: composition.start,
     endComposition: composition.end,
     hideSuggestions: suggestions.close,
@@ -104,10 +103,11 @@ export function createEditor<R = never>(
 
   const documentSession = createDocumentSession<R>({
     editor,
+    singleLine,
     mountSession,
     codec,
     lifetime,
-    invalidateEdits: controller.invalidate,
+    invalidateEdits: () => controller.invalidate(),
     closeSuggestions: suggestions.close,
     settleSuggestions: suggestions.settle,
     createPastes: () =>
@@ -119,18 +119,11 @@ export function createEditor<R = never>(
       composition.reset()
       inputEvents.reset()
     },
-    publish(key) {
+    publish() {
       analysis.reportFailure()
-      controller.open(key)
+      controller.open()
     }
   })
-
-  const hooks = {
-    afterMount,
-    beforeUnmount: documentSession.unmount,
-    startComposition: controller.invalidate,
-    settleComposition: documentSession.settleComposition
-  }
 
   const tiptap = new TiptapEditor({
     element: null,
@@ -148,7 +141,7 @@ export function createEditor<R = never>(
       normalize: references.normalize?.bind(references),
       mountReference: mountSession.mountReference
     }),
-    content: sourceToContent(options.document?.source ?? '', codec),
+    content: sourceToContent(initialSource, codec),
     editable: !readOnly,
     enableCoreExtensions: { keymap: false },
     enableInputRules: false,
@@ -211,6 +204,23 @@ export function createEditor<R = never>(
       if (current === generation()) mountSession.events?.onBlur?.()
     }
   })
+
+  const controller = createController<R>({
+    editor: tiptap,
+    codec,
+    lifetime,
+    singleLine: access.singleLine,
+    readonly: access.readonly,
+    isComposing,
+    markdown
+  })
+
+  const hooks = {
+    afterMount,
+    beforeUnmount: documentSession.unmount,
+    startComposition: controller.invalidate,
+    settleComposition: documentSession.settleComposition
+  }
 
   function afterMount() {
     mountSession.setRuntime({ markdown: markdown() })
@@ -290,15 +300,17 @@ export function createEditor<R = never>(
       redoInput(tiptap.view),
     dispose() {
       if (mountSession.disposed()) return
-      mountSession.dispose()
-      documentSession.dispose()
-      controller.dispose()
-      suggestions.dispose()
-      tiptap.destroy()
+      try {
+        mountSession.dispose()
+      } finally {
+        documentSession.dispose()
+        controller.dispose()
+        suggestions.dispose()
+        tiptap.destroy()
+      }
     }
   }
 
-  controller.initialize()
   if (options.onError) lifetime.errors.subscribe(options.onError.bind(options))
   if (options.onChange) controller.subscribe(options.onChange.bind(options))
 

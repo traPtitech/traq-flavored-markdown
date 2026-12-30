@@ -1,6 +1,7 @@
 package ast
 
 import (
+	"math"
 	"strings"
 	"unicode/utf8"
 )
@@ -14,7 +15,11 @@ type SourceEdit struct {
 }
 
 func NewSourceText(source string) (SourceText, error) {
-	if err := ValidateSource(source); err != nil {
+	if uint64(len(source)) > math.MaxUint32 {
+		return SourceText{}, invalid("$.source", "source exceeds the span offset range")
+	}
+
+	if err := validateSourceEncoding(source); err != nil {
 		return SourceText{}, err
 	}
 
@@ -61,12 +66,16 @@ func (s SourceText) Replace(edits []SourceEdit) (string, error) {
 	return output.String(), nil
 }
 
-// ValidateSource checks the source byte limit and UTF-8 encoding.
+// ValidateSource checks the document byte limit and UTF-8 encoding.
 func ValidateSource(source string) error {
 	if len(source) > maxSourceBytes {
 		return limit("$.source", "source_bytes", maxSourceBytes, uint64(len(source)))
 	}
 
+	return validateSourceEncoding(source)
+}
+
+func validateSourceEncoding(source string) error {
 	if !utf8.ValidString(source) {
 		return invalidUTF8("$.source", "invalid UTF-8")
 	}

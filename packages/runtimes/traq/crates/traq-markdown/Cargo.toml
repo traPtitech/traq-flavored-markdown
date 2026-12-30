@@ -11,7 +11,7 @@ markdown-commonmark-contracts.workspace = true
 markdown-extensions-contracts.workspace = true
 markdown-output.workspace = true
 markdown-traq-contracts.workspace = true
-traq-markdown-grammar = { path = "../grammar" }
+traq-markdown-grammar.workspace = true
 traq-markdown-processing.workspace = true
 
 [lints]

@@ -155,7 +155,7 @@ describe('paste reservations', () => {
     const changes = vi.fn()
     editor.onChange(changes)
     const finish = Promise.withResolvers<void>()
-    const edit = editor.edit(async draft => {
+    const edit = editor.editAsync(async draft => {
       draft.insert('stale')
       await finish.promise
       expect(draft.signal.aborted).toBe(true)

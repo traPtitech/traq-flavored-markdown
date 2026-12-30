@@ -3,40 +3,15 @@ import { assertSynchronous } from '@traq-flavored-markdown/core/validation'
 
 import type { DocumentOutput } from '../generated/projection.js'
 import type { Output } from './api.js'
-import type { WasmProjection } from './native.js'
-
-export type Step =
-  | { kind: 'ast'; schema: DocumentSchema; syntax: boolean }
-  | { kind: 'native'; projection: WasmProjection<unknown> }
-  | { kind: 'map'; input: Step; transform: (value: unknown) => unknown }
-  | { kind: 'combine'; entries: [string, Step][] }
-
-const steps = new WeakMap<object, Step>()
-
-export function stepOf(output: object): Step {
-  const step = steps.get(output)
-  if (!step) throw new TypeError('Expected an Output')
-  return step
-}
-
-export function defineOutput<T, Methods extends object>(
-  step: Step,
-  methods: Methods
-): Output<T> & Methods {
-  const output = Object.freeze({
-    ...methods,
-    map(transform: (value: unknown) => unknown) {
-      if (typeof transform !== 'function') {
-        throw new TypeError('Expected a synchronous output transform')
-      }
-
-      return defineOutput({ kind: 'map', input: step, transform }, {})
-    }
-  }) as Output<T> & Methods
-
-  steps.set(output, step)
-  return output
-}
+import {
+  type OutputSession,
+  type ProjectionReply,
+  type RequestedDocument,
+  decodeProjections,
+  prepareJobs,
+  readProjections
+} from './native.js'
+import { type Step, type WasmProjection, stepOf } from './output-step.js'
 
 interface Evaluation {
   readonly values: readonly unknown[]
@@ -110,8 +85,19 @@ export function planOutput<T>(output: Output<T>, schema: DocumentSchema) {
     get document(): DocumentOutput {
       return document
     },
-    native,
-    finish(nativeResults: readonly unknown[], document?: Document): T {
+    prepare(session: OutputSession, target: 'parser' | 'processor') {
+      return prepareJobs(session, native, target)
+    },
+    read(value: unknown, requested?: RequestedDocument) {
+      return readProjections(value, native.length, requested)
+    },
+    // Extension decoders and transforms may reenter the session once the reply is owned.
+    finish(
+      operation: string,
+      source: string,
+      { parts, document }: ProjectionReply
+    ): T {
+      const nativeResults = decodeProjections(operation, source, native, parts)
       const values: unknown[] = []
       const call = { values, nativeResults, document }
 
