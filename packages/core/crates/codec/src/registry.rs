@@ -31,13 +31,15 @@ impl Codec {
         self.entries.contains_key(&id)
     }
 
-    pub fn decode_payload(&self, name: &str, value: serde_json::Value) -> Result<AnyPayload> {
-        let entry = self
-            .names
+    fn contract(&self, name: &str) -> Result<&Entry> {
+        self.names
             .get(name)
             .and_then(|id| self.entries.get(id))
-            .ok_or_else(|| Error::new(ErrorKind::UnknownContract { name: name.into() }))?;
+            .ok_or_else(|| Error::new(ErrorKind::UnknownContract { name: name.into() }))
+    }
 
+    pub fn decode_payload(&self, name: &str, value: serde_json::Value) -> Result<AnyPayload> {
+        let entry = self.contract(name)?;
         Ok((entry.from_value)(value)?)
     }
 
@@ -122,12 +124,7 @@ impl Codec {
 
     pub fn decode_with_limits(&self, json: &[u8], limits: CodecLimits) -> Result<Document> {
         crate::receive::decode(json, limits, &|name, mut fields| {
-            let entry = self
-                .names
-                .get(name)
-                .and_then(|id| self.entries.get(id))
-                .ok_or_else(|| Error::new(ErrorKind::UnknownContract { name: name.into() }))?;
-
+            let entry = self.contract(name)?;
             let raw = fields.take("data")?;
             fields.end()?;
             Ok((entry.decode)(Deserialize::deserialize(raw)?)?)
