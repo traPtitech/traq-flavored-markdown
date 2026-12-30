@@ -13,6 +13,25 @@ class SourceTextTest {
     }
 
     @Test
+    fun asciiOffsetsMatchEveryBoundaryAndBytesAreIndependent() {
+        val source = SourceText("abc\r\n\u0000")
+        source.bytes().fill(0)
+        assertEquals("bc\r", source.slice(Span(1, 4)))
+        assertEquals(source.text, source.bytes().decodeToString())
+
+        for (offset in 0..source.byteLength) {
+            assertEquals(offset, source.utf16Offset(offset))
+            assertEquals(offset, source.byteOffset(offset))
+        }
+
+        for (offset in listOf(-1, source.byteLength + 1)) {
+            assertFalse(source.isBoundary(offset))
+            assertFailsWith<ValidationError> { source.utf16Offset(offset) }
+            assertFailsWith<ValidationError> { source.byteOffset(offset) }
+        }
+    }
+
+    @Test
     fun indexesOriginalUtf8AndKotlinStringBoundaries() {
         val text = "\uFEFFé\r\n\u0000😀日"
         val source = SourceText(text)
