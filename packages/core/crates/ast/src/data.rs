@@ -80,11 +80,9 @@ impl std::fmt::Display for PayloadError {
 
 impl std::error::Error for PayloadError {}
 
-trait Payload: Debug + Send + Sync {
-    fn any(&self) -> &dyn Any;
-    fn any_mut(&mut self) -> &mut dyn Any;
+trait Payload: Any + Debug + Send + Sync {
     fn copy(&self) -> Box<dyn Payload>;
-    fn equals(&self, other: &dyn Payload) -> bool;
+    fn equals(&self, other: &dyn Any) -> bool;
     fn validate(&self, children: &[NodeInput]) -> Result<(), PayloadError>;
     fn type_name(&self) -> &'static str;
     fn node_structure(&self) -> &'static NodeStructure;
@@ -92,20 +90,12 @@ trait Payload: Debug + Send + Sync {
 }
 
 impl<T: NodeData> Payload for T {
-    fn any(&self) -> &dyn Any {
-        self
-    }
-
-    fn any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-
     fn copy(&self) -> Box<dyn Payload> {
         Box::new(self.clone())
     }
 
-    fn equals(&self, other: &dyn Payload) -> bool {
-        other.any().downcast_ref::<T>() == Some(self)
+    fn equals(&self, other: &dyn Any) -> bool {
+        other.downcast_ref::<T>() == Some(self)
     }
 
     fn validate(&self, children: &[NodeInput]) -> Result<(), PayloadError> {
@@ -137,16 +127,18 @@ impl AnyPayload {
     }
 
     pub fn downcast_ref<T: NodeData>(&self) -> Option<&T> {
-        self.0.any().downcast_ref()
+        let payload: &dyn Any = self.0.as_ref();
+        payload.downcast_ref()
     }
 
     pub fn downcast_mut<T: NodeData>(&mut self) -> Option<&mut T> {
-        self.0.any_mut().downcast_mut()
+        let payload: &mut dyn Any = self.0.as_mut();
+        payload.downcast_mut()
     }
 
     /// Process-local lookup key. Never use this as a persisted contract name.
     pub fn payload_type_id(&self) -> TypeId {
-        self.0.any().type_id()
+        self.0.as_ref().type_id()
     }
 
     pub fn validate(&self, children: &[NodeInput]) -> Result<(), PayloadError> {
