@@ -1,4 +1,5 @@
-import { Document } from '@traq-flavored-markdown/core/spi'
+import { createDocumentSchema } from '@traq-flavored-markdown/core'
+import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
 import {
@@ -6,6 +7,8 @@ import {
   parserHandle,
   processorHandle
 } from '../../src/runtime/execution.js'
+
+const opaqueSchema = createDocumentSchema().withUnknownNodes()
 
 function expectDisposed(operation: string, call: () => unknown) {
   expect(call).toThrow(expect.objectContaining({ code: 'disposed', operation }))
@@ -32,7 +35,10 @@ test('disposal detaches the parser before a reentrant or failing release', () =>
 })
 
 test('closing a processor during validation stops further host work', () => {
-  const document = new Document({ source: '', children: [] })
+  const document = createDocument({
+    input: { source: '', children: [] },
+    schema: opaqueSchema
+  })
   let releases = 0
   let completed = false
   const processor = processorHandle(

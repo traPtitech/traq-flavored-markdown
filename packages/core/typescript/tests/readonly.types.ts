@@ -1,4 +1,4 @@
-import { Document } from '../src/document.js'
+import type { Document } from '../src/document.js'
 import { defineNode } from '../src/nodes.js'
 import type { Handler } from '../src/renderer/types.js'
 import { createDocumentSchema } from '../src/schema.js'
@@ -78,16 +78,12 @@ export function schemaTypes() {
   }
 
   // @ts-expect-error Specific node unions require their validating schema.
-  new Document<{ kind: 'text'; data: string }>({
-    source: '',
-    children: []
+  createDocument<{ kind: 'text'; data: string }>({
+    input: { source: '', children: [] }
   })
 
-  new Document<{ kind: 'text'; data: string }>(
-    { source: '', children: [] },
-    // @ts-expect-error Limits cannot replace a specific node union's schema.
-    {}
-  )
+  // @ts-expect-error Schema views reuse ownership through withSchema.
+  createDocument({ input: document, schema: createDocumentSchema() })
 
   // @ts-expect-error Open schemas must widen their node union through withUnknownNodes.
   createDocumentSchema({ definitions: [text], unknown: 'preserve' })

@@ -299,3 +299,44 @@ export function snapshotDocument(
     records
   }
 }
+
+export function checkSnapshotLimits(
+  snapshot: DocumentSnapshot,
+  limits: Readonly<DocumentLimits>
+) {
+  const bound = readDocumentLimits(limits)
+  const { source, records, payloadBytes, depth } = snapshot
+
+  if (source.byteLength > bound.sourceBytes) {
+    throw new DocumentValidationError('Document source byte limit', {
+      path: '$.source',
+      resource: 'source_bytes',
+      limit: bound.sourceBytes,
+      actual: source.byteLength
+    })
+  }
+
+  if (records.length > bound.nodes) {
+    throw new DocumentValidationError('Document node limit', {
+      resource: 'nodes',
+      limit: bound.nodes,
+      actual: records.length
+    })
+  }
+
+  if (depth > bound.depth) {
+    throw new DocumentValidationError('Document depth limit', {
+      resource: 'depth',
+      limit: bound.depth,
+      actual: depth
+    })
+  }
+
+  if (payloadBytes > bound.payloadBytes) {
+    throw new DocumentValidationError('Document payload byte limit exceeded', {
+      resource: 'payload_bytes',
+      limit: bound.payloadBytes,
+      actual: payloadBytes
+    })
+  }
+}

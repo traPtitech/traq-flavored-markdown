@@ -1,4 +1,9 @@
-import { Document, ancestorsOf, siblingIndex } from '../document.js'
+import {
+  type Document,
+  ancestorsOf,
+  isDocument,
+  siblingIndex
+} from '../document.js'
 import { RenderCache } from './cache.js'
 import {
   type Html,
@@ -125,7 +130,7 @@ export function createRenderer(
   const { handlers, requiredContracts } = configureHandlers(configure)
 
   function render(context: Document, plan: RenderPlan = {}) {
-    if (!(context instanceof Document)) {
+    if (!isDocument(context)) {
       throw new TypeError('Expected a validated document')
     }
 

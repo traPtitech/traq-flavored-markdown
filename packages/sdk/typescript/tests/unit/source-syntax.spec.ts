@@ -1,12 +1,13 @@
 import {
+  type Document,
   createDocumentSchema,
   defineNode,
   documentLimits
 } from '@traq-flavored-markdown/core'
 import {
-  Document,
   FlatInput,
-  createDocument
+  createDocument,
+  isDocument
 } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
@@ -62,7 +63,7 @@ test('a syntax document owns the nodes, facts and detached markers together', ()
   const node = plain.nodeAt(1)
   const facts = parsed.syntaxFor(node)
 
-  expect(parsed).toBeInstanceOf(Document)
+  expect(isDocument(parsed)).toBe(true)
   expect(parsed.withSchema(schema)).toBe(parsed)
   const checked = parsed.withSchema(schema.withUnknownNodes())
   expect(checked).not.toBe(parsed)

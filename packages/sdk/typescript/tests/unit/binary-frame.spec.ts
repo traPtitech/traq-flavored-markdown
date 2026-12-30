@@ -2,7 +2,7 @@ import {
   createDocumentSchema,
   documentLimits
 } from '@traq-flavored-markdown/core'
-import { Document, createDocument } from '@traq-flavored-markdown/core/spi'
+import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { ByteBudget } from '@traq-flavored-markdown/core/validation'
 import { expect, test } from 'bun:test'
 
@@ -17,6 +17,8 @@ import { compileLayout } from '../../src/runtime/binary/layout.js'
 import { readReply } from '../../src/runtime/binary/reply.js'
 import { createRequestCodecs } from '../../src/runtime/operation-codecs.js'
 
+const opaqueSchema = createDocumentSchema().withUnknownNodes()
+
 test('a runtime shares a lazy frame between the input and its validated view', () => {
   const schema = createDocumentSchema().withUnknownNodes()
   const limits = {
@@ -29,9 +31,12 @@ test('a runtime shares a lazy frame between the input and its validated view', (
   const codecs = () =>
     createRequestCodecs(schema, { limits, layout }, documentLimits)
   const first = codecs()
-  const input = new Document({
-    source: 'ab',
-    children: [{ kind: 'text', span: { start: 0, end: 2 }, data: 'ab' }]
+  const input = createDocument({
+    input: {
+      source: 'ab',
+      children: [{ kind: 'text', span: { start: 0, end: 2 }, data: 'ab' }]
+    },
+    schema: opaqueSchema
   })
 
   const view = first.validateDocument(input)
@@ -41,9 +46,12 @@ test('a runtime shares a lazy frame between the input and its validated view', (
   expect(first.encode('document', input)).toBe(frame)
   expect(codecs().encode('document', input)).not.toBe(frame)
 
-  const hostOnly = new Document({
-    source: 'ab',
-    children: [{ kind: 'unknown', span: { start: 0, end: 2 }, data: 'ab' }]
+  const hostOnly = createDocument({
+    input: {
+      source: 'ab',
+      children: [{ kind: 'unknown', span: { start: 0, end: 2 }, data: 'ab' }]
+    },
+    schema: opaqueSchema
   })
   const validated = first.validateDocument(hostOnly)
   expect(() => first.encode('document', validated)).toThrow(

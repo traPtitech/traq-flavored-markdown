@@ -1,4 +1,8 @@
-import { type SnapshotRecord, nodePathAt } from './document/snapshot.js'
+import {
+  type DocumentSnapshot,
+  type SnapshotRecord,
+  nodePathAt
+} from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
 import {
   type NodeDefinition,
@@ -8,6 +12,8 @@ import {
   validateStructure
 } from './nodes.js'
 import type { DeepReadonly, NodeVariant } from './tree.js'
+
+const validating = new WeakSet<DocumentSnapshot>()
 
 interface SchemaOptions<Definition extends NodeDefinition> {
   readonly definitions: Iterable<Definition>
@@ -109,18 +115,32 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
 
   static validateSnapshot(
     schema: DocumentSchema,
-    records: readonly SnapshotRecord[],
+    snapshot: DocumentSnapshot,
     previous?: DocumentSchema
   ): void {
-    const definitions = schema.#definitions
-    if (previous) schema.#assertCompatible(previous)
+    if (validating.has(snapshot)) {
+      throw new DocumentValidationError('Document validation is not reentrant')
+    }
+
+    validating.add(snapshot)
+
+    try {
+      if (previous) schema.#assertCompatible(previous)
+      schema.#validateRecords(snapshot.records)
+    } finally {
+      validating.delete(snapshot)
+    }
+  }
+
+  #validateRecords(records: readonly SnapshotRecord[]) {
+    const definitions = this.#definitions
 
     for (let id = 0; id < records.length; id++) {
       const { node, parent } = records[id]!
       const definition = definitions.get(node.kind)
 
       if (!definition) {
-        if (schema.#unknown === 'reject') {
+        if (this.#unknown === 'reject') {
           throw new DocumentValidationError('Unknown node kind: ' + node.kind, {
             path: nodePathAt(records, id),
             span: node.span

@@ -6,8 +6,10 @@ import {
   defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
-import { Document, createDocument } from '@traq-flavored-markdown/core/spi'
+import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
+
+const opaqueSchema = createDocumentSchema().withUnknownNodes()
 
 const text = defineNode({
   kind: 'text',
@@ -106,10 +108,14 @@ test('fallback text is escaped once and rendering requires a validated contract'
     () => undefined,
     value => '[' + value + ']'
   )
-  expect(fallback.render(new Document(raw))).toBe('[&lt;x&gt;]')
-  expect(() => createRenderer(basic).render(new Document(raw))).toThrow(
-    /requires a document schema/
-  )
+  expect(
+    fallback.render(createDocument({ input: raw, schema: opaqueSchema }))
+  ).toBe('[&lt;x&gt;]')
+  expect(() =>
+    createRenderer(basic).render(
+      createDocument({ input: raw, schema: opaqueSchema })
+    )
+  ).toThrow(/requires a document schema/)
   expect(() => createRenderer(basic).render(raw as never)).toThrow(/validated/)
   expect(() =>
     createRenderer(handlers => handlers.add(text, () => 42 as never)).render(

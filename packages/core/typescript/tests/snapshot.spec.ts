@@ -1,11 +1,14 @@
+import { createDocumentSchema } from '@traq-flavored-markdown/core'
 import { documentLimits } from '@traq-flavored-markdown/core'
 import {
-  Document,
   FlatInput,
   type FlatRecord,
-  type NodeInput
+  type NodeInput,
+  createDocument
 } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
+
+const opaqueSchema = createDocumentSchema().withUnknownNodes()
 
 const node = (start = 0, end = 0) => ({
   kind: 'part',
@@ -28,17 +31,20 @@ function inputs(children: NodeInput[]) {
 test('flat snapshots reuse validated text and still enforce each document limit', () => {
   const input = new FlatInput('猫😀', [])
   const text = FlatInput.sourceText(input)
-  expect(new Document(input).source).toBe(text)
+  expect(createDocument({ input, schema: opaqueSchema }).source).toBe(text)
 
-  expect(
-    () =>
-      new Document(input, {
-        limits: { ...documentLimits, sourceBytes: 6 }
-      })
+  expect(() =>
+    createDocument({
+      input,
+      schema: opaqueSchema,
+      limits: { ...documentLimits, sourceBytes: 6 }
+    })
   ).toThrow(/source byte limit/)
 
   Object.defineProperty(input, 'source', { value: 'new' })
-  expect(new Document(input).source.text).toBe('new')
+  expect(createDocument({ input, schema: opaqueSchema }).source.text).toBe(
+    'new'
+  )
   expect(text.text).toBe('猫😀')
 })
 
@@ -46,7 +52,7 @@ test('tree and flat readers share depth, node and cumulative payload budgets', (
   const limits = { depth: 2, nodes: 3, payloadBytes: 6, sourceBytes: 5 }
 
   for (const input of inputs([node(0, 3), node(3, 4)])) {
-    const document = new Document(input, { limits })
+    const document = createDocument({ input, schema: opaqueSchema, limits })
     expect(document.nodeCount).toBe(3)
     expect(document.subtreeEnd(document.nodeAt(0))).toBe(3)
     expect(document.parentOf(document.nodeAt(2))).toBe(document.nodeAt(0))
@@ -59,9 +65,12 @@ test('tree and flat readers share depth, node and cumulative payload budgets', (
       ['payloadBytes', 'payload_bytes'],
       ['sourceBytes', 'source_bytes']
     ] as const) {
-      expect(
-        () =>
-          new Document(input, { limits: { ...limits, [key]: limits[key] - 1 } })
+      expect(() =>
+        createDocument({
+          input,
+          schema: opaqueSchema,
+          limits: { ...limits, [key]: limits[key] - 1 }
+        })
       ).toThrow(expect.objectContaining({ code: 'resource_limit', resource }))
     }
   }
@@ -77,7 +86,9 @@ test('tree and flat readers reject invalid spans and shared node identities', ()
     [[shared, shared], /tree/]
   ] as const) {
     for (const input of inputs([...children])) {
-      expect(() => new Document(input)).toThrow(reason)
+      expect(() => createDocument({ input, schema: opaqueSchema })).toThrow(
+        reason
+      )
     }
   }
 })
@@ -94,7 +105,7 @@ test('deep documents are bounded by the configured depth independently of the ca
   }
 
   for (const input of [{ source: '', children }, new FlatInput('', records)]) {
-    const document = new Document(input, { limits })
+    const document = createDocument({ input, schema: opaqueSchema, limits })
     expect(document.nodeCount).toBe(depth)
     expect(document.subtreeEnd(document.nodeAt(0))).toBe(depth)
   }
@@ -111,7 +122,9 @@ test('oversized arrays fail the node budget before reading any entries', () => {
     },
     new FlatInput('', new Array<FlatRecord>(size))
   ]) {
-    expect(() => new Document(input)).toThrow(/node limit/)
+    expect(() => createDocument({ input, schema: opaqueSchema })).toThrow(
+      /node limit/
+    )
   }
 })
 
@@ -126,7 +139,7 @@ test('flat rows stay inside the active subtree and keep the immediate parent', (
       { node: node(), parent: -1, end: 3 }
     ])
 
-    expect(() => new Document(input)).toThrow(
+    expect(() => createDocument({ input, schema: opaqueSchema })).toThrow(
       expect.objectContaining({ path: '$.children[0].children[0]' })
     )
   }
@@ -154,7 +167,9 @@ test('flat input fields and array entries never invoke accessors', () => {
       { ...row, node: Object.defineProperty(node(), 'data', descriptor) }
     ])
   ]) {
-    expect(() => new Document(input)).toThrow(/accessors/)
+    expect(() => createDocument({ input, schema: opaqueSchema })).toThrow(
+      /accessors/
+    )
   }
 
   expect(reads).toBe(0)

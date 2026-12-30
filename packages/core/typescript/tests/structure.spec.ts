@@ -4,13 +4,11 @@ import {
   documentLimits
 } from '@traq-flavored-markdown/core'
 import type { NodeStructure } from '@traq-flavored-markdown/core'
-import {
-  Document,
-  FlatInput,
-  createDocument
-} from '@traq-flavored-markdown/core/spi'
+import { FlatInput, createDocument } from '@traq-flavored-markdown/core/spi'
 import type { NodeInput as Node } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
+
+const opaqueSchema = createDocumentSchema().withUnknownNodes()
 
 const valid = () => true
 
@@ -95,10 +93,10 @@ const node = (kind: string, children?: Node[], data: unknown = {}): Node => ({
 })
 
 const context = (children: Node[]) =>
-  new Document(
-    { source: '', children },
-    { schema: createDocumentSchema({ definitions }).withUnknownNodes() }
-  )
+  createDocument({
+    input: { source: '', children },
+    schema: createDocumentSchema({ definitions }).withUnknownNodes()
+  })
 
 test('child sequences support multiple prefix entries without an arity constraint', () => {
   const sequence = defineNode({
@@ -111,8 +109,8 @@ test('child sequences support multiple prefix entries without an arity constrain
   })
 
   const check = (kinds: string[]) =>
-    new Document(
-      {
+    createDocument({
+      input: {
         source: '',
         children: [
           node(
@@ -121,12 +119,10 @@ test('child sequences support multiple prefix entries without an arity constrain
           )
         ]
       },
-      {
-        schema: createDocumentSchema({
-          definitions: [sequence]
-        }).withUnknownNodes()
-      }
-    )
+      schema: createDocumentSchema({
+        definitions: [sequence]
+      }).withUnknownNodes()
+    })
 
   expect(() => check(['first', 'second'])).not.toThrow()
   expect(() => check(['first', 'second', 'rest', 'rest'])).not.toThrow()
@@ -189,7 +185,7 @@ test('tree and flat inputs require a known direct parent even in an open schema'
     ])
 
     for (const input of [tree, flat]) {
-      const opaque = new Document(input)
+      const opaque = createDocument({ input, schema: opaqueSchema })
 
       if (kind === 'list') {
         expect(() => createDocument({ schema, input })).not.toThrow()
@@ -296,7 +292,8 @@ test('custom nodes declare roles and conflicting declarations do not poison a co
     }
   })
 
-  const context = new Document(input, {
+  const context = createDocument({
+    input,
     schema: createDocumentSchema({
       definitions: [...definitions, custom]
     }).withUnknownNodes()
@@ -363,10 +360,10 @@ test('all source nodes are snapshotted before a user validator executes', () => 
     structure: definitions[1]!.structure
   })
 
-  const context = new Document(
-    { source: '', children: [parent] },
-    { schema: createDocumentSchema({ definitions: [mutate, definitions[0]!] }) }
-  )
+  const context = createDocument({
+    input: { source: '', children: [parent] },
+    schema: createDocumentSchema({ definitions: [mutate, definitions[0]!] })
+  })
 
   expect(context.children[0]!.children!.map(node => node.kind)).toEqual([
     'text'
@@ -404,10 +401,10 @@ test('definition metadata is copied and mutable structural definitions are reval
     }
   }
 
-  const context = new Document(
-    { source: '', children: [node('text')] },
-    { schema: createDocumentSchema({ definitions: [external] }) }
-  )
+  const context = createDocument({
+    input: { source: '', children: [node('text')] },
+    schema: createDocumentSchema({ definitions: [external] })
+  })
 
   context.withSchema(createDocumentSchema({ definitions: [external] }))
   expect(calls).toBe(2)
@@ -418,35 +415,24 @@ test('definition metadata is copied and mutable structural definitions are reval
   ).toThrow(/payload/)
 })
 
-test('a derived document cannot hide records from schema or limit checks', () => {
-  class FilteredDocument extends Document {
-    override walk() {
-      return super.walk([])
-    }
-
-    override get nodeCount() {
-      return 0
-    }
-  }
-
+test('schema and limit checks cover every record of an existing snapshot', () => {
   const input = { source: '', children: [node('wrapper', [node('unknown')])] }
   const schema = createDocumentSchema({
     definitions: [defineNode({ kind: 'wrapper', data: valid })]
   })
 
-  expect(() => new FilteredDocument(input, { schema })).toThrow(
+  const document = createDocument({ input, schema: opaqueSchema })
+  expect(() => document.withSchema(schema)).toThrow(
     expect.objectContaining({
       path: '$.children[0].children[0]',
       nodePath: [0, 0]
     })
   )
 
-  const filtered = new FilteredDocument(input)
   expect(() =>
-    createDocument({
-      input: filtered,
-      schema: schema.withUnknownNodes(),
-      limits: { ...documentLimits, nodes: 1 }
+    document.withSchema(schema.withUnknownNodes(), {
+      ...documentLimits,
+      nodes: 1
     })
   ).toThrow(expect.objectContaining({ resource: 'nodes', limit: 1, actual: 2 }))
 })
@@ -454,7 +440,10 @@ test('a derived document cannot hide records from schema or limit checks', () =>
 test('explicit locations keep the full path and ordered, immutable ancestors', () => {
   const first = node('paragraph', [node('text')])
   const second = node('paragraph', [node('text'), node('text')])
-  const document = new Document({ source: '', children: [first, second] })
+  const document = createDocument({
+    input: { source: '', children: [first, second] },
+    schema: opaqueSchema
+  })
   const root = document.children[1]!
   const location = document.location(root.children[1]!)
 
@@ -468,32 +457,26 @@ test('explicit locations keep the full path and ordered, immutable ancestors', (
   expect(document.location(root).path).toBe('$.children[1]')
 })
 
-test('parent constraints and diagnostics use the stored tree even in a derived view', () => {
-  class ProjectedDocument extends Document {
-    override parentOf() {
-      return this.nodeAt(0)
-    }
-
-    override location(): never {
-      throw new Error('Location is unavailable in this view')
-    }
-  }
-
+test('parent constraints and diagnostics follow the stored tree on revalidation', () => {
   const schema = createDocumentSchema({ definitions })
   const input = {
     source: '',
     children: [node('list', [node('item')]), node('item')]
   }
 
-  expect(() => new ProjectedDocument(input, { schema })).toThrow(
+  const document = createDocument({ input, schema: opaqueSchema })
+  expect(() => document.withSchema(schema)).toThrow(
     expect.objectContaining({ path: '$.children[1]', nodePath: [1] })
   )
 })
 
 test('reentrant validators cannot drop a structure while leaving its cached identity', () => {
-  const context = new Document({
-    source: '',
-    children: [node('trigger'), node('parent', [node('custom')])]
+  const context = createDocument({
+    input: {
+      source: '',
+      children: [node('trigger'), node('parent', [node('custom')])]
+    },
+    schema: opaqueSchema
   })
 
   const parent = defineNode({

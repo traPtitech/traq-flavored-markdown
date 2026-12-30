@@ -197,6 +197,16 @@ Import `Document`, `Node`, `SourceText` and schema definitions from
 `createDocument` and `FlatInput` from
 `@traq-flavored-markdown/core/spi`. Call `createDocument({ input, schema, limits })`
 to validate decoded tree or flat input and own an immutable snapshot.
+For an existing document, use `document.withSchema(schema, limits)`.
+
+Codecs that supply syntax can create a private provider with
+`createSyntaxProvider<Facts, Marker>()` from the same SPI. Call
+`provider.create({ input, schema, limits }, decode)` to validate the tree
+and pass the source and node count to `decode`. Return `{ nodes, detached }`
+with one immutable fact or `null` per preorder node and the detached markers.
+The codec validates the facts and markers. The provider owns the arrays and
+checks the node count. Schema views share the same records and preserve
+`provider.owns(document)` across revalidation.
 
 `createRenderer(configure)` calls a `RenderPlugin` with a handler registry.
 Use `handlers.add(definition, handler)`, `replace`, `wrap` and `attributes` during configuration.

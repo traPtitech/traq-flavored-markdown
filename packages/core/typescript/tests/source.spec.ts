@@ -2,9 +2,12 @@ import { expect, test } from 'bun:test'
 
 import sourceFixtures from '../../../../tests/fixtures/source-spans.json' with { type: 'json' }
 import type { Node } from '../src/ast.js'
-import { Document } from '../src/document.js'
+import { createDocument } from '../src/document.js'
 import { SourceEditError } from '../src/errors.js'
+import { createDocumentSchema } from '../src/schema.js'
 import { SourceText } from '../src/source.js'
+
+const opaqueSchema = createDocumentSchema().withUnknownNodes()
 
 test('UTF-8 and UTF-16 offsets roundtrip scalar boundaries and preserve original spelling', () => {
   const source = new SourceText('\uFEFF猫😀\r\n\0é')
@@ -186,7 +189,7 @@ test('document contexts own snapshots without freezing or trusting mutable calle
   }
 
   const original = { source: '猫', children: [node] }
-  const context = new Document(original)
+  const context = createDocument({ input: original, schema: opaqueSchema })
   const snapshot = context.node(node)
   node.data.label = 'changed'
   node.span.end = 0
@@ -213,7 +216,10 @@ test('walking rejects malformed roots after yielding earlier nodes', () => {
     span: { start: 1, end: 2 },
     data: {}
   }
-  const context = new Document({ source: 'ab', children: [first, last] })
+  const context = createDocument({
+    input: { source: 'ab', children: [first, last] },
+    schema: opaqueSchema
+  })
   const sparse = new Array<Node>(3)
   sparse[0] = first
   sparse[2] = last
@@ -238,22 +244,34 @@ test('document context validates the whole tree before a consumer can traverse i
 
   children.push(node)
 
-  expect(() => new Document({ source: '', children: [node] })).toThrow(/tree/)
+  expect(() =>
+    createDocument({
+      input: { source: '', children: [node] },
+      schema: opaqueSchema
+    })
+  ).toThrow(/tree/)
 
-  expect(() => new Document({} as never)).toThrow(/source/)
+  expect(() =>
+    createDocument({ input: {} as never, schema: opaqueSchema })
+  ).toThrow(/source/)
 
-  expect(() => new Document({ source: '', children: [{}] } as never)).toThrow(
-    /node/
-  )
+  expect(() =>
+    createDocument({
+      input: { source: '', children: [{}] } as never,
+      schema: opaqueSchema
+    })
+  ).toThrow(/node/)
 
-  expect(
-    () =>
-      new Document({
+  expect(() =>
+    createDocument({
+      input: {
         source: 'ab',
         children: [
           { kind: 'custom', span: { start: 0, end: 2 }, data: {} },
           { kind: 'custom', span: { start: 1, end: 2 }, data: {} }
         ]
-      })
+      },
+      schema: opaqueSchema
+    })
   ).toThrow(/span/)
 })

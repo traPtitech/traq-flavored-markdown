@@ -4,8 +4,10 @@ import {
   defineNode
 } from '@traq-flavored-markdown/core'
 import {
-  Document as RuntimeDocument,
-  createDocument
+  createDocument,
+  createSyntaxProvider,
+  hasSyntax,
+  isDocument
 } from '@traq-flavored-markdown/core/spi'
 import {
   boolean,
@@ -105,26 +107,55 @@ test('guards for record fields reject accessors without evaluating them', () => 
 })
 
 test('custom runtimes retain syntax across repeated validation', () => {
-  const markers = Object.freeze(['definition'])
+  const provider = createSyntaxProvider<string, string>()
+  const other = createSyntaxProvider<string, string>()
+  const nodes = ['abc']
+  const detached = ['definition']
+  const original = provider.create(
+    {
+      input: {
+        source: 'abc',
+        children: [{ kind: 'text', data: {}, span: { start: 0, end: 3 } }]
+      },
+      schema: createDocumentSchema().withUnknownNodes()
+    },
+    () => ({ nodes, detached })
+  )
 
-  class RuntimeSyntax extends RuntimeDocument {
-    get detachedMarkers() {
-      return markers
-    }
+  nodes.length = 0
+  detached.length = 0
 
-    syntaxFor() {
-      return this.source.text
-    }
-  }
-
-  const original = new RuntimeSyntax({
-    source: 'abc',
-    children: [{ kind: 'text', data: {}, span: { start: 0, end: 3 } }]
-  })
   const first = original.withSchema(createDocumentSchema().withUnknownNodes())
   const second = first.withSchema(createDocumentSchema().withUnknownNodes())
 
-  expect(second.detachedMarkers).toBe(markers)
+  expect(provider.owns(second)).toBe(true)
+  expect(other.owns(second)).toBe(false)
+  expect(second.detachedMarkers).toBe(original.detachedMarkers)
+  expect(second.detachedMarkers).toEqual(['definition'])
+  expect(second.nodeAt(0)).toBe(original.nodeAt(0))
+  expectTypeOf(second.syntaxFor(second.nodeAt(0))).toEqualTypeOf<
+    string | undefined
+  >()
   expect(second.syntaxFor(second.nodeAt(0))).toBe('abc')
   expectTypeOf(second.detachedMarkers).toEqualTypeOf<readonly string[]>()
+})
+
+test('document identity requires owned storage even when the prototype is shared', () => {
+  const schema = createDocumentSchema()
+  const input = { source: '', children: [] }
+  const doc = createDocument({ input, schema })
+  expect(isDocument(doc)).toBe(true)
+  expect(hasSyntax(doc)).toBe(false)
+  expect(isDocument(Object.create(doc))).toBe(false)
+  expect(isDocument(new Proxy(doc, {}))).toBe(false)
+})
+
+test('syntax providers require one entry per node', () => {
+  const provider = createSyntaxProvider()
+  const schema = createDocumentSchema()
+  const input = { source: '', children: [] }
+
+  expect(() =>
+    provider.create({ input, schema }, () => ({ nodes: [null], detached: [] }))
+  ).toThrow(/count/)
 })

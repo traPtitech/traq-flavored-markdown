@@ -1,11 +1,8 @@
 import { runInNewContext } from 'node:vm'
 
 import { createDocumentSchema } from '@traq-flavored-markdown/core'
-import { Document } from '@traq-flavored-markdown/core/spi'
-import {
-  type NodeVariant,
-  schema
-} from '@traq-flavored-markdown/profile-traq/nodes'
+import { createSyntaxProvider } from '@traq-flavored-markdown/core/spi'
+import { schema } from '@traq-flavored-markdown/profile-traq/nodes'
 import {
   MarkdownError,
   type PlainTextRendererOptions,
@@ -257,16 +254,6 @@ test('missing syntax fails before any transform and leaves the processor reusabl
 })
 
 test('syntax outputs require SDK records and preserve them across schema views and runtimes', async () => {
-  class CustomSyntax extends Document<NodeVariant> {
-    get detachedMarkers() {
-      return ['definition']
-    }
-
-    syntaxFor() {
-      return this.source.text
-    }
-  }
-
   using first = await createRuntime()
   using grammar = first.compile(v1)
   using parser = grammar.withOutput(ast.withSyntax())
@@ -283,7 +270,16 @@ test('syntax outputs require SDK records and preserve them across schema views a
     })
   )
 
-  const custom = new CustomSyntax(document, { schema })
+  const custom = createSyntaxProvider<string, string>().create(
+    {
+      input: { source: document.source.text, children: document.children },
+      schema
+    },
+    (source, count) => ({
+      nodes: Array<string>(count).fill(source.text),
+      detached: ['definition']
+    })
+  )
   const alternate = createDocumentSchema().withUnknownNodes()
   expect(tree.process(custom)).toBe(custom)
 

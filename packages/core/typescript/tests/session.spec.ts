@@ -5,13 +5,14 @@ import {
 } from '@traq-flavored-markdown/core'
 import { createRenderer, html } from '@traq-flavored-markdown/core/renderer'
 import {
-  Document,
   type NodeInput,
   createDocument
 } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
 import type { Node } from '../src/ast.js'
+
+const opaqueSchema = createDocumentSchema().withUnknownNodes()
 
 test('rendering a link label propagates link context through descendants within one call', () => {
   const anchor = defineNode({ kind: 'anchor', data: () => true })
@@ -166,9 +167,11 @@ test('fallback preserves BOM and cyclic documents fail before rendering', () => 
     source: '\uFEFFx',
     children: [{ kind: 'unknown', data: {}, span: { start: 0, end: 4 } }]
   }
-  expect(createRenderer(() => undefined).render(new Document(input))).toBe(
-    '\uFEFFx'
-  )
+  expect(
+    createRenderer(() => undefined).render(
+      createDocument({ input, schema: opaqueSchema })
+    )
+  ).toBe('\uFEFFx')
   const children: Node[] = []
   const cycle = {
     kind: 'cycle',
@@ -177,7 +180,9 @@ test('fallback preserves BOM and cyclic documents fail before rendering', () => 
     children
   }
   children.push(cycle)
-  expect(() => new Document({ source: '', children })).toThrow(/tree/)
+  expect(() =>
+    createDocument({ input: { source: '', children }, schema: opaqueSchema })
+  ).toThrow(/tree/)
 })
 
 test('invalid Unicode is rejected in source, node kinds, payload keys and payload values', () => {
@@ -191,13 +196,18 @@ test('invalid Unicode is rejected in source, node kinds, payload keys and payloa
   ]
 
   for (const document of documents) {
-    expect(() => new Document(document)).toThrow(/surrogate/)
+    expect(() =>
+      createDocument({ input: document, schema: opaqueSchema })
+    ).toThrow(/surrogate/)
   }
 
   expect(
-    new Document({
-      source: '',
-      children: [{ ...node, data: { value: 'é😀\uFEFF' } }]
+    createDocument({
+      input: {
+        source: '',
+        children: [{ ...node, data: { value: 'é😀\uFEFF' } }]
+      },
+      schema: opaqueSchema
     }).children[0]!.data
   ).toEqual({ value: 'é😀\uFEFF' })
 })
@@ -205,17 +215,15 @@ test('invalid Unicode is rejected in source, node kinds, payload keys and payloa
 test('limits are finite integers and payload allocations are bounded before validation callbacks', () => {
   for (const value of [NaN, Infinity, -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
     for (const key of ['sourceBytes', 'payloadBytes', 'nodes', 'depth']) {
-      expect(
-        () =>
-          new Document(
-            { source: '', children: [] },
-            {
-              limits: {
-                ...documentLimits,
-                [key]: value
-              }
-            }
-          )
+      expect(() =>
+        createDocument({
+          input: { source: '', children: [] },
+          schema: opaqueSchema,
+          limits: {
+            ...documentLimits,
+            [key]: value
+          }
+        })
       ).toThrow(/finite nonnegative integers/)
     }
   }
@@ -238,54 +246,47 @@ test('limits are finite integers and payload allocations are bounded before vali
     span: { start: 0, end: 0 }
   }
 
-  expect(
-    () =>
-      new Document(
-        { source: '', children: [node] },
-        {
-          schema: createDocumentSchema({ definitions }),
-          limits: {
-            ...documentLimits,
-            payloadBytes: 32
-          }
-        }
-      )
+  expect(() =>
+    createDocument({
+      input: { source: '', children: [node] },
+      schema: createDocumentSchema({ definitions }),
+      limits: {
+        ...documentLimits,
+        payloadBytes: 32
+      }
+    })
   ).toThrow(/payload byte limit/)
 
-  expect(
-    () =>
-      new Document(
-        { source: '', children: [{ ...node, data: new Array(1000) }] },
-        {
-          schema: createDocumentSchema({ definitions }),
-          limits: { ...documentLimits, payloadBytes: 32 }
-        }
-      )
+  expect(() =>
+    createDocument({
+      input: { source: '', children: [{ ...node, data: new Array(1000) }] },
+      schema: createDocumentSchema({ definitions }),
+      limits: { ...documentLimits, payloadBytes: 32 }
+    })
   ).toThrow(/payload byte limit/)
 
   expect(validations).toBe(0)
   const small = { ...node, data: { value: 'abcdefgh' } }
 
-  expect(
-    () =>
-      new Document(
-        { source: '', children: [small, { ...small }] },
-        { limits: { ...documentLimits, payloadBytes: 15 } }
-      )
+  expect(() =>
+    createDocument({
+      input: { source: '', children: [small, { ...small }] },
+      schema: opaqueSchema,
+      limits: { ...documentLimits, payloadBytes: 15 }
+    })
   ).toThrow(/payload byte limit/)
 
   expect(
-    new Document(
-      { source: '', children: [] },
-      {
-        limits: {
-          sourceBytes: 0,
-          payloadBytes: 0,
-          nodes: 0,
-          depth: 0
-        }
+    createDocument({
+      input: { source: '', children: [] },
+      schema: opaqueSchema,
+      limits: {
+        sourceBytes: 0,
+        payloadBytes: 0,
+        nodes: 0,
+        depth: 0
       }
-    ).children
+    }).children
   ).toEqual([])
 })
 
@@ -344,18 +345,22 @@ test('external AST and payload accessors are rejected without invoking them', ()
   ]
 
   for (const document of documents) {
-    expect(() => new Document(document as never)).toThrow(/accessors/)
+    expect(() =>
+      createDocument({ input: document as never, schema: opaqueSchema })
+    ).toThrow(/accessors/)
   }
 
   expect(getters).toBe(0)
   const coercible = { valueOf: getter }
 
-  expect(
-    () =>
-      new Document({
+  expect(() =>
+    createDocument({
+      input: {
         source: '',
         children: [{ ...node, span: { start: coercible, end: 0 } }]
-      } as never)
+      } as never,
+      schema: opaqueSchema
+    })
   ).toThrow(/span/)
 
   expect(getters).toBe(0)
@@ -365,30 +370,28 @@ test('validation callbacks cannot change captured kinds, spans or expand schedul
   const node = { kind: 'text', data: {}, span: { start: 0, end: 1 } }
   const children = [node]
 
-  const context = new Document(
-    { source: 'x', children },
-    {
-      schema: createDocumentSchema({
-        definitions: [
-          defineNode({
-            kind: 'text',
-            data: () => {
-              node.kind = 'changed'
-              node.span.end = 1000
+  const context = createDocument({
+    input: { source: 'x', children },
+    schema: createDocumentSchema({
+      definitions: [
+        defineNode({
+          kind: 'text',
+          data: () => {
+            node.kind = 'changed'
+            node.span.end = 1000
 
-              children.push({
-                kind: 'foreign',
-                data: {},
-                span: { start: 0, end: 1 }
-              })
+            children.push({
+              kind: 'foreign',
+              data: {},
+              span: { start: 0, end: 1 }
+            })
 
-              return true
-            }
-          })
-        ]
-      })
-    }
-  )
+            return true
+          }
+        })
+      ]
+    })
+  })
 
   expect(context.children).toHaveLength(1)
   expect(context.children[0]!.kind).toBe('text')

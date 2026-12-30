@@ -1,9 +1,10 @@
 import {
+  type Document,
   type DocumentLimits,
   type DocumentSchema,
   DocumentValidationError
 } from '@traq-flavored-markdown/core'
-import { Document, createDocument } from '@traq-flavored-markdown/core/spi'
+import { isDocument } from '@traq-flavored-markdown/core/spi'
 import { fields, object, string } from '@traq-flavored-markdown/core/validation'
 
 import { isWireError } from '../generated/abi.js'
@@ -30,14 +31,14 @@ export function createRequestCodecs(
   const documentRequests = new WeakMap<Document, DocumentRequest>()
 
   function documentRequest(input: unknown): DocumentRequest {
-    if (!(input instanceof Document)) {
+    if (!isDocument(input)) {
       throw new DocumentValidationError('Expected a validated document')
     }
 
     const cached = documentRequests.get(input)
     if (cached) return cached
 
-    const document = createDocument({ schema, input, limits: snapshotLimits })
+    const document = input.withSchema(schema, snapshotLimits)
     const request = { document }
     documentRequests.set(input, request)
     if (input !== document) documentRequests.set(document, request)
