@@ -1,7 +1,7 @@
 //! Source-preserving message text and attachment/citation extraction from one AST.
 use super::labels;
 use crate::links::{Target, TraqUrlClassifier};
-use markdown_ast::Span;
+use markdown_ast::{SourceEdit, Span};
 use markdown_commonmark_contracts::{Link, LinkForm};
 use markdown_traq_contracts::{Embedding, EmbeddingKind, Reference};
 
@@ -58,7 +58,7 @@ fn link_span(span: Span, source: &str) -> Span {
 pub(crate) struct Collector<'a, 'policy> {
     policy: &'policy Extractor,
     message: Message,
-    edits: Vec<(Span, &'a str)>,
+    edits: Vec<SourceEdit<'a>>,
 }
 
 impl<'a, 'policy> Collector<'a, 'policy> {
@@ -87,14 +87,17 @@ impl<'a> markdown_extractor::Collector<'a> for Collector<'a, '_> {
 
         if let Some(reference) = node.payload::<Reference>() {
             if reference.id.canonical().is_some() {
-                self.edits.push((node.span(), reference.label.as_str()));
+                self.edits
+                    .push(SourceEdit::new(node.span(), reference.label.as_str()));
             }
         } else if let Some(embedding) = node.payload::<Embedding>()
             && let Some(target) = Target::from_embedding(embedding)
         {
             self.message.record(target);
-            self.edits
-                .push((node.span(), labels::DEFAULT.for_kind(target.kind)));
+            self.edits.push(SourceEdit::new(
+                node.span(),
+                labels::DEFAULT.for_kind(target.kind),
+            ));
         } else if let Some(link) = node.payload::<Link>()
             && let Some(target) = self.policy.links.classify_link(link)
         {
@@ -102,7 +105,7 @@ impl<'a> markdown_extractor::Collector<'a> for Collector<'a, '_> {
 
             // Preserve authored labels and reference definitions in explicit Markdown.
             if link.form != LinkForm::Explicit {
-                self.edits.push((
+                self.edits.push(SourceEdit::new(
                     link_span(node.span(), source),
                     labels::DEFAULT.for_kind(target.kind),
                 ));

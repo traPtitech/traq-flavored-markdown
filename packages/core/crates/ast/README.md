@@ -38,9 +38,10 @@ Adding a node type never requires a core enum change.
 
 `SourceText::new(&source)` borrows the original UTF-8 text. Its `slice(span)`
 and `replace(&edits)` methods use checked byte offsets and preserve BOM, CRLF,
-NUL, and all other untouched bytes. `SourceEdit` ranges must be ordered and
-disjoint; processors that prefer outer edits select those ranges before calling
-this helper. `replace_with_limit(&edits, bytes)` checks every range and the
+NUL, and all other untouched bytes. `SourceEdit::new(span, text)` accepts a
+borrowed string or an owned replacement. Supply ordered, disjoint ranges.
+Processors that prefer outer edits select those ranges before calling this
+helper. `replace_with_limit(&edits, bytes)` checks every range and the
 complete output size before allocating the result.
 
 ## Immutable traversal

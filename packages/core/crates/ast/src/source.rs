@@ -1,13 +1,23 @@
 use crate::Span;
+use std::borrow::Cow;
 
 /// Original UTF-8 source addressed exclusively by byte offsets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SourceText<'a>(&'a str);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceEdit<'a> {
     pub span: Span,
-    pub text: &'a str,
+    pub text: Cow<'a, str>,
+}
+
+impl<'a> SourceEdit<'a> {
+    pub fn new(span: Span, text: impl Into<Cow<'a, str>>) -> Self {
+        Self {
+            span,
+            text: text.into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,7 +113,7 @@ impl<'a> SourceText<'a> {
 
         for edit in edits {
             output.push_str(&self.0[position..edit.span.start]);
-            output.push_str(edit.text);
+            output.push_str(&edit.text);
             position = edit.span.end;
         }
 
@@ -210,10 +220,7 @@ mod tests {
             let edits: Vec<_> = fixture
                 .edits
                 .iter()
-                .map(|edit| SourceEdit {
-                    span: edit.span(),
-                    text: &edit.text,
-                })
+                .map(|edit| SourceEdit::new(edit.span(), edit.text.as_str()))
                 .collect();
 
             assert_eq!(
@@ -246,32 +253,22 @@ mod tests {
         assert!(!source.is_boundary(5));
         assert!(source.is_boundary(4));
 
-        let first = SourceEdit {
-            span: Span { start: 0, end: 3 },
-            text: "x",
-        };
-
-        let crossing = SourceEdit {
-            span: Span { start: 2, end: 4 },
-            text: "y",
-        };
+        let first = SourceEdit::new(Span { start: 0, end: 3 }, "x");
+        let crossing = Span { start: 2, end: 4 };
 
         assert_eq!(
-            source.replace(&[first, crossing]),
+            source.replace(&[first.clone(), SourceEdit::new(crossing, "y")]),
             Err(SourceError::OverlappingEdits {
-                span: crossing.span,
+                span: crossing,
                 previous_end: 3
             })
         );
 
-        let invalid = SourceEdit {
-            span: Span { start: 1, end: 2 },
-            text: "y",
-        };
+        let invalid = Span { start: 1, end: 2 };
 
         assert_eq!(
-            source.replace(&[first, invalid]),
-            Err(SourceError::InvalidSpan { span: invalid.span })
+            source.replace(&[first, SourceEdit::new(invalid, "y")]),
+            Err(SourceError::InvalidSpan { span: invalid })
         );
 
         assert!(matches!(
@@ -288,14 +285,8 @@ mod tests {
             source
                 .replace_with_limit(
                     &[
-                        SourceEdit {
-                            span: Span { start: 0, end: 2 },
-                            text: "abc"
-                        },
-                        SourceEdit {
-                            span: Span { start: 2, end: 4 },
-                            text: ""
-                        }
+                        SourceEdit::new(Span { start: 0, end: 2 }, String::from("abc")),
+                        SourceEdit::new(Span { start: 2, end: 4 }, "")
                     ],
                     3
                 )

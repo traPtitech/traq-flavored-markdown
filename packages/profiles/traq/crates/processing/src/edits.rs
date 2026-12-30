@@ -1,48 +1,35 @@
 //! Apply source replacements independently of AST traversal order.
-use markdown_ast::{SourceEdit, SourceError, SourceText, Span};
+use markdown_ast::{SourceEdit, SourceText};
+use std::cmp::Reverse;
 
-/// Earlier outer ranges win over contained edits, including duplicate ranges.
-/// Crossing ranges cannot describe one source edit and are rejected.
-pub(crate) fn apply(source: &str, mut edits: Vec<(Span, &str)>) -> crate::Result<String> {
-    edits.sort_by_key(|(span, _)| (span.start, std::cmp::Reverse(span.end)));
-    edits.dedup_by_key(|(span, _)| *span);
+/// Keep the first replacement of equal ranges and prefer enclosing ranges.
+/// A zero-width insertion at the end of a replacement is a separate edit.
+pub(crate) fn apply(source: &str, mut edits: Vec<SourceEdit<'_>>) -> crate::Result<String> {
     let source = SourceText::new(source);
-    let mut selected = Vec::with_capacity(edits.len());
-    let mut position = 0;
 
-    for (span, replacement) in edits {
-        source.slice(span)?;
+    edits.sort_by_key(|edit| (edit.span.start, Reverse(edit.span.end)));
 
-        if span.start < position {
-            if span.end > position {
-                return Err(SourceError::OverlappingEdits {
-                    span,
-                    previous_end: position,
-                }
-                .into());
-            }
-
-            continue;
-        }
-
-        selected.push(SourceEdit {
-            span,
-            text: replacement,
-        });
-
-        position = span.end;
+    // Even discarded inner ranges must be valid UTF-8 boundaries.
+    for edit in &edits {
+        source.slice(edit.span)?;
     }
 
-    source.replace(&selected).map_err(Into::into)
+    edits.dedup_by(|next, previous| {
+        let span = next.span;
+        span == previous.span || (span.start < previous.span.end && span.end <= previous.span.end)
+    });
+
+    source.replace(&edits).map_err(Into::into)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use markdown_ast::{SourceError, Span};
 
     #[test]
     fn edits_are_ordered_bounded_and_outermost() {
-        let edit = |start, end, text| (Span { start, end }, text);
+        let edit = |start, end, text| SourceEdit::new(Span { start, end }, text);
 
         assert_eq!(
             apply("", vec![edit(0, 0, "first"), edit(0, 0, "duplicate")]),
@@ -67,6 +54,21 @@ mod tests {
             Err(crate::Error::Source(SourceError::OverlappingEdits {
                 span: Span { start: 2, end: 4 },
                 previous_end: 3
+            }))
+        );
+
+        assert_eq!(
+            apply(
+                "abc",
+                vec![edit(0, 3, "x"), edit(1, 1, "hidden"), edit(3, 3, "!")]
+            ),
+            Ok("x!".into())
+        );
+
+        assert_eq!(
+            apply("あ", vec![edit(0, 3, "x"), edit(1, 2, "invalid")]),
+            Err(crate::Error::Source(SourceError::InvalidSpan {
+                span: Span { start: 1, end: 2 }
             }))
         );
 
