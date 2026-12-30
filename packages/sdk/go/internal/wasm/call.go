@@ -67,15 +67,15 @@ func (i *Instance) lockOpen(ctx context.Context) (err error) {
 		return err
 	}
 
-	if i.closed || i.runtime == nil {
+	if i.runtime == nil {
 		return failure(ErrorCodeDisposed, "Wasm instance is closed")
 	}
 
 	r := i.runtime
 	r.mu.RLock()
-	if r.closed {
+	if r.runtime == nil || i.closed {
 		r.mu.RUnlock()
-		return failure(ErrorCodeDisposed, "Wasm runtime is closed")
+		return failure(ErrorCodeDisposed, "Wasm session is closed")
 	}
 
 	return nil
@@ -102,7 +102,7 @@ func (i *Instance) poison(err error) error {
 		return causedFailure(ErrorCodeTransportError, err)
 	}
 
-	i.closed = true
+	i.detach()
 
 	var typed *Error
 	if errors.As(err, &typed) {

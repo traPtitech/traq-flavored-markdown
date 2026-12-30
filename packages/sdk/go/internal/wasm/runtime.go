@@ -14,7 +14,7 @@ type Runtime struct {
 	compiled wazero.CompiledModule
 	artifact Artifact
 	mu       sync.RWMutex
-	closed   bool
+	Scope    Scope
 }
 
 func NewRuntime(ctx context.Context, wasm []byte, artifact Artifact) (result *Runtime, err error) {
@@ -48,14 +48,14 @@ func NewRuntime(ctx context.Context, wasm []byte, artifact Artifact) (result *Ru
 
 // CheckOpen checks the lifetime of host-only plans without opening a module.
 func (r *Runtime) CheckOpen(ctx context.Context) error {
-	if r == nil || r.runtime == nil {
+	if r == nil {
 		return failure(ErrorCodeDisposed, "Wasm runtime is closed")
 	}
 
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	if r.closed {
+	if r.runtime == nil {
 		return failure(ErrorCodeDisposed, "Wasm runtime is closed")
 	}
 
@@ -64,19 +64,24 @@ func (r *Runtime) CheckOpen(ctx context.Context) error {
 
 // Close waits for active calls and releases all modules and compiled code.
 func (r *Runtime) Close() error {
-	if r == nil || r.runtime == nil {
+	if r == nil {
 		return nil
 	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if r.closed {
+	if r.runtime == nil {
 		return nil
 	}
 
-	r.closed = true
-	return r.runtime.Close(context.Background())
+	// The write lock excludes all module access. Taking an instance gate here
+	// would deadlock with a caller waiting for the runtime read lock.
+	r.Scope.close()
+	rt := r.runtime
+	r.runtime = nil
+	r.compiled = nil
+	return rt.Close(context.Background())
 }
 
 func withCloseError(err, closeErr error) error {
