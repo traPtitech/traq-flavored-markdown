@@ -1,8 +1,5 @@
 import type { DeepReadonly } from '@traq-flavored-markdown/core'
-import {
-  validateImage as defaultImagePolicy,
-  evaluateUrlPolicy
-} from '@traq-flavored-markdown/core/html'
+import { validateImage as defaultImagePolicy } from '@traq-flavored-markdown/core/html'
 import {
   type Html,
   type HtmlContent,
@@ -53,7 +50,7 @@ export function stampRenderer({
       if (!resolved) return stamp.literal
 
       const src = resolved.url.replace(/[\t\r\n]/g, encodeURIComponent)
-      if (!evaluateUrlPolicy(validateStampImage, src)) return stamp.literal
+      if (!ctx.allowsUrl(validateStampImage, src)) return stamp.literal
 
       const name = (kind.type === 'user' ? '@' : '') + kind.name
       content = ctx.voidElement(

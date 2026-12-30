@@ -1,7 +1,11 @@
 import type { Node } from '@traq-flavored-markdown/core'
+import type {
+  RenderChange,
+  RenderSession,
+  RenderView
+} from '@traq-flavored-markdown/core/renderer'
 
 import type { MessageAnalysis } from '../messages/analysis.js'
-import { resourceLabels } from '../messages/labels.js'
 import type { MessageRenderOptions } from '../renderer/types.js'
 
 type Labels = Readonly<{ file: string; message: string }>
@@ -65,25 +69,72 @@ function omittedSuffix(
   return omitted
 }
 
-export function messageRenderPlan(
-  analysis: MessageAnalysis,
-  labels: Labels = resourceLabels,
-  choices?: MessageRenderOptions
-) {
-  const omittedNodes = omittedSuffix(
-    analysis,
-    createSuffixSelector(analysis)(choices)
-  )
-  const childText = new Map<Node, string>()
+function replacements(analysis: MessageAnalysis, labels: Labels) {
+  const changes: RenderChange[] = []
 
   for (const { node, target, form } of analysis.links) {
     if (
       target.type === 'file' ||
       (target.type === 'message' && form === 'linkify')
     ) {
-      childText.set(node, labels[target.type])
+      changes.push({ kind: 'replaceChildren', node, text: labels[target.type] })
     }
   }
 
-  return { roots: analysis.document.children, omittedNodes, childText }
+  return changes
+}
+
+/** Cache by actual suffix so equivalent choices reuse the same projection. */
+export function messageViews(
+  session: RenderSession,
+  analysis: MessageAnalysis,
+  labels: Labels
+) {
+  const suffixStart = createSuffixSelector(analysis)
+  const suffixes = new Map<
+    number,
+    {
+      omitted: ReadonlySet<Node>
+      standard?: RenderView
+      condensed?: RenderView
+    }
+  >()
+  let labelChanges: RenderChange[] | undefined
+
+  return function view(
+    mode: 'standard' | 'condensed',
+    choices?: MessageRenderOptions
+  ) {
+    const start = suffixStart(choices)
+    let suffix = suffixes.get(start)
+
+    if (!suffix) {
+      suffix = { omitted: omittedSuffix(analysis, start) }
+      suffixes.set(start, suffix)
+    }
+
+    const existing = suffix[mode]
+    if (existing) return existing
+
+    const changes = Array.from<Node, RenderChange>(suffix.omitted, node => ({
+      kind: 'omit',
+      node
+    }))
+
+    if (mode === 'condensed') {
+      labelChanges ??= replacements(analysis, labels)
+
+      for (const change of labelChanges) {
+        if (!suffix.omitted.has(change.node)) changes.push(change)
+      }
+    }
+
+    const result = session.view({
+      changes,
+      rootSeparator: mode === 'condensed' ? ' ' : ''
+    })
+    suffix[mode] = result
+
+    return result
+  }
 }

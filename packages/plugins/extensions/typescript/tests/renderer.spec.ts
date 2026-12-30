@@ -87,16 +87,20 @@ test('table nodes share dispatch, ancestry, column alignment and node-bound plan
   expect(view.render(input)).toContain('<tr class="custom">')
   expect(ancestry[0]).toEqual([names.Table, names.HeaderRow, names.Cell])
 
-  expect(view.render(input, { omittedNodes: new Set([body]) })).not.toContain(
-    '<tbody>'
-  )
+  expect(
+    view.render(input, { changes: [{ kind: 'omit', node: body }] })
+  ).not.toContain('<tbody>')
 
   expect(
-    view.render(input, { childText: new Map([[cell, '<replacement>']]) })
+    view.render(input, {
+      changes: [{ kind: 'replaceChildren', node: cell, text: '<replacement>' }]
+    })
   ).toContain('>&lt;replacement&gt;</th>')
 
   expect(
-    view.render(input, { childText: new Map([[table, '<whole table>']]) })
+    view.render(input, {
+      changes: [{ kind: 'replaceChildren', node: table, text: '<whole table>' }]
+    })
   ).toBe('<table>\n&lt;whole table&gt;</table>\n')
 })
 

@@ -2,8 +2,8 @@ import type { Document } from '@traq-flavored-markdown/core'
 import {
   type HtmlRenderer as CoreRenderer,
   type HtmlSerializer,
-  RenderCache,
-  type RenderPlan
+  type RenderInput,
+  RenderSession
 } from '@traq-flavored-markdown/core/renderer'
 import {
   type Synchronous,
@@ -14,7 +14,7 @@ import { ast } from '../ast.js'
 import { analyzeMessage } from '../messages/analysis.js'
 import { normalizeTraqOrigin } from '../messages/resource-links.js'
 import type { ResolvedOptions } from '../profile/options.js'
-import { messageRenderPlan } from '../views/plan.js'
+import { messageViews } from '../views/plan.js'
 import type {
   HtmlRenderer,
   MessageRenderOptions,
@@ -23,26 +23,24 @@ import type {
 } from './types.js'
 
 export function renderInput() {
-  return ast.map(document => ({ document, cache: new RenderCache() }))
+  return ast.map(document => new RenderSession(document))
 }
 
-type RenderInput = ReturnType<typeof renderInput>
+type SessionOutput = ReturnType<typeof renderInput>
 
 export function htmlRenderer<T>(
   renderer: CoreRenderer,
   serialize: HtmlSerializer<T>,
-  input: RenderInput
+  input: SessionOutput
 ): HtmlRenderer<T> {
-  const render = (document: Document, plan?: RenderPlan) => {
-    const value = serialize(renderer.render(document, plan))
+  const render = (...args: RenderInput) => {
+    const value = serialize(renderer.render(...args))
     assertSynchronous(value)
 
     return value
   }
 
-  const output = input.map<T>(({ document, cache }) =>
-    render(document, { cache })
-  )
+  const output = input.map<T>(session => render(session.view()))
 
   return Object.freeze({ render, output })
 }
@@ -54,13 +52,13 @@ export interface MessageViewOptions<T = string> {
 
 export class MessageRenderers<T = string> {
   readonly #options: ResolvedOptions
-  readonly #input: RenderInput
+  readonly #input: SessionOutput
 
   constructor(
     readonly standard: HtmlRenderer<T>,
     readonly condensed: HtmlRenderer<T>,
     options: ResolvedOptions,
-    input: RenderInput
+    input: SessionOutput
   ) {
     this.#options = options
     this.#input = input
@@ -72,9 +70,7 @@ export class MessageRenderers<T = string> {
     renderers
   }: MessageViewOptions<T>): MessageView<T> {
     const prepare = createPreparation(origin, renderers.#options, renderers)
-    const prepared = renderers.#input.map(({ document, cache }) =>
-      prepare(document, cache)
-    )
+    const prepared = renderers.#input.map(prepare)
 
     function select(
       method: 'renderStandard' | 'renderCondensed',
@@ -86,7 +82,7 @@ export class MessageRenderers<T = string> {
     }
 
     return Object.freeze({
-      prepare: (document: Document) => prepare(document),
+      prepare: (document: Document) => prepare(new RenderSession(document)),
       standard: (options?: MessageRenderOptions) =>
         select('renderStandard', options),
       condensed: (options?: MessageRenderOptions) =>
@@ -113,33 +109,18 @@ function createPreparation<T>(
   const { validateLink } = options.links.standard
 
   return function prepare(
-    document: Document,
-    cache = new RenderCache()
+    session: RenderSession
   ): PreparedMessage<Synchronous<T>> {
-    const analysis = analyzeMessage(document, resourceOrigin, destination =>
-      cache.resolve(validateLink, destination)
+    const analysis = analyzeMessage(
+      session.document,
+      resourceOrigin,
+      destination => session.allowsUrl(validateLink, destination)
     )
-    let defaults: ReturnType<typeof messageRenderPlan> | undefined
-
-    function plan(choices?: MessageRenderOptions) {
-      if (choices) return messageRenderPlan(analysis, options.labels, choices)
-
-      defaults ??= messageRenderPlan(analysis, options.labels)
-      return defaults
-    }
+    const view = messageViews(session, analysis, options.labels)
 
     const result: PreparedMessage<Synchronous<T>> = {
-      renderStandard(choices) {
-        const { roots, omittedNodes } = plan(choices)
-        return standard.render(document, { roots, omittedNodes, cache })
-      },
-      renderCondensed(choices) {
-        return condensed.render(document, {
-          ...plan(choices),
-          rootSeparator: ' ',
-          cache
-        })
-      },
+      renderStandard: choices => standard.render(view('standard', choices)),
+      renderCondensed: choices => condensed.render(view('condensed', choices)),
       resourceLinks: analysis.resourceLinks,
       endsWithStandaloneLink: analysis.endsWithStandaloneLink
     }

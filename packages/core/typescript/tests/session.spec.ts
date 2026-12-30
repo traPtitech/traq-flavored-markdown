@@ -74,9 +74,11 @@ test('every render plan node must belong to the document before dispatch', () =>
 
   for (const plan of [
     { roots: [foreign] },
-    { omittedNodes: new Set([foreign]) },
-    { childText: new Map([[foreign, 'replacement']]) }
-  ]) {
+    { changes: [{ kind: 'omit', node: foreign }] },
+    {
+      changes: [{ kind: 'replaceChildren', node: foreign, text: 'replacement' }]
+    }
+  ] as const) {
     expect(() => view.render(document, plan)).toThrow(/does not belong/)
   }
 
@@ -162,7 +164,9 @@ test('subtree rendering keeps ancestry and escapes replacement text', () => {
   )
   expect(
     view.render(document, {
-      childText: new Map([[document.nodeAt(0), '<new>']])
+      changes: [
+        { kind: 'replaceChildren', node: document.nodeAt(0), text: '<new>' }
+      ]
     })
   ).toBe('[&lt;new&gt;]')
 })

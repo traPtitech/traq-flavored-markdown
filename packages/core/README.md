@@ -217,10 +217,36 @@ Handlers return plain text or `Html`. Use `ctx.element` or `ctx.voidElement` for
 main element, `html.element` for supporting elements and `html.fragment` to
 combine text and elements. The renderer escapes plain text and attribute
 values. Reserve `html.raw` for trusted markup.
-The renderer verifies each required definition against the document. A `RenderPlan`
-selects roots, omits nodes, or supplies escaped replacement text. Within a handler,
-`ctx.document` provides the source and navigation. `ctx.renderChildren()` dispatches
-visible children and `ctx.renderNode(node)` preserves original ancestry.
+The renderer verifies each required definition against the document. Pass a
+`RenderPlan` to `renderer.render(document, plan)` for one rendering. To reuse
+a projection, prepare a view with a `RenderSession` from
+`@traq-flavored-markdown/core/renderer`.
+
+```ts
+const session = new RenderSession(document)
+const view = session.view({
+  roots: document.children,
+  rootSeparator: ' ',
+  changes: [
+    { kind: 'omit', node: hiddenNode },
+    { kind: 'replaceChildren', node: link, text: 'Attachment' }
+  ]
+})
+const markup = renderer.render(view)
+```
+
+Each node accepts one change. The view validates node ownership and snapshots
+the plan before dispatch. Omissions remove a node from selected roots and
+from its parent's visible children. Replacements retain the handler for the
+node and supply plain text in place of its children. An empty replacement
+is valid. Root separators and replacements are escaped as text.
+
+Views in one session share URL decisions by policy and destination. Start a
+fresh session to re-evaluate a changed policy. Each direct call with a
+document starts its own session.
+
+Within a handler, `ctx.document` provides the original source and navigation.
+`ctx.renderChildren()` dispatches visible children and `ctx.renderNode(node)` preserves original ancestry.
 Use `ctx.renderChildren('', { insideLink: true })` for link labels. Descendants
 inherit the link state for that call.
 

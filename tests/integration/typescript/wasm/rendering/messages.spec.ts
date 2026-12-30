@@ -29,8 +29,10 @@ test('image alt projects the same child replacements and omissions as a link lab
   const image = document.children[0]!
   const [first, strong] = image.children
   const plan = {
-    childText: new Map([[strong!, '<&>']]),
-    omittedNodes: new Set([first!])
+    changes: [
+      { kind: 'replaceChildren', node: strong!, text: '<&>' },
+      { kind: 'omit', node: first! }
+    ] as const
   }
 
   const allowed = createHtmlRenderer({ images: { validate: () => true } })
@@ -41,7 +43,9 @@ test('image alt projects the same child replacements and omissions as a link lab
     '<strong>&lt;&amp;&gt;</strong> c'
   )
   expect(
-    allowed.render(document, { childText: new Map([[image, 'a&b']]) })
+    allowed.render(document, {
+      changes: [{ kind: 'replaceChildren', node: image, text: 'a&b' }]
+    })
   ).toContain('alt="a&amp;b"')
   expect(allowed.render(document)).toContain('alt="a b c"')
 })

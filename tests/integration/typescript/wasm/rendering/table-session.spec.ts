@@ -49,11 +49,13 @@ test('table rows and cells participate in ancestry, handler replacement and rend
   expect(ancestry[0]).toEqual([names.Table, header.kind, names.Cell])
 
   expect(
-    view.render(document, { omittedNodes: new Set([body]) })
+    view.render(document, { changes: [{ kind: 'omit', node: body }] })
   ).not.toContain('>body<')
 
   expect(
-    view.render(document, { childText: new Map([[cell, '<replacement>']]) })
+    view.render(document, {
+      changes: [{ kind: 'replaceChildren', node: cell, text: '<replacement>' }]
+    })
   ).toContain('<th>&lt;replacement&gt;</th>')
 
   expect(cell.children?.[0]?.kind).toBe(commonNames.Text)

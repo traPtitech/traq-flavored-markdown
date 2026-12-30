@@ -15,7 +15,7 @@ import type { RenderContext, RenderedChild } from './types.js'
 
 type Dispatch = Pick<
   RenderContext,
-  'document' | 'resolve' | 'visibleChildren' | 'fallback'
+  'document' | 'allowsUrl' | 'visibleChildren' | 'fallback'
 > & {
   renderNode(node: Node, insideLink: boolean): Html
 }
@@ -52,8 +52,8 @@ export class NodeContext implements RenderContext {
     return this.#dispatch.visibleChildren
   }
 
-  get resolve() {
-    return this.#dispatch.resolve
+  get allowsUrl() {
+    return this.#dispatch.allowsUrl
   }
 
   get fallback() {
@@ -92,8 +92,9 @@ export class NodeContext implements RenderContext {
     const renderChild = (child: Node) =>
       this.#dispatch.renderNode(child, this.insideLink || insideLink === true)
 
-    if (typeof separator === 'string')
+    if (typeof separator === 'string') {
       return join(children.map(renderChild), separator)
+    }
 
     const rendered = children.map(node =>
       Object.freeze({ node, html: renderChild(node) })

@@ -268,8 +268,10 @@ test('list layout uses visible children and applies item replacement through ren
 
   expect(
     view.render(owned, {
-      omittedNodes: new Set([items[0]!]),
-      childText: new Map([[items[1]!, '<replacement>']])
+      changes: [
+        { kind: 'omit', node: items[0]! },
+        { kind: 'replaceChildren', node: items[1]!, text: '<replacement>' }
+      ]
     })
   ).toBe('<ol start="3">\n<li>&lt;replacement&gt;</li>\n</ol>\n')
 })

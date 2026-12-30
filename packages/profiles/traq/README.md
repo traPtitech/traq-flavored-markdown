@@ -96,8 +96,14 @@ const message = parser.parse('**hello**')
 ```
 
 The [renderer example](../../../examples/traq/typescript/02_render.ts) selects
-several outputs from one view. Each parse checks the link policy once per URL
-and shares the decision across those outputs. A later parse checks again.
+several outputs from one view. Each parse checks each URL once per policy
+for links, images and stamps. A later parse checks again.
+
+`analyzeMessage()` exposes links in source order. Each entry in `links`
+contains the original node, its target and its link form. `trailingLinks`
+selects the consecutive standalone links at the end of the last paragraph.
+Prepared messages reuse the selected nodes across renderings, and compute
+replacement labels when the condensed view is first requested.
 
 By default both views omit consecutive file and message links at the end of a message
 when each link occupies its own line. Explicit Markdown links and links that

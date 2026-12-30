@@ -55,7 +55,7 @@ function configureCommonCondensed(
     if (
       !n.data.destination ||
       (!ctx.insideLink &&
-        !ctx.resolve(
+        !ctx.allowsUrl(
           options.links.condensedImage.validateLink,
           n.data.destination
         ))

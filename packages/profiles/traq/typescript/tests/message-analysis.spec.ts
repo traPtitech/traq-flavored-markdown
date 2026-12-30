@@ -17,7 +17,6 @@ import {
   createMessageRenderers,
   createMessageView
 } from '../src/renderer/index.js'
-import { messageRenderPlan } from '../src/views/plan.js'
 
 const permissiveSchema = schema.withUnknownNodes()
 const messageContext = (input: DocumentTree) =>
@@ -39,7 +38,13 @@ test('empty quote presentation still honors a node-bound child replacement', () 
 
   expect(
     createHtmlRenderer().render(document, {
-      childText: new Map([[document.resolveNode(quote), '<replacement>']])
+      changes: [
+        {
+          kind: 'replaceChildren',
+          node: document.resolveNode(quote),
+          text: '<replacement>'
+        }
+      ]
     })
   ).toBe('<blockquote>\n&lt;replacement&gt;</blockquote>\n')
 })
@@ -318,12 +323,12 @@ test('condensed labels come from an overlay while explicit links retain markup',
   expect(condensed).toContain('>[[添付ファイル]]</a>')
   expect(condensed).not.toContain('>file</a>')
 
-  const context = document.withSchema(permissiveSchema)
-  const analysis = messageRenderPlan(analyzeMessage(context, origin))
+  const custom = createMessageView({
+    origin,
+    renderers: createMessageRenderers({ labels: { file: '<img src=x>' } })
+  })
 
-  analysis.childText.set(document.children[0]!.children[0]!, '<img src=x>')
-
-  expect(createHtmlRenderer().render(context, analysis)).toContain(
+  expect(custom.prepare(document).renderCondensed()).toContain(
     '>&lt;img src=x&gt;</a>'
   )
 })

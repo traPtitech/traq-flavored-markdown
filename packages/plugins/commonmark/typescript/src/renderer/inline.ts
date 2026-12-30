@@ -1,4 +1,3 @@
-import { evaluateUrlPolicy } from '@traq-flavored-markdown/core/html'
 import {
   type RenderContext,
   type RenderHandlers,
@@ -58,7 +57,7 @@ export function registerInlineHandlers(
 
   handlers.add(definitions.Link, (node, ctx) => {
     const { destination, title } = node.data
-    if (ctx.insideLink || !ctx.resolve(validateLink, destination.url)) {
+    if (ctx.insideLink || !ctx.allowsUrl(validateLink, destination.url)) {
       return ctx.renderChildren()
     }
 
@@ -71,14 +70,14 @@ export function registerInlineHandlers(
 
   handlers.add(definitions.Image, (node, ctx) => {
     const { destination, title } = node.data
-    if (evaluateUrlPolicy(validateImage, destination)) {
+    if (ctx.allowsUrl(validateImage, destination)) {
       const alt = imageLabelText(node, ctx)
       return ctx.voidElement('img', { src: destination, alt, title }, xhtmlOut)
     }
 
     if (
       !destination ||
-      (!ctx.insideLink && !ctx.resolve(validateLink, destination))
+      (!ctx.insideLink && !ctx.allowsUrl(validateLink, destination))
     ) {
       return ctx.renderChildren()
     }

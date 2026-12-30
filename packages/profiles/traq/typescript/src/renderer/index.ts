@@ -25,7 +25,11 @@ export type {
   MessageRendererOptions,
   SynchronousSerializer
 } from '../profile/options.js'
-export { html, defineRenderPlugin } from '@traq-flavored-markdown/core/renderer'
+export {
+  html,
+  defineRenderPlugin,
+  RenderSession
+} from '@traq-flavored-markdown/core/renderer'
 export type {
   Attributes,
   Html,
@@ -35,6 +39,9 @@ export type {
   RenderHandlers,
   RenderContext,
   RenderPlan,
+  RenderView,
+  RenderInput,
+  RenderChange,
   Handler
 } from '@traq-flavored-markdown/core/renderer'
 export type {

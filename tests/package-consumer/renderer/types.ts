@@ -3,6 +3,7 @@ import {
   type Html,
   type RenderContext,
   type RenderPlugin,
+  RenderSession,
   createRenderer,
   html
 } from '@traq-flavored-markdown/core/renderer'
@@ -46,7 +47,27 @@ void length
 wrap(async markup => markup)
 
 const view = rendering.createHtmlRenderer()
-const result: string = view.render(parser.parse('text'))
+const parsedDocument = parser.parse('text')
+const result: string = view.render(parsedDocument)
+const session = new RenderSession(parsedDocument)
+const prepared = session.view({
+  changes: [
+    { kind: 'replaceChildren', node: parsedDocument.nodeAt(0), text: 'hello' }
+  ]
+})
+view.render(prepared)
+// @ts-expect-error Prepared views own their presentation choices.
+view.render(prepared, { roots: [] })
+session.view({
+  changes: [
+    {
+      kind: 'replaceChildren',
+      node: parsedDocument.nodeAt(0),
+      // @ts-expect-error Child replacements are plain text.
+      text: html.raw('trusted')
+    }
+  ]
+})
 
 rendering.createHtmlRenderer({
   labels: { image: undefined },

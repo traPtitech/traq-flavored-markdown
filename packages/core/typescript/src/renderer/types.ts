@@ -1,8 +1,8 @@
 import type { Document } from '../document.js'
 import type { NodeDefinition } from '../nodes.js'
 import type { DeepReadonly, Node, NodeVariant } from '../tree.js'
-import type { RenderCache } from './cache.js'
 import type { Html, HtmlContent, element, voidElement } from './content.js'
+import type { RenderPlan, RenderView } from './view.js'
 
 export type { Document } from '../document.js'
 export type { Node } from '../tree.js'
@@ -31,12 +31,12 @@ export interface RenderContext {
   /** Create the node's main element with attributes supplied by plugins. */
   readonly element: typeof element
   readonly voidElement: typeof voidElement
-  readonly resolve: RenderCache['resolve']
+  readonly allowsUrl: RenderView['allowsUrl']
 
   /** Resolve replacements and omissions before projecting a node's children. */
   visibleChildren(node: Node): readonly Node[] | string
 
-  /** Dispatch visible children, then join them. childText bypasses the join callback. */
+  /** Dispatch visible children, then join them. Replacement text bypasses the join callback. */
   renderChildren(
     join?: string | ((children: readonly RenderedChild[]) => HtmlContent),
     options?: { insideLink?: boolean | undefined }
@@ -54,19 +54,11 @@ export type Handler<K extends NodeVariant = NodeVariant> = (
 
 export type Fallback = (source: string) => HtmlContent
 
-/** Presentation changes keyed by original or snapshot nodes in this document. */
-export interface RenderPlan {
-  cache?: RenderCache | undefined
-  roots?: readonly Node[] | undefined
-  omittedNodes?: ReadonlySet<Node> | undefined
-  /** Plain text to show in place of a node's rendered children. */
-  childText?: ReadonlyMap<Node, string> | undefined
-  /** Separator between selected roots, for flattened document views. */
-  rootSeparator?: string | undefined
-}
-
 export type HtmlSerializer<T> = (markup: string) => T
 
+export type RenderInput =
+  [document: Document, plan?: RenderPlan] | [view: RenderView]
+
 export interface HtmlRenderer<T = string> {
-  render(document: Document, plan?: RenderPlan): T
+  render(...input: RenderInput): T
 }

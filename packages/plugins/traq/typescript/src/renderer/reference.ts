@@ -20,7 +20,7 @@ export function referenceRenderer({
     const label = resolved?.label ?? reference.label
     const href = resolved?.href
 
-    if (!href || ctx.insideLink || !ctx.resolve(validateLink, href)) {
+    if (!href || ctx.insideLink || !ctx.allowsUrl(validateLink, href)) {
       return label
     }
 

@@ -228,7 +228,13 @@ test('standalone spoiler handlers dispatch validated children and apply overlays
 
   expect(
     renderer.render(document, {
-      childText: new Map([[document.children[0]!, '<replacement>']])
+      changes: [
+        {
+          kind: 'replaceChildren',
+          node: document.children[0]!,
+          text: '<replacement>'
+        }
+      ]
     })
   ).toBe('<span class="spoiler">&lt;replacement&gt;</span>')
 })

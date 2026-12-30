@@ -2,6 +2,7 @@ import { createDocumentSchema, defineNode } from '@traq-flavored-markdown/core'
 import {
   type RenderHandlers,
   type RenderPlugin,
+  RenderSession,
   createRenderer,
   defineRenderPlugin,
   html
@@ -208,4 +209,69 @@ test('attribute plugins extend the main element in registration order and leave 
   expect(() => image('other').render(document)).toThrow(
     /Conflicting HTML attribute/
   )
+})
+
+test('a view snapshots its plan and checks every change before rendering', () => {
+  const session = new RenderSession(document)
+  const node = document.nodeAt(0)
+  const roots = [node]
+  const replace = { kind: 'replaceChildren' as const, node, text: '<&>' }
+  const omit = { kind: 'omit' as const, node }
+  const changes = [replace]
+  const view = session.view({ roots, changes })
+  const renderer = createRenderer(handlers =>
+    handlers.add(text, (_node, ctx) => ctx.renderChildren())
+  )
+
+  roots.length = 0
+  changes.length = 0
+  replace.text = 'changed'
+
+  expect(renderer.render(view)).toBe('&lt;&amp;&gt;')
+  expect(renderer.render(session.view())).toBe('')
+  expect(renderer.render(view)).toBe('&lt;&amp;&gt;')
+  expect(Object.isFrozen(view.roots)).toBe(true)
+  expect(() => renderer.render(view as never, { roots: [] })).toThrow(
+    /already has/
+  )
+  expect(() => renderer.render(Object.create(view))).toThrow(/validated/)
+
+  for (const duplicate of [
+    [omit, replace],
+    [replace, omit],
+    [omit, omit],
+    [replace, replace]
+  ]) {
+    expect(() => session.view({ changes: duplicate })).toThrow(/Duplicate/)
+  }
+
+  expect(() =>
+    session.view({ changes: [{ ...replace, text: html.raw('<b>') as never }] })
+  ).toThrow(/string/)
+  expect(() =>
+    session.view({ changes: [{ node, kind: 'unknown' } as never] })
+  ).toThrow(/Unknown/)
+})
+
+test('sessions isolate URL policy decisions and retry failed checks', () => {
+  const session = new RenderSession(document)
+  const first = session.view()
+  const second = session.view({ roots: document.children })
+  let allowed = false
+  let attempts = 0
+
+  const policy = () => {
+    if (++attempts === 1) throw new Error('retry')
+    return allowed
+  }
+
+  expect(() => first.allowsUrl(policy, 'a')).toThrow('retry')
+  expect(second.allowsUrl(policy, 'a')).toBe(false)
+  allowed = true
+
+  expect(first.allowsUrl(policy, 'a')).toBe(false)
+  expect(first.allowsUrl(() => true, 'a')).toBe(true)
+  expect(first.allowsUrl(policy, 'b')).toBe(true)
+  expect(new RenderSession(document).allowsUrl(policy, 'a')).toBe(true)
+  expect(attempts).toBe(4)
 })
