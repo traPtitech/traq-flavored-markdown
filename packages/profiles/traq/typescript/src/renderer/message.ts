@@ -19,7 +19,6 @@ import type {
   HtmlRenderer,
   MessageRenderOptions,
   MessageView,
-  MessageViewOptions,
   PreparedMessage
 } from './types.js'
 
@@ -46,6 +45,11 @@ export function htmlRenderer<T>(
   )
 
   return Object.freeze({ render, output })
+}
+
+export interface MessageViewOptions<T = string> {
+  readonly origin: string
+  readonly renderers: MessageRenderers<T>
 }
 
 export class MessageRenderers<T = string> {

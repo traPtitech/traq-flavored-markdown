@@ -4,15 +4,9 @@ import type { Synchronous } from '@traq-flavored-markdown/core/validation'
 import type { Output } from '@traq-flavored-markdown/sdk'
 
 import type { MessageResourceLink } from '../messages/analysis.js'
-import type { MessageRenderers } from './message.js'
 
 export interface HtmlRenderer<T = string> extends CoreRenderer<Synchronous<T>> {
   readonly output: Output<T>
-}
-
-export interface MessageViewOptions<T = string> {
-  readonly origin: string
-  readonly renderers: MessageRenderers<T>
 }
 
 export interface MessageRenderOptions {

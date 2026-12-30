@@ -41,12 +41,11 @@ export type {
   HtmlRenderer,
   MessageRenderOptions,
   MessageView,
-  MessageViewOptions,
   PreparedMessage
 } from './types.js'
 export type { MessageResourceLink } from '../messages/analysis.js'
 
-export type { MessageRenderers }
+export type { MessageRenderers, MessageViewOptions } from './message.js'
 export const createMessageView = MessageRenderers.createView
 
 function install(
