@@ -15,6 +15,14 @@ fn result(value: Result<Document, ParseError>) -> Value {
 }
 
 fn encoded_document(document: &Document) -> Value {
+    #[cfg(feature = "runtime")]
+    {
+        use traq_markdown_processing_service::binary;
+
+        let bytes = binary::encode(document, true).unwrap();
+        assert_eq!(binary::decode(&bytes).unwrap(), *document);
+    }
+
     let encoded = nodes::codec().encode(document).unwrap();
     serde_json::from_slice(&encoded).unwrap()
 }
