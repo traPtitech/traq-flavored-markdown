@@ -3,10 +3,22 @@ use super::{Interrupt, markers::*};
 use markdown_commonmark_contracts::{BulletMarker, List, ListItem, ListKind, OrderedDelimiter};
 use markdown_parser::rules::Budget;
 use markdown_parser::rules::block::{
-    BlockInput, BlockStart, CompletedBlock, ContainerInput, DraftNode, LineIndex, ResolvedBlock,
+    BlockInput, BlockProbe, BlockStart, CompletedBlock, ContainerInput, DraftNode, LineIndex,
+    ResolvedBlock,
 };
 use markdown_parser::source::ViewRange;
 use markdown_parser::{AnyPayload, ParseError};
+
+pub(super) fn interrupts(probe: &mut BlockProbe<'_>) -> Result<bool, ParseError> {
+    let line = probe.line();
+
+    Ok(item(line).is_some_and(|marker| {
+        matches!(
+            probe.context::<Interrupt>(),
+            Some(Interrupt::QuoteContinuation | Interrupt::LazyContinuation)
+        ) || ((!marker.ordered || marker.start == 1) && !blank(&line[marker.content..]))
+    }))
+}
 
 pub(super) fn parse(
     input: &BlockInput<'_>,
@@ -197,9 +209,7 @@ fn collect_continuation(
         } else if indent >= marker.width {
             body.ranges
                 .push(lines[i].start + marker.width..lines[i].end);
-        } else if !input.interrupts_text(continuation, None, Interrupt::LazyContinuation)
-            && item(continuation).is_none()
-        {
+        } else if !input.interrupts(i, Interrupt::LazyContinuation, budget)? {
             body.push_continuation(lines[i].clone());
         } else {
             return Ok((i, item_tight));

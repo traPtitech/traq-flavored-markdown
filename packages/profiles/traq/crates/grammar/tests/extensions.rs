@@ -77,7 +77,7 @@ fn note_block() -> BlockRule {
 
         Ok(Some(BlockStart::Complete(block)))
     })
-    .interrupts(|probe| probe.line.starts_with(":::note "))
+    .interrupts_line(|line| line.starts_with(":::note "))
 }
 
 fn note_inline() -> InlineRule {

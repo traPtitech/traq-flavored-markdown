@@ -15,7 +15,7 @@ fn inline_rule() -> InlineRule {
 fn block_rule() -> BlockRule {
     BlockRule::new(block::parse)
         .identified_by(rules::BLOCK_MATH)
-        .interrupts(|probe| block::opening(probe.line).is_some())
+        .interrupts_line(|line| block::opening(line).is_some())
 }
 
 pub fn plugin() -> &'static SyntaxPlugin {

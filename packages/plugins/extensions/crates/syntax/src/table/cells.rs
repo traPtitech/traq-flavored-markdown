@@ -37,12 +37,16 @@ fn escaped_pipe(raw: &str, pos: usize) -> bool {
     backslashes % 2 != 0
 }
 
+pub(super) fn can_start(header: &str) -> bool {
+    !header.starts_with("    ") && header.contains('|')
+}
+
 pub(super) fn scan_header(
     header: &str,
     delimiter: &str,
     mut emit: impl FnMut(Option<Alignment>),
 ) -> bool {
-    if !header.contains('|') || header.starts_with("    ") || delimiter.starts_with("    ") {
+    if delimiter.starts_with("    ") {
         return false;
     }
 

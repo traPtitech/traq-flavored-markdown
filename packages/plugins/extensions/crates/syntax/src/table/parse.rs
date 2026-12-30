@@ -11,13 +11,15 @@ pub(super) fn parse(
 ) -> Result<Option<BlockStart>, ParseError> {
     let first = input.start;
 
-    if first + 1 >= input.lines.end() {
+    if first + 1 >= input.lines.end() || !cells::can_start(input.current()) {
         return Ok(None);
     }
 
     let mut alignments = Vec::new();
 
-    if !cells::scan_header(input.current(), input.line(first + 1), |alignment| {
+    let delimiter = input.lookahead(first + 1, budget)?;
+
+    if !cells::scan_header(input.current(), delimiter, |alignment| {
         alignments.push(alignment);
     }) {
         return Ok(None);
@@ -27,7 +29,7 @@ pub(super) fn parse(
     let mut end = first + 2;
 
     while end < input.lines.end()
-        && !input.interrupts(end, Interrupt::BlockBody)
+        && !input.interrupts(end, Interrupt::BlockBody, budget)?
         && !input.line(end).starts_with("    ")
     {
         children.push(row(input, end, alignments.len(), false, budget)?);

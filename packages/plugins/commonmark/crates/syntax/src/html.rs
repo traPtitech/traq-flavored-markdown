@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 fn block_rule() -> BlockRule {
     BlockRule::new(block::parse)
         .identified_by(rules::HTML_BLOCK)
-        .interrupts(|probe| block::start(probe.line).is_some_and(block::HtmlBlockKind::interrupts))
+        .interrupts_line(|line| block::start(line).is_some_and(block::HtmlBlockKind::interrupts))
 }
 
 fn inline_rule() -> InlineRule {

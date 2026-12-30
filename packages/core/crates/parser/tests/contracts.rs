@@ -172,12 +172,12 @@ fn one_block_start_can_choose_an_immediate_match_leaf_or_container() {
             ">" => BlockStart::container(move |body, budget| {
                 body.prefixed(
                     Text("container".into()).into(),
-                    |input, line| {
-                        if input.line(line).starts_with('>') {
+                    |input, line, _| {
+                        Ok(if input.line(line).starts_with('>') {
                             LinePrefix::Strip(1)
                         } else {
                             LinePrefix::Continuation
-                        }
+                        })
                     },
                     budget,
                 )
@@ -1248,4 +1248,94 @@ mod text_rules {
 
         assert_eq!(values, ["X", "left", "first", "right"]);
     }
+}
+
+fn probe_parser(probes: impl IntoIterator<Item = BlockRule>) -> Parser {
+    let mut implementation = plugin();
+
+    // Ignore the inspected lines so later parsing cannot mask a missing charge.
+    implementation.add(
+        BlockRule::new(|input, budget| {
+            input.interrupts(input.start + 1, "paragraph", budget)?;
+            Ok(Some(BlockStart::ignore(input.lines.end())))
+        })
+        .named("caller"),
+    );
+
+    for rule in probes {
+        implementation.add(rule);
+    }
+
+    parser(&implementation)
+}
+
+#[test]
+fn probes_charge_rejected_candidates_and_only_requested_lookahead() {
+    let long = "猫".repeat(1_000);
+    let candidate = format!("first\n{long}\nlast");
+    let successor = format!("first\nsecond\n{long}");
+
+    let parse = |source: &str, rule| {
+        probe_parser([rule])
+            .with_limits(ParseLimits {
+                work: source.len() + 100,
+                ..ParseLimits::default()
+            })
+            .parse(source)
+    };
+
+    let simple = BlockRule::new(|_, _| Ok(None)).interrupts_line(|_| false);
+    parse(&successor, simple.clone()).unwrap();
+    assert_eq!(
+        parse(&candidate, simple).unwrap_err().resource(),
+        Some("work")
+    );
+
+    let reading = BlockRule::new(|_, _| Ok(None)).interrupts(|probe| {
+        assert_eq!(probe.context::<&str>(), Some(&"paragraph"));
+        assert_eq!(probe.line(), "second");
+        Ok(probe.next_line()? == Some("end"))
+    });
+
+    assert_eq!(
+        parse(&successor, reading).unwrap_err().resource(),
+        Some("work")
+    );
+
+    let expensive = BlockRule::new(|_, _| Ok(None)).interrupts(|probe| {
+        probe.spend(1_000)?;
+        Ok(false)
+    });
+
+    assert_eq!(
+        parse(&successor, expensive).unwrap_err().resource(),
+        Some("work")
+    );
+}
+
+#[test]
+fn probes_stop_at_the_first_match_and_report_the_failing_rule_at_the_probed_line() {
+    let source = "猫\r\nsecond\r\nthird";
+    let failed = BlockRule::new(|_, _| Ok(None))
+        .named("failed-probe")
+        .interrupts(|_| Err(ParseError::InternalError));
+
+    let accepted = BlockRule::new(|_, _| Ok(None)).interrupts(|probe| {
+        assert_eq!(probe.next_line()?, Some("third"));
+        Ok(probe.line() == "second")
+    });
+
+    probe_parser([accepted, failed.clone()])
+        .parse(source)
+        .unwrap();
+
+    assert!(matches!(
+        probe_parser([failed]).parse(source),
+        Err(ParseError::InvalidRuleOutput {
+            phase: markdown_parser::ParsePhase::Block,
+            rule: Some(name),
+            position: 5,
+            ..
+        }) if name == "failed-probe"
+    ));
 }

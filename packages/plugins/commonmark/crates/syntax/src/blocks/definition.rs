@@ -81,9 +81,7 @@ fn find_definition(
     // Only inspect the lines actually used by this candidate. A block interrupt
     // can truncate a multiline title, requiring at most one shorter parse.
     for line in input.lines.indices(first + 1..end) {
-        budget.spend(1)?;
-
-        if input.interrupts(line, Interrupt::Reference) {
+        if input.interrupts(line, Interrupt::Reference, budget)? {
             let boundary = input.lines[line].start - start;
 
             let Some(shorter) = references::definition(&text[..boundary], budget)? else {

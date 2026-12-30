@@ -185,6 +185,36 @@ applying these effects in document order, parent before children.
 Use `input.is_first_line()` to identify the start of a container. Sibling
 containers can share the same projected source and line index.
 
+### Interrupting an open block
+
+Use `rule.interrupts_line(|line| line.starts_with(":::note "))` for a
+single-line predicate. Use `rule.interrupts` when the decision depends on
+the caller's context, the following line, or additional work.
+
+```rust
+use markdown_parser::rules::block::BlockRule;
+
+let rule = BlockRule::new(|_, _| Ok(None)).interrupts(|probe| {
+    if !probe.line().starts_with(":::") {
+        return Ok(false);
+    }
+
+    Ok(probe.next_line()? == Some("---"))
+});
+```
+
+Call `input.interrupts(index, context, budget)?` from the open block. The
+parser charges the candidate line once and each predicate it calls in grammar
+order, stopping at the first match. A missing container prefix keeps a line
+out of the candidate set and hides it from the preceding probe.
+
+Use `probe.context::<T>()` to read the caller's context. Each call to
+`probe.next_line()?` charges the returned line. Use `probe.spend(work)?` for
+additional scans. A rule scanning its own body can call
+`input.lookahead(index, budget)?` to charge a line, including its newline.
+A prefix classifier receives the same work budget and returns
+`Result<LinePrefix, ParseError>`.
+
 Use `DraftNode::after_children(span, payload, children, update)` when a parent
 depends on its children. The callback receives the typed parent payload by
 mutable reference and the resolved child blocks as a shared slice. For example,

@@ -14,10 +14,15 @@ pub fn plugin() -> &'static SyntaxPlugin {
         let rule = BlockRule::new(parse::parse)
             .identified_by(rules::TABLE)
             .interrupts(|probe| {
-                probe.context::<Interrupt>() == Some(&Interrupt::Paragraph)
-                    && probe
-                        .next
-                        .is_some_and(|next| cells::scan_header(probe.line, next, |_| {}))
+                if probe.context::<Interrupt>() != Some(&Interrupt::Paragraph)
+                    || !cells::can_start(probe.line())
+                {
+                    return Ok(false);
+                }
+
+                Ok(probe
+                    .next_line()?
+                    .is_some_and(|next| cells::scan_header(probe.line(), next, |_| {})))
             });
 
         SyntaxPlugin::from_rule(&markdown_extensions_contracts::declarations().table, rule)
