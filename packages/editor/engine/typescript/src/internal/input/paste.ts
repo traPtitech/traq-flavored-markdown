@@ -4,7 +4,7 @@ import type { Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
 import type { PasteContent } from '../../clipboard.js'
-import type { InputPart } from '../../types.js'
+import type { InsertionPart } from '../../types.js'
 import type { CaptureError } from '../documentLifetime.js'
 import { observe } from '../observe.js'
 import { hasInsertion } from './commands.js'
@@ -17,7 +17,7 @@ interface PendingPaste<R> {
   readonly report: (cause: unknown) => void
   readonly order: number
   laterEdits: number
-  parts?: readonly InputPart<R>[]
+  parts?: readonly InsertionPart<R>[]
 }
 
 const sameRange = (left: DocumentRange, right: DocumentRange) =>
@@ -60,7 +60,7 @@ export function createPasteQueue<R>(options: {
   isComposing: () => boolean
   createRequest: () => AbortController
   captureError: CaptureError
-  pasteParts: (parts: readonly InputPart<R>[], range: DocumentRange) => void
+  pasteParts: (parts: readonly InsertionPart<R>[], range: DocumentRange) => void
 }) {
   const pending = new Set<PendingPaste<R>>()
   let inserting: PendingPaste<R> | undefined
@@ -201,7 +201,7 @@ export function createPasteQueue<R>(options: {
     const ready = (content: PasteContent<R>) => {
       if (!pending.has(request)) return
       const value = content ?? text
-      const parts: readonly InputPart<R>[] =
+      const parts: readonly InsertionPart<R>[] =
         typeof value === 'string' ? [{ type: 'text', text: value }] : value
 
       if (hasInsertion(parts)) {

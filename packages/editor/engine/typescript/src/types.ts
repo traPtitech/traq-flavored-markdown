@@ -1,7 +1,7 @@
 import type {
   EditorReferences,
   MarkdownServices as EditorServices,
-  InputPart,
+  InsertionPart,
   LineBreakOptions,
   ProjectedRange,
   TextProjection
@@ -18,10 +18,12 @@ export type {
   EditorRange,
   EditorReferences,
   InputPart,
+  InsertionPart,
   ProjectedRange,
   ReferenceCodec,
   ReferenceMatch,
   ReferenceReplacement,
+  StoredPart,
   StoredRange
 } from '@traq-flavored-markdown/editor-core'
 
@@ -59,7 +61,7 @@ export interface EditorChange<R = never> {
 }
 
 export type EditorContentValue<R> =
-  string | InputPart<R> | readonly InputPart<R>[]
+  string | InsertionPart<R> | readonly InsertionPart<R>[]
 
 export interface EditCommands<R> {
   insert(value: EditorContentValue<R>): boolean
@@ -120,7 +122,7 @@ export interface SuggestionQuery {
 
 export interface SuggestionItem<R> {
   readonly label: string
-  readonly parts: readonly InputPart<R>[]
+  readonly parts: readonly InsertionPart<R>[]
 }
 
 export interface SuggestionResult<R> {

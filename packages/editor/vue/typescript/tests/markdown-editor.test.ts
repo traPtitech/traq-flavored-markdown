@@ -1,7 +1,7 @@
 import { redo, undo } from '@tiptap/pm/history'
 import {
   type EditorConfig,
-  type InputPart,
+  type InsertionPart,
   type SuggestionResult,
   createEditorConfig,
   selection
@@ -374,7 +374,7 @@ describe('arbitrary reference payloads', () => {
     editor.view.dom.dispatchEvent(copy)
     expect(data.setData).toHaveBeenCalledWith('text/plain', 'Task 17')
 
-    const parts: InputPart<Task>[] = [
+    const parts: InsertionPart<Task>[] = [
       { type: 'reference', reference: tasks[1] }
     ]
 
@@ -409,7 +409,7 @@ describe('arbitrary reference payloads', () => {
   it.each(['text', 'completion', 'plain paste', 'structured paste', 'drop'])(
     'applies single-line normalization to %s insertion',
     async route => {
-      const parts: InputPart<Task>[] = [{ type: 'text', text: 'a\r\nb\nc' }]
+      const parts: InsertionPart<Task>[] = [{ type: 'text', text: 'a\r\nb\nc' }]
 
       const { editor, wrapper, handle } = await make(
         '',

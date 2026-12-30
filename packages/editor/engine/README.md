@@ -55,7 +55,9 @@ Call `editor.dispose()` at the end of the draft's lifetime.
   `replaceSource` require a single line and throw `RangeError` immediately
   for multiline input, including while unmounted or composing.
 - `snapshot.document.source` is the stored string. `projectedText` counts each reference
-  as one U+FFFC code unit. `parts` retains the text and reference values.
+  as one U+FFFC code unit. Each reference in the snapshot's `StoredPart`
+  array retains its original spelling. Insert, paste and completion accept
+  `InsertionPart` values and encode references with the receiving codec.
 - If scanning is deferred, `snapshot.document.deferredReferences.cause`
   records the original reason until recognition succeeds.
 - Use half-open UTF-16 positions in `projectedText` for editing and selection.

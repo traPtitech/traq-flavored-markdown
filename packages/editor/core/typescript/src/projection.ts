@@ -3,10 +3,7 @@ import {
   type StoredRange,
   isEditorRange
 } from './coordinates.js'
-import { type InputPart, referencePlaceholder } from './references.js'
-
-/** Each stored reference retains the exact spelling captured on insertion. */
-export type StoredPart<R = never> = Required<InputPart<R>>
+import { type StoredPart, referencePlaceholder } from './references.js'
 
 export interface TextProjection<R = never> {
   readonly source: string

@@ -92,7 +92,7 @@ export function sourceToContent<R>(source: string, codec: ReferenceCodec<R>) {
     )
   }
 
-  const parts: InputPart<R>[] = []
+  const parts: StoredPart<R>[] = []
   let offset = 0
 
   for (const { from, to, reference } of matches) {

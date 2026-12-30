@@ -101,6 +101,7 @@ it('re-encodes pasted references and redoes the committed result without invokin
       ] as const
   )
 
+  // @ts-expect-error Clipboard data cannot specify a stored spelling.
   pastes.prepare(view, caret, 'fallback', convert)
   await Promise.resolve()
   const expected = '[' + encodeReference(reference) + ']X'

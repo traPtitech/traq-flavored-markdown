@@ -1,11 +1,11 @@
-import type { EditorSnapshot, InputPart } from './types.js'
+import type { EditorSnapshot, InsertionPart, StoredPart } from './types.js'
 
-export type PasteContent<R> = string | readonly InputPart<R>[] | undefined
+export type PasteContent<R> = string | readonly InsertionPart<R>[] | undefined
 
 export interface EditorClipboard<R = never> {
   /** The default display text is already on the clipboard. */
   copy?(input: {
-    readonly parts: readonly InputPart<R>[]
+    readonly parts: readonly StoredPart<R>[]
     readonly text: string
     readonly data: Pick<DataTransfer, 'setData'>
   }): void

@@ -3,7 +3,7 @@ import { TextSelection, type Transaction } from '@tiptap/pm/state'
 
 import type {
   EditorContentValue,
-  InputPart,
+  InsertionPart,
   ReferenceCodec
 } from '../../types.js'
 import { type DocumentRange, clampDocumentRange } from './coordinates.js'
@@ -11,7 +11,7 @@ import { partsToInlineContent } from './document.js'
 import { asSingleLine } from './singleLine.js'
 
 /** An empty paste or completion must preserve the text it would replace. */
-export function hasInsertion<R>(parts: readonly InputPart<R>[]) {
+export function hasInsertion<R>(parts: readonly InsertionPart<R>[]) {
   return parts.some(part => part.type === 'reference' || part.text)
 }
 
@@ -19,14 +19,14 @@ export function hasInsertion<R>(parts: readonly InputPart<R>[]) {
 function insertionParts<R>(
   value: EditorContentValue<R>,
   singleLine: boolean
-): InputPart<R>[] {
-  const parts: readonly InputPart<R>[] =
+): InsertionPart<R>[] {
+  const parts: readonly InsertionPart<R>[] =
     typeof value === 'string'
       ? [{ type: 'text', text: value }]
       : 'type' in value
         ? [value]
         : value
-  const result: InputPart<R>[] = []
+  const result: InsertionPart<R>[] = []
 
   let text = ''
 
