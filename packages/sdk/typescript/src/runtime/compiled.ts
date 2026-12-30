@@ -117,13 +117,17 @@ export function compileSession(session: Session): CompiledGrammar {
       }
     }
 
-    return parserHandle((source, operation) => {
-      const mode =
-        operation === 'parse' ? parseModes.document : parseModes.inline
-      const result = runOperation(operation, () => read(source, mode))
+    return parserHandle(
+      transport.executions,
+      (source, operation) => {
+        const mode =
+          operation === 'parse' ? parseModes.document : parseModes.inline
+        const result = runOperation(operation, () => read(source, mode))
 
-      return plan.finish(operation, source, result)
-    }, prepared?.dispose)
+        return plan.finish(operation, source, result)
+      },
+      prepared?.dispose
+    )
   }
 
   return Object.freeze({

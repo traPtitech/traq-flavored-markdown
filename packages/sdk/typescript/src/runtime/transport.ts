@@ -2,6 +2,7 @@ import { DocumentValidationError } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 
 import { MarkdownError, decodeOwned } from './errors.js'
+import { ExecutionScope } from './execution.js'
 import { type createRequestCodecs, decodeReply } from './operation-codecs.js'
 import type {
   WasmArguments,
@@ -12,7 +13,10 @@ import type {
 } from './types.js'
 import { type RuntimeMetadata, WasmInstance } from './wasm-instance.js'
 
-export type Transport = WasmSession & { readonly active: boolean }
+export type Transport = WasmSession & {
+  readonly active: boolean
+  readonly executions: ExecutionScope
+}
 
 export function extensionSession(transport: WasmSession): WasmSession {
   const session: WasmSession = {
@@ -55,6 +59,7 @@ export function createTransport(
   }
 
   const transport: Transport = Object.freeze({
+    executions: new ExecutionScope(),
     checkOpen,
     call,
     dispose,
@@ -67,6 +72,7 @@ export function createTransport(
   function dispose() {
     if (disposed) return
     disposed = true
+    transport.executions.dispose()
     wasm = undefined
     onDispose(transport)
   }

@@ -9,10 +9,11 @@ import { operations } from '../generated/abi.js'
 import { compileSession } from './compiled.js'
 import { inspectRuntime } from './contract.js'
 import { MarkdownError, runOperation } from './errors.js'
+import { ExecutionScope } from './execution.js'
 import type { Grammar } from './grammar.js'
 import { snapshotConfiguration as snapshotRequest } from './json.js'
 import { checkConfiguration, createRequestCodecs } from './operation-codecs.js'
-import { prepareProcessor } from './processor.js'
+import { type OpenExtensionTransport, prepareProcessor } from './processor.js'
 import { createTransport, extensionSession } from './transport.js'
 import type {
   RuntimeImplementation,
@@ -32,6 +33,7 @@ export async function createRuntime<V extends NodeVariant>(
     bytes instanceof WebAssembly.Module ? bytes : await compileRuntime(bytes)
   let module: WebAssembly.Module | undefined = compiled
 
+  const hostProcessors = new ExecutionScope()
   const instances = new Set<WasmSession>()
   const {
     metadata,
@@ -59,7 +61,7 @@ export async function createRuntime<V extends NodeVariant>(
   const decodeConfiguration = (value: unknown) =>
     checkConfiguration(value, metadata.contractId)
 
-  const openExtensionTransport: RuntimeImplementation<V>['openExtension'] = (
+  const openExtensionTransport: OpenExtensionTransport = (
     extension,
     configure,
     options
@@ -106,10 +108,12 @@ export async function createRuntime<V extends NodeVariant>(
     },
 
     prepare(output) {
+      assertOpen('prepare')
+
       return prepareProcessor(
         {
           schema,
-          checkRuntimeOpen: assertOpen,
+          hostProcessors,
           validateDocument,
           requireExtensionExport,
           openExtensionTransport
@@ -120,6 +124,7 @@ export async function createRuntime<V extends NodeVariant>(
 
     dispose() {
       module = undefined
+      hostProcessors.dispose()
 
       for (const instance of instances) instance.dispose()
     }

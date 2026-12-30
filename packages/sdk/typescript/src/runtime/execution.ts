@@ -3,42 +3,61 @@ import type { Document } from '@traq-flavored-markdown/core'
 import type { Parser, Processor } from './api.js'
 import { MarkdownError } from './errors.js'
 
-// Keep the public handle outside the plan's closure so disposal releases host callbacks too.
-function ownExecution<Run>(
-  name: 'Parser' | 'Processor',
-  run: Run,
-  release?: () => void
-) {
-  let active: Run | undefined = run
+interface Execution<Run> {
+  run: Run
+  release: (() => void) | undefined
+}
 
-  function requireRun(operation: string): Run {
-    if (!active) {
+// Only live handles keep their plans reachable. Closing the owner drops all plans at once.
+export class ExecutionScope {
+  #plans: WeakMap<object, Execution<unknown>> | undefined = new WeakMap()
+
+  dispose() {
+    this.#plans = undefined
+  }
+
+  own<Run>(name: 'Parser' | 'Processor', run: Run, release?: () => void) {
+    if (!this.#plans) {
       throw new MarkdownError(
-        { code: 'disposed', message: name + ' is disposed' },
-        operation
+        { code: 'disposed', message: name + ' owner is disposed' },
+        name === 'Parser' ? 'withOutput' : 'prepare'
       )
     }
 
-    return active
-  }
+    const key = {}
+    this.#plans.set(key, { run, release })
 
-  function dispose() {
-    const cleanup = release
-    active = undefined
-    release = undefined
-    cleanup?.()
-  }
+    const requireRun = (operation: string): Run => {
+      const plan = this.#plans?.get(key)
+      if (!plan) {
+        throw new MarkdownError(
+          { code: 'disposed', message: name + ' is disposed' },
+          operation
+        )
+      }
 
-  return { requireRun, dispose, [Symbol.dispose]: dispose }
+      // This key is private to the handle that registered Run.
+      return plan.run as Run
+    }
+
+    const dispose = () => {
+      const plan = this.#plans?.get(key)
+      this.#plans?.delete(key)
+      plan?.release?.()
+    }
+
+    return { requireRun, dispose, [Symbol.dispose]: dispose }
+  }
 }
 
 type ParseOperation = 'parse' | 'parseInline'
 
 export function parserHandle<T>(
+  scope: ExecutionScope,
   run: (source: string, operation: ParseOperation) => T,
   release?: () => void
 ): Parser<T> {
-  const { requireRun, ...lifetime } = ownExecution('Parser', run, release)
+  const { requireRun, ...lifetime } = scope.own('Parser', run, release)
 
   function parse(source: string, operation: ParseOperation) {
     const execute = requireRun(operation)
@@ -53,10 +72,11 @@ export function parserHandle<T>(
 }
 
 export function processorHandle<T>(
+  scope: ExecutionScope,
   run: (document: Document, checkOpen: () => void) => T,
   release?: () => void
 ): Processor<T> {
-  const { requireRun, ...lifetime } = ownExecution('Processor', run, release)
+  const { requireRun, ...lifetime } = scope.own('Processor', run, release)
 
   function process(input: Document) {
     const execute = requireRun('process')

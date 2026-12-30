@@ -2,16 +2,20 @@ import type { Document } from '@traq-flavored-markdown/core'
 
 import type { Output, Processor } from './api.js'
 import { runOperation } from './errors.js'
-import { processorHandle } from './execution.js'
+import { type ExecutionScope, processorHandle } from './execution.js'
 import type { OutputSession } from './native.js'
 import { planOutput } from './output-plan.js'
 import { requireSyntax } from './syntax.js'
-import { checkedInput } from './transport.js'
+import { type Transport, checkedInput } from './transport.js'
 import type { RuntimeImplementation } from './types.js'
 
+export type OpenExtensionTransport = (
+  ...args: Parameters<RuntimeImplementation['openExtension']>
+) => Transport
+
 interface Session extends OutputSession {
-  checkRuntimeOpen(operation: string): void
-  openExtensionTransport: RuntimeImplementation['openExtension']
+  hostProcessors: ExecutionScope
+  openExtensionTransport: OpenExtensionTransport
   validateDocument(input: unknown): Document
 }
 
@@ -19,8 +23,7 @@ export function prepareProcessor<T>(
   session: Session,
   output: Output<T>
 ): Processor<T> {
-  const { checkRuntimeOpen, schema, validateDocument } = session
-  checkRuntimeOpen('prepare')
+  const { hostProcessors, schema, validateDocument } = session
   const plan = planOutput(output, schema)
 
   function openNativeProcessor() {
@@ -35,7 +38,7 @@ export function prepareProcessor<T>(
     )
 
     return {
-      checkOpen: transport.checkOpen,
+      executions: transport.executions,
       process(document: Document) {
         return transport.call(
           operations.process,
@@ -49,24 +52,24 @@ export function prepareProcessor<T>(
 
   const nativeProcessor = runOperation('prepare', openNativeProcessor)
 
-  return processorHandle((input, checkActive) => {
-    checkRuntimeOpen('process')
-    nativeProcessor?.checkOpen('process')
+  return processorHandle(
+    nativeProcessor?.executions ?? hostProcessors,
+    (input, checkActive) => {
+      const document = checkedInput('process', () => {
+        const validated = validateDocument(input)
+        if (plan.document === 'withSyntax') requireSyntax(validated)
+        return validated
+      })
 
-    const document = checkedInput('process', () => {
-      const validated = validateDocument(input)
-      if (plan.document === 'withSyntax') requireSyntax(validated)
-      return validated
-    })
+      // A schema validator can dispose a host-only processor too.
+      checkActive()
 
-    // A schema validator can dispose a host-only processor too.
-    checkActive()
-    checkRuntimeOpen('process')
+      const parts = nativeProcessor
+        ? runOperation('process', () => nativeProcessor.process(document))
+        : []
 
-    const parts = nativeProcessor
-      ? runOperation('process', () => nativeProcessor.process(document))
-      : []
-
-    return plan.finish('process', document.source.text, { parts, document })
-  }, nativeProcessor?.dispose)
+      return plan.finish('process', document.source.text, { parts, document })
+    },
+    nativeProcessor?.dispose
+  )
 }

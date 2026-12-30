@@ -1,7 +1,11 @@
 import { Document } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
-import { parserHandle, processorHandle } from '../../src/runtime/execution.js'
+import {
+  ExecutionScope,
+  parserHandle,
+  processorHandle
+} from '../../src/runtime/execution.js'
 
 function expectDisposed(operation: string, call: () => unknown) {
   expect(call).toThrow(expect.objectContaining({ code: 'disposed', operation }))
@@ -11,6 +15,7 @@ test('disposal detaches the parser before a reentrant or failing release', () =>
   let releases = 0
   const failure = new Error('drop failed')
   const parser = parserHandle(
+    new ExecutionScope(),
     source => source,
     () => {
       releases++
@@ -31,6 +36,7 @@ test('closing a processor during validation stops further host work', () => {
   let releases = 0
   let completed = false
   const processor = processorHandle(
+    new ExecutionScope(),
     (_, checkOpen) => {
       processor.dispose()
       checkOpen()
@@ -46,4 +52,24 @@ test('closing a processor during validation stops further host work', () => {
   expectDisposed('process', () => processor.process(document))
   expect(releases).toBe(1)
   expect(completed).toBe(false)
+})
+
+test('closing an owner detaches plans without dropping individual native resources', () => {
+  const owner = new ExecutionScope()
+  let releases = 0
+  const release = () => {
+    releases++
+  }
+
+  const first = parserHandle(owner, source => source, release)
+  const second = parserHandle(owner, source => source, release)
+  first.dispose()
+  expect(second.parse('open')).toBe('open')
+
+  owner.dispose()
+  expectDisposed('parse', () => second.parse('closed'))
+  expectDisposed('parseInline', () => second.parseInline('closed'))
+  expectDisposed('withOutput', () => parserHandle(owner, source => source))
+  second.dispose()
+  expect(releases).toBe(1)
 })
