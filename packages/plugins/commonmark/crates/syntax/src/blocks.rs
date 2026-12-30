@@ -1,5 +1,6 @@
 mod container;
 mod definition;
+mod fence;
 mod leaf;
 mod list;
 mod markers;
@@ -39,9 +40,9 @@ pub(crate) fn rules() -> Rules {
         .identified_by(rules::BLANK)
         .interrupts_line(markers::blank),
 
-        fence: BlockRule::new(leaf::fenced)
+        fence: BlockRule::new(fence::parse)
             .identified_by(rules::FENCE)
-            .interrupts_line(|line| markers::fence(line).is_some()),
+            .interrupts_line(|line| fence::Fence::opening(line).is_some()),
 
         indented: BlockRule::new(leaf::indented).identified_by(rules::INDENTED),
 

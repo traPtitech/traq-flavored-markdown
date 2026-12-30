@@ -120,8 +120,7 @@ fn block_end(
 
     if !closes(kind, input.current()) {
         while end < input.lines.end() {
-            let line = input.line(end);
-            budget.spend(line.len())?;
+            let line = input.lookahead(end, budget)?;
 
             if closes(kind, line) {
                 if !kind.blank_terminated() {

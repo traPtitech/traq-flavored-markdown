@@ -49,25 +49,6 @@ pub(super) fn underline(line: &str) -> Option<u8> {
         .then_some(if marker == b'=' { 1 } else { 2 })
 }
 
-pub(super) fn fence(line: &str) -> Option<(u8, usize, &str)> {
-    let text = line.trim_start_matches(' ');
-
-    if line.len() - text.len() > 3 {
-        return None;
-    }
-
-    let marker = *text.as_bytes().first()?;
-
-    if !b"`~".contains(&marker) {
-        return None;
-    }
-
-    let count = text.bytes().take_while(|b| *b == marker).count();
-    let info = text[count..].trim_matches([' ', '\t']);
-
-    (count >= 3 && (marker != b'`' || !info.contains('`'))).then_some((marker, count, info))
-}
-
 pub(super) fn heading(line: &str) -> Option<(u8, usize)> {
     let indent = line.len() - line.trim_start_matches(' ').len();
 

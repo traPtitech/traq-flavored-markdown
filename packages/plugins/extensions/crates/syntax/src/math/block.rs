@@ -1,7 +1,8 @@
 use super::BlockMath;
-use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
-use markdown_parser::rules::block::{BlockInput, BlockStart, DraftNode, LineIndex};
+use markdown_parser::rules::block::{BlockInput, BlockStart, DraftNode};
+use markdown_parser::syntax::MarkerKind;
+use markdown_parser::{AnyPayload, ParseError};
 
 pub(super) fn opening(line: &str) -> Option<usize> {
     let text = line.trim_start_matches(' ');
@@ -21,96 +22,51 @@ pub(super) fn parse(
         return Ok(None);
     };
 
-    let rest = &input.current()[offset..];
-
     let source = input.source;
     let lines = input.lines;
     let first = input.start;
-    let mut body = vec![];
-
-    let mut markers = vec![(
-        markdown_parser::syntax::MarkerKind::Open,
-        lines[first].start..lines[first].start + offset,
-    )];
-
-    let (end, tex) = if let Some(inner) = closing(rest) {
-        let start = lines[first].start + offset;
-        body.push(start..start + inner.len());
-
-        markers.push((
-            markdown_parser::syntax::MarkerKind::Close,
-            start + inner.len()..lines[first].end,
-        ));
-
-        (
-            first + 1,
-            source.literal(start..start + inner.len())?.into_owned(),
-        )
-    } else {
-        multiline_tex(input, rest, offset, &mut body, &mut markers)?
-    };
-
-    let node = DraftNode::leaf(
-        input.span_until(end)?,
-        markdown_parser::AnyPayload::new(BlockMath { tex }),
-    )
-    .with_syntax(source.syntax(&body, &markers, budget)?);
-
-    Ok(Some(BlockStart::node(end, node)))
-}
-
-fn multiline_tex(
-    input: &BlockInput<'_>,
-    first_line: &str,
-    offset: usize,
-    body: &mut Vec<markdown_parser::source::ViewRange>,
-    markers: &mut Vec<(
-        markdown_parser::syntax::MarkerKind,
-        markdown_parser::source::ViewRange,
-    )>,
-) -> Result<(LineIndex, String), ParseError> {
-    let source = input.source;
-    let lines = input.lines;
-    let first = input.start;
-    let start = lines[first].start + offset;
-    let mut end = first + 1;
-    let mut tex = source
-        .literal(start..start + first_line.len())?
-        .into_owned();
+    let mut end = first;
+    let mut tex = String::new();
+    let mut body = Vec::new();
+    let mut markers = Vec::new();
 
     if source.captures_syntax() {
-        body.push(start..lines[first].end);
+        let start = lines[first].start;
+        markers.push((MarkerKind::Open, start..start + offset));
     }
 
-    tex.push('\n');
-
     while end < lines.end() {
-        let next = input.line(end);
-        let start = lines[end].start;
+        let line = &lines[end];
+        let (start, text) = if end == first {
+            (line.start + offset, &input.current()[offset..])
+        } else {
+            (line.start, input.lookahead(end, budget)?)
+        };
+
         end += 1;
 
-        if let Some(inner) = closing(next) {
-            if source.captures_syntax() {
-                body.push(start..start + inner.len());
+        if let Some(inner) = closing(text) {
+            let close = start + inner.len();
+            tex.push_str(&source.literal(start..close)?);
 
-                markers.push((
-                    markdown_parser::syntax::MarkerKind::Close,
-                    start + inner.len()..lines[end - 1].end,
-                ));
+            if source.captures_syntax() {
+                body.push(start..close);
+                markers.push((MarkerKind::Close, close..line.end));
             }
 
-            tex.push_str(&source.literal(start..start + inner.len())?);
             break;
         }
 
-        tex.push_str(&source.literal(start..start + next.len())?);
+        tex.push_str(&source.literal(start..start + text.len())?);
+        tex.push('\n');
 
         if source.captures_syntax() {
-            body.push(start..lines[end - 1].end);
+            body.push(start..line.end);
         }
-
-        tex.push('\n');
     }
 
-    Ok((end, tex))
+    let node = DraftNode::leaf(input.span_until(end)?, AnyPayload::new(BlockMath { tex }))
+        .with_syntax(source.syntax(&body, &markers, budget)?);
+
+    Ok(Some(BlockStart::node(end, node)))
 }
