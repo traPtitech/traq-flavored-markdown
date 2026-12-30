@@ -12,8 +12,8 @@
   "dependencyDashboard": { "enabled": true },
   "lockFileMaintenance": { "enabled": false },
   "platformAutomerge": true,
-  "prConcurrentLimit": 5,
-  "prHourlyLimit": 2,
+  "prConcurrentLimit": 20,
+  "prHourlyLimit": 5,
   "separateMinorPatch": true,
   "vulnerabilityAlerts": { "enabled": false },
   "packageRules": [
