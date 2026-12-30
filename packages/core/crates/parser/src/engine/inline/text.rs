@@ -1,5 +1,4 @@
 use super::{
-    apply::children_budget,
     rules::TextRule,
     token::{Token, TokenKind},
 };
@@ -98,10 +97,9 @@ impl TextMatches<'_> {
         }
 
         self.budget.token()?;
-        children_budget(&found.children, self.budget)?;
 
         let children =
-            ParsedNodes::from_nodes(found.children, source.captures_syntax(), self.budget)?;
+            ParsedNodes::supplied(found.children, source.captures_syntax(), self.budget)?;
 
         self.tokens.push(Token {
             start,

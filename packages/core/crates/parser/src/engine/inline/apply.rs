@@ -1,20 +1,6 @@
 use super::{brackets, scan::State, token::*};
 
-use crate::{
-    AnyPayload, NodeInput, ParseError,
-    engine::{Budget, source::SourceView},
-};
-
-pub(super) fn children_budget(nodes: &[NodeInput], budget: &mut Budget) -> Result<(), ParseError> {
-    let mut pending: Vec<_> = nodes.iter().collect();
-
-    while let Some(node) = pending.pop() {
-        budget.node()?;
-        pending.extend(node.children());
-    }
-
-    Ok(())
-}
+use crate::{AnyPayload, NodeInput, ParseError, engine::source::SourceView};
 
 pub(super) fn unmatched(state: &mut State<'_, '_>) -> Result<(), ParseError> {
     let scalar = state.source.text()[state.position..]
@@ -110,9 +96,7 @@ fn apply_node(
     inhibit_brackets: bool,
     syntax: Option<crate::syntax::SourceSyntax>,
 ) -> Result<(), ParseError> {
-    children_budget(&children, state.budget)?;
-
-    let children = crate::engine::syntax::ParsedNodes::from_nodes(
+    let children = crate::engine::syntax::ParsedNodes::supplied(
         children,
         state.source.captures_syntax(),
         state.budget,

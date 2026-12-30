@@ -70,12 +70,14 @@ pub struct SourceSyntax {
     pub markers: Vec<SyntaxMarker>,
 }
 
-/// Position among siblings and children is identical to the accompanying AST.
-/// `source: None` means a rule supplied no detailed source facts for this node.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) struct NodeSyntax {
-    pub source: Option<SourceSyntax>,
-    pub children: Vec<NodeSyntax>,
+/// Supplied subtrees have no parser-owned syntax, including their descendants.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum NodeSyntax {
+    Supplied,
+    Captured {
+        source: Option<SourceSyntax>,
+        children: Vec<NodeSyntax>,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -161,43 +163,30 @@ impl ParsedNodes {
         })
     }
 
-    pub fn from_nodes(
+    pub fn supplied(
         nodes: Vec<NodeInput>,
         capture: bool,
         budget: &mut Budget,
     ) -> Result<Self, ParseError> {
-        fn unknown(
-            nodes: &[NodeInput],
-            budget: &mut Budget,
-            depth: usize,
-        ) -> Result<Vec<NodeSyntax>, ParseError> {
-            if nodes.is_empty() {
-                return Ok(vec![]);
-            }
+        let count = nodes.iter().map(NodeInput::subtree_len).sum();
+        budget.reserve_nodes(count)?;
 
-            budget.nesting(depth)?;
-            budget.spend(nodes.len())?;
-
-            nodes
-                .iter()
-                .map(|node| {
-                    Ok(NodeSyntax {
-                        source: None,
-                        children: unknown(node.children(), budget, depth + 1)?,
-                    })
-                })
-                .collect()
+        if !capture {
+            return Ok(Self(ParsedNodesKind::Plain(nodes)));
         }
 
-        if capture {
-            let syntax = unknown(&nodes, budget, 0)?;
-            Ok(Self(ParsedNodesKind::Captured(CapturedNodes {
-                nodes,
-                syntax,
-            })))
+        if count == nodes.len() {
+            budget.spend(count)?;
         } else {
-            Ok(Self(ParsedNodesKind::Plain(nodes)))
+            check_supplied_syntax(&nodes, budget)?;
         }
+
+        let syntax = nodes.iter().map(|_| NodeSyntax::Supplied).collect();
+
+        Ok(Self(ParsedNodesKind::Captured(CapturedNodes {
+            nodes,
+            syntax,
+        })))
     }
 
     pub fn push(
@@ -216,7 +205,7 @@ impl ParsedNodes {
                 parent
                     .nodes
                     .push(NodeInput::new(span, payload, children.nodes));
-                parent.syntax.push(NodeSyntax {
+                parent.syntax.push(NodeSyntax::Captured {
                     source,
                     children: children.syntax,
                 });
@@ -238,6 +227,28 @@ impl ParsedNodes {
             _ => Err(ParseError::InternalError),
         }
     }
+}
+
+// Keep the capture budget independent of the compact representation of missing facts.
+fn check_supplied_syntax(nodes: &[NodeInput], budget: &mut Budget) -> Result<(), ParseError> {
+    budget.spend(nodes.len())?;
+    let mut stack = vec![nodes.iter()];
+
+    while let Some(siblings) = stack.last_mut() {
+        let Some(node) = siblings.next() else {
+            stack.pop();
+            continue;
+        };
+
+        let children = node.children();
+        if !children.is_empty() {
+            budget.nesting(stack.len())?;
+            budget.spend(children.len())?;
+            stack.push(children.iter());
+        }
+    }
+
+    Ok(())
 }
 
 fn check_span(source: &str, span: Span, phase: ParsePhase) -> Result<(), ParseError> {
@@ -265,10 +276,27 @@ impl SyntaxTable {
         }
 
         let mut nodes = Vec::with_capacity(document.node_count());
-        let mut pending: Vec<_> = children.into_iter().rev().collect();
+        let mut pending = children;
+        pending.reverse();
 
+        let mut supplied_end = 0;
         for ast in document.nodes() {
-            let node = pending.pop().ok_or(ParseError::InternalError)?;
+            budget.spend(1)?;
+
+            if ast.id().index() < supplied_end {
+                nodes.push(None);
+                continue;
+            }
+
+            let NodeSyntax::Captured {
+                source: facts,
+                children,
+            } = pending.pop().ok_or(ParseError::InternalError)?
+            else {
+                supplied_end = ast.subtree_end();
+                nodes.push(None);
+                continue;
+            };
 
             let phase = if ast.role() == crate::NodeRole::Inline {
                 ParsePhase::Inline
@@ -276,9 +304,7 @@ impl SyntaxTable {
                 ParsePhase::Block
             };
 
-            budget.spend(1)?;
-
-            if node.children.len() != ast.children().count() {
+            if children.len() != ast.children().count() {
                 return Err(ParseError::invalid_rule(
                     phase,
                     None,
@@ -287,7 +313,7 @@ impl SyntaxTable {
                 ));
             }
 
-            if let Some(facts) = &node.source {
+            if let Some(facts) = &facts {
                 budget.spend(facts.content.len() + facts.markers.len())?;
 
                 for &span in &facts.content {
@@ -299,8 +325,8 @@ impl SyntaxTable {
                 }
             }
 
-            nodes.push(node.source);
-            pending.extend(node.children.into_iter().rev());
+            nodes.push(facts);
+            pending.extend(children.into_iter().rev());
         }
 
         budget.spend(detached.len())?;
@@ -359,13 +385,13 @@ mod tests {
             ..ParseLimits::default()
         });
 
-        let leaf = ParsedNodes::from_nodes(vec![NodeInput::leaf(span, Opaque)], true, &mut budget)
-            .unwrap();
+        let leaf =
+            ParsedNodes::supplied(vec![NodeInput::leaf(span, Opaque)], true, &mut budget).unwrap();
 
-        assert_eq!(leaf.into_parts(true).unwrap().1, [NodeSyntax::default()]);
+        assert_eq!(leaf.into_parts(true).unwrap().1, [NodeSyntax::Supplied]);
 
         assert!(
-            ParsedNodes::from_nodes(
+            ParsedNodes::supplied(
                 vec![NodeInput::new(
                     span,
                     Opaque,
@@ -376,6 +402,58 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn supplied_subtrees_preserve_node_limits_and_following_syntax() {
+        let span = Span { start: 0, end: 1 };
+        let inputs = || {
+            vec![NodeInput::new(
+                span,
+                Opaque,
+                vec![NodeInput::leaf(span, Opaque)],
+            )]
+        };
+
+        for capture in [false, true] {
+            let mut limits = ParseLimits::default();
+            limits.document.nodes = 1;
+            let mut budget = Budget::new(limits);
+
+            assert!(matches!(
+                ParsedNodes::supplied(inputs(), capture, &mut budget),
+                Err(ParseError::ResourceLimit {
+                    resource: crate::ParseResource::Nodes,
+                    actual: Some(2),
+                    ..
+                })
+            ));
+        }
+
+        let mut budget = Budget::new(ParseLimits::default());
+        let mut parsed = ParsedNodes::supplied(inputs(), true, &mut budget).unwrap();
+        let following = Span { start: 1, end: 2 };
+        let facts = SourceSyntax {
+            content: vec![following],
+            markers: vec![],
+        };
+
+        parsed
+            .push(
+                following,
+                Opaque.into(),
+                ParsedNodes::new(true),
+                Some(facts.clone()),
+            )
+            .unwrap();
+
+        let (roots, syntax) = parsed.into_parts(true).unwrap();
+        let document = DocumentBuilder::from_nodes("ab".to_owned(), roots)
+            .finish()
+            .unwrap();
+        let table = SyntaxTable::finish(syntax, vec![], &document, &mut budget).unwrap();
+
+        assert_eq!(table.nodes, [None, None, Some(facts)]);
     }
 
     #[test]
@@ -408,7 +486,7 @@ mod tests {
                     detached.push(marker.clone());
                 }
 
-                let nodes = vec![NodeSyntax {
+                let nodes = vec![NodeSyntax::Captured {
                     source: Some(facts),
                     children: vec![],
                 }];
@@ -436,12 +514,17 @@ mod tests {
         .finish()
         .unwrap();
 
+        let leaf = || NodeSyntax::Captured {
+            source: None,
+            children: vec![],
+        };
+
         for children in [
             vec![],
-            vec![NodeSyntax::default()],
-            vec![NodeSyntax {
+            vec![leaf()],
+            vec![NodeSyntax::Captured {
                 source: None,
-                children: vec![NodeSyntax::default(), NodeSyntax::default()],
+                children: vec![leaf(), leaf()],
             }],
         ] {
             assert!(

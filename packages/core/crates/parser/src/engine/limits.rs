@@ -68,7 +68,11 @@ impl Budget {
 
     /// Charge a final AST node before it is inserted into an output vector.
     pub fn node(&mut self) -> Result<(), ParseError> {
-        ParseResource::Nodes.charge(&mut self.nodes, 1, self.limits)
+        self.reserve_nodes(1)
+    }
+
+    pub(super) fn reserve_nodes(&mut self, count: usize) -> Result<(), ParseError> {
+        ParseResource::Nodes.charge(&mut self.nodes, count, self.limits)
     }
 
     pub fn nesting(&self, depth: usize) -> Result<(), ParseError> {
