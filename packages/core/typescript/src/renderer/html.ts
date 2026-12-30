@@ -1,7 +1,9 @@
 import { assertSynchronous } from '../validation.js'
 
+export type UrlPolicy = (destination: string) => boolean
+
 export function evaluateUrlPolicy(
-  policy: (destination: string) => boolean,
+  policy: UrlPolicy,
   destination: string
 ): boolean {
   const decision = policy(destination)

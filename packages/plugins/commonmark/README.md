@@ -57,6 +57,10 @@ Direct and reference images follow the same rules. Fallback labels retain inline
 formatting and display descendant link labels as text. Displayed images use
 plain text in their `alt` attribute.
 
+A custom image handler can delegate to `renderImageLink(node.data, ctx, options)`
+to use the same link and label rules. Supply `validateLink`, `imageLinkLabel`
+and `linkAttributes` for that view.
+
 A custom `highlight` callback returns `{ content, language?, caption?, preClass? }`
 or `undefined` to use escaped source. The handler escapes string content and
 composes `Html` content directly. It owns the surrounding `pre` and `code`.

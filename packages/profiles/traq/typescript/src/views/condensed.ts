@@ -3,6 +3,7 @@ import {
   defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
+import { renderImageLink } from '@traq-flavored-markdown/plugin-commonmark/renderer'
 
 import { definitions } from '../nodes.js'
 import type { ResolvedOptions } from '../profile/options.js'
@@ -60,35 +61,15 @@ function registerBlocks(handlers: RenderHandlers) {
 }
 
 function registerImage(handlers: RenderHandlers, options: CondensedOptions) {
-  const { validateLink, linkAttributes } = options.links.condensedImage
-  const defaultLabel = options.labels.image
+  const imageLink = {
+    validateLink: options.links.condensedImage.validateLink,
+    imageLinkLabel: options.labels.image,
+    linkAttributes: { 'data-is-image': true }
+  }
 
-  handlers.replace(definitions.Image, (node, ctx) => {
-    const { destination, title } = node.data
-
-    if (
-      !destination ||
-      (!ctx.insideLink && !ctx.allowsUrl(validateLink, destination))
-    ) {
-      return ctx.renderChildren()
-    }
-
-    const label = ctx.renderChildren('', { insideLink: true })
-    const content = html.isBlank(label) ? defaultLabel : label
-
-    if (ctx.insideLink) return content
-
-    return ctx.element(
-      'a',
-      {
-        href: destination,
-        ...linkAttributes,
-        title,
-        'data-is-image': true
-      },
-      content
-    )
-  })
+  handlers.replace(definitions.Image, (node, ctx) =>
+    renderImageLink(node.data, ctx, imageLink)
+  )
 }
 
 function registerTable(handlers: RenderHandlers) {

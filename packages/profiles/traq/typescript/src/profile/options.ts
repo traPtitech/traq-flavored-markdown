@@ -1,4 +1,5 @@
 import {
+  type UrlPolicy,
   validateLink as defaultLinkPolicy,
   validateImage as defaultStampPolicy
 } from '@traq-flavored-markdown/core/html'
@@ -44,13 +45,13 @@ export interface PresentationOptions {
 
   links?:
     | {
-        validate?: ((destination: string) => boolean) | undefined
+        validate?: UrlPolicy | undefined
         attributes?: Attributes | undefined
       }
     | undefined
 
   images?:
-    | { validate(destination: string): boolean; domains?: undefined }
+    | { validate: UrlPolicy; domains?: undefined }
     | { validate?: undefined; domains?: readonly string[] | undefined }
     | undefined
 
@@ -81,7 +82,7 @@ export interface PresentationOptions {
   stamps?:
     | {
         resolve?: StampResolver | undefined
-        validateUrl?: ((destination: string) => boolean) | undefined
+        validateUrl?: UrlPolicy | undefined
       }
     | undefined
 

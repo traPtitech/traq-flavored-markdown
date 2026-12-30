@@ -13,6 +13,7 @@ import { registerBlockHandlers } from './block.js'
 import { registerInlineHandlers } from './inline.js'
 import type { CommonMarkHtmlOptions } from './options.js'
 
+export { type ImageLinkOptions, renderImageLink } from './inline.js'
 export type { HighlightResult, CommonMarkHtmlOptions } from './options.js'
 
 const allowAll = () => true

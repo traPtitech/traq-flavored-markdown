@@ -3,20 +3,43 @@ import {
   type RenderHandlers,
   html
 } from '@traq-flavored-markdown/core/renderer'
-import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
+import {
+  type Image,
+  definitions
+} from '@traq-flavored-markdown/plugin-commonmark/nodes'
 
 import { imageLabelText } from '../semantics.js'
 import type { ResolvedOptions } from './options.js'
 
-type InlineOptions = ResolvedOptions<
-  | 'validateLink'
-  | 'validateImage'
-  | 'imageLinkLabel'
-  | 'breaks'
-  | 'rawHtml'
-  | 'xhtmlOut'
-  | 'linkAttributes'
+export type ImageLinkOptions = ResolvedOptions<
+  'validateLink' | 'imageLinkLabel' | 'linkAttributes'
 >
+type InlineOptions = ImageLinkOptions &
+  ResolvedOptions<'validateImage' | 'breaks' | 'rawHtml' | 'xhtmlOut'>
+
+/** Link an image destination while preserving formatted labels inside existing links. */
+export function renderImageLink(
+  { destination, title }: Readonly<Image>,
+  ctx: RenderContext,
+  { validateLink, imageLinkLabel, linkAttributes }: ImageLinkOptions
+) {
+  if (
+    !destination ||
+    (!ctx.insideLink && !ctx.allowsUrl(validateLink, destination))
+  ) {
+    return ctx.renderChildren()
+  }
+
+  const label = ctx.renderChildren('', { insideLink: true })
+  const content = html.isBlank(label) ? imageLinkLabel : label
+  if (ctx.insideLink) return content
+
+  return ctx.element(
+    'a',
+    html.mergeAttributes({ href: destination, title }, linkAttributes),
+    content
+  )
+}
 
 export function registerInlineHandlers(
   handlers: RenderHandlers,
@@ -31,6 +54,7 @@ export function registerInlineHandlers(
   }: InlineOptions
 ) {
   const attributes = html.mergeAttributes({}, linkAttributes)
+  const imageLink = { validateLink, imageLinkLabel, linkAttributes: attributes }
 
   const lineBreak = (ctx: RenderContext) =>
     html.fragment(ctx.voidElement('br', {}, xhtmlOut), '\n')
@@ -70,28 +94,12 @@ export function registerInlineHandlers(
 
   handlers.add(definitions.Image, (node, ctx) => {
     const { destination, title } = node.data
-    if (ctx.allowsUrl(validateImage, destination)) {
-      const alt = imageLabelText(node, ctx)
-      return ctx.voidElement('img', { src: destination, alt, title }, xhtmlOut)
+    if (!ctx.allowsUrl(validateImage, destination)) {
+      return renderImageLink(node.data, ctx, imageLink)
     }
 
-    if (
-      !destination ||
-      (!ctx.insideLink && !ctx.allowsUrl(validateLink, destination))
-    ) {
-      return ctx.renderChildren()
-    }
-
-    const label = ctx.renderChildren('', { insideLink: true })
-    const content = html.isBlank(label) ? imageLinkLabel : label
-
-    return ctx.insideLink
-      ? content
-      : ctx.element(
-          'a',
-          html.mergeAttributes({ href: destination, title }, attributes),
-          content
-        )
+    const alt = imageLabelText(node, ctx)
+    return ctx.voidElement('img', { src: destination, alt, title }, xhtmlOut)
   })
 
   handlers.add(definitions.HtmlInline, node =>

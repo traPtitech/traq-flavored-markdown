@@ -1,5 +1,6 @@
 import type { Document, Node } from '@traq-flavored-markdown/core'
 import {
+  type UrlPolicy,
   validateLink as defaultLinkPolicy,
   evaluateUrlPolicy
 } from '@traq-flavored-markdown/core/html'
@@ -81,7 +82,7 @@ function trailingLinks(
 export function analyzeMessage(
   document: Document,
   origin: string,
-  validateLink: (value: string) => boolean = defaultLinkPolicy
+  validateLink: UrlPolicy = defaultLinkPolicy
 ): MessageAnalysis {
   const links = new Map<Node, MessageLink>()
   const resourceLinks: MessageResourceLink[] = []
@@ -129,7 +130,7 @@ export function analyzeMessage(
 export function endsWithStandaloneLink(
   input: Document,
   origin: string,
-  validateLink: (value: string) => boolean = defaultLinkPolicy
+  validateLink: UrlPolicy = defaultLinkPolicy
 ): boolean {
   return analyzeMessage(input, origin, validateLink).endsWithStandaloneLink
 }

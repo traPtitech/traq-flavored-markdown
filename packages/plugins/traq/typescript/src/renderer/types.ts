@@ -1,3 +1,4 @@
+import type { UrlPolicy } from '@traq-flavored-markdown/core/html'
 import type { Attributes } from '@traq-flavored-markdown/core/renderer'
 import type {
   Reference,
@@ -29,8 +30,8 @@ export type StampResolver = (
 export interface TraqHtmlOptions {
   resolveReference?: ReferenceResolver
   resolveStamp?: StampResolver
-  validateLink?(destination: string): boolean
+  validateLink?: UrlPolicy | undefined
   linkAttributes?: Attributes
-  validateStampImage?(destination: string): boolean
+  validateStampImage?: UrlPolicy | undefined
   xhtmlOut?: boolean
 }

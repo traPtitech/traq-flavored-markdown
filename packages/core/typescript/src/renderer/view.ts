@@ -1,6 +1,6 @@
 import { type Document, isDocument } from '../document.js'
 import type { Node } from '../tree.js'
-import { evaluateUrlPolicy } from './html.js'
+import { type UrlPolicy, evaluateUrlPolicy } from './html.js'
 
 export type RenderChange =
   | { readonly kind: 'omit'; readonly node: Node }
@@ -16,11 +16,9 @@ export interface RenderPlan {
   readonly changes?: readonly RenderChange[]
 }
 
-type Policy = (destination: string) => boolean
-
 /** One preparation shares URL decisions across views of the same document. */
 export class RenderSession {
-  #decisions?: WeakMap<Policy, Map<string, boolean>>
+  #decisions?: WeakMap<UrlPolicy, Map<string, boolean>>
   #defaultView?: RenderView
 
   constructor(readonly document: Document) {
@@ -37,7 +35,7 @@ export class RenderSession {
     return new RenderView(this, plan)
   }
 
-  readonly allowsUrl = (policy: Policy, destination: string): boolean => {
+  readonly allowsUrl = (policy: UrlPolicy, destination: string): boolean => {
     this.#decisions ??= new WeakMap()
     let values = this.#decisions.get(policy)
 
