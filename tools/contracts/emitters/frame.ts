@@ -80,7 +80,7 @@ export function tsFrame(format: DocumentFormat) {
         members.map(({ key, bits, offset }) =>
           lines(
             `${key}: (v:DataView,at=0)=>v.getUint${bits}(at+${offset},true),`,
-            `set${title(key)}: (v:DataView,n:number)=>v.setUint${bits}(${offset},n,true),`
+            `set${title(key)}: (v:DataView,n:number,at=0)=>v.setUint${bits}(at+${offset},n,true),`
           )
         ),
         '}'

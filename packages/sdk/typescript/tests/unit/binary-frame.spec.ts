@@ -116,6 +116,40 @@ test('record fields are own properties even when their names are inherited', () 
   )
 })
 
+test('document writes preserve earlier records across buffer growth and exact byte limits', () => {
+  const layout = compileLayout([['text', 'string']])
+  const source = '\uFEFF猫😀'
+  const input = {
+    source,
+    children: [
+      { kind: 'text', span: { start: 0, end: 3 }, data: '' },
+      { kind: 'text', span: { start: 3, end: 6 }, data: '猫'.repeat(150) },
+      { kind: 'text', span: { start: 6, end: 10 }, data: '😀'.repeat(300) }
+    ]
+  }
+
+  const document = createDocument({ input, schema: opaqueSchema })
+  const limits = { inputBytes: 4096, payloadBytes: 1650 }
+  const frame = writeDocument(document, layout, limits)
+  const decoded = readDocument(frame, layout, source)
+
+  expect(decoded.records.map(row => row.node)).toEqual(input.children)
+  expect(decoded.source).toBe(source)
+  expect(frame.buffer.byteLength).toBe(frame.length)
+
+  const exact = { ...limits, inputBytes: frame.length }
+  expect(writeDocument(document, layout, exact)).toEqual(frame)
+  expect(() =>
+    writeDocument(document, layout, { ...limits, inputBytes: frame.length - 1 })
+  ).toThrow(/input_bytes/)
+  expect(() =>
+    writeDocument(document, layout, {
+      ...limits,
+      payloadBytes: limits.payloadBytes - 1
+    })
+  ).toThrow(/payload byte limit/)
+})
+
 test('TFMB floats use little-endian finite doubles', () => {
   const { codec } = compileLayout([['number', 'float']]).kinds[0]!
   const writer = new Writer(0, 8, new ByteBudget(8, invalid))

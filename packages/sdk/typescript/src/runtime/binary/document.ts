@@ -188,7 +188,7 @@ export function writeDocument(
         limit: limits.payloadBytes
       })
   )
-  const w = new Writer(base, limits.inputBytes, budget)
+  const writer = new Writer(base, limits.inputBytes, budget)
 
   for (let id = 0; id < count; id++) {
     const node = document.nodeAt(id)
@@ -202,28 +202,25 @@ export function writeDocument(
 
     const parent = document.parentOf(node)
     const at = header.size + id * record.size
-    const offset = w.offset - base
+    const offset = writer.offset - base
     const { span } = node
-    const flags = writePayload(w, layout, document, node, kind)
+    const flags = writePayload(writer, layout, document, node, kind)
 
-    const view = new DataView(w.bytes.buffer, at, record.size)
-    record.setKind(view, kind)
-    record.setParent(view, parent ? document.indexOf(parent) : root)
-    record.setEnd(view, document.subtreeEnd(node))
-    record.setFlags(view, flags)
-    record.setStartByte(view, span.start)
-    record.setEndByte(view, span.end)
-    record.setOffset(view, offset)
+    const { view } = writer
+    record.setKind(view, kind, at)
+    record.setParent(view, parent ? document.indexOf(parent) : root, at)
+    record.setEnd(view, document.subtreeEnd(node), at)
+    record.setFlags(view, flags, at)
+    record.setStartByte(view, span.start, at)
+    record.setEndByte(view, span.end, at)
+    record.setOffset(view, offset, at)
   }
 
-  const length = w.offset - base
-  w.append(document.source.bytes())
-
-  const view = new DataView(w.bytes.buffer)
+  const { view } = writer
   header.setMagic(view, magic)
   header.setCount(view, count)
-  header.setPayload(view, length)
+  header.setPayload(view, writer.offset - base)
   header.setSource(view, document.source.byteLength)
 
-  return w.bytes.slice(0, w.offset)
+  return writer.finishWithSource(document.source)
 }
