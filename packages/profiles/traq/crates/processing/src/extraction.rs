@@ -42,17 +42,15 @@ impl MessageExtractor {
     }
 
     pub fn extract(&self, document: &markdown_ast::Document) -> Result<MessageExtraction> {
-        let mut collectors = (
+        let collectors = (
             self.references.collector::<crate::Error>(),
             traq::message::Collector::new(&self.message),
         );
 
-        markdown_extractor::collect(document, &mut collectors)?;
-        let (references, message) = collectors;
-        let message = message.finish(document.source())?;
+        let (references, message) = markdown_extractor::collect(document, collectors)?;
 
         Ok(MessageExtraction {
-            references: references.finish(),
+            references,
             message_markdown: message.source_text,
             attachments: message.attachments,
             citations: message.citations,

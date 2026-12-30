@@ -38,9 +38,7 @@ impl Extractor {
 
     /// Reuse an immutable validation, including explicitly configured tree limits.
     pub fn extract(&self, document: &markdown_ast::Document) -> crate::Result<Message> {
-        let mut collector = Collector::new(self);
-        markdown_extractor::collect(document, &mut collector)?;
-        collector.finish(document.source())
+        markdown_extractor::collect(document, Collector::new(self))
     }
 }
 
@@ -71,16 +69,13 @@ impl<'a, 'policy> Collector<'a, 'policy> {
             edits: vec![],
         }
     }
-
-    pub(crate) fn finish(mut self, source: &str) -> crate::Result<Message> {
-        self.message.source_text = crate::edits::apply(source, self.edits)?;
-        Ok(self.message)
-    }
 }
 
 impl<'a> markdown_extractor::Collector<'a> for Collector<'a, '_> {
+    type Output = Message;
     type Scope = ();
     type Error = crate::Error;
+
     fn initial(&self) {}
 
     fn observe(
@@ -115,5 +110,10 @@ impl<'a> markdown_extractor::Collector<'a> for Collector<'a, '_> {
         }
 
         Ok(())
+    }
+
+    fn finish(mut self, source: &'a str) -> crate::Result<Message> {
+        self.message.source_text = crate::edits::apply(source, self.edits)?;
+        Ok(self.message)
     }
 }

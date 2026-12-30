@@ -1,10 +1,8 @@
 use markdown_ast::{DocumentBuilder, NodeInput, Span};
-use markdown_extractor::AnalysisContext;
-use markdown_extractor::Collector;
-use markdown_extractor::Error;
-use markdown_extractor::ExtractionPlugin;
-use markdown_extractor::ExtractionPresetBuilder;
-use markdown_extractor::Extractor;
+use markdown_extractor::{
+    AnalysisContext, Collector, Error, ExtractionPlugin, ExtractionPresetBuilder, Extractor,
+    collect,
+};
 
 #[markdown_definitions::node(role = Opaque, children = Any)]
 #[derive(Debug, Clone, PartialEq)]
@@ -14,6 +12,7 @@ struct Item;
 struct Depths(Vec<(usize, usize)>);
 
 impl<'a> Collector<'a> for Depths {
+    type Output = Vec<(usize, usize)>;
     type Scope = usize;
     type Error = Error;
 
@@ -24,6 +23,10 @@ impl<'a> Collector<'a> for Depths {
     fn observe(&mut self, context: AnalysisContext<'a>, inherited: &usize) -> Result<usize, Error> {
         self.0.push((context.visit.node.span().start, *inherited));
         Ok(inherited + 1)
+    }
+
+    fn finish(self, _: &'a str) -> Result<Self::Output, Error> {
+        Ok(self.0)
     }
 }
 
@@ -49,8 +52,7 @@ fn typed_handlers_and_scoped_collectors_share_source_and_location() {
 
     plugin
         .on::<Item>(|_, context, result| {
-            let span = context.visit.node.span();
-            result.push(context.source[span.start..span.end].into());
+            result.push(context.text().into());
             Ok(())
         })
         .unwrap();
@@ -58,9 +60,61 @@ fn typed_handlers_and_scoped_collectors_share_source_and_location() {
     let mut builder = ExtractionPresetBuilder::new();
     builder.add(&plugin).unwrap();
     let extractor = Extractor::new(&builder.build().unwrap());
-    let mut collectors = (Depths::default(), extractor.collector::<Error>());
-    markdown_extractor::collect(&document, &mut collectors).unwrap();
+    let collectors = (Depths::default(), extractor.collector::<Error>());
+    let (depths, text) = collect(&document, collectors).unwrap();
 
-    assert_eq!(collectors.0.0, [(0, 0), (1, 1), (2, 0)]);
-    assert_eq!(collectors.1.finish(), ["ab", "b", "c"]);
+    assert_eq!(depths, [(0, 0), (1, 1), (2, 0)]);
+    assert_eq!(text, ["ab", "b", "c"]);
+}
+
+struct Probe<'a> {
+    fail_on_visit: bool,
+    finished: &'a std::cell::Cell<bool>,
+}
+
+impl<'a> Collector<'a> for Probe<'_> {
+    type Output = &'a str;
+    type Scope = ();
+    type Error = &'static str;
+
+    fn initial(&self) {}
+
+    fn observe(&mut self, _: AnalysisContext<'a>, _: &()) -> Result<(), Self::Error> {
+        if self.fail_on_visit {
+            return Err("visit failed");
+        }
+
+        Ok(())
+    }
+
+    fn finish(self, source: &'a str) -> Result<&'a str, Self::Error> {
+        self.finished.set(true);
+        Ok(source)
+    }
+}
+
+#[test]
+fn a_failed_visit_skips_finalization_for_the_whole_pair() {
+    let document = DocumentBuilder::from_nodes(
+        "x".into(),
+        vec![NodeInput::leaf(Span { start: 0, end: 1 }, Item)],
+    )
+    .finish()
+    .unwrap();
+
+    let finished = std::cell::Cell::new(false);
+    let probe = |fail_on_visit| Probe {
+        fail_on_visit,
+        finished: &finished,
+    };
+
+    assert_eq!(
+        collect(&document, (probe(false), probe(true))),
+        Err("visit failed")
+    );
+    assert!(!finished.get());
+
+    let source = collect(&document, probe(false)).unwrap();
+    assert!(finished.get());
+    assert!(std::ptr::eq(source, document.source()));
 }

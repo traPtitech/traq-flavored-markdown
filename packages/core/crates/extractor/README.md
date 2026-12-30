@@ -45,11 +45,13 @@ independently of later edits to the original plugin.
 
 `extract(&document)` visits every node in preorder and reuses the validation facts of the finished document.
 
-`Collector` describes scoped analyses, and `collect(document, &mut collector)`
-runs them in source order. The callback receives `AnalysisContext` with the
-node's source, parent, sibling index, and depth. Its returned scope is inherited
-by descendants without leaking to siblings. Tuple collectors share one traversal.
-`extractor.collector::<E>()` participates in the same composition and returns
-its accumulated result through `finish()`; `E` converts extractor errors into
-the enclosing analysis error type. Typed plugin handlers also receive this
-context, so source-aware operations need no second extraction framework.
+`collect(document, collector)` owns the per-document state. It calls
+`Collector::finish` with the original source after a successful traversal.
+A pair of collectors shares one traversal and returns a pair of results.
+Each collector controls the scope inherited by its descendants. Siblings
+inherit the same parent scope.
+
+`AnalysisContext` provides the visit, full source and original node spelling
+through `text()`. Typed handlers receive the same context. Compose them with
+other analyses using `extractor.collector::<E>()`, where `E` converts handler
+errors to the enclosing analysis error type.
