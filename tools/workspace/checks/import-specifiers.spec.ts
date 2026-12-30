@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test'
 
 import { importSpecifiers } from './import-specifiers.ts'
 import {
+  checkModuleCycles,
   validateDevelopmentDependency,
   validateTypescriptDependency
 } from './typescript-dependencies.ts'
@@ -264,5 +265,48 @@ test('shared editor test helpers keep the engine source private', () => {
   ).not.toThrow()
   expect(() => check('../../../engine/typescript/src/index.js')).toThrow(
     'escapes'
+  )
+})
+
+test('module cycles include type imports and re-exports in the diagnostic', () => {
+  const sources = new Map([
+    ['index.ts', "export * from './state.js'"],
+    ['state.ts', "import type { Line } from './analysis/line.js'"],
+    ['analysis/line.ts', "export type { Node } from '../state.js'"]
+  ])
+
+  const check = () =>
+    checkModuleCycles(
+      'editor',
+      new Map(
+        [...sources].map(([file, source]) => [
+          file,
+          importSpecifiers(file, source)
+        ])
+      )
+    )
+
+  expect(check).toThrow(
+    'editor/state.ts -> editor/analysis/line.ts -> editor/state.ts'
+  )
+
+  sources.set('analysis/line.ts', "export type { Node } from '@example/core'")
+  expect(check).not.toThrow()
+})
+
+test('local module resolution includes Vue scripts and directory imports', () => {
+  const modules = new Map([
+    [
+      'view.vue',
+      importSpecifiers(
+        'view.vue',
+        '<script setup lang="ts">import { commands } from "./commands"</script>'
+      )
+    ],
+    ['commands/index.ts', ['../view.vue']]
+  ])
+
+  expect(() => checkModuleCycles('ui', modules)).toThrow(
+    'ui/view.vue -> ui/commands/index.ts -> ui/view.vue'
   )
 })

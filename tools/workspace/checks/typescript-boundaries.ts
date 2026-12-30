@@ -12,6 +12,7 @@ import {
 } from '../paths.ts'
 import { importSpecifiers } from './import-specifiers.ts'
 import {
+  checkModuleCycles,
   isWithin,
   validateDevelopmentDependency,
   validateTypescriptDependency
@@ -50,20 +51,22 @@ for (const owner of graph.order) {
   const manifest = manifests[owner]
 
   const directory = path.join(packageRoot(owner), 'typescript', 'src')
-  let count = 0
+  const modules = new Map<string, string[]>()
 
   for await (const relative of new Bun.Glob('**/*.{ts,vue}').scan({
     cwd: directory,
     onlyFiles: true
   })) {
-    count++
     const file = path.join(directory, relative)
     const source = await Bun.file(file).text()
     if (source.includes('@traptitech/traq-markdown-it')) {
       throw new Error(file + ': retired package dependency')
     }
 
-    for (const specifier of importSpecifiers(file, source)) {
+    const specifiers = importSpecifiers(file, source)
+    modules.set(relative.replaceAll('\\', '/'), specifiers)
+
+    for (const specifier of specifiers) {
       validateTypescriptDependency({
         owner,
         root: packageRoot(owner),
@@ -79,8 +82,10 @@ for (const owner of graph.order) {
     }
   }
 
+  checkModuleCycles(owner, modules)
+
   console.log(
-    owner + ': ' + count + ' TypeScript modules follow owner dependencies'
+    owner + ': ' + modules.size + ' modules follow ownership and cycle checks'
   )
 }
 

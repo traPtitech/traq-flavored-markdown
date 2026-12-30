@@ -4,6 +4,39 @@ type DependencyGraph<Name extends string> = {
   allows(source: Name, destination: Name): boolean
 }
 
+export function dependencyOrder<Name extends string>(
+  dependencies: ReadonlyMap<Name, ReadonlySet<Name>>,
+  kind: 'package' | 'module'
+): Name[] {
+  const order: Name[] = []
+  const active = new Set<Name>()
+  const visited = new Set<Name>()
+
+  function visit(name: Name) {
+    if (active.has(name)) {
+      const chain = [...active]
+      const cycle = [...chain.slice(chain.indexOf(name)), name]
+      throw new Error(`Circular ${kind} dependency: ${cycle.join(' -> ')}`)
+    }
+
+    if (visited.has(name)) return
+
+    const required = dependencies.get(name)
+    if (!required) throw new Error(`Unknown ${kind} dependency: ${name}`)
+
+    active.add(name)
+
+    for (const dependency of required) visit(dependency)
+    active.delete(name)
+    visited.add(name)
+    order.push(name)
+  }
+
+  for (const name of dependencies.keys()) visit(name)
+
+  return order
+}
+
 export function dependencyGraph<Name extends string>(
   entries: Iterable<readonly [Name, Iterable<Name>]>
 ): DependencyGraph<Name> {
@@ -15,28 +48,7 @@ export function dependencyGraph<Name extends string>(
     dependencies.set(name, new Set(required))
   }
 
-  const order: Name[] = []
-  const active = new Set<Name>()
-  const visited = new Set<Name>()
-
-  function visit(name: Name) {
-    if (active.has(name)) {
-      throw new Error(`Circular package dependency: ${name}`)
-    }
-
-    if (visited.has(name)) return
-
-    const required = dependencies.get(name)
-    if (!required) throw new Error(`Unknown package dependency: ${name}`)
-
-    active.add(name)
-    for (const dependency of required) visit(dependency)
-    active.delete(name)
-    visited.add(name)
-    order.push(name)
-  }
-
-  for (const name of dependencies.keys()) visit(name)
+  const order = dependencyOrder(dependencies, 'package')
 
   const closure = new Map<Name, Set<Name>>()
 

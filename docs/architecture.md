@@ -209,7 +209,10 @@ syntax share a preorder index. Each native job receives one result in order.
 Workspace descriptors declare owners and permitted dependency directions.
 The checks read npm, Cargo and Go graphs and inspect Gradle's production
 source sets. Cross-language ownership rules are independent of package order
-and npm peer dependencies.
+and npm peer dependencies. Within each package, the workspace check also
+traces relative imports and re-exports between TypeScript modules and Vue
+scripts, including type-only references. A cycle reports the path back to
+the first repeated module.
 
 Plugin catalogs define public keys, declarations and payload membership.
 Syntax plugins own rule IDs and variants. The [traQ grammar](../packages/profiles/traq/crates/grammar/src/catalog.rs)

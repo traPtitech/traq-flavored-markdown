@@ -1,8 +1,37 @@
 import { isBuiltin } from 'node:module'
 import path from 'node:path'
 
+import { dependencyOrder } from '../dependency-graph.ts'
 import { type NpmOwner, allowsOwner } from '../descriptor.ts'
 import type { NpmManifest } from '../package-graph.ts'
+
+/** Resolve local sources from the same scan used for ownership checks. */
+export function checkModuleCycles(
+  owner: string,
+  modules: ReadonlyMap<string, readonly string[]>
+) {
+  const dependencies = new Map<string, Set<string>>()
+
+  for (const [file, specifiers] of modules) {
+    const imports = new Set<string>()
+
+    for (const specifier of specifiers) {
+      if (!specifier.startsWith('.')) continue
+
+      const target = path.posix.join(path.posix.dirname(file), specifier)
+      const source = target.replace(/\.js$/, '.ts')
+      const resolved = [source, source + '.ts', source + '/index.ts'].find(
+        candidate => modules.has(candidate)
+      )
+
+      if (resolved) imports.add(owner + '/' + resolved)
+    }
+
+    dependencies.set(owner + '/' + file, imports)
+  }
+
+  dependencyOrder(dependencies, 'module')
+}
 
 export function validateTypescriptDependency(options: {
   owner: NpmOwner
