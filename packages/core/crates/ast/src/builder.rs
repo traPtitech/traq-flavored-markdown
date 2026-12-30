@@ -1,16 +1,16 @@
-use crate::{AnyPayload, NodeData, NodeRole, Span};
-use crate::{Document, ValidationError, ValidationLimits};
+use crate::{AnyPayload, Document, NodeData, NodeRole, Span, ValidationError, ValidationLimits};
 
 /// A subtree supplied to a builder or a payload validator.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NodeInput {
-    pub(crate) span: Span,
-    pub(crate) payload: AnyPayload,
+    span: Span,
+    payload: AnyPayload,
     children: ChildInputs,
+    subtree_len: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct ChildInputs(Vec<NodeInput>);
+struct ChildInputs(Box<[NodeInput]>);
 
 impl Drop for ChildInputs {
     fn drop(&mut self) {
@@ -19,20 +19,23 @@ impl Drop for ChildInputs {
         }
 
         // An abandoned or rejected input can be much deeper than the document limit.
-        let mut pending = std::mem::take(&mut self.0);
+        let mut pending = std::mem::take(&mut self.0).into_vec();
 
         while let Some(mut node) = pending.pop() {
-            pending.append(&mut node.children.0);
+            pending.extend(std::mem::take(&mut node.children.0).into_vec());
         }
     }
 }
 
 impl NodeInput {
     pub fn new(span: Span, data: impl Into<AnyPayload>, children: Vec<NodeInput>) -> Self {
+        let subtree_len = 1 + children.iter().map(Self::subtree_len).sum::<usize>();
+
         Self {
             span,
             payload: data.into(),
-            children: ChildInputs(children),
+            children: ChildInputs(children.into_boxed_slice()),
+            subtree_len,
         }
     }
 
@@ -52,6 +55,11 @@ impl NodeInput {
         &self.children.0
     }
 
+    /// Node count including this input. Child subtrees are immutable once attached.
+    pub fn subtree_len(&self) -> usize {
+        self.subtree_len
+    }
+
     pub fn payload_type_id(&self) -> std::any::TypeId {
         self.payload.payload_type_id()
     }
@@ -68,8 +76,16 @@ impl NodeInput {
         self.payload.payload_bytes()
     }
 
+    pub(crate) fn validate_at(
+        &self,
+        parent: Option<&AnyPayload>,
+    ) -> Result<(), crate::PayloadError> {
+        self.payload.validate_parent(parent)?;
+        self.validate()
+    }
+
     pub(crate) fn into_parts(mut self) -> (Span, AnyPayload, Vec<Self>) {
-        let children = std::mem::take(&mut self.children.0);
+        let children = std::mem::take(&mut self.children.0).into_vec();
         (self.span, self.payload, children)
     }
 

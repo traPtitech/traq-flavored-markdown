@@ -290,7 +290,11 @@ fn diagnostics_and_scoped_walk_share_tree_coordinates() {
 
     validated
         .try_visit(0, |visit, inherited| {
-            locations.push((visit.index, visit.depth, visit.node.parent().is_some()));
+            locations.push((
+                visit.node.sibling_index(),
+                visit.depth,
+                visit.node.parent().is_some(),
+            ));
             seen.push((visit.node.span().start, *inherited));
             Ok::<_, ()>(*inherited + 1)
         })
@@ -404,6 +408,52 @@ fn flat_nodes_preserve_subtrees() {
         document.node(leaf.id()).unwrap().payload::<Data>(),
         Some(&Data(true))
     );
+}
+
+#[test]
+fn subtree_sizes_and_sibling_positions_survive_flattening() {
+    let span = Span { start: 0, end: 0 };
+    let branch = |children| NodeInput::new(span, Data(true), children);
+    let nested = branch(vec![leaf(0, 0), leaf(0, 0)]);
+    let root = branch(vec![leaf(0, 0), nested, leaf(0, 0)]);
+
+    assert_eq!(root.subtree_len(), 6);
+    assert_eq!(root.children()[1].subtree_len(), 3);
+
+    let build = || DocumentBuilder::from_nodes(String::new(), vec![leaf(0, 0), root.clone()]);
+    let document = build().finish().unwrap();
+    let paths: Vec<_> = document.nodes().map(|node| node.path()).collect();
+
+    assert_eq!(
+        paths,
+        [
+            vec![0],
+            vec![1],
+            vec![1, 0],
+            vec![1, 1],
+            vec![1, 1, 0],
+            vec![1, 1, 1],
+            vec![1, 2]
+        ]
+    );
+    assert_eq!(
+        document
+            .nodes()
+            .map(|node| node.subtree_end())
+            .collect::<Vec<_>>(),
+        [1, 7, 3, 6, 5, 6, 7]
+    );
+
+    let error = build()
+        .finish_with_limits(ValidationLimits {
+            nodes: 6,
+            ..ValidationLimits::default()
+        })
+        .unwrap_err();
+
+    assert_eq!(error.kind, Error::Nodes);
+    assert_eq!(error.path, [1, 1]);
+    assert_eq!(error.actual, Some(7));
 }
 
 #[test]

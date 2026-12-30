@@ -161,7 +161,7 @@ impl AnyPayload {
         self.0.node_structure().role
     }
 
-    pub(crate) fn validate_parent(&self, parent: Option<&NodeInput>) -> Result<(), PayloadError> {
+    pub(crate) fn validate_parent(&self, parent: Option<&AnyPayload>) -> Result<(), PayloadError> {
         self.0.node_structure().validate_parent(parent)
     }
 

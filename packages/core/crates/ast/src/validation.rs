@@ -1,4 +1,4 @@
-use crate::{NodeInput, PayloadError, Span};
+use crate::{Node, NodeInput, PayloadError, Span};
 
 /// Shared source and tree limits for parsers, codecs, and AST consumers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -61,7 +61,7 @@ impl ValidationError {
         Self {
             kind,
             path,
-            span: Some(node.span),
+            span: Some(node.span()),
             payload_type: Some(node.payload_type_name()),
             ..Self::document(kind)
         }
@@ -151,99 +151,91 @@ impl ValidationStats {
     }
 }
 
-pub(crate) fn validate(
-    source: &str,
-    roots: &[NodeInput],
+pub(crate) struct Validator<'a> {
+    source: &'a str,
     limits: ValidationLimits,
-) -> Result<ValidationStats, ValidationError> {
-    let mut stats = ValidationStats {
-        source_bytes: source.len(),
-        ..ValidationStats::default()
-    };
+    stats: ValidationStats,
+}
 
-    stats.check(limits)?;
+impl<'a> Validator<'a> {
+    pub(crate) fn new(
+        source: &'a str,
+        roots: usize,
+        limits: ValidationLimits,
+    ) -> Result<Self, ValidationError> {
+        let stats = ValidationStats {
+            source_bytes: source.len(),
+            nodes: roots,
+            ..ValidationStats::default()
+        };
+        stats.check(limits)?;
 
-    let root = Span {
-        start: 0,
-        end: source.len(),
-    };
-
-    // One frame per depth. Charge child count before visiting or allocating.
-    let mut scheduled = roots.len();
-    if scheduled > limits.nodes {
-        return Err(ValidationError::document(ValidationErrorKind::Nodes)
-            .exceeded(limits.nodes, Some(scheduled)));
+        Ok(Self {
+            source,
+            limits,
+            stats,
+        })
     }
 
-    let mut stack = vec![(roots, None::<&NodeInput>, 0usize)];
-    let mut path = vec![];
-
-    while let Some((children, parent, index)) = stack.last_mut() {
-        if *index == children.len() {
-            stack.pop();
-            path.pop();
-            continue;
-        }
-
-        let node = &children[*index];
-        let parent_span = parent.map_or(root, NodeInput::span);
-
-        let previous_end = if *index == 0 {
-            parent_span.start
-        } else {
-            children[*index - 1].span.end
+    pub(crate) fn check(
+        &mut self,
+        node: &NodeInput,
+        parent: Option<Node<'_>>,
+        previous_end: usize,
+        depth: usize,
+        index: usize,
+    ) -> Result<(), ValidationError> {
+        let failure = |kind| {
+            let mut path = parent.map_or_else(Vec::new, Node::path);
+            path.push(index);
+            ValidationError::node(kind, node, path)
         };
 
-        path.push(*index);
-        *index += 1;
-        let failure = |kind| ValidationError::node(kind, node, path.clone());
-
-        if path.len() > limits.depth {
-            return Err(
-                failure(ValidationErrorKind::Depth).exceeded(limits.depth, Some(path.len()))
-            );
+        let limits = self.limits;
+        if depth > limits.depth {
+            return Err(failure(ValidationErrorKind::Depth).exceeded(limits.depth, Some(depth)));
         }
 
+        let parent_span = parent.map_or(
+            Span {
+                start: 0,
+                end: self.source.len(),
+            },
+            Node::span,
+        );
+
         if !node
-            .span
-            .is_valid_child_of(parent_span, previous_end, source)
+            .span()
+            .is_valid_child_of(parent_span, previous_end, self.source)
         {
             return Err(failure(ValidationErrorKind::InvalidSpan));
         }
 
-        let total = stats.payload_bytes.checked_add(node.payload_bytes());
-        stats.payload_bytes = total
+        let total = self.stats.payload_bytes.checked_add(node.payload_bytes());
+        self.stats.payload_bytes = total
             .filter(|bytes| *bytes <= limits.payload_bytes)
             .ok_or_else(|| {
                 failure(ValidationErrorKind::PayloadBytes).exceeded(limits.payload_bytes, total)
             })?;
 
-        if let Err(payload) = node
-            .payload
-            .validate_parent(*parent)
-            .and_then(|()| node.validate())
-        {
+        if let Err(payload) = node.validate_at(parent.map(Node::data)) {
             let mut error = failure(ValidationErrorKind::InvalidNode);
             error.payload = Some(Box::new(payload));
 
             return Err(error);
         }
 
-        if node.children().len() > limits.nodes - scheduled {
-            return Err(failure(ValidationErrorKind::Nodes)
-                .exceeded(limits.nodes, scheduled.checked_add(node.children().len())));
-        }
+        // Charge siblings together, before any child validators run.
+        let scheduled = self.stats.nodes.checked_add(node.children().len());
+        self.stats.nodes = scheduled
+            .filter(|count| *count <= limits.nodes)
+            .ok_or_else(|| failure(ValidationErrorKind::Nodes).exceeded(limits.nodes, scheduled))?;
+        self.stats.depth = self.stats.depth.max(depth);
 
-        scheduled += node.children().len();
-        stats.nodes += 1;
-        stats.depth = stats.depth.max(path.len());
-
-        if node.children().is_empty() {
-            path.pop();
-        } else {
-            stack.push((node.children(), Some(node), 0));
-        }
+        Ok(())
     }
 
-    Ok(stats)
+    pub(crate) fn finish(self) -> ValidationStats {
+        self.stats
+    }
 }
