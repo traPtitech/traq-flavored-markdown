@@ -233,7 +233,7 @@ artifact exporters include the same `documentFormat` for host code generation
 and contract identity.
 
 The [shared document codec](../../protocol/crates/wire/src/document.rs) checks
-record offsets, flags, tree shape and byte limits. The [traQ payload codec](../../runtimes/traq/crates/wire/src/binary/payload.rs)
+record offsets, flags, tree shape and byte limits. The [traQ payload codec](../../runtimes/traq/crates/processing-service/src/binary/payload.rs)
 maps the kind index to a concrete node and selects source-backed text.
 
 The parser contract carries the numeric values for document and inline parsing.

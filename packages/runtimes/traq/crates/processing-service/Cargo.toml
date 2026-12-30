@@ -1,5 +1,5 @@
 [package]
-name = "traq-markdown-wire"
+name = "traq-markdown-processing-service"
 version.workspace = true
 description = "Shared traQ Markdown JSON requests, document projections and replies."
 edition.workspace = true
@@ -24,7 +24,7 @@ traq-markdown-processing.workspace = true
 traq-markdown-grammar.workspace = true
 markdown-codec.workspace = true
 traq-markdown-nodes = { path = "../nodes" }
-markdown-runtime.workspace = true
+markdown-grammar-adapter.workspace = true
 markdown-runtime-frame = { workspace = true, optional = true }
 markdown-runtime-wire.workspace = true
 markdown-ast.workspace = true

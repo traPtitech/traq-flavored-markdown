@@ -1,4 +1,4 @@
-//! The traQ wire protocol shared by Wasm and native hosts. Each host owns its
+//! Shared traQ processing for Wasm and native hosts. Each host owns its
 //! grammar, input storage and the lifetime of its output and consumer caches.
 #![forbid(unsafe_code)]
 

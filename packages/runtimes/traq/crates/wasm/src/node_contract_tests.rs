@@ -88,9 +88,10 @@ fn exported_types_cover_public_fixtures_and_roundtrip_the_native_tree() {
 
             #[cfg(feature = "runtime")]
             {
-                let bytes = traq_markdown_wire::binary::encode(&document, true).unwrap();
+                let bytes =
+                    traq_markdown_processing_service::binary::encode(&document, true).unwrap();
                 assert_eq!(
-                    traq_markdown_wire::binary::decode(&bytes).unwrap(),
+                    traq_markdown_processing_service::binary::decode(&bytes).unwrap(),
                     document
                 );
             }

@@ -1,7 +1,7 @@
 use crate::{buffers::IO, contract, grammar};
 use markdown_runtime_wire::Error;
 use std::{cell::RefCell, collections::VecDeque};
-use traq_markdown_wire::{
+use traq_markdown_processing_service::{
     DocumentProcessor, ParserOptions, ProjectionConsumers, ProjectionPlan,
     limits::{MAX_DISTINCT_PROJECTION_JOBS, MAX_INPUT},
 };

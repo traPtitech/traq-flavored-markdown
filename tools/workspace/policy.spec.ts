@@ -14,13 +14,17 @@ test('wire layout generation is isolated from runtime capability checks', () => 
   const runtime = { ...nodes, kind: null }
 
   expect(
-    cargoDependencies('traq-markdown-wire', [nodes, json, runtime])
+    cargoDependencies('traq-markdown-processing-service', [
+      nodes,
+      json,
+      runtime
+    ])
   ).toEqual([nodes.name])
   expect(() => cargoDependencies('markdown-ast', [nodes])).toThrow(
     'disallowed build dependency'
   )
   expect(() =>
-    cargoDependencies('traq-markdown-wire', [
+    cargoDependencies('traq-markdown-processing-service', [
       { ...nodes, name: 'markdown-parser' }
     ])
   ).toThrow('disallowed build dependency')
@@ -36,9 +40,13 @@ test('contract libraries stay optional and CLI dependencies stay outside product
   const nodes = 'traq-markdown-nodes'
 
   expect(cargoDependencies(nodes, [library])).toEqual([])
-  expect(cargoDependencies('traq-markdown-wire', [library])).toEqual([])
+  expect(
+    cargoDependencies('traq-markdown-processing-service', [library])
+  ).toEqual([])
   expect(() =>
-    cargoDependencies('traq-markdown-wire', [{ ...library, optional: false }])
+    cargoDependencies('traq-markdown-processing-service', [
+      { ...library, optional: false }
+    ])
   ).toThrow('disallowed contract dependency')
   expect(() =>
     cargoDependencies(nodes, [{ ...library, optional: false }])
@@ -75,15 +83,15 @@ test('core and every plugin layer reject capabilities belonging to another stage
     ['markdown-extensions-syntax', 'markdown-renderer'],
     ['markdown-traq-extraction', 'markdown-parser'],
     ['traq-markdown-grammar', 'traq-markdown-processing'],
-    ['traq-markdown-processing', 'traq-markdown-wire'],
-    ['traq-markdown-wire', 'traq-markdown-wasm'],
+    ['traq-markdown-processing', 'traq-markdown-processing-service'],
+    ['traq-markdown-processing-service', 'traq-markdown-wasm'],
     ['markdown-runtime-frame', 'markdown-parser'],
     ['markdown-runtime-frame', 'markdown-runtime-wire'],
     ['markdown-runtime-wire', 'markdown-runtime-abi-wasm'],
     ['markdown-runtime-wire', 'markdown-runtime-abi-c'],
     ['markdown-runtime-abi-c', 'markdown-runtime-abi-wasm'],
     ['markdown-runtime-abi-wasm', 'markdown-runtime-abi-c'],
-    ['traq-markdown-wire', 'traq-markdown-c-api'],
+    ['traq-markdown-processing-service', 'traq-markdown-c-api'],
     ['traq-markdown-wasm', 'traq-markdown-c-api'],
     ['traq-markdown-wasm', 'markdown-runtime-abi-c'],
     ['traq-markdown-c-api', 'traq-markdown-wasm'],
@@ -159,7 +167,7 @@ test('profiles and runtimes can compose grammars from parser rules', () => {
     ['markdown-standard-features', 'profile-standard'],
     ['markdown-standard-runtime', 'runtime-standard'],
     ['traq-markdown-grammar', 'profile-traq'],
-    ['markdown-runtime', 'protocol'],
+    ['markdown-grammar-adapter', 'protocol'],
     ['markdown-runtime-abi-wasm', 'protocol']
   ] as const) {
     expect(() =>
@@ -182,10 +190,10 @@ test('profiles and protocol adapters reject native output dependencies', () => {
     ['markdown-commonmark-features', 'profile-commonmark'],
     ['markdown-standard-features', 'profile-standard'],
     ['traq-markdown-grammar', 'profile-traq'],
-    ['traq-markdown-wire', 'runtime-traq'],
+    ['traq-markdown-processing-service', 'runtime-traq'],
     ['traq-markdown-wasm', 'runtime-traq'],
     ['traq-markdown-c-api', 'runtime-traq'],
-    ['markdown-runtime', 'protocol'],
+    ['markdown-grammar-adapter', 'protocol'],
     ['markdown-runtime-abi-wasm', 'protocol']
   ] as const) {
     expectRejectedCoreDependency(name, owner, 'markdown-output')
@@ -220,7 +228,7 @@ test('native runtimes combine grammar and output without a protocol dependency',
     ).not.toThrow()
 
     for (const protocol of [
-      'markdown-runtime',
+      'markdown-grammar-adapter',
       'markdown-runtime-wire',
       'markdown-runtime-frame'
     ]) {

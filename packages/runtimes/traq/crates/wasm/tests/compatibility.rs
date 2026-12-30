@@ -5,7 +5,7 @@ use markdown_commonmark_contracts::{Heading, Text};
 use markdown_definitions::WireTypeKey;
 use serde_json::{Value, json};
 use traq_markdown_grammar::{Document, ParseError, Preset};
-use traq_markdown_wire::nodes;
+use traq_markdown_processing_service::nodes;
 
 fn result(value: Result<Document, ParseError>) -> Value {
     match value {

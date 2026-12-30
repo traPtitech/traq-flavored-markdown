@@ -28,7 +28,7 @@ pub(super) fn with_projections<T>(
 pub(super) fn configure_grammar() -> u32 {
     IO.with_borrow_mut(|io| {
         let result = (|| {
-            let grammar = traq_markdown_wire::compile(io.source()?)?;
+            let grammar = traq_markdown_processing_service::compile(io.source()?)?;
             SESSION.set(Some(Session {
                 grammar,
                 projections: Projections::default(),

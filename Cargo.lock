@@ -429,6 +429,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown-grammar-adapter"
+version = "0.1.0"
+dependencies = [
+ "markdown-grammar",
+ "markdown-parser",
+ "markdown-runtime-wire",
+ "serde_json",
+]
+
+[[package]]
 name = "markdown-output"
 version = "0.1.0"
 dependencies = [
@@ -452,16 +462,6 @@ dependencies = [
  "markdown-ast",
  "markdown-definitions",
  "markdown-parser",
-]
-
-[[package]]
-name = "markdown-runtime"
-version = "0.1.0"
-dependencies = [
- "markdown-grammar",
- "markdown-parser",
- "markdown-runtime-wire",
- "serde_json",
 ]
 
 [[package]]
@@ -945,7 +945,7 @@ dependencies = [
  "serde",
  "serde_json",
  "traq-markdown-grammar",
- "traq-markdown-wire",
+ "traq-markdown-processing-service",
 ]
 
 [[package]]
@@ -1006,6 +1006,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "traq-markdown-processing-service"
+version = "0.1.0"
+dependencies = [
+ "markdown-ast",
+ "markdown-codec",
+ "markdown-commonmark-contracts",
+ "markdown-contract-export",
+ "markdown-grammar-adapter",
+ "markdown-renderer",
+ "markdown-runtime-frame",
+ "markdown-runtime-wire",
+ "markdown-traq-contracts",
+ "schemars",
+ "serde",
+ "serde_json",
+ "traq-markdown-grammar",
+ "traq-markdown-nodes",
+ "traq-markdown-processing",
+]
+
+[[package]]
 name = "traq-markdown-wasm"
 version = "0.1.0"
 dependencies = [
@@ -1019,28 +1040,7 @@ dependencies = [
  "serde_json",
  "traq-markdown-grammar",
  "traq-markdown-processing",
- "traq-markdown-wire",
-]
-
-[[package]]
-name = "traq-markdown-wire"
-version = "0.1.0"
-dependencies = [
- "markdown-ast",
- "markdown-codec",
- "markdown-commonmark-contracts",
- "markdown-contract-export",
- "markdown-renderer",
- "markdown-runtime",
- "markdown-runtime-frame",
- "markdown-runtime-wire",
- "markdown-traq-contracts",
- "schemars",
- "serde",
- "serde_json",
- "traq-markdown-grammar",
- "traq-markdown-nodes",
- "traq-markdown-processing",
+ "traq-markdown-processing-service",
 ]
 
 [[package]]

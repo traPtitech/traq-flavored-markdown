@@ -1,5 +1,5 @@
 [package]
-name = "markdown-runtime"
+name = "markdown-grammar-adapter"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

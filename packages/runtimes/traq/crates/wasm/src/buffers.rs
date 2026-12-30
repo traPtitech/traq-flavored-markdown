@@ -1,8 +1,8 @@
 use markdown_runtime_wire::{Error, ErrorCode};
 use serde::Serialize;
 use std::cell::RefCell;
-use traq_markdown_wire::Output;
-use traq_markdown_wire::limits::MAX_INPUT;
+use traq_markdown_processing_service::Output;
+use traq_markdown_processing_service::limits::MAX_INPUT;
 
 #[derive(Default)]
 pub struct Buffers {
@@ -44,11 +44,11 @@ impl Buffers {
     }
 
     pub fn document(&self) -> Result<markdown_ast::Document, Error> {
-        traq_markdown_wire::binary::decode(self.input()?)
+        traq_markdown_processing_service::binary::decode(self.input()?)
     }
 
     pub fn source(&self) -> Result<&str, Error> {
-        traq_markdown_wire::source(self.input()?)
+        traq_markdown_processing_service::source(self.input()?)
     }
 
     fn input(&self) -> Result<&[u8], Error> {

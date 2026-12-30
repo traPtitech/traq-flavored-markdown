@@ -17,7 +17,9 @@ use markdown_runtime_abi_wasm::{
     contracts::{ParserContract, parser_contract, projection},
 };
 use traq_markdown_grammar::{GrammarCatalog, syntax_catalog};
-use traq_markdown_wire::{ParserOptions, ProcessorOptions, nodes, register_projection_schemas};
+use traq_markdown_processing_service::{
+    ParserOptions, ProcessorOptions, nodes, register_projection_schemas,
+};
 
 mod exports {
     use markdown_contract_export::wasm_export_descriptors;
@@ -34,7 +36,7 @@ fn main() -> markdown_contract_export::Result<()> {
 }
 
 fn artifact_contract() -> markdown_contract_export::Result<
-    ArtifactContract<WasmLimits, traq_markdown_wire::SourceTextLayout>,
+    ArtifactContract<WasmLimits, traq_markdown_processing_service::SourceTextLayout>,
 > {
     // Check that metadata and codec registrations agree before writing bindings.
     let _ = nodes::codec();
@@ -54,7 +56,7 @@ fn artifact_contract() -> markdown_contract_export::Result<
     let operations = processing_operations()?;
     Ok(ArtifactContract {
         document_format,
-        source_text: traq_markdown_wire::SOURCE_TEXT_LAYOUT,
+        source_text: traq_markdown_processing_service::SOURCE_TEXT_LAYOUT,
         processing_operations: operations.iter().map(|(name, _)| *name).collect(),
         processing_limits: [
             (
@@ -63,7 +65,8 @@ fn artifact_contract() -> markdown_contract_export::Result<
             ),
             (
                 "projectionJobs",
-                traq_markdown_wire::limits::MAX_DISTINCT_PROJECTION_JOBS.try_into()?,
+                traq_markdown_processing_service::limits::MAX_DISTINCT_PROJECTION_JOBS
+                    .try_into()?,
             ),
         ]
         .into(),
@@ -78,7 +81,7 @@ fn artifact_contract() -> markdown_contract_export::Result<
             value: serde_json::to_value(GrammarCatalog::from(syntax_catalog()))?,
         },
         limits: WasmLimits {
-            wire: traq_markdown_wire::limits::metadata(),
+            wire: traq_markdown_processing_service::limits::metadata(),
             memory_bytes: memory::MEMORY_BYTES,
         },
         payloads: node_metadata::export()?.resolve()?,
@@ -86,7 +89,7 @@ fn artifact_contract() -> markdown_contract_export::Result<
 }
 
 fn projection_operation(operation: Operation) -> Operation {
-    traq_markdown_wire::PROJECTIONS
+    traq_markdown_processing_service::PROJECTIONS
         .iter()
         .fold(operation.native(), |op, projection| {
             op.projection(projection.kind, projection.options, projection.result)

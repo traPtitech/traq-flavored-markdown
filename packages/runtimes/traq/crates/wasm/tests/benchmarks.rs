@@ -31,7 +31,7 @@ fn benchmark_pipeline_stages() {
         )
     };
 
-    let codec = traq_markdown_wire::nodes::codec();
+    let codec = traq_markdown_processing_service::nodes::codec();
     let source =
         "## 日😀\n\n> **bold** and [link](https://example.com) :stamp:\n\n- a\n- b\n\n".repeat(40);
     let document = parser.parse(&source).unwrap();
@@ -46,20 +46,20 @@ fn benchmark_pipeline_stages() {
     let parsed = parser.parse_with_syntax(&source).unwrap();
 
     measure("TFMR encode with syntax", 200, || {
-        traq_markdown_wire::binary::REPLIES
+        traq_markdown_processing_service::binary::REPLIES
             .encode_with_syntax(black_box(&parsed), false)
             .unwrap()
     });
 
-    let binary = traq_markdown_wire::binary::encode(&document, true).unwrap();
+    let binary = traq_markdown_processing_service::binary::encode(&document, true).unwrap();
     eprintln!("JSON {} bytes, TFMB {} bytes", bytes.len(), binary.len());
 
     measure("TFMB encode", 200, || {
-        traq_markdown_wire::binary::encode(black_box(&document), true).unwrap()
+        traq_markdown_processing_service::binary::encode(black_box(&document), true).unwrap()
     });
 
     measure("TFMB decode", 200, || {
-        traq_markdown_wire::binary::decode(black_box(&binary)).unwrap()
+        traq_markdown_processing_service::binary::decode(black_box(&binary)).unwrap()
     });
 
     measure("parse", 200, || parser.parse(black_box(&source)).unwrap());

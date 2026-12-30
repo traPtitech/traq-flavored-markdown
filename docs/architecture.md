@@ -17,9 +17,9 @@ one shared version.
 | `packages/protocol/crates/wire`                          | Parser messages, TFMB document and TFMR reply codecs, projection modes and wire limits |
 | `packages/protocol/crates/abi-{c,wasm}`                  | C buffer layout and header generation, Wasm signatures and contract generation         |
 | `packages/core/crates/output`                            | Native output definitions, preparation, parsing and document evaluation                |
-| `packages/protocol/crates/runtime`                       | Wire grammar requests, parse modes and error translation                               |
+| `packages/protocol/crates/grammar-adapter`               | Wire grammar requests, parse modes and error translation                               |
 | `packages/runtimes/standard`                             | Rust runtime for CommonMark and opt-in extensions                                      |
-| `packages/runtimes/traq/crates/wire`                     | Shared traQ grammar execution, projection consumers and bounded processing replies     |
+| `packages/runtimes/traq/crates/processing-service`       | Shared traQ grammar execution, projection consumers and bounded processing replies     |
 | `packages/runtimes/traq`                                 | traQ runtime assembly, native C ABI, Wasm distribution and bundled loaders             |
 | `packages/sdk/typescript/src/runtime`, `packages/sdk/go` | ABI transport, processor lifecycle, and artifact selection                             |
 | `packages/core/kotlin`                                   | Generic Kotlin document model, source editing and schema validation                    |
@@ -125,11 +125,11 @@ Applications can derive a grammar with `with` and `without`. The native
 
 ## Runtime boundaries
 
-The Rust runtime has two host boundaries. Both use `traq-markdown-wire` to
+The Rust runtime has two host boundaries. Both use `traq-markdown-processing-service` to
 compile grammar configurations, encode documents and syntax facts, decode
 and validate existing documents, prepare and execute ordered projection jobs,
-and write bounded binary or JSON replies. The wire
-crate depends on the grammar and processing crates and has no host-specific state.
+and write bounded binary or JSON replies. The processing service delegates grammar requests to
+`markdown-grammar-adapter` and uses `markdown-runtime-wire` for shared codecs.
 
 - `traq-markdown-wasm` owns the instance's configured grammar, input and output
   buffers, and cached consumers. Hosts copy the response before the next call.
@@ -241,7 +241,7 @@ The [traQ profile](../packages/profiles/traq/crates/processing/src/embedding.rs)
 owns reference lookup order, source edits and label restoration. A Rust plan
 keeps a source snapshot and one UTF-8 byte range per target. It expands
 prefixes from longest to shortest as the resolver needs them, even after
-the document has been dropped. The [wire projection](../packages/runtimes/traq/crates/wire/src/embedding.rs)
+the document has been dropped. The [wire projection](../packages/runtimes/traq/crates/processing-service/src/embedding.rs)
 sends the original label once per target, with the end offset, lookup name
 and ordered kinds for each prefix. Hosts validate the entire plan against
 the source before calling a resolver. TypeScript keeps lookups grouped by
@@ -307,9 +307,9 @@ visibility belongs to presentation. It is not a legacy API compatibility layer.
 
 TypeScript and Go compile each grammar in its own Wasm instance. Parser jobs
 share one tree and return a document when an output needs it.
-The traQ wire layer validates and normalizes all projection jobs before
+The traQ processing service validates and normalizes all projection jobs before
 opening consumers. Identical jobs share a consumer and retain one result
-slot per request. The [projection declarations](../packages/runtimes/traq/crates/wire/src/abi.rs)
+slot per request. The [projection declarations](../packages/runtimes/traq/crates/processing-service/src/abi.rs)
 bind each request tag and option type to a Rust result type. The same
 declarations generate the response enum and register the schemas for both
 entry points. A processor

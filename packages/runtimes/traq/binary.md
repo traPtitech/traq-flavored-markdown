@@ -12,7 +12,7 @@ The [Rust frame definition](../../protocol/crates/frame/src/lib.rs) determines
 field offsets, sizes, marker tags and payload layout limits. Core, parser
 and artifact manifests carry the same ordered declaration to Go, Kotlin and
 TypeScript. The contract hash includes this definition and the ordered payload
-layouts. The wire crate and the artifact exporter share a
+layouts. The processing service and the artifact exporter share a
 [payload layout resolver](../../../tools/contracts/rust/src/layout.rs).
 The four-byte tag distinguishes documents, composite replies and JSON envelopes.
 
