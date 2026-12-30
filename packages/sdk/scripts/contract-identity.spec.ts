@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test'
 
+import {
+  extensionProtocol,
+  operationSchemas,
+  parserProtocolId,
+  semanticContractId
+} from '../../../tools/contracts/model/identity.ts'
 import type {
   ContractField,
   OperationSchema
@@ -13,12 +19,6 @@ import {
   schema,
   uint
 } from '../../../tools/contracts/tests/fixtures.ts'
-import {
-  extensionProtocol,
-  operationSchemas,
-  parserProtocolId,
-  semanticContractId
-} from './contract-identity.ts'
 
 const text = { kind: 'string' } as const
 const flag = { kind: 'boolean' } as const

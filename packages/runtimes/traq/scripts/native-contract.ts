@@ -1,8 +1,8 @@
-import type { ArtifactManifest } from '../../../../tools/contracts/model/manifest.ts'
 import {
   operationSchemas,
   semanticContractId
-} from '../../../sdk/scripts/contract-identity.ts'
+} from '../../../../tools/contracts/model/identity.ts'
+import type { ArtifactManifest } from '../../../../tools/contracts/model/manifest.ts'
 
 export function nativeContractId(manifest: ArtifactManifest): string {
   const { inputBytes, outputBytes, document } = manifest.limits

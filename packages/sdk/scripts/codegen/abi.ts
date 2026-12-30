@@ -17,12 +17,12 @@ import {
 } from '../../../../tools/contracts/emitters/source.ts'
 import { emitContractValidators } from '../../../../tools/contracts/emitters/typescript-validators.ts'
 import { emitTypeScriptDeclarations } from '../../../../tools/contracts/emitters/typescript.ts'
+import { parserProtocolId } from '../../../../tools/contracts/model/identity.ts'
 import { contractModule } from '../../../../tools/contracts/model/ir.ts'
 import {
   type ParserManifest,
   wasmPageBytes
 } from '../../../../tools/contracts/model/manifest.ts'
-import { parserProtocolId } from '../contract-identity.ts'
 
 const hostLimits = {
   maxMessageBytes: 1_048_576,

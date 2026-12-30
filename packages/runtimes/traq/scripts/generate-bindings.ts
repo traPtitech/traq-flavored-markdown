@@ -12,6 +12,7 @@ import {
 } from '../../../../tools/contracts/emitters/source.ts'
 import { readManifest } from '../../../../tools/contracts/io/io.ts'
 import { OutputManifest } from '../../../../tools/contracts/io/output-manifest.ts'
+import { extensionProtocol } from '../../../../tools/contracts/model/identity.ts'
 import {
   type ArtifactManifest,
   parseArtifactManifest
@@ -21,7 +22,6 @@ import {
   runtimeTraqRoot
 } from '../../../../tools/workspace/paths.ts'
 import { processingFiles } from '../../../sdk/scripts/codegen/processing.ts'
-import { extensionProtocol } from '../../../sdk/scripts/contract-identity.ts'
 import { exportNativeAbi } from './native-abi.ts'
 import { nativeContractId } from './native-contract.ts'
 

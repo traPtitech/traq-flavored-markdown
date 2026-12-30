@@ -1,19 +1,13 @@
-import type { PayloadLayout } from '../../../tools/contracts/model/binary.ts'
-import type { DocumentFormat } from '../../../tools/contracts/model/frame.ts'
-import type {
-  OperationSchema,
-  ResolvedSchema
-} from '../../../tools/contracts/model/ir.ts'
+import type { PayloadLayout } from './binary.ts'
+import type { DocumentFormat } from './frame.ts'
+import type { OperationSchema, ResolvedSchema } from './ir.ts'
 import {
   type Operation,
   type ParserManifest,
   selectOperationSchemas,
   validateOperationSchemas
-} from '../../../tools/contracts/model/manifest.ts'
-import {
-  type Shape,
-  expandSchema
-} from '../../../tools/contracts/model/schema.ts'
+} from './operations.ts'
+import { type Shape, expandSchema } from './schema.ts'
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical)

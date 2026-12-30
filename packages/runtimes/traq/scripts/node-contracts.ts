@@ -5,6 +5,11 @@ import { $ } from 'bun'
 
 import { readManifest } from '../../../../tools/contracts/io/io.ts'
 import {
+  extensionProtocol,
+  parserProtocolId,
+  semanticContractId
+} from '../../../../tools/contracts/model/identity.ts'
+import {
   parseArtifactManifest,
   parseParserManifest,
   selectOperationSchemas
@@ -14,11 +19,6 @@ import {
   cargoTargetDirectory,
   repositoryRoot
 } from '../../../../tools/workspace/paths.ts'
-import {
-  extensionProtocol,
-  parserProtocolId,
-  semanticContractId
-} from '../../../sdk/scripts/contract-identity.ts'
 import { parserContractDirectory } from '../../../sdk/scripts/parser-contract.ts'
 import {
   readProjectionContract,
