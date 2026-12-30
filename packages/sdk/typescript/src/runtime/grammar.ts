@@ -3,8 +3,12 @@ import type { Plugin } from '@traq-flavored-markdown/core'
 import type { GrammarConfiguration } from '../generated/protocol.js'
 import { MarkdownError } from './errors.js'
 
+function isGrammarKey(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.isWellFormed()
+}
+
 function validateOrder(order: string) {
-  if (typeof order !== 'string' || !order) {
+  if (!isGrammarKey(order)) {
     throw new MarkdownError({
       code: 'invalid_grammar',
       path: '$.order',
@@ -18,15 +22,14 @@ function readSelection(selection: Plugin, operation: string, path: string) {
   const variant = selection?.variant
 
   if (
-    typeof plugin !== 'string' ||
-    !plugin ||
-    (variant !== undefined && (typeof variant !== 'string' || !variant))
+    !isGrammarKey(plugin) ||
+    (variant !== undefined && !isGrammarKey(variant))
   ) {
     throw new MarkdownError(
       {
         code: 'invalid_grammar',
         path,
-        message: 'Expected nonempty plugin and variant keys'
+        message: 'Expected nonempty Unicode plugin and variant keys'
       },
       operation
     )

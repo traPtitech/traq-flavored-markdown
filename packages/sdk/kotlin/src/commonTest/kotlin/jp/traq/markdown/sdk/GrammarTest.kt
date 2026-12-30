@@ -4,6 +4,15 @@ import kotlinx.serialization.json.Json
 import kotlin.test.*
 
 class GrammarTest {
+    @Test
+    fun rejectsMalformedUnicodeKeys() {
+        val invalid = "\uD800"
+        assertFailsWith<IllegalArgumentException> { Grammar.of(invalid) }
+        assertFailsWith<IllegalArgumentException> { Plugin(invalid) }
+        assertFailsWith<IllegalArgumentException> { Plugin("test", invalid) }
+        assertEquals("😀", Grammar.of("😀", Plugin("😀")).order)
+    }
+
     private val core = Plugin("example/core")
     private val feature = Plugin("example/feature")
     private val first = feature.copy(variant = "first")

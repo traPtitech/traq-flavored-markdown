@@ -98,6 +98,16 @@ test('grammar construction and derivation require nonempty keys', () => {
   expect(() => minimal.withOrder('')).toThrow(/rule order/)
 })
 
+test('grammar keys must be valid Unicode before compilation', () => {
+  const invalid = '\ud800'
+  expect(() => minimal.withOrder(invalid)).toThrow(/rule order/)
+  expect(() => Grammar.of('test', { plugin: invalid })).toThrow(/keys/)
+  expect(() => minimal.with({ plugin: 'test', variant: invalid })).toThrow(
+    /keys/
+  )
+  expect(Grammar.of('😀', { plugin: '😀' }).order).toBe('😀')
+})
+
 test('the order diagnostic identifies the selected plugin and its missing rule', async () => {
   using runtime = await createProcessingRuntime(bytes)
   const extended = commonmark.with(extensions.math)
