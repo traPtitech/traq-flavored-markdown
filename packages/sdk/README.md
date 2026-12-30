@@ -49,13 +49,19 @@ grammar used to create the tree. If an output needs syntax markers, capture
 them during parsing and pass the resulting syntax document to the processor.
 Supplying a plain document then reports `missing_syntax` before callbacks run.
 
-Reusing the same output within a combination evaluates it once per call.
-Transforms share that result. Treat it as read-only and copy any collection
-that needs sorting or mutation. TypeScript freezes the entire extraction
-result, including embedded references and their arrays.
-In Rust, use [`.shared()`](../core/crates/output/README.md) to opt in.
-Host transformations run after the native results have been validated.
+In TypeScript, Go and Kotlin, reuse the same output definition to evaluate
+it once per call. For example, two maps over the same plain-text output share
+one native result. The SDK decodes native results first, then runs host
+transformations in input order, evaluating each dependency before its consumers.
 A failed transformation stops the remaining steps. The next call starts fresh.
+
+Treat shared results as read-only and copy any collection that needs sorting
+or mutation. TypeScript freezes the entire extraction result, including
+embedded references and their arrays.
+
+In Rust, use [`.shared()`](../core/crates/output/README.md) to share a
+computation across tuple members. Ordinary outputs can borrow state and
+return values that cannot be cloned.
 
 ## Parse Markdown
 
