@@ -7,11 +7,11 @@ import {
   outputIndex,
   readOutputIndex
 } from '../../contracts/io/output-manifest.ts'
-import { hasBindings } from '../descriptor.ts'
-import { generateBindings } from '../generate.ts'
+import { type NpmOwner } from '../descriptor.ts'
+import { generateBindings, hasBindings } from '../generate.ts'
 import { hasErrorCode } from '../infrastructure/errors.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
-import { type PackageName, repositoryRoot } from '../paths.ts'
+import { repositoryRoot } from '../paths.ts'
 
 export type GeneratedTargets = {
   directories: string[]
@@ -20,7 +20,7 @@ export type GeneratedTargets = {
 
 const indexedTargets = async (
   root: string,
-  owner?: PackageName
+  owner?: NpmOwner
 ): Promise<GeneratedTargets> => ({
   directories: [],
   files: [
@@ -98,7 +98,7 @@ export async function checkGenerated(
     generateBindings(undefined, undefined, outputRoot),
   targets?: GeneratedTargets,
   sourceRoot = repositoryRoot,
-  owner?: PackageName
+  owner?: NpmOwner
 ) {
   const source = await snapshot(
     sourceRoot,
@@ -124,7 +124,7 @@ export async function checkGenerated(
 
 /** Check exactly one artifact owner, including added and retired outputs. */
 export function checkGeneratedOwner(
-  owner: PackageName,
+  owner: NpmOwner,
   generate = generateBindings
 ) {
   if (!hasBindings(owner)) return Promise.resolve()
@@ -137,4 +137,4 @@ export function checkGeneratedOwner(
   )
 }
 
-if (Bun.main === Bun.fileURLToPath(import.meta.url)) await checkGenerated()
+if (import.meta.main) await checkGenerated()

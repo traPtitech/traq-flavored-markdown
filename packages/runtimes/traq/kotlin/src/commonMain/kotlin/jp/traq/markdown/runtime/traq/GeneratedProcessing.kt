@@ -108,19 +108,27 @@ internal data class ProcessorOptions(
 
 @Serializable
 internal data class WireReferenceEmbeddingPlan(
-    val candidates: kotlin.collections.List<WireReferenceEmbeddingCandidate>,
+    val targets: kotlin.collections.List<WireReferenceEmbeddingTarget>,
 )
 
 @Serializable
-internal data class WireReferenceEmbeddingCandidate(
+internal data class WireReferenceEmbeddingPrefix(
     val end: Long,
-    val kind: WireReferenceKind,
+    val kinds: kotlin.collections.List<WireReferenceKind>,
     val name: String,
+) {
+    init {
+        require(end >= 0 && end <= 4294967295)
+    }
+}
+
+@Serializable
+internal data class WireReferenceEmbeddingTarget(
+    val prefixes: kotlin.collections.List<WireReferenceEmbeddingPrefix>,
     val raw: String,
     val start: Long,
 ) {
     init {
-        require(end >= 0 && end <= 4294967295)
         require(start >= 0 && start <= 4294967295)
     }
 }

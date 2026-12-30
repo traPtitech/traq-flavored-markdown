@@ -1,31 +1,38 @@
 //! traQ editing policy over a parsed document. Identity lookup belongs to the caller.
 mod candidates;
 mod mentions;
-mod urls;
+mod protected;
 
 use markdown_ast::{Document, SourceEdit, SourceText, Span};
 use markdown_traq_contracts::{Embedding, Reference, ReferenceId, ReferenceKind};
 use serde::Serialize;
 
-pub use candidates::{ReferenceEmbeddingCandidate, candidates};
+pub use candidates::{ReferenceEmbeddingCandidate, ReferencePrefix, ReferenceTarget, candidates};
 
-/// An independent snapshot of the source and its ordered lookup attempts.
+/// A source snapshot with one byte range per unresolved marker.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReferenceEmbeddingPlan {
     source: String,
-    candidates: Vec<ReferenceEmbeddingCandidate>,
+    targets: Vec<Span>,
 }
 
 pub fn plan(document: &Document) -> crate::Result<ReferenceEmbeddingPlan> {
     Ok(ReferenceEmbeddingPlan {
-        candidates: candidates(document)?,
+        targets: candidates::target_spans(document)?,
         source: document.source().to_owned(),
     })
 }
 
 impl ReferenceEmbeddingPlan {
-    pub fn candidates(&self) -> &[ReferenceEmbeddingCandidate] {
-        &self.candidates
+    pub fn targets(&self) -> impl Iterator<Item = ReferenceTarget<'_>> {
+        self.targets.iter().map(|span| ReferenceTarget {
+            start: span.start,
+            raw: &self.source[span.start..span.end],
+        })
+    }
+
+    pub fn candidates(&self) -> impl Iterator<Item = ReferenceEmbeddingCandidate> + '_ {
+        self.targets().flat_map(ReferenceTarget::candidates)
     }
 
     /// Return a UUID, or None or an empty string to try the next candidate.
@@ -43,33 +50,42 @@ impl ReferenceEmbeddingPlan {
         }
 
         let mut replacements = Vec::new();
+
         let mut position = 0;
 
-        for candidate in &self.candidates {
-            let span = candidate.span;
-            if span.start < position {
+        for target in self.targets() {
+            if target.start < position {
                 continue;
             }
 
-            let Some(id) = resolve(candidate.kind, &candidate.name).filter(|id| !id.is_empty())
-            else {
-                continue;
-            };
+            for prefix in target.prefixes() {
+                let Some((kind, id)) = prefix.kinds.iter().find_map(|&kind| {
+                    let id = resolve(kind, &prefix.name)?;
+                    (!id.is_empty()).then_some((kind, id))
+                }) else {
+                    continue;
+                };
 
-            if ReferenceId::parse(&id).is_none() {
-                return Err(crate::Error::InvalidReferenceId { span });
+                let span = Span {
+                    start: target.start,
+                    end: target.start + prefix.raw.len(),
+                };
+                if ReferenceId::parse(&id).is_none() {
+                    return Err(crate::Error::InvalidReferenceId { span });
+                }
+
+                let reference = EncodedReference {
+                    kind,
+                    raw: prefix.raw,
+                    id,
+                };
+                let json = serde_json::to_string(&reference)
+                    .map_err(|_| crate::Error::InvalidEdit { span })?;
+
+                replacements.push((span, format!("!{json}")));
+                position = span.end;
+                break;
             }
-
-            let reference = EncodedReference {
-                kind: candidate.kind,
-                raw: &candidate.raw,
-                id,
-            };
-            let json = serde_json::to_string(&reference)
-                .map_err(|_| crate::Error::InvalidEdit { span })?;
-
-            replacements.push((span, format!("!{json}")));
-            position = span.end;
         }
 
         let edits: Vec<_> = replacements

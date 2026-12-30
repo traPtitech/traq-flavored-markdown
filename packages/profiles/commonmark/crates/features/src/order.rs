@@ -1,43 +1,29 @@
 //! Rule precedence for CommonMark and derived profiles.
 
+pub use markdown_commonmark_syntax::rules;
 use markdown_grammar::RuleOrder;
-use markdown_parser::{
-    BuildError,
-    grammar::{Block, Inline, RuleId},
-};
-
-pub const FENCE: RuleId<Block> = RuleId::new("commonmark/fence", "fence");
-pub const CODE: RuleId<Inline> = RuleId::new("commonmark/code", "code");
-pub const EMPHASIS: RuleId<Inline> = RuleId::new("commonmark/emphasis", "emphasis");
-pub const HTML_INLINE: RuleId<Inline> = RuleId::new("commonmark/html", "html");
+use markdown_parser::BuildError;
 
 pub fn commonmark() -> Result<RuleOrder, BuildError> {
+    use rules::*;
+
     let mut order = RuleOrder::default();
 
     order.block().append([
-        RuleId::new("commonmark/references", "definition"),
-        RuleId::new("commonmark/core", "blank"),
-        FENCE,
-        RuleId::new("commonmark/indented", "indented"),
-        RuleId::new("commonmark/html", "html"),
-        RuleId::new("commonmark/heading", "heading"),
-        RuleId::new("commonmark/thematic", "thematic"),
-        RuleId::new("commonmark/quote", "quote"),
-        RuleId::new("commonmark/list", "list"),
-        RuleId::new("commonmark/core", "paragraph"),
+        DEFINITION, BLANK, FENCE, INDENTED, HTML_BLOCK, HEADING, THEMATIC, QUOTE, LIST, PARAGRAPH,
     ])?;
 
     order.inline().append([
-        RuleId::new("commonmark/escape", "escape"),
+        ESCAPE,
         CODE,
         EMPHASIS,
-        RuleId::new("commonmark/link", "link"),
-        RuleId::new("commonmark/image", "image"),
-        RuleId::new("commonmark/references", "close"),
-        RuleId::new("commonmark/autolink", "autolink"),
+        LINK,
+        IMAGE,
+        CLOSE,
+        AUTOLINK,
         HTML_INLINE,
-        RuleId::new("commonmark/entity", "entity"),
-        RuleId::new("commonmark/newline", "newline"),
+        ENTITY,
+        NEWLINE,
     ])?;
 
     Ok(order)
@@ -46,6 +32,8 @@ pub fn commonmark() -> Result<RuleOrder, BuildError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use markdown_parser::grammar::RuleId;
+    use rules::*;
 
     #[test]
     fn rejects_duplicates_within_an_insertion() {

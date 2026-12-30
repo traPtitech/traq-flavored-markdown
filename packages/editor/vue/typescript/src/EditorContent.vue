@@ -111,6 +111,22 @@ watch(
     if (!element) return
 
     const input = toRaw(editor)
+    let active = true
+    let scheduled = false
+
+    function scheduleLayoutChange() {
+      if (!active || scheduled) return
+      scheduled = true
+
+      void nextTick(() => {
+        scheduled = false
+        if (active && !input.disposed) emit('layoutChange')
+      })
+    }
+
+    onCleanup(() => {
+      active = false
+    })
     onCleanup(input.onError(event => emit('error', event)))
 
     const mounted = input.mount(element, {
@@ -121,15 +137,13 @@ watch(
       onBeforeInput: event => emit('beforeInput', event),
       onFocus: () => emit('focus'),
       onBlur: () => emit('blur'),
-      onLayoutChange: () => {
-        void nextTick(() => emit('layoutChange'))
-      }
+      onLayoutChange: scheduleLayoutChange
     })
     const stop = watch(attributes, value => mounted.setAttributes(value))
     const observer =
       typeof ResizeObserver === 'undefined'
         ? undefined
-        : new ResizeObserver(() => emit('layoutChange'))
+        : new ResizeObserver(scheduleLayoutChange)
     observer?.observe(element)
 
     onCleanup(() => {

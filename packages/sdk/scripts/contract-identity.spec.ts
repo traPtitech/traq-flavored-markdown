@@ -14,7 +14,7 @@ import {
   uint
 } from '../../../tools/contracts/tests/fixtures.ts'
 import {
-  extensionProtocolId,
+  extensionProtocol,
   operationSchemas,
   parserProtocolId,
   semanticContractId
@@ -92,9 +92,27 @@ test('the parser and extension fingerprints track their own operation schemas', 
     baseline
   )
 
+  const { operations, exports } = extensionProtocol(
+    reference,
+    new Set(['configureGrammar'])
+  )
+  expect(Object.keys(operations)).toEqual(['configureGrammar'])
+  expect(exports).toEqual(parser.abi.exports)
+
+  const changedCatalog = {
+    ...reference,
+    grammarCatalog: { value: { plugins: ['other'] } }
+  }
+  expect(semanticContractId(changedCatalog)).not.toBe(
+    semanticContractId(reference)
+  )
+  expect(extensionProtocol(changedCatalog, extraction).id).toBe(
+    extensionProtocol(reference, extraction).id
+  )
+
   const differentFrame = { ...reference, documentFormat: reordered }
-  expect(extensionProtocolId(differentFrame, extraction)).not.toBe(
-    extensionProtocolId(reference, extraction)
+  expect(extensionProtocol(differentFrame, extraction).id).not.toBe(
+    extensionProtocol(reference, extraction).id
   )
   expect(semanticContractId(differentFrame)).not.toBe(
     semanticContractId(reference)
@@ -107,8 +125,8 @@ test('the parser and extension fingerprints track their own operation schemas', 
   expect(semanticContractId(differentLayout)).not.toBe(
     semanticContractId(reference)
   )
-  expect(extensionProtocolId(differentLayout, extraction)).toBe(
-    extensionProtocolId(reference, extraction)
+  expect(extensionProtocol(differentLayout, extraction).id).toBe(
+    extensionProtocol(reference, extraction).id
   )
 
   const differentMemory = { ...parser, limits: { memoryBytes: 131072 } }
@@ -118,13 +136,13 @@ test('the parser and extension fingerprints track their own operation schemas', 
   const bounded = { ...reference, processingLimits: { originBytes: 2048 } }
   const stricter = { ...reference, processingLimits: { originBytes: 1024 } }
 
-  expect(extensionProtocolId(bounded, extraction)).not.toBe(
-    extensionProtocolId(stricter, extraction)
+  expect(extensionProtocol(bounded, extraction).id).not.toBe(
+    extensionProtocol(stricter, extraction).id
   )
   expect(semanticContractId(bounded)).not.toBe(semanticContractId(stricter))
 
-  expect(extensionProtocolId(custom, extraction)).not.toBe(
-    extensionProtocolId(reference, extraction)
+  expect(extensionProtocol(custom, extraction).id).not.toBe(
+    extensionProtocol(reference, extraction).id
   )
   expect(semanticContractId(custom)).not.toBe(semanticContractId(reference))
 
@@ -136,7 +154,7 @@ test('the parser and extension fingerprints track their own operation schemas', 
   ).not.toBe(baseline)
 
   expect(
-    extensionProtocolId(
+    extensionProtocol(
       {
         ...reference,
         processing: {
@@ -145,8 +163,8 @@ test('the parser and extension fingerprints track their own operation schemas', 
         }
       },
       extraction
-    )
-  ).toBe(extensionProtocolId(reference, extraction))
+    ).id
+  ).toBe(extensionProtocol(reference, extraction).id)
 
   const withProjection = {
     ...reference,
@@ -178,13 +196,13 @@ test('the parser and extension fingerprints track their own operation schemas', 
     flag,
     'request'
   )
-  expect(extensionProtocolId(changedOptions, new Set(['project']))).not.toBe(
-    extensionProtocolId(withProjection, new Set(['project']))
+  expect(extensionProtocol(changedOptions, new Set(['project'])).id).not.toBe(
+    extensionProtocol(withProjection, new Set(['project'])).id
   )
 
-  expect(extensionProtocolId(changedProjection, new Set(['project']))).not.toBe(
-    extensionProtocolId(withProjection, new Set(['project']))
-  )
+  expect(
+    extensionProtocol(changedProjection, new Set(['project'])).id
+  ).not.toBe(extensionProtocol(withProjection, new Set(['project'])).id)
 })
 
 test('contract identity is independent of order and provenance but includes semantic changes', () => {

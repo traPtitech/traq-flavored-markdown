@@ -1,6 +1,12 @@
 import path from 'node:path'
 
 import {
+  type GoModule,
+  goModules,
+  publishedGoModule,
+  readGoWorkspace
+} from './go-workspace.ts'
+import {
   jsonArray,
   jsonObject,
   jsonString,
@@ -8,12 +14,6 @@ import {
   parseJson
 } from './infrastructure/json.ts'
 import { captureProcess } from './infrastructure/process.ts'
-import {
-  type GoModule,
-  goModules,
-  publishedGoModule,
-  readGoWorkspace
-} from './package-graph.ts'
 import { repositoryRoot } from './paths.ts'
 import { goVersion } from './release/version.ts'
 
@@ -172,6 +172,6 @@ export async function runGoRelease(args: string[], root = repositoryRoot) {
   console.log(`Go module dependencies and workspace match ${version}`)
 }
 
-if (Bun.main === Bun.fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   await runGoRelease(Bun.argv.slice(2))
 }

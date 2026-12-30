@@ -1,18 +1,7 @@
-import path from 'node:path'
-
 import { expect, test } from 'bun:test'
 
-import { withTempDirectory } from './infrastructure/temp-directory.ts'
-import {
-  dependencyGraph,
-  npmPackageGraph,
-  readGoWorkspace,
-  readNpmPackageGraph,
-  validateGoOwnership
-} from './package-graph.ts'
-
-const repository = 'github.com/traPtitech/traq-flavored-markdown'
-const modulePath = (directory: string) => `${repository}/${directory}`
+import { dependencyGraph } from './dependency-graph.ts'
+import { npmPackageGraph, readNpmPackageGraph } from './package-graph.ts'
 
 test('dependency order and ownership follow the manifest graph', async () => {
   const { graph } = await readNpmPackageGraph()
@@ -51,13 +40,15 @@ test('dependency order and ownership follow the manifest graph', async () => {
   expect(graph.allows('editor-traq', 'editor-engine')).toBe(false)
   expect(graph.allows('editor-traq', 'runtime-traq')).toBe(false)
   expect(graph.allows('editor-engine', 'sdk')).toBe(false)
-  const go = await readGoWorkspace()
-  expect(go.map(module => module.directory)).toEqual([
-    '.',
-    'examples/traq/go',
-    'tests/integration/go'
-  ])
-  await validateGoOwnership()
+})
+
+test('an internal owner cannot replace a public npm name', async () => {
+  const { manifests } = await readNpmPackageGraph()
+  manifests['editor-engine'].name = '@traq-flavored-markdown/editor-engine'
+
+  expect(() => npmPackageGraph(manifests)).toThrow(
+    'editor-engine: expected npm package @traq-flavored-markdown/editor, got @traq-flavored-markdown/editor-engine'
+  )
 })
 
 test('only the traQ editor adapter connects editing and profile policy', async () => {
@@ -127,37 +118,3 @@ test('workspace graph catches cycles and runtime coupling', async () => {
     ])
   ).toThrow('Circular package dependency')
 })
-
-test('Go package ownership follows imports inside the shared module', async () => {
-  await withTempDirectory('go-package-graph-', async root => {
-    await Bun.write(
-      path.join(root, 'go.mod'),
-      `module ${repository}\n\ngo 1.26.0\n`
-    )
-    const source = (pkg: string, dependency?: string) =>
-      Bun.write(
-        path.join(root, pkg, 'example.go'),
-        `package example\n${dependency ? `import _ "${modulePath(dependency)}"\n` : ''}`
-      )
-
-    const core = 'packages/core/go/ast'
-    const sdk = 'packages/sdk/go'
-    const plugin = 'packages/plugins/commonmark/go'
-    await source('.', sdk)
-    await source(core)
-    await source(sdk, core)
-    await source(plugin, core)
-    await validateGoOwnership(root)
-
-    await source(sdk, plugin)
-    await expect(validateGoOwnership(root)).rejects.toThrow(
-      'upward Go dependency'
-    )
-
-    await source(sdk)
-    await source(core, sdk)
-    await expect(validateGoOwnership(root)).rejects.toThrow(
-      'upward Go dependency'
-    )
-  })
-}, 30000)

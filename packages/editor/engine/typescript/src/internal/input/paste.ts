@@ -58,6 +58,7 @@ export function createPasteQueue<R>(options: {
   editor: () => Editor | undefined
   readonly: () => boolean
   isComposing: () => boolean
+  createRequest: () => AbortController
   captureError: CaptureError
   pasteParts: (parts: readonly InputPart<R>[], range: DocumentRange) => void
 }) {
@@ -167,7 +168,7 @@ export function createPasteQueue<R>(options: {
     text: string,
     handler: (signal: AbortSignal) => PasteContent<R> | Promise<PasteContent<R>>
   ) {
-    const controller = new AbortController()
+    const controller = options.createRequest()
     const request: PendingPaste<R> = {
       range,
       controller,

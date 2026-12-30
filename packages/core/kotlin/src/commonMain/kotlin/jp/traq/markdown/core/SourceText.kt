@@ -15,15 +15,8 @@ data class SourceEdit(
 class SourceText(
     val text: String,
 ) {
-    private val bytes: ByteArray
+    private val bytes: ByteArray = text.utf8("$.source")
     val byteLength: Int get() = bytes.size
-
-    init {
-        val maxBytes = documentLimits.sourceBytes
-        if (text.length > maxBytes) limit("$.source", "source_bytes", maxBytes)
-        bytes = text.utf8("$.source")
-        if (byteLength > maxBytes) limit("$.source", "source_bytes", maxBytes, byteLength.toLong())
-    }
 
     override fun toString(): String = text
 

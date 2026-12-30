@@ -28,6 +28,13 @@ export function assertSynchronous<T>(
     'then' in value &&
     typeof value.then === 'function'
   ) {
+    // Observe native rejections across realms without invoking custom thenables.
+    try {
+      void Promise.prototype.then.call(value, undefined, () => undefined)
+    } catch {
+      // A plain thenable lacks the internal Promise slots.
+    }
+
     throw new TypeError('Output transforms must be synchronous')
   }
 }

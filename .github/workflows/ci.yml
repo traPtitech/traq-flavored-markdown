@@ -45,7 +45,7 @@ jobs:
 
       - run: bun ci
 
-      - run: bun run prettier --cache --check .
+      - run: bun run format:prettier:check
 
       - run: bun run format:rust:check
 
@@ -110,7 +110,7 @@ jobs:
 
       - run: bun ci
 
-      - run: bun run scripts/checks/architecture.ts
+      - run: bun run check:workspace
 
       - run: bun run build
 
@@ -156,9 +156,9 @@ jobs:
 
       - run: bun ci
 
-      - run: bun run scripts/checks/architecture.ts
+      - run: bun run check:workspace
 
-      - run: bun run scripts/build.ts --check-generated
+      - run: bun run build:checked
 
       - run: bun run build:corpus
 
@@ -255,9 +255,7 @@ jobs:
         with:
           rust: 'true'
 
-      - run: node tools/workspace/checks/rust-features.ts
-
-      - run: cargo test --locked --workspace --all-features
+      - run: bun run test:rust
 
       - run: bun run --cwd examples/traq example:rust
 
@@ -275,7 +273,7 @@ jobs:
             test ! -s target/native/mismatch.out
           fi
 
-      - run: node tools/workspace/checks/rust-lint.ts
+      - run: bun run lint:rust
 
       - name: Check Kotlin dependencies, test the bindings and run the JVM examples
         run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon :checkKotlinArchitecture jvmTest :examples:jvmRun

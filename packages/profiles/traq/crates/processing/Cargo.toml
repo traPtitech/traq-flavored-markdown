@@ -9,7 +9,6 @@ publish.workspace = true
 contracts = ["markdown-traq-extraction/contracts", "dep:schemars"]
 
 [dependencies]
-traq-markdown-features = { workspace = true, features = ["text"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 schemars = { version = "=1.2.3", optional = true }
@@ -19,13 +18,13 @@ markdown-commonmark-contracts.workspace = true
 markdown-traq-extraction.workspace = true
 markdown-renderer.workspace = true
 markdown-extractor.workspace = true
-
-[dev-dependencies]
 markdown-commonmark-text.workspace = true
 markdown-extensions-text.workspace = true
 markdown-traq-text.workspace = true
+
+[dev-dependencies]
 markdown-parser.workspace = true
-traq-markdown-features = { workspace = true, features = ["syntax"] }
+traq-markdown-grammar.workspace = true
 
 [lints]
 workspace = true

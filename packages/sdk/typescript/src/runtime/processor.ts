@@ -2,12 +2,7 @@ import type { Document } from '@traq-flavored-markdown/core'
 
 import type { Output, Processor } from './api.js'
 import { MarkdownError, runOperation } from './errors.js'
-import {
-  type OutputSession,
-  decodeProjections,
-  prepareJobs,
-  readProjections
-} from './native.js'
+import type { OutputSession } from './native.js'
 import { planOutput } from './output-plan.js'
 import { requireSyntax } from './syntax.js'
 import { checkedInput } from './transport.js'
@@ -26,15 +21,12 @@ export function prepareProcessor<T>(
   const { checkRuntimeOpen, schema, validateDocument } = session
   checkRuntimeOpen('prepare')
   const plan = planOutput(output, schema)
-  const { native } = plan
 
   function prepare() {
-    if (!native.length) return
+    const batch = plan.prepare(session, 'processor')
+    if (!batch) return
 
-    const { extension, operations, jobs } = prepareJobs(session, native, [
-      'configureProcessor',
-      'process'
-    ])
+    const { extension, operations, jobs } = batch
     const transport = session.openExtensionTransport(
       extension,
       operations.configureProcessor,
@@ -47,7 +39,7 @@ export function prepareProcessor<T>(
         return transport.call(
           operations.process,
           document,
-          value => readProjections(value, native.length).parts
+          value => plan.read(value).parts
         )
       },
       dispose: transport.dispose
@@ -80,17 +72,12 @@ export function prepareProcessor<T>(
 
     // A schema validator can dispose a host-only processor too.
     checkOpen()
-    if (!prepared) return plan.finish([], document)
 
-    const parts = runOperation('process', () => prepared.process(document))
-    const values = decodeProjections(
-      'process',
-      document.source.text,
-      native,
-      parts
-    )
+    const parts = prepared
+      ? runOperation('process', () => prepared.process(document))
+      : []
 
-    return plan.finish(values, document)
+    return plan.finish('process', document.source.text, { parts, document })
   }
 
   function dispose() {

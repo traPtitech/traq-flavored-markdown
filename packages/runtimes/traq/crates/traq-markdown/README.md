@@ -92,7 +92,8 @@ struct Owned(usize);
 let count = ast().map(|doc| Owned(doc.node_count())).shared();
 ```
 
-A reference embedding plan owns its original source and candidates.
+A reference embedding plan owns its source and the ranges of unresolved names.
+`plan.candidates()` iterates the possible lookups in resolution order.
 Resolve a candidate to an ID or return `None` to try the next lookup.
 
 ```rust

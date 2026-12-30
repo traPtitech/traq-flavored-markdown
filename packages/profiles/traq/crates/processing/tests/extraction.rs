@@ -1,13 +1,9 @@
-mod support;
-
 use markdown_ast::{Document, DocumentBuilder, NodeInput, Span};
-use traq_markdown_features::GrammarProfile;
+use traq_markdown_grammar::Preset;
 use traq_markdown_processing::extraction::{MessageExtractor, MessageExtractorOptions};
 
 fn parse(source: &str) -> Document {
-    support::parser(GrammarProfile::TraqV1)
-        .parse(source)
-        .unwrap()
+    Preset::TraqV1.parser().parse(source).unwrap()
 }
 
 #[test]
@@ -42,9 +38,7 @@ fn extractor_uses_supplied_ast_regardless_of_grammar() {
     let extractor = MessageExtractor::new(MessageExtractorOptions::default()).unwrap();
     let source = r#"!{"type":"user","id":"00000000-0000-0000-0000-000000000001","raw":"@alice"}"#;
 
-    let common = support::parser(GrammarProfile::Commonmark)
-        .parse(source)
-        .unwrap();
+    let common = Preset::CommonMark.parser().parse(source).unwrap();
 
     let traq = parse(source);
 
@@ -104,7 +98,7 @@ fn invalid_ast_and_oversized_configuration_are_rejected() {
 fn source_edit_consumers_require_a_canonical_ast() {
     use traq_markdown_processing::embedding;
 
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
 
     let user = |name: &str| {
         format!(r#"!{{"type":"user","id":"00000000-0000-0000-0000-000000000001","raw":"@{name}"}}"#)
@@ -219,7 +213,7 @@ fn aggregate_analysis_matches_the_standalone_policies() {
     let id = "00000000-0000-0000-0000-000000000001";
     let user = format!(r#"!{{"type":"user","id":"{id}","raw":"@alice"}}"#);
     let file = format!(r#"!{{"type":"file","id":"{id}"}}"#);
-    let parser = support::parser(GrammarProfile::TraqV1);
+    let parser = Preset::TraqV1.parser();
 
     let aggregate = MessageExtractor::new(MessageExtractorOptions {
         origin: origin.into(),
@@ -272,7 +266,7 @@ fn custom_parser_limits_flow_through_validated_consumers() {
         ..ValidationLimits::default()
     };
 
-    let parser = support::parser(GrammarProfile::TraqV1).with_limits(ParseLimits {
+    let parser = Preset::TraqV1.parser().with_limits(ParseLimits {
         document: document_limits,
         ..ParseLimits::default()
     });

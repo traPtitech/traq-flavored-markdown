@@ -1,28 +1,36 @@
+// Generated from Rust syntax declarations. Do not edit.
 import { definePlugin, defineVariant } from '@traq-flavored-markdown/core'
 
-import { type SpoilerOptions, delimiters } from './generated/spoiler.js'
+const spoilerBase = definePlugin('traq/spoiler')
 
-export type { SpoilerOptions }
+const spoilerDelimiters = Object.freeze({
+  ['!!']: 'bang'
+} as const)
 
-const base = definePlugin('traq/spoiler')
+export type SpoilerOptions = {
+  readonly delimiter?: keyof typeof spoilerDelimiters
+}
 
-type SpoilerPlugin = typeof base & {
-  readonly variant?: (typeof delimiters)[keyof typeof delimiters]
+type SpoilerPlugin = typeof spoilerBase & {
+  readonly variant?: (typeof spoilerDelimiters)[keyof typeof spoilerDelimiters]
 }
 
 function spoiler({ delimiter }: SpoilerOptions = {}): SpoilerPlugin {
-  if (delimiter === undefined) return base
+  if (delimiter === undefined) return spoilerBase
 
-  if (typeof delimiter !== 'string' || !Object.hasOwn(delimiters, delimiter)) {
+  if (
+    typeof delimiter !== 'string' ||
+    !Object.hasOwn(spoilerDelimiters, delimiter)
+  ) {
     throw new TypeError('Unknown spoiler delimiter')
   }
 
-  return defineVariant(base, delimiters[delimiter])
+  return defineVariant(spoilerBase, spoilerDelimiters[delimiter])
 }
 
 export const syntax = Object.freeze({
-  spoiler,
-  references: definePlugin('traq/references'),
   stamp: definePlugin('traq/stamp'),
+  references: definePlugin('traq/references'),
+  spoiler,
   spacing: definePlugin('traq/spacing')
 })

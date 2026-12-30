@@ -9,7 +9,7 @@
     "example:kotlin": "../../gradlew -p ../.. -q :examples:jvmRun",
     "example:ts": "bun run typescript/00_parse.ts && bun run typescript/01_process.ts && bun run typescript/02_render.ts && bun run typescript/03_grammar.ts && bun run typescript/04_syntax.ts && bun run typescript/05_edit.ts",
     "examples": "bun run example:rust && bun run example:go && bun run example:kotlin && bun run example:ts",
-    "typecheck": "bun run ../../scripts/tsc.ts -p typescript/tsconfig.json"
+    "typecheck": "bun run ../../tools/workspace/tsc.ts -p typescript/tsconfig.json"
   },
   "dependencies": {
     "@traq-flavored-markdown/editor-core": "workspace:*",

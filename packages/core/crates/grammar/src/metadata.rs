@@ -2,7 +2,7 @@ use super::{Catalog, CatalogPluginIndex, GroupSpec, PluginSpec, RuleSpec};
 use serde::Serialize;
 
 /// Available order and variant names travel across hosts. IDs are catalog-local.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GrammarCatalog {
@@ -13,7 +13,7 @@ pub struct GrammarCatalog {
     pub plugin_exports: Vec<PluginExport>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct PluginExport {

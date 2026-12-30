@@ -41,10 +41,10 @@ export interface ReferenceEmbeddingPlan {
 }
 
 export function bindReferenceEmbedding(
-  source: string,
+  source: string | SourceText,
   input: readonly ReferenceEmbeddingCandidate[]
 ): ReferenceEmbeddingPlan {
-  const text = new SourceText(source)
+  const text = typeof source === 'string' ? new SourceText(source) : source
   let previousStart = 0
 
   // Validate the complete plan before calling application resolvers.

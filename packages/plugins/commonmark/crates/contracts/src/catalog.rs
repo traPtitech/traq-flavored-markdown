@@ -1,10 +1,12 @@
 //! Plugin-owned features and payload identities share one catalog.
+use crate::declarations;
+
 #[macro_export]
 macro_rules! feature_catalog {
     ($consumer:path $(, $argument:ident)*) => {
         $consumer! { $($argument;)*
             "commonmark";
-            Core => &$crate::declarations().core; [
+            Core => core; [
                 $crate::Paragraph => "commonmark.paragraph",
                 $crate::Heading => "commonmark.heading",
                 $crate::Blockquote => "commonmark.blockquote",
@@ -21,7 +23,7 @@ macro_rules! feature_catalog {
                 $crate::Link => "commonmark.link",
                 $crate::Image => "commonmark.image",
             ],
-            Html => &$crate::declarations().html; [
+            Html => html; [
                 $crate::HtmlInline => "commonmark.html_inline",
                 $crate::HtmlBlock => "commonmark.html_block",
             ],

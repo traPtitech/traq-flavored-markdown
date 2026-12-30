@@ -47,11 +47,23 @@
     },
     {
       "owner": "plugin-extensions",
+      "path": "packages/plugins/extensions/go/syntax.go"
+    },
+    {
+      "owner": "plugin-extensions",
       "path": "packages/plugins/extensions/kotlin/src/commonMain/kotlin/jp/traq/markdown/plugins/extensions/GeneratedNodes.kt"
     },
     {
       "owner": "plugin-extensions",
+      "path": "packages/plugins/extensions/kotlin/src/commonMain/kotlin/jp/traq/markdown/plugins/extensions/Syntax.kt"
+    },
+    {
+      "owner": "plugin-extensions",
       "path": "packages/plugins/extensions/typescript/src/generated/nodes.ts"
+    },
+    {
+      "owner": "plugin-extensions",
+      "path": "packages/plugins/extensions/typescript/src/syntax.ts"
     },
     {
       "owner": "plugin-traq",
@@ -59,7 +71,7 @@
     },
     {
       "owner": "plugin-traq",
-      "path": "packages/plugins/traq/go/generated_spoiler.go"
+      "path": "packages/plugins/traq/go/syntax.go"
     },
     {
       "owner": "plugin-traq",
@@ -67,7 +79,7 @@
     },
     {
       "owner": "plugin-traq",
-      "path": "packages/plugins/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/plugins/traq/GeneratedSpoiler.kt"
+      "path": "packages/plugins/traq/kotlin/src/commonMain/kotlin/jp/traq/markdown/plugins/traq/Syntax.kt"
     },
     {
       "owner": "plugin-traq",
@@ -75,7 +87,7 @@
     },
     {
       "owner": "plugin-traq",
-      "path": "packages/plugins/traq/typescript/src/generated/spoiler.ts"
+      "path": "packages/plugins/traq/typescript/src/syntax.ts"
     },
     {
       "owner": "profile-traq",

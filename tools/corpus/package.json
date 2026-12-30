@@ -12,7 +12,7 @@
     "test:go": "bun run testing/go.ts",
     "generate:protocol": "bun run protocol/generate.ts",
     "check:protocol": "bun run protocol/generate.ts --check",
-    "typecheck": "bun run --bun ../../scripts/tsc.ts -p tsconfig.browser.json && bun run --bun ../../scripts/tsc.ts -p tsconfig.json"
+    "typecheck": "bun run --bun ../../tools/workspace/tsc.ts -p tsconfig.browser.json && bun run --bun ../../tools/workspace/tsc.ts -p tsconfig.json"
   },
   "dependencies": {
     "@traq-flavored-markdown/core": "workspace:*",

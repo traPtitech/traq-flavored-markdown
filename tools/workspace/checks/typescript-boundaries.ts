@@ -18,10 +18,6 @@ import {
 
 const { manifests, graph } = await readNpmPackageGraph()
 
-const byName = new Map(
-  graph.order.map(name => [manifests[name].name, name] as const)
-)
-
 for (const owner of graph.order) {
   const manifest = manifests[owner]
 
@@ -46,7 +42,7 @@ for (const owner of graph.order) {
         file,
         specifier,
         manifest,
-        owners: byName
+        owners: graph.ownerByName
       })
     }
 

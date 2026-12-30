@@ -24,8 +24,15 @@ internal class Snapshot(
     private val indices = LongArray(documentLimits.depth + 1)
     private var size = 0
 
-    fun build(roots: DocumentBuilder.() -> Unit): Document =
-        Document(source, siblings(-1, null, Span(0, source.byteLength), 1, "$.children", roots), schema)
+    fun build(roots: DocumentBuilder.() -> Unit): Document {
+        val maxBytes = documentLimits.sourceBytes
+
+        if (source.byteLength > maxBytes) {
+            limit("$.source", "source_bytes", maxBytes, source.byteLength.toLong())
+        }
+
+        return Document(source, siblings(-1, null, Span(0, source.byteLength), 1, "$.children", roots), schema)
+    }
 
     // The source tree already satisfies the span, depth and node limits.
     // Check only schema-dependent rules, preserving its nodes and syntax identities.

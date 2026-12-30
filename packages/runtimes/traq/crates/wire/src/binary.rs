@@ -54,11 +54,11 @@ mod tests {
         EXTERNAL_SOURCE, header, header::SIZE as HEADER, record, record::SIZE as RECORD,
     };
     use markdown_runtime_wire::binary::ReplyDocument;
-    use traq_markdown_grammar::presets;
+    use traq_markdown_grammar::Preset;
 
     #[test]
     fn decode_preserves_node_limits_and_nested_record_locations() {
-        let document = presets::traq::v1::parser().parse("**text**").unwrap();
+        let document = Preset::TraqV1.parser().parse("**text**").unwrap();
         let mut bytes = encode(&document, true).unwrap();
         record::KIND.put(&mut bytes[HEADER + RECORD..], u16::MAX);
         let error = decode(&bytes).unwrap_err();
@@ -75,9 +75,7 @@ mod tests {
 
     #[test]
     fn rejects_truncation_and_inconsistent_topology() {
-        let doc = presets::traq::v1::parser()
-            .parse("**日😀** :stamp:")
-            .unwrap();
+        let doc = Preset::TraqV1.parser().parse("**日😀** :stamp:").unwrap();
         let bytes = encode(&doc, true).unwrap();
         assert_eq!(decode(&bytes).unwrap(), doc);
 
@@ -111,9 +109,7 @@ mod tests {
 
     #[test]
     fn response_sections_cannot_be_submitted_as_a_document() {
-        let parsed = presets::traq::v1::parser()
-            .parse_with_syntax("**a**")
-            .unwrap();
+        let parsed = Preset::TraqV1.parser().parse_with_syntax("**a**").unwrap();
         let doc = parsed.document();
 
         assert!(decode(&encode(doc, false).unwrap()).is_err());
@@ -126,7 +122,8 @@ mod tests {
 
     #[test]
     fn syntax_replies_preserve_the_callers_source_policy() {
-        let parsed = presets::traq::v1::parser()
+        let parsed = Preset::TraqV1
+            .parser()
             .parse_inline_with_syntax("**文**")
             .unwrap();
 

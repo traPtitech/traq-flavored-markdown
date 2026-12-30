@@ -1,10 +1,10 @@
 import { copyFile } from 'node:fs/promises'
 import path from 'node:path'
 
+import { publishedGoModule, readGoWorkspace } from '../go-workspace.ts'
 import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
-import { publishedGoModule, readGoWorkspace } from '../package-graph.ts'
 import { repositoryRoot } from '../paths.ts'
 import { validateGoMod } from '../release-go.ts'
 import { goVersion } from '../release/version.ts'
@@ -88,3 +88,5 @@ export async function checkGoModTidy(root = repositoryRoot) {
     `Go module manifests are tidy for ${modules.length} workspace modules`
   )
 }
+
+if (import.meta.main) await checkGoModTidy()

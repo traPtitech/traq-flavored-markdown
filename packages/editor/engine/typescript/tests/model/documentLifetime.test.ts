@@ -42,6 +42,30 @@ it('honors a nested handoff even when all keys match', () => {
   expect(lifetime.active()).toBe(true)
 })
 
+it('restores the request owner after a nested notification throws', () => {
+  const lifetime = createDocumentLifetime('same')
+  const request = lifetime.createRequest()
+  const activity: boolean[] = []
+
+  request.signal.addEventListener('abort', () => {
+    activity.push(lifetime.active())
+    lifetime.rotate(vi.fn(), () => 'same')
+
+    try {
+      lifetime.publish(() => {
+        activity.push(lifetime.active())
+        throw new Error('notification failed')
+      })
+    } catch {
+      activity.push(lifetime.active())
+    }
+  })
+
+  request.abort()
+  expect(activity).toEqual([true, true, false])
+  expect(lifetime.active()).toBe(true)
+})
+
 it('stops event delivery when a listener switches documents', () => {
   const lifetime = createDocumentLifetime()
   const next = vi.fn()

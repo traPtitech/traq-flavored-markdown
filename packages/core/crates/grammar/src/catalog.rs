@@ -105,7 +105,7 @@ impl Catalog {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogDescription {
     pub groups: Vec<GroupSpec>,

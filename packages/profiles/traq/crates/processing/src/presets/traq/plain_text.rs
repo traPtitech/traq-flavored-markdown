@@ -7,7 +7,6 @@ use markdown_renderer::RenderPreset;
 use markdown_renderer::RenderPresetBuilder;
 use markdown_traq_contracts::{Embedding, Spoiler};
 use std::sync::Arc;
-use traq_markdown_features::{TextFeature, TextOptions, TextProfile};
 
 /// Build editable plain-text rules. An empty origin leaves URLs as text.
 /// Block separators are retained; single-line formatting belongs to the caller.
@@ -24,47 +23,56 @@ pub(crate) fn configured_builder(config: PlainTextRendererOptions) -> Result<Ren
         citation: config.citation_label,
     });
 
-    let options = TextOptions::traq();
-    let mut builder = RenderPresetBuilder::new();
+    let links = TraqUrlClassifier::new(&config.origin)?;
+    let explicit_links = markdown_commonmark_text::ExplicitLinkStyle::LabelAndDestination;
+    let mut core =
+        markdown_commonmark_text::plugin_with_options(markdown_commonmark_text::Options {
+            explicit_links,
+        });
 
-    for feature in TextProfile::Traq.features() {
-        let mut plugin = feature.plugin(options);
-
-        match feature {
-            TextFeature::Core => {
-                let links = TraqUrlClassifier::new(&config.origin)?;
-                let labels = Arc::clone(&labels);
-
-                plugin.replace::<Link>(move |link, nodes, ctx, output| {
-                    if link.form != LinkForm::Explicit
-                        && let Some(target) = links.classify_link(link)
-                    {
-                        return output.push(labels.for_target(&target));
-                    }
-
-                    options.explicit_links.render(link, nodes, ctx, output)
-                })?;
-            }
-
-            TextFeature::References => {
-                let labels = Arc::clone(&labels);
-
-                plugin.replace::<Embedding>(move |embedding, _, _, output| {
-                    if embedding.id.canonical().is_none() {
-                        return output.push(&embedding.literal);
-                    }
-
-                    output.push(labels.for_embedding(embedding.kind))
-                })?;
-            }
-
-            TextFeature::Spoiler if config.spoilers == SpoilerPolicy::Reveal => {
-                plugin.replace::<Spoiler>(|_, nodes, ctx, output| ctx.children(nodes, output))?;
-            }
-
-            _ => {}
+    let link_labels = Arc::clone(&labels);
+    core.replace::<Link>(move |link, nodes, ctx, output| {
+        if link.form != LinkForm::Explicit
+            && let Some(target) = links.classify_link(link)
+        {
+            return output.push(link_labels.for_target(&target));
         }
 
+        explicit_links.render(link, nodes, ctx, output)
+    })?;
+
+    let mut references = markdown_traq_text::references::plugin();
+    references.replace::<Embedding>(move |embedding, _, _, output| {
+        if embedding.id.canonical().is_none() {
+            return output.push(&embedding.literal);
+        }
+
+        output.push(labels.for_embedding(embedding.kind))
+    })?;
+
+    let mut spoiler = markdown_traq_text::spoiler::plugin();
+    if config.spoilers == SpoilerPolicy::Reveal {
+        spoiler.replace::<Spoiler>(|_, nodes, ctx, output| ctx.children(nodes, output))?;
+    }
+
+    let mut builder = RenderPresetBuilder::new();
+
+    for plugin in [
+        core,
+        markdown_commonmark_text::html::plugin(),
+        markdown_extensions_text::math::plugin_with_options(
+            markdown_extensions_text::math::Options {
+                style: markdown_extensions_text::math::Style::DelimitedTex,
+            },
+        ),
+        markdown_extensions_text::mark::plugin(),
+        markdown_extensions_text::strikethrough::plugin(),
+        markdown_extensions_text::table::plugin(),
+        references,
+        markdown_traq_text::stamp::plugin(),
+        spoiler,
+        markdown_traq_text::spacing::plugin(),
+    ] {
         builder.add(&plugin)?;
     }
 

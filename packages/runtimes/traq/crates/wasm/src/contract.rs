@@ -2,7 +2,7 @@ use crate::memory::MEMORY_BYTES;
 use markdown_runtime_abi_wasm::{Configuration, WasmLimits};
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::LazyLock};
-use traq_markdown_grammar::bindings::{GrammarCatalog, syntax_catalog};
+use traq_markdown_grammar::{GrammarCatalog, syntax_catalog};
 
 const CONTRACT_ID: &str = env!("MARKDOWN_CONTRACT_ID");
 

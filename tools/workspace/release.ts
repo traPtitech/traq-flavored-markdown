@@ -1,11 +1,11 @@
 import path from 'node:path'
 
-import { npmPackages } from './descriptor.ts'
+import { type NpmOwner } from './descriptor.ts'
 import { readPackageManifest } from './infrastructure/npm-manifest.ts'
 import { readNpmPack } from './infrastructure/npm-pack.ts'
 import { captureProcess, runProcess } from './infrastructure/process.ts'
 import { npmPackageGraph, readPackageManifests } from './package-graph.ts'
-import { type PackageName, repositoryRoot } from './paths.ts'
+import { repositoryRoot } from './paths.ts'
 import { runGoRelease } from './release-go.ts'
 import {
   type ReleasePorts,
@@ -16,8 +16,6 @@ import {
 import { parseVersion } from './release/version.ts'
 
 const registry = 'https://registry.npmjs.org'
-const packageName = (owner: PackageName) =>
-  '@traq-flavored-markdown/' + npmPackages[owner]
 
 const modes = [
   'prepare',
@@ -49,7 +47,7 @@ export type Manifest = {
 
 type Workspace = {
   root: Manifest
-  packages: Record<PackageName, Manifest>
+  packages: Record<NpmOwner, Manifest>
 }
 
 const usage = `usage: bun tools/workspace/release.ts v<version> [${modes.map(mode => '--' + mode).join('|')}]`
@@ -104,7 +102,6 @@ export const validateWorkspace = (workspace: Workspace, version?: string) => {
   for (const name of graph.order) {
     const manifest = workspace.packages[name]
     if (
-      manifest.name !== packageName(name) ||
       manifest.private !== undefined ||
       manifest.publishConfig?.access !== 'public' ||
       manifest.publishConfig.registry !== registry
@@ -134,7 +131,7 @@ export const validateWorkspace = (workspace: Workspace, version?: string) => {
   return graph
 }
 
-const readWorkspace = async (): Promise<Workspace> => ({
+export const readWorkspace = async (): Promise<Workspace> => ({
   root: await readPackageManifest(path.join(repositoryRoot, 'package.json')),
   packages: await readPackageManifests()
 })
@@ -345,6 +342,6 @@ export const runRelease = async (args: string[]) => {
   ])
 }
 
-if (Bun.main === Bun.fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   await runRelease(Bun.argv.slice(2))
 }

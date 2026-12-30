@@ -7,21 +7,15 @@ mod paragraph;
 mod policy;
 pub mod quote;
 
-use markdown_parser::grammar::{Block, RuleId};
+use crate::rules;
 use markdown_parser::rules::block::{BlockRule, BlockStart};
 pub use markdown_syntax::Interrupt;
 use std::sync::LazyLock;
 
 pub(super) struct CommonmarkBlocks;
 
-pub const HEADING: RuleId<Block> = RuleId::new("commonmark/heading", "heading");
-
-pub const THEMATIC: RuleId<Block> = RuleId::new("commonmark/thematic", "thematic");
-
-pub(crate) static DEFINITION: LazyLock<BlockRule> = LazyLock::new(|| {
-    BlockRule::new(definition::parse)
-        .identified_by(RuleId::new("commonmark/references", "definition"))
-});
+pub(crate) static DEFINITION: LazyLock<BlockRule> =
+    LazyLock::new(|| BlockRule::new(definition::parse).identified_by(rules::DEFINITION));
 
 pub struct Rules {
     pub definition: BlockRule,
@@ -42,30 +36,29 @@ pub(crate) fn rules() -> Rules {
         blank: BlockRule::new(|input, _| {
             Ok(markers::blank(input.current()).then(|| BlockStart::ignore(input.start + 1)))
         })
-        .identified_by(RuleId::new("commonmark/core", "blank"))
+        .identified_by(rules::BLANK)
         .interrupts(|probe| markers::blank(probe.line)),
 
         fence: BlockRule::new(leaf::fenced)
-            .identified_by(RuleId::new("commonmark/fence", "fence"))
+            .identified_by(rules::FENCE)
             .interrupts(|probe| markers::fence(probe.line).is_some()),
 
-        indented: BlockRule::new(leaf::indented)
-            .identified_by(RuleId::new("commonmark/indented", "indented")),
+        indented: BlockRule::new(leaf::indented).identified_by(rules::INDENTED),
 
         heading: BlockRule::new(leaf::atx)
-            .identified_by(HEADING)
+            .identified_by(rules::HEADING)
             .interrupts(|probe| markers::heading(probe.line).is_some()),
 
         thematic: BlockRule::new(leaf::thematic_break)
-            .identified_by(THEMATIC)
+            .identified_by(rules::THEMATIC)
             .interrupts(|probe| !probe.line.starts_with("    ") && markers::thematic(probe.line)),
 
         quote: BlockRule::new(quote::parse)
-            .identified_by(RuleId::new("commonmark/quote", "quote"))
+            .identified_by(rules::QUOTE)
             .interrupts(|probe| markers::quote(probe.line).is_some()),
 
         list: BlockRule::new(list::parse)
-            .identified_by(RuleId::new("commonmark/list", "list"))
+            .identified_by(rules::LIST)
             .interrupts(|probe| {
                 markers::item(probe.line).is_some_and(|m| {
                     probe.context::<Interrupt>() == Some(&Interrupt::QuoteContinuation)
@@ -75,11 +68,11 @@ pub(crate) fn rules() -> Rules {
             }),
 
         paragraph: BlockRule::fallback(|input, _| {
-            let setext = input.has_rule(HEADING);
+            let setext = input.has_rule(rules::HEADING);
             Ok(BlockStart::leaf(move |input, budget| {
                 paragraph::finish(input, budget, setext)
             }))
         })
-        .identified_by(RuleId::new("commonmark/core", "paragraph")),
+        .identified_by(rules::PARAGRAPH),
     }
 }

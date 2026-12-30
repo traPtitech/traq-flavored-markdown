@@ -65,13 +65,28 @@ func TestSDKSourceErrors(t *testing.T) {
 	}
 }
 
-func TestSDKSourceLimitReportsUTF8Bytes(t *testing.T) {
+func TestSourceEditingIsIndependentOfDocumentLimits(t *testing.T) {
 	limit := ast.DefaultLimits().SourceBytes
-	_, err := NewSourceText(strings.Repeat("é", limit/2+1))
-	var detail *Error
-	if !errors.As(err, &detail) || detail.Code != ErrorCodeResourceLimit || detail.Resource != "source_bytes" ||
-		detail.Limit == nil || *detail.Limit != uint32(limit) || detail.Actual == nil || *detail.Actual != uint32(limit/2+1)*2 {
+	raw := strings.Repeat("é", limit/2+1)
+	source, err := NewSourceText(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	last, err := source.Slice(Span{Start: uint32(limit), End: uint32(len(raw))})
+	if err != nil || last != "é" {
+		t.Fatalf("unexpected last character %q: %v", last, err)
+	}
+
+	err = ast.ValidateSource(raw)
+	var detail *ast.ValidationError
+	if !errors.As(err, &detail) || detail.Resource != "source_bytes" ||
+		detail.Limit == nil || *detail.Limit != uint32(limit) || detail.Actual == nil || *detail.Actual != uint32(len(raw)) {
 		t.Fatalf("expected source byte diagnostics, got %#v", err)
+	}
+
+	if _, err := NewSourceText("\xff"); !errors.Is(err, ast.ErrInvalidUTF8) {
+		t.Fatalf("expected invalid UTF-8, got %v", err)
 	}
 }
 

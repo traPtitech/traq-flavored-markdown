@@ -118,20 +118,6 @@ async function inspectWasm(bytes: Uint8Array, abi?: WasmAbi) {
   return { metadata, layout }
 }
 
-function sorted(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sorted)
-
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([key, entry]) => [key, sorted(entry)])
-    )
-  }
-
-  return value
-}
-
 /** Check source identity and ABI without requiring host-specific Wasm bytes to match. */
 export async function assertBundledWasmMatches(
   built: Uint8Array,
@@ -143,7 +129,7 @@ export async function assertBundledWasmMatches(
     inspectWasm(bundled, abi)
   ])
 
-  if (JSON.stringify(sorted(current)) !== JSON.stringify(sorted(committed))) {
+  if (!Bun.deepEquals(current, committed)) {
     throw new Error(
       'Bundled Go Wasm contract is out of date; run bun run generate'
     )
