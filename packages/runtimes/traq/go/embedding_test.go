@@ -19,7 +19,7 @@ func embeddingPlan(t *testing.T, source string, candidates ...ReferenceEmbedding
 			Start: candidate.Start,
 			Raw:   candidate.Raw,
 			Prefixes: []wireReferenceEmbeddingPrefix{{
-				End:   candidate.End,
+				End: candidate.End, Count: 1,
 				Name:  candidate.Name,
 				Kinds: []wireReferenceKind{wireReferenceKind(candidate.Kind)},
 			}},
@@ -41,18 +41,20 @@ func embeddingPlan(t *testing.T, source string, candidates ...ReferenceEmbedding
 
 func TestEmbeddingRejectsMalformedRepliesBeforeResolution(t *testing.T) {
 	const source = "@é"
-	const valid = `{"start":0,"raw":"@é","prefixes":[{"end":3,"name":"é","kinds":["user"]}]}`
+	const valid = `{"start":0,"raw":"@é","prefixes":[{"count":1,"end":3,"name":"é","kinds":["user"]}]}`
 
 	for _, candidate := range []string{
-		`{"start":0,"raw":"@x","prefixes":[{"end":3,"name":"é","kinds":["group"]}]}`,
-		`{"start":0,"raw":"@","prefixes":[{"end":2,"name":"é","kinds":["group"]}]}`,
-		`{"start":2,"raw":"é","prefixes":[{"end":3,"name":"é","kinds":["group"]}]}`,
-		`{"start":0,"raw":"@é","prefixes":[{"end":4,"name":"é","kinds":["group"]}]}`,
-		`{"start":0,"raw":"","prefixes":[{"end":0,"name":"é","kinds":["group"]}]}`,
-		`{"start":0,"raw":"@é","prefixes":[{"end":3,"name":"é","kinds":["file"]}]}`,
+		`{"start":0,"raw":"@é","prefixes":[{"count":0,"end":3,"name":"é","kinds":["user"]}]}`,
+		`{"start":0,"raw":"@é","prefixes":[{"count":2,"end":3,"name":"ab","kinds":["user"]}]}`,
+		`{"start":0,"raw":"@x","prefixes":[{"count":1,"end":3,"name":"é","kinds":["group"]}]}`,
+		`{"start":0,"raw":"@","prefixes":[{"count":1,"end":2,"name":"é","kinds":["group"]}]}`,
+		`{"start":2,"raw":"é","prefixes":[{"count":1,"end":3,"name":"é","kinds":["group"]}]}`,
+		`{"start":0,"raw":"@é","prefixes":[{"count":1,"end":4,"name":"é","kinds":["group"]}]}`,
+		`{"start":0,"raw":"","prefixes":[{"count":1,"end":0,"name":"é","kinds":["group"]}]}`,
+		`{"start":0,"raw":"@é","prefixes":[{"count":1,"end":3,"name":"é","kinds":["file"]}]}`,
 		`{"start":0,"raw":"@é","prefixes":[]}`,
-		`{"start":0,"raw":"@é","prefixes":[{"end":3,"name":"é","kinds":[]}]}`,
-		`{"start":0,"raw":"@é","prefixes":[{"end":3,"name":"é","kinds":["group"]},{"end":4,"name":"a","kinds":["user"]}]}`,
+		`{"start":0,"raw":"@é","prefixes":[{"count":1,"end":3,"name":"é","kinds":[]}]}`,
+		`{"start":0,"raw":"@é","prefixes":[{"count":1,"end":3,"name":"é","kinds":["group"]},{"count":1,"end":4,"name":"a","kinds":["user"]}]}`,
 		`{}`,
 	} {
 		raw := []byte(`{"targets":[` + valid + "," + candidate + "]}")

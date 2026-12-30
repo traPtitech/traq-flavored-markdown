@@ -18,7 +18,7 @@ fn reference_projection_contains_only_ordered_candidates_with_utf8_offsets() {
         serde_json::to_value(result).unwrap(),
         json!({"targets": [{
             "start": 5, "raw": "@A", "prefixes": [
-                {"end":7, "name":"a", "kinds":["user", "group"]}
+                {"end":7, "count":1, "name":"a", "kinds":["user", "group"]}
             ]
         }]})
     );
@@ -325,10 +325,20 @@ fn reference_projection_shares_prefixes_and_preserves_unicode_case_mapping() {
 
     assert_eq!(targets.len(), 2);
     let prefixes = targets[0]["prefixes"].as_array().unwrap();
-    assert_eq!(prefixes.len(), 32);
-    assert_eq!(prefixes[0]["kinds"], json!(["user"]));
-    assert_eq!(prefixes[1]["kinds"], json!(["user"]));
-    assert_eq!(prefixes[2]["kinds"], json!(["user", "group"]));
+    assert_eq!(prefixes.len(), 2);
+    assert_eq!(
+        prefixes[0],
+        json!({
+            "end": 33, "count": 2, "name": "a".repeat(32), "kinds": ["user"]
+        })
+    );
+    assert_eq!(
+        prefixes[1],
+        json!({
+            "end": 31, "count": 30, "name": "a".repeat(30), "kinds": ["user", "group"]
+        })
+    );
+    assert_eq!(targets[1]["prefixes"][0]["count"], 1);
     assert_eq!(targets[1]["prefixes"][0]["name"], "οσα");
     assert_eq!(targets[1]["prefixes"][1]["name"], "ος");
 }

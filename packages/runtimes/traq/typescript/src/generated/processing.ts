@@ -85,6 +85,7 @@ export type ReferenceEmbeddingPlan = {
 }
 
 export type ReferenceEmbeddingPrefix = {
+  count: number
   end: number
   kinds: Array<ReferenceKind>
   name: string
@@ -223,6 +224,11 @@ function validateReferenceEmbeddingPrefix(value: unknown): boolean {
     fields(
       value,
       {
+        count: (value: unknown) =>
+          typeof value === 'number' &&
+          Number.isInteger(value) &&
+          value >= 0 &&
+          value <= 4294967295,
         end: (value: unknown) =>
           typeof value === 'number' &&
           Number.isInteger(value) &&

@@ -267,11 +267,14 @@ class ProjectionTest {
 
     @Test
     fun rejectsInvalidOverlappingCandidatesWhileDecoding() {
-        val valid = """{"start":0,"raw":"@é","prefixes":[{"end":3,"name":"é","kinds":["user"]}]}"""
+        val valid = """{"start":0,"raw":"@é","prefixes":[{"count":1,"end":3,"name":"é","kinds":["user"]}]}"""
 
         val invalidCandidates =
             listOf(
-                valid.replace("@é", "@x"),
+                valid.replace("@\u00E9", "@x"),
+                valid.replace("\"count\":1", "\"count\":0"),
+                valid.replace("\"count\":1", "\"count\":2"),
+                valid.replace("\"count\":1", "\"count\":4294967297"),
                 valid.replace("\"end\":3", "\"end\":2"),
                 valid.replace("\"end\":3", "\"end\":4"),
             )
@@ -284,7 +287,7 @@ class ProjectionTest {
     @Test
     fun preservesSourceBytesAndAuthoredUuidSpelling() {
         val source = "\uFEFF@a\r\n\u0000"
-        val candidate = """{"start":3,"raw":"@a","prefixes":[{"end":5,"name":"a","kinds":["user"]}]}"""
+        val candidate = """{"start":3,"raw":"@a","prefixes":[{"count":1,"end":5,"name":"a","kinds":["user"]}]}"""
         val plan = decodeTargets(candidate, source)
 
         val id = "urn:uuid:00000000-0000-0000-0000-000000000001"

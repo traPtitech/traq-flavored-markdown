@@ -83,10 +83,10 @@ test('large embedding plans share prefix data and recover from the reply limit',
   using plans = grammar.withOutput(references.embeddingPlan)
   const mention = '@' + 'A'.repeat(32) + ' '
 
-  expect(() => plans.parseInline(mention.repeat(640))).toThrow(/output_bytes/)
+  expect(() => plans.parseInline('@a '.repeat(12000))).toThrow(/output_bytes/)
 
-  const plan = plans.parseInline(mention.repeat(256))
-  expect(plan.candidates).toHaveLength(256 * (32 + 30))
+  const plan = plans.parseInline(mention.repeat(640))
+  expect(plan.candidates).toHaveLength(640 * (32 + 30))
 
   let calls = 0
   plan.apply(() => {
@@ -94,7 +94,14 @@ test('large embedding plans share prefix data and recover from the reply limit',
     return userId
   })
 
-  expect(calls).toBe(256)
+  expect(calls).toBe(640)
+
+  const greek = plans.parseInline('＠ΟΣΑ').candidates
+  expect(greek.map(({ raw, name }) => [raw, name])).toEqual([
+    ['＠ΟΣΑ', 'οσα'],
+    ['＠ΟΣ', 'ος'],
+    ['＠Ο', 'ο']
+  ])
 })
 
 test('embedding and restoration use Rust AST ranges without reparsing source text', async () => {

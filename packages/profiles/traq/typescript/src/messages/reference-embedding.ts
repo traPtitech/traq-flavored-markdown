@@ -42,6 +42,7 @@ export interface ReferenceEmbeddingPlan {
 
 interface ReferencePrefix {
   readonly end: number
+  readonly count: number
   readonly name: string
   readonly kinds: readonly ReferenceKind[]
 }
@@ -72,25 +73,51 @@ function bindTargets(text: SourceText, input: readonly ReferenceTarget[]) {
     previousStart = start
     let previousEnd = Infinity
 
-    const choices = Array.from(prefixes, ({ end, name, kinds }) => {
+    const runs = Array.from(prefixes, ({ end, count, name, kinds }) => {
       if (
-        end <= start ||
+        !Number.isSafeInteger(count) ||
+        count < 1 ||
+        count > 32 ||
+        end - start <= count ||
         end >= previousEnd ||
         !text.isBoundary(end) ||
         !kinds.length ||
+        kinds.length > 2 ||
         !kinds.every(kind => contractValues.ReferenceKind.includes(kind)) ||
         typeof name !== 'string' ||
+        name.length < count ||
         !name.isWellFormed()
       ) {
         throw new TypeError('Embedding plan does not match source')
       }
 
-      previousEnd = end
-      return { end, name, kinds: [...kinds] }
+      for (let offset = 1; offset < count; offset++) {
+        if (
+          !text.isBoundary(end - offset) ||
+          name.charCodeAt(name.length - offset) > 0x7f
+        ) {
+          throw new TypeError('Embedding plan does not match source')
+        }
+      }
+
+      previousEnd = end - count + 1
+      return { end, count, name, kinds: [...kinds] }
     })
 
-    return { start, prefixes: choices }
+    return { start, prefixes: runs }
   })
+}
+
+function* lookups(prefixes: readonly ReferencePrefix[]) {
+  for (const { end, count, name, kinds } of prefixes) {
+    for (let offset = 0; offset < count; offset++) {
+      yield {
+        end: end - offset,
+        name: name.slice(0, name.length - offset),
+        kinds
+      }
+    }
+  }
 }
 
 export function bindReferenceEmbedding(
@@ -103,7 +130,7 @@ export function bindReferenceEmbedding(
 
   function* enumerate() {
     for (const { start, prefixes } of targets) {
-      for (const { end, name, kinds } of prefixes) {
+      for (const { end, name, kinds } of lookups(prefixes)) {
         const raw = text.slice({ start, end })
 
         for (const kind of kinds) {
@@ -124,7 +151,7 @@ export function bindReferenceEmbedding(
       target: for (const { start, prefixes } of targets) {
         if (start < position) continue
 
-        for (const { end, name, kinds } of prefixes) {
+        for (const { end, name, kinds } of lookups(prefixes)) {
           for (const kind of kinds) {
             const id = resolve(kind, name)
             if (!id) continue

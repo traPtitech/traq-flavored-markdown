@@ -113,11 +113,13 @@ internal data class WireReferenceEmbeddingPlan(
 
 @Serializable
 internal data class WireReferenceEmbeddingPrefix(
+    val count: Long,
     val end: Long,
     val kinds: kotlin.collections.List<WireReferenceKind>,
     val name: String,
 ) {
     init {
+        require(count >= 0 && count <= 4294967295)
         require(end >= 0 && end <= 4294967295)
     }
 }

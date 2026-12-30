@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { decodeReferenceEmbedding } from '../src/reference-embedding.js'
 
-const prefix = { end: 2, name: 'a', kinds: ['user', 'group'] }
+const prefix = { end: 2, count: 1, name: 'a', kinds: ['user', 'group'] }
 const target = { start: 0, raw: '@a', prefixes: [prefix] }
 
 test('Wasm responses must match the contract and the source', () => {
@@ -26,11 +26,13 @@ test('Wasm responses must match the contract and the source', () => {
 })
 
 test('every prefix is validated before returning a plan', () => {
-  const longest = { end: 5, name: 'a日', kinds: ['group'] }
+  const longest = { end: 5, count: 1, name: 'a日', kinds: ['group'] }
 
   for (const prefixes of [
     [],
     [{ ...longest, kinds: [] }],
+    [{ ...longest, count: 0 }],
+    [{ ...longest, count: 2, name: 'ab' }],
     [longest, longest],
     [longest, { ...prefix, end: 3 }],
     [longest, { ...prefix, end: 0 }]
@@ -48,10 +50,20 @@ test('every prefix is validated before returning a plan', () => {
 
 test('grouped lookups own their input and materialize candidates on demand', () => {
   const kinds = ['user', 'group']
-  const prefixes = [
-    { end: 3, name: 'ab', kinds },
-    { end: 2, name: 'a', kinds }
-  ]
+  const prefixes = [{ end: 3, count: 2, name: 'ab', kinds }]
+
+  for (const invalid of [
+    [{ end: 3, count: 2, name: 'a日', kinds }],
+    [...prefixes, prefix]
+  ]) {
+    expect(() =>
+      decodeReferenceEmbedding(
+        { targets: [{ start: 0, raw: '@ab', prefixes: invalid }] },
+        '@ab'
+      )
+    ).toThrow(/match source/)
+  }
+
   const plan = decodeReferenceEmbedding(
     { targets: [{ start: 0, raw: '@ab', prefixes }] },
     '@ab'

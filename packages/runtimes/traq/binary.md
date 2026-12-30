@@ -56,14 +56,23 @@ envelopes. The output budget covers the header and all sections together.
 
 The `planReferenceEmbedding` result contains `targets` in source order.
 Each target stores the UTF-8 byte offset `start`, the longest original spelling
-`raw` including its marker, and a nonempty list of `prefixes`. Each prefix
-has an absolute exclusive byte offset `end`, a normalized lookup `name`,
-and the ordered reference `kinds` to try. The first prefix spans the entire
-spelling. Subsequent prefixes have strictly decreasing end offsets.
+`raw` including its marker, and a nonempty list of `prefixes`. Each entry contains the
+exclusive UTF-8 byte offset `end`, the normalized lookup `name`, the ordered
+reference `kinds` and a `count` from 1 to 32. The first entry spans the entire
+spelling. Expanded end offsets decrease strictly within a target.
 
-Rust normalizes each prefix separately because lowercasing can depend on
-its final character. Hosts validate the original spelling and byte ranges
-before invoking the resolver. A successful lookup consumes its range.
+For each offset from zero through `count - 1`, subtract the offset from
+`end` and drop that many trailing ASCII bytes from `name`. Try all kinds
+in order before advancing to the next offset. For example, a target
+`@AB` at byte zero with `end = 3`, `name = "ab"`, `count = 2` and kinds
+`[user, group]` yields user and group lookups for `ab`, then for `a`.
+
+Rust normalizes each prefix separately. It starts a new entry whenever
+the kinds change or removing one ASCII byte from both spellings would
+give the wrong result. For example, `ΟΣΑ` and `ΟΣ` normalize to `οσα`
+and `ος`. Hosts validate the original spelling, all byte boundaries and
+the normalized suffixes before invoking the resolver. A successful
+lookup consumes its range and skips the remaining alternatives.
 
 ### Worked example
 

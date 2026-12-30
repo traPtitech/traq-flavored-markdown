@@ -15,7 +15,7 @@ function bindCandidates(
     candidates.map(({ start, raw, end, name, kind }) => ({
       start,
       raw,
-      prefixes: [{ end, name, kinds: [kind] }]
+      prefixes: [{ end, count: 1, name, kinds: [kind] }]
     }))
   )
 }

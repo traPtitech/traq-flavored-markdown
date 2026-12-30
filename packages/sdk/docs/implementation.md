@@ -326,8 +326,11 @@ For TFMB frames, the runtime's `sourceText` metadata identifies a node kind
 and string field that may borrow the original text. SDKs validate this
 mapping against the advertised layout and read flagged values using the
 node's byte span.
-Reference embedding checks all candidate spans and original text before any
-lookup callback runs, then applies disjoint source edits.
+
+Reference embedding validates the source and all
+[prefix entries](../../runtimes/traq/binary.md#reference-embedding)
+before invoking the resolver. It tries each target's lookups in order
+until one succeeds, then applies the disjoint edits to the original source.
 
 Transport limits and document limits are distinct: the Wasm input buffer accepts
 1 MiB of request JSON, while source text is limited to 64 KiB. Documents also

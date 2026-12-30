@@ -88,7 +88,7 @@ class ProjectionCodecTest {
     @Test
     fun rejectsReferenceCandidatesWithMismatchedSourceOrEmptyRanges() {
         for (end in listOf(0, 4)) {
-            val candidate = """{"start":0,"raw":"@bob","prefixes":[{"end":$end,"name":"bob","kinds":["user"]}]}"""
+            val candidate = """{"start":0,"raw":"@bob","prefixes":[{"count":1,"end":$end,"name":"bob","kinds":["user"]}]}"""
             assertFailsWith<ProtocolException> { decodeTargets(candidate, "@ann") }
         }
     }
@@ -142,7 +142,7 @@ class ProjectionCodecTest {
 
     @Test
     fun rejectsCandidateOffsetsInsideAMultibyteCharacter() {
-        val candidate = """{"start":1,"raw":"@a","prefixes":[{"end":3,"name":"a","kinds":["user"]}]}"""
+        val candidate = """{"start":1,"raw":"@a","prefixes":[{"count":1,"end":3,"name":"a","kinds":["user"]}]}"""
         assertFailsWith<ProtocolException> { decodeTargets(candidate, "日") }
     }
 

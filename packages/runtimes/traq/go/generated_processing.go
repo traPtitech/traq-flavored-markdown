@@ -740,6 +740,7 @@ func (value *wireReferenceEmbeddingPlan) UnmarshalJSON(raw []byte) error {
 
 // wireReferenceEmbeddingPrefix represents the ReferenceEmbeddingPrefix contract.
 type wireReferenceEmbeddingPrefix struct {
+	Count uint32              `json:"count"`
 	End   uint32              `json:"end"`
 	Kinds []wireReferenceKind `json:"kinds"`
 	Name  string              `json:"name"`
@@ -754,8 +755,26 @@ func (value *wireReferenceEmbeddingPrefix) UnmarshalJSON(raw []byte) error {
 	type wire wireReferenceEmbeddingPrefix
 	var decoded wire
 
-	if err := contract.Fields(object, "end", "kinds", "name"); err != nil {
+	if err := contract.Fields(object, "count", "end", "kinds", "name"); err != nil {
 		return err
+	}
+
+	if raw, present := object["count"]; present {
+		if err := (func(raw json.RawMessage, value *uint32) error {
+			if err := contract.Decode(raw, value); err != nil {
+				return err
+			}
+
+			if *value < 0 || *value > 4294967295 {
+				return fmt.Errorf("number outside schema range")
+			}
+
+			return nil
+		})(raw, &decoded.Count); err != nil {
+			return fmt.Errorf("field %q: %w", "count", err)
+		}
+	} else {
+		return fmt.Errorf("missing required field %q", "count")
 	}
 
 	if raw, present := object["end"]; present {

@@ -7,23 +7,36 @@ import (
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
-func TestEmbeddingOwnsCandidates(t *testing.T) {
-	candidates := []ReferenceEmbeddingCandidate{
-		{End: 2, Kind: ReferenceKindUser, Name: "a", Raw: "@a"},
-	}
+func singleTarget(c ReferenceEmbeddingCandidate) ReferenceEmbeddingTarget {
+	return ReferenceEmbeddingTarget{Start: c.Start, Raw: c.Raw, Prefixes: []ReferenceEmbeddingPrefix{
+		{End: c.End, Count: 1, Name: c.Name, Kinds: []ReferenceKind{c.Kind}},
+	}}
+}
 
-	plan, err := BindReferenceEmbedding("@a", candidates)
+func TestEmbeddingOwnsPrefixes(t *testing.T) {
+	kinds := []ReferenceKind{ReferenceKindUser, ReferenceKindGroup}
+	prefixes := []ReferenceEmbeddingPrefix{{End: 3, Count: 2, Name: "ab", Kinds: kinds}}
+	targets := []ReferenceEmbeddingTarget{{Raw: "@ab", Prefixes: prefixes}}
+	plan, err := BindReferenceEmbedding("@ab", targets)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	candidates[0].Name = "changed"
-	plan.Candidates()[0].Raw = "changed"
+	targets[0].Raw = "changed"
+	prefixes[0].Name = "changed"
+	kinds[0] = ReferenceKindGroup
+
+	candidates := plan.Candidates()
+	if len(candidates) != 4 || candidates[2].Raw != "@a" {
+		t.Fatalf("invalid candidates: %+v", candidates)
+	}
+
+	candidates[2].Raw = "changed"
 	result, err := plan.Apply(func(_ ReferenceKind, name string) (string, bool) {
 		return "00000000-0000-0000-0000-000000000001", name == "a"
 	})
 
-	if err != nil || result != `!{"type":"user","raw":"@a","id":"00000000-0000-0000-0000-000000000001"}` {
+	if err != nil || result != `!{"type":"user","raw":"@a","id":"00000000-0000-0000-0000-000000000001"}b` {
 		t.Fatalf("plan changed after validation: %q %v", result, err)
 	}
 }
@@ -40,7 +53,7 @@ func TestEmbeddingRejectsInvalidSourceAndLookups(t *testing.T) {
 		{End: 2, Kind: ReferenceKindUser, Name: "\xff", Raw: "@a"},
 		{End: 2, Kind: "file", Name: "a", Raw: "@a"},
 	} {
-		if _, err := BindReferenceEmbedding("@a", []ReferenceEmbeddingCandidate{candidate}); err == nil {
+		if _, err := BindReferenceEmbedding("@a", []ReferenceEmbeddingTarget{singleTarget(candidate)}); err == nil {
 			t.Fatalf("accepted invalid candidate %+v", candidate)
 		}
 	}
@@ -50,19 +63,18 @@ func TestEmbeddingRequiresSourceOrderBeforeResolution(t *testing.T) {
 	first := ReferenceEmbeddingCandidate{End: 2, Kind: ReferenceKindUser, Name: "a", Raw: "@a"}
 	second := ReferenceEmbeddingCandidate{Start: 3, End: 5, Kind: ReferenceKindUser, Name: "b", Raw: "@b"}
 
-	if _, err := BindReferenceEmbedding("@a @b", []ReferenceEmbeddingCandidate{second, first}); err == nil {
+	if _, err := BindReferenceEmbedding("@a @b", []ReferenceEmbeddingTarget{singleTarget(second), singleTarget(first)}); err == nil {
 		t.Fatal("accepted a reversed embedding plan")
 	}
 }
 
 func TestEmbeddingTriesAlternativesInOrderUntilOneSucceeds(t *testing.T) {
-	candidates := []ReferenceEmbeddingCandidate{
-		{End: 5, Kind: ReferenceKindUser, Name: "a日", Raw: "@a日"},
-		{End: 5, Kind: ReferenceKindGroup, Name: "a日", Raw: "@a日"},
-		{End: 2, Kind: ReferenceKindUser, Name: "a", Raw: "@a"},
+	prefixes := []ReferenceEmbeddingPrefix{
+		{End: 5, Count: 1, Name: "a日", Kinds: []ReferenceKind{ReferenceKindUser, ReferenceKindGroup}},
+		{End: 2, Count: 1, Name: "a", Kinds: []ReferenceKind{ReferenceKindUser}},
 	}
 
-	plan, err := BindReferenceEmbedding("@a日", candidates)
+	plan, err := BindReferenceEmbedding("@a日", []ReferenceEmbeddingTarget{{Raw: "@a日", Prefixes: prefixes}})
 	if err != nil {
 		t.Fatal(err)
 	}

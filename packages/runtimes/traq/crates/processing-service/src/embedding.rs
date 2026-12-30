@@ -29,6 +29,7 @@ struct ReferenceEmbeddingTarget<'a> {
 #[serde(deny_unknown_fields)]
 struct ReferenceEmbeddingPrefix {
     end: u32,
+    count: u32,
     name: String,
     kinds: &'static [ReferenceKind],
 }
@@ -44,19 +45,30 @@ fn serialize_targets<S: Serializer>(
 
     for target in plan.targets() {
         let start = u32::try_from(target.start()).map_err(S::Error::custom)?;
-        let prefixes = target
-            .prefixes()
-            .map(|prefix| {
-                let end =
-                    u32::try_from(target.start() + prefix.raw.len()).map_err(S::Error::custom)?;
+        let mut prefixes: Vec<ReferenceEmbeddingPrefix> = Vec::new();
 
-                Ok(ReferenceEmbeddingPrefix {
-                    end,
-                    name: prefix.name,
-                    kinds: prefix.kinds,
-                })
-            })
-            .collect::<Result<_, S::Error>>()?;
+        for prefix in target.prefixes() {
+            let end = u32::try_from(target.start() + prefix.raw.len()).map_err(S::Error::custom)?;
+
+            // Only coalesce one-byte steps whose normalized spelling is also a prefix.
+            // Unicode lowercasing can change earlier characters at a word boundary.
+            if let Some(run) = prefixes.last_mut()
+                && run.kinds == prefix.kinds
+                && run.end - run.count == end
+                && run.name.len() - run.count as usize == prefix.name.len()
+                && run.name.starts_with(&prefix.name)
+            {
+                run.count += 1;
+                continue;
+            }
+
+            prefixes.push(ReferenceEmbeddingPrefix {
+                end,
+                count: 1,
+                name: prefix.name,
+                kinds: prefix.kinds,
+            });
+        }
 
         targets.serialize_element(&ReferenceEmbeddingTarget {
             start,
