@@ -37,9 +37,12 @@ assert_eq!(renderer.render(&document)?, "hello world");
 
 `RenderPlugin::on` registers a handler for one concrete node type. Handler closures
 are `Send + Sync` and can retain configuration. `replace::<T>` changes a
-registered handler in that plugin; missing and duplicate handlers fail without
-changing its snapshot. Builders, presets, and renderers preserve the snapshot
-that was registered, so later plugin edits do not alter them.
+registered implementation in that plugin. Use `wrap::<T>` to conditionally
+delegate to it. Both operations require a registered type. Later wrappers
+surround earlier ones and stay in place across replacements. A wrapper calls
+`next(output)` to continue with the same node, context and output budget.
+Missing and duplicate registrations leave the plugin unchanged. Builders,
+presets and renderers retain the snapshot selected at registration.
 
 `render(&document)` checks handler coverage across the whole tree before rendering. Handlers own escaping and other output semantics.
 Default limits are 65,536 source bytes, 8 MiB of payload, 16,384 nodes, depth 64, 1 MiB output,

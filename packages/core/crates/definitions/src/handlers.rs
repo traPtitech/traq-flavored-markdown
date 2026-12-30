@@ -34,25 +34,10 @@ impl<H: Clone> Handlers<H> {
     }
 
     pub fn on<T: 'static>(&mut self, handler: H) -> Result<(), RegistrationError> {
-        self.set::<T>(handler, false)
-    }
-
-    pub fn replace<T: 'static>(&mut self, handler: H) -> Result<(), RegistrationError> {
-        self.set::<T>(handler, true)
-    }
-
-    fn set<T: 'static>(&mut self, handler: H, replacing: bool) -> Result<(), RegistrationError> {
         let id = TypeId::of::<T>();
-        if self.entries.contains_key(&id) != replacing {
-            return Err(RegistrationError::new(
-                if replacing {
-                    ErrorKind::MissingHandler
-                } else {
-                    ErrorKind::DuplicateHandler
-                },
-                &self.declaration,
-                Some(std::any::type_name::<T>()),
-            ));
+
+        if self.entries.contains_key(&id) {
+            return Err(self.registration_error::<T>(ErrorKind::DuplicateHandler));
         }
 
         Arc::make_mut(&mut self.entries).insert(
@@ -63,6 +48,32 @@ impl<H: Clone> Handlers<H> {
             },
         );
         Ok(())
+    }
+
+    pub fn replace<T: 'static>(&mut self, handler: H) -> Result<(), RegistrationError> {
+        self.update::<T>(|current| *current = handler)
+    }
+
+    /// Check membership before forking the snapshot.
+    pub fn update<T: 'static>(
+        &mut self,
+        change: impl FnOnce(&mut H),
+    ) -> Result<(), RegistrationError> {
+        let id = TypeId::of::<T>();
+
+        if !self.entries.contains_key(&id) {
+            return Err(self.registration_error::<T>(ErrorKind::MissingHandler));
+        }
+
+        let entry = Arc::make_mut(&mut self.entries)
+            .get_mut(&id)
+            .expect("checked handler");
+        change(&mut entry.handler);
+        Ok(())
+    }
+
+    fn registration_error<T: 'static>(&self, kind: ErrorKind) -> RegistrationError {
+        RegistrationError::new(kind, &self.declaration, Some(std::any::type_name::<T>()))
     }
 }
 

@@ -82,7 +82,7 @@ impl Context<'_> {
                     payload_type: node.payload_type_name(),
                 })?;
 
-        handler(node, self, output)
+        handler.run(node, self, output)
     }
 
     pub fn children<'a>(

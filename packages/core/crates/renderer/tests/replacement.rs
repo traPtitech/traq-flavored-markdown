@@ -149,3 +149,102 @@ fn missing_replacement_is_atomic_and_does_not_register_a_handler() {
         "unchanged"
     );
 }
+
+#[test]
+fn wrappers_follow_replacements_without_changing_previous_snapshots() {
+    let mut plugin = RenderPlugin::new(&Declaration::new("wrapped"));
+
+    plugin
+        .on::<Text>(|_, _, _, output| output.push("base"))
+        .unwrap();
+
+    plugin
+        .wrap::<Text>(|_, output, next| {
+            output.push("(")?;
+            next(output)?;
+            output.push(")")
+        })
+        .unwrap();
+
+    let initial = renderer(&plugin);
+
+    plugin
+        .replace::<Text>(|_, _, _, output| output.push("updated"))
+        .unwrap();
+
+    plugin
+        .wrap::<Text>(|_, output, next| {
+            output.push("[")?;
+            next(output)?;
+            output.push("]")
+        })
+        .unwrap();
+
+    let updated = renderer(&plugin);
+
+    plugin
+        .replace::<Text>(|_, _, _, output| output.push("last"))
+        .unwrap();
+
+    assert_eq!(initial.render(&document(Text)).unwrap(), "(base)");
+    assert_eq!(updated.render(&document(Text)).unwrap(), "[(updated)]");
+    assert_eq!(
+        renderer(&plugin).render(&document(Text)).unwrap(),
+        "[(last)]"
+    );
+}
+
+#[test]
+fn wrapping_requires_an_existing_handler_and_can_skip_it() {
+    let mut plugin = RenderPlugin::new(&Declaration::new("selective"));
+
+    assert_eq!(
+        plugin.wrap::<Text>(|_, _, _| Ok(())).unwrap_err().code(),
+        "missing_handler"
+    );
+
+    plugin
+        .on::<Text>(|_, _, _, _| panic!("unexpected delegation"))
+        .unwrap();
+
+    plugin
+        .wrap::<Text>(|_, output, _| output.push("hidden"))
+        .unwrap();
+
+    assert_eq!(renderer(&plugin).render(&document(Text)).unwrap(), "hidden");
+}
+
+#[test]
+fn delegation_streams_into_the_same_output_and_work_budget() {
+    use markdown_renderer::{Error, RenderLimits};
+
+    let mut plugin = RenderPlugin::new(&Declaration::new("bounded"));
+    plugin
+        .on::<Text>(|_, _, _, output| output.push("x"))
+        .unwrap();
+
+    plugin
+        .wrap::<Text>(|_, output, next| {
+            output.push(">")?;
+            next(output)
+        })
+        .unwrap();
+
+    let render = |output_bytes, work_bytes| {
+        renderer(&plugin)
+            .with_limits(RenderLimits {
+                output_bytes,
+                work_bytes,
+            })
+            .render(&document(Text))
+    };
+
+    assert_eq!(render(2, 2).unwrap(), ">x");
+
+    for (result, expected) in [(render(1, 2), "output_bytes"), (render(2, 1), "work_bytes")] {
+        assert!(matches!(
+            result,
+            Err(Error::ResourceLimit { resource, limit: 1, actual: Some(2) }) if resource == expected
+        ));
+    }
+}

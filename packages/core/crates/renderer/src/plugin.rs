@@ -4,8 +4,44 @@ use markdown_definitions::PluginDeclaration as Declaration;
 use markdown_definitions::handlers::Handlers;
 use std::sync::Arc;
 
-pub(crate) type Handler =
-    Arc<dyn Fn(Node<'_>, &Context<'_>, &mut Output<'_>) -> Result<()> + Send + Sync>;
+type Render = dyn Fn(Node<'_>, &Context<'_>, &mut Output<'_>) -> Result<()> + Send + Sync;
+type Wrapper = dyn Fn(Node<'_>, &mut Output<'_>, Next<'_>) -> Result<()> + Send + Sync;
+
+/// Render the same node through the remaining wrappers and the selected implementation.
+pub type Next<'a> = &'a dyn Fn(&mut Output<'_>) -> Result<()>;
+
+#[derive(Clone)]
+pub(crate) struct Handler {
+    render: Arc<Render>,
+    wrappers: Vec<Arc<Wrapper>>,
+}
+
+impl Handler {
+    pub(crate) fn run(
+        &self,
+        node: Node<'_>,
+        context: &Context<'_>,
+        output: &mut Output<'_>,
+    ) -> Result<()> {
+        self.invoke(&self.wrappers, node, context, output)
+    }
+
+    fn invoke(
+        &self,
+        wrappers: &[Arc<Wrapper>],
+        node: Node<'_>,
+        context: &Context<'_>,
+        output: &mut Output<'_>,
+    ) -> Result<()> {
+        let Some((outer, rest)) = wrappers.split_last() else {
+            return (self.render)(node, context, output);
+        };
+
+        outer(node, output, &|output| {
+            self.invoke(rest, node, context, output)
+        })
+    }
+}
 
 /// An implementation snapshot referring to a shared declaration.
 #[derive(Clone)]
@@ -33,7 +69,12 @@ impl RenderPlugin {
         + Sync
         + 'static,
     ) -> Result<()> {
-        self.handlers.on::<T>(erase(handler)).map_err(Into::into)
+        self.handlers.on::<T>(Handler {
+            render: erase(handler),
+            wrappers: Vec::new(),
+        })?;
+
+        Ok(())
     }
 
     /// Render a structural wrapper through the normal child dispatch path.
@@ -41,8 +82,7 @@ impl RenderPlugin {
         self.on::<T>(|_, children, context, output| context.children(children, output))
     }
 
-    /// Replace an existing handler in this snapshot only. A missing type is an
-    /// error and leaves both the handlers and snapshot identity unchanged.
+    /// Replace the implementation in this snapshot, preserving its wrappers.
     pub fn replace<T: NodeData>(
         &mut self,
         handler: impl Fn(&T, Children<'_>, &Context<'_>, &mut Output<'_>) -> Result<()>
@@ -51,9 +91,29 @@ impl RenderPlugin {
         + 'static,
     ) -> Result<()> {
         self.handlers
-            .replace::<T>(erase(handler))
-            .map_err(Into::into)
+            .update::<T>(|entry| entry.render = erase(handler))?;
+        Ok(())
     }
+
+    /// Later wrappers surround earlier ones. Call next(output) to delegate.
+    pub fn wrap<T: NodeData>(
+        &mut self,
+        wrapper: impl Fn(&T, &mut Output<'_>, Next<'_>) -> Result<()> + Send + Sync + 'static,
+    ) -> Result<()> {
+        self.handlers.update::<T>(|entry| {
+            entry.wrappers.push(Arc::new(move |node, output, next| {
+                wrapper(payload(node)?, output, next)
+            }));
+        })?;
+
+        Ok(())
+    }
+}
+
+fn payload<T: NodeData>(node: Node<'_>) -> Result<&T> {
+    node.payload::<T>().ok_or(Error::InvalidPayload {
+        expected: std::any::type_name::<T>(),
+    })
 }
 
 fn erase<T: NodeData>(
@@ -61,12 +121,6 @@ fn erase<T: NodeData>(
     + Send
     + Sync
     + 'static,
-) -> Handler {
-    Arc::new(move |node, context, output| {
-        let payload = node.payload::<T>().ok_or(Error::InvalidPayload {
-            expected: std::any::type_name::<T>(),
-        })?;
-
-        handler(payload, node.children(), context, output)
-    })
+) -> Arc<Render> {
+    Arc::new(move |node, context, output| handler(payload(node)?, node.children(), context, output))
 }
