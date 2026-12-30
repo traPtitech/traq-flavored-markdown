@@ -14,11 +14,11 @@ export interface RenderedChild {
 
 export interface RenderContext {
   /** Rendering a link's label; handlers must not create another anchor. */
-  insideLink: boolean
+  readonly insideLink: boolean
   /** Ancestors in outermost-to-innermost order, excluding the current node. */
-  ancestors: readonly Node[]
+  readonly ancestors: readonly Node[]
   /** Position among the node's original siblings. */
-  index: number
+  readonly index: number
 
   readonly document: Document
 

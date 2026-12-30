@@ -6,6 +6,7 @@ import {
   asHtml,
   mergeAttributes
 } from './content.js'
+import type { NodeContext } from './context.js'
 import type { Node, RenderContext } from './types.js'
 
 export type RenderPlugin = (handlers: RenderHandlers) => void
@@ -81,16 +82,13 @@ function constantAttributes(values: Attributes) {
 }
 
 export function configureHandlers(configure: RenderPlugin) {
-  const handlers = new Map<
-    string,
-    (node: Node, context: RenderContext) => Html
-  >()
+  const handlers = new Map<string, (node: Node, context: NodeContext) => Html>()
   const requiredContracts = new Map<string, NodeDefinition>()
   let open = true
 
   function register<D extends NodeDefinition>(
     definition: D,
-    handler: Implementation<D>,
+    handler: (node: DefinedNode<D>, context: NodeContext) => HtmlContent,
     replace: boolean
   ) {
     if (!open) throw new TypeError('Renderer configuration has finished')
@@ -132,29 +130,11 @@ export function configureHandlers(configure: RenderPlugin) {
 
       register(
         definition,
-        (node, ctx) => {
-          const extend = (base: Attributes) =>
-            mergeAttributes(base, getAttributes(node, ctx))
-
-          return previous(node, {
-            insideLink: ctx.insideLink,
-            document: ctx.document,
-            index: ctx.index,
-            parent: ctx.parent,
-            resolve: ctx.resolve,
-            visibleChildren: ctx.visibleChildren,
-            renderChildren: ctx.renderChildren,
-            renderNode: ctx.renderNode,
-            fallback: ctx.fallback,
-            get ancestors() {
-              return ctx.ancestors
-            },
-            element: (tag, attrs, ...children) =>
-              ctx.element(tag, extend(attrs), ...children),
-            voidElement: (tag, attrs, xhtml) =>
-              ctx.voidElement(tag, extend(attrs), xhtml)
-          })
-        },
+        (node, ctx) =>
+          previous(
+            node,
+            ctx.withAttributes(() => getAttributes(node, ctx))
+          ),
         true
       )
     },

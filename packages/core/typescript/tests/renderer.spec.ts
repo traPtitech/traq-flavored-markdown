@@ -182,6 +182,20 @@ test('attribute plugins extend the main element in registration order and leave 
     '<strong><a class="base first last" href="#id" title="&lt;x&gt;" data-index="0">&lt;x&gt;</a></strong>'
   )
 
+  const nested = createRenderer(handlers => {
+    handlers.add(text, (_node, ctx) =>
+      ctx.element('b', {}, String(ctx.ancestors.length))
+    )
+    handlers.attributes(text, (_node, ctx) => ({
+      title: ctx.document.source.text
+    }))
+    handlers.attributes(text, { class: 'extra' })
+  })
+
+  expect(nested.render(document)).toBe(
+    '<b title="&lt;x&gt;" class="extra">0</b>'
+  )
+
   const image = (src: string) =>
     createRenderer(handlers => {
       handlers.add(text, (_node, ctx) =>

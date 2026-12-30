@@ -1,9 +1,4 @@
-import {
-  type Document,
-  ancestorsOf,
-  isDocument,
-  siblingIndex
-} from '../document.js'
+import { type Document, isDocument } from '../document.js'
 import { RenderCache } from './cache.js'
 import {
   type Html,
@@ -17,14 +12,9 @@ import {
   serialize,
   voidElement
 } from './content.js'
+import { NodeContext } from './context.js'
 import { type RenderPlugin, configureHandlers } from './plugin.js'
-import type {
-  Fallback,
-  HtmlRenderer,
-  Node,
-  RenderContext,
-  RenderPlan
-} from './types.js'
+import type { Fallback, HtmlRenderer, Node, RenderPlan } from './types.js'
 
 export { RenderCache } from './cache.js'
 export type { Attributes, Html, HtmlContent } from './content.js'
@@ -51,77 +41,6 @@ export type {
 } from './types.js'
 export type { RenderHandlers, RenderPlugin } from './plugin.js'
 export { defineRenderPlugin } from './plugin.js'
-
-type RenderSession = Pick<
-  RenderContext,
-  'document' | 'resolve' | 'visibleChildren' | 'fallback'
-> & {
-  renderNode(node: Node, insideLink: boolean): Html
-}
-
-class NodeContext implements RenderContext {
-  readonly element = element
-  readonly voidElement = voidElement
-  readonly document: Document
-  readonly insideLink: boolean
-  readonly index: number
-  readonly resolve: RenderContext['resolve']
-  readonly visibleChildren: RenderContext['visibleChildren']
-  readonly fallback: RenderContext['fallback']
-  readonly renderChildren: RenderContext['renderChildren']
-  readonly renderNode: RenderContext['renderNode']
-  readonly parent: RenderContext['parent']
-  readonly #node: Node
-  #ancestors?: readonly Node[]
-
-  constructor(node: Node, insideLink: boolean, session: RenderSession) {
-    const { document: context, renderNode, visibleChildren } = session
-    this.#node = node
-    this.document = context
-    this.insideLink = insideLink
-    this.index = context[siblingIndex](node)
-    this.resolve = session.resolve
-    this.visibleChildren = visibleChildren
-    this.fallback = session.fallback
-    this.renderNode = child => renderNode(child, insideLink)
-
-    this.parent = (definition, distance = 1) => {
-      if (!Number.isInteger(distance) || distance < 1) return undefined
-
-      let parent = context.parentOf(node)
-
-      for (let i = 1; parent && i < distance; i++) {
-        parent = context.parentOf(parent)
-      }
-
-      return parent && context.matches(parent, definition) ? parent : undefined
-    }
-
-    this.renderChildren = (separator = '', options = {}) => {
-      const children = visibleChildren(node)
-      if (typeof children === 'string') return asHtml(children)
-
-      const renderChild = (child: Node) =>
-        renderNode(child, insideLink || options.insideLink === true)
-
-      return typeof separator === 'string'
-        ? join(children.map(renderChild), separator)
-        : asHtml(
-            separator(
-              Object.freeze(
-                children.map(node =>
-                  Object.freeze({ node, html: renderChild(node) })
-                )
-              )
-            )
-          )
-    }
-  }
-
-  get ancestors() {
-    return (this.#ancestors ??= this.document[ancestorsOf](this.#node))
-  }
-}
 
 export function createRenderer(
   configure: RenderPlugin,
