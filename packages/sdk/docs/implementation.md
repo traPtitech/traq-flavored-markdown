@@ -216,6 +216,14 @@ Go binding use the generated descriptors. Each reply contains either `ok` or
 fields. The public operation identifies the caller's entry point, with the
 underlying runtime operation preserved in the cause when it differs.
 
+For an outgoing document with an unsupported kind or an incompatible payload,
+use `nodePath` to locate the node across SDKs and `span` for the original UTF-8
+byte range. The local `path` identifies the field in the host representation.
+For example, a second child of the second root may have `nodePath = [1, 1]`
+and a payload path of `$.children[1].children[1].data` in TypeScript.
+Go and Kotlin identify the corresponding flat record by its preorder index.
+The processor remains available after the caller corrects the document.
+
 Every `resource_limit` reports a nonempty `resource` and a numeric `limit`.
 A measured `actual` is optional because a reader can stop before scanning an
 entire input. A limit of zero is meaningful. The traQ processing extension
