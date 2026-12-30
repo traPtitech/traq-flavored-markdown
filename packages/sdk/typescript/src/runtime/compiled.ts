@@ -5,6 +5,7 @@ import { operations, parseModes } from '../generated/abi.js'
 import { documentModes } from '../generated/projection.js'
 import type { CompiledGrammar, Output, Parser } from './api.js'
 import { MarkdownError, runOperation } from './errors.js'
+import { parserHandle } from './execution.js'
 import type { OutputSession, ProjectionReply } from './native.js'
 import { planOutput } from './output-plan.js'
 import { createSyntaxDocument } from './syntax.js'
@@ -31,7 +32,6 @@ export function compileSession(session: Session): CompiledGrammar {
     const { document } = plan
     const ast = document !== 'omit'
     const syntax = document === 'withSyntax'
-    let closed = false
 
     const requested = ast
       ? {
@@ -117,36 +117,13 @@ export function compileSession(session: Session): CompiledGrammar {
       }
     }
 
-    function parse(source: string, mode: ParseMode) {
-      const operation = mode === parseModes.document ? 'parse' : 'parseInline'
-
-      if (closed) {
-        throw new MarkdownError(
-          {
-            code: 'disposed',
-            message: 'Parser is disposed'
-          },
-          operation
-        )
-      }
-
+    return parserHandle((source, operation) => {
+      const mode =
+        operation === 'parse' ? parseModes.document : parseModes.inline
       const result = runOperation(operation, () => read(source, mode))
 
       return plan.finish(operation, source, result)
-    }
-
-    function dispose() {
-      if (closed) return
-      closed = true
-      prepared?.dispose()
-    }
-
-    return Object.freeze({
-      parse: (source: string) => parse(source, parseModes.document),
-      parseInline: (source: string) => parse(source, parseModes.inline),
-      dispose,
-      [Symbol.dispose]: dispose
-    })
+    }, prepared?.dispose)
   }
 
   return Object.freeze({

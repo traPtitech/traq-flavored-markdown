@@ -1,7 +1,8 @@
 import type { Document } from '@traq-flavored-markdown/core'
 
 import type { Output, Processor } from './api.js'
-import { MarkdownError, runOperation } from './errors.js'
+import { runOperation } from './errors.js'
+import { processorHandle } from './execution.js'
 import type { OutputSession } from './native.js'
 import { planOutput } from './output-plan.js'
 import { requireSyntax } from './syntax.js'
@@ -47,22 +48,10 @@ export function prepareProcessor<T>(
   }
 
   const nativeProcessor = runOperation('prepare', openNativeProcessor)
-  let closed = false
 
-  function checkOpen() {
-    if (closed) {
-      throw new MarkdownError(
-        { code: 'disposed', message: 'Processor is disposed' },
-        'process'
-      )
-    }
-
+  return processorHandle((input, checkActive) => {
     checkRuntimeOpen('process')
     nativeProcessor?.checkOpen('process')
-  }
-
-  function process(input: Document): T {
-    checkOpen()
 
     const document = checkedInput('process', () => {
       const validated = validateDocument(input)
@@ -71,20 +60,13 @@ export function prepareProcessor<T>(
     })
 
     // A schema validator can dispose a host-only processor too.
-    checkOpen()
+    checkActive()
+    checkRuntimeOpen('process')
 
     const parts = nativeProcessor
       ? runOperation('process', () => nativeProcessor.process(document))
       : []
 
     return plan.finish('process', document.source.text, { parts, document })
-  }
-
-  function dispose() {
-    if (closed) return
-    closed = true
-    nativeProcessor?.dispose()
-  }
-
-  return Object.freeze({ process, dispose, [Symbol.dispose]: dispose })
+  }, nativeProcessor?.dispose)
 }

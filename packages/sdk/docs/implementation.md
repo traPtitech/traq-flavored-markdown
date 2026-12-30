@@ -284,8 +284,14 @@ and extraction retain a snapshot of their options. A standalone instance
 is allocated on the first direct call. The Go binding serializes calls to a
 session and runs host callbacks after releasing its lock.
 
-Disposal closes all owned sessions and can be repeated. Host documents and
-results outlive the runtime. Domain errors leave the session reusable. A trap
+Disposal closes all owned sessions and can be repeated. Closing a grammar
+invalidates its parsers. Closing the runtime also invalidates standalone
+processors. In TypeScript, disposing an individual parser or processor
+detaches its output plan and callbacks before releasing its native resources.
+A host transform that has already started can finish with its owned data.
+Host documents and results outlive the runtime.
+
+Domain errors leave the session reusable. A trap
 is reported to the caller. The next request creates a fresh instance and
 restores the configuration. An invalid envelope, frame, or projection count
 closes the affected session. Extension decoders run on owned results after
