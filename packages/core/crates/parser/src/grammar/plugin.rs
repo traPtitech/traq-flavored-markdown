@@ -7,7 +7,7 @@ use super::{
 use markdown_ast::{AnyPayload, NodeData};
 use std::sync::Arc;
 
-pub(super) type TextFactory = Arc<dyn Fn(String) -> AnyPayload + Send + Sync>;
+pub(crate) type TextFactory = Arc<dyn Fn(String) -> AnyPayload + Send + Sync>;
 
 #[derive(Clone, Default)]
 struct Definition {

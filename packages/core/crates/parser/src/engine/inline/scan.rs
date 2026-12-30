@@ -35,7 +35,7 @@ impl InlineInput<'_> {
 
 pub(super) struct State<'a, 'b> {
     pub source: &'a SourceView,
-    pub text_factory: &'a crate::engine::plugin::TextFactory,
+    pub text_factory: &'a crate::grammar::TextFactory,
     pub output: &'b mut Output,
     pub position: usize,
     pub tokens: Vec<Token>,

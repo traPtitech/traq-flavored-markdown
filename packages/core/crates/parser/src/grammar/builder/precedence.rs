@@ -1,6 +1,6 @@
 use super::{BuildError, GrammarBuilder, ParsePhase, SyntaxRule};
-use crate::engine::RuleKey;
-use crate::engine::rule::{Rule, RuleId, RulePhase};
+use crate::grammar::RuleKey;
+use crate::grammar::rule::{Rule, RuleId, RulePhase};
 use std::collections::{BinaryHeap, HashMap};
 
 impl GrammarBuilder {

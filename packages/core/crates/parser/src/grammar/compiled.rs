@@ -55,35 +55,35 @@ impl CompiledRules {
         }
     }
 
-    pub(super) fn inline_rules(&self) -> &[InlineRule] {
+    pub(crate) fn inline_rules(&self) -> &[InlineRule] {
         &self.tables.inline
     }
 
-    pub(super) fn block_rules(&self) -> &[BlockRule] {
+    pub(crate) fn block_rules(&self) -> &[BlockRule] {
         &self.tables.block
     }
 
-    pub(super) fn has_inline_rule(&self, id: RuleId<InlineDefinition>) -> bool {
+    pub(crate) fn has_inline_rule(&self, id: RuleId<InlineDefinition>) -> bool {
         self.tables.inline_ids.contains(&id)
     }
 
-    pub(super) fn has_block_rule(&self, id: RuleId<BlockDefinition>) -> bool {
+    pub(crate) fn has_block_rule(&self, id: RuleId<BlockDefinition>) -> bool {
         self.tables.block_ids.contains(&id)
     }
 
-    pub(super) fn text_rules(&self) -> &[TextRule] {
+    pub(crate) fn text_rules(&self) -> &[TextRule] {
         &self.tables.text
     }
 
-    pub(super) fn text_factory(&self) -> &TextFactory {
+    pub(crate) fn text_factory(&self) -> &TextFactory {
         &self.tables.text_factory
     }
 
-    pub(super) fn block_policy(&self) -> Option<&dyn BlockPolicy> {
+    pub(crate) fn block_policy(&self) -> Option<&dyn BlockPolicy> {
         self.tables.block_policy.as_deref()
     }
 
-    pub(super) fn inline_candidates(&self, byte: u8) -> &[usize] {
+    pub(crate) fn inline_candidates(&self, byte: u8) -> &[usize] {
         self.tables.dispatch.candidates(byte)
     }
 }

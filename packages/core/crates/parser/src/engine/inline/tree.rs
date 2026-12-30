@@ -1,10 +1,10 @@
 use super::token::{Token, TokenKind};
+use crate::grammar::TextFactory;
 use std::borrow::Cow;
 
 use crate::engine::{
     ParseError,
     output::{Output, ParsedNodes},
-    plugin::TextFactory,
     source::SourceView,
 };
 

@@ -109,7 +109,7 @@ pub struct Rule<T: Clone> {
 }
 
 impl<T: Clone> Rule<T> {
-    pub(super) fn from(implementation: T) -> Self {
+    pub(crate) fn from(implementation: T) -> Self {
         Self {
             implementation: Arc::new(implementation),
             label: None,
@@ -117,11 +117,11 @@ impl<T: Clone> Rule<T> {
         }
     }
 
-    pub(super) fn implementation(&self) -> &T {
+    pub(crate) fn implementation(&self) -> &T {
         &self.implementation
     }
 
-    pub(super) fn implementation_mut(&mut self) -> &mut T {
+    pub(crate) fn implementation_mut(&mut self) -> &mut T {
         Arc::make_mut(&mut self.implementation)
     }
 
@@ -145,7 +145,7 @@ impl<T: Clone> Rule<T> {
         self.id
     }
 
-    pub(super) fn same(&self, other: &Self) -> bool {
+    pub(crate) fn same(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.implementation, &other.implementation)
     }
 }
