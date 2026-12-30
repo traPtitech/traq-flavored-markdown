@@ -248,7 +248,7 @@ test('syntax outputs require SDK records and preserve them across schema views a
   const alternate = createDocumentSchema().withUnknownNodes()
   expect(tree.process(custom)).toBe(custom)
 
-  for (const input of [custom, alternate.validate(custom)]) {
+  for (const input of [custom, custom.withSchema(alternate)]) {
     expect(thrown(() => syntax.process(input))).toMatchObject({
       code: 'invalid_document',
       operation: 'process'
@@ -257,7 +257,7 @@ test('syntax outputs require SDK records and preserve them across schema views a
 
   expect(calls).toEqual([])
   expect(syntax.process(document)).toBe(document)
-  const view = syntax.process(alternate.validate(document))
+  const view = syntax.process(document.withSchema(alternate))
   const node = document.nodeAt(0)
   expect(view.syntaxFor(node)).toBe(document.syntaxFor(node))
   expect(view.detachedMarkers).toBe(document.detachedMarkers)

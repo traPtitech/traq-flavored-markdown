@@ -29,7 +29,7 @@ Import `@traq-flavored-markdown/plugin-traq/index.css` for standalone spoilers,
 references, stamps, and animation styles. CSS custom properties control colors
 and stamp sizes. For a standalone stamp picker, import `@traq-flavored-markdown/plugin-traq/styles/stamp.css` and add `@traq-flavored-markdown/plugin-traq/styles/stamp-effect.css` for animations.
 
-`/nodes` exports `schema`. Use `schema.validate(document)` to obtain a checked view before rendering.
+`/nodes` exports `schema`. Use `document.withSchema(schema)` to obtain a checked view before rendering.
 
 `/nodes` also exports immutable `contractValues` and `arrayLimits` metadata from
 the Rust contracts. Editors can use `contractValues.StampAnimation`,

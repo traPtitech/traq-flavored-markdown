@@ -179,7 +179,7 @@ const badge = defineNode({
 
 const badgeSchema = createDocumentSchema({ definitions: [badge] })
 const appSchema = profileSchema.extend({ definitions: [badge] })
-const checked = appSchema.validate(document)
+const checked = document.withSchema(appSchema)
 ```
 
 The independent `badgeSchema` accepts only badges. The extended schema checks

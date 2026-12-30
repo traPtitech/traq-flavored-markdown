@@ -10,7 +10,7 @@ import {
 import { DocumentValidationError } from './errors.js'
 import { documentLimits } from './generated/limits.js'
 import type { NodeDefinition } from './nodes.js'
-import { DocumentSchema, selectSchema } from './schema.js'
+import { DocumentSchema } from './schema.js'
 import type { SourceText } from './source.js'
 import type { SourceSyntax, SyntaxMarker } from './syntax.js'
 import type { DeepReadonly, Node, NodeVariant } from './tree.js'
@@ -200,10 +200,20 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
   }
 
   /** Reuse ownership while checking an independently selected node schema. */
-  [selectSchema]<Selected extends NodeVariant>(
+  withSchema<Selected extends NodeVariant, Facts, Marker>(
+    this: SyntaxDocument<Variant, Facts, Marker>,
+    schema: DocumentSchema<Selected>,
+    limits?: Readonly<DocumentLimits>
+  ): SyntaxDocument<Selected, Facts, Marker>
+  withSchema<Selected extends NodeVariant>(
+    schema: DocumentSchema<Selected>,
+    limits?: Readonly<DocumentLimits>
+  ): Document<Selected>
+  withSchema<Selected extends NodeVariant>(
     schema: DocumentSchema<Selected>,
     limits?: Readonly<DocumentLimits>
   ): Document<Selected> {
+    if (schema === undefined) throw new TypeError('Expected a document schema')
     if (limits !== undefined) this.#checkLimits(limits)
     if (this.#schema === schema) return this as unknown as Document<Selected>
 

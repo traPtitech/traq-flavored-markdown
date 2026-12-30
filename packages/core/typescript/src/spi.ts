@@ -1,6 +1,6 @@
 import { Document, type DocumentInput } from './document.js'
 import type { DocumentLimits } from './document/limits.js'
-import { type DocumentSchema, selectSchema } from './schema.js'
+import type { DocumentSchema } from './schema.js'
 import type { NodeVariant } from './tree.js'
 
 export {
@@ -29,7 +29,7 @@ export function createDocument<Variant extends NodeVariant>({
 }): Document<Variant> {
   if (schema === undefined) throw new TypeError('Expected a document schema')
 
-  if (input instanceof Document) return input[selectSchema](schema, limits)
+  if (input instanceof Document) return input.withSchema(schema, limits)
 
   return new Document(input, { schema, limits })
 }

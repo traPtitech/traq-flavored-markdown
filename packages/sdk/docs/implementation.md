@@ -93,7 +93,7 @@ managed source files, so generation and stale-output checks use the same plan.
 
 TypeScript codecs use `createDocument({ input, schema, limits })` from the core
 SPI to validate spans, payloads and tree structure and own an immutable snapshot.
-Parsing and processing return a typed view. Calling `schema.validate(document)`
+Parsing and processing return a typed view. Calling `document.withSchema(schema)`
 checks that snapshot against another set of definitions and preserves node
 identity and syntax records. Each view retains its own validation result.
 Custom node declarations supply roles for parent constraints. A node with

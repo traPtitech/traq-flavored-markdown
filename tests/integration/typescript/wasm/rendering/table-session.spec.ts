@@ -64,7 +64,7 @@ test('both message views use the canonical table with a custom schema', () => {
   const schema = createDocumentSchema<NodeVariant>({
     definitions: Object.values(sdkDefinitions)
   })
-  const input = schema.validate(document)
+  const input = document.withSchema(schema)
   const view = createMessageView({
     origin: 'https://q.example.test',
     renderers: createMessageRenderers()

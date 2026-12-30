@@ -311,7 +311,7 @@ test('condensed labels come from an overlay while explicit links retain markup',
   expect(condensed).toContain('>[[添付ファイル]]</a>')
   expect(condensed).not.toContain('>file</a>')
 
-  const context = permissiveSchema.validate(document)
+  const context = document.withSchema(permissiveSchema)
   const analysis = messageRenderPlan(analyzeMessage(context, origin))
 
   analysis.childText.set(

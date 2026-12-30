@@ -1,4 +1,3 @@
-import type { Document, SyntaxDocument } from './document.js'
 import { type SnapshotRecord, nodePathAt } from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
 import {
@@ -9,8 +8,6 @@ import {
   validateStructure
 } from './nodes.js'
 import type { DeepReadonly, NodeVariant } from './tree.js'
-
-export const selectSchema = Symbol('selectSchema')
 
 interface SchemaOptions<Definition extends NodeDefinition> {
   readonly definitions: Iterable<Definition>
@@ -108,15 +105,6 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
         throw new DocumentValidationError('Conflicting node structure: ' + kind)
       }
     }
-  }
-
-  /** Return a view whose available definitions belong to this schema. */
-  validate<Facts, Marker>(
-    document: SyntaxDocument<NodeVariant, Facts, Marker>
-  ): SyntaxDocument<Variant, Facts, Marker>
-  validate(document: Document): Document<Variant>
-  validate(document: Document): Document<Variant> {
-    return document[selectSchema](this)
   }
 
   static validateSnapshot(

@@ -202,8 +202,8 @@ test('schemas reuse owned snapshots and detach external inputs', () => {
   }
   const document = createDocument({ schema, input })
 
-  expect(schema.validate(document)).toBe(document)
-  const open = schema.withUnknownNodes().validate(document)
+  expect(document.withSchema(schema)).toBe(document)
+  const open = document.withSchema(schema.withUnknownNodes())
   expect(open).not.toBe(document)
   expect(open.children).toBe(document.children)
   expect(open.source).toBe(document.source)
@@ -239,7 +239,7 @@ test('validating another schema preserves ownership and isolates narrowing', () 
     }
   })
   const schema = createDocumentSchema({ definitions: [other] })
-  const selected = schema.validate(original)
+  const selected = original.withSchema(schema)
 
   expect(original.nodeAt(0)).toBe(selected.nodeAt(0))
   expect(selected.indexOf(original.nodeAt(0))).toBe(0)
@@ -250,7 +250,7 @@ test('validating another schema preserves ownership and isolates narrowing', () 
   expect(() => original.matches(original.nodeAt(0), other)).toThrow(
     /not been validated/
   )
-  expect(schema.validate(selected)).toBe(selected)
+  expect(selected.withSchema(schema)).toBe(selected)
 })
 
 test('unknown node policy and typed renderer requirements are explicit', () => {
@@ -438,9 +438,9 @@ test('an open schema rechecks parent roles even after validation with more decla
   }).withUnknownNodes()
   const complete = createDocumentSchema({ definitions: [parent, child] })
   const document = createDocument({ schema: complete, input: raw })
-  expect(complete.validate(document)).toBe(document)
+  expect(document.withSchema(complete)).toBe(document)
   expect(() => createDocument({ schema: open, input: raw })).toThrow(
     /Invalid node children/
   )
-  expect(() => open.validate(document)).toThrow(/Invalid node children/)
+  expect(() => document.withSchema(open)).toThrow(/Invalid node children/)
 })

@@ -67,7 +67,7 @@ An empty `content` string is an explicit result. The optional
 contracts does not load that adapter. `highlight.js` is an optional peer dependency:
 install it only when using `/highlight`. The generic URL helpers are exported from
 `@traq-flavored-markdown/core/html`. Generated `/nodes` exports a standalone
-`schema`. Use `schema.validate(document)` to obtain a checked view before rendering.
+`schema`. Use `document.withSchema(schema)` to obtain a checked view before rendering.
 
 Attribution and licensing for the 652 CommonMark examples are in the
 [shared fixtures](../../../tests/fixtures/README.md).

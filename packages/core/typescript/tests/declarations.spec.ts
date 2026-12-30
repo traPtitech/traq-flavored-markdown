@@ -47,7 +47,7 @@ test('field declarations own validators and infer independent typed views', () =
   }
 
   const document = createDocument({ input, schema: base.withUnknownNodes() })
-  const checked = extended.validate(document)
+  const checked = document.withSchema(extended)
   const node = checked.nodeAt(0)
 
   expectTypeOf(checked).toEqualTypeOf<
@@ -61,7 +61,7 @@ test('field declarations own validators and infer independent typed views', () =
   expect(document.hasDefinition(badge)).toBe(false)
   expect(checked.hasDefinition(badge)).toBe(true)
   expect(document.nodeAt(0)).toBe(node)
-  expect(() => base.validate(checked)).toThrow(/Unknown node kind/)
+  expect(() => checked.withSchema(base)).toThrow(/Unknown node kind/)
 })
 
 test('field declarations reject missing validators at definition time', () => {
@@ -121,8 +121,8 @@ test('custom runtimes retain syntax across repeated validation', () => {
     source: 'abc',
     children: [{ kind: 'text', data: {}, span: { start: 0, end: 3 } }]
   })
-  const first = createDocumentSchema().withUnknownNodes().validate(original)
-  const second = createDocumentSchema().withUnknownNodes().validate(first)
+  const first = original.withSchema(createDocumentSchema().withUnknownNodes())
+  const second = first.withSchema(createDocumentSchema().withUnknownNodes())
 
   expect(second.detachedMarkers).toBe(markers)
   expect(second.syntaxFor(second.nodeAt(0))).toBe('abc')

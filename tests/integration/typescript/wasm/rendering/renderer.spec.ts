@@ -99,7 +99,7 @@ test('custom definitions belong to both the document schema and the renderer', (
   const view = createHtmlRenderer({ plugins: [install] })
   const bold = parser.parseInline('**bold**')
   expect(() => view.render(bold)).toThrow(/schema/)
-  expect(view.render(extended.validate(bold))).toBe('<b>bold</b>')
+  expect(view.render(bold.withSchema(extended))).toBe('<b>bold</b>')
   expect(view.render(document)).toBe('<mark>&lt;annotation&gt;</mark>')
 
   const messages = createMessageView({

@@ -193,14 +193,14 @@ test('tree and flat inputs require a known direct parent even in an open schema'
 
       if (kind === 'list') {
         expect(() => createDocument({ schema, input })).not.toThrow()
-        expect(() => schema.validate(opaque)).not.toThrow()
+        expect(() => opaque.withSchema(schema)).not.toThrow()
         continue
       }
 
       expect(() => createDocument({ schema, input })).toThrow(
         /Invalid node parent/
       )
-      expect(() => schema.validate(opaque)).toThrow(
+      expect(() => opaque.withSchema(schema)).toThrow(
         expect.objectContaining({
           code: 'invalid_document',
           message: 'Invalid node parent: item',
@@ -234,7 +234,7 @@ test('the active schema must declare the direct parent of an unrestricted contai
   expect(() => createDocument({ schema: partial, input })).toThrow(
     /Invalid node parent/
   )
-  expect(() => partial.validate(document)).toThrow(/Invalid node parent/)
+  expect(() => document.withSchema(partial)).toThrow(/Invalid node parent/)
   expect(() =>
     createDocument({
       schema: complete,
@@ -271,12 +271,12 @@ test('parent declarations are immutable sets when comparing schemas', () => {
   expect(definition.structure.parents).toEqual(['header', 'row'])
   expect(Object.isFrozen(definition.structure.parents)).toBe(true)
   expect(() =>
-    createDocumentSchema({ definitions: [part(['header', 'row'])] }).validate(
-      document
+    document.withSchema(
+      createDocumentSchema({ definitions: [part(['header', 'row'])] })
     )
   ).not.toThrow()
   expect(() =>
-    createDocumentSchema({ definitions: [part(['row'])] }).validate(document)
+    document.withSchema(createDocumentSchema({ definitions: [part(['row'])] }))
   ).toThrow(/Conflicting/)
 
   for (const invalid of [[], [''], ['row', 'row'], Array<string>(1)]) {
@@ -312,39 +312,39 @@ test('custom nodes declare roles and conflicting declarations do not poison a co
   })
 
   expect(() =>
-    createDocumentSchema({ definitions: [conflict] })
-      .withUnknownNodes()
-      .validate(context)
+    context.withSchema(
+      createDocumentSchema({ definitions: [conflict] }).withUnknownNodes()
+    )
   ).toThrow(/Conflicting/)
 
   expect(() =>
-    createDocumentSchema({
-      definitions: [...definitions, custom]
-    })
-      .withUnknownNodes()
-      .validate(context)
+    context.withSchema(
+      createDocumentSchema({
+        definitions: [...definitions, custom]
+      }).withUnknownNodes()
+    )
   ).not.toThrow()
 
   expect(() =>
-    createDocumentSchema({
-      definitions: [
-        defineNode({
-          kind: 'custom',
-          data: () => false,
-          structure: custom.structure
-        })
-      ]
-    })
-      .withUnknownNodes()
-      .validate(context)
+    context.withSchema(
+      createDocumentSchema({
+        definitions: [
+          defineNode({
+            kind: 'custom',
+            data: () => false,
+            structure: custom.structure
+          })
+        ]
+      }).withUnknownNodes()
+    )
   ).toThrow(/payload/)
 
   expect(() =>
-    createDocumentSchema({
-      definitions: [...definitions, custom]
-    })
-      .withUnknownNodes()
-      .validate(context)
+    context.withSchema(
+      createDocumentSchema({
+        definitions: [...definitions, custom]
+      }).withUnknownNodes()
+    )
   ).not.toThrow()
 })
 
@@ -409,12 +409,12 @@ test('definition metadata is copied and mutable structural definitions are reval
     { schema: createDocumentSchema({ definitions: [external] }) }
   )
 
-  createDocumentSchema({ definitions: [external] }).validate(context)
+  context.withSchema(createDocumentSchema({ definitions: [external] }))
   expect(calls).toBe(2)
   external.validateData = () => false
 
   expect(() =>
-    createDocumentSchema({ definitions: [external] }).validate(context)
+    context.withSchema(createDocumentSchema({ definitions: [external] }))
   ).toThrow(/payload/)
 })
 
@@ -508,22 +508,22 @@ test('reentrant validators cannot drop a structure while leaving its cached iden
   const trigger = defineNode({
     kind: 'trigger',
     data: () => {
-      createDocumentSchema({ definitions: [parent] })
-        .withUnknownNodes()
-        .validate(context)
+      context.withSchema(
+        createDocumentSchema({ definitions: [parent] }).withUnknownNodes()
+      )
       return true
     }
   })
 
   expect(() =>
-    createDocumentSchema({ definitions: [trigger] })
-      .withUnknownNodes()
-      .validate(context)
+    context.withSchema(
+      createDocumentSchema({ definitions: [trigger] }).withUnknownNodes()
+    )
   ).toThrow(/not reentrant/)
 
-  createDocumentSchema({ definitions: [parent] })
-    .withUnknownNodes()
-    .validate(context)
+  context.withSchema(
+    createDocumentSchema({ definitions: [parent] }).withUnknownNodes()
+  )
 
   const custom = defineNode({
     kind: 'custom',
@@ -535,15 +535,15 @@ test('reentrant validators cannot drop a structure while leaving its cached iden
   })
 
   expect(() =>
-    createDocumentSchema({ definitions: [parent, custom] })
-      .withUnknownNodes()
-      .validate(context)
+    context.withSchema(
+      createDocumentSchema({ definitions: [parent, custom] }).withUnknownNodes()
+    )
   ).toThrow(/Invalid node children/)
 
   expect(() =>
-    createDocumentSchema({ definitions: [parent] })
-      .withUnknownNodes()
-      .validate(context)
+    context.withSchema(
+      createDocumentSchema({ definitions: [parent] }).withUnknownNodes()
+    )
   ).not.toThrow()
 })
 

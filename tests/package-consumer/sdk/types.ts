@@ -213,7 +213,7 @@ for (const marker of browserSyntax.detachedMarkers) {
 const browserOptions: PlainTextRendererOptions = { whitespace: 'preserve' }
 const embeddedKind: EmbeddedKind | undefined =
   output.references.embeddings[0]?.type
-schema.validate(browserDocument)
+browserDocument.withSchema(schema)
 browserRuntime.prepare(plainText(browserOptions))
 void [browserSyntax, embeddedKind]
 
