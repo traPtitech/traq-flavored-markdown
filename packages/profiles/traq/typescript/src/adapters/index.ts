@@ -10,14 +10,8 @@ import type {
 import type { DomSerializer } from './dom.js'
 
 export { dom, trustedHTML } from './dom.js'
-export type {
-  DomSerializer,
-  HtmlPolicy,
-  MountHook,
-  MountedContent,
-  MountTarget,
-  RenderedContent
-} from './dom.js'
+export type { DomSerializer, HtmlPolicy, RenderedContent } from './dom.js'
+export type { MountHook, MountedContent, MountTarget } from './mount.js'
 
 type Options = HtmlRendererOptions<unknown> | MessageRendererOptions<unknown>
 type DefaultAdapters = {

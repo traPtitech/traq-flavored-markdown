@@ -156,16 +156,13 @@ elements. Use `handlers.replace(definitions.CodeBlock, …)` for a custom struct
 ### DOM and Trusted Types
 
 ```ts
-import { dom } from '@traq-flavored-markdown/traq/adapters'
+import { type HtmlPolicy, dom } from '@traq-flavored-markdown/traq/adapters'
 import {
   createMessageRenderers,
   createMessageView
 } from '@traq-flavored-markdown/traq/renderer'
 
-function renderMessages<T>(
-  origin: string,
-  policy: { createHTML(markup: string): T }
-) {
+function renderMessages<T>(origin: string, policy: HtmlPolicy<T>) {
   const serialize = dom({ policy }).onMount(host => {
     const onClick = () => console.log('Message clicked')
     host.addEventListener('click', onClick)
@@ -177,7 +174,8 @@ function renderMessages<T>(
 }
 ```
 
-Serializers run synchronously. For a generic wrapper, accept a
+Serializers, HTML policies, mount hooks and their cleanups run synchronously.
+For a generic wrapper, accept a
 `SynchronousSerializer<T>` from `@traq-flavored-markdown/traq/renderer`.
 Both direct rendering and parser outputs throw a `TypeError` if the serializer
 returns a promise or another object with a callable `then` method.
@@ -202,6 +200,7 @@ application's policy.
 import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
 import { createMathRenderer } from '@traq-flavored-markdown/plugin-extensions/math'
 import {
+  type HtmlPolicy,
   createPresentationAdapters,
   dom
 } from '@traq-flavored-markdown/traq/adapters'
@@ -215,10 +214,7 @@ const withAdapters = createPresentationAdapters({
   createMathRenderer
 })
 
-function createRichMessages<T>(
-  origin: string,
-  policy: { createHTML(markup: string): T }
-) {
+function createRichMessages<T>(origin: string, policy: HtmlPolicy<T>) {
   const renderers = createMessageRenderers(
     withAdapters({ serialize: dom({ policy }) })
   )

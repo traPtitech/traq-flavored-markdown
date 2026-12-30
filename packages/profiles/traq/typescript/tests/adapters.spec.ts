@@ -123,3 +123,87 @@ test('a failed cleanup leaves no stale handle or pending effects', () => {
   expect(calls).toBe(1)
   expect(element.innerHTML).toBe('')
 })
+
+test('HTML policies reject promises before returning direct or mountable output', () => {
+  const policy = { createHTML: () => Promise.reject(new Error('async policy')) }
+
+  // @ts-expect-error JavaScript callers may supply asynchronous policies.
+  expect(() => trustedHTML(policy)('text')).toThrow(
+    /policies must be synchronous/
+  )
+  // @ts-expect-error A policy result must also be synchronous inside mounted content.
+  expect(() => dom({ policy })('text')).toThrow(/policies must be synchronous/)
+})
+
+test('asynchronous hooks and cleanups fail without retaining a mount', () => {
+  const element = host()
+  const view = dom()
+    .onMount(() => () => Promise.reject(new Error('late cleanup')))
+    // @ts-expect-error A mount must supply its cleanup synchronously.
+    .onMount(() => Promise.reject(new Error('late hook')))
+
+  let failure: unknown
+  try {
+    view('broken').mount(element)
+  } catch (error) {
+    failure = error
+  }
+
+  if (!(failure instanceof AggregateError)) {
+    throw new Error('Expected both failures')
+  }
+
+  expect(failure.errors.map(String)).toEqual([
+    'TypeError: Mount hooks must be synchronous',
+    'TypeError: Mount cleanup must be synchronous'
+  ])
+  expect(element.innerHTML).toBe('')
+  dom()('recovered').mount(element).dispose()
+})
+
+test('reentrant cleanup cannot replace the next owner or leave the host locked', () => {
+  const element = host()
+  const render = dom()
+  const prior = render
+    .onMount(() => () => {
+      render('nested').mount(element)
+    })('old')
+    .mount(element)
+
+  expect(() => render('replacement').mount(element)).toThrow(/remount/)
+  expect(element.innerHTML).toBe('')
+
+  const next = render('new').mount(element)
+  prior.dispose()
+  expect(element.innerHTML).toBe('new')
+  next.dispose()
+})
+
+test('host removal errors preserve hook cleanup failures', () => {
+  const element = host()
+  const cleanupError = new Error('cleanup')
+  const removalError = new Error('removal')
+  element.replaceChildren = () => {
+    throw removalError
+  }
+
+  const mounted = dom()
+    .onMount(() => () => {
+      throw cleanupError
+    })('content')
+    .mount(element)
+  let failure: unknown
+
+  try {
+    mounted.dispose()
+  } catch (error) {
+    failure = error
+  }
+
+  if (!(failure instanceof AggregateError)) {
+    throw new Error('Expected both failures')
+  }
+
+  expect(failure.errors).toEqual([cleanupError, removalError])
+  mounted.dispose()
+})
