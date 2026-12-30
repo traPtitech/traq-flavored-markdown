@@ -4,6 +4,7 @@ import {
   type RenderContext,
   html
 } from '@traq-flavored-markdown/core/renderer'
+import { assertSynchronous } from '@traq-flavored-markdown/core/validation'
 import type { Reference } from '@traq-flavored-markdown/plugin-traq/nodes'
 
 import type { TraqHtmlOptions } from './types.js'
@@ -17,6 +18,8 @@ export function referenceRenderer({
 
   return (reference: Readonly<Reference>, ctx: RenderContext): HtmlContent => {
     const resolved = resolveReference?.(reference)
+    assertSynchronous(resolved, 'Reference resolution must be synchronous')
+
     const label = resolved?.label ?? reference.label
     const href = resolved?.href
 

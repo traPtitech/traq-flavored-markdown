@@ -6,6 +6,7 @@ import {
   type RenderContext,
   html
 } from '@traq-flavored-markdown/core/renderer'
+import { assertSynchronous } from '@traq-flavored-markdown/core/validation'
 import type { Stamp as MutableStamp } from '@traq-flavored-markdown/plugin-traq/nodes'
 
 import type { TraqHtmlOptions } from './types.js'
@@ -47,6 +48,8 @@ export function stampRenderer({
 
     if (kind.type === 'normal' || kind.type === 'user') {
       const resolved = resolveStamp?.(kind)
+      assertSynchronous(resolved, 'Stamp resolution must be synchronous')
+
       if (!resolved) return stamp.literal
 
       const src = resolved.url.replace(/[\t\r\n]/g, encodeURIComponent)

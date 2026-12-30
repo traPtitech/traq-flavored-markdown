@@ -3,6 +3,7 @@ import {
   type RenderHandlers,
   html
 } from '@traq-flavored-markdown/core/renderer'
+import { assertSynchronous } from '@traq-flavored-markdown/core/validation'
 import {
   definitions,
   names
@@ -83,6 +84,7 @@ export function registerBlockHandlers(
     const { fenced, info, literal } = node.data
     const language = fenced ? codeLanguage(info) : ''
     const highlighted = fenced ? highlight?.(literal, language) : undefined
+    assertSynchronous(highlighted, 'Code highlighting must be synchronous')
 
     if (
       highlighted !== undefined &&

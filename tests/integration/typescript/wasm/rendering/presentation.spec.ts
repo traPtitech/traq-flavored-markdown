@@ -36,6 +36,29 @@ test('traQ presentation combines tables, marks, spoilers, math, and highlighted 
   )
 })
 
+test('asynchronous display callbacks fail at the option that produced them', () => {
+  const renderer = rendering.createHtmlRenderer({
+    // @ts-expect-error JavaScript callers may supply asynchronous callbacks.
+    code: { highlight: () => Promise.reject(new Error('code')) },
+    // @ts-expect-error The reference label must be ready during rendering.
+    references: { resolve: () => Promise.reject(new Error('reference')) },
+    // @ts-expect-error The stamp URL must be ready during rendering.
+    stamps: { resolve: () => Promise.reject(new Error('stamp')) }
+  })
+  const reference =
+    '!{"type":"channel","raw":"#general","id":"00000000-0000-0000-0000-000000000001"}'
+
+  expect(() => renderer.render(parser.parse('~~~js\ncode\n~~~'))).toThrow(
+    /highlighting must be synchronous/
+  )
+  expect(() => renderer.render(parser.parseInline(reference))).toThrow(
+    /Reference resolution must be synchronous/
+  )
+  expect(() => renderer.render(parser.parseInline(':wave:'))).toThrow(
+    /Stamp resolution must be synchronous/
+  )
+})
+
 test('stamp resolvers are isolated and unrecognized effects preserve escaped source', () => {
   const make = (origin: string) =>
     rendering.createHtmlRenderer({

@@ -145,6 +145,10 @@ for supporting elements and `html.fragment` or `html.join` to combine values.
 `html.raw` is reserved for markup the application trusts. Plugins choose the tags,
 attribute names and URL policies, so install only trusted plugins.
 
+Rendering callbacks run synchronously. Load reference and stamp data before
+rendering, then supply lookup functions in `references.resolve` and
+`stamps.resolve`. Return `undefined` to keep the original label or stamp text.
+
 A highlighter supplies `{ content, language?, caption?, preClass? }` or
 `undefined`. The code block handler builds the surrounding `pre` and `code`
 elements. Use `handlers.replace(definitions.CodeBlock, …)` for a custom structure.
