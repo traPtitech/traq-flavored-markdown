@@ -1,4 +1,4 @@
-import type { EditorSelection } from './types.js'
+import type { EditorSelection } from './state.js'
 
 function range(anchor: number, head: number): EditorSelection {
   if (

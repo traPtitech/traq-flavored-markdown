@@ -1,14 +1,13 @@
 import { type EditorState, TextSelection } from '@tiptap/pm/state'
-
-import { selection } from '../selection.js'
 import type {
-  EditorContentValue,
-  EditorEdit,
-  EditorSnapshot,
   InsertionPart,
   ProjectedRange,
   ReferenceCodec
-} from '../types.js'
+} from '@traq-flavored-markdown/editor-core'
+
+import type { EditorContentValue, EditorEdit } from '../commands.js'
+import { selection } from '../selection.js'
+import type { EditorSnapshot } from '../state.js'
 import { replaceInput } from './input/commands.js'
 import {
   type DocumentRange,

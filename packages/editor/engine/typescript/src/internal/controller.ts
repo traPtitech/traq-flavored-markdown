@@ -1,13 +1,12 @@
 import type { Editor as TiptapEditor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
-
-import { selection } from '../selection.js'
 import type {
-  EditorCommands,
-  EditorEdit,
   InsertionPart,
   ReferenceCodec
-} from '../types.js'
+} from '@traq-flavored-markdown/editor-core'
+
+import type { EditorCommands, EditorEdit } from '../commands.js'
+import { selection } from '../selection.js'
 import type { DocumentLifetime } from './documentLifetime.js'
 import { createDraft } from './draft.js'
 import {

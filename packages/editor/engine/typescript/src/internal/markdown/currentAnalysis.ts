@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core'
 
-import type { EditorAnalysisState, MarkdownServices } from '../../types.js'
+import type { EditorAnalysisState, MarkdownServices } from '../../state.js'
 import type { CaptureError } from '../documentLifetime.js'
 import {
   currentAnalysisFailure,

@@ -1,7 +1,7 @@
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { planLineBreak } from '@traq-flavored-markdown/editor-core'
 
-import type { MarkdownLineBreakOptions } from '../../types.js'
+import type { MarkdownLineBreakOptions } from '../../commands.js'
 import {
   clampDocumentRange,
   documentToProjectedRange,

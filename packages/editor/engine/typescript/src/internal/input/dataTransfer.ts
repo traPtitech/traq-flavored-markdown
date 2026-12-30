@@ -3,7 +3,7 @@ import type { EditorProps, EditorView } from '@tiptap/pm/view'
 
 import type { EditorClipboard } from '../../clipboard.js'
 import { partsToDisplayText } from '../../projection.js'
-import type { EditorSnapshot } from '../../types.js'
+import type { EditorSnapshot } from '../../state.js'
 import type { CaptureError } from '../documentLifetime.js'
 import { type DocumentRange, clampDocumentRange } from './coordinates.js'
 import { contentToParts } from './document.js'

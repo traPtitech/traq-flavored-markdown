@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { type EditorClipboard, createClipboard } from '../../src/clipboard.js'
 import { createEditor } from '../../src/createEditor.js'
+import type { Editor } from '../../src/lifecycle.js'
 import { selection } from '../../src/selection.js'
-import type { Editor } from '../../src/types.js'
 import {
   type TestReference,
   encodeReference,

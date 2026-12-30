@@ -1,4 +1,5 @@
-import type { DocumentKey, EditorErrorEvent } from '../lifecycle.js'
+import type { EditorErrorEvent } from '../lifecycle.js'
+import type { DocumentKey } from '../state.js'
 
 type Operation = EditorErrorEvent['operation']
 export type CaptureError = (operation: Operation) => (cause: unknown) => void

@@ -3,8 +3,8 @@ import {
   TextSelection,
   type Transaction
 } from '@tiptap/pm/state'
+import type { ProjectedRange } from '@traq-flavored-markdown/editor-core'
 
-import type { ProjectedRange } from '../../types.js'
 import {
   projectedToDocumentRange,
   toDocumentPosition,

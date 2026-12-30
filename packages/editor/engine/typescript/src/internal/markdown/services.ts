@@ -1,6 +1,6 @@
 import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state'
 
-import type { MarkdownServices as HostServices } from '../../types.js'
+import type { MarkdownServices as HostServices } from '../../state.js'
 import { transactionMetadata } from '../input/metadata.js'
 
 export type MarkdownServices = HostServices & {

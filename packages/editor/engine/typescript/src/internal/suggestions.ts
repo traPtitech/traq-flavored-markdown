@@ -1,15 +1,14 @@
 import type { Editor } from '@tiptap/core'
 import { assertEditorRange } from '@traq-flavored-markdown/editor-core'
 
-import { createKeymap } from '../config.js'
+import type { EditorEdit } from '../commands.js'
+import { type EditorSuggestions, createKeymap } from '../config.js'
+import type { Editor as MarkdownEditor } from '../lifecycle.js'
 import type {
-  EditorEdit,
-  EditorSuggestions,
-  Editor as MarkdownEditor,
   SuggestionConfirmation,
   SuggestionMenuState,
   SuggestionResult
-} from '../types.js'
+} from '../suggestions.js'
 import type { CaptureError } from './documentLifetime.js'
 import { hasInsertion } from './input/commands.js'
 import { documentToProjectedRange } from './input/coordinates.js'

@@ -6,9 +6,8 @@ import type {
   TextProjection
 } from '@traq-flavored-markdown/editor-core'
 
-import type { DocumentKey } from '../lifecycle.js'
 import { selection } from '../selection.js'
-import type { EditorDocument, EditorSnapshot } from '../types.js'
+import type { DocumentKey, EditorDocument, EditorSnapshot } from '../state.js'
 import { documentToProjectedRange } from './input/coordinates.js'
 import { documentProjection } from './input/document.js'
 import { DeferredReferences } from './input/referenceAttrs.js'

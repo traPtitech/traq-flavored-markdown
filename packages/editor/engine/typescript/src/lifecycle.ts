@@ -1,21 +1,18 @@
+import type { EditorCommands } from './commands.js'
 import type {
+  DocumentKey,
   EditorAnalysisState,
   EditorChange,
-  EditorConfig,
-  SuggestionController
-} from './types.js'
+  EditorDocumentInput,
+  EditorSnapshot
+} from './state.js'
+import type { SuggestionController } from './suggestions.js'
 
 export const modes = Object.freeze({
   source: 'source',
   inline: 'inline'
 } as const)
 export type EditorMode = (typeof modes)[keyof typeof modes]
-export type DocumentKey = string | number
-
-export interface EditorDocumentInput {
-  readonly key?: DocumentKey | undefined
-  readonly source: string
-}
 
 export interface EditorErrorEvent {
   readonly operation:
@@ -29,16 +26,6 @@ export interface EditorErrorEvent {
     | 'files'
   readonly documentKey: DocumentKey | undefined
   readonly cause: unknown
-}
-
-export interface EditorOptions<R = never> {
-  config?: EditorConfig<R>
-  document?: EditorDocumentInput
-  readonly?: boolean
-  mode?: EditorMode
-  singleLine?: boolean
-  onError?(event: EditorErrorEvent): void
-  onChange?(change: EditorChange<R>): void
 }
 
 export interface EditorMountOptions<R = never> {
@@ -61,7 +48,7 @@ export interface EditorMount {
   dispose(): void
 }
 
-export interface EditorLifecycle<R = never> {
+interface EditorLifecycle<R = never> {
   readonly element: HTMLElement | undefined
   readonly disposed: boolean
   readonly composing: boolean
@@ -90,4 +77,9 @@ export interface EditorLifecycle<R = never> {
   /** Fires after the browser has committed the composed text. */
   onCompositionEnd(listener: () => void): () => void
   dispose(): void
+}
+
+export interface Editor<R = never>
+  extends EditorLifecycle<R>, EditorCommands<R> {
+  readonly snapshot: EditorSnapshot<R>
 }

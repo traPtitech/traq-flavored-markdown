@@ -1,11 +1,11 @@
 import { Fragment } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
-
 import type {
-  EditorContentValue,
   InsertionPart,
   ReferenceCodec
-} from '../../types.js'
+} from '@traq-flavored-markdown/editor-core'
+
+import type { EditorContentValue } from '../../commands.js'
 import { type DocumentRange, clampDocumentRange } from './coordinates.js'
 import { partsToInlineContent } from './document.js'
 import { asSingleLine } from './singleLine.js'

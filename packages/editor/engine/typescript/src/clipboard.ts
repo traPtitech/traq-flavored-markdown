@@ -1,4 +1,9 @@
-import type { EditorSnapshot, InsertionPart, StoredPart } from './types.js'
+import type {
+  InsertionPart,
+  StoredPart
+} from '@traq-flavored-markdown/editor-core'
+
+import type { EditorSnapshot } from './state.js'
 
 export type PasteContent<R> = string | readonly InsertionPart<R>[] | undefined
 

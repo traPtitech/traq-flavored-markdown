@@ -1,6 +1,6 @@
 import type { EditorProps } from '@tiptap/pm/view'
 
-import type { MarkdownLineBreakOptions } from '../../types.js'
+import type { MarkdownLineBreakOptions } from '../../commands.js'
 import { acceptsBeforeInput } from './editEvents.js'
 import { syncInputSelection } from './selection.js'
 import { createVerticalNavigation } from './verticalNavigation.js'

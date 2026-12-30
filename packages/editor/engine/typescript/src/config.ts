@@ -1,9 +1,52 @@
+import type { EditorReferences } from '@traq-flavored-markdown/editor-core'
+
+import type { EditorClipboard } from './clipboard.js'
+import type { Editor, EditorErrorEvent, EditorMode } from './lifecycle.js'
 import type {
-  EditorConfig,
-  EditorKeymap,
-  EditorReferences,
-  EditorSuggestions
-} from './types.js'
+  EditorChange,
+  EditorDocumentInput,
+  MarkdownServices
+} from './state.js'
+import type {
+  SuggestionConfirmation,
+  SuggestionQuery,
+  SuggestionResult
+} from './suggestions.js'
+
+export interface CreateEditorOptions<R = never> {
+  config?: EditorConfig<R>
+  document?: EditorDocumentInput
+  readonly?: boolean
+  mode?: EditorMode
+  singleLine?: boolean
+  onError?(event: EditorErrorEvent): void
+  onChange?(change: EditorChange<R>): void
+}
+
+export interface EditorSuggestions<R> {
+  readonly duringComposition?:
+    boolean | ((query: Omit<SuggestionQuery, 'signal'>) => boolean)
+  query(
+    input: SuggestionQuery
+  ): SuggestionResult<R> | undefined | Promise<SuggestionResult<R> | undefined>
+  /** Replace the default edit.replace(range, item.parts) in one undoable draft. */
+  onConfirm?(confirmation: SuggestionConfirmation<R>): unknown
+  /** Replaces the menu bindings. Unhandled keys reach the editor keymap. */
+  readonly keymap?: EditorKeymap<R>
+}
+
+export interface EditorConfig<R = never> {
+  readonly markdown?: MarkdownServices
+  readonly references?: EditorReferences<R>
+  readonly suggestions?: EditorSuggestions<R>
+  readonly clipboard?: EditorClipboard<R>
+  readonly keymap?: EditorKeymap<R>
+}
+
+export type EditorKeymap<R = never> = (
+  event: KeyboardEvent,
+  editor: Editor<R>
+) => boolean
 
 export function plainText<R>(): EditorReferences<R> {
   const missing = (): never => {

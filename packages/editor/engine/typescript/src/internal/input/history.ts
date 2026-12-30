@@ -9,7 +9,7 @@ import {
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
-import type { EditorChange } from '../../types.js'
+import type { EditorChange } from '../../state.js'
 import { compositionSafeShortcuts } from './composition.js'
 import { acceptsBeforeInput } from './editEvents.js'
 import { transactionMetadata } from './metadata.js'

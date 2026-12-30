@@ -1,6 +1,6 @@
 import { Editor as TiptapEditor } from '@tiptap/core'
 
-import { plainText } from './config.js'
+import { type CreateEditorOptions, plainText } from './config.js'
 import { createController } from './internal/controller.js'
 import { createDocumentLifetime } from './internal/documentLifetime.js'
 import { createDocumentSession } from './internal/documentSession.js'
@@ -20,8 +20,7 @@ import { createAnalysisAccess } from './internal/markdown/currentAnalysis.js'
 import { refreshMarkdown } from './internal/markdown/services.js'
 import { createMountSession } from './internal/mountSession.js'
 import { createSuggestionController } from './internal/suggestions.js'
-import { modes } from './lifecycle.js'
-import type { CreateEditorOptions, Editor } from './types.js'
+import { type Editor, modes } from './lifecycle.js'
 
 export function createEditor<R = never>(
   options: CreateEditorOptions<R> = {}

@@ -1,8 +1,8 @@
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
+import type { ReferenceCodec } from '@traq-flavored-markdown/editor-core'
 
-import type { EditorDocumentInput } from '../lifecycle.js'
-import type { ReferenceCodec } from '../types.js'
+import type { EditorDocumentInput } from '../state.js'
 import type { DocumentLifetime } from './documentLifetime.js'
 import {
   prepareInputDocument,
