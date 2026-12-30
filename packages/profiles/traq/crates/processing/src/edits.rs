@@ -1,5 +1,5 @@
 //! Apply source replacements independently of AST traversal order.
-use markdown_ast::{SourceEdit, SourceText, Span};
+use markdown_ast::{SourceEdit, SourceError, SourceText, Span};
 
 /// Earlier outer ranges win over contained edits, including duplicate ranges.
 /// Crossing ranges cannot describe one source edit and are rejected.
@@ -15,10 +15,11 @@ pub(crate) fn apply(source: &str, mut edits: Vec<(Span, &str)>) -> crate::Result
 
         if span.start < position {
             if span.end > position {
-                return Err(crate::Error::OverlappingEdits {
+                return Err(SourceError::OverlappingEdits {
                     span,
                     previous_end: position,
-                });
+                }
+                .into());
             }
 
             continue;
@@ -63,18 +64,18 @@ mod tests {
 
         assert_eq!(
             apply("abcd", vec![edit(0, 3, "x"), edit(2, 4, "y")]),
-            Err(crate::Error::OverlappingEdits {
+            Err(crate::Error::Source(SourceError::OverlappingEdits {
                 span: Span { start: 2, end: 4 },
                 previous_end: 3
-            })
+            }))
         );
 
         for (start, end) in [(1, 3), (3, 1), (0, 4)] {
             assert_eq!(
                 apply("あ", vec![edit(start, end, "x")]),
-                Err(crate::Error::InvalidEdit {
+                Err(crate::Error::Source(SourceError::InvalidSpan {
                     span: Span { start, end }
-                })
+                }))
             );
         }
     }

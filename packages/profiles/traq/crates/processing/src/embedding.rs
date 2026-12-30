@@ -80,7 +80,7 @@ impl ReferenceEmbeddingPlan {
                     id,
                 };
                 let json = serde_json::to_string(&reference)
-                    .map_err(|_| crate::Error::InvalidEdit { span })?;
+                    .map_err(|_| crate::Error::ReferenceEncoding { span })?;
 
                 replacements.push((span, format!("!{json}")));
                 position = span.end;

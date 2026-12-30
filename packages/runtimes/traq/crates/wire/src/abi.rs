@@ -114,16 +114,7 @@ pub fn processing_error(error: traq_markdown_processing::Error) -> Error {
 
     let mut reply = Error::new(code, describe_error(&error));
 
-    match error {
-        traq_markdown_processing::Error::InvalidEdit { span }
-        | traq_markdown_processing::Error::OverlappingEdits { span, .. }
-        | traq_markdown_processing::Error::Source(
-            markdown_ast::SourceError::InvalidSpan { span }
-            | markdown_ast::SourceError::OverlappingEdits { span, .. },
-        ) => reply.span = wire_span(span),
-
-        _ => {}
-    }
+    reply.span = error.span().and_then(wire_span);
 
     reply
 }
@@ -176,9 +167,12 @@ mod tests {
         assert_eq!(error.limit, Some(7));
         assert_eq!(error.actual, Some(9));
 
-        let error = processing_error(traq_markdown_processing::Error::InvalidEdit {
-            span: Span { start: 4, end: 9 },
-        });
+        let error = processing_error(
+            markdown_ast::SourceError::InvalidSpan {
+                span: Span { start: 4, end: 9 },
+            }
+            .into(),
+        );
 
         assert!(matches!(error.code, ErrorCode::InvalidEdit));
         let span = error.span.as_ref().unwrap();
