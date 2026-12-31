@@ -362,6 +362,11 @@ representation for these cases. When adding a field constraint, cover its
 default in `tools/contracts/tests/ir.spec.ts` and its wire behavior in the
 corresponding generator tests.
 
+The [Kotlin planner](../tools/contracts/emitters/kotlin/plan.ts) builds declarations
+in dependency order and emits them in contract order. Defaults, property checks,
+and payload accessors share the same Kotlin types. Public signatures retain
+aliases, while nested union variants use their declaring class.
+
 `tools/workspace/generate.ts` assembles
 owner-specific targets. Contract generation, TypeScript, styles, Wasm, and artifact
 metadata are separate build tasks, and selected builds visit only their required

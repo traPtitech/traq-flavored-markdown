@@ -43,6 +43,27 @@ const contracts = contractModule([
 ])
 
 const nodes = nodeModule({
+  notification: {
+    schema: schema('Notification', ref('Message'), [
+      { name: 'Message', shape: object({ event: ref('Action') }) },
+      { name: 'Action', shape: ref('Event') },
+      {
+        name: 'Event',
+        shape: {
+          kind: 'union',
+          discriminator: 'kind',
+          variants: [
+            object({
+              kind: { kind: 'literal', value: 'open' },
+              when: uint('uint8')
+            }),
+            object({ kind: { kind: 'literal', value: 'close' } })
+          ]
+        }
+      }
+    ]),
+    structure: { role: 'inline', children: { kind: 'leaf' } }
+  },
   condition: {
     schema: schema(
       'Condition',

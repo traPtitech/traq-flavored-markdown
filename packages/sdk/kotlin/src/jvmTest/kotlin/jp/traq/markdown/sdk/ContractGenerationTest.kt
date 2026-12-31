@@ -6,7 +6,9 @@ import jp.traq.markdown.fixtures.RuleId
 import jp.traq.markdown.plugins.`when`.ClassDelimiter
 import jp.traq.markdown.plugins.`when`.ClassOptions
 import jp.traq.markdown.plugins.`when`.Condition
+import jp.traq.markdown.plugins.`when`.Event
 import jp.traq.markdown.plugins.`when`.Match
+import jp.traq.markdown.plugins.`when`.Notification
 import jp.traq.markdown.plugins.`when`.Syntax
 import jp.traq.markdown.plugins.`when`.schema
 import kotlinx.serialization.json.Json
@@ -39,6 +41,15 @@ class ContractGenerationTest {
 
         assertEquals(Mode.TO_STRING, options.`when`)
         assertEquals(Json.parseToJsonElement(json), Json.parseToJsonElement(Json.encodeToString(options)))
+    }
+
+    @Test
+    fun payloadAliasesUseTheDeclaringClassForUnionVariants() {
+        val notification = Notification(Event.Open(1))
+
+        assertTrue("notification" in schema)
+        assertEquals(Event.Open(1), notification.event)
+        assertFailsWith<IllegalArgumentException> { Event.Open(256) }
     }
 
     @Test

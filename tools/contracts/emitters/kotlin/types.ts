@@ -1,53 +1,101 @@
-import type { ContractField, ContractShape } from '../../model/ir.ts'
-import { lines, sections } from '../source.ts'
-import { checkKotlinNames, enumName, variantClass } from './names.ts'
+import type { ContractShape } from '../../model/ir.ts'
+import { lines } from '../source.ts'
+import { indent, quote } from './source.ts'
 
-export const quote = (value: string) =>
-  JSON.stringify(value).replaceAll('$', '\\$')
-export const indent = (value: string) => value.replace(/^(?=.)/gm, '    ')
+export type KotlinField = {
+  key: string
+  name: string
+  type: KotlinType
+  initializer: string | undefined
+  checks: string[]
+}
 
-export function type(shape: ContractShape): string {
+type KotlinVariant = {
+  tag: string
+  name: string
+  fields: KotlinField[]
+}
+
+type KotlinRecord = {
+  kind: 'record'
+  fields: KotlinField[]
+  payload: boolean
+  companion: string | undefined
+}
+
+export type KotlinDeclaration = { name: string; internal: boolean } & (
+  | KotlinRecord
+  | { kind: 'id' }
+  | { kind: 'alias'; target: KotlinType }
+  | { kind: 'enum'; literal: boolean; entries: { key: string; name: string }[] }
+  | {
+      kind: 'union'
+      discriminator: string
+      variants: KotlinVariant[]
+      shared: KotlinField[]
+    }
+)
+
+export type KotlinType =
+  | KotlinDeclaration
+  | { kind: 'scalar'; name: 'String' | 'Boolean' | 'Double' | 'Long' | 'Int' }
+  | { kind: 'literal'; name: 'String' }
+  | { kind: 'span'; name: 'Span' }
+  | { kind: 'list' | 'nullable'; name: string; inner: KotlinType }
+
+export function underlying(type: KotlinType) {
+  while (type.kind === 'alias') type = type.target
+  return type
+}
+
+export function kotlinType(
+  shape: ContractShape,
+  lookup: (name: string) => KotlinType
+): KotlinType {
   switch (shape.kind) {
     case 'literal':
+      return { kind: 'literal', name: 'String' }
     case 'string':
-      return 'String'
+      return { kind: 'scalar', name: 'String' }
     case 'boolean':
-      return 'Boolean'
+      return { kind: 'scalar', name: 'Boolean' }
     case 'integer':
-      return shape.max > 2147483647 || shape.min < -2147483648 ? 'Long' : 'Int'
+      return {
+        kind: 'scalar',
+        name: shape.max > 2147483647 || shape.min < -2147483648 ? 'Long' : 'Int'
+      }
     case 'number':
-      return 'Double'
+      return { kind: 'scalar', name: 'Double' }
     case 'reference':
-      return shape.name
-    case 'array':
-      return `kotlin.collections.List<${type(shape.items)}>`
-    case 'nullable':
-      return type(shape.inner) + '?'
+      return lookup(shape.name)
+    case 'array': {
+      const inner = kotlinType(shape.items, lookup)
+      return {
+        kind: 'list',
+        name: `kotlin.collections.List<${inner.name}>`,
+        inner
+      }
+    }
+    case 'nullable': {
+      const inner = kotlinType(shape.inner, lookup)
+      if (underlying(inner).kind === 'nullable') {
+        throw new Error('Nested nullable Kotlin type: ' + inner.name)
+      }
+
+      return { kind: 'nullable', name: inner.name + '?', inner }
+    }
     default:
       throw new Error('Unsupported inline Kotlin shape: ' + shape.kind)
   }
 }
 
-export type KotlinField = Pick<ContractField, 'name' | 'shape' | 'required'> & {
-  initializer: string | undefined
-}
-
-export type KotlinShape =
-  | Exclude<ContractShape, { kind: 'union' | 'object' }>
-  | { kind: 'object'; fields: KotlinField[] }
-
-function parameter(field: KotlinField) {
-  const { name, shape } = field
-
-  const declaration = `val ${name}: ${type(shape)}`
-  return field.initializer === undefined
-    ? declaration
-    : declaration + ' = ' + field.initializer
-}
-
-function constraints(name: string, shape: ContractShape): string[] {
+export function constraints(
+  name: string,
+  shape: ContractShape,
+  imports: { scalarCount: boolean }
+): string[] {
   function nested(inner: ContractShape, operation: string) {
-    const checks = constraints('it', inner)
+    const checks = constraints('it', inner, imports)
     return checks.length
       ? [lines(`${name}${operation} {`, indent(lines(checks)), '}')]
       : []
@@ -60,6 +108,7 @@ function constraints(name: string, shape: ContractShape): string[] {
       const { minLength, maxLength } = shape
       if (minLength === undefined && maxLength === undefined) return []
 
+      imports.scalarCount = true
       const count = `${name}.unicodeScalarCount()`
       if (minLength === undefined) return [`require(${count} <= ${maxLength})`]
       if (maxLength === undefined) return [`require(${count} >= ${minLength})`]
@@ -83,137 +132,4 @@ function constraints(name: string, shape: ContractShape): string[] {
     default:
       return []
   }
-}
-
-function dataClass(
-  name: string,
-  fields: KotlinField[],
-  parent = '',
-  companion?: string,
-  overrides = new Set<string>()
-) {
-  const suffix = parent ? ' : ' + parent : ''
-  if (!fields.length) return 'data object ' + name + suffix
-  const declaration = lines(
-    'data class ' + name + '(',
-    indent(
-      fields
-        .map(
-          field =>
-            (overrides.has(field.name) ? 'override ' : '') +
-            parameter(field) +
-            ','
-        )
-        .join('\n')
-    ),
-    ')' + suffix
-  )
-  const checks = fields.flatMap(field => constraints(field.name, field.shape))
-  if (!checks.length && !companion) return declaration
-  return lines(
-    declaration + ' {',
-    indent(
-      sections(
-        checks.length > 0 && lines('init {', indent(lines(checks)), '}'),
-        companion && lines('companion object {', indent(companion), '}')
-      )
-    ),
-    '}'
-  )
-}
-
-export function definition(
-  name: string,
-  shape: KotlinShape,
-  payload: boolean,
-  internal: boolean,
-  serializable: boolean,
-  companion?: string
-): string {
-  const visibility = internal ? 'internal ' : ''
-
-  switch (shape.kind) {
-    case 'object':
-      return lines(
-        serializable && '@Serializable',
-        visibility +
-          dataClass(name, shape.fields, payload ? 'Payload' : '', companion)
-      )
-    case 'literal':
-    case 'enum': {
-      const values = shape.kind === 'literal' ? [shape.value] : shape.values
-      const names = values.map(enumName)
-
-      checkKotlinNames(names, 'enum names in ' + name)
-
-      return lines(
-        serializable && '@Serializable',
-        `${visibility}enum class ${name} {`,
-        values.map((v, i) =>
-          serializable
-            ? `    @SerialName(${quote(v)}) ${names[i]},`
-            : `    ${names[i]},`
-        ),
-        '}'
-      )
-    }
-    default:
-      // Kotlin type aliases have no initializer to enforce value constraints.
-      if (constraints(name, shape).length) {
-        throw new Error('Unsupported constrained Kotlin type alias: ' + name)
-      }
-
-      return `${visibility}typealias ${name} = ${type(shape)}`
-  }
-}
-
-export function unionDefinition(
-  name: string,
-  discriminator: string,
-  variants: readonly { tag: string; fields: KotlinField[] }[],
-  internal: boolean,
-  serializable: boolean
-): string {
-  const visibility = internal ? 'internal ' : ''
-  const names = variants.map(({ tag }) => variantClass(tag))
-  checkKotlinNames(names, 'variant names in ' + name)
-
-  const shared = (variants[0]?.fields ?? []).filter(
-    field =>
-      field.required &&
-      variants.every(variant =>
-        variant.fields.some(
-          other =>
-            other.name === field.name &&
-            other.required &&
-            type(other.shape) === type(field.shape)
-        )
-      )
-  )
-  const overrides = new Set(shared.map(field => field.name))
-
-  const branches = variants.map(({ tag, fields }, index) => {
-    if (!/^[a-z][a-zA-Z0-9_]*$/.test(tag)) {
-      throw new Error('Invalid Kotlin union tag')
-    }
-
-    return lines(
-      serializable && '@Serializable',
-      serializable && `@SerialName(${quote(tag)})`,
-      dataClass(names[index]!, fields, name, undefined, overrides)
-    )
-  })
-
-  return lines(
-    serializable && '@Serializable',
-    serializable &&
-      discriminator !== 'type' &&
-      lines(
-        '@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)',
-        `@kotlinx.serialization.json.JsonClassDiscriminator(${quote(discriminator)})`
-      ),
-    `${visibility}sealed interface ${name} {`,
-    indent(sections(lines(shared.map(parameter)), branches)),
-    '}'
-  )
 }

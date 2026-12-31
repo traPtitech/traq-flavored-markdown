@@ -721,23 +721,68 @@ test('Kotlin resolves referenced union variants and tags before mapping type nam
   expect(plugin).toContain('discriminator = "kind"')
 })
 
-test('Kotlin rejects literal payload fields outside binary union tags', () => {
-  const badge = schema(
-    'Badge',
-    object({ kind: { kind: 'literal', value: 'fixed' } })
-  )
+test('Kotlin requires distinct concrete records for node builder overloads', () => {
+  const structure = { role: 'inline', children: { kind: 'leaf' } } as const
+  const payload = { name: 'Message', shape: object({}) }
+  const node = (name: string) => ({
+    schema: schema(name, ref('Message'), [payload]),
+    structure
+  })
 
   expect(() =>
     kotlinNodes(
-      'plugins.custom',
+      'example',
       nodeModule({
-        badge: {
-          schema: badge,
-          structure: { role: 'inline', children: { kind: 'leaf' } }
-        }
+        first: node('First'),
+        second: node('Second')
       })
     )
-  ).toThrow('Unexpected literal in Kotlin payload')
+  ).toThrow('Duplicate Kotlin payload type: Message')
+
+  expect(() =>
+    kotlinNodes(
+      'example',
+      nodeModule({
+        value: { schema: schema('Text', { kind: 'string' }), structure }
+      })
+    )
+  ).toThrow('Expected Kotlin payload record: Text')
+})
+
+test('Kotlin detects nested nullability through aliases', () => {
+  const module = contractModule([
+    schema('MaybeText', { kind: 'nullable', inner: { kind: 'string' } }),
+    schema(
+      'Options',
+      object({ text: { kind: 'nullable', inner: ref('MaybeText') } })
+    )
+  ])
+
+  expect(() => kotlinContracts('example', module)).toThrow(
+    'Nested nullable Kotlin type: MaybeText'
+  )
+})
+
+test('Kotlin rejects inline and named literals outside binary union tags', () => {
+  const fixed = { kind: 'literal', value: 'fixed' } as const
+
+  for (const badge of [
+    schema('Badge', object({ kind: fixed })),
+    schema('Badge', object({ kind: ref('Tag') }), [
+      { name: 'Tag', shape: fixed }
+    ])
+  ]) {
+    const module = nodeModule({
+      badge: {
+        schema: badge,
+        structure: { role: 'inline', children: { kind: 'leaf' } }
+      }
+    })
+
+    expect(() => kotlinNodes('plugins.custom', module)).toThrow(
+      'Unexpected literal in Kotlin payload'
+    )
+  }
 })
 
 test('enum values and collection limits are generated from contracts for host editors', () => {

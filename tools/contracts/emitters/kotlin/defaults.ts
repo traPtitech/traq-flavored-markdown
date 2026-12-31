@@ -1,73 +1,59 @@
-import {
-  type ContractField,
-  type ContractShape,
-  fieldPresence
-} from '../../model/ir.ts'
-import type { ContractModule } from '../../model/module.ts'
-import { enumName } from './names.ts'
-import { quote } from './types.ts'
+import { type ContractField, fieldPresence } from '../../model/ir.ts'
+import { quote } from './source.ts'
+import { type KotlinType, underlying } from './types.ts'
 
-export function kotlinInitializers(
-  module: ContractModule,
-  wireName: (name: string) => string,
-  ids: ReadonlySet<string>
-) {
-  function expression(
-    declared: ContractShape,
-    value: unknown,
-    field: string
-  ): string {
-    const { name, shape } = module.resolveType(declared)
-    if (name && ids.has(name)) return wireName(name) + '(' + String(value) + ')'
+function expression(
+  declared: KotlinType,
+  value: unknown,
+  field: string
+): string {
+  const type = underlying(declared)
 
-    if (name && (shape.kind === 'enum' || shape.kind === 'literal')) {
-      return wireName(name) + '.' + enumName(String(value))
+  switch (type.kind) {
+    case 'id':
+      return `${type.name}(${value})`
+    case 'enum': {
+      const entry = type.entries.find(entry => entry.key === value)
+      if (!entry) throw new Error('Unknown Kotlin enum default: ' + field)
+      return type.name + '.' + entry.name
     }
 
-    switch (shape.kind) {
-      case 'nullable':
-        return value === null ? 'null' : expression(shape.inner, value, field)
+    case 'nullable':
+      return value === null ? 'null' : expression(type.inner, value, field)
+    case 'literal':
+      return quote(String(value))
+    case 'scalar': {
+      if (type.name === 'String') return quote(String(value))
+      if (type.name !== 'Double') return String(value)
 
-      case 'string':
-      case 'literal':
-        return quote(String(value))
+      const literal = Object.is(value, -0) ? '-0' : String(value)
+      return /[.e]/i.test(literal) ? literal : literal + '.0'
+    }
 
-      case 'integer':
-      case 'boolean':
-        return String(value)
-
-      case 'number': {
-        const literal = Object.is(value, -0) ? '-0' : String(value)
-        return /[.e]/i.test(literal) ? literal : literal + '.0'
+    case 'list': {
+      if (!Array.isArray(value)) {
+        throw new Error('Expected list default: ' + field)
       }
 
-      case 'array': {
-        if (!Array.isArray(value)) {
-          throw new Error('Expected list default: ' + field)
-        }
+      if (!value.length) return 'emptyList()'
 
-        if (!value.length) return 'emptyList()'
-
-        const items = value.map(item => expression(shape.items, item, field))
-        return 'listOf(' + items.join(', ') + ')'
-      }
-
-      default:
-        throw new Error('Unsupported Kotlin default: ' + field)
-    }
-  }
-
-  return (field: ContractField) => {
-    const presence = fieldPresence(field)
-    if (presence.kind === 'required') return undefined
-
-    if (presence.kind === 'defaulted') {
-      return expression(field.shape, presence.value, field.name)
+      const items = value.map(item => expression(type.inner, item, field))
+      return 'listOf(' + items.join(', ') + ')'
     }
 
-    const { shape } = module.resolveType(field.shape)
-    if (shape.kind === 'nullable') return 'null'
-
-    throw new Error('Optional Kotlin field needs a default: ' + field.name)
+    default:
+      throw new Error('Unsupported Kotlin default: ' + field)
   }
+}
+
+export function initializer(field: ContractField, type: KotlinType) {
+  const presence = fieldPresence(field)
+  if (presence.kind === 'required') return undefined
+
+  if (presence.kind === 'defaulted') {
+    return expression(type, presence.value, field.name)
+  }
+
+  if (underlying(type).kind === 'nullable') return 'null'
+  throw new Error('Optional Kotlin field needs a default: ' + field.name)
 }

@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 
-import { kotlinContracts } from '../emitters/kotlin/contracts.ts'
-import { payloadFields } from '../emitters/kotlin/payload.ts'
+import { kotlinContracts, kotlinNodes } from '../emitters/kotlin/contracts.ts'
 import { layout } from '../model/binary.ts'
 import type { ContractShape } from '../model/ir.ts'
 import { contractModule } from '../model/module.ts'
+import { nodeModule } from '../model/nodes.ts'
 import { parseOperationSchema, parseSchema } from '../model/read-schema.ts'
 import { expandSchema, inspectSchema } from '../model/schema.ts'
 import { object, operationSchema, ref, schema, uint } from './fixtures.ts'
@@ -360,7 +360,14 @@ test('the same discriminator drives Kotlin JSON, node payloads and binary layout
       { object: [['kind', { literal: 'success' }]] }
     ]
   })
-  expect(payloadFields(value, 'Result')).toContain('discriminator = "kind"')
+  const nodes = nodeModule({
+    response: {
+      schema: schema('Response', object({ result: ref('Result') }), [result]),
+      structure: { role: 'inline', children: { kind: 'leaf' } }
+    }
+  })
+
+  expect(kotlinNodes('example', nodes)).toContain('discriminator = "kind"')
   expect(kotlinContracts('test', contractModule([result]))).toContain(
     'JsonClassDiscriminator("kind")'
   )

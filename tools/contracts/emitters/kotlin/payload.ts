@@ -1,10 +1,12 @@
-import { type Shape } from '../../model/schema.ts'
 import type { NodeStructure } from '../../model/structure.ts'
 import { lines } from '../source.ts'
-import { enumName, kotlinIdentifier, typeName, variantClass } from './names.ts'
-import { indent, quote } from './types.ts'
+import type { KotlinPlan } from './plan.ts'
+import { indent, quote } from './source.ts'
+import { type KotlinField, type KotlinType, underlying } from './types.ts'
 
-export function children(rule: NodeStructure['children']): string {
+type KotlinNode = NonNullable<KotlinPlan['nodes']>[number]
+
+function children(rule: NodeStructure['children']): string {
   const list = (values: string[]) => `listOf(${values.map(quote).join(', ')})`
   switch (rule.kind) {
     case 'any':
@@ -20,69 +22,62 @@ export function children(rule: NodeStructure['children']): string {
   }
 }
 
-// A single description supplies typed accessors and constructors for snapshots
-// and runtime consumers. The SDK determines the order of fields in TFMB.
-export function payloadFields(
-  shape: Shape,
-  name = shape.name && typeName(shape.name)
-): string {
+function record(name: string, fields: KotlinField[]): string {
+  if (!fields.length) return `singleton(${name})`
+
+  if (fields.length === 1 && !name.includes('.')) {
+    const field = fields[0]!
+    return `immutableRecord(${quote(field.key)}, ${name}::${field.name}, ${payloadFields(field.type)}, ::${name})`
+  }
+
+  const args = fields
+    .map(field => `${field.name} = it[${field.key}Field]`)
+    .join(', ')
+
+  return lines(
+    `record<${name}>(immutable = true) {`,
+    indent(
+      lines(
+        fields.map(
+          field =>
+            `val ${field.key}Field = field(${quote(field.key)}, ${name}::${field.name}, ${payloadFields(field.type)})`
+        ),
+        `construct { ${name}(${args}) }`
+      )
+    ),
+    '}'
+  )
+}
+
+function payloadFields(type: KotlinType): string {
   const call = (fn: string, entries: string[]) =>
     lines(fn + '(', indent(lines(entries.map(entry => entry + ','))), ')')
+
+  const shape = underlying(type)
+  const { name } = shape
+
   switch (shape.kind) {
-    case 'string':
-      return 'StringShape'
-    case 'boolean':
-      return 'BooleanShape'
-    case 'integer':
-      return shape.max > 2147483647 ? 'LongShape' : 'IntShape'
-    case 'number':
-      return 'DoubleShape'
+    case 'scalar':
+      return name + 'Shape'
     case 'nullable':
       return `NullableShape(${payloadFields(shape.inner)})`
-    case 'array':
-      return `ListShape(${payloadFields(shape.items)})`
+    case 'list':
+      return `ListShape(${payloadFields(shape.inner)})`
     case 'enum':
-      if (!name) throw new Error('Expected named Kotlin enum')
+      if (shape.literal) throw new Error('Unexpected literal in Kotlin payload')
+
       return call(
         'Enumeration',
-        shape.values.map(v => `${quote(v)} to ${name}.${enumName(v)}`)
-      )
-    case 'object': {
-      if (!name) throw new Error('Expected named Kotlin payload')
-      const { fields } = shape
-      if (!fields.length) return `singleton(${name})`
-      if (fields.length === 1 && !name.includes('.')) {
-        const field = fields[0]!
-        return `immutableRecord(${quote(field.name)}, ${name}::${kotlinIdentifier(field.name)}, ${payloadFields(field.shape)}, ::${name})`
-      }
-
-      const args = fields
-        .map(f => `${kotlinIdentifier(f.name)} = it[${f.name}Field]`)
-        .join(', ')
-      return lines(
-        `record<${name}>(immutable = true) {`,
-        indent(
-          lines(
-            fields.map(
-              f =>
-                `val ${f.name}Field = field(${quote(f.name)}, ${name}::${kotlinIdentifier(f.name)}, ${payloadFields(f.shape)})`
-            ),
-            `construct { ${name}(${args}) }`
-          )
-        ),
-        '}'
-      )
-    }
-    case 'union': {
-      if (!name) throw new Error('Expected named Kotlin union')
-
-      const variants = shape.variants.map(({ tag, fields }) => {
-        const branch = payloadFields(
-          { kind: 'object', fields },
-          name + '.' + variantClass(tag)
+        shape.entries.map(
+          entry => `${quote(entry.key)} to ${name}.${entry.name}`
         )
-
-        return `${quote(tag)} to ${branch}`
+      )
+    case 'record':
+      return record(name, shape.fields)
+    case 'union': {
+      const variants = shape.variants.map(variant => {
+        const branch = record(name + '.' + variant.name, variant.fields)
+        return `${quote(variant.tag)} to ${branch}`
       })
 
       if (shape.discriminator !== 'type') {
@@ -92,6 +87,37 @@ export function payloadFields(
       return call(`Choice<${name}>`, variants)
     }
     case 'literal':
-      throw new Error('Unexpected literal in Kotlin payload')
+    case 'span':
+    case 'id':
+      throw new Error('Unexpected ' + shape.kind + ' in Kotlin payload')
   }
+}
+
+export function nodeBuilder({ kind, name, structure }: KotlinNode) {
+  const leaf = structure.children.kind === 'leaf'
+  const children = leaf
+    ? ''
+    : ', children: (DocumentBuilder.() -> Unit)? = null'
+
+  return lines(
+    `fun DocumentBuilder.node(span: Span, payload: ${name}${children}) =`,
+    `    node(${quote(kind)}, span, payload${leaf ? '' : ', children'})`
+  )
+}
+
+export function nodeSchema({
+  kind,
+  name,
+  structure,
+  record,
+  arity
+}: KotlinNode) {
+  return lines(
+    `    ${quote(kind)} to nodeDefinition<${name}>(${quote(structure.role)}, ${children(structure.children)},`,
+    indent(indent(`payload = ${payloadFields(record)},`)),
+    structure.parents &&
+      `        parents = listOf(${structure.parents.map(quote).join(', ')}),`,
+    arity && `        arity = { it.${arity}.size },`,
+    '    ),'
+  )
 }

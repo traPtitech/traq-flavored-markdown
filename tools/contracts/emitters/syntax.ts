@@ -2,7 +2,7 @@ import type { SyntaxContract } from '../model/syntax.ts'
 import { GoNames, fieldName } from './go/names.ts'
 import { goFile, goFragment } from './go/types.ts'
 import { enumName, kotlinIdentifier, packageName } from './kotlin/names.ts'
-import { indent, quote } from './kotlin/types.ts'
+import { indent, quote } from './kotlin/source.ts'
 import { block, lines, quoted, sections, sourceFile } from './source.ts'
 
 const header = '// Generated from Rust syntax declarations. Do not edit.'
