@@ -177,7 +177,8 @@ Run `cargo test -p markdown-contract-export --test conformance` to check
 [the shared wire cases](../tests/fixtures/contract-bindings.json) against
 Rust's serde implementation and verify the [exported fixture](../tests/fixtures/README.md).
 Run `bun run test:codegen` and `./gradlew :sdk:jvmTest` to exercise the same cases
-with TypeScript, Go and Kotlin bindings generated from that fixture.
+with TypeScript, Go and Kotlin bindings generated from that fixture. Run
+`bun run test:unit` for the TypeScript TFMB codec and wire identity checks.
 
 The [Kotlin integration tests](../tests/integration/kotlin/src/jvmTest/kotlin/CompatibilityTest.kt)
 check source spans, block and inline tree shapes and plain text with

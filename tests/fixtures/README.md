@@ -10,6 +10,12 @@ TypeScript, Go and Kotlin generate bindings from this snapshot. TypeScript
 preserves omission on the wire and applies defaults for comparison. Rust, Go
 and Kotlin round-trip the expanded values through their JSON serializers.
 
+The optional `tfmb` byte array stores a single `example.settings` node spanning
+the source `x`. Valid frames carry the expanded value. Rejected frames carry
+the full input so a decoder can check the layout separately from field bounds.
+All four languages reproduce the valid frames byte for byte. The TypeScript
+SDK tests the frame codec and the codegen suite tests the generated validators.
+
 After editing the Rust type, set `UPDATE_CONTRACT_FIXTURE=1` for a single run of
 `cargo test -p markdown-contract-export --test conformance` to refresh the snapshot.
 Review the diff against the independently maintained cases.

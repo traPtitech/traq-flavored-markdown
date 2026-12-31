@@ -15,6 +15,8 @@ import {
 } from '@traq-flavored-markdown/core/validation'
 import { expect, test } from 'bun:test'
 
+import cases from '../../../../../tests/fixtures/contract-bindings.json' with { type: 'json' }
+import exported from '../../../../../tests/fixtures/contract-schema.json' with { type: 'json' }
 import layouts from '../../../../../tests/fixtures/tfmb-layout.json' with { type: 'json' }
 import {
   header,
@@ -72,6 +74,28 @@ test('a runtime shares a lazy frame between the input and its validated view', (
   expect(() => first.encode('document', validated)).toThrow(
     expect.objectContaining({ code: 'invalid_document' })
   )
+})
+
+test('the exported layout carries shared settings values across TFMB frames', () => {
+  const layout = compileLayout(exported.document.payloadLayout)
+  const limits = { inputBytes: 4096, payloadBytes: 4096 }
+
+  for (const { name, input, expected, tfmb } of cases) {
+    if (!tfmb) continue
+
+    const bytes = Uint8Array.from(tfmb)
+    const flat = readDocument(bytes, layout, 'x')
+    expect(
+      flat.records.map(row => row.node.data),
+      name
+    ).toEqual([expected ?? input])
+
+    // The layout transports values. Generated node validators enforce the schema bounds.
+    if (expected === null) continue
+
+    const document = createDocument({ input: flat, schema: opaqueSchema })
+    expect(writeDocument(document, layout, limits), name).toEqual(bytes)
+  }
 })
 
 test.each(layouts)('TFMB layout: $name', ({ layout, sourceText, valid }) => {

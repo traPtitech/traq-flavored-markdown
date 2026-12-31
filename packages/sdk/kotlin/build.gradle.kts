@@ -46,4 +46,5 @@ kotlin {
 
 tasks.named<ProcessResources>("jvmTestProcessResources") {
     from(rootProject.file("tests/fixtures/contract-bindings.json"))
+    from(rootProject.file("tests/fixtures/contract-schema.json"))
 }

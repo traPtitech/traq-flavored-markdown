@@ -1,7 +1,15 @@
 use markdown_ast::{NodeData, NodeRole, NodeStructure};
-use markdown_contract_export::{ContractSchema, NodeExporter, Result};
+use markdown_contract_export::{ContractSchema, NodeExporter, ResolvedNodes, Result};
+use markdown_runtime_frame::Layout;
+use markdown_runtime_wire::{
+    binary::{ElementBudget, PayloadCodec, Reader, Writer},
+    document::{self, Encoding, Payload},
+};
 use schemars::{JsonSchema, generate::Contract};
-use serde::{Deserialize, Deserializer, Serialize, de::Error};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{DeserializeOwned, Error},
+};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -93,13 +101,18 @@ struct Case {
     name: String,
     input: Value,
     expected: Option<Value>,
+    tfmb: Option<Vec<u8>>,
+}
+
+fn cases() -> serde_json::Result<Vec<Case>> {
+    serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/contract-bindings.json"
+    ))
 }
 
 #[test]
 fn serde_matches_shared_cases() -> Result<()> {
-    let cases = include_str!("../../../../tests/fixtures/contract-bindings.json");
-
-    for case in serde_json::from_str::<Vec<Case>>(cases)? {
+    for case in cases()? {
         let decoded = serde_json::from_value::<Settings>(case.input);
         let Some(expected) = case.expected else {
             assert!(decoded.is_err(), "{}: {decoded:?}", case.name);
@@ -119,15 +132,82 @@ fn serde_matches_shared_cases() -> Result<()> {
     Ok(())
 }
 
+fn settings_nodes() -> Result<ResolvedNodes> {
+    let mut exporter = NodeExporter::default();
+    exporter.register::<Settings>("example", "example.settings")?;
+    exporter.finish()?.resolve()
+}
+
+fn read_payload<T: DeserializeOwned>(
+    layout: &Layout,
+    data: &[u8],
+) -> std::result::Result<T, markdown_runtime_wire::Error> {
+    let mut reader = Reader::new(data);
+    let value = layout.read(&mut reader, &mut ElementBudget::new(128))?;
+    reader.finish()?;
+    Ok(value)
+}
+
+#[test]
+fn tfmb_matches_shared_cases() -> Result<()> {
+    let nodes = settings_nodes()?;
+    let layout = &nodes.payload_layout()[0].1;
+
+    for case in cases()? {
+        let Some(bytes) = case.tfmb else {
+            assert!(case.expected.is_none(), "{}: missing frame", case.name);
+            continue;
+        };
+
+        let expected = case.expected.as_ref().unwrap_or(&case.input);
+        let decoded = document::decode(&bytes, 4096, |kind, data| {
+            assert_eq!(kind, 0);
+            let Payload::Inline(data) = data else {
+                panic!("expected inline settings")
+            };
+
+            // Check that a rejected frame carries the intended value before applying serde constraints.
+            let payload = read_payload::<Value>(layout, data).unwrap();
+            assert_eq!(&payload, expected, "{}", case.name);
+
+            let settings = read_payload::<Settings>(layout, data);
+            assert_eq!(settings.is_ok(), case.expected.is_some(), "{}", case.name);
+            Ok(settings?.into())
+        });
+
+        if case.expected.is_none() {
+            assert!(decoded.is_err(), "{}", case.name);
+            continue;
+        }
+
+        let document = decoded.unwrap_or_else(|err| panic!("{}: {err}", case.name));
+        let mut writer = Writer::new(4096);
+
+        document::write(&mut writer, &document, true, |writer, data, _| {
+            let settings = data.downcast_ref::<Settings>().unwrap();
+            assert_eq!(
+                &serde_json::to_value(settings).unwrap(),
+                expected,
+                "{}",
+                case.name
+            );
+            layout.write(writer, settings)?;
+
+            Ok(Encoding::Inline(0))
+        })?;
+
+        assert_eq!(writer.into_bytes(), bytes, "{}", case.name);
+    }
+
+    Ok(())
+}
+
 #[test]
 fn exported_contract_matches_host_fixture() -> Result<()> {
     let request = ContractSchema::of::<Settings>(Contract::Deserialize, "$.request", None)?;
-    let mut exporter = NodeExporter::default();
-    exporter.register::<Settings>("example", "example.settings")?;
-
     let contract = json!({
         "request": request,
-        "document": exporter.finish()?.resolve()?,
+        "document": settings_nodes()?,
     });
 
     let path =

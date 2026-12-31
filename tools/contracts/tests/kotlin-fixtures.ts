@@ -6,7 +6,7 @@ import { pluginSyntax } from '../emitters/syntax.ts'
 import { contractModule } from '../model/module.ts'
 import { nodeModule } from '../model/nodes.ts'
 import { parseSyntax } from '../model/syntax.ts'
-import { settings } from './conformance.ts'
+import { settings, nodes as settingsNodes } from './conformance.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
 
 const contracts = contractModule([
@@ -97,6 +97,11 @@ await mkdir(output, { recursive: true })
 await writeFile(
   path.join(output, 'GeneratedSettings.kt'),
   kotlinContracts('fixtures.shared', contractModule([settings]))
+)
+
+await writeFile(
+  path.join(output, 'GeneratedSettingsNodes.kt'),
+  kotlinNodes('fixtures.payload', nodeModule(settingsNodes))
 )
 
 await writeFile(

@@ -10,13 +10,16 @@ import { jsonObject, parseJson } from '../../infrastructure/json.ts'
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import { repositoryRoot } from '../../workspace/paths.ts'
 import { goContracts } from '../emitters/go/declarations.ts'
+import { goNodes } from '../emitters/go/nodes.ts'
 import { typescriptContracts } from '../emitters/typescript/declarations.ts'
+import { typescriptNodes } from '../emitters/typescript/nodes.ts'
 import { runCommand } from '../io/io.ts'
 import { fieldPresence } from '../model/ir.ts'
 import { contractModule } from '../model/module.ts'
-import { settings } from './conformance.ts'
+import { nodeModule } from '../model/nodes.ts'
+import { nodes, payloadLayout, settings } from './conformance.ts'
 import { writeModule } from './go-module.ts'
-import { loadValidator, typeErrors } from './validator.ts'
+import { loadGeneratedModule, loadValidator, typeErrors } from './validator.ts'
 
 test('TypeScript accepts the shared inputs and expanded defaults at compile time', async () => {
   const valid = cases.flatMap(({ input, expected }) =>
@@ -55,6 +58,30 @@ test('TypeScript validates the shared wire cases and preserves omitted fields', 
   }
 })
 
+test('TypeScript checks fully populated TFMB payloads against the serialized schema', async () => {
+  const generated = await loadGeneratedModule(
+    typescriptNodes(nodeModule(nodes))
+  )
+  const validate = generated.isKnownNode as (node: unknown) => boolean
+
+  for (const { name, input, expected, tfmb } of cases) {
+    if (!tfmb) continue
+
+    const node = { kind: 'example.settings', data: expected ?? input }
+    expect(validate(node), name).toBe(expected !== null)
+
+    if (expected) {
+      for (const field of Object.keys(expected)) {
+        const data = { ...expected } as Record<string, unknown>
+        delete data[field]
+        expect(validate({ ...node, data }), name + ' missing ' + field).toBe(
+          false
+        )
+      }
+    }
+  }
+})
+
 test('Go decodes and re-encodes the shared wire cases', async () => {
   await withTempDirectory('go-conformance-', async directory => {
     await writeModule(directory)
@@ -62,6 +89,16 @@ test('Go decodes and re-encodes the shared wire cases', async () => {
     await write(
       path.join(directory, 'settings.go'),
       goContracts('example', contractModule([settings]))
+    )
+
+    await write(
+      path.join(directory, 'nodes', 'nodes.go'),
+      goNodes(nodeModule(nodes))
+    )
+
+    await write(
+      path.join(directory, 'layout.json'),
+      JSON.stringify(payloadLayout)
     )
 
     await copyFile(
