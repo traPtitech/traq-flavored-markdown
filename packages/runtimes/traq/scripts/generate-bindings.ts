@@ -3,8 +3,8 @@ import path from 'node:path'
 import {
   goOperations,
   goSignatures
-} from '../../../../tools/contracts/emitters/go-abi.ts'
-import { kotlinContracts } from '../../../../tools/contracts/emitters/kotlin.ts'
+} from '../../../../tools/contracts/emitters/go/abi.ts'
+import { kotlinContracts } from '../../../../tools/contracts/emitters/kotlin/contracts.ts'
 import {
   block,
   lines,

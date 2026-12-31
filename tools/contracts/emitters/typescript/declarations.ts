@@ -1,7 +1,6 @@
-import { type ContractDefinition, type ContractShape } from '../model/ir.ts'
-import { type ContractModule } from '../model/module.ts'
-import { quoted as q } from '../model/schema.ts'
-import { block, lines } from './source.ts'
+import { type ContractDefinition, type ContractShape } from '../../model/ir.ts'
+import { type ContractModule } from '../../model/module.ts'
+import { block, lines, quoted } from '../source.ts'
 
 function description(text?: string): string {
   if (!text) return ''
@@ -32,10 +31,10 @@ function expression(contract: ContractShape): string {
       return 'number'
 
     case 'literal':
-      return q(contract.value)
+      return quoted(contract.value)
 
     case 'enum':
-      return contract.values.map(value => q(value)).join(' | ')
+      return contract.values.map(value => quoted(value)).join(' | ')
 
     case 'union':
       return contract.variants.map(expression).join(' | ')
@@ -54,7 +53,7 @@ function expression(contract: ContractShape): string {
               contract.fields.map(field =>
                 lines(
                   description(field.description),
-                  `${q(field.name)}${field.required ? '' : '?'}: ${expression(field.shape)};`
+                  `${quoted(field.name)}${field.required ? '' : '?'}: ${expression(field.shape)};`
                 )
               )
             )

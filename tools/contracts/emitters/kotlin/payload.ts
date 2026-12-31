@@ -1,13 +1,7 @@
-import { type Shape } from '../model/schema.ts'
-import type { NodeStructure } from '../model/structure.ts'
-import {
-  enumName,
-  indent,
-  quote,
-  typeName,
-  variantClass
-} from './kotlin-types.ts'
-import { lines } from './source.ts'
+import { type Shape } from '../../model/schema.ts'
+import type { NodeStructure } from '../../model/structure.ts'
+import { lines } from '../source.ts'
+import { enumName, indent, quote, typeName, variantClass } from './types.ts'
 
 export function children(rule: NodeStructure['children']): string {
   const list = (values: string[]) => `listOf(${values.map(quote).join(', ')})`

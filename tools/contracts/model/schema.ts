@@ -176,5 +176,3 @@ export function inspectSchema(schema: ResolvedSchema, path = schema.name) {
 export function expandSchema(schema: ResolvedSchema): Shape {
   return inspectSchema(schema).root
 }
-
-export const quoted = JSON.stringify

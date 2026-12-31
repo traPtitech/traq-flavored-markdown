@@ -1,14 +1,12 @@
-import {
-  emitGoDeclarations,
-  goFile
-} from '../../../../tools/contracts/emitters/go.ts'
+import { emitGoDeclarations } from '../../../../tools/contracts/emitters/go/declarations.ts'
+import { goFile } from '../../../../tools/contracts/emitters/go/types.ts'
 import {
   lines,
   sections,
   sourceFile
 } from '../../../../tools/contracts/emitters/source.ts'
-import { emitContractValidators } from '../../../../tools/contracts/emitters/typescript-validators.ts'
-import { emitTypeScriptDeclarations } from '../../../../tools/contracts/emitters/typescript.ts'
+import { emitTypeScriptDeclarations } from '../../../../tools/contracts/emitters/typescript/declarations.ts'
+import { emitContractValidators } from '../../../../tools/contracts/emitters/typescript/validators.ts'
 import { type ResolvedSchema } from '../../../../tools/contracts/model/ir.ts'
 import { contractModule } from '../../../../tools/contracts/model/module.ts'
 

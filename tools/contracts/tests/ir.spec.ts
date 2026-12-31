@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { payloadFields } from '../emitters/kotlin-payload.ts'
-import { kotlinContracts } from '../emitters/kotlin.ts'
+import { kotlinContracts } from '../emitters/kotlin/contracts.ts'
+import { payloadFields } from '../emitters/kotlin/payload.ts'
 import { layout } from '../model/binary.ts'
 import { contractModule } from '../model/module.ts'
 import { parseOperationSchema, parseSchema } from '../model/read-schema.ts'

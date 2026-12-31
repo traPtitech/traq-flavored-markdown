@@ -1,6 +1,6 @@
-import { type ContractField, type ContractShape } from '../model/ir.ts'
-import { quoted as q } from '../model/schema.ts'
-import { fieldName } from './go-names.ts'
+import { type ContractField, type ContractShape } from '../../model/ir.ts'
+import { type Source, block, lines, quoted, sections } from '../source.ts'
+import { fieldName } from './names.ts'
 import {
   type GoContext,
   checked,
@@ -9,8 +9,7 @@ import {
   inlineFunction,
   optional,
   useImports
-} from './go-types.ts'
-import { type Source, block, lines, sections } from './source.ts'
+} from './types.ts'
 
 const decoderFunction = (type: string, ...body: Source[]) =>
   goFunction(`func(raw contract.Value, value *${type}) error`, body)
@@ -90,7 +89,7 @@ export function decoder(shape: ContractShape, context: GoContext): string {
       return decoderFunction(
         'string',
         checked('contract.Decode(raw, value)'),
-        `return contract.Enum(*value, ${choices.map(value => q(value)).join(', ')})`
+        `return contract.Enum(*value, ${choices.map(value => quoted(value)).join(', ')})`
       )
     }
 
@@ -123,7 +122,7 @@ export function decodeFields(
   const target = parenthesize ? `(${destination})` : destination
 
   const allowed = [...extraAllowed, ...value.map(field => field.name)].map(
-    name => q(name)
+    name => quoted(name)
   )
 
   return sections(
@@ -136,7 +135,7 @@ export function decodeFields(
       const decodeValue = (destination: string) =>
         checked(
           `(${decoder(field.shape, context)})(raw, &${destination})`,
-          `return fmt.Errorf("field %q: %w", ${q(field.name)}, err)`
+          `return fmt.Errorf("field %q: %w", ${quoted(field.name)}, err)`
         )
 
       const decode =
@@ -157,15 +156,15 @@ export function decodeFields(
               )
 
       const missing = field.required
-        ? `return fmt.Errorf("missing required field %q", ${q(field.name)})`
+        ? `return fmt.Errorf("missing required field %q", ${quoted(field.name)})`
         : Object.hasOwn(field, 'default')
           ? checked(
-              `(${decoder(field.shape, context)})(contract.JSON([]byte(${q(JSON.stringify(field.default))})), &${member})`
+              `(${decoder(field.shape, context)})(contract.JSON([]byte(${quoted(JSON.stringify(field.default))})), &${member})`
             )
           : ''
 
       return block(
-        `if raw, present := object.Lookup(${q(field.name)}); present {`,
+        `if raw, present := object.Lookup(${quoted(field.name)}); present {`,
         decode,
         missing ? block('} else {', missing) : '}'
       )

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { kotlinContracts } from '../emitters/kotlin.ts'
+import { kotlinContracts } from '../emitters/kotlin/contracts.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
 import { loadValidator } from './validator.ts'
 

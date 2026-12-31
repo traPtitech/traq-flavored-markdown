@@ -9,8 +9,10 @@ import {
 } from '../../workspace/generation/output-manifest.ts'
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import { repositoryRoot } from '../../workspace/paths.ts'
-import { goOperations } from '../emitters/go-abi.ts'
-import { emitGoDeclarations, goFile, goNodes } from '../emitters/go.ts'
+import { goOperations } from '../emitters/go/abi.ts'
+import { emitGoDeclarations } from '../emitters/go/declarations.ts'
+import { goNodes } from '../emitters/go/nodes.ts'
+import { goFile } from '../emitters/go/types.ts'
 import { runCommand } from '../io/io.ts'
 import {
   type ContractField,

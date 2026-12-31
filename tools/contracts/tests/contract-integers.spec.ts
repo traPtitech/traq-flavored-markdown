@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { goPayload } from '../emitters/go.ts'
+import { goPayload } from '../emitters/go/declarations.ts'
 import { parseSchema } from '../model/read-schema.ts'
 import { object, schema, uint } from './fixtures.ts'
 import { loadValidator } from './validator.ts'

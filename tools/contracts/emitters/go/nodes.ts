@@ -1,9 +1,9 @@
-import type { ContractShape } from '../model/ir.ts'
-import type { NodeModule } from '../model/nodes.ts'
-import { quoted as q } from '../model/schema.ts'
-import type { NodeStructure } from '../model/structure.ts'
-import { emitGoDeclarations } from './go-declarations.ts'
-import { fieldName } from './go-names.ts'
+import type { ContractShape } from '../../model/ir.ts'
+import type { NodeModule } from '../../model/nodes.ts'
+import type { NodeStructure } from '../../model/structure.ts'
+import { block, lines, quoted, sections } from '../source.ts'
+import { emitGoDeclarations } from './declarations.ts'
+import { fieldName } from './names.ts'
 import {
   goFile,
   goFragment,
@@ -11,8 +11,7 @@ import {
   inlineFunction,
   mergeGo,
   typeName
-} from './go-types.ts'
-import { block, lines, sections } from './source.ts'
+} from './types.ts'
 
 // Only these shapes are completely validated by the binary reader.
 function scalarDecoder(name: string, shape: ContractShape) {
@@ -35,7 +34,7 @@ function scalarDecoder(name: string, shape: ContractShape) {
 
   return goFunction(
     `func (p *${name}) DecodeScalar(key,value string) bool`,
-    `if key != ${q(field.name)} {return false}`,
+    `if key != ${quoted(field.name)} {return false}`,
     `p.${fieldName(field.name)}=value`,
     'return true'
   )
@@ -60,7 +59,7 @@ export function goNodes(module: NodeModule, packageName = 'nodes') {
         sections(
           nodes.map(({ kind, name, structure, shape }) =>
             sections(
-              `const ${name}Name = ${q(kind)}`,
+              `const ${name}Name = ${quoted(kind)}`,
               `func (*${name}) NodePayload() {}`,
               `func (*${name}) NodeKind() string { return ${name}Name }`,
               scalarDecoder(name, shape),
@@ -86,10 +85,10 @@ export function goNodes(module: NodeModule, packageName = 'nodes') {
 
 function goStructure(name: string, structure: NodeStructure) {
   const strings = (values: readonly string[]) =>
-    `[]string{${values.map(value => q(value)).join(',')}}`
+    `[]string{${values.map(value => quoted(value)).join(',')}}`
 
   const children = structure.children
-  const fields = [`Kind:${q(children.kind)}`]
+  const fields = [`Kind:${quoted(children.kind)}`]
 
   if ('roles' in children) {
     fields.push(
@@ -108,7 +107,7 @@ function goStructure(name: string, structure: NodeStructure) {
   if (children.kind === 'sequence') {
     fields.push(
       `Prefix:${strings(children.prefix)}`,
-      `Rest:${q(children.rest)}`,
+      `Rest:${quoted(children.rest)}`,
       `HasArity:${children.arityField !== undefined}`
     )
   }
@@ -120,7 +119,7 @@ function goStructure(name: string, structure: NodeStructure) {
   return sections(
     inlineFunction(
       `func (*${name}) NodeStructure() ast.NodeStructure`,
-      `ast.NodeStructure{Role:${q(structure.role)},${parents}Children:ast.ChildStructure{${fields.join(',')}}}`
+      `ast.NodeStructure{Role:${quoted(structure.role)},${parents}Children:ast.ChildStructure{${fields.join(',')}}}`
     ),
     children.kind === 'sequence' &&
       children.arityField !== undefined &&

@@ -1,8 +1,14 @@
-import { type ContractField, type ContractShape } from '../model/ir.ts'
-import { type ContractModule } from '../model/module.ts'
-import { quoted as q } from '../model/schema.ts'
-import { GoNames, fieldName, goIdentifier } from './go-names.ts'
-import { type Source, block, lines, sections, sourceFile } from './source.ts'
+import { type ContractField, type ContractShape } from '../../model/ir.ts'
+import { type ContractModule } from '../../model/module.ts'
+import {
+  type Source,
+  block,
+  lines,
+  quoted,
+  sections,
+  sourceFile
+} from '../source.ts'
+import { GoNames, fieldName, goIdentifier } from './names.ts'
 
 export const typeName = fieldName
 export function declarationName(name: string, context: GoContext) {
@@ -88,7 +94,7 @@ export const fields = (value: readonly ContractField[], context: GoContext) => {
   return lines(
     value.map(
       field =>
-        `${fieldName(field.name)} ${fieldType(field, context)} \`json:${q(
+        `${fieldName(field.name)} ${fieldType(field, context)} \`json:${quoted(
           field.name +
             (optional(field) &&
             field.shape.kind === 'nullable' &&
@@ -174,7 +180,7 @@ export function goFile(packageName: string, fragment: GoFragment) {
         'import (',
         lines(
           imports.map(([name, path]) =>
-            name === 'binding' ? 'binding ' + q(path) : q(path)
+            name === 'binding' ? 'binding ' + quoted(path) : quoted(path)
           )
         ),
         ')'

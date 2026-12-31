@@ -2,11 +2,18 @@ import {
   type ContractDefinition,
   type ContractShape,
   type ResolvedSchema
-} from '../model/ir.ts'
-import { type ContractModule, contractModule } from '../model/module.ts'
-import { quoted as q } from '../model/schema.ts'
-import { decodeFields, decoder } from './go-decode.ts'
-import { GoNames, enumName, fieldName } from './go-names.ts'
+} from '../../model/ir.ts'
+import { type ContractModule, contractModule } from '../../model/module.ts'
+import {
+  type Source,
+  block,
+  lines,
+  quoted,
+  sections,
+  sourceFile
+} from '../source.ts'
+import { decodeFields, decoder } from './decode.ts'
+import { GoNames, enumName, fieldName } from './names.ts'
 import {
   type GoContext,
   type GoFragment,
@@ -18,8 +25,7 @@ import {
   goType,
   typeName,
   useImports
-} from './go-types.ts'
-import { type Source, block, lines, sections, sourceFile } from './source.ts'
+} from './types.ts'
 
 function contractDecoder(name: string, ...body: Source[]) {
   return sections(
@@ -61,7 +67,7 @@ function enumDeclaration(name: string, values: string[], context: GoContext) {
     context.names.add(name + enumName(value))
   )
 
-  const choices = values.map(value => q(value)).join(', ')
+  const choices = values.map(value => quoted(value)).join(', ')
 
   return sections(
     `type ${name} string`,
@@ -69,7 +75,7 @@ function enumDeclaration(name: string, values: string[], context: GoContext) {
       'const (',
       lines(
         values.map(
-          (value, index) => `${constants[index]} ${name} = ${q(value)}`
+          (value, index) => `${constants[index]} ${name} = ${quoted(value)}`
         )
       ),
       ')'
@@ -119,7 +125,7 @@ function unionDeclaration(
     ),
     lines(
       'var tag string',
-      `tagValue, _ := object.Lookup(${q(discriminator)})`,
+      `tagValue, _ := object.Lookup(${quoted(discriminator)})`,
       checked('contract.Decode(tagValue, &tag)')
     ),
     block(
@@ -127,7 +133,7 @@ function unionDeclaration(
       sections(
         variants.map(variant =>
           lines(
-            `case ${q(variant.tag)}:`,
+            `case ${quoted(variant.tag)}:`,
             sections(
               `var decoded ${name}${variant.member}`,
               decodeFields(variant.fields, context, 'decoded', false, [
@@ -152,7 +158,7 @@ function unionDeclaration(
     'if count != 1 { return nil, fmt.Errorf("union requires exactly one variant") }',
     lines('var raw []byte', 'var err error'),
     variants.map(variant => {
-      const tagged = `struct { ${tagField} string \`json:"${discriminator}"\`; *${name}${variant.member} }{${tagField}: ${q(variant.tag)}, ${name}${variant.member}: value.${variant.member}}`
+      const tagged = `struct { ${tagField} string \`json:"${discriminator}"\`; *${name}${variant.member} }{${tagField}: ${quoted(variant.tag)}, ${name}${variant.member}: value.${variant.member}}`
 
       return `if value.${variant.member} != nil { raw, err = json.Marshal(${tagged}) }`
     }),
@@ -303,7 +309,7 @@ export function goPayload(wireName: string, schema: ResolvedSchema) {
 
   return emitFragment(contractModule([schema]), context =>
     sourceFile(
-      'const ' + name + 'Name = ' + q(wireName),
+      'const ' + name + 'Name = ' + quoted(wireName),
       emitGoDefinition(schema, context),
       'func (*' + name + ') NodePayload() {}'
     )

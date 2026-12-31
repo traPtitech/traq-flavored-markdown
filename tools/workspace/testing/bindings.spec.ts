@@ -17,7 +17,7 @@ import {
   readProjectionContract,
   validateProjectionRoles
 } from '../../../packages/sdk/scripts/projection-contract.js'
-import { goPayload } from '../../contracts/emitters/go.js'
+import { goPayload } from '../../contracts/emitters/go/declarations.js'
 import type { ResolvedSchema } from '../../contracts/model/ir.js'
 import { parseArtifactManifest } from '../../contracts/model/manifest.js'
 import { nodeModule } from '../../contracts/model/nodes.js'

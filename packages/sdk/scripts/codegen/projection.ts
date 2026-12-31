@@ -1,4 +1,4 @@
-import { goOperationRoles } from '../../../../tools/contracts/emitters/go-abi.ts'
+import { goOperationRoles } from '../../../../tools/contracts/emitters/go/abi.ts'
 import { sourceFile } from '../../../../tools/contracts/emitters/source.ts'
 import type { OutputManifest } from '../../../../tools/workspace/generation/output-manifest.ts'
 import { kotlinSource } from '../../../../tools/workspace/paths.ts'

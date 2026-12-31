@@ -1,6 +1,6 @@
-import { type ContractField, type ContractShape } from '../model/ir.ts'
-import { type VariantFields } from '../model/schema.ts'
-import { lines, sections } from './source.ts'
+import { type ContractField, type ContractShape } from '../../model/ir.ts'
+import { type VariantFields } from '../../model/schema.ts'
+import { lines, sections } from '../source.ts'
 
 export const quote = (value: string) =>
   JSON.stringify(value).replaceAll('$', '\\$')

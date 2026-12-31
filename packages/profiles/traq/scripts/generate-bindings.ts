@@ -1,4 +1,4 @@
-import { quote as kotlinQuote } from '../../../../tools/contracts/emitters/kotlin-types.ts'
+import { quote as kotlinQuote } from '../../../../tools/contracts/emitters/kotlin/types.ts'
 import {
   lines,
   sourceFile

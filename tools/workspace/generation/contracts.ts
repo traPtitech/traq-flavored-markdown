@@ -1,15 +1,15 @@
 import path from 'node:path'
 
 import { goFrame } from '../../contracts/emitters/frame.ts'
-import { goNodes } from '../../contracts/emitters/go.ts'
-import { kotlinNodes } from '../../contracts/emitters/kotlin.ts'
+import { goNodes } from '../../contracts/emitters/go/nodes.ts'
+import { kotlinNodes } from '../../contracts/emitters/kotlin/contracts.ts'
 import {
   goLimits,
   kotlinLimits,
   tsLimits
 } from '../../contracts/emitters/limits.ts'
-import { typescriptNodes } from '../../contracts/emitters/nodes.ts'
 import { pluginSyntax } from '../../contracts/emitters/syntax.ts'
+import { typescriptNodes } from '../../contracts/emitters/typescript/nodes.ts'
 import { readManifest, runCommand } from '../../contracts/io/io.ts'
 import {
   type ContractPackage,

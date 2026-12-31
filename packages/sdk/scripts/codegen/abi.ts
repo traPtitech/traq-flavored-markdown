@@ -1,22 +1,22 @@
 import {
   goOperations,
   goSignatures
-} from '../../../../tools/contracts/emitters/go-abi.ts'
-import { enumName } from '../../../../tools/contracts/emitters/go-names.ts'
+} from '../../../../tools/contracts/emitters/go/abi.ts'
+import { emitGoDeclarations } from '../../../../tools/contracts/emitters/go/declarations.ts'
+import { enumName } from '../../../../tools/contracts/emitters/go/names.ts'
 import {
-  emitGoDeclarations,
   goFile,
   goFragment,
   mergeGo
-} from '../../../../tools/contracts/emitters/go.ts'
+} from '../../../../tools/contracts/emitters/go/types.ts'
 import {
   block,
   lines,
   sections,
   sourceFile
 } from '../../../../tools/contracts/emitters/source.ts'
-import { emitContractValidators } from '../../../../tools/contracts/emitters/typescript-validators.ts'
-import { emitTypeScriptDeclarations } from '../../../../tools/contracts/emitters/typescript.ts'
+import { emitTypeScriptDeclarations } from '../../../../tools/contracts/emitters/typescript/declarations.ts'
+import { emitContractValidators } from '../../../../tools/contracts/emitters/typescript/validators.ts'
 import { parserProtocolId } from '../../../../tools/contracts/model/identity.ts'
 import {
   type ParserManifest,

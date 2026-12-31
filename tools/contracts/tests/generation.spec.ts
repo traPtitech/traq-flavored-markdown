@@ -4,10 +4,10 @@ import {
   arrayLimits,
   contractValues
 } from '../../../packages/plugins/traq/typescript/src/generated/nodes.js'
-import { goNodes } from '../emitters/go.ts'
-import { kotlinContracts, kotlinNodes } from '../emitters/kotlin.ts'
-import { typescriptNodes } from '../emitters/nodes.ts'
+import { goNodes } from '../emitters/go/nodes.ts'
+import { kotlinContracts, kotlinNodes } from '../emitters/kotlin/contracts.ts'
 import { pluginSyntax } from '../emitters/syntax.ts'
+import { typescriptNodes } from '../emitters/typescript/nodes.ts'
 import type { ContractShape } from '../model/ir.ts'
 import { nodeModule } from '../model/nodes.ts'
 import { parseSyntax } from '../model/syntax.ts'

@@ -1,9 +1,8 @@
-import { quoted } from '../model/schema.ts'
 import type { SyntaxContract } from '../model/syntax.ts'
-import { GoNames, fieldName } from './go-names.ts'
-import { goFile, goFragment } from './go-types.ts'
-import { enumName, indent, quote } from './kotlin-types.ts'
-import { block, lines, sections, sourceFile } from './source.ts'
+import { GoNames, fieldName } from './go/names.ts'
+import { goFile, goFragment } from './go/types.ts'
+import { enumName, indent, quote } from './kotlin/types.ts'
+import { block, lines, quoted, sections, sourceFile } from './source.ts'
 
 const header = '// Generated from Rust syntax declarations. Do not edit.'
 

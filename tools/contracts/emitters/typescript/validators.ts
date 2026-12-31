@@ -1,19 +1,23 @@
-import type { ContractShape } from '../model/ir.ts'
-import type { ContractModule } from '../model/module.ts'
-import type { NodeModule } from '../model/nodes.ts'
-import { quoted as q } from '../model/schema.ts'
-import { block, lines, sections, sourceFile } from './source.ts'
+import type { ContractShape } from '../../model/ir.ts'
+import type { ContractModule } from '../../model/module.ts'
+import type { NodeModule } from '../../model/nodes.ts'
+import { block, lines, quoted, sections, sourceFile } from '../source.ts'
 
-function expression(s: ContractShape, module: ContractModule): string {
-  const validator = (shape: ContractShape) => expression(shape, module)
-  if (s.kind === 'reference') return 'validate' + s.name
+function expression(shape: ContractShape, module: ContractModule): string {
+  const validator = (nested: ContractShape) => expression(nested, module)
 
-  if (s.kind === 'string') {
-    if (s.minLength === undefined && s.maxLength === undefined) return 'string'
+  if (shape.kind === 'reference') return 'validate' + shape.name
+
+  if (shape.kind === 'string') {
+    if (shape.minLength === undefined && shape.maxLength === undefined) {
+      return 'string'
+    }
 
     const bounds = [
-      ...(s.minLength !== undefined ? [`length >= ${s.minLength}`] : []),
-      ...(s.maxLength !== undefined ? [`length <= ${s.maxLength}`] : [])
+      ...(shape.minLength !== undefined
+        ? [`length >= ${shape.minLength}`]
+        : []),
+      ...(shape.maxLength !== undefined ? [`length <= ${shape.maxLength}`] : [])
     ]
 
     return block(
@@ -36,54 +40,54 @@ function expression(s: ContractShape, module: ContractModule): string {
     )
   }
 
-  if (s.kind === 'boolean') return s.kind
+  if (shape.kind === 'boolean') return shape.kind
 
-  if (s.kind === 'integer') {
-    return `(value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= ${s.min} && value <= ${s.max}`
+  if (shape.kind === 'integer') {
+    return `(value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= ${shape.min} && value <= ${shape.max}`
   }
 
-  if (s.kind === 'number') {
-    return `(value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= ${s.min} && value <= ${s.max}`
+  if (shape.kind === 'number') {
+    return `(value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= ${shape.min} && value <= ${shape.max}`
   }
 
-  if (s.kind === 'enum') {
-    return 'oneOf(' + s.values.map(v => q(v)).join(',') + ')'
+  if (shape.kind === 'enum') {
+    return 'oneOf(' + shape.values.map(value => quoted(value)).join(',') + ')'
   }
 
-  if (s.kind === 'literal') return 'oneOf(' + q(s.value) + ')'
+  if (shape.kind === 'literal') return 'oneOf(' + quoted(shape.value) + ')'
 
-  if (s.kind === 'union') {
+  if (shape.kind === 'union') {
     const variants = module
-      .variants(s)
-      .map(({ tag, shape }) => '[' + q(tag) + ',' + validator(shape) + ']')
+      .variants(shape)
+      .map(({ tag, shape: branch }) => `[${quoted(tag)},${validator(branch)}]`)
 
-    return (
-      'taggedUnion(' + q(s.discriminator) + ',[' + variants.join(',') + '])'
-    )
+    return `taggedUnion(${quoted(shape.discriminator)},[${variants.join(',')}])`
   }
 
-  if (s.kind === 'nullable') return 'nullable(' + validator(s.inner) + ')'
+  if (shape.kind === 'nullable') {
+    return `nullable(${validator(shape.inner)})`
+  }
 
-  if (s.kind === 'array') {
-    const args = [validator(s.items)]
+  if (shape.kind === 'array') {
+    const args = [validator(shape.items)]
 
-    if (s.minItems !== undefined || s.maxItems !== undefined) {
-      args.push(String(s.minItems ?? 0))
+    if (shape.minItems !== undefined || shape.maxItems !== undefined) {
+      args.push(String(shape.minItems ?? 0))
     }
 
-    if (s.maxItems !== undefined) args.push(String(s.maxItems))
+    if (shape.maxItems !== undefined) args.push(String(shape.maxItems))
     return `arrayOf(${args.join(', ')})`
   }
 
-  if (s.kind === 'object') {
+  if (shape.kind === 'object') {
     const fields = (required: boolean) =>
       '{' +
-      s.fields
-        .filter(f => f.required === required)
-        .map(({ name, shape }) => {
+      shape.fields
+        .filter(field => field.required === required)
+        .map(({ name, shape: field }) => {
           // A literal __proto__ key would set the validator record's prototype.
-          const key = name === '__proto__' ? `[${q(name)}]` : q(name)
-          return `${key}:${validator(shape)}`
+          const key = name === '__proto__' ? `[${quoted(name)}]` : quoted(name)
+          return `${key}:${validator(field)}`
         })
         .join(',') +
       '}'
@@ -114,7 +118,7 @@ export function emitContractValidators(
   })
 
   return sections(
-    `import {recordOf,taggedUnion,string,boolean,nullable,oneOf,arrayOf} from ${q(fieldsImport)}`,
+    `import {recordOf,taggedUnion,string,boolean,nullable,oneOf,arrayOf} from ${quoted(fieldsImport)}`,
     validators
   )
 }
@@ -134,13 +138,13 @@ export function emitNodeValidators(module: NodeModule) {
         new Set(Object.keys(names))
       )
     ),
-    `export const names = Object.freeze(${q(names)} as const)`,
+    `export const names = Object.freeze(${quoted(names)} as const)`,
     block(
       'export const definitions = Object.freeze({',
       lines(
         module.nodes.map(({ schema, structure }) => {
           const name = schema.name
-          return `${name}: defineNode({ kind: names.${name}, data: validate${name}, structure: ${q(structure)} }),`
+          return `${name}: defineNode({ kind: names.${name}, data: validate${name}, structure: ${quoted(structure)} }),`
         })
       ),
       '})'

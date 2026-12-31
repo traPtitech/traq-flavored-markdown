@@ -4,7 +4,7 @@ import {
   kotlinFrame,
   tsFrame
 } from '../../../tools/contracts/emitters/frame.ts'
-import { kotlinContracts } from '../../../tools/contracts/emitters/kotlin.ts'
+import { kotlinContracts } from '../../../tools/contracts/emitters/kotlin/contracts.ts'
 import { readManifest } from '../../../tools/contracts/io/io.ts'
 import {
   type ParserManifest,

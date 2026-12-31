@@ -2,8 +2,8 @@ import type {
   Operation,
   OperationRole,
   ParserManifest
-} from '../model/manifest.ts'
-import { GoNames } from './go-names.ts'
+} from '../../model/manifest.ts'
+import { GoNames } from './names.ts'
 
 const strings = (values: string[]) =>
   `[]string{${values.map(value => JSON.stringify(value)).join(',')}}`

@@ -1,8 +1,7 @@
-import type { NodeModule } from '../model/nodes.ts'
-import { quoted as q } from '../model/schema.ts'
-import { block, lines, sections, sourceFile } from './source.ts'
-import { emitNodeValidators } from './typescript-validators.ts'
-import { emitTypeScriptDeclarations } from './typescript.ts'
+import type { NodeModule } from '../../model/nodes.ts'
+import { block, lines, quoted, sections, sourceFile } from '../source.ts'
+import { emitTypeScriptDeclarations } from './declarations.ts'
+import { emitNodeValidators } from './validators.ts'
 
 export function typescriptNodes(module: NodeModule) {
   const types = emitTypeScriptDeclarations(module)
@@ -12,7 +11,7 @@ export function typescriptNodes(module: NodeModule) {
   for (const [name, contract] of module.definitions) {
     if (contract.shape.kind === 'enum') {
       values.push(
-        `${q(name)}: Object.freeze([${contract.shape.values.map(value => q(value)).join(', ')}] as const)`
+        `${quoted(name)}: Object.freeze([${contract.shape.values.map(value => quoted(value)).join(', ')}] as const)`
       )
     }
 
@@ -27,12 +26,14 @@ export function typescriptNodes(module: NodeModule) {
         }
 
         return [
-          `${q(field.name)}: Object.freeze(${JSON.stringify({ minItems: shape.minItems, maxItems: shape.maxItems })})`
+          `${quoted(field.name)}: Object.freeze(${JSON.stringify({ minItems: shape.minItems, maxItems: shape.maxItems })})`
         ]
       })
 
       if (fields.length) {
-        arrayLimits.push(`${q(name)}: Object.freeze({${fields.join(', ')}})`)
+        arrayLimits.push(
+          `${quoted(name)}: Object.freeze({${fields.join(', ')}})`
+        )
       }
     }
   }
@@ -48,7 +49,8 @@ export function typescriptNodes(module: NodeModule) {
       'export type NodeVariant =',
       lines(
         module.nodes.map(
-          ({ kind, schema }) => ` | { kind: ${q(kind)}; data: ${schema.name} }`
+          ({ kind, schema }) =>
+            ` | { kind: ${quoted(kind)}; data: ${schema.name} }`
         )
       ),
       ';'
