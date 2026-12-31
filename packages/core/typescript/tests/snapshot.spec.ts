@@ -11,6 +11,8 @@ import {
 } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
+import limitFixture from '../../../../tests/fixtures/document-limits.json' with { type: 'json' }
+
 const opaqueSchema = createDocumentSchema().withUnknownNodes()
 
 const node = (start = 0, end = 0) => ({
@@ -49,6 +51,52 @@ test('flat snapshots reuse validated text and still enforce each document limit'
     'new'
   )
   expect(text.text).toBe('猫😀')
+})
+
+test('document limits report the shared resource and failure location', () => {
+  const { document, usage, failures } = limitFixture
+  const { children, ...root } = document.children[0]!
+  const flat = new FlatInput(document.source, [
+    { node: root, parent: -1, end: 1 + children.length },
+    ...children.map((node, index) => ({ node, parent: 0, end: index + 2 }))
+  ])
+  const keys: Record<string, keyof DocumentLimits> = {
+    source_bytes: 'sourceBytes',
+    payload_bytes: 'payloadBytes',
+    nodes: 'nodes',
+    depth: 'depth'
+  }
+
+  for (const input of [document, flat]) {
+    const build = (limits: DocumentLimits) =>
+      createDocument({ input, schema: opaqueSchema, limits })
+    const snapshot = build(usage)
+
+    for (const failure of failures) {
+      const { resource, limit, actual } = failure
+      const limits = { ...usage, [keys[resource]!]: limit }
+      const location =
+        input === flat ? failure.location : (failure.tree ?? failure.location)
+      const expected = { code: 'resource_limit', resource, limit }
+      expect(() => build(limits)).toThrow(
+        expect.objectContaining({
+          ...expected,
+          actual: resource === 'payload_bytes' ? undefined : actual,
+          nodePath: location?.nodePath,
+          span: location?.span
+        })
+      )
+
+      expect(() => snapshot.withSchema(opaqueSchema, limits)).toThrow(
+        expect.objectContaining({
+          ...expected,
+          actual,
+          nodePath: undefined,
+          span: undefined
+        })
+      )
+    }
+  }
 })
 
 test('tree and flat readers share depth, node and cumulative payload budgets', () => {

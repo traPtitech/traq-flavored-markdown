@@ -4,7 +4,11 @@ import { documentLimits } from '../generated/limits.js'
 import { SourceText } from '../source.js'
 import type { Node, NodeVariant, Span } from '../tree.js'
 import { type DecodedDocument, FlatInput, type NodeInput } from './input.js'
-import { type DocumentLimits, readDocumentLimits } from './limits.js'
+import {
+  type DocumentLimits,
+  limitExceeded,
+  readDocumentLimits
+} from './limits.js'
 import {
   type InputSpan,
   type SiblingReader,
@@ -61,13 +65,12 @@ function payloadFailure(
   const detail = { path: cause.path, span, cause }
   const { reason } = cause
 
-  if (reason === 'bytes' || reason === 'depth' || reason === 'values') {
-    const message =
-      reason === 'bytes'
-        ? 'Document payload byte limit exceeded'
-        : cause.message
+  if (reason === 'bytes') {
+    limitExceeded('payload_bytes', limits.bytes, undefined, detail)
+  }
 
-    throw new DocumentValidationError(message, {
+  if (reason === 'depth' || reason === 'values') {
+    throw new DocumentValidationError(cause.message, {
       ...detail,
       resource: `payload_${reason}`,
       limit: limits[reason]
@@ -99,12 +102,7 @@ function snapshotSource(
   }
 
   if (!text || text.byteLength > limit) {
-    throw new DocumentValidationError('Document source byte limit', {
-      path: '$.source',
-      resource: 'source_bytes',
-      limit,
-      actual: text?.byteLength
-    })
+    limitExceeded('source_bytes', limit, text?.byteLength)
   }
 
   return text
@@ -183,22 +181,14 @@ export function snapshotDocument(
   ): readonly Node[] {
     if (!reader) return empty
 
-    if (stack.length >= bound.depth) {
-      throw new DocumentValidationError('Document depth limit', {
-        path,
-        resource: 'depth',
-        limit: bound.depth,
-        actual: stack.length + 1
-      })
-    }
-
     if (reader.reservation > remainingNodes) {
-      throw new DocumentValidationError('Document node limit', {
-        path,
-        resource: 'nodes',
-        limit: bound.nodes,
-        actual: bound.nodes - remainingNodes + reader.reservation
-      })
+      const actual = bound.nodes - remainingNodes + reader.reservation
+      limitExceeded(
+        'nodes',
+        bound.nodes,
+        actual,
+        parent < 0 ? undefined : { path, span }
+      )
     }
 
     remainingNodes -= reader.reservation
@@ -238,6 +228,13 @@ export function snapshotDocument(
       continue
     }
 
+    if (stack.length > bound.depth) {
+      limitExceeded('depth', bound.depth, stack.length, {
+        path,
+        span: hasNumericBounds(next.span) ? next.span : undefined
+      })
+    }
+
     const { identity, kind } = next
     if (typeof kind !== 'string') {
       throw new DocumentValidationError('Invalid document node', { path })
@@ -254,7 +251,8 @@ export function snapshotDocument(
 
     if (ids.has(identity)) {
       throw new DocumentValidationError('Document nodes must form a tree', {
-        path
+        path,
+        span
       })
     }
 
@@ -297,35 +295,18 @@ export function checkSnapshotLimits(
   const { source, records, payloadBytes, depth } = snapshot
 
   if (source.byteLength > bound.sourceBytes) {
-    throw new DocumentValidationError('Document source byte limit', {
-      path: '$.source',
-      resource: 'source_bytes',
-      limit: bound.sourceBytes,
-      actual: source.byteLength
-    })
+    limitExceeded('source_bytes', bound.sourceBytes, source.byteLength)
   }
 
   if (records.length > bound.nodes) {
-    throw new DocumentValidationError('Document node limit', {
-      resource: 'nodes',
-      limit: bound.nodes,
-      actual: records.length
-    })
+    limitExceeded('nodes', bound.nodes, records.length)
   }
 
   if (depth > bound.depth) {
-    throw new DocumentValidationError('Document depth limit', {
-      resource: 'depth',
-      limit: bound.depth,
-      actual: depth
-    })
+    limitExceeded('depth', bound.depth, depth)
   }
 
   if (payloadBytes > bound.payloadBytes) {
-    throw new DocumentValidationError('Document payload byte limit exceeded', {
-      resource: 'payload_bytes',
-      limit: bound.payloadBytes,
-      actual: payloadBytes
-    })
+    limitExceeded('payload_bytes', bound.payloadBytes, payloadBytes)
   }
 }
