@@ -7,38 +7,35 @@ import { dependencyGraph } from '../dependency-graph.ts'
 import type { NpmOwner } from '../descriptor.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { repositoryRoot } from '../paths.ts'
+import { workspaceTasks } from './plan.ts'
 import { runTasks } from './tasks.ts'
-import { readBuildGraph, workspaceTasks } from './workspace.ts'
+import { readBuildGraph } from './workspace.ts'
 
 test('selective builds generate only artifacts reachable from the requested package', async () => {
-  const { graph, styles } = await readBuildGraph()
+  const graph = await readBuildGraph()
   const calls: string[] = []
 
-  const tasks = workspaceTasks(
-    graph,
-    {
-      contracts: async name => {
-        calls.push(`contracts:${name}`)
-      },
-
-      prepare: async name => {
-        calls.push(`prepare:${name}`)
-      },
-
-      typescript: async name => {
-        calls.push(`typescript:${name}`)
-      },
-
-      styles: async name => {
-        calls.push(`styles:${name}`)
-      },
-
-      wasm: async () => {
-        calls.push('wasm:runtime-traq')
-      }
+  const tasks = workspaceTasks(graph, {
+    contracts: async name => {
+      calls.push(`contracts:${name}`)
     },
-    styles
-  )
+
+    prepare: async name => {
+      calls.push(`prepare:${name}`)
+    },
+
+    typescript: async name => {
+      calls.push(`typescript:${name}`)
+    },
+
+    styles: async name => {
+      calls.push(`styles:${name}`)
+    },
+
+    wasm: async () => {
+      calls.push('wasm:runtime-traq')
+    }
+  })
 
   await runTasks(tasks, ['build:core'])
   expect(calls).toEqual(['contracts:core', 'prepare:core', 'typescript:core'])
@@ -136,7 +133,11 @@ test('TypeScript builds follow package dependencies using committed bindings', a
     throw new Error('Unexpected artifact task')
   }
   const tasks = workspaceTasks(
-    graph,
+    {
+      ...graph,
+      styles: new Set(['editor-engine']),
+      bindings: new Set(['core', 'sdk'])
+    },
     {
       prepare: async () => {},
       typescript: async name => compiled.push(name),
@@ -144,7 +145,6 @@ test('TypeScript builds follow package dependencies using committed bindings', a
       styles: unexpected,
       wasm: unexpected
     },
-    new Set(['editor-engine']),
     'typescript'
   )
 

@@ -30,7 +30,7 @@ export function checkModuleCycles(
     dependencies.set(owner + '/' + file, imports)
   }
 
-  dependencyOrder(dependencies, 'module')
+  dependencyOrder(dependencies, 'module dependency')
 }
 
 export function validateTypescriptDependency(options: {

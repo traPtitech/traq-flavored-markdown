@@ -1,12 +1,13 @@
-type DependencyGraph<Name extends string> = {
+export type DependencyGraph<Name extends string> = {
   order: Name[]
   dependencies: ReadonlyMap<Name, ReadonlySet<Name>>
   allows(source: Name, destination: Name): boolean
 }
 
 export function dependencyOrder<Name extends string>(
-  dependencies: ReadonlyMap<Name, ReadonlySet<Name>>,
-  kind: 'package' | 'module'
+  dependencies: ReadonlyMap<Name, Iterable<Name>>,
+  kind: 'package dependency' | 'module dependency' | 'build task',
+  targets: Iterable<Name> = dependencies.keys()
 ): Name[] {
   const order: Name[] = []
   const active = new Set<Name>()
@@ -16,13 +17,13 @@ export function dependencyOrder<Name extends string>(
     if (active.has(name)) {
       const chain = [...active]
       const cycle = [...chain.slice(chain.indexOf(name)), name]
-      throw new Error(`Circular ${kind} dependency: ${cycle.join(' -> ')}`)
+      throw new Error(`Circular ${kind}: ${cycle.join(' -> ')}`)
     }
 
     if (visited.has(name)) return
 
     const required = dependencies.get(name)
-    if (!required) throw new Error(`Unknown ${kind} dependency: ${name}`)
+    if (!required) throw new Error(`Unknown ${kind}: ${name}`)
 
     active.add(name)
 
@@ -32,7 +33,7 @@ export function dependencyOrder<Name extends string>(
     order.push(name)
   }
 
-  for (const name of dependencies.keys()) visit(name)
+  for (const name of targets) visit(name)
 
   return order
 }
@@ -48,7 +49,7 @@ export function dependencyGraph<Name extends string>(
     dependencies.set(name, new Set(required))
   }
 
-  const order = dependencyOrder(dependencies, 'package')
+  const order = dependencyOrder(dependencies, 'package dependency')
 
   const closure = new Map<Name, Set<Name>>()
 

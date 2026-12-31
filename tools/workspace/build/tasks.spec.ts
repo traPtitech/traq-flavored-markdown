@@ -41,7 +41,22 @@ test('build tasks prepare shared prerequisites exactly once and detect cycles', 
   await runTasks(tasks, ['ts', 'wasm'])
   expect(completed).toEqual(['contracts', 'ts', 'wasm'])
   tasks.set('contracts', { dependencies: ['ts'], run: async () => {} })
-  await expect(runTasks(tasks, ['ts'])).rejects.toThrow('cycle')
+  await expect(runTasks(tasks, ['ts'])).rejects.toThrow('Circular build task')
+})
+
+test('unreachable cycles stay outside a selective build', async () => {
+  const completed: string[] = []
+  const tasks = new Map<string, Task>([
+    ['selected', { dependencies: ['compile'] }],
+    [
+      'compile',
+      { dependencies: [], run: async () => completed.push('compile') }
+    ],
+    ['unused', { dependencies: ['unused'] }]
+  ])
+
+  await runTasks(tasks, ['selected'])
+  expect(completed).toEqual(['compile'])
 })
 
 test('invalid targets and cycles fail before earlier tasks can clean dist', async () => {
