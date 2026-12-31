@@ -10,6 +10,7 @@ val generateContractFixtures =
         val contracts = rootProject.file("tools/contracts")
         val output = layout.buildDirectory.dir("generated/contractFixtures")
 
+        inputs.file(rootProject.file("tests/fixtures/contract-schema.json"))
         inputs.files(
             fileTree(contracts) {
                 include(

@@ -2,12 +2,17 @@
 
 Unmodified 652 examples from John MacFarlane’s [CommonMark 0.31.2 specification](https://spec.commonmark.org/0.31.2/spec.json), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). SHA-256: `d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20`.
 
-`contract-bindings.json` checks the TypeScript, Go and Kotlin bindings generated
-from [one settings contract](../../tools/contracts/tests/conformance.ts). Each
-case pairs an input object with its expected value after applying defaults.
-A null expectation marks a rejected input. TypeScript preserves omission when
-encoding and applies top-level defaults in the comparison. Go and Kotlin
-decode the input and round-trip it through their JSON serializers.
+`contract-bindings.json` pairs each input with its value after applying defaults.
+A null expectation marks a rejected input. Rust deserializes the cases with
+[the Settings type](../../tools/contracts/rust/tests/conformance.rs) and checks
+that `contract-schema.json` matches its request schema, node schema and TFMB layout.
+TypeScript, Go and Kotlin generate bindings from this snapshot. TypeScript
+preserves omission on the wire and applies defaults for comparison. Rust, Go
+and Kotlin round-trip the expanded values through their JSON serializers.
+
+After editing the Rust type, set `UPDATE_CONTRACT_FIXTURE=1` for a single run of
+`cargo test -p markdown-contract-export --test conformance` to refresh the snapshot.
+Review the diff against the independently maintained cases.
 
 `source-spans.json` tests BOM preservation, UTF-8 boundaries, slices and disjoint
 edits across Rust, TypeScript, Go and Kotlin.
