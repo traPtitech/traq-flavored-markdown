@@ -100,11 +100,14 @@ private state next to the implementation.
 ## Resource-specific suites
 
 `bun run test:typescript` runs the unit, assembly, codegen, workspace and Wasm
-suites, followed by the editor engine and Vue tests. The suite classifier
-in `tools/workspace/testing/suites.ts` uses include and exclude globs to declare
-the resources each suite needs. The runner checks that each discovered
-`.spec.ts` and `.test.ts` file belongs to exactly one suite, even for a
-single-suite run. Playwright owns the Vue demo's browser tests. Keep package-level
+suites, followed by the editor engine and Vue tests. The [suite definitions](../tools/workspace/testing/suites.ts)
+declare the resources each suite needs. The workspace and corpus runners
+classify every `.spec.ts`, `.test.ts`, `.spec.tsx` and `.test.tsx` file under
+`packages`, `tools`, `tests` and `examples` before running the selected suites.
+Each file must belong to exactly one group. Both Playwright projects share
+their file patterns with this inventory.
+
+Keep package-level
 tests next to the package implementation. Put tests that assemble public packages in `tests/integration/typescript` or
 `tests/integration/go`, and package installation probes in
 `tests/package-consumer`. Choose the TypeScript suite according to the

@@ -1,8 +1,10 @@
 import { defineConfig, devices } from '@playwright/test'
 
+import { vueBrowserPattern } from '../../../tests/support/browser-patterns.js'
+
 export default defineConfig({
   testDir: './browser-tests',
-  testMatch: '**/*.test.ts',
+  testMatch: vueBrowserPattern,
   workers: 2,
   retries: 0,
   use: {

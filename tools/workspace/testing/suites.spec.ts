@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test'
 
-import { discoverTests, suiteFor } from './suites.ts'
+import { withTempDirectory } from '../infrastructure/temp-directory.ts'
+import { corpusRoot, packageRoot } from '../paths.ts'
+import {
+  createClassifier,
+  discoverTests,
+  groupTests,
+  suiteFor
+} from './discovery.ts'
+import { type TestGroup, testGroups } from './suites.ts'
 
 test('test resources are explicit across owner, runtime, compiler, and workspace suites', () => {
   expect(
@@ -41,8 +49,10 @@ test('every current test declares exactly one resource suite', () => {
     expect(files.some(file => file.startsWith(root))).toBe(true)
   }
 
-  for (const file of files) {
-    expect(() => suiteFor(file)).not.toThrow()
+  const filesFor = groupTests(files)
+
+  for (const group of Object.keys(testGroups) as TestGroup[]) {
+    expect(filesFor(group).length).toBeGreaterThan(0)
   }
 })
 
@@ -63,7 +73,12 @@ test('editor test discovery separates jsdom projects from Playwright', () => {
     }
   }
 
-  expect(files.some(file => file.includes('/browser-tests/'))).toBe(false)
+  expect(suiteFor('packages/editor/vue/browser-tests/tasks.test.ts')).toBe(
+    'vue-browser'
+  )
+  expect(suiteFor('tests/browser/gallery.browser.spec.ts')).toBe('browser')
+  expect(suiteFor('tools/corpus/viewer/report.browser.spec.ts')).toBe('browser')
+  expect(suiteFor('tools/corpus/viewer/DiffTable.spec.tsx')).toBe('corpus')
   expect(() => suiteFor('packages/editor/vue/untracked.test.ts')).toThrow(
     'no resource suite'
   )
@@ -74,10 +89,50 @@ test('new unclassified tests and overlapping declarations fail visibly', () => {
     'no resource suite'
   )
 
-  expect(() =>
-    suiteFor('example.spec.ts', {
-      first: { include: ['*.spec.ts'] },
-      second: { include: ['example.spec.ts'] }
-    })
-  ).toThrow('multiple resource suites')
+  const classify = createClassifier({
+    first: { include: ['*.spec.ts'] },
+    second: { include: ['example.spec.ts'] }
+  })
+
+  expect(() => classify('example.spec.ts')).toThrow('multiple resource suites')
+})
+
+test('an unowned test fails even when its directory has another runner', async () => {
+  await withTempDirectory('test-inventory-', async root => {
+    const missing = 'tools/corpus/report/unknown.browser.spec.ts'
+    const unit = 'tools/workspace/testing/suites.spec.ts'
+    const widget = 'tools/corpus/viewer/widget.spec.tsx'
+
+    for (const file of [
+      unit,
+      widget,
+      missing,
+      'tools/dist/old.test.ts',
+      'packages/core/node_modules/dep/file.spec.ts'
+    ]) {
+      await Bun.write(root + '/' + file, '')
+    }
+
+    expect(discoverTests(root)).toEqual([missing, widget, unit])
+    expect(() => groupTests(discoverTests(root))).toThrow(missing)
+    expect(() => groupTests([unit])('corpus')).toThrow('Empty test suite')
+    expect(() =>
+      suiteFor('tests/integration/typescript/misplaced.test.tsx')
+    ).toThrow('no resource suite')
+  })
+})
+
+test('runner paths are relative to each test project on both platforms', () => {
+  const filesFor = groupTests([
+    'packages/editor/engine/typescript/tests/history.test.ts',
+    'tools/corpus/viewer/DiffTable.spec.tsx'
+  ])
+
+  expect(filesFor('editor', packageRoot('editor-engine'))).toEqual([
+    './typescript/tests/history.test.ts'
+  ])
+
+  expect(filesFor('corpus', corpusRoot)).toEqual([
+    './viewer/DiffTable.spec.tsx'
+  ])
 })

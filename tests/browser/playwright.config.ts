@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url'
 
 import { defineConfig } from '@playwright/test'
 
+import { browserTestPatterns } from '../support/browser-patterns.js'
+
 const localBrowser =
   process.platform === 'win32' && !process.env.CI
     ? [
@@ -13,10 +15,7 @@ const localBrowser =
 
 export default defineConfig({
   testDir: fileURLToPath(new URL('../..', import.meta.url)),
-  testMatch: [
-    'tests/browser/**/*.browser.spec.ts',
-    'tools/corpus/viewer/**/*.browser.spec.ts'
-  ],
+  testMatch: browserTestPatterns,
   outputDir: '../../test-results',
   fullyParallel: true,
   // Bound simultaneous Wasm initialization, as in the editor browser suite.
