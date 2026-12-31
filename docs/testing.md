@@ -43,16 +43,20 @@ reasoned `allow` when a shared file legitimately differs across build targets.
 
 [kotlin-tests]: ../packages/runtimes/traq/kotlin/README.md#build-and-test
 
-`check:package` packs each public npm package and checks its exports in
-isolation. It verifies declarations, AST parsing, HTML, CSS and the Wasm
-digest. The [standalone application](../tests/package-consumer/runtime-traq.ts)
+`check:package` installs each npm archive in isolation. The expected public
+paths live in [package-exports.ts](../tools/workspace/checks/package-exports.ts).
+Update these expectations alongside deliberate changes to package entry points.
+The consumers exercise declarations, AST parsing, HTML and CSS, and compare
+the Wasm digest with both the installed contract and the original build.
+The [standalone application](../tests/package-consumer/runtime-traq.ts)
 checks the bundled runtime members, output sharing and processor reuse. Its
 TypeScript file list must stay independent of the SPI entry points. Update the
 consumer alongside deliberate changes to the public runtime interface.
 See [Public API and runtime integration](public-api.md) for the API boundaries.
 
 A separate Vue consumer installs only `vue`,
-`@traq-flavored-markdown/traq` and `@traq-flavored-markdown/editor-vue` as
+`@traq-flavored-markdown/traq`, `@traq-flavored-markdown/editor-traq`
+and `@traq-flavored-markdown/editor-vue` as
 direct dependencies. It type-checks the component props and runs the editor
 with the bundled parser in Bun and Node.js.
 

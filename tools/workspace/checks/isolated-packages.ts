@@ -1,16 +1,13 @@
+import { deepStrictEqual } from 'node:assert'
 import path from 'node:path'
 
-import { jsonObject } from '../../infrastructure/json.ts'
 import { type NpmOwner } from '../descriptor.ts'
+import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
-import type { readNpmPackageGraph } from '../package-graph.ts'
+import type { NpmWorkspace } from '../package-graph.ts'
 import { repositoryRoot } from '../paths.ts'
-
-const optionalEntries = new Set([
-  '@traq-flavored-markdown/plugin-commonmark/highlight',
-  '@traq-flavored-markdown/plugin-extensions/math'
-])
+import { isolatedImports } from './package-exports.ts'
 
 export async function installPacked(
   directory: string,
@@ -36,12 +33,10 @@ export async function installPacked(
   )
 }
 
-type Workspace = Awaited<ReturnType<typeof readNpmPackageGraph>>
-
 async function checkInstalledDependencies(
   directory: string,
   owner: NpmOwner,
-  { graph, manifests }: Workspace
+  { graph, manifests }: NpmWorkspace
 ) {
   const excluded = graph.order
     .filter(other => !graph.allows(owner, other))
@@ -108,7 +103,7 @@ async function checkPortableConsumer(
 
 /** Each consumer declares one public package; npm resolves its actual peer graph. */
 export async function checkIsolatedPackages(
-  workspace: Workspace,
+  workspace: NpmWorkspace,
   overrides: Record<string, string>,
   compiler: string
 ) {
@@ -128,17 +123,19 @@ export async function checkIsolatedPackages(
         await checkPortableConsumer(directory, owner, compiler)
       }
 
-      const entries = Object.entries(
-        jsonObject(manifest.exports, manifest.name + '.exports')
+      const installed = await readPackageManifest(
+        path.join(directory, 'node_modules', manifest.name, 'package.json')
       )
-        .filter(
-          ([, value]) =>
-            value &&
-            typeof value === 'object' &&
-            ('import' in value || 'default' in value)
-        )
-        .map(([entry]) => manifest.name + (entry === '.' ? '' : entry.slice(1)))
-        .filter(entry => !optionalEntries.has(entry))
+
+      deepStrictEqual(installed.name, manifest.name)
+      deepStrictEqual(installed.version, manifest.version)
+      deepStrictEqual(
+        installed.exports,
+        manifest.exports,
+        owner + ': installed exports differ'
+      )
+
+      const entries = isolatedImports(owner, manifest.name)
 
       await Bun.write(
         path.join(directory, 'consumer.mjs'),

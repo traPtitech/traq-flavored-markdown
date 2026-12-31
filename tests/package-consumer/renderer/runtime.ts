@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises'
 
 import { createRenderer } from '@traq-flavored-markdown/core/renderer'
+import '@traq-flavored-markdown/plugin-commonmark/highlight'
 import { createHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import '@traq-flavored-markdown/plugin-extensions/math'
 import { v1 } from '@traq-flavored-markdown/profile-traq'
 import { createAst } from '@traq-flavored-markdown/sdk/spi'
 

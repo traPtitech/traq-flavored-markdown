@@ -2,6 +2,7 @@ import { isRecord, parseJson } from '../../infrastructure/json.ts'
 
 type PackedPackage = {
   name: string
+  version: string
   filename: string
   integrity: string
   files: { path: string }[]
@@ -20,6 +21,8 @@ export function readNpmPack(output: string, name: string): PackedPackage {
   if (
     !isRecord(packed) ||
     packed.name !== name ||
+    typeof packed.version !== 'string' ||
+    !packed.version ||
     typeof packed.filename !== 'string' ||
     !packed.filename ||
     !Array.isArray(packed.files)
@@ -40,5 +43,11 @@ export function readNpmPack(output: string, name: string): PackedPackage {
     return { path: file.path }
   })
 
-  return { name, filename: packed.filename, integrity: packed.integrity, files }
+  return {
+    name,
+    version: packed.version,
+    filename: packed.filename,
+    integrity: packed.integrity,
+    files
+  }
 }

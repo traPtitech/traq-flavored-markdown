@@ -6,6 +6,7 @@ const name = '@traq-flavored-markdown/core'
 
 const packed = {
   name,
+  version: '0.1.7',
   filename: 'traq-flavored-markdown-core-0.1.7.tgz',
   integrity: 'sha512-core',
   files: [{ path: 'dist/index.js' }]
@@ -47,6 +48,7 @@ test('rejects missing packages and incomplete pack metadata', () => {
     [other],
     { other },
     { [name]: { ...packed, name: 'other' } },
+    { [name]: { ...packed, version: null } },
     { [name]: { ...packed, filename: null } },
     { [name]: { ...packed, files: [{}] } }
   ]) {
