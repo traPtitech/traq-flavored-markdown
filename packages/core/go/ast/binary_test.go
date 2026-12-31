@@ -55,6 +55,27 @@ func TestChoiceUsesSharedLiteralAndPreservesIndices(t *testing.T) {
 	}
 }
 
+func TestVariantIndicesFollowDeclarationOrder(t *testing.T) {
+	layout, err := CompileLayout([]byte(`[["color",{"variants":["red","blue","green"]}]]`), LayoutOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	color := layout.kinds[0]
+	for i, tag := range []string{"red", "blue", "green"} {
+		encoded, err := color.write(nil, tag, &payloadBudget{})
+		if err != nil || !bytes.Equal(encoded, []byte{byte(i)}) {
+			t.Fatalf("encoding %q: %x, %v", tag, encoded, err)
+		}
+	}
+
+	for _, invalid := range []any{"unknown", 0, nil} {
+		if _, err := color.write(nil, invalid, &payloadBudget{}); err == nil {
+			t.Fatalf("accepted %v", invalid)
+		}
+	}
+}
+
 func TestLayoutRoundTrip(t *testing.T) {
 	l, err := CompileLayout([]byte(`[["commonmark.text",{"object":[["value","string"]]}],["custom",{"object":[["items",{"array":{"choice":[{"object":[["type",{"literal":"amount"}],["value","float"]]},{"object":[["type",{"literal":"flag"}],["value","boolean"]]}]}}],["size","uint"],["label",{"nullable":"string"}],["color",{"variants":["red","blue"]}]]}]]`), textLayout)
 	if err != nil {
@@ -127,7 +148,15 @@ func TestLayoutRoundTrip(t *testing.T) {
 }
 
 func TestInvalidLayouts(t *testing.T) {
-	for _, schema := range []string{`null`, `[["a","bool"]]`, `[["a","uint"],["a","string"]]`, `[["a",{"choice":[{}]}]]`, `[["a",{"object":[["x","uint"],["x","uint"]]}]]`} {
+	for _, schema := range []string{
+		`null`,
+		`[["a","bool"]]`,
+		`[["a","uint"],["a","string"]]`,
+		`[["a",{"choice":[{}]}]]`,
+		`[["a",{"object":[["x","uint"],["x","uint"]]}]]`,
+		`[["a",{"variants":["red","red"]}]]`,
+		`[["a",{"choice":[{"object":[["type",{"literal":"x"}]]},{"object":[["type",{"literal":"x"}]]}]}]]`,
+	} {
 		if _, err := CompileLayout([]byte(schema), LayoutOptions{}); err == nil {
 			t.Fatal(schema)
 		}

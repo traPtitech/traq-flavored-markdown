@@ -175,16 +175,17 @@ func compileField(schema any, depth int) (field, error) {
 				return field{}, malformed
 			}
 
-			seen := make(map[string]bool, len(list))
+			f.index = make(map[string]int, len(list))
+			f.variants = make([]string, len(list))
 
-			for _, item := range list {
+			for i, item := range list {
 				tag, ok := item.(string)
-				if !ok || seen[tag] {
+				if _, duplicate := f.index[tag]; !ok || duplicate {
 					return field{}, malformed
 				}
 
-				seen[tag] = true
-				f.variants = append(f.variants, tag)
+				f.index[tag] = i
+				f.variants[i] = tag
 			}
 		default:
 			return field{}, malformed
@@ -202,8 +203,7 @@ func compileChoice(schema any, depth int) (field, error) {
 		return field{}, malformed
 	}
 
-	choice := field{kind: "choice"}
-	seen := make(map[string]bool, len(items))
+	choice := field{kind: "choice", index: make(map[string]int, len(items))}
 
 	for _, item := range items {
 		branch, err := compileField(item, depth+1)
@@ -218,7 +218,7 @@ func compileChoice(schema any, depth int) (field, error) {
 				continue
 			}
 
-			if tag != "" || member.literal == "" || seen[member.literal] {
+			if tag != "" || member.literal == "" {
 				return field{}, malformed
 			}
 
@@ -230,12 +230,11 @@ func compileChoice(schema any, depth int) (field, error) {
 			tag = member.literal
 		}
 
-		if tag == "" {
+		if _, duplicate := choice.index[tag]; tag == "" || duplicate {
 			return field{}, malformed
 		}
 
-		seen[tag] = true
-		choice.variants = append(choice.variants, tag)
+		choice.index[tag] = len(choice.members)
 		choice.members = append(choice.members, branch)
 	}
 

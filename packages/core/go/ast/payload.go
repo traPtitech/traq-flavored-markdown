@@ -3,7 +3,6 @@ package ast
 import (
 	"encoding/binary"
 	"math"
-	"slices"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
@@ -106,7 +105,7 @@ func (f field) read(r *contract.BinaryReader, budget *payloadBudget) any {
 		return items
 	case "variants", "choice":
 		id := r.Uint()
-		if uint64(id) >= uint64(len(f.variants)) {
+		if uint64(id) >= uint64(len(f.index)) {
 			break
 		}
 
@@ -211,8 +210,8 @@ func (f field) write(out []byte, v any, budget *payloadBudget) ([]byte, error) {
 			tag, ok = value.(string)
 		}
 
-		index := slices.Index(f.variants, tag)
-		if !ok || index < 0 {
+		index, found := f.index[tag]
+		if !ok || !found {
 			break
 		}
 
