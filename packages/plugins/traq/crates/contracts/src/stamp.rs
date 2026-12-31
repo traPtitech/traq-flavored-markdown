@@ -1,6 +1,42 @@
 use serde::{Deserialize, Serialize};
 
-pub const MAX_STAMP_ANIMATIONS: usize = 5;
+#[markdown_definitions::constrained(range(min = 0, max = 16_777_215))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StampRgb(u32);
+
+#[markdown_definitions::constrained(range(min = 0, max = StampHue::MAX))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StampHue(u16);
+
+impl StampHue {
+    pub const TURN: u16 = 360;
+    const MAX: u16 = Self::TURN - 1;
+}
+
+#[markdown_definitions::constrained(range(min = 0.0, max = StampPercentage::MAX))]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StampPercentage(f64);
+
+impl StampPercentage {
+    pub const MAX: f64 = 100.0;
+}
+
+#[markdown_definitions::constrained(length(max = StampAnimations::MAX))]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StampAnimations(Vec<StampAnimation>);
+
+impl StampAnimations {
+    pub const MAX: usize = 5;
+
+    pub fn try_push(&mut self, animation: StampAnimation) -> Result<(), StampAnimation> {
+        if self.0.len() >= Self::MAX {
+            return Err(animation);
+        }
+
+        self.0.push(animation);
+        Ok(())
+    }
+}
 
 #[markdown_definitions::node(role = Inline)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -25,19 +61,15 @@ pub enum StampKind {
         name: String,
     },
     HexColor {
-        #[constraint(range(min = 0, max = 16_777_215))]
-        rgb: u32,
+        rgb: StampRgb,
     },
     HexRgbaColor {
         rgba: u32,
     },
     HslColor {
-        #[constraint(range(min = 0, max = 359))]
-        hue: u16,
-        #[constraint(range(min = 0.0, max = 100.0))]
-        saturation: f64,
-        #[constraint(range(min = 0.0, max = 100.0))]
-        lightness: f64,
+        hue: StampHue,
+        saturation: StampPercentage,
+        lightness: StampPercentage,
     },
 }
 
@@ -46,8 +78,7 @@ pub enum StampKind {
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StampEffects {
-    #[constraint(length(max = MAX_STAMP_ANIMATIONS))]
-    pub animations: Vec<StampAnimation>,
+    pub animations: StampAnimations,
     pub size: StampSize,
 }
 

@@ -3,7 +3,9 @@ use markdown_parser::grammar::SyntaxPlugin;
 use markdown_parser::rules::inline::InlineMatch;
 use markdown_parser::rules::inline::InlineRule;
 pub use markdown_traq_contracts::Stamp;
-use markdown_traq_contracts::{StampAnimation, StampEffects, StampKind, StampSize};
+use markdown_traq_contracts::{
+    StampAnimation, StampEffects, StampHue, StampKind, StampPercentage, StampSize,
+};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -44,17 +46,19 @@ fn parse_stamp(literal: &str) -> Option<Stamp> {
         let name = &inner[..end];
         let captures = HSL.captures(name)?;
 
+        let degrees = captures
+            .name("hue")?
+            .as_str()
+            .bytes()
+            .fold(0u16, |value, digit| {
+                (value * 10 + u16::from(digit - b'0')) % StampHue::TURN
+            });
+
         (
             StampKind::HslColor {
-                hue: captures
-                    .name("hue")?
-                    .as_str()
-                    .bytes()
-                    .fold(0u16, |value, digit| {
-                        (value * 10 + u16::from(digit - b'0')) % 360
-                    }),
-                saturation: percentage(captures.name("saturation")?.as_str()),
-                lightness: percentage(captures.name("lightness")?.as_str()),
+                hue: StampHue::try_from(degrees).ok()?,
+                saturation: percentage(captures.name("saturation")?.as_str())?,
+                lightness: percentage(captures.name("lightness")?.as_str())?,
             },
             &inner[end..],
         )
@@ -113,16 +117,19 @@ fn hex_color(name: &str) -> Option<StampKind> {
     };
 
     Some(if matches!(digits.len(), 3 | 6) {
-        StampKind::HexColor { rgb: value }
+        StampKind::HexColor {
+            rgb: value.try_into().ok()?,
+        }
     } else {
         StampKind::HexRgbaColor { rgba: value }
     })
 }
 
-fn percentage(decimal: &str) -> f64 {
+fn percentage(decimal: &str) -> Option<StampPercentage> {
     // CSS percentages clamp to this interval. Overflowing positive decimal
     // notation still has the same clamped meaning; the literal stays untouched.
-    decimal.parse::<f64>().unwrap_or(f64::INFINITY).min(100.0)
+    let value = decimal.parse::<f64>().unwrap_or(f64::INFINITY);
+    StampPercentage::try_from(value.min(StampPercentage::MAX)).ok()
 }
 
 fn parse_effects(suffix: &str) -> Option<StampEffects> {
@@ -147,12 +154,9 @@ fn parse_effects(suffix: &str) -> Option<StampEffects> {
 
                 effects
                     .animations
-                    .push(StampAnimation::from_name(canonical)?);
+                    .try_push(StampAnimation::from_name(canonical)?)
+                    .ok()?;
             }
-        }
-
-        if effects.animations.len() > markdown_traq_contracts::MAX_STAMP_ANIMATIONS {
-            return None;
         }
     }
 
@@ -173,13 +177,27 @@ pub fn plugin() -> &'static SyntaxPlugin {
 mod tests {
     use super::*;
 
+    fn hex(rgb: u32) -> StampKind {
+        StampKind::HexColor {
+            rgb: rgb.try_into().unwrap(),
+        }
+    }
+
+    fn hsl(hue: u16, saturation: f64, lightness: f64) -> StampKind {
+        StampKind::HslColor {
+            hue: hue.try_into().unwrap(),
+            saturation: saturation.try_into().unwrap(),
+            lightness: lightness.try_into().unwrap(),
+        }
+    }
+
     #[test]
     fn hex_colors_expand_short_notation_and_preserve_alpha() {
         for (digits, expected) in [
-            ("f00", StampKind::HexColor { rgb: 0xff0000 }),
-            ("0aF", StampKind::HexColor { rgb: 0x00aaff }),
-            ("123", StampKind::HexColor { rgb: 0x112233 }),
-            ("ff0000", StampKind::HexColor { rgb: 0xff0000 }),
+            ("f00", hex(0xff0000)),
+            ("0aF", hex(0x00aaff)),
+            ("123", hex(0x112233)),
+            ("ff0000", hex(0xff0000)),
             ("f008", StampKind::HexRgbaColor { rgba: 0xff000088 }),
             ("0aF0", StampKind::HexRgbaColor { rgba: 0x00aaff00 }),
             ("0000", StampKind::HexRgbaColor { rgba: 0 }),
@@ -193,7 +211,11 @@ mod tests {
 
             assert_eq!(stamp.kind, expected, "{literal}");
             assert_eq!(stamp.literal, literal);
-            assert_eq!(stamp.effects.animations, vec![StampAnimation::Rotate]);
+            assert_eq!(
+                stamp.effects.animations.as_inner(),
+                &[StampAnimation::Rotate]
+            );
+
             assert_eq!(stamp.effects.size, StampSize::Small);
         }
 
@@ -230,10 +252,7 @@ mod tests {
             }
         );
 
-        assert_eq!(
-            parse_stamp(":0x123456:").unwrap().kind,
-            StampKind::HexColor { rgb: 0x123456 }
-        );
+        assert_eq!(parse_stamp(":0x123456:").unwrap().kind, hex(0x123456));
 
         for name in ["foo0x123456", "0x1234567"] {
             assert_eq!(
@@ -244,11 +263,7 @@ mod tests {
 
         assert_eq!(
             parse_stamp(":hsl(0, 20.5%, 30%):").unwrap().kind,
-            StampKind::HslColor {
-                hue: 0,
-                saturation: 20.5,
-                lightness: 30.0
-            }
+            hsl(0, 20.5, 30.0)
         );
 
         assert!(parse_stamp(":foohsl(0, 20%, 30%):").is_none());
@@ -262,7 +277,9 @@ mod tests {
         assert_eq!(
             stamp.effects,
             StampEffects {
-                animations: vec![StampAnimation::Conga, StampAnimation::Rotate],
+                animations: vec![StampAnimation::Conga, StampAnimation::Rotate]
+                    .try_into()
+                    .unwrap(),
                 size: StampSize::Small
             }
         );
@@ -271,8 +288,9 @@ mod tests {
             parse_stamp(":hsl(0, 20%, 30%).rotate-inv:")
                 .unwrap()
                 .effects
-                .animations,
-            vec![StampAnimation::RotateInv]
+                .animations
+                .as_inner(),
+            &[StampAnimation::RotateInv]
         );
 
         for invalid in [
@@ -292,25 +310,11 @@ mod tests {
 
         assert_eq!(stamp.literal, literal);
 
-        assert_eq!(
-            stamp.kind,
-            StampKind::HslColor {
-                hue: 0,
-                saturation: 100.0,
-                lightness: 30.25
-            }
-        );
+        assert_eq!(stamp.kind, hsl(0, 100.0, 30.25));
 
         let huge = format!(":hsl({}, {}%, 0%):", "9".repeat(1000), "9".repeat(1000));
         let stamp = parse_stamp(&huge).unwrap();
 
-        assert_eq!(
-            stamp.kind,
-            StampKind::HslColor {
-                hue: 279,
-                saturation: 100.0,
-                lightness: 0.0
-            }
-        );
+        assert_eq!(stamp.kind, hsl(279, 100.0, 0.0));
     }
 }

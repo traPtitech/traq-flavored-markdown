@@ -29,7 +29,12 @@ fn stamp_parser_distinguishes_complete_colors_from_named_stamps() {
                 name: "0x1234567".into(),
             },
         ),
-        (":0x123456:", StampKind::HexColor { rgb: 0x123456 }),
+        (
+            ":0x123456:",
+            StampKind::HexColor {
+                rgb: 0x123456.try_into().unwrap(),
+            },
+        ),
     ] {
         let document = parser.parse_inline(source).unwrap();
 
