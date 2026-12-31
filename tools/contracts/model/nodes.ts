@@ -110,13 +110,30 @@ function structure(value: unknown, path: string): NodeStructure {
   return { ...placement, parents: parents.sort() }
 }
 
+export function assertNodeGroup(
+  group: string,
+  nodes: Readonly<Record<string, { group: string }>>
+) {
+  for (const [kind, node] of Object.entries(nodes)) {
+    if (node.group !== group) {
+      throw new Error(
+        `${kind}: expected ${group} contract group, got ${node.group}`
+      )
+    }
+
+    if (!kind.startsWith(group + '.')) {
+      throw new Error(`${kind}: expected ${group} wire namespace`)
+    }
+  }
+}
+
 export function parsePluginManifest(value: unknown, group: string) {
   const input = record(value, '$')
 
-  return {
-    ...parseNodeManifest(input),
-    syntax: parseSyntax(input.syntax, group)
-  }
+  const { nodes } = parseNodeManifest(input)
+  assertNodeGroup(group, nodes)
+
+  return { nodes, syntax: parseSyntax(input.syntax, group) }
 }
 
 export function parseNodeManifest(value: unknown): NodeManifest {

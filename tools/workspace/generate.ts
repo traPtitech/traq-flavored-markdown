@@ -1,8 +1,12 @@
 import path from 'node:path'
 
 import { planSdkBindings } from '../../packages/sdk/scripts/generate-bindings.ts'
-import { nodeGroups } from '../contracts/model/groups.ts'
-import { type NpmOwner, isNpmOwner, npmOwners } from './descriptor.ts'
+import {
+  type NpmOwner,
+  isNpmOwner,
+  npmOwners,
+  pluginOwners
+} from './descriptor.ts'
 import {
   planCoreContracts,
   planPluginContracts
@@ -36,7 +40,7 @@ const planners: Partial<Record<NpmOwner, BindingPlanner>> = {
   }
 }
 
-for (const { owner } of Object.values(nodeGroups)) {
+for (const owner of pluginOwners) {
   planners[owner] = () => planPluginContracts(owner)
 }
 

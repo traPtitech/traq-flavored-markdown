@@ -1,7 +1,25 @@
 import { expect, test } from 'bun:test'
 
 import { dependencyGraph } from './dependency-graph.ts'
+import { owners, pluginOwners, workspaceOwners } from './descriptor.ts'
 import { npmPackageGraph, readNpmPackageGraph } from './package-graph.ts'
+
+test('workspace ownership and plugin groups resolve unambiguously', () => {
+  const directories = new Set<string>()
+
+  for (const owner of workspaceOwners) {
+    const { directory, allows } = owners[owner]
+    expect(directories.has(directory)).toBe(false)
+    directories.add(directory)
+
+    for (const dependency of allows) {
+      expect(Object.hasOwn(owners, dependency)).toBe(true)
+    }
+  }
+
+  const groups = pluginOwners.map(owner => owners[owner].nodeGroup)
+  expect(new Set(groups).size).toBe(groups.length)
+})
 
 test('dependency order and ownership follow the manifest graph', async () => {
   const { graph } = await readNpmPackageGraph()
