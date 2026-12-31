@@ -9,6 +9,11 @@ import { parseOperationSchema, parseSchema } from '../model/read-schema.ts'
 import { expandSchema, inspectSchema } from '../model/schema.ts'
 import { object, operationSchema, ref, schema, uint } from './fixtures.ts'
 
+test('contract fields require a name before any language is selected', () => {
+  const empty = schema('Options', object({ '': { kind: 'string' } }))
+  expect(() => parseSchema(empty, '$')).toThrow('$.shape.fields[0].name')
+})
+
 test('request contracts retain omission, defaults, and named references', () => {
   const options = parseOperationSchema(
     operationSchema(

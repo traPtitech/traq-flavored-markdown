@@ -38,6 +38,7 @@ pub(crate) fn validate_nodes(nodes: &BTreeMap<String, NodeContract>) -> Result<(
 
     for (kind, node) in nodes {
         let path = format!("$.nodes.{kind}.schema");
+        node.structure.validate(&node.schema, kind)?;
         let module = groups.entry(&node.group).or_default();
         module.register(&path, &node.schema)?;
     }

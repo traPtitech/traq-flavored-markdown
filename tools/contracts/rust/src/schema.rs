@@ -134,6 +134,10 @@ impl<'a> Resolver<'a> {
         let mut fields = Vec::new();
 
         for (name, field) in properties.into_iter().flatten() {
+            if name.is_empty() {
+                return Err(format!("{path}.properties: empty field name").into());
+            }
+
             let path = format!("{path}.properties.{name}");
 
             fields.push(ContractField {

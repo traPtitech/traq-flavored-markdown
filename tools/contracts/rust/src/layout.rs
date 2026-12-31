@@ -47,11 +47,7 @@ impl ContractSchema {
 
         Ok(match shape {
             Shape::Reference { name } => {
-                let definition = self
-                    .definitions()
-                    .iter()
-                    .find(|item| item.name == *name)
-                    .expect("resolved local definition");
+                let definition = self.definition(name);
                 self.layout(&definition.shape, &format!("{path} -> {name}"), depth)?
             }
             Shape::Boolean => Layout::Boolean,

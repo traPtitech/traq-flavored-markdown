@@ -1,4 +1,13 @@
-import { boolean, integer, invalid, record, string, strings } from './input.ts'
+import {
+  boolean,
+  checkKeys,
+  integer,
+  invalid,
+  nonemptyString,
+  record,
+  string,
+  strings
+} from './input.ts'
 import type {
   ContractDefinition,
   ContractField,
@@ -7,16 +16,6 @@ import type {
   ResolvedSchema
 } from './ir.ts'
 import { inspectSchema } from './schema.ts'
-
-function checkKeys(
-  input: Record<string, unknown>,
-  path: string,
-  allowed: string[]
-) {
-  for (const key of Object.keys(input)) {
-    if (!allowed.includes(key)) invalid(path + '.' + key)
-  }
-}
 
 function array<T>(
   value: unknown,
@@ -51,7 +50,7 @@ function field(value: unknown, path: string): ContractField {
   ])
 
   return {
-    name: string(input.name, path + '.name'),
+    name: nonemptyString(input.name, path + '.name'),
     required: boolean(input.required, path + '.required'),
     shape: parseShape(input.shape, path + '.shape'),
     ...description(input, path),

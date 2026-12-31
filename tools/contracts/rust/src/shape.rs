@@ -20,6 +20,33 @@ impl ContractSchema {
     pub fn definitions(&self) -> &[ContractDefinition] {
         &self.definitions
     }
+
+    pub(crate) fn definition(&self, name: &str) -> &ContractDefinition {
+        std::iter::once(&self.root)
+            .chain(&self.definitions)
+            .find(|item| item.name == name)
+            .expect("resolved local definition")
+    }
+
+    pub(crate) fn required_field(&self, name: &str) -> Option<&ContractShape> {
+        let ContractShape::Object { fields } = self.target(&self.root.shape) else {
+            return None;
+        };
+
+        let field = fields
+            .iter()
+            .find(|field| field.name == name && field.required)?;
+
+        Some(self.target(&field.shape))
+    }
+
+    fn target<'a>(&'a self, mut shape: &'a ContractShape) -> &'a ContractShape {
+        while let ContractShape::Reference { name } = shape {
+            shape = &self.definition(name).shape;
+        }
+
+        shape
+    }
 }
 
 #[derive(Debug, PartialEq, Serialize)]
