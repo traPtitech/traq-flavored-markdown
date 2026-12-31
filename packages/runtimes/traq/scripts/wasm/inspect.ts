@@ -1,13 +1,8 @@
 import os from 'node:os'
-import path from 'node:path'
 
-import type { PayloadLayout } from '../../../../tools/contracts/model/binary.ts'
-import {
-  type ArtifactMetadata,
-  parseArtifactMetadata
-} from '../../../../tools/contracts/model/manifest.ts'
-import { runtimeTraqRoot } from '../../../../tools/workspace/paths.ts'
-import { processingExtensionName } from './processing-contract.ts'
+import type { PayloadLayout } from '../../../../../tools/contracts/model/binary.ts'
+import { parseArtifactMetadata } from '../../../../../tools/contracts/model/manifest.ts'
+import { processingExtensionName } from '../processing-contract.ts'
 
 export function assertNoHostPaths(bytes: Uint8Array, home = os.homedir()) {
   const binary = new TextDecoder().decode(bytes)
@@ -21,32 +16,18 @@ export function assertNoHostPaths(bytes: Uint8Array, home = os.homedir()) {
   }
 }
 
-type WasmAbi = {
-  exports: Record<string, { params: readonly unknown[] }>
+export type WasmAbi = {
+  exports: Record<
+    string,
+    { params: readonly string[]; results: readonly string[] }
+  >
   processingId: string
   payloadLayout?: PayloadLayout
 }
 
-async function bundledAbi(): Promise<WasmAbi> {
-  const { abiExports: parserExports } =
-    await import('../../../sdk/typescript/src/generated/abi.ts')
-  const { processingExtension } =
-    await import('../typescript/src/generated/abi.ts')
-  return {
-    exports: { ...parserExports, ...processingExtension.exports },
-    processingId: processingExtension.id
-  }
-}
-
-export async function readWasmMetadata(
-  bytes: Uint8Array,
-  abi?: WasmAbi
-): Promise<ArtifactMetadata> {
-  return (await inspectWasm(bytes, abi)).metadata
-}
-
-async function inspectWasm(bytes: Uint8Array, abi?: WasmAbi) {
-  const { exports: abiExports, processingId } = abi ?? (await bundledAbi())
+export async function inspectWasm(bytes: Uint8Array, abi: WasmAbi) {
+  assertNoHostPaths(bytes)
+  const { exports: abiExports, processingId } = abi
 
   const requiredExports = {
     memory: 'memory',
@@ -116,7 +97,7 @@ async function inspectWasm(bytes: Uint8Array, abi?: WasmAbi) {
 
   if (
     !Array.isArray(layout) ||
-    (abi?.payloadLayout && !Bun.deepEquals(layout, abi.payloadLayout))
+    (abi.payloadLayout && !Bun.deepEquals(layout, abi.payloadLayout))
   ) {
     throw new Error(
       'Wasm payload layout does not match the exported node contracts'
@@ -132,59 +113,16 @@ async function inspectWasm(bytes: Uint8Array, abi?: WasmAbi) {
   return { metadata, layout }
 }
 
-/** Check source identity and ABI without requiring host-specific Wasm bytes to match. */
-export async function assertBundledWasmMatches(
-  built: Uint8Array,
-  bundled: Uint8Array,
-  abi?: WasmAbi
-) {
-  const [current, committed] = await Promise.all([
-    inspectWasm(built, abi),
-    inspectWasm(bundled, abi)
-  ])
+export type WasmContract = Awaited<ReturnType<typeof inspectWasm>>
 
+/** Compiler-specific custom sections can change the bytes without changing the contract. */
+export function assertBundledWasmMatches(
+  current: WasmContract,
+  committed: WasmContract
+) {
   if (!Bun.deepEquals(current, committed)) {
     throw new Error(
       'Bundled Go Wasm contract is out of date; run bun run generate'
     )
   }
 }
-
-const compress = async (
-  format: CompressionFormat,
-  bytes: Uint8Array<ArrayBuffer>
-) =>
-  (
-    await new Response(
-      new Blob([bytes.buffer])
-        .stream()
-        .pipeThrough(new CompressionStream(format))
-    ).arrayBuffer()
-  ).byteLength
-
-export async function writeWasmContract() {
-  const bytes = await Bun.file(
-    path.join(runtimeTraqRoot, 'dist', 'parser.wasm')
-  ).bytes()
-
-  const metadata = await readWasmMetadata(bytes)
-
-  const contract = {
-    ...metadata,
-    sha256: new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
-    bytes: bytes.length,
-    gzipBytes: await compress('gzip', bytes),
-    brotliBytes: await compress('brotli' as CompressionFormat, bytes)
-  }
-
-  await Bun.write(
-    path.join(runtimeTraqRoot, 'dist', 'contract.json'),
-    JSON.stringify(contract, null, 2) + '\n'
-  )
-
-  console.log(
-    `Wasm contract ${contract.contractId}: ${contract.bytes} bytes, SHA-256 ${contract.sha256}`
-  )
-}
-
-if (Bun.main === Bun.fileURLToPath(import.meta.url)) await writeWasmContract()

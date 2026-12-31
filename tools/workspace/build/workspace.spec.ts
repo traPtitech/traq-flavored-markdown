@@ -35,10 +35,6 @@ test('selective builds generate only artifacts reachable from the requested pack
 
       wasm: async () => {
         calls.push('wasm:runtime-traq')
-      },
-
-      metadata: async () => {
-        calls.push('metadata:runtime-traq')
       }
     },
     styles
@@ -108,13 +104,19 @@ test('selective builds generate only artifacts reachable from the requested pack
   calls.length = 0
   await runTasks(tasks, ['build:runtime-traq'])
 
-  expect(calls.indexOf('wasm:runtime-traq')).toBeGreaterThan(
-    calls.indexOf('typescript:core')
-  )
+  expect(calls.filter(name => name === 'wasm:runtime-traq')).toHaveLength(1)
 
-  expect(calls.indexOf('metadata:runtime-traq')).toBeGreaterThan(
-    calls.indexOf('wasm:runtime-traq')
-  )
+  for (const prerequisite of [
+    'contracts:sdk',
+    'contracts:runtime-traq',
+    'prepare:runtime-traq',
+    'typescript:core'
+  ]) {
+    expect(calls).toContain(prerequisite)
+    expect(calls.indexOf('wasm:runtime-traq')).toBeGreaterThan(
+      calls.indexOf(prerequisite)
+    )
+  }
 
   expect(calls).toContain('styles:profile-traq')
   expect(calls).toContain('styles:runtime-traq')
@@ -140,8 +142,7 @@ test('TypeScript builds follow package dependencies using committed bindings', a
       typescript: async name => compiled.push(name),
       contracts: unexpected,
       styles: unexpected,
-      wasm: unexpected,
-      metadata: unexpected
+      wasm: unexpected
     },
     new Set(['editor-engine']),
     'typescript'

@@ -14,8 +14,8 @@ import {
   validateProjectionRoles
 } from '../../../../sdk/scripts/projection-contract.ts'
 import { processingContract } from '../processing-contract.ts'
-import { assertNoHostPaths, readWasmMetadata } from '../wasm-contract.ts'
 import { compileWasm } from './compile.ts'
+import { inspectWasm } from './inspect.ts'
 
 async function resolveBuildContract(contracts: string) {
   const [manifest, parser, projection] = await Promise.all([
@@ -46,23 +46,25 @@ async function resolveBuildContract(contracts: string) {
   return { manifest, protocolId, processingId }
 }
 
+export type WasmArtifact = Awaited<ReturnType<typeof buildWasm>>
+
 export async function buildWasm(contracts: string) {
   const { manifest, protocolId, processingId } =
     await resolveBuildContract(contracts)
+
   const bytes = await compileWasm({
     contractId: manifest.contractId,
     protocolId,
     processingId
   })
 
-  assertNoHostPaths(bytes)
-
   const abi = {
     exports: manifest.abi.exports,
     processingId,
     payloadLayout: manifest.payloadLayout
   }
-  const metadata = await readWasmMetadata(bytes, abi)
+  const contract = await inspectWasm(bytes, abi)
+  const { metadata } = contract
   if (
     metadata.contractId !== manifest.contractId ||
     metadata.protocolId !== protocolId ||
@@ -77,5 +79,5 @@ export async function buildWasm(contracts: string) {
     )
   }
 
-  return { bytes, abi }
+  return { bytes, abi, contract }
 }

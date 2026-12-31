@@ -126,8 +126,9 @@ managed paths in `.generated-outputs.json`. Replacing an owner's outputs removes
 only its retired managed files; unrelated files are preserved. The generated
 check emits into an isolated directory and compares the complete output sets
 without writing to the checkout. Each package has its own contract prerequisite.
-TypeScript, styles, runtime Wasm, and artifact metadata have separate tasks, and each
-dependency is visited once. Selecting `core` never generates the SDK or plugins.
+TypeScript, styles, and runtime Wasm have separate tasks. The Wasm task writes
+`parser.wasm` and `contract.json` from the same verified build. Each dependency
+is visited once. Selecting `core` never generates the SDK or plugins.
 
 Use the following commands when working on contracts or generated bindings:
 

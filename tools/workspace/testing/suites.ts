@@ -86,7 +86,7 @@ export const suites = {
     timeout: 30000,
     resources: 'Fresh bundled/parser Wasm and built SDK; run serially',
     include: [
-      'packages/sdk/scripts/wasm-contract.spec.ts',
+      'packages/runtimes/traq/scripts/wasm/artifacts.spec.ts',
       'tests/integration/typescript/wasm/**/*.spec.ts'
     ]
   },

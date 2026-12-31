@@ -38,7 +38,6 @@ export function workspaceTasks(
     typescript: (name: NpmOwner) => Promise<unknown>
     styles: (name: NpmOwner) => Promise<unknown>
     wasm: () => Promise<unknown>
-    metadata: () => Promise<unknown>
   },
   styles: ReadonlySet<NpmOwner>,
   mode: BuildMode = 'all'
@@ -78,7 +77,7 @@ export function workspaceTasks(
         `typescript:${name}`,
         ...dependencies.map(dependency => `build:${dependency}`),
         ...(styles.has(name) ? [`styles:${name}`] : []),
-        ...(name === 'runtime-traq' ? ['metadata:runtime-traq'] : [])
+        ...(name === 'runtime-traq' ? ['wasm:runtime-traq'] : [])
       ],
       run: async () => {}
     })
@@ -110,11 +109,6 @@ export function workspaceTasks(
     run: actions.wasm
   })
 
-  tasks.set('metadata:runtime-traq', {
-    dependencies: ['wasm:runtime-traq'],
-    run: actions.metadata
-  })
-
   return tasks
 }
 
@@ -140,17 +134,12 @@ export async function buildWorkspace({
       styles: name => $.cwd(packageRoot(name))`${Bun.argv[0]} run build:styles`,
       wasm: async () => {
         const { buildTraqWasm } =
-          await import('../../../packages/runtimes/traq/scripts/wasm-artifacts.ts')
+          await import('../../../packages/runtimes/traq/scripts/wasm/artifacts.ts')
 
         return buildTraqWasm(
           await generation.runtimeContract(),
           mode === 'check-generated'
         )
-      },
-      metadata: async () => {
-        const { writeWasmContract } =
-          await import('../../../packages/runtimes/traq/scripts/wasm-contract.ts')
-        return writeWasmContract()
       }
     },
     styles,
