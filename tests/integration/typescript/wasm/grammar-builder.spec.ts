@@ -13,16 +13,14 @@ import {
   plainText,
   v1
 } from '@traq-flavored-markdown/traq'
-import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
+import extensionCases from '../../../fixtures/traq/traq-v1-extensions.json' with { type: 'json' }
 import { createProcessingRuntime } from '../../../support/traq-markdown.ts'
+import { wasmBytes as bytes } from './artifact.ts'
 import { snapshot } from './snapshot.ts'
 
-const bytes = await file(
-  new URL(import.meta.resolve('@traq-flavored-markdown/traq/parser.wasm'))
-).bytes()
-const { source, children, markers } = await file(
+const { source, children, markers } = await Bun.file(
   new URL('../../../fixtures/traq/grammar-builder.json', import.meta.url)
 ).json()
 
@@ -244,19 +242,25 @@ test('plugins regain their profile precedence when selected again', async () => 
   const custom = grammarOf(
     extensions.table,
     extensions.math,
+    commonmarkSyntax.emphasis,
     commonmarkSyntax.core
   )
   const reordered = grammarOf(
     commonmarkSyntax.core,
+    commonmarkSyntax.emphasis,
     extensions.math,
     extensions.table
   )
-  const sample = 'a | b\n--- | ---\n$x$ | y\n'
-  const expected = snapshot(runtime.compile(v1).withOutput(ast).parse(sample))
+  const table = extensionCases.find(item => item.name === 'table')
+  if (!table) throw new Error('Missing table fixture')
 
-  for (const grammar of [restored, custom, reordered]) {
+  for (const grammar of [v1, restored, custom, reordered]) {
     using compiled = runtime.compile(grammar)
-    expect(snapshot(compiled.withOutput(ast).parse(sample))).toEqual(expected)
+    using parser = compiled.withOutput(ast)
+
+    expect(snapshot(parser.parse(table.source))).toEqual(
+      table.expected.block.Ok
+    )
   }
 
   expect(

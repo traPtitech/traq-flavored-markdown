@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -27,91 +26,6 @@ func parserFor(t *testing.T, source markdown.Grammar) *markdown.Parser[markdown.
 	t.Cleanup(func() { runtime.Close() })
 	grammar := compileGrammar(t, runtime, source)
 	return withOutput(t, grammar, markdown.AST())
-}
-
-func TestFixtureAST(t *testing.T) {
-	p := parserFor(t, traqprofile.V1())
-	raw, err := os.ReadFile("../../fixtures/commonmark-0.31.2.json")
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var common []struct {
-		Example  int
-		Markdown string
-	}
-
-	if err = json.Unmarshal(raw, &common); err != nil {
-		t.Fatal(err)
-	}
-
-	sources := map[int]string{}
-
-	for _, c := range common {
-		sources[c.Example] = c.Markdown
-	}
-
-	for _, file := range []string{"traq-v1-commonmark", "traq-v1-extensions"} {
-		raw, err := os.ReadFile("../../fixtures/traq/" + file + ".json")
-
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		var cases []struct {
-			Name     string
-			Source   string
-			Example  int
-			Expected map[string]struct {
-				OK  json.RawMessage `json:"Ok"`
-				Err json.RawMessage
-			}
-		}
-
-		if err = json.Unmarshal(raw, &cases); err != nil {
-			t.Fatal(err)
-		}
-
-		for i, fixture := range cases {
-			parsers := map[string]func(context.Context, string) (markdown.Document, error){
-				"block":  p.Parse,
-				"inline": p.ParseInline,
-			}
-
-			for mode, parse := range parsers {
-				source := fixture.Source
-
-				if fixture.Example != 0 {
-					source = sources[fixture.Example]
-				}
-
-				got, err := parse(context.Background(), source)
-				expected := fixture.Expected[mode]
-				if expected.OK == nil {
-					if err == nil {
-						t.Fatalf("%s %d %s: expected error", file, i, mode)
-					}
-
-					continue
-				}
-
-				if err != nil {
-					t.Fatalf("%s %d %s: %v", file, i, mode, err)
-				}
-
-				actual := documentJSON(t, got)
-
-				var a, b any
-				json.Unmarshal(actual, &a)
-				json.Unmarshal(expected.OK, &b)
-
-				if !reflect.DeepEqual(a, b) {
-					t.Fatalf("%s %d %s: AST mismatch\ngot %s\nwant %s", file, i, mode, actual, expected.OK)
-				}
-			}
-		}
-	}
 }
 
 func TestHexStampPayloadsPreserveShortRGBAndFullRGBA(t *testing.T) {

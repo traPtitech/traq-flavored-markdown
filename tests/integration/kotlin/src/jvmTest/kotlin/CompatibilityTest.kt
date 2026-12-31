@@ -115,16 +115,18 @@ class CompatibilityTest {
     private fun checkTree(
         expected: JsonObject,
         children: List<Node>,
-        source: String,
+        context: String,
     ) {
         val nodes = expected["children"]?.jsonArray.orEmpty()
-        assertEquals(nodes.size, children.size, source)
+        assertEquals(nodes.size, children.size, context)
+
         for ((index, child) in children.withIndex()) {
             val row = nodes[index].jsonObject
             val span = row.getValue("span").jsonObject
-            assertEquals(row.string("kind"), child.kind, source)
-            assertEquals(Span(span.getValue("start").jsonPrimitive.int, span.getValue("end").jsonPrimitive.int), child.span, source)
-            checkTree(row, child.children, source)
+            val path = "$context.children[$index]"
+            assertEquals(row.string("kind"), child.kind, path)
+            assertEquals(Span(span.getValue("start").jsonPrimitive.int, span.getValue("end").jsonPrimitive.int), child.span, path)
+            checkTree(row, child.children, path)
         }
     }
 
@@ -132,11 +134,20 @@ class CompatibilityTest {
     fun blockAndInlineTrees() =
         withRuntime { runtime ->
             val parser = runtime.compile(v1).withOutput(ast)
-            val fixtures = cases("traq/traq-v1-commonmark") + cases("traq/traq-v1-extensions")
-            assertEquals(673, fixtures.size)
+            val inputs = cases("commonmark-0.31.2")
+            val commonmark = cases("traq/traq-v1-commonmark")
+            val extensions = cases("traq/traq-v1-extensions")
+            assertEquals(652, inputs.size)
+            assertEquals(inputs.size, commonmark.size)
+            assertEquals(21, extensions.size)
 
-            for (case in fixtures) {
+            fun checkCase(
+                name: String,
+                source: String,
+                case: JsonObject,
+            ) {
                 val expected = case.getValue("expected").jsonObject
+
                 for (mode in listOf("block", "inline")) {
                     val tree =
                         expected
@@ -144,10 +155,25 @@ class CompatibilityTest {
                             .jsonObject
                             .getValue("Ok")
                             .jsonObject
-                    val source = tree.string("source")
+
+                    assertEquals(source, tree.string("source"), "$name $mode input")
+
                     val document = if (mode == "block") parser.parse(source) else parser.parseInline(source)
-                    checkTree(tree, document.children, "$mode of $source")
+                    assertEquals(source, document.source, "$name $mode source")
+                    checkTree(tree, document.children, "$name $mode")
                 }
+            }
+
+            for ((index, input) in inputs.withIndex()) {
+                val case = commonmark[index]
+                val number = input.getValue("example").jsonPrimitive.int
+                assertEquals(index + 1, number)
+                assertEquals(number, case.getValue("example").jsonPrimitive.int)
+                checkCase("CommonMark $number", input.string("markdown"), case)
+            }
+
+            for (case in extensions) {
+                checkCase(case.string("name"), case.string("source"), case)
             }
         }
 
