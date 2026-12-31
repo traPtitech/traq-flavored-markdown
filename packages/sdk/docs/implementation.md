@@ -350,10 +350,30 @@ Reference embedding validates the source and all
 before invoking the resolver. It tries each target's lookups in order
 until one succeeds, then applies the disjoint edits to the original source.
 
-Transport limits and document limits are distinct: the Wasm input buffer accepts
-1 MiB of request JSON, while source text is limited to 64 KiB. Documents also
-bound payload bytes, nodes, and nesting. Output and parser work are bounded
-independently. Generated artifact metadata records the applicable limits.
+The Wasm input buffer accepts 1 MiB of request JSON. Output and parser work
+have independent budgets. The [document fixtures](../../../tests/fixtures/document-limits.json)
+exercise the inclusive boundaries of the four document resources.
+
+| Resource        | Default maximum | Measurement                                                              |
+| --------------- | --------------: | ------------------------------------------------------------------------ |
+| `source_bytes`  |          65,536 | UTF-8 bytes in the entire source                                         |
+| `payload_bytes` |       8,388,608 | Cumulative UTF-8 bytes in dynamic strings plus one unit per list element |
+| `nodes`         |          16,384 | All roots and descendants                                                |
+| `depth`         |              64 | Root depth is one, empty document depth is zero                          |
+
+A string borrowed from the source counts towards the payload budget too.
+Typed payloads and binary layouts distinguish dynamic strings from fixed
+enum values and tags. TypeScript's generic JSON snapshot counts all string
+values, including enum names represented as strings.
+
+A limit error reports the resource and limit. Its `actual` value, when
+available, measures usage at the point of failure. A node-specific failure
+includes zero-based child indices and the source byte range. Header checks
+and checks against cached totals apply to the whole document. A tree that
+reserves a sibling list attributes excess nodes to the parent, while an
+incremental builder identifies the node that exceeded the limit.
+
+Generated artifact metadata records the applicable limits.
 TypeScript request encoding checks plain data properties, Unicode, nesting, and
 the encoded byte budget before allocating the Wasm input. It does not invoke
 application getters or serialization hooks. Rejected requests retain their typed
