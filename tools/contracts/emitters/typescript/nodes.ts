@@ -2,6 +2,7 @@ import type { NodeModule } from '../../model/nodes.ts'
 import { block, lines, quoted, sourceFile } from '../source.ts'
 import { emitTypeScriptDeclarations } from './declarations.ts'
 import { propertyKey } from './names.ts'
+import { planTypeScript } from './plan.ts'
 import { emitNodeValidators } from './validators.ts'
 
 export function typescriptNodes(module: NodeModule) {
@@ -14,55 +15,43 @@ export function typescriptNodes(module: NodeModule) {
   const values: string[] = []
   const arrayLimits: string[] = []
 
-  for (const [name, contract] of module.definitions) {
-    const { shape } = module.resolveType(contract.shape)
+  const plan = planTypeScript(module)
 
-    if (shape.kind === 'enum') {
+  for (const { name, values: choices, arrayFields } of plan.declarations) {
+    if (choices) {
       values.push(
-        `${quoted(name)}: Object.freeze([${shape.values.map(value => quoted(value)).join(', ')}] as const)`
+        `${quoted(name)}: Object.freeze([${choices.map(value => quoted(value)).join(', ')}] as const)`
       )
     }
 
-    if (shape.kind === 'object') {
-      const fields = shape.fields.flatMap(field => {
-        const { shape } = module.resolveType(field.shape)
-        if (
-          shape.kind !== 'array' ||
-          (shape.minItems === undefined && shape.maxItems === undefined)
-        ) {
-          return []
-        }
-
-        return [
-          `${propertyKey(field.name)}: Object.freeze(${JSON.stringify({ minItems: shape.minItems, maxItems: shape.maxItems })})`
-        ]
-      })
-
-      if (fields.length) {
-        arrayLimits.push(
-          `${quoted(name)}: Object.freeze({${fields.join(', ')}})`
-        )
-      }
+    if (arrayFields?.length) {
+      const fields = arrayFields.map(
+        ({ name, bounds }) =>
+          `${propertyKey(name)}: Object.freeze(${quoted(bounds)})`
+      )
+      arrayLimits.push(`${quoted(name)}: Object.freeze({${fields.join(', ')}})`)
     }
   }
 
   return sourceFile(
     lines(
       '// Generated from Rust contracts. Do not edit.',
-      emitTypeScriptDeclarations(module)
+      emitTypeScriptDeclarations(plan)
     ),
     `export const contractValues = Object.freeze({${values.join(', ')}});`,
     `export const arrayLimits = Object.freeze({${arrayLimits.join(', ')}});`,
     block(
       'export type NodeVariant =',
-      lines(
-        module.nodes.map(
-          ({ kind, schema }) =>
-            ` | { kind: ${quoted(kind)}; data: ${schema.name} }`
-        )
-      ),
+      module.nodes.length === 0
+        ? 'never'
+        : lines(
+            module.nodes.map(
+              ({ kind, schema }) =>
+                ` | { kind: ${quoted(kind)}; data: ${schema.name} }`
+            )
+          ),
       ';'
     ),
-    emitNodeValidators(module)
+    emitNodeValidators(module, plan)
   )
 }

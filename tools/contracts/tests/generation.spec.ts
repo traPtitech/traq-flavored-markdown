@@ -14,6 +14,7 @@ import { kotlinContracts, kotlinNodes } from '../emitters/kotlin/contracts.ts'
 import { pluginSyntax } from '../emitters/syntax.ts'
 import { emitTypeScriptDeclarations } from '../emitters/typescript/declarations.ts'
 import { typescriptNodes } from '../emitters/typescript/nodes.ts'
+import { planTypeScript } from '../emitters/typescript/plan.ts'
 import type { ContractShape } from '../model/ir.ts'
 import { contractModule } from '../model/module.ts'
 import { nodeModule } from '../model/nodes.ts'
@@ -286,12 +287,25 @@ test('plugin modules reject optional fields before host emission', () => {
   ).toThrow('Optional binary field: label')
 })
 
+test('TypeScript emits an empty node union for a syntax-only plugin', async () => {
+  const generated = await loadGeneratedModule(typescriptNodes(nodeModule({})))
+  expect(generated.definitions).toEqual({})
+})
+
 test('TypeScript exposes array constraints and enum values through aliases', async () => {
   const labels = schema(
     'Labels',
-    object({ values: ref('ListAlias'), ['__proto__']: ref('ListAlias') }),
+    object({
+      values: ref('ListAlias'),
+      ['__proto__']: ref('ListAlias'),
+      maybe: ref('MaybeNames')
+    }),
     [
       { name: 'ListAlias', shape: ref('Names') },
+      {
+        name: 'MaybeNames',
+        shape: { kind: 'nullable', inner: ref('ListAlias') }
+      },
       {
         name: 'Names',
         shape: { kind: 'array', items: ref('Label'), maxItems: 4 }
@@ -313,12 +327,23 @@ test('TypeScript exposes array constraints and enum values through aliases', asy
   const generated = await loadGeneratedModule(source)
   expect(generated.contractValues).toMatchObject({ Label: ['a', 'b'] })
   expect(generated.arrayLimits).toEqual({
-    Labels: { values: { maxItems: 4 }, ['__proto__']: { maxItems: 4 } }
+    Labels: {
+      values: { maxItems: 4 },
+      ['__proto__']: { maxItems: 4 },
+      maybe: { maxItems: 4 }
+    }
   })
 
   const isKnownNode = generated.isKnownNode as (node: unknown) => boolean
-  const data = { values: ['a'], ['__proto__']: ['b'] }
+  const data = { values: ['a'], ['__proto__']: ['b'], maybe: null }
   expect(isKnownNode({ kind: 'labels', data })).toBe(true)
+  expect(
+    isKnownNode({
+      kind: 'labels',
+      data: { ...data, maybe: Array(5).fill('a') }
+    })
+  ).toBe(false)
+
   expect(
     isKnownNode({
       kind: 'labels',
@@ -353,7 +378,7 @@ test('TypeScript keeps platform types accessible when contracts shadow them', as
 
   await withTempDirectory('traq-declarations-', async directory => {
     const filename = path.join(directory, 'contracts.ts')
-    await write(filename, emitTypeScriptDeclarations(module))
+    await write(filename, emitTypeScriptDeclarations(planTypeScript(module)))
 
     const program = ts.createProgram([filename], {
       target: ts.ScriptTarget.ES2022,
