@@ -49,6 +49,36 @@ class DocumentTest {
     }
 
     @Test
+    fun typedLookupOnlyCopiesMatchingPayloads() {
+        var copies = 0
+        val counted =
+            record(Labels::items, ListShape(StringShape)) { items ->
+                copies++
+                Labels(items)
+            }
+
+        val local = DocumentSchema(mapOf("labels" to nodeDefinition<Labels>("inline", Children.Leaf, counted)))
+        val document =
+            local.buildDocument(SourceText("a")) {
+                node("labels", Span(0, 1), Labels(listOf("a")))
+            }
+
+        val leaf = document.children.single()
+        val initial = copies
+
+        assertNull(leaf.payloadAs<Group>())
+        assertFailsWith<ValidationError> { leaf.requirePayload<Group>() }
+        assertEquals(initial, copies)
+
+        val labels = assertNotNull(leaf.payloadAs<Labels>())
+        val base = leaf.requirePayload<Payload>() as Labels
+
+        assertEquals(initial + 2, copies)
+        assertEquals(labels, base)
+        assertNotSame(labels.items, base.items)
+    }
+
+    @Test
     fun buildsAndValidatesNestedNodesInSourceOrder() {
         val items = mutableListOf("a")
         val labels = Labels(items)
