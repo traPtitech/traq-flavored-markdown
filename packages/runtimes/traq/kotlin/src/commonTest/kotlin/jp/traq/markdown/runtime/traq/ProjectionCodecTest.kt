@@ -42,8 +42,9 @@ class ProjectionCodecTest {
             calls++
             val source = bytes.decodeToString()
             assertEquals(if (calls == 1) ParseMode.DOCUMENT else ParseMode.INLINE, mode)
-            val info =
-                MessageExtraction(emptyList(), emptyList(), source, References(emptyList(), emptyList(), emptyList(), emptyList()))
+            val references = References(SnapshotList.of(), SnapshotList.of(), SnapshotList.of(), SnapshotList.of())
+            val info = MessageExtraction(SnapshotList.of(), SnapshotList.of(), source, references)
+
             resultsFrame("""[${Json.encodeToString(info)},${Json.encodeToString(source)}]""")
         }
 

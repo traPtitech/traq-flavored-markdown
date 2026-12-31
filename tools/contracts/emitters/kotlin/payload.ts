@@ -62,7 +62,7 @@ function payloadFields(type: KotlinType): string {
     case 'nullable':
       return `NullableShape(${payloadFields(shape.inner)})`
     case 'list':
-      return `ListShape(${payloadFields(shape.inner)})`
+      return `SnapshotListShape(${payloadFields(shape.inner)})`
     case 'enum':
       if (shape.literal) throw new Error('Unexpected literal in Kotlin payload')
 

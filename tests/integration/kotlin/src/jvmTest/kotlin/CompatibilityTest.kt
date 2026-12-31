@@ -1,5 +1,6 @@
 import jp.traq.markdown.core.Document
 import jp.traq.markdown.core.Node
+import jp.traq.markdown.core.SnapshotList
 import jp.traq.markdown.core.SourceEdit
 import jp.traq.markdown.core.SourceText
 import jp.traq.markdown.core.Span
@@ -202,10 +203,10 @@ class CompatibilityTest {
             for ((stored, query) in listOf(other to id, id to other)) {
                 val refs =
                     References(
-                        mentions = listOf(stored),
-                        groupMentions = listOf(stored),
-                        channelLinks = emptyList(),
-                        embeddings = emptyList(),
+                        mentions = SnapshotList.of(stored),
+                        groupMentions = SnapshotList.of(stored),
+                        channelLinks = SnapshotList.of(),
+                        embeddings = SnapshotList.of(),
                     )
 
                 assertEquals(canonical != null, refs.mentionsUser(query), id)

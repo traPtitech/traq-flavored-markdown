@@ -403,6 +403,14 @@ check bounds inherited through aliases, including nullable list elements.
 Standalone constrained scalars and collections use serializable Kotlin value
 classes so decoding a root enforces its bounds without changing its wire shape.
 
+Kotlin generates [SnapshotList](../packages/core/kotlin/src/commonMain/kotlin/jp/traq/markdown/core/SnapshotList.kt)
+for each array, including nested arrays. It owns the list structure. The
+generated element types provide deep immutability. JSON encodes the same arrays
+and TFMB builds each list directly from its frame. Documents can share generated
+payloads after validating their contents and charging the payload budget.
+Custom schemas use `ListShape` for mutable lists. `SnapshotListShape` requires
+elements that can be shared.
+
 `tools/workspace/generate.ts` assembles
 owner-specific targets. Contract generation, TypeScript, styles, Wasm, and artifact
 metadata are separate build tasks, and selected builds visit only their required

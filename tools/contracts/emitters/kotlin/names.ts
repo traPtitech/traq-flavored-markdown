@@ -38,7 +38,10 @@ const hostTypes = new Set([
   'DoubleShape',
   'Enumeration',
   'IntShape',
+  'ArrayShape',
   'ListShape',
+  'SnapshotList',
+  'SnapshotListShape',
   'LongShape',
   'NullableShape',
   'StringShape'

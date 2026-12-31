@@ -34,10 +34,8 @@ function expression(
         throw new Error('Expected list default: ' + field)
       }
 
-      if (!value.length) return 'emptyList()'
-
       const items = value.map(item => expression(type.inner, item, field))
-      return 'listOf(' + items.join(', ') + ')'
+      return 'SnapshotList.of(' + items.join(', ') + ')'
     }
 
     default:

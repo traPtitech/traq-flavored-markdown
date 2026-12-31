@@ -116,7 +116,7 @@ internal fun BinaryLayout.writeFrame(document: Document): ByteArray {
                 code = ErrorCode.INVALID_DOCUMENT,
                 message = message,
                 path = path,
-                nodePath = indices,
+                nodePath = SnapshotList.copyOf(indices),
                 span = node.span,
             ),
             cause = cause,

@@ -22,11 +22,10 @@ class RuntimeBinding(
     inputLimit: Int,
     outputLimit: Int,
     sourceText: SourceTextLayout? = null,
-    catalog: GrammarCatalog? = null,
+    val catalog: GrammarCatalog? = null,
 ) {
     private val limits = TransferLimits(inputLimit, outputLimit)
     val codec = DocumentCodec(schema, layout, limits, sourceText)
-    val catalog = catalog?.snapshot()
 
     fun checkedInput(bytes: ByteArray): ByteArray = limits.checkedInput(bytes)
 

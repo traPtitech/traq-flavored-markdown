@@ -18,14 +18,24 @@ export function kotlinNodes(pkg: string, module: NodeModule) {
 }
 
 function emitKotlin({ pkg, imports, declarations, nodes }: KotlinPlan) {
+  const serializers = [
+    imports.spans && 'SpanSerializer::class',
+    !nodes &&
+      imports.lists &&
+      'jp.traq.markdown.sdk.SnapshotListSerializer::class'
+  ].filter(Boolean)
+
   return sourceFile(
     lines(
       '// Generated from Rust contracts. Do not edit.',
-      imports.spans &&
-        '@file:kotlinx.serialization.UseSerializers(SpanSerializer::class)',
+      serializers.length > 0 &&
+        '@file:kotlinx.serialization.UseSerializers(' +
+          serializers.join(', ') +
+          ')',
       'package ' + pkg
     ),
     lines(
+      !nodes && imports.lists && 'import jp.traq.markdown.core.SnapshotList',
       imports.spans && 'import jp.traq.markdown.core.Span',
       !nodes &&
         imports.scalarCount &&

@@ -1,6 +1,7 @@
 package jp.traq.markdown.sdk.internal
 
 import jp.traq.markdown.core.Document
+import jp.traq.markdown.core.SnapshotList
 import jp.traq.markdown.core.Span
 import jp.traq.markdown.sdk.*
 import jp.traq.markdown.sdk.spi.DocumentMode
@@ -86,7 +87,7 @@ private fun FrameReader.syntax(document: Document): SyntaxRecords {
             span
         }
 
-    fun prefix(ranges: List<Span>): SyntaxMarker.Prefix {
+    fun prefix(ranges: SnapshotList<Span>): SyntaxMarker.Prefix {
         val columns = uint()
         check(columns <= maxBytes + 4) { "Invalid marker width" }
 
@@ -108,6 +109,6 @@ private fun FrameReader.syntax(document: Document): SyntaxRecords {
             }
         }
 
-    val nodes = List(document.nodeCount) { if (boolean()) SourceSyntax(spans(), readMarkers()) else null }
+    val nodes = SnapshotList(document.nodeCount) { if (boolean()) SourceSyntax(spans(), readMarkers()) else null }
     return SyntaxRecords(detached = readMarkers(), nodes = nodes).also { finish() }
 }

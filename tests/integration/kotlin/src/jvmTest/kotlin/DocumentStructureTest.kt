@@ -76,6 +76,11 @@ class DocumentStructureTest {
 
     private fun table(data: JsonObject): Table {
         val alignments = data.getValue("alignments").jsonArray
-        return Table(alignments.map { it.jsonPrimitive.contentOrNull?.let { name -> Alignment.valueOf(name.uppercase()) } })
+        val values =
+            SnapshotList(alignments.size) { index ->
+                alignments[index].jsonPrimitive.contentOrNull?.let { Alignment.valueOf(it.uppercase()) }
+            }
+
+        return Table(values)
     }
 }

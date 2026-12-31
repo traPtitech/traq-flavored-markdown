@@ -96,6 +96,7 @@ export function planKotlin(
     wireTypes.includes(name) ? 'Wire' + name : typeName(name)
   const declarations = new Map<string, KotlinDeclaration>()
   const imports = {
+    lists: false,
     scalarCount: false,
     spans: spans.length > 0,
     valueClasses: ids.size > 0
@@ -111,7 +112,7 @@ export function planKotlin(
 
   function field(input: ContractField): KotlinField {
     const name = kotlinIdentifier(input.name)
-    const type = kotlinType(input.shape, lookup)
+    const type = kotlinType(input.shape, lookup, imports)
     const resolved = module.field(input)
 
     return {
@@ -193,7 +194,7 @@ export function planKotlin(
       }
 
       default: {
-        const target = kotlinType(shape, lookup)
+        const target = kotlinType(shape, lookup, imports)
 
         // A root can be decoded without an enclosing record to enforce its bounds.
         if (roots.has(key)) {

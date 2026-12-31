@@ -51,7 +51,8 @@ export function underlying(type: KotlinType) {
 
 export function kotlinType(
   shape: ContractShape,
-  lookup: (name: string) => KotlinType
+  lookup: (name: string) => KotlinType,
+  imports: { lists: boolean }
 ): KotlinType {
   switch (shape.kind) {
     case 'literal':
@@ -70,15 +71,16 @@ export function kotlinType(
     case 'reference':
       return lookup(shape.name)
     case 'array': {
-      const inner = kotlinType(shape.items, lookup)
+      imports.lists = true
+      const inner = kotlinType(shape.items, lookup, imports)
       return {
         kind: 'list',
-        name: `kotlin.collections.List<${inner.name}>`,
+        name: `SnapshotList<${inner.name}>`,
         inner
       }
     }
     case 'nullable': {
-      const inner = kotlinType(shape.inner, lookup)
+      const inner = kotlinType(shape.inner, lookup, imports)
       if (underlying(inner).kind === 'nullable') {
         throw new Error('Nested nullable Kotlin type: ' + inner.name)
       }

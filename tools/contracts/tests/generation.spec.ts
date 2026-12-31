@@ -198,11 +198,11 @@ test('Kotlin initializers distinguish string aliases, enums and value classes', 
   expect(kotlin).toContain('val fallback: MaybeLabel = null,')
   expect(kotlin).toContain('val id: RuleId = RuleId(3),')
   expect(kotlin).toContain(
-    'val empty: kotlin.collections.List<Label> = emptyList(),'
+    'val empty: SnapshotList<Label> = SnapshotList.of(),'
   )
 
   expect(kotlin).toContain(
-    'val labels: kotlin.collections.List<MaybeLabel> = listOf("hello", null),'
+    'val labels: SnapshotList<MaybeLabel> = SnapshotList.of("hello", null),'
   )
 })
 
@@ -468,7 +468,7 @@ test('Kotlin node schemas describe nullable lists without exposing the budget', 
 
   const kotlin = kotlinNodes('plugins.custom', nodeModule(nodes))
   expect(kotlin).toContain(
-    'immutableRecord("values", Labels::values, NullableShape(ListShape(StringShape)), ::Labels)'
+    'immutableRecord("values", Labels::values, NullableShape(SnapshotListShape(StringShape)), ::Labels)'
   )
   expect(kotlin).not.toMatch(/PayloadBudget|charge =|copy =|payloadCodec/)
 })
@@ -542,7 +542,7 @@ test('Kotlin distinguishes Markdown lists from collections', () => {
   const kotlin = kotlinNodes('plugins.commonmark', nodeModule(nodes))
 
   expect(kotlin).toContain('data class MarkdownList(')
-  expect(kotlin).toContain('val labels: kotlin.collections.List<String>')
+  expect(kotlin).toContain('val labels: SnapshotList<String>')
   expect(kotlin).toContain('"commonmark.list" to nodeDefinition<MarkdownList>')
   expect(kotlin).toContain('MarkdownList::labels')
 })
@@ -647,7 +647,7 @@ test('Kotlin preserves unconstrained aliases and references to checked types', (
 
   expect(kotlin).toContain('typealias ReferenceIdentity = String')
   expect(kotlin).toContain('require(value >= 0 && value <= 6)')
-  expect(kotlin).toContain('typealias Scores = kotlin.collections.List<Score>')
+  expect(kotlin).toContain('typealias Scores = SnapshotList<Score>')
 })
 
 test('Kotlin catalog IDs are distinct uint32 values on the wire', () => {
@@ -681,7 +681,7 @@ test('Kotlin maps compatible source ranges to Core and keeps wire types internal
     options
   )
   expect(kotlin).toContain('internal data class WireRange(')
-  expect(kotlin).toContain('val spans: kotlin.collections.List<Span>')
+  expect(kotlin).toContain('val spans: SnapshotList<Span>')
   expect(() =>
     kotlinContracts(
       'sdk',
@@ -871,7 +871,7 @@ test('enum values and collection limits are generated from contracts for host ed
   )
 
   const kotlin = kotlinNodes('plugins.custom', nodeModule(nodes))
-  expect(kotlin).toContain('val animations: kotlin.collections.List<Animation>')
+  expect(kotlin).toContain('val animations: SnapshotList<Animation>')
   expect(kotlin).toContain('"first" to Animation.FIRST')
 
   expect(contractValues.StampAnimation).toContain('rotate')

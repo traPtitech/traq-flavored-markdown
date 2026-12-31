@@ -1,5 +1,6 @@
 package jp.traq.markdown.sdk
 
+import jp.traq.markdown.core.SnapshotList
 import jp.traq.markdown.fixtures.Batch
 import jp.traq.markdown.fixtures.Mode
 import jp.traq.markdown.fixtures.Options
@@ -20,10 +21,28 @@ import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ContractGenerationTest {
+    @Test
+    fun constrainedListsOwnTheirContentsAfterConstruction() {
+        val values = mutableListOf(Score(1))
+        val scores = Scores(SnapshotList.copyOf(values))
+        values.addAll(listOf(Score(2), Score(3)))
+
+        assertEquals("[1]", Json.encodeToString(scores))
+        assertSame(scores.value, SnapshotList.copyOf(scores.value))
+
+        val decoded = Json.decodeFromString<Scores>("[1]")
+        assertEquals(scores, decoded)
+        val items: List<*> = decoded.value
+        assertFalse(items is MutableList<*>)
+        assertFailsWith<IllegalArgumentException> { Scores(SnapshotList.copyOf(values)) }
+    }
+
     @Test
     fun standaloneConstraintsPreserveWireValuesAndValidateOnDecode() {
         assertEquals(Weight(1e20), Json.decodeFromString<Weight>("1e20"))
@@ -31,7 +50,7 @@ class ContractGenerationTest {
         assertFailsWith<IllegalArgumentException> { Json.decodeFromString<Weight>("1e21") }
 
         assertEquals(Score(6), Json.decodeFromString<Score>("6"))
-        assertEquals("[0,6]", Json.encodeToString(Scores(listOf(Score(0), Score(6)))))
+        assertEquals("[0,6]", Json.encodeToString(Scores(SnapshotList.of(Score(0), Score(6)))))
         assertFailsWith<IllegalArgumentException> { Score(7) }
         assertFailsWith<IllegalArgumentException> { Json.decodeFromString<Score>("7") }
         assertFailsWith<IllegalArgumentException> { Json.decodeFromString<Scores>("[0,1,2]") }
@@ -52,7 +71,7 @@ class ContractGenerationTest {
     @Test
     fun nestedAliasesValidateDefaultedArraysAndNullableElements() {
         val batch = Json.decodeFromString<Batch>("{}")
-        assertEquals(Scores(listOf(Score(0), Score(6))), batch.scores)
+        assertEquals(Scores(SnapshotList.of(Score(0), Score(6))), batch.scores)
         assertEquals(listOf("ok", null), batch.tags)
         assertEquals(listOf("日😀", null), Json.decodeFromString<Batch>("""{"tags":["日😀",null]}""").tags)
         assertEquals(emptyList(), Json.decodeFromString<Batch>("""{"tags":[]}""").tags)

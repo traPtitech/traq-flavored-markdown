@@ -36,19 +36,13 @@ class DocumentTest {
     @Test
     fun typedCodecsPreserveNestedValues() {
         val animations = mutableListOf(StampAnimation.ROTATE, StampAnimation.WIGGLE)
-        val stamp = Stamp(StampEffects(animations, StampSize.NONE), StampKind.HslColor(10, 33.5, 50.0), ":x:")
+        val stamp = Stamp(StampEffects(SnapshotList.copyOf(animations), StampSize.NONE), StampKind.HslColor(10, 33.5, 50.0), ":x:")
         val document = schema.buildDocument(SourceText(":x:")) { node("traq.stamp", Span(0, 3), stamp) }
         animations.clear()
         val stored = document.children.single().requirePayload<Stamp>()
         assertEquals(2, stored.effects.animations.size)
-        assertNotSame(
-            stored.effects.animations,
-            document
-                .children
-                .single()
-                .requirePayload<Stamp>()
-                .effects.animations,
-        )
+        assertSame(stamp, stored)
+        assertSame(stored, document.children.single().requirePayload<Stamp>())
         assertEquals(StampKind.HslColor(10, 33.5, 50.0), stored.kind)
         assertTrue(
             Native.binding.codec

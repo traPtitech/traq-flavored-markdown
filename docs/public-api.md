@@ -96,8 +96,10 @@ by the parser.
   configured decoder.
 - Rust borrows a typed payload from the document. A type mismatch yields
   `None`.
-- Kotlin copies mutable payload fields. A type mismatch yields `null`, or
-  a validation error with `requirePayload<T>()`.
+- Kotlin shares immutable generated payloads. Construct array fields with
+  `SnapshotList.of(a, b)` or capture a list with `SnapshotList.copyOf(items)`.
+  Custom payloads using `ListShape` get detached lists on each read. A type
+  mismatch yields `null`, or a validation error with `requirePayload<T>()`.
 
 ### Syntax ownership
 

@@ -79,7 +79,7 @@ class PayloadTransportTest {
         val failure = assertFailsWith<ProtocolException> { binary.readFrame(frame, "abc") }
         val cause = assertIs<ValidationError>(failure.cause)
         assertEquals("$.children[0].kind", cause.path)
-        assertEquals(listOf(0L), cause.nodePath)
+        assertContentEquals(listOf(0L), cause.nodePath)
         assertEquals(span, cause.span)
     }
 
@@ -126,7 +126,7 @@ class PayloadTransportTest {
                 assertEquals("process", failure.operation)
                 assertEquals(ErrorCode.INVALID_DOCUMENT, failure.error.code)
                 assertEquals("$.records[0].children", failure.error.path)
-                assertEquals(listOf(0L), failure.error.nodePath)
+                assertContentEquals(listOf(0L), failure.error.nodePath)
                 assertEquals(span, failure.error.span)
             }
 
@@ -389,7 +389,7 @@ class PayloadTransportTest {
         val error = failure.error
         assertEquals(ErrorCode.INVALID_DOCUMENT, error.code)
         assertEquals("$.records[0].data", error.path)
-        assertEquals(listOf(0L), error.nodePath)
+        assertContentEquals(listOf(0L), error.nodePath)
     }
 
     @Test
@@ -408,7 +408,7 @@ class PayloadTransportTest {
 
         val error = assertFailsWith<MarkdownException> { layout.writeFrame(document) }.error
         assertEquals("$.records[3].kind", error.path)
-        assertEquals(listOf(1L, 1L), error.nodePath)
+        assertContentEquals(listOf(1L, 1L), error.nodePath)
         assertEquals(span, error.span)
     }
 
