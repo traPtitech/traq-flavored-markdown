@@ -126,6 +126,7 @@ class CompatibilityTest {
             val path = "$context.children[$index]"
             assertEquals(row.string("kind"), child.kind, path)
             assertEquals(Span(span.getValue("start").jsonPrimitive.int, span.getValue("end").jsonPrimitive.int), child.span, path)
+            assertEquals(row.getValue("data"), child.payloadSnapshot(), "$path.data")
             checkTree(row, child.children, path)
         }
     }
