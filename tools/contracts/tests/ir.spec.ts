@@ -346,6 +346,38 @@ test('variant and tag aliases leave named fields intact for host declarations', 
   })
 })
 
+test('child arity must reference a required array after alias resolution', () => {
+  const row = (items: ContractShape, arityField = 'when') =>
+    nodeModule({
+      row: {
+        schema: schema('Row', object({ when: ref('Items') }), [
+          { name: 'Items', shape: items }
+        ]),
+        structure: {
+          role: 'block',
+          children: { kind: 'sequence', prefix: [], rest: 'item', arityField }
+        }
+      }
+    })
+
+  const list = { kind: 'array', items: { kind: 'string' } } as const
+  expect(kotlinNodes('example', row(list))).toContain(
+    'arity = { it.`when`.size }'
+  )
+
+  expect(() => row(list, 'missing')).toThrow(
+    'Expected array for child arity: Row.missing'
+  )
+
+  expect(() => row({ kind: 'string' })).toThrow(
+    'Expected array for child arity: Row.when'
+  )
+
+  expect(() => row({ kind: 'nullable', inner: list })).toThrow(
+    'Expected array for child arity: Row.when'
+  )
+})
+
 test('the same discriminator drives Kotlin JSON, node payloads and binary layout', () => {
   const result = schema('Result', {
     kind: 'union',

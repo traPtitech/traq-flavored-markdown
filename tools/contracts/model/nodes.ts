@@ -36,7 +36,24 @@ export function nodeModule(
   const module = contractModule(nodes.map(({ schema }) => schema))
 
   // All hosts must be able to represent every payload in TFMB.
-  for (const { schema } of nodes) layout(module.expanded(schema.name))
+  for (const { schema, structure } of nodes) {
+    const payload = module.expanded(schema.name)
+    layout(payload)
+
+    const { children } = structure
+    if (children.kind !== 'sequence' || children.arityField === undefined) {
+      continue
+    }
+
+    const key = children.arityField
+    const field =
+      payload.kind === 'object'
+        ? payload.fields.find(field => field.name === key)
+        : undefined
+    if (field?.shape.kind !== 'array') {
+      throw new Error(`Expected array for child arity: ${schema.name}.${key}`)
+    }
+  }
 
   return { ...module, nodes }
 }
