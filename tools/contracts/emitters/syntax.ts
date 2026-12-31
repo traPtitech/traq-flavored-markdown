@@ -1,7 +1,8 @@
 import type { SyntaxContract } from '../model/syntax.ts'
 import { GoNames, fieldName } from './go/names.ts'
 import { goFile, goFragment } from './go/types.ts'
-import { enumName, indent, quote } from './kotlin/types.ts'
+import { enumName, propertyName } from './kotlin/names.ts'
+import { indent, quote } from './kotlin/types.ts'
 import { block, lines, quoted, sections, sourceFile } from './source.ts'
 
 const header = '// Generated from Rust syntax declarations. Do not edit.'
@@ -145,7 +146,7 @@ function kotlinSyntax(group: string, plugins: Plugins) {
 
           const options = fieldName(member) + 'Options'
           return indent(
-            `fun ${member}(options: ${options} = ${options}()): Plugin = Plugin(${quote(key)}, options.delimiter?.variant)`
+            `fun ${propertyName(member)}(options: ${options} = ${options}()): Plugin = Plugin(${quote(key)}, options.delimiter?.variant)`
           )
         })
       )

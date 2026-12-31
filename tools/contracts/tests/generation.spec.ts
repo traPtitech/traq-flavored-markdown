@@ -58,6 +58,22 @@ test('spoiler delimiters map typed choices to the same portable variants', () =>
   }
 })
 
+test('Kotlin escapes keyword plugin factories and preserves their keys', () => {
+  const { kotlin } = pluginSyntax(
+    parseSyntax(
+      {
+        group: 'example',
+        members: ['when'],
+        delimiters: { when: [{ marker: '?', variant: 'question' }] }
+      },
+      'example'
+    )
+  )
+
+  expect(kotlin).toContain('fun `when`(options: WhenOptions')
+  expect(kotlin).toContain('Plugin("example/when",')
+})
+
 test('public CommonMark declarations preserve syntax order and host naming', () => {
   const { typescript, go, kotlin } = pluginSyntax(
     parseSyntax(
@@ -170,6 +186,37 @@ test('Kotlin initializers distinguish string aliases, enums and value classes', 
   expect(kotlin).toContain(
     'val labels: kotlin.collections.List<MaybeLabel> = listOf("hello", null),'
   )
+})
+
+test('Kotlin escapes keyword properties while preserving their wire names', () => {
+  const payload = schema(
+    'Condition',
+    object({
+      when: uint('uint8'),
+      is: ref('Match')
+    }),
+    [
+      {
+        name: 'Match',
+        shape: { kind: 'enum', values: ['constructor', 'toString'] }
+      }
+    ]
+  )
+
+  const module = nodeModule({
+    condition: {
+      schema: payload,
+      structure: { role: 'inline', children: { kind: 'leaf' } }
+    }
+  })
+
+  const kotlin = kotlinNodes('custom', module)
+  expect(kotlin).toContain('val `when`: Int')
+  expect(kotlin).toContain('require(`when` >= 0')
+  expect(kotlin).toContain('field("is", Condition::`is`,')
+  expect(kotlin).toContain('`is` = it[isField]')
+  expect(kotlin).toContain('"constructor" to Match.CONSTRUCTOR')
+  expect(kotlin).toContain('"toString" to Match.TO_STRING')
 })
 
 test('Kotlin numeric defaults preserve the declared type', () => {

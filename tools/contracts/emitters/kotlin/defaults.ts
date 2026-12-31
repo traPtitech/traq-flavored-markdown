@@ -4,7 +4,8 @@ import {
   fieldPresence
 } from '../../model/ir.ts'
 import type { ContractModule } from '../../model/module.ts'
-import { enumName, quote } from './types.ts'
+import { enumName } from './names.ts'
+import { quote } from './types.ts'
 
 export function kotlinInitializers(
   module: ContractModule,

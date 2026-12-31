@@ -33,20 +33,20 @@ export class GoNames {
   }
 }
 
-const initialisms: Readonly<Record<string, string>> = {
-  id: 'ID',
-  url: 'URL',
-  urls: 'URLs',
-  html: 'HTML',
-  json: 'JSON',
-  utf8: 'UTF8',
-  rgb: 'RGB',
-  rgba: 'RGBA',
-  hsl: 'HSL'
-}
+const initialisms = new Map([
+  ['id', 'ID'],
+  ['url', 'URL'],
+  ['urls', 'URLs'],
+  ['html', 'HTML'],
+  ['json', 'JSON'],
+  ['utf8', 'UTF8'],
+  ['rgb', 'RGB'],
+  ['rgba', 'RGBA'],
+  ['hsl', 'HSL']
+])
 
 const capitalize = (part: string) =>
-  initialisms[part.toLowerCase()] ??
+  initialisms.get(part.toLowerCase()) ??
   part.charAt(0).toUpperCase() + part.slice(1)
 
 export const fieldName = (name: string) =>
@@ -59,14 +59,16 @@ export const fieldName = (name: string) =>
       .join('')
   )
 
+const symbols = new Map([
+  ['*', 'Asterisk'],
+  ['-', 'Dash'],
+  ['+', 'Plus'],
+  ['.', 'Period'],
+  [')', 'Parenthesis']
+])
+
 export const enumName = (value: string) =>
-  (({
-    '*': 'Asterisk',
-    '-': 'Dash',
-    '+': 'Plus',
-    '.': 'Period',
-    ')': 'Parenthesis'
-  })[value] ??
+  (symbols.get(value) ??
     value
       .split(/[^A-Za-z0-9]+/)
       .filter(Boolean)

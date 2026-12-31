@@ -1,41 +1,10 @@
 import type { ContractField, ContractShape } from '../../model/ir.ts'
 import { lines, sections } from '../source.ts'
+import { checkKotlinNames, enumName, variantClass } from './names.ts'
 
 export const quote = (value: string) =>
   JSON.stringify(value).replaceAll('$', '\\$')
 export const indent = (value: string) => value.replace(/^(?=.)/gm, '    ')
-export const typeName = (name: string) =>
-  name === 'List' ? 'MarkdownList' : name
-
-export function checkKotlinNames(names: string[], scope: string) {
-  const seen = new Set<string>()
-
-  for (const name of names) {
-    if (seen.has(name)) {
-      throw new Error(`Conflicting Kotlin ${scope}: ${name}`)
-    }
-
-    seen.add(name)
-  }
-}
-
-export function enumName(value: string) {
-  const markers: Record<string, string> = {
-    '+': 'PLUS',
-    '-': 'DASH',
-    '*': 'ASTERISK'
-  }
-  const name =
-    markers[value] ??
-    value
-      .replace(/([a-z])([A-Z])/g, '$1_$2')
-      .replaceAll('-', '_')
-      .toUpperCase()
-  if (!/^[A-Z][A-Z0-9_]*$/.test(name)) {
-    throw new Error('Invalid Kotlin enum value: ' + value)
-  }
-  return name
-}
 
 export function type(shape: ContractShape): string {
   switch (shape.kind) {
@@ -69,9 +38,6 @@ export type KotlinShape =
 
 function parameter(field: KotlinField) {
   const { name, shape } = field
-  if (!/^[a-z][a-zA-Z0-9_]*$/.test(name)) {
-    throw new Error('Invalid Kotlin field: ' + name)
-  }
 
   const declaration = `val ${name}: ${type(shape)}`
   return field.initializer === undefined
@@ -153,12 +119,6 @@ function dataClass(
       )
     ),
     '}'
-  )
-}
-
-export function variantClass(tag: string) {
-  return tag.replace(/(^|_)([a-z])/g, (_, prefix: string, letter: string) =>
-    letter.toUpperCase()
   )
 }
 

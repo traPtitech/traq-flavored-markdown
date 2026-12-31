@@ -163,14 +163,18 @@ test('generated Go contracts enforce object and enum schemas while decoding', as
         kind: ref('LookupKind'),
         nested: ref('Nested'),
         entries: { kind: 'array', items: { kind: 'string' } },
+        constructor: ref('LookupKind'),
         optional: { kind: 'boolean' }
       },
-      ['optional']
+      ['optional', 'constructor']
     ),
     [
       {
         name: 'LookupKind',
-        shape: { kind: 'enum', values: ['user', 'group'] }
+        shape: {
+          kind: 'enum',
+          values: ['user', 'group', 'constructor', 'toString']
+        }
       },
       { name: 'Nested', shape: object({ count: uint('uint8') }) }
     ]
@@ -179,6 +183,14 @@ test('generated Go contracts enforce object and enum schemas while decoding', as
   const source = goFile('contract', declarations(envelope))
 
   const cases = [
+    [
+      '{"kind":"constructor","nested":{"count":0},"entries":[],"constructor":"toString"}',
+      true
+    ],
+    [
+      '{"kind":"user","nested":{"count":0},"entries":[],"constructor":"unknown"}',
+      false
+    ],
     ['{"kind":"user","nested":{"count":255},"entries":[]}', true],
     [
       '{"kind":"user","nested":{"count":255},"entries":[],"optional":false}',
@@ -205,7 +217,7 @@ test('generated Go contracts enforce object and enum schemas while decoding', as
       .join('\n') +
     '\n}\n' +
     `func TestEnumMarshal(t *testing.T) {
-      for _, value := range []LookupKind{LookupKindUser, LookupKindGroup} {
+      for _, value := range []LookupKind{LookupKindUser, LookupKindGroup, LookupKindConstructor, LookupKindToString} {
         if _, err := json.Marshal(value); err != nil { t.Fatalf("valid enum %q: %v", value, err) }
       }
       if _, err := json.Marshal(LookupKind("other")); err == nil { t.Fatal("accepted invalid enum") }

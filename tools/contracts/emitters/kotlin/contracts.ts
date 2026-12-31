@@ -3,15 +3,14 @@ import { type ContractModule } from '../../model/module.ts'
 import type { NodeModule } from '../../model/nodes.ts'
 import { lines, sourceFile } from '../source.ts'
 import { kotlinInitializers } from './defaults.ts'
+import { checkKotlinNames, propertyName, typeName } from './names.ts'
 import { children, payloadFields } from './payload.ts'
 import {
   type KotlinField,
   type KotlinShape,
-  checkKotlinNames,
   definition,
   indent,
   quote,
-  typeName,
   unionDefinition
 } from './types.ts'
 
@@ -94,7 +93,7 @@ function emitKotlin(
 
   function mappedField(field: ContractField): KotlinField {
     return {
-      name: field.name,
+      name: propertyName(field.name),
       required: field.required,
       shape: mapped(field.shape),
       initializer: initializer(field)
@@ -217,7 +216,7 @@ function emitKotlin(
             indent(indent(`payload = ${fields},`)),
             structure.parents &&
               `        parents = listOf(${structure.parents.map(quote).join(', ')}),`,
-            arity && `        arity = { it.${arity}.size },`,
+            arity && `        arity = { it.${propertyName(arity)}.size },`,
             '    ),'
           )
         }),
