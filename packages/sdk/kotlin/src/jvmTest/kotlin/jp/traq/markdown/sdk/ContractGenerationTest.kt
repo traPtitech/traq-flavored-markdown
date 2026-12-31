@@ -7,6 +7,7 @@ import jp.traq.markdown.fixtures.Rating
 import jp.traq.markdown.fixtures.RuleId
 import jp.traq.markdown.fixtures.Score
 import jp.traq.markdown.fixtures.Scores
+import jp.traq.markdown.fixtures.Weight
 import jp.traq.markdown.plugins.`when`.ClassDelimiter
 import jp.traq.markdown.plugins.`when`.ClassOptions
 import jp.traq.markdown.plugins.`when`.Condition
@@ -25,6 +26,10 @@ import kotlin.test.assertTrue
 class ContractGenerationTest {
     @Test
     fun standaloneConstraintsPreserveWireValuesAndValidateOnDecode() {
+        assertEquals(Weight(1e20), Json.decodeFromString<Weight>("1e20"))
+        assertFailsWith<IllegalArgumentException> { Weight(Double.NaN) }
+        assertFailsWith<IllegalArgumentException> { Json.decodeFromString<Weight>("1e21") }
+
         assertEquals(Score(6), Json.decodeFromString<Score>("6"))
         assertEquals("[0,6]", Json.encodeToString(Scores(listOf(Score(0), Score(6)))))
         assertFailsWith<IllegalArgumentException> { Score(7) }

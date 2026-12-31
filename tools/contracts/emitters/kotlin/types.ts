@@ -1,7 +1,7 @@
 import type { ContractShape } from '../../model/ir.ts'
 import type { Shape } from '../../model/schema.ts'
 import { lines } from '../source.ts'
-import { indent, quote } from './source.ts'
+import { doubleLiteral, indent, quote } from './source.ts'
 
 export type KotlinField = {
   key: string
@@ -122,8 +122,11 @@ export function constraints(
       return [`require(${count} in ${minLength}L..${maxLength}L)`]
     }
     case 'integer':
-    case 'number':
       return [`require(${name} >= ${shape.min} && ${name} <= ${shape.max})`]
+    case 'number':
+      return [
+        `require(${name} >= ${doubleLiteral(shape.min)} && ${name} <= ${doubleLiteral(shape.max)})`
+      ]
     case 'nullable':
       return nested(shape.inner, '?.let')
     case 'array':

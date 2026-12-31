@@ -35,6 +35,7 @@ const contracts = contractModule([
       }
     ]
   }),
+  schema('Weight', { kind: 'number', min: -1e20, max: 1e20 }),
   schema('Rating', { kind: 'nullable', inner: uint('uint8', 0, 6) }),
   schema('Score', uint('uint8', 0, 6)),
   schema('Scores', { kind: 'array', items: ref('Score'), maxItems: 2 }),

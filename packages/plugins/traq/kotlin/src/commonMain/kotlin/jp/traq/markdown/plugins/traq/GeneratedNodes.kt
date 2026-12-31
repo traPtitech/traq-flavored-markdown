@@ -106,8 +106,8 @@ sealed interface StampKind {
     ) : StampKind {
         init {
             require(hue >= 0 && hue <= 359)
-            require(lightness >= 0 && lightness <= 100)
-            require(saturation >= 0 && saturation <= 100)
+            require(lightness >= 0.0 && lightness <= 100.0)
+            require(saturation >= 0.0 && saturation <= 100.0)
         }
     }
 }

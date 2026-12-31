@@ -1,5 +1,5 @@
 import type { ResolvedField } from '../../model/schema.ts'
-import { quote } from './source.ts'
+import { doubleLiteral, quote } from './source.ts'
 import { type KotlinType, underlying } from './types.ts'
 
 function expression(
@@ -24,10 +24,9 @@ function expression(
       return quote(String(value))
     case 'scalar': {
       if (type.name === 'String') return quote(String(value))
-      if (type.name !== 'Double') return String(value)
-
-      const literal = Object.is(value, -0) ? '-0' : String(value)
-      return /[.e]/i.test(literal) ? literal : literal + '.0'
+      return type.name === 'Double'
+        ? doubleLiteral(Number(value))
+        : String(value)
     }
 
     case 'list': {
