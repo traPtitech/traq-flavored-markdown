@@ -6,7 +6,8 @@ import jp.traq.markdown.core.*
 internal class PayloadBudget(
     private val maximum: Int,
 ) {
-    private var remaining = maximum
+    var remaining = maximum
+        private set
     private var path = "$"
 
     fun <T : Any> snapshot(
@@ -16,6 +17,14 @@ internal class PayloadBudget(
     ): T {
         path = at
         return validateAt(at) { shape.snapshotChecked(payload, this) }
+    }
+
+    fun reuse(
+        bytes: Int,
+        at: String,
+    ) {
+        path = at
+        charge(bytes)
     }
 
     private fun charge(bytes: Int) {

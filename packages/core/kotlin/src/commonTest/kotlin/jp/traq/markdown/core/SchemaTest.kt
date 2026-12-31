@@ -224,6 +224,39 @@ class SchemaTest {
     }
 
     @Test
+    fun sharedPayloadShapesReuseValidationAndStillChargeTheReceiverBudget() {
+        var copies = 0
+        val shared =
+            record(Example::label, StringShape) {
+                copies++
+                Example(it)
+            }
+        val definition = nodeDefinition("inline", Children.Leaf, shared)
+        val original = DocumentSchema(mapOf("a" to definition, "b" to definition))
+        val document =
+            original.buildDocument(SourceText("")) {
+                node("a", Span(0, 0), Example("日"))
+                node("b", Span(0, 0), Example("x"))
+            }
+
+        copies = 0
+        document.validateFor(original + DocumentSchema(emptyMap()))
+        assertEquals(0, copies)
+
+        val other = record(Example::label, StringShape, ::Example)
+        val receiver = DocumentSchema(mapOf("a" to definition, "b" to nodeDefinition("inline", Children.Leaf, other)))
+        val limits = documentLimits.copy(payloadBytes = 3)
+        val error =
+            assertFailsWith<ValidationError> {
+                Snapshot(receiver, document.sourceText, limits).validate(document.children)
+            }
+
+        assertEquals("$.records[1].data", error.path)
+        assertEquals(listOf(1L), error.nodePath)
+        assertEquals("payload_bytes", error.resource)
+    }
+
+    @Test
     fun arityCannotRetainTheStoredPayload() {
         data class Grid(
             var width: Int,
@@ -242,11 +275,17 @@ class SchemaTest {
                 },
             )
 
+        val schema = DocumentSchema(mapOf("grid" to grid))
         val document =
-            DocumentSchema(mapOf("grid" to grid)).buildDocument(SourceText("")) {
+            schema.buildDocument(SourceText("")) {
                 node("grid", Span(0, 0), Grid(1))
             }
 
+        captured.width = -1
+        assertEquals(Grid(1), document.children.single().payload)
+
+        document.validateFor(schema + DocumentSchema(emptyMap()))
+        assertEquals(1, captured.width)
         captured.width = -1
         assertEquals(Grid(1), document.children.single().payload)
     }

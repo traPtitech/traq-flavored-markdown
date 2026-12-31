@@ -11,6 +11,7 @@ class Node internal constructor(
     val span: Span,
     internal val definition: NodeDefinition,
     private val storedPayload: Payload,
+    internal val payloadBytes: Int,
     val children: List<Node>,
     internal val id: Int,
     internal val subtreeEnd: Int,

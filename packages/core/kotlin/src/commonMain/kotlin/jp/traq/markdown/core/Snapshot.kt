@@ -61,13 +61,24 @@ internal class Snapshot(
             atNode(node.depth, node.index, node.span) {
                 val at = "$.records[${node.id}]"
                 val definition = requirePlacement(node.kind, parentKind, at, node.span)
-                val stored = budget.snapshot(definition.payload, node.payload, "$at.data")
+                val revalidated =
+                    if (definition.payload === node.definition.payload) {
+                        budget.reuse(node.payloadBytes, "$at.data")
+                        null
+                    } else {
+                        budget.snapshot(definition.payload, node.payload, "$at.data")
+                    }
 
                 for (child in node.children) visit(child, node.kind)
 
-                definition.requireChildren(stored, node.children, node.kind, at, node.span) {
-                    schema.requireDefinition(it.kind, at, it.span).role
-                }
+                definition.requireChildren(
+                    node.children,
+                    node.kind,
+                    at,
+                    node.span,
+                    roleOf = { schema.requireDefinition(it.kind, at, it.span).role },
+                    payload = { revalidated ?: node.payload },
+                )
             }
         }
 
@@ -163,7 +174,11 @@ internal class Snapshot(
                 throw ValidationError("$at.span", "Invalid, overlapping or out-of-bounds UTF-8 span", span = span)
             }
             previous = span.end
+
+            val before = budget.remaining
             val stored = budget.snapshot(definition.payload, payload, "$at.data")
+            val payloadBytes = before - budget.remaining
+
             val id = size++
             val nested =
                 if (children == null) {
@@ -172,19 +187,19 @@ internal class Snapshot(
                     siblings(id, canonical, span, depth + 1, "$at.children", children)
                 }
 
-            definition.requireChildren(stored, nested, kind, at, span)
-            nodes.add(Node(canonical, span, definition, stored, nested, id, size, parent, nodes.size, depth))
+            definition.requireChildren(nested, kind, at, span) { definition.detachedPayload(stored) }
+            nodes.add(Node(canonical, span, definition, stored, payloadBytes, nested, id, size, parent, nodes.size, depth))
         }
     }
 }
 
-private fun NodeDefinition.requireChildren(
-    payload: Payload,
+private inline fun NodeDefinition.requireChildren(
     nodes: List<Node>,
     kind: String,
     at: String,
     span: Span,
     roleOf: (Node) -> String = { it.definition.role },
+    payload: () -> Payload,
 ) {
     val accepted =
         when (val rule = children) {
@@ -205,7 +220,7 @@ private fun NodeDefinition.requireChildren(
             }
 
             is Children.Sequence -> {
-                val width = arity?.invoke(detachedPayload(payload))
+                val width = arity?.invoke(payload())
                 nodes.size >= rule.prefix.size && width != 0 &&
                     nodes.indices.all { index ->
                         val node = nodes[index]

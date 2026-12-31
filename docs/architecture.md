@@ -164,6 +164,10 @@ Each `plugin-*` module depends on Core and supplies its own generated payload
 types, typed `node` builders, field declarations, child policies and syntax
 constants. Core uses the field declarations to validate Unicode, enforce
 the document payload limit and copy handwritten records and nested lists.
+When validating a document against another schema, Core checks placement
+and child rules again. Nodes with the same payload shape instance reuse
+their validated byte count when checking the document payload limit.
+
 The [traQ profile](../packages/profiles/traq/README.md) combines these
 schemas and exports `minimal`, `commonmark`, `v1` and `grammarOf` using the SDK's `Grammar` type.
 The `Plugin` value lives in Core so plugin modules can declare typed syntax
