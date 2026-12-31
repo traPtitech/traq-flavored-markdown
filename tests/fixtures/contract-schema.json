@@ -68,6 +68,19 @@
                   "toString"
                 ]
               }
+            },
+            {
+              "name": "Samples",
+              "shape": {
+                "items": {
+                  "format": "uint8",
+                  "kind": "integer",
+                  "max": 200,
+                  "min": 0
+                },
+                "kind": "array",
+                "maxItems": 2
+              }
             }
           ],
           "name": "Settings",
@@ -116,14 +129,8 @@
                 "name": "samples",
                 "required": true,
                 "shape": {
-                  "items": {
-                    "format": "uint8",
-                    "kind": "integer",
-                    "max": 200,
-                    "min": 0
-                  },
-                  "kind": "array",
-                  "maxItems": 2
+                  "kind": "reference",
+                  "name": "Samples"
                 }
               }
             ],
@@ -273,6 +280,19 @@
             "toString"
           ]
         }
+      },
+      {
+        "name": "Samples",
+        "shape": {
+          "items": {
+            "format": "uint8",
+            "kind": "integer",
+            "max": 200,
+            "min": 0
+          },
+          "kind": "array",
+          "maxItems": 2
+        }
       }
     ],
     "name": "Settings",
@@ -321,14 +341,8 @@
           "name": "samples",
           "required": false,
           "shape": {
-            "items": {
-              "format": "uint8",
-              "kind": "integer",
-              "max": 200,
-              "min": 0
-            },
-            "kind": "array",
-            "maxItems": 2
+            "kind": "reference",
+            "name": "Samples"
           }
         }
       ],

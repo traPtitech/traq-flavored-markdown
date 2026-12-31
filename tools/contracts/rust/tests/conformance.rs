@@ -27,9 +27,8 @@ struct Settings {
     mode: Mode,
     #[serde(default = "label")]
     label: Option<String>,
-    #[serde(default = "samples", deserialize_with = "read_samples")]
-    #[schemars(with = "Vec<u8>", length(max = MAX_SAMPLES), inner(range(max = MAX_SAMPLE)))]
-    samples: Vec<u8>,
+    #[serde(default = "samples")]
+    samples: Samples,
 }
 
 fn enabled() -> bool {
@@ -40,8 +39,15 @@ fn label() -> Option<String> {
     Some("auto".into())
 }
 
-fn samples() -> Vec<u8> {
-    vec![7]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, JsonSchema)]
+struct Samples(
+    #[serde(deserialize_with = "read_samples")]
+    #[schemars(with = "Vec<u8>", length(max = MAX_SAMPLES), inner(range(max = MAX_SAMPLE)))]
+    Vec<u8>,
+);
+
+fn samples() -> Samples {
+    Samples(vec![7])
 }
 
 fn read_samples<'de, D: Deserializer<'de>>(

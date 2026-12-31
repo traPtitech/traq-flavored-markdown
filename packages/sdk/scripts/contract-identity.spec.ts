@@ -387,11 +387,9 @@ test('wire identity counts serde defaults only where omission is allowed', () =>
 test('limits on serialized fields affect identity even with identical TFMB layouts', () => {
   const contract = settingsContract()
   const original = semanticContractId(contract)
-  const payload = contract.nodes['example.settings']!.schema.shape
-  if (payload.kind !== 'object') throw new Error('Expected Settings record')
-
-  const samples = payload.fields.find(field => field.name === 'samples')!.shape
-  if (samples.kind !== 'array') throw new Error('Expected samples array')
+  const { definitions } = contract.nodes['example.settings']!.schema
+  const samples = definitions.find(def => def.name === 'Samples')?.shape
+  if (samples?.kind !== 'array') throw new Error('Expected Samples array')
 
   samples.maxItems = 3
   expect(
