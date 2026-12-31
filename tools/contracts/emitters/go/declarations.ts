@@ -179,7 +179,10 @@ function emitGoType(definition: GoDeclaration, imports: Set<GoImport>) {
       return objectDeclaration(definition, imports)
     case 'union':
       return unionDeclaration(definition, imports)
-    case 'scalar': {
+    case 'pointerAlias':
+      return `type ${name} = *${goType(definition.inner)}`
+
+    case 'defined': {
       const { value } = definition
       const type = goType(value)
       imports.add('json')

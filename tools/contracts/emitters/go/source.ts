@@ -61,7 +61,7 @@ export function goFile(packageName: string, fragment: GoFragment) {
 export function goType(value: GoType): string {
   switch (value.kind) {
     case 'nullable':
-      return '*' + goType(value.inner)
+      return value.alias ?? '*' + goType(value.inner)
     case 'array':
       return value.numericBytes
         ? 'contract.Uint8Array'

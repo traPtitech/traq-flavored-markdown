@@ -115,14 +115,24 @@ export function planGo(
         return { kind: 'union', discriminator, tagField, variants } as const
       }
 
-      case 'array':
       case 'nullable':
-        throw new Error(
-          `Unsupported named Go contract: ${name} (${shape.kind})`
-        )
+        return {
+          kind: 'pointerAlias',
+          inner: types.value(shape.inner)
+        } as const
 
       default:
-        return { kind: 'scalar', value: types.value(shape) } as const
+        return { kind: 'defined', value: types.value(shape) } as const
+    }
+  }
+
+  // A root decoder needs a defined receiver type. A Go pointer cannot supply one.
+  for (const root of module.roots) {
+    if (
+      !externalTypes.includes(root.name) &&
+      module.resolveType(root.shape).shape.kind === 'nullable'
+    ) {
+      throw new Error('Unsupported nullable Go root: ' + root.name)
     }
   }
 

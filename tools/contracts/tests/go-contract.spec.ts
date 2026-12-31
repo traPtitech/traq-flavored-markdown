@@ -345,6 +345,134 @@ func TestStampKind(t *testing.T) {
   }, 60_000)
 }
 
+test('Go rejects nullable root aliases without a decoder receiver', () => {
+  expect(() =>
+    declarations(
+      schema('Choice', ref('Optional'), [
+        {
+          name: 'Optional',
+          shape: { kind: 'nullable', inner: { kind: 'string' } }
+        }
+      ])
+    )
+  ).toThrow('Unsupported nullable Go root: Choice')
+})
+
+test('Go aliases preserve nullable presence and array constraints in JSON and binary', async () => {
+  const request = schema(
+    'Request',
+    object(
+      {
+        selected: ref('Selection'),
+        scores: ref('Scores'),
+        history: ref('History')
+      },
+      ['selected']
+    ),
+    [
+      { name: 'Selection', shape: ref('MaybeScore') },
+      {
+        name: 'MaybeScore',
+        shape: { kind: 'nullable', inner: uint('uint8', 0, 10) }
+      },
+      {
+        name: 'Scores',
+        shape: { kind: 'array', items: uint('uint8', 0, 10), maxItems: 2 }
+      },
+      { name: 'History', shape: { kind: 'array', items: ref('Selection') } }
+    ]
+  )
+
+  const nodes = nodeModule({
+    row: {
+      schema: schema('Row', ref('RowData'), [
+        { name: 'RowData', shape: object({ cells: ref('Cells') }) },
+        { name: 'Cells', shape: { kind: 'array', items: { kind: 'string' } } }
+      ]),
+      structure: {
+        role: 'block',
+        children: {
+          kind: 'sequence',
+          prefix: [],
+          rest: 'item',
+          arityField: 'cells'
+        }
+      }
+    }
+  })
+
+  const module = contractModule([request])
+  const source = goFile('example', emitGoDeclarations(planGo(module)))
+  const collapsed = emitGoDeclarations(
+    planGo(module, { collapseNullable: true })
+  )
+
+  expect(collapsed.source).toContain('Selected Selection ')
+  expect(collapsed.source).not.toContain('NullableField')
+
+  await withTempDirectory('go-aliases-', async directory => {
+    await writeModule(directory)
+    await write(path.join(directory, 'contract.go'), source)
+    await write(path.join(directory, 'nodes.go'), goNodes(nodes, 'example'))
+    await write(
+      path.join(directory, 'contract_test.go'),
+      String.raw`package example
+
+import (
+    "encoding/json"
+    "testing"
+
+    "github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
+)
+
+func TestNodeAlias(t *testing.T) {
+    row, ok := NewPayload("row").(*Row)
+    if !ok || row.NodeKind() != "row" { t.Fatal("wrong node receiver") }
+
+    if err := json.Unmarshal([]byte("{\"cells\":[\"a\",\"b\"]}"), row); err != nil { t.Fatal(err) }
+    if row.ChildArity() != 2 { t.Fatal("wrong arity") }
+}
+
+func TestAliases(t *testing.T) {
+    for _, input := range []string{
+        "{\"scores\":[1],\"history\":[null,0]}",
+        "{\"selected\":null,\"scores\":[],\"history\":[]}",
+        "{\"selected\":0,\"scores\":[0,10],\"history\":[0]}",
+    } {
+        var request Request
+        if err := json.Unmarshal([]byte(input), &request); err != nil { t.Fatal(err) }
+
+        raw, err := json.Marshal(request)
+        if err != nil || string(raw) != input { t.Errorf("%s became %s: %v", input, raw, err) }
+    }
+
+    for _, input := range []string{"[11]", "[0,1,2]", "null", "\"AA==\""} {
+        if json.Unmarshal([]byte(input), new(Scores)) == nil { t.Errorf("accepted %s", input) }
+    }
+
+    if _, err := json.Marshal(Scores{12}); err == nil { t.Error("encoded invalid score") }
+    if json.Unmarshal([]byte("[null,11]"), new(History)) == nil { t.Error("lost nested bound") }
+
+    data := &contract.ObjectFields{
+        Index: map[string]int{"selected":0, "scores":1, "history":2},
+        Values: []any{nil, []any{float64(2)}, []any{nil, float64(1)}},
+    }
+
+    var request Request
+    if err := request.DecodeContract(contract.Binary(data)); err != nil { t.Fatal(err) }
+    if !request.Selected.Present || request.Selected.Value != nil || request.Scores[0] != 2 || request.History[0] != nil || *request.History[1] != 1 {
+        t.Fatalf("bad binary decode: %#v", request)
+    }
+
+    data.Values[0] = float64(11)
+    if request.DecodeContract(contract.Binary(data)) == nil { t.Error("accepted out-of-range selection") }
+}
+`
+    )
+    await runCommand(['go', 'test', './...'], directory)
+  })
+}, 60_000)
+
 test('array defaults distinguish nil from empty and uint8 lists stay numeric', async () => {
   const input = schema('Samples', {
     kind: 'object',

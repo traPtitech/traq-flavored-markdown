@@ -10,7 +10,7 @@ import { GoNames, fieldName } from './names.ts'
 export type GoType =
   | (ScalarShape & { type: string })
   | { kind: 'reference'; type: string }
-  | { kind: 'nullable'; inner: GoType }
+  | { kind: 'nullable'; inner: GoType; alias?: string }
   | {
       kind: 'array'
       numericBytes: boolean
@@ -65,10 +65,29 @@ export function goTypes(
   lookup: (name: string) => string,
   collapseNullable: boolean
 ) {
+  const values = new Map<ContractShape, GoType>()
+
   function value(shape: ContractShape): GoType {
+    const known = values.get(shape)
+    if (known) return known
+
+    const type = planType(shape)
+    values.set(shape, type)
+    return type
+  }
+
+  function planType(shape: ContractShape): GoType {
     switch (shape.kind) {
-      case 'reference':
-        return { kind: 'reference', type: lookup(shape.name) }
+      case 'reference': {
+        const type = lookup(shape.name)
+        const target = module.resolveType(shape).shape
+        // Pointer aliases have no receiver for DecodeContract. Decode them at the use site.
+        if (target.kind === 'nullable') {
+          return { kind: 'nullable', alias: type, inner: value(target.inner) }
+        }
+
+        return { kind: 'reference', type }
+      }
       case 'string':
       case 'enum':
       case 'literal':

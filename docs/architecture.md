@@ -365,7 +365,9 @@ corresponding generator tests.
 The [Go planner](../tools/contracts/emitters/go/plan.ts) chooses declaration
 names, field storage and JSON tags before rendering. Struct declarations and
 decoders share one field plan. Node methods belong to the concrete receiver
-even when a public payload type is an alias.
+even when a public payload type is an alias. Named lists own their decoders.
+Nullable field aliases use pointers and delegate validation to the enclosing
+decoder. Top-level contracts require a type that can own a decoder method.
 
 The [Kotlin planner](../tools/contracts/emitters/kotlin/plan.ts) builds declarations
 in dependency order and emits them in contract order. Defaults, property checks,
