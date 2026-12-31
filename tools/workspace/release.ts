@@ -1,5 +1,6 @@
 import path from 'node:path'
 
+import { packWorkspace } from './checks/package-archives.ts'
 import { readOutputIndex } from './generation/output-manifest.ts'
 import { repositoryRoot } from './paths.ts'
 import { checkGoRelease, planGoPreparation } from './release/go.ts'
@@ -95,9 +96,14 @@ export async function runRelease(args: string[]) {
   await checkGoRelease(version)
   if (mode === 'check') return
 
+  const archives = await packWorkspace({
+    graph: validated.graph,
+    manifests: workspace.packages
+  })
+
   if (mode === 'dry-run') {
     await dryRun(
-      packages.map(item => item.name),
+      archives.map(item => item.name),
       version
     )
 
@@ -105,7 +111,7 @@ export async function runRelease(args: string[]) {
   }
 
   const revision = await currentRevision()
-  const publication = { version, packages }
+  const publication = { version, archives }
 
   if (mode === 'inspect') {
     const state = await inspectRelease(publication, revision, releasePorts)

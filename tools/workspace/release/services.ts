@@ -1,7 +1,6 @@
-import { readNpmPack } from '../infrastructure/npm-pack.ts'
 import { captureProcess, runProcess } from '../infrastructure/process.ts'
 import { repositoryRoot } from '../paths.ts'
-import type { ReleasePorts } from './publication.ts'
+import { type ReleasePorts, checkLocalTag } from './publication.ts'
 import type { Version } from './version.ts'
 import { readWorkspace, registry, validateWorkspace } from './workspace.ts'
 
@@ -95,17 +94,11 @@ export const releasePorts: ReleasePorts = {
     return integrity
   },
 
-  async archiveIntegrity(name) {
-    const json = await capture([
-      npm,
-      'pack',
-      '--workspace=' + name,
-      '--json',
-      '--ignore-scripts',
-      '--dry-run'
-    ])
-
-    return readNpmPack(json, name).integrity
+  async localTagRevision(tag) {
+    const existing = await capture(['git', 'tag', '--list', tag])
+    return existing
+      ? capture(['git', 'rev-parse', `refs/tags/${tag}^{}`])
+      : undefined
   },
 
   async tagRevision(tag) {
@@ -130,16 +123,8 @@ export const releasePorts: ReleasePorts = {
     run([npm, ...publishArguments([name], version, 'publish')]),
 
   async publishTag(tag, revision) {
-    const existing = await capture(['git', 'tag', '--list', tag])
-
-    if (existing) {
-      const local = await capture(['git', 'rev-parse', `refs/tags/${tag}^{}`])
-      if (local !== revision) {
-        throw new Error(
-          `Local tag ${tag} points to ${local}, expected ${revision}`
-        )
-      }
-    } else {
+    const local = await checkLocalTag(releasePorts, tag, revision)
+    if (local === undefined) {
       await run(['git', 'tag', '-a', tag, revision, '-m', tag])
     }
 
