@@ -1,3 +1,4 @@
+import os from 'node:os'
 import path from 'node:path'
 
 import type { PayloadLayout } from '../../../../tools/contracts/model/binary.ts'
@@ -7,6 +8,18 @@ import {
 } from '../../../../tools/contracts/model/manifest.ts'
 import { runtimeTraqRoot } from '../../../../tools/workspace/paths.ts'
 import { processingExtensionName } from './processing-contract.ts'
+
+export function assertNoHostPaths(bytes: Uint8Array, home = os.homedir()) {
+  const binary = new TextDecoder().decode(bytes)
+  if (
+    [home, home.replaceAll('\\', '/')].some(prefix =>
+      binary.includes(prefix)
+    ) ||
+    /[A-Za-z]:[\\/]Users[\\/]/i.test(binary)
+  ) {
+    throw new Error('Wasm contains an absolute host home path')
+  }
+}
 
 type WasmAbi = {
   exports: Record<string, { params: readonly unknown[] }>

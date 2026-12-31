@@ -53,6 +53,7 @@ export const suites = {
       'packages/runtimes/traq/typescript/tests/**/*.spec.ts',
       'tests/integration/typescript/unit/**/*.spec.ts',
       'packages/sdk/scripts/contract-identity.spec.ts',
+      'packages/runtimes/traq/scripts/wasm/compile.spec.ts',
       'packages/profiles/traq/scripts/recipes.spec.ts',
       'tools/workspace/{build,checks,infrastructure,testing,release}/**/*.spec.ts',
       'tools/workspace/{package-graph,release,policy,toolchains}.spec.ts',

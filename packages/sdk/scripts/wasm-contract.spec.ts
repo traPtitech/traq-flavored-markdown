@@ -3,9 +3,9 @@ import path from 'node:path'
 import { expect, test } from 'bun:test'
 
 import { runtimeTraqRoot } from '../../../tools/workspace/paths.ts'
-import { assertNoHostPaths } from '../../runtimes/traq/scripts/node-contracts.ts'
 import {
   assertBundledWasmMatches,
+  assertNoHostPaths,
   readWasmMetadata
 } from '../../runtimes/traq/scripts/wasm-contract.ts'
 
@@ -18,6 +18,19 @@ test('bundled Wasm does not expose a Windows user path', async () => {
   expect(() =>
     assertNoHostPaths(new TextEncoder().encode('C:\\Users\\someone\\.cargo'))
   ).toThrow('absolute host home path')
+})
+
+test('Wasm path checks detect UTF-8 home directories in binary data', () => {
+  const home = '/home/利用者'
+  const bytes = new Uint8Array([
+    255,
+    ...new TextEncoder().encode(home + '/project/src/lib.rs'),
+    0
+  ])
+
+  expect(() => assertNoHostPaths(bytes, home)).toThrow(
+    'absolute host home path'
+  )
 })
 
 test('bundled Wasm check accepts different bytes with the same contract and ABI', async () => {

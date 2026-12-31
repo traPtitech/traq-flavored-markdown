@@ -2,8 +2,8 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 
 import { runtimeTraqRoot } from '../../../../tools/workspace/paths.ts'
-import { assertNoHostPaths, buildWasm } from './node-contracts.ts'
-import { assertBundledWasmMatches } from './wasm-contract.ts'
+import { assertBundledWasmMatches, assertNoHostPaths } from './wasm-contract.ts'
+import { buildWasm } from './wasm/build.ts'
 
 const bundledWasm = path.join(runtimeTraqRoot, 'go', 'parser.wasm')
 
