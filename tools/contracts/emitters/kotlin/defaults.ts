@@ -10,8 +10,8 @@ function expression(
   const type = underlying(declared)
 
   switch (type.kind) {
-    case 'id':
-      return `${type.name}(${value})`
+    case 'value':
+      return `${type.name}(${expression(type.inner, value, field)})`
     case 'enum': {
       const entry = type.entries.find(entry => entry.key === value)
       if (!entry) throw new Error('Unknown Kotlin enum default: ' + field)
@@ -54,6 +54,6 @@ export function initializer(field: ResolvedField, type: KotlinType) {
     return expression(type, presence.value, field.name)
   }
 
-  if (underlying(type).kind === 'nullable') return 'null'
+  if (field.shape.kind === 'nullable') return expression(type, null, field.name)
   throw new Error('Optional Kotlin field needs a default: ' + field.name)
 }

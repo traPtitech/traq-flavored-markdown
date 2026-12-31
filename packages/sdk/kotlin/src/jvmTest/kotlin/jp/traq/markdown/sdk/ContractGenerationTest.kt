@@ -1,8 +1,12 @@
 package jp.traq.markdown.sdk
 
+import jp.traq.markdown.fixtures.Batch
 import jp.traq.markdown.fixtures.Mode
 import jp.traq.markdown.fixtures.Options
+import jp.traq.markdown.fixtures.Rating
 import jp.traq.markdown.fixtures.RuleId
+import jp.traq.markdown.fixtures.Score
+import jp.traq.markdown.fixtures.Scores
 import jp.traq.markdown.plugins.`when`.ClassDelimiter
 import jp.traq.markdown.plugins.`when`.ClassOptions
 import jp.traq.markdown.plugins.`when`.Condition
@@ -19,6 +23,42 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ContractGenerationTest {
+    @Test
+    fun standaloneConstraintsPreserveWireValuesAndValidateOnDecode() {
+        assertEquals(Score(6), Json.decodeFromString<Score>("6"))
+        assertEquals("[0,6]", Json.encodeToString(Scores(listOf(Score(0), Score(6)))))
+        assertFailsWith<IllegalArgumentException> { Score(7) }
+        assertFailsWith<IllegalArgumentException> { Json.decodeFromString<Score>("7") }
+        assertFailsWith<IllegalArgumentException> { Json.decodeFromString<Scores>("[0,1,2]") }
+        assertFailsWith<IllegalArgumentException> { Json.decodeFromString<Scores>("[0,7]") }
+    }
+
+    @Test
+    fun explicitNullOverridesTheNullableRootDefault() {
+        val json = """{"rating":null}"""
+        val decoded = Json.decodeFromString<Batch>(json)
+
+        assertEquals(Rating(1), Json.decodeFromString<Batch>("{}").rating)
+        assertEquals(Rating(null), decoded.rating)
+        assertEquals(json, Json.encodeToString(decoded))
+        assertFailsWith<IllegalArgumentException> { Json.decodeFromString<Batch>("""{"rating":7}""") }
+    }
+
+    @Test
+    fun nestedAliasesValidateDefaultedArraysAndNullableElements() {
+        val batch = Json.decodeFromString<Batch>("{}")
+        assertEquals(Scores(listOf(Score(0), Score(6))), batch.scores)
+        assertEquals(listOf("ok", null), batch.tags)
+        assertEquals(listOf("日😀", null), Json.decodeFromString<Batch>("""{"tags":["日😀",null]}""").tags)
+        assertEquals(emptyList(), Json.decodeFromString<Batch>("""{"tags":[]}""").tags)
+
+        for (tags in listOf("null", """[""]""", """["日😀字"]""", "[null,null,null]")) {
+            assertFailsWith<IllegalArgumentException> {
+                Json.decodeFromString<Batch>("""{"tags":$tags}""")
+            }
+        }
+    }
+
     @Test
     fun defaultsFollowAliasesAndNullableListItems() {
         val options = Json.decodeFromString<Options>("{}")

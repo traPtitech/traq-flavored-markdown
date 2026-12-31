@@ -56,13 +56,13 @@ export function definition(
   const annotation = serializable && '@Serializable'
 
   switch (declaration.kind) {
-    case 'id':
+    case 'value':
       return lines(
         annotation,
         '@JvmInline',
-        `${visibility}value class ${name}(val value: Long) {`,
+        `${visibility}value class ${name}(val value: ${declaration.inner.name}) {`,
         '    init {',
-        '        require(value in 0..0xffffffffL)',
+        indent(indent(lines(declaration.checks))),
         '    }',
         '}'
       )

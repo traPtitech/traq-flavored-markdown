@@ -88,6 +88,7 @@ export function planKotlin(
   const { internal = [], wireTypes = [], spans = [] } = options
   const nodes = 'nodes' in module ? module.nodes : undefined
   const payloads = new Set(nodes?.map(node => node.payloadName))
+  const roots = new Set(module.roots.map(root => root.name))
   const ids = new Set(options.ids)
   checkBindings(module, ids, spans)
 
@@ -97,7 +98,7 @@ export function planKotlin(
   const imports = {
     scalarCount: false,
     spans: spans.length > 0,
-    ids: ids.size > 0
+    valueClasses: ids.size > 0
   }
 
   function lookup(name: string): KotlinType {
@@ -111,13 +112,14 @@ export function planKotlin(
   function field(input: ContractField): KotlinField {
     const name = kotlinIdentifier(input.name)
     const type = kotlinType(input.shape, lookup)
+    const resolved = module.field(input)
 
     return {
       key: input.name,
       name,
       type,
-      initializer: initializer(module.field(input), type),
-      checks: constraints(name, input.shape, imports)
+      initializer: initializer(resolved, type),
+      checks: constraints(name, resolved.shape, imports, lookup)
     }
   }
 
@@ -130,7 +132,15 @@ export function planKotlin(
       name,
       internal: internal.includes(key) || wireTypes.includes(key)
     }
-    if (ids.has(key)) return { ...base, kind: 'id' }
+
+    if (ids.has(key)) {
+      return {
+        ...base,
+        kind: 'value',
+        inner: { kind: 'scalar', name: 'Long' },
+        checks: ['require(value in 0..0xffffffffL)']
+      }
+    }
 
     switch (shape.kind) {
       case 'object':
@@ -184,9 +194,20 @@ export function planKotlin(
 
       default: {
         const target = kotlinType(shape, lookup)
-        // A typealias has no initializer to enforce value constraints.
-        if (constraints(name, shape, imports).length) {
-          throw new Error('Unsupported constrained Kotlin type alias: ' + name)
+
+        // A root can be decoded without an enclosing record to enforce its bounds.
+        if (roots.has(key)) {
+          const checks = constraints(
+            'value',
+            module.expanded(key),
+            imports,
+            lookup
+          )
+
+          if (checks.length) {
+            imports.valueClasses = true
+            return { ...base, kind: 'value', inner: target, checks }
+          }
         }
 
         return { ...base, kind: 'alias', target }

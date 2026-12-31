@@ -88,7 +88,7 @@ function payloadFields(type: KotlinType): string {
     }
     case 'literal':
     case 'span':
-    case 'id':
+    case 'value':
       throw new Error('Unexpected ' + shape.kind + ' in Kotlin payload')
   }
 }

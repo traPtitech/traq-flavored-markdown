@@ -32,7 +32,7 @@ function emitKotlin({ pkg, imports, declarations, nodes }: KotlinPlan) {
         'import jp.traq.markdown.core.unicodeScalarCount',
       nodes && 'import jp.traq.markdown.core.*',
       nodes && 'import jp.traq.markdown.core.schema.*',
-      imports.ids && 'import kotlin.jvm.JvmInline',
+      imports.valueClasses && 'import kotlin.jvm.JvmInline',
       !nodes && 'import kotlinx.serialization.SerialName',
       !nodes && 'import kotlinx.serialization.Serializable'
     ),

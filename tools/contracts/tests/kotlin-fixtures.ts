@@ -35,6 +35,47 @@ const contracts = contractModule([
       }
     ]
   }),
+  schema('Rating', { kind: 'nullable', inner: uint('uint8', 0, 6) }),
+  schema('Score', uint('uint8', 0, 6)),
+  schema('Scores', { kind: 'array', items: ref('Score'), maxItems: 2 }),
+  schema(
+    'Batch',
+    {
+      kind: 'object',
+      fields: [
+        {
+          name: 'rating',
+          shape: ref('Rating'),
+          required: false,
+          default: 1
+        },
+        {
+          name: 'scores',
+          shape: ref('Scores'),
+          required: false,
+          default: [0, 6]
+        },
+        {
+          name: 'tags',
+          shape: ref('Tags'),
+          required: false,
+          default: ['ok', null]
+        }
+      ]
+    },
+    [
+      {
+        name: 'Tags',
+        shape: { kind: 'array', items: ref('MaybeTag'), maxItems: 2 }
+      },
+      { name: 'MaybeTag', shape: { kind: 'nullable', inner: ref('Tag') } },
+      { name: 'Tag', shape: ref('ShortTag') },
+      {
+        name: 'ShortTag',
+        shape: { kind: 'string', minLength: 1, maxLength: 2 }
+      }
+    ]
+  ),
   schema('Selection', ref('Mode')),
   schema('Mode', { kind: 'enum', values: ['constructor', 'toString'] }),
   schema('Id', ref('RuleId')),

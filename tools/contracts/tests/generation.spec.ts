@@ -605,7 +605,7 @@ test('Kotlin string constraints count Unicode scalars, including nested values',
   expect(kotlin).toContain('require(it.unicodeScalarCount() <= 0)')
 })
 
-test('Kotlin rejects type aliases that would drop value constraints', () => {
+test('Kotlin checks constrained aliases at their use sites and wraps standalone roots', () => {
   const shapes: ContractShape[] = [
     uint('uint8', 0, 6),
     { kind: 'number', min: 0, max: 1 },
@@ -619,9 +619,18 @@ test('Kotlin rejects type aliases that would drop value constraints', () => {
       { name: 'Score', shape }
     ])
 
-    expect(() => kotlinContracts('sdk', contractModule([result]))).toThrow(
-      'Unsupported constrained Kotlin type alias: Score'
+    const nested = kotlinContracts('sdk', contractModule([result]))
+    expect(nested).toContain('typealias Score = ')
+    expect(nested).toContain('val score: Score')
+    expect(nested).toContain('require(')
+
+    const standalone = kotlinContracts(
+      'sdk',
+      contractModule([schema('Score', shape)])
     )
+
+    expect(standalone).toContain('value class Score(val value:')
+    expect(standalone).toContain('require(')
   }
 })
 

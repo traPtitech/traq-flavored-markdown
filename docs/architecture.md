@@ -398,7 +398,10 @@ decoder. Top-level contracts require a type that can own a decoder method.
 The [Kotlin planner](../tools/contracts/emitters/kotlin/plan.ts) builds declarations
 in dependency order and emits them in contract order. Defaults, property checks,
 and payload accessors share the same Kotlin types. Public signatures retain
-aliases, while nested union variants use their declaring class.
+aliases, while nested union variants use their declaring class. Records
+check bounds inherited through aliases, including nullable list elements.
+Standalone constrained scalars and collections use serializable Kotlin value
+classes so decoding a root enforces its bounds without changing its wire shape.
 
 `tools/workspace/generate.ts` assembles
 owner-specific targets. Contract generation, TypeScript, styles, Wasm, and artifact

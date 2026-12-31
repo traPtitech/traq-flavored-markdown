@@ -1,4 +1,5 @@
 import type { ContractShape } from '../../model/ir.ts'
+import type { Shape } from '../../model/schema.ts'
 import { lines } from '../source.ts'
 import { indent, quote } from './source.ts'
 
@@ -25,7 +26,7 @@ type KotlinRecord = {
 
 export type KotlinDeclaration = { name: string; internal: boolean } & (
   | KotlinRecord
-  | { kind: 'id' }
+  | { kind: 'value'; inner: KotlinType; checks: string[] }
   | { kind: 'alias'; target: KotlinType }
   | { kind: 'enum'; literal: boolean; entries: { key: string; name: string }[] }
   | {
@@ -91,11 +92,17 @@ export function kotlinType(
 
 export function constraints(
   name: string,
-  shape: ContractShape,
-  imports: { scalarCount: boolean }
+  shape: Shape,
+  imports: { scalarCount: boolean },
+  lookup: (name: string) => KotlinType
 ): string[] {
-  function nested(inner: ContractShape, operation: string) {
-    const checks = constraints('it', inner, imports)
+  if (shape.name) {
+    const type = underlying(lookup(shape.name))
+    if (type.kind === 'value' || type.kind === 'enum') return []
+  }
+
+  function nested(inner: Shape, operation: string) {
+    const checks = constraints('it', inner, imports, lookup)
     return checks.length
       ? [lines(`${name}${operation} {`, indent(lines(checks)), '}')]
       : []
