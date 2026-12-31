@@ -267,6 +267,12 @@ known parent structures. Render handlers are selected separately. Each Wasm
 runtime registers the wire contracts for its nodes. The SDK validates parsed
 documents with the schema supplied by the application.
 
+TypeScript and Kotlin check field names and local placement constraints
+when constructing definitions. References to other node kinds are resolved
+against the active schema so plugins can declare their contracts independently.
+Custom validators must give stable results for the same input. TypeScript
+calls a node validator with the captured definition as its receiver.
+
 Native node roles come from their static structure contract. Validation always
 checks that structure before payload-specific validation. A small payload derive
 shares field constraints with JSON Schema and generates accounting boilerplate.

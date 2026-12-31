@@ -89,6 +89,27 @@ test('field declarations reject missing validators at definition time', () => {
   ).toThrow(/validator/)
 })
 
+test('composed validators reject ambiguous fields and tags at declaration time', () => {
+  let reads = 0
+  const required = {
+    get label() {
+      reads++
+      return string
+    }
+  }
+
+  expect(() => recordOf(required)).toThrow(/validator/)
+  expect(reads).toBe(0)
+  expect(() => recordOf({ label: string }, { label: boolean })).toThrow(
+    /Duplicate/
+  )
+
+  expect(() => recordOf({ '': string })).toThrow(/validator/)
+  expect(() => taggedUnion('', [['item', string]])).toThrow(TypeError)
+  expect(() => taggedUnion('type', [])).toThrow(TypeError)
+  expect(() => taggedUnion('type', [['', string]])).toThrow(TypeError)
+})
+
 test('guards for record fields reject accessors without evaluating them', () => {
   let reads = 0
   const data = {

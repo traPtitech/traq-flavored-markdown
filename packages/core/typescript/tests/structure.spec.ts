@@ -530,6 +530,55 @@ test('reentrant validators cannot drop a structure while leaving its cached iden
   ).not.toThrow()
 })
 
+test('an external validator sees the captured declaration when the original changes', () => {
+  const external = {
+    ...defineNode({ kind: 'text', data: valid }),
+    validateData() {
+      return this.structure.role === 'opaque'
+    }
+  }
+
+  const schema = createDocumentSchema({ definitions: [external] })
+  external.structure = { role: 'block', children: { kind: 'leaf' } }
+
+  expect(schema.isKnownNode(node('text'))).toBe(true)
+  expect(() =>
+    createDocument({ schema, input: { source: '', children: [node('text')] } })
+  ).not.toThrow()
+})
+
+test('external definitions require a callable payload validator', () => {
+  const malformed = {
+    ...defineNode({ kind: 'text', data: valid }),
+    validateData: {}
+  }
+  // @ts-expect-error JavaScript callers can supply malformed definitions.
+  expect(() => createDocumentSchema({ definitions: [malformed] })).toThrow(
+    /validator/
+  )
+})
+
+test('invalid child constraints fail when the definition is created', () => {
+  const invalid: NodeStructure['children'][] = [
+    { kind: 'roles', roles: [], nonempty: true },
+    { kind: 'types', types: [], nonempty: true },
+    { kind: 'types', types: [''], nonempty: false },
+    { kind: 'sequence', prefix: [''], rest: 'row' },
+    { kind: 'sequence', prefix: [], rest: '' },
+    { kind: 'sequence', prefix: [], rest: 'row', arityField: '' }
+  ]
+
+  for (const children of invalid) {
+    expect(() =>
+      defineNode({
+        kind: 'item',
+        data: valid,
+        structure: { role: 'block', children }
+      })
+    ).toThrow(TypeError)
+  }
+})
+
 test('owned definitions retain the same metadata values that were checked', () => {
   let roles = 0
   let kinds = 0

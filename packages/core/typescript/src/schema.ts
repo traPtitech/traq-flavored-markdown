@@ -38,6 +38,17 @@ export function createDocumentSchema({
   return new DocumentSchema(definitions)
 }
 
+function captureDefinition(input: NodeDefinition): NodeDefinition {
+  if (isOwnedDefinition(input)) return input
+
+  const { kind, validateData, structure } = input
+  if (typeof validateData !== 'function') {
+    throw new TypeError('Expected a node data validator')
+  }
+
+  return defineNode({ kind, data: validateData, structure })
+}
+
 /** Immutable node contracts, selected independently from render handlers. */
 export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
   readonly #definitions: ReadonlyMap<string, NodeDefinition>
@@ -48,13 +59,7 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
     const contracts = new Map<string, NodeDefinition>()
 
     for (const input of definitions) {
-      const definition = isOwnedDefinition(input)
-        ? input
-        : defineNode({
-            kind: input.kind,
-            data: input.validateData.bind(input),
-            structure: input.structure
-          })
+      const definition = captureDefinition(input)
 
       const previous = contracts.get(definition.kind)
       if (previous && previous !== definition) {

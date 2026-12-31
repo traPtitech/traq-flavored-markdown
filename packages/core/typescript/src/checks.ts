@@ -138,14 +138,40 @@ export function oneOf<const T>(...values: T[]) {
 export const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
+function validatorEntries(fields: Record<string, Check>, names: Set<string>) {
+  if (!plainObject(fields)) {
+    throw new TypeError('Expected a plain record of node data validators')
+  }
+
+  const entries: [string, Check][] = []
+  for (const name of Reflect.ownKeys(fields)) {
+    const field = Object.getOwnPropertyDescriptor(fields, name)
+    if (
+      typeof name !== 'string' ||
+      !name ||
+      !field?.enumerable ||
+      !('value' in field) ||
+      typeof field.value !== 'function'
+    ) {
+      throw new TypeError('Expected a validator for each named field')
+    }
+
+    if (names.has(name)) throw new TypeError('Duplicate field: ' + name)
+    names.add(name)
+    entries.push([name, field.value])
+  }
+
+  return entries
+}
+
 /** Compile the field list once for contracts reused across many nodes. */
 export function recordOf(
   required: Record<string, Check>,
   optional: Record<string, Check> = {}
 ): Check {
-  const requiredEntries = Object.entries(required)
-  const optionalEntries = Object.entries(optional)
-  const names = new Set([...Object.keys(required), ...Object.keys(optional)])
+  const names = new Set<string>()
+  const requiredEntries = validatorEntries(required, names)
+  const optionalEntries = validatorEntries(optional, names)
 
   const validate: Check = value => {
     if (!plainObject(value)) return false
@@ -172,8 +198,20 @@ export function taggedUnion(
   variants: readonly (readonly [string, Check])[]
 ): Check {
   const checks = new Map(variants)
+  if (typeof discriminator !== 'string' || !discriminator || !checks.size) {
+    throw new TypeError(
+      'Expected a discriminator and at least one union variant'
+    )
+  }
+
   if (checks.size !== variants.length) {
     throw new TypeError('Duplicate union tag')
+  }
+
+  for (const [tag, check] of checks) {
+    if (typeof tag !== 'string' || !tag || typeof check !== 'function') {
+      throw new TypeError('Invalid union variant')
+    }
   }
 
   const validate: Check = value => {
