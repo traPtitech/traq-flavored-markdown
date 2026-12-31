@@ -6,7 +6,7 @@ import { readNpmPack } from './infrastructure/npm-pack.ts'
 import { captureProcess, runProcess } from './infrastructure/process.ts'
 import { npmPackageGraph, readPackageManifests } from './package-graph.ts'
 import { repositoryRoot } from './paths.ts'
-import { runGoRelease } from './release-go.ts'
+import { checkGoRelease, planGoPreparation } from './release/go.ts'
 import {
   type ReleasePorts,
   inspectRelease,
@@ -258,7 +258,7 @@ export const runRelease = async (args: string[]) => {
     }
 
     validateWorkspace(await readWorkspace(), release.version)
-    await runGoRelease([plan.version.tag, '--check'])
+    await checkGoRelease(plan.version)
     const revision = await capture(['git', 'rev-parse', 'HEAD'])
 
     if (release.mode === 'inspect') {
@@ -291,6 +291,8 @@ export const runRelease = async (args: string[]) => {
   const workspaces = plan.packages.map(item => `--workspace=${item.name}`)
 
   if (release.mode === 'prepare') {
+    const prepareGo = await planGoPreparation(plan.version)
+
     await run([
       npm,
       'version',
@@ -321,11 +323,11 @@ export const runRelease = async (args: string[]) => {
 
     validateWorkspace(await readWorkspace(), release.version)
     await run([Bun.argv[0], 'install', '--lockfile-only', '--ignore-scripts'])
-    await runGoRelease([plan.version.tag, '--prepare'])
+    await prepareGo()
     return
   }
 
-  await runGoRelease([plan.version.tag, '--check'])
+  await checkGoRelease(plan.version)
   if (release.mode === 'check') return
 
   await run([

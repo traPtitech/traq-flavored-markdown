@@ -6,7 +6,7 @@ import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { repositoryRoot } from '../paths.ts'
-import { validateGoMod } from '../release-go.ts'
+import { validateGoMod } from '../release/go.ts'
 import { goVersion } from '../release/version.ts'
 
 export async function checkGoModTidy(root = repositoryRoot) {

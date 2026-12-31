@@ -10,7 +10,8 @@ import {
 } from './go-workspace.ts'
 import { withTempDirectory } from './infrastructure/temp-directory.ts'
 import { repositoryRoot } from './paths.ts'
-import { runGoRelease, validateGoMod, validateGoWork } from './release-go.ts'
+import { runGoRelease } from './release-go.ts'
+import { validateGoMod, validateGoWork } from './release/go.ts'
 
 const repository = publishedGoModule.path
 const workspaceDirectories = goModules.map(module => module.directory)
@@ -77,6 +78,20 @@ test('Go release preparation synchronizes all module and workspace versions', as
       }
     }
 
+    const workFile = path.join(root, 'go.work')
+    const work = await Bun.file(workFile).text()
+    const example = path.join(root, 'examples/traq/go/go.mod')
+    const before = await Bun.file(example).text()
+
+    await Bun.write(workFile, work + '\nreplace example.org/other => ./other\n')
+
+    await expect(runGoRelease(['v0.1.4', '--prepare'], root)).rejects.toThrow(
+      'Unexpected go.work replacement'
+    )
+
+    expect(await Bun.file(example).text()).toBe(before)
+
+    await Bun.write(workFile, work)
     await runGoRelease(['v0.1.4', '--prepare'], root)
     await runGoRelease(['v0.1.4', '--check'], root)
 
