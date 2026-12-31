@@ -93,7 +93,24 @@ test('source operations follow the shared cross-language byte contract', () => {
     }
 
     for (const span of fixture.invalidSpans) {
-      expect(() => source.slice(span), fixture.name).toThrow()
+      expect(() => source.slice(span), fixture.name).toThrow(
+        expect.objectContaining({
+          code: 'invalid_document',
+          path: '$.span',
+          span
+        })
+      )
+
+      expect(
+        () =>
+          source.replace([
+            { span: { start: 0, end: 0 }, text: 'prefix' },
+            { span, text: '' }
+          ]),
+        fixture.name
+      ).toThrow(
+        expect.objectContaining({ code: 'invalid_edit', index: 1, span })
+      )
     }
 
     expect(

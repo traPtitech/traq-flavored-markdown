@@ -78,6 +78,14 @@ internal inline fun String.forEachUtf8Width(
     path: String,
     consume: (Int) -> Unit,
 ) {
+    if (!scanUtf8(consume)) {
+        throw ValidationError(path, "Invalid Unicode", ValidationError.Code.INVALID_UTF8)
+    }
+}
+
+internal fun String.isWellFormed(): Boolean = scanUtf8 {}
+
+private inline fun String.scanUtf8(consume: (Int) -> Unit): Boolean {
     var i = 0
 
     while (i < length) {
@@ -102,8 +110,10 @@ internal inline fun String.forEachUtf8Width(
             }
 
             else -> {
-                throw ValidationError(path, "Invalid Unicode", ValidationError.Code.INVALID_UTF8)
+                return false
             }
         }
     }
+
+    return true
 }

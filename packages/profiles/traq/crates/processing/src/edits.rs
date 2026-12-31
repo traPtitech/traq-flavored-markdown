@@ -52,6 +52,7 @@ mod tests {
         assert_eq!(
             apply("abcd", vec![edit(0, 3, "x"), edit(2, 4, "y")]),
             Err(crate::Error::Source(SourceError::OverlappingEdits {
+                index: 1,
                 span: Span { start: 2, end: 4 },
                 previous_end: 3
             }))

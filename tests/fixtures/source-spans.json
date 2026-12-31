@@ -39,5 +39,18 @@
       { "start": 4, "end": 4, "text": "!" }
     ],
     "expected": "a\nb!"
+  },
+  {
+    "name": "Adjacent edits keep insertions in submission order",
+    "source": "猫!",
+    "slices": [{ "start": 3, "end": 3, "text": "" }],
+    "invalidSpans": [{ "start": 2, "end": 2 }],
+    "edits": [
+      { "start": 0, "end": 3, "text": "犬" },
+      { "start": 3, "end": 3, "text": "A" },
+      { "start": 3, "end": 3, "text": "B" },
+      { "start": 3, "end": 4, "text": "?" }
+    ],
+    "expected": "犬AB?"
   }
 ]

@@ -102,8 +102,19 @@ class CompatibilityTest {
                 assertEquals(slice.jsonObject.string("text"), source.slice(slice.jsonObject.span()))
             }
             for (invalid in case.getValue("invalidSpans").jsonArray) {
-                assertFailsWith<ValidationError> { source.slice(invalid.jsonObject.span()) }
+                val span = invalid.jsonObject.span()
+                assertEquals(span, assertFailsWith<ValidationError> { source.slice(span) }.span)
+
+                val error =
+                    assertFailsWith<ValidationError> {
+                        source.replace(listOf(SourceEdit(Span(0, 0), "prefix"), SourceEdit(span, "")))
+                    }
+
+                assertEquals(ValidationError.Code.INVALID_EDIT, error.code)
+                assertEquals("$.edits[1].span", error.path)
+                assertEquals(span, error.span)
             }
+
             val edits =
                 case.getValue("edits").jsonArray.map {
                     SourceEdit(it.jsonObject.span(), it.jsonObject.string("text"))

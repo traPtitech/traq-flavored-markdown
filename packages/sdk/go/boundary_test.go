@@ -51,16 +51,22 @@ func TestSDKSourceErrors(t *testing.T) {
 	for _, check := range []struct {
 		err  error
 		code ErrorCode
+		path string
+		span Span
 	}{
-		{sliceErr, ErrorCodeInvalidDocument},
-		{replaceErr, ErrorCodeInvalidUTF8},
-		{boundaryErr, ErrorCodeInvalidEdit},
-		{overlapErr, ErrorCodeInvalidEdit},
+		{sliceErr, ErrorCodeInvalidDocument, "$.span", Span{Start: 1, End: 2}},
+		{replaceErr, ErrorCodeInvalidUTF8, "$.edits[0].text", Span{End: 2}},
+		{boundaryErr, ErrorCodeInvalidEdit, "$.edits[0].span", Span{Start: 1, End: 2}},
+		{overlapErr, ErrorCodeInvalidEdit, "$.edits[1].span", Span{End: 2}},
 	} {
 		var detail *Error
 		var validation *ValidationError
 		if !errors.As(check.err, &detail) || detail.Code != check.code || !errors.As(check.err, &validation) {
-			t.Errorf("expected SDK error %s with AST details, got %v", check.code, check.err)
+			t.Fatalf("expected SDK error %s with AST details, got %v", check.code, check.err)
+		}
+
+		if detail.Path != check.path || detail.Span == nil || *detail.Span != check.span {
+			t.Errorf("expected %s at %+v, got %#v", check.path, check.span, detail)
 		}
 	}
 }

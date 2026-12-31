@@ -241,6 +241,22 @@ Standalone `SourceText` values support UTF-8 byte offsets and edits beyond
 the document byte limit. Parsing and document construction enforce that
 limit on the original UTF-8 bytes.
 
+Pass edits in source order using disjoint byte ranges in the original text.
+Insertions at the same offset keep their order. For an invalid edit, inspect
+the zero-based position and byte span to locate it in the submitted batch.
+
+| Language   | Position and span of a rejected edit      |
+| ---------- | ----------------------------------------- |
+| TypeScript | `SourceEditError.index` and `.span`       |
+| Rust       | `SourceError::edit_index()` and `.span()` |
+| Go         | `Error.Path` and `.Span`                  |
+| Kotlin     | `ValidationError.path` and `.span`        |
+
+Go and Kotlin report paths such as `$.edits[1].span` for an invalid range
+and `$.edits[1].text` for invalid replacement text.
+For a failed slice, inspect the byte span directly. TypeScript exposes it on
+`DocumentValidationError`, and Rust returns `None` from `edit_index()`.
+
 Inspect the failure type or code before deciding whether to retry. For a
 resource limit, compare the measured usage with the limit when the host
 provides both. For a missing syntax error, parse again with syntax enabled.

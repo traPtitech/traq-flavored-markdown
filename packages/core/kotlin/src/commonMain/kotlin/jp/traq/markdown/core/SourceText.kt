@@ -30,15 +30,8 @@ class SourceText(
 
     operator fun contains(span: Span): Boolean = span.start <= span.end && isBoundary(span.start) && isBoundary(span.end)
 
-    private fun checkSpan(
-        span: Span,
-        code: ValidationError.Code = ValidationError.Code.INVALID_DOCUMENT,
-    ) {
-        if (span !in this) throw ValidationError("$.span", "Span is outside source or splits UTF-8", code, span = span)
-    }
-
     fun slice(span: Span): String {
-        checkSpan(span)
+        if (span !in this) throw ValidationError("$.span", INVALID_SPAN, span = span)
 
         return utf8?.decodeToString(span.start, span.end, throwOnInvalidSequence = true)
             ?: text.substring(span.start, span.end)
@@ -88,22 +81,34 @@ class SourceText(
     fun replace(edits: Iterable<SourceEdit>): String =
         buildString {
             var position = 0
-            for ([span, replacement] in edits) {
+
+            for ((index, edit) in edits.withIndex()) {
+                val [span, replacement] = edit
+
+                if (span !in this@SourceText) {
+                    throw ValidationError("$.edits[$index].span", INVALID_SPAN, ValidationError.Code.INVALID_EDIT, span = span)
+                }
+
                 if (span.start < position) {
                     throw ValidationError(
-                        "$.edits",
+                        "$.edits[$index].span",
                         "Source edits must be ordered and disjoint",
                         ValidationError.Code.INVALID_EDIT,
                         span = span,
                     )
                 }
 
-                checkSpan(span, ValidationError.Code.INVALID_EDIT)
-                replacement.utf8("$.edits")
+                if (!replacement.isWellFormed()) {
+                    throw ValidationError("$.edits[$index].text", "Invalid Unicode", ValidationError.Code.INVALID_UTF8, span = span)
+                }
+
                 append(slice(Span(position, span.start)))
                 append(replacement)
                 position = span.end
             }
+
             append(slice(Span(position, byteLength)))
         }
 }
+
+private const val INVALID_SPAN = "Span is outside source or splits UTF-8"

@@ -74,11 +74,8 @@ impl Error {
 
     pub fn span(&self) -> Option<Span> {
         match self {
-            Self::Source(
-                SourceError::InvalidSpan { span } | SourceError::OverlappingEdits { span, .. },
-            )
-            | Self::InvalidReferenceId { span }
-            | Self::ReferenceEncoding { span } => Some(*span),
+            Self::Source(error) => error.span(),
+            Self::InvalidReferenceId { span } | Self::ReferenceEncoding { span } => Some(*span),
             _ => self.validation()?.span,
         }
     }
@@ -204,6 +201,7 @@ mod tests {
     fn source_diagnostics_retain_the_original_cause() {
         let span = Span { start: 1, end: 4 };
         let source = SourceError::OverlappingEdits {
+            index: 1,
             span,
             previous_end: 3,
         };

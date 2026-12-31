@@ -26,7 +26,12 @@ pub enum SourceError {
     InvalidSpan {
         span: Span,
     },
+    InvalidEditSpan {
+        index: usize,
+        span: Span,
+    },
     OverlappingEdits {
+        index: usize,
         span: Span,
         previous_end: usize,
     },
@@ -35,6 +40,27 @@ pub enum SourceError {
         limit: usize,
         actual: Option<usize>,
     },
+}
+
+impl SourceError {
+    pub fn span(&self) -> Option<Span> {
+        match self {
+            Self::InvalidSpan { span }
+            | Self::InvalidEditSpan { span, .. }
+            | Self::OverlappingEdits { span, .. } => Some(*span),
+            Self::ResourceLimit { .. } => None,
+        }
+    }
+
+    /// Zero-based position in the slice passed to the replacement operation.
+    pub fn edit_index(&self) -> Option<usize> {
+        match self {
+            Self::InvalidEditSpan { index, .. } | Self::OverlappingEdits { index, .. } => {
+                Some(*index)
+            }
+            Self::InvalidSpan { .. } | Self::ResourceLimit { .. } => None,
+        }
+    }
 }
 
 impl<'a> SourceText<'a> {
@@ -80,24 +106,28 @@ impl<'a> SourceText<'a> {
         let mut position = 0;
         let mut length = 0usize;
 
-        for edit in edits {
-            self.slice(edit.span)?;
+        for (index, edit) in edits.iter().enumerate() {
+            let span = edit.span;
+            if self.slice(span).is_err() {
+                return Err(SourceError::InvalidEditSpan { index, span });
+            }
 
-            if edit.span.start < position {
+            if span.start < position {
                 return Err(SourceError::OverlappingEdits {
-                    span: edit.span,
+                    index,
+                    span,
                     previous_end: position,
                 });
             }
 
             let total = length
-                .checked_add(edit.span.start - position)
+                .checked_add(span.start - position)
                 .and_then(|length| length.checked_add(edit.text.len()));
             length = total
                 .filter(|length| *length <= limit)
                 .ok_or_else(|| resource(total))?;
 
-            position = edit.span.end;
+            position = span.end;
         }
 
         let total = length.checked_add(self.byte_len() - position);
@@ -129,9 +159,19 @@ impl std::fmt::Display for SourceError {
                 write!(f, "invalid source span {}..{}", span.start, span.end)
             }
 
-            Self::OverlappingEdits { span, previous_end } => write!(
+            Self::InvalidEditSpan { index, span } => write!(
                 f,
-                "source edit {}..{} precedes previous end {previous_end}",
+                "source edit {index} has invalid span {}..{}",
+                span.start, span.end
+            ),
+
+            Self::OverlappingEdits {
+                index,
+                span,
+                previous_end,
+            } => write!(
+                f,
+                "source edit {index} at {}..{} precedes previous end {previous_end}",
                 span.start, span.end
             ),
 
@@ -214,7 +254,17 @@ mod tests {
             }
 
             for span in fixture.invalid_spans {
-                assert!(source.slice(span.span()).is_err(), "{}", fixture.name);
+                let span = span.span();
+                assert_eq!(source.slice(span), Err(SourceError::InvalidSpan { span }));
+
+                let edits = [
+                    SourceEdit::new(Span { start: 0, end: 0 }, "prefix"),
+                    SourceEdit::new(span, ""),
+                ];
+
+                let error = source.replace(&edits).unwrap_err();
+                assert_eq!(error.edit_index(), Some(1), "{}", fixture.name);
+                assert_eq!(error.span(), Some(span), "{}", fixture.name);
             }
 
             let edits: Vec<_> = fixture
@@ -259,6 +309,7 @@ mod tests {
         assert_eq!(
             source.replace(&[first.clone(), SourceEdit::new(crossing, "y")]),
             Err(SourceError::OverlappingEdits {
+                index: 1,
                 span: crossing,
                 previous_end: 3
             })
@@ -268,7 +319,10 @@ mod tests {
 
         assert_eq!(
             source.replace(&[first, SourceEdit::new(invalid, "y")]),
-            Err(SourceError::InvalidSpan { span: invalid })
+            Err(SourceError::InvalidEditSpan {
+                index: 1,
+                span: invalid
+            })
         );
 
         assert!(matches!(

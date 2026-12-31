@@ -1,5 +1,5 @@
 import { utf8ByteLength } from './boundary.js'
-import { SourceEditError } from './errors.js'
+import { DocumentValidationError, SourceEditError } from './errors.js'
 import type { Span } from './tree.js'
 
 export interface SourceEdit {
@@ -76,7 +76,12 @@ export class SourceText {
   }
 
   assertSpan(span: Span): void {
-    if (!this.#validSpan(span)) throw new TypeError('Invalid source UTF-8 span')
+    if (!this.#validSpan(span)) {
+      throw new DocumentValidationError('Invalid source UTF-8 span', {
+        path: '$.span',
+        span
+      })
+    }
   }
 
   slice(span: Span): string {

@@ -1,6 +1,7 @@
 package ast
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"unicode/utf8"
@@ -28,12 +29,27 @@ func NewSourceText(source string) (SourceText, error) {
 
 func (s SourceText) String() string { return s.text }
 
+const invalidSpanMessage = "span is outside source or splits UTF-8"
+
+func (s SourceText) contains(span Span) bool {
+	return span.Start <= span.End && IsBoundary(s.text, span.Start) && IsBoundary(s.text, span.End)
+}
+
 func (s SourceText) Slice(span Span) (string, error) {
-	if span.Start > span.End || !IsBoundary(s.text, span.Start) || !IsBoundary(s.text, span.End) {
-		return "", invalid("$.span", "span is outside source or splits UTF-8")
+	if !s.contains(span) {
+		return "", &ValidationError{Path: "$.span", Span: &span, Message: invalidSpanMessage}
 	}
 
 	return s.text[span.Start:span.End], nil
+}
+
+func (edit SourceEdit) failure(index int, field, message string, cause error) error {
+	return &ValidationError{
+		Path:    fmt.Sprintf("$.edits[%d].%s", index, field),
+		Span:    new(edit.Span),
+		Message: message,
+		cause:   cause,
+	}
 }
 
 func (s SourceText) Replace(edits []SourceEdit) (string, error) {
@@ -44,17 +60,17 @@ func (s SourceText) Replace(edits []SourceEdit) (string, error) {
 	var output strings.Builder
 	position := uint32(0)
 
-	for _, edit := range edits {
-		if edit.Span.Start < position {
-			return "", invalid("$.edits", "source edits must be ordered and disjoint")
+	for index, edit := range edits {
+		if !s.contains(edit.Span) {
+			return "", edit.failure(index, "span", invalidSpanMessage, nil)
 		}
 
-		if _, err := s.Slice(edit.Span); err != nil {
-			return "", err
+		if edit.Span.Start < position {
+			return "", edit.failure(index, "span", "source edits must be ordered and disjoint", nil)
 		}
 
 		if !utf8.ValidString(edit.Text) {
-			return "", invalidUTF8("$.edits", "replacement is not valid UTF-8")
+			return "", edit.failure(index, "text", "replacement is not valid UTF-8", ErrInvalidUTF8)
 		}
 
 		output.WriteString(s.text[position:edit.Span.Start])
