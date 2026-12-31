@@ -191,6 +191,11 @@ roles and any required direct parents. The checked view shares its source,
 node identities and traversal order with the original document. Each view
 retains its own set of validated definitions.
 
+When the two schemas share the same node definition, `withSchema` reuses its
+payload check. New definitions and replacements validate each matching payload.
+Parent and child rules are checked against the selected schema. Keep payload
+validators deterministic and independent of call counts.
+
 `DocumentValidationError` carries a field path and, for node failures, the
 sequence of child indices in `nodePath`. Limit errors report `resource` and
 `limit`, including a zero limit. `actual` is present when the amount was measured.

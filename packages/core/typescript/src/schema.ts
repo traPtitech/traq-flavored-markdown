@@ -126,13 +126,19 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
 
     try {
       if (previous) schema.#assertCompatible(previous)
-      schema.#validateRecords(snapshot.records)
+      schema.#validateRecords(
+        snapshot.records,
+        previous && previous.#definitions
+      )
     } finally {
       validating.delete(snapshot)
     }
   }
 
-  #validateRecords(records: readonly SnapshotRecord[]) {
+  #validateRecords(
+    records: readonly SnapshotRecord[],
+    validated?: ReadonlyMap<string, NodeDefinition>
+  ) {
     const definitions = this.#definitions
 
     for (let id = 0; id < records.length; id++) {
@@ -151,7 +157,11 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
       }
 
       try {
-        if (!definition.validateData(node.data)) {
+        // The payload is immutable, but child roles and allowed parents depend on the active schema.
+        if (
+          validated?.get(node.kind) !== definition &&
+          !definition.validateData(node.data)
+        ) {
           throw new DocumentValidationError(
             'Invalid node payload: ' + node.kind,
             {

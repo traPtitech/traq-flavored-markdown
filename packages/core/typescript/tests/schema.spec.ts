@@ -196,7 +196,7 @@ test('schemas reuse owned snapshots and detach external inputs', () => {
   expect(open).not.toBe(document)
   expect(open.children).toBe(document.children)
   expect(open.source).toBe(document.source)
-  expect(validations).toBe(2)
+  expect(validations).toBe(1)
 
   input.children[0]!.data.value = 'changed'
   expect(document.children[0]!.data.value).toBe('original')
@@ -205,7 +205,58 @@ test('schemas reuse owned snapshots and detach external inputs', () => {
     'changed'
   )
 
-  expect(validations).toBe(3)
+  expect(validations).toBe(2)
+})
+
+test('schema changes validate new and replaced payload definitions by identity', () => {
+  const calls: string[] = []
+  const text = defineNode({
+    kind: 'text',
+    data: value => {
+      calls.push('text')
+      return typeof value === 'string'
+    }
+  })
+
+  const badge = defineNode({
+    kind: 'badge',
+    data: value => {
+      calls.push('badge')
+      return typeof value === 'number'
+    }
+  })
+
+  const strict = defineNode({
+    kind: 'text',
+    data: value => {
+      calls.push('strict')
+      return value === 'allowed'
+    }
+  })
+
+  const schema = createDocumentSchema({
+    definitions: [text]
+  }).withUnknownNodes()
+  const span = { start: 0, end: 0 }
+  const original = createDocument({
+    schema,
+    input: {
+      source: '',
+      children: [
+        { kind: 'text', span, data: 'other' },
+        { kind: 'badge', span, data: 1 }
+      ]
+    }
+  })
+
+  const extended = original.withSchema(schema.extend({ definitions: [badge] }))
+  expect(calls).toEqual(['text', 'badge'])
+
+  const replacement = createDocumentSchema({ definitions: [strict, badge] })
+  expect(() => extended.withSchema(replacement)).toThrow(
+    expect.objectContaining({ path: '$.children[0].data' })
+  )
+  expect(calls).toEqual(['text', 'badge', 'strict'])
 })
 
 test('validating another schema preserves ownership and isolates narrowing', () => {
