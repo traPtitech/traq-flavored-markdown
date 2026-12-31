@@ -1,5 +1,6 @@
 import {
   createDocumentSchema,
+  defineNode,
   documentLimits
 } from '@traq-flavored-markdown/core'
 import { createDocument } from '@traq-flavored-markdown/core/spi'
@@ -384,4 +385,26 @@ test('a TFMR reply separates the document, syntax and projected values', () => {
   const overrun = composite(doc, [0], '["x"]')
   reply.setDocument(new DataView(overrun.buffer), 0xffffffff)
   expect(() => read(overrun)).toThrow(/TFMR/)
+})
+
+test('binary payloads transfer immutable data while keeping schema validation', () => {
+  const layout = compileLayout([['note', { object: [['label', 'string']] }]])
+  const schema = createDocumentSchema({
+    definitions: [defineNode({ kind: 'note', data: () => false })]
+  })
+  const span = { start: 0, end: 1 }
+  const input = {
+    source: 'a',
+    children: [{ kind: 'note', data: { label: 'test' }, span }]
+  }
+  const doc = createDocument({ input, schema: opaqueSchema })
+  const frame = writeDocument(doc, layout, { inputBytes: 128, payloadBytes: 4 })
+  const flat = readDocument(frame, layout, input.source)
+  const owned = createDocument({ input: flat, schema: opaqueSchema })
+
+  expect(owned.nodeAt(0).data).toBe(flat.records[0]!.node.data)
+  expect(Object.isFrozen(owned.nodeAt(0).data)).toBe(true)
+  expect(() => createDocument({ input: flat, schema })).toThrow(
+    expect.objectContaining({ path: '$.children[0].data', nodePath: [0], span })
+  )
 })

@@ -83,12 +83,9 @@ export function readDocument(
       kind === layout.sourceText.kind
     ) {
       budget.reserve(endByte - startByte)
-      data = {
-        [layout.sourceText.field]: source.slice({
-          start: startByte,
-          end: endByte
-        })
-      }
+      data = layout.sourceText.read(
+        source.slice({ start: startByte, end: endByte })
+      )
     } else if (flags === 0) {
       data = codec.read(payload)
     } else return invalid()

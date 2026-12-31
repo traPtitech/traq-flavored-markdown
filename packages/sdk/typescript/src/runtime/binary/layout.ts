@@ -1,3 +1,4 @@
+import { payloadRecordReader } from '@traq-flavored-markdown/core/spi'
 import { object } from '@traq-flavored-markdown/core/validation'
 
 import { maxLayoutKinds } from '../../generated/frame.js'
@@ -18,7 +19,15 @@ export function compileLayout(layout: unknown, sourceText?: unknown) {
     return invalid()
   }
 
-  return { ids, kinds, sourceText: { kind, field } }
+  return {
+    ids,
+    kinds,
+    sourceText: {
+      kind,
+      field,
+      read: payloadRecordReader<string>([{ name: field, read: value => value }])
+    }
+  }
 }
 
 export type Layout = ReturnType<typeof compileLayout>

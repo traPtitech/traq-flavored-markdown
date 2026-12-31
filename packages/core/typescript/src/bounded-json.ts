@@ -4,6 +4,7 @@ import {
   jsonStringByteLength,
   utf8ByteLength
 } from './boundary.js'
+import { payloadSize } from './document/codec-payload.js'
 
 export type JsonFailure = 'data' | 'unicode' | 'bytes' | 'depth' | 'values'
 
@@ -62,6 +63,7 @@ class JsonTraversal {
   readonly #budget: ByteBudget
   readonly #active = new Set<object>()
   readonly #limits: JsonLimits
+  readonly #maxValues: number
   readonly #chunks: string[] = []
   #values = 0
   #path = '$'
@@ -89,6 +91,7 @@ class JsonTraversal {
     }
 
     this.#limits = { ...options }
+    this.#maxValues = options.values ?? options.bytes + 1
 
     this.#budget = new ByteBudget(
       options.bytes,
@@ -125,6 +128,21 @@ class JsonTraversal {
   }
 
   read(value: unknown, path = '$'): unknown {
+    const size =
+      this.representation === 'payload' ? payloadSize(value) : undefined
+
+    // A failed aggregate check falls through to locate the precise offending field.
+    if (
+      size &&
+      size.bytes <= this.#budget.remaining &&
+      size.depth <= this.#limits.depth &&
+      this.#values + size.values <= this.#maxValues
+    ) {
+      this.#budget.reserve(size.bytes)
+      this.#values += size.values
+      return value
+    }
+
     return this.#visit(value, path, 0)
   }
 
@@ -137,7 +155,7 @@ class JsonTraversal {
   }
 
   #work(path: string): void {
-    if (++this.#values > (this.#limits.values ?? this.#limits.bytes + 1)) {
+    if (++this.#values > this.#maxValues) {
       this.#fail('JSON value limit exceeded', 'values', path)
     }
   }

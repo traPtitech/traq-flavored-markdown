@@ -80,9 +80,14 @@ export class Reader {
     return Number.isFinite(value) ? value : invalid()
   }
 
-  array<T>(item: () => T) {
+  arrayLength() {
     const count = this.uint()
     this.budget.reserve(count)
+    return count
+  }
+
+  array<T>(item: () => T) {
+    const count = this.arrayLength()
     const items: T[] = []
 
     for (let i = 0; i < count; i++) items.push(item())

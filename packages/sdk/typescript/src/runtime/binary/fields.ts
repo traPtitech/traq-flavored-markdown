@@ -1,3 +1,7 @@
+import {
+  payloadRecordReader,
+  readPayloadArray
+} from '@traq-flavored-markdown/core/spi'
 import { object } from '@traq-flavored-markdown/core/validation'
 
 import { maxLayoutDepth } from '../../generated/frame.js'
@@ -31,22 +35,6 @@ export function compileNamedFields(entries: readonly unknown[], depth = 1) {
   })
 
   return { ids, fields }
-}
-
-function objectReader(
-  fields: readonly { name: string; codec: Field }[]
-): Field['read'] {
-  if (fields.length === 0) return () => ({})
-
-  if (fields.length === 1) {
-    const { name, codec } = fields[0]!
-    return reader => ({ [name]: codec.read(reader) })
-  }
-
-  return reader =>
-    Object.fromEntries(
-      fields.map(({ name, codec }) => [name, codec.read(reader)])
-    )
 }
 
 function compileField(shape: unknown, depth: number): Field {
@@ -129,7 +117,7 @@ function compileField(shape: unknown, depth: number): Field {
     const inner = nested(shape.array)
 
     return {
-      read: r => r.array(() => inner.read(r)),
+      read: r => readPayloadArray(r.arrayLength(), () => inner.read(r)),
       write(w, v) {
         if (!Array.isArray(v)) return invalid()
         w.payload.reserve(v.length)
@@ -152,7 +140,9 @@ function compileField(shape: unknown, depth: number): Field {
     return {
       ...(sourceTextField && { sourceTextField }),
       ...(tags.length === 1 && { tag: tags[0]! }),
-      read: objectReader(fields),
+      read: payloadRecordReader<Reader>(
+        fields.map(({ name, codec }) => ({ name, read: codec.read }))
+      ),
       write(w, v) {
         if (!object(v) || Object.keys(v).length !== fields.length) {
           return invalid()
