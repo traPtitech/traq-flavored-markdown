@@ -6,16 +6,8 @@ import (
 	"slices"
 )
 
-func (table recordTable) nodeError(id int, err error) error {
-	return atNode(err, id, func(i int) int { return table[i].end })
-}
-
-func (table recordTable) bindingError(id int, err error) error {
-	return table.fieldError(id, table[id].span, err)
-}
-
 // A decoder can fail before the current record has been appended.
-func (table recordTable) fieldError(id int, span Span, err error) error {
+func (table recordTable) nodeError(id int, span Span, err error) error {
 	detail, ok := err.(*ValidationError)
 	if !ok {
 		return err
@@ -27,7 +19,7 @@ func (table recordTable) fieldError(id int, span Span, err error) error {
 		detail.Span = &span
 	}
 
-	return table.nodeError(id, detail)
+	return atNode(detail, id, func(i int) int { return table[i].end })
 }
 
 // Bindings are per host. The checked preorder table can be shared by multiple
@@ -53,7 +45,7 @@ func (table recordTable) bindChildren(factory func(string) Payload, types []refl
 		node := table[id]
 		payload, err := table.bindNode(factory, node, "")
 		if err != nil {
-			return nil, table.bindingError(id, err)
+			return nil, table.nodeError(id, node.span, err)
 		}
 
 		types[id] = reflect.TypeOf(payload.data)
@@ -64,7 +56,7 @@ func (table recordTable) bindChildren(factory func(string) Payload, types []refl
 
 		shape, err := node.shape(payload, children, "")
 		if err != nil {
-			return nil, table.bindingError(id, err)
+			return nil, table.nodeError(id, node.span, err)
 		}
 
 		if node.parent >= 0 {

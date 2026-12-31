@@ -1,10 +1,6 @@
 package ast
 
-import (
-	"fmt"
-
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
-)
+import "github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 
 var malformed = contract.ErrBinary
 
@@ -83,7 +79,7 @@ func (l *Layout) readFrame(raw []byte, original string) (*Frame, error) {
 
 	if sourceLen != contract.ExternalSource {
 		if sourceLen > uint32(l.limits.SourceBytes) {
-			return nil, limit("$", "source_bytes", l.limits.SourceBytes, uint64(sourceLen))
+			return nil, limit("$.source", "source_bytes", l.limits.SourceBytes, uint64(sourceLen))
 		}
 
 		source = string(r.Take(int(sourceLen)))
@@ -94,7 +90,7 @@ func (l *Layout) readFrame(raw []byte, original string) (*Frame, error) {
 	}
 
 	if len(source) > l.limits.SourceBytes {
-		return nil, limit("$", "source_bytes", l.limits.SourceBytes, uint64(len(source)))
+		return nil, limit("$.source", "source_bytes", l.limits.SourceBytes, uint64(len(source)))
 	}
 
 	if err := ValidateSource(source); err != nil {
@@ -119,10 +115,6 @@ func (l *Layout) readFrame(raw []byte, original string) (*Frame, error) {
 }
 
 func (d *frameDecoder) children(parent, end int, bounds Span, depth int) error {
-	if depth > d.layout.limits.Depth && len(d.records) < end {
-		return d.records.nodeError(len(d.records), limit("$", "depth", d.layout.limits.Depth, uint64(depth)))
-	}
-
 	previous := bounds.Start
 
 	for len(d.records) < end {
@@ -137,12 +129,16 @@ func (d *frameDecoder) children(parent, end int, bounds Span, depth int) error {
 		stop := int(entry.End())
 		flags := entry.Flags()
 		span := Span{Start: entry.StartByte(), End: entry.EndByte()}
+		if depth > d.layout.limits.Depth {
+			return d.records.nodeError(id, span, limit("", "depth", d.layout.limits.Depth, uint64(depth)))
+		}
+
 		if index >= len(d.layout.kinds) || parentID != parent || stop <= id || stop > end || entry.Offset() != uint32(d.offset) {
 			return malformed
 		}
 
 		if !validSpan(d.source, span, bounds, previous) {
-			return d.records.nodeError(id, invalidSpan(span, fmt.Sprintf("$.nodes[%d]", id)))
+			return d.records.nodeError(id, span, invalidSpan(span, ""))
 		}
 
 		previous = span.End
@@ -158,7 +154,7 @@ func (d *frameDecoder) children(parent, end int, bounds Span, depth int) error {
 		kind := d.layout.kinds[index]
 		raw, err := d.data(kind, flags, span, d.payload[d.offset:next])
 		if err != nil {
-			return d.records.fieldError(id, span, err)
+			return d.records.nodeError(id, span, err)
 		}
 
 		d.offset = next

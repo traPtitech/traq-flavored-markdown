@@ -91,7 +91,7 @@ func (l *Layout) prepareTransfer(d *Document, factory func(string) Payload) ([]b
 
 	for id, node := range d.records {
 		if types[id] != d.payloadTypes[id] {
-			return nil, d.records.bindingError(id, invalid(".data", "payload type does not match "+node.kind))
+			return nil, d.records.nodeError(id, node.span, invalid(".data", "payload type does not match "+node.kind))
 		}
 	}
 
@@ -128,7 +128,7 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 	}
 
 	if len(d.source) > l.limits.SourceBytes {
-		return nil, limit("$", "source_bytes", l.limits.SourceBytes, uint64(len(d.source)))
+		return nil, limit("$.source", "source_bytes", l.limits.SourceBytes, uint64(len(d.source)))
 	}
 	if len(d.records) > l.limits.Nodes {
 		return nil, limit("$", "nodes", l.limits.Nodes, uint64(len(d.records)))
@@ -148,7 +148,7 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 			ancestors = ancestors[:len(ancestors)-1]
 		}
 		if len(ancestors) >= l.limits.Depth {
-			return nil, d.records.nodeError(id, limit("$", "depth", l.limits.Depth, uint64(len(ancestors)+1)))
+			return nil, d.records.nodeError(id, node.span, limit("", "depth", l.limits.Depth, uint64(len(ancestors)+1)))
 		}
 		if node.end > id+1 {
 			ancestors = append(ancestors, node.end)
@@ -156,7 +156,7 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 
 		index, ok := l.ids[node.kind]
 		if !ok {
-			return nil, d.records.bindingError(id, invalid(".kind", "unsupported node: "+node.kind))
+			return nil, d.records.nodeError(id, node.span, invalid(".kind", "unsupported node: "+node.kind))
 		}
 
 		entry := contract.Record(out[headerSize+id*recordSize:])
@@ -174,7 +174,7 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 				err = &ValidationError{Path: ".data", Message: err.Error(), cause: err}
 			}
 
-			return nil, d.records.bindingError(id, err)
+			return nil, d.records.nodeError(id, node.span, err)
 		}
 	}
 
