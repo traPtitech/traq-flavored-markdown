@@ -5,10 +5,11 @@ import {
   contractValues
 } from '../../../packages/plugins/traq/typescript/src/generated/nodes.js'
 import { goNodes } from '../emitters/go.ts'
-import { kotlinContracts } from '../emitters/kotlin.ts'
-import { nodeFiles } from '../emitters/nodes.ts'
+import { kotlinContracts, kotlinNodes } from '../emitters/kotlin.ts'
+import { typescriptNodes } from '../emitters/nodes.ts'
 import { pluginSyntax } from '../emitters/syntax.ts'
 import type { ContractShape } from '../model/ir.ts'
+import { nodeModule } from '../model/nodes.ts'
 import { parseSyntax } from '../model/syntax.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
 
@@ -151,6 +152,21 @@ test('Kotlin numeric defaults preserve the declared type', () => {
   expect(kotlin).toContain('val count: Long = 1,')
 })
 
+test('plugin modules reject optional fields before host emission', () => {
+  const payload = schema(
+    'Badge',
+    object({ label: { kind: 'string' } }, ['label'])
+  )
+  expect(() =>
+    nodeModule({
+      badge: {
+        schema: payload,
+        structure: { role: 'inline', children: { kind: 'leaf' } }
+      }
+    })
+  ).toThrow('Optional binary field: label')
+})
+
 test('Rust-exported schemas generate shared host contracts', () => {
   const badge = schema(
     'BadgeData',
@@ -158,13 +174,17 @@ test('Rust-exported schemas generate shared host contracts', () => {
   )
 
   const key = 'custom::BadgeData'
-  const manifest = { nodes: { [key]: { schema: badge, group: 'custom' } } }
-  const typescript = nodeFiles(manifest).get('custom.ts')
+  const entry = {
+    schema: badge,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
+  } as const
+  const module = nodeModule({ [key]: entry })
+  const typescript = typescriptNodes(module)
 
   expect(typescript).toMatch(/kind: "custom::BadgeData"; data: BadgeData/)
   expect(typescript).toContain('export type BadgeData =')
 
-  const go = goNodes([[key, badge]])
+  const go = goNodes(module)
 
   for (const expected of [
     /Label string/,
@@ -175,20 +195,18 @@ test('Rust-exported schemas generate shared host contracts', () => {
   }
 
   expect(() =>
-    goNodes([
-      [key, badge],
-      ['another::BadgeData', badge]
-    ])
-  ).toThrow('Conflicting Go identifier BadgeDataName')
+    goNodes(
+      nodeModule({
+        [key]: entry,
+        'another::BadgeData': {
+          ...entry,
+          schema: { ...badge, name: 'Badge_Data' }
+        }
+      })
+    )
+  ).toThrow('Conflicting Go identifier BadgeData')
 
-  const nodes = {
-    [key]: {
-      schema: badge,
-      structure: { role: 'inline', children: { kind: 'leaf' } }
-    }
-  } as const
-
-  const kotlin = kotlinContracts('plugins.custom', [badge], { nodes })
+  const kotlin = kotlinNodes('plugins.custom', module)
   expect(kotlin).toContain('\ndata class BadgeData(')
   expect(
     kotlinContracts('sdk', [badge], { internal: ['BadgeData'] })
@@ -240,7 +258,7 @@ test('Kotlin node schemas describe nullable lists without exposing the budget', 
     }
   } as const
 
-  const kotlin = kotlinContracts('plugins.custom', [labels], { nodes })
+  const kotlin = kotlinNodes('plugins.custom', nodeModule(nodes))
   expect(kotlin).toContain(
     'immutableRecord("values", Labels::values, NullableShape(ListShape(StringShape)), ::Labels)'
   )
@@ -279,7 +297,7 @@ test('Kotlin distinguishes Markdown lists from collections', () => {
     }
   } as const
 
-  const kotlin = kotlinContracts('plugins.commonmark', [list], { nodes })
+  const kotlin = kotlinNodes('plugins.commonmark', nodeModule(nodes))
 
   expect(kotlin).toContain('data class MarkdownList(')
   expect(kotlin).toContain('val labels: kotlin.collections.List<String>')
@@ -457,14 +475,15 @@ test('Kotlin resolves referenced union variants and tags before mapping type nam
   )
   expect(sdk).toContain('require(kind == "second")')
 
-  const plugin = kotlinContracts('plugins.custom', [envelope], {
-    nodes: {
+  const plugin = kotlinNodes(
+    'plugins.custom',
+    nodeModule({
       envelope: {
         schema: envelope,
         structure: { role: 'inline', children: { kind: 'leaf' } }
       }
-    }
-  })
+    })
+  )
 
   expect(plugin).toContain('"second" to singleton(Event.Second)')
   expect(plugin).toContain('"first" to record<Event.First>')
@@ -481,14 +500,15 @@ test('Kotlin rejects literal payload fields outside binary union tags', () => {
   )
 
   expect(() =>
-    kotlinContracts('plugins.custom', [badge], {
-      nodes: {
+    kotlinNodes(
+      'plugins.custom',
+      nodeModule({
         badge: {
           schema: badge,
           structure: { role: 'inline', children: { kind: 'leaf' } }
         }
-      }
-    })
+      })
+    )
   ).toThrow('Unexpected literal in Kotlin payload')
 })
 
@@ -519,7 +539,7 @@ test('enum values and collection limits are generated from contracts for host ed
     }
   } as const
 
-  const generated = nodeFiles({ nodes }).get('custom.ts')!
+  const generated = typescriptNodes(nodeModule(nodes))
 
   expect(generated).toContain(
     '"Animation": Object.freeze(["first", "second"] as const)'
@@ -529,7 +549,7 @@ test('enum values and collection limits are generated from contracts for host ed
     '"animations": Object.freeze({"minItems":1,"maxItems":3})'
   )
 
-  const kotlin = kotlinContracts('plugins.custom', [effects], { nodes })
+  const kotlin = kotlinNodes('plugins.custom', nodeModule(nodes))
   expect(kotlin).toContain('val animations: kotlin.collections.List<Animation>')
   expect(kotlin).toContain('"first" to Animation.FIRST')
 

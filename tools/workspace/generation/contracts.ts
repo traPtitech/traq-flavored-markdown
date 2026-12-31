@@ -1,14 +1,14 @@
 import path from 'node:path'
 
 import { goFrame } from '../../contracts/emitters/frame.ts'
-import { goNodes as contractGoNodes } from '../../contracts/emitters/go.ts'
-import { kotlinContracts } from '../../contracts/emitters/kotlin.ts'
+import { goNodes } from '../../contracts/emitters/go.ts'
+import { kotlinNodes } from '../../contracts/emitters/kotlin.ts'
 import {
   goLimits,
   kotlinLimits,
   tsLimits
 } from '../../contracts/emitters/limits.ts'
-import { nodeFiles } from '../../contracts/emitters/nodes.ts'
+import { typescriptNodes } from '../../contracts/emitters/nodes.ts'
 import { pluginSyntax } from '../../contracts/emitters/syntax.ts'
 import { readManifest, runCommand } from '../../contracts/io/io.ts'
 import {
@@ -17,11 +17,11 @@ import {
   nodeGroup,
   nodeGroups
 } from '../../contracts/model/groups.ts'
-import type { ResolvedSchema } from '../../contracts/model/ir.ts'
 import {
   parseCoreManifest,
   parsePluginManifest
 } from '../../contracts/model/manifest.ts'
+import { nodeModule } from '../../contracts/model/nodes.ts'
 import {
   cargoTargetDirectory,
   kotlinSource,
@@ -104,47 +104,25 @@ async function generateContractGroup(owner: ContractPackage, group: string) {
   )
   assertNodeGroup(group, manifest.nodes)
 
-  const entries: [string, ResolvedSchema][] = Object.entries(
-    manifest.nodes
-  ).map(([key, node]) => [key, node.schema])
-
+  const module = nodeModule(manifest.nodes)
   const plan = new OutputManifest()
 
   plan.add(
     owner,
     kotlinSource(owner, `plugins/${group}/GeneratedNodes.kt`),
-    kotlinContracts(
-      'plugins.' + group,
-      entries.map(([, schema]) => schema),
-      { nodes: manifest.nodes }
-    )
+    kotlinNodes('plugins.' + group, module)
   )
 
   plan.add(
     owner,
     packagePath(owner, metadata.goGeneratedPath),
-    contractGoNodes(
-      entries,
-      group,
-      Object.fromEntries(
-        Object.entries(manifest.nodes).map(([key, node]) => [
-          key,
-          node.structure
-        ])
-      )
-    )
+    goNodes(module, group)
   )
-
-  const typescript = nodeFiles(manifest).get(`${group}.ts`)
-
-  if (typescript === undefined) {
-    throw new Error('Missing TypeScript node group: ' + group)
-  }
 
   plan.add(
     owner,
     packagePath(owner, metadata.typescriptGeneratedPath),
-    typescript
+    typescriptNodes(module)
   )
 
   const syntax = pluginSyntax(manifest.syntax)

@@ -5,18 +5,21 @@ import ts from 'typescript'
 
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import { packageRoot } from '../../workspace/paths.ts'
-import { emitTypeScriptValidators } from '../emitters/typescript-validators.ts'
+import { emitContractValidators } from '../emitters/typescript-validators.ts'
 import type { ResolvedSchema } from '../model/ir.ts'
+import { contractModule } from '../model/module.ts'
 
 export async function loadValidator(
   schema: ResolvedSchema
 ): Promise<(value: unknown) => boolean> {
   const core = path.join(packageRoot('core'), 'typescript', 'src')
-  const source = emitTypeScriptValidators(
-    [[`example::${schema.name}`, schema]],
-    pathToFileURL(path.join(core, 'validation.ts')).href,
-    pathToFileURL(path.join(core, 'ast.ts')).href
-  )
+  const source =
+    emitContractValidators(
+      contractModule([schema]),
+      pathToFileURL(path.join(core, 'validation.ts')).href
+    ) +
+    '\nexport default validate' +
+    schema.name
 
   const compiled = ts.transpileModule(source, {
     compilerOptions: {
@@ -28,7 +31,7 @@ export async function loadValidator(
   return withTempDirectory('traq-validator-', async directory => {
     const filename = path.join(directory, 'validator.mjs')
     await write(filename, compiled)
-    const { definitions } = await import(pathToFileURL(filename).href)
-    return definitions[schema.name].validateData
+    const { default: validate } = await import(pathToFileURL(filename).href)
+    return validate
   })
 }

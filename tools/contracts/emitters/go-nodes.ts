@@ -1,5 +1,5 @@
-import { type ContractShape, type ResolvedSchema } from '../model/ir.ts'
-import { contractModule } from '../model/module.ts'
+import type { ContractShape } from '../model/ir.ts'
+import type { NodeModule } from '../model/nodes.ts'
 import { quoted as q } from '../model/schema.ts'
 import type { NodeStructure } from '../model/structure.ts'
 import { emitGoDeclarations } from './go-declarations.ts'
@@ -41,17 +41,12 @@ function scalarDecoder(name: string, shape: ContractShape) {
   )
 }
 
-export function goNodes(
-  entries: [string, ResolvedSchema][],
-  packageName = 'nodes',
-  structures: Readonly<Record<string, NodeStructure | undefined>> = {}
-) {
-  const module = contractModule(entries.map(([, schema]) => schema))
-  const nodes = entries.map(([key, schema]) => ({
-    key,
+export function goNodes(module: NodeModule, packageName = 'nodes') {
+  const nodes = module.nodes.map(({ kind, schema, structure }) => ({
+    kind,
     name: typeName(schema.name),
     shape: schema.shape,
-    structure: structures[key]
+    structure
   }))
 
   return goFile(
@@ -63,13 +58,13 @@ export function goNodes(
       ]),
       goFragment(
         sections(
-          nodes.map(({ key, name, structure, shape }) =>
+          nodes.map(({ kind, name, structure, shape }) =>
             sections(
-              `const ${name}Name = ${q(key)}`,
+              `const ${name}Name = ${q(kind)}`,
               `func (*${name}) NodePayload() {}`,
               `func (*${name}) NodeKind() string { return ${name}Name }`,
               scalarDecoder(name, shape),
-              structure && goStructure(name, structure)
+              goStructure(name, structure)
             )
           ),
           goFunction(

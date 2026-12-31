@@ -1,5 +1,7 @@
+import { layout } from './binary.ts'
 import { boolean, entries, invalid, record, string, strings } from './input.ts'
 import type { ResolvedSchema } from './ir.ts'
+import { contractModule } from './module.ts'
 import { parseSchema } from './read-schema.ts'
 import type { NodeRole, NodeStructure } from './structure.ts'
 import { parseSyntax } from './syntax.ts'
@@ -11,6 +13,33 @@ type NodeContract = {
 }
 
 export type NodeManifest = { nodes: Record<string, NodeContract> }
+
+export type NodeModule = ReturnType<typeof nodeModule>
+
+/** A plugin group has one payload namespace shared by all host languages. */
+export function nodeModule(
+  entries: Readonly<Record<string, Pick<NodeContract, 'schema' | 'structure'>>>
+) {
+  const nodes = Object.entries(entries).map(
+    ([kind, { schema, structure }]) => ({ kind, schema, structure })
+  )
+  const names = new Set<string>()
+
+  for (const { schema } of nodes) {
+    const name = schema.name.toLowerCase()
+    if (names.has(name)) {
+      throw new Error('Duplicate generated payload type: ' + name)
+    }
+    names.add(name)
+  }
+
+  const module = contractModule(nodes.map(({ schema }) => schema))
+
+  // All hosts must be able to represent every payload in TFMB.
+  for (const { schema } of nodes) layout(module.expanded(schema.name))
+
+  return { ...module, nodes }
+}
 
 const nodeRoles = ['block', 'inline', 'structural', 'opaque'] as const
 

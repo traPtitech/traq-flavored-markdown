@@ -19,6 +19,7 @@ import {
 } from '../model/ir.ts'
 import type { Operation } from '../model/manifest.ts'
 import { contractModule } from '../model/module.ts'
+import { nodeModule } from '../model/nodes.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
 
 test('Go operation names must stay distinct after capitalization', () => {
@@ -252,9 +253,13 @@ for (const tag of ['type', 'kind']) {
     expect(source).toContain('type ColorAlias = ColorVariant')
     expect(source).toContain('type TagAlias = HexColorTag')
 
-    expect(goNodes([['example::StampData', stamp]], 'traq')).toContain(
-      'type StampKindHexColor struct'
-    )
+    const nodes = nodeModule({
+      'example::StampData': {
+        schema: stamp,
+        structure: { role: 'inline', children: { kind: 'leaf' } }
+      }
+    })
+    expect(goNodes(nodes, 'traq')).toContain('type StampKindHexColor struct')
 
     const color = JSON.stringify({ [tag]: 'hex_color', name: 'x', rgb: 7 })
     const testSource = `package contract

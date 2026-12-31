@@ -18,9 +18,9 @@ import {
   validateProjectionRoles
 } from '../../../packages/sdk/scripts/projection-contract.js'
 import { goPayload } from '../../contracts/emitters/go.js'
-import { emitTypeScriptValidators } from '../../contracts/emitters/typescript-validators.js'
 import type { ResolvedSchema } from '../../contracts/model/ir.js'
 import { parseArtifactManifest } from '../../contracts/model/manifest.js'
+import { nodeModule } from '../../contracts/model/nodes.js'
 import { parseSchema } from '../../contracts/model/read-schema.js'
 import { type Shape, expandSchema } from '../../contracts/model/schema.js'
 import { documentFormat } from '../../contracts/tests/document-format.js'
@@ -258,24 +258,29 @@ test('the contract reader rejects unsupported constraints and invalid references
   )
 })
 
-test('payload generators accept parsed definitions and reject duplicate TypeScript names', () => {
+test('plugin groups accept parsed definitions and reject duplicate payload names', () => {
   const plain = parseSchema(
     schema('Example', object({ value: { kind: 'string' } })),
     'example'
   )
   expect(() => goPayload('test/example@1', plain)).not.toThrow()
 
+  const entry = {
+    schema: plain,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
+  } as const
+
   expect(() =>
-    emitTypeScriptValidators([
-      ['test/example@1', plain],
-      ['other/example@1', { ...plain, name: 'ExampleData' }]
-    ])
+    nodeModule({
+      'test/example@1': entry,
+      'other/example@1': { ...entry, schema: { ...plain, name: 'ExampleData' } }
+    })
   ).not.toThrow()
 
   expect(() =>
-    emitTypeScriptValidators([
-      ['test/example@1', plain],
-      ['other/example@1', plain]
-    ])
+    nodeModule({
+      'test/example@1': entry,
+      'other/example@1': entry
+    })
   ).toThrow(/Duplicate generated payload type/)
 })

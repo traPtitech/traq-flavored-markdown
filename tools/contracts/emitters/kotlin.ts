@@ -1,11 +1,10 @@
-import { layout } from '../model/binary.ts'
 import {
   type ContractField,
   type ContractShape,
   type ResolvedSchema
 } from '../model/ir.ts'
-import { contractModule } from '../model/module.ts'
-import type { NodeStructure } from '../model/structure.ts'
+import { type ContractModule, contractModule } from '../model/module.ts'
+import type { NodeModule } from '../model/nodes.ts'
 import { children, payloadFields } from './kotlin-payload.ts'
 import {
   checkKotlinNames,
@@ -17,22 +16,33 @@ import {
 } from './kotlin-types.ts'
 import { lines, sourceFile } from './source.ts'
 
-type NodeEntry = { schema: ResolvedSchema; structure: NodeStructure }
+type KotlinOptions = {
+  ids?: readonly string[]
+  internal?: readonly string[]
+  wireTypes?: readonly string[]
+  spans?: readonly string[]
+  companions?: Record<string, string>
+}
 
 export function kotlinContracts(
   pkg: string,
   schemas: ResolvedSchema[],
-  options: {
-    nodes?: Record<string, NodeEntry>
-    ids?: readonly string[]
-    internal?: readonly string[]
-    wireTypes?: readonly string[]
-    spans?: readonly string[]
-    companions?: Record<string, string>
-  } = {}
+  options: KotlinOptions = {}
 ) {
-  const { nodes, internal = [], wireTypes = [], spans = [] } = options
-  const module = contractModule(schemas)
+  return emitKotlin(pkg, contractModule(schemas), options)
+}
+
+export function kotlinNodes(pkg: string, module: NodeModule) {
+  return emitKotlin(pkg, module, {})
+}
+
+function emitKotlin(
+  pkg: string,
+  module: ContractModule | NodeModule,
+  options: KotlinOptions
+) {
+  const { internal = [], wireTypes = [], spans = [] } = options
+  const nodes = 'nodes' in module ? module.nodes : undefined
   const ids = new Set(options.ids)
 
   for (const name of ids) {
@@ -173,7 +183,7 @@ export function kotlinContracts(
     ),
     definitions,
     nodes &&
-      Object.entries(nodes).map(([kind, { schema, structure }]) => {
+      nodes.map(({ kind, schema, structure }) => {
         const leaf = structure.children.kind === 'leaf'
         const children = leaf
           ? ''
@@ -187,14 +197,13 @@ export function kotlinContracts(
     nodes &&
       lines(
         'val schema = DocumentSchema(mapOf(',
-        Object.entries(nodes).map(([kind, { schema, structure }]) => {
+        nodes.map(({ kind, schema, structure }) => {
           const arity =
             structure.children.kind === 'sequence'
               ? structure.children.arityField
               : undefined
 
           const shape = module.expanded(schema.name)
-          layout(shape) // Reject fields that cannot be represented by TFMB.
 
           const name = typeName(schema.name)
           const fields = payloadFields(shape, name)

@@ -1,7 +1,7 @@
-import { type ContractShape, type ResolvedSchema } from '../model/ir.ts'
-import { type ContractModule, contractModule } from '../model/module.ts'
+import type { ContractShape } from '../model/ir.ts'
+import type { ContractModule } from '../model/module.ts'
+import type { NodeModule } from '../model/nodes.ts'
 import { quoted as q } from '../model/schema.ts'
-import type { NodeStructure } from '../model/structure.ts'
 import { block, lines, sections, sourceFile } from './source.ts'
 
 function expression(s: ContractShape, module: ContractModule): string {
@@ -119,40 +119,28 @@ export function emitContractValidators(
   )
 }
 
-export function emitTypeScriptValidators(
-  entries: [string, ResolvedSchema][],
-  fieldsImport = '../fields.js',
-  definitionImport = '@traq-flavored-markdown/core',
-  structures: Readonly<Record<string, NodeStructure | undefined>> = {}
-) {
-  const used = new Set()
-  const module = contractModule(entries.map(([, schema]) => schema))
-
-  for (const [, schema] of entries) {
-    const name = schema.name.toLowerCase()
-    if (used.has(name)) {
-      throw new Error('Duplicate generated payload type: ' + name)
-    }
-
-    used.add(name)
-  }
-
+export function emitNodeValidators(module: NodeModule) {
   const names = Object.fromEntries(
-    entries.map(([name, schema]) => [schema.name, name])
+    module.nodes.map(({ kind, schema }) => [schema.name, kind])
   )
+
   return sourceFile(
     lines(
       '// Generated from Rust node payload types. Do not edit.',
-      `import { createDocumentSchema, defineNode, type DeepReadonly } from ${q(definitionImport)}`,
-      emitContractValidators(module, fieldsImport, new Set(Object.keys(names)))
+      `import { createDocumentSchema, defineNode, type DeepReadonly } from '@traq-flavored-markdown/core'`,
+      emitContractValidators(
+        module,
+        '@traq-flavored-markdown/core/validation',
+        new Set(Object.keys(names))
+      )
     ),
     `export const names = Object.freeze(${q(names)} as const)`,
     block(
       'export const definitions = Object.freeze({',
       lines(
-        entries.map(([key, schema]) => {
+        module.nodes.map(({ schema, structure }) => {
           const name = schema.name
-          return `${name}: defineNode({ kind: names.${name}, data: validate${schema.name}${structures[key] ? ', structure: ' + q(structures[key]) : ''} }),`
+          return `${name}: defineNode({ kind: names.${name}, data: validate${name}, structure: ${q(structure)} }),`
         })
       ),
       '})'
