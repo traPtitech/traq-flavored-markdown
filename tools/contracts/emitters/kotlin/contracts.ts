@@ -2,8 +2,11 @@ import { type ContractField, type ContractShape } from '../../model/ir.ts'
 import { type ContractModule } from '../../model/module.ts'
 import type { NodeModule } from '../../model/nodes.ts'
 import { lines, sourceFile } from '../source.ts'
+import { kotlinInitializers } from './defaults.ts'
 import { children, payloadFields } from './payload.ts'
 import {
+  type KotlinField,
+  type KotlinShape,
   checkKotlinNames,
   definition,
   indent,
@@ -87,13 +90,18 @@ function emitKotlin(
 
   let needsScalarCount = false
 
-  function mappedField(field: ContractField): ContractField {
-    return { ...field, shape: mapped(field.shape) }
+  const initializer = kotlinInitializers(module, wireName, ids)
+
+  function mappedField(field: ContractField): KotlinField {
+    return {
+      name: field.name,
+      required: field.required,
+      shape: mapped(field.shape),
+      initializer: initializer(field)
+    }
   }
 
-  function mapped(
-    shape: ContractShape
-  ): Exclude<ContractShape, { kind: 'union' }> {
+  function mapped(shape: ContractShape): KotlinShape {
     switch (shape.kind) {
       case 'string':
         if (shape.minLength !== undefined || shape.maxLength !== undefined) {

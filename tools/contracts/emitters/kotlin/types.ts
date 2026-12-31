@@ -1,5 +1,4 @@
-import { type ContractField, type ContractShape } from '../../model/ir.ts'
-import { type VariantFields } from '../../model/schema.ts'
+import type { ContractField, ContractShape } from '../../model/ir.ts'
 import { lines, sections } from '../source.ts'
 
 export const quote = (value: string) =>
@@ -60,45 +59,24 @@ export function type(shape: ContractShape): string {
   }
 }
 
-function parameter(field: ContractField) {
+export type KotlinField = Pick<ContractField, 'name' | 'shape' | 'required'> & {
+  initializer: string | undefined
+}
+
+export type KotlinShape =
+  | Exclude<ContractShape, { kind: 'union' | 'object' }>
+  | { kind: 'object'; fields: KotlinField[] }
+
+function parameter(field: KotlinField) {
   const { name, shape } = field
   if (!/^[a-z][a-zA-Z0-9_]*$/.test(name)) {
     throw new Error('Invalid Kotlin field: ' + name)
   }
+
   const declaration = `val ${name}: ${type(shape)}`
-  if (field.required) return declaration
-  if (
-    shape.kind === 'nullable' &&
-    (field.default === null || field.default === undefined)
-  ) {
-    return declaration + ' = null'
-  }
-  const value = shape.kind === 'nullable' ? shape.inner : shape
-
-  if (typeof field.default === 'string') {
-    if (value.kind === 'reference') {
-      return declaration + ' = ' + value.name + '.' + enumName(field.default)
-    }
-
-    if (value.kind === 'string' || value.kind === 'literal') {
-      return declaration + ' = ' + quote(field.default)
-    }
-  }
-
-  if (typeof field.default === 'number') {
-    const literal = Object.is(field.default, -0) ? '-0' : String(field.default)
-
-    if (value.kind === 'number' && !/[.e]/i.test(literal)) {
-      return declaration + ' = ' + literal + '.0'
-    }
-
-    return declaration + ' = ' + literal
-  }
-
-  if (typeof field.default === 'boolean') {
-    return declaration + ' = ' + String(field.default)
-  }
-  throw new Error('Unsupported Kotlin default: ' + name)
+  return field.initializer === undefined
+    ? declaration
+    : declaration + ' = ' + field.initializer
 }
 
 function constraints(name: string, shape: ContractShape): string[] {
@@ -143,7 +121,7 @@ function constraints(name: string, shape: ContractShape): string[] {
 
 function dataClass(
   name: string,
-  fields: ContractField[],
+  fields: KotlinField[],
   parent = '',
   companion?: string,
   overrides = new Set<string>()
@@ -186,7 +164,7 @@ export function variantClass(tag: string) {
 
 export function definition(
   name: string,
-  shape: Exclude<ContractShape, { kind: 'union' }>,
+  shape: KotlinShape,
   payload: boolean,
   internal: boolean,
   serializable: boolean,
@@ -232,7 +210,7 @@ export function definition(
 export function unionDefinition(
   name: string,
   discriminator: string,
-  variants: readonly VariantFields[],
+  variants: readonly { tag: string; fields: KotlinField[] }[],
   internal: boolean,
   serializable: boolean
 ): string {

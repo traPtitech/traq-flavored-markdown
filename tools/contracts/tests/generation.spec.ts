@@ -126,6 +126,52 @@ test('invalid syntax contracts fail before writing generated files', () => {
   ).toThrow('$.syntax.delimiters.spoiler')
 })
 
+test('Kotlin initializers distinguish string aliases, enums and value classes', () => {
+  const options = schema('Options', {
+    kind: 'object',
+    fields: [
+      { name: 'text', required: false, shape: ref('Label'), default: 'hello' },
+      { name: 'mode', required: false, shape: ref('Mode'), default: 'brief' },
+      { name: 'fallback', required: false, shape: ref('MaybeLabel') },
+      { name: 'id', required: false, shape: ref('RuleId'), default: 3 },
+      {
+        name: 'empty',
+        required: false,
+        shape: { kind: 'array', items: ref('Label') },
+        default: []
+      },
+      {
+        name: 'labels',
+        required: false,
+        shape: { kind: 'array', items: ref('MaybeLabel') },
+        default: ['hello', null]
+      }
+    ]
+  })
+
+  const module = contractModule([
+    options,
+    schema('Label', ref('Name')),
+    schema('Name', { kind: 'string' }),
+    schema('MaybeLabel', { kind: 'nullable', inner: ref('Label') }),
+    schema('Mode', { kind: 'enum', values: ['brief', 'full'] }),
+    schema('RuleId', uint())
+  ])
+
+  const kotlin = kotlinContracts('sdk', module, { ids: ['RuleId'] })
+  expect(kotlin).toContain('val text: Label = "hello",')
+  expect(kotlin).toContain('val mode: Mode = Mode.BRIEF,')
+  expect(kotlin).toContain('val fallback: MaybeLabel = null,')
+  expect(kotlin).toContain('val id: RuleId = RuleId(3),')
+  expect(kotlin).toContain(
+    'val empty: kotlin.collections.List<Label> = emptyList(),'
+  )
+
+  expect(kotlin).toContain(
+    'val labels: kotlin.collections.List<MaybeLabel> = listOf("hello", null),'
+  )
+})
+
 test('Kotlin numeric defaults preserve the declared type', () => {
   const double = {
     kind: 'number',
