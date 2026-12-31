@@ -53,6 +53,10 @@ export function createSyntaxDocument<V extends NodeVariant>(
   )
 }
 
+function* decodeEntries<T, U>(items: readonly T[], decode: (item: T) => U) {
+  for (const item of items) yield decode(item)
+}
+
 function snapshotSyntax(source: SourceText, count: number, input: unknown) {
   const fail = (): never => {
     throw new TypeError('Invalid syntax response')
@@ -95,7 +99,7 @@ function snapshotSyntax(source: SourceText, count: number, input: unknown) {
   }
 
   return {
-    nodes: Object.freeze(Array.from(input.nodes, facts)),
-    detached: Object.freeze(Array.from(input.detached, marker))
+    nodes: decodeEntries(input.nodes, facts),
+    detached: decodeEntries(input.detached, marker)
   }
 }

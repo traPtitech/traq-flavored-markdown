@@ -231,12 +231,14 @@ export function createDocument<V extends NodeVariant>(
 }
 
 interface SyntaxRecords<Facts, Marker> {
-  readonly nodes: readonly (Facts | null)[]
-  readonly detached: readonly Marker[]
+  readonly nodes: Iterable<Facts | null>
+  readonly detached: Iterable<Marker>
 }
 
-interface SyntaxTable<Facts, Marker> extends SyntaxRecords<Facts, Marker> {
+interface SyntaxTable<Facts, Marker> {
   readonly provider: symbol
+  readonly nodes: readonly (Facts | null)[]
+  readonly detached: readonly Marker[]
 }
 
 /** All schema views share one syntax table indexed by snapshot node ID. */
@@ -279,11 +281,12 @@ export class SyntaxDocument<
 
 export const hasSyntax = SyntaxDocument.hasSyntax
 
-function ownRecords<T>(records: readonly T[]): readonly T[] {
-  return Object.isFrozen(records) ? records : Object.freeze(Array.from(records))
+// Frozen arrays may still expose live accessors. Capture their entries once per snapshot.
+function ownRecords<T>(records: Iterable<T>): readonly T[] {
+  return Object.freeze(Array.from(records))
 }
 
-/** A codec owns the format and validation of the facts in its tables. */
+/** The provider owns the tables. The codec supplies validated, immutable entries. */
 export function createSyntaxProvider<
   Facts = SourceSyntax,
   Marker = SyntaxMarker

@@ -144,6 +144,30 @@ test('custom runtimes retain syntax across repeated validation', () => {
   expectTypeOf(second.detachedMarkers).toEqualTypeOf<readonly string[]>()
 })
 
+test('syntax tables capture the values of frozen accessors once', () => {
+  const provider = createSyntaxProvider<string, string>()
+  const input = {
+    source: 'a',
+    children: [{ kind: 'text', data: {}, span: { start: 0, end: 1 } }]
+  }
+  const schema = createDocumentSchema().withUnknownNodes()
+  let value = 'before'
+  const table = Object.freeze(
+    Object.defineProperty([''], 0, { get: () => value })
+  )
+
+  const document = provider.create({ input, schema }, () => ({
+    nodes: table,
+    detached: table
+  }))
+
+  value = 'after'
+  const view = document.withSchema(createDocumentSchema().withUnknownNodes())
+  expect(view.syntaxFor(document.nodeAt(0))).toBe('before')
+  expect(view.detachedMarkers).toEqual(['before'])
+  expect(view.detachedMarkers).toBe(document.detachedMarkers)
+})
+
 test('document identity requires owned storage even when the prototype is shared', () => {
   const schema = createDocumentSchema()
   const input = { source: '', children: [] }
