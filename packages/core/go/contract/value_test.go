@@ -6,6 +6,23 @@ import (
 	"testing"
 )
 
+func TestBinaryFloatsMustBeFinite(t *testing.T) {
+	for _, value := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		dst := 7.0
+
+		if err := Decode(Binary(value), &dst); err == nil || dst != 7 {
+			t.Fatalf("invalid float64 %v: dst=%v err=%v", value, dst, err)
+		}
+	}
+
+	for _, value := range []float64{math.Copysign(0, -1), math.MaxFloat64} {
+		var dst float64
+		if err := Decode(Binary(value), &dst); err != nil || math.Float64bits(dst) != math.Float64bits(value) {
+			t.Fatalf("finite float64 %v: dst=%v err=%v", value, dst, err)
+		}
+	}
+}
+
 func TestBinaryUnsignedBounds(t *testing.T) {
 	for _, value := range []any{float64(-1), math.Copysign(0, -1), 1.5, float64(256), math.Inf(1), math.NaN(), true, "1", nil} {
 		dst := uint8(7)

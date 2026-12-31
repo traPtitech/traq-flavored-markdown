@@ -44,7 +44,13 @@ func Decode[T any](v Value, value *T) error {
 	case *bool:
 		return scalar(v, dst)
 	case *float64:
-		return scalar(v, dst)
+		n, ok := v.finiteNumber()
+		if !ok {
+			return fmt.Errorf("expected finite float64")
+		}
+
+		*dst = n
+		return nil
 	case *uint8:
 		return unsigned(v, dst)
 	case *uint16:
@@ -56,7 +62,7 @@ func Decode[T any](v Value, value *T) error {
 	}
 }
 
-func scalar[T string | bool | float64](v Value, dst *T) error {
+func scalar[T string | bool](v Value, dst *T) error {
 	n, ok := v.data.(T)
 	if !ok {
 		return fmt.Errorf("expected %T", *dst)
@@ -66,8 +72,13 @@ func scalar[T string | bool | float64](v Value, dst *T) error {
 	return nil
 }
 
-func unsigned[T uint8 | uint16 | uint32](v Value, dst *T) error {
+func (v Value) finiteNumber() (float64, bool) {
 	n, ok := v.data.(float64)
+	return n, ok && !math.IsNaN(n) && !math.IsInf(n, 0)
+}
+
+func unsigned[T uint8 | uint16 | uint32](v Value, dst *T) error {
+	n, ok := v.finiteNumber()
 	if !ok || math.Signbit(n) || n > float64(^T(0)) || math.Trunc(n) != n {
 		return fmt.Errorf("expected %T", *dst)
 	}
