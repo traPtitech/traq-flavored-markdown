@@ -1,8 +1,5 @@
-import {
-  type ContractDefinition,
-  type ContractModule,
-  type ContractShape
-} from '../model/ir.ts'
+import { type ContractDefinition, type ContractShape } from '../model/ir.ts'
+import { type ContractModule } from '../model/module.ts'
 import { quoted as q } from '../model/schema.ts'
 import { block, lines } from './source.ts'
 

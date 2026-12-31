@@ -59,7 +59,9 @@ function wireShape(value: Shape): unknown {
     case 'union':
       return {
         kind: contract.kind,
-        variants: ordered(contract.variants.map(wireShape))
+        variants: ordered(
+          contract.variants.map(variant => wireShape(variant.object))
+        )
       }
     case 'enum':
       return { ...contract, values: [...contract.values].sort() }

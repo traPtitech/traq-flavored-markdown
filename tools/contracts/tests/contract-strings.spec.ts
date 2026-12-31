@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { contractModule } from '../model/ir.ts'
+import { contractModule } from '../model/module.ts'
 import { parseSchema } from '../model/read-schema.ts'
 import { expandSchema } from '../model/schema.ts'
 import { object, schema } from './fixtures.ts'

@@ -1,8 +1,5 @@
-import type {
-  ContractField,
-  ContractShape,
-  taggedVariants
-} from '../model/ir.ts'
+import { type ContractField, type ContractShape } from '../model/ir.ts'
+import { type VariantFields } from '../model/schema.ts'
 import { lines, sections } from './source.ts'
 
 export const quote = (value: string) =>
@@ -235,7 +232,7 @@ export function definition(
 export function unionDefinition(
   name: string,
   discriminator: string,
-  variants: ReturnType<typeof taggedVariants>,
+  variants: readonly VariantFields[],
   internal: boolean,
   serializable: boolean
 ): string {

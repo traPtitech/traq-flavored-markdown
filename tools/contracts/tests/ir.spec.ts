@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { payloadFields } from '../emitters/kotlin-payload.ts'
 import { kotlinContracts } from '../emitters/kotlin.ts'
 import { layout } from '../model/binary.ts'
-import { contractModule, taggedVariants } from '../model/ir.ts'
+import { contractModule } from '../model/module.ts'
 import { parseOperationSchema, parseSchema } from '../model/read-schema.ts'
 import { expandSchema, inspectSchema } from '../model/schema.ts'
 import { object, operationSchema, ref, schema, uint } from './fixtures.ts'
@@ -96,6 +96,59 @@ test('a module shares named declarations across operation signatures', () => {
   ).toThrow('Conflicting contract: Value')
 })
 
+test('emission order follows nested dependencies without changing declaration order', () => {
+  const item = schema(
+    'Item',
+    object({
+      values: {
+        kind: 'array',
+        items: { kind: 'nullable', inner: ref('Alias') }
+      },
+      direct: ref('Value')
+    }),
+    [
+      { name: 'Unused', shape: ref('Item') },
+      { name: 'Alias', shape: ref('Value') },
+      { name: 'Value', shape: uint('uint8') }
+    ]
+  )
+  const module = contractModule([
+    item,
+    schema('Other', ref('Value'), [item.definitions[2]!])
+  ])
+
+  expect([...module.definitions.keys()]).toEqual([
+    'Item',
+    'Unused',
+    'Alias',
+    'Value',
+    'Other'
+  ])
+  expect(module.dependencyOrder.map(def => def.name)).toEqual([
+    'Value',
+    'Alias',
+    'Item',
+    'Unused',
+    'Other'
+  ])
+  expect(inspectSchema(item).referenced).toEqual(['Value', 'Alias'])
+  expect(module.expanded('Other')).toEqual({ ...uint('uint8'), name: 'Value' })
+  expect(module.expanded('Item')).toEqual(expandSchema(item))
+})
+
+test('invalid helper graphs fail before any declaration is emitted', () => {
+  for (const target of ['Missing', 'Loop']) {
+    const input = schema('Item', object({}), [
+      { name: 'Loop', shape: { kind: 'array', items: ref(target) } }
+    ])
+    expect(() => contractModule([input])).toThrow(
+      target === 'Loop'
+        ? 'recursive reference to Loop'
+        : 'unresolved reference to Missing'
+    )
+  }
+})
+
 test('references are local, acyclic and reachable only through the root', () => {
   const value = schema('Root', ref('Alias'), [
     { name: 'Alias', shape: ref('Value') },
@@ -176,11 +229,15 @@ test('variant and tag aliases leave named fields intact for host declarations', 
     { name: 'Tag', shape: { kind: 'literal', value: 'success' } },
     { name: 'Id', shape: uint() }
   ])
-  const { definitions } = contractModule([result])
+  const module = contractModule([result])
 
-  expect(taggedVariants(union, definitions)).toEqual([
-    { tag: 'success', fields: object({ id: ref('Id') }).fields },
-    { tag: 'failure', fields: [] }
+  expect(module.variants(union)).toEqual([
+    {
+      tag: 'success',
+      shape: ref('Success'),
+      fields: object({ id: ref('Id') }).fields
+    },
+    { tag: 'failure', shape: variant('kind', 'failure'), fields: [] }
   ])
   expect(layout(expandSchema(result))).toEqual({
     choice: [

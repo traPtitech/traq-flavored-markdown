@@ -1,13 +1,8 @@
-import {
-  type ContractField,
-  type ContractModule,
-  type ContractShape
-} from '../model/ir.ts'
+import { type ContractField, type ContractShape } from '../model/ir.ts'
+import { type ContractModule } from '../model/module.ts'
 import { quoted as q } from '../model/schema.ts'
 import { GoNames, fieldName, goIdentifier } from './go-names.ts'
 import { type Source, block, lines, sections, sourceFile } from './source.ts'
-
-type Definitions = ContractModule['definitions']
 
 export const typeName = fieldName
 export function declarationName(name: string, context: GoContext) {
@@ -66,16 +61,12 @@ function excludesEmptyString(
   shape: ContractShape,
   context: GoContext
 ): boolean {
-  if (shape.kind === 'reference') {
-    const definition = context.definitions.get(shape.name)
-    if (!definition) throw new Error('Unresolved Go contract: ' + shape.name)
+  const resolved =
+    shape.kind === 'reference' ? context.module.expanded(shape.name) : shape
 
-    return excludesEmptyString(definition.shape, context)
-  }
-
-  return shape.kind === 'enum'
-    ? !shape.values.includes('')
-    : shape.kind === 'literal' && shape.value !== ''
+  return resolved.kind === 'enum'
+    ? !resolved.values.includes('')
+    : resolved.kind === 'literal' && resolved.value !== ''
 }
 
 // A nonzero default must not hide a valid explicit zero value. String enums
@@ -147,7 +138,7 @@ export type GoOptions = {
 
 export type GoContext = {
   aliases: Record<string, string>
-  definitions: Definitions
+  module: ContractModule
   imports: Set<GoImport>
   names: GoNames
   privateNames: ReadonlySet<string>

@@ -78,23 +78,13 @@ export function payloadFields(
     case 'union': {
       if (!name) throw new Error('Expected named Kotlin union')
 
-      const variants = shape.variants.map(variant => {
-        if (variant.kind !== 'object') throw new Error('Expected union object')
-
-        const tag = variant.fields.find(
-          f => f.name === shape.discriminator
-        )?.shape
-        if (tag?.kind !== 'literal') throw new Error('Expected union tag')
-
-        const fields = variant.fields.filter(
-          f => f.name !== shape.discriminator
-        )
+      const variants = shape.variants.map(({ tag, fields }) => {
         const branch = payloadFields(
           { kind: 'object', fields },
-          name + '.' + variantClass(tag.value)
+          name + '.' + variantClass(tag)
         )
 
-        return `${quote(tag.value)} to ${branch}`
+        return `${quote(tag)} to ${branch}`
       })
 
       if (shape.discriminator !== 'type') {

@@ -2,11 +2,9 @@ import { layout } from '../model/binary.ts'
 import {
   type ContractField,
   type ContractShape,
-  type ResolvedSchema,
-  contractModule,
-  taggedVariants
+  type ResolvedSchema
 } from '../model/ir.ts'
-import { expandSchema } from '../model/schema.ts'
+import { contractModule } from '../model/module.ts'
 import type { NodeStructure } from '../model/structure.ts'
 import { children, payloadFields } from './kotlin-payload.ts'
 import {
@@ -132,9 +130,9 @@ export function kotlinContracts(
     const hidden = internal.includes(name) || wireTypes.includes(name)
 
     if (def.shape.kind === 'union') {
-      const variants = taggedVariants(def.shape, module.definitions, name).map(
-        ({ tag, fields }) => ({ tag, fields: fields.map(mappedField) })
-      )
+      const variants = module
+        .variants(def.shape)
+        .map(({ tag, fields }) => ({ tag, fields: fields.map(mappedField) }))
 
       return unionDefinition(
         wireName(name),
@@ -195,7 +193,7 @@ export function kotlinContracts(
               ? structure.children.arityField
               : undefined
 
-          const shape = expandSchema(schema)
+          const shape = module.expanded(schema.name)
           layout(shape) // Reject fields that cannot be represented by TFMB.
 
           const name = typeName(schema.name)

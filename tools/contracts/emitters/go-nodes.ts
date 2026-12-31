@@ -1,8 +1,5 @@
-import {
-  type ContractShape,
-  type ResolvedSchema,
-  contractModule
-} from '../model/ir.ts'
+import { type ContractShape, type ResolvedSchema } from '../model/ir.ts'
+import { contractModule } from '../model/module.ts'
 import { quoted as q } from '../model/schema.ts'
 import type { NodeStructure } from '../model/structure.ts'
 import { emitGoDeclarations } from './go-declarations.ts'

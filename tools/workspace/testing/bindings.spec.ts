@@ -165,7 +165,7 @@ function example(shape: Shape): unknown {
     const [variant] = shape.variants
     if (!variant) throw new Error('Empty example union')
 
-    return example(variant)
+    return example(variant.object)
   }
 
   return exampleObject(shape)

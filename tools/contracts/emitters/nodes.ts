@@ -1,4 +1,5 @@
-import { type ResolvedSchema, contractModule } from '../model/ir.ts'
+import { type ResolvedSchema } from '../model/ir.ts'
+import { contractModule } from '../model/module.ts'
 import { quoted as q } from '../model/schema.ts'
 import type { NodeStructure } from '../model/structure.ts'
 import { block, lines, sections, sourceFile } from './source.ts'

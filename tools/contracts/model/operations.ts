@@ -11,9 +11,9 @@ import {
 import {
   type Direction,
   type OperationSchema,
-  type ResolvedSchema,
-  contractModule
+  type ResolvedSchema
 } from './ir.ts'
+import { contractModule } from './module.ts'
 import { parseOperationSchema, parseSchema } from './read-schema.ts'
 import { inspectSchema } from './schema.ts'
 

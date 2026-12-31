@@ -1,22 +1,12 @@
-import {
-  type ContractModule,
-  type ContractShape,
-  type ResolvedSchema,
-  contractModule,
-  taggedVariants
-} from '../model/ir.ts'
+import { type ContractShape, type ResolvedSchema } from '../model/ir.ts'
+import { type ContractModule, contractModule } from '../model/module.ts'
 import { quoted as q } from '../model/schema.ts'
 import type { NodeStructure } from '../model/structure.ts'
 import { block, lines, sections, sourceFile } from './source.ts'
 
-function expression(
-  s: ContractShape,
-  module: ContractModule,
-  reference: (name: string) => string
-): string {
-  const validator = (shape: ContractShape) =>
-    expression(shape, module, reference)
-  if (s.kind === 'reference') return reference(s.name)
+function expression(s: ContractShape, module: ContractModule): string {
+  const validator = (shape: ContractShape) => expression(shape, module)
+  if (s.kind === 'reference') return 'validate' + s.name
 
   if (s.kind === 'string') {
     if (s.minLength === undefined && s.maxLength === undefined) return 'string'
@@ -63,10 +53,9 @@ function expression(
   if (s.kind === 'literal') return 'oneOf(' + q(s.value) + ')'
 
   if (s.kind === 'union') {
-    const variants = taggedVariants(s, module.definitions).map(
-      ({ tag }, index) =>
-        '[' + q(tag) + ',' + validator(s.variants[index]!) + ']'
-    )
+    const variants = module
+      .variants(s)
+      .map(({ tag, shape }) => '[' + q(tag) + ',' + validator(shape) + ']')
 
     return (
       'taggedUnion(' + q(s.discriminator) + ',[' + variants.join(',') + '])'
@@ -116,34 +105,17 @@ export function emitContractValidators(
   fieldsImport: string,
   predicates: ReadonlySet<string> = new Set()
 ) {
-  const emitted = new Map<string, string>()
-  const active = new Set<string>()
-
-  function reference(name: string): string {
-    const identifier = 'validate' + name
-    if (emitted.has(name)) return identifier
-
-    const definition = module.definitions.get(name)
-    if (!definition || active.has(name)) {
-      throw new Error('Invalid validator reference: ' + name)
-    }
-
-    active.add(name)
-    const check = expression(definition.shape, module, reference)
-    active.delete(name)
-
+  const validators = module.dependencyOrder.map(({ name, shape }) => {
+    const check = expression(shape, module)
     const value = predicates.has(name)
       ? '(' + check + ') as (value: unknown) => value is ' + name
       : check
-    emitted.set(name, 'const ' + identifier + ' = ' + value)
-    return identifier
-  }
-
-  for (const name of module.definitions.keys()) reference(name)
+    return 'const validate' + name + ' = ' + value
+  })
 
   return sections(
     `import {recordOf,taggedUnion,string,boolean,nullable,oneOf,arrayOf} from ${q(fieldsImport)}`,
-    [...emitted.values()]
+    validators
   )
 }
 

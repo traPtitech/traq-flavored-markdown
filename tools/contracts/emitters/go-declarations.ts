@@ -1,11 +1,9 @@
 import {
   type ContractDefinition,
-  type ContractModule,
   type ContractShape,
-  type ResolvedSchema,
-  contractModule,
-  taggedVariants
+  type ResolvedSchema
 } from '../model/ir.ts'
+import { type ContractModule, contractModule } from '../model/module.ts'
 import { quoted as q } from '../model/schema.ts'
 import { decodeFields, decoder } from './go-decode.ts'
 import { GoNames, enumName, fieldName } from './go-names.ts'
@@ -100,7 +98,7 @@ function unionDeclaration(
   const discriminator = shape.discriminator
   const tagField = fieldName(discriminator)
 
-  const variants = taggedVariants(shape, context.definitions).map(variant => ({
+  const variants = context.module.variants(shape).map(variant => ({
     ...variant,
     member: enumName(variant.tag)
   }))
@@ -267,7 +265,7 @@ function emitFragment(
   for (const name of extraNames) names.add(name)
 
   const context: GoContext = {
-    definitions: module.definitions,
+    module,
     imports: new Set(),
     names,
     privateNames,

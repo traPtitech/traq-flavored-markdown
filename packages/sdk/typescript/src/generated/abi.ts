@@ -44,6 +44,20 @@ export type ErrorSpan = {
 
 export type ParsePhase = 'block' | 'inline' | 'text'
 
+const validateErrorCode = oneOf(
+  'invalid_utf8',
+  'invalid_request',
+  'invalid_grammar',
+  'invalid_rule_output',
+  'invalid_edit',
+  'invalid_document',
+  'missing_syntax',
+  'invalid_mode',
+  'not_configured',
+  'resource_limit',
+  'internal_error'
+)
+
 const validateParsePhase = oneOf('block', 'inline', 'text')
 
 const validateErrorSpan = recordOf({
@@ -58,20 +72,6 @@ const validateErrorSpan = recordOf({
     value >= 0 &&
     value <= 4294967295
 })
-
-const validateErrorCode = oneOf(
-  'invalid_utf8',
-  'invalid_request',
-  'invalid_grammar',
-  'invalid_rule_output',
-  'invalid_edit',
-  'invalid_document',
-  'missing_syntax',
-  'invalid_mode',
-  'not_configured',
-  'resource_limit',
-  'internal_error'
-)
 
 const validateWireError = recordOf(
   { code: validateErrorCode, message: string },

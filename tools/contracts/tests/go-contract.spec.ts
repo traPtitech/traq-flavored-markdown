@@ -15,10 +15,10 @@ import { runCommand } from '../io/io.ts'
 import {
   type ContractField,
   type ContractShape,
-  type ResolvedSchema,
-  contractModule
+  type ResolvedSchema
 } from '../model/ir.ts'
 import type { Operation } from '../model/manifest.ts'
+import { contractModule } from '../model/module.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
 
 test('Go operation names must stay distinct after capitalization', () => {

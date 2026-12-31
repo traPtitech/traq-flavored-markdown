@@ -9,10 +9,8 @@ import {
 } from '../../../../tools/contracts/emitters/source.ts'
 import { emitContractValidators } from '../../../../tools/contracts/emitters/typescript-validators.ts'
 import { emitTypeScriptDeclarations } from '../../../../tools/contracts/emitters/typescript.ts'
-import {
-  type ResolvedSchema,
-  contractModule
-} from '../../../../tools/contracts/model/ir.ts'
+import { type ResolvedSchema } from '../../../../tools/contracts/model/ir.ts'
+import { contractModule } from '../../../../tools/contracts/model/module.ts'
 
 export function processingFiles(
   schemas: Record<string, ResolvedSchema>,
