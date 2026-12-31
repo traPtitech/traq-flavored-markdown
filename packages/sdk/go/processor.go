@@ -133,7 +133,7 @@ func (p *Processor[T]) Process(ctx context.Context, document Document) (T, error
 func (p *processorPlan[T]) validate(document Document) (string, error) {
 	// An embedded View can override Source or supply markers for a different tree.
 	switch d := document.(type) {
-	case *ast.Document:
+	case ast.Document:
 		if !d.IsValid() {
 			return "", &Error{Code: ErrorCodeInvalidDocument, Message: "invalid document"}
 		}

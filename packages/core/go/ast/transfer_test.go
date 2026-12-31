@@ -44,7 +44,7 @@ func transferLayout(t testing.TB, options LayoutOptions, kinds ...string) *Layou
 	return layout
 }
 
-func transferFixture(t testing.TB, count int) (*Layout, *Document, []byte) {
+func transferFixture(t testing.TB, count int) (*Layout, Document, []byte) {
 	t.Helper()
 	const source = "日&amp;"
 	roots := make([]NodeInput, count)
@@ -120,7 +120,7 @@ func TestFrameBindingIsIndependentOfHostAndInputBuffer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, bound := range []*Document{typed, dynamic} {
+	for _, bound := range []Document{typed, dynamic} {
 		if got, err := original.Encode(bound); err != nil || got != want {
 			t.Fatalf("retained frame changed: %v", err)
 		}
@@ -131,12 +131,55 @@ func TestFrameBindingIsIndependentOfHostAndInputBuffer(t *testing.T) {
 	}
 }
 
+func TestBindRetainsFrameDuringFactoryCalls(t *testing.T) {
+	layout, doc, reply := transferFixture(t, 2)
+	frame, err := layout.ReadFrame(reply, doc.Source())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bound, err := frame.Bind(func(kind string) Payload {
+		*frame = Frame{}
+		return transferFactory(kind)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !layout.Owns(bound) || !bytes.Equal(bound.JSON(), doc.JSON()) {
+		t.Fatal("binding lost the validated frame")
+	}
+}
+
+func TestTransferAndNodesKeepTheirSnapshotWhenDocumentIsReassigned(t *testing.T) {
+	layout, doc, _ := transferFixture(t, 2)
+	want, err := layout.Encode(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, _ := doc.FirstChild()
+	count := doc.NodeCount()
+	nodes := doc.Nodes()
+	got, err := layout.EncodeFor(&doc, func(kind string) Payload {
+		doc = Document{}
+		return transferFactory(kind)
+	})
+	if err != nil || got != want {
+		t.Errorf("transfer lost the validated frame: %v", err)
+	}
+
+	if first.Kind() != "nested" || len(slices.Collect(nodes)) != count {
+		t.Fatal("node or iterator lost its snapshot")
+	}
+}
+
 func TestTransferKeepsOriginalTreeWhenFactoryChangesView(t *testing.T) {
 	_, doc, _ := transferFixture(t, 2)
-	view := &struct{ *Document }{doc}
+	view := &struct{ Document }{doc}
 	target := transferLayout(t, LayoutOptions{}, textKind, nestedKind, groupKind)
 	raw, err := target.EncodeFor(view, func(kind string) Payload {
-		view.Document = nil
+		view.Document = Document{}
 		return transferFactory(kind)
 	})
 	if err != nil {

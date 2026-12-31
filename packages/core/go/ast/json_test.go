@@ -12,8 +12,8 @@ func (n Node) PayloadJSON() []byte {
 	return raw
 }
 
-func (d *Document) JSON() []byte {
-	if d == nil {
+func (d Document) JSON() []byte {
+	if !d.IsValid() {
 		return nil
 	}
 
@@ -24,7 +24,7 @@ func (d *Document) JSON() []byte {
 	return raw
 }
 
-func (d *Document) MarshalJSON() ([]byte, error) {
+func (d Document) MarshalJSON() ([]byte, error) {
 	if !d.IsValid() {
 		return nil, invalid("$", "document is required")
 	}
@@ -33,7 +33,7 @@ func (d *Document) MarshalJSON() ([]byte, error) {
 }
 
 // DecodeDocument imports a JSON document into preorder storage.
-func DecodeDocument(raw []byte, factory func(string) Payload) (*Document, error) {
+func DecodeDocument(raw []byte, factory func(string) Payload) (Document, error) {
 	return decodeOwnedDocument(raw, factory)
 }
 

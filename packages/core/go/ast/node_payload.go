@@ -73,7 +73,7 @@ func jsonValue(v any) any {
 }
 
 func (n Node) payloadType() reflect.Type {
-	if n.doc == nil {
+	if !n.doc.IsValid() {
 		return nil
 	}
 

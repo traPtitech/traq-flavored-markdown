@@ -14,24 +14,30 @@ type View interface {
 	NodeCount() int
 	NodeAt(int) (Node, bool)
 	IsValid() bool
-	tree() *Document
+	tree() Document
 }
 
-func (d *Document) tree() *Document { return d }
+func (d Document) tree() Document { return d }
 
-// Document owns a validated preorder table.
-// The zero value is not a validated document.
-type Document struct {
-	source       string
-	records      recordTable
+// Document is a copyable handle to a validated preorder table.
+// Copies, nodes and iterators share the same immutable snapshot.
+type Document struct{ *snapshot }
+
+type snapshot struct {
+	frameData
 	payloadTypes []reflect.Type
-	transfer     encodedFrame
+}
+
+type frameData struct {
+	source   string
+	records  recordTable
+	transfer encodedFrame
 }
 
 // Node is a read-only view into an owned document. Payload decoding produces a
 // detached value so callers cannot mutate the document through nested payloads.
 type Node struct {
-	doc *Document
+	doc Document
 	id  int
 }
 
@@ -45,7 +51,7 @@ type record struct {
 }
 
 func (n Node) record() record {
-	if n.doc == nil {
+	if !n.doc.IsValid() {
 		return record{}
 	}
 
@@ -94,15 +100,15 @@ func (n Node) NextSibling() (Node, bool) {
 	return next, true
 }
 
-func (d *Document) NodeCount() int {
-	if d == nil {
+func (d Document) NodeCount() int {
+	if !d.IsValid() {
 		return 0
 	}
 
 	return len(d.records)
 }
 
-func (d *Document) NodeAt(id int) (Node, bool) {
+func (d Document) NodeAt(id int) (Node, bool) {
 	if id < 0 || id >= d.NodeCount() {
 		return Node{}, false
 	}
@@ -111,11 +117,11 @@ func (d *Document) NodeAt(id int) (Node, bool) {
 }
 
 // Nodes visits all document nodes in preorder.
-func (d *Document) Nodes() iter.Seq[Node] {
+func (d Document) Nodes() iter.Seq[Node] {
 	return d.preorder(0, d.NodeCount())
 }
 
-func (d *Document) preorder(start, end int) iter.Seq[Node] {
+func (d Document) preorder(start, end int) iter.Seq[Node] {
 	return func(yield func(Node) bool) {
 		for i := start; i < end; i++ {
 			if !yield(Node{d, i}) {
@@ -125,7 +131,7 @@ func (d *Document) preorder(start, end int) iter.Seq[Node] {
 	}
 }
 
-func (d *Document) collectSiblings(start, end int) []Node {
+func (d Document) collectSiblings(start, end int) []Node {
 	var nodes []Node
 
 	for id := start; id < end; id = d.records[id].end {
@@ -144,8 +150,8 @@ func (n Node) Span() Span { return n.record().span }
 // Children returns a copy of the child list.
 func (n Node) Children() []Node { return n.doc.collectSiblings(n.id+1, n.SubtreeEnd()) }
 
-func (d *Document) Source() string {
-	if d == nil {
+func (d Document) Source() string {
+	if !d.IsValid() {
 		return ""
 	}
 
@@ -153,17 +159,17 @@ func (d *Document) Source() string {
 }
 
 // FirstChild returns the first top-level node.
-func (d *Document) FirstChild() (Node, bool) { return d.NodeAt(0) }
+func (d Document) FirstChild() (Node, bool) { return d.NodeAt(0) }
 
-func (d *Document) Children() []Node {
-	if d == nil {
+func (d Document) Children() []Node {
+	if !d.IsValid() {
 		return nil
 	}
 
 	return d.collectSiblings(0, len(d.records))
 }
 
-func (d *Document) IsValid() bool { return d != nil && d.records != nil }
+func (d Document) IsValid() bool { return d.snapshot != nil }
 
 func nilValue(v reflect.Value) bool {
 	switch v.Kind() {

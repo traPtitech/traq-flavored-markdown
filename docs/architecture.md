@@ -299,9 +299,10 @@ starts a fresh history and cancels old work, including when the key is reused.
 Vue components can create an editor from configuration or mount an existing
 editor. Applications own the lifetime of editors they pass to Vue.
 
-Go `Document` exposes read-only source, node, span, and child accessors. Payload
-decoding returns detached values. The decoder validates the tree and retains
-its preorder representation behind the read-only interface.
+Go `ast.Document` is a value handle. Its nodes, iterators and retained TFMB
+frame share a private snapshot. Binding captures the frame before calling
+the host factory, so reassigning the input preserves the in-flight tree.
+Payload decoding returns detached values.
 Rust's `DocumentBuilder` consumes `NodeInput` roots and validates them before
 returning a `Document`. Consumers borrow that document and reuse its validation facts.
 

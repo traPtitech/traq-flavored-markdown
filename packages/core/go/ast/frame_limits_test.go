@@ -105,7 +105,7 @@ type frameLimitFailure struct {
 	}
 }
 
-func (failure frameLimitFailure) path(doc *Document) string {
+func (failure frameLimitFailure) path(doc Document) string {
 	if failure.Resource == "source_bytes" {
 		return "$.source"
 	}
@@ -126,7 +126,7 @@ func (failure frameLimitFailure) path(doc *Document) string {
 	return path
 }
 
-func checkPayloadBoundary(t *testing.T, doc *Document, schema []byte, options LayoutOptions) {
+func checkPayloadBoundary(t *testing.T, doc Document, schema []byte, options LayoutOptions) {
 	t.Helper()
 	id := doc.NodeCount() - 1
 	node, _ := doc.NodeAt(id)
@@ -137,7 +137,7 @@ func checkPayloadBoundary(t *testing.T, doc *Document, schema []byte, options La
 	checkFrameBoundary(t, doc, schema, options, failure)
 }
 
-func checkFrameBoundary(t *testing.T, doc *Document, schema []byte, options LayoutOptions, failure frameLimitFailure) {
+func checkFrameBoundary(t *testing.T, doc Document, schema []byte, options LayoutOptions, failure frameLimitFailure) {
 	t.Helper()
 	exact, err := CompileLayout(schema, options)
 	if err != nil {

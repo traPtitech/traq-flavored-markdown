@@ -34,17 +34,17 @@ func (l *Layout) retain(raw []byte, source string) encodedFrame {
 
 // Owns reports whether this layout decoded the document's frame.
 func (l *Layout) Owns(view View) bool {
-	if l == nil || l.identity == nil || view == nil {
+	if l == nil || l.identity == nil {
 		return false
 	}
 
-	d := view.tree()
-	return d != nil && d.transfer.owner == l.identity
+	d := documentOf(view)
+	return d.IsValid() && d.transfer.owner == l.identity
 }
 
-func documentOf(view View) *Document {
-	if view == nil {
-		return nil
+func documentOf(view View) Document {
+	if view == nil || view == (*Document)(nil) {
+		return Document{}
 	}
 
 	return view.tree()
@@ -67,7 +67,7 @@ func (l *Layout) EncodeFor(view View, factory func(string) Payload) (string, err
 	return l.completeFrame(document, raw), nil
 }
 
-func (l *Layout) prepareTransfer(d *Document, factory func(string) Payload) ([]byte, error) {
+func (l *Layout) prepareTransfer(d Document, factory func(string) Payload) ([]byte, error) {
 	raw, err := l.encodeRecords(d)
 	if err != nil {
 		return nil, err
@@ -109,7 +109,7 @@ func (l *Layout) Encode(view View) (string, error) {
 	return l.completeFrame(document, raw), nil
 }
 
-func (l *Layout) completeFrame(d *Document, raw []byte) string {
+func (l *Layout) completeFrame(d Document, raw []byte) string {
 	if raw == nil {
 		return d.transfer.data
 	}
@@ -118,7 +118,7 @@ func (l *Layout) completeFrame(d *Document, raw []byte) string {
 }
 
 // A nil result reuses the immutable frame retained by the original layout.
-func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
+func (l *Layout) encodeRecords(d Document) ([]byte, error) {
 	if !d.IsValid() || l == nil || l.identity == nil {
 		return nil, malformed
 	}
