@@ -91,7 +91,7 @@ func Nullable[T any](v Value, value **T, decode func(Value, *T) error) error {
 	return nil
 }
 
-func Array[T any](v Value, value *[]T, decode func(Value, *T) error) error {
+func Array[T any, S ~[]T](v Value, value *S, decode func(Value, *T) error) error {
 	switch data := v.data.(type) {
 	case json.RawMessage:
 		var items []json.RawMessage
@@ -107,7 +107,7 @@ func Array[T any](v Value, value *[]T, decode func(Value, *T) error) error {
 	}
 }
 
-func decodeItems[T, E any](items []E, value *[]T, decode func(Value, *T) error) error {
+func decodeItems[T, E any, S ~[]T](items []E, value *S, decode func(Value, *T) error) error {
 	if items == nil {
 		return fmt.Errorf("expected array")
 	}

@@ -345,6 +345,58 @@ func TestStampKind(t *testing.T) {
   }, 60_000)
 }
 
+test('array defaults distinguish nil from empty and uint8 lists stay numeric', async () => {
+  const input = schema('Samples', {
+    kind: 'object',
+    fields: [
+      {
+        name: 'levels',
+        required: false,
+        shape: { kind: 'array', items: uint('uint8', 0, 200) },
+        default: [7]
+      },
+      {
+        name: 'labels',
+        required: false,
+        shape: { kind: 'array', items: { kind: 'string' } },
+        default: ['test']
+      }
+    ]
+  })
+
+  await withTempDirectory('go-arrays-', async directory => {
+    await writeModule(directory)
+    await write(
+      path.join(directory, 'contract.go'),
+      goFile('contract', declarations(input))
+    )
+
+    await write(
+      path.join(directory, 'contract_test.go'),
+      String.raw`package contract
+import ("encoding/json";"testing")
+func TestArrayDefaults(t *testing.T) {
+ raw,err:=json.Marshal(Samples{})
+ if err!=nil || string(raw)!="{}" {t.Errorf("nil lists must select defaults: %s %v",raw,err)}
+ for _,input:= range []string{"{\"levels\":[],\"labels\":[]}","{\"levels\":[0,200],\"labels\":[\"x\"]}"} {
+   var sample Samples
+   if err:=json.Unmarshal([]byte(input),&sample);err!=nil {t.Fatal(err)}
+   raw,err:=json.Marshal(sample)
+   if err!=nil || string(raw)!=input {t.Errorf("round trip %s: %s %v",input,raw,err)}
+ }
+ var sample Samples
+ if err:=json.Unmarshal([]byte("{}"),&sample);err!=nil || len(sample.Levels)!=1 || sample.Levels[0]!=7 || len(sample.Labels)!=1 || sample.Labels[0]!="test" {t.Fatalf("missing defaults: %#v %v",sample,err)}
+ for _,input:= range []string{"{\"levels\":[201]}","{\"levels\":\"AA==\"}","{\"labels\":null}"}{
+   if json.Unmarshal([]byte(input),new(Samples))==nil { t.Errorf("accepted %s",input) }
+ }
+}
+`
+    )
+
+    await runCommand(['go', 'test', './...'], directory)
+  })
+}, 60_000)
+
 test('request defaults preserve explicit null and valid zero values', async () => {
   const withDefault = (
     name: string,

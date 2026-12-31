@@ -11,7 +11,13 @@ export type GoType =
   | (ScalarShape & { type: string })
   | { kind: 'reference'; type: string }
   | { kind: 'nullable'; inner: GoType }
-  | { kind: 'array'; items: GoType; minItems?: number; maxItems?: number }
+  | {
+      kind: 'array'
+      numericBytes: boolean
+      items: GoType
+      minItems?: number
+      maxItems?: number
+    }
   | { kind: 'object'; fields: GoField[] }
 
 export type GoField = {
@@ -19,7 +25,11 @@ export type GoField = {
   name: string
   presence: ReturnType<typeof fieldPresence>
 } & (
-  | { storage: 'direct' | 'pointer'; value: GoType; tag: '' | ',omitempty' }
+  | {
+      storage: 'direct' | 'pointer'
+      value: GoType
+      tag: '' | ',omitempty' | ',omitzero'
+    }
   | {
       storage: 'nullable'
       value: Extract<GoType, { kind: 'nullable' }>
@@ -72,7 +82,12 @@ export function goTypes(
       case 'nullable':
         return { kind: 'nullable', inner: value(shape.inner) }
       case 'array':
-        return { ...shape, items: value(shape.items) }
+        return {
+          ...shape,
+          items: value(shape.items),
+          numericBytes:
+            shape.items.kind === 'integer' && shape.items.format === 'uint8'
+        }
       case 'object':
         return { kind: 'object', fields: fields(shape.fields) }
       case 'union':
@@ -104,16 +119,19 @@ export function goTypes(
       return { ...plan, value: type, storage: 'direct', tag: ',omitempty' }
     }
 
-    const omit =
-      presence.kind === 'defaulted' &&
-      omitZero(module.resolveType(input.shape).shape, presence.value)
+    const target = module.resolveType(input.shape).shape
+    let tag: GoField['tag'] = ''
 
-    return {
-      ...plan,
-      value: type,
-      storage: 'direct',
-      tag: omit ? ',omitempty' : ''
+    if (presence.kind === 'defaulted') {
+      if (omitZero(target, presence.value)) {
+        tag = ',omitempty'
+      } else if (target.kind === 'array') {
+        // A nil slice selects the default, while an explicit empty list overrides it.
+        tag = ',omitzero'
+      }
     }
+
+    return { ...plan, value: type, storage: 'direct', tag }
   }
 
   function fields(

@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 )
@@ -44,5 +45,30 @@ func TestArrayDecodesDetachedNullableItems(t *testing.T) {
 		if err := Array(Binary([]any{"two", true}), &decoded, decode); err == nil || *decoded[0] != "one" {
 			t.Fatal("failed array decoding must leave the destination intact")
 		}
+	}
+}
+
+func TestUint8ArrayWireFormat(t *testing.T) {
+	for _, input := range []string{"[]", "[0,1,255]"} {
+		var values Uint8Array
+		if err := json.Unmarshal([]byte(input), &values); err != nil {
+			t.Fatal(err)
+		}
+
+		raw, err := json.Marshal(values)
+		if err != nil || string(raw) != input {
+			t.Errorf("round trip %s: %s %v", input, raw, err)
+		}
+	}
+
+	values := Uint8Array{7}
+	for _, input := range []string{`"AQ=="`, "[null]", "[0,256]", "null"} {
+		if json.Unmarshal([]byte(input), &values) == nil || len(values) != 1 || values[0] != 7 {
+			t.Errorf("invalid array %s: %v", input, values)
+		}
+	}
+
+	if err := Array(Binary([]any{float64(255)}), &values, Decode[uint8]); err != nil || len(values) != 1 || values[0] != 255 {
+		t.Fatalf("binary array: %v %v", values, err)
 	}
 }

@@ -63,7 +63,9 @@ export function goType(value: GoType): string {
     case 'nullable':
       return '*' + goType(value.inner)
     case 'array':
-      return '[]' + goType(value.items)
+      return value.numericBytes
+        ? 'contract.Uint8Array'
+        : '[]' + goType(value.items)
     case 'object':
       return block('struct {', fields(value.fields))
     default:
