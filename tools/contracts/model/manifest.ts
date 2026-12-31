@@ -21,8 +21,7 @@ export {
   type ParserManifest,
   parseOperationRole,
   parseParserManifest,
-  selectOperationSchemas,
-  validateOperationSchemas
+  resolveOperationSchemas
 } from './operations.ts'
 
 export const wasmPageBytes = 65_536

@@ -230,11 +230,12 @@ type OperationUses = Readonly<
 type OperationSchemas = Readonly<Record<string, OperationSchema>>
 
 /** Protocol subsets keep just the registrations reachable from their operation signatures. */
-export function selectOperationSchemas(
+export function resolveOperationSchemas(
   operations: OperationUses,
   schemas: OperationSchemas,
   schemaField = 'processing'
-): Record<string, OperationSchema> {
+) {
+  const bindings = new Set<string>()
   const reached = new Map<string, Set<Direction>>()
   const references = new Map<string, string[]>()
 
@@ -257,8 +258,18 @@ export function selectOperationSchemas(
     reached.set(name, directions)
   }
 
-  function visitSchema(name: string, direction: Direction, path: string) {
+  function visitSchema(
+    name: string,
+    direction: Direction,
+    path: string,
+    projectionResult = false
+  ) {
     mark(name, direction, path)
+
+    // Text projections are carried directly, but their schemas still contribute to protocol identity.
+    if (!projectionResult || schemas[name]!.shape.kind !== 'string') {
+      bindings.add(name)
+    }
 
     let helpers = references.get(name)
     if (!helpers) {
@@ -294,11 +305,11 @@ export function selectOperationSchemas(
       if (reference.options !== undefined) {
         visitSchema(reference.options, 'request', jobPath + '.options')
       }
-      visitSchema(reference.result, 'response', jobPath + '.result')
+      visitSchema(reference.result, 'response', jobPath + '.result', true)
     }
   }
 
-  return Object.fromEntries(
+  const selected: Record<string, OperationSchema> = Object.fromEntries(
     Object.entries(schemas).flatMap(([name, schema]) => {
       const used = reached.get(name)
       if (!used) return []
@@ -309,6 +320,11 @@ export function selectOperationSchemas(
       return [[name, { ...schema, directions }]]
     })
   )
+
+  return {
+    schemas: selected,
+    bindings: [...bindings].sort().map(name => selected[name]!)
+  }
 }
 
 export function validateOperationSchemas(
@@ -316,7 +332,11 @@ export function validateOperationSchemas(
   schemas: OperationSchemas,
   schemaField = 'processing'
 ): void {
-  const selected = selectOperationSchemas(operations, schemas, schemaField)
+  const { schemas: selected } = resolveOperationSchemas(
+    operations,
+    schemas,
+    schemaField
+  )
 
   for (const [name, schema] of Object.entries(schemas)) {
     if (!Object.hasOwn(selected, name)) {

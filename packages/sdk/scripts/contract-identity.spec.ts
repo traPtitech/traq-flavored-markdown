@@ -2,7 +2,9 @@ import { expect, test } from 'bun:test'
 
 import {
   extensionProtocol,
-  operationSchemas,
+  runtimeParserProtocol
+} from '../../../tools/contracts/model/abi.ts'
+import {
   parserProtocolId,
   semanticContractId
 } from '../../../tools/contracts/model/identity.ts'
@@ -10,7 +12,10 @@ import type {
   ContractField,
   OperationSchema
 } from '../../../tools/contracts/model/ir.ts'
-import type { ParserManifest } from '../../../tools/contracts/model/manifest.ts'
+import {
+  type ParserManifest,
+  resolveOperationSchemas
+} from '../../../tools/contracts/model/manifest.ts'
 import { documentFormat } from '../../../tools/contracts/tests/document-format.ts'
 import {
   object,
@@ -50,9 +55,20 @@ test('the parser and extension fingerprints track their own operation schemas', 
       ...parser.abi,
       operations: {
         ...parser.abi.operations,
-        extract: { requestSchema: 'Extractor' }
+        extract: {
+          export: 'run_extraction',
+          input: 'json',
+          params: [],
+          result: 'extraction',
+          configuration: false,
+          requestSchema: 'Extractor'
+        }
+      },
+      exports: {
+        ...parser.abi.exports,
+        run_extraction: { params: [], results: ['i32'] }
       }
-    },
+    } satisfies ParserManifest['abi'],
     nodes: { text: { schema: schema('Text', text) } },
     payloadLayout: [['text', 'string']] as const,
     grammarCatalog: { value: { plugins: ['text'] } },
@@ -98,6 +114,40 @@ test('the parser and extension fingerprints track their own operation schemas', 
   )
   expect(Object.keys(operations)).toEqual(['configureGrammar'])
   expect(exports).toEqual(parser.abi.exports)
+
+  const extension = extensionProtocol(reference, extraction)
+  expect(Object.keys(extension.exports)).toEqual(['run_extraction'])
+  expect(extension.bindings.map(schema => schema.name)).toEqual(['Extractor'])
+  expect(() => extensionProtocol(reference, new Set(['missing']))).toThrow(
+    'Missing Wasm operation: missing'
+  )
+  expect(() =>
+    extensionProtocol(
+      { ...reference, abi: { ...reference.abi, exports: {} } },
+      extraction
+    )
+  ).toThrow('Missing Wasm export: run_extraction')
+
+  const memory: ParserManifest['abi']['exports'][string] = {
+    params: [],
+    results: ['i32']
+  }
+  const parserAbi = {
+    ...parser.abi,
+    exports: { ...parser.abi.exports, input_ptr: memory }
+  }
+  const runtime = runtimeParserProtocol(
+    {
+      ...reference,
+      abi: {
+        ...reference.abi,
+        exports: { ...reference.abi.exports, input_ptr: memory }
+      }
+    },
+    parserAbi
+  )
+  expect(runtime.abi).toEqual(parserAbi)
+  expect(runtime.schemas).toEqual(parser.schemas)
 
   const changedCatalog = {
     ...reference,
@@ -173,15 +223,27 @@ test('the parser and extension fingerprints track their own operation schemas', 
       operations: {
         ...reference.abi.operations,
         project: {
+          export: 'project',
+          input: 'document',
+          params: [],
+          result: 'processing',
+          configuration: false,
           projections: { plan: { options: 'Extractor', result: 'Plan' } }
         }
+      },
+      exports: {
+        ...reference.abi.exports,
+        project: { params: [], results: ['i32'] }
       }
-    },
+    } satisfies ParserManifest['abi'],
     processing: {
       ...reference.processing,
       Plan: operationSchema('Plan', text, 'response')
     }
   }
+  const projected = extensionProtocol(withProjection, new Set(['project']))
+  expect(projected.bindings.map(schema => schema.name)).toEqual(['Extractor'])
+
   const changedProjection = {
     ...withProjection,
     processing: {
@@ -507,21 +569,25 @@ test('operation subsets keep only the selected directions of shared types and th
   }
 
   expect(() => semanticContractId(manifest)).not.toThrow()
-  expect(operationSchemas(manifest, { send }).processing).toEqual({
+  expect(
+    resolveOperationSchemas({ send }, manifest.processing).schemas
+  ).toEqual({
     Shared: { ...shared, directions: ['request'] },
     Helper: { ...helper, directions: ['request'] }
   })
 
   for (const read of [receive, project]) {
-    expect(operationSchemas(manifest, { read }).processing).toEqual({
+    expect(
+      resolveOperationSchemas({ read }, manifest.processing).schemas
+    ).toEqual({
       Shared: { ...shared, directions: ['response'] },
       Helper: { ...helper, directions: ['response'] }
     })
   }
 
-  expect(operationSchemas(manifest, { send, receive }).processing).toEqual(
-    manifest.processing
-  )
+  expect(
+    resolveOperationSchemas({ send, receive }, manifest.processing).schemas
+  ).toEqual(manifest.processing)
   expect(shared.directions).toEqual(['request', 'response'])
   expect(helper.directions).toEqual(['request', 'response'])
 

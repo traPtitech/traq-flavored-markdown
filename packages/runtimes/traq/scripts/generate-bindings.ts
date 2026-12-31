@@ -13,7 +13,7 @@ import {
 } from '../../../../tools/contracts/emitters/source.ts'
 import { typescriptContracts } from '../../../../tools/contracts/emitters/typescript/declarations.ts'
 import { readManifest } from '../../../../tools/contracts/io/io.ts'
-import { extensionProtocol } from '../../../../tools/contracts/model/identity.ts'
+import { extensionProtocol } from '../../../../tools/contracts/model/abi.ts'
 import {
   type ArtifactManifest,
   parseArtifactManifest
@@ -101,6 +101,7 @@ export async function planTraqBindings(input: string) {
   validateProjectionContracts(manifest)
   const {
     id: processingId,
+    bindings,
     operations: selected,
     exports
   } = extensionProtocol(manifest, new Set(manifest.processingOperations))
@@ -109,28 +110,7 @@ export async function planTraqBindings(input: string) {
   )
   const nativeId = nativeContractId(manifest)
 
-  const names = new Set<string>()
-
-  for (const operation of Object.values(operations)) {
-    if (operation.requestSchema) names.add(operation.requestSchema)
-    if (operation.responseSchema) names.add(operation.responseSchema)
-
-    for (const job of Object.values(operation.projections ?? {})) {
-      if (job.options) names.add(job.options)
-      if (manifest.processing[job.result]?.shape.kind !== 'string') {
-        names.add(job.result)
-      }
-    }
-  }
-
-  const processing = contractModule(
-    [...names].sort().map(name => {
-      const schema = manifest.processing[name]
-      if (!schema) throw new Error('Missing processing contract: ' + name)
-      return schema
-    })
-  )
-
+  const processing = contractModule(bindings)
   const requests = [
     'ParserOptions',
     'ProcessorOptions',

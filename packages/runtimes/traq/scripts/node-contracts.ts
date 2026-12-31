@@ -6,13 +6,15 @@ import { $ } from 'bun'
 import { readManifest } from '../../../../tools/contracts/io/io.ts'
 import {
   extensionProtocol,
+  runtimeParserProtocol
+} from '../../../../tools/contracts/model/abi.ts'
+import {
   parserProtocolId,
   semanticContractId
 } from '../../../../tools/contracts/model/identity.ts'
 import {
   parseArtifactManifest,
-  parseParserManifest,
-  selectOperationSchemas
+  parseParserManifest
 } from '../../../../tools/contracts/model/manifest.ts'
 import { isRecord } from '../../../../tools/infrastructure/json.ts'
 import {
@@ -118,19 +120,8 @@ export async function buildWasm(contracts: string) {
   }
 
   const protocolId = parserProtocolId(parser)
-  const operations = selectEntries(
-    manifest.abi.operations,
-    parser.abi.operations
-  )
-  const runtimeParser = {
-    documentFormat: manifest.documentFormat,
-    abi: {
-      ...manifest.abi,
-      operations,
-      exports: selectEntries(manifest.abi.exports, parser.abi.exports)
-    },
-    schemas: selectOperationSchemas(operations, manifest.processing)
-  }
+  const runtimeParser = runtimeParserProtocol(manifest, parser.abi)
+
   if (
     protocolId !== parserProtocolId(runtimeParser) ||
     !Bun.deepEquals(parser.grammarCatalog, manifest.grammarCatalog?.schema)
@@ -184,15 +175,6 @@ export async function buildWasm(contracts: string) {
   }
 
   return { bytes, abi }
-}
-
-function selectEntries<T>(
-  values: Record<string, T>,
-  keys: object
-): Record<string, T> {
-  return Object.fromEntries(
-    Object.entries(values).filter(([name]) => Object.hasOwn(keys, name))
-  )
 }
 
 export async function exportNodeContracts() {

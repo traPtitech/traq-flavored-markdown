@@ -4,7 +4,6 @@ import type { OperationSchema, ResolvedSchema } from './ir.ts'
 import {
   type Operation,
   type ParserManifest,
-  selectOperationSchemas,
   validateOperationSchemas
 } from './operations.ts'
 import { type Shape, expandSchema } from './schema.ts'
@@ -99,50 +98,6 @@ export function parserProtocolId(
     nodes: {},
     processing: manifest.schemas
   })
-}
-
-export function operationSchemas(
-  manifest: Pick<IdentityContract, 'processing'>,
-  operations: Readonly<Record<string, Partial<Operation>>>
-) {
-  return {
-    processing: selectOperationSchemas(operations, manifest.processing ?? {})
-  }
-}
-
-export function extensionProtocol<T extends Partial<Operation>, Signature>(
-  manifest: Pick<
-    IdentityContract,
-    'documentFormat' | 'processing' | 'processingLimits'
-  > & {
-    abi: { operations: Record<string, T>; exports: Record<string, Signature> }
-  },
-  names: ReadonlySet<string>
-) {
-  const operations = Object.fromEntries(
-    Object.entries(manifest.abi.operations).filter(([name]) => names.has(name))
-  )
-  const requiredExports = new Set(
-    Object.entries(operations).map(
-      ([name, operation]) => operation.export ?? name
-    )
-  )
-  const exports = Object.fromEntries(
-    Object.entries(manifest.abi.exports).filter(([name]) =>
-      requiredExports.has(name)
-    )
-  )
-
-  const id = semanticContractId({
-    documentFormat: manifest.documentFormat,
-    payloadLayout: [],
-    abi: { operations, exports },
-    nodes: {},
-    processingLimits: manifest.processingLimits,
-    ...operationSchemas(manifest, operations)
-  })
-
-  return { id, operations, exports }
 }
 
 function wireOperations(
