@@ -1,8 +1,6 @@
 import os from 'node:os'
 import path from 'node:path'
 
-import { $ } from 'bun'
-
 import { readManifest } from '../../../../tools/contracts/io/io.ts'
 import { runtimeParserProtocol } from '../../../../tools/contracts/model/abi.ts'
 import {
@@ -14,6 +12,7 @@ import {
   parseParserManifest
 } from '../../../../tools/contracts/model/manifest.ts'
 import { isRecord } from '../../../../tools/infrastructure/json.ts'
+import { cargo } from '../../../../tools/workspace/infrastructure/cargo.ts'
 import {
   cargoTargetDirectory,
   repositoryRoot
@@ -27,13 +26,6 @@ import { processingContract } from './processing-contract.ts'
 
 export const nodeContractsDirectory = () =>
   path.join(cargoTargetDirectory(), 'node-contracts')
-
-const cargo = (extraEnv: Record<string, string> = {}) =>
-  $.cwd(repositoryRoot).env({
-    ...Bun.env,
-    CARGO_TARGET_DIR: cargoTargetDirectory(),
-    ...extraEnv
-  })
 
 async function wasmRustFlags() {
   const shadowedFlags = [
@@ -133,12 +125,22 @@ export async function buildWasm(contracts: string) {
 
   const processingId = processingContract(manifest).extension.id
 
-  await cargo({
-    CARGO_ENCODED_RUSTFLAGS: await wasmRustFlags(),
-    MARKDOWN_CONTRACT_ID: manifest.contractId,
-    MARKDOWN_PROTOCOL_ID: protocolId,
-    MARKDOWN_PROCESSING_ID: processingId
-  })`cargo build --locked --release --target wasm32-unknown-unknown -p traq-markdown-wasm`
+  await cargo(
+    'build',
+    [
+      '--release',
+      '--target',
+      'wasm32-unknown-unknown',
+      '-p',
+      'traq-markdown-wasm'
+    ],
+    {
+      CARGO_ENCODED_RUSTFLAGS: await wasmRustFlags(),
+      MARKDOWN_CONTRACT_ID: manifest.contractId,
+      MARKDOWN_PROTOCOL_ID: protocolId,
+      MARKDOWN_PROCESSING_ID: processingId
+    }
+  )
 
   const wasm = path.join(
     cargoTargetDirectory(),
@@ -175,7 +177,20 @@ export async function buildWasm(contracts: string) {
 
 export async function exportNodeContracts() {
   const contracts = nodeContractsDirectory()
-  await cargo()`cargo run --locked --release -p traq-markdown-wasm --no-default-features --features contracts --bin export-node-contracts -- ${contracts}`
+
+  await cargo('run', [
+    '--release',
+    '-p',
+    'traq-markdown-wasm',
+    '--no-default-features',
+    '--features',
+    'contracts',
+    '--bin',
+    'export-node-contracts',
+    '--',
+    contracts
+  ])
+
   const file = path.join(contracts, 'contracts.json')
   const manifest = await readManifest(contracts, parseArtifactManifest)
   manifest.contractId = semanticContractId(manifest)

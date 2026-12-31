@@ -178,14 +178,17 @@ test('SDK bootstrap and profile planning work without runtime sources or built p
           import { mock } from 'bun:test'
 
           const recipe = { order: 'test', plugins: [] }
-          mock.module('./tools/contracts/io/io.ts', () => ({
-            runCommand(args) {
+          mock.module('./tools/workspace/infrastructure/cargo.ts', () => ({
+            cargo(action,args) {
+              assert.equal(action, 'run')
               assert.ok(args.includes('traq-markdown-grammar'))
+
               return {
-                env() { return this },
                 json() { return { minimal: recipe, commonmark: recipe, v1: recipe } }
               }
-            },
+            }
+          }))
+          mock.module('./tools/contracts/io/io.ts', () => ({
             readManifest() { throw new Error('Unexpected runtime manifest') }
           }))
 

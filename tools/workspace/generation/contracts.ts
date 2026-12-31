@@ -10,7 +10,7 @@ import {
 } from '../../contracts/emitters/limits.ts'
 import { pluginSyntax } from '../../contracts/emitters/syntax.ts'
 import { typescriptNodes } from '../../contracts/emitters/typescript/nodes.ts'
-import { readManifest, runCommand } from '../../contracts/io/io.ts'
+import { readManifest } from '../../contracts/io/io.ts'
 import {
   type ContractPackage,
   assertNodeGroup,
@@ -22,27 +22,14 @@ import {
   parsePluginManifest
 } from '../../contracts/model/manifest.ts'
 import { nodeModule } from '../../contracts/model/nodes.ts'
-import {
-  cargoTargetDirectory,
-  kotlinSource,
-  packagePath,
-  repositoryRoot
-} from '../paths.ts'
+import { cargo } from '../infrastructure/cargo.ts'
+import { cargoTargetDirectory, kotlinSource, packagePath } from '../paths.ts'
 import { OutputManifest } from './output-manifest.ts'
-
-const runCargo = (command: string[]) =>
-  runCommand(command, repositoryRoot).env({
-    ...Bun.env,
-    CARGO_TARGET_DIR: cargoTargetDirectory()
-  })
 
 export async function planCoreContracts() {
   const input = path.join(cargoTargetDirectory(), 'core-contracts')
 
-  await runCargo([
-    'cargo',
-    'run',
-    '--locked',
+  await cargo('run', [
     '-p',
     'markdown-contract-cli',
     '--bin',
@@ -86,10 +73,7 @@ async function generateContractGroup(owner: ContractPackage, group: string) {
 
   const input = path.join(cargoTargetDirectory(), 'typescript-contracts', group)
 
-  await runCargo([
-    'cargo',
-    'run',
-    '--locked',
+  await cargo('run', [
     '-p',
     'markdown-contract-cli',
     '--bin',

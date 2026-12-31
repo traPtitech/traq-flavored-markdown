@@ -1,22 +1,26 @@
 import path from 'node:path'
 
-import { $ } from 'bun'
-
+import { cargo } from '../../../../tools/workspace/infrastructure/cargo.ts'
 import {
   cargoTargetDirectory,
-  repositoryRoot,
   runtimeTraqRoot
 } from '../../../../tools/workspace/paths.ts'
 
 export async function exportNativeAbi() {
-  const target = cargoTargetDirectory()
-  const directory = path.join(target, 'traq-native-abi')
+  const directory = path.join(cargoTargetDirectory(), 'traq-native-abi')
   const source = path.join(runtimeTraqRoot, 'crates/c-api/src/lib.rs')
 
-  await $.cwd(repositoryRoot).env({
-    ...Bun.env,
-    CARGO_TARGET_DIR: target
-  })`cargo run --locked -p markdown-runtime-abi-c --features header --bin export-native-abi -- ${source} ${directory}`
+  await cargo('run', [
+    '-p',
+    'markdown-runtime-abi-c',
+    '--features',
+    'header',
+    '--bin',
+    'export-native-abi',
+    '--',
+    source,
+    directory
+  ])
 
   const [declarations, header] = await Promise.all([
     Bun.file(path.join(directory, 'declarations.h')).text(),
