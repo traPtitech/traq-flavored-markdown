@@ -19,7 +19,11 @@ export function goIdentifier(name: string) {
 export class GoNames {
   readonly #names = new Set<string>()
 
-  constructor(readonly scope: string) {}
+  readonly scope: string
+
+  constructor(scope: string) {
+    this.scope = scope
+  }
 
   add(name: string) {
     goIdentifier(name)

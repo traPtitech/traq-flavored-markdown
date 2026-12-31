@@ -1,0 +1,87 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+
+import { kotlinContracts, kotlinNodes } from '../emitters/kotlin/contracts.ts'
+import { pluginSyntax } from '../emitters/syntax.ts'
+import { contractModule } from '../model/module.ts'
+import { nodeModule } from '../model/nodes.ts'
+import { parseSyntax } from '../model/syntax.ts'
+import { object, ref, schema, uint } from './fixtures.ts'
+
+const contracts = contractModule([
+  schema('Options', {
+    kind: 'object',
+    fields: [
+      {
+        name: 'when',
+        shape: ref('Selection'),
+        required: false,
+        default: 'constructor'
+      },
+      {
+        name: 'is',
+        shape: { kind: 'boolean' },
+        required: false,
+        default: true
+      },
+      { name: 'id', shape: ref('Id'), required: false, default: 3 },
+      { name: 'fallback', shape: ref('MaybeLabel'), required: false },
+      {
+        name: 'labels',
+        shape: { kind: 'array', items: ref('MaybeLabel'), maxItems: 2 },
+        required: false,
+        default: ['ok', null]
+      }
+    ]
+  }),
+  schema('Selection', ref('Mode')),
+  schema('Mode', { kind: 'enum', values: ['constructor', 'toString'] }),
+  schema('Id', ref('RuleId')),
+  schema('RuleId', uint()),
+  schema('MaybeLabel', { kind: 'nullable', inner: ref('Label') }),
+  schema('Label', { kind: 'string' })
+])
+
+const nodes = nodeModule({
+  condition: {
+    schema: schema(
+      'Condition',
+      object({ when: uint('uint8'), is: ref('Match') }),
+      [
+        {
+          name: 'Match',
+          shape: { kind: 'enum', values: ['constructor', 'toString'] }
+        }
+      ]
+    ),
+    structure: { role: 'inline', children: { kind: 'leaf' } }
+  }
+})
+
+const syntax = parseSyntax(
+  {
+    group: 'when',
+    members: ['class'],
+    delimiters: { class: [{ marker: '?', variant: 'question' }] }
+  },
+  'when'
+)
+
+const output = process.argv[2]
+if (!output) throw new Error('Expected Kotlin fixture directory')
+
+await mkdir(output, { recursive: true })
+await writeFile(
+  path.join(output, 'GeneratedOptions.kt'),
+  kotlinContracts('fixtures', contracts, { ids: ['RuleId'] })
+)
+
+await writeFile(
+  path.join(output, 'GeneratedNodes.kt'),
+  kotlinNodes('plugins.when', nodes)
+)
+
+await writeFile(
+  path.join(output, 'GeneratedSyntax.kt'),
+  pluginSyntax(syntax).kotlin
+)

@@ -176,7 +176,10 @@ The [Kotlin integration tests](../tests/integration/kotlin/src/jvmTest/kotlin/Co
 check source spans, block and inline tree shapes and plain text with
 `./gradlew :integration:jvmTest`. Run `./gradlew :core:jvmTest` for standalone document validation without
 Rust. Run `./gradlew :sdk:jvmTest` to exercise the runtime SPI with an
-in-memory backend and a custom schema. The `:runtime-traq:jvmTest` suite
+in-memory backend and a custom schema. The SDK test build also runs Node on
+[synthetic contracts](../tools/contracts/tests/kotlin-fixtures.ts) and compiles the
+generated Kotlin with its JVM tests to exercise serialization and plugin bindings.
+The `:runtime-traq:jvmTest` suite
 compares TFMB frames from Kotlin with
 the Rust parser output for both parse modes.
 
