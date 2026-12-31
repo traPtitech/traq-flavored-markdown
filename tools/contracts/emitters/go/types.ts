@@ -1,67 +1,34 @@
 import {
   type ContractField,
   type ContractShape,
+  type ScalarShape,
   fieldPresence
 } from '../../model/ir.ts'
-import { type ContractModule } from '../../model/module.ts'
-import {
-  type Source,
-  block,
-  lines,
-  quoted,
-  sections,
-  sourceFile
-} from '../source.ts'
-import { GoNames, fieldName, goIdentifier } from './names.ts'
+import type { ContractModule } from '../../model/module.ts'
+import { GoNames, fieldName } from './names.ts'
 
-export const typeName = fieldName
-export function declarationName(name: string, context: GoContext) {
-  const declaration = context.declarations.get(name)
-  if (!declaration) throw new Error('Unknown Go declaration: ' + name)
-  return declaration
-}
+export type GoType =
+  | (ScalarShape & { type: string })
+  | { kind: 'reference'; type: string }
+  | { kind: 'nullable'; inner: GoType }
+  | { kind: 'array'; items: GoType; minItems?: number; maxItems?: number }
+  | { kind: 'object'; fields: GoField[] }
 
-export function goType(shape: ContractShape, context: GoContext): string {
-  switch (shape.kind) {
-    case 'reference':
-      return declarationName(shape.name, context)
-
-    case 'string':
-    case 'enum':
-    case 'literal':
-      return 'string'
-
-    case 'boolean':
-      return 'bool'
-
-    case 'integer':
-      return shape.format
-
-    case 'number':
-      return 'float64'
-
-    case 'nullable':
-      return '*' + goType(shape.inner, context)
-
-    case 'array':
-      return '[]' + goType(shape.items, context)
-
-    case 'object':
-      return block('struct {', fields(shape.fields, context))
-
-    case 'union':
-      throw new Error('Go unions must be named contracts')
-  }
-}
+export type GoField = {
+  key: string
+  name: string
+  presence: ReturnType<typeof fieldPresence>
+} & (
+  | { storage: 'direct' | 'pointer'; value: GoType; tag: '' | ',omitempty' }
+  | {
+      storage: 'nullable'
+      value: Extract<GoType, { kind: 'nullable' }>
+      tag: ',omitzero'
+    }
+)
 
 // omitempty is lossless only when the Go zero value means the default or is invalid.
-function omitZero(
-  shape: ContractShape,
-  value: unknown,
-  context: GoContext
-): boolean {
-  const { shape: target } = context.module.resolveType(shape)
-
+function omitZero(target: ContractShape, value: unknown): boolean {
   switch (target.kind) {
     case 'nullable':
       return value === null
@@ -83,127 +50,78 @@ function omitZero(
   }
 }
 
-export function goField(field: ContractField, context: GoContext) {
-  const presence = fieldPresence(field)
-  const shape = field.shape
-
-  if (presence.kind === 'optional') {
-    if (shape.kind !== 'nullable') {
-      return { presence, storage: 'pointer', tag: ',omitempty' } as const
-    }
-
-    if (!context.collapseNullable) {
-      return {
-        presence,
-        storage: 'nullable',
-        inner: shape.inner,
-        tag: ',omitzero'
-      } as const
-    }
-
-    return { presence, storage: 'direct', tag: ',omitempty' } as const
-  }
-
-  const omit =
-    presence.kind === 'defaulted' && omitZero(shape, presence.value, context)
-
-  return { presence, storage: 'direct', tag: omit ? ',omitempty' : '' } as const
-}
-
-function fieldDeclaration(field: ContractField, context: GoContext) {
-  const plan = goField(field, context)
-  const name = fieldName(field.name)
-  const tag = quoted(field.name + plan.tag)
-
-  function fieldType() {
-    switch (plan.storage) {
-      case 'direct':
-        return goType(field.shape, context)
-      case 'pointer':
-        return '*' + goType(field.shape, context)
-      case 'nullable':
-        useImports(context, 'contract')
-        return 'contract.NullableField[' + goType(plan.inner, context) + ']'
-    }
-  }
-
-  return name + ' ' + fieldType() + ' `json:' + tag + '`'
-}
-
-export const fields = (value: readonly ContractField[], context: GoContext) => {
-  const names = new GoNames('struct fields')
-  for (const field of value) names.add(fieldName(field.name))
-
-  return lines(value.map(field => fieldDeclaration(field, context)))
-}
-
-export const checked = (expression: string, failure = 'return err') =>
-  `if err := ${expression}; err != nil { ${failure} }`
-
-export const inlineFunction = (signature: string, result: string) =>
-  `${signature} { return ${result} }`
-
-export const goFunction = (signature: string, ...body: Source[]) =>
-  block(`${signature} {`, sections(body))
-
-export type GoFragment = { source: string; imports: ReadonlySet<GoImport> }
-
-const importPaths = {
-  json: 'encoding/json',
-  fmt: 'fmt',
-  utf8: 'unicode/utf8',
-  contract:
-    'github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract',
-  ast: 'github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast',
-  syntax: 'github.com/traPtitech/traq-flavored-markdown/packages/core/go/syntax'
-} as const
-
-type GoImport = keyof typeof importPaths
-
-export type GoOptions = {
-  reservedNames?: readonly string[]
-  wireTypes?: readonly string[]
-  privateTypes?: boolean
-  publicEnumConstants?: readonly string[]
-  externalTypes?: readonly string[]
-  collapseNullable?: boolean
-}
-
-export type GoContext = {
-  declarations: ReadonlyMap<string, string>
-  enumConstants: ReadonlyMap<string, string>
-  module: ContractModule
-  imports: Set<GoImport>
-  names: GoNames
+export function goTypes(
+  module: ContractModule,
+  lookup: (name: string) => string,
   collapseNullable: boolean
-}
+) {
+  function value(shape: ContractShape): GoType {
+    switch (shape.kind) {
+      case 'reference':
+        return { kind: 'reference', type: lookup(shape.name) }
+      case 'string':
+      case 'enum':
+      case 'literal':
+        return { ...shape, type: 'string' }
+      case 'boolean':
+        return { ...shape, type: 'bool' }
+      case 'integer':
+        return { ...shape, type: shape.format }
+      case 'number':
+        return { ...shape, type: 'float64' }
+      case 'nullable':
+        return { kind: 'nullable', inner: value(shape.inner) }
+      case 'array':
+        return { ...shape, items: value(shape.items) }
+      case 'object':
+        return { kind: 'object', fields: fields(shape.fields) }
+      case 'union':
+        throw new Error('Go unions must be named contracts')
+    }
+  }
 
-export const useImports = (context: GoContext, ...imports: GoImport[]) => {
-  for (const name of imports) context.imports.add(name)
-}
+  function field(input: ContractField, names: GoNames): GoField {
+    const key = input.name
+    const name = names.add(fieldName(key))
+    const presence = fieldPresence(input)
+    const plan = { key, name, presence }
+    const type = value(input.shape)
 
-export const goFragment = (
-  source: string,
-  imports: readonly GoImport[] = []
-): GoFragment => ({ source, imports: new Set(imports) })
+    if (presence.kind === 'optional') {
+      if (type.kind !== 'nullable') {
+        return { ...plan, value: type, storage: 'pointer', tag: ',omitempty' }
+      }
 
-export const mergeGo = (...fragments: GoFragment[]): GoFragment => ({
-  source: sections(fragments.map(fragment => fragment.source)),
-  imports: new Set(fragments.flatMap(fragment => [...fragment.imports]))
-})
+      if (!collapseNullable) {
+        return {
+          ...plan,
+          value: type,
+          storage: 'nullable',
+          tag: ',omitzero'
+        }
+      }
 
-export function goFile(packageName: string, fragment: GoFragment) {
-  goIdentifier(packageName)
+      return { ...plan, value: type, storage: 'direct', tag: ',omitempty' }
+    }
 
-  const imports = Object.entries(importPaths).filter(([name]) =>
-    fragment.imports.has(name as GoImport)
-  )
+    const omit =
+      presence.kind === 'defaulted' &&
+      omitZero(module.resolveType(input.shape).shape, presence.value)
 
-  return sourceFile(
-    '// Code generated from Rust contracts. DO NOT EDIT.',
-    'package ' + packageName,
-    imports.length > 0 &&
-      block('import (', lines(imports.map(([, path]) => quoted(path))), ')'),
-    fragment.source
-  )
+    return {
+      ...plan,
+      value: type,
+      storage: 'direct',
+      tag: omit ? ',omitempty' : ''
+    }
+  }
+
+  function fields(
+    inputs: readonly ContractField[],
+    names = new GoNames('struct fields')
+  ) {
+    return inputs.map(input => field(input, names))
+  }
+
+  return { value, fields }
 }

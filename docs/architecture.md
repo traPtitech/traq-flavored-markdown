@@ -362,6 +362,11 @@ representation for these cases. When adding a field constraint, cover its
 default in `tools/contracts/tests/ir.spec.ts` and its wire behavior in the
 corresponding generator tests.
 
+The [Go planner](../tools/contracts/emitters/go/plan.ts) chooses declaration
+names, field storage and JSON tags before rendering. Struct declarations and
+decoders share one field plan. Node methods belong to the concrete receiver
+even when a public payload type is an alias.
+
 The [Kotlin planner](../tools/contracts/emitters/kotlin/plan.ts) builds declarations
 in dependency order and emits them in contract order. Defaults, property checks,
 and payload accessors share the same Kotlin types. Public signatures retain

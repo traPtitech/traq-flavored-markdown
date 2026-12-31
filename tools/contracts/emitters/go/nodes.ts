@@ -1,68 +1,47 @@
-import type { ContractShape } from '../../model/ir.ts'
 import type { NodeModule } from '../../model/nodes.ts'
-import type { NodeStructure } from '../../model/structure.ts'
 import { block, lines, quoted, sections } from '../source.ts'
 import { emitGoDeclarations } from './declarations.ts'
-import { fieldName } from './names.ts'
+import { type GoNode, planGoNodes } from './plan.ts'
 import {
   goFile,
   goFragment,
   goFunction,
   inlineFunction,
-  mergeGo,
-  typeName
-} from './types.ts'
+  mergeGo
+} from './source.ts'
 
-// Only these shapes are completely validated by the binary reader.
-function scalarDecoder(name: string, shape: ContractShape) {
-  if (shape.kind !== 'object') return
-  if (shape.fields.length === 0) {
+function scalarDecoder({ receiver: name, scalar }: GoNode) {
+  if (!scalar) return
+  if (scalar.kind === 'empty') {
     return `func (*${name}) DecodeScalar(key,value string) bool { return key=="" && value=="" }`
   }
 
-  const field = shape.fields[0]
-  if (
-    shape.fields.length !== 1 ||
-    !field?.required ||
-    !field.name ||
-    field.shape.kind !== 'string' ||
-    field.shape.minLength !== undefined ||
-    field.shape.maxLength !== undefined
-  ) {
-    return
-  }
+  const { field } = scalar
 
   return goFunction(
     `func (p *${name}) DecodeScalar(key,value string) bool`,
-    `if key != ${quoted(field.name)} {return false}`,
-    `p.${fieldName(field.name)}=value`,
+    `if key != ${quoted(field.key)} {return false}`,
+    `p.${field.name}=value`,
     'return true'
   )
 }
 
 export function goNodes(module: NodeModule, packageName = 'nodes') {
-  const nodes = module.nodes.map(({ kind, schema, structure }) => ({
-    kind,
-    name: typeName(schema.name),
-    shape: schema.shape,
-    structure
-  }))
+  const { plan, nodes } = planGoNodes(module)
 
   return goFile(
     packageName,
     mergeGo(
-      emitGoDeclarations(module, {
-        reservedNames: ['NewPayload', ...nodes.map(({ name }) => name + 'Name')]
-      }),
+      emitGoDeclarations(plan),
       goFragment(
         sections(
-          nodes.map(({ kind, name, structure, shape }) =>
+          nodes.map(node =>
             sections(
-              `const ${name}Name = ${quoted(kind)}`,
-              `func (*${name}) NodePayload() {}`,
-              `func (*${name}) NodeKind() string { return ${name}Name }`,
-              scalarDecoder(name, shape),
-              goStructure(name, structure)
+              `const ${node.name}Name = ${quoted(node.kind)}`,
+              `func (*${node.receiver}) NodePayload() {}`,
+              `func (*${node.receiver}) NodeKind() string { return ${node.name}Name }`,
+              scalarDecoder(node),
+              goStructure(node)
             )
           ),
           goFunction(
@@ -82,7 +61,7 @@ export function goNodes(module: NodeModule, packageName = 'nodes') {
   )
 }
 
-function goStructure(name: string, structure: NodeStructure) {
+function goStructure({ receiver: name, structure, arity }: GoNode) {
   const strings = (values: readonly string[]) =>
     `[]string{${values.map(value => quoted(value)).join(',')}}`
 
@@ -120,11 +99,10 @@ function goStructure(name: string, structure: NodeStructure) {
       `func (*${name}) NodeStructure() ast.NodeStructure`,
       `ast.NodeStructure{Role:${quoted(structure.role)},${parents}Children:ast.ChildStructure{${fields.join(',')}}}`
     ),
-    children.kind === 'sequence' &&
-      children.arityField !== undefined &&
+    arity &&
       inlineFunction(
         `func (value *${name}) ChildArity() int`,
-        `len(value.${fieldName(children.arityField)})`
+        `len(value.${arity})`
       )
   )
 }

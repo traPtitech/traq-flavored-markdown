@@ -1,5 +1,4 @@
-import { type ContractDefinition, type ContractShape } from '../../model/ir.ts'
-import { type ContractModule } from '../../model/module.ts'
+import type { ContractModule } from '../../model/module.ts'
 import {
   type Source,
   block,
@@ -9,20 +8,21 @@ import {
   sourceFile
 } from '../source.ts'
 import { decodeFields, decoder } from './decode.ts'
-import { GoNames, enumName, fieldName } from './names.ts'
 import {
-  type GoContext,
-  type GoFragment,
+  type GoDeclaration,
   type GoOptions,
+  type GoPlan,
+  planGo
+} from './plan.ts'
+import {
+  type GoFragment,
+  type GoImport,
   checked,
-  declarationName,
   fields,
   goFile,
   goFunction,
-  goType,
-  typeName,
-  useImports
-} from './types.ts'
+  goType
+} from './source.ts'
 
 function contractDecoder(name: string, ...body: Source[]) {
   return sections(
@@ -38,12 +38,12 @@ function contractDecoder(name: string, ...body: Source[]) {
 }
 
 function objectDeclaration(
-  name: string,
-  value: Extract<ContractShape, { kind: 'object' }>,
-  context: GoContext
+  value: Extract<GoDeclaration, { kind: 'object' }>,
+  imports: Set<GoImport>
 ) {
+  const { name } = value
   return sections(
-    block(`type ${name} struct {`, fields(value.fields, context)),
+    block(`type ${name} struct {`, fields(value.fields)),
     contractDecoder(
       name,
       lines(
@@ -51,30 +51,27 @@ function objectDeclaration(
         'if err != nil { return err }'
       ),
       `var decoded ${name}`,
-      decodeFields(value.fields, context, 'decoded'),
+      decodeFields(value.fields, imports, 'decoded'),
       lines('*value = decoded', 'return nil')
     )
   )
 }
 
-function enumDeclaration(name: string, values: string[], context: GoContext) {
-  useImports(context, 'json', 'contract')
-
-  const constantType = context.enumConstants.get(name) ?? name
-  const constants = values.map(value =>
-    context.names.add(constantType + enumName(value))
-  )
-
-  const choices = values.map(value => quoted(value)).join(', ')
+function enumDeclaration(
+  { name, constantType, entries }: Extract<GoDeclaration, { kind: 'enum' }>,
+  imports: Set<GoImport>
+) {
+  imports.add('json')
+  imports.add('contract')
+  const choices = entries.map(entry => quoted(entry.key)).join(', ')
 
   return sections(
     `type ${name} string`,
     block(
       'const (',
       lines(
-        values.map(
-          (value, index) =>
-            `${constants[index]} ${constantType} = ${quoted(value)}`
+        entries.map(
+          entry => `${entry.name} ${constantType} = ${quoted(entry.key)}`
         )
       ),
       ')'
@@ -94,28 +91,17 @@ function enumDeclaration(name: string, values: string[], context: GoContext) {
 }
 
 function unionDeclaration(
-  name: string,
-  shape: Extract<ContractShape, { kind: 'union' }>,
-  context: GoContext
+  {
+    name,
+    tagField,
+    discriminator,
+    variants
+  }: Extract<GoDeclaration, { kind: 'union' }>,
+  imports: Set<GoImport>
 ) {
-  useImports(context, 'json', 'fmt', 'contract')
-
-  const discriminator = shape.discriminator
-  const tagField = fieldName(discriminator)
-
-  const variants = context.module.variants(shape).map(variant => ({
-    ...variant,
-    member: enumName(variant.tag)
-  }))
-
-  const members = new GoNames(name)
-  members.add('DecodeContract')
-
-  for (const variant of variants) {
-    members.add(variant.member)
-    context.names.add(name + variant.member)
-  }
-
+  imports.add('json')
+  imports.add('fmt')
+  imports.add('contract')
   const unmarshal = contractDecoder(
     name,
     lines(
@@ -134,8 +120,8 @@ function unionDeclaration(
           lines(
             `case ${quoted(variant.tag)}:`,
             sections(
-              `var decoded ${name}${variant.member}`,
-              decodeFields(variant.fields, context, 'decoded', false, [
+              `var decoded ${variant.name}`,
+              decodeFields(variant.fields, imports, 'decoded', false, [
                 discriminator
               ]),
               lines(
@@ -157,7 +143,7 @@ function unionDeclaration(
     'if count != 1 { return nil, fmt.Errorf("union requires exactly one variant") }',
     lines('var raw []byte', 'var err error'),
     variants.map(variant => {
-      const tagged = `struct { ${tagField} string \`json:"${discriminator}"\`; *${name}${variant.member} }{${tagField}: ${quoted(variant.tag)}, ${name}${variant.member}: value.${variant.member}}`
+      const tagged = `struct { ${tagField} string \`json:"${discriminator}"\`; *${variant.name} }{${tagField}: ${quoted(variant.tag)}, ${variant.name}: value.${variant.member}}`
 
       return `if value.${variant.member} != nil { raw, err = json.Marshal(${tagged}) }`
     }),
@@ -172,145 +158,78 @@ function unionDeclaration(
   return sections(
     block(
       `type ${name} struct {`,
-      lines(
-        variants.map(variant => `${variant.member} *${name}${variant.member}`)
-      )
+      lines(variants.map(variant => `${variant.member} *${variant.name}`))
     ),
     variants.map(variant =>
-      block(
-        `type ${name}${variant.member} struct {`,
-        fields(variant.fields, context)
-      )
+      block(`type ${variant.name} struct {`, fields(variant.fields))
     ),
     unmarshal,
     marshal
   )
 }
 
-function emitGoDefinition(definition: ContractDefinition, context: GoContext) {
-  const name = declarationName(definition.name, context)
-  const description = definition.description?.trim().replace(/\s+/g, ' ')
-  const doc = `// ${name} ${description ?? 'represents the ' + definition.name + ' contract.'}`
-  return lines(doc, emitGoType(name, definition.shape, context))
+function emitGoType(definition: GoDeclaration, imports: Set<GoImport>) {
+  const { name } = definition
+  switch (definition.kind) {
+    case 'alias':
+      return `type ${name} = ${definition.target}`
+    case 'enum':
+      return enumDeclaration(definition, imports)
+    case 'object':
+      return objectDeclaration(definition, imports)
+    case 'union':
+      return unionDeclaration(definition, imports)
+    case 'scalar': {
+      const { value } = definition
+      const type = goType(value)
+      imports.add('json')
+      if (type === 'string') {
+        imports.add('fmt')
+        imports.add('utf8')
+      }
+
+      return sections(
+        `type ${name} ${type}`,
+        contractDecoder(
+          name,
+          lines(
+            `var decoded ${type}`,
+            checked(`(${decoder(value, imports)})(raw, &decoded)`)
+          ),
+          lines(`*value = ${name}(decoded)`, 'return nil')
+        ),
+        goFunction(
+          `func (value ${name}) MarshalJSON() ([]byte, error)`,
+          type === 'string' &&
+            'if !utf8.ValidString(string(value)) { return nil, fmt.Errorf("invalid UTF-8") }',
+          lines(
+            `raw, err := json.Marshal(${type}(value))`,
+            'if err != nil { return nil, err }'
+          ),
+          lines(
+            `var checked ${name}`,
+            checked('json.Unmarshal(raw, &checked)', 'return nil, err')
+          ),
+          'return raw, nil'
+        )
+      )
+    }
+  }
 }
 
-function emitGoType(name: string, value: ContractShape, context: GoContext) {
-  if (value.kind === 'reference') {
-    return `type ${name} = ${goType(value, context)}`
-  }
-
-  if (value.kind === 'object') {
-    const names = new GoNames(name)
-    names.add('UnmarshalJSON')
-    names.add('DecodeContract')
-    for (const field of value.fields) names.add(fieldName(field.name))
-  }
-
-  if (value.kind === 'enum') return enumDeclaration(name, value.values, context)
-
-  if (value.kind === 'union') return unionDeclaration(name, value, context)
-
-  if (value.kind === 'object') {
-    return objectDeclaration(name, value, context)
-  }
-
-  if (
-    ['string', 'boolean', 'integer', 'number', 'literal'].includes(value.kind)
-  ) {
-    const type = goType(value, context)
-    useImports(context, 'json')
-    if (type === 'string') useImports(context, 'fmt', 'utf8')
-
-    return sections(
-      `type ${name} ${type}`,
-      contractDecoder(
-        name,
-        lines(
-          `var decoded ${type}`,
-          checked(`(${decoder(value, context)})(raw, &decoded)`)
-        ),
-        lines(`*value = ${name}(decoded)`, 'return nil')
-      ),
-      goFunction(
-        `func (value ${name}) MarshalJSON() ([]byte, error)`,
-        type === 'string' &&
-          'if !utf8.ValidString(string(value)) { return nil, fmt.Errorf("invalid UTF-8") }',
-        lines(
-          `raw, err := json.Marshal(${type}(value))`,
-          'if err != nil { return nil, err }'
-        ),
-        lines(
-          `var checked ${name}`,
-          checked('json.Unmarshal(raw, &checked)', 'return nil, err')
-        ),
-        'return raw, nil'
+export function emitGoDeclarations(plan: GoPlan): GoFragment {
+  const imports = new Set<GoImport>()
+  const source = sourceFile(
+    plan.definitions.map(definition =>
+      lines(
+        `// ${definition.name} ${definition.description}`,
+        emitGoType(definition, imports)
       )
     )
-  }
-
-  throw new Error(`Unsupported named Go contract: ${name} (${value.kind})`)
-}
-
-export function emitGoDeclarations(
-  module: ContractModule,
-  {
-    reservedNames = [],
-    wireTypes = [],
-    privateTypes = false,
-    publicEnumConstants = [],
-    externalTypes = [],
-    collapseNullable = false
-  }: GoOptions = {}
-): GoFragment {
-  const names = new GoNames('declarations')
-  const declarations = new Map<string, string>()
-  const enumConstants = new Map<string, string>()
-
-  for (const name of reservedNames) names.add(name)
-
-  for (const name of module.definitions.keys()) {
-    const exported = typeName(name)
-    let local = exported
-
-    if (wireTypes.includes(name)) {
-      local = 'wire' + exported
-    } else if (privateTypes) {
-      local = exported.charAt(0).toLowerCase() + exported.slice(1)
-    }
-
-    declarations.set(name, names.add(local))
-  }
-
-  // A private decoder can supply constants for a public type owned by the host.
-  for (const name of publicEnumConstants) {
-    if (
-      module.definitions.get(name)?.shape.kind !== 'enum' ||
-      externalTypes.includes(name)
-    ) {
-      throw new Error('Expected a local Go enum: ' + name)
-    }
-
-    const local = declarations.get(name)!
-    const exported = typeName(name)
-    if (local !== exported) enumConstants.set(local, names.add(exported))
-  }
-
-  const context: GoContext = {
-    module,
-    imports: new Set(),
-    names,
-    declarations,
-    enumConstants,
-    collapseNullable
-  }
-
-  const source = sourceFile(
-    [...module.definitions.values()]
-      .filter(definition => !externalTypes.includes(definition.name))
-      .map(definition => emitGoDefinition(definition, context))
   )
+  plan.checkImports(imports)
 
-  return { source, imports: context.imports }
+  return { source, imports }
 }
 
 export function goContracts(
@@ -318,5 +237,5 @@ export function goContracts(
   module: ContractModule,
   options?: GoOptions
 ) {
-  return goFile(packageName, emitGoDeclarations(module, options))
+  return goFile(packageName, emitGoDeclarations(planGo(module, options)))
 }

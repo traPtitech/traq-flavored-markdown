@@ -25,13 +25,16 @@ export class GoNames {
     this.scope = scope
   }
 
-  add(name: string) {
+  check(name: string) {
     goIdentifier(name)
 
     if (this.#names.has(name)) {
       throw new Error(`Conflicting Go identifier ${name} in ${this.scope}`)
     }
+  }
 
+  add(name: string) {
+    this.check(name)
     this.#names.add(name)
     return name
   }

@@ -12,7 +12,8 @@ import { repositoryRoot } from '../../workspace/paths.ts'
 import { goOperations } from '../emitters/go/abi.ts'
 import { emitGoDeclarations } from '../emitters/go/declarations.ts'
 import { goNodes } from '../emitters/go/nodes.ts'
-import { goFile } from '../emitters/go/types.ts'
+import { planGo } from '../emitters/go/plan.ts'
+import { goFile } from '../emitters/go/source.ts'
 import { runCommand } from '../io/io.ts'
 import {
   type ContractField,
@@ -39,7 +40,7 @@ test('Go operation names must stay distinct after capitalization', () => {
 })
 
 function declarations(...schemas: ResolvedSchema[]) {
-  return emitGoDeclarations(contractModule(schemas))
+  return emitGoDeclarations(planGo(contractModule(schemas)))
 }
 
 async function writeModule(directory: string) {
@@ -153,6 +154,39 @@ test('Go emission carries imports and rejects colliding generated names', () => 
       schema('ModeValue', { kind: 'string' })
     )
   ).toThrow('Conflicting Go identifier ModeValue')
+})
+
+test('private Go types share their namespace with imports in use', () => {
+  const module = contractModule([schema('Contract', object({}))])
+  expect(() =>
+    emitGoDeclarations(planGo(module, { privateTypes: true }))
+  ).toThrow('Conflicting Go identifier contract')
+})
+
+test('Go node receivers reserve their methods on the concrete type', () => {
+  const structure = { role: 'inline', children: { kind: 'leaf' } } as const
+  const payload = {
+    name: 'Message',
+    shape: object({ nodeKind: { kind: 'string' } })
+  }
+  const entry = (name: string) => ({
+    schema: schema(name, ref('Message'), [payload]),
+    structure
+  })
+  expect(() => goNodes(nodeModule({ message: entry('Notice') }))).toThrow(
+    'Conflicting Go identifier NodeKind'
+  )
+})
+
+test('Go unions reserve JSON methods alongside their variant names', () => {
+  for (const tag of ['marshal_json', 'unmarshal_json']) {
+    const event = schema('Event', {
+      kind: 'union',
+      discriminator: 'kind',
+      variants: [object({ kind: { kind: 'literal', value: tag } })]
+    })
+    expect(() => declarations(event)).toThrow('Conflicting Go identifier')
+  }
 })
 
 test('generated Go contracts enforce object and enum schemas while decoding', async () => {

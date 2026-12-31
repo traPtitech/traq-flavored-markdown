@@ -1,23 +1,20 @@
-import { type ContractField, type ContractShape } from '../../model/ir.ts'
 import { type Source, block, lines, quoted, sections } from '../source.ts'
-import { fieldName } from './names.ts'
 import {
-  type GoContext,
+  type GoImport,
   checked,
-  goField,
   goFunction,
   goType,
-  inlineFunction,
-  useImports
-} from './types.ts'
+  inlineFunction
+} from './source.ts'
+import type { GoField, GoType } from './types.ts'
 
 const decoderFunction = (type: string, ...body: Source[]) =>
   goFunction(`func(raw contract.Value, value *${type}) error`, body)
 
 /** A decoder builds each value once; named references invoke their own decoder. */
-export function decoder(shape: ContractShape, context: GoContext): string {
-  const type = goType(shape, context)
-  useImports(context, 'contract')
+export function decoder(shape: GoType, imports: Set<GoImport>): string {
+  const type = goType(shape)
+  imports.add('contract')
 
   switch (shape.kind) {
     case 'string': {
@@ -25,7 +22,8 @@ export function decoder(shape: ContractShape, context: GoContext): string {
         return 'contract.Decode[string]'
       }
 
-      useImports(context, 'fmt', 'utf8')
+      imports.add('fmt')
+      imports.add('utf8')
 
       const bounds: string[] = []
 
@@ -52,7 +50,7 @@ export function decoder(shape: ContractShape, context: GoContext): string {
 
     case 'integer':
     case 'number':
-      useImports(context, 'fmt')
+      imports.add('fmt')
 
       return decoderFunction(
         type,
@@ -64,17 +62,17 @@ export function decoder(shape: ContractShape, context: GoContext): string {
     case 'nullable':
       return inlineFunction(
         `func(raw contract.Value, value *${type}) error`,
-        `contract.Nullable(raw, value, ${decoder(shape.inner, context)})`
+        `contract.Nullable(raw, value, ${decoder(shape.inner, imports)})`
       )
 
     case 'array':
       if (shape.minItems !== undefined || shape.maxItems !== undefined) {
-        useImports(context, 'fmt')
+        imports.add('fmt')
       }
 
       return decoderFunction(
         type,
-        checked(`contract.Array(raw, value, ${decoder(shape.items, context)})`),
+        checked(`contract.Array(raw, value, ${decoder(shape.items, imports)})`),
         shape.minItems !== undefined &&
           `if len(*value) < ${shape.minItems} { return fmt.Errorf("array shorter than schema bound") }`,
         shape.maxItems !== undefined &&
@@ -100,7 +98,7 @@ export function decoder(shape: ContractShape, context: GoContext): string {
           'object, err := contract.Object(raw)',
           'if err != nil { return err }'
         ),
-        decodeFields(shape.fields, context, '*value', true),
+        decodeFields(shape.fields, imports, '*value', true),
         'return nil'
       )
 
@@ -110,18 +108,18 @@ export function decoder(shape: ContractShape, context: GoContext): string {
 }
 
 export function decodeFields(
-  value: readonly ContractField[],
-  context: GoContext,
+  value: readonly GoField[],
+  imports: Set<GoImport>,
   destination: string,
   parenthesize = false,
   extraAllowed: string[] = []
 ) {
-  useImports(context, 'contract')
-  if (value.length > 0) useImports(context, 'fmt')
+  imports.add('contract')
+  if (value.length > 0) imports.add('fmt')
 
   const target = parenthesize ? `(${destination})` : destination
 
-  const allowed = [...extraAllowed, ...value.map(field => field.name)].map(
+  const allowed = [...extraAllowed, ...value.map(field => field.key)].map(
     name => quoted(name)
   )
 
@@ -130,15 +128,16 @@ export function decodeFields(
       `contract.Fields(object${allowed.length ? ', ' + allowed.join(', ') : ''})`
     ),
     value.map(field => {
-      const member = `${target}.${fieldName(field.name)}`
+      const member = `${target}.${field.name}`
 
+      const decodeField = decoder(field.value, imports)
       const decodeValue = (destination: string) =>
         checked(
-          `(${decoder(field.shape, context)})(raw, &${destination})`,
-          `return fmt.Errorf("field %q: %w", ${quoted(field.name)}, err)`
+          `(${decodeField})(raw, &${destination})`,
+          `return fmt.Errorf("field %q: %w", ${quoted(field.key)}, err)`
         )
 
-      const { storage, presence } = goField(field, context)
+      const { storage, presence } = field
       const decode =
         storage === 'direct'
           ? decodeValue(member)
@@ -149,7 +148,7 @@ export function decodeFields(
               )
             : sections(
                 lines(
-                  `var present ${goType(field.shape, context)}`,
+                  `var present ${goType(field.value)}`,
                   decodeValue('present')
                 ),
                 `${member} = &present`
@@ -157,15 +156,15 @@ export function decodeFields(
 
       const missing =
         presence.kind === 'required'
-          ? `return fmt.Errorf("missing required field %q", ${quoted(field.name)})`
+          ? `return fmt.Errorf("missing required field %q", ${quoted(field.key)})`
           : presence.kind === 'defaulted'
             ? checked(
-                `(${decoder(field.shape, context)})(contract.JSON([]byte(${quoted(JSON.stringify(presence.value))})), &${member})`
+                `(${decodeField})(contract.JSON([]byte(${quoted(JSON.stringify(presence.value))})), &${member})`
               )
             : ''
 
       return block(
-        `if raw, present := object.Lookup(${quoted(field.name)}); present {`,
+        `if raw, present := object.Lookup(${quoted(field.key)}); present {`,
         decode,
         missing ? block('} else {', missing) : '}'
       )
