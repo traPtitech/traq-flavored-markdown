@@ -350,8 +350,16 @@ and the wire build script. The build script and Wasm exporter use its `contracts
 feature to resolve the same layouts through the library in `tools/contracts/rust`.
 Standalone core and plugin export commands live in `tools/contracts/cli`.
 
-Shared generators belong in `tools/contracts/model`, `emitters`, and `io`; their
-tests live in `tools/contracts/tests`. `tools/workspace/generate.ts` assembles
+The Rust exporter preserves field requirements, defaults and nullable types.
+[`tools/contracts/model`](../tools/contracts/model/schema.ts) resolves references
+and checks defaults against the resulting shapes before emitting bindings.
+Omitting a field selects its default when one is declared. An explicit `null`
+is a value and requires a nullable shape. The language emitters choose the host
+representation for these cases. When adding a field constraint, cover its
+default in `tools/contracts/tests/ir.spec.ts` and its wire behavior in the
+corresponding generator tests.
+
+`tools/workspace/generate.ts` assembles
 owner-specific targets. Contract generation, TypeScript, styles, Wasm, and artifact
 metadata are separate build tasks, and selected builds visit only their required
 owners. Root entry points coordinate package-level tools.

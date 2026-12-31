@@ -1,3 +1,4 @@
+import { validateDefault } from './defaults.ts'
 import { invalid } from './input.ts'
 import type {
   ContractDefinition,
@@ -125,10 +126,16 @@ export function resolveDeclarations(
       case 'object':
         return {
           ...shape,
-          fields: shape.fields.map(field => ({
-            ...field,
-            shape: resolve(field.shape, at).shape
-          }))
+          fields: shape.fields.map(field => {
+            const fieldPath = at + '.' + field.name
+            const resolved = resolve(field.shape, fieldPath).shape
+
+            if (Object.hasOwn(field, 'default')) {
+              validateDefault(resolved, field.default, fieldPath + '.default')
+            }
+
+            return { ...field, shape: resolved }
+          })
         }
       case 'union':
         return expandUnion(shape, at)

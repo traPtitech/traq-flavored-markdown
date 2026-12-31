@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { kotlinContracts } from '../emitters/kotlin/contracts.ts'
 import { payloadFields } from '../emitters/kotlin/payload.ts'
 import { layout } from '../model/binary.ts'
+import type { ContractShape } from '../model/ir.ts'
 import { contractModule } from '../model/module.ts'
 import { parseOperationSchema, parseSchema } from '../model/read-schema.ts'
 import { expandSchema, inspectSchema } from '../model/schema.ts'
@@ -71,6 +72,94 @@ test('request contracts retain omission, defaults, and named references', () => 
       { shape: { kind: 'object', name: 'Nested' } }
     ]
   })
+})
+
+function withDefault(shape: ContractShape, value: unknown) {
+  return schema('Options', {
+    kind: 'object',
+    fields: [{ name: 'choice', required: false, shape, default: value }]
+  })
+}
+
+test('defaults respect scalar constraints before emission', () => {
+  const cases: [ContractShape, unknown, unknown[]][] = [
+    [{ kind: 'boolean' }, false, [0, 'false', null, undefined]],
+    [uint('uint8', 1, 10), 1, [0, 11, 1.5, NaN]],
+    [{ kind: 'number', min: -1, max: 1 }, 0.5, [-2, 2, Infinity, NaN]],
+    [
+      { kind: 'string', minLength: 1, maxLength: 1 },
+      '猫',
+      ['', 'ab', '\ud800']
+    ],
+    [{ kind: 'enum', values: ['a', 'b'] }, 'a', ['unknown', false]],
+    [{ kind: 'literal', value: 'x' }, 'x', ['y']],
+    [{ kind: 'nullable', inner: uint() }, null, ['0', -1]]
+  ]
+
+  for (const [shape, valid, rejected] of cases) {
+    expect(() =>
+      parseSchema(withDefault(shape, valid), '$.options')
+    ).not.toThrow()
+
+    for (const value of rejected) {
+      expect(() => parseSchema(withDefault(shape, value), '$.options')).toThrow(
+        'choice.default'
+      )
+    }
+  }
+})
+
+test('collection defaults follow aliases, tagged variants and nested field requirements', () => {
+  const items: ContractShape = {
+    kind: 'array',
+    minItems: 1,
+    maxItems: 1,
+    items: ref('Alias')
+  }
+  const options = (value: unknown) => ({
+    ...withDefault(items, value),
+    definitions: [
+      { name: 'Alias', shape: ref('Action') },
+      {
+        name: 'Action',
+        shape: {
+          kind: 'union',
+          discriminator: 'op',
+          variants: [
+            object({ op: { kind: 'literal', value: 'skip' } }),
+            object(
+              {
+                op: { kind: 'literal', value: 'write' },
+                text: { kind: 'string', maxLength: 1 },
+                active: { kind: 'boolean' }
+              },
+              ['active']
+            )
+          ]
+        } satisfies ContractShape
+      }
+    ]
+  })
+  const skip = { op: 'skip' }
+  const write = { op: 'write', text: '😀' }
+
+  expect(() => parseSchema(options([write]), '$.options')).not.toThrow()
+
+  for (const value of [
+    null,
+    [],
+    [skip, skip],
+    [{}],
+    [{ op: 'read' }],
+    [{ op: 'write' }],
+    [{ ...skip, extra: 1 }]
+  ]) {
+    expect(() => contractModule([options(value)])).toThrow('choice.default')
+  }
+
+  expect(() => contractModule([options([{ ...write, text: 'é' }])])).toThrow(
+    'choice.default[0].text'
+  )
 })
 
 test('a module shares named declarations across operation signatures', () => {
