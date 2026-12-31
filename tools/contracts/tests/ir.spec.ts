@@ -267,7 +267,7 @@ test('the same discriminator drives Kotlin JSON, node payloads and binary layout
     ]
   })
   expect(payloadFields(value, 'Result')).toContain('discriminator = "kind"')
-  expect(kotlinContracts('test', [result])).toContain(
+  expect(kotlinContracts('test', contractModule([result]))).toContain(
     'JsonClassDiscriminator("kind")'
   )
 })

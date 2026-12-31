@@ -1,9 +1,5 @@
-import {
-  type ContractField,
-  type ContractShape,
-  type ResolvedSchema
-} from '../../model/ir.ts'
-import { type ContractModule, contractModule } from '../../model/module.ts'
+import { type ContractField, type ContractShape } from '../../model/ir.ts'
+import { type ContractModule } from '../../model/module.ts'
 import type { NodeModule } from '../../model/nodes.ts'
 import { lines, sourceFile } from '../source.ts'
 import { children, payloadFields } from './payload.ts'
@@ -26,10 +22,10 @@ type KotlinOptions = {
 
 export function kotlinContracts(
   pkg: string,
-  schemas: ResolvedSchema[],
+  module: ContractModule,
   options: KotlinOptions = {}
 ) {
-  return emitKotlin(pkg, contractModule(schemas), options)
+  return emitKotlin(pkg, module, options)
 }
 
 export function kotlinNodes(pkg: string, module: NodeModule) {

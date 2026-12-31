@@ -1,10 +1,9 @@
 import type { NodeModule } from '../../model/nodes.ts'
-import { block, lines, quoted, sections, sourceFile } from '../source.ts'
+import { block, lines, quoted, sourceFile } from '../source.ts'
 import { emitTypeScriptDeclarations } from './declarations.ts'
 import { emitNodeValidators } from './validators.ts'
 
 export function typescriptNodes(module: NodeModule) {
-  const types = emitTypeScriptDeclarations(module)
   const values: string[] = []
   const arrayLimits: string[] = []
 
@@ -41,7 +40,7 @@ export function typescriptNodes(module: NodeModule) {
   return sourceFile(
     lines(
       '// Generated from Rust contracts. Do not edit.',
-      sections([...types.values()])
+      emitTypeScriptDeclarations(module)
     ),
     `export const contractValues = Object.freeze({${values.join(', ')}});`,
     `export const arrayLimits = Object.freeze({${arrayLimits.join(', ')}});`,

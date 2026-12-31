@@ -15,8 +15,7 @@ import {
   sections,
   sourceFile
 } from '../../../../tools/contracts/emitters/source.ts'
-import { emitTypeScriptDeclarations } from '../../../../tools/contracts/emitters/typescript/declarations.ts'
-import { emitContractValidators } from '../../../../tools/contracts/emitters/typescript/validators.ts'
+import { typescriptContracts } from '../../../../tools/contracts/emitters/typescript/declarations.ts'
 import { parserProtocolId } from '../../../../tools/contracts/model/identity.ts'
 import {
   type ParserManifest,
@@ -55,15 +54,10 @@ export function abiFiles(manifest: ParserManifest) {
   files.set(
     'typescript/src/generated/abi.ts',
     sourceFile(
-      lines(
-        '// Generated from the Rust ABI contract. Do not edit.',
-        sections([...emitTypeScriptDeclarations(contracts).values()])
-      ),
-      emitContractValidators(
+      typescriptContracts(
         contracts,
-        '@traq-flavored-markdown/core/validation'
+        '// Generated from the Rust ABI contract. Do not edit.'
       ),
-      'export const isWireError = (value: unknown): value is WireError => validateWireError(value)',
       `export const parseModes = Object.freeze(${JSON.stringify(parseModes)} as const)`,
       `export const operations = Object.freeze(${JSON.stringify(operations)} as const)`,
       `export const abiExports = Object.freeze(${JSON.stringify(exports)} as const)`

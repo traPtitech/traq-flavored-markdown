@@ -52,11 +52,11 @@ export const suites = {
       'packages/profiles/traq/typescript/tests/**/*.spec.ts',
       'packages/runtimes/traq/typescript/tests/**/*.spec.ts',
       'tests/integration/typescript/unit/**/*.spec.ts',
-      'packages/sdk/scripts/{contract-identity,generation}.spec.ts',
+      'packages/sdk/scripts/contract-identity.spec.ts',
       'packages/profiles/traq/scripts/recipes.spec.ts',
       'tools/workspace/{build,checks,infrastructure,testing,release}/**/*.spec.ts',
       'tools/workspace/{package-graph,release,policy,toolchains}.spec.ts',
-      'tools/contracts/tests/{contract-fields,generation,groups,ir,manifest,output-manifest,source}.spec.ts'
+      'tools/contracts/tests/{contract-fields,generation,groups,ir,manifest,output-manifest,source,wire}.spec.ts'
     ],
     exclude: ['tools/workspace/testing/bindings.spec.ts']
   },

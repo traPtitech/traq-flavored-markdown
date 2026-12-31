@@ -4,24 +4,26 @@ import {
   goOperations,
   goSignatures
 } from '../../../../tools/contracts/emitters/go/abi.ts'
+import { goContracts } from '../../../../tools/contracts/emitters/go/declarations.ts'
 import { kotlinContracts } from '../../../../tools/contracts/emitters/kotlin/contracts.ts'
 import {
   block,
   lines,
   sourceFile
 } from '../../../../tools/contracts/emitters/source.ts'
+import { typescriptContracts } from '../../../../tools/contracts/emitters/typescript/declarations.ts'
 import { readManifest } from '../../../../tools/contracts/io/io.ts'
 import { extensionProtocol } from '../../../../tools/contracts/model/identity.ts'
 import {
   type ArtifactManifest,
   parseArtifactManifest
 } from '../../../../tools/contracts/model/manifest.ts'
+import { contractModule } from '../../../../tools/contracts/model/module.ts'
 import { OutputManifest } from '../../../../tools/workspace/generation/output-manifest.ts'
 import {
   repositoryRoot,
   runtimeTraqRoot
 } from '../../../../tools/workspace/paths.ts'
-import { processingFiles } from '../../../sdk/scripts/codegen/processing.ts'
 import { exportNativeAbi } from './native-abi.ts'
 import { nativeContractId } from './native-contract.ts'
 
@@ -121,10 +123,14 @@ export async function planTraqBindings(input: string) {
     }
   }
 
-  const roots = Array.from(names).sort()
-  const schemas = Object.fromEntries(
-    Object.entries(manifest.processing).filter(([name]) => names.has(name))
+  const processing = contractModule(
+    [...names].sort().map(name => {
+      const schema = manifest.processing[name]
+      if (!schema) throw new Error('Missing processing contract: ' + name)
+      return schema
+    })
   )
+
   const requests = [
     'ParserOptions',
     'ProcessorOptions',
@@ -137,17 +143,23 @@ export async function planTraqBindings(input: string) {
     'ReferenceEmbeddingPrefix',
     'ReferenceKind'
   ]
-  const files = processingFiles(schemas, {
-    goPackage: 'traqruntime',
-    goRoots: roots,
-    goNames: Object.fromEntries(
-      [...requests, ...embedding].map(name => [name, 'wire' + name])
-    )
-  })
+  const files = new Map<string, string>()
+  files.set(
+    'typescript/src/generated/processing.ts',
+    typescriptContracts(processing)
+  )
+  files.set(
+    'go/generated_processing.go',
+    goContracts('traqruntime', processing, {
+      names: Object.fromEntries(
+        [...requests, ...embedding].map(name => [name, 'wire' + name])
+      )
+    })
+  )
 
   files.set(
     'kotlin/src/commonMain/kotlin/jp/traq/markdown/runtime/traq/GeneratedProcessing.kt',
-    kotlinContracts('runtime.traq', Object.values(schemas), {
+    kotlinContracts('runtime.traq', processing, {
       wireTypes: embedding,
       internal: [
         'MessageExtractorOptions',

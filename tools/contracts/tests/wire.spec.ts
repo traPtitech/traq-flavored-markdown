@@ -1,11 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import {
-  object,
-  operationSchema,
-  ref
-} from '../../../tools/contracts/tests/fixtures.ts'
-import { processingFiles } from './codegen/processing.ts'
+import { goContracts } from '../emitters/go/declarations.ts'
+import { typescriptContracts } from '../emitters/typescript/declarations.ts'
+import { contractModule } from '../model/module.ts'
+import { object, operationSchema, ref } from './fixtures.ts'
 
 test('Rust processing options and nested results generate without host changes', () => {
   const details = {
@@ -31,32 +29,49 @@ test('Rust processing options and nested results generate without host changes',
     )
   }
 
-  const files = processingFiles(schemas)
-  const go = files.get('go/generated_processing.go')
+  const module = contractModule(Object.values(schemas))
+  const go = goContracts('example', module)
   expect(go).toMatch(/Compact bool/)
   expect(go).toMatch(/Batches \[\]Details/)
   expect(go).toMatch(/Labels \[\]string/)
   expect(go).toContain('func (value *Extraction) UnmarshalJSON')
-  expect(go!.match(/type Details struct/g)).toHaveLength(1)
-  const ts = files.get('typescript/src/generated/processing.ts')
+  expect(go.match(/type Details struct/g)).toHaveLength(1)
+  const ts = typescriptContracts(module)
   expect(ts).toMatch(/"compact": boolean/)
   expect(ts).toMatch(/"batches": Array<Details>/)
-  expect(ts!.match(/export type Details/g)).toHaveLength(1)
-
-  expect(() => processingFiles(schemas, { goRoots: ['Missing'] })).toThrow(
-    'Missing Go contract: Missing'
-  )
+  expect(ts.match(/export type Details/g)).toHaveLength(1)
 
   schemas.Extraction.definitions = [
     { name: 'Details', shape: object({ other: { kind: 'boolean' } }) }
   ]
 
-  expect(() => processingFiles(schemas)).toThrow(/Conflicting contract/)
+  expect(() => contractModule(Object.values(schemas))).toThrow(
+    /Conflicting contract/
+  )
+})
+
+test('Go external types are scoped to the package that supplies them', () => {
+  const module = contractModule([
+    operationSchema(
+      'Diagnostic',
+      object({ phase: ref('ParsePhase') }),
+      'response',
+      [{ name: 'ParsePhase', shape: { kind: 'enum', values: ['inline'] } }]
+    )
+  ])
+
+  const sdk = goContracts('markdown', module, {
+    externalNames: new Set(['ParsePhase'])
+  })
+  expect(sdk).toContain('Phase ParsePhase')
+  expect(sdk).not.toContain('type ParsePhase string')
+  expect(goContracts('example', module)).toContain('type ParsePhase string')
+  expect(typescriptContracts(module)).toContain('export type ParsePhase =')
 })
 
 test('Go processing emits local enum contracts when generating optional fields', () => {
-  const files = processingFiles({
-    ExtractorOptions: operationSchema(
+  const module = contractModule([
+    operationSchema(
       'ExtractorOptions',
       {
         kind: 'object',
@@ -77,9 +92,9 @@ test('Go processing emits local enum contracts when generating optional fields',
         }
       ]
     )
-  })
+  ])
 
-  const go = files.get('go/generated_processing.go')!
+  const go = goContracts('example', module)
   expect(go).toContain('type ReferenceKind string')
   expect(go).toContain('Kind ReferenceKind')
   expect(go).toContain('kind,omitempty')
@@ -87,15 +102,15 @@ test('Go processing emits local enum contracts when generating optional fields',
 })
 
 test('request and response uses share one generated declaration', () => {
-  const files = processingFiles({
-    Message: operationSchema('Message', object({ text: { kind: 'string' } }), [
+  const module = contractModule([
+    operationSchema('Message', object({ text: { kind: 'string' } }), [
       'request',
       'response'
     ])
-  })
+  ])
 
-  const go = files.get('go/generated_processing.go')!
-  const ts = files.get('typescript/src/generated/processing.ts')!
+  const go = goContracts('example', module)
+  const ts = typescriptContracts(module)
   expect(go.match(/type Message struct/g)).toHaveLength(1)
   expect(ts.match(/export type Message =/g)).toHaveLength(1)
   expect(ts.match(/export const isMessage =/g)).toHaveLength(1)

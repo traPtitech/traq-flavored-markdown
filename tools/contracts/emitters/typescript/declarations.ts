@@ -1,6 +1,7 @@
 import { type ContractDefinition, type ContractShape } from '../../model/ir.ts'
 import { type ContractModule } from '../../model/module.ts'
-import { block, lines, quoted } from '../source.ts'
+import { block, lines, quoted, sections, sourceFile } from '../source.ts'
+import { emitContractValidators } from './validators.ts'
 
 function description(text?: string): string {
   if (!text) return ''
@@ -70,10 +71,21 @@ function emitTypeScriptDefinition(definition: ContractDefinition) {
 }
 
 export function emitTypeScriptDeclarations(module: ContractModule) {
-  return new Map(
-    [...module.definitions].map(([name, definition]) => [
-      name,
-      emitTypeScriptDefinition(definition)
-    ])
+  return sections(
+    [...module.definitions.values()].map(emitTypeScriptDefinition)
+  )
+}
+
+export function typescriptContracts(
+  module: ContractModule,
+  header = '// Generated from Rust wire contracts. Do not edit.'
+) {
+  return sourceFile(
+    lines(header, emitTypeScriptDeclarations(module)),
+    emitContractValidators(module, '@traq-flavored-markdown/core/validation'),
+    module.roots.map(
+      ({ name }) =>
+        `export const is${name} = (value: unknown): value is ${name} => validate${name}(value)`
+    )
   )
 }

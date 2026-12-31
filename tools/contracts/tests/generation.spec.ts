@@ -9,6 +9,7 @@ import { kotlinContracts, kotlinNodes } from '../emitters/kotlin/contracts.ts'
 import { pluginSyntax } from '../emitters/syntax.ts'
 import { typescriptNodes } from '../emitters/typescript/nodes.ts'
 import type { ContractShape } from '../model/ir.ts'
+import { contractModule } from '../model/module.ts'
 import { nodeModule } from '../model/nodes.ts'
 import { parseSyntax } from '../model/syntax.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
@@ -132,18 +133,21 @@ test('Kotlin numeric defaults preserve the declared type', () => {
     max: Number.MAX_VALUE
   } as const
 
-  const kotlin = kotlinContracts('sdk', [
-    schema('Options', {
-      kind: 'object',
-      fields: [
-        { name: 'weight', required: false, shape: double, default: 0 },
-        { name: 'ratio', required: false, shape: double, default: 0.5 },
-        { name: 'scale', required: false, shape: double, default: 1e21 },
-        { name: 'offset', required: false, shape: double, default: -0 },
-        { name: 'count', required: false, shape: uint('uint32'), default: 1 }
-      ]
-    })
-  ])
+  const kotlin = kotlinContracts(
+    'sdk',
+    contractModule([
+      schema('Options', {
+        kind: 'object',
+        fields: [
+          { name: 'weight', required: false, shape: double, default: 0 },
+          { name: 'ratio', required: false, shape: double, default: 0.5 },
+          { name: 'scale', required: false, shape: double, default: 1e21 },
+          { name: 'offset', required: false, shape: double, default: -0 },
+          { name: 'count', required: false, shape: uint('uint32'), default: 1 }
+        ]
+      })
+    ])
+  )
 
   expect(kotlin).toContain('val weight: Double = 0.0,')
   expect(kotlin).toContain('val ratio: Double = 0.5,')
@@ -209,10 +213,10 @@ test('Rust-exported schemas generate shared host contracts', () => {
   const kotlin = kotlinNodes('plugins.custom', module)
   expect(kotlin).toContain('\ndata class BadgeData(')
   expect(
-    kotlinContracts('sdk', [badge], { internal: ['BadgeData'] })
+    kotlinContracts('sdk', contractModule([badge]), { internal: ['BadgeData'] })
   ).toContain('internal data class BadgeData(')
   expect(
-    kotlinContracts('sdk', [badge], {
+    kotlinContracts('sdk', contractModule([badge]), {
       companions: {
         BadgeData: 'val Empty = BadgeData(active = false, label = "")'
       }
@@ -274,12 +278,12 @@ test('Kotlin rejects names that collide after type and tag conversion', () => {
     )
   })
 
-  expect(() => kotlinContracts('example', [event])).toThrow(
+  expect(() => kotlinContracts('example', contractModule([event]))).toThrow(
     'Conflicting Kotlin variant names in Event: FirstValue'
   )
 
   const lists = ['List', 'MarkdownList'].map(name => schema(name, object({})))
-  expect(() => kotlinContracts('example', lists)).toThrow(
+  expect(() => kotlinContracts('example', contractModule(lists))).toThrow(
     'Conflicting Kotlin type names in example: MarkdownList'
   )
 })
@@ -306,25 +310,28 @@ test('Kotlin distinguishes Markdown lists from collections', () => {
 })
 
 test('Kotlin validates nullable arrays and nested element bounds', () => {
-  const kotlin = kotlinContracts('plugins.custom', [
-    schema(
-      'Scores',
-      object({
-        values: {
-          kind: 'nullable',
-          inner: {
-            kind: 'array',
-            maxItems: 5,
-            items: {
+  const kotlin = kotlinContracts(
+    'plugins.custom',
+    contractModule([
+      schema(
+        'Scores',
+        object({
+          values: {
+            kind: 'nullable',
+            inner: {
               kind: 'array',
-              minItems: 1,
-              items: { kind: 'nullable', inner: uint('uint8', 0, 100) }
+              maxItems: 5,
+              items: {
+                kind: 'array',
+                minItems: 1,
+                items: { kind: 'nullable', inner: uint('uint8', 0, 100) }
+              }
             }
           }
-        }
-      })
-    )
-  ])
+        })
+      )
+    ])
+  )
 
   expect(kotlin).toContain(`values?.let {
             require(it.size <= 5)
@@ -340,16 +347,19 @@ test('Kotlin validates nullable arrays and nested element bounds', () => {
 })
 
 test('Kotlin string constraints count Unicode scalars, including nested values', () => {
-  const kotlin = kotlinContracts('sdk', [
-    schema(
-      'Label',
-      object({
-        text: { kind: 'string', minLength: 2, maxLength: 2 },
-        lower: { kind: 'nullable', inner: { kind: 'string', minLength: 1 } },
-        items: { kind: 'array', items: { kind: 'string', maxLength: 0 } }
-      })
-    )
-  ])
+  const kotlin = kotlinContracts(
+    'sdk',
+    contractModule([
+      schema(
+        'Label',
+        object({
+          text: { kind: 'string', minLength: 2, maxLength: 2 },
+          lower: { kind: 'nullable', inner: { kind: 'string', minLength: 1 } },
+          items: { kind: 'array', items: { kind: 'string', maxLength: 0 } }
+        })
+      )
+    ])
+  )
 
   expect(kotlin).toContain('import jp.traq.markdown.core.unicodeScalarCount')
   expect(kotlin).toContain('require(text.unicodeScalarCount() in 2L..2L)')
@@ -371,19 +381,22 @@ test('Kotlin rejects type aliases that would drop value constraints', () => {
       { name: 'Score', shape }
     ])
 
-    expect(() => kotlinContracts('sdk', [result])).toThrow(
+    expect(() => kotlinContracts('sdk', contractModule([result]))).toThrow(
       'Unsupported constrained Kotlin type alias: Score'
     )
   }
 })
 
 test('Kotlin preserves unconstrained aliases and references to checked types', () => {
-  const kotlin = kotlinContracts('sdk', [
-    schema('ReferenceIdentity', { kind: 'string' }),
-    schema('Scores', { kind: 'array', items: ref('Score') }, [
-      { name: 'Score', shape: object({ value: uint('uint8', 0, 6) }) }
+  const kotlin = kotlinContracts(
+    'sdk',
+    contractModule([
+      schema('ReferenceIdentity', { kind: 'string' }),
+      schema('Scores', { kind: 'array', items: ref('Score') }, [
+        { name: 'Score', shape: object({ value: uint('uint8', 0, 6) }) }
+      ])
     ])
-  ])
+  )
 
   expect(kotlin).toContain('typealias ReferenceIdentity = String')
   expect(kotlin).toContain('require(value >= 0 && value <= 6)')
@@ -393,12 +406,16 @@ test('Kotlin preserves unconstrained aliases and references to checked types', (
 test('Kotlin catalog IDs are distinct uint32 values on the wire', () => {
   const ruleId = schema('RuleId', uint('uint32'))
   const options = { ids: ['RuleId'] }
-  const kotlin = kotlinContracts('sdk', [ruleId], options)
+  const kotlin = kotlinContracts('sdk', contractModule([ruleId]), options)
   expect(kotlin).toContain(
     '@Serializable\n@JvmInline\nvalue class RuleId(val value: Long)'
   )
   expect(() =>
-    kotlinContracts('sdk', [schema('RuleId', { kind: 'string' })], options)
+    kotlinContracts(
+      'sdk',
+      contractModule([schema('RuleId', { kind: 'string' })]),
+      options
+    )
   ).toThrow('Incompatible Kotlin catalog ID: RuleId')
 })
 
@@ -411,23 +428,34 @@ test('Kotlin maps compatible source ranges to Core and keeps wire types internal
     )
 
   const options = { spans: ['Range'], wireTypes: ['Range'] }
-  const kotlin = kotlinContracts('sdk', [markers(uint('uint32'))], options)
+  const kotlin = kotlinContracts(
+    'sdk',
+    contractModule([markers(uint('uint32'))]),
+    options
+  )
   expect(kotlin).toContain('internal data class WireRange(')
   expect(kotlin).toContain('val spans: kotlin.collections.List<Span>')
   expect(() =>
-    kotlinContracts('sdk', [markers({ kind: 'string' })], options)
+    kotlinContracts(
+      'sdk',
+      contractModule([markers({ kind: 'string' })]),
+      options
+    )
   ).toThrow('Incompatible Kotlin source span: Range')
 })
 
 test('Kotlin preserves enum wire names and rejects ambiguous constants', () => {
   const marker = (values: string[]) =>
     schema('Marker', { kind: 'enum', values })
-  const kotlin = kotlinContracts('sdk', [marker(['+', 'orderedList'])])
+  const kotlin = kotlinContracts(
+    'sdk',
+    contractModule([marker(['+', 'orderedList'])])
+  )
   expect(kotlin).toContain('@SerialName("+") PLUS')
   expect(kotlin).toContain('@SerialName("orderedList") ORDERED_LIST')
-  expect(() => kotlinContracts('sdk', [marker(['+', 'plus'])])).toThrow(
-    'Conflicting Kotlin enum names in Marker'
-  )
+  expect(() =>
+    kotlinContracts('sdk', contractModule([marker(['+', 'plus'])]))
+  ).toThrow('Conflicting Kotlin enum names in Marker')
 })
 
 test('Kotlin resolves referenced union variants and tags before mapping type names', () => {
@@ -452,7 +480,7 @@ test('Kotlin resolves referenced union variants and tags before mapping type nam
     { name: 'List', shape: object({ active: { kind: 'boolean' } }) }
   ])
 
-  const sdk = kotlinContracts('sdk', [envelope], {
+  const sdk = kotlinContracts('sdk', contractModule([envelope]), {
     wireTypes: ['First', 'Second', 'Tag']
   })
 

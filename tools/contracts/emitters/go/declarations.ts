@@ -21,6 +21,7 @@ import {
   checked,
   declarationName,
   fields,
+  goFile,
   goFunction,
   goType,
   typeName,
@@ -298,6 +299,14 @@ export function emitGoDeclarations(
     extraNames,
     options
   )
+}
+
+export function goContracts(
+  packageName: string,
+  module: ContractModule,
+  options?: GoOptions
+) {
+  return goFile(packageName, emitGoDeclarations(module, [], options))
 }
 
 export function goPayload(wireName: string, schema: ResolvedSchema) {
