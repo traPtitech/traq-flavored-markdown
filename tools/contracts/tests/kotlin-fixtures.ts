@@ -40,10 +40,25 @@ const contracts = contractModule([
   schema('Id', ref('RuleId')),
   schema('RuleId', uint()),
   schema('MaybeLabel', { kind: 'nullable', inner: ref('Label') }),
-  schema('Label', { kind: 'string' })
+  schema('Label', { kind: 'string' }),
+  schema('Value', {
+    kind: 'union',
+    discriminator: 'type',
+    variants: ['string', 'boolean'].map(value =>
+      object({ type: { kind: 'literal', value }, label: { kind: 'string' } })
+    )
+  })
 ])
 
 const nodes = nodeModule({
+  token: {
+    schema: schema(
+      'Payload',
+      object({ label: { kind: 'string' }, value: ref('String') }),
+      [{ name: 'String', shape: object({ text: { kind: 'string' } }) }]
+    ),
+    structure: { role: 'inline', children: { kind: 'leaf' } }
+  },
   notification: {
     schema: schema('Notification', ref('Message'), [
       { name: 'Message', shape: object({ event: ref('Action') }) },

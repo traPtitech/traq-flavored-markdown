@@ -492,6 +492,40 @@ test('Kotlin rejects names that collide after type and tag conversion', () => {
   )
 })
 
+test('Kotlin separates contract types and variant names from host symbols', () => {
+  const module = nodeModule({
+    token: {
+      schema: schema(
+        'Payload',
+        object({ title: { kind: 'string' }, value: ref('String') }),
+        [{ name: 'String', shape: object({ text: { kind: 'string' } }) }]
+      ),
+      structure: { role: 'inline', children: { kind: 'leaf' } }
+    }
+  })
+
+  const source = kotlinNodes('plugins.example', module)
+
+  expect(source).toContain('data class MarkdownPayload(')
+  expect(source).toContain('val title: String')
+  expect(source).toContain('val value: MarkdownString')
+  expect(source).toContain('MarkdownString::text')
+  expect(source).toContain('"token" to nodeDefinition<MarkdownPayload>')
+
+  const event = schema('Event', {
+    kind: 'union',
+    discriminator: 'type',
+    variants: ['string', 'boolean'].map(value =>
+      object({ type: { kind: 'literal', value }, label: { kind: 'string' } })
+    )
+  })
+
+  const serialized = kotlinContracts('example', contractModule([event]))
+  expect(serialized).toContain('@SerialName("string")')
+  expect(serialized).toContain('data class MarkdownString(')
+  expect(serialized).toContain('override val label: String')
+})
+
 test('Kotlin distinguishes Markdown lists from collections', () => {
   const list = schema(
     'List',

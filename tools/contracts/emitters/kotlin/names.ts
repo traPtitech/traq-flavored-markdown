@@ -16,8 +16,36 @@ export function kotlinIdentifier(name: string) {
   return keywords.has(name) ? '`' + name + '`' : name
 }
 
+// Generated declarations and nested variants share scope with unqualified host types.
+const hostTypes = new Set([
+  'Boolean',
+  'Double',
+  'Int',
+  'List',
+  'Long',
+  'String',
+  'JvmInline',
+  'OptIn',
+  'Serializable',
+  'SerialName',
+  'Children',
+  'DocumentBuilder',
+  'DocumentSchema',
+  'Payload',
+  'Span',
+  'BooleanShape',
+  'Choice',
+  'DoubleShape',
+  'Enumeration',
+  'IntShape',
+  'ListShape',
+  'LongShape',
+  'NullableShape',
+  'StringShape'
+])
+
 export const typeName = (name: string) =>
-  name === 'List' ? 'MarkdownList' : name
+  hostTypes.has(name) ? 'Markdown' + name : name
 
 export function checkKotlinNames(names: string[], scope: string) {
   const seen = new Set<string>()
@@ -52,7 +80,10 @@ export function enumName(value: string) {
 }
 
 export function variantClass(tag: string) {
-  return tag.replace(/(^|_)([a-z])/g, (_, prefix: string, letter: string) =>
-    letter.toUpperCase()
+  const name = tag.replace(
+    /(^|_)([a-z])/g,
+    (_, prefix: string, letter: string) => letter.toUpperCase()
   )
+
+  return typeName(name)
 }
