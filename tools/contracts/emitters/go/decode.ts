@@ -4,10 +4,10 @@ import { fieldName } from './names.ts'
 import {
   type GoContext,
   checked,
+  goField,
   goFunction,
   goType,
   inlineFunction,
-  optional,
   useImports
 } from './types.ts'
 
@@ -138,11 +138,11 @@ export function decodeFields(
           `return fmt.Errorf("field %q: %w", ${quoted(field.name)}, err)`
         )
 
+      const { storage, presence } = goField(field, context)
       const decode =
-        !optional(field) ||
-        (field.shape.kind === 'nullable' && context.collapseNullable)
+        storage === 'direct'
           ? decodeValue(member)
-          : field.shape.kind === 'nullable'
+          : storage === 'nullable'
             ? sections(
                 decodeValue(member + '.Value'),
                 member + '.Present = true'
@@ -155,13 +155,14 @@ export function decodeFields(
                 `${member} = &present`
               )
 
-      const missing = field.required
-        ? `return fmt.Errorf("missing required field %q", ${quoted(field.name)})`
-        : Object.hasOwn(field, 'default')
-          ? checked(
-              `(${decoder(field.shape, context)})(contract.JSON([]byte(${quoted(JSON.stringify(field.default))})), &${member})`
-            )
-          : ''
+      const missing =
+        presence.kind === 'required'
+          ? `return fmt.Errorf("missing required field %q", ${quoted(field.name)})`
+          : presence.kind === 'defaulted'
+            ? checked(
+                `(${decoder(field.shape, context)})(contract.JSON([]byte(${quoted(JSON.stringify(presence.value))})), &${member})`
+              )
+            : ''
 
       return block(
         `if raw, present := object.Lookup(${quoted(field.name)}); present {`,

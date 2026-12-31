@@ -21,6 +21,18 @@ export type ContractField = {
   default?: unknown
 }
 
+/** Omission is independent of whether a supplied value may be null. */
+export function fieldPresence(
+  field: Pick<ContractField, 'required' | 'default'>
+) {
+  if (field.required) return { kind: 'required' } as const
+  if (Object.hasOwn(field, 'default')) {
+    return { kind: 'defaulted', value: field.default } as const
+  }
+
+  return { kind: 'optional' } as const
+}
+
 export type ContractShape =
   | ScalarShape
   | { kind: 'reference'; name: string }

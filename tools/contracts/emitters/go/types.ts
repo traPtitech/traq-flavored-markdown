@@ -1,4 +1,8 @@
-import { type ContractField, type ContractShape } from '../../model/ir.ts'
+import {
+  type ContractField,
+  type ContractShape,
+  fieldPresence
+} from '../../model/ir.ts'
 import { type ContractModule } from '../../model/module.ts'
 import {
   type Source,
@@ -50,61 +54,88 @@ export function goType(shape: ContractShape, context: GoContext): string {
   }
 }
 
-export const optional = (field: ContractField) =>
-  !field.required && !Object.hasOwn(field, 'default')
-
-function fieldType(field: ContractField, context: GoContext) {
-  if (!optional(field)) return goType(field.shape, context)
-  if (field.shape.kind !== 'nullable') return '*' + goType(field.shape, context)
-  if (context.collapseNullable) return goType(field.shape, context)
-
-  useImports(context, 'contract')
-  return `contract.NullableField[${goType(field.shape.inner, context)}]`
-}
-
-function excludesEmptyString(
+// omitempty is lossless only when the Go zero value means the default or is invalid.
+function omitZero(
   shape: ContractShape,
+  value: unknown,
   context: GoContext
 ): boolean {
-  const resolved =
+  const target =
     shape.kind === 'reference' ? context.module.expanded(shape.name) : shape
 
-  return resolved.kind === 'enum'
-    ? !resolved.values.includes('')
-    : resolved.kind === 'literal' && resolved.value !== ''
+  switch (target.kind) {
+    case 'nullable':
+      return value === null
+    case 'boolean':
+      return value === false
+    case 'integer':
+    case 'number':
+      return value === 0 || target.min > 0 || target.max < 0
+    case 'string':
+      return value === '' || (target.minLength ?? 0) > 0
+    case 'enum':
+      return value === '' || !target.values.includes('')
+    case 'literal':
+      return true
+    case 'array':
+      return Array.isArray(value) && value.length === 0
+    default:
+      return false
+  }
 }
 
-// A nonzero default must not hide a valid explicit zero value. String enums
-// that exclude the Go zero value can safely reserve it for an omitted default.
-const canOmit = (field: ContractField, context: GoContext) =>
-  !field.required &&
-  (!Object.hasOwn(field, 'default') ||
-    field.default === null ||
-    field.default === '' ||
-    field.default === false ||
-    field.default === 0 ||
-    (Array.isArray(field.default) && field.default.length === 0) ||
-    excludesEmptyString(field.shape, context))
+export function goField(field: ContractField, context: GoContext) {
+  const presence = fieldPresence(field)
+  const shape = field.shape
+
+  if (presence.kind === 'optional') {
+    if (shape.kind !== 'nullable') {
+      return { presence, storage: 'pointer', tag: ',omitempty' } as const
+    }
+
+    if (!context.collapseNullable) {
+      return {
+        presence,
+        storage: 'nullable',
+        inner: shape.inner,
+        tag: ',omitzero'
+      } as const
+    }
+
+    return { presence, storage: 'direct', tag: ',omitempty' } as const
+  }
+
+  const omit =
+    presence.kind === 'defaulted' && omitZero(shape, presence.value, context)
+
+  return { presence, storage: 'direct', tag: omit ? ',omitempty' : '' } as const
+}
+
+function fieldDeclaration(field: ContractField, context: GoContext) {
+  const plan = goField(field, context)
+  const name = fieldName(field.name)
+  const tag = quoted(field.name + plan.tag)
+
+  function fieldType() {
+    switch (plan.storage) {
+      case 'direct':
+        return goType(field.shape, context)
+      case 'pointer':
+        return '*' + goType(field.shape, context)
+      case 'nullable':
+        useImports(context, 'contract')
+        return 'contract.NullableField[' + goType(plan.inner, context) + ']'
+    }
+  }
+
+  return name + ' ' + fieldType() + ' `json:' + tag + '`'
+}
 
 export const fields = (value: readonly ContractField[], context: GoContext) => {
   const names = new GoNames('struct fields')
   for (const field of value) names.add(fieldName(field.name))
 
-  return lines(
-    value.map(
-      field =>
-        `${fieldName(field.name)} ${fieldType(field, context)} \`json:${quoted(
-          field.name +
-            (optional(field) &&
-            field.shape.kind === 'nullable' &&
-            !context.collapseNullable
-              ? ',omitzero'
-              : canOmit(field, context)
-                ? ',omitempty'
-                : '')
-        )}\``
-    )
-  )
+  return lines(value.map(field => fieldDeclaration(field, context)))
 }
 
 export const checked = (expression: string, failure = 'return err') =>

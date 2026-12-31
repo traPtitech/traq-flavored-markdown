@@ -299,7 +299,7 @@ func TestStampKind(t *testing.T) {
   }, 60_000)
 }
 
-test('request defaults omit invalid enum zeros and preserve valid explicit zero values', async () => {
+test('request defaults preserve explicit null and valid zero values', async () => {
   const withDefault = (
     name: string,
     shape: ContractShape,
@@ -318,11 +318,18 @@ test('request defaults omit invalid enum zeros and preserve valid explicit zero 
         withDefault('origin', { kind: 'string' }, ''),
         withDefault('label', { kind: 'string' }, 'fallback'),
         withDefault('enabled', { kind: 'boolean' }, true),
+        withDefault(
+          'notify',
+          { kind: 'nullable', inner: { kind: 'boolean' } },
+          false
+        ),
         withDefault('whitespace', ref('Whitespace'), 'collapse'),
         withDefault('emptyChoice', ref('EmptyChoice'), 'fallback'),
         withDefault('inline', whitespace, 'collapse'),
         withDefault('literal', { kind: 'literal', value: 'fixed' }, 'fixed'),
         withDefault('count', uint('uint16', 0, 10), 2),
+        withDefault('attempts', uint('uint8', 1, 10), 3),
+        withDefault('title', { kind: 'string', minLength: 1 }, 'default'),
         {
           name: 'percentage',
           required: true,
@@ -356,6 +363,18 @@ import ("bytes"; "encoding/json"; "testing")
 func TestRequest(t *testing.T) {
  var value Request
  if err := json.Unmarshal([]byte("{\\"percentage\\":12.5}"), &value); err != nil { t.Fatal(err) }
+ if value.Notify == nil || *value.Notify { t.Fatalf("missing nullable default: %#v", value.Notify) }
+ for _, literal := range []string{"null", "false", "true"} {
+  input := []byte("{\\"percentage\\":0,\\"notify\\":" + literal + "}")
+  var request Request
+  if err := json.Unmarshal(input, &request); err != nil { t.Fatal(err) }
+  encoded, err := json.Marshal(request)
+  if err != nil { t.Fatal(err) }
+  var result Request
+  if err := json.Unmarshal(encoded, &result); err != nil { t.Fatal(err) }
+  got, err := json.Marshal(result.Notify)
+  if err != nil || string(got) != literal { t.Fatalf("notify: %s became %s after %s", literal, got, encoded) }
+ }
  if value.Count != 2 || value.Percentage != 12.5 || value.Nullable.Present || !value.Enabled || value.Label != "fallback" || value.Whitespace != WhitespaceCollapse || value.EmptyChoice != EmptyChoiceFallback || value.Inline != "collapse" || value.Literal != "fixed" { t.Fatalf("wrong defaults: %#v", value) }
  if err := json.Unmarshal([]byte("{\\"percentage\\":0,\\"count\\":0,\\"nullable\\":null,\\"enabled\\":false,\\"label\\":\\"\\",\\"emptyChoice\\":\\"\\",\\"whitespace\\":\\"preserve\\"}"), &value); err != nil { t.Fatal(err) }
  if value.Count != 0 || !value.Nullable.Present || value.Nullable.Value != nil || value.Enabled || value.Label != "" || value.EmptyChoice != EmptyChoiceEmpty || value.Whitespace != WhitespacePreserve { t.Fatalf("lost zero or null: %#v", value) }
@@ -374,6 +393,7 @@ func TestRequest(t *testing.T) {
  raw, err = json.Marshal(Request{Percentage:12.5}); if err != nil { t.Fatal(err) }
  if bytes.Contains(raw, []byte("\\"whitespace\\"")) || bytes.Contains(raw, []byte("\\"inline\\"")) || bytes.Contains(raw, []byte("\\"literal\\"")) { t.Fatalf("serialized invalid enum or literal zero: %s", raw) }
  if err := json.Unmarshal(raw, &roundTrip); err != nil { t.Fatal(err) }
+ if roundTrip.Attempts != 3 || roundTrip.Title != "default" { t.Fatalf("serialized invalid zero values: %s", raw) }
  if roundTrip.Whitespace != WhitespaceCollapse || roundTrip.Inline != "collapse" || roundTrip.Literal != "fixed" || roundTrip.EmptyChoice != EmptyChoiceEmpty || roundTrip.Enabled || roundTrip.Label != "" || roundTrip.Count != 0 { t.Fatalf("wrong omitted defaults: %#v", roundTrip) }
  for _, raw := range []string{"{\\"percentage\\":100.1}", "{\\"percentage\\":-1}", "{\\"percentage\\":5,\\"count\\":11}", "{\\"percentage\\":null}"} {
   if json.Unmarshal([]byte(raw), new(Request)) == nil { t.Fatalf("accepted %s", raw) }
