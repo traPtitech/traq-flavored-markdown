@@ -1,3 +1,4 @@
+import { runProcess } from '../infrastructure/process.ts'
 import { packageRoot, repositoryRoot } from '../paths.ts'
 import { type SuiteName, discoverTests, suiteFor, suites } from './suites.ts'
 
@@ -38,13 +39,6 @@ for (const suite of selected.length
         ...tests
       ]
 
-  const process = Bun.spawn([Bun.argv[0], ...args], {
-    cwd: vitest ? packageRoot(definition.project) : repositoryRoot,
-    stdin: 'inherit',
-    stdout: 'inherit',
-    stderr: 'inherit'
-  })
-  if ((await process.exited) !== 0) {
-    throw new Error(`${suite} test suite failed`)
-  }
+  const cwd = vitest ? packageRoot(definition.project) : repositoryRoot
+  await runProcess(Bun.argv[0], args, cwd, { timeoutMs: null })
 }

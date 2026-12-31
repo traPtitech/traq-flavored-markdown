@@ -2,11 +2,32 @@ import { hasErrorCode } from './errors.ts'
 
 type ProcessOptions = {
   env?: NodeJS.ProcessEnv
-  timeoutMs?: number
+  /** null leaves the lifetime of an interactive build or test to the caller. */
+  timeoutMs?: number | null
   log?: (message: string) => void
 }
 
-/** Drain both pipes, preserve stdout as data, and bound the complete process tree. */
+async function killProcessTree(pid: number) {
+  if (process.platform === 'win32') {
+    await Bun.spawn(['taskkill', '/pid', String(pid), '/T', '/F'], {
+      stdout: 'ignore',
+      stderr: 'ignore',
+      windowsHide: true,
+      timeout: 5000,
+      killSignal: 'SIGKILL'
+    }).exited
+
+    return
+  }
+
+  try {
+    process.kill(-pid, 'SIGKILL')
+  } catch (error) {
+    if (!hasErrorCode(error, 'ESRCH')) throw error
+  }
+}
+
+/** Drain both pipes so a full stderr buffer cannot block stdout. */
 async function executeProcess(
   command: string,
   args: string[],
@@ -14,7 +35,7 @@ async function executeProcess(
   outputMode: 'capture' | 'inherit',
   { env, timeoutMs = 120_000, log }: ProcessOptions = {}
 ) {
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+  if (timeoutMs !== null && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
     throw new Error('Process timeout must be a positive number')
   }
 
@@ -29,7 +50,7 @@ async function executeProcess(
     stdin: outputMode === 'inherit' ? 'inherit' : 'ignore',
     stdout: 'pipe',
     stderr: 'pipe',
-    detached: process.platform !== 'win32',
+    detached: timeoutMs !== null && process.platform !== 'win32',
     windowsHide: true
   })
 
@@ -64,47 +85,34 @@ async function executeProcess(
   const failure = (reason: string) =>
     new Error(`${label} ${reason} in ${cwd}\n${output.join('\n')}`)
 
-  let stop = Promise.resolve()
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      stop = (async () => {
-        try {
-          if (process.platform === 'win32') {
-            await Bun.spawn(
-              ['taskkill', '/pid', String(child.pid), '/T', '/F'],
-              {
-                stdout: 'ignore',
-                stderr: 'ignore',
-                windowsHide: true,
-                timeout: 5000,
-                killSignal: 'SIGKILL'
-              }
-            ).exited
-          } else {
-            try {
-              process.kill(-child.pid, 'SIGKILL')
-            } catch (error) {
-              if (!hasErrorCode(error, 'ESRCH')) throw error
-            }
-          }
-        } finally {
-          if (child.exitCode === null) child.kill('SIGKILL')
-
-          await Promise.allSettled([
-            child.exited,
-            ...readers.map(reader => reader.cancel())
-          ])
-        }
-      })()
-
-      reject(failure(`timed out after ${timeoutMs}ms`))
-    }, timeoutMs)
-  })
+  const deadline = (limit: number) =>
+    new Promise<null>(resolve => {
+      timer = setTimeout(() => resolve(null), limit)
+    })
 
   try {
-    const [, , exitCode] = await Promise.race([completed, deadline])
+    const result = await (timeoutMs === null
+      ? completed
+      : Promise.race([completed, deadline(timeoutMs)]))
+
+    if (result === null) {
+      try {
+        await killProcessTree(child.pid)
+      } finally {
+        if (child.exitCode === null) child.kill('SIGKILL')
+
+        await Promise.allSettled([
+          child.exited,
+          ...readers.map(reader => reader.cancel())
+        ])
+      }
+
+      throw failure(`timed out after ${timeoutMs}ms`)
+    }
+
+    const [, , exitCode] = result
     if (exitCode !== 0) throw failure(`exited with code ${exitCode}`)
 
     log?.(
@@ -114,7 +122,6 @@ async function executeProcess(
     return output[0]
   } finally {
     clearTimeout(timer)
-    await stop
   }
 }
 

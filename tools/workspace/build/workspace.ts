@@ -1,9 +1,8 @@
-import { $ } from 'bun'
-
 import { checkGeneratedOwner } from '../checks/generated.ts'
 import { type NpmOwner } from '../descriptor.ts'
 import { createBindingGeneration } from '../generation/bindings.ts'
 import { bindingOwners } from '../generation/registry.ts'
+import { runScript } from '../infrastructure/scripts.ts'
 import { readNpmPackageGraph } from '../package-graph.ts'
 import { packageRoot } from '../paths.ts'
 import { cleanBuildOutput } from './outputs.ts'
@@ -48,9 +47,10 @@ export async function buildWorkspace({
           mode === 'typescript' ? 'typescript' : 'all'
         ),
 
-      typescript: name => $.cwd(packageRoot(name))`${Bun.argv[0]} run build:ts`,
+      typescript: name => runScript(packageRoot(name), 'build:ts'),
 
-      styles: name => $.cwd(packageRoot(name))`${Bun.argv[0]} run build:styles`,
+      styles: name => runScript(packageRoot(name), 'build:styles'),
+
       wasm: async () => {
         const { buildTraqWasm } =
           await import('../../../packages/runtimes/traq/scripts/wasm/artifacts.ts')

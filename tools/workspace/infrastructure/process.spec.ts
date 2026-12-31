@@ -38,6 +38,27 @@ test('failed package commands report the command, cwd and captured diagnostics',
   expect((error as Error).message).toMatch(/\nstderr detail\r?\n/)
 })
 
+test('commands without a deadline still capture output and report failure', async () => {
+  const options = { timeoutMs: null }
+  const text = await captureProcess(
+    Bun.argv[0],
+    ['-e', 'console.log("ready")'],
+    import.meta.dir,
+    options
+  )
+
+  expect(text.trim()).toBe('ready')
+
+  await expect(
+    captureProcess(
+      Bun.argv[0],
+      ['-e', 'process.exit(3)'],
+      import.meta.dir,
+      options
+    )
+  ).rejects.toThrow('exited with code 3')
+})
+
 test('stalled package commands time out and terminate their process', async () => {
   await withTempDirectory('package-command-', async directory => {
     const pidFile = path.join(directory, 'child.pid')
