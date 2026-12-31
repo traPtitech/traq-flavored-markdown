@@ -6,6 +6,7 @@ import {
   parseArtifactMetadata
 } from '../../../../tools/contracts/model/manifest.ts'
 import { runtimeTraqRoot } from '../../../../tools/workspace/paths.ts'
+import { processingExtensionName } from './processing-contract.ts'
 
 type WasmAbi = {
   exports: Record<string, { params: readonly unknown[] }>
@@ -109,7 +110,7 @@ async function inspectWasm(bytes: Uint8Array, abi?: WasmAbi) {
     )
   }
 
-  if (metadata.extensions?.['traq.processing'] !== processingId) {
+  if (metadata.extensions?.[processingExtensionName] !== processingId) {
     throw new Error(
       'Wasm processing extension does not match its generated bindings'
     )

@@ -8,9 +8,9 @@ import {
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
-import { validateProjectionContracts } from '../../../packages/runtimes/traq/scripts/generate-bindings.js'
 import { nativeContractId } from '../../../packages/runtimes/traq/scripts/native-contract.js'
 import { nodeContractsDirectory } from '../../../packages/runtimes/traq/scripts/node-contracts.js'
+import { processingContract } from '../../../packages/runtimes/traq/scripts/processing-contract.js'
 import { parserContractDirectory } from '../../../packages/sdk/scripts/parser-contract.js'
 import {
   parseProjectionContract,
@@ -120,16 +120,39 @@ test('the native contract identifies node schemas across Wasm builds', () => {
 })
 
 test('parser and processor jobs agree with each other and the request union', () => {
-  validateProjectionContracts(manifest)
+  processingContract(manifest)
   const changed = structuredClone(manifest)
   const job = changed.abi.operations.process!.projections!.plainText!
   job.result = 'MessageExtraction'
-  expect(() => validateProjectionContracts(changed)).toThrow('plainText')
+  expect(() => processingContract(changed)).toThrow('plainText')
   job.result = 'Text'
   job.options = 'MessageExtractorOptions'
   changed.abi.operations.parsePrepared!.projections!.plainText!.options =
     job.options
-  expect(() => validateProjectionContracts(changed)).toThrow('plainText')
+  expect(() => processingContract(changed)).toThrow('plainText')
+})
+
+test('processing binds only declared operations and checks both job fields', () => {
+  const { contracts, operations, extension } = processingContract(manifest)
+  expect(Object.keys(operations).sort()).toEqual(
+    [...manifest.processingOperations].sort()
+  )
+  expect(Object.keys(extension.exports).sort()).toEqual(
+    [...new Set(Object.values(operations).map(op => op.export))].sort()
+  )
+  expect(contracts.definitions.has('Text')).toBe(false)
+  expect(contracts.definitions.has('MessageExtraction')).toBe(true)
+
+  for (const name of ['ParserOptions', 'ProcessorOptions']) {
+    const changed = structuredClone(manifest)
+    fieldOf(changed.processing[name]!, 'jobs').shape = {
+      kind: 'array',
+      items: { kind: 'string' }
+    }
+    expect(() => processingContract(changed)).toThrow(
+      'Expected DocumentProjection jobs in ' + name
+    )
+  }
 })
 
 test('the native contract covers preparation and prepared execution', () => {

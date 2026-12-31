@@ -4,10 +4,7 @@ import path from 'node:path'
 import { $ } from 'bun'
 
 import { readManifest } from '../../../../tools/contracts/io/io.ts'
-import {
-  extensionProtocol,
-  runtimeParserProtocol
-} from '../../../../tools/contracts/model/abi.ts'
+import { runtimeParserProtocol } from '../../../../tools/contracts/model/abi.ts'
 import {
   parserProtocolId,
   semanticContractId
@@ -26,6 +23,7 @@ import {
   readProjectionContract,
   validateProjectionRoles
 } from '../../../sdk/scripts/projection-contract.ts'
+import { processingContract } from './processing-contract.ts'
 
 export const nodeContractsDirectory = () =>
   path.join(cargoTargetDirectory(), 'node-contracts')
@@ -133,10 +131,8 @@ export async function buildWasm(contracts: string) {
 
   validateProjectionRoles(manifest, projection.roles)
 
-  const { id: processingId } = extensionProtocol(
-    manifest,
-    new Set(manifest.processingOperations)
-  )
+  const processingId = processingContract(manifest).extension.id
+
   await cargo({
     CARGO_ENCODED_RUSTFLAGS: await wasmRustFlags(),
     MARKDOWN_CONTRACT_ID: manifest.contractId,
