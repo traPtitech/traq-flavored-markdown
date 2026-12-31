@@ -71,19 +71,17 @@ impl CatalogBuilder {
     /// Resolve orders after all plugins have been registered, in any order.
     pub fn build(self) -> Result<Catalog, BuildError> {
         let registered = self.validate_exports()?;
-        let requirements =
-            crate::order::required_rules(self.exports.values().map(|entry| &entry.default))?;
-        let mut orders = BTreeMap::new();
-
-        for (name, order) in self.orders {
-            orders.insert(name, order.resolve(&registered, &requirements)?);
-        }
+        let available = crate::order::indexed_rules(&registered);
+        let mut requirements = Vec::with_capacity(self.exports.len());
 
         // Catalog-local indices enter the wire contract. Allocate them in export order.
         let mut layout = CatalogLayout::default();
 
         for ((group, member), entry) in self.exports {
+            let rules = crate::order::required_rules(&entry.default)?;
             let id = layout.push(entry);
+            requirements.push((id, rules));
+
             layout
                 .description
                 .exports
@@ -91,6 +89,12 @@ impl CatalogBuilder {
                 .entry(group)
                 .or_default()
                 .insert(member, id);
+        }
+
+        let mut orders = BTreeMap::new();
+
+        for (name, order) in self.orders {
+            orders.insert(name, order.resolve(&available, &requirements)?);
         }
 
         for provider in registered

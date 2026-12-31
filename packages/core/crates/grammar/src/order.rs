@@ -39,11 +39,9 @@ impl RuleOrder {
 
     pub(super) fn resolve(
         self,
-        registered: &GrammarBuilder,
-        requirements: &[Vec<RuleKey>],
+        available: &HashMap<RuleKey, &SyntaxRule>,
+        requirements: &[(CatalogPluginIndex, Vec<RuleKey>)],
     ) -> Result<ResolvedOrder, BuildError> {
-        let available = indexed_rules(registered);
-
         for key @ (phase, (plugin, name)) in self.keys() {
             if !available.contains_key(&key) {
                 return Err(BuildError::Missing {
@@ -55,10 +53,9 @@ impl RuleOrder {
         let positions: HashSet<_> = self.keys().collect();
         let missing = requirements
             .iter()
-            .enumerate()
-            .filter_map(|(index, rules)| {
+            .filter_map(|(id, rules)| {
                 let rule = rules.iter().find(|key| !positions.contains(*key))?;
-                Some((CatalogPluginIndex(index), *rule))
+                Some((*id, *rule))
             })
             .collect();
 
@@ -70,21 +67,15 @@ impl RuleOrder {
 }
 
 /// Each export and its variants share the default implementation's providers.
-pub(super) fn required_rules<'a>(
-    plugins: impl Iterator<Item = &'a SyntaxPlugin>,
-) -> Result<Vec<Vec<RuleKey>>, BuildError> {
-    plugins
-        .map(|plugin| {
-            let mut builder = GrammarBuilder::new();
-            builder.add(plugin)?;
+pub(super) fn required_rules(plugin: &SyntaxPlugin) -> Result<Vec<RuleKey>, BuildError> {
+    let mut builder = GrammarBuilder::new();
+    builder.add(plugin)?;
 
-            Ok(builder
-                .plugins()
-                .flat_map(SyntaxPlugin::rules)
-                .filter_map(rule_key)
-                .collect())
-        })
-        .collect()
+    Ok(builder
+        .plugins()
+        .flat_map(SyntaxPlugin::rules)
+        .filter_map(rule_key)
+        .collect())
 }
 
 pub(super) struct ResolvedOrder {
@@ -253,7 +244,7 @@ fn rule_key(rule: &SyntaxRule) -> Option<RuleKey> {
     rule.key().map(|key| (rule.phase(), key))
 }
 
-fn indexed_rules(builder: &GrammarBuilder) -> HashMap<RuleKey, &SyntaxRule> {
+pub(super) fn indexed_rules(builder: &GrammarBuilder) -> HashMap<RuleKey, &SyntaxRule> {
     builder
         .plugins()
         .flat_map(SyntaxPlugin::rules)
