@@ -8,6 +8,14 @@ edits across Rust, TypeScript, Go and Kotlin.
 `tfmb-layout.json` checks the TypeScript and Go layout compilers against the
 same kind names, record fields, enum values, choice tags and source text bindings.
 
+`document-limits.json` exercises the same nested document in Rust, Go,
+TypeScript and Kotlin. The exact `usage` must pass. Each failure tightens
+one limit and identifies the first rejected resource. The shared `location`
+contains child indices and a UTF-8 byte range. For node counts, `tree`
+identifies the parent reserving its children and `incremental` identifies
+the first excess node. A flat table reports the document count at its header.
+Streaming payload checks can stop before measuring the full `actual` value.
+
 `document-structure.json` defines accepted and rejected SDK document shapes.
 All entries have valid UTF-8 spans so failures isolate payload and child contracts:
 leaf nodes, inline roles, list items, table headers and column widths. Pure

@@ -234,6 +234,85 @@ impl NodeData for Owned {
 }
 
 #[test]
+fn shared_document_limits() {
+    use serde_json::{Value, json};
+
+    fn number(value: &Value) -> usize {
+        usize::try_from(value.as_u64().unwrap()).unwrap()
+    }
+
+    fn node(input: &Value) -> NodeInput {
+        let span = &input["span"];
+        let children = input["children"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(node)
+            .collect();
+        NodeInput::new(
+            Span {
+                start: number(&span["start"]),
+                end: number(&span["end"]),
+            },
+            Owned(input["data"]["value"].as_str().unwrap().to_owned()),
+            children,
+        )
+    }
+
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../../tests/fixtures/document-limits.json"
+    ))
+    .unwrap();
+    let document = &fixture["document"];
+    let usage = &fixture["usage"];
+    let limits = ValidationLimits {
+        source_bytes: number(&usage["sourceBytes"]),
+        payload_bytes: number(&usage["payloadBytes"]),
+        nodes: number(&usage["nodes"]),
+        depth: number(&usage["depth"]),
+    };
+    let build = |limits| {
+        let source = document["source"].as_str().unwrap().to_owned();
+        let roots = document["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(node)
+            .collect();
+        DocumentBuilder::from_nodes(source, roots).finish_with_limits(limits)
+    };
+    build(limits).unwrap();
+
+    for failure in fixture["failures"].as_array().unwrap() {
+        let mut reduced = limits;
+        let bound = match failure["resource"].as_str().unwrap() {
+            "source_bytes" => &mut reduced.source_bytes,
+            "payload_bytes" => &mut reduced.payload_bytes,
+            "nodes" => &mut reduced.nodes,
+            "depth" => &mut reduced.depth,
+            name => panic!("unknown resource {name}"),
+        };
+        *bound = number(&failure["limit"]);
+
+        let error = build(reduced).unwrap_err();
+        assert_eq!(error.code(), "resource_limit");
+        assert_eq!(json!(error.resource()), failure["resource"]);
+        assert_eq!(json!(error.limit), failure["limit"]);
+        assert_eq!(json!(error.actual), failure["actual"]);
+
+        let location = failure.get("tree").unwrap_or(&failure["location"]);
+        let span = error
+            .span
+            .map(|span| json!({"start":span.start,"end":span.end}));
+        assert_eq!(json!(span), location["span"]);
+        assert_eq!(
+            json!(error.path),
+            location.get("nodePath").cloned().unwrap_or(json!([]))
+        );
+    }
+}
+
+#[test]
 fn payload_limit_counts_native_node_data_before_consumption() {
     let build = || {
         DocumentBuilder::from_nodes(

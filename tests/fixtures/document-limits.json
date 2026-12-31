@@ -1,0 +1,95 @@
+{
+  "document": {
+    "source": "a猫",
+    "children": [
+      {
+        "kind": "node",
+        "span": {
+          "start": 0,
+          "end": 4
+        },
+        "data": {
+          "value": "!"
+        },
+        "children": [
+          {
+            "kind": "node",
+            "span": {
+              "start": 0,
+              "end": 1
+            },
+            "data": {
+              "value": "a"
+            }
+          },
+          {
+            "kind": "node",
+            "span": {
+              "start": 1,
+              "end": 4
+            },
+            "data": {
+              "value": "猫"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "usage": {
+    "sourceBytes": 4,
+    "payloadBytes": 5,
+    "nodes": 3,
+    "depth": 2
+  },
+  "failures": [
+    {
+      "resource": "source_bytes",
+      "limit": 3,
+      "actual": 4
+    },
+    {
+      "resource": "nodes",
+      "limit": 2,
+      "actual": 3,
+      "tree": {
+        "nodePath": [0],
+        "span": {
+          "start": 0,
+          "end": 4
+        }
+      },
+      "incremental": {
+        "nodePath": [0, 1],
+        "span": {
+          "start": 1,
+          "end": 4
+        }
+      }
+    },
+    {
+      "resource": "depth",
+      "limit": 1,
+      "actual": 2,
+      "location": {
+        "nodePath": [0, 0],
+        "span": {
+          "start": 0,
+          "end": 1
+        }
+      }
+    },
+    {
+      "resource": "payload_bytes",
+      "limit": 4,
+      "actual": 5,
+      "location": {
+        "nodePath": [0, 1],
+        "span": {
+          "start": 1,
+          "end": 4
+        }
+      }
+    }
+  ]
+}
