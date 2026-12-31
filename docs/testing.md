@@ -172,6 +172,11 @@ belongs in ignored `.private` directories. The [corpus tool](../tools/corpus/REA
 documents collection, comparison, synthetic samples, and its self-contained
 report. Native Rust, Go/Wasm, TypeScript/Wasm and Kotlin/JVM run the frozen plain-text corpus.
 TypeScript/Wasm covers extraction, and TypeScript covers HTML rendering.
+Run `bun run test:codegen` and `./gradlew :sdk:jvmTest` to check the
+[shared wire cases](../tests/fixtures/contract-bindings.json) across TypeScript,
+Go and Kotlin. The suites generate bindings from the same settings contract
+and compare decoded values against the shared expectations.
+
 The [Kotlin integration tests](../tests/integration/kotlin/src/jvmTest/kotlin/CompatibilityTest.kt)
 check source spans, block and inline tree shapes and plain text with
 `./gradlew :integration:jvmTest`. Run `./gradlew :core:jvmTest` for standalone document validation without

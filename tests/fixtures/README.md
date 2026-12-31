@@ -2,6 +2,13 @@
 
 Unmodified 652 examples from John MacFarlane’s [CommonMark 0.31.2 specification](https://spec.commonmark.org/0.31.2/spec.json), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). SHA-256: `d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20`.
 
+`contract-bindings.json` checks the TypeScript, Go and Kotlin bindings generated
+from [one settings contract](../../tools/contracts/tests/conformance.ts). Each
+case pairs an input object with its expected value after applying defaults.
+A null expectation marks a rejected input. TypeScript preserves omission when
+encoding and applies top-level defaults in the comparison. Go and Kotlin
+decode the input and round-trip it through their JSON serializers.
+
 `source-spans.json` tests BOM preservation, UTF-8 boundaries, slices and disjoint
 edits across Rust, TypeScript, Go and Kotlin.
 

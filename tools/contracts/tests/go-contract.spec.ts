@@ -8,7 +8,6 @@ import {
   applyOutputManifest
 } from '../../workspace/generation/output-manifest.ts'
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
-import { repositoryRoot } from '../../workspace/paths.ts'
 import { goOperations } from '../emitters/go/abi.ts'
 import { emitGoDeclarations } from '../emitters/go/declarations.ts'
 import { goNodes } from '../emitters/go/nodes.ts'
@@ -24,6 +23,7 @@ import type { Operation } from '../model/manifest.ts'
 import { contractModule } from '../model/module.ts'
 import { nodeModule } from '../model/nodes.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
+import { writeModule } from './go-module.ts'
 
 test('Go operation names must stay distinct after capitalization', () => {
   const operation: Operation = {
@@ -41,23 +41,6 @@ test('Go operation names must stay distinct after capitalization', () => {
 
 function declarations(...schemas: ResolvedSchema[]) {
   return emitGoDeclarations(planGo(contractModule(schemas)))
-}
-
-async function writeModule(directory: string) {
-  const root = repositoryRoot.replaceAll('\\', '/')
-
-  const manifest = await Bun.file(path.join(root, 'go.mod')).text()
-  const version = /^go (.+)$/m.exec(manifest)?.[1]
-  if (!version) throw new Error('Missing Go version')
-
-  await write(
-    path.join(directory, 'go.mod'),
-    'module example.com/contract\ngo ' +
-      version +
-      '\nrequire github.com/traPtitech/traq-flavored-markdown v0.0.0\nreplace github.com/traPtitech/traq-flavored-markdown => ' +
-      JSON.stringify(root) +
-      '\n'
-  )
 }
 
 test('the output writer supports generic methods from the workspace Go toolchain', async () => {

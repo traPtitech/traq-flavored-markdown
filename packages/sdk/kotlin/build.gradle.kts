@@ -5,18 +5,25 @@ plugins {
     alias(libs.plugins.android.kotlin.multiplatform.library)
 }
 
-val generateContractFixtures by tasks.registering(Exec::class) {
-    val contracts = rootProject.file("tools/contracts")
-    val output = layout.buildDirectory.dir("generated/contractFixtures")
+val generateContractFixtures =
+    tasks.register<Exec>("generateContractFixtures") {
+        val contracts = rootProject.file("tools/contracts")
+        val output = layout.buildDirectory.dir("generated/contractFixtures")
 
-    inputs.files(
-        fileTree(contracts) {
-            include("emitters/**/*.ts", "model/**/*.ts", "tests/fixtures.ts", "tests/kotlin-fixtures.ts")
-        },
-    )
-    outputs.dir(output)
-    commandLine("node", contracts.resolve("tests/kotlin-fixtures.ts"), output.get().asFile)
-}
+        inputs.files(
+            fileTree(contracts) {
+                include(
+                    "emitters/**/*.ts",
+                    "model/**/*.ts",
+                    "tests/fixtures.ts",
+                    "tests/conformance.ts",
+                    "tests/kotlin-fixtures.ts",
+                )
+            },
+        )
+        outputs.dir(output)
+        commandLine("node", contracts.resolve("tests/kotlin-fixtures.ts"), output.get().asFile)
+    }
 
 kotlin {
     iosArm64()
@@ -33,4 +40,8 @@ kotlin {
         api(libs.kotlinx.serialization.json)
         implementation(libs.kotlinx.atomicfu)
     }
+}
+
+tasks.named<ProcessResources>("jvmTestProcessResources") {
+    from(rootProject.file("tests/fixtures/contract-bindings.json"))
 }

@@ -1,14 +1,9 @@
-import path from 'node:path'
-
-import { write } from 'bun'
 import { expect, test } from 'bun:test'
-import ts from 'typescript'
 
 import {
   arrayLimits,
   contractValues
 } from '../../../packages/plugins/traq/typescript/src/generated/nodes.js'
-import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import { goNodes } from '../emitters/go/nodes.ts'
 import { kotlinContracts, kotlinNodes } from '../emitters/kotlin/contracts.ts'
 import { pluginSyntax } from '../emitters/syntax.ts'
@@ -20,7 +15,7 @@ import { contractModule } from '../model/module.ts'
 import { nodeModule } from '../model/nodes.ts'
 import { parseSyntax } from '../model/syntax.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
-import { loadGeneratedModule } from './validator.ts'
+import { loadGeneratedModule, typeErrors } from './validator.ts'
 
 test('spoiler delimiters map typed choices to the same portable variants', () => {
   const bang = { marker: '!!', variant: 'bang' }
@@ -376,24 +371,8 @@ test('TypeScript keeps platform types accessible when contracts shadow them', as
     schema('Record', object({}))
   ])
 
-  await withTempDirectory('traq-declarations-', async directory => {
-    const filename = path.join(directory, 'contracts.ts')
-    await write(filename, emitTypeScriptDeclarations(planTypeScript(module)))
-
-    const program = ts.createProgram([filename], {
-      target: ts.ScriptTarget.ES2022,
-      types: [],
-      noEmit: true,
-      skipLibCheck: true,
-      strict: true
-    })
-
-    expect(
-      ts
-        .getPreEmitDiagnostics(program)
-        .map(diagnostic => diagnostic.messageText)
-    ).toEqual([])
-  })
+  const source = emitTypeScriptDeclarations(planTypeScript(module))
+  expect(await typeErrors(source)).toEqual([])
 })
 
 test('Rust-exported schemas generate shared host contracts', () => {
