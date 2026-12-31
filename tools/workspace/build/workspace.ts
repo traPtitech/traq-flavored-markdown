@@ -2,7 +2,8 @@ import { $ } from 'bun'
 
 import { checkGeneratedOwner } from '../checks/generated.ts'
 import { type NpmOwner } from '../descriptor.ts'
-import { createBindingGeneration, hasBindings } from '../generate.ts'
+import { createBindingGeneration } from '../generation/bindings.ts'
+import { bindingOwners } from '../generation/registry.ts'
 import { readNpmPackageGraph } from '../package-graph.ts'
 import { packageRoot } from '../paths.ts'
 import { cleanBuildOutput } from './outputs.ts'
@@ -47,7 +48,7 @@ export function workspaceTasks(
   for (const name of graph.order) {
     const dependencies = [...(graph.dependencies.get(name) ?? [])]
 
-    const contracts = mode !== 'typescript' && hasBindings(name)
+    const contracts = mode !== 'typescript' && bindingOwners.includes(name)
 
     if (contracts) {
       tasks.set(`contracts:${name}`, {
@@ -121,7 +122,7 @@ export async function buildWorkspace({
   const tasks = workspaceTasks(
     graph,
     {
-      contracts: name => checkGeneratedOwner(name, generation.generateBindings),
+      contracts: name => checkGeneratedOwner(name, generation),
 
       prepare: name =>
         cleanBuildOutput(

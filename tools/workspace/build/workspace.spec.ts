@@ -193,7 +193,7 @@ test('SDK bootstrap and profile planning work without runtime sources or built p
             readManifest() { throw new Error('Unexpected runtime manifest') }
           }))
 
-          const { createBindingGeneration } = await import('./tools/workspace/generate.ts')
+          const { createBindingGeneration } = await import('./tools/workspace/generation/bindings.ts')
           const { buildWorkspace } = await import('./tools/workspace/build/workspace.ts')
           const { planSdkBindings } = await import('./packages/sdk/scripts/generate-bindings.ts')
           assert.equal(typeof buildWorkspace, 'function')

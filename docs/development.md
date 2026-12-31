@@ -168,8 +168,9 @@ Each entry in `tools/workspace/descriptor.ts` defines an owner, its directory
 and its allowed dependencies. An owner with an `npm` field also publishes a
 package. For example, `editor-engine` publishes `@traq-flavored-markdown/editor`.
 The build reads dependencies and stylesheet tasks from each package manifest.
-Register binding generators in `tools/workspace/generate.ts`. Plugin entries in
-`descriptor.ts` declare their node group and register for binding generation.
+Register package-specific binding generators and their input requirements in
+`tools/workspace/generation/registry.ts`. The `plugin()` entries in `descriptor.ts`
+supply their node group to the shared plugin generator.
 
 `bun run check:architecture` checks dependencies against the owners and crate
 restrictions in `tools/workspace/descriptor.ts` and `tools/workspace/crate-policy.ts`. It reads npm manifests,
