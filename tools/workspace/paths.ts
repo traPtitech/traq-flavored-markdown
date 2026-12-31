@@ -16,18 +16,18 @@ export const packagePath = (owner: WorkspaceOwner, ...parts: string[]) =>
 export const packageRoot = (owner: WorkspaceOwner) =>
   path.join(repositoryRoot, packagePath(owner))
 
+export function isWithin(root: string, file: string) {
+  const relative = path.relative(root, file)
+
+  return (
+    relative !== '..' &&
+    !relative.startsWith('..' + path.sep) &&
+    !path.isAbsolute(relative)
+  )
+}
+
 export function packageOwner(directory: string): WorkspaceOwner | undefined {
-  for (const name of workspaceOwners) {
-    const relative = path.relative(packageRoot(name), directory)
-    if (
-      relative === '' ||
-      (relative !== '..' &&
-        !relative.startsWith('..' + path.sep) &&
-        !path.isAbsolute(relative))
-    ) {
-      return name
-    }
-  }
+  return workspaceOwners.find(owner => isWithin(packageRoot(owner), directory))
 }
 
 export const sdkRoot = packageRoot('sdk')

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { dependencyOrder } from '../dependency-graph.ts'
 import { type NpmOwner, allowsOwner } from '../descriptor.ts'
 import type { NpmManifest } from '../package-graph.ts'
+import { isWithin } from '../paths.ts'
 
 /** Resolve local sources from the same scan used for ownership checks. */
 export function checkModuleCycles(
@@ -114,16 +115,6 @@ const dependencyName = (specifier: string) =>
     .split('/')
     .slice(0, specifier.startsWith('@') ? 2 : 1)
     .join('/')
-
-export function isWithin(root: string, file: string) {
-  const relative = path.relative(root, file)
-
-  return (
-    relative !== '..' &&
-    !relative.startsWith('..' + path.sep) &&
-    !path.isAbsolute(relative)
-  )
-}
 
 export function validateDevelopmentDependency({
   root,

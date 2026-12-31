@@ -1,3 +1,5 @@
+import { owners, pluginOwners } from './descriptor.ts'
+
 /** Capability boundaries apply to every production crate, including plugin layers. */
 const engines = [
   'markdown-parser',
@@ -59,7 +61,9 @@ for (const name of [grammarCrate, outputCrate]) {
   ]
 }
 
-for (const plugin of ['commonmark', 'extensions', 'traq']) {
+for (const owner of pluginOwners) {
+  const plugin = owners[owner].nodeGroup
+
   restrictions['markdown-' + plugin + '-contracts'] = isolatedCapabilities
   restrictions['markdown-' + plugin + '-text'] = without(
     isolatedCapabilities,

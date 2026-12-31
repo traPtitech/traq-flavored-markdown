@@ -6,6 +6,7 @@ import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
 import { type NpmManifest, readNpmPackageGraph } from '../package-graph.ts'
 import {
   corpusRoot,
+  isWithin,
   packageRoot,
   repositoryRoot,
   traqExamplesRoot
@@ -13,7 +14,6 @@ import {
 import { importSpecifiers } from './import-specifiers.ts'
 import {
   checkModuleCycles,
-  isWithin,
   validateDevelopmentDependency,
   validateTypescriptDependency
 } from './typescript-dependencies.ts'

@@ -3,15 +3,12 @@ import {
   contractExporters,
   crateRestrictions
 } from '../crate-policy.ts'
+import type { CargoDependency } from '../infrastructure/cargo-metadata.ts'
 import { type WorkspaceModule, workspaceModuleGraph } from '../module-graph.ts'
 
 export function cargoDependencies(
   crate: string,
-  dependencies: readonly {
-    name: string
-    kind: string | null
-    optional: boolean
-  }[]
+  dependencies: readonly CargoDependency[]
 ) {
   const normal: string[] = []
 

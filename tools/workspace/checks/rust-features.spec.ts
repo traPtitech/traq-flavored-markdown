@@ -1,15 +1,23 @@
 import { expect, test } from 'bun:test'
 
-import { type CargoMetadata, rustFeatureChecks } from './rust-features.ts'
+import { parseCargoWorkspace } from '../infrastructure/cargo-metadata.ts'
+import { rustFeatureChecks } from './rust-features.ts'
 
 test('Rust features resolve separately for every library and feature combination', () => {
   const crate = (
     name: string,
     features: Record<string, string[]>,
     kind = 'lib'
-  ) => ({ id: name, name, features, targets: [{ kind: [kind] }] })
+  ) => ({
+    id: name,
+    name,
+    manifest_path: name + '/Cargo.toml',
+    dependencies: [],
+    features,
+    targets: [{ kind: [kind] }]
+  })
 
-  const metadata: CargoMetadata = {
+  const metadata = parseCargoWorkspace({
     workspace_members: ['core', 'processing', 'features', 'wasm', 'example'],
     packages: [
       crate('core', {}),
@@ -19,7 +27,7 @@ test('Rust features resolve separately for every library and feature combination
       crate('example', {}, 'bin'),
       crate('external', { contracts: [] })
     ]
-  }
+  })
 
   const flags = (name: string, ...args: string[]) => [
     'check',

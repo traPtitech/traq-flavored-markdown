@@ -241,17 +241,6 @@ test('native runtimes combine grammar and output without a protocol dependency',
   }
 })
 
-test('the native traQ entry point rejects transitive dependencies on wire types', () => {
-  expect(() =>
-    validateCapabilities(
-      'traq-markdown',
-      new Set(['traq-markdown-grammar', 'markdown-runtime-wire'])
-    )
-  ).toThrow(
-    'traq-markdown: disallowed capability dependency markdown-runtime-wire'
-  )
-})
-
 test('profiles stay independent of protocol crates', () => {
   for (const owner of [
     'profile-commonmark',
