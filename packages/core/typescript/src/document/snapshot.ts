@@ -53,11 +53,12 @@ export function positionAt(records: readonly SnapshotRecord[], id: number) {
 
 function payloadFailure(
   cause: unknown,
+  span: Readonly<Span>,
   limits: { bytes: number; depth: number; values: number }
 ): never {
   if (!(cause instanceof JsonBoundaryError)) throw cause
 
-  const detail = { path: cause.path, cause }
+  const detail = { path: cause.path, span, cause }
   const { reason } = cause
 
   if (reason === 'bytes' || reason === 'depth' || reason === 'values') {
@@ -262,7 +263,7 @@ export function snapshotDocument(
     try {
       data = payloads.snapshot(next.data, path + '.data')
     } catch (cause) {
-      payloadFailure(cause, payloadLimits)
+      payloadFailure(cause, span, payloadLimits)
     }
 
     const snapshot = Object.freeze({

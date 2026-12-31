@@ -158,7 +158,7 @@ func (d *frameDecoder) children(parent, end int, bounds Span, depth int) error {
 		kind := d.layout.kinds[index]
 		raw, err := d.data(kind, flags, span, d.payload[d.offset:next])
 		if err != nil {
-			return d.records.nodeError(id, err)
+			return d.records.fieldError(id, span, err)
 		}
 
 		d.offset = next

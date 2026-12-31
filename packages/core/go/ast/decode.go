@@ -10,18 +10,24 @@ func (table recordTable) nodeError(id int, err error) error {
 	return atNode(err, id, func(i int) int { return table[i].end })
 }
 
-// Node binding reports field suffixes; format the flat index only on failure.
 func (table recordTable) bindingError(id int, err error) error {
-	if detail, ok := err.(*ValidationError); ok {
-		detail.Path = fmt.Sprintf("$.nodes[%d]%s", id, detail.Path)
+	return table.fieldError(id, table[id].span, err)
+}
 
-		if detail.Span == nil {
-			span := table[id].span
-			detail.Span = &span
-		}
+// A decoder can fail before the current record has been appended.
+func (table recordTable) fieldError(id int, span Span, err error) error {
+	detail, ok := err.(*ValidationError)
+	if !ok {
+		return err
 	}
 
-	return table.nodeError(id, err)
+	detail.Path = fmt.Sprintf("$.nodes[%d]%s", id, detail.Path)
+
+	if detail.Span == nil {
+		detail.Span = &span
+	}
+
+	return table.nodeError(id, detail)
 }
 
 // Bindings are per host. The checked preorder table can be shared by multiple

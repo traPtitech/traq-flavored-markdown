@@ -18,7 +18,7 @@ type payloadBudget struct {
 
 func (b *payloadBudget) charge(n int) error {
 	if n > b.maximum-b.used {
-		return limit("$", "payload_bytes", b.maximum, uint64(b.used)+uint64(n))
+		return limit(".data", "payload_bytes", b.maximum, uint64(b.used)+uint64(n))
 	}
 
 	b.used += n

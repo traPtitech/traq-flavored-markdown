@@ -2,6 +2,7 @@ package ast
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -154,6 +155,17 @@ func checkFrameBoundary(t *testing.T, doc *Document, schema []byte, options Layo
 
 		if validation.Limit == nil || *validation.Limit != uint32(*bound) || validation.Actual == nil || *validation.Actual != uint32(*bound+1) {
 			t.Errorf("%s lost %s limit or measurement: %#v", op, resource, validation)
+		}
+
+		if resource == "payload_bytes" {
+			id := doc.NodeCount() - 1
+			node, _ := doc.NodeAt(id)
+
+			if validation.Path != fmt.Sprintf("$.nodes[%d].data", id) ||
+				!slices.Equal(validation.NodePath, []uint32{uint32(id)}) ||
+				validation.Span == nil || *validation.Span != node.Span() {
+				t.Errorf("%s lost payload location: %#v", op, validation)
+			}
 		}
 
 		if resource == "depth" && !slices.Equal(validation.NodePath, []uint32{0, 0}) {

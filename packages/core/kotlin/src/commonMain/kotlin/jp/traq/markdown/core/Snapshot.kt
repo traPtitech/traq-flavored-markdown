@@ -132,7 +132,7 @@ internal class Snapshot(
                 appendNode(kind, span, payload, children)
             } catch (error: ValidationError) {
                 if (error.nodePath != null) throw error
-                throw error.atNode(indices.take(depth))
+                throw error.atNode(indices.take(depth), span)
             }
 
             active = true

@@ -232,3 +232,50 @@ test('codec tables enforce topology, span, payload and resource checks', () => {
   expect(() => create(-1, 1, 2, data)).toThrow(/accessor/)
   expect(reads).toBe(0)
 })
+
+test('payload failures retain the nested node and its source span', () => {
+  const span = { start: 1, end: 3 }
+
+  function build(data: unknown) {
+    return createDocument({
+      schema: opaqueSchema,
+      limits: { ...documentLimits, payloadBytes: 2 },
+      input: {
+        source: 'abc',
+        children: [
+          {
+            kind: 'group',
+            span: { start: 0, end: 3 },
+            data: null,
+            children: [
+              { kind: 'text', span: { start: 0, end: 1 }, data: 'a' },
+              { kind: 'text', span, data }
+            ]
+          }
+        ]
+      }
+    })
+  }
+
+  const location = {
+    path: '$.children[0].children[1].data["label"]',
+    span,
+    nodePath: [0, 1],
+    cause: expect.any(TypeError)
+  }
+
+  expect(() => build({ label: 'bc' })).toThrow(
+    expect.objectContaining({
+      ...location,
+      code: 'resource_limit',
+      resource: 'payload_bytes',
+      limit: 2
+    })
+  )
+  expect(() => build({ label: NaN })).toThrow(
+    expect.objectContaining({
+      ...location,
+      code: 'invalid_document'
+    })
+  )
+})

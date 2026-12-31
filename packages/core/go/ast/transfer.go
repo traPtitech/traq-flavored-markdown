@@ -170,22 +170,16 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 		var err error
 		out, err = l.writePayload(out, l.kinds[index], node.data, d.source[node.span.Start:node.span.End], entry, &budget)
 		if err != nil {
-			return nil, d.records.bindingError(id, payloadWriteError(err))
+			if _, ok := err.(*ValidationError); !ok {
+				err = &ValidationError{Path: ".data", Message: err.Error(), cause: err}
+			}
+
+			return nil, d.records.bindingError(id, err)
 		}
 	}
 
 	contract.Header(out).SetPayload(uint32(len(out) - base))
 	return out, nil
-}
-
-func payloadWriteError(err error) *ValidationError {
-	if limit, ok := err.(*ValidationError); ok {
-		detail := *limit
-		detail.Path = ".data"
-		return &detail
-	}
-
-	return &ValidationError{Path: ".data", Message: err.Error(), cause: err}
 }
 
 // A scalar already has the shape of an object with zero or one field. The

@@ -151,6 +151,7 @@ class SchemaTest {
         assertNull(error.actual)
         assertEquals(listOf(0L), error.nodePath)
         assertEquals("$.children[0].data", error.path)
+        assertEquals(Span(0, 0), error.span)
     }
 
     @Test
