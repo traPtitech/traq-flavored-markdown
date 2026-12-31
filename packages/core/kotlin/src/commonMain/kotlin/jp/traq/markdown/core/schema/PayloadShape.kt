@@ -3,6 +3,7 @@
 package jp.traq.markdown.core.schema
 
 import kotlin.reflect.KClass
+import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty1
 
 /** Low-level access for codecs that inspect field layouts and construct records dynamically. */
@@ -205,7 +206,7 @@ class RecordBuilder<T : Any>
         fun construct(create: (FieldValues<T>) -> T): RecordShape<T> = RecordShape(type, fields.toList(), immutable, create)
     }
 
-/** Only opt into sharing records whose properties cannot be reassigned. Nested values still follow their own shapes. */
+/** Sharing requires stable properties. Writable fields and nested collections force a copy. */
 inline fun <reified T : Any> record(
     immutable: Boolean = false,
     build: RecordBuilder<T>.() -> RecordShape<T>,
@@ -241,7 +242,7 @@ class RecordShape<T : Any> internal constructor(
     private val fields: List<Field<T, *>>,
     immutable: Boolean,
     private val create: (FieldValues<T>) -> T,
-) : PayloadShape<T>(!immutable || fields.any { it.shape.needsCopy }) {
+) : PayloadShape<T>(!immutable || fields.any { it.property is KMutableProperty1<*, *> || it.shape.needsCopy }) {
     @SchemaIntrospectionApi
     fun fields(): List<Field<T, *>> = fields.toList()
 

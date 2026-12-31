@@ -205,6 +205,25 @@ class SchemaTest {
     }
 
     @Test
+    fun mutablePropertiesOverrideTheRecordSharingHint() {
+        data class Label(
+            var text: String,
+        ) : Payload
+
+        val shape = immutableRecord("text", Label::text, StringShape, ::Label)
+        val schema = DocumentSchema(mapOf("label" to nodeDefinition("inline", Children.Leaf, shape)))
+        val input = Label("before")
+        val document = schema.buildDocument(SourceText("")) { node("label", Span(0, 0), input) }
+        val node = document.children.single()
+
+        input.text = "after"
+        assertEquals(Label("before"), node.payload)
+
+        node.requirePayload<Label>().text = "changed"
+        assertEquals(Label("before"), node.payload)
+    }
+
+    @Test
     fun arityCannotRetainTheStoredPayload() {
         data class Grid(
             var width: Int,
