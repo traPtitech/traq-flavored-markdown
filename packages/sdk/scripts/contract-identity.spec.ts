@@ -4,6 +4,7 @@ import {
   extensionProtocol,
   runtimeParserProtocol
 } from '../../../tools/contracts/model/abi.ts'
+import { parsePayloadLayout } from '../../../tools/contracts/model/binary.ts'
 import {
   parserProtocolId,
   semanticContractId
@@ -16,6 +17,11 @@ import {
   type ParserManifest,
   resolveOperationSchemas
 } from '../../../tools/contracts/model/manifest.ts'
+import {
+  nodes,
+  payloadLayout,
+  settings
+} from '../../../tools/contracts/tests/conformance.ts'
 import { documentFormat } from '../../../tools/contracts/tests/document-format.ts'
 import {
   object,
@@ -342,6 +348,57 @@ test('wire identity ignores schema documentation and unordered declarations', ()
 
   edited.shape = flag
   expect(semanticContractId(first)).not.toBe(semanticContractId(second))
+})
+
+function settingsContract() {
+  const request: OperationSchema = { ...settings, directions: ['request'] }
+
+  return structuredClone({
+    documentFormat,
+    abi: { operations: { configure: { requestSchema: request.name } } },
+    payloadLayout,
+    nodes,
+    processing: { [request.name]: request }
+  })
+}
+
+test('wire identity counts serde defaults only where omission is allowed', () => {
+  const contract = settingsContract()
+  const original = semanticContractId(contract)
+  const payload = contract.nodes['example.settings']!.schema.shape
+  const input = contract.processing[settings.name]!.shape
+
+  if (payload.kind !== 'object' || input.kind !== 'object') {
+    throw new Error('Expected Settings records')
+  }
+
+  const enabled = (fields: ContractField[]) =>
+    fields.find(field => field.name === 'enabled')!
+  expect(enabled(payload.fields).required).toBe(true)
+  expect(enabled(input.fields).required).toBe(false)
+
+  enabled(payload.fields).default = false
+  expect(semanticContractId(contract)).toBe(original)
+
+  enabled(input.fields).default = false
+  expect(semanticContractId(contract)).not.toBe(original)
+})
+
+test('limits on serialized fields affect identity even with identical TFMB layouts', () => {
+  const contract = settingsContract()
+  const original = semanticContractId(contract)
+  const payload = contract.nodes['example.settings']!.schema.shape
+  if (payload.kind !== 'object') throw new Error('Expected Settings record')
+
+  const samples = payload.fields.find(field => field.name === 'samples')!.shape
+  if (samples.kind !== 'array') throw new Error('Expected samples array')
+
+  samples.maxItems = 3
+  expect(
+    parsePayloadLayout(payloadLayout, contract.nodes, documentFormat)
+  ).toEqual(payloadLayout)
+
+  expect(semanticContractId(contract)).not.toBe(original)
 })
 
 test('wire identity retains defaults, structural constraints, bounds and ABI parameter order', () => {

@@ -327,9 +327,9 @@ output inside a combined plan evaluates it once per parse or process call.
 The traQ profile's renderer assembles the HTML handlers. Its `adapters` entry point supplies highlighting and math through
 optional plugin integrations.
 
-The contract ID covers wire semantics, including constraints, defaults, ordered
-ABI parameters, limits and the grammar catalog's supported order and variant
-names. The catalog assigns indices after validation in public export order.
+The contract ID covers wire semantics, including constraints, defaults for
+omitted fields, ordered ABI parameters, limits and the grammar catalog's
+supported order and variant names. The catalog assigns indices after validation in public export order.
 Wasm assembly compares the embedded catalog with the exported Rust value.
 Documentation and generated type display names do not affect the ID.
 The Wasm build script follows local Cargo dependencies, including optional
@@ -356,7 +356,8 @@ and checks defaults against the resulting shapes before emitting bindings.
 Emitters use the declared name for public types. `resolveType` follows aliases to
 inspect a constraint or choose a host representation while preserving nested
 references. `expanded` resolves the entire shape for wire layout and validation.
-Omitting a field selects its default when one is declared. An explicit `null`
+For optional fields, omission selects the declared default. For required fields,
+a schema default is descriptive metadata. An explicit `null`
 is a value and requires a nullable shape. The language emitters choose the host
 representation for these cases. When adding a field constraint, cover its
 default in `tools/contracts/tests/ir.spec.ts` and its wire behavior in the

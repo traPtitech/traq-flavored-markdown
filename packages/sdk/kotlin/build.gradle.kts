@@ -18,6 +18,7 @@ val generateContractFixtures =
                     "model/**/*.ts",
                     "tests/fixtures.ts",
                     "tests/conformance.ts",
+                    "tests/document-format.ts",
                     "tests/kotlin-fixtures.ts",
                 )
             },
