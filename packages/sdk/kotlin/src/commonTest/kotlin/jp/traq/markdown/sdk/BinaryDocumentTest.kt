@@ -29,18 +29,10 @@ class BinaryDocumentTest {
         BinaryLayout(Json.parseToJsonElement("""[["test.stub",{"object":[]}]]""").jsonArray, TransferLimits(1024, 1024), schema)
 
     @Test
-    fun rejectsEmptyKindAndFieldNamesEvenWhenTheyMatchTheSchema() {
-        val emptyKind = DocumentSchema(mapOf("" to nodeDefinition<Stub>("inline", Children.Leaf, singleton(Stub))))
-        val emptyField =
-            record<Box<String>> {
-                val value = field("", Box<String>::value, StringShape)
-                construct { Box(it[value]) }
-            }
-
+    fun rejectsEmptyLayoutKind() {
         assertFailsWith<IllegalArgumentException> {
-            BinaryLayout(Json.parseToJsonElement("""[["",{"object":[]}]]""").jsonArray, TransferLimits(1024, 1024), emptyKind)
+            BinaryLayout(Json.parseToJsonElement("""[["",{"object":[]}]]""").jsonArray, TransferLimits(1024, 1024), schema)
         }
-        assertFailsWith<IllegalArgumentException> { bindRecord(emptyField) }
     }
 
     @Test

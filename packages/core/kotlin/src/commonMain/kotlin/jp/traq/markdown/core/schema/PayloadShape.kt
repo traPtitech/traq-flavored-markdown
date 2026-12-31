@@ -77,9 +77,10 @@ class Enumeration<T : Enum<T>>(
     vararg entries: Pair<String, T>,
 ) : PayloadShape<T>() {
     private val values = entries.toMap()
+    private val registered = values.values.toSet()
 
     init {
-        require(values.isNotEmpty() && values.size == entries.size && values.values.toSet().size == entries.size)
+        require(values.isNotEmpty() && values.size == entries.size && registered.size == entries.size)
     }
 
     @SchemaIntrospectionApi
@@ -89,7 +90,7 @@ class Enumeration<T : Enum<T>>(
         value: T,
         budget: PayloadBudget,
     ): T {
-        require(value in values.values) { "Unregistered enum value: $value" }
+        require(value in registered) { "Unregistered enum value: $value" }
         return value
     }
 }
@@ -132,6 +133,7 @@ class Choice<T : Any>(
         require(branches.keys.none { it.isEmpty() }) { "Empty variant tag" }
         require(branches.isNotEmpty() && branches.size == variants.size)
         require(tags.size == variants.size) { "Duplicate variant type" }
+        require(branches.values.none { it.hasField(discriminator) }) { "Variant field conflicts with the $discriminator tag" }
     }
 
     @SchemaIntrospectionApi
@@ -199,6 +201,7 @@ class RecordBuilder<T : Any>
             property: KProperty1<T, V>,
             shape: PayloadShape<V>,
         ): Field<T, V> {
+            require(name.isNotEmpty()) { "Empty field name" }
             require(fields.none { it.name == name || it.property.name == property.name }) { "Duplicate field: $name" }
             return Field(fields.size, name, property, shape).also { fields.add(it) }
         }
@@ -243,6 +246,8 @@ class RecordShape<T : Any> internal constructor(
     immutable: Boolean,
     private val create: (FieldValues<T>) -> T,
 ) : PayloadShape<T>(!immutable || fields.any { it.property is KMutableProperty1<*, *> || it.shape.needsCopy }) {
+    internal fun hasField(name: String): Boolean = fields.any { it.name == name }
+
     @SchemaIntrospectionApi
     fun fields(): List<Field<T, *>> = fields.toList()
 

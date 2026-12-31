@@ -19,7 +19,8 @@ class DocumentSchema(
     private val aliases = aliases.toMap()
 
     init {
-        require(aliases.all { [alias, kind] -> alias !in definitions && kind in definitions }) {
+        require(this.definitions.keys.none { it.isEmpty() }) { "Empty node kind" }
+        require(this.aliases.all { [alias, kind] -> alias.isNotEmpty() && alias !in this.definitions && kind in this.definitions }) {
             "Invalid node alias"
         }
     }

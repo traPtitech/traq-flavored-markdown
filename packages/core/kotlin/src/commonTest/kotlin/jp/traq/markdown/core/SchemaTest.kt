@@ -25,6 +25,33 @@ class SchemaTest {
         }
 
     @Test
+    fun schemaRejectsEmptyNamesAndAmbiguousFieldsAtDeclaration() {
+        val shape = record(Example::label, StringShape, ::Example)
+        val definition = nodeDefinition("inline", Children.Leaf, shape)
+
+        assertFailsWith<IllegalArgumentException> { DocumentSchema(mapOf("" to definition)) }
+        assertFailsWith<IllegalArgumentException> { DocumentSchema(mapOf("example" to definition), mapOf("" to "example")) }
+        assertFailsWith<IllegalArgumentException> { immutableRecord("", Example::label, StringShape, ::Example) }
+        assertFailsWith<IllegalArgumentException> { Choice("example" to shape, discriminator = "") }
+        assertFailsWith<IllegalArgumentException> { Choice("" to shape) }
+        assertFailsWith<IllegalArgumentException> { Choice("example" to shape, "example" to shape) }
+        assertFailsWith<IllegalArgumentException> { Choice("example" to shape, discriminator = "label") }
+    }
+
+    @Test
+    fun rejectsImpossiblePlacementRulesBeforeBuildingDocuments() {
+        val shape = record(Example::label, StringShape, ::Example)
+
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("", Children.Leaf, shape) }
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("inline", Children.Leaf, shape, parents = emptyList()) }
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("inline", Children.Leaf, shape, parents = listOf("")) }
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("block", Children.Roles(emptyList(), true), shape) }
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("block", Children.Types(listOf(""), false), shape) }
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("block", Children.Sequence(listOf(""), "row"), shape) }
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("block", Children.Any, shape, arity = { 1 }) }
+    }
+
+    @Test
     fun composedSchemasOwnTheirChildPoliciesAndResolveAliases() {
         val roles = mutableListOf("inline")
         val container = nodeDefinition<Example>("block", Children.Roles(roles, true), record(Example::label, StringShape, ::Example))
@@ -254,6 +281,17 @@ class SchemaTest {
         assertEquals("$.records[1].data", error.path)
         assertEquals(listOf(1L), error.nodePath)
         assertEquals("payload_bytes", error.resource)
+    }
+
+    @Test
+    fun childSequenceRequiresPositiveArityEvenWithoutRows() {
+        val shape = record(Example::label, StringShape, ::Example)
+        val grid = nodeDefinition("block", Children.Sequence(emptyList(), "row"), shape, arity = { -1 })
+        val schema = DocumentSchema(mapOf("grid" to grid))
+
+        assertFailsWith<ValidationError> {
+            schema.buildDocument(SourceText("")) { node("grid", Span(0, 0), Example("grid")) }
+        }
     }
 
     @Test

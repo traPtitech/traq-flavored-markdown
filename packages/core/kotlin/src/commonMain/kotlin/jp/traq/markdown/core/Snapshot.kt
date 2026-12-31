@@ -221,7 +221,7 @@ private inline fun NodeDefinition.requireChildren(
 
             is Children.Sequence -> {
                 val width = arity?.invoke(payload())
-                nodes.size >= rule.prefix.size && width != 0 &&
+                nodes.size >= rule.prefix.size && (width == null || width > 0) &&
                     nodes.indices.all { index ->
                         val node = nodes[index]
                         node.kind == rule.prefix.getOrElse(index) { rule.rest } && (width == null || node.children.size == width)

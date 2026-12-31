@@ -295,17 +295,6 @@ class PayloadTransportTest {
         }
     }
 
-    @Test
-    fun choiceRequiresUniqueNonemptyTagsAndADiscriminator() {
-        val basic = record(Basic::color, StringShape, ::Basic)
-        assertFailsWith<IllegalArgumentException> { Choice("plain" to basic, discriminator = "") }
-        assertFailsWith<IllegalArgumentException> { Choice("" to basic, discriminator = "kind") }
-        assertFailsWith<IllegalArgumentException> { Choice("plain" to basic, "plain" to basic, discriminator = "kind") }
-
-        val conflict = Choice("plain" to basic, discriminator = "color")
-        assertFailsWith<IllegalArgumentException> { bindRecord(record(Styled::style, conflict, ::Styled)) }
-    }
-
     private sealed interface Style {
         data class Weight(
             val value: Int,

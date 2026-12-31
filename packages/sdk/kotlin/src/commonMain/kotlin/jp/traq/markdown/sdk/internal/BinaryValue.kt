@@ -130,7 +130,6 @@ private fun <T : Any, V> bindField(
     field: Field<T, V>,
     depth: Int,
 ): BinaryField<T> {
-    require(field.name.isNotEmpty()) { "Empty TFMB field name" }
     val value = bind(field.shape, depth)
 
     return BinaryField(field.name, field.index, value) { writer, record ->
@@ -157,7 +156,6 @@ internal fun <T : Any> bindRecord(
         require(depth < MAX_LAYOUT_DEPTH) { "TFMB layout depth exceeded" }
         val (name, value) = tag
         val index = fields.binarySearchBy(name) { it.name }
-        require(index < 0) { "Variant field conflicts with the $name tag" }
         members.add(-index - 1, member(name, tagged("literal", JsonPrimitive(value))))
     }
     val layoutObject = tagged("object", JsonArray(members))

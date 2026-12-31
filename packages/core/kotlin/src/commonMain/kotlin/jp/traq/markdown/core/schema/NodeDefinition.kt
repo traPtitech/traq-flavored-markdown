@@ -12,17 +12,30 @@ class NodeDefinition
         parents: List<String>?,
         internal val arity: ((Payload) -> Int)?,
     ) {
-        internal val parents = parents?.toList()
+        internal val parents = parents?.snapshotNames(nonempty = true)
         internal val children =
             when (children) {
                 Children.Any, Children.Leaf -> children
-                is Children.Roles -> children.copy(roles = children.roles.toList())
-                is Children.Types -> children.copy(types = children.types.toList())
-                is Children.Sequence -> children.copy(prefix = children.prefix.toList())
+                is Children.Roles -> children.copy(roles = children.roles.snapshotNames(children.nonempty))
+                is Children.Types -> children.copy(types = children.types.snapshotNames(children.nonempty))
+                is Children.Sequence -> children.copy(prefix = children.prefix.snapshotNames(nonempty = false))
             }
+
+        init {
+            require(role.isNotEmpty()) { "Empty node role" }
+            require(arity == null || children is Children.Sequence) { "Arity requires a child sequence" }
+            require(children !is Children.Sequence || children.rest.isNotEmpty()) { "Empty child sequence kind" }
+        }
 
         internal fun detachedPayload(stored: Payload): Payload = if (payload.needsCopy) payload.copyChecked(stored) else stored
     }
+
+private fun List<String>.snapshotNames(nonempty: Boolean): List<String> {
+    val names = toList()
+    require(!nonempty || names.isNotEmpty()) { "Missing allowed node kinds or roles" }
+    require(names.none { it.isEmpty() }) { "Empty node kind or role" }
+    return names
+}
 
 /**
  * Register the payload shape and structural rules for a node kind.
