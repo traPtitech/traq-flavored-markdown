@@ -1,10 +1,11 @@
 import {
   arrayOf,
   boolean,
-  fields,
   nullable,
   oneOf,
-  string
+  recordOf,
+  string,
+  taggedUnion
 } from '@traq-flavored-markdown/core/validation'
 
 // Generated from Rust wire contracts. Do not edit.
@@ -99,168 +100,115 @@ export type ReferenceEmbeddingTarget = {
 
 export type ReferenceKind = 'user' | 'group' | 'channel'
 
-function validateMessageExtraction(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        attachments: arrayOf(string),
-        citations: arrayOf(string),
-        messageMarkdown: string,
-        references: validateReferences
-      },
-      {}
-    ))(value)
-}
+const validateEmbeddedKind = oneOf(
+  'user',
+  'group',
+  'channel',
+  'file',
+  'message'
+)
 
-function validateEmbeddedInfo(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(value, { id: string, raw: string, type: validateEmbeddedKind }, {}))(
-    value
-  )
-}
+const validateEmbeddedInfo = recordOf({
+  id: string,
+  raw: string,
+  type: validateEmbeddedKind
+})
 
-function validateEmbeddedKind(value: unknown): boolean {
-  return oneOf('user', 'group', 'channel', 'file', 'message')(value)
-}
+const validateReferences = recordOf({
+  channelLinks: arrayOf(string),
+  embeddings: arrayOf(validateEmbeddedInfo),
+  groupMentions: arrayOf(string),
+  mentions: arrayOf(string)
+})
 
-function validateReferences(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        channelLinks: arrayOf(string),
-        embeddings: arrayOf(validateEmbeddedInfo),
-        groupMentions: arrayOf(string),
-        mentions: arrayOf(string)
-      },
-      {}
-    ))(value)
-}
+const validateMessageExtraction = recordOf({
+  attachments: arrayOf(string),
+  citations: arrayOf(string),
+  messageMarkdown: string,
+  references: validateReferences
+})
 
-function validateMessageExtractorOptions(value: unknown): boolean {
-  return ((value: unknown) => fields(value, {}, { origin: string }))(value)
-}
+const validateMessageExtractorOptions = recordOf({}, { origin: string })
 
-function validateParserOptions(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        document: validateDocumentOutput,
-        jobs: arrayOf(validateDocumentProjection)
-      },
-      {}
-    ))(value)
-}
+const validateDocumentOutput = oneOf('omit', 'plain', 'withSyntax')
 
-function validateDocumentOutput(value: unknown): boolean {
-  return oneOf('omit', 'plain', 'withSyntax')(value)
-}
+const validateWhitespacePolicy = oneOf('preserve', 'collapse')
 
-function validateDocumentProjection(value: unknown): boolean {
-  return ((value: unknown) =>
-    [
-      (value: unknown) =>
-        fields(
-          value,
-          { kind: oneOf('extract'), options: validateMessageExtractorOptions },
-          {}
-        ),
-      (value: unknown) =>
-        fields(
-          value,
-          {
-            kind: oneOf('plainText'),
-            options: validatePlainTextRendererOptions
-          },
-          {}
-        ),
-      (value: unknown) =>
-        fields(value, { kind: oneOf('planReferenceEmbedding') }, {}),
-      (value: unknown) =>
-        fields(value, { kind: oneOf('unembedReferences') }, {})
-    ].filter(check => check(value)).length === 1)(value)
-}
+const validateSpoilerPolicy = oneOf('mask', 'reveal')
 
-function validatePlainTextRendererOptions(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {},
-      {
-        attachmentLabel: nullable(string),
-        citationLabel: nullable(string),
-        lineBreaks: nullable(validateWhitespacePolicy),
-        origin: string,
-        spoilers: validateSpoilerPolicy,
-        whitespace: validateWhitespacePolicy
-      }
-    ))(value)
-}
+const validatePlainTextRendererOptions = recordOf(
+  {},
+  {
+    attachmentLabel: nullable(string),
+    citationLabel: nullable(string),
+    lineBreaks: nullable(validateWhitespacePolicy),
+    origin: string,
+    spoilers: validateSpoilerPolicy,
+    whitespace: validateWhitespacePolicy
+  }
+)
 
-function validateSpoilerPolicy(value: unknown): boolean {
-  return oneOf('mask', 'reveal')(value)
-}
+const validateDocumentProjection = taggedUnion('kind', [
+  [
+    'extract',
+    recordOf({
+      kind: oneOf('extract'),
+      options: validateMessageExtractorOptions
+    })
+  ],
+  [
+    'plainText',
+    recordOf({
+      kind: oneOf('plainText'),
+      options: validatePlainTextRendererOptions
+    })
+  ],
+  [
+    'planReferenceEmbedding',
+    recordOf({ kind: oneOf('planReferenceEmbedding') })
+  ],
+  ['unembedReferences', recordOf({ kind: oneOf('unembedReferences') })]
+])
 
-function validateWhitespacePolicy(value: unknown): boolean {
-  return oneOf('preserve', 'collapse')(value)
-}
+const validateParserOptions = recordOf({
+  document: validateDocumentOutput,
+  jobs: arrayOf(validateDocumentProjection)
+})
 
-function validateProcessorOptions(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(value, { jobs: arrayOf(validateDocumentProjection) }, {}))(value)
-}
+const validateProcessorOptions = recordOf({
+  jobs: arrayOf(validateDocumentProjection)
+})
 
-function validateReferenceEmbeddingPlan(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(value, { targets: arrayOf(validateReferenceEmbeddingTarget) }, {}))(
-    value
-  )
-}
+const validateReferenceKind = oneOf('user', 'group', 'channel')
 
-function validateReferenceEmbeddingPrefix(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        count: (value: unknown) =>
-          typeof value === 'number' &&
-          Number.isInteger(value) &&
-          value >= 1 &&
-          value <= 32,
-        end: (value: unknown) =>
-          typeof value === 'number' &&
-          Number.isInteger(value) &&
-          value >= 0 &&
-          value <= 4294967295,
-        kinds: arrayOf(validateReferenceKind, 1, 2),
-        name: string
-      },
-      {}
-    ))(value)
-}
+const validateReferenceEmbeddingPrefix = recordOf({
+  count: (value: unknown) =>
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= 32,
+  end: (value: unknown) =>
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 4294967295,
+  kinds: arrayOf(validateReferenceKind, 1, 2),
+  name: string
+})
 
-function validateReferenceEmbeddingTarget(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        prefixes: arrayOf(validateReferenceEmbeddingPrefix, 1, 32),
-        raw: string,
-        start: (value: unknown) =>
-          typeof value === 'number' &&
-          Number.isInteger(value) &&
-          value >= 0 &&
-          value <= 4294967295
-      },
-      {}
-    ))(value)
-}
+const validateReferenceEmbeddingTarget = recordOf({
+  prefixes: arrayOf(validateReferenceEmbeddingPrefix, 1, 32),
+  raw: string,
+  start: (value: unknown) =>
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 4294967295
+})
 
-function validateReferenceKind(value: unknown): boolean {
-  return oneOf('user', 'group', 'channel')(value)
-}
+const validateReferenceEmbeddingPlan = recordOf({
+  targets: arrayOf(validateReferenceEmbeddingTarget)
+})
 
 export const isMessageExtraction = (
   value: unknown

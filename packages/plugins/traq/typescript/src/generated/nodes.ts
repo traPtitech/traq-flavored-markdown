@@ -7,10 +7,11 @@ import {
 import {
   arrayOf,
   boolean,
-  fields,
   nullable,
   oneOf,
-  string
+  recordOf,
+  string,
+  taggedUnion
 } from '@traq-flavored-markdown/core/validation'
 
 // Generated from Rust contracts. Do not edit.
@@ -152,167 +153,114 @@ export type NodeVariant =
   | { kind: 'traq.spoiler'; data: Spoiler }
   | { kind: 'traq.stamp'; data: Stamp }
 
-function validateBlankLine(value: unknown): value is BlankLine {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateBlankLine = recordOf({}) as (value: unknown) => value is BlankLine
 
-function validateEmbedding(value: unknown): value is Embedding {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        id: validateReferenceIdentity,
-        label: string,
-        literal: string,
-        type: validateEmbeddingKind
-      },
-      {}
-    ))(value)
-}
+const validateReferenceIdentity = string
 
-function validateEmbeddingKind(value: unknown): boolean {
-  return oneOf('file', 'message')(value)
-}
+const validateEmbeddingKind = oneOf('file', 'message')
 
-function validateReferenceIdentity(value: unknown): boolean {
-  return string(value)
-}
+const validateEmbedding = recordOf({
+  id: validateReferenceIdentity,
+  label: string,
+  literal: string,
+  type: validateEmbeddingKind
+}) as (value: unknown) => value is Embedding
 
-function validateReference(value: unknown): value is Reference {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        id: validateReferenceIdentity,
-        label: string,
-        type: validateReferenceKind
-      },
-      {}
-    ))(value)
-}
+const validateReferenceKind = oneOf('user', 'group', 'channel')
 
-function validateReferenceKind(value: unknown): boolean {
-  return oneOf('user', 'group', 'channel')(value)
-}
+const validateReference = recordOf({
+  id: validateReferenceIdentity,
+  label: string,
+  type: validateReferenceKind
+}) as (value: unknown) => value is Reference
 
-function validateSpoiler(value: unknown): value is Spoiler {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateSpoiler = recordOf({}) as (value: unknown) => value is Spoiler
 
-function validateStamp(value: unknown): value is Stamp {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        effects: validateStampEffects,
-        kind: validateStampKind,
-        literal: string
-      },
-      {}
-    ))(value)
-}
+const validateStampAnimation = oneOf(
+  'rotate',
+  'rotate-inv',
+  'wiggle',
+  'parrot',
+  'zoom',
+  'inversion',
+  'turn',
+  'turn-v',
+  'happa',
+  'pyon',
+  'flashy',
+  'pull',
+  'atsumori',
+  'stretch',
+  'stretch-v',
+  'conga',
+  'conga-inv',
+  'rainbow',
+  'ascension',
+  'shake',
+  'party',
+  'attract'
+)
 
-function validateStampAnimation(value: unknown): boolean {
-  return oneOf(
-    'rotate',
-    'rotate-inv',
-    'wiggle',
-    'parrot',
-    'zoom',
-    'inversion',
-    'turn',
-    'turn-v',
-    'happa',
-    'pyon',
-    'flashy',
-    'pull',
-    'atsumori',
-    'stretch',
-    'stretch-v',
-    'conga',
-    'conga-inv',
-    'rainbow',
-    'ascension',
-    'shake',
-    'party',
-    'attract'
-  )(value)
-}
+const validateStampSize = oneOf('none', 'ex-large', 'large', 'small')
 
-function validateStampEffects(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        animations: arrayOf(validateStampAnimation, 0, 5),
-        size: validateStampSize
-      },
-      {}
-    ))(value)
-}
+const validateStampEffects = recordOf({
+  animations: arrayOf(validateStampAnimation, 0, 5),
+  size: validateStampSize
+})
 
-function validateStampKind(value: unknown): boolean {
-  return ((value: unknown) =>
-    [
-      (value: unknown) =>
-        fields(value, { name: string, type: oneOf('normal') }, {}),
-      (value: unknown) =>
-        fields(value, { name: string, type: oneOf('user') }, {}),
-      (value: unknown) =>
-        fields(
-          value,
-          {
-            rgb: (value: unknown) =>
-              typeof value === 'number' &&
-              Number.isInteger(value) &&
-              value >= 0 &&
-              value <= 16777215,
-            type: oneOf('hex_color')
-          },
-          {}
-        ),
-      (value: unknown) =>
-        fields(
-          value,
-          {
-            rgba: (value: unknown) =>
-              typeof value === 'number' &&
-              Number.isInteger(value) &&
-              value >= 0 &&
-              value <= 4294967295,
-            type: oneOf('hex_rgba_color')
-          },
-          {}
-        ),
-      (value: unknown) =>
-        fields(
-          value,
-          {
-            hue: (value: unknown) =>
-              typeof value === 'number' &&
-              Number.isInteger(value) &&
-              value >= 0 &&
-              value <= 359,
-            lightness: (value: unknown) =>
-              typeof value === 'number' &&
-              Number.isFinite(value) &&
-              value >= 0 &&
-              value <= 100,
-            saturation: (value: unknown) =>
-              typeof value === 'number' &&
-              Number.isFinite(value) &&
-              value >= 0 &&
-              value <= 100,
-            type: oneOf('hsl_color')
-          },
-          {}
-        )
-    ].filter(check => check(value)).length === 1)(value)
-}
+const validateStampKind = taggedUnion('type', [
+  ['normal', recordOf({ name: string, type: oneOf('normal') })],
+  ['user', recordOf({ name: string, type: oneOf('user') })],
+  [
+    'hex_color',
+    recordOf({
+      rgb: (value: unknown) =>
+        typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value >= 0 &&
+        value <= 16777215,
+      type: oneOf('hex_color')
+    })
+  ],
+  [
+    'hex_rgba_color',
+    recordOf({
+      rgba: (value: unknown) =>
+        typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value >= 0 &&
+        value <= 4294967295,
+      type: oneOf('hex_rgba_color')
+    })
+  ],
+  [
+    'hsl_color',
+    recordOf({
+      hue: (value: unknown) =>
+        typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value >= 0 &&
+        value <= 359,
+      lightness: (value: unknown) =>
+        typeof value === 'number' &&
+        Number.isFinite(value) &&
+        value >= 0 &&
+        value <= 100,
+      saturation: (value: unknown) =>
+        typeof value === 'number' &&
+        Number.isFinite(value) &&
+        value >= 0 &&
+        value <= 100,
+      type: oneOf('hsl_color')
+    })
+  ]
+])
 
-function validateStampSize(value: unknown): boolean {
-  return oneOf('none', 'ex-large', 'large', 'small')(value)
-}
+const validateStamp = recordOf({
+  effects: validateStampEffects,
+  kind: validateStampKind,
+  literal: string
+}) as (value: unknown) => value is Stamp
 
 export const names = Object.freeze({
   BlankLine: 'traq.blank_line',

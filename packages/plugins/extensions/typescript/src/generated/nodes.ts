@@ -7,10 +7,11 @@ import {
 import {
   arrayOf,
   boolean,
-  fields,
   nullable,
   oneOf,
-  string
+  recordOf,
+  string,
+  taggedUnion
 } from '@traq-flavored-markdown/core/validation'
 
 // Generated from Rust contracts. Do not edit.
@@ -56,44 +57,31 @@ export type NodeVariant =
   | { kind: 'extensions.strikethrough'; data: Strikethrough }
   | { kind: 'extensions.table'; data: Table }
 
-function validateBlockMath(value: unknown): value is BlockMath {
-  return ((value: unknown) => fields(value, { tex: string }, {}))(value)
-}
+const validateBlockMath = recordOf({ tex: string }) as (
+  value: unknown
+) => value is BlockMath
 
-function validateCell(value: unknown): value is Cell {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateCell = recordOf({}) as (value: unknown) => value is Cell
 
-function validateHeaderRow(value: unknown): value is HeaderRow {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateHeaderRow = recordOf({}) as (value: unknown) => value is HeaderRow
 
-function validateInlineMath(value: unknown): value is InlineMath {
-  return ((value: unknown) => fields(value, { tex: string }, {}))(value)
-}
+const validateInlineMath = recordOf({ tex: string }) as (
+  value: unknown
+) => value is InlineMath
 
-function validateMark(value: unknown): value is Mark {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateMark = recordOf({}) as (value: unknown) => value is Mark
 
-function validateRow(value: unknown): value is Row {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateRow = recordOf({}) as (value: unknown) => value is Row
 
-function validateStrikethrough(value: unknown): value is Strikethrough {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateStrikethrough = recordOf({}) as (
+  value: unknown
+) => value is Strikethrough
 
-function validateTable(value: unknown): value is Table {
-  return ((value: unknown) =>
-    fields(value, { alignments: arrayOf(nullable(validateAlignment), 1) }, {}))(
-    value
-  )
-}
+const validateAlignment = oneOf('left', 'center', 'right')
 
-function validateAlignment(value: unknown): boolean {
-  return oneOf('left', 'center', 'right')(value)
-}
+const validateTable = recordOf({
+  alignments: arrayOf(nullable(validateAlignment), 1)
+}) as (value: unknown) => value is Table
 
 export const names = Object.freeze({
   BlockMath: 'extensions.block_math',

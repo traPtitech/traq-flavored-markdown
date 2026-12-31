@@ -1,5 +1,5 @@
 import type { DeepReadonly, Node, NodeVariant } from './tree.js'
-import { type Check, type Shape, fields, object } from './validation.js'
+import { type Check, type Shape, object, recordOf } from './validation.js'
 
 export type NodeRole = 'block' | 'inline' | 'structural' | 'opaque'
 
@@ -233,7 +233,7 @@ function payloadValidator(data: Check | Record<string, Check>): Check {
     required[key] = field.value
   }
 
-  return value => fields(value, required)
+  return recordOf(required)
 }
 
 export function defineNode<Kind extends string, Data>(

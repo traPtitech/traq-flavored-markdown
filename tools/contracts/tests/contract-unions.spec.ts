@@ -39,6 +39,21 @@ test('tagged Rust unions validate their discriminators and variant fields', asyn
   )
 
   const validate = await loadValidator(stamp)
+  let reads = 0
+
+  const accessor = {
+    get type() {
+      reads++
+      return 'normal'
+    },
+    name: 'x'
+  }
+
+  expect(validate({ kind: accessor, animations: [] })).toBe(false)
+  expect(reads).toBe(0)
+  expect(
+    validate({ kind: { type: '__proto__', name: 'x' }, animations: [] })
+  ).toBe(false)
 
   expect(
     validate({ kind: { type: 'normal', name: 'x' }, animations: [] })

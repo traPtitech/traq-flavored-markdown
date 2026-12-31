@@ -84,6 +84,60 @@ export const oneOf =
 export const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
+/** Compile the field list once for contracts reused across many nodes. */
+export function recordOf(
+  required: Record<string, Check>,
+  optional: Record<string, Check> = {}
+): Check {
+  const requiredEntries = Object.entries(required)
+  const optionalEntries = Object.entries(optional)
+  const names = new Set([...Object.keys(required), ...Object.keys(optional)])
+
+  return value => {
+    if (!plainObject(value)) return false
+
+    for (const [key, check] of requiredEntries) {
+      if (!checkOwn(value, key, check)) return false
+    }
+
+    for (const [key, check] of optionalEntries) {
+      if (Object.hasOwn(value, key) && !checkOwn(value, key, check)) {
+        return false
+      }
+    }
+
+    return Object.keys(value).every(key => names.has(key))
+  }
+}
+
+export function taggedUnion(
+  discriminator: string,
+  variants: readonly (readonly [string, Check])[]
+): Check {
+  const checks = new Map(variants)
+  if (checks.size !== variants.length) {
+    throw new TypeError('Duplicate union tag')
+  }
+
+  return value => {
+    if (!plainObject(value)) return false
+
+    const field = Object.getOwnPropertyDescriptor(value, discriminator)
+    if (!field || !('value' in field) || typeof field.value !== 'string') {
+      return false
+    }
+
+    return checks.get(field.value)?.(value) ?? false
+  }
+}
+
+function plainObject(value: unknown): value is Record<string, unknown> {
+  if (!object(value)) return false
+
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
 export function fields<
   R extends Record<string, Check>,
   O extends Record<string, Check> = Record<never, Check>
@@ -92,23 +146,7 @@ export function fields<
   required: R,
   optional: O = {} as O
 ): value is Shape<R> & Partial<Shape<O>> {
-  if (!object(value)) return false
-
-  const prototype = Object.getPrototypeOf(value)
-  if (prototype !== Object.prototype && prototype !== null) return false
-
-  return (
-    Object.entries(required).every(([key, check]) =>
-      checkOwn(value, key, check)
-    ) &&
-    Object.entries(optional).every(
-      ([key, check]) =>
-        !Object.hasOwn(value, key) || checkOwn(value, key, check)
-    ) &&
-    Object.keys(value).every(
-      key => Object.hasOwn(required, key) || Object.hasOwn(optional, key)
-    )
-  )
+  return recordOf(required, optional)(value)
 }
 
 export function assertSyntaxMarker(marker: SyntaxMarker, sourceBytes: number) {

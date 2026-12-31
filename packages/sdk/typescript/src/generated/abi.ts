@@ -1,10 +1,11 @@
 import {
   arrayOf,
   boolean,
-  fields,
   nullable,
   oneOf,
-  string
+  recordOf,
+  string,
+  taggedUnion
 } from '@traq-flavored-markdown/core/validation'
 
 // Generated from the Rust ABI contract. Do not edit.
@@ -43,91 +44,76 @@ export type ErrorSpan = {
 
 export type ParsePhase = 'block' | 'inline' | 'text'
 
-function validateWireError(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      { code: validateErrorCode, message: string },
-      {
-        actual: nullable(
-          (value: unknown) =>
-            typeof value === 'number' &&
-            Number.isInteger(value) &&
-            value >= 0 &&
-            value <= 4294967295
-        ),
-        limit: nullable(
-          (value: unknown) =>
-            typeof value === 'number' &&
-            Number.isInteger(value) &&
-            value >= 0 &&
-            value <= 4294967295
-        ),
-        nodePath: nullable(
-          arrayOf(
-            (value: unknown) =>
-              typeof value === 'number' &&
-              Number.isInteger(value) &&
-              value >= 0 &&
-              value <= 4294967295
-          )
-        ),
-        offset: nullable(
-          (value: unknown) =>
-            typeof value === 'number' &&
-            Number.isInteger(value) &&
-            value >= 0 &&
-            value <= 4294967295
-        ),
-        path: nullable(string),
-        payloadType: nullable(string),
-        phase: nullable(validateParsePhase),
-        resource: nullable(string),
-        rule: nullable(string),
-        span: nullable(validateErrorSpan)
-      }
-    ))(value)
-}
+const validateParsePhase = oneOf('block', 'inline', 'text')
 
-function validateErrorCode(value: unknown): boolean {
-  return oneOf(
-    'invalid_utf8',
-    'invalid_request',
-    'invalid_grammar',
-    'invalid_rule_output',
-    'invalid_edit',
-    'invalid_document',
-    'missing_syntax',
-    'invalid_mode',
-    'not_configured',
-    'resource_limit',
-    'internal_error'
-  )(value)
-}
+const validateErrorSpan = recordOf({
+  end: (value: unknown) =>
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 4294967295,
+  start: (value: unknown) =>
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 4294967295
+})
 
-function validateErrorSpan(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        end: (value: unknown) =>
-          typeof value === 'number' &&
-          Number.isInteger(value) &&
-          value >= 0 &&
-          value <= 4294967295,
-        start: (value: unknown) =>
+const validateErrorCode = oneOf(
+  'invalid_utf8',
+  'invalid_request',
+  'invalid_grammar',
+  'invalid_rule_output',
+  'invalid_edit',
+  'invalid_document',
+  'missing_syntax',
+  'invalid_mode',
+  'not_configured',
+  'resource_limit',
+  'internal_error'
+)
+
+const validateWireError = recordOf(
+  { code: validateErrorCode, message: string },
+  {
+    actual: nullable(
+      (value: unknown) =>
+        typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value >= 0 &&
+        value <= 4294967295
+    ),
+    limit: nullable(
+      (value: unknown) =>
+        typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value >= 0 &&
+        value <= 4294967295
+    ),
+    nodePath: nullable(
+      arrayOf(
+        (value: unknown) =>
           typeof value === 'number' &&
           Number.isInteger(value) &&
           value >= 0 &&
           value <= 4294967295
-      },
-      {}
-    ))(value)
-}
-
-function validateParsePhase(value: unknown): boolean {
-  return oneOf('block', 'inline', 'text')(value)
-}
+      )
+    ),
+    offset: nullable(
+      (value: unknown) =>
+        typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value >= 0 &&
+        value <= 4294967295
+    ),
+    path: nullable(string),
+    payloadType: nullable(string),
+    phase: nullable(validateParsePhase),
+    resource: nullable(string),
+    rule: nullable(string),
+    span: nullable(validateErrorSpan)
+  }
+)
 
 export const isWireError = (value: unknown): value is WireError =>
   validateWireError(value)
