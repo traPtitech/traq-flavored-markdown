@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test'
 
+import { releasePlan } from './plan.ts'
 import {
   type ReleasePorts,
   inspectRelease,
-  releasePlan,
   resumeRelease
-} from './plan.ts'
+} from './publication.ts'
 import { goVersion, parseVersion } from './version.ts'
 
 test('release resume checks remote state and only completes missing actions', async () => {
@@ -53,6 +53,16 @@ test('release resume checks remote state and only completes missing actions', as
     tagRevision: async () => undefined
   })
   expect(events).toEqual(['npm:sdk', 'tag:v1.2.3-rc.1'])
+
+  events.length = 0
+  await resumeRelease(
+    plan,
+    'abc',
+    { ...ports, tagRevision: async () => undefined },
+    'npm'
+  )
+
+  expect(events).toEqual(['npm:sdk'])
   expect(plan.sourceRevision).toBe('abc')
   expect(plan.changedFiles).toContain('generated.ts')
 

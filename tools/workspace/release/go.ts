@@ -134,7 +134,7 @@ export async function checkGoRelease({ tag }: Version, root = repositoryRoot) {
   for (const module of modules) validateGoMod(module, tag)
 
   validateGoWork(await readWork(root), tag)
-  console.log(`Go module dependencies and workspace match ${tag}`)
+  console.error(`Go module dependencies and workspace match ${tag}`)
 }
 
 /** Check inputs before either ecosystem starts updating version files. */

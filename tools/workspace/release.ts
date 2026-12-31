@@ -1,21 +1,18 @@
 import path from 'node:path'
 
-import { type NpmOwner } from './descriptor.ts'
-import { readPackageManifest } from './infrastructure/npm-manifest.ts'
-import { readNpmPack } from './infrastructure/npm-pack.ts'
-import { captureProcess, runProcess } from './infrastructure/process.ts'
-import { npmPackageGraph, readPackageManifests } from './package-graph.ts'
+import { readOutputIndex } from './generation/output-manifest.ts'
 import { repositoryRoot } from './paths.ts'
 import { checkGoRelease, planGoPreparation } from './release/go.ts'
+import { releasePlan } from './release/plan.ts'
+import { inspectRelease, resumeRelease } from './release/publication.ts'
 import {
-  type ReleasePorts,
-  inspectRelease,
-  loadReleasePlan,
-  resumeRelease
-} from './release/plan.ts'
-import { parseVersion } from './release/version.ts'
-
-const registry = 'https://registry.npmjs.org'
+  currentRevision,
+  dryRun,
+  prepareNpm,
+  releasePorts
+} from './release/services.ts'
+import { type Version, goVersion } from './release/version.ts'
+import { readWorkspace, validateWorkspace } from './release/workspace.ts'
 
 const modes = [
   'prepare',
@@ -30,46 +27,19 @@ const modes = [
 
 type Mode = (typeof modes)[number]
 
-type Release = {
-  version: string
-  tag: 'latest' | 'next'
-  mode: Mode
-}
-
-export type Manifest = {
-  name: string
-  version: string
-  private?: boolean
-  publishConfig?: { access?: string; registry?: string }
-  dependencies?: Record<string, string>
-  peerDependencies?: Record<string, string>
-}
-
-type Workspace = {
-  root: Manifest
-  packages: Record<NpmOwner, Manifest>
-}
-
 const usage = `usage: bun tools/workspace/release.ts v<version> [${modes.map(mode => '--' + mode).join('|')}]`
 
-const validVersion = (version: string) => {
-  try {
-    parseVersion(version)
-    return true
-  } catch {
-    return false
-  }
-}
-
-export const parseRelease = (args: string[]): Release => {
+export const parseRelease = (
+  args: string[]
+): { mode: Mode; version: Version } => {
   const [label, ...options] = args
   if (!label || options.length > 1) throw new Error(usage)
 
   let version
   try {
-    version = parseVersion(label, true)
-  } catch {
-    throw new Error(usage)
+    version = goVersion(label)
+  } catch (cause) {
+    throw new Error(usage, { cause })
   }
 
   const [option] = options
@@ -79,271 +49,76 @@ export const parseRelease = (args: string[]): Release => {
       : modes.find(mode => option === '--' + mode)
   if (!mode) throw new Error(usage)
 
-  return { version: version.npm, tag: version.distTag, mode }
+  return { version, mode }
 }
 
-export const validateWorkspace = (workspace: Workspace, version?: string) => {
-  if (
-    workspace.root.name !== 'traq-flavored-markdown' ||
-    workspace.root.private !== true
-  ) {
-    throw new Error('root manifest does not match the synchronized release')
-  }
+export async function runRelease(args: string[]) {
+  const { version, mode } = parseRelease(args)
+  const workspace = await readWorkspace()
+  const target =
+    mode === 'prepare' || mode === 'plan' || mode === 'files'
+      ? undefined
+      : version
+  const validated = validateWorkspace(workspace, target)
+  const { packages } = validated
 
-  if (
-    version !== undefined &&
-    (!validVersion(version) || workspace.root.version !== version)
-  ) {
-    throw new Error('root manifest does not match the synchronized release')
-  }
-
-  const graph = npmPackageGraph(workspace.packages)
-
-  for (const name of graph.order) {
-    const manifest = workspace.packages[name]
-    if (
-      manifest.private !== undefined ||
-      manifest.publishConfig?.access !== 'public' ||
-      manifest.publishConfig.registry !== registry
-    ) {
-      throw new Error(
-        `${name} manifest does not match the synchronized release`
-      )
-    }
-
-    if (version !== undefined && manifest.version !== version) {
-      throw new Error(
-        `${name} manifest does not match the synchronized release`
-      )
-    }
-
-    if (version === undefined) continue
-
-    for (const dependency of graph.workspaceDependencies(name)) {
-      if (dependency.version !== version) {
-        throw new Error(
-          `${name} ${dependency.section}.${dependency.name} is ${dependency.version}, expected ${version}`
-        )
-      }
-    }
-  }
-
-  return graph
-}
-
-export const readWorkspace = async (): Promise<Workspace> => ({
-  root: await readPackageManifest(path.join(repositoryRoot, 'package.json')),
-  packages: await readPackageManifests()
-})
-
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
-
-const run = (args: string[]) =>
-  runProcess(args[0], args.slice(1), repositoryRoot)
-
-const capture = async (args: string[]) =>
-  (await captureProcess(args[0], args.slice(1), repositoryRoot)).trim()
-
-const releasePorts: ReleasePorts = {
-  async publishedIntegrity(name, version) {
-    const response = await fetch(
-      `${registry}/${encodeURIComponent(name)}/${version}`
+  if (mode === 'plan' || mode === 'files') {
+    const generated = await readOutputIndex(repositoryRoot)
+    const plan = releasePlan(
+      version,
+      packages,
+      generated.outputs.map(output => output.path),
+      process.env.RELEASE_SOURCE_SHA ?? (await currentRevision())
     )
-    if (response.status === 404) return undefined
 
-    if (!response.ok) {
-      throw new Error(
-        `Cannot inspect ${name}@${version}: HTTP ${response.status}`
-      )
-    }
-
-    const metadata = (await response.json()) as {
-      dist?: { integrity?: unknown }
-    }
-    const integrity = metadata.dist?.integrity
-    if (typeof integrity !== 'string' || !integrity) {
-      throw new Error('Missing registry integrity: ' + name)
-    }
-
-    return integrity
-  },
-
-  async archiveIntegrity(name) {
-    const json = await capture([
-      npm,
-      'pack',
-      '--workspace=' + name,
-      '--json',
-      '--ignore-scripts',
-      '--dry-run'
-    ])
-
-    return readNpmPack(json, name).integrity
-  },
-
-  async tagRevision(tag) {
-    const refs = (
-      await capture([
-        'git',
-        'ls-remote',
-        '--tags',
-        'origin',
-        `refs/tags/${tag}`,
-        `refs/tags/${tag}^{}`
-      ])
-    )
-      .split('\n')
-      .filter(Boolean)
-      .map(line => line.split(/\s+/))
-
-    return refs.find(([, name]) => name.endsWith('^{}'))?.[0] ?? refs[0]?.[0]
-  },
-
-  publishPackage: (name, version) =>
-    run([
-      npm,
-      'publish',
-      `--workspace=${name}`,
-      '--ignore-scripts',
-      '--access',
-      'public',
-      `--registry=${registry}`,
-      '--tag',
-      version.distTag
-    ]),
-
-  async publishTag(tag, revision) {
-    const existing = await capture(['git', 'tag', '--list', tag])
-
-    if (existing) {
-      const local = await capture(['git', 'rev-parse', `refs/tags/${tag}^{}`])
-      if (local !== revision) {
-        throw new Error(
-          `Local tag ${tag} points to ${local}, expected ${revision}`
-        )
-      }
-    } else {
-      await run(['git', 'tag', '-a', tag, revision, '-m', tag])
-    }
-
-    await run(['git', 'push', 'origin', `refs/tags/${tag}`])
-  }
-}
-
-export const runRelease = async (args: string[]) => {
-  const release = parseRelease(args)
-
-  const plan = await loadReleasePlan(
-    `v${release.version}`,
-    repositoryRoot,
-    process.env.RELEASE_SOURCE_SHA
-  )
-
-  if (
-    ['plan', 'files', 'inspect', 'resume', 'publish'].includes(release.mode)
-  ) {
-    if (release.mode === 'plan') {
+    if (mode === 'plan') {
       console.log(JSON.stringify(plan, null, 2))
       return
     }
 
-    if (release.mode === 'files') {
-      for (const file of plan.changedFiles) {
-        if (await Bun.file(path.join(repositoryRoot, file)).exists()) {
-          console.log(file)
-        }
+    for (const file of plan.changedFiles) {
+      if (await Bun.file(path.join(repositoryRoot, file)).exists()) {
+        console.log(file)
       }
-
-      return
-    }
-
-    validateWorkspace(await readWorkspace(), release.version)
-    await checkGoRelease(plan.version)
-    const revision = await capture(['git', 'rev-parse', 'HEAD'])
-
-    if (release.mode === 'inspect') {
-      console.log(
-        JSON.stringify(
-          await inspectRelease(plan, revision, releasePorts),
-          null,
-          2
-        )
-      )
-    } else {
-      await resumeRelease(
-        plan,
-        revision,
-        releasePorts,
-        release.mode === 'publish'
-      )
     }
 
     return
   }
 
-  const workspace = await readWorkspace()
-
-  const graph = validateWorkspace(
-    workspace,
-    release.mode === 'prepare' ? undefined : release.version
-  )
-
-  const workspaces = plan.packages.map(item => `--workspace=${item.name}`)
-
-  if (release.mode === 'prepare') {
-    const prepareGo = await planGoPreparation(plan.version)
-
-    await run([
-      npm,
-      'version',
-      release.version,
-      ...workspaces,
-      '--include-workspace-root',
-      '--workspaces-update=false',
-      '--git-tag-version=false',
-      '--ignore-scripts',
-      '--allow-same-version'
-    ])
-
-    for (const owner of graph.order) {
-      const fields = graph
-        .workspaceDependencies(owner)
-        .map(({ section, name }) => `${section}.${name}=${release.version}`)
-
-      if (fields.length) {
-        await run([
-          npm,
-          'pkg',
-          'set',
-          ...fields,
-          `--workspace=${workspace.packages[owner].name}`
-        ])
-      }
-    }
-
-    validateWorkspace(await readWorkspace(), release.version)
-    await run([Bun.argv[0], 'install', '--lockfile-only', '--ignore-scripts'])
+  if (mode === 'prepare') {
+    const prepareGo = await planGoPreparation(version)
+    await prepareNpm(version, validated)
     await prepareGo()
     return
   }
 
-  await checkGoRelease(plan.version)
-  if (release.mode === 'check') return
+  await checkGoRelease(version)
+  if (mode === 'check') return
 
-  await run([
-    npm,
-    'publish',
-    ...workspaces,
-    '--ignore-scripts',
-    '--access',
-    'public',
-    `--registry=${registry}`,
-    '--tag',
-    release.tag,
-    ...(release.mode === 'dry-run' ? ['--dry-run'] : [])
-  ])
+  if (mode === 'dry-run') {
+    await dryRun(
+      packages.map(item => item.name),
+      version
+    )
+
+    return
+  }
+
+  const revision = await currentRevision()
+  const publication = { version, packages }
+
+  if (mode === 'inspect') {
+    const state = await inspectRelease(publication, revision, releasePorts)
+    console.log(JSON.stringify(state, null, 2))
+    return
+  }
+
+  await resumeRelease(
+    publication,
+    revision,
+    releasePorts,
+    mode === 'publish' ? 'npm' : 'all'
+  )
 }
 
-if (import.meta.main) {
-  await runRelease(Bun.argv.slice(2))
-}
+if (import.meta.main) await runRelease(Bun.argv.slice(2))
