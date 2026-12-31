@@ -95,19 +95,15 @@ pub(super) fn target_spans(document: &markdown_ast::Document) -> crate::Result<V
     let source = document.source();
     let mut targets = Vec::new();
 
-    if !spans
-        .text
-        .iter()
-        .any(|span| source[span.start..span.end].contains(['@', '＠', '#', '＃']))
-    {
+    if spans.candidates.is_empty() {
         return Ok(targets);
     }
 
-    let mut protected = protected::ranges(source, &spans.boundaries, &spans.text)
+    let mut protected = protected::ranges(source, &spans.boundaries, &spans.visible)
         .into_iter()
         .peekable();
 
-    for span in spans.text {
+    for span in spans.candidates {
         collect(source, span, &mut targets, |position| {
             while protected.peek().is_some_and(|range| range.end <= position) {
                 protected.next();
@@ -124,7 +120,8 @@ pub(super) fn target_spans(document: &markdown_ast::Document) -> crate::Result<V
 
 #[derive(Default)]
 struct EmbeddingSpans {
-    text: Vec<Span>,
+    candidates: Vec<Span>,
+    visible: Vec<Span>,
     boundaries: Vec<Span>,
 }
 
@@ -152,6 +149,9 @@ impl<'a> markdown_extractor::Collector<'a> for EmbeddingSpans {
             if link.form != LinkForm::Linkify || context.source[node.span().end..].starts_with(')')
             {
                 self.boundaries.push(node.span());
+            } else {
+                // A linkified domain can complete an email without contributing candidates.
+                self.visible.push(node.span());
             }
 
             return Ok(false);
@@ -166,7 +166,12 @@ impl<'a> markdown_extractor::Collector<'a> for EmbeddingSpans {
         }
 
         if node.payload::<Text>().is_some() {
-            self.text.push(node.span());
+            let span = node.span();
+            self.visible.push(span);
+
+            if context.source[span.start..span.end].contains(['@', '＠', '#', '＃']) {
+                self.candidates.push(span);
+            }
         }
 
         Ok(true)

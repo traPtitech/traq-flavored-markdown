@@ -1,20 +1,20 @@
 use markdown_ast::Span;
 use std::ops::Range;
 
-// Formatting can split a single address across several text nodes.
-pub(super) fn ranges(source: &str, boundaries: &[Span], text: &[Span]) -> Vec<Range<usize>> {
+// Formatting can split a single address across several inline nodes.
+pub(super) fn ranges(source: &str, boundaries: &[Span], visible: &[Span]) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
     let mut start = 0;
 
     for boundary in boundaries {
         let segment = &source[start..boundary.start];
         collect_urls(segment, start, &mut ranges);
-        collect_emails(segment, start, text, &mut ranges);
+        collect_emails(segment, start, visible, &mut ranges);
         start = boundary.end;
     }
 
     collect_urls(&source[start..], start, &mut ranges);
-    collect_emails(&source[start..], start, text, &mut ranges);
+    collect_emails(&source[start..], start, visible, &mut ranges);
     ranges.sort_unstable_by_key(|range| range.start);
 
     ranges
@@ -69,7 +69,7 @@ fn url_start(value: &str) -> Option<usize> {
     .then_some(0)
 }
 
-fn collect_emails(source: &str, offset: usize, text: &[Span], ranges: &mut Vec<Range<usize>>) {
+fn collect_emails(source: &str, offset: usize, visible: &[Span], ranges: &mut Vec<Range<usize>>) {
     for (at, _) in source.match_indices('@') {
         let before = &source[..at];
         let local_start = before
@@ -84,19 +84,22 @@ fn collect_emails(source: &str, offset: usize, text: &[Span], ranges: &mut Vec<R
 
         // Formatting delimiters alone (e.g. **@team.dev**) are not a local part.
         let start = offset + local_start;
-        let first = text.partition_point(|span| span.end <= start);
-        if text.get(first).is_none_or(|span| span.start >= offset + at) {
+        let first = visible.partition_point(|span| span.end <= start);
+        if visible
+            .get(first)
+            .is_none_or(|span| span.start >= offset + at)
+        {
             continue;
         }
 
         let domain_start = offset + at + 1;
-        if let Some(end) = email_domain_end(&source[at + 1..], domain_start, text) {
+        if let Some(end) = email_domain_end(&source[at + 1..], domain_start, visible) {
             ranges.push(start..end);
         }
     }
 }
 
-fn email_domain_end(source: &str, offset: usize, text: &[Span]) -> Option<usize> {
+fn email_domain_end(source: &str, offset: usize, visible: &[Span]) -> Option<usize> {
     let mut end = offset;
     let mut dots = 0;
     let mut dotted = false;
@@ -116,9 +119,9 @@ fn email_domain_end(source: &str, offset: usize, text: &[Span]) -> Option<usize>
             end = position + 1;
         } else if matches!(ch, '*' | '_' | '~' | '!' | '=') {
             // Skip delimiters consumed by Markdown, preserving literal punctuation.
-            let next = text.partition_point(|span| span.end <= position);
+            let next = visible.partition_point(|span| span.end <= position);
 
-            if text.get(next).is_none_or(|span| span.start <= position) {
+            if visible.get(next).is_none_or(|span| span.start <= position) {
                 break;
             }
         } else {
