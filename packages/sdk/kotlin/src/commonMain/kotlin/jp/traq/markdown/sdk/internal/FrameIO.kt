@@ -1,5 +1,6 @@
 package jp.traq.markdown.sdk.internal
 
+import jp.traq.markdown.core.SnapshotList
 import jp.traq.markdown.core.documentLimits
 import jp.traq.markdown.sdk.resourceLimit
 
@@ -78,15 +79,12 @@ internal class FrameReader(
     fun <T> list(
         minimumBytes: Int = 1,
         item: () -> T,
-    ): List<T> {
+    ): SnapshotList<T> {
         val count = uint()
         elements.claim(count)
         check(count * minimumBytes <= end - at) { "Invalid TFMB array length" }
 
-        val size = count.toInt()
-        return buildList(size) {
-            repeat(size) { add(item()) }
-        }
+        return SnapshotList(count.toInt()) { item() }
     }
 
     fun string(maxBytes: Int = Int.MAX_VALUE): String {

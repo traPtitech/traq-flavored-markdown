@@ -55,7 +55,7 @@ private fun <T> bind(
             nullable(bind(shape.inner, depth + 1))
         }
 
-        is ListShape<*> -> {
+        is ArrayShape<*, *> -> {
             list(bind(shape.element, depth + 1))
         }
 

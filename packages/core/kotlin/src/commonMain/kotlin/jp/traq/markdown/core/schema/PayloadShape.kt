@@ -2,6 +2,7 @@
 
 package jp.traq.markdown.core.schema
 
+import jp.traq.markdown.core.SnapshotList
 import kotlin.reflect.KClass
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty1
@@ -106,9 +107,14 @@ class NullableShape<T : Any>(
     internal override fun copy(value: T?): T? = value?.let(inner::copy)
 }
 
-class ListShape<T>(
+sealed class ArrayShape<T, L : List<T>>(
     val element: PayloadShape<T>,
-) : PayloadShape<List<T>>(true) {
+    needsCopy: Boolean,
+) : PayloadShape<L>(needsCopy)
+
+class ListShape<T>(
+    element: PayloadShape<T>,
+) : ArrayShape<T, List<T>>(element, needsCopy = true) {
     internal override fun snapshot(
         value: List<T>,
         budget: PayloadBudget,
@@ -118,6 +124,26 @@ class ListShape<T>(
     }
 
     internal override fun copy(value: List<T>): List<T> = value.map(element::copy)
+}
+
+/** Validates and charges the list in place when all elements can be shared. */
+class SnapshotListShape<T>(
+    element: PayloadShape<T>,
+) : ArrayShape<T, SnapshotList<T>>(element, needsCopy = false) {
+    init {
+        require(!element.needsCopy) { "Snapshot list elements must be immutable" }
+    }
+
+    internal override fun snapshot(
+        value: SnapshotList<T>,
+        budget: PayloadBudget,
+    ): SnapshotList<T> {
+        budget.list(value.size)
+
+        for (item in value) element.snapshot(item, budget)
+
+        return value
+    }
 }
 
 class Choice<T : Any>(
@@ -209,7 +235,7 @@ class RecordBuilder<T : Any>
         fun construct(create: (FieldValues<T>) -> T): RecordShape<T> = RecordShape(type, fields.toList(), immutable, create)
     }
 
-/** Sharing requires stable properties. Writable fields and nested collections force a copy. */
+/** Sharing requires stable properties. Writable fields and mutable collections force a copy. */
 inline fun <reified T : Any> record(
     immutable: Boolean = false,
     build: RecordBuilder<T>.() -> RecordShape<T>,

@@ -27,7 +27,7 @@ private fun PayloadShape<*>.snapshot(value: Any?): JsonElement =
         BooleanShape -> JsonPrimitive(value as Boolean)
         IntShape, LongShape, DoubleShape -> JsonPrimitive(value as Number)
         is NullableShape<*> -> value?.let { inner.snapshot(it) } ?: JsonNull
-        is ListShape<*> -> JsonArray((value as List<*>).map { element.snapshot(it) })
+        is ArrayShape<*, *> -> JsonArray((value as List<*>).map { element.snapshot(it) })
         is Enumeration<*> -> JsonPrimitive(entries().entries.single { it.value == value }.key)
         is RecordShape<*> -> recordSnapshot(requireNotNull(value))
         is Choice<*> -> choiceSnapshot(requireNotNull(value))
