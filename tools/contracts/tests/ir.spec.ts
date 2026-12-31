@@ -172,7 +172,7 @@ test('a module shares named declarations across operation signatures', () => {
     'response',
     structuredClone(definitions)
   )
-  const contracts = contractModule([input, output])
+  const contracts = contractModule([input, structuredClone(input), output])
 
   expect(contracts.roots.map(root => root.name)).toEqual(['Input', 'Result'])
   expect([...contracts.definitions.keys()]).toEqual([

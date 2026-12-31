@@ -1,9 +1,16 @@
 import type { NodeModule } from '../../model/nodes.ts'
 import { block, lines, quoted, sourceFile } from '../source.ts'
 import { emitTypeScriptDeclarations } from './declarations.ts'
+import { propertyKey } from './names.ts'
 import { emitNodeValidators } from './validators.ts'
 
 export function typescriptNodes(module: NodeModule) {
+  for (const name of ['NodeVariant', 'DeepReadonly']) {
+    if (module.definitions.has(name)) {
+      throw new Error('Conflicting TypeScript node type: ' + name)
+    }
+  }
+
   const values: string[] = []
   const arrayLimits: string[] = []
 
@@ -27,7 +34,7 @@ export function typescriptNodes(module: NodeModule) {
         }
 
         return [
-          `${quoted(field.name)}: Object.freeze(${JSON.stringify({ minItems: shape.minItems, maxItems: shape.maxItems })})`
+          `${propertyKey(field.name)}: Object.freeze(${JSON.stringify({ minItems: shape.minItems, maxItems: shape.maxItems })})`
         ]
       })
 

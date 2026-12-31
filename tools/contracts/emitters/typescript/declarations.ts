@@ -18,59 +18,62 @@ function description(text?: string): string {
   )
 }
 
-function expression(contract: ContractShape): string {
-  switch (contract.kind) {
-    case 'reference':
-      return contract.name
+export function emitTypeScriptDeclarations(module: ContractModule) {
+  const builtin = (name: string) =>
+    module.definitions.has(name) ? 'globalThis.' + name : name
 
-    case 'string':
-    case 'boolean':
-      return contract.kind
+  function expression(contract: ContractShape): string {
+    switch (contract.kind) {
+      case 'reference':
+        return contract.name
 
-    case 'integer':
-    case 'number':
-      return 'number'
+      case 'string':
+      case 'boolean':
+        return contract.kind
 
-    case 'literal':
-      return quoted(contract.value)
+      case 'integer':
+      case 'number':
+        return 'number'
 
-    case 'enum':
-      return contract.values.map(value => quoted(value)).join(' | ')
+      case 'literal':
+        return quoted(contract.value)
 
-    case 'union':
-      return contract.variants.map(expression).join(' | ')
+      case 'enum':
+        return contract.values.map(value => quoted(value)).join(' | ')
 
-    case 'nullable':
-      return `${expression(contract.inner)} | null`
+      case 'union':
+        return contract.variants.map(expression).join(' | ')
 
-    case 'array':
-      return `Array<${expression(contract.items)}>`
+      case 'nullable':
+        return `${expression(contract.inner)} | null`
 
-    case 'object':
-      return contract.fields.length
-        ? block(
-            '{',
-            lines(
-              contract.fields.map(field =>
-                lines(
-                  description(field.description),
-                  `${quoted(field.name)}${field.required ? '' : '?'}: ${expression(field.shape)};`
+      case 'array':
+        return `${builtin('Array')}<${expression(contract.items)}>`
+
+      case 'object':
+        return contract.fields.length
+          ? block(
+              '{',
+              lines(
+                contract.fields.map(field =>
+                  lines(
+                    description(field.description),
+                    `${quoted(field.name)}${field.required ? '' : '?'}: ${expression(field.shape)};`
+                  )
                 )
               )
             )
-          )
-        : 'Record<string, never>'
+          : `${builtin('Record')}<string, never>`
+    }
   }
-}
 
-function emitTypeScriptDefinition(definition: ContractDefinition) {
-  return lines(
-    description(definition.description),
-    `export type ${definition.name} = ${expression(definition.shape)};`
-  )
-}
+  function emitTypeScriptDefinition(definition: ContractDefinition) {
+    return lines(
+      description(definition.description),
+      `export type ${definition.name} = ${expression(definition.shape)};`
+    )
+  }
 
-export function emitTypeScriptDeclarations(module: ContractModule) {
   return sections(
     [...module.definitions.values()].map(emitTypeScriptDefinition)
   )

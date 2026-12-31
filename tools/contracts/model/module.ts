@@ -13,7 +13,7 @@ export function contractModule(
   schemas: Iterable<ResolvedSchema>
 ): ContractModule {
   const definitions = new Map<string, ContractDefinition>()
-  const roots: ContractDefinition[] = []
+  const roots = new Set<ContractDefinition>()
 
   function add({ name, description, shape }: ContractDefinition) {
     const previous = definitions.get(name)
@@ -35,12 +35,12 @@ export function contractModule(
   }
 
   for (const schema of schemas) {
-    roots.push(add(schema))
+    roots.add(add(schema))
 
     for (const definition of schema.definitions) {
       add(definition)
     }
   }
 
-  return { definitions, roots, ...resolveDeclarations(definitions) }
+  return { definitions, roots: [...roots], ...resolveDeclarations(definitions) }
 }

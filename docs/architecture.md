@@ -353,6 +353,9 @@ Standalone core and plugin export commands live in `tools/contracts/cli`.
 The Rust exporter preserves field requirements, defaults and nullable types.
 [`tools/contracts/model`](../tools/contracts/model/schema.ts) resolves references
 and checks defaults against the resulting shapes before emitting bindings.
+Emitters use the declared name for public types. `resolveType` follows aliases to
+inspect a constraint or choose a host representation while preserving nested
+references. `expanded` resolves the entire shape for wire layout and validation.
 Omitting a field selects its default when one is declared. An explicit `null`
 is a value and requires a nullable shape. The language emitters choose the host
 representation for these cases. When adding a field constraint, cover its

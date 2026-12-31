@@ -1,18 +1,25 @@
+import path from 'node:path'
+
+import { write } from 'bun'
 import { expect, test } from 'bun:test'
+import ts from 'typescript'
 
 import {
   arrayLimits,
   contractValues
 } from '../../../packages/plugins/traq/typescript/src/generated/nodes.js'
+import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import { goNodes } from '../emitters/go/nodes.ts'
 import { kotlinContracts, kotlinNodes } from '../emitters/kotlin/contracts.ts'
 import { pluginSyntax } from '../emitters/syntax.ts'
+import { emitTypeScriptDeclarations } from '../emitters/typescript/declarations.ts'
 import { typescriptNodes } from '../emitters/typescript/nodes.ts'
 import type { ContractShape } from '../model/ir.ts'
 import { contractModule } from '../model/module.ts'
 import { nodeModule } from '../model/nodes.ts'
 import { parseSyntax } from '../model/syntax.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
+import { loadGeneratedModule } from './validator.ts'
 
 test('spoiler delimiters map typed choices to the same portable variants', () => {
   const bang = { marker: '!!', variant: 'bang' }
@@ -264,16 +271,20 @@ test('plugin modules reject optional fields before host emission', () => {
   ).toThrow('Optional binary field: label')
 })
 
-test('TypeScript exposes array constraints and enum values through aliases', () => {
-  const labels = schema('Labels', object({ values: ref('ListAlias') }), [
-    { name: 'ListAlias', shape: ref('Names') },
-    {
-      name: 'Names',
-      shape: { kind: 'array', items: ref('Label'), maxItems: 4 }
-    },
-    { name: 'Label', shape: ref('Name') },
-    { name: 'Name', shape: { kind: 'enum', values: ['a', 'b'] } }
-  ])
+test('TypeScript exposes array constraints and enum values through aliases', async () => {
+  const labels = schema(
+    'Labels',
+    object({ values: ref('ListAlias'), ['__proto__']: ref('ListAlias') }),
+    [
+      { name: 'ListAlias', shape: ref('Names') },
+      {
+        name: 'Names',
+        shape: { kind: 'array', items: ref('Label'), maxItems: 4 }
+      },
+      { name: 'Label', shape: ref('Name') },
+      { name: 'Name', shape: { kind: 'enum', values: ['a', 'b'] } }
+    ]
+  )
 
   const module = nodeModule({
     labels: {
@@ -284,8 +295,65 @@ test('TypeScript exposes array constraints and enum values through aliases', () 
 
   const source = typescriptNodes(module)
   expect(source).toContain('"values": ListAlias')
-  expect(source).toContain('"values": Object.freeze({"maxItems":4})')
-  expect(source).toContain('"Label": Object.freeze(["a", "b"] as const)')
+  const generated = await loadGeneratedModule(source)
+  expect(generated.contractValues).toMatchObject({ Label: ['a', 'b'] })
+  expect(generated.arrayLimits).toEqual({
+    Labels: { values: { maxItems: 4 }, ['__proto__']: { maxItems: 4 } }
+  })
+
+  const isKnownNode = generated.isKnownNode as (node: unknown) => boolean
+  const data = { values: ['a'], ['__proto__']: ['b'] }
+  expect(isKnownNode({ kind: 'labels', data })).toBe(true)
+  expect(
+    isKnownNode({
+      kind: 'labels',
+      data: { ...data, values: Array(5).fill('a') }
+    })
+  ).toBe(false)
+})
+
+test.each(['NodeVariant', 'DeepReadonly'])(
+  'TypeScript rejects conflicting node type %s',
+  name => {
+    const module = nodeModule({
+      badge: {
+        schema: schema('Badge', object({ text: ref(name) }), [
+          { name, shape: { kind: 'string' } }
+        ]),
+        structure: { role: 'inline', children: { kind: 'leaf' } }
+      }
+    })
+
+    expect(() => typescriptNodes(module)).toThrow(
+      'Conflicting TypeScript node type: ' + name
+    )
+  }
+)
+
+test('TypeScript keeps platform types accessible when contracts shadow them', async () => {
+  const module = contractModule([
+    schema('Array', { kind: 'array', items: ref('Record') }),
+    schema('Record', object({}))
+  ])
+
+  await withTempDirectory('traq-declarations-', async directory => {
+    const filename = path.join(directory, 'contracts.ts')
+    await write(filename, emitTypeScriptDeclarations(module))
+
+    const program = ts.createProgram([filename], {
+      target: ts.ScriptTarget.ES2022,
+      types: [],
+      noEmit: true,
+      skipLibCheck: true,
+      strict: true
+    })
+
+    expect(
+      ts
+        .getPreEmitDiagnostics(program)
+        .map(diagnostic => diagnostic.messageText)
+    ).toEqual([])
+  })
 })
 
 test('Rust-exported schemas generate shared host contracts', () => {

@@ -2,6 +2,7 @@ import type { ContractShape } from '../../model/ir.ts'
 import type { ContractModule } from '../../model/module.ts'
 import type { NodeModule } from '../../model/nodes.ts'
 import { block, lines, quoted, sections, sourceFile } from '../source.ts'
+import { propertyKey } from './names.ts'
 
 function expression(shape: ContractShape, module: ContractModule): string {
   const validator = (nested: ContractShape) => expression(nested, module)
@@ -84,11 +85,9 @@ function expression(shape: ContractShape, module: ContractModule): string {
       '{' +
       shape.fields
         .filter(field => field.required === required)
-        .map(({ name, shape: field }) => {
-          // A literal __proto__ key would set the validator record's prototype.
-          const key = name === '__proto__' ? `[${quoted(name)}]` : quoted(name)
-          return `${key}:${validator(field)}`
-        })
+        .map(
+          ({ name, shape: field }) => `${propertyKey(name)}:${validator(field)}`
+        )
         .join(',') +
       '}'
 
