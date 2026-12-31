@@ -12,7 +12,7 @@ import { type NpmOwner, isNpmOwner } from '../descriptor.ts'
 import { hasErrorCode } from '../infrastructure/errors.ts'
 import { gofmtPath } from '../infrastructure/go.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
-import { repositoryRoot } from '../paths.ts'
+import { packagePath, repositoryRoot } from '../paths.ts'
 
 export const outputIndex = '.generated-outputs.json'
 
@@ -21,6 +21,10 @@ type OutputIndex = { version: 1; outputs: Omit<Output<NpmOwner>, 'source'>[] }
 export class OutputManifest extends OutputPlan<NpmOwner> {
   constructor() {
     super(isNpmOwner)
+  }
+
+  addPackageFile(owner: NpmOwner, relative: string, source: string) {
+    return this.add(owner, packagePath(owner, outputPath(relative)), source)
   }
 }
 

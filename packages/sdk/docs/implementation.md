@@ -202,6 +202,14 @@ concrete functions when binding these roles. The SDK generator reads the
 roles and document mode names from `projection.json`. Wasm assembly checks
 the runtime's declared processing operations against the SDK roles.
 
+The [ABI model](../../../tools/contracts/model/abi.ts) selects the exports
+and schemas for each protocol. The parser includes memory and metadata
+exports. The processing extension uses the exports named by its operations.
+The [traQ processing contract](../../runtimes/traq/scripts/processing-contract.ts)
+checks the `jobs` fields and projection results during binding generation and
+Wasm assembly. Text projections contribute to the extension ID and use the
+host's built-in string type.
+
 TypeScript and Go check extension descriptors against those roles when
 preparing outputs. The native Kotlin backend manages its own handles and
 uses the shared document modes when serializing projection requests.

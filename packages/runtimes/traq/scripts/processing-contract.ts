@@ -80,6 +80,8 @@ function checkProjections(
   }
 }
 
+export type ProcessingContract = ReturnType<typeof processingContract>
+
 export function processingContract(manifest: ArtifactManifest) {
   const { originBytes, projectionJobs } = manifest.processingLimits
   if (originBytes === undefined || projectionJobs === undefined) {

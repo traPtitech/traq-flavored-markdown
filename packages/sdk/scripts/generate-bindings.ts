@@ -17,31 +17,31 @@ import {
   OutputManifest,
   applyOutputManifest
 } from '../../../tools/workspace/generation/output-manifest.ts'
-import {
-  kotlinSource,
-  packagePath,
-  repositoryRoot
-} from '../../../tools/workspace/paths.ts'
-import { abiFiles } from './codegen/abi.ts'
+import { kotlinSource, repositoryRoot } from '../../../tools/workspace/paths.ts'
+import { addAbiBindings } from './codegen/abi.ts'
 import { addProjectionBindings } from './codegen/projection.ts'
 import { exportParserContract } from './parser-contract.ts'
 
 function sdkOutputManifest(manifest: ParserManifest) {
   const schemas = [manifest.grammarCatalog, ...Object.values(manifest.schemas)]
   const protocol = contractModule(schemas)
-  const files = abiFiles(manifest)
-  files.set(
+  const plan = new OutputManifest()
+  addAbiBindings(plan, manifest)
+
+  plan.addPackageFile(
+    'sdk',
     'typescript/src/generated/protocol.ts',
     typescriptContracts(protocol)
   )
-  files.set(
+
+  plan.addPackageFile(
+    'sdk',
     'go/generated_protocol.go',
     goContracts('markdown', protocol, {
       externalTypes: ['ParsePhase']
     })
   )
 
-  const plan = new OutputManifest()
   plan.add(
     'sdk',
     kotlinSource('sdk', 'sdk/GeneratedProtocol.kt'),
@@ -65,14 +65,12 @@ function sdkOutputManifest(manifest: ParserManifest) {
     kotlinSource('sdk', 'sdk/internal/GeneratedFrame.kt'),
     kotlinFrame(manifest.documentFormat)
   )
-  files.set(
+
+  plan.addPackageFile(
+    'sdk',
     'typescript/src/generated/frame.ts',
     tsFrame(manifest.documentFormat)
   )
-
-  for (const [name, source] of files) {
-    plan.add('sdk', packagePath('sdk', name), source)
-  }
 
   return plan
 }

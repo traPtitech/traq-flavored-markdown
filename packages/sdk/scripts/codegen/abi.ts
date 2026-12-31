@@ -1,6 +1,6 @@
 import {
   goOperations,
-  goSignatures
+  goSignatureMap
 } from '../../../../tools/contracts/emitters/go/abi.ts'
 import { goContracts } from '../../../../tools/contracts/emitters/go/declarations.ts'
 import {
@@ -8,6 +8,10 @@ import {
   lines,
   sourceFile
 } from '../../../../tools/contracts/emitters/source.ts'
+import {
+  frozenConstant,
+  typescriptOperations
+} from '../../../../tools/contracts/emitters/typescript/abi.ts'
 import { typescriptContracts } from '../../../../tools/contracts/emitters/typescript/declarations.ts'
 import { parserProtocolId } from '../../../../tools/contracts/model/identity.ts'
 import {
@@ -15,41 +19,37 @@ import {
   wasmPageBytes
 } from '../../../../tools/contracts/model/manifest.ts'
 import { contractModule } from '../../../../tools/contracts/model/module.ts'
+import type { OutputManifest } from '../../../../tools/workspace/generation/output-manifest.ts'
 
 const hostLimits = {
   maxMessageBytes: 1_048_576,
   maxWasmMemoryPages: 512
 }
 
-export function abiFiles(manifest: ParserManifest) {
+export function addAbiBindings(plan: OutputManifest, manifest: ParserManifest) {
   const protocolId = parserProtocolId(manifest)
-  const operations = Object.fromEntries(
-    Object.entries(manifest.abi.operations).map(([name, operation]) => [
-      name,
-      { name, ...operation }
-    ])
-  )
-  const { exports, parseModes } = manifest.abi
+  const { operations, exports, parseModes } = manifest.abi
   const error = { ...manifest.abi.error, name: 'WireError' }
   const contracts = contractModule([error])
-  const files = new Map<string, string>()
 
-  files.set(
+  plan.addPackageFile(
+    'sdk',
     'typescript/src/generated/abi.ts',
     sourceFile(
       typescriptContracts(
         contracts,
         '// Generated from the Rust ABI contract. Do not edit.'
       ),
-      `export const parseModes = Object.freeze(${JSON.stringify(parseModes)} as const)`,
-      `export const operations = Object.freeze(${JSON.stringify(operations)} as const)`,
-      `export const abiExports = Object.freeze(${JSON.stringify(exports)} as const)`
+      frozenConstant('parseModes', parseModes),
+      typescriptOperations(operations),
+      frozenConstant('abiExports', exports)
     )
   )
 
   const hostConstants = Object.entries({ ...hostLimits, wasmPageBytes })
 
-  files.set(
+  plan.addPackageFile(
+    'sdk',
     'typescript/src/generated/artifact.ts',
     sourceFile(
       '// Generated from the Rust ABI contract and SDK host limits. Do not edit.',
@@ -60,7 +60,8 @@ export function abiFiles(manifest: ParserManifest) {
     )
   )
 
-  files.set(
+  plan.addPackageFile(
+    'sdk',
     'go/generated_artifact.go',
     sourceFile(
       '// Code generated from the Rust ABI contract and SDK host limits. DO NOT EDIT.',
@@ -79,14 +80,12 @@ export function abiFiles(manifest: ParserManifest) {
         ),
         goOperations(operations)
       ),
-      block(
-        'var abiExports = map[string]binding.Signature{',
-        goSignatures(exports)
-      )
+      `var abiExports = ${goSignatureMap(exports)}`
     )
   )
 
-  files.set(
+  plan.addPackageFile(
+    'sdk',
     'go/generated_errors.go',
     goContracts('markdown', contracts, {
       privateTypes: true,
@@ -94,6 +93,4 @@ export function abiFiles(manifest: ParserManifest) {
       collapseNullable: true
     })
   )
-
-  return files
 }

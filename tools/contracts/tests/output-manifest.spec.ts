@@ -11,6 +11,23 @@ import {
 } from '../../workspace/generation/output-manifest.ts'
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 
+test('package files share the output namespace and stay within their owner', () => {
+  const plan = new OutputManifest().addPackageFile(
+    'sdk',
+    'go/generated.go',
+    'source'
+  )
+
+  expect(plan.outputs.get('packages/sdk/go/generated.go')?.owner).toBe('sdk')
+  expect(() =>
+    plan.add('sdk', 'packages/sdk/go/generated.go', 'other')
+  ).toThrow('Duplicate generated output')
+
+  expect(() => plan.addPackageFile('sdk', '../core/file.go', 'source')).toThrow(
+    'Invalid generated output path'
+  )
+})
+
 test('repeated generation keeps timestamps on unchanged compiler inputs', async () => {
   await withTempDirectory('manifest-stable-', async root => {
     const plan = new OutputManifest().add(
