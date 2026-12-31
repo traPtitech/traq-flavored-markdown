@@ -51,10 +51,9 @@ export function goNodes(module: NodeModule, packageName = 'nodes') {
   return goFile(
     packageName,
     mergeGo(
-      emitGoDeclarations(module, [
-        'NewPayload',
-        ...nodes.map(({ name }) => name + 'Name')
-      ]),
+      emitGoDeclarations(module, {
+        reservedNames: ['NewPayload', ...nodes.map(({ name }) => name + 'Name')]
+      }),
       goFragment(
         sections(
           nodes.map(({ kind, name, structure, shape }) =>

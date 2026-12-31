@@ -1,9 +1,5 @@
-import {
-  type ContractDefinition,
-  type ContractShape,
-  type ResolvedSchema
-} from '../../model/ir.ts'
-import { type ContractModule, contractModule } from '../../model/module.ts'
+import { type ContractDefinition, type ContractShape } from '../../model/ir.ts'
+import { type ContractModule } from '../../model/module.ts'
 import {
   type Source,
   block,
@@ -64,8 +60,9 @@ function objectDeclaration(
 function enumDeclaration(name: string, values: string[], context: GoContext) {
   useImports(context, 'json', 'contract')
 
+  const constantType = context.enumConstants.get(name) ?? name
   const constants = values.map(value =>
-    context.names.add(name + enumName(value))
+    context.names.add(constantType + enumName(value))
   )
 
   const choices = values.map(value => quoted(value)).join(', ')
@@ -76,7 +73,8 @@ function enumDeclaration(name: string, values: string[], context: GoContext) {
       'const (',
       lines(
         values.map(
-          (value, index) => `${constants[index]} ${name} = ${quoted(value)}`
+          (value, index) =>
+            `${constants[index]} ${constantType} = ${quoted(value)}`
         )
       ),
       ')'
@@ -253,52 +251,66 @@ function emitGoType(name: string, value: ContractShape, context: GoContext) {
   throw new Error(`Unsupported named Go contract: ${name} (${value.kind})`)
 }
 
-function emitFragment(
+export function emitGoDeclarations(
   module: ContractModule,
-  emit: (context: GoContext) => string,
-  extraNames: readonly string[] = [],
   {
-    names: aliases = {},
-    privateNames = new Set(),
+    reservedNames = [],
+    wireTypes = [],
+    privateTypes = false,
+    publicEnumConstants = [],
+    externalTypes = [],
     collapseNullable = false
   }: GoOptions = {}
 ): GoFragment {
   const names = new GoNames('declarations')
+  const declarations = new Map<string, string>()
+  const enumConstants = new Map<string, string>()
 
-  for (const definition of module.definitions.values()) {
-    names.add(aliases[definition.name] ?? typeName(definition.name))
+  for (const name of reservedNames) names.add(name)
+
+  for (const name of module.definitions.keys()) {
+    const exported = typeName(name)
+    let local = exported
+
+    if (wireTypes.includes(name)) {
+      local = 'wire' + exported
+    } else if (privateTypes) {
+      local = exported.charAt(0).toLowerCase() + exported.slice(1)
+    }
+
+    declarations.set(name, names.add(local))
   }
 
-  for (const name of extraNames) names.add(name)
+  // A private decoder can supply constants for a public type owned by the host.
+  for (const name of publicEnumConstants) {
+    if (
+      module.definitions.get(name)?.shape.kind !== 'enum' ||
+      externalTypes.includes(name)
+    ) {
+      throw new Error('Expected a local Go enum: ' + name)
+    }
+
+    const local = declarations.get(name)!
+    const exported = typeName(name)
+    if (local !== exported) enumConstants.set(local, names.add(exported))
+  }
 
   const context: GoContext = {
     module,
     imports: new Set(),
     names,
-    privateNames,
-    aliases,
+    declarations,
+    enumConstants,
     collapseNullable
   }
 
-  return { source: emit(context), imports: context.imports }
-}
-
-export function emitGoDeclarations(
-  module: ContractModule,
-  extraNames: readonly string[] = [],
-  options?: GoOptions
-) {
-  return emitFragment(
-    module,
-    context =>
-      sourceFile(
-        [...module.definitions.values()]
-          .filter(definition => !options?.externalNames?.has(definition.name))
-          .map(definition => emitGoDefinition(definition, context))
-      ),
-    extraNames,
-    options
+  const source = sourceFile(
+    [...module.definitions.values()]
+      .filter(definition => !externalTypes.includes(definition.name))
+      .map(definition => emitGoDefinition(definition, context))
   )
+
+  return { source, imports: context.imports }
 }
 
 export function goContracts(
@@ -306,21 +318,5 @@ export function goContracts(
   module: ContractModule,
   options?: GoOptions
 ) {
-  return goFile(packageName, emitGoDeclarations(module, [], options))
-}
-
-export function goPayload(wireName: string, schema: ResolvedSchema) {
-  if (schema.shape.kind !== 'object') {
-    throw new Error('Payload must be object')
-  }
-
-  const name = typeName(schema.name)
-
-  return emitFragment(contractModule([schema]), context =>
-    sourceFile(
-      'const ' + name + 'Name = ' + quoted(wireName),
-      emitGoDefinition(schema, context),
-      'func (*' + name + ') NodePayload() {}'
-    )
-  )
+  return goFile(packageName, emitGoDeclarations(module, options))
 }

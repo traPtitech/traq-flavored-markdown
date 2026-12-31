@@ -37,7 +37,7 @@ function sdkOutputManifest(manifest: ParserManifest) {
   files.set(
     'go/generated_protocol.go',
     goContracts('markdown', protocol, {
-      externalNames: new Set(['ParsePhase'])
+      externalTypes: ['ParsePhase']
     })
   )
 

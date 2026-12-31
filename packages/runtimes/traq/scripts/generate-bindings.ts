@@ -151,9 +151,7 @@ export async function planTraqBindings(input: string) {
   files.set(
     'go/generated_processing.go',
     goContracts('traqruntime', processing, {
-      names: Object.fromEntries(
-        [...requests, ...embedding].map(name => [name, 'wire' + name])
-      )
+      wireTypes: [...requests, ...embedding]
     })
   )
 

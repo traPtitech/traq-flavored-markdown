@@ -2,17 +2,10 @@ import {
   goOperations,
   goSignatures
 } from '../../../../tools/contracts/emitters/go/abi.ts'
-import { emitGoDeclarations } from '../../../../tools/contracts/emitters/go/declarations.ts'
-import { enumName } from '../../../../tools/contracts/emitters/go/names.ts'
-import {
-  goFile,
-  goFragment,
-  mergeGo
-} from '../../../../tools/contracts/emitters/go/types.ts'
+import { goContracts } from '../../../../tools/contracts/emitters/go/declarations.ts'
 import {
   block,
   lines,
-  sections,
   sourceFile
 } from '../../../../tools/contracts/emitters/source.ts'
 import { typescriptContracts } from '../../../../tools/contracts/emitters/typescript/declarations.ts'
@@ -39,16 +32,6 @@ export function abiFiles(manifest: ParserManifest) {
   const { exports, parseModes } = manifest.abi
   const error = { ...manifest.abi.error, name: 'WireError' }
   const contracts = contractModule([error])
-  const codes = contracts.definitions.get('ErrorCode')?.shape
-  if (codes?.kind !== 'enum') {
-    throw new Error('ABI must define ErrorCode as a string enum')
-  }
-
-  const phases = contracts.definitions.get('ParsePhase')?.shape
-  if (phases?.kind !== 'enum') {
-    throw new Error('ABI must define ParsePhase as a string enum')
-  }
-
   const files = new Map<string, string>()
 
   files.set(
@@ -105,87 +88,12 @@ export function abiFiles(manifest: ParserManifest) {
 
   files.set(
     'go/generated_errors.go',
-    goFile(
-      'markdown',
-      mergeGo(
-        emitGoDeclarations(contracts, [], {
-          privateNames: new Set(contracts.definitions.keys()),
-          collapseNullable: true
-        }),
-        goFragment(errorAliases(codes.values, phases.values), ['binding']),
-        goFragment(wireErrorDecoder(), ['json', 'binding', 'ast', 'fmt'])
-      )
-    )
+    goContracts('markdown', contracts, {
+      privateTypes: true,
+      publicEnumConstants: ['ErrorCode', 'ParsePhase'],
+      collapseNullable: true
+    })
   )
 
   return files
-}
-
-function errorAliases(codes: string[], phases: string[]) {
-  return sections(
-    lines(
-      '// ErrorCode identifies a native or host-side Markdown failure.',
-      'type ErrorCode = binding.ErrorCode'
-    ),
-    lines(
-      '// ParsePhase identifies the parser stage that raised an error.',
-      'type ParsePhase = binding.ParsePhase'
-    ),
-    block(
-      'const (',
-      [
-        ...codes.map(
-          code =>
-            `ErrorCode${enumName(code)} = ErrorCode(${JSON.stringify(code)})`
-        ),
-        ...[
-          'Disposed',
-          'TransportError',
-          'ContractMismatch',
-          'Canceled',
-          'DeadlineExceeded'
-        ].map(name => `ErrorCode${name} = binding.ErrorCode${name}`),
-        ...phases.map(
-          phase =>
-            `ParsePhase${enumName(phase)} = ParsePhase(${JSON.stringify(phase)})`
-        )
-      ],
-      ')'
-    )
-  )
-}
-
-function wireErrorDecoder() {
-  const strings = ['Resource', 'Path', 'Rule', 'PayloadType'] as const
-
-  return block(
-    'func decodeWireError(raw json.RawMessage) (*binding.Error, error) {',
-    sections(
-      lines(
-        'var value wireError',
-        block(
-          'if err := json.Unmarshal(raw, &value); err != nil {',
-          'return nil, err'
-        )
-      ),
-      'result := &binding.Error{Code:ErrorCode(value.Code), Message:value.Message, Offset:value.Offset, Limit:value.Limit, Actual:value.Actual}',
-      strings.map(name =>
-        block(`if value.${name} != nil {`, `result.${name} = *value.${name}`)
-      ),
-      block(
-        'if result.Code == ErrorCodeResourceLimit && (result.Resource == "" || result.Limit == nil) {',
-        'return nil, fmt.Errorf("resource_limit requires resource and limit")'
-      ),
-      block('if value.NodePath != nil {', 'result.NodePath = *value.NodePath'),
-      block(
-        'if value.Phase != nil {',
-        'result.Phase = ParsePhase(*value.Phase)'
-      ),
-      block(
-        'if value.Span != nil {',
-        'result.Span = &ast.Span{Start:value.Span.Start, End:value.Span.End}'
-      ),
-      'return result, nil'
-    )
-  )
 }

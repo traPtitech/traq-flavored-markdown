@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { goContracts } from '../emitters/go/declarations.ts'
 import { typescriptContracts } from '../emitters/typescript/declarations.ts'
 import { contractModule } from '../model/module.ts'
-import { object, operationSchema, ref } from './fixtures.ts'
+import { object, operationSchema, ref, schema } from './fixtures.ts'
 
 test('Rust processing options and nested results generate without host changes', () => {
   const details = {
@@ -61,12 +61,51 @@ test('Go external types are scoped to the package that supplies them', () => {
   ])
 
   const sdk = goContracts('markdown', module, {
-    externalNames: new Set(['ParsePhase'])
+    externalTypes: ['ParsePhase']
   })
   expect(sdk).toContain('Phase ParsePhase')
   expect(sdk).not.toContain('type ParsePhase string')
   expect(goContracts('example', module)).toContain('type ParsePhase string')
   expect(typescriptContracts(module)).toContain('export type ParsePhase =')
+})
+
+test('private Go decoders expose one set of constants with the host enum type', () => {
+  const module = contractModule([
+    schema('ErrorCode', { kind: 'enum', values: ['invalid_utf8'] })
+  ])
+  const options = { privateTypes: true, publicEnumConstants: ['ErrorCode'] }
+  const source = goContracts('example', module, options)
+
+  expect(source).toContain('type errorCode string')
+  expect(source).toContain('ErrorCodeInvalidUTF8 ErrorCode = "invalid_utf8"')
+  expect(source).not.toContain('errorCodeInvalidUTF8')
+  expect(source).toContain('func (value *errorCode) UnmarshalJSON')
+
+  expect(() =>
+    goContracts('example', module, {
+      ...options,
+      reservedNames: ['ErrorCodeInvalidUTF8']
+    })
+  ).toThrow('Conflicting Go identifier ErrorCodeInvalidUTF8')
+
+  for (const definitions of [[], [schema('ErrorCode', { kind: 'string' })]]) {
+    expect(() =>
+      goContracts('example', contractModule(definitions), options)
+    ).toThrow('Expected a local Go enum: ErrorCode')
+  }
+})
+
+test('Go declaration checks use the final wire names', () => {
+  const module = contractModule([
+    schema('Options', object({})),
+    schema('WireOptions', object({}))
+  ])
+  expect(() =>
+    goContracts('example', module, {
+      wireTypes: ['Options'],
+      privateTypes: true
+    })
+  ).toThrow('Conflicting Go identifier wireOptions')
 })
 
 test('Go processing emits local enum contracts when generating optional fields', () => {

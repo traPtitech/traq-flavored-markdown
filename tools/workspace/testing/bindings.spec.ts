@@ -17,7 +17,7 @@ import {
   readProjectionContract,
   validateProjectionRoles
 } from '../../../packages/sdk/scripts/projection-contract.js'
-import { goPayload } from '../../contracts/emitters/go/declarations.js'
+import { goNodes } from '../../contracts/emitters/go/nodes.js'
 import type { ResolvedSchema } from '../../contracts/model/ir.js'
 import { parseArtifactManifest } from '../../contracts/model/manifest.js'
 import { nodeModule } from '../../contracts/model/nodes.js'
@@ -263,12 +263,13 @@ test('plugin groups accept parsed definitions and reject duplicate payload names
     schema('Example', object({ value: { kind: 'string' } })),
     'example'
   )
-  expect(() => goPayload('test/example@1', plain)).not.toThrow()
 
   const entry = {
     schema: plain,
     structure: { role: 'inline', children: { kind: 'leaf' } }
   } as const
+
+  expect(() => goNodes(nodeModule({ 'test/example@1': entry }))).not.toThrow()
 
   expect(() =>
     nodeModule({

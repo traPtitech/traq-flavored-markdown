@@ -5,9 +5,7 @@ package markdown
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
-	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
 // wireError represents the WireError contract.
@@ -192,17 +190,17 @@ func (value *wireError) DecodeContract(raw contract.Value) error {
 type errorCode string
 
 const (
-	errorCodeInvalidUTF8       errorCode = "invalid_utf8"
-	errorCodeInvalidRequest    errorCode = "invalid_request"
-	errorCodeInvalidGrammar    errorCode = "invalid_grammar"
-	errorCodeInvalidRuleOutput errorCode = "invalid_rule_output"
-	errorCodeInvalidEdit       errorCode = "invalid_edit"
-	errorCodeInvalidDocument   errorCode = "invalid_document"
-	errorCodeMissingSyntax     errorCode = "missing_syntax"
-	errorCodeInvalidMode       errorCode = "invalid_mode"
-	errorCodeNotConfigured     errorCode = "not_configured"
-	errorCodeResourceLimit     errorCode = "resource_limit"
-	errorCodeInternalError     errorCode = "internal_error"
+	ErrorCodeInvalidUTF8       ErrorCode = "invalid_utf8"
+	ErrorCodeInvalidRequest    ErrorCode = "invalid_request"
+	ErrorCodeInvalidGrammar    ErrorCode = "invalid_grammar"
+	ErrorCodeInvalidRuleOutput ErrorCode = "invalid_rule_output"
+	ErrorCodeInvalidEdit       ErrorCode = "invalid_edit"
+	ErrorCodeInvalidDocument   ErrorCode = "invalid_document"
+	ErrorCodeMissingSyntax     ErrorCode = "missing_syntax"
+	ErrorCodeInvalidMode       ErrorCode = "invalid_mode"
+	ErrorCodeNotConfigured     ErrorCode = "not_configured"
+	ErrorCodeResourceLimit     ErrorCode = "resource_limit"
+	ErrorCodeInternalError     ErrorCode = "internal_error"
 )
 
 func (value *errorCode) UnmarshalJSON(raw []byte) error {
@@ -297,9 +295,9 @@ func (value *errorSpan) DecodeContract(raw contract.Value) error {
 type parsePhase string
 
 const (
-	parsePhaseBlock  parsePhase = "block"
-	parsePhaseInline parsePhase = "inline"
-	parsePhaseText   parsePhase = "text"
+	ParsePhaseBlock  ParsePhase = "block"
+	ParsePhaseInline ParsePhase = "inline"
+	ParsePhaseText   ParsePhase = "text"
 )
 
 func (value *parsePhase) UnmarshalJSON(raw []byte) error {
@@ -326,75 +324,4 @@ func (value parsePhase) MarshalJSON() ([]byte, error) {
 	}
 
 	return json.Marshal(string(value))
-}
-
-// ErrorCode identifies a native or host-side Markdown failure.
-type ErrorCode = binding.ErrorCode
-
-// ParsePhase identifies the parser stage that raised an error.
-type ParsePhase = binding.ParsePhase
-
-const (
-	ErrorCodeInvalidUTF8       = ErrorCode("invalid_utf8")
-	ErrorCodeInvalidRequest    = ErrorCode("invalid_request")
-	ErrorCodeInvalidGrammar    = ErrorCode("invalid_grammar")
-	ErrorCodeInvalidRuleOutput = ErrorCode("invalid_rule_output")
-	ErrorCodeInvalidEdit       = ErrorCode("invalid_edit")
-	ErrorCodeInvalidDocument   = ErrorCode("invalid_document")
-	ErrorCodeMissingSyntax     = ErrorCode("missing_syntax")
-	ErrorCodeInvalidMode       = ErrorCode("invalid_mode")
-	ErrorCodeNotConfigured     = ErrorCode("not_configured")
-	ErrorCodeResourceLimit     = ErrorCode("resource_limit")
-	ErrorCodeInternalError     = ErrorCode("internal_error")
-	ErrorCodeDisposed          = binding.ErrorCodeDisposed
-	ErrorCodeTransportError    = binding.ErrorCodeTransportError
-	ErrorCodeContractMismatch  = binding.ErrorCodeContractMismatch
-	ErrorCodeCanceled          = binding.ErrorCodeCanceled
-	ErrorCodeDeadlineExceeded  = binding.ErrorCodeDeadlineExceeded
-	ParsePhaseBlock            = ParsePhase("block")
-	ParsePhaseInline           = ParsePhase("inline")
-	ParsePhaseText             = ParsePhase("text")
-)
-
-func decodeWireError(raw json.RawMessage) (*binding.Error, error) {
-	var value wireError
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return nil, err
-	}
-
-	result := &binding.Error{Code: ErrorCode(value.Code), Message: value.Message, Offset: value.Offset, Limit: value.Limit, Actual: value.Actual}
-
-	if value.Resource != nil {
-		result.Resource = *value.Resource
-	}
-
-	if value.Path != nil {
-		result.Path = *value.Path
-	}
-
-	if value.Rule != nil {
-		result.Rule = *value.Rule
-	}
-
-	if value.PayloadType != nil {
-		result.PayloadType = *value.PayloadType
-	}
-
-	if result.Code == ErrorCodeResourceLimit && (result.Resource == "" || result.Limit == nil) {
-		return nil, fmt.Errorf("resource_limit requires resource and limit")
-	}
-
-	if value.NodePath != nil {
-		result.NodePath = *value.NodePath
-	}
-
-	if value.Phase != nil {
-		result.Phase = ParsePhase(*value.Phase)
-	}
-
-	if value.Span != nil {
-		result.Span = &ast.Span{Start: value.Span.Start, End: value.Span.End}
-	}
-
-	return result, nil
 }
