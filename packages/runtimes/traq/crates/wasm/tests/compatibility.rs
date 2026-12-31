@@ -23,7 +23,10 @@ fn encoded_document(document: &Document) -> Value {
         assert_eq!(binary::decode(&bytes).unwrap(), *document);
     }
 
-    let encoded = nodes::codec().encode(document).unwrap();
+    let codec = nodes::codec();
+    let encoded = codec.encode(document).unwrap();
+    assert_eq!(codec.decode(&encoded).unwrap(), *document);
+
     serde_json::from_slice(&encoded).unwrap()
 }
 

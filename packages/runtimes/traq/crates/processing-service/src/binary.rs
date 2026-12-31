@@ -74,6 +74,21 @@ mod tests {
     }
 
     #[test]
+    fn invalid_heading_level_keeps_its_node_location() {
+        let document = Preset::TraqV1.parser().parse("# title").unwrap();
+        let mut bytes = encode(&document, true).unwrap();
+
+        // The first record carries a single ULEB128 level. Seven still fits the layout.
+        let payload = HEADER + RECORD * document.node_count();
+        assert_eq!(bytes[payload], 1);
+        bytes[payload] = 7;
+
+        let error = decode(&bytes).unwrap_err();
+        assert_eq!(error.node_path.as_deref(), Some([0].as_slice()));
+        assert_eq!(error.path.as_deref(), Some("$.children[0]"));
+    }
+
+    #[test]
     fn rejects_truncation_and_inconsistent_topology() {
         let doc = Preset::TraqV1.parser().parse("**日😀** :stamp:").unwrap();
         let bytes = encode(&doc, true).unwrap();
