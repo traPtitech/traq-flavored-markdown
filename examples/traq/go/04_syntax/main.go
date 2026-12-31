@@ -28,7 +28,12 @@ func inspectSyntax(ctx context.Context, runtime *tfm.Runtime) error {
 		return err
 	}
 
-	facts, ok := document.SyntaxFor(document.Children()[0])
+	strong, ok := document.FirstChild()
+	if !ok {
+		return fmt.Errorf("expected strong emphasis")
+	}
+
+	facts, ok := document.SyntaxFor(strong)
 	if !ok {
 		return fmt.Errorf("missing syntax for strong node")
 	}

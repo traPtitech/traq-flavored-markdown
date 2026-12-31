@@ -150,8 +150,12 @@ Go 1.27 supports the type parameters on `WithOutput`, `Map` and `PayloadAs`.
 `node.PayloadAs[T]()` returns a detached `*T` for a matching node and
 `nil, nil` for another payload type. A decoding failure returns an error.
 `tfm.AST()` selects a read-only document. Navigate in preorder with
-`Nodes` or use `Children`, `Parent`, and `NextSibling`. Spans use UTF-8 byte
-offsets in the original source, including a leading BOM, CRLF, and NUL.
+`Nodes()` for the whole document or `node.Descendants()` for a subtree.
+`node.Ancestors()` starts at the parent. Use `FirstChild()` and `NextSibling()`
+to step between siblings, or `Children()` to collect a slice.
+
+Spans use UTF-8 byte offsets in the original source, including a leading BOM,
+CRLF, and NUL.
 `tfm.AST().WithSyntax()` selects a `SyntaxDocument` that also provides
 `SyntaxFor(node)` and `DetachedMarkers()`.
 

@@ -56,7 +56,12 @@ func compareGrammars(ctx context.Context, runtime *tfm.Runtime) error {
 			return err
 		}
 
-		fmt.Printf("%s: %s\n", variant.label, document.Children()[0].Kind())
+		root, ok := document.FirstChild()
+		if !ok {
+			return fmt.Errorf("expected a node for %s", variant.label)
+		}
+
+		fmt.Printf("%s: %s\n", variant.label, root.Kind())
 	}
 
 	return nil
