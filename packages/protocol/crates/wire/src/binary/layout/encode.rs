@@ -46,16 +46,13 @@ impl<'a, 'w> Serializer for Encoder<'a, 'w> {
             Layout::String => self.writer.string(value)?,
             Layout::Literal(expected) if expected == value => {}
             Layout::Variants(items) => {
-                let index = items.iter().position(|v| v == value).ok_or_else(invalid)?;
+                let index = items.index_of(value).ok_or_else(invalid)?;
                 self.writer.count(index)?;
             }
             Layout::Choice(items) => {
-                let index = items
-                    .iter()
-                    .position(|item| item.choice_tag().is_some_and(|(_, tag)| tag == value))
-                    .ok_or_else(invalid)?;
+                let index = items.index_of(value).ok_or_else(invalid)?;
                 self.writer.count(index)?;
-                return Ok(Some(&items[index]));
+                return Ok(Some(&items.as_slice()[index]));
             }
             _ => return Err(invalid()),
         }
@@ -241,10 +238,8 @@ impl<'a> SerializeStruct for Object<'a, '_> {
             return Err(invalid());
         };
 
-        let index = fields
-            .iter()
-            .position(|(name, _)| name == key)
-            .ok_or_else(invalid)?;
+        let index = fields.index_of(key).ok_or_else(invalid)?;
+        let fields = fields.as_slice();
         let field = &fields[index].1;
 
         if self.widths.len() != fields.len() || self.widths[index].is_some() {
@@ -279,7 +274,7 @@ impl<'a> SerializeStruct for Object<'a, '_> {
             return Err(invalid());
         };
 
-        if self.widths.len() != fields.len() || self.widths.iter().any(Option::is_none) {
+        if self.widths.len() != fields.as_slice().len() || self.widths.iter().any(Option::is_none) {
             return Err(invalid());
         }
 

@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod layout;
-pub use layout::{Layout, compare_utf16};
+pub use layout::{Layout, LayoutEntries, compare_utf16};
 
 use serde::Serialize;
 

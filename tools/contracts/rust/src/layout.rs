@@ -62,7 +62,11 @@ impl ContractSchema {
             Shape::Enum { values } => {
                 let mut variants = values.clone();
                 variants.sort_unstable_by(|a, b| compare_utf16(a, b));
-                Layout::Variants(variants)
+                Layout::Variants(
+                    variants
+                        .try_into()
+                        .map_err(|cause| format!("{path}: {cause}"))?,
+                )
             }
             Shape::Array { items, .. } => Layout::Array(Box::new(self.layout(
                 items,
@@ -77,10 +81,6 @@ impl ContractSchema {
 
                 for field in fields {
                     let path = format!("{path}.{}", field.name);
-                    if field.name.is_empty() {
-                        return Err(format!("{path}: empty binary field name").into());
-                    }
-
                     if !field.required {
                         return Err(format!("{path}: optional binary field").into());
                     }
@@ -92,7 +92,11 @@ impl ContractSchema {
                 }
 
                 members.sort_unstable_by(|(a, _), (b, _)| compare_utf16(a, b));
-                Layout::Object(members)
+                Layout::Object(
+                    members
+                        .try_into()
+                        .map_err(|cause| format!("{path}: {cause}"))?,
+                )
             }
             Shape::Union { variants, .. } => {
                 let mut choices = variants
@@ -103,15 +107,16 @@ impl ContractSchema {
                     })
                     .collect::<Result<Vec<_>>>()?;
 
-                Layout::choice_discriminator(&choices)
-                    .map_err(|cause| format!("{path}: {cause}"))?;
-
                 fn tag(item: &Layout) -> &str {
-                    item.choice_tag().expect("validated choice").1
+                    item.choice_tag().map_or("", |(_, tag)| tag)
                 }
 
                 choices.sort_unstable_by(|a, b| compare_utf16(tag(a), tag(b)));
-                Layout::Choice(choices)
+                Layout::Choice(
+                    choices
+                        .try_into()
+                        .map_err(|cause| format!("{path}: {cause}"))?,
+                )
             }
         })
     }

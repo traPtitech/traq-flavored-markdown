@@ -67,8 +67,19 @@ impl PayloadCodec for Layout {
         match self {
             Self::Literal(_) => 0,
             Self::Float => 8,
-            Self::Object(fields) => fields.iter().map(|(_, field)| field.minimum_bytes()).sum(),
-            Self::Choice(options) => 1 + options.iter().map(Self::minimum_bytes).min().unwrap_or(0),
+            Self::Object(fields) => fields
+                .as_slice()
+                .iter()
+                .map(|(_, field)| field.minimum_bytes())
+                .sum(),
+            Self::Choice(options) => {
+                1 + options
+                    .as_slice()
+                    .iter()
+                    .map(Self::minimum_bytes)
+                    .min()
+                    .unwrap_or(0)
+            }
             Self::Boolean
             | Self::Uint
             | Self::String
@@ -161,6 +172,38 @@ mod tests {
     }
 
     #[test]
+    fn layout_rejects_ambiguous_fields_and_variants() {
+        for shape in [
+            json!({"variants": []}),
+            json!({"variants": ["red", "red"]}),
+            json!({"object": [["", "uint"]]}),
+            json!({"object": [["id", "uint"], ["id", "string"]]}),
+        ] {
+            assert!(
+                serde_json::from_value::<Layout>(shape.clone()).is_err(),
+                "{shape}"
+            );
+        }
+    }
+
+    #[test]
+    fn variants_keep_wire_order_in_both_directions() {
+        let shape = json!({"variants": ["red", "blue", "green"]});
+        let layout: Layout = serde_json::from_value(shape.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&layout).unwrap(), shape);
+
+        let mut writer = Writer::new(4);
+        layout.write(&mut writer, "green").unwrap();
+        assert_eq!(writer.as_slice(), [2]);
+        assert!(layout.write(&mut writer, "unknown").is_err());
+
+        let red: String = layout
+            .read(&mut Reader::new(&[0]), &mut ElementBudget::new(0))
+            .unwrap();
+        assert_eq!(red, "red");
+    }
+
+    #[test]
     fn choices_use_the_shared_literal_and_preserve_branch_indices() {
         for name in ["type", "kind"] {
             let shape = json!({"choice": [
@@ -241,7 +284,7 @@ mod tests {
 
     #[test]
     fn zero_width_arrays_share_an_element_budget() {
-        let flags = Layout::Array(Box::new(Layout::Object(vec![])));
+        let flags = Layout::Array(Box::new(Layout::Object(Vec::new().try_into().unwrap())));
         let mut remaining = ElementBudget::new(2);
 
         for (encoded, expected) in [(0, json!([])), (2, json!([{}, {}]))] {
@@ -277,10 +320,14 @@ mod tests {
 
     #[test]
     fn array_length_requires_the_minimum_encoded_space_for_each_record() {
-        let pair = Layout::Array(Box::new(Layout::Object(vec![
-            ("key".into(), Layout::Literal("fixed".into())),
-            ("value".into(), Layout::Float),
-        ])));
+        let pair = Layout::Array(Box::new(Layout::Object(
+            vec![
+                ("key".into(), Layout::Literal("fixed".into())),
+                ("value".into(), Layout::Float),
+            ]
+            .try_into()
+            .unwrap(),
+        )));
 
         let mut input = Reader::new(&[2, 0, 0]);
         assert!(

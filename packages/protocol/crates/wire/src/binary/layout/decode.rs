@@ -27,6 +27,7 @@ impl<'a, 'de> Decoder<'a, 'de> {
         };
 
         items
+            .as_slice()
             .get(self.reader.var()? as usize)
             .map(String::as_str)
             .ok_or_else(invalid)
@@ -60,13 +61,16 @@ impl<'de> Deserializer<'de> for Decoder<'_, 'de> {
                 }
             }
             Layout::Choice(items) => {
-                let item = items.get(self.reader.var()? as usize).ok_or_else(invalid)?;
+                let item = items
+                    .as_slice()
+                    .get(self.reader.var()? as usize)
+                    .ok_or_else(invalid)?;
                 self.nested(item).deserialize_any(visitor)
             }
             Layout::Object(fields) => {
                 let mut object = Object {
                     decoder: self,
-                    fields,
+                    fields: fields.as_slice(),
                 };
                 let value = visitor.visit_map(&mut object)?;
 
