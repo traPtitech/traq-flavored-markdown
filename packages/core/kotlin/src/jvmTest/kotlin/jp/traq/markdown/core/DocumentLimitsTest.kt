@@ -70,7 +70,7 @@ class DocumentLimitsTest {
             assertEquals(resource, error.resource)
             assertEquals(limit.toLong(), error.limit)
             assertEquals(actual, error.actual)
-            assertEquals(location?.getValue("nodePath")?.jsonArray?.map { it.jsonPrimitive.long }, error.nodePath)
+            assertContentEquals(location?.getValue("nodePath")?.jsonArray?.map { it.jsonPrimitive.long }, error.nodePath)
             assertEquals(location?.span(), error.span)
         }
     }

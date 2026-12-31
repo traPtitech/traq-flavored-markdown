@@ -107,7 +107,7 @@ class DocumentTest {
                 }
             }
         assertEquals("$.children[0].children[0].span", error.path)
-        assertEquals(listOf(0L, 0L), error.nodePath)
+        assertContentEquals(listOf(0L, 0L), error.nodePath)
     }
 
     @Test
@@ -191,7 +191,7 @@ class DocumentTest {
                 }
             }
         assertEquals("$.children[1].children[2].kind", nested.path)
-        assertEquals(listOf(1L, 2L), nested.nodePath)
+        assertContentEquals(listOf(1L, 2L), nested.nodePath)
     }
 
     @Test
@@ -209,7 +209,7 @@ class DocumentTest {
         assertEquals("depth", depth.resource)
         assertEquals(documentLimits.depth.toLong(), depth.limit)
         assertEquals(documentLimits.depth + 1L, depth.actual)
-        assertEquals(List(documentLimits.depth + 1) { 0L }, depth.nodePath)
+        assertContentEquals(List(documentLimits.depth + 1) { 0L }, depth.nodePath)
 
         val error =
             assertFailsWith<ValidationError> {
@@ -220,6 +220,6 @@ class DocumentTest {
         assertEquals("nodes", error.resource)
         assertEquals(documentLimits.nodes.toLong(), error.limit)
         assertEquals(documentLimits.nodes + 1L, error.actual)
-        assertEquals(listOf(documentLimits.nodes.toLong()), error.nodePath)
+        assertContentEquals(listOf(documentLimits.nodes.toLong()), error.nodePath)
     }
 }

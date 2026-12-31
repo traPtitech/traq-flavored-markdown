@@ -9,7 +9,7 @@ class ValidationError(
     val span: Span? = null,
     val limit: Long? = null,
     val actual: Long? = null,
-    val nodePath: List<Long>? = null,
+    val nodePath: SnapshotList<Long>? = null,
     cause: Throwable? = null,
 ) : IllegalArgumentException("$path: $message", cause) {
     enum class Code { INVALID_DOCUMENT, INVALID_EDIT, INVALID_UTF8, RESOURCE_LIMIT }
@@ -24,7 +24,7 @@ class ValidationError(
     }
 
     internal fun atNode(
-        indices: List<Long>,
+        indices: SnapshotList<Long>,
         nodeSpan: Span,
     ): ValidationError = ValidationError(path, detail, code, resource, span ?: nodeSpan, limit, actual, nodePath = indices, cause = this)
 }

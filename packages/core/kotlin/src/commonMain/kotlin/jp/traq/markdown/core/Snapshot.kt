@@ -37,7 +37,7 @@ internal class Snapshot(
             action()
         } catch (error: ValidationError) {
             if (error.nodePath != null) throw error
-            throw error.atNode(indices.take(depth), span)
+            throw error.atNode(SnapshotList(depth) { indices[it] }, span)
         }
     }
 

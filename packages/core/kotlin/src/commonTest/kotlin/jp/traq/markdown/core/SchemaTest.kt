@@ -176,7 +176,7 @@ class SchemaTest {
         assertEquals("payload_bytes", error.resource)
         assertEquals(documentLimits.payloadBytes.toLong(), error.limit)
         assertNull(error.actual)
-        assertEquals(listOf(0L), error.nodePath)
+        assertContentEquals(listOf(0L), error.nodePath)
         assertEquals("$.children[0].data", error.path)
         assertEquals(Span(0, 0), error.span)
     }
@@ -279,7 +279,7 @@ class SchemaTest {
             }
 
         assertEquals("$.records[1].data", error.path)
-        assertEquals(listOf(1L), error.nodePath)
+        assertContentEquals(listOf(1L), error.nodePath)
         assertEquals("payload_bytes", error.resource)
     }
 
