@@ -48,7 +48,7 @@ export async function createRuntime<V extends NodeVariant>(
 
   const { sourceBytes, nodes, depth } = metadata.limits
 
-  // Only the TFMB layout distinguishes dynamic strings from fixed tags and enum names.
+  // Host schemas may preserve unknown nodes. The TFMB codec enforces the negotiated payload limit.
   const snapshotLimits = {
     sourceBytes,
     nodes,

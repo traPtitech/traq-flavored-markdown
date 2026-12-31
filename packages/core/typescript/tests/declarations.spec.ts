@@ -1,7 +1,8 @@
 import {
   type Document,
   createDocumentSchema,
-  defineNode
+  defineNode,
+  documentLimits
 } from '@traq-flavored-markdown/core'
 import {
   createDocument,
@@ -12,7 +13,10 @@ import {
 import {
   boolean,
   fields,
-  string
+  oneOf,
+  recordOf,
+  string,
+  taggedUnion
 } from '@traq-flavored-markdown/core/validation'
 import { expect, expectTypeOf, test } from 'bun:test'
 
@@ -185,4 +189,91 @@ test('reusing an input node requires explicit resolution into the new snapshot',
   expect(() => second.syntaxFor(reused)).toThrow(/owned snapshot/)
   expect(() => second.parentOf(reused)).toThrow(/owned snapshot/)
   expect(() => [...second.walk([reused])]).toThrow(/owned snapshot/)
+})
+
+test('fixed string accounting requires an exact match and never calls a user predicate early', () => {
+  let calls = 0
+  const choice = oneOf('猫')
+  const node = (data: unknown) => ({
+    kind: 'item',
+    span: { start: 0, end: 0 },
+    data
+  })
+  const build = (
+    data: unknown,
+    check: (value: unknown) => boolean,
+    payloadBytes = 0
+  ) =>
+    createDocument({
+      input: { source: '', children: [node(data)] },
+      schema: createDocumentSchema({
+        definitions: [defineNode({ kind: 'item', data: check })]
+      }),
+      limits: { ...documentLimits, payloadBytes }
+    })
+
+  expect(build('猫', choice).nodeCount).toBe(1)
+  expect(() => build('犬', choice)).toThrow(/payload byte limit/)
+  expect(() =>
+    build('猫', value => {
+      calls++
+      return choice(value)
+    })
+  ).toThrow(/payload byte limit/)
+  expect(calls).toBe(0)
+  expect(() => build('\ud800', oneOf('\ud800'), 3)).toThrow(
+    /unpaired surrogate/
+  )
+})
+
+test('tagged records validate the discriminator without invoking accessors', () => {
+  let reads = 0
+  const data = {
+    get type() {
+      reads++
+      return 'item'
+    }
+  }
+  const definition = defineNode({
+    kind: 'box',
+    data: taggedUnion('type', [['item', recordOf({ type: oneOf('item') })]])
+  })
+
+  expect(() =>
+    createDocument({
+      input: {
+        source: '',
+        children: [{ kind: 'box', span: { start: 0, end: 0 }, data }]
+      },
+      schema: createDocumentSchema({ definitions: [definition] })
+    })
+  ).toThrow(expect.objectContaining({ path: '$.children[0].data["type"]' }))
+  expect(reads).toBe(0)
+})
+
+test('views with different payload costs share the validation guard', () => {
+  const typed = createDocumentSchema({
+    definitions: [defineNode({ kind: 'item', data: oneOf('fixed') })]
+  })
+  const generic = createDocumentSchema().withUnknownNodes()
+  const document = createDocument({
+    input: {
+      source: '',
+      children: [{ kind: 'item', data: 'fixed', span: { start: 0, end: 0 } }]
+    },
+    schema: typed
+  })
+  const view = document.withSchema(generic)
+  const reentrant = defineNode({
+    kind: 'item',
+    data: () => {
+      view.withSchema(typed)
+      return true
+    }
+  })
+
+  expect(() =>
+    document.withSchema(createDocumentSchema({ definitions: [reentrant] }))
+  ).toThrow(/not reentrant/)
+  expect(view.withSchema(typed).nodeAt(0)).toBe(document.nodeAt(0))
 })

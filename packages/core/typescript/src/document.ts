@@ -5,8 +5,7 @@ import {
   type Location,
   checkSnapshotLimits,
   nodePathAt,
-  positionAt,
-  snapshotDocument
+  positionAt
 } from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
 import { documentLimits } from './generated/limits.js'
@@ -173,10 +172,13 @@ export class Document<Variant extends NodeVariant = NodeVariant> {
     schema: DocumentSchema<Selected>,
     limits?: Readonly<DocumentLimits>
   ): Document<Selected> {
-    if (limits !== undefined) checkSnapshotLimits(this.#snapshot, limits)
-    if (this.#schema === schema) return this as unknown as Document<Selected>
+    const sameSchema = this.#schema === schema
+    const snapshot = sameSchema
+      ? this.#snapshot
+      : DocumentSchema.rebind(schema, this.#schema, this.#snapshot)
+    if (limits !== undefined) checkSnapshotLimits(snapshot, limits)
+    if (sameSchema) return this as unknown as Document<Selected>
 
-    const snapshot = this.#snapshot
     DocumentSchema.validateSnapshot(schema, snapshot, this.#schema)
 
     return this instanceof SyntaxDocument
@@ -210,7 +212,11 @@ function validatedSnapshot<V extends NodeVariant>({
   schema,
   limits
 }: DocumentOptions<V>) {
-  const snapshot = snapshotDocument(input, limits ?? documentLimits)
+  const snapshot = DocumentSchema.snapshot(
+    schema,
+    input,
+    limits ?? documentLimits
+  )
   DocumentSchema.validateSnapshot(schema, snapshot)
 
   return { snapshot, schema }

@@ -1,4 +1,5 @@
-import { JsonBoundaryError, JsonSnapshot } from '../bounded-json.js'
+import { JsonBoundaryError, JsonTraversal } from '../bounded-json.js'
+import { type FixedStrings, fixedByteLength } from '../checks.js'
 import { DocumentValidationError } from '../errors.js'
 import { documentLimits } from '../generated/limits.js'
 import { SourceText } from '../source.js'
@@ -148,11 +149,13 @@ export interface DocumentSnapshot {
   readonly ids: Pick<WeakMap<NodeInput, number>, 'get'>
   readonly depth: number
   readonly payloadBytes: number
+  readonly untypedPayloadBytes: number
 }
 
 export function snapshotDocument(
   document: DecodedDocument,
-  limits: Readonly<DocumentLimits>
+  limits: Readonly<DocumentLimits>,
+  fixedByKind: ReadonlyMap<string, FixedStrings>
 ): DocumentSnapshot {
   const bound = readDocumentLimits(limits)
   const input = readDocumentInput(document)
@@ -165,7 +168,7 @@ export function snapshotDocument(
     depth: documentLimits.depth,
     values: Math.max(documentLimits.payloadBytes, bound.payloadBytes)
   }
-  const payloads = new JsonSnapshot(payloadLimits)
+  const payloads = new JsonTraversal(payloadLimits, 'payload')
 
   const stack: Siblings[] = []
   const empty: Node[] = []
@@ -259,7 +262,8 @@ export function snapshotDocument(
     let data: unknown
 
     try {
-      data = payloads.snapshot(next.data, path + '.data')
+      const rule = fixedByKind.get(kind)
+      data = payloads.read(next.data, path + '.data', rule)
     } catch (cause) {
       payloadFailure(cause, span, payloadLimits)
     }
@@ -281,10 +285,27 @@ export function snapshotDocument(
     children: roots,
     depth,
     payloadBytes: payloads.byteLength,
+    untypedPayloadBytes: payloads.byteLength + payloads.fixedBytes,
     source,
     ids,
     records
   }
+}
+
+export function snapshotForSchema(
+  snapshot: DocumentSnapshot,
+  fixedByKind: ReadonlyMap<string, FixedStrings>
+): DocumentSnapshot {
+  let payloadBytes = snapshot.untypedPayloadBytes
+
+  for (const { node } of snapshot.records) {
+    const rule = fixedByKind.get(node.kind)
+    if (rule) payloadBytes -= fixedByteLength(node.data, rule)
+  }
+
+  return snapshot.payloadBytes === payloadBytes
+    ? snapshot
+    : { ...snapshot, payloadBytes }
 }
 
 export function checkSnapshotLimits(

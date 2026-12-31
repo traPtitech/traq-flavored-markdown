@@ -1,7 +1,12 @@
+import { type FixedStrings, fixedStrings } from './checks.js'
+import type { DecodedDocument } from './document/input.js'
+import type { DocumentLimits } from './document/limits.js'
 import {
   type DocumentSnapshot,
   type SnapshotRecord,
-  nodePathAt
+  nodePathAt,
+  snapshotDocument,
+  snapshotForSchema
 } from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
 import {
@@ -13,7 +18,7 @@ import {
 } from './nodes.js'
 import type { DeepReadonly, NodeVariant } from './tree.js'
 
-const validating = new WeakSet<DocumentSnapshot>()
+const validating = new WeakSet<DocumentSnapshot['records']>()
 
 interface SchemaOptions<Definition extends NodeDefinition> {
   readonly definitions: Iterable<Definition>
@@ -36,6 +41,7 @@ export function createDocumentSchema({
 /** Immutable node contracts, selected independently from render handlers. */
 export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
   readonly #definitions: ReadonlyMap<string, NodeDefinition>
+  readonly #fixedByKind = new Map<string, FixedStrings>()
   #unknown: 'preserve' | 'reject' = 'reject'
 
   constructor(definitions: Iterable<NodeDefinition<Variant>> = []) {
@@ -58,6 +64,9 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
       }
 
       contracts.set(definition.kind, definition)
+
+      const rule = fixedStrings(definition.validateData)
+      if (rule) this.#fixedByKind.set(definition.kind, rule)
     }
 
     this.#definitions = contracts
@@ -113,16 +122,43 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
     }
   }
 
+  static snapshot(
+    schema: DocumentSchema,
+    input: DecodedDocument,
+    limits: Readonly<DocumentLimits>
+  ) {
+    return snapshotDocument(input, limits, schema.#fixedByKind)
+  }
+
+  static rebind(
+    schema: DocumentSchema,
+    previous: DocumentSchema,
+    snapshot: DocumentSnapshot
+  ) {
+    const rules = schema.#fixedByKind
+    const prior = previous.#fixedByKind
+
+    if (rules.size === prior.size) {
+      for (const [kind, rule] of rules) {
+        if (prior.get(kind) !== rule) return snapshotForSchema(snapshot, rules)
+      }
+
+      return snapshot
+    }
+
+    return snapshotForSchema(snapshot, rules)
+  }
+
   static validateSnapshot(
     schema: DocumentSchema,
     snapshot: DocumentSnapshot,
     previous?: DocumentSchema
   ): void {
-    if (validating.has(snapshot)) {
+    if (validating.has(snapshot.records)) {
       throw new DocumentValidationError('Document validation is not reentrant')
     }
 
-    validating.add(snapshot)
+    validating.add(snapshot.records)
 
     try {
       if (previous) schema.#assertCompatible(previous)
@@ -131,7 +167,7 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
         previous && previous.#definitions
       )
     } finally {
-      validating.delete(snapshot)
+      validating.delete(snapshot.records)
     }
   }
 

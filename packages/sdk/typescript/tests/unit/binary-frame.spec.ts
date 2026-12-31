@@ -4,7 +4,15 @@ import {
   documentLimits
 } from '@traq-flavored-markdown/core'
 import { createDocument } from '@traq-flavored-markdown/core/spi'
-import { ByteBudget } from '@traq-flavored-markdown/core/validation'
+import {
+  ByteBudget,
+  arrayOf,
+  nullable,
+  oneOf,
+  recordOf,
+  string,
+  taggedUnion
+} from '@traq-flavored-markdown/core/validation'
 import { expect, test } from 'bun:test'
 
 import layouts from '../../../../../tests/fixtures/tfmb-layout.json' with { type: 'json' }
@@ -407,4 +415,97 @@ test('binary payloads transfer immutable data while keeping schema validation', 
   expect(() => createDocument({ input: flat, schema })).toThrow(
     expect.objectContaining({ path: '$.children[0].data', nodePath: [0], span })
   )
+})
+
+test('typed JSON and TFMB share dynamic byte costs across schema changes', () => {
+  const schema = createDocumentSchema({
+    definitions: [
+      defineNode({
+        kind: 'note',
+        data: {
+          style: taggedUnion('type', [
+            ['named', recordOf({ type: oneOf('named'), value: string })],
+            ['preset', recordOf({ type: oneOf('preset'), value: oneOf('猫') })]
+          ]),
+          flags: arrayOf(nullable(oneOf('猫', 'green')))
+        }
+      })
+    ]
+  })
+  const layout = compileLayout([
+    [
+      'note',
+      {
+        object: [
+          [
+            'style',
+            {
+              choice: [
+                {
+                  object: [
+                    ['type', { literal: 'named' }],
+                    ['value', 'string']
+                  ]
+                },
+                {
+                  object: [
+                    ['type', { literal: 'preset' }],
+                    ['value', { variants: ['猫'] }]
+                  ]
+                }
+              ]
+            }
+          ],
+          ['flags', { array: { nullable: { variants: ['猫', 'green'] } } }]
+        ]
+      }
+    ]
+  ])
+  const span = { start: 0, end: 0 }
+  const input = {
+    source: '',
+    children: ['named', 'preset'].map(type => ({
+      kind: 'note',
+      span,
+      data: { style: { type, value: '猫' }, flags: ['green', null, '猫'] }
+    }))
+  }
+  // Six list slots and one dynamic UTF-8 string. Identical enum values are fixed.
+  const limits = { ...documentLimits, payloadBytes: 9 }
+  const reduced = { ...limits, payloadBytes: 8 }
+  const plain = createDocument({ input, schema, limits })
+  const frame = writeDocument(plain, layout, {
+    inputBytes: 256,
+    payloadBytes: 9
+  })
+  const flat = readDocument(frame, layout, '', limits)
+  const decoded = createDocument({ input: flat, schema, limits })
+  expect(decoded.children).toEqual(plain.children)
+  expect(flat.records[0]!.node.data).toBe(decoded.nodeAt(0).data)
+
+  for (const source of [input, flat]) {
+    expect(() =>
+      createDocument({ input: source, schema, limits: reduced })
+    ).toThrow(
+      expect.objectContaining({
+        resource: 'payload_bytes',
+        nodePath: [1],
+        path: '$.children[1].data["flags"]'
+      })
+    )
+    expect(() =>
+      createDocument({ input: source, schema: opaqueSchema, limits })
+    ).toThrow(/payload byte limit/)
+  }
+
+  for (const doc of [plain, decoded]) {
+    expect(() => doc.withSchema(schema, reduced)).toThrow(
+      expect.objectContaining({ actual: 9 })
+    )
+    expect(() => doc.withSchema(opaqueSchema, limits)).toThrow(
+      expect.objectContaining({ actual: 39 })
+    )
+    const raw = doc.withSchema(opaqueSchema)
+    expect(raw.withSchema(schema, limits).nodeAt(0)).toBe(doc.nodeAt(0))
+  }
 })

@@ -363,8 +363,11 @@ exercise the inclusive boundaries of the four document resources.
 
 A string borrowed from the source counts towards the payload budget too.
 Typed payloads and binary layouts distinguish dynamic strings from fixed
-enum values and tags. TypeScript's generic JSON snapshot counts all string
-values, including enum names represented as strings.
+enum values and tags. Generated TypeScript validators preserve this distinction
+through nested records, arrays, nullable fields and tagged unions. Unknown
+nodes and arbitrary predicates use the generic JSON budget, which counts
+every string. Switching schemas updates the byte count for the new view
+while preserving the underlying nodes.
 
 A limit error reports the resource and limit. Its `actual` value, when
 available, measures usage at the point of failure. A node-specific failure
