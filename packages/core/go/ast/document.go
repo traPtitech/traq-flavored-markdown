@@ -1,54 +1,9 @@
 package ast
 
 import (
-	"encoding/json"
 	"iter"
 	"reflect"
-
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
-
-// Empty objects and single strings need no field map on the common path.
-type scalar struct{ key, value string }
-
-type payloadData struct{ value any }
-
-func (d payloadData) expanded() any {
-	s, ok := d.value.(scalar)
-	if !ok {
-		return d.value
-	}
-
-	if s.key == "" {
-		return &contract.ObjectFields{}
-	}
-
-	return &contract.ObjectFields{Index: map[string]int{s.key: 0}, Values: []any{s.value}}
-}
-
-func (d payloadData) decode(output Payload) error {
-	if s, ok := d.value.(scalar); ok {
-		if dst, ok := output.(interface{ DecodeScalar(key, value string) bool }); ok {
-			if !dst.DecodeScalar(s.key, s.value) {
-				return malformed
-			}
-
-			return nil
-		}
-	}
-
-	if dst, ok := output.(contract.Decoder); ok {
-		return dst.DecodeContract(contract.Binary(d.expanded()))
-	}
-
-	// Custom hosts may define their payload entirely through UnmarshalJSON.
-	raw, err := json.Marshal(jsonValue(d.expanded()))
-	if err != nil {
-		return err
-	}
-
-	return json.Unmarshal(raw, output)
-}
 
 // View exposes a validated tree shared by the document and its syntax records.
 type View interface {
@@ -94,14 +49,6 @@ func (n Node) record() record {
 	}
 
 	return n.doc.records[n.id]
-}
-
-func (n Node) payloadType() reflect.Type {
-	if n.doc == nil {
-		return nil
-	}
-
-	return n.doc.payloadTypes[n.id]
 }
 
 // ID is the preorder index shared with syntax records.
@@ -165,31 +112,6 @@ func (n Node) Span() Span { return n.record().span }
 
 // Children returns a copy of the child list.
 func (n Node) Children() []Node { return n.doc.rangeNodes(n.id+1, n.SubtreeEnd()) }
-
-// PayloadAs reads the payload into a detached value if T matches the registered type.
-func PayloadAs[T any](node Node) (T, bool, error) {
-	var value T
-	out, ok := any(&value).(Payload)
-	if !ok || reflect.TypeOf(out) != node.payloadType() {
-		return value, false, nil
-	}
-
-	err := node.DecodePayload(out)
-	return value, err == nil, err
-}
-
-// DecodePayload decodes a detached value of the node's registered payload type.
-func (n Node) DecodePayload(output Payload) error {
-	if expected := n.payloadType(); expected == nil || reflect.TypeOf(output) != expected {
-		return invalid("$.data", "payload type does not match "+n.record().kind)
-	}
-
-	if nilValue(reflect.ValueOf(output)) {
-		return invalid("$.data", "payload output is nil")
-	}
-
-	return n.record().data.decode(output)
-}
 
 func (d *Document) Source() string {
 	if d == nil {

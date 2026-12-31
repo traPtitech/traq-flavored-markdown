@@ -75,8 +75,8 @@ func TestSourceTextLayoutUsesConfiguredKindAndField(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	payload, ok, err := PayloadAs[binaryPayload](decoded.Children()[0])
-	if err != nil || !ok || payload["raw"] != "ab" {
+	payload, err := decoded.Children()[0].PayloadAs[binaryPayload]()
+	if err != nil || payload == nil || (*payload)["raw"] != "ab" {
 		t.Fatalf("payload: %+v %v", payload, err)
 	}
 

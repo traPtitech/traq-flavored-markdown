@@ -315,11 +315,11 @@ func TestParserBoundsAndPayloadIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, ok, err := markdown.PayloadAs[commonmark.Strong](node); err != nil || !ok {
-		t.Fatalf("matching type: %t %v", ok, err)
+	if value, err := node.PayloadAs[commonmark.Strong](); err != nil || value == nil {
+		t.Fatalf("matching type: %v %v", value, err)
 	}
 
-	if _, ok, err := markdown.PayloadAs[commonmark.Emphasis](node); err != nil || ok {
-		t.Fatalf("different node kind with the same payload shape: %t %v", ok, err)
+	if value, err := node.PayloadAs[commonmark.Emphasis](); err != nil || value != nil {
+		t.Fatalf("different node kind with the same payload shape: %v %v", value, err)
 	}
 }

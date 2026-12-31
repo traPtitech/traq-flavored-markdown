@@ -32,7 +32,7 @@ with the core `createRenderer()` function. A profile renderer passes
 its display policy explicitly to `createHtmlPlugin(options)`. The Go
 package `github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go`
 provides payloads and node factories generated from these Rust contracts.
-Use `tfm.PayloadAs[T](node)` to read a payload of type `T`.
+Use `node.PayloadAs[T]()` to read a detached `*T`. A different payload type returns `nil, nil`.
 
 `Link.form` describes the Markdown notation. `Link.destination.kind` describes
 the destination before URL completion, and `Link.destination.url` is the

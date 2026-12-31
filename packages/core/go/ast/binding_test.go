@@ -56,8 +56,8 @@ func TestBinaryBindingsOwnDetachedPayloads(t *testing.T) {
 	}
 
 	for range 2 {
-		payload, ok, err := PayloadAs[scoresPayload](bound.Children()[0])
-		if err != nil || !ok || len(payload.Scores) != 2 || payload.Scores[0] != 1 {
+		payload, err := bound.Children()[0].PayloadAs[scoresPayload]()
+		if err != nil || payload == nil || len(payload.Scores) != 2 || payload.Scores[0] != 1 {
 			t.Fatalf("unexpected scores: %+v %v", payload, err)
 		}
 

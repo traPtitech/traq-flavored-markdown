@@ -31,9 +31,6 @@ func CombinePayloadFactories(factories ...PayloadFactory) PayloadFactory {
 	}
 }
 
-// PayloadAs reads a detached value of the registered payload type. A different type returns false.
-func PayloadAs[T any](node Node) (T, bool, error) { return ast.PayloadAs[T](node) }
-
 // SourceText indexes UTF-8 offsets in the authored Markdown.
 type SourceText ast.SourceText
 

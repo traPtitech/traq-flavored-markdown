@@ -107,11 +107,11 @@ func TestFrameBindingIsIndependentOfHostAndInputBuffer(t *testing.T) {
 
 	typedNode, _ := typed.NodeAt(1)
 	dynamicNode, _ := dynamic.NodeAt(1)
-	if value, ok, err := PayloadAs[textPayload](typedNode); err != nil || !ok || value.Value != "日" {
+	if value, err := typedNode.PayloadAs[textPayload](); err != nil || value == nil || value.Value != "日" {
 		t.Fatalf("first binding changed: %v %v", value, err)
 	}
 
-	if _, ok, _ := PayloadAs[textPayload](dynamicNode); ok {
+	if value, err := dynamicNode.PayloadAs[textPayload](); err != nil || value != nil {
 		t.Fatal("second binding inherited the first payload type")
 	}
 

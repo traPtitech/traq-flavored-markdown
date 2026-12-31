@@ -132,12 +132,12 @@ func printStamps(ctx context.Context, source string) error {
     }
 
     for node := range document.Nodes() {
-        stamp, ok, err := tfm.PayloadAs[traq.Stamp](node)
+        stamp, err := node.PayloadAs[traq.Stamp]()
         if err != nil {
             return err
         }
 
-        if ok {
+        if stamp != nil {
             fmt.Println(stamp.Literal)
         }
     }
@@ -146,7 +146,9 @@ func printStamps(ctx context.Context, source string) error {
 }
 ```
 
-Go 1.27 supports the type parameters on `WithOutput` and `Map`.
+Go 1.27 supports the type parameters on `WithOutput`, `Map` and `PayloadAs`.
+`node.PayloadAs[T]()` returns a detached `*T` for a matching node and
+`nil, nil` for another payload type. A decoding failure returns an error.
 `tfm.AST()` selects a read-only document. Navigate in preorder with
 `Nodes` or use `Children`, `Parent`, and `NextSibling`. Spans use UTF-8 byte
 offsets in the original source, including a leading BOM, CRLF, and NUL.

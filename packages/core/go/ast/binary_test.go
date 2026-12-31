@@ -48,8 +48,8 @@ func TestChoiceUsesSharedLiteralAndPreservesIndices(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		payload, ok, err := PayloadAs[binaryPayload](decoded.Children()[0])
-		if err != nil || !ok || payload[name] != "active" || payload["flag"] != true {
+		payload, err := decoded.Children()[0].PayloadAs[binaryPayload]()
+		if err != nil || payload == nil || (*payload)[name] != "active" || (*payload)["flag"] != true {
 			t.Fatalf("unexpected %s payload: %+v %v", name, payload, err)
 		}
 	}

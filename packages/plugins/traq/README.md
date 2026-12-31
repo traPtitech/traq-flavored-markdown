@@ -23,7 +23,7 @@ does not depend on SDK composition or distribution code.
 The TypeScript package exports generated node types and HTML renderers. The Go
 package `github.com/traPtitech/traq-flavored-markdown/packages/plugins/traq/go`
 provides payloads and node factories generated from these Rust contracts.
-Use `tfm.PayloadAs[T](node)` to read a payload of type `T`.
+Use `node.PayloadAs[T]()` to read a detached `*T`. A different payload type returns `nil, nil`.
 
 Import `@traq-flavored-markdown/plugin-traq/index.css` for standalone spoilers,
 references, stamps, and animation styles. CSS custom properties control colors

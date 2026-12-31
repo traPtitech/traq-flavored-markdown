@@ -88,8 +88,8 @@ func TestBundledRuntime(t *testing.T) {
     strong := tfm.AST().WithSyntax().Map(func(document tfm.SyntaxDocument) (bool, error) {
         node := document.Children()[0]
         _, found := document.SyntaxFor(node)
-        _, ok, err := tfm.PayloadAs[commonmark.Strong](node)
-        return found && ok, err
+        payload, err := node.PayloadAs[commonmark.Strong]()
+        return found && payload != nil, err
     })
 
     output := tfm.Combine(plain, strong, func(text string, ok bool) (string, error) {
