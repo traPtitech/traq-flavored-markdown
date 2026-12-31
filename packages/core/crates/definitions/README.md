@@ -16,6 +16,14 @@ Generic node types can declare `child_type = T`; each concrete instantiation
 accepts the corresponding concrete child type, and the derive adds the required
 `T: NodeData` bound.
 
+Use `#[constrained(range(min = 1, max = 6))]` on a concrete newtype such as
+`pub struct HeadingLevel(u8);` to enforce bounds at construction. Keep its field
+private and construct values with `HeadingLevel::try_from(level)`. The macro
+generates serde implementations, which require a direct serde dependency
+with derive support. Deserialization uses the same constructor. Serialization
+and the inline schema preserve the inner wire type. Use `as_inner()` to borrow
+the value or `into_inner()` to consume it.
+
 Field attributes `#[constraint(range(min = 1, max = 6))]` and
 `#[constraint(length(max = 5))]` generate both native checks and Schemars metadata
 under the consumer's `contracts` feature. Bounds use Rust expressions of the

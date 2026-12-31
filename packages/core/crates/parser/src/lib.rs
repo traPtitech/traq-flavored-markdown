@@ -23,7 +23,7 @@ pub mod nodes {
         ChildArity, ChildStructure, NodeData, NodeInput, NodeRole, NodeStructure, PayloadError,
         PayloadFields, PayloadLength, PayloadType,
     };
-    pub use markdown_definitions::{WireTypeKey, node, payload};
+    pub use markdown_definitions::{WireTypeKey, constrained, node, payload};
 }
 
 /// Extension-facing rule inputs, matches, and per-parse state.

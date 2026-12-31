@@ -43,7 +43,7 @@ pub use markdown_definitions_derive::WireTypeKey;
 /// ```
 pub use markdown_definitions_derive::node;
 
-pub use markdown_definitions_derive::payload;
+pub use markdown_definitions_derive::{constrained, payload};
 pub use names::{NameCollision, validate_names};
 pub use namespace::{PluginDeclaration, PluginGroup};
 pub use registration::{RegistrationError, RegistrationErrorKind, RegistrationHandle};
