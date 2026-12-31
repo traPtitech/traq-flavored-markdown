@@ -60,8 +60,7 @@ function omitZero(
   value: unknown,
   context: GoContext
 ): boolean {
-  const target =
-    shape.kind === 'reference' ? context.module.expanded(shape.name) : shape
+  const { shape: target } = context.module.resolveType(shape)
 
   switch (target.kind) {
     case 'nullable':

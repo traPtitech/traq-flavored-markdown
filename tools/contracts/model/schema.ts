@@ -12,14 +12,14 @@ type FieldShape = Omit<ContractField, 'shape'> & { shape: Shape }
 type ObjectShape = { kind: 'object'; fields: FieldShape[] }
 type Union = Extract<ContractShape, { kind: 'union' }>
 
-export type VariantFields = {
+type TaggedVariant = {
   tag: string
   fields: ContractField[]
-}
-
-type TaggedVariant = VariantFields & {
   shape: ContractShape
 }
+
+type DirectShape = Exclude<ContractShape, { kind: 'reference' }>
+type TypeTarget = { name?: string; shape: DirectShape }
 
 export type Shape = (
   | ScalarShape
@@ -35,7 +35,7 @@ export type Shape = (
 
 interface Resolution {
   definition: ContractDefinition
-  target: Exclude<ContractShape, { kind: 'reference' }>
+  target: TypeTarget
   shape: Shape
   named: Shape
 }
@@ -58,8 +58,7 @@ export function resolveDeclarations(
     if (active.has(name)) invalid(at + ': recursive reference to ' + name)
 
     active.add(name)
-    const raw = definition.shape
-    const { shape, target } = resolve(raw, at)
+    const { shape, target } = resolve(definition.shape, at, name)
     active.delete(name)
 
     const result: Resolution = {
@@ -72,8 +71,15 @@ export function resolveDeclarations(
     return result
   }
 
-  function resolve(raw: ContractShape, at: string) {
-    if (raw.kind !== 'reference') return { shape: expand(raw, at), target: raw }
+  function resolve(
+    raw: ContractShape,
+    at: string,
+    name?: string
+  ): { shape: Shape; target: TypeTarget } {
+    if (raw.kind !== 'reference') {
+      const target = name === undefined ? { shape: raw } : { name, shape: raw }
+      return { shape: expand(raw, at), target }
+    }
 
     const { named, target } = follow(raw.name, at)
     return { shape: named, target }
@@ -85,7 +91,8 @@ export function resolveDeclarations(
     const branches: TaggedVariant[] = []
 
     const variants = union.variants.map(shape => {
-      const { shape: object, target: source } = resolve(shape, at)
+      const { shape: object, target } = resolve(shape, at)
+      const source = target.shape
       if (object.kind !== 'object' || source.kind !== 'object') {
         invalid(tagPath)
       }
@@ -117,7 +124,7 @@ export function resolveDeclarations(
     return { ...union, variants }
   }
 
-  function expand(shape: Resolution['target'], at: string): Shape {
+  function expand(shape: DirectShape, at: string): Shape {
     switch (shape.kind) {
       case 'nullable':
         return { ...shape, inner: resolve(shape.inner, at).shape }
@@ -146,10 +153,17 @@ export function resolveDeclarations(
 
   for (const name of definitions.keys()) follow(name, path ?? name)
 
+  const lookup = (name: string) =>
+    resolved.get(name) ?? invalid('Unknown contract: ' + name)
+
   return {
+    /** Follow the alias chain, preserving references inside the target declaration. */
+    resolveType(shape: ContractShape): TypeTarget {
+      return shape.kind === 'reference' ? lookup(shape.name).target : { shape }
+    },
     dependencyOrder: [...resolved.values()].map(result => result.definition),
     expanded(name: string) {
-      return resolved.get(name)?.shape ?? invalid('Unknown contract: ' + name)
+      return lookup(name).shape
     },
     variants(union: Union): readonly TaggedVariant[] {
       return (

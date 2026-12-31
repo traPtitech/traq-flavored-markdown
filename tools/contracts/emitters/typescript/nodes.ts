@@ -8,15 +8,17 @@ export function typescriptNodes(module: NodeModule) {
   const arrayLimits: string[] = []
 
   for (const [name, contract] of module.definitions) {
-    if (contract.shape.kind === 'enum') {
+    const { shape } = module.resolveType(contract.shape)
+
+    if (shape.kind === 'enum') {
       values.push(
-        `${quoted(name)}: Object.freeze([${contract.shape.values.map(value => quoted(value)).join(', ')}] as const)`
+        `${quoted(name)}: Object.freeze([${shape.values.map(value => quoted(value)).join(', ')}] as const)`
       )
     }
 
-    if (contract.shape.kind === 'object') {
-      const fields = contract.shape.fields.flatMap(field => {
-        const shape = field.shape
+    if (shape.kind === 'object') {
+      const fields = shape.fields.flatMap(field => {
+        const { shape } = module.resolveType(field.shape)
         if (
           shape.kind !== 'array' ||
           (shape.minItems === undefined && shape.maxItems === undefined)

@@ -12,23 +12,18 @@ export function kotlinInitializers(
   ids: ReadonlySet<string>
 ) {
   function expression(
-    shape: ContractShape,
+    declared: ContractShape,
     value: unknown,
     field: string
   ): string {
+    const { name, shape } = module.resolveType(declared)
+    if (name && ids.has(name)) return wireName(name) + '(' + String(value) + ')'
+
+    if (name && (shape.kind === 'enum' || shape.kind === 'literal')) {
+      return wireName(name) + '.' + enumName(String(value))
+    }
+
     switch (shape.kind) {
-      case 'reference': {
-        const name = wireName(shape.name)
-        const target = module.definitions.get(shape.name)!.shape
-
-        if (ids.has(shape.name)) return name + '(' + String(value) + ')'
-        if (target.kind === 'enum' || target.kind === 'literal') {
-          return name + '.' + enumName(String(value))
-        }
-
-        return expression(target, value, field)
-      }
-
       case 'nullable':
         return value === null ? 'null' : expression(shape.inner, value, field)
 
@@ -69,10 +64,7 @@ export function kotlinInitializers(
       return expression(field.shape, presence.value, field.name)
     }
 
-    const shape =
-      field.shape.kind === 'reference'
-        ? module.expanded(field.shape.name)
-        : field.shape
+    const { shape } = module.resolveType(field.shape)
     if (shape.kind === 'nullable') return 'null'
 
     throw new Error('Optional Kotlin field needs a default: ' + field.name)

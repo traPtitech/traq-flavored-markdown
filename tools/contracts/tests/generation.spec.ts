@@ -217,6 +217,30 @@ test('plugin modules reject optional fields before host emission', () => {
   ).toThrow('Optional binary field: label')
 })
 
+test('TypeScript exposes array constraints and enum values through aliases', () => {
+  const labels = schema('Labels', object({ values: ref('ListAlias') }), [
+    { name: 'ListAlias', shape: ref('Names') },
+    {
+      name: 'Names',
+      shape: { kind: 'array', items: ref('Label'), maxItems: 4 }
+    },
+    { name: 'Label', shape: ref('Name') },
+    { name: 'Name', shape: { kind: 'enum', values: ['a', 'b'] } }
+  ])
+
+  const module = nodeModule({
+    labels: {
+      schema: labels,
+      structure: { role: 'inline', children: { kind: 'leaf' } }
+    }
+  })
+
+  const source = typescriptNodes(module)
+  expect(source).toContain('"values": ListAlias')
+  expect(source).toContain('"values": Object.freeze({"maxItems":4})')
+  expect(source).toContain('"Label": Object.freeze(["a", "b"] as const)')
+})
+
 test('Rust-exported schemas generate shared host contracts', () => {
   const badge = schema(
     'BadgeData',

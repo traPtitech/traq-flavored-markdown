@@ -223,6 +223,11 @@ test('emission order follows nested dependencies without changing declaration or
   expect(inspectSchema(item).referenced).toEqual(['Value', 'Alias'])
   expect(module.expanded('Other')).toEqual({ ...uint('uint8'), name: 'Value' })
   expect(module.expanded('Item')).toEqual(expandSchema(item))
+  const target = module.resolveType(ref('Alias'))
+  expect(target).toEqual({ name: 'Value', shape: uint('uint8') })
+  expect(module.resolveType(ref('Other'))).toBe(target)
+  expect(module.resolveType(uint('uint8'))).toEqual({ shape: uint('uint8') })
+  expect(() => module.resolveType(ref('Missing'))).toThrow('Missing')
 })
 
 test('invalid helper graphs fail before any declaration is emitted', () => {
