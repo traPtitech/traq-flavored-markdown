@@ -86,7 +86,7 @@ function goStructure({ receiver: name, structure, arity }: GoNode) {
     fields.push(
       `Prefix:${strings(children.prefix)}`,
       `Rest:${quoted(children.rest)}`,
-      `HasArity:${children.arityField !== undefined}`
+      `HasArity:${arity !== undefined}`
     )
   }
 

@@ -46,8 +46,7 @@ export function typescriptNodes(module: NodeModule) {
         ? 'never'
         : lines(
             module.nodes.map(
-              ({ kind, schema }) =>
-                ` | { kind: ${quoted(kind)}; data: ${schema.name} }`
+              ({ kind, name }) => ` | { kind: ${quoted(kind)}; data: ${name} }`
             )
           ),
       ';'

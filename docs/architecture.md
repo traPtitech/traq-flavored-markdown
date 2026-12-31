@@ -374,6 +374,12 @@ representation for these cases. When adding a field constraint, cover its
 default in `tools/contracts/tests/ir.spec.ts` and its wire behavior in the
 corresponding generator tests.
 
+The [node module](../tools/contracts/model/nodes.ts) binds each wire kind to
+its public type name and the concrete payload declaration behind any aliases.
+It checks that each payload has one node kind and resolves the required
+array used for child arity. Emitters apply their language's naming rules to
+these bindings.
+
 The [TypeScript planner](../tools/contracts/emitters/typescript/plan.ts) derives
 each type expression, runtime check and editor metadata together. References and
 nullable wrappers carry the underlying enum values and array bounds forward.

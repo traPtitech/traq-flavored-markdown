@@ -178,49 +178,42 @@ export function planGoNodes(module: NodeModule) {
   const plan = planGo(module, {
     reservedNames: [
       'NewPayload',
-      ...module.nodes.map(({ schema }) => fieldName(schema.name) + 'Name')
+      ...module.nodes.map(({ name }) => fieldName(name) + 'Name')
     ]
   })
   const definitions = new Map(plan.definitions.map(def => [def.name, def]))
-  const receivers = new Set<string>()
 
-  const nodes = module.nodes.map(({ kind, schema, structure }) => {
-    const name = plan.lookup(schema.name)
-    const target = module.resolveType({ kind: 'reference', name: schema.name })
-    const receiver = plan.lookup(target.name ?? schema.name)
-    if (receivers.has(receiver)) {
-      throw new Error('Duplicate Go payload type: ' + receiver)
+  const nodes = module.nodes.map(
+    ({ kind, name: key, payloadName, structure, arityField }) => {
+      const name = plan.lookup(key)
+      const receiver = plan.lookup(payloadName)
+      const definition = definitions.get(receiver)
+      if (definition?.kind !== 'object' && definition?.kind !== 'union') {
+        throw new Error('Expected Go payload record: ' + name)
+      }
+
+      const scalar =
+        definition.kind === 'object'
+          ? scalarField(definition.fields)
+          : undefined
+      const arity = arityField === undefined ? undefined : fieldName(arityField)
+
+      const scope = members(receiver, [
+        'NodePayload',
+        'NodeKind',
+        'NodeStructure'
+      ])
+      if (scalar !== undefined) scope.add('DecodeScalar')
+      if (arity) scope.add('ChildArity')
+      if (definition.kind === 'object') {
+        for (const field of definition.fields) scope.add(field.name)
+      } else {
+        for (const variant of definition.variants) scope.add(variant.member)
+      }
+
+      return { kind, name, receiver, structure, scalar, arity }
     }
-
-    receivers.add(receiver)
-
-    const definition = definitions.get(receiver)
-    if (definition?.kind !== 'object' && definition?.kind !== 'union') {
-      throw new Error('Expected Go payload record: ' + name)
-    }
-
-    const scalar =
-      definition.kind === 'object' ? scalarField(definition.fields) : undefined
-    const children = structure.children
-    const arity =
-      children.kind === 'sequence' && children.arityField !== undefined
-        ? fieldName(children.arityField)
-        : undefined
-    const scope = members(receiver, [
-      'NodePayload',
-      'NodeKind',
-      'NodeStructure'
-    ])
-    if (scalar !== undefined) scope.add('DecodeScalar')
-    if (arity) scope.add('ChildArity')
-    if (definition.kind === 'object') {
-      for (const field of definition.fields) scope.add(field.name)
-    } else {
-      for (const variant of definition.variants) scope.add(variant.member)
-    }
-
-    return { kind, name, receiver, structure, scalar, arity }
-  })
+  )
 
   return { plan, nodes }
 }

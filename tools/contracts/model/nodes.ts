@@ -20,40 +20,51 @@ export type NodeModule = ReturnType<typeof nodeModule>
 export function nodeModule(
   entries: Readonly<Record<string, Pick<NodeContract, 'schema' | 'structure'>>>
 ) {
-  const nodes = Object.entries(entries).map(
-    ([kind, { schema, structure }]) => ({ kind, schema, structure })
-  )
+  const schemas = Object.values(entries).map(node => node.schema)
   const names = new Set<string>()
 
-  for (const { schema } of nodes) {
+  for (const schema of schemas) {
     const name = schema.name.toLowerCase()
     if (names.has(name)) {
       throw new Error('Duplicate generated payload type: ' + name)
     }
+
     names.add(name)
   }
 
-  const module = contractModule(nodes.map(({ schema }) => schema))
+  const module = contractModule(schemas)
+  const payloads = new Set<string>()
 
-  // All hosts must be able to represent every payload in TFMB.
-  for (const { schema, structure } of nodes) {
-    const payload = module.expanded(schema.name)
+  const nodes = Object.entries(entries).map(([kind, { schema, structure }]) => {
+    const { name } = schema
+    const payloadName = module.resolveType(schema.shape).name ?? name
+
+    // Aliases share the same receiver and builder overload in the host languages.
+    if (payloads.has(payloadName)) {
+      throw new Error('Duplicate concrete payload type: ' + payloadName)
+    }
+
+    payloads.add(payloadName)
+    const payload = module.expanded(name)
     layout(payload)
 
     const { children } = structure
-    if (children.kind !== 'sequence' || children.arityField === undefined) {
-      continue
+    const arityField =
+      children.kind === 'sequence' ? children.arityField : undefined
+
+    if (arityField !== undefined) {
+      const field =
+        payload.kind === 'object'
+          ? payload.fields.find(field => field.name === arityField)
+          : undefined
+
+      if (field?.shape.kind !== 'array') {
+        throw new Error(`Expected array for child arity: ${name}.${arityField}`)
+      }
     }
 
-    const key = children.arityField
-    const field =
-      payload.kind === 'object'
-        ? payload.fields.find(field => field.name === key)
-        : undefined
-    if (field?.shape.kind !== 'array') {
-      throw new Error(`Expected array for child arity: ${schema.name}.${key}`)
-    }
-  }
+    return { kind, name, payloadName, structure, arityField }
+  })
 
   return { ...module, nodes }
 }

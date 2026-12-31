@@ -725,7 +725,7 @@ test('Kotlin resolves referenced union variants and tags before mapping type nam
   expect(plugin).toContain('discriminator = "kind"')
 })
 
-test('Kotlin requires distinct concrete records for node builder overloads', () => {
+test('node bindings require distinct concrete payload types before selecting a host', () => {
   const structure = { role: 'inline', children: { kind: 'leaf' } } as const
   const payload = { name: 'Message', shape: object({}) }
   const node = (name: string) => ({
@@ -734,14 +734,15 @@ test('Kotlin requires distinct concrete records for node builder overloads', () 
   })
 
   expect(() =>
-    kotlinNodes(
-      'example',
-      nodeModule({
-        first: node('First'),
-        second: node('Second')
-      })
-    )
-  ).toThrow('Duplicate Kotlin payload type: Message')
+    nodeModule({
+      first: node('First'),
+      second: node('Second')
+    })
+  ).toThrow('Duplicate concrete payload type: Message')
+})
+
+test('Kotlin requires a record for each node builder', () => {
+  const structure = { role: 'inline', children: { kind: 'leaf' } } as const
 
   expect(() =>
     kotlinNodes(

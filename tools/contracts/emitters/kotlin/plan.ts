@@ -15,8 +15,7 @@ import {
   type KotlinField,
   type KotlinType,
   constraints,
-  kotlinType,
-  underlying
+  kotlinType
 } from './types.ts'
 
 export type KotlinOptions = {
@@ -88,6 +87,7 @@ export function planKotlin(
 ) {
   const { internal = [], wireTypes = [], spans = [] } = options
   const nodes = 'nodes' in module ? module.nodes : undefined
+  const payloads = new Set(nodes?.map(node => node.payloadName))
   const ids = new Set(options.ids)
   checkBindings(module, ids, spans)
 
@@ -138,7 +138,7 @@ export function planKotlin(
           ...base,
           kind: 'record',
           fields: shape.fields.map(field),
-          payload: false,
+          payload: payloads.has(key),
           companion: options.companions?.[key]
         }
 
@@ -214,26 +214,20 @@ export function planKotlin(
     'type names in ' + pkg
   )
 
-  const bindings = nodes?.map(({ kind, schema, structure }) => {
-    const type = lookup(schema.name)
-    const record = underlying(type)
-    if (record.kind !== 'record') {
-      throw new Error('Expected Kotlin payload record: ' + type.name)
+  const bindings = nodes?.map(
+    ({ kind, name: key, payloadName, structure, arityField }) => {
+      const { name } = lookup(key)
+      const record = lookup(payloadName)
+      if (record.kind !== 'record') {
+        throw new Error('Expected Kotlin payload record: ' + name)
+      }
+
+      const arity =
+        arityField === undefined ? undefined : kotlinIdentifier(arityField)
+
+      return { kind, name, record, structure, arity }
     }
-
-    if (record.payload) {
-      throw new Error('Duplicate Kotlin payload type: ' + record.name)
-    }
-
-    record.payload = true
-    const arityKey =
-      structure.children.kind === 'sequence'
-        ? structure.children.arityField
-        : undefined
-    const arity = record.fields.find(field => field.key === arityKey)?.name
-
-    return { kind, name: type.name, record, structure, arity }
-  })
+  )
 
   return {
     pkg: packageName(pkg),

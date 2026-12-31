@@ -355,7 +355,9 @@ test('child arity must reference a required array after alias resolution', () =>
   const row = (items: ContractShape, arityField = 'when') =>
     nodeModule({
       row: {
-        schema: schema('Row', object({ when: ref('Items') }), [
+        schema: schema('Row', ref('RowAlias'), [
+          { name: 'RowAlias', shape: ref('RowData') },
+          { name: 'RowData', shape: object({ when: ref('Items') }) },
           { name: 'Items', shape: items }
         ]),
         structure: {
@@ -366,9 +368,15 @@ test('child arity must reference a required array after alias resolution', () =>
     })
 
   const list = { kind: 'array', items: { kind: 'string' } } as const
-  expect(kotlinNodes('example', row(list))).toContain(
-    'arity = { it.`when`.size }'
-  )
+  const module = row(list)
+  expect(module.nodes[0]).toMatchObject({
+    kind: 'row',
+    name: 'Row',
+    payloadName: 'RowData',
+    arityField: 'when'
+  })
+
+  expect(kotlinNodes('example', module)).toContain('arity = { it.`when`.size }')
 
   expect(() => row(list, 'missing')).toThrow(
     'Expected array for child arity: Row.missing'

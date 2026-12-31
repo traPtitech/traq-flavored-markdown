@@ -21,7 +21,7 @@ export function emitContractValidators(
 
 export function emitNodeValidators(module: NodeModule, plan: TypeScriptPlan) {
   const names = Object.fromEntries(
-    module.nodes.map(({ kind, schema }) => [schema.name, kind])
+    module.nodes.map(({ kind, name }) => [name, kind])
   )
 
   return sourceFile(
@@ -34,8 +34,7 @@ export function emitNodeValidators(module: NodeModule, plan: TypeScriptPlan) {
     block(
       'export const definitions = Object.freeze({',
       lines(
-        module.nodes.map(({ schema, structure }) => {
-          const name = schema.name
+        module.nodes.map(({ name, structure }) => {
           return `${name}: defineNode({ kind: names.${name}, data: validate${name}, structure: ${quoted(structure)} }),`
         })
       ),
