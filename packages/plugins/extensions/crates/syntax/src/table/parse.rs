@@ -1,4 +1,5 @@
 use super::{Cell, HeaderRow, Row, Table, cells};
+use markdown_extensions_contracts::TableAlignments;
 use markdown_syntax::Interrupt;
 
 use markdown_parser::ParseError;
@@ -25,14 +26,19 @@ pub(super) fn parse(
         return Ok(None);
     }
 
-    let mut children = vec![row(input, first, alignments.len(), true, budget)?];
+    let Ok(alignments) = TableAlignments::try_from(alignments) else {
+        return Ok(None);
+    };
+
+    let width = alignments.as_inner().len();
+    let mut children = vec![row(input, first, width, true, budget)?];
     let mut end = first + 2;
 
     while end < input.lines.end()
         && !input.interrupts(end, Interrupt::BlockBody, budget)?
         && !input.line(end).starts_with("    ")
     {
-        children.push(row(input, end, alignments.len(), false, budget)?);
+        children.push(row(input, end, width, false, budget)?);
         end += 1;
     }
 
