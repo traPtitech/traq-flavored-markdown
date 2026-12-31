@@ -2,7 +2,8 @@ import path from 'node:path'
 
 import { expect, test } from 'bun:test'
 
-import { readGoWorkspace, validateGoOwnership } from './go-workspace.ts'
+import { validateGoOwnership } from './checks/go-boundaries.ts'
+import { readGoWorkspace } from './go-workspace.ts'
 import { withTempDirectory } from './infrastructure/temp-directory.ts'
 
 const repository = 'github.com/traPtitech/traq-flavored-markdown'
@@ -41,13 +42,13 @@ test('Go package ownership follows imports inside the shared module', async () =
 
     await source(sdk, plugin)
     await expect(validateGoOwnership(root)).rejects.toThrow(
-      'upward Go dependency'
+      'disallowed owner dependency'
     )
 
     await source(sdk)
     await source(core, sdk)
     await expect(validateGoOwnership(root)).rejects.toThrow(
-      'upward Go dependency'
+      'disallowed owner dependency'
     )
   })
 })

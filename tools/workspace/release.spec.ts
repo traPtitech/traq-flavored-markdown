@@ -122,7 +122,7 @@ test('workspace validation identifies mismatched versions and dependency section
   extraPeer.packages['plugin-commonmark'].peerDependencies![names.sdk] = '0.1.0'
 
   expect(() => validateWorkspace(extraPeer, '0.1.0')).toThrow(
-    'upward npm dependency sdk'
+    'disallowed owner dependency sdk'
   )
 })
 

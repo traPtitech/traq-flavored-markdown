@@ -7,7 +7,7 @@ import {
   parseJson
 } from '../../infrastructure/json.ts'
 import { owners, workspaceOwners } from '../descriptor.ts'
-import { validateModules } from '../policy.ts'
+import { workspaceModuleGraph } from '../module-graph.ts'
 
 export function validateKotlinModules(value: unknown) {
   const modules = jsonArray(value, 'Kotlin modules').map(input => {
@@ -31,19 +31,7 @@ export function validateKotlinModules(value: unknown) {
     throw new Error('No production Kotlin modules found')
   }
 
-  const names = new Set(modules.map(module => module.name))
-
-  for (const module of modules) {
-    for (const dependency of module.dependencies) {
-      if (!names.has(dependency)) {
-        throw new Error(
-          module.name + ': unknown Kotlin dependency ' + dependency
-        )
-      }
-    }
-  }
-
-  return validateModules(modules, false)
+  return workspaceModuleGraph(modules)
 }
 
 if (import.meta.main) {

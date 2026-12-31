@@ -9,16 +9,16 @@ import {
   parseJson
 } from '../../infrastructure/json.ts'
 import { crateRestrictions } from '../crate-policy.ts'
-import { validateGoOwnership } from '../go-workspace.ts'
 import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
+import type { WorkspaceModule } from '../module-graph.ts'
 import { readNpmPackageGraph } from '../package-graph.ts'
 import { packageOwner, sdkRoot } from '../paths.ts'
+import { validateGoOwnership } from './go-boundaries.ts'
 import {
-  type WorkspaceModule,
   cargoDependencies,
   validateCapabilities,
-  validateModules
-} from '../policy.ts'
+  validateCrateDependencies
+} from './rust-dependencies.ts'
 
 await readNpmPackageGraph()
 
@@ -63,7 +63,7 @@ for (const value of packages) {
   })
 }
 
-validateModules(modules, false)
+validateCrateDependencies(modules)
 
 // Resolve each root separately so other workspace members cannot enable its optional dependencies.
 for (const name of Object.keys(crateRestrictions)) {

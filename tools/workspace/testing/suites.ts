@@ -56,7 +56,7 @@ export const suites = {
       'packages/runtimes/traq/scripts/wasm/compile.spec.ts',
       'packages/profiles/traq/scripts/recipes.spec.ts',
       'tools/workspace/{build,checks,generation,infrastructure,testing,release}/**/*.spec.ts',
-      'tools/workspace/{package-graph,release,policy,toolchains}.spec.ts',
+      'tools/workspace/{package-graph,release,toolchains}.spec.ts',
       'tools/contracts/tests/{contract-fields,generation,groups,ir,manifest,output-manifest,source,wire}.spec.ts'
     ],
     exclude: ['tools/workspace/testing/bindings.spec.ts']

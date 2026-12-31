@@ -2,15 +2,8 @@ import {
   buildDependencies,
   contractExporters,
   crateRestrictions
-} from './crate-policy.ts'
-import { dependencyGraph } from './dependency-graph.ts'
-import { type WorkspaceOwner, allowsOwner } from './descriptor.ts'
-
-export type WorkspaceModule = {
-  name: string
-  owner: WorkspaceOwner
-  dependencies: readonly string[]
-}
+} from '../crate-policy.ts'
+import { type WorkspaceModule, workspaceModuleGraph } from '../module-graph.ts'
 
 export function cargoDependencies(
   crate: string,
@@ -55,49 +48,18 @@ export function cargoDependencies(
   return normal
 }
 
-/** Check actual module edges and transitive capabilities against explicit policy. */
-export function validateModules(
-  modules: readonly WorkspaceModule[],
-  checkTransitiveCapabilities = true
-) {
-  const byName = new Map(modules.map(module => [module.name, module]))
+export function validateCrateDependencies(crates: readonly WorkspaceModule[]) {
+  const names = new Set(crates.map(crate => crate.name))
+  const modules = crates.map(crate => ({
+    ...crate,
+    dependencies: crate.dependencies.filter(name => names.has(name))
+  }))
 
-  const graph = dependencyGraph(
-    modules.map(
-      module =>
-        [
-          module.name,
-          module.dependencies.filter(dependency => byName.has(dependency))
-        ] as const
-    )
-  )
+  workspaceModuleGraph(modules)
 
-  for (const module of modules) {
-    const dependencies =
-      graph.dependencies.get(module.name) ?? new Set<string>()
-
-    for (const name of dependencies) {
-      const destination = byName.get(name)
-      if (!destination) throw new Error(`Unknown workspace dependency: ${name}`)
-
-      if (!allowsOwner(module.owner, destination.owner)) {
-        throw new Error(`${module.name}: disallowed owner dependency ${name}`)
-      }
-    }
-
-    validateCapabilities(module.name, dependencies)
-    if (!checkTransitiveCapabilities) continue
-
-    for (const forbidden of crateRestrictions[module.name] ?? []) {
-      if (graph.allows(module.name, forbidden)) {
-        throw new Error(
-          `${module.name}: disallowed capability dependency ${forbidden}`
-        )
-      }
-    }
+  for (const crate of modules) {
+    validateCapabilities(crate.name, new Set(crate.dependencies))
   }
-
-  return graph
 }
 
 export function validateCapabilities(

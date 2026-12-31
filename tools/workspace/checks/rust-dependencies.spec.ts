@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
 
-import { crateRestrictions } from './crate-policy.ts'
+import { crateRestrictions } from '../crate-policy.ts'
+import type { WorkspaceModule } from '../module-graph.ts'
 import {
-  type WorkspaceModule,
   cargoDependencies,
   validateCapabilities,
-  validateModules
-} from './policy.ts'
+  validateCrateDependencies
+} from './rust-dependencies.ts'
 
 test('wire layout generation is isolated from runtime capability checks', () => {
   const nodes = { name: 'traq-markdown-nodes', kind: 'build', optional: false }
@@ -118,7 +118,9 @@ function expectRejectedCoreDependency(
   }
   const message = name + ': disallowed capability dependency ' + forbidden
 
-  expect(() => validateModules([dependent, dependency], false)).toThrow(message)
+  expect(() => validateCrateDependencies([dependent, dependency])).toThrow(
+    message
+  )
   expect(() => validateCapabilities(name, new Set([forbidden]))).toThrow(
     message
   )
@@ -171,7 +173,7 @@ test('profiles and runtimes can compose grammars from parser rules', () => {
     ['markdown-runtime-abi-wasm', 'protocol']
   ] as const) {
     expect(() =>
-      validateModules([
+      validateCrateDependencies([
         { name, owner, dependencies: [grammar.name] },
         grammar,
         {
@@ -206,7 +208,7 @@ test('native runtimes combine grammar and output without a protocol dependency',
     ['markdown-standard-runtime', 'runtime-standard']
   ] as const) {
     expect(() =>
-      validateModules([
+      validateCrateDependencies([
         { name, owner, dependencies: ['markdown-grammar', 'markdown-output'] },
         {
           name: 'markdown-grammar',
@@ -241,19 +243,10 @@ test('native runtimes combine grammar and output without a protocol dependency',
 
 test('the native traQ entry point rejects transitive dependencies on wire types', () => {
   expect(() =>
-    validateModules([
-      {
-        name: 'traq-markdown',
-        owner: 'runtime-traq',
-        dependencies: ['traq-markdown-grammar']
-      },
-      {
-        name: 'traq-markdown-grammar',
-        owner: 'profile-traq',
-        dependencies: ['markdown-runtime-wire']
-      },
-      { name: 'markdown-runtime-wire', owner: 'protocol', dependencies: [] }
-    ])
+    validateCapabilities(
+      'traq-markdown',
+      new Set(['traq-markdown-grammar', 'markdown-runtime-wire'])
+    )
   ).toThrow(
     'traq-markdown: disallowed capability dependency markdown-runtime-wire'
   )
@@ -266,20 +259,17 @@ test('profiles stay independent of protocol crates', () => {
     'profile-traq'
   ] as const) {
     expect(() =>
-      validateModules(
-        [
-          { name: 'profile', owner, dependencies: ['markdown-runtime-wire'] },
-          { name: 'markdown-runtime-wire', owner: 'protocol', dependencies: [] }
-        ],
-        false
-      )
+      validateCrateDependencies([
+        { name: 'profile', owner, dependencies: ['markdown-runtime-wire'] },
+        { name: 'markdown-runtime-wire', owner: 'protocol', dependencies: [] }
+      ])
     ).toThrow('disallowed owner dependency markdown-runtime-wire')
   }
 })
 
 test('owner permissions and selected-root capabilities are independent policies', () => {
   expect(() =>
-    validateModules([
+    validateCrateDependencies([
       {
         name: 'markdown-ast',
         owner: 'core',
@@ -309,7 +299,9 @@ test('owner permissions and selected-root capabilities are independent policies'
     })
   )
 
-  expect(() => validateModules([processing, grammar, ...engines])).not.toThrow()
+  expect(() =>
+    validateCrateDependencies([processing, grammar, ...engines])
+  ).not.toThrow()
 
   for (const [module, forbidden] of [
     [processing, grammar],
@@ -340,10 +332,12 @@ test('extensions and traQ can reuse CommonMark rules and contracts in one direct
       dependencies: []
     }))
 
-    expect(() => validateModules([syntax, ...commonmark])).not.toThrow()
+    expect(() =>
+      validateCrateDependencies([syntax, ...commonmark])
+    ).not.toThrow()
 
     expect(() =>
-      validateModules([
+      validateCrateDependencies([
         { ...syntax, dependencies: [] },
         {
           name: 'markdown-commonmark-syntax',

@@ -23,7 +23,12 @@ export function dependencyOrder<Name extends string>(
     if (visited.has(name)) return
 
     const required = dependencies.get(name)
-    if (!required) throw new Error(`Unknown ${kind}: ${name}`)
+    if (!required) {
+      const source = [...active].at(-1)
+      throw new Error(
+        `Unknown ${kind}: ${name}` + (source ? ` required by ${source}` : '')
+      )
+    }
 
     active.add(name)
 

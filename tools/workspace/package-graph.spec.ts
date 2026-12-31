@@ -87,7 +87,9 @@ test('only the traQ editor adapter connects editing and profile policy', async (
       [changed[dependency].name]: '0.1.7'
     }
 
-    expect(() => npmPackageGraph(changed)).toThrow('upward npm dependency')
+    expect(() => npmPackageGraph(changed)).toThrow(
+      'disallowed owner dependency'
+    )
   }
 })
 
@@ -120,7 +122,7 @@ test('workspace graph catches cycles and runtime coupling', async () => {
     '@traq-flavored-markdown/plugin-commonmark': '0.1.7'
   }
 
-  expect(() => npmPackageGraph(upward)).toThrow('upward npm dependency')
+  expect(() => npmPackageGraph(upward)).toThrow('disallowed owner dependency')
 
   expect(() =>
     dependencyGraph<string>([
