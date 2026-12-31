@@ -95,7 +95,10 @@ fn heading_selection_controls_both_atx_and_setext_but_not_thematic_breaks() {
             let document = parser.parse(source).unwrap();
             assert_eq!(document.children().count(), 1);
             let node = document.children().next().unwrap();
-            assert_eq!(node.payload::<Heading>().unwrap().level, expected);
+            assert_eq!(
+                node.payload::<Heading>().unwrap().level.into_inner(),
+                expected
+            );
         }
 
         builder.remove(&registered).unwrap();

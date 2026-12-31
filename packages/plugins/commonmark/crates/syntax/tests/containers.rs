@@ -389,7 +389,14 @@ fn list_delimiters_group_siblings_independently_of_their_numbers() {
         (1, 3, OrderedDelimiter::Parenthesis, 1),
     ] {
         let list = lists[index].payload::<List>().unwrap();
-        assert_eq!(list.kind, ListKind::Ordered { start, delimiter });
+        assert_eq!(
+            list.kind,
+            ListKind::Ordered {
+                start: start.try_into().unwrap(),
+                delimiter
+            }
+        );
+
         assert_eq!(lists[index].children().count(), count);
     }
 

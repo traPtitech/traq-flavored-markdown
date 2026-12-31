@@ -1,4 +1,4 @@
-use markdown_commonmark_contracts::{BulletMarker, ListKind, OrderedDelimiter};
+use markdown_commonmark_contracts::{BulletMarker, ListKind, OrderedDelimiter, OrderedListStart};
 use std::ops::Range;
 
 pub(super) struct ListMarker {
@@ -45,10 +45,10 @@ impl ListMarker {
     }
 
     pub fn can_interrupt_paragraph(&self) -> bool {
-        matches!(
-            self.kind,
-            ListKind::Bullet { .. } | ListKind::Ordered { start: 1, .. }
-        )
+        match self.kind {
+            ListKind::Bullet { .. } => true,
+            ListKind::Ordered { start, .. } => start.into_inner() == 1,
+        }
     }
 
     pub fn same_list(&self, other: &Self) -> bool {
@@ -75,7 +75,7 @@ fn parse_kind(text: &str) -> Option<(ListKind, usize)> {
                 _ => return None,
             };
 
-            let start = text[..digits].parse().ok()?;
+            let start = OrderedListStart::try_from(text[..digits].parse::<u32>().ok()?).ok()?;
             return Some((ListKind::Ordered { start, delimiter }, digits + 1));
         }
         _ => return None,

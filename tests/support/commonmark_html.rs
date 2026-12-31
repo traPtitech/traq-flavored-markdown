@@ -54,6 +54,7 @@ fn render_node(node: Node<'_>, tight: bool) -> String {
             format!("<p>{}</p>\n", nested())
         }
     } else if let Some(Heading { level }) = node.payload::<Heading>() {
+        let level = level.into_inner();
         format!("<h{level}>{}</h{level}>\n", nested())
     } else if node.payload::<Blockquote>().is_some() {
         format!("<blockquote>\n{}</blockquote>\n", nested())
@@ -61,8 +62,8 @@ fn render_node(node: Node<'_>, tight: bool) -> String {
         let (tag, start) = match list.kind {
             ListKind::Ordered { start, .. } => (
                 "ol",
-                if start != 1 {
-                    format!(" start=\"{start}\"")
+                if start.into_inner() != 1 {
+                    format!(" start=\"{}\"", start.into_inner())
                 } else {
                     String::new()
                 },

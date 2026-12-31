@@ -1,3 +1,4 @@
+use markdown_commonmark_contracts::HeadingLevel;
 use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
 use markdown_parser::rules::block::{BlockInput, LineIndex};
@@ -27,7 +28,7 @@ pub(super) fn ascii_space(ch: char) -> bool {
     matches!(ch, ' ' | '\t' | '\n' | '\r')
 }
 
-pub(super) fn underline(line: &str) -> Option<u8> {
+pub(super) fn underline(line: &str) -> Option<HeadingLevel> {
     if line.starts_with("    ") || line.starts_with('\t') {
         return None;
     }
@@ -35,11 +36,20 @@ pub(super) fn underline(line: &str) -> Option<u8> {
     let line = line.trim_matches(ascii_space);
     let marker = *line.as_bytes().first()?;
 
-    (matches!(marker, b'=' | b'-') && line.bytes().all(|b| b == marker))
-        .then_some(if marker == b'=' { 1 } else { 2 })
+    let level = match marker {
+        b'=' => 1,
+        b'-' => 2,
+        _ => return None,
+    };
+
+    if !line.bytes().all(|b| b == marker) {
+        return None;
+    }
+
+    HeadingLevel::try_from(level).ok()
 }
 
-pub(super) fn heading(line: &str) -> Option<(u8, usize)> {
+pub(super) fn heading(line: &str) -> Option<(HeadingLevel, usize)> {
     let indent = line.len() - line.trim_start_matches(' ').len();
 
     if indent > 3 {
@@ -47,17 +57,21 @@ pub(super) fn heading(line: &str) -> Option<(u8, usize)> {
     }
 
     let line = &line[indent..];
-    let level = line.bytes().take_while(|b| *b == b'#').count();
-    let valid_level = (1..=6).contains(&level);
-    let has_separator = line.len() == level || line[level..].starts_with([' ', '\t']);
+    if !line.starts_with('#') {
+        return None;
+    }
 
-    if !valid_level || !has_separator {
+    let width = line.bytes().take_while(|b| *b == b'#').count();
+    let level = HeadingLevel::try_from(u8::try_from(width).ok()?).ok()?;
+    let rest = &line[width..];
+
+    if !rest.is_empty() && !rest.starts_with([' ', '\t']) {
         return None;
     }
 
     Some((
-        level as u8,
-        indent + level + line[level..].len() - line[level..].trim_start_matches([' ', '\t']).len(),
+        level,
+        indent + line.len() - rest.trim_start_matches([' ', '\t']).len(),
     ))
 }
 

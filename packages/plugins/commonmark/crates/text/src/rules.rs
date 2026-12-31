@@ -56,7 +56,7 @@ pub(crate) fn register(plugin: &mut RenderPlugin, options: Options) -> Result<()
 
             match list.kind {
                 ListKind::Ordered { start, .. } => {
-                    let number = u64::from(start) + index as u64;
+                    let number = u64::from(start.into_inner()) + index as u64;
                     output.push(&format!("{number}."))?;
                 }
                 ListKind::Bullet { .. } => output.push("•")?,

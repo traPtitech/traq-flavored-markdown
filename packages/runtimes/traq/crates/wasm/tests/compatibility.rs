@@ -1,7 +1,7 @@
 #![cfg(feature = "contracts")]
 
 use markdown_ast::{DocumentBuilder, NodeInput, Span};
-use markdown_commonmark_contracts::{Heading, Text};
+use markdown_commonmark_contracts::{Heading, HeadingLevel, Text};
 use markdown_definitions::WireTypeKey;
 use serde_json::{Value, json};
 use traq_markdown_grammar::{Document, ParseError, Preset};
@@ -141,15 +141,7 @@ fn edited_grammar_matches_native_builder_and_shared_host_fixture() {
 
 #[test]
 fn native_semantic_validation_is_applied_at_both_codec_boundaries() {
-    let document = DocumentBuilder::from_nodes(
-        "x".into(),
-        vec![NodeInput::leaf(
-            Span { start: 0, end: 1 },
-            Heading { level: 7 },
-        )],
-    );
-
-    assert!(document.finish().is_err());
+    assert!(HeadingLevel::try_from(7).is_err());
 
     let json = serde_json::json!({"source":"x", "children":[{
         "kind":Heading::wire_key(),"span":{"start":0,"end":1},"data":{"level":7}
