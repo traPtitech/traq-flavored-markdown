@@ -3,7 +3,12 @@ import { type ContractModule } from '../../model/module.ts'
 import type { NodeModule } from '../../model/nodes.ts'
 import { lines, sourceFile } from '../source.ts'
 import { kotlinInitializers } from './defaults.ts'
-import { checkKotlinNames, propertyName, typeName } from './names.ts'
+import {
+  checkKotlinNames,
+  kotlinIdentifier,
+  packageName,
+  typeName
+} from './names.ts'
 import { children, payloadFields } from './payload.ts'
 import {
   type KotlinField,
@@ -93,7 +98,7 @@ function emitKotlin(
 
   function mappedField(field: ContractField): KotlinField {
     return {
-      name: propertyName(field.name),
+      name: kotlinIdentifier(field.name),
       required: field.required,
       shape: mapped(field.shape),
       initializer: initializer(field)
@@ -171,7 +176,7 @@ function emitKotlin(
       '// Generated from Rust contracts. Do not edit.',
       spans.length > 0 &&
         '@file:kotlinx.serialization.UseSerializers(SpanSerializer::class)',
-      'package jp.traq.markdown.' + pkg
+      'package ' + packageName(pkg)
     ),
     lines(
       spans.length > 0 && 'import jp.traq.markdown.core.Span',
@@ -216,7 +221,7 @@ function emitKotlin(
             indent(indent(`payload = ${fields},`)),
             structure.parents &&
               `        parents = listOf(${structure.parents.map(quote).join(', ')}),`,
-            arity && `        arity = { it.${propertyName(arity)}.size },`,
+            arity && `        arity = { it.${kotlinIdentifier(arity)}.size },`,
             '    ),'
           )
         }),

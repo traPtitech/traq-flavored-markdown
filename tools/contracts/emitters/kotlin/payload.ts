@@ -1,7 +1,7 @@
 import { type Shape } from '../../model/schema.ts'
 import type { NodeStructure } from '../../model/structure.ts'
 import { lines } from '../source.ts'
-import { enumName, propertyName, typeName, variantClass } from './names.ts'
+import { enumName, kotlinIdentifier, typeName, variantClass } from './names.ts'
 import { indent, quote } from './types.ts'
 
 export function children(rule: NodeStructure['children']): string {
@@ -53,11 +53,11 @@ export function payloadFields(
       if (!fields.length) return `singleton(${name})`
       if (fields.length === 1 && !name.includes('.')) {
         const field = fields[0]!
-        return `immutableRecord(${quote(field.name)}, ${name}::${propertyName(field.name)}, ${payloadFields(field.shape)}, ::${name})`
+        return `immutableRecord(${quote(field.name)}, ${name}::${kotlinIdentifier(field.name)}, ${payloadFields(field.shape)}, ::${name})`
       }
 
       const args = fields
-        .map(f => `${propertyName(f.name)} = it[${f.name}Field]`)
+        .map(f => `${kotlinIdentifier(f.name)} = it[${f.name}Field]`)
         .join(', ')
       return lines(
         `record<${name}>(immutable = true) {`,
@@ -65,7 +65,7 @@ export function payloadFields(
           lines(
             fields.map(
               f =>
-                `val ${f.name}Field = field(${quote(f.name)}, ${name}::${propertyName(f.name)}, ${payloadFields(f.shape)})`
+                `val ${f.name}Field = field(${quote(f.name)}, ${name}::${kotlinIdentifier(f.name)}, ${payloadFields(f.shape)})`
             ),
             `construct { ${name}(${args}) }`
           )

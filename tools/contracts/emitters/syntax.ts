@@ -1,7 +1,7 @@
 import type { SyntaxContract } from '../model/syntax.ts'
 import { GoNames, fieldName } from './go/names.ts'
 import { goFile, goFragment } from './go/types.ts'
-import { enumName, propertyName } from './kotlin/names.ts'
+import { enumName, kotlinIdentifier, packageName } from './kotlin/names.ts'
 import { indent, quote } from './kotlin/types.ts'
 import { block, lines, quoted, sections, sourceFile } from './source.ts'
 
@@ -37,7 +37,7 @@ function typescriptSyntax(plugins: Plugins) {
           `readonly variant?: (typeof ${choices})[keyof typeof ${choices}]`
         ),
         block(
-          `function ${member}({ delimiter }: ${name}Options = {}): ${name}Plugin {`,
+          `function ${member}Factory({ delimiter }: ${name}Options = {}): ${name}Plugin {`,
           sections(
             `if (delimiter === undefined) return ${base}`,
             block(
@@ -52,7 +52,9 @@ function typescriptSyntax(plugins: Plugins) {
     block(
       'export const syntax = Object.freeze({',
       plugins.map(({ member, key, delimiters }) =>
-        delimiters ? `${member},` : `${member}: definePlugin(${quoted(key)}),`
+        delimiters
+          ? `${member}: ${member}Factory,`
+          : `${member}: definePlugin(${quoted(key)}),`
       ),
       '})'
     )
@@ -107,7 +109,7 @@ function goSyntax(group: string, plugins: Plugins) {
 
 function kotlinSyntax(group: string, plugins: Plugins) {
   return sourceFile(
-    lines(header, 'package jp.traq.markdown.plugins.' + group),
+    lines(header, 'package ' + packageName('plugins.' + group)),
     'import jp.traq.markdown.core.grammar.Plugin',
     plugins.map(({ member, delimiters }) => {
       if (!delimiters) return
@@ -146,7 +148,7 @@ function kotlinSyntax(group: string, plugins: Plugins) {
 
           const options = fieldName(member) + 'Options'
           return indent(
-            `fun ${propertyName(member)}(options: ${options} = ${options}()): Plugin = Plugin(${quote(key)}, options.delimiter?.variant)`
+            `fun ${kotlinIdentifier(member)}(options: ${options} = ${options}()): Plugin = Plugin(${quote(key)}, options.delimiter?.variant)`
           )
         })
       )

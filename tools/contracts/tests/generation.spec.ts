@@ -65,20 +65,35 @@ test('spoiler delimiters map typed choices to the same portable variants', () =>
   }
 })
 
-test('Kotlin escapes keyword plugin factories and preserves their keys', () => {
-  const { kotlin } = pluginSyntax(
+test('plugin factories keep their keys when names collide with host identifiers', async () => {
+  const choices = [{ marker: '?', variant: 'question' }]
+  const { typescript, kotlin } = pluginSyntax(
     parseSyntax(
       {
-        group: 'example',
-        members: ['when'],
-        delimiters: { when: [{ marker: '?', variant: 'question' }] }
+        group: 'when',
+        members: ['class', 'syntax', 'define'],
+        delimiters: { class: choices, syntax: choices, define: choices }
       },
-      'example'
+      'when'
     )
   )
 
-  expect(kotlin).toContain('fun `when`(options: WhenOptions')
-  expect(kotlin).toContain('Plugin("example/when",')
+  expect(kotlin).toContain('package jp.traq.markdown.plugins.`when`')
+  expect(kotlin).toContain('fun `class`(options: ClassOptions')
+  expect(kotlin).toContain('Plugin("when/class",')
+
+  const generated = await loadGeneratedModule(typescript)
+  const syntax = generated.syntax as Record<
+    'class' | 'syntax' | 'define',
+    (options?: { delimiter: string }) => unknown
+  >
+  expect(syntax.class({ delimiter: '?' })).toEqual({
+    plugin: 'when/class',
+    variant: 'question'
+  })
+
+  expect(syntax.syntax()).toEqual({ plugin: 'when/syntax' })
+  expect(syntax.define()).toEqual({ plugin: 'when/define' })
 })
 
 test('public CommonMark declarations preserve syntax order and host naming', () => {

@@ -4,9 +4,13 @@ const keywords = new Set(
   )
 )
 
-export function propertyName(name: string) {
+export function packageName(path: string) {
+  return 'jp.traq.markdown.' + path.split('.').map(kotlinIdentifier).join('.')
+}
+
+export function kotlinIdentifier(name: string) {
   if (!/^[a-z][a-zA-Z0-9_]*$/.test(name)) {
-    throw new Error('Invalid Kotlin field: ' + name)
+    throw new Error('Invalid Kotlin identifier: ' + name)
   }
 
   return keywords.has(name) ? '`' + name + '`' : name
