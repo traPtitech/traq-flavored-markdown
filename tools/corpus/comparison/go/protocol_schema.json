@@ -366,7 +366,9 @@
             }
           },
           "allowUnknown": false
-        }
+        },
+        "keys": [],
+        "optionalKeys": ["render", "inline", "plainText"]
       }
     },
     "allowUnknown": false

@@ -20,9 +20,6 @@ export const frontendProfileIds = ['render', 'inline'] as const
 const profileSchema = enumeration('ProfileId', profileIds)
 export type ProfileId = Infer<typeof profileSchema>
 
-const isProfileId = (value: unknown): value is ProfileId =>
-  profileIds.some(profile => profile === value)
-
 export const byProfile = <T>(
   create: (profile: ProfileId) => T
 ): Record<ProfileId, T> => {
@@ -110,20 +107,13 @@ export type ProfileResult = Infer<typeof profileResultSchema>
 const workerResultsSchema = object('WorkerResults', {
   runId: nonempty,
   corpusSha256: digest,
-  results: record(profileResultSchema)
+  results: keyedRecord(profileResultSchema, [], profileIds)
 })
 
 type WorkerResults = Infer<typeof workerResultsSchema>
 
-export const parseWorkerResults = (value: unknown): WorkerResults => {
-  const result = parse(workerResultsSchema, value)
-
-  for (const key of Object.keys(result.results)) {
-    if (!isProfileId(key)) throw new Error(`Invalid profile: ${key}`)
-  }
-
-  return result
-}
+export const parseWorkerResults = (value: unknown): WorkerResults =>
+  parse(workerResultsSchema, value)
 
 const revisionSchema = object('Revision', {
   label: nonempty,
