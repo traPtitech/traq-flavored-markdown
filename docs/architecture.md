@@ -364,6 +364,9 @@ Standalone core and plugin export commands live in `tools/contracts/cli`.
 The Rust exporter preserves field requirements, defaults and nullable types.
 [`tools/contracts/model`](../tools/contracts/model/schema.ts) resolves references
 and checks defaults against the resulting shapes before emitting bindings.
+Each resolved field carries its expanded shape and one presence rule
+(required, optional or defaulted). Emitters retain the declared shape for
+naming references and use the resolved field for omission and validation.
 Emitters use the declared name for public types. `resolveType` follows aliases to
 inspect a constraint or choose a host representation while preserving nested
 references. `expanded` resolves the entire shape for wire layout and validation.
@@ -381,8 +384,8 @@ array used for child arity. Emitters apply their language's naming rules to
 these bindings.
 
 The [TypeScript planner](../tools/contracts/emitters/typescript/plan.ts) derives
-each type expression, runtime check and editor metadata together. References and
-nullable wrappers carry the underlying enum values and array bounds forward.
+type expressions and runtime checks from declarations. It reads enum values
+and array bounds for the editor from expanded shapes, including nullable aliases.
 Validators follow dependency order and public types follow declaration order.
 
 The [Go planner](../tools/contracts/emitters/go/plan.ts) chooses declaration

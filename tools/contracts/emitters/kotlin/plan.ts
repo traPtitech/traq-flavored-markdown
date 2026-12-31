@@ -116,7 +116,7 @@ export function planKotlin(
       key: input.name,
       name,
       type,
-      initializer: initializer(input, type),
+      initializer: initializer(module.field(input), type),
       checks: constraints(name, input.shape, imports)
     }
   }

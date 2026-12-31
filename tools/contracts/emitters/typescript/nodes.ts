@@ -24,7 +24,7 @@ export function typescriptNodes(module: NodeModule) {
       )
     }
 
-    if (arrayFields?.length) {
+    if (arrayFields.length) {
       const fields = arrayFields.map(
         ({ name, bounds }) =>
           `${propertyKey(name)}: Object.freeze(${quoted(bounds)})`

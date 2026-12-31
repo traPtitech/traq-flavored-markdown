@@ -1,15 +1,36 @@
 import type { ContractShape } from '../../model/ir.ts'
 import type { ContractModule } from '../../model/module.ts'
+import type { Shape } from '../../model/schema.ts'
 import { block, lines, quoted, sections } from '../source.ts'
 import { propertyKey } from './names.ts'
 
-type Bounds = { minItems?: number; maxItems?: number }
-type Expression = {
-  type: string
-  check: string
-  values?: readonly string[]
-  bounds?: Bounds
-  arrayFields?: { name: string; bounds: Bounds }[]
+type Expression = { type: string; check: string }
+
+function nonNullable(shape: Shape) {
+  while (shape.kind === 'nullable') shape = shape.inner
+  return shape
+}
+
+function editorMetadata(shape: Shape) {
+  const value = nonNullable(shape)
+  const arrayFields = []
+
+  if (value.kind === 'object') {
+    for (const field of value.fields) {
+      const type = nonNullable(field.shape)
+      if (type.kind !== 'array') continue
+
+      const { minItems, maxItems } = type
+      if (minItems !== undefined || maxItems !== undefined) {
+        arrayFields.push({ name: field.name, bounds: { minItems, maxItems } })
+      }
+    }
+  }
+
+  return {
+    values: value.kind === 'enum' ? value.values : undefined,
+    arrayFields
+  }
 }
 
 function description(text?: string): string {
@@ -72,7 +93,6 @@ export function planTypeScript(module: ContractModule) {
     switch (shape.kind) {
       case 'reference':
         return {
-          ...lookup(shape.name),
           type: shape.name,
           check: 'validate' + shape.name
         }
@@ -103,8 +123,7 @@ export function planTypeScript(module: ContractModule) {
         const values = shape.values.map(value => quoted(value))
         return {
           type: values.join(' | '),
-          check: `oneOf(${values.join(',')})`,
-          values: shape.values
+          check: `oneOf(${values.join(',')})`
         }
       }
 
@@ -125,7 +144,6 @@ export function planTypeScript(module: ContractModule) {
       case 'nullable': {
         const inner = expression(shape.inner)
         return {
-          ...inner,
           type: inner.type + ' | null',
           check: `nullable(${inner.check})`
         }
@@ -144,8 +162,7 @@ export function planTypeScript(module: ContractModule) {
 
         return {
           type: `${builtin('Array')}<${item.type}>`,
-          check: `arrayOf(${args.join(', ')})`,
-          ...(bounded && { bounds: { minItems, maxItems } })
+          check: `arrayOf(${args.join(', ')})`
         }
       }
 
@@ -153,20 +170,19 @@ export function planTypeScript(module: ContractModule) {
         const properties: string[] = []
         const required: string[] = []
         const optional: string[] = []
-        const arrayFields = []
 
         for (const field of shape.fields) {
           const { name } = field
+          const requiredField = module.field(field).presence.kind === 'required'
           const value = expression(field.shape)
           properties.push(
             lines(
               description(field.description),
-              `${quoted(name)}${field.required ? '' : '?'}: ${value.type};`
+              `${quoted(name)}${requiredField ? '' : '?'}: ${value.type};`
             )
           )
-          const checks = field.required ? required : optional
+          const checks = requiredField ? required : optional
           checks.push(`${propertyKey(name)}:${value.check}`)
-          if (value.bounds) arrayFields.push({ name, bounds: value.bounds })
         }
 
         const args = [required]
@@ -179,8 +195,7 @@ export function planTypeScript(module: ContractModule) {
           check:
             'recordOf(' +
             args.map(group => '{' + group.join(',') + '}').join(',') +
-            ')',
-          arrayFields
+            ')'
         }
       }
     }
@@ -194,7 +209,8 @@ export function planTypeScript(module: ContractModule) {
   const declarations = [...module.definitions.values()].map(definition => ({
     name: definition.name,
     doc: description(definition.description),
-    ...lookup(definition.name)
+    ...lookup(definition.name),
+    ...editorMetadata(module.expanded(definition.name))
   }))
 
   return { declarations, validators: expressions }

@@ -212,7 +212,7 @@ test('generated optional TypeScript guards enforce every exported payload shape'
     expect(check(null)).toBeFalsy()
 
     for (const field of payload.fields) {
-      if (!field.required) continue
+      if (field.presence.kind !== 'required') continue
 
       const missing = { ...valid }
       delete missing[field.name]

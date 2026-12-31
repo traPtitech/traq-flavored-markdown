@@ -74,7 +74,7 @@ export function validateDefault(
         const at = path + '.' + field.name
         if (remaining.delete(field.name)) {
           validateDefault(field.shape, input[field.name], at)
-        } else if (field.required) {
+        } else if (field.presence.kind === 'required') {
           invalid(at)
         }
       }

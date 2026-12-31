@@ -1,15 +1,21 @@
 import { validateDefault } from './defaults.ts'
 import { invalid } from './input.ts'
-import type {
-  ContractDefinition,
-  ContractField,
-  ContractShape,
-  ResolvedSchema,
-  ScalarShape
+import {
+  type ContractDefinition,
+  type ContractField,
+  type ContractShape,
+  type ResolvedSchema,
+  type ScalarShape,
+  fieldPresence
 } from './ir.ts'
 
-type FieldShape = Omit<ContractField, 'shape'> & { shape: Shape }
-type ObjectShape = { kind: 'object'; fields: FieldShape[] }
+export type ResolvedField = {
+  name: string
+  presence: ReturnType<typeof fieldPresence>
+  shape: Shape
+}
+
+type ObjectShape = { kind: 'object'; fields: ResolvedField[] }
 type Union = Extract<ContractShape, { kind: 'union' }>
 
 type TaggedVariant = {
@@ -28,7 +34,7 @@ export type Shape = (
   | ObjectShape
   | {
       kind: 'union'
-      variants: { tag: string; object: ObjectShape; fields: FieldShape[] }[]
+      variants: { tag: string; object: ObjectShape; fields: ResolvedField[] }[]
       discriminator: string
     }
 ) & { name?: string }
@@ -46,6 +52,7 @@ export function resolveDeclarations(
   path?: string
 ) {
   const resolved = new Map<string, Resolution>()
+  const fields = new Map<ContractField, ResolvedField>()
   const unions = new Map<Union, TaggedVariant[]>()
   const active = new Set<string>()
 
@@ -103,7 +110,7 @@ export function resolveDeclarations(
       const field = literals[0]
       if (
         literals.length !== 1 ||
-        !field?.required ||
+        field?.presence.kind !== 'required' ||
         field.name !== union.discriminator ||
         field.shape.kind !== 'literal'
       ) {
@@ -141,7 +148,14 @@ export function resolveDeclarations(
               validateDefault(resolved, field.default, fieldPath + '.default')
             }
 
-            return { ...field, shape: resolved }
+            const result = {
+              name: field.name,
+              presence: fieldPresence(field),
+              shape: resolved
+            }
+
+            fields.set(field, result)
+            return result
           })
         }
       case 'union':
@@ -164,6 +178,11 @@ export function resolveDeclarations(
     dependencyOrder: [...resolved.values()].map(result => result.definition),
     expanded(name: string) {
       return lookup(name).shape
+    },
+    field(input: ContractField): ResolvedField {
+      return (
+        fields.get(input) ?? invalid('Unknown contract field: ' + input.name)
+      )
     },
     variants(union: Union): readonly TaggedVariant[] {
       return (

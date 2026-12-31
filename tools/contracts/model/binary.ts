@@ -59,7 +59,7 @@ export function layout(value: Shape, remaining = Infinity): Layout {
       return {
         object: fields.map(field => {
           if (!field.name) invalid('$.payloadLayout: empty binary field name')
-          if (!field.required) {
+          if (field.presence.kind !== 'required') {
             throw new Error('Optional binary field: ' + field.name)
           }
 

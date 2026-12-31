@@ -1,10 +1,10 @@
-import {
-  type ContractField,
-  type ContractShape,
-  type ScalarShape,
-  fieldPresence
+import type {
+  ContractField,
+  ContractShape,
+  ScalarShape
 } from '../../model/ir.ts'
 import type { ContractModule } from '../../model/module.ts'
+import type { ResolvedField, Shape } from '../../model/schema.ts'
 import { GoNames, fieldName } from './names.ts'
 
 export type GoType =
@@ -23,7 +23,7 @@ export type GoType =
 export type GoField = {
   key: string
   name: string
-  presence: ReturnType<typeof fieldPresence>
+  presence: ResolvedField['presence']
 } & (
   | {
       storage: 'direct' | 'pointer'
@@ -38,7 +38,7 @@ export type GoField = {
 )
 
 // omitempty is lossless only when the Go zero value means the default or is invalid.
-function omitZero(target: ContractShape, value: unknown): boolean {
+function omitZero(target: Shape, value: unknown): boolean {
   switch (target.kind) {
     case 'nullable':
       return value === null
@@ -117,7 +117,7 @@ export function goTypes(
   function field(input: ContractField, names: GoNames): GoField {
     const key = input.name
     const name = names.add(fieldName(key))
-    const presence = fieldPresence(input)
+    const { presence, shape: target } = module.field(input)
     const plan = { key, name, presence }
     const type = value(input.shape)
 
@@ -138,7 +138,6 @@ export function goTypes(
       return { ...plan, value: type, storage: 'direct', tag: ',omitempty' }
     }
 
-    const target = module.resolveType(input.shape).shape
     let tag: GoField['tag'] = ''
 
     if (presence.kind === 'defaulted') {

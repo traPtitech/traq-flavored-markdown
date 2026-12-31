@@ -70,13 +70,44 @@ test('request contracts retain omission, defaults, and named references', () => 
   })
   expect(expandSchema(options)).toMatchObject({
     fields: [
-      { required: false },
-      { default: false },
-      { default: 0 },
-      { default: null },
+      { presence: { kind: 'defaulted', value: '' } },
+      { presence: { kind: 'defaulted', value: false } },
+      { presence: { kind: 'defaulted', value: 0 } },
+      { presence: { kind: 'defaulted', value: null } },
       { shape: { kind: 'object', name: 'Nested' } }
     ]
   })
+})
+
+test('fields resolve omission independently of nullability and descriptive defaults', () => {
+  const fields = [
+    { name: 'required', required: true, default: 1, shape: ref('Score') },
+    { name: 'optional', required: false, shape: ref('Score') },
+    { name: 'fallback', required: false, default: 0, shape: ref('Score') },
+    { name: 'empty', required: false, default: null, shape: ref('Score') }
+  ]
+
+  const module = contractModule([
+    schema('Options', { kind: 'object', fields }, [
+      { name: 'Score', shape: { kind: 'nullable', inner: ref('Bounded') } },
+      { name: 'Bounded', shape: uint('uint8', 0, 6) }
+    ])
+  ])
+
+  const resolved = fields.map(module.field)
+  expect(resolved.map(field => field.presence)).toEqual([
+    { kind: 'required' },
+    { kind: 'optional' },
+    { kind: 'defaulted', value: 0 },
+    { kind: 'defaulted', value: null }
+  ])
+
+  for (const field of resolved) {
+    expect(field.shape).toMatchObject({
+      kind: 'nullable',
+      inner: { kind: 'integer', max: 6 }
+    })
+  }
 })
 
 function withDefault(shape: ContractShape, value: unknown) {

@@ -1,4 +1,4 @@
-import { type ContractField, fieldPresence } from '../../model/ir.ts'
+import type { ResolvedField } from '../../model/schema.ts'
 import { quote } from './source.ts'
 import { type KotlinType, underlying } from './types.ts'
 
@@ -46,8 +46,8 @@ function expression(
   }
 }
 
-export function initializer(field: ContractField, type: KotlinType) {
-  const presence = fieldPresence(field)
+export function initializer(field: ResolvedField, type: KotlinType) {
+  const { presence } = field
   if (presence.kind === 'required') return undefined
 
   if (presence.kind === 'defaulted') {

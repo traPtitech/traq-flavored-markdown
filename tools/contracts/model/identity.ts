@@ -1,10 +1,6 @@
 import type { PayloadLayout } from './binary.ts'
 import type { DocumentFormat } from './frame.ts'
-import {
-  type OperationSchema,
-  type ResolvedSchema,
-  fieldPresence
-} from './ir.ts'
+import type { OperationSchema, ResolvedSchema } from './ir.ts'
 import {
   type Operation,
   type ParserManifest,
@@ -50,7 +46,7 @@ function wireShape(value: Shape): unknown {
         kind: contract.kind,
         fields: ordered(
           contract.fields.map(field => {
-            const presence = fieldPresence(field)
+            const { presence } = field
             return {
               name: field.name,
               required: presence.kind === 'required',
