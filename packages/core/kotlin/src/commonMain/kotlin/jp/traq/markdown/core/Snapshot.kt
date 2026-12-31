@@ -19,13 +19,30 @@ sealed interface DocumentBuilder {
 internal class Snapshot(
     private val schema: DocumentSchema,
     private val source: SourceText,
+    private val limits: DocumentLimits = documentLimits,
 ) {
-    private val budget = PayloadBudget()
-    private val indices = LongArray(documentLimits.depth + 1)
+    private val budget = PayloadBudget(limits.payloadBytes)
+    private val indices = LongArray(limits.depth + 1)
     private var size = 0
 
+    private inline fun atNode(
+        depth: Int,
+        index: Int,
+        span: Span,
+        action: () -> Unit,
+    ) {
+        indices[depth - 1] = index.toLong()
+
+        try {
+            action()
+        } catch (error: ValidationError) {
+            if (error.nodePath != null) throw error
+            throw error.atNode(indices.take(depth), span)
+        }
+    }
+
     fun build(roots: DocumentBuilder.() -> Unit): Document {
-        val maxBytes = documentLimits.sourceBytes
+        val maxBytes = limits.sourceBytes
 
         if (source.byteLength > maxBytes) {
             limit("$.source", "source_bytes", maxBytes, source.byteLength.toLong())
@@ -41,10 +58,8 @@ internal class Snapshot(
             node: Node,
             parentKind: String?,
         ) {
-            indices[node.depth - 1] = node.index.toLong()
-            val at = "$.records[${node.id}]"
-
-            try {
+            atNode(node.depth, node.index, node.span) {
+                val at = "$.records[${node.id}]"
                 val definition = requirePlacement(node.kind, parentKind, at, node.span)
                 val stored = budget.snapshot(definition.payload, node.payload, "$at.data")
 
@@ -53,9 +68,6 @@ internal class Snapshot(
                 definition.requireChildren(stored, node.children, node.kind, at, node.span) {
                     schema.requireDefinition(it.kind, at, it.span).role
                 }
-            } catch (error: ValidationError) {
-                if (error.nodePath != null) throw error
-                throw error.atNode(indices.take(node.depth), node.span)
             }
         }
 
@@ -126,13 +138,9 @@ internal class Snapshot(
         ) {
             check(active) { "Document builder is closed or building a child" }
             active = false
-            indices[depth - 1] = nodes.size.toLong()
 
-            try {
+            atNode(depth, nodes.size, span) {
                 appendNode(kind, span, payload, children)
-            } catch (error: ValidationError) {
-                if (error.nodePath != null) throw error
-                throw error.atNode(indices.take(depth), span)
             }
 
             active = true
@@ -144,10 +152,10 @@ internal class Snapshot(
             payload: Payload,
             children: (DocumentBuilder.() -> Unit)?,
         ) {
-            if (depth > documentLimits.depth) limit(path, "depth", documentLimits.depth, depth.toLong())
-            if (size >= documentLimits.nodes) limit(path, "nodes", documentLimits.nodes, size.toLong() + 1)
-
             val at = "$path[${nodes.size}]"
+            if (depth > limits.depth) limit(at, "depth", limits.depth, depth.toLong())
+            if (size >= limits.nodes) limit(at, "nodes", limits.nodes, size.toLong() + 1)
+
             val canonical = schema.canonicalKind(kind)
             val definition = requirePlacement(canonical, parentKind, at, span)
 

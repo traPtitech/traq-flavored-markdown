@@ -7,4 +7,12 @@ plugins {
 kotlin {
     iosArm64()
     iosSimulatorArm64()
+
+    sourceSets.jvmTest.dependencies {
+        implementation(libs.kotlinx.serialization.json)
+    }
+}
+
+tasks.named<ProcessResources>("jvmTestProcessResources") {
+    from(rootProject.file("tests/fixtures/document-limits.json"))
 }
