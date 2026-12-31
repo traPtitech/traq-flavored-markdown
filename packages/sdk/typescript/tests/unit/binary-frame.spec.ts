@@ -114,6 +114,39 @@ test('the root field counts toward the 32-level layout limit', () => {
   expect(() => compileLayout([['node', { array: shape }]])).toThrow(/TFMB/)
 })
 
+test('field compilation captures the declared operation once', () => {
+  let reads = 0
+  const shape = {
+    get literal() {
+      return ++reads === 1 ? 'first' : 42
+    }
+  }
+
+  const { codec } = compileLayout([['node', shape]]).kinds[0]!
+  expect(codec.read(new Reader(new Uint8Array()))).toBe('first')
+  expect(reads).toBe(1)
+
+  const inherited = Object.assign(Object.create({ literal: 'ignored' }), {
+    unknown: true
+  })
+  expect(() => compileLayout([['node', inherited]])).toThrow(/TFMB/)
+})
+
+test('variant indices preserve declaration order and reject unknown values', () => {
+  const variants = ['red', 'blue', 'green']
+  const { codec } = compileLayout([['color', { variants }]]).kinds[0]!
+  variants.reverse()
+  const writer = new Writer(0, 32, new ByteBudget(32, invalid))
+
+  codec.write(writer, 'green')
+  expect(writer.bytes.slice(0, writer.offset)).toEqual(Uint8Array.of(2))
+  expect(codec.read(new Reader(Uint8Array.of(0)))).toBe('red')
+  expect(() => codec.write(writer, 'unknown')).toThrow(/TFMB/)
+  expect(() =>
+    compileLayout([['color', { variants: ['red', 'red'] }]])
+  ).toThrow(/TFMB/)
+})
+
 test('choice indices follow layout order and tags come from the shared literal field', () => {
   for (const name of ['type', 'kind', '__proto__', 'constructor', 'toString']) {
     const choice = [
