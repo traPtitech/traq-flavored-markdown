@@ -61,7 +61,7 @@ func NewRuntime(ctx context.Context, wasm []byte, options RuntimeOptions) (*Runt
 		return nil, err
 	}
 
-	result := &Runtime{extensions: make(negotiatedExtensions)}
+	result := &Runtime{}
 	codec := &documentCodec{payloads: options.Payloads}
 	runtime, err := binding.NewRuntime(
 		ctx,
@@ -90,61 +90,6 @@ func NewRuntime(ctx context.Context, wasm []byte, options RuntimeOptions) (*Runt
 
 	result.runtime = runtime
 	return result, nil
-}
-
-func (r *Runtime) negotiate(raw []byte, requested map[string]spi.WasmExtension, codec *documentCodec) (binding.NegotiatedContract, error) {
-	var metadata struct {
-		ContractID string
-		ProtocolID string
-		Extensions map[string]string
-		Catalog    json.RawMessage
-		Layout     json.RawMessage
-		SourceText ast.SourceTextLayout
-		Limits     struct {
-			InputBytes  int
-			OutputBytes int
-			MemoryBytes int
-			Document    ast.Limits
-		}
-	}
-
-	if json.Unmarshal(raw, &metadata) != nil || metadata.ProtocolID != protocolID {
-		return binding.NegotiatedContract{}, &Error{Code: ErrorCodeContractMismatch, Message: "Wasm parser protocol does not match this SDK"}
-	}
-
-	limits := metadata.Limits
-	document := limits.Document
-	if limits.InputBytes <= 0 || limits.OutputBytes <= 0 ||
-		limits.MemoryBytes <= 0 || limits.MemoryBytes > maxWasmMemoryPages*wasmPageBytes ||
-		limits.MemoryBytes%wasmPageBytes != 0 ||
-		document.SourceBytes <= 0 || document.PayloadBytes <= 0 || document.Nodes <= 0 || document.Depth <= 0 {
-		return binding.NegotiatedContract{}, &Error{Code: ErrorCodeContractMismatch, Message: "Invalid Wasm limits"}
-	}
-
-	if _, err := decodeJSON[GrammarCatalog](metadata.Catalog); err != nil {
-		return binding.NegotiatedContract{}, &Error{Code: ErrorCodeContractMismatch, Message: "invalid Wasm grammar catalog", Cause: err}
-	}
-
-	selected, err := r.selectExtensions(metadata.ContractID, metadata.Extensions, requested)
-	if err != nil {
-		return binding.NegotiatedContract{}, err
-	}
-
-	layout, err := ast.CompileLayout(metadata.Layout, ast.LayoutOptions{SourceText: metadata.SourceText, Limits: document})
-	if err != nil {
-		return binding.NegotiatedContract{}, &Error{Code: ErrorCodeContractMismatch, Message: "invalid TFMB layout", Cause: err}
-	}
-
-	codec.layout = layout
-	r.catalog = metadata.Catalog
-	r.limits = layout.Limits()
-	selected.Limits = &binding.MessageLimits{
-		InputBytes:  limits.InputBytes,
-		SourceBytes: r.limits.SourceBytes,
-		OutputBytes: limits.OutputBytes,
-	}
-
-	return selected, nil
 }
 
 // Capabilities describes the grammar, document limits and negotiated extensions.

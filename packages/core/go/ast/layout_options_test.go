@@ -1,37 +1,6 @@
 package ast
 
-import (
-	"encoding/json"
-	"os"
-	"testing"
-)
-
-func TestSharedLayoutFixtures(t *testing.T) {
-	raw, err := os.ReadFile("../../../../tests/fixtures/tfmb-layout.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var fixtures []struct {
-		Name       string
-		Valid      bool
-		Layout     json.RawMessage
-		SourceText SourceTextLayout
-	}
-
-	if err := json.Unmarshal(raw, &fixtures); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, fixture := range fixtures {
-		t.Run(fixture.Name, func(t *testing.T) {
-			_, err := CompileLayout(fixture.Layout, LayoutOptions{SourceText: fixture.SourceText})
-			if (err == nil) != fixture.Valid {
-				t.Fatalf("valid = %v, got error %v", fixture.Valid, err)
-			}
-		})
-	}
-}
+import "testing"
 
 func TestLayoutDepthIncludesRoot(t *testing.T) {
 	shape := `"string"`

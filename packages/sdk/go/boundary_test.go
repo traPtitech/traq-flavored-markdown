@@ -3,39 +3,11 @@ package markdown
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
-	binding "github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
-
-func TestNegotiatesArtifactLimits(t *testing.T) {
-	runtime := &Runtime{extensions: make(negotiatedExtensions)}
-	metadata := fmt.Sprintf(`{
-		"contractId": "custom",
-		"layout": [],
-		"protocolId": %q,
-		"catalog": {"groups":[],"plugins":[],"rules":[],"pluginExports":[],"orders":[]},
-		"limits": {
-			"inputBytes": 512,
-			"outputBytes": 1024,
-			"memoryBytes": 65536,
-			"document": {"sourceBytes": 256, "payloadBytes": 1024, "nodes": 10, "depth": 4}
-		}
-	}`, protocolID)
-
-	contract, err := runtime.negotiate([]byte(metadata), nil, &documentCodec{})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	want := binding.MessageLimits{InputBytes: 512, SourceBytes: 256, OutputBytes: 1024}
-	if contract.Limits == nil || *contract.Limits != want {
-		t.Fatalf("expected artifact limits %+v, got %+v", want, contract.Limits)
-	}
-}
 
 func TestSDKSourceErrors(t *testing.T) {
 	source, err := NewSourceText("é")

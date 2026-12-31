@@ -33,6 +33,8 @@ func extensionRegistry(extensions []spi.WasmExtension) (map[string]spi.WasmExten
 func (r *Runtime) selectExtensions(contractID string, advertised map[string]string, requested map[string]spi.WasmExtension) (binding.NegotiatedContract, error) {
 	selected := binding.NegotiatedContract{ContractID: contractID, Extensions: make(map[string]binding.Signature)}
 
+	extensions := make(negotiatedExtensions)
+
 	for name, id := range advertised {
 		if name == "" || id == "" {
 			return binding.NegotiatedContract{}, &Error{Code: ErrorCodeContractMismatch, Message: "invalid Wasm extension metadata"}
@@ -45,24 +47,25 @@ func (r *Runtime) selectExtensions(contractID string, advertised map[string]stri
 
 		exports := make(map[string]struct{}, len(extension.Exports))
 
-		for name, signature := range extension.Exports {
-			_, base := abiExports[name]
-			_, duplicate := selected.Extensions[name]
+		for exportName, signature := range extension.Exports {
+			_, base := abiExports[exportName]
+			_, duplicate := selected.Extensions[exportName]
 
 			if base || duplicate || !slices.Equal(signature.Results, []string{"i32"}) ||
 				slices.ContainsFunc(signature.Params, func(param string) bool { return param != "i32" }) {
-				return binding.NegotiatedContract{}, &Error{Code: ErrorCodeContractMismatch, Message: "invalid Wasm export: " + name}
+				return binding.NegotiatedContract{}, &Error{Code: ErrorCodeContractMismatch, Message: "invalid Wasm export: " + exportName}
 			}
 
 			signature.Params = slices.Clone(signature.Params)
 			signature.Results = slices.Clone(signature.Results)
-			exports[name] = struct{}{}
-			selected.Extensions[name] = signature
+			exports[exportName] = struct{}{}
+			selected.Extensions[exportName] = signature
 		}
 
-		r.extensions[name] = negotiatedExtension{id: id, exports: exports}
+		extensions[name] = negotiatedExtension{id: id, exports: exports}
 	}
 
+	r.extensions = extensions
 	return selected, nil
 }
 

@@ -1,0 +1,65 @@
+[
+  {
+    "name": "one page with positive limits", "valid": true,
+    "limits": {
+      "inputBytes": 512, "outputBytes": 1024, "memoryBytes": 65536,
+      "document": {"sourceBytes": 256, "payloadBytes": 1024, "nodes": 10, "depth": 4}
+    }
+  },
+  {
+    "name": "zero input budget", "valid": false,
+    "limits": {
+      "inputBytes": 0, "outputBytes": 1024, "memoryBytes": 65536,
+      "document": {"sourceBytes": 256, "payloadBytes": 1024, "nodes": 10, "depth": 4}
+    }
+  },
+  {
+    "name": "negative output budget", "valid": false,
+    "limits": {
+      "inputBytes": 512, "outputBytes": -1, "memoryBytes": 65536,
+      "document": {"sourceBytes": 256, "payloadBytes": 1024, "nodes": 10, "depth": 4}
+    }
+  },
+  {
+    "name": "unaligned memory", "valid": false,
+    "limits": {
+      "inputBytes": 512, "outputBytes": 1024, "memoryBytes": 65537,
+      "document": {"sourceBytes": 256, "payloadBytes": 1024, "nodes": 10, "depth": 4}
+    }
+  },
+  {
+    "name": "fractional node count", "valid": false,
+    "limits": {
+      "inputBytes": 512, "outputBytes": 1024, "memoryBytes": 65536,
+      "document": {"sourceBytes": 256, "payloadBytes": 1024, "nodes": 1.5, "depth": 4}
+    }
+  },
+  {
+    "name": "zero depth", "valid": false,
+    "limits": {
+      "inputBytes": 512, "outputBytes": 1024, "memoryBytes": 65536,
+      "document": {"sourceBytes": 256, "payloadBytes": 1024, "nodes": 10, "depth": 0}
+    }
+  },
+  {
+    "name": "zero source bytes", "valid": false,
+    "limits": {
+      "inputBytes": 512, "outputBytes": 1024, "memoryBytes": 65536,
+      "document": {"sourceBytes": 0, "payloadBytes": 1024, "nodes": 10, "depth": 4}
+    }
+  },
+  {
+    "name": "unsafe payload byte count", "valid": false,
+    "limits": {
+      "inputBytes": 512, "outputBytes": 1024, "memoryBytes": 65536,
+      "document": {"sourceBytes": 256, "payloadBytes": 9007199254740992, "nodes": 10, "depth": 4}
+    }
+  },
+  {
+    "name": "integer-valued JSON number", "valid": true,
+    "limits": {
+      "inputBytes": 2.048e3, "outputBytes": 1024, "memoryBytes": 65536,
+      "document": {"sourceBytes": 256, "payloadBytes": 1024, "nodes": 10, "depth": 4}
+    }
+  }
+]

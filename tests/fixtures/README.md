@@ -5,8 +5,10 @@ Unmodified 652 examples from John MacFarlane’s [CommonMark 0.31.2 specificatio
 `source-spans.json` tests BOM preservation, UTF-8 boundaries, slices and disjoint
 edits across Rust, TypeScript, Go and Kotlin.
 
-`tfmb-layout.json` checks the TypeScript and Go layout compilers against the
-same kind names, record fields, enum values, choice tags and source text bindings.
+`tfmb-layout.json` checks the TypeScript layout compiler and Go SDK negotiation
+against the same kind names, record fields, enum values, choice tags and source
+text bindings. `wasm-limits.json` exercises the numeric limits that both SDKs
+read when opening a Wasm artifact.
 
 `document-limits.json` exercises the same nested document in Rust, Go,
 TypeScript and Kotlin. The exact `usage` must pass. Each failure tightens

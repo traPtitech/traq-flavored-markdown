@@ -15,6 +15,7 @@ import { extractMessage, plainText } from '@traq-flavored-markdown/traq'
 import { processingExtension } from '@traq-flavored-markdown/traq/spi'
 import { expect, test } from 'bun:test'
 
+import limitCases from '../../../fixtures/wasm-limits.json' with { type: 'json' }
 import { wasmBytes, wasmMetadata } from './artifact.ts'
 import { thrown } from './markdown-error.ts'
 
@@ -449,6 +450,25 @@ test('successful values and contract mismatches are checked before reaching call
       code: 'contract_mismatch'
     }
   )
+})
+
+test.each(limitCases)('Wasm limits: $name', async ({ limits, valid }) => {
+  const bytes = moduleBytes(frame(), protocolId, false, {}, limits)
+
+  if (!valid) {
+    await expect(createRuntime(bytes)).rejects.toMatchObject({
+      code: 'contract_mismatch'
+    })
+
+    return
+  }
+
+  using runtime = await createRuntime(bytes)
+  const { document, ...transport } = limits
+  expect(runtime.capabilities.limits).toMatchObject({
+    ...document,
+    ...transport
+  })
 })
 
 test('an artifact can declare its own memory and source limits under the same protocol', async () => {
