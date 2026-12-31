@@ -93,6 +93,13 @@ test('only the traQ editor adapter connects editing and profile policy', async (
   }
 })
 
+test('the portable SDK has no runtime dependencies', async () => {
+  const { manifests } = await readNpmPackageGraph()
+  manifests.sdk.dependencies = { external: '*' }
+
+  expect(() => npmPackageGraph(manifests)).toThrow('sdk: runtime dependencies')
+})
+
 test('workspace graph catches cycles and runtime coupling', async () => {
   const { manifests } = await readNpmPackageGraph()
   const copy = () => structuredClone(manifests)

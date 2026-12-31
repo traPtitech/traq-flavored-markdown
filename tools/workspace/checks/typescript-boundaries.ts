@@ -2,8 +2,9 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 
 import { jsonObject } from '../../infrastructure/json.ts'
+import type { NpmOwner } from '../descriptor.ts'
 import { readPackageManifest } from '../infrastructure/npm-manifest.ts'
-import { type NpmManifest, readNpmPackageGraph } from '../package-graph.ts'
+import type { NpmManifest, NpmWorkspace } from '../package-graph.ts'
 import {
   corpusRoot,
   isWithin,
@@ -13,67 +14,82 @@ import {
 } from '../paths.ts'
 import { importSpecifiers } from './import-specifiers.ts'
 import {
+  type WorkspaceExports,
   checkModuleCycles,
   validateDevelopmentDependency,
   validateTypescriptDependency
 } from './typescript-dependencies.ts'
 
-const { manifests, graph } = await readNpmPackageGraph()
+const testRoot = path.join(repositoryRoot, 'tests')
+const fixturesRoot = path.join(testRoot, 'fixtures')
 
-// Generators may use shared I/O, but workspace ownership belongs to the caller.
-const contracts = path.join(repositoryRoot, 'tools/contracts')
-const infrastructure = path.join(repositoryRoot, 'tools/infrastructure')
-
-for (const root of [contracts, infrastructure]) {
-  const pattern = root === contracts ? '{model,emitters,io}/**/*.ts' : '**/*.ts'
-
+async function* scanModules(cwd: string, pattern = '**/*.{ts,tsx,vue}') {
   for await (const relative of new Bun.Glob(pattern).scan({
-    cwd: root,
+    cwd,
     onlyFiles: true
   })) {
-    const file = path.join(root, relative)
+    const name = relative.replaceAll('\\', '/')
+    if (
+      name.split('/').some(part => part === 'node_modules' || part === 'dist')
+    ) {
+      continue
+    }
 
-    for (const specifier of importSpecifiers(
-      file,
-      await Bun.file(file).text()
-    )) {
-      if (!specifier.startsWith('.')) continue
+    const file = path.join(cwd, relative)
+    const source = await Bun.file(file).text()
 
-      const target = path.resolve(path.dirname(file), specifier)
-      if (!isWithin(root, target) && !isWithin(infrastructure, target)) {
-        throw new Error(file + ': upward tooling dependency ' + specifier)
+    yield { name, file, source, specifiers: importSpecifiers(file, source) }
+  }
+}
+
+async function checkTooling() {
+  // Generators may use shared I/O, but workspace ownership belongs to the caller.
+  const contracts = path.join(repositoryRoot, 'tools/contracts')
+  const infrastructure = path.join(repositoryRoot, 'tools/infrastructure')
+
+  for (const root of [contracts, infrastructure]) {
+    const pattern =
+      root === contracts ? '{model,emitters,io}/**/*.ts' : '**/*.ts'
+
+    for await (const { file, specifiers } of scanModules(root, pattern)) {
+      for (const specifier of specifiers) {
+        if (!specifier.startsWith('.')) continue
+
+        const target = path.resolve(path.dirname(file), specifier)
+        if (!isWithin(root, target) && !isWithin(infrastructure, target)) {
+          throw new Error(file + ': upward tooling dependency ' + specifier)
+        }
       }
     }
   }
 }
 
-for (const owner of graph.order) {
-  const manifest = manifests[owner]
-
-  const directory = path.join(packageRoot(owner), 'typescript', 'src')
+async function checkPublicSources(
+  owner: NpmOwner,
+  manifest: NpmManifest,
+  workspaceExports: WorkspaceExports
+) {
+  const root = packageRoot(owner)
+  const directory = path.join(root, 'typescript', 'src')
   const modules = new Map<string, string[]>()
 
-  for await (const relative of new Bun.Glob('**/*.{ts,vue}').scan({
-    cwd: directory,
-    onlyFiles: true
-  })) {
-    const file = path.join(directory, relative)
-    const source = await Bun.file(file).text()
+  for await (const { name, file, source, specifiers } of scanModules(
+    directory
+  )) {
     if (source.includes('@traptitech/traq-markdown-it')) {
       throw new Error(file + ': retired package dependency')
     }
 
-    const specifiers = importSpecifiers(file, source)
-    modules.set(relative.replaceAll('\\', '/'), specifiers)
+    modules.set(name, specifiers)
 
     for (const specifier of specifiers) {
       validateTypescriptDependency({
         owner,
-        root: packageRoot(owner),
+        root,
         file,
         specifier,
         manifest,
-        owners: graph.ownerByName
+        workspaceExports
       })
     }
 
@@ -89,16 +105,8 @@ for (const owner of graph.order) {
   )
 }
 
-const testRoot = path.join(repositoryRoot, 'tests')
-const fixturesRoot = path.join(testRoot, 'fixtures')
-const workspaceExports = new Map(
-  Object.values(manifests).map(manifest => [
-    manifest.name,
-    Object.keys(jsonObject(manifest.exports, manifest.name + '.exports'))
-  ])
-)
-
 async function checkDevelopmentTree(
+  workspaceExports: WorkspaceExports,
   root: string,
   manifest: NpmManifest,
   directories: readonly string[]
@@ -114,23 +122,8 @@ async function checkDevelopmentTree(
         ? path.join(packageRoot('editor-engine'), 'typescript/tests/helpers')
         : undefined
 
-    for await (const relative of new Bun.Glob('**/*.{ts,tsx,vue}').scan({
-      cwd,
-      onlyFiles: true
-    })) {
-      if (
-        relative
-          .split(/[\\/]/)
-          .some(part => part === 'node_modules' || part === 'dist')
-      ) {
-        continue
-      }
-
-      const file = path.join(cwd, relative)
-      for (const specifier of importSpecifiers(
-        file,
-        await Bun.file(file).text()
-      )) {
+    for await (const { file, specifiers } of scanModules(cwd)) {
+      for (const specifier of specifiers) {
         validateDevelopmentDependency({
           root,
           file,
@@ -145,30 +138,51 @@ async function checkDevelopmentTree(
   }
 }
 
-for (const owner of graph.order) {
-  await checkDevelopmentTree(packageRoot(owner), manifests[owner], [
-    'typescript/tests',
-    'examples',
-    'browser-tests'
-  ])
+export async function checkTypescriptBoundaries({
+  manifests,
+  graph
+}: NpmWorkspace) {
+  await checkTooling()
+
+  const workspaceExports = new Map(
+    Object.values(manifests).map(manifest => [
+      manifest.name,
+      Object.keys(jsonObject(manifest.exports, manifest.name + '.exports'))
+    ])
+  )
+
+  for (const owner of graph.order) {
+    await checkPublicSources(owner, manifests[owner], workspaceExports)
+    await checkDevelopmentTree(
+      workspaceExports,
+      packageRoot(owner),
+      manifests[owner],
+      ['typescript/tests', 'examples', 'browser-tests']
+    )
+  }
+
+  await checkDevelopmentTree(
+    workspaceExports,
+    testRoot,
+    await readPackageManifest(path.join(repositoryRoot, 'package.json')),
+    ['browser', 'integration/typescript', 'package-consumer', 'support']
+  )
+
+  await checkDevelopmentTree(
+    workspaceExports,
+    traqExamplesRoot,
+    await readPackageManifest(path.join(traqExamplesRoot, 'package.json')),
+    ['typescript']
+  )
+
+  await checkDevelopmentTree(
+    workspaceExports,
+    path.dirname(corpusRoot),
+    await readPackageManifest(path.join(corpusRoot, 'package.json')),
+    [path.basename(corpusRoot)]
+  )
+
+  console.log(
+    'TypeScript packages, tests and examples follow direct dependencies and package exports'
+  )
 }
-
-await checkDevelopmentTree(
-  testRoot,
-  await readPackageManifest(path.join(repositoryRoot, 'package.json')),
-  ['browser', 'integration/typescript', 'package-consumer', 'support']
-)
-await checkDevelopmentTree(
-  traqExamplesRoot,
-  await readPackageManifest(path.join(traqExamplesRoot, 'package.json')),
-  ['typescript']
-)
-await checkDevelopmentTree(
-  path.dirname(corpusRoot),
-  await readPackageManifest(path.join(corpusRoot, 'package.json')),
-  [path.basename(corpusRoot)]
-)
-
-console.log(
-  'TypeScript tests and examples follow direct dependencies and package exports'
-)

@@ -172,11 +172,17 @@ Register package-specific binding generators and their input requirements in
 `tools/workspace/generation/registry.ts`. The `plugin()` entries in `descriptor.ts`
 supply their node group to the shared plugin generator.
 
-`bun run check:architecture` checks dependencies against the owners and crate
-restrictions in `tools/workspace/descriptor.ts` and `tools/workspace/crate-policy.ts`. It reads npm manifests,
-production imports from `go list`, Cargo metadata and the Gradle project
-dependencies of each Kotlin target's main source sets. Run
-`./gradlew :checkKotlinArchitecture` for just the Kotlin checks.
+`bun run check:architecture` validates direct dependencies against the owners
+in `tools/workspace/descriptor.ts`. The adapters translate npm manifests, Go
+production imports, Cargo metadata and Kotlin main source sets into the shared
+graph in `tools/workspace/module-graph.ts`. Each adapter resolves external
+dependencies before handing the graph its workspace edges.
+
+The TypeScript check also verifies direct declarations and public package
+exports for source files, tests and examples. Rust checks apply the capability
+restrictions in `tools/workspace/crate-policy.ts` to declared dependencies and
+to the Cargo tree resolved separately for each production crate.
+Run `./gradlew :checkKotlinArchitecture` for just the Kotlin checks.
 
 `tsconfig.base.json` defines common language and strictness options.
 `tsconfig.portable.json` supplies browser-independent Web platform APIs.

@@ -4,7 +4,9 @@ import { parse } from '@vue/compiler-sfc'
 /** Read authored dependencies, including type imports and external SFC scripts. */
 export function importSpecifiers(file: string, source: string): string[] {
   const specifiers: string[] = []
-  let scripts = [{ content: source, lang: 'ts' }]
+  let scripts = [
+    { content: source, lang: file.endsWith('.tsx') ? 'tsx' : 'ts' }
+  ]
 
   if (file.endsWith('.vue')) {
     const { descriptor, errors } = parse(source, {

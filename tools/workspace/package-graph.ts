@@ -85,7 +85,11 @@ export function npmPackageGraph(manifests: Record<NpmOwner, NpmManifest>) {
     }
   }
 
-  return { ...graph, workspaceDependencies, ownerByName }
+  if (Object.keys(manifests.sdk.dependencies ?? {}).length) {
+    throw new Error('sdk: runtime dependencies are not allowed')
+  }
+
+  return { ...graph, workspaceDependencies }
 }
 
 export async function readPackageManifests(root = repositoryRoot) {
@@ -108,3 +112,5 @@ export async function readNpmPackageGraph(root = repositoryRoot) {
   const manifests = await readPackageManifests(root)
   return { manifests, graph: npmPackageGraph(manifests) }
 }
+
+export type NpmWorkspace = Awaited<ReturnType<typeof readNpmPackageGraph>>
