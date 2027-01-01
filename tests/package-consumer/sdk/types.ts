@@ -81,6 +81,10 @@ const boundPlan: ReferenceEmbeddingPlan = bindReferenceEmbedding('', [])
 void boundPlan
 // @ts-expect-error SourceText belongs to the public core entry point.
 void coreSpi.SourceText
+// @ts-expect-error Runtime adapters construct snapshots through the SPI factories.
+void coreSpi.Document
+// @ts-expect-error Providers identify their own records without exposing other codecs.
+void coreSpi.syntaxOwner
 
 using grammar = runtime.compile(v1)
 using parser = grammar.withOutput(ast)
@@ -213,7 +217,7 @@ for (const marker of browserSyntax.detachedMarkers) {
 const browserOptions: PlainTextRendererOptions = { whitespace: 'preserve' }
 const embeddedKind: EmbeddedKind | undefined =
   output.references.embeddings[0]?.type
-schema.validate(browserDocument)
+browserDocument.withSchema(schema)
 browserRuntime.prepare(plainText(browserOptions))
 void [browserSyntax, embeddedKind]
 

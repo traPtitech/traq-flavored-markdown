@@ -1,7 +1,10 @@
 import { Extension } from '@tiptap/core'
 import { type EditorState, Plugin, type Transaction } from '@tiptap/pm/state'
+import type {
+  EditorReferences,
+  ReferenceCodec
+} from '@traq-flavored-markdown/editor-core'
 
-import type { EditorReferences, ReferenceCodec } from '../../types.js'
 import { documentAnalysisResult } from '../markdown/analysis.js'
 import { getMarkdownServices, refreshMarkdown } from '../markdown/services.js'
 import { documentProjection, scanInput } from './document.js'

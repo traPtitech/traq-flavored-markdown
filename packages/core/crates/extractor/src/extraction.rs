@@ -17,9 +17,7 @@ impl<R> Extractor<R> {
     where
         R: Default,
     {
-        let mut collector = self.collector::<Error>();
-        crate::collect(document, &mut collector)?;
-        Ok(collector.finish())
+        crate::collect(document, self.collector::<Error>())
     }
 
     /// Compose these handlers with scoped analyses in a single traversal.
@@ -41,15 +39,11 @@ pub struct Extraction<'e, R, E> {
     error: PhantomData<fn() -> E>,
 }
 
-impl<R, E> Extraction<'_, R, E> {
-    pub fn finish(self) -> R {
-        self.result
-    }
-}
-
 impl<'a, R, E: From<Error>> Collector<'a> for Extraction<'_, R, E> {
+    type Output = R;
     type Scope = ();
     type Error = E;
+
     fn initial(&self) {}
 
     fn observe(&mut self, context: AnalysisContext<'a>, _: &()) -> std::result::Result<(), E> {
@@ -62,6 +56,10 @@ impl<'a, R, E: From<Error>> Collector<'a> for Extraction<'_, R, E> {
         }
 
         Ok(())
+    }
+
+    fn finish(self, _: &'a str) -> std::result::Result<R, E> {
+        Ok(self.result)
     }
 }
 

@@ -29,6 +29,8 @@ export {
   type MarkdownErrorCode
 } from '@traq-flavored-markdown/sdk'
 export {
+  DocumentValidationError,
+  type SourceEdit,
   SourceEditError,
   SourceText,
   type Span

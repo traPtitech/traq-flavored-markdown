@@ -229,3 +229,16 @@ fn repeated_reference_targets_reserve_payload_before_more_tokens_are_emitted() {
         document
     );
 }
+
+#[test]
+fn overlapping_shortcut_labels_charge_each_lookup() {
+    let nested = format!("{}{}{}", "[".repeat(40), "x".repeat(4_000), "]".repeat(40));
+    let parser = parser().with_limits(ParseLimits {
+        work: nested.len() * 20,
+        ..ParseLimits::default()
+    });
+
+    parser.parse(&nested).unwrap();
+    let source = format!("[r]: /path\n\n{nested}");
+    assert_work_limit(parser.parse(&source));
+}

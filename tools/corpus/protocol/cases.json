@@ -93,5 +93,30 @@
     "schema": "plan",
     "valid": false,
     "json": "{\"format\":\"1\",\"runId\":\"synthetic-run\",\"corpus\":\"messages.jsonl\",\"corpusSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"output\":\"comparison\",\"baselineDirectory\":\"baseline\",\"wasm\":\"parser.wasm\",\"candidateDirectory\":\"dist\",\"origin\":\"https://q.example.test\",\"max\":100,\"warmups\":2,\"provenance\":{\"before\":{\"render\":{\"label\":\"before\",\"revision\":\"a\",\"dirty\":false},\"inline\":{\"label\":\"before\",\"revision\":\"a\",\"dirty\":false},\"plainText\":null},\"after\":{\"label\":\"after\",\"revision\":\"b\",\"dirty\":false},\"artifacts\":{\"wasmSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"workerSha256\":{},\"javascriptSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"contractId\":\"contract\",\"sourceFingerprint\":\"source\"},\"dependencies\":{}},\"environment\":{\"bun\":\"synthetic\",\"go\":\"synthetic\",\"platform\":\"test\",\"arch\":\"test\"}}"
+  },
+  {
+    "schema": "results",
+    "valid": true,
+    "json": "{\"runId\":\"sample\",\"corpusSha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"results\":{\"plainText\":{\"messages\":1,\"differences\":1,\"embeddingDifferences\":0,\"beforeErrors\":0,\"afterErrors\":0,\"before\":{\"calls\":1,\"totalMs\":0.5,\"meanUs\":500,\"p50Us\":500,\"p95Us\":500,\"p99Us\":500},\"after\":{\"calls\":1,\"totalMs\":0.5,\"meanUs\":500,\"p50Us\":500,\"p95Us\":500,\"p99Us\":500},\"initialization\":{\"beforeMs\":1,\"afterMs\":2},\"actualWarmups\":0}}}"
+  },
+  {
+    "schema": "results",
+    "valid": true,
+    "json": "{\"runId\":\"sample\",\"corpusSha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"results\":{\"render\":{\"messages\":1,\"differences\":1,\"embeddingDifferences\":0,\"beforeErrors\":0,\"afterErrors\":0,\"before\":{\"calls\":1,\"totalMs\":0.5,\"meanUs\":500,\"p50Us\":500,\"p95Us\":500,\"p99Us\":500},\"after\":{\"calls\":1,\"totalMs\":0.5,\"meanUs\":500,\"p50Us\":500,\"p95Us\":500,\"p99Us\":500},\"initialization\":{\"beforeMs\":1,\"afterMs\":2},\"actualWarmups\":0},\"inline\":{\"messages\":1,\"differences\":1,\"embeddingDifferences\":0,\"beforeErrors\":0,\"afterErrors\":0,\"before\":{\"calls\":1,\"totalMs\":0.5,\"meanUs\":500,\"p50Us\":500,\"p95Us\":500,\"p99Us\":500},\"after\":{\"calls\":1,\"totalMs\":0.5,\"meanUs\":500,\"p50Us\":500,\"p95Us\":500,\"p99Us\":500},\"initialization\":{\"beforeMs\":1,\"afterMs\":2},\"actualWarmups\":0}}}"
+  },
+  {
+    "schema": "results",
+    "valid": false,
+    "json": "{\"runId\":\"sample\",\"corpusSha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"results\":{\"unknown\":{\"messages\":1,\"differences\":1,\"embeddingDifferences\":0,\"beforeErrors\":0,\"afterErrors\":0,\"before\":{\"calls\":1,\"totalMs\":0.5,\"meanUs\":500,\"p50Us\":500,\"p95Us\":500,\"p99Us\":500},\"after\":{\"calls\":1,\"totalMs\":0.5,\"meanUs\":500,\"p50Us\":500,\"p95Us\":500,\"p99Us\":500},\"initialization\":{\"beforeMs\":1,\"afterMs\":2},\"actualWarmups\":0}}}"
+  },
+  {
+    "schema": "results",
+    "valid": false,
+    "json": "{\"runId\":\"sample\",\"corpusSha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"results\":{\"plainText\":{\"messages\":-1,\"differences\":1,\"embeddingDifferences\":0,\"beforeErrors\":0,\"afterErrors\":0,\"before\":{\"calls\":1,\"totalMs\":0.5,\"meanUs\":500,\"p50Us\":500,\"p95Us\":500,\"p99Us\":500},\"after\":{\"calls\":1,\"totalMs\":0.5,\"meanUs\":500,\"p50Us\":500,\"p95Us\":500,\"p99Us\":500},\"initialization\":{\"beforeMs\":1,\"afterMs\":2},\"actualWarmups\":0}}}"
+  },
+  {
+    "schema": "results",
+    "valid": false,
+    "json": "{\"runId\":\"sample\",\"corpusSha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"results\":{\"inline\":{\"messages\":1,\"differences\":1,\"embeddingDifferences\":0,\"beforeErrors\":0,\"afterErrors\":0,\"before\":{\"calls\":1,\"totalMs\":0.5,\"meanUs\":500,\"p50Us\":500,\"p95Us\":500,\"p99Us\":500},\"after\":{\"calls\":1.5,\"totalMs\":0.5,\"meanUs\":500,\"p50Us\":500,\"p95Us\":500,\"p99Us\":500},\"initialization\":{\"beforeMs\":1,\"afterMs\":2},\"actualWarmups\":0}}}"
   }
 ]

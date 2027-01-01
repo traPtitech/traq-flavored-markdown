@@ -17,8 +17,9 @@ one shared version.
 | `packages/protocol/crates/wire`                          | Parser messages, TFMB document and TFMR reply codecs, projection modes and wire limits |
 | `packages/protocol/crates/abi-{c,wasm}`                  | C buffer layout and header generation, Wasm signatures and contract generation         |
 | `packages/core/crates/output`                            | Native output definitions, preparation, parsing and document evaluation                |
-| `packages/protocol/crates/runtime`                       | Wire grammar requests, parse modes and error translation                               |
+| `packages/protocol/crates/grammar-adapter`               | Wire grammar requests, parse modes and error translation                               |
 | `packages/runtimes/standard`                             | Rust runtime for CommonMark and opt-in extensions                                      |
+| `packages/runtimes/traq/crates/processing-service`       | Shared traQ grammar execution, projection consumers and bounded processing replies     |
 | `packages/runtimes/traq`                                 | traQ runtime assembly, native C ABI, Wasm distribution and bundled loaders             |
 | `packages/sdk/typescript/src/runtime`, `packages/sdk/go` | ABI transport, processor lifecycle, and artifact selection                             |
 | `packages/core/kotlin`                                   | Generic Kotlin document model, source editing and schema validation                    |
@@ -26,6 +27,8 @@ one shared version.
 | `packages/profiles/traq/kotlin`                          | Combined traQ schema and bundled grammar values                                        |
 | `packages/runtimes/traq/kotlin`                          | Kotlin processing extensions and native backend                                        |
 | `packages/plugins/*/styles`                              | CSS required by each plugin's markup                                                   |
+| `tools/contracts/model`                                  | Node, operation and artifact contracts, protocol identity and output plans             |
+| `tools/workspace/generation`                             | Output ownership, formatting, publication and recovery                                 |
 | `packages/sdk/scripts`                                   | Host contract generation                                                               |
 | `packages/editor/core`                                   | Source analysis, edit plans and Markdown service contracts                             |
 | `packages/editor/engine`                                 | Browser editor, Tiptap and ProseMirror integration, selection, input and previews      |
@@ -122,11 +125,11 @@ Applications can derive a grammar with `with` and `without`. The native
 
 ## Runtime boundaries
 
-The Rust runtime has two host boundaries. Both use `traq-markdown-wire` to
+The Rust runtime has two host boundaries. Both use `traq-markdown-processing-service` to
 compile grammar configurations, encode documents and syntax facts, decode
 and validate existing documents, prepare and execute ordered projection jobs,
-and write bounded binary or JSON replies. The wire
-crate depends on the grammar and processing crates and has no host-specific state.
+and write bounded binary or JSON replies. The processing service delegates grammar requests to
+`markdown-grammar-adapter` and uses `markdown-runtime-wire` for shared codecs.
 
 - `traq-markdown-wasm` owns the instance's configured grammar, input and output
   buffers, and cached consumers. Hosts copy the response before the next call.
@@ -161,6 +164,10 @@ Each `plugin-*` module depends on Core and supplies its own generated payload
 types, typed `node` builders, field declarations, child policies and syntax
 constants. Core uses the field declarations to validate Unicode, enforce
 the document payload limit and copy handwritten records and nested lists.
+When validating a document against another schema, Core checks placement
+and child rules again. Nodes with the same payload shape instance reuse
+their validated byte count when checking the document payload limit.
+
 The [traQ profile](../packages/profiles/traq/README.md) combines these
 schemas and exports `minimal`, `commonmark`, `v1` and `grammarOf` using the SDK's `Grammar` type.
 The `Plugin` value lives in Core so plugin modules can declare typed syntax
@@ -206,7 +213,10 @@ syntax share a preorder index. Each native job receives one result in order.
 Workspace descriptors declare owners and permitted dependency directions.
 The checks read npm, Cargo and Go graphs and inspect Gradle's production
 source sets. Cross-language ownership rules are independent of package order
-and npm peer dependencies.
+and npm peer dependencies. Within each package, the workspace check also
+traces relative imports and re-exports between TypeScript modules and Vue
+scripts, including type-only references. A cycle reports the path back to
+the first repeated module.
 
 Plugin catalogs define public keys, declarations and payload membership.
 Syntax plugins own rule IDs and variants. The [traQ grammar](../packages/profiles/traq/crates/grammar/src/catalog.rs)
@@ -238,10 +248,13 @@ The [traQ profile](../packages/profiles/traq/crates/processing/src/embedding.rs)
 owns reference lookup order, source edits and label restoration. A Rust plan
 keeps a source snapshot and one UTF-8 byte range per target. It expands
 prefixes from longest to shortest as the resolver needs them, even after
-the document has been dropped. The [wire projection](../packages/runtimes/traq/crates/wire/src/embedding.rs)
-sends the original label once per target, with the end offset, lookup name
-and ordered kinds for each prefix. TypeScript, Go and Kotlin expand the
-candidates and validate their spans against the source held by the host.
+the document has been dropped. The [wire projection](../packages/runtimes/traq/crates/processing-service/src/embedding.rs)
+sends the original label once per target. Consecutive prefixes with the same
+lookup kinds share a [single entry](../packages/runtimes/traq/binary.md#reference-embedding)
+when both the source and normalized name shrink by one ASCII byte per step.
+TypeScript, Go and Kotlin validate every entry before calling a resolver.
+They expand lookups on demand and stop at the first match for each target.
+Callers can request the complete candidate list separately.
 
 Source span operations preserve UTF-8 byte boundaries and original BOM, CRLF,
 and NUL characters. Parsers, decoders and builders produce immutable documents.
@@ -253,6 +266,12 @@ Custom inline or block nodes declare their role in a schema to participate in
 known parent structures. Render handlers are selected separately. Each Wasm
 runtime registers the wire contracts for its nodes. The SDK validates parsed
 documents with the schema supplied by the application.
+
+TypeScript and Kotlin check field names and local placement constraints
+when constructing definitions. References to other node kinds are resolved
+against the active schema so plugins can declare their contracts independently.
+Custom validators must give stable results for the same input. TypeScript
+calls a node validator with the captured definition as its receiver.
 
 Native node roles come from their static structure contract. Validation always
 checks that structure before payload-specific validation. A small payload derive
@@ -290,9 +309,10 @@ starts a fresh history and cancels old work, including when the key is reused.
 Vue components can create an editor from configuration or mount an existing
 editor. Applications own the lifetime of editors they pass to Vue.
 
-Go `Document` exposes read-only source, node, span, and child accessors. Payload
-decoding returns detached values. The decoder validates the tree and retains
-its preorder representation behind the read-only interface.
+Go `ast.Document` is a value handle. Its nodes, iterators and retained TFMB
+frame share a private snapshot. Binding captures the frame before calling
+the host factory, so reassigning the input preserves the in-flight tree.
+Payload decoding returns detached values.
 Rust's `DocumentBuilder` consumes `NodeInput` roots and validates them before
 returning a `Document`. Consumers borrow that document and reuse its validation facts.
 
@@ -303,10 +323,12 @@ visibility belongs to presentation. It is not a legacy API compatibility layer.
 
 TypeScript and Go compile each grammar in its own Wasm instance. Parser jobs
 share one tree and return a document when an output needs it.
-The traQ wire layer validates and normalizes all projection jobs before
+The traQ processing service validates and normalizes all projection jobs before
 opening consumers. Identical jobs share a consumer and retain one result
-slot per request. The [projection declarations](../packages/runtimes/traq/crates/wire/src/abi.rs)
-define the request tags, option types and response schemas for both entry points. A processor
+slot per request. The [projection declarations](../packages/runtimes/traq/crates/processing-service/src/abi.rs)
+bind each request tag and option type to a Rust result type. The same
+declarations generate the response enum and register the schemas for both
+entry points. A processor
 evaluates an existing document directly on the host or sends one TFMB frame
 to a dedicated Wasm instance for all native jobs. The SDK validates the response envelope,
 frame and projection count before passing owned results to extension decoders
@@ -316,9 +338,9 @@ output inside a combined plan evaluates it once per parse or process call.
 The traQ profile's renderer assembles the HTML handlers. Its `adapters` entry point supplies highlighting and math through
 optional plugin integrations.
 
-The contract ID covers wire semantics, including constraints, defaults, ordered
-ABI parameters, limits and the grammar catalog's supported order and variant
-names. The catalog assigns indices after validation in public export order.
+The contract ID covers wire semantics, including constraints, defaults for
+omitted fields, ordered ABI parameters, limits and the grammar catalog's
+supported order and variant names. The catalog assigns indices after validation in public export order.
 Wasm assembly compares the embedded catalog with the exported Rust value.
 Documentation and generated type display names do not affect the ID.
 The Wasm build script follows local Cargo dependencies, including optional
@@ -339,8 +361,57 @@ and the wire build script. The build script and Wasm exporter use its `contracts
 feature to resolve the same layouts through the library in `tools/contracts/rust`.
 Standalone core and plugin export commands live in `tools/contracts/cli`.
 
-Shared generators belong in `tools/contracts/model`, `emitters`, and `io`; their
-tests live in `tools/contracts/tests`. `tools/workspace/generate.ts` assembles
+The Rust exporter preserves field requirements, defaults and nullable types.
+[`tools/contracts/model`](../tools/contracts/model/schema.ts) resolves references
+and checks defaults against the resulting shapes before emitting bindings.
+Each resolved field carries its expanded shape and one presence rule
+(required, optional or defaulted). Emitters retain the declared shape for
+naming references and use the resolved field for omission and validation.
+Emitters use the declared name for public types. `resolveType` follows aliases to
+inspect a constraint or choose a host representation while preserving nested
+references. `expanded` resolves the entire shape for wire layout and validation.
+For optional fields, omission selects the declared default. For required fields,
+a schema default is descriptive metadata. An explicit `null`
+is a value and requires a nullable shape. The language emitters choose the host
+representation for these cases. When adding a field constraint, cover its
+default in `tools/contracts/tests/ir.spec.ts` and its wire behavior in the
+corresponding generator tests.
+
+The [node module](../tools/contracts/model/nodes.ts) binds each wire kind to
+its public type name and the concrete payload declaration behind any aliases.
+It checks that each payload has one node kind and resolves the required
+array used for child arity. Emitters apply their language's naming rules to
+these bindings.
+
+The [TypeScript planner](../tools/contracts/emitters/typescript/plan.ts) derives
+type expressions and runtime checks from declarations. It reads enum values
+and array bounds for the editor from expanded shapes, including nullable aliases.
+Validators follow dependency order and public types follow declaration order.
+
+The [Go planner](../tools/contracts/emitters/go/plan.ts) chooses declaration
+names, field storage and JSON tags before rendering. Struct declarations and
+decoders share one field plan. Node methods belong to the concrete receiver
+even when a public payload type is an alias. Named lists own their decoders.
+Nullable field aliases use pointers and delegate validation to the enclosing
+decoder. Top-level contracts require a type that can own a decoder method.
+
+The [Kotlin planner](../tools/contracts/emitters/kotlin/plan.ts) builds declarations
+in dependency order and emits them in contract order. Defaults, property checks,
+and payload accessors share the same Kotlin types. Public signatures retain
+aliases, while nested union variants use their declaring class. Records
+check bounds inherited through aliases, including nullable list elements.
+Standalone constrained scalars and collections use serializable Kotlin value
+classes so decoding a root enforces its bounds without changing its wire shape.
+
+Kotlin generates [SnapshotList](../packages/core/kotlin/src/commonMain/kotlin/jp/traq/markdown/core/SnapshotList.kt)
+for each array, including nested arrays. It owns the list structure. The
+generated element types provide deep immutability. JSON encodes the same arrays
+and TFMB builds each list directly from its frame. Documents can share generated
+payloads after validating their contents and charging the payload budget.
+Custom schemas use `ListShape` for mutable lists. `SnapshotListShape` requires
+elements that can be shared.
+
+`tools/workspace/generate.ts` assembles
 owner-specific targets. Contract generation, TypeScript, styles, Wasm, and artifact
 metadata are separate build tasks, and selected builds visit only their required
 owners. Root entry points coordinate package-level tools.

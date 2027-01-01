@@ -52,6 +52,10 @@ fn escaped_byte(value: &str, offset: usize) -> Option<u8> {
 pub fn encode(value: &str) -> String {
     let value = host(value, false);
 
+    if !value.contains('[') {
+        return escape(&value);
+    }
+
     let Some(hostname) =
         hostname_range(&value).filter(|range| value[range.clone()].starts_with('['))
     else {
@@ -68,7 +72,7 @@ pub fn encode(value: &str) -> String {
 }
 
 fn escape(value: &str) -> String {
-    let mut result = String::new();
+    let mut result = String::with_capacity(value.len());
     let mut start = 0;
 
     for (offset, _) in value.match_indices('%') {
@@ -86,7 +90,12 @@ fn escape(value: &str) -> String {
 /// Decode a URL for its text label, preserving reserved ASCII characters.
 pub fn label(value: &str) -> String {
     let value = host(value, true);
-    let mut result = String::new();
+
+    if !value.contains('%') {
+        return value.into_owned();
+    }
+
+    let mut result = String::with_capacity(value.len());
     let mut start = 0;
 
     for (offset, _) in value.match_indices('%') {
@@ -117,8 +126,15 @@ fn hostname_range(value: &str) -> Option<Range<usize>> {
     // Parse only the authority: Markdown paths can contain spaces or malformed
     // percent escapes, which are handled separately by encode/label.
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let reference = format!("//{}", &rest[..end]);
-    let iri = IriRef::parse(reference.as_str()).ok()?;
+    let prefix = &value[..value.len() - rest.len()];
+    let reference = if prefix.ends_with("//") {
+        Cow::Borrowed(&value[prefix.len() - 2..prefix.len() + end])
+    } else {
+        // A mailto address can omit the authority prefix required by IriRef.
+        Cow::Owned(format!("//{}", &rest[..end]))
+    };
+
+    let iri = IriRef::parse(reference.as_ref()).ok()?;
     let authority = iri.authority()?;
     let start = value.len() - rest.len() + authority.userinfo().map_or(0, |info| info.len() + 1);
     Some(start..start + authority.host().len())
@@ -133,11 +149,22 @@ fn host(value: &str, decode: bool) -> Cow<'_, str> {
         return value.into();
     }
 
+    // ASCII hosts only need recoding when displaying a Punycode label.
+    let unchanged = |text: &str| text.is_ascii() && (!decode || !text.contains("xn--"));
+
+    if unchanged(value) {
+        return value.into();
+    }
+
     let Some(range) = hostname_range(value) else {
         return value.into();
     };
 
     let hostname = &value[range.clone()];
+    if unchanged(hostname) {
+        return value.into();
+    }
+
     let mut dns_label = true;
 
     let replacement = hostname
@@ -179,6 +206,30 @@ fn host(value: &str, decode: bool) -> Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::{encode, label};
+
+    #[test]
+    fn unchanged_hosts_borrow_the_original_text() {
+        use std::borrow::Cow;
+
+        for value in [
+            "https://example.org/path",
+            "//example.org/猫",
+            "mailto:a@b.test",
+        ] {
+            assert!(matches!(super::host(value, false), Cow::Borrowed(_)));
+            assert!(matches!(super::host(value, true), Cow::Borrowed(_)));
+        }
+
+        assert_eq!(encode("https://a.example/[0]"), "https://a.example/%5B0%5D");
+        assert_eq!(
+            label("https://xn--bcher-kva.example/"),
+            "https://bücher.example/"
+        );
+        assert_eq!(
+            encode("//bücher.example/猫"),
+            "//xn--bcher-kva.example/%E7%8C%AB"
+        );
+    }
 
     #[test]
     fn escaping_preserves_existing_escapes_and_encodes_invalid_ones() {

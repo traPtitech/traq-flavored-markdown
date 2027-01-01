@@ -21,7 +21,7 @@ internal fun decodeTargets(
     source: String,
 ): ReferenceEmbeddingPlan {
     val bytes = resultsFrame("""[{"targets":[$targets]}]""")
-    val frame = Native.binding.codec.decodeProjection(bytes, source, includeDocument = false, resultCount = 1)
+    val frame = Native.binding.codec.decodeProjection(bytes, source, DocumentMode.OMIT, resultCount = 1)
 
     return decodeProtocol("reference candidates") {
         decodeReferenceEmbedding(frame.results.single(), source)
@@ -42,8 +42,9 @@ class ProjectionCodecTest {
             calls++
             val source = bytes.decodeToString()
             assertEquals(if (calls == 1) ParseMode.DOCUMENT else ParseMode.INLINE, mode)
-            val info =
-                MessageExtraction(emptyList(), emptyList(), source, References(emptyList(), emptyList(), emptyList(), emptyList()))
+            val references = References(SnapshotList.of(), SnapshotList.of(), SnapshotList.of(), SnapshotList.of())
+            val info = MessageExtraction(SnapshotList.of(), SnapshotList.of(), source, references)
+
             resultsFrame("""[${Json.encodeToString(info)},${Json.encodeToString(source)}]""")
         }
 
@@ -88,7 +89,7 @@ class ProjectionCodecTest {
     @Test
     fun rejectsReferenceCandidatesWithMismatchedSourceOrEmptyRanges() {
         for (end in listOf(0, 4)) {
-            val candidate = """{"start":0,"raw":"@bob","prefixes":[{"end":$end,"name":"bob","kinds":["user"]}]}"""
+            val candidate = """{"start":0,"raw":"@bob","prefixes":[{"count":1,"end":$end,"name":"bob","kinds":["user"]}]}"""
             assertFailsWith<ProtocolException> { decodeTargets(candidate, "@ann") }
         }
     }
@@ -142,7 +143,7 @@ class ProjectionCodecTest {
 
     @Test
     fun rejectsCandidateOffsetsInsideAMultibyteCharacter() {
-        val candidate = """{"start":1,"raw":"@a","prefixes":[{"end":3,"name":"a","kinds":["user"]}]}"""
+        val candidate = """{"start":1,"raw":"@a","prefixes":[{"count":1,"end":3,"name":"a","kinds":["user"]}]}"""
         assertFailsWith<ProtocolException> { decodeTargets(candidate, "日") }
     }
 

@@ -1,5 +1,7 @@
 export type Source = string | false | null | undefined | readonly Source[]
 
+export const quoted = JSON.stringify
+
 function fragments(parts: readonly Source[]): string[] {
   return parts.flatMap(part => {
     if (Array.isArray(part)) return fragments(part)

@@ -1,9 +1,7 @@
-use super::{
-    destination::{ParsedDestination, destination},
-    url,
-};
+use crate::destination::{self, Destination};
 use crate::references;
 use markdown_commonmark_contracts::{LinkDestination, LinkDestinationKind, LinkForm};
+use markdown_syntax::url;
 
 use markdown_parser::AnyPayload;
 use markdown_parser::NodeInput;
@@ -12,6 +10,7 @@ use markdown_parser::rules::Budget;
 use markdown_parser::rules::inline::InlineAction;
 use markdown_parser::rules::inline::InlineInput;
 use markdown_parser::rules::inline::InlineMatch;
+use markdown_parser::source::ViewOffset;
 
 const LINK: &str = "commonmark/link";
 const IMAGE: &str = "commonmark/image";
@@ -79,27 +78,24 @@ pub fn close(
         return Ok(discard());
     }
 
-    let source = input.source.text();
-    let direct = destination(source, (pos + 1).get(), budget)?;
-    let image = bracket.tag == IMAGE;
+    let direct = destination::inline(input.source.cursor(pos + 1, budget)?)?;
 
-    let ParsedDestination { end, target, title } = if let Some(direct) = direct {
+    let (end, Destination { target, title }) = if let Some(direct) = direct {
         direct
     } else {
-        let Some(reference) =
-            reference_target(input, source, pos.get(), bracket.label_start.get(), budget)?
-        else {
+        let Some(reference) = reference_target(input, bracket.label_start, budget)? else {
             return Ok(discard());
         };
 
         reference
     };
 
+    let image = bracket.tag == IMAGE;
     let payload = if image {
         AnyPayload::new(markdown_commonmark_contracts::Image {
             destination: target.url,
             title,
-            label_source: source[bracket.label_start.get()..pos.get()].into(),
+            label_source: input.source[bracket.label_start..pos].into(),
         })
     } else {
         AnyPayload::new(markdown_commonmark_contracts::Link {
@@ -110,7 +106,7 @@ pub fn close(
     };
 
     Ok(Some(InlineMatch {
-        end: input.source.offset(end)?,
+        end,
         action: InlineAction::CloseBracket {
             syntax: None,
             payload,
@@ -121,63 +117,44 @@ pub fn close(
 
 fn reference_target(
     input: &InlineInput<'_>,
-    source: &str,
-    pos: usize,
-    label_start: usize,
+    label_start: ViewOffset,
     budget: &mut Budget,
-) -> Result<Option<ParsedDestination>, ParseError> {
-    let mut label = &source[label_start..pos];
-    let mut end = pos + 1;
-
-    if let Some(close) = references::label_end(&source[end..]) {
-        let explicit = &source[end + 1..end + close];
-
-        if !explicit.is_empty() {
-            label = explicit;
-        }
-
-        end += close + 1;
-    }
-
-    let Some((target, title)) = input
-        .state::<references::ReferenceMap>()
-        .and_then(|map| map.get(label))
-    else {
+) -> Result<Option<(ViewOffset, Destination)>, ParseError> {
+    let Some(map) = input.state::<references::ReferenceMap>() else {
         return Ok(None);
     };
 
-    budget.reserve_payload(
-        target
-            .url
-            .len()
-            .saturating_add(title.as_ref().map_or(0, String::len)),
-    )?;
+    let after = input.position + 1;
+    let mut cursor = input.source.cursor(after, budget)?;
+    let shortcut = &input.source[label_start..input.position];
 
-    Ok(Some(ParsedDestination {
-        end,
-        target: target.clone(),
-        title: title.clone(),
-    }))
+    let (label, end) = match references::label(&mut cursor)? {
+        Some("") => (shortcut, cursor.position()),
+        Some(explicit) => (explicit, cursor.position()),
+        None => (shortcut, after),
+    };
+
+    Ok(map.get(label, budget)?.map(|target| (end, target)))
 }
 
 pub fn autolink(
     input: &InlineInput<'_>,
     budget: &mut Budget,
 ) -> Result<Option<InlineMatch>, ParseError> {
-    markdown_syntax::delimiters::angle_autolink(input, budget, |value, span| {
-        let (kind, destination) = if email(value) {
-            (LinkDestinationKind::Email, format!("mailto:{value}"))
+    markdown_syntax::inline::angle_autolink(input, budget, |value, span| {
+        let (kind, url) = if email(value) {
+            (
+                LinkDestinationKind::Email,
+                url::encode(&format!("mailto:{value}")),
+            )
         } else if valid_scheme(value) {
-            (LinkDestinationKind::Absolute, value.into())
+            (LinkDestinationKind::Absolute, url::encode(value))
         } else {
             return None;
         };
 
         let link = markdown_commonmark_contracts::Link {
-            destination: LinkDestination {
-                kind,
-                url: url::encode(&destination),
-            },
+            destination: LinkDestination { kind, url },
             title: None,
             form: LinkForm::Autolink,
         };

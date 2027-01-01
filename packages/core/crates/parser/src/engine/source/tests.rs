@@ -11,6 +11,28 @@ struct ParentState(&'static str);
 struct OtherExtension(u32);
 
 #[test]
+fn document_source_reuses_only_unique_unchanged_backing() {
+    let original = "a\tb\nc";
+    let view = SourceView::new(original);
+    let allocation = view.text().as_ptr();
+    let source = view.into_document_source(original);
+
+    assert_eq!(source, original);
+    assert_eq!(source.as_ptr(), allocation);
+
+    let shared = SourceView::new(original);
+    let source = shared.clone().into_document_source(original);
+    assert_eq!(source, original);
+    assert_ne!(source.as_ptr(), shared.text().as_ptr());
+
+    for original in ["\r", "a\r\nb", "x\0y", "\r\n\r\n\0"] {
+        let view = SourceView::new(original);
+        assert_ne!(view.text(), original);
+        assert_eq!(view.into_document_source(original), original);
+    }
+}
+
+#[test]
 fn literal_checks_ranges_against_its_own_view() {
     let source = SourceView::new("日\t本");
     let ascii = SourceView::new("0123456789");
@@ -191,6 +213,13 @@ fn cursor_rejects_invalid_boundaries_and_charges_utf8_bytes_without_moving_on_er
         .cursor(source.offset(0).unwrap(), &mut budget)
         .unwrap();
 
+    let start = cursor.position();
+
+    assert_eq!(cursor.consumed_since(start).unwrap(), "");
+    assert_eq!(
+        cursor.consumed_since(start + 2),
+        Err(ParseError::InternalError)
+    );
     assert_eq!(cursor.advance(1), Err(ParseError::InternalError));
     assert_eq!(cursor.position().get(), 0);
     assert_eq!(cursor.next_char().unwrap(), Some('α'));
@@ -201,76 +230,88 @@ fn cursor_rejects_invalid_boundaries_and_charges_utf8_bytes_without_moving_on_er
     );
 
     assert_eq!(cursor.position().get(), 3);
+    assert_eq!(cursor.consumed_since(start).unwrap(), "αx");
+    assert_eq!(
+        cursor.consumed_since(start + 1),
+        Err(ParseError::InternalError)
+    );
 }
 
 #[test]
-#[ignore = "manual representation benchmark; prints storage and construction timings"]
-fn benchmark_shared_views() {
+#[ignore = "manual source mapping benchmark, run in release mode with --nocapture"]
+fn benchmark_source_views() {
     use std::{hint::black_box, time::Instant};
-    let source = SourceView::new(&"a".repeat(65_536));
 
-    let ranges: Vec<_> = (0..128)
-        .map(|index| index * 512..(index + 1) * 512)
-        .collect();
+    fn median_ns<T>(iterations: u32, mut task: impl FnMut() -> T) -> u128 {
+        let mut samples = [0; 9];
 
-    let materialize = |range: &std::ops::Range<usize>| {
-        let mut origins = super::SourceMap::default();
-        source.copy_origins(range.clone(), 0, &mut origins);
+        for sample in &mut samples {
+            let start = Instant::now();
 
-        SourceView::mapped(
-            super::SourceOptions::default(),
-            source.text()[range.clone()].to_owned(),
-            source.offsets()[range.start..=range.end].to_vec(),
-            vec![],
-            origins,
-        )
-    };
+            for _ in 0..iterations {
+                black_box(task());
+            }
 
-    let backing_bytes =
-        source.backing.text.len() + source.backing.offsets.len() * std::mem::size_of::<usize>();
-
-    let copied_bytes: usize = ranges
-        .iter()
-        .map(|range| range.len() + (range.len() + 1) * std::mem::size_of::<usize>())
-        .sum();
-
-    let start = Instant::now();
-
-    for _ in 0..500 {
-        for range in &ranges {
-            black_box(materialize(range));
+            *sample = start.elapsed().as_nanos() / u128::from(iterations);
         }
+
+        samples.sort_unstable();
+        samples[samples.len() / 2]
     }
 
-    let copied_time = start.elapsed();
-    let start = Instant::now();
+    fn measure(label: &str, build: impl Fn() -> SourceView) -> SourceView {
+        let view = build();
+        let backing = &view.backing;
+        let capacity = backing.text.capacity()
+            + backing.tabs.capacity() * size_of::<std::ops::Range<usize>>()
+            + backing.origins.storage_bytes()
+            + backing.boundaries.storage_bytes();
+        let construction = median_ns(32, build);
 
-    for _ in 0..500 {
-        for range in &ranges {
+        let positions: Vec<_> = view
+            .text()
+            .char_indices()
+            .step_by(13)
+            .map(|(index, _)| view.offset(index).unwrap())
+            .collect();
+        let lookups = median_ns(64, || {
+            for &position in &positions {
+                black_box(view.source_offset(black_box(position)).unwrap());
+            }
+        });
+
+        println!(
+            "{label} bytes={} capacity={capacity} build_ns={construction} lookups={} lookup_batch_ns={lookups}",
+            view.text().len(),
+            positions.len()
+        );
+
+        view
+    }
+
+    let plain = "a".repeat(65_536);
+    let source = measure("plain", || SourceView::new(&plain));
+    let lines = "> 日本語\ttext\r\n".repeat(3_600);
+    let normalized = measure("normalized", || SourceView::new(&lines));
+    let expanded = measure("expanded", || normalized.expand_tabs());
+    let ranges: Vec<_> = expanded
+        .line_ranges()
+        .map(|line| line.start + 2..line.end)
+        .collect();
+    let selected = measure("joined", || expanded.join(&ranges).unwrap());
+    measure("restored", || selected.restore_tabs());
+
+    let shared = median_ns(500, || {
+        for start in (0..65_536).step_by(512) {
             black_box(
                 source
-                    .join(&[source.range(range.clone()).unwrap()])
+                    .join(&[source.range(start..start + 512).unwrap()])
                     .unwrap(),
             );
         }
-    }
+    });
 
-    let shared_time = start.elapsed();
-
-    println!(
-        "128 contiguous 512-byte views: materialized text/boundary bytes={}, shared text/boundary bytes={backing_bytes}; 64000 constructions: materialized={copied_time:?}, shared={shared_time:?}",
-        backing_bytes + copied_bytes
-    );
-
-    for range in &ranges {
-        assert!(Arc::ptr_eq(
-            &source.backing,
-            &source
-                .join(&[source.range(range.clone()).unwrap()])
-                .unwrap()
-                .backing
-        ));
-    }
+    println!("128 shared views ns={shared}");
 }
 
 fn source_fragments(view: &SourceView, range: std::ops::Range<usize>) -> Vec<crate::Span> {
@@ -470,6 +511,16 @@ fn partially_selected_tabs_retain_their_origin_through_further_transformations()
 }
 
 #[test]
+fn expanding_an_already_expanded_view_retains_whole_tabs() {
+    let source = SourceView::new("a\tb\t");
+    let expanded = source.expand_tabs();
+    let repeated = expanded.expand_tabs();
+
+    assert!(Arc::ptr_eq(&expanded.backing, &repeated.backing));
+    assert_eq!(repeated.restore_tabs().text(), source.text());
+}
+
+#[test]
 fn unicode_normalization_and_multiple_tabs_keep_origins_across_nested_views() {
     let source = SourceView::new("😀\tα\r\n>\t\0z");
     let expanded = source.expand_tabs();
@@ -555,6 +606,101 @@ fn source_fragments_preserve_view_order_and_empty_selections_have_no_origin() {
     }
 
     assert_eq!(source.backing.origins.segment_count(0..5), 1);
+}
+
+fn boundaries(view: &SourceView) -> Vec<usize> {
+    (0..=view.text().len())
+        .filter_map(|pos| view.offset(pos).ok())
+        .map(|pos| view.source_offset(pos).unwrap().get())
+        .collect()
+}
+
+#[test]
+fn view_boundaries_survive_clipped_tabs_and_empty_join_tails() {
+    let source = SourceView::new("a\tb\r\nc\0d").expand_tabs();
+
+    assert_eq!(boundaries(&source), [0, 1, 1, 1, 2, 3, 5, 6, 7, 8]);
+
+    let clipped = source
+        .join(&[source.range(6..7).unwrap(), source.range(1..3).unwrap()])
+        .unwrap();
+
+    assert_eq!(clipped.text(), "c  ");
+    assert_eq!(boundaries(&clipped), [5, 1, 1, 1]);
+    assert_eq!(
+        source_fragments(&clipped, 1..3),
+        [crate::Span { start: 1, end: 2 }]
+    );
+
+    let selected = source
+        .join(&[
+            source.range(1..4).unwrap(),
+            source.range(7..10).unwrap(),
+            source.range(0..0).unwrap(),
+        ])
+        .unwrap();
+
+    assert_eq!(boundaries(&selected), [1, 1, 1, 6, 0]);
+    assert_eq!(boundaries(&selected.restore_tabs()), [1, 6, 0]);
+    assert_eq!(
+        boundaries(&selected.restore_tabs().expand_tabs()),
+        [1, 1, 1, 1, 6, 0]
+    );
+    assert_eq!(boundaries(&clipped.join(&[]).unwrap()), [5]);
+}
+
+#[test]
+fn joining_overlapping_and_reordered_ranges_keeps_each_selected_boundary() {
+    let source = SourceView::new("a\tb\r\nc\0d").expand_tabs();
+    let offsets = boundaries(&source);
+    let positions: Vec<_> = source
+        .text()
+        .char_indices()
+        .map(|(pos, _)| pos)
+        .chain(std::iter::once(source.text().len()))
+        .collect();
+    let ranges: Vec<_> = (0..positions.len())
+        .flat_map(|start| (start..positions.len()).map(move |end| start..end))
+        .collect();
+
+    for first in &ranges {
+        for second in &ranges {
+            let selections = [first, second].map(|range| {
+                source
+                    .range(positions[range.start]..positions[range.end])
+                    .unwrap()
+            });
+
+            let joined = source.join(&selections).unwrap();
+            let mut expected = offsets[first.clone()].to_vec();
+            expected.extend_from_slice(&offsets[second.start..=second.end]);
+
+            assert_eq!(boundaries(&joined), expected, "{first:?} + {second:?}");
+        }
+    }
+}
+
+#[test]
+fn boundary_width_depends_on_original_offsets_even_after_reordering() {
+    for last in [65_535, 65_536] {
+        let source = SourceView::new(&format!("{}x", "a".repeat(last)));
+        let reordered = source
+            .join(&[
+                source.range(last..last + 1).unwrap(),
+                source.range(0..1).unwrap(),
+            ])
+            .unwrap();
+
+        assert_eq!(boundaries(&reordered), [last, 0, 1]);
+        assert_eq!(
+            boundaries(
+                &source
+                    .join(&[source.range(last..last + 1).unwrap()])
+                    .unwrap()
+            ),
+            [last, last + 1]
+        );
+    }
 }
 
 #[test]

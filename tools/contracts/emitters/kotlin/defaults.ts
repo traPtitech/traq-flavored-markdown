@@ -1,0 +1,56 @@
+import type { ResolvedField } from '../../model/schema.ts'
+import { doubleLiteral, quote } from './source.ts'
+import { type KotlinType, underlying } from './types.ts'
+
+function expression(
+  declared: KotlinType,
+  value: unknown,
+  field: string
+): string {
+  const type = underlying(declared)
+
+  switch (type.kind) {
+    case 'value':
+      return `${type.name}(${expression(type.inner, value, field)})`
+    case 'enum': {
+      const entry = type.entries.find(entry => entry.key === value)
+      if (!entry) throw new Error('Unknown Kotlin enum default: ' + field)
+      return type.name + '.' + entry.name
+    }
+
+    case 'nullable':
+      return value === null ? 'null' : expression(type.inner, value, field)
+    case 'literal':
+      return quote(String(value))
+    case 'scalar': {
+      if (type.name === 'String') return quote(String(value))
+      return type.name === 'Double'
+        ? doubleLiteral(Number(value))
+        : String(value)
+    }
+
+    case 'list': {
+      if (!Array.isArray(value)) {
+        throw new Error('Expected list default: ' + field)
+      }
+
+      const items = value.map(item => expression(type.inner, item, field))
+      return 'SnapshotList.of(' + items.join(', ') + ')'
+    }
+
+    default:
+      throw new Error('Unsupported Kotlin default: ' + field)
+  }
+}
+
+export function initializer(field: ResolvedField, type: KotlinType) {
+  const { presence } = field
+  if (presence.kind === 'required') return undefined
+
+  if (presence.kind === 'defaulted') {
+    return expression(type, presence.value, field.name)
+  }
+
+  if (field.shape.kind === 'nullable') return expression(type, null, field.name)
+  throw new Error('Optional Kotlin field needs a default: ' + field.name)
+}

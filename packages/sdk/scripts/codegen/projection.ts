@@ -1,6 +1,6 @@
-import { goOperationRoles } from '../../../../tools/contracts/emitters/go-abi.ts'
+import { goOperationRoles } from '../../../../tools/contracts/emitters/go/abi.ts'
 import { sourceFile } from '../../../../tools/contracts/emitters/source.ts'
-import type { OutputManifest } from '../../../../tools/contracts/io/output-manifest.ts'
+import type { OutputManifest } from '../../../../tools/workspace/generation/output-manifest.ts'
 import { kotlinSource } from '../../../../tools/workspace/paths.ts'
 import { readProjectionContract } from '../projection-contract.ts'
 
@@ -13,9 +13,9 @@ export async function addProjectionBindings(
   const names = [omit, plain, withSyntax].map(value => JSON.stringify(value))
   const header = '// Generated from the projection contract. Do not edit.'
 
-  plan.add(
+  plan.addPackageFile(
     'sdk',
-    'packages/sdk/typescript/src/generated/projection.ts',
+    'typescript/src/generated/projection.ts',
     sourceFile(
       header,
       `export const documentModes = ${JSON.stringify(modes)} as const`,
@@ -43,9 +43,9 @@ enum class DocumentMode(
 
   const goHeader =
     '// Code generated from the projection contract. DO NOT EDIT.'
-  plan.add(
+  plan.addPackageFile(
     'sdk',
-    'packages/sdk/go/generated_projection.go',
+    'go/generated_projection.go',
     sourceFile(
       goHeader,
       'package markdown',
@@ -59,9 +59,9 @@ enum class DocumentMode(
     )
   )
 
-  plan.add(
+  plan.addPackageFile(
     'sdk',
-    'packages/sdk/go/internal/wasm/generated_roles.go',
+    'go/internal/wasm/generated_roles.go',
     sourceFile(goHeader, 'package wasm', ...goOperationRoles(roles))
   )
 }

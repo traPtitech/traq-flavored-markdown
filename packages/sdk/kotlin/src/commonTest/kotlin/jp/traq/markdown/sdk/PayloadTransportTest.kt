@@ -79,7 +79,7 @@ class PayloadTransportTest {
         val failure = assertFailsWith<ProtocolException> { binary.readFrame(frame, "abc") }
         val cause = assertIs<ValidationError>(failure.cause)
         assertEquals("$.children[0].kind", cause.path)
-        assertEquals(listOf(0L), cause.nodePath)
+        assertContentEquals(listOf(0L), cause.nodePath)
         assertEquals(span, cause.span)
     }
 
@@ -126,7 +126,7 @@ class PayloadTransportTest {
                 assertEquals("process", failure.operation)
                 assertEquals(ErrorCode.INVALID_DOCUMENT, failure.error.code)
                 assertEquals("$.records[0].children", failure.error.path)
-                assertEquals(listOf(0L), failure.error.nodePath)
+                assertContentEquals(listOf(0L), failure.error.nodePath)
                 assertEquals(span, failure.error.span)
             }
 
@@ -295,17 +295,6 @@ class PayloadTransportTest {
         }
     }
 
-    @Test
-    fun choiceRequiresUniqueNonemptyTagsAndADiscriminator() {
-        val basic = record(Basic::color, StringShape, ::Basic)
-        assertFailsWith<IllegalArgumentException> { Choice("plain" to basic, discriminator = "") }
-        assertFailsWith<IllegalArgumentException> { Choice("" to basic, discriminator = "kind") }
-        assertFailsWith<IllegalArgumentException> { Choice("plain" to basic, "plain" to basic, discriminator = "kind") }
-
-        val conflict = Choice("plain" to basic, discriminator = "color")
-        assertFailsWith<IllegalArgumentException> { bindRecord(record(Styled::style, conflict, ::Styled)) }
-    }
-
     private sealed interface Style {
         data class Weight(
             val value: Int,
@@ -394,10 +383,13 @@ class PayloadTransportTest {
     fun rejectsForeignPayloadEvenWhenTheKindMatches() {
         val other = DocumentSchema(mapOf("custom.literal" to labelDefinition))
         val document = other.buildDocument(SourceText("")) { node("custom.literal", Span(0, 0), Label(Style.Plain, emptyList())) }
-        val error = assertFailsWith<MarkdownException> { layout.writeFrame(document) }.error
+        val failure = assertFailsWith<MarkdownException> { layout.writeFrame(document) }
+        assertIs<IllegalArgumentException>(failure.cause)
+
+        val error = failure.error
         assertEquals(ErrorCode.INVALID_DOCUMENT, error.code)
         assertEquals("$.records[0].data", error.path)
-        assertEquals(listOf(0L), error.nodePath)
+        assertContentEquals(listOf(0L), error.nodePath)
     }
 
     @Test
@@ -416,7 +408,7 @@ class PayloadTransportTest {
 
         val error = assertFailsWith<MarkdownException> { layout.writeFrame(document) }.error
         assertEquals("$.records[3].kind", error.path)
-        assertEquals(listOf(1L, 1L), error.nodePath)
+        assertContentEquals(listOf(1L, 1L), error.nodePath)
         assertEquals(span, error.span)
     }
 

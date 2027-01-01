@@ -1,4 +1,5 @@
-use super::{Alignment, Cell, HeaderRow, Row, Table, cells};
+use super::{Cell, HeaderRow, Row, Table, cells};
+use markdown_extensions_contracts::TableAlignments;
 use markdown_syntax::Interrupt;
 
 use markdown_parser::ParseError;
@@ -11,27 +12,39 @@ pub(super) fn parse(
 ) -> Result<Option<BlockStart>, ParseError> {
     let first = input.start;
 
-    let Some(align) = (first + 1 < input.lines.end())
-        .then(|| cells::alignment(input.current(), input.line(first + 1)))
-        .flatten()
-    else {
+    if first + 1 >= input.lines.end() || !cells::can_start(input.current()) {
+        return Ok(None);
+    }
+
+    let mut alignments = Vec::new();
+
+    let delimiter = input.lookahead(first + 1, budget)?;
+
+    if !cells::scan_header(input.current(), delimiter, |alignment| {
+        alignments.push(alignment);
+    }) {
+        return Ok(None);
+    }
+
+    let Ok(alignments) = TableAlignments::try_from(alignments) else {
         return Ok(None);
     };
 
-    let mut children = vec![row(input, first, &align, true, budget)?];
+    let width = alignments.as_inner().len();
+    let mut children = vec![row(input, first, width, true, budget)?];
     let mut end = first + 2;
 
     while end < input.lines.end()
-        && !input.interrupts(end, Interrupt::BlockBody)
+        && !input.interrupts(end, Interrupt::BlockBody, budget)?
         && !input.line(end).starts_with("    ")
     {
-        children.push(row(input, end, &align, false, budget)?);
+        children.push(row(input, end, width, false, budget)?);
         end += 1;
     }
 
     let node = DraftNode::nodes(
         input.span_until(end)?,
-        markdown_parser::AnyPayload::new(Table { alignments: align }),
+        markdown_parser::AnyPayload::new(Table { alignments }),
         children,
     )
     .with_syntax(input.source.syntax(
@@ -49,25 +62,26 @@ pub(super) fn parse(
 fn row(
     input: &BlockInput<'_>,
     index: LineIndex,
-    align: &[Option<Alignment>],
+    width: usize,
     header: bool,
     budget: &mut Budget,
 ) -> Result<DraftNode, ParseError> {
     let source = input.source;
     let line = &input.lines[index];
-    let columns = cells::cells(input.line(index), line.start.get());
+    let mut columns = cells::columns(input.line(index));
 
     let mut children = vec![];
 
     budget.token()?;
 
-    for column in 0..align.len() {
+    for _ in 0..width {
         budget.token()?;
 
         let range = columns
-            .get(column)
-            .cloned()
-            .unwrap_or(line.end.get()..line.end.get());
+            .next()
+            .map_or(line.end.get()..line.end.get(), |column| {
+                line.start.get() + column.start..line.start.get() + column.end
+            });
 
         children.push(cell(input, range)?);
     }
@@ -89,29 +103,29 @@ fn cell(input: &BlockInput<'_>, range: std::ops::Range<usize>) -> Result<DraftNo
     let start = range.start + raw.len() - raw.trim_start().len();
     let end = (range.start + raw.trim_end().len()).max(start);
 
-    let pieces = split_escaped_pipes(source.text(), start, end)
-        .into_iter()
-        .map(|range| source.range(range))
-        .collect::<Result<Vec<_>, _>>()?;
+    let content = source.range(start..end)?;
+
+    // Every pipe inside a column has already passed the escape parity check.
+    let mut pipes = source.text()[start..end].match_indices('|').peekable();
+    let view = if pipes.peek().is_none() {
+        source.join(std::slice::from_ref(&content))?
+    } else {
+        let mut pieces = Vec::new();
+        let mut begin = start;
+
+        for (index, _) in pipes {
+            let pipe = start + index;
+            pieces.push(source.range(begin..pipe - 1)?);
+            begin = pipe;
+        }
+
+        pieces.push(source.range(begin..end)?);
+        source.join(&pieces)?
+    };
 
     Ok(DraftNode::inline(
-        source.source_span(source.range(start..end)?)?,
+        source.source_span(content)?,
         markdown_parser::AnyPayload::new(Cell {}),
-        source.join(&pieces)?,
+        view,
     ))
-}
-
-fn split_escaped_pipes(text: &str, start: usize, end: usize) -> Vec<std::ops::Range<usize>> {
-    let mut pieces = vec![];
-    let mut begin = start;
-
-    for pos in start..end {
-        if text.as_bytes()[pos] == b'|' && cells::escaped_pipe(text, pos) {
-            pieces.push(begin..pos - 1);
-            begin = pos;
-        }
-    }
-
-    pieces.push(begin..end);
-    pieces
 }

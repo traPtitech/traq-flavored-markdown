@@ -1,3 +1,5 @@
+import { owners, pluginOwners } from './descriptor.ts'
+
 /** Capability boundaries apply to every production crate, including plugin layers. */
 const engines = [
   'markdown-parser',
@@ -9,7 +11,7 @@ const engines = [
 const transports = ['traq-markdown-wasm', 'traq-markdown-c-api'] as const
 const abis = ['markdown-runtime-abi-wasm', 'markdown-runtime-abi-c'] as const
 const protocolCrates = [
-  'markdown-runtime',
+  'markdown-grammar-adapter',
   'markdown-runtime-frame',
   'markdown-runtime-wire',
   ...abis
@@ -18,7 +20,7 @@ const assemblies = [
   'traq-markdown-grammar',
   'traq-markdown-nodes',
   'traq-markdown-processing',
-  'traq-markdown-wire',
+  'traq-markdown-processing-service',
   ...transports
 ] as const
 
@@ -59,7 +61,9 @@ for (const name of [grammarCrate, outputCrate]) {
   ]
 }
 
-for (const plugin of ['commonmark', 'extensions', 'traq']) {
+for (const owner of pluginOwners) {
+  const plugin = owners[owner].nodeGroup
+
   restrictions['markdown-' + plugin + '-contracts'] = isolatedCapabilities
   restrictions['markdown-' + plugin + '-text'] = without(
     isolatedCapabilities,
@@ -79,7 +83,7 @@ restrictions['markdown-traq-extraction'] = without(
 restrictions['traq-markdown'] = [
   ...protocolCrates,
   ...transports,
-  'traq-markdown-wire'
+  'traq-markdown-processing-service'
 ]
 restrictions['markdown-standard-runtime'] = [
   ...without(
@@ -117,7 +121,11 @@ restrictions['traq-markdown-nodes'] = without(
   'traq-markdown-nodes',
   'markdown-codec'
 )
-restrictions['traq-markdown-wire'] = [outputCrate, ...abis, ...transports]
+restrictions['traq-markdown-processing-service'] = [
+  outputCrate,
+  ...abis,
+  ...transports
+]
 restrictions['traq-markdown-wasm'] = [
   outputCrate,
   'traq-markdown-c-api',
@@ -136,7 +144,7 @@ const protocolRestrictions = without(
   grammarCrate
 )
 
-restrictions['markdown-runtime'] = [...protocolRestrictions, ...abis]
+restrictions['markdown-grammar-adapter'] = [...protocolRestrictions, ...abis]
 restrictions['markdown-runtime-frame'] = [
   ...isolatedCapabilities,
   ...without(protocolCrates, 'markdown-runtime-frame')
@@ -161,11 +169,12 @@ export const crateRestrictions: Readonly<Record<string, readonly string[]>> =
 // Build scripts run on the host and have a separate dependency graph.
 export const buildDependencies: Readonly<Record<string, readonly string[]>> = {
   'traq-markdown-wasm': ['serde', 'serde_json'],
-  'traq-markdown-wire': ['traq-markdown-nodes', 'serde_json']
+  'traq-markdown-processing-service': ['traq-markdown-nodes', 'serde_json']
 }
 
 export const contractExporters = new Set([
   'markdown-runtime-abi-wasm',
   'traq-markdown-nodes',
-  'traq-markdown-wasm'
+  'traq-markdown-wasm',
+  'traq-markdown-processing-service'
 ])

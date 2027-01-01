@@ -1,13 +1,16 @@
 import { createDocumentSchema, defineNode } from '@traq-flavored-markdown/core'
 import {
   type RenderHandlers,
-  type RenderPlugin,
+  RenderSession,
+  type RenderSetup,
   createRenderer,
   defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
-import { Document, createDocument } from '@traq-flavored-markdown/core/spi'
+import { createDocument } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
+
+const opaqueSchema = createDocumentSchema().withUnknownNodes()
 
 const text = defineNode({
   kind: 'text',
@@ -19,7 +22,7 @@ const raw = {
   children: [{ kind: 'text', span: { start: 0, end: 3 }, data: '<x>' }]
 }
 const document = createDocument({ schema, input: raw })
-const basic: RenderPlugin = handlers => handlers.add(text, node => node.data)
+const basic: RenderSetup = handlers => handlers.add(text, node => node.data)
 
 test('plugins configure independent renderers and wrappers delegate to the previous handler', () => {
   const plain = createRenderer(basic)
@@ -35,7 +38,36 @@ test('plugins configure independent renderers and wrappers delegate to the previ
   expect(plain.render(document)).toBe('&lt;x&gt;')
 })
 
-test('defined plugins snapshot changes and replay them against each target', () => {
+test('decorators surround the final replacement regardless of the base position', () => {
+  const base = defineRenderPlugin(basic)
+  const decorate = defineRenderPlugin(handlers => {
+    handlers.attributes(text, { class: 'inner' })
+    handlers.wrap(text, (_node, ctx, next) => ctx.element('strong', {}, next()))
+  })
+
+  const replace = defineRenderPlugin(handlers => {
+    handlers.replace(text, () => 'first')
+    handlers.replace(text, (_node, ctx) => ctx.element('span', {}, 'last'))
+  })
+
+  for (const plugins of [
+    [base, decorate, replace],
+    [replace, decorate, base]
+  ]) {
+    expect(createRenderer(plugins).render(document)).toBe(
+      '<strong><span class="inner">last</span></strong>'
+    )
+  }
+})
+
+test('configuration rejects asynchronous setup and uncaptured plugin lists', () => {
+  expect(() =>
+    defineRenderPlugin(() => Promise.reject(new Error('async setup')))
+  ).toThrow(/synchronous/)
+  expect(() => createRenderer([basic as never])).toThrow(/defineRenderPlugin/)
+})
+
+test('defined plugins snapshot changes and apply them to each target', () => {
   let retained!: RenderHandlers
   const attributes = { class: 'original' }
   const plugin = defineRenderPlugin(handlers => {
@@ -49,10 +81,10 @@ test('defined plugins snapshot changes and replay them against each target', () 
   expect(() => createRenderer(plugin)).toThrow(/Missing/)
 
   for (const value of ['standard', 'condensed']) {
-    const renderer = createRenderer(handlers => {
-      handlers.add(text, () => value)
-      plugin(handlers)
-    })
+    const renderer = createRenderer([
+      plugin,
+      defineRenderPlugin(handlers => handlers.add(text, () => value))
+    ])
 
     expect(renderer.render(document)).toBe(`<b class="original">${value}</b>`)
   }
@@ -106,10 +138,14 @@ test('fallback text is escaped once and rendering requires a validated contract'
     () => undefined,
     value => '[' + value + ']'
   )
-  expect(fallback.render(new Document(raw))).toBe('[&lt;x&gt;]')
-  expect(() => createRenderer(basic).render(new Document(raw))).toThrow(
-    /requires a document schema/
-  )
+  expect(
+    fallback.render(createDocument({ input: raw, schema: opaqueSchema }))
+  ).toBe('[&lt;x&gt;]')
+  expect(() =>
+    createRenderer(basic).render(
+      createDocument({ input: raw, schema: opaqueSchema })
+    )
+  ).toThrow(/requires a document schema/)
   expect(() => createRenderer(basic).render(raw as never)).toThrow(/validated/)
   expect(() =>
     createRenderer(handlers => handlers.add(text, () => 42 as never)).render(
@@ -150,6 +186,13 @@ test('text, attributes and separators are escaped once when composing trusted fr
       )
       .join('&lt;&gt;')
   )
+  expect(() =>
+    html.fragment(Promise.reject(new Error('async output')) as never)
+  ).toThrow(/synchronous/)
+  expect(() => html.element('b', Promise.resolve({}) as never)).toThrow(
+    /synchronous/
+  )
+  expect(() => html.element('b', [] as never)).toThrow(/attributes/)
   expect(() => html.element('b onclick', {})).toThrow(/element name/)
   expect(() => html.element('b', { 'x"': 1 })).toThrow(/attribute name/)
   expect(() => html.fragment({} as never)).toThrow(/Html or a string/)
@@ -176,6 +219,20 @@ test('attribute plugins extend the main element in registration order and leave 
     '<strong><a class="base first last" href="#id" title="&lt;x&gt;" data-index="0">&lt;x&gt;</a></strong>'
   )
 
+  const nested = createRenderer(handlers => {
+    handlers.add(text, (_node, ctx) =>
+      ctx.element('b', {}, String(ctx.ancestors.length))
+    )
+    handlers.attributes(text, (_node, ctx) => ({
+      title: ctx.document.source.text
+    }))
+    handlers.attributes(text, { class: 'extra' })
+  })
+
+  expect(nested.render(document)).toBe(
+    '<b title="&lt;x&gt;" class="extra">0</b>'
+  )
+
   const image = (src: string) =>
     createRenderer(handlers => {
       handlers.add(text, (_node, ctx) =>
@@ -188,4 +245,69 @@ test('attribute plugins extend the main element in registration order and leave 
   expect(() => image('other').render(document)).toThrow(
     /Conflicting HTML attribute/
   )
+})
+
+test('a view snapshots its plan and checks every change before rendering', () => {
+  const session = new RenderSession(document)
+  const node = document.nodeAt(0)
+  const roots = [node]
+  const replace = { kind: 'replaceChildren' as const, node, text: '<&>' }
+  const omit = { kind: 'omit' as const, node }
+  const changes = [replace]
+  const view = session.view({ roots, changes })
+  const renderer = createRenderer(handlers =>
+    handlers.add(text, (_node, ctx) => ctx.renderChildren())
+  )
+
+  roots.length = 0
+  changes.length = 0
+  replace.text = 'changed'
+
+  expect(renderer.render(view)).toBe('&lt;&amp;&gt;')
+  expect(renderer.render(session.view())).toBe('')
+  expect(renderer.render(view)).toBe('&lt;&amp;&gt;')
+  expect(Object.isFrozen(view.roots)).toBe(true)
+  expect(() => renderer.render(view as never, { roots: [] })).toThrow(
+    /already has/
+  )
+  expect(() => renderer.render(Object.create(view))).toThrow(/validated/)
+
+  for (const duplicate of [
+    [omit, replace],
+    [replace, omit],
+    [omit, omit],
+    [replace, replace]
+  ]) {
+    expect(() => session.view({ changes: duplicate })).toThrow(/Duplicate/)
+  }
+
+  expect(() =>
+    session.view({ changes: [{ ...replace, text: html.raw('<b>') as never }] })
+  ).toThrow(/string/)
+  expect(() =>
+    session.view({ changes: [{ node, kind: 'unknown' } as never] })
+  ).toThrow(/Unknown/)
+})
+
+test('sessions isolate URL policy decisions and retry failed checks', () => {
+  const session = new RenderSession(document)
+  const first = session.view()
+  const second = session.view({ roots: document.children })
+  let allowed = false
+  let attempts = 0
+
+  const policy = () => {
+    if (++attempts === 1) throw new Error('retry')
+    return allowed
+  }
+
+  expect(() => first.allowsUrl(policy, 'a')).toThrow('retry')
+  expect(second.allowsUrl(policy, 'a')).toBe(false)
+  allowed = true
+
+  expect(first.allowsUrl(policy, 'a')).toBe(false)
+  expect(first.allowsUrl(() => true, 'a')).toBe(true)
+  expect(first.allowsUrl(policy, 'b')).toBe(true)
+  expect(new RenderSession(document).allowsUrl(policy, 'a')).toBe(true)
+  expect(attempts).toBe(4)
 })

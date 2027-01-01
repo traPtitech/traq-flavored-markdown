@@ -1,18 +1,15 @@
 import {
   type DocumentSchema,
   DocumentValidationError,
-  type Node,
   createDocumentSchema,
   defineNode,
   documentLimits
 } from '@traq-flavored-markdown/core'
 import { createRenderer } from '@traq-flavored-markdown/core/renderer'
-import {
-  Document,
-  FlatInput,
-  createDocument
-} from '@traq-flavored-markdown/core/spi'
+import { FlatInput, createDocument } from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
+
+const opaqueSchema = createDocumentSchema().withUnknownNodes()
 
 test('document contracts remain active when no renderer handles their nodes', () => {
   const text = defineNode({
@@ -96,7 +93,7 @@ test('document boundary errors identify the failing source path and resource', (
     let failure: unknown
 
     try {
-      new Document(input, options)
+      createDocument({ input, schema: opaqueSchema, ...options })
     } catch (error) {
       failure = error
     }
@@ -118,17 +115,13 @@ test('node paths stop at the payload even when a property looks like a tree inde
 
 test('the SPI requires a schema even for empty documents and existing views', () => {
   const input = { source: '', children: [] }
-  const document = new Document(input)
+  const document = createDocument({ input, schema: opaqueSchema })
 
   for (const candidate of [undefined, null, false, {}]) {
     const schema = candidate as DocumentSchema
 
     expect(() => createDocument({ input, schema })).toThrow(TypeError)
-    expect(() => createDocument({ input: document, schema })).toThrow(TypeError)
-
-    if (candidate !== undefined) {
-      expect(() => new Document(input, { schema })).toThrow(TypeError)
-    }
+    expect(() => document.withSchema(schema)).toThrow(TypeError)
   }
 })
 
@@ -146,7 +139,7 @@ test('owned documents retain their identity under compatible runtime limits', ()
     limits
   })
 
-  expect(createDocument({ schema, input: document, limits })).toBe(document)
+  expect(document.withSchema(schema, limits)).toBe(document)
 
   for (const [name, resource] of [
     ['sourceBytes', 'source_bytes'],
@@ -157,11 +150,7 @@ test('owned documents retain their identity under compatible runtime limits', ()
     let failure: unknown
 
     try {
-      createDocument({
-        schema,
-        input: document,
-        limits: { ...limits, [name]: limits[name] - 1 }
-      })
+      document.withSchema(schema, { ...limits, [name]: limits[name] - 1 })
     } catch (error) {
       failure = error
     }
@@ -202,12 +191,12 @@ test('schemas reuse owned snapshots and detach external inputs', () => {
   }
   const document = createDocument({ schema, input })
 
-  expect(schema.validate(document)).toBe(document)
-  const open = schema.withUnknownNodes().validate(document)
+  expect(document.withSchema(schema)).toBe(document)
+  const open = document.withSchema(schema.withUnknownNodes())
   expect(open).not.toBe(document)
   expect(open.children).toBe(document.children)
   expect(open.source).toBe(document.source)
-  expect(validations).toBe(2)
+  expect(validations).toBe(1)
 
   input.children[0]!.data.value = 'changed'
   expect(document.children[0]!.data.value).toBe('original')
@@ -216,7 +205,58 @@ test('schemas reuse owned snapshots and detach external inputs', () => {
     'changed'
   )
 
-  expect(validations).toBe(3)
+  expect(validations).toBe(2)
+})
+
+test('schema changes validate new and replaced payload definitions by identity', () => {
+  const calls: string[] = []
+  const text = defineNode({
+    kind: 'text',
+    data: value => {
+      calls.push('text')
+      return typeof value === 'string'
+    }
+  })
+
+  const badge = defineNode({
+    kind: 'badge',
+    data: value => {
+      calls.push('badge')
+      return typeof value === 'number'
+    }
+  })
+
+  const strict = defineNode({
+    kind: 'text',
+    data: value => {
+      calls.push('strict')
+      return value === 'allowed'
+    }
+  })
+
+  const schema = createDocumentSchema({
+    definitions: [text]
+  }).withUnknownNodes()
+  const span = { start: 0, end: 0 }
+  const original = createDocument({
+    schema,
+    input: {
+      source: '',
+      children: [
+        { kind: 'text', span, data: 'other' },
+        { kind: 'badge', span, data: 1 }
+      ]
+    }
+  })
+
+  const extended = original.withSchema(schema.extend({ definitions: [badge] }))
+  expect(calls).toEqual(['text', 'badge'])
+
+  const replacement = createDocumentSchema({ definitions: [strict, badge] })
+  expect(() => extended.withSchema(replacement)).toThrow(
+    expect.objectContaining({ path: '$.children[0].data' })
+  )
+  expect(calls).toEqual(['text', 'badge', 'strict'])
 })
 
 test('validating another schema preserves ownership and isolates narrowing', () => {
@@ -239,7 +279,7 @@ test('validating another schema preserves ownership and isolates narrowing', () 
     }
   })
   const schema = createDocumentSchema({ definitions: [other] })
-  const selected = schema.validate(original)
+  const selected = original.withSchema(schema)
 
   expect(original.nodeAt(0)).toBe(selected.nodeAt(0))
   expect(selected.indexOf(original.nodeAt(0))).toBe(0)
@@ -250,7 +290,7 @@ test('validating another schema preserves ownership and isolates narrowing', () 
   expect(() => original.matches(original.nodeAt(0), other)).toThrow(
     /not been validated/
   )
-  expect(schema.validate(selected)).toBe(selected)
+  expect(selected.withSchema(schema)).toBe(selected)
 })
 
 test('unknown node policy and typed renderer requirements are explicit', () => {
@@ -289,9 +329,9 @@ test('unknown node policy and typed renderer requirements are explicit', () => {
     children: [{ kind: 'text', data: 'value', span: { start: 0, end: 0 } }]
   }
 
-  expect(() => renderer.render(new Document(input))).toThrow(
-    /requires a document schema/
-  )
+  expect(() =>
+    renderer.render(createDocument({ input, schema: opaqueSchema }))
+  ).toThrow(/requires a document schema/)
 
   const sameKindWithDifferentPayload = defineNode({
     kind: 'text',
@@ -335,23 +375,13 @@ test('cached narrowing accepts only the owned snapshot, never the mutable source
   })
 
   input.data = 42
-  expect(() => context.matches(input, text)).toThrow(/owned snapshot/)
-  const snapshot = context.node(input)
+  expect(() => context.matches(input as never, text)).toThrow(/owned snapshot/)
+  const snapshot = context.resolveNode(input)
   expect(context.matches(snapshot, text)).toBe(true)
   expect(snapshot.data).toBe('before')
 })
 
-test('narrowing relies on snapshot ownership and the validated schema in derived views', () => {
-  class ProjectedDocument extends Document {
-    override node(value: Node) {
-      return value
-    }
-
-    override hasDefinition() {
-      return true
-    }
-  }
-
+test('narrowing requires snapshot ownership and a validated contract', () => {
   const text = defineNode({
     kind: 'text',
     data: (value): value is string => typeof value === 'string'
@@ -364,9 +394,12 @@ test('narrowing relies on snapshot ownership and the validated schema in derived
     children: []
   }
 
-  const document = new ProjectedDocument({ source: '', children: [input] })
+  const document = createDocument({
+    input: { source: '', children: [input] },
+    schema: opaqueSchema
+  })
 
-  expect(() => document.matches(input, text)).toThrow(/owned snapshot/)
+  expect(() => document.matches(input as never, text)).toThrow(/owned snapshot/)
   expect(() => document.matches(document.nodeAt(0), text)).toThrow(
     /not been validated/
   )
@@ -379,8 +412,12 @@ test('preorder IDs resolve the same children, parents and sibling boundaries', (
     { node: { ...node }, parent: 0, end: 2 },
     { node: { ...node, span: { start: 1, end: 2 } }, parent: -1, end: 3 }
   ])
-  const doc = new Document(input)
-  const [a, b, c] = [doc.nodeAt(0), doc.nodeAt(1), doc.nodeAt(2)]
+  const doc = createDocument({ input, schema: opaqueSchema })
+  const a = doc.resolveNode(node)
+  const b = doc.nodeAt(1)
+  const c = doc.nodeAt(2)
+
+  expect(a).toBe(doc.nodeAt(0))
   expect(doc.nodeCount).toBe(3)
   expect(doc.indexOf(a)).toBe(0)
   expect([...doc.childrenOf()]).toEqual([a, c])
@@ -398,9 +435,9 @@ test('preorder IDs resolve the same children, parents and sibling boundaries', (
     { node, parent: -1, end: 2 },
     { node: { ...node, children: [] }, parent: -1, end: 1 }
   ]) {
-    expect(() => new Document(new FlatInput('a', [row]))).toThrow(
-      DocumentValidationError
-    )
+    expect(() =>
+      createDocument({ input: new FlatInput('a', [row]), schema: opaqueSchema })
+    ).toThrow(DocumentValidationError)
   }
 })
 
@@ -438,9 +475,9 @@ test('an open schema rechecks parent roles even after validation with more decla
   }).withUnknownNodes()
   const complete = createDocumentSchema({ definitions: [parent, child] })
   const document = createDocument({ schema: complete, input: raw })
-  expect(complete.validate(document)).toBe(document)
+  expect(document.withSchema(complete)).toBe(document)
   expect(() => createDocument({ schema: open, input: raw })).toThrow(
     /Invalid node children/
   )
-  expect(() => open.validate(document)).toThrow(/Invalid node children/)
+  expect(() => document.withSchema(open)).toThrow(/Invalid node children/)
 })

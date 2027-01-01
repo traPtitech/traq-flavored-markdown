@@ -1,13 +1,17 @@
 use super::Interrupt;
-use super::markers::*;
+use super::markers::blank;
+use crate::destination::Destination;
 use crate::references;
 use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
 use markdown_parser::rules::block::{BlockInput, BlockStart, CompletedBlock, LineIndex};
+use markdown_parser::source::ViewOffset;
+use std::borrow::Cow;
 
 struct DefinitionMatch {
     end: LineIndex,
-    value: references::ParsedDefinition,
+    label: String,
+    destination: Destination,
 }
 
 pub(super) fn parse(
@@ -24,13 +28,8 @@ pub(super) fn parse(
 
     let Some(DefinitionMatch {
         mut end,
-        value:
-            references::ParsedDefinition {
-                label,
-                target,
-                title,
-                ..
-            },
+        label,
+        destination,
     }) = find_definition(input, budget)?
     else {
         return Ok(None);
@@ -53,7 +52,7 @@ pub(super) fn parse(
         .on_accept(move |state, _| {
             state
                 .get_or_default::<references::ReferenceMap>()
-                .insert(&label, target, title);
+                .insert(label, destination);
 
             Ok(())
         });
@@ -67,27 +66,22 @@ fn find_definition(
 ) -> Result<Option<DefinitionMatch>, ParseError> {
     let first = input.start;
     let start = input.lines[first].start;
-    let text = &input.source.text()[start.get()..];
+    let text = &input.source[start..input.lines[input.lines.end() - 1].end];
 
     let Some(mut value) = references::definition(text, budget)? else {
         return Ok(None);
     };
 
-    let line_count = |end: usize| {
-        let consumed = &text[..end];
-
-        consumed.bytes().filter(|byte| *byte == b'\n').count()
-            + usize::from(!consumed.ends_with('\n'))
+    let end_line = |end: ViewOffset| {
+        first + input.lines[first..].partition_point(|line| line.start - start < end.get())
     };
 
-    let mut end = first + line_count(value.end);
+    let mut end = end_line(value.end);
 
     // Only inspect the lines actually used by this candidate. A block interrupt
     // can truncate a multiline title, requiring at most one shorter parse.
     for line in input.lines.indices(first + 1..end) {
-        budget.spend(1)?;
-
-        if input.interrupts(line, Interrupt::Reference) {
+        if input.interrupts(line, Interrupt::Reference, budget)? {
             let boundary = input.lines[line].start - start;
 
             let Some(shorter) = references::definition(&text[..boundary], budget)? else {
@@ -95,7 +89,7 @@ fn find_definition(
             };
 
             value = shorter;
-            end = first + line_count(value.end);
+            end = end_line(value.end);
             break;
         }
     }
@@ -104,13 +98,20 @@ fn find_definition(
     // an ever-growing candidate or the remainder of the document.
     let literal = input.source.literal(start..input.lines[end - 1].end)?;
 
-    if let std::borrow::Cow::Owned(literal) = literal {
-        let Some(restored) = references::definition(&literal, budget)? else {
-            return Ok(None);
-        };
+    let (label, destination) = match literal {
+        Cow::Borrowed(_) => value.resolve(),
+        Cow::Owned(literal) => {
+            let Some(restored) = references::definition(&literal, budget)? else {
+                return Ok(None);
+            };
 
-        value = restored;
-    }
+            restored.resolve()
+        }
+    };
 
-    Ok(Some(DefinitionMatch { end, value }))
+    Ok(Some(DefinitionMatch {
+        end,
+        label,
+        destination,
+    }))
 }

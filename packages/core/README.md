@@ -157,7 +157,10 @@ usable after the parser is released. Leaves expose an empty `children` array.
 
 - `document.children` contains the roots. `document.walk()` visits nodes in preorder.
 - `document.indexOf(node)`, `nodeAt(index)`, `parentOf(node)`, `previousSiblingOf(node)`
-  and `nextSiblingOf(node)` check membership in the document.
+  and `nextSiblingOf(node)` require a node from the same snapshot.
+- `document.resolveNode(input)` maps an original codec input to its owned node.
+  Use that node for navigation, rendering, payload narrowing and syntax lookup.
+  Schema views share nodes. Decoding the same tree again creates new identities.
 - `document.source.slice(span)` reads a half-open range of UTF-8 bytes.
   `utf16Range(span)` and `byteSpan(range)` translate boundaries for string editing.
 - `document.source.replace(edits)` reports a `SourceEditError` with the edit
@@ -179,7 +182,7 @@ const badge = defineNode({
 
 const badgeSchema = createDocumentSchema({ definitions: [badge] })
 const appSchema = profileSchema.extend({ definitions: [badge] })
-const checked = appSchema.validate(document)
+const checked = document.withSchema(appSchema)
 ```
 
 The independent `badgeSchema` accepts only badges. The extended schema checks
@@ -187,6 +190,11 @@ the full tree against profile and application definitions, including child
 roles and any required direct parents. The checked view shares its source,
 node identities and traversal order with the original document. Each view
 retains its own set of validated definitions.
+
+When the two schemas share the same node definition, `withSchema` reuses its
+payload check. New definitions and replacements validate each matching payload.
+Parent and child rules are checked against the selected schema. Keep payload
+validators deterministic and independent of call counts.
 
 `DocumentValidationError` carries a field path and, for node failures, the
 sequence of child indices in `nodePath`. Limit errors report `resource` and
@@ -197,17 +205,61 @@ Import `Document`, `Node`, `SourceText` and schema definitions from
 `createDocument` and `FlatInput` from
 `@traq-flavored-markdown/core/spi`. Call `createDocument({ input, schema, limits })`
 to validate decoded tree or flat input and own an immutable snapshot.
+For an existing document, use `document.withSchema(schema, limits)`.
 
-`createRenderer(configure)` calls a `RenderPlugin` with a handler registry.
-Use `handlers.add(definition, handler)`, `replace`, `wrap` and `attributes` during configuration.
+Codecs that supply syntax can create a private provider with
+`createSyntaxProvider<Facts, Marker>()` from the same SPI. Call
+`provider.create({ input, schema, limits }, decode)` to validate the tree
+and pass the source and node count to `decode`. Return `{ nodes, detached }`
+with one immutable fact or `null` per preorder node and the detached markers.
+The codec validates the facts and markers. The provider owns the arrays and
+checks the node count. Schema views share the same records and preserve
+`provider.owns(document)` across revalidation.
+
+`defineRenderPlugin(configure)` runs a synchronous setup once and captures its
+registrations. Pass one plugin or a list of plugins to `createRenderer`.
+For a single setup, `createRenderer(configure)` captures it directly.
+
+Each handled node kind needs exactly one `handlers.add(definition, handler)`
+across the composition. All registrations for that kind must use the same
+definition. The last `replace` selects the implementation. Then `wrap` and
+`attributes` decorate it in registration order, with later decorators on
+the outside. A plugin can therefore decorate a node before its base is added.
+
 Handlers return plain text or `Html`. Use `ctx.element` or `ctx.voidElement` for the
 main element, `html.element` for supporting elements and `html.fragment` to
 combine text and elements. The renderer escapes plain text and attribute
 values. Reserve `html.raw` for trusted markup.
-The renderer verifies each required definition against the document. A `RenderPlan`
-selects roots, omits nodes, or supplies escaped replacement text. Within a handler,
-`ctx.document` provides the source and navigation. `ctx.renderChildren()` dispatches
-visible children and `ctx.renderNode(node)` preserves original ancestry.
+The renderer verifies each required definition against the document. Pass a
+`RenderPlan` to `renderer.render(document, plan)` for one rendering. To reuse
+a projection, prepare a view with a `RenderSession` from
+`@traq-flavored-markdown/core/renderer`.
+
+```ts
+const session = new RenderSession(document)
+const view = session.view({
+  roots: document.children,
+  rootSeparator: ' ',
+  changes: [
+    { kind: 'omit', node: hiddenNode },
+    { kind: 'replaceChildren', node: link, text: 'Attachment' }
+  ]
+})
+const markup = renderer.render(view)
+```
+
+Each node accepts one change. The view validates node ownership and snapshots
+the plan before dispatch. Omissions remove a node from selected roots and
+from its parent's visible children. Replacements retain the handler for the
+node and supply plain text in place of its children. An empty replacement
+is valid. Root separators and replacements are escaped as text.
+
+Views in one session share URL decisions by policy and destination. Start a
+fresh session to re-evaluate a changed policy. Each direct call with a
+document starts its own session.
+
+Within a handler, `ctx.document` provides the original source and navigation.
+`ctx.renderChildren()` dispatches visible children and `ctx.renderNode(node)` preserves original ancestry.
 Use `ctx.renderChildren('', { insideLink: true })` for link labels. Descendants
 inherit the link state for that call.
 

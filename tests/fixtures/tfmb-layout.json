@@ -96,6 +96,26 @@
     "layout": [["node", {"choice": [{"object": [["nested", {"object": [["kind", {"literal": "a"}]]}]]}]}]]
   },
   {
+    "name": "source text borrows a single string field", "valid": true,
+    "layout": [["node", {"object": [["value", "string"]]}]], "sourceText": {"kind": "node", "field": "value"}
+  },
+  {
+    "name": "explicit null source text", "valid": false,
+    "layout": [], "sourceText": null
+  },
+  {
+    "name": "empty source text object", "valid": false,
+    "layout": [], "sourceText": {}
+  },
+  {
+    "name": "empty source text identifiers", "valid": false,
+    "layout": [], "sourceText": {"kind": "", "field": ""}
+  },
+  {
+    "name": "source text keys are case sensitive", "valid": false,
+    "layout": [["node", {"object": [["value", "string"]]}]], "sourceText": {"Kind": "node", "Field": "value"}
+  },
+  {
     "name": "non-string source text", "valid": false,
     "layout": [["node", {"object": [["value", {"nullable": "string"}]]}]], "sourceText": {"kind": "node", "field": "value"}
   },

@@ -125,6 +125,10 @@ explicit registrations. `builder.plugins()` includes their providers.
 Give a rule a public address with `.identified_by(RuleId::new("app/badges", "badge"))`.
 The plugin key, phase and rule name together identify one registered rule.
 Use `.named(...)` for its diagnostic label.
+Use `RuleId::key()` or `SyntaxRule::key()` for a `RuleKey` containing the plugin,
+phase and rule name. Rule names must be nonempty and exclude `/`.
+`builder.apply_order(&keys)?` filters a profile's order to the active rules.
+Every active rule must have a public ID and occur exactly once in the order.
 Use `builder.before_id(first, second)?` to select the current implementations
 of two addresses. The phase type (`Block`, `Inline` or `Text`) is checked at
 compile time. A block callback can query `input.has_rule(id)` to coordinate
@@ -138,12 +142,22 @@ fails the build. Removing a plugin drops constraints involving its rules.
 `reorder` selects a complete order consistent with all registered constraints.
 Placing the fallback before another block rule or reversing a `before` edge
 rejects the order and preserves the builder's previous state.
+`BuildError::PrecedenceCycle` reports the phase and the path of conflicting
+rules, with the starting rule repeated at the end.
 
 `builder.resolve()?` returns `ResolvedRules` bound to the current registrations.
 Use `resolved.rules()` to inspect each plugin and rule together and
 `resolved.describe()` for diagnostics. Call `resolved.compile()` to turn that
 order into shared `CompiledRules` for `Parser::new`. The parser can outlive
 the builder. `builder.build()?` combines resolution and compilation.
+
+## Resource accounting
+
+The parser charges nodes when accepting supplied subtrees and building each
+parent. Rules use `Budget::token` for additional intermediate items such as
+table cells, `Budget::spend` for extra scans and `Budget::reserve_payload`
+before copying expanded payloads such as a repeated link destination.
+Final document validation shares the remaining work budget.
 
 ## Starting a block
 
@@ -160,7 +174,8 @@ remaining line.
 - `BlockStart::container(finish)` gives the callback a `ContainerInput`.
   Use `input.prefixed` for a repeated line prefix or `input.children` for a
   custom projection such as a list item. The returned `ChildBlocks` reports
-  the number of accepted lines through `consumed_lines()`.
+  the number of accepted lines through `consumed_lines()`. Attach it to the
+  parent with `DraftNode::projected(span, payload, children)`.
 
 Both callbacks return `Result<CompletedBlock, ParseError>`. Attach state updates
 with `CompletedBlock::on_accept` and detached markers with
@@ -169,6 +184,36 @@ applying these effects in document order, parent before children.
 
 Use `input.is_first_line()` to identify the start of a container. Sibling
 containers can share the same projected source and line index.
+
+### Interrupting an open block
+
+Use `rule.interrupts_line(|line| line.starts_with(":::note "))` for a
+single-line predicate. Use `rule.interrupts` when the decision depends on
+the caller's context, the following line, or additional work.
+
+```rust
+use markdown_parser::rules::block::BlockRule;
+
+let rule = BlockRule::new(|_, _| Ok(None)).interrupts(|probe| {
+    if !probe.line().starts_with(":::") {
+        return Ok(false);
+    }
+
+    Ok(probe.next_line()? == Some("---"))
+});
+```
+
+Call `input.interrupts(index, context, budget)?` from the open block. The
+parser charges the candidate line once and each predicate it calls in grammar
+order, stopping at the first match. A missing container prefix keeps a line
+out of the candidate set and hides it from the preceding probe.
+
+Use `probe.context::<T>()` to read the caller's context. Each call to
+`probe.next_line()?` charges the returned line. Use `probe.spend(work)?` for
+additional scans. A rule scanning its own body can call
+`input.lookahead(index, budget)?` to charge a line, including its newline.
+A prefix classifier receives the same work budget and returns
+`Result<LinePrefix, ParseError>`.
 
 Use `DraftNode::after_children(span, payload, children, update)` when a parent
 depends on its children. The callback receives the typed parent payload by

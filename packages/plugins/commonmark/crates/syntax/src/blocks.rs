@@ -1,5 +1,5 @@
-mod container;
 mod definition;
+mod fence;
 mod leaf;
 mod list;
 mod markers;
@@ -37,35 +37,29 @@ pub(crate) fn rules() -> Rules {
             Ok(markers::blank(input.current()).then(|| BlockStart::ignore(input.start + 1)))
         })
         .identified_by(rules::BLANK)
-        .interrupts(|probe| markers::blank(probe.line)),
+        .interrupts_line(markers::blank),
 
-        fence: BlockRule::new(leaf::fenced)
+        fence: BlockRule::new(fence::parse)
             .identified_by(rules::FENCE)
-            .interrupts(|probe| markers::fence(probe.line).is_some()),
+            .interrupts_line(|line| fence::Fence::opening(line).is_some()),
 
         indented: BlockRule::new(leaf::indented).identified_by(rules::INDENTED),
 
         heading: BlockRule::new(leaf::atx)
             .identified_by(rules::HEADING)
-            .interrupts(|probe| markers::heading(probe.line).is_some()),
+            .interrupts_line(|line| markers::heading(line).is_some()),
 
         thematic: BlockRule::new(leaf::thematic_break)
             .identified_by(rules::THEMATIC)
-            .interrupts(|probe| !probe.line.starts_with("    ") && markers::thematic(probe.line)),
+            .interrupts_line(|line| !line.starts_with("    ") && markers::thematic(line)),
 
         quote: BlockRule::new(quote::parse)
             .identified_by(rules::QUOTE)
-            .interrupts(|probe| markers::quote(probe.line).is_some()),
+            .interrupts_line(|line| markers::quote(line).is_some()),
 
         list: BlockRule::new(list::parse)
             .identified_by(rules::LIST)
-            .interrupts(|probe| {
-                markers::item(probe.line).is_some_and(|m| {
-                    probe.context::<Interrupt>() == Some(&Interrupt::QuoteContinuation)
-                        || ((!m.ordered || m.start == 1)
-                            && !markers::blank(&probe.line[m.content..]))
-                })
-            }),
+            .interrupts(list::interrupts),
 
         paragraph: BlockRule::fallback(|input, _| {
             let setext = input.has_rule(rules::HEADING);

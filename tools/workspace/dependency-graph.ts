@@ -1,7 +1,46 @@
-type DependencyGraph<Name extends string> = {
+export type DependencyGraph<Name extends string> = {
   order: Name[]
   dependencies: ReadonlyMap<Name, ReadonlySet<Name>>
   allows(source: Name, destination: Name): boolean
+}
+
+export function dependencyOrder<Name extends string>(
+  dependencies: ReadonlyMap<Name, Iterable<Name>>,
+  kind: 'package dependency' | 'module dependency' | 'build task',
+  targets: Iterable<Name> = dependencies.keys()
+): Name[] {
+  const order: Name[] = []
+  const active = new Set<Name>()
+  const visited = new Set<Name>()
+
+  function visit(name: Name) {
+    if (active.has(name)) {
+      const chain = [...active]
+      const cycle = [...chain.slice(chain.indexOf(name)), name]
+      throw new Error(`Circular ${kind}: ${cycle.join(' -> ')}`)
+    }
+
+    if (visited.has(name)) return
+
+    const required = dependencies.get(name)
+    if (!required) {
+      const source = [...active].at(-1)
+      throw new Error(
+        `Unknown ${kind}: ${name}` + (source ? ` required by ${source}` : '')
+      )
+    }
+
+    active.add(name)
+
+    for (const dependency of required) visit(dependency)
+    active.delete(name)
+    visited.add(name)
+    order.push(name)
+  }
+
+  for (const name of targets) visit(name)
+
+  return order
 }
 
 export function dependencyGraph<Name extends string>(
@@ -15,28 +54,7 @@ export function dependencyGraph<Name extends string>(
     dependencies.set(name, new Set(required))
   }
 
-  const order: Name[] = []
-  const active = new Set<Name>()
-  const visited = new Set<Name>()
-
-  function visit(name: Name) {
-    if (active.has(name)) {
-      throw new Error(`Circular package dependency: ${name}`)
-    }
-
-    if (visited.has(name)) return
-
-    const required = dependencies.get(name)
-    if (!required) throw new Error(`Unknown package dependency: ${name}`)
-
-    active.add(name)
-    for (const dependency of required) visit(dependency)
-    active.delete(name)
-    visited.add(name)
-    order.push(name)
-  }
-
-  for (const name of dependencies.keys()) visit(name)
+  const order = dependencyOrder(dependencies, 'package dependency')
 
   const closure = new Map<Name, Set<Name>>()
 

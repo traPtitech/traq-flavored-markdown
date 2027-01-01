@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { kotlinContracts } from '../emitters/kotlin.ts'
+import { kotlinContracts } from '../emitters/kotlin/contracts.ts'
+import { contractModule } from '../model/module.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
 import { loadValidator } from './validator.ts'
 
@@ -39,6 +40,21 @@ test('tagged Rust unions validate their discriminators and variant fields', asyn
   )
 
   const validate = await loadValidator(stamp)
+  let reads = 0
+
+  const accessor = {
+    get type() {
+      reads++
+      return 'normal'
+    },
+    name: 'x'
+  }
+
+  expect(validate({ kind: accessor, animations: [] })).toBe(false)
+  expect(reads).toBe(0)
+  expect(
+    validate({ kind: { type: '__proto__', name: 'x' }, animations: [] })
+  ).toBe(false)
 
   expect(
     validate({ kind: { type: 'normal', name: 'x' }, animations: [] })
@@ -66,25 +82,28 @@ test('tagged Rust unions validate their discriminators and variant fields', asyn
 })
 
 test('Kotlin sealed interfaces expose required fields common to every variant', () => {
-  const source = kotlinContracts('sdk', [
-    schema('Marker', {
-      kind: 'union',
-      discriminator: 'kind',
-      variants: [
-        object({
-          kind: { kind: 'literal', value: 'open' },
-          start: uint(),
-          value: uint()
-        }),
-        object({
-          kind: { kind: 'literal', value: 'prefix' },
-          start: uint(),
-          value: { kind: 'string' },
-          columns: uint()
-        })
-      ]
-    })
-  ])
+  const source = kotlinContracts(
+    'sdk',
+    contractModule([
+      schema('Marker', {
+        kind: 'union',
+        discriminator: 'kind',
+        variants: [
+          object({
+            kind: { kind: 'literal', value: 'open' },
+            start: uint(),
+            value: uint()
+          }),
+          object({
+            kind: { kind: 'literal', value: 'prefix' },
+            start: uint(),
+            value: { kind: 'string' },
+            columns: uint()
+          })
+        ]
+      })
+    ])
+  )
 
   expect(source).toContain('sealed interface Marker {\n    val start: Long')
   expect(source.match(/override val start: Long/g)).toHaveLength(2)

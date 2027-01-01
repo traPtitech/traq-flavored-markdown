@@ -15,7 +15,7 @@ use std::{
     ptr, slice,
 };
 use traq_markdown_grammar::{CompiledRules, Preset};
-use traq_markdown_wire::{
+use traq_markdown_processing_service::{
     self as wire, Output, ParserOptions, ProjectionConsumers, ProjectionPlan, limits::MAX_INPUT,
 };
 

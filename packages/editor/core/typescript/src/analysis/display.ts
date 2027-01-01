@@ -1,5 +1,5 @@
-import type { EditorDisplay, EditorMarker } from '../analysis.js'
 import type { EditorRange } from '../coordinates.js'
+import type { EditorDisplay, EditorMarker } from './model.js'
 
 export function displayRanges(
   range: EditorRange,

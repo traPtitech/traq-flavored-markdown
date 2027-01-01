@@ -3,10 +3,9 @@ import type {
   InlinePreviewEditing,
   SourceAnalysis as MarkdownSourceAnalysis,
   SourceNode as MarkdownSourceNode,
-  Node
+  Node,
+  ProjectedRange
 } from '@traq-flavored-markdown/editor-core'
-
-import type { ProjectedRange } from '../../types.js'
 
 type FormatBase = ProjectedRange & {
   readonly classSuffix: string

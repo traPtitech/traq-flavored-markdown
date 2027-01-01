@@ -2,19 +2,18 @@ package markdown
 
 import (
 	"context"
-	"sync/atomic"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
 )
 
 // Parser owns one output plan and shares its grammar with sibling parsers.
 type Parser[T any] struct {
-	plan atomic.Pointer[parsePlan[T]]
+	plan *wasm.Handle[parsePlan[T]]
 }
 
 // Each call keeps the plan it started with, even when a host callback closes the parser.
 type parsePlan[T any] struct {
-	grammar *CompiledGrammar
+	grammar *grammarSession
 	native  *wasm.PreparedParser
 	preparedOutput[T]
 }
@@ -23,7 +22,12 @@ type parsePlan[T any] struct {
 func (g *CompiledGrammar) WithOutput[T any](ctx context.Context, source OutputSource[T]) (parser *Parser[T], err error) {
 	defer func() { err = wasm.WithOperation(err, "withOutput") }()
 
-	if g == nil || g.instance == nil {
+	var session *grammarSession
+	if g != nil {
+		session = g.session.Load()
+	}
+
+	if session == nil {
 		return nil, &Error{Code: ErrorCodeDisposed, Message: "grammar is closed"}
 	}
 
@@ -32,32 +36,35 @@ func (g *CompiledGrammar) WithOutput[T any](ctx context.Context, source OutputSo
 		return nil, err
 	}
 
-	prepared := &parsePlan[T]{grammar: g, preparedOutput: output}
+	prepared := &parsePlan[T]{grammar: session, preparedOutput: output}
 	if len(jobs) == 0 {
 		op := operationParse
 		if output.document == documentWithSyntax {
 			op = operationParseWithSyntax
 		}
 
-		prepared.native, err = g.instance.DocumentParser(ctx, op)
+		prepared.native, err = session.instance.DocumentParser(ctx, op)
 	} else {
-		prepared.native, err = g.prepareNative(ctx, jobs, output.document)
+		prepared.native, err = session.prepareNative(ctx, jobs, output.document)
 	}
 
 	if err != nil {
 		return nil, err
 	}
 
-	parser = &Parser[T]{}
-	parser.plan.Store(prepared)
-	return parser, nil
+	handle, err := wasm.Bind(&session.instance.Scope, prepared)
+	if err != nil {
+		return nil, err
+	}
+
+	return &Parser[T]{plan: handle}, nil
 }
 
-func (g *CompiledGrammar) prepareNative(ctx context.Context, jobs projections, transfer documentOutput) (prepared *wasm.PreparedParser, err error) {
+func (g *grammarSession) prepareNative(ctx context.Context, jobs projections, transfer documentOutput) (prepared *wasm.PreparedParser, err error) {
 	ops := jobs[0].operations.Parser
 	defer func() { err = wasm.WithOperation(err, ops.Prepare.OperationName()) }()
 
-	snapshot, err := jobs.snapshot(g.extensions, &transfer, ops.Prepare, ops.Parse, ops.Drop)
+	snapshot, err := jobs.snapshot(g.owner.extensions, &transfer, ops.Prepare, ops.Parse, ops.Drop)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +78,7 @@ func (p *Parser[T]) Close() error {
 		return nil
 	}
 
-	plan := p.plan.Swap(nil)
+	plan := p.plan.Take()
 	if plan == nil {
 		return nil
 	}

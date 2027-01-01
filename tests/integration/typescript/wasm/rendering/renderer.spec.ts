@@ -3,6 +3,7 @@ import { createDocumentSchema, defineNode } from '@traq-flavored-markdown/core'
 import {
   type RenderHandlers,
   createRenderer,
+  defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
 import { createDocument } from '@traq-flavored-markdown/core/spi'
@@ -44,12 +45,14 @@ test('replacement preserves unrelated defaults and other renderers', () => {
   const document = parser.parse('**bold** [link](https://example.com)')
   const plugin = common.createHtmlPlugin()
   const before = createRenderer(plugin)
-  const custom = createRenderer(handlers => {
-    plugin(handlers)
-    handlers.replace(definitions.Link, (_node, context) =>
-      context.renderChildren()
-    )
-  })
+  const custom = createRenderer([
+    plugin,
+    defineRenderPlugin(handlers => {
+      handlers.replace(definitions.Link, (_node, context) =>
+        context.renderChildren()
+      )
+    })
+  ])
 
   expect(custom.render(document)).toBe('<p><strong>bold</strong> link</p>\n')
   expect(before.render(document)).toContain('<a ')
@@ -57,12 +60,14 @@ test('replacement preserves unrelated defaults and other renderers', () => {
 })
 
 test('a renderer can add a handler for a node from another grammar', () => {
-  const view = createRenderer(handlers => {
-    common.createHtmlPlugin()(handlers)
-    handlers.add(extensionDefinitions.InlineMath, (node, context) =>
-      context.fallback(node)
-    )
-  })
+  const view = createRenderer([
+    common.createHtmlPlugin(),
+    defineRenderPlugin(handlers => {
+      handlers.add(extensionDefinitions.InlineMath, (node, context) =>
+        context.fallback(node)
+      )
+    })
+  ])
 
   expect(view.render(parser.parse('$x$'))).toBe('<p>$x$</p>\n')
 })
@@ -87,19 +92,19 @@ test('custom definitions belong to both the document schema and the renderer', (
     }
   })
 
-  function install(handlers: RenderHandlers) {
+  const install = defineRenderPlugin(handlers => {
     handlers.add(annotation, (node, context) =>
       context.element('mark', {}, context.fallback(node))
     )
     handlers.replace(definitions.Strong, (_node, context) =>
       context.element('b', {}, context.renderChildren())
     )
-  }
+  })
 
   const view = createHtmlRenderer({ plugins: [install] })
   const bold = parser.parseInline('**bold**')
   expect(() => view.render(bold)).toThrow(/schema/)
-  expect(view.render(extended.validate(bold))).toBe('<b>bold</b>')
+  expect(view.render(bold.withSchema(extended))).toBe('<b>bold</b>')
   expect(view.render(document)).toBe('<mark>&lt;annotation&gt;</mark>')
 
   const messages = createMessageView({
@@ -108,8 +113,9 @@ test('custom definitions belong to both the document schema and the renderer', (
       plugins: {
         standard: [install],
         condensed: [
-          handlers =>
+          defineRenderPlugin(handlers =>
             handlers.add(annotation, (node, context) => context.fallback(node))
+          )
         ]
       }
     })
@@ -124,18 +130,20 @@ test('custom definitions belong to both the document schema and the renderer', (
 test('configuration rejects ambiguous handlers and closes after setup', () => {
   const text = definitions.Text
   const other = defineNode({ kind: text.kind, data: () => true })
-  let captured!: RenderHandlers
-  const view = createRenderer(handlers => {
-    captured = handlers
-    expect(() => handlers.replace(text, () => '')).toThrow(/Missing handler/)
-    expect(() => handlers.wrap(text, () => '')).toThrow(/Missing handler/)
-
+  const base = defineRenderPlugin(handlers =>
     handlers.add(text, node => node.data.value)
-    expect(() => handlers.add(text, () => '')).toThrow(/Duplicate handler/)
-    expect(() => handlers.replace(other, () => '')).toThrow(
-      /Conflicting node definition/
-    )
+  )
+  const otherPlugin = defineRenderPlugin(handlers =>
+    handlers.replace(other, () => '')
+  )
+  expect(() => createRenderer([base, base])).toThrow(/Duplicate handler/)
+  expect(() => createRenderer([base, otherPlugin])).toThrow(
+    /Conflicting node definition/
+  )
 
+  let captured!: RenderHandlers
+  const wrappers = defineRenderPlugin(handlers => {
+    captured = handlers
     handlers.wrap(text, (_node, _context, next) =>
       html.fragment('(', next(), ')')
     )
@@ -144,17 +152,21 @@ test('configuration rejects ambiguous handlers and closes after setup', () => {
     )
   })
 
+  expect(() => createRenderer(wrappers)).toThrow(/Missing handler/)
+  const view = createRenderer([wrappers, base])
   expect(() => captured.replace(text, () => '')).toThrow(/finished/)
   expect(view.render(parser.parseInline('x'))).toBe('[(x)]')
 })
 
 test('custom HTML handlers escape text attributes and preserve rendered children', () => {
-  const view = createRenderer(handlers => {
-    common.createHtmlPlugin({ rawHtml: 'escape' })(handlers)
-    handlers.replace(definitions.Strong, (_node, context) =>
-      context.element('b', { title: '"<&' }, context.renderChildren())
-    )
-  })
+  const view = createRenderer([
+    common.createHtmlPlugin({ rawHtml: 'escape' }),
+    defineRenderPlugin(handlers => {
+      handlers.replace(definitions.Strong, (_node, context) =>
+        context.element('b', { title: '"<&' }, context.renderChildren())
+      )
+    })
+  ])
 
   expect(view.render(parser.parseInline('**<x>**'))).toBe(
     '<b title="&quot;&lt;&amp;">&lt;x&gt;</b>'
@@ -162,9 +174,9 @@ test('custom HTML handlers escape text attributes and preserve rendered children
 
   const invalid = createHtmlRenderer({
     plugins: [
-      handlers => {
+      defineRenderPlugin(handlers => {
         handlers.replace(definitions.Strong, () => [] as unknown as string)
-      }
+      })
     ]
   })
 
@@ -177,11 +189,11 @@ test('custom HTML handlers escape text attributes and preserve rendered children
 test('fallback replacement keeps other extensions and does not require a store', () => {
   const view = createHtmlRenderer({
     plugins: [
-      handlers => {
+      defineRenderPlugin(handlers => {
         handlers.replace(traqDefinitions.Stamp, (node, context) =>
           context.fallback(node)
         )
-      }
+      })
     ]
   })
 
@@ -357,9 +369,9 @@ test('highlighting escapes the pre class and applies plugins to the main element
   const renderer = createHtmlRenderer({
     code: { highlight: createHighlighter({ preClass: 'code" data-x="value' }) },
     plugins: [
-      handlers => {
+      defineRenderPlugin(handlers => {
         handlers.attributes(definitions.CodeBlock, { class: 'copyable' })
-      }
+      })
     ]
   })
 
@@ -381,11 +393,11 @@ test('a highlighter supplies content and a replacement controls the whole code b
 
   const block = createHtmlRenderer({
     plugins: [
-      handlers => {
+      defineRenderPlugin(handlers => {
         handlers.replace(definitions.CodeBlock, (_node, ctx) =>
           ctx.element('pre', {}, 'custom')
         )
-      }
+      })
     ]
   })
 

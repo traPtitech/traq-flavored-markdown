@@ -27,7 +27,7 @@ impl InlineRule {
         })
     }
 
-    pub(in crate::engine) fn markers(&self) -> &'static [u8] {
+    pub(crate) fn markers(&self) -> &'static [u8] {
         self.implementation().markers
     }
 

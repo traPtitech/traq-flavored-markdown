@@ -44,7 +44,7 @@ func transferLayout(t testing.TB, options LayoutOptions, kinds ...string) *Layou
 	return layout
 }
 
-func transferFixture(t testing.TB, count int) (*Layout, *Document, []byte) {
+func transferFixture(t testing.TB, count int) (*Layout, Document, []byte) {
 	t.Helper()
 	const source = "日&amp;"
 	roots := make([]NodeInput, count)
@@ -107,11 +107,11 @@ func TestFrameBindingIsIndependentOfHostAndInputBuffer(t *testing.T) {
 
 	typedNode, _ := typed.NodeAt(1)
 	dynamicNode, _ := dynamic.NodeAt(1)
-	if value, ok, err := PayloadAs[textPayload](typedNode); err != nil || !ok || value.Value != "日" {
+	if value, err := typedNode.PayloadAs[textPayload](); err != nil || value == nil || value.Value != "日" {
 		t.Fatalf("first binding changed: %v %v", value, err)
 	}
 
-	if _, ok, _ := PayloadAs[textPayload](dynamicNode); ok {
+	if value, err := dynamicNode.PayloadAs[textPayload](); err != nil || value != nil {
 		t.Fatal("second binding inherited the first payload type")
 	}
 
@@ -120,7 +120,7 @@ func TestFrameBindingIsIndependentOfHostAndInputBuffer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, bound := range []*Document{typed, dynamic} {
+	for _, bound := range []Document{typed, dynamic} {
 		if got, err := original.Encode(bound); err != nil || got != want {
 			t.Fatalf("retained frame changed: %v", err)
 		}
@@ -131,12 +131,55 @@ func TestFrameBindingIsIndependentOfHostAndInputBuffer(t *testing.T) {
 	}
 }
 
+func TestBindRetainsFrameDuringFactoryCalls(t *testing.T) {
+	layout, doc, reply := transferFixture(t, 2)
+	frame, err := layout.ReadFrame(reply, doc.Source())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bound, err := frame.Bind(func(kind string) Payload {
+		*frame = Frame{}
+		return transferFactory(kind)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !layout.Owns(bound) || !bytes.Equal(bound.JSON(), doc.JSON()) {
+		t.Fatal("binding lost the validated frame")
+	}
+}
+
+func TestTransferAndNodesKeepTheirSnapshotWhenDocumentIsReassigned(t *testing.T) {
+	layout, doc, _ := transferFixture(t, 2)
+	want, err := layout.Encode(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, _ := doc.FirstChild()
+	count := doc.NodeCount()
+	nodes := doc.Nodes()
+	got, err := layout.EncodeFor(&doc, func(kind string) Payload {
+		doc = Document{}
+		return transferFactory(kind)
+	})
+	if err != nil || got != want {
+		t.Errorf("transfer lost the validated frame: %v", err)
+	}
+
+	if first.Kind() != "nested" || len(slices.Collect(nodes)) != count {
+		t.Fatal("node or iterator lost its snapshot")
+	}
+}
+
 func TestTransferKeepsOriginalTreeWhenFactoryChangesView(t *testing.T) {
 	_, doc, _ := transferFixture(t, 2)
-	view := &struct{ *Document }{doc}
+	view := &struct{ Document }{doc}
 	target := transferLayout(t, LayoutOptions{}, textKind, nestedKind, groupKind)
 	raw, err := target.EncodeFor(view, func(kind string) Payload {
-		view.Document = nil
+		view.Document = Document{}
 		return transferFactory(kind)
 	})
 	if err != nil {
@@ -191,6 +234,41 @@ func TestTransferRevalidatesLayoutAndReceivingFactory(t *testing.T) {
 	if !errors.As(err, &detail) || detail.Path != "$.nodes[1].kind" || !slices.Equal(detail.NodePath, []uint32{0, 0}) {
 		t.Fatalf("lost the receiving factory error: %#v", err)
 	}
+}
+
+func TestTransferRetainsNodeLocationAndPayloadCause(t *testing.T) {
+	original, doc, _ := transferFixture(t, 1)
+	unknown := transferLayout(t, LayoutOptions{}, nestedKind)
+	incompatible := transferLayout(t, LayoutOptions{}, nestedKind, `["commonmark.text",{"object":[["other","string"]]}]`)
+
+	check := func(err error, field string) {
+		t.Helper()
+
+		var detail *ValidationError
+		if !errors.As(err, &detail) || detail.Path != "$.nodes[1]."+field || !slices.Equal(detail.NodePath, []uint32{0, 0}) ||
+			detail.Span == nil || *detail.Span != (Span{Start: 0, End: 3}) {
+			t.Fatalf("missing node context for %s: %#v", field, err)
+		}
+
+		if field == "data" && !errors.Is(err, contract.ErrBinary) {
+			t.Fatalf("lost scalar codec failure: %v", err)
+		}
+	}
+
+	_, err := unknown.Encode(doc)
+	check(err, "kind")
+
+	_, err = incompatible.Encode(doc)
+	check(err, "data")
+
+	_, err = original.EncodeFor(doc, func(kind string) Payload {
+		if kind == "commonmark.text" {
+			return &groupPayload{}
+		}
+
+		return transferFactory(kind)
+	})
+	check(err, "data")
 }
 
 func TestTransferChecksTargetScalarShape(t *testing.T) {
@@ -262,4 +340,38 @@ func BenchmarkDocumentTransfer(b *testing.B) {
 			}
 		}
 	})
+}
+
+func TestTransferResolvesNestedFieldsByName(t *testing.T) {
+	const left = `["name","string"],["count","uint"]`
+	const right = `["count","uint"],["name","string"]`
+
+	layout := func(fields string) *Layout {
+		return transferLayout(t, LayoutOptions{}, `["node",{"object":[["items",{"array":{"object":[`+fields+`]}}]]}]`)
+	}
+
+	original, receiver := layout(left), layout(right)
+	const input = `{"source":"","children":[{"kind":"node","span":{"start":0,"end":0},"data":{"items":[{"name":"a","count":1},{"name":"b","count":2}]}}]}`
+	doc, err := DecodeDocument([]byte(input), binaryFactory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, target := range []*Layout{original, receiver, original} {
+		raw, err := target.Encode(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		next, err := target.Decode([]byte(raw), "", binaryFactory)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !bytes.Equal(next.JSON(), doc.JSON()) {
+			t.Fatalf("reordered fields changed the payload: %s", next.JSON())
+		}
+
+		doc = next
+	}
 }

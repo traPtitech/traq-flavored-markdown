@@ -1,5 +1,13 @@
-import type { Document, SyntaxDocument } from './document.js'
-import { type SnapshotRecord, nodePathAt } from './document/snapshot.js'
+import { type FixedStrings, fixedStrings } from './checks.js'
+import type { DecodedDocument } from './document/input.js'
+import type { DocumentLimits } from './document/limits.js'
+import {
+  type DocumentSnapshot,
+  type SnapshotRecord,
+  nodePathAt,
+  snapshotDocument,
+  snapshotForSchema
+} from './document/snapshot.js'
 import { DocumentValidationError } from './errors.js'
 import {
   type NodeDefinition,
@@ -10,7 +18,7 @@ import {
 } from './nodes.js'
 import type { DeepReadonly, NodeVariant } from './tree.js'
 
-export const selectSchema = Symbol('selectSchema')
+const validating = new WeakSet<DocumentSnapshot['records']>()
 
 interface SchemaOptions<Definition extends NodeDefinition> {
   readonly definitions: Iterable<Definition>
@@ -30,22 +38,28 @@ export function createDocumentSchema({
   return new DocumentSchema(definitions)
 }
 
+function captureDefinition(input: NodeDefinition): NodeDefinition {
+  if (isOwnedDefinition(input)) return input
+
+  const { kind, validateData, structure } = input
+  if (typeof validateData !== 'function') {
+    throw new TypeError('Expected a node data validator')
+  }
+
+  return defineNode({ kind, data: validateData, structure })
+}
+
 /** Immutable node contracts, selected independently from render handlers. */
 export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
   readonly #definitions: ReadonlyMap<string, NodeDefinition>
+  readonly #fixedByKind = new Map<string, FixedStrings>()
   #unknown: 'preserve' | 'reject' = 'reject'
 
   constructor(definitions: Iterable<NodeDefinition<Variant>> = []) {
     const contracts = new Map<string, NodeDefinition>()
 
     for (const input of definitions) {
-      const definition = isOwnedDefinition(input)
-        ? input
-        : defineNode({
-            kind: input.kind,
-            data: input.validateData.bind(input),
-            structure: input.structure
-          })
+      const definition = captureDefinition(input)
 
       const previous = contracts.get(definition.kind)
       if (previous && previous !== definition) {
@@ -55,6 +69,9 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
       }
 
       contracts.set(definition.kind, definition)
+
+      const rule = fixedStrings(definition.validateData)
+      if (rule) this.#fixedByKind.set(definition.kind, rule)
     }
 
     this.#definitions = contracts
@@ -110,29 +127,67 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
     }
   }
 
-  /** Return a view whose available definitions belong to this schema. */
-  validate<Facts, Marker>(
-    document: SyntaxDocument<NodeVariant, Facts, Marker>
-  ): SyntaxDocument<Variant, Facts, Marker>
-  validate(document: Document): Document<Variant>
-  validate(document: Document): Document<Variant> {
-    return document[selectSchema](this)
+  static snapshot(
+    schema: DocumentSchema,
+    input: DecodedDocument,
+    limits: Readonly<DocumentLimits>
+  ) {
+    return snapshotDocument(input, limits, schema.#fixedByKind)
+  }
+
+  static rebind(
+    schema: DocumentSchema,
+    previous: DocumentSchema,
+    snapshot: DocumentSnapshot
+  ) {
+    const rules = schema.#fixedByKind
+    const prior = previous.#fixedByKind
+
+    if (rules.size === prior.size) {
+      for (const [kind, rule] of rules) {
+        if (prior.get(kind) !== rule) return snapshotForSchema(snapshot, rules)
+      }
+
+      return snapshot
+    }
+
+    return snapshotForSchema(snapshot, rules)
   }
 
   static validateSnapshot(
     schema: DocumentSchema,
-    records: readonly SnapshotRecord[],
+    snapshot: DocumentSnapshot,
     previous?: DocumentSchema
   ): void {
-    const definitions = schema.#definitions
-    if (previous) schema.#assertCompatible(previous)
+    if (validating.has(snapshot.records)) {
+      throw new DocumentValidationError('Document validation is not reentrant')
+    }
+
+    validating.add(snapshot.records)
+
+    try {
+      if (previous) schema.#assertCompatible(previous)
+      schema.#validateRecords(
+        snapshot.records,
+        previous && previous.#definitions
+      )
+    } finally {
+      validating.delete(snapshot.records)
+    }
+  }
+
+  #validateRecords(
+    records: readonly SnapshotRecord[],
+    validated?: ReadonlyMap<string, NodeDefinition>
+  ) {
+    const definitions = this.#definitions
 
     for (let id = 0; id < records.length; id++) {
       const { node, parent } = records[id]!
       const definition = definitions.get(node.kind)
 
       if (!definition) {
-        if (schema.#unknown === 'reject') {
+        if (this.#unknown === 'reject') {
           throw new DocumentValidationError('Unknown node kind: ' + node.kind, {
             path: nodePathAt(records, id),
             span: node.span
@@ -143,7 +198,11 @@ export class DocumentSchema<Variant extends NodeVariant = NodeVariant> {
       }
 
       try {
-        if (!definition.validateData(node.data)) {
+        // The payload is immutable, but child roles and allowed parents depend on the active schema.
+        if (
+          validated?.get(node.kind) !== definition &&
+          !definition.validateData(node.data)
+        ) {
           throw new DocumentValidationError(
             'Invalid node payload: ' + node.kind,
             {

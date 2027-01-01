@@ -107,7 +107,9 @@ fn renderer_rejects_invalid_contract_children_before_rendering() {
             Paragraph {},
             vec![NodeInput::leaf(
                 Span { start: 0, end: 1 },
-                Heading { level: 1 },
+                Heading {
+                    level: 1.try_into().unwrap(),
+                },
             )],
         )],
     );

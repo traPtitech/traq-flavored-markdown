@@ -1,5 +1,9 @@
 import { defineNode } from '@traq-flavored-markdown/core'
-import { createRenderer, html } from '@traq-flavored-markdown/core/renderer'
+import {
+  createRenderer,
+  defineRenderPlugin,
+  html
+} from '@traq-flavored-markdown/core/renderer'
 import {
   type DocumentTree as Document,
   type NodeInput as Node,
@@ -61,19 +65,21 @@ test('table nodes share dispatch, ancestry, column alignment and node-bound plan
     }
   })
 
-  const view = createRenderer(handlers => {
-    createHtmlPlugin()(handlers)
-    handlers.add(textDefinition, (node, ctx) => {
-      ancestry.push(ctx.ancestors.map(node => node.kind))
-      return ctx.document.source.slice(node.span)
-    })
-    handlers.replace(definitions.Row, (_node, ctx) =>
-      html.fragment(
-        ctx.element('tr', { class: 'custom' }, ctx.renderChildren()),
-        '\n'
+  const view = createRenderer([
+    createHtmlPlugin(),
+    defineRenderPlugin(handlers => {
+      handlers.add(textDefinition, (node, ctx) => {
+        ancestry.push(ctx.ancestors.map(node => node.kind))
+        return ctx.document.source.slice(node.span)
+      })
+      handlers.replace(definitions.Row, (_node, ctx) =>
+        html.fragment(
+          ctx.element('tr', { class: 'custom' }, ctx.renderChildren()),
+          '\n'
+        )
       )
-    )
-  })
+    })
+  ])
   const input = createDocument({
     schema: schema.extend({ definitions: [textDefinition] }),
     input: document()
@@ -87,16 +93,20 @@ test('table nodes share dispatch, ancestry, column alignment and node-bound plan
   expect(view.render(input)).toContain('<tr class="custom">')
   expect(ancestry[0]).toEqual([names.Table, names.HeaderRow, names.Cell])
 
-  expect(view.render(input, { omittedNodes: new Set([body]) })).not.toContain(
-    '<tbody>'
-  )
+  expect(
+    view.render(input, { changes: [{ kind: 'omit', node: body }] })
+  ).not.toContain('<tbody>')
 
   expect(
-    view.render(input, { childText: new Map([[cell, '<replacement>']]) })
+    view.render(input, {
+      changes: [{ kind: 'replaceChildren', node: cell, text: '<replacement>' }]
+    })
   ).toContain('>&lt;replacement&gt;</th>')
 
   expect(
-    view.render(input, { childText: new Map([[table, '<whole table>']]) })
+    view.render(input, {
+      changes: [{ kind: 'replaceChildren', node: table, text: '<whole table>' }]
+    })
   ).toBe('<table>\n&lt;whole table&gt;</table>\n')
 })
 
@@ -139,7 +149,7 @@ test('custom math adapters are optional and missing adapters preserve escaped so
 
 test('KaTeX global definitions stay within the expression being rendered', () => {
   const macros = { '\\sample': 'x' }
-  const math = createMathRenderer({ macros, output: 'html' })
+  const math = createMathRenderer({ macros }).html
   const renderer = createRenderer(createHtmlPlugin({ math }))
   const render = (tex: string) => {
     const source = '$' + tex + '$'

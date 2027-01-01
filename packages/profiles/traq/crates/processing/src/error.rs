@@ -1,10 +1,10 @@
-use markdown_ast::{Span, ValidationError};
+use markdown_ast::{SourceError, Span, ValidationError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
     Validation(ValidationError),
-    Source(markdown_ast::SourceError),
+    Source(SourceError),
     Rendering(markdown_renderer::Error),
     Extraction(markdown_extractor::Error),
     ResourceLimit {
@@ -15,12 +15,8 @@ pub enum Error {
     InvalidReferenceId {
         span: Span,
     },
-    InvalidEdit {
+    ReferenceEncoding {
         span: Span,
-    },
-    OverlappingEdits {
-        span: Span,
-        previous_end: usize,
     },
 }
 
@@ -51,14 +47,10 @@ impl Error {
 
             Self::ResourceLimit { .. }
             | Self::Rendering(Render::ResourceLimit { .. })
-            | Self::Source(markdown_ast::SourceError::ResourceLimit { .. }) => {
-                ErrorCategory::ResourceLimit
-            }
+            | Self::Source(SourceError::ResourceLimit { .. }) => ErrorCategory::ResourceLimit,
 
-            Self::Source(_)
-            | Self::InvalidReferenceId { .. }
-            | Self::InvalidEdit { .. }
-            | Self::OverlappingEdits { .. } => ErrorCategory::InvalidEdit,
+            Self::Source(_) | Self::InvalidReferenceId { .. } => ErrorCategory::InvalidEdit,
+            Self::ReferenceEncoding { .. } => ErrorCategory::Internal,
 
             Self::Rendering(Render::InvalidPayload { .. } | Render::UnsupportedNode { .. })
             | Self::Extraction(Extract::InvalidPayload { .. }) => ErrorCategory::InvalidDocument,
@@ -80,6 +72,14 @@ impl Error {
         }
     }
 
+    pub fn span(&self) -> Option<Span> {
+        match self {
+            Self::Source(error) => error.span(),
+            Self::InvalidReferenceId { span } | Self::ReferenceEncoding { span } => Some(*span),
+            _ => self.validation()?.span,
+        }
+    }
+
     pub fn resource(&self) -> Option<&'static str> {
         self.resource_limit().map(|(resource, _, _)| resource)
     }
@@ -91,7 +91,7 @@ impl Error {
                 limit,
                 actual,
             }
-            | Self::Source(markdown_ast::SourceError::ResourceLimit {
+            | Self::Source(SourceError::ResourceLimit {
                 resource,
                 limit,
                 actual,
@@ -114,11 +114,13 @@ impl Error {
             Self::Validation(error) => error.code(),
             Self::Rendering(error) => error.code(),
             Self::Extraction(error) => error.code(),
-            Self::ResourceLimit { .. }
-            | Self::Source(markdown_ast::SourceError::ResourceLimit { .. }) => "resource_limit",
+            Self::ResourceLimit { .. } | Self::Source(SourceError::ResourceLimit { .. }) => {
+                "resource_limit"
+            }
             Self::InvalidReferenceId { .. } => "invalid_reference_id",
-            Self::InvalidEdit { .. } | Self::Source(_) => "invalid_edit",
-            Self::OverlappingEdits { .. } => "overlapping_edits",
+            Self::ReferenceEncoding { .. } => "reference_encoding",
+            Self::Source(SourceError::OverlappingEdits { .. }) => "overlapping_edits",
+            Self::Source(_) => "invalid_edit",
         }
     }
 }
@@ -129,27 +131,9 @@ impl From<ValidationError> for Error {
     }
 }
 
-impl From<markdown_ast::SourceError> for Error {
-    fn from(error: markdown_ast::SourceError) -> Self {
-        match error {
-            markdown_ast::SourceError::InvalidSpan { span } => Self::InvalidEdit { span },
-
-            markdown_ast::SourceError::OverlappingEdits { span, previous_end } => {
-                Self::OverlappingEdits { span, previous_end }
-            }
-
-            markdown_ast::SourceError::ResourceLimit {
-                resource,
-                limit,
-                actual,
-            } => Self::ResourceLimit {
-                resource,
-                limit,
-                actual,
-            },
-
-            error => Self::Source(error),
-        }
+impl From<SourceError> for Error {
+    fn from(error: SourceError) -> Self {
+        Self::Source(error)
     }
 }
 
@@ -184,15 +168,13 @@ impl std::fmt::Display for Error {
                 )
             }
 
-            Self::InvalidEdit { span } => {
-                write!(f, "invalid source edit at {}..{}", span.start, span.end)
+            Self::ReferenceEncoding { span } => {
+                write!(
+                    f,
+                    "failed to encode reference at {}..{}",
+                    span.start, span.end
+                )
             }
-
-            Self::OverlappingEdits { span, previous_end } => write!(
-                f,
-                "source edit {}..{} crosses previous end {previous_end}",
-                span.start, span.end
-            ),
         }
     }
 }
@@ -214,6 +196,34 @@ mod tests {
     use super::*;
     use markdown_ast::{PayloadError, ValidationErrorKind};
     use std::error::Error as _;
+
+    #[test]
+    fn source_diagnostics_retain_the_original_cause() {
+        let span = Span { start: 1, end: 4 };
+        let source = SourceError::OverlappingEdits {
+            index: 1,
+            span,
+            previous_end: 3,
+        };
+        let error = Error::from(source.clone());
+
+        assert_eq!(
+            error.source().unwrap().downcast_ref::<SourceError>(),
+            Some(&source)
+        );
+        assert_eq!(error.span(), Some(span));
+        assert_eq!(error.code(), "overlapping_edits");
+        assert_eq!(error.category(), ErrorCategory::InvalidEdit);
+
+        let limit = Error::from(SourceError::ResourceLimit {
+            resource: "source_bytes",
+            limit: 42,
+            actual: Some(43),
+        });
+
+        assert_eq!(limit.resource_limit(), Some(("source_bytes", 42, Some(43))));
+        assert_eq!(limit.category(), ErrorCategory::ResourceLimit);
+    }
 
     #[test]
     fn rendering_error_chain_keeps_each_cause_and_validation_location() {

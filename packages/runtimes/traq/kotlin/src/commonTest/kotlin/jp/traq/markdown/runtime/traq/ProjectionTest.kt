@@ -93,9 +93,8 @@ class ProjectionTest {
             parser.use {
                 for (mode in ParseMode.entries) {
                     val bytes = parser.parse(source.encodeToByteArray(), mode)
-                    val frame = codec.decodeProjection(bytes, source, true, jobs.size, includeSyntax = true)
-                    val syntax = assertNotNull(frame.syntax)
-                    assertSame(frame.document, syntax)
+                    val frame = codec.decodeProjection(bytes, source, DocumentMode.WITH_SYNTAX, jobs.size)
+                    val syntax = assertIs<SyntaxDocument>(frame.document)
 
                     val strong =
                         syntax
@@ -124,7 +123,7 @@ class ProjectionTest {
             val options = projectionOptions(emptyList(), DocumentMode.OMIT)
             grammar.prepare(options).use { parser ->
                 val bytes = parser.parse(byteArrayOf(), ParseMode.INLINE)
-                val reply = Native.binding.codec.decodeProjection(bytes, "", includeDocument = false, resultCount = 0)
+                val reply = Native.binding.codec.decodeProjection(bytes, "", DocumentMode.OMIT, resultCount = 0)
                 assertTrue(reply.results.isEmpty())
             }
         }
@@ -267,11 +266,15 @@ class ProjectionTest {
 
     @Test
     fun rejectsInvalidOverlappingCandidatesWhileDecoding() {
-        val valid = """{"start":0,"raw":"@é","prefixes":[{"end":3,"name":"é","kinds":["user"]}]}"""
+        val valid = """{"start":0,"raw":"@é","prefixes":[{"count":1,"end":3,"name":"é","kinds":["user"]}]}"""
 
         val invalidCandidates =
             listOf(
-                valid.replace("@é", "@x"),
+                valid.replace("@\u00E9", "@x"),
+                valid.replace("[\"user\"]", "[\"user\",\"group\",\"user\"]"),
+                valid.replace("\"count\":1", "\"count\":0"),
+                valid.replace("\"count\":1", "\"count\":2"),
+                valid.replace("\"count\":1", "\"count\":4294967297"),
                 valid.replace("\"end\":3", "\"end\":2"),
                 valid.replace("\"end\":3", "\"end\":4"),
             )
@@ -284,7 +287,7 @@ class ProjectionTest {
     @Test
     fun preservesSourceBytesAndAuthoredUuidSpelling() {
         val source = "\uFEFF@a\r\n\u0000"
-        val candidate = """{"start":3,"raw":"@a","prefixes":[{"end":5,"name":"a","kinds":["user"]}]}"""
+        val candidate = """{"start":3,"raw":"@a","prefixes":[{"count":1,"end":5,"name":"a","kinds":["user"]}]}"""
         val plan = decodeTargets(candidate, source)
 
         val id = "urn:uuid:00000000-0000-0000-0000-000000000001"

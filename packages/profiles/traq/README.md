@@ -96,8 +96,14 @@ const message = parser.parse('**hello**')
 ```
 
 The [renderer example](../../../examples/traq/typescript/02_render.ts) selects
-several outputs from one view. Each parse checks the link policy once per URL
-and shares the decision across those outputs. A later parse checks again.
+several outputs from one view. Each parse checks each URL once per policy
+for links, images and stamps. A later parse checks again.
+
+`analyzeMessage()` exposes links in source order. Each entry in `links`
+contains the original node, its target and its link form. `trailingLinks`
+selects the consecutive standalone links at the end of the last paragraph.
+Prepared messages reuse the selected nodes across renderings, and compute
+replacement labels when the condensed view is first requested.
 
 By default both views omit consecutive file and message links at the end of a message
 when each link occupies its own line. Explicit Markdown links and links that
@@ -116,7 +122,8 @@ to the combined output.
 
 ### Customize HTML
 
-`defineRenderPlugin` captures registrations once in declaration order.
+Use `defineRenderPlugin` for each entry in a plugin list. It captures registrations
+once, even when several renderers share a plugin.
 Pass plugins to `createHtmlRenderer({ plugins: [links] })` for standalone
 rendering. `createMessageRenderers` applies shared plugins to both renderers
 before applying the plugins for each display. Reuse the pair across message
@@ -124,7 +131,8 @@ views with different origins. Each registration uses a definition to infer
 the node payload.
 
 - `handlers.add` registers a new definition. Extend the document schema with the same definition.
-- `handlers.replace` supplies a new implementation for an existing node kind.
+- The last `handlers.replace` selects the implementation for an existing node kind.
+  Wrappers and attributes still apply when a view replaces a shared implementation.
 - `handlers.wrap` receives a `next()` function. Later wrappers surround earlier ones.
 - `handlers.attributes` accepts an object or a function of the node and context.
   It appends classes and rejects conflicting values for other attributes, including case variants.
@@ -137,6 +145,10 @@ for supporting elements and `html.fragment` or `html.join` to combine values.
 `html.raw` is reserved for markup the application trusts. Plugins choose the tags,
 attribute names and URL policies, so install only trusted plugins.
 
+Rendering callbacks run synchronously. Load reference and stamp data before
+rendering, then supply lookup functions in `references.resolve` and
+`stamps.resolve`. Return `undefined` to keep the original label or stamp text.
+
 A highlighter supplies `{ content, language?, caption?, preClass? }` or
 `undefined`. The code block handler builds the surrounding `pre` and `code`
 elements. Use `handlers.replace(definitions.CodeBlock, …)` for a custom structure.
@@ -144,16 +156,13 @@ elements. Use `handlers.replace(definitions.CodeBlock, …)` for a custom struct
 ### DOM and Trusted Types
 
 ```ts
-import { dom } from '@traq-flavored-markdown/traq/adapters'
+import { type HtmlPolicy, dom } from '@traq-flavored-markdown/traq/adapters'
 import {
   createMessageRenderers,
   createMessageView
 } from '@traq-flavored-markdown/traq/renderer'
 
-function renderMessages<T>(
-  origin: string,
-  policy: { createHTML(markup: string): T }
-) {
+function renderMessages<T>(origin: string, policy: HtmlPolicy<T>) {
   const serialize = dom({ policy }).onMount(host => {
     const onClick = () => console.log('Message clicked')
     host.addEventListener('click', onClick)
@@ -165,7 +174,8 @@ function renderMessages<T>(
 }
 ```
 
-Serializers run synchronously. For a generic wrapper, accept a
+Serializers, HTML policies, mount hooks and their cleanups run synchronously.
+For a generic wrapper, accept a
 `SynchronousSerializer<T>` from `@traq-flavored-markdown/traq/renderer`.
 Both direct rendering and parser outputs throw a `TypeError` if the serializer
 returns a promise or another object with a callable `then` method.
@@ -190,6 +200,7 @@ application's policy.
 import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
 import { createMathRenderer } from '@traq-flavored-markdown/plugin-extensions/math'
 import {
+  type HtmlPolicy,
   createPresentationAdapters,
   dom
 } from '@traq-flavored-markdown/traq/adapters'
@@ -198,26 +209,28 @@ import {
   createMessageView
 } from '@traq-flavored-markdown/traq/renderer'
 
-const withAdapters = createPresentationAdapters({
+const adapters = createPresentationAdapters({
   createHighlighter,
   createMathRenderer
 })
 
-function createRichMessages<T>(
-  origin: string,
-  policy: { createHTML(markup: string): T }
-) {
-  const renderers = createMessageRenderers(
-    withAdapters({ serialize: dom({ policy }) })
-  )
+function createRichMessages<T>(origin: string, policy: HtmlPolicy<T>) {
+  const renderers = createMessageRenderers(adapters.dom(dom({ policy })))
   return createMessageView({ origin, renderers })
 }
 ```
 
-For server-rendered KaTeX markup, set `mathOutput: 'html'` in
-`createPresentationAdapters` and use a string or policy serializer. This mode
-emits KaTeX inline styles. Tables and stamps use external CSS, with SVG fill
-for color stamps.
+Use `createHtmlRenderer(adapters.html)` for server-rendered KaTeX with inline
+styles. For a policy result, pass `{ ...adapters.html, serialize: trustedHTML(policy) }`.
+Pass other renderer settings alongside the adapter options, for example
+`{ ...adapters.dom(serialize), images: { domains: ['example.org'] } }`.
+
+The factories run once per adapter set. Standard and condensed math use
+separate settings. The condensed renderer always uses inline display mode.
+Each call to `adapters.dom(serialize)` adds both mount hooks to a new serializer
+and preserves the original serializer's hooks and policy.
+
+Tables and stamps use external CSS, with SVG fill for color stamps.
 
 ## Display policy
 
@@ -243,6 +256,21 @@ Rejected ordinary links keep their formatted labels.
 These rules apply to both direct and reference images. Applications can
 supply `images.validate` and `links.validate` independently. Explicit `undefined`
 options use the same display defaults as omitted options.
+
+| Option               | Applies to                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------- |
+| `links.validate`     | Navigation for Markdown links, resolved references and image links, plus message resource analysis |
+| `links.attributes`   | Markdown links in both views and fallback image links in the standard view                         |
+| `images.domains`     | HTTPS image sources with a hostname in the supplied list                                           |
+| `images.validate`    | Custom image source policy in place of the domain list                                             |
+| `stamps.validateUrl` | Resolved stamp image sources                                                                       |
+
+Choose either `images.domains` or `images.validate`. References and condensed image
+links use the host's navigation behavior. Each prepared message shares URL
+decisions by policy function and destination across both views.
+
+The condensed view uses `math.renderCondensed` when supplied. Otherwise it
+calls `math.render` with inline display mode, including for block math.
 
 ## Styling messages
 

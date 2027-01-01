@@ -1,67 +1,18 @@
 mod resolve;
 use super::prefix::PrefixCache;
-use super::{
-    BlockInput, BlockStart, CompletedBlock, ContainerInput, DraftContent, DraftNode, Following,
-    LineIndex, Lines, ResolvedBlock,
-};
-use resolve::{resolve_blocks, resolve_inlines};
+use super::{BlockInput, BlockStart, CompletedBlock, ContainerInput, Following, LineIndex, Lines};
+pub(in crate::engine) use resolve::parse;
 
 use crate::{
     ParseError, Span,
     engine::{
         Budget, CompiledRules, ParsePhase, ParseState,
         source::{SourceView, ViewRange},
-        syntax::SyntaxCapture,
     },
 };
 
 fn blank(text: &str) -> bool {
     text.bytes().all(|b| b == b' ' || b == b'\t')
-}
-
-struct BlockBatch {
-    nodes: Vec<ResolvedBlock>,
-    metadata: ParseState,
-}
-
-pub(in crate::engine) fn parse(
-    source: &SourceView,
-    rules: &CompiledRules,
-    budget: &mut Budget,
-    state: &mut ParseState,
-    capture: &mut SyntaxCapture,
-) -> Result<crate::engine::syntax::ParsedNodes, ParseError> {
-    let expanded;
-
-    let source = if source.text().contains('\t') {
-        budget.spend(source.text().len())?;
-        expanded = source.expand_tabs();
-        &expanded
-    } else {
-        source
-    };
-
-    let batch = tokenize(source, rules, budget, state, capture, 0)?;
-
-    resolve_inlines(
-        batch.nodes,
-        rules,
-        budget,
-        state,
-        0,
-        source.captures_syntax(),
-    )
-}
-
-fn tokenize(
-    source: &SourceView,
-    rules: &CompiledRules,
-    budget: &mut Budget,
-    state: &mut ParseState,
-    capture: &mut SyntaxCapture,
-    depth: usize,
-) -> Result<BlockBatch, ParseError> {
-    scan(source, rules, budget, depth, &[])?.resolve(rules, budget, state, capture, depth)
 }
 
 struct AcceptedBlock {
@@ -82,45 +33,6 @@ impl ChildBlocks {
     /// Number of projected source lines accepted by the children.
     pub fn consumed_lines(&self) -> usize {
         self.consumed_lines
-    }
-
-    pub fn into_content(self) -> DraftContent {
-        DraftContent::Parsed(Box::new(self))
-    }
-
-    fn resolve(
-        self,
-        rules: &CompiledRules,
-        budget: &mut Budget,
-        state: &mut ParseState,
-        capture: &mut SyntaxCapture,
-        depth: usize,
-    ) -> Result<BlockBatch, ParseError> {
-        let mut nodes = Vec::new();
-
-        for accepted in self.matches {
-            let block = accepted.block;
-            capture.extend(block.detached_markers, budget)?;
-
-            for commit in block.commits {
-                commit(state, budget).map_err(|error| {
-                    error.at_rule(
-                        ParsePhase::Block,
-                        accepted.rule_name.as_deref(),
-                        accepted.position,
-                    )
-                })?;
-            }
-
-            if let Some(node) = block.node {
-                nodes.push(resolve_blocks(node, rules, budget, state, capture, depth)?);
-            }
-        }
-
-        Ok(BlockBatch {
-            nodes,
-            metadata: self.metadata,
-        })
     }
 }
 

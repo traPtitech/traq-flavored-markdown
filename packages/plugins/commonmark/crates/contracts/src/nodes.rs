@@ -1,5 +1,13 @@
 use serde::{Deserialize, Serialize};
 
+#[markdown_definitions::constrained(range(min = 1, max = 6))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeadingLevel(u8);
+
+#[markdown_definitions::constrained(range(min = 0, max = 999_999_999))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OrderedListStart(u32);
+
 #[markdown_definitions::payload]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
@@ -42,8 +50,7 @@ pub struct Paragraph {}
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Heading {
-    #[constraint(range(min = 1, max = 6))]
-    pub level: u8,
+    pub level: HeadingLevel,
 }
 
 #[markdown_definitions::node(role = Block, children = Block)]
@@ -67,8 +74,7 @@ pub struct List {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ListKind {
     Ordered {
-        #[constraint(range(min = 0, max = 999_999_999))]
-        start: u32,
+        start: OrderedListStart,
         delimiter: OrderedDelimiter,
     },
     Bullet {

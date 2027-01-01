@@ -50,10 +50,64 @@ the ownership and error handling conventions of each language.
 | Go         | `tfm.Combine` and `.Map`                       | Reuse the output definition          | Context, explicit errors and `Close()`         |
 | Kotlin     | `combine` with an assembly function and `.map` | Reuse the output definition          | `withRuntime` and exceptions                   |
 
+In TypeScript, Go and Kotlin, the runtime owns its grammars and processors.
+Each grammar owns its parsers. Closing an owner releases the execution plans
+of all its descendants, including their references to host transformations.
+Closing one parser leaves its siblings usable. Documents and reusable output
+definitions have independent lifetimes.
+
+A transformation can close its owner. Once host evaluation has started,
+the current call can finish its remaining transformations. Subsequent calls
+on a closed handle report a disposed error in TypeScript and Go, or throw
+`IllegalStateException` in Kotlin.
+
 Rust consumers with initialization use `output::prepared(create, evaluate)`.
 The [byte limit example](../examples/traq/rust/07_custom_output.rs) parses
 the configured limit during preparation and shares the resulting count between
 two outputs. Each parser or processor prepares its own state.
+
+## Read a document
+
+Choose the input to match the work. A parser accepts Markdown and applies
+its compiled grammar. A processor accepts an existing document and uses
+its tree and captured syntax. Both use the same output definitions.
+
+| Operation               | TypeScript                                | Go                                | Rust                           | Kotlin                       |
+| ----------------------- | ----------------------------------------- | --------------------------------- | ------------------------------ | ---------------------------- |
+| Select a parser         | `grammar.withOutput(output)`              | `grammar.WithOutput(ctx, output)` | `grammar.with_output(&output)` | `grammar.withOutput(output)` |
+| Parse inline content    | `parser.parseInline(text)`                | `parser.ParseInline(ctx, text)`   | `parser.parse_inline(text)`    | `parser.parseInline(text)`   |
+| Prepare a processor     | `runtime.prepare(output)`                 | `runtime.Prepare(ctx, output)`    | `runtime.prepare(output)`      | `runtime.prepare(output)`    |
+| Visit nodes in preorder | `doc.walk()`                              | `doc.Nodes()`                     | `doc.nodes()`                  | `doc.walk()` yields visits   |
+| Read a typed payload    | Narrow `node.kind`, then read `node.data` | `node.PayloadAs[T]()`             | `node.payload::<T>()`          | `node.payloadAs<T>()`        |
+| Capture syntax          | `ast.withSyntax()`                        | `tfm.AST().WithSyntax()`          | `ast().with_syntax()`          | `ast.withSyntax()`           |
+| Read syntax             | `doc.syntaxFor(node)`                     | `doc.SyntaxFor(node)`             | `doc.syntax_for(node)`         | `doc.syntaxFor(node)`        |
+
+Spans are half-open UTF-8 byte ranges in the original Markdown. Use
+`doc.source.slice(span)` in TypeScript and `doc.slice(span)` in Kotlin.
+Go and Rust strings can be sliced directly at the byte boundaries supplied
+by the parser.
+
+### Payload ownership
+
+- TypeScript exposes immutable data. A schema view shares the original nodes.
+  Use `doc.matches(node, definition)` for a definition validated by that view.
+- Go returns a detached `*T`. A type mismatch yields `nil, nil`. Check the
+  error first, then the pointer. Use `node.DecodePayload(dst)` to supply a
+  configured decoder.
+- Rust borrows a typed payload from the document. A type mismatch yields
+  `None`.
+- Kotlin shares immutable generated payloads. Construct array fields with
+  `SnapshotList.of(a, b)` or capture a list with `SnapshotList.copyOf(items)`.
+  Custom payloads using `ListShape` get detached lists on each read. A type
+  mismatch yields `null`, or a validation error with `requirePayload<T>()`.
+
+### Syntax ownership
+
+Keep a node with its document. Preorder indices are local to a snapshot.
+For a node from another parse, TypeScript and Kotlin reject the lookup,
+Go returns `false` as the second result and Rust returns `None`. Even an
+owned node can have no syntax facts. The [syntax examples](../examples/traq/README.md)
+show how to read content spans and markers from a strong emphasis node.
 
 ## Render plain text
 
@@ -188,6 +242,22 @@ for a complete lookup and restore example.
 Standalone `SourceText` values support UTF-8 byte offsets and edits beyond
 the document byte limit. Parsing and document construction enforce that
 limit on the original UTF-8 bytes.
+
+Pass edits in source order using disjoint byte ranges in the original text.
+Insertions at the same offset keep their order. For an invalid edit, inspect
+the zero-based position and byte span to locate it in the submitted batch.
+
+| Language   | Position and span of a rejected edit      |
+| ---------- | ----------------------------------------- |
+| TypeScript | `SourceEditError.index` and `.span`       |
+| Rust       | `SourceError::edit_index()` and `.span()` |
+| Go         | `Error.Path` and `.Span`                  |
+| Kotlin     | `ValidationError.path` and `.span`        |
+
+Go and Kotlin report paths such as `$.edits[1].span` for an invalid range
+and `$.edits[1].text` for invalid replacement text.
+For a failed slice, inspect the byte span directly. TypeScript exposes it on
+`DocumentValidationError`, and Rust returns `None` from `edit_index()`.
 
 Inspect the failure type or code before deciding whether to retry. For a
 resource limit, compare the measured usage with the limit when the host

@@ -59,7 +59,7 @@ export function layout(value: Shape, remaining = Infinity): Layout {
       return {
         object: fields.map(field => {
           if (!field.name) invalid('$.payloadLayout: empty binary field name')
-          if (!field.required) {
+          if (field.presence.kind !== 'required') {
             throw new Error('Optional binary field: ' + field.name)
           }
 
@@ -69,18 +69,10 @@ export function layout(value: Shape, remaining = Infinity): Layout {
     }
 
     case 'union': {
-      const variants = value.variants.map(variant => {
-        const tag =
-          variant.kind === 'object' &&
-          variant.fields.find(field => field.name === value.discriminator)
-            ?.shape
-
-        if (!tag || tag.kind !== 'literal') {
-          throw new Error('Binary union needs a literal discriminator')
-        }
-
-        return { tag: tag.value, layout: nested(variant) }
-      })
+      const variants = value.variants.map(({ tag, object }) => ({
+        tag,
+        layout: nested(object)
+      }))
 
       return {
         choice: variants

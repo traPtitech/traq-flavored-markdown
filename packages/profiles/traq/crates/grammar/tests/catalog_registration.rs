@@ -77,6 +77,7 @@ fn recipe_checks_the_fallback_against_the_selected_block_rules() {
         Err(GrammarConfigurationError::Build(
             BuildError::PrecedenceCycle {
                 phase: ParsePhase::Block,
+                ..
             }
         ))
     ));

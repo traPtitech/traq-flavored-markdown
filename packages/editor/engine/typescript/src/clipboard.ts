@@ -1,11 +1,16 @@
-import type { EditorSnapshot, InputPart } from './types.js'
+import type {
+  InsertionPart,
+  StoredPart
+} from '@traq-flavored-markdown/editor-core'
 
-export type PasteContent<R> = string | readonly InputPart<R>[] | undefined
+import type { EditorSnapshot } from './state.js'
+
+export type PasteContent<R> = string | readonly InsertionPart<R>[] | undefined
 
 export interface EditorClipboard<R = never> {
   /** The default display text is already on the clipboard. */
   copy?(input: {
-    readonly parts: readonly InputPart<R>[]
+    readonly parts: readonly StoredPart<R>[]
     readonly text: string
     readonly data: Pick<DataTransfer, 'setData'>
   }): void

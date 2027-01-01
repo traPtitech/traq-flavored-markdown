@@ -4,9 +4,8 @@ import { createPresentationAdapters } from '@traq-flavored-markdown/profile-traq
 
 export * from './markdown-host.ts'
 
-export const withDefaultAdapters = createPresentationAdapters({
+export const adapters = createPresentationAdapters({
   createHighlighter,
-  createMathRenderer,
-  mathOutput: 'html'
+  createMathRenderer
 })
 export { createHighlighter, createMathRenderer }

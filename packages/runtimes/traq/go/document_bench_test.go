@@ -1,11 +1,11 @@
 package traqruntime
 
 import (
-	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 	"strings"
 	"testing"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
+	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
 
 func BenchmarkDocument(b *testing.B) {
@@ -42,6 +42,29 @@ func BenchmarkDocument(b *testing.B) {
 		for b.Loop() {
 			if _, err := parser.Parse(ctx, source); err != nil {
 				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("DecodePayload", func(b *testing.B) {
+		doc, err := parser.Parse(ctx, source)
+		if err != nil {
+			b.Fatal(err)
+		}
+
+		outputs := make([]markdown.Payload, doc.NodeCount())
+
+		for node := range doc.Nodes() {
+			outputs[node.ID()] = traqprofile.NewPayload(node.Kind())
+		}
+
+		b.ReportAllocs()
+
+		for b.Loop() {
+			for node := range doc.Nodes() {
+				if err := node.DecodePayload(outputs[node.ID()]); err != nil {
+					b.Fatal(err)
+				}
 			}
 		}
 	})

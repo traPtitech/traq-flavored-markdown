@@ -13,6 +13,25 @@ class SourceTextTest {
     }
 
     @Test
+    fun asciiOffsetsMatchEveryBoundaryAndBytesAreIndependent() {
+        val source = SourceText("abc\r\n\u0000")
+        source.bytes().fill(0)
+        assertEquals("bc\r", source.slice(Span(1, 4)))
+        assertEquals(source.text, source.bytes().decodeToString())
+
+        for (offset in 0..source.byteLength) {
+            assertEquals(offset, source.utf16Offset(offset))
+            assertEquals(offset, source.byteOffset(offset))
+        }
+
+        for (offset in listOf(-1, source.byteLength + 1)) {
+            assertFalse(source.isBoundary(offset))
+            assertFailsWith<ValidationError> { source.utf16Offset(offset) }
+            assertFailsWith<ValidationError> { source.byteOffset(offset) }
+        }
+    }
+
+    @Test
     fun indexesOriginalUtf8AndKotlinStringBoundaries() {
         val text = "\uFEFFé\r\n\u0000😀日"
         val source = SourceText(text)
@@ -44,13 +63,15 @@ class SourceTextTest {
         assertEquals("++e!", source.replace(listOf(remove, insert, insert, replace)))
         for (edits in listOf(listOf(remove, remove), listOf(insert, remove), listOf(replace, insert))) {
             val error = assertFailsWith<ValidationError> { source.replace(edits) }
-            assertEquals("$.edits", error.path)
+            assertEquals("$.edits[1].span", error.path)
+            assertEquals(edits[1].span, error.span)
             assertEquals(ValidationError.Code.INVALID_EDIT, error.code)
         }
         for (span in listOf(Span(-1, 4), Span(0, 1), Span(6, 4), Span(0, 8))) {
             assertEquals(span, assertFailsWith<ValidationError> { source.slice(span) }.span)
             val error = assertFailsWith<ValidationError> { source.replace(listOf(SourceEdit(span, ""))) }
             assertEquals(ValidationError.Code.INVALID_EDIT, error.code)
+            assertEquals("$.edits[0].span", error.path)
             assertEquals(span, error.span)
         }
         val error =
@@ -58,6 +79,8 @@ class SourceTextTest {
                 source.replace(listOf(insert.copy(text = "\uD800"), insert.copy(text = "\uDC00")))
             }
         assertEquals(ValidationError.Code.INVALID_UTF8, error.code)
+        assertEquals("$.edits[0].text", error.path)
+        assertEquals(insert.span, error.span)
         assertEquals("😀é!", source.text)
     }
 

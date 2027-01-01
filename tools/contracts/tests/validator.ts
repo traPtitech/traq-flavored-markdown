@@ -5,30 +5,67 @@ import ts from 'typescript'
 
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
 import { packageRoot } from '../../workspace/paths.ts'
-import { emitTypeScriptValidators } from '../emitters/typescript-validators.ts'
+import { typescriptContracts } from '../emitters/typescript/declarations.ts'
 import type { ResolvedSchema } from '../model/ir.ts'
+import { contractModule } from '../model/module.ts'
+
+const core = path.join(packageRoot('core'), 'typescript', 'src')
 
 export async function loadValidator(
   schema: ResolvedSchema
 ): Promise<(value: unknown) => boolean> {
-  const core = path.join(packageRoot('core'), 'typescript', 'src')
-  const source = emitTypeScriptValidators(
-    [[`example::${schema.name}`, schema]],
-    pathToFileURL(path.join(core, 'validation.ts')).href,
-    pathToFileURL(path.join(core, 'ast.ts')).href
+  const generated = await loadGeneratedModule(
+    typescriptContracts(contractModule([schema]))
   )
 
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext
-    }
-  }).outputText
+  return generated['is' + schema.name] as (value: unknown) => boolean
+}
 
-  return withTempDirectory('traq-validator-', async directory => {
-    const filename = path.join(directory, 'validator.mjs')
-    await write(filename, compiled)
-    const { definitions } = await import(pathToFileURL(filename).href)
-    return definitions[schema.name].validateData
+export async function loadGeneratedModule(
+  source: string
+): Promise<Record<string, unknown>> {
+  const local = source.replace(
+    /^(import .+ from )(['"])@traq-flavored-markdown\/core(\/validation)?\2/gm,
+    (_, prefix, _quote, validation) =>
+      prefix +
+      JSON.stringify(
+        pathToFileURL(path.join(core, validation ? 'validation.ts' : 'ast.ts'))
+          .href
+      )
+  )
+
+  return withTempDirectory('traq-contract-', async directory => {
+    const filename = path.join(directory, 'generated.ts')
+    await write(filename, local)
+
+    return import(pathToFileURL(filename).href)
+  })
+}
+
+export function typeErrors(source: string) {
+  return withTempDirectory('traq-declarations-', async directory => {
+    const filename = path.join(directory, 'contracts.mts')
+    await write(filename, source)
+
+    const program = ts.createProgram([filename], {
+      target: ts.ScriptTarget.ESNext,
+      module: ts.ModuleKind.NodeNext,
+      paths: {
+        '@traq-flavored-markdown/core': [path.join(core, 'ast.ts')],
+        '@traq-flavored-markdown/core/validation': [
+          path.join(core, 'validation.ts')
+        ]
+      },
+      types: [],
+      noEmit: true,
+      skipLibCheck: true,
+      strict: true
+    })
+
+    return ts
+      .getPreEmitDiagnostics(program)
+      .map(diagnostic =>
+        ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
+      )
   })
 }

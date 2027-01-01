@@ -1,18 +1,20 @@
 use markdown_ast::Children;
-use markdown_extensions_contracts::*;
-use markdown_renderer::Context;
-use markdown_renderer::Output;
-use markdown_renderer::RenderPlugin;
-use markdown_renderer::Result;
+use markdown_extensions_contracts::{Cell, HeaderRow, Row, Table};
+use markdown_renderer::{Context, Output, RenderPlugin, Result};
 use std::sync::LazyLock;
 
-fn row<T>(_: &T, nodes: Children<'_>, ctx: &Context<'_>, output: &mut Output<'_>) -> Result<()> {
+fn row<T>(
+    _: &T,
+    nodes: Children<'_>,
+    context: &Context<'_>,
+    output: &mut Output<'_>,
+) -> Result<()> {
     for (index, node) in nodes.enumerate() {
         if index > 0 {
             output.push(" | ")?;
         }
 
-        ctx.node(node, output)?;
+        context.node(node, output)?;
     }
 
     output.push("\n")

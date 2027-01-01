@@ -1,6 +1,7 @@
 package jp.traq.markdown.core
 
 import jp.traq.markdown.core.schema.NodeDefinition
+import kotlin.reflect.KClass
 
 interface Payload
 
@@ -10,6 +11,7 @@ class Node internal constructor(
     val span: Span,
     internal val definition: NodeDefinition,
     private val storedPayload: Payload,
+    internal val payloadBytes: Int,
     val children: List<Node>,
     internal val id: Int,
     internal val subtreeEnd: Int,
@@ -20,7 +22,10 @@ class Node internal constructor(
     /** Mutable payload fields belong to the caller. */
     val payload: Payload get() = definition.detachedPayload(storedPayload)
 
-    inline fun <reified T : Payload> payloadAs(): T? = payload as? T
+    @PublishedApi
+    internal fun hasPayloadType(type: KClass<out Payload>): Boolean = type.isInstance(storedPayload)
+
+    inline fun <reified T : Payload> payloadAs(): T? = if (hasPayloadType(T::class)) payload as? T else null
 
     inline fun <reified T : Payload> requirePayload(): T =
         payloadAs<T>() ?: throw ValidationError("$.data", "Payload type does not match $kind", span = span)

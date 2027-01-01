@@ -3,12 +3,9 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 
-import {
-  outputIndex,
-  readOutputIndex
-} from '../../contracts/io/output-manifest.ts'
 import { type NpmOwner } from '../descriptor.ts'
-import { generateBindings, hasBindings } from '../generate.ts'
+import { createBindingGeneration } from '../generation/bindings.ts'
+import { outputIndex, readOutputIndex } from '../generation/output-manifest.ts'
 import { hasErrorCode } from '../infrastructure/errors.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { repositoryRoot } from '../paths.ts'
@@ -95,7 +92,7 @@ export const generatedChanges = (
 
 export async function checkGenerated(
   generate: (outputRoot: string) => Promise<unknown> = outputRoot =>
-    generateBindings(undefined, undefined, outputRoot),
+    createBindingGeneration().generateBindings({ outputRoot }),
   targets?: GeneratedTargets,
   sourceRoot = repositoryRoot,
   owner?: NpmOwner
@@ -125,12 +122,10 @@ export async function checkGenerated(
 /** Check exactly one artifact owner, including added and retired outputs. */
 export function checkGeneratedOwner(
   owner: NpmOwner,
-  generate = generateBindings
+  generation = createBindingGeneration()
 ) {
-  if (!hasBindings(owner)) return Promise.resolve()
-
   return checkGenerated(
-    outputRoot => generate(owner, undefined, outputRoot),
+    outputRoot => generation.generateBindings({ owner, outputRoot }),
     undefined,
     repositoryRoot,
     owner

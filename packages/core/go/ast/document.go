@@ -1,70 +1,43 @@
 package ast
 
 import (
-	"bytes"
-	"encoding/json"
 	"iter"
 	"reflect"
 )
 
-// Empty objects and single-string payloads can stay in their decoded form.
-type scalar struct{ key, value string }
-
-type payloadData struct {
-	raw    json.RawMessage
-	simple *scalar
-}
-
-func (d payloadData) json() json.RawMessage {
-	if d.simple == nil {
-		return bytes.Clone(d.raw)
-	}
-	if d.simple.key == "" {
-		return json.RawMessage("{}")
-	}
-
-	raw, _ := json.Marshal(map[string]string{d.simple.key: d.simple.value})
-	return raw
-}
-
-func (d payloadData) decode(output Payload) error {
-	if d.simple != nil {
-		if dst, ok := output.(interface{ DecodeScalar(key, value string) bool }); ok {
-			if !dst.DecodeScalar(d.simple.key, d.simple.value) {
-				return malformed
-			}
-			return nil
-		}
-	}
-	return json.Unmarshal(d.json(), output)
-}
-
 // View exposes a validated tree shared by the document and its syntax records.
 type View interface {
 	Source() string
+	FirstChild() (Node, bool)
 	Children() []Node
 	Nodes() iter.Seq[Node]
 	NodeCount() int
 	NodeAt(int) (Node, bool)
 	IsValid() bool
-	tree() *Document
+	tree() Document
 }
 
-func (d *Document) tree() *Document { return d }
+func (d Document) tree() Document { return d }
 
-// Document owns a validated preorder table.
-// The zero value is not a validated document.
-type Document struct {
-	source       string
-	records      recordTable
+// Document is a copyable handle to a validated preorder table.
+// Copies, nodes and iterators share the same immutable snapshot.
+type Document struct{ *snapshot }
+
+type snapshot struct {
+	frameData
 	payloadTypes []reflect.Type
-	transfer     encodedFrame
+}
+
+type frameData struct {
+	source   string
+	records  recordTable
+	transfer encodedFrame
 }
 
 // Node is a read-only view into an owned document. Payload decoding produces a
 // detached value so callers cannot mutate the document through nested payloads.
 type Node struct {
-	doc *Document
+	doc Document
 	id  int
 }
 
@@ -78,19 +51,11 @@ type record struct {
 }
 
 func (n Node) record() record {
-	if n.doc == nil {
+	if !n.doc.IsValid() {
 		return record{}
 	}
 
 	return n.doc.records[n.id]
-}
-
-func (n Node) payloadType() reflect.Type {
-	if n.doc == nil {
-		return nil
-	}
-
-	return n.doc.payloadTypes[n.id]
 }
 
 // ID is the preorder index shared with syntax records.
@@ -101,6 +66,31 @@ func (n Node) SubtreeEnd() int { return n.record().end }
 
 func (n Node) Parent() (Node, bool) { return n.doc.NodeAt(n.record().parent) }
 
+// FirstChild returns the first direct child in source order.
+func (n Node) FirstChild() (Node, bool) {
+	if n.id+1 >= n.SubtreeEnd() {
+		return Node{}, false
+	}
+
+	return Node{n.doc, n.id + 1}, true
+}
+
+// Ancestors visits enclosing nodes from the immediate parent outwards.
+func (n Node) Ancestors() iter.Seq[Node] {
+	return func(yield func(Node) bool) {
+		for parent, ok := n.Parent(); ok; parent, ok = parent.Parent() {
+			if !yield(parent) {
+				return
+			}
+		}
+	}
+}
+
+// Descendants visits all nodes below n in preorder.
+func (n Node) Descendants() iter.Seq[Node] {
+	return n.doc.preorder(n.id+1, n.SubtreeEnd())
+}
+
 func (n Node) NextSibling() (Node, bool) {
 	next, ok := n.doc.NodeAt(n.SubtreeEnd())
 	if !ok || next.record().parent != n.record().parent {
@@ -110,15 +100,15 @@ func (n Node) NextSibling() (Node, bool) {
 	return next, true
 }
 
-func (d *Document) NodeCount() int {
-	if d == nil {
+func (d Document) NodeCount() int {
+	if !d.IsValid() {
 		return 0
 	}
 
 	return len(d.records)
 }
 
-func (d *Document) NodeAt(id int) (Node, bool) {
+func (d Document) NodeAt(id int) (Node, bool) {
 	if id < 0 || id >= d.NodeCount() {
 		return Node{}, false
 	}
@@ -126,9 +116,14 @@ func (d *Document) NodeAt(id int) (Node, bool) {
 	return Node{d, id}, true
 }
 
-func (d *Document) Nodes() iter.Seq[Node] {
+// Nodes visits all document nodes in preorder.
+func (d Document) Nodes() iter.Seq[Node] {
+	return d.preorder(0, d.NodeCount())
+}
+
+func (d Document) preorder(start, end int) iter.Seq[Node] {
 	return func(yield func(Node) bool) {
-		for i := 0; i < d.NodeCount(); i++ {
+		for i := start; i < end; i++ {
 			if !yield(Node{d, i}) {
 				return
 			}
@@ -136,7 +131,7 @@ func (d *Document) Nodes() iter.Seq[Node] {
 	}
 }
 
-func (d *Document) rangeNodes(start, end int) []Node {
+func (d Document) collectSiblings(start, end int) []Node {
 	var nodes []Node
 
 	for id := start; id < end; id = d.records[id].end {
@@ -153,50 +148,28 @@ func (n Node) Kind() string { return n.record().kind }
 func (n Node) Span() Span { return n.record().span }
 
 // Children returns a copy of the child list.
-func (n Node) Children() []Node { return n.doc.rangeNodes(n.id+1, n.SubtreeEnd()) }
+func (n Node) Children() []Node { return n.doc.collectSiblings(n.id+1, n.SubtreeEnd()) }
 
-// PayloadAs reads the payload into a detached value if T matches the registered type.
-func PayloadAs[T any](node Node) (T, bool, error) {
-	var value T
-	out, ok := any(&value).(Payload)
-	if !ok || reflect.TypeOf(out) != node.payloadType() {
-		return value, false, nil
-	}
-
-	err := node.DecodePayload(out)
-	return value, err == nil, err
-}
-
-// DecodePayload decodes a detached value of the node's registered payload type.
-func (n Node) DecodePayload(output Payload) error {
-	if expected := n.payloadType(); expected == nil || reflect.TypeOf(output) != expected {
-		return invalid("$.data", "payload type does not match "+n.record().kind)
-	}
-
-	if nilValue(reflect.ValueOf(output)) {
-		return invalid("$.data", "payload output is nil")
-	}
-
-	return n.record().data.decode(output)
-}
-
-func (d *Document) Source() string {
-	if d == nil {
+func (d Document) Source() string {
+	if !d.IsValid() {
 		return ""
 	}
 
 	return d.source
 }
 
-func (d *Document) Children() []Node {
-	if d == nil {
+// FirstChild returns the first top-level node.
+func (d Document) FirstChild() (Node, bool) { return d.NodeAt(0) }
+
+func (d Document) Children() []Node {
+	if !d.IsValid() {
 		return nil
 	}
 
-	return d.rangeNodes(0, len(d.records))
+	return d.collectSiblings(0, len(d.records))
 }
 
-func (d *Document) IsValid() bool { return d != nil && d.records != nil }
+func (d Document) IsValid() bool { return d.snapshot != nil }
 
 func nilValue(v reflect.Value) bool {
 	switch v.Kind() {

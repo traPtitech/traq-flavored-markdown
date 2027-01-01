@@ -2,7 +2,9 @@
 
 package jp.traq.markdown.core.schema
 
+import jp.traq.markdown.core.SnapshotList
 import kotlin.reflect.KClass
+import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty1
 
 /** Low-level access for codecs that inspect field layouts and construct records dynamically. */
@@ -76,9 +78,10 @@ class Enumeration<T : Enum<T>>(
     vararg entries: Pair<String, T>,
 ) : PayloadShape<T>() {
     private val values = entries.toMap()
+    private val registered = values.values.toSet()
 
     init {
-        require(values.isNotEmpty() && values.size == entries.size && values.values.toSet().size == entries.size)
+        require(values.isNotEmpty() && values.size == entries.size && registered.size == entries.size)
     }
 
     @SchemaIntrospectionApi
@@ -88,7 +91,7 @@ class Enumeration<T : Enum<T>>(
         value: T,
         budget: PayloadBudget,
     ): T {
-        require(value in values.values) { "Unregistered enum value: $value" }
+        require(value in registered) { "Unregistered enum value: $value" }
         return value
     }
 }
@@ -104,9 +107,14 @@ class NullableShape<T : Any>(
     internal override fun copy(value: T?): T? = value?.let(inner::copy)
 }
 
-class ListShape<T>(
+sealed class ArrayShape<T, L : List<T>>(
     val element: PayloadShape<T>,
-) : PayloadShape<List<T>>(true) {
+    needsCopy: Boolean,
+) : PayloadShape<L>(needsCopy)
+
+class ListShape<T>(
+    element: PayloadShape<T>,
+) : ArrayShape<T, List<T>>(element, needsCopy = true) {
     internal override fun snapshot(
         value: List<T>,
         budget: PayloadBudget,
@@ -116,6 +124,26 @@ class ListShape<T>(
     }
 
     internal override fun copy(value: List<T>): List<T> = value.map(element::copy)
+}
+
+/** Validates and charges the list in place when all elements can be shared. */
+class SnapshotListShape<T>(
+    element: PayloadShape<T>,
+) : ArrayShape<T, SnapshotList<T>>(element, needsCopy = false) {
+    init {
+        require(!element.needsCopy) { "Snapshot list elements must be immutable" }
+    }
+
+    internal override fun snapshot(
+        value: SnapshotList<T>,
+        budget: PayloadBudget,
+    ): SnapshotList<T> {
+        budget.list(value.size)
+
+        for (item in value) element.snapshot(item, budget)
+
+        return value
+    }
 }
 
 class Choice<T : Any>(
@@ -131,6 +159,7 @@ class Choice<T : Any>(
         require(branches.keys.none { it.isEmpty() }) { "Empty variant tag" }
         require(branches.isNotEmpty() && branches.size == variants.size)
         require(tags.size == variants.size) { "Duplicate variant type" }
+        require(branches.values.none { it.hasField(discriminator) }) { "Variant field conflicts with the $discriminator tag" }
     }
 
     @SchemaIntrospectionApi
@@ -198,6 +227,7 @@ class RecordBuilder<T : Any>
             property: KProperty1<T, V>,
             shape: PayloadShape<V>,
         ): Field<T, V> {
+            require(name.isNotEmpty()) { "Empty field name" }
             require(fields.none { it.name == name || it.property.name == property.name }) { "Duplicate field: $name" }
             return Field(fields.size, name, property, shape).also { fields.add(it) }
         }
@@ -205,7 +235,7 @@ class RecordBuilder<T : Any>
         fun construct(create: (FieldValues<T>) -> T): RecordShape<T> = RecordShape(type, fields.toList(), immutable, create)
     }
 
-/** Only opt into sharing records whose properties cannot be reassigned. Nested values still follow their own shapes. */
+/** Sharing requires stable properties. Writable fields and mutable collections force a copy. */
 inline fun <reified T : Any> record(
     immutable: Boolean = false,
     build: RecordBuilder<T>.() -> RecordShape<T>,
@@ -241,7 +271,9 @@ class RecordShape<T : Any> internal constructor(
     private val fields: List<Field<T, *>>,
     immutable: Boolean,
     private val create: (FieldValues<T>) -> T,
-) : PayloadShape<T>(!immutable || fields.any { it.shape.needsCopy }) {
+) : PayloadShape<T>(!immutable || fields.any { it.property is KMutableProperty1<*, *> || it.shape.needsCopy }) {
+    internal fun hasField(name: String): Boolean = fields.any { it.name == name }
+
     @SchemaIntrospectionApi
     fun fields(): List<Field<T, *>> = fields.toList()
 

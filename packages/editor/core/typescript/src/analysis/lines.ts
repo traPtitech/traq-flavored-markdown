@@ -1,4 +1,4 @@
-import type { EditorContainer, EditorLine } from '../analysis.js'
+import type { EditorContainer, EditorLine } from './model.js'
 
 export type MutableLine = {
   from: number

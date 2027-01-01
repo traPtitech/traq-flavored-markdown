@@ -251,3 +251,63 @@ fn syntax_belongs_to_its_document_even_if_node_ids_and_text_match() {
     assert!(parsed.syntax_for(node).is_some());
     assert!(parsed.syntax_for(foreign).is_none());
 }
+
+#[test]
+fn math_captures_the_authored_body_and_only_actual_closing_markers() {
+    use markdown_extensions_contracts::BlockMath;
+    let parser = Preset::TraqV1.parser();
+
+    for (source, tex, markers) in [
+        ("  $$x$$ \t", "x", vec!["  $$", "$$ \t"]),
+        ("> $$a\r\n> b\t$$\r\n", "a\nb\t", vec!["$$", "$$\r\n"]),
+        ("$$a\nb", "a\nb\n", vec!["$$"]),
+    ] {
+        let parsed = parser.parse_with_syntax(source).unwrap();
+        assert_eq!(parsed.document(), &parser.parse(source).unwrap());
+
+        let math = parsed
+            .document()
+            .nodes()
+            .find_map(|node| node.payload::<BlockMath>())
+            .unwrap();
+        assert_eq!(math.tex, tex, "{source:?}");
+
+        let facts = find::<BlockMath>(&parsed);
+
+        assert_eq!(
+            facts
+                .markers
+                .iter()
+                .flat_map(|marker| slices(source, marker.spans()))
+                .collect::<Vec<_>>(),
+            markers,
+            "{source:?}"
+        );
+
+        let body = slices(source, &facts.content)
+            .concat()
+            .replace("\r\n", "\n");
+        assert_eq!(body, tex.strip_suffix('\n').unwrap_or(tex));
+    }
+}
+
+#[test]
+fn multiline_blocks_spend_work_looking_for_their_terminators() {
+    use markdown_parser::{ParseError, ParseLimits, ParseResource};
+
+    for marker in ["~~~", "$$"] {
+        let source = format!("{marker}\n{}", "a".repeat(4096));
+        let parser = Preset::TraqV1.parser().with_limits(ParseLimits {
+            work: source.len() + 100,
+            ..ParseLimits::default()
+        });
+
+        assert!(matches!(
+            parser.parse(&source),
+            Err(ParseError::ResourceLimit {
+                resource: ParseResource::Work,
+                ..
+            })
+        ));
+    }
+}

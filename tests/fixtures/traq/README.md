@@ -1,10 +1,11 @@
 # Public test fixtures
 
-- `traq-v1-commonmark.json`: fixed block and inline AST expectations for those
-  inputs under the traQ V1 preset, captured on 2026-09-06 from the implementation
-  previously checked against the prototype. This adaptation of the examples is
-  also provided under CC BY-SA 4.0. It is a compatibility oracle, not the
-  CommonMark HTML oracle.
+- `traq-v1-commonmark.json` contains fixed block and inline AST expectations
+  for the traQ V1 preset. Rust, TypeScript, Go and Kotlin parse the original
+  Markdown from [CommonMark 0.31.2](../commonmark-0.31.2.json) and match each
+  example number to its expected trees. The trees were captured on 2026-09-06
+  from the implementation previously checked against the prototype. This
+  adaptation of the examples is also provided under CC BY-SA 4.0.
 - `traq-v1-extensions.json`: 21 synthetic inputs covering traQ and generic
   extensions, their opaque code contexts, malformed syntax, tabs and Unicode.
 - `embedding.json` pairs the shared user, group and channel lookup tables with

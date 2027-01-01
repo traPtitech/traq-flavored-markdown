@@ -1,20 +1,6 @@
 use super::{brackets, scan::State, token::*};
 
-use crate::{
-    AnyPayload, NodeInput, ParseError,
-    engine::{Budget, source::SourceView},
-};
-
-pub(super) fn children_budget(nodes: &[NodeInput], budget: &mut Budget) -> Result<(), ParseError> {
-    let mut pending: Vec<_> = nodes.iter().collect();
-
-    while let Some(node) = pending.pop() {
-        budget.node()?;
-        pending.extend(node.children());
-    }
-
-    Ok(())
-}
+use crate::{AnyPayload, NodeInput, ParseError, engine::source::SourceView};
 
 pub(super) fn unmatched(state: &mut State<'_, '_>) -> Result<(), ParseError> {
     let scalar = state.source.text()[state.position..]
@@ -91,9 +77,10 @@ pub(super) fn matched(
 }
 
 fn advance(state: &mut State<'_, '_>, end: usize) -> Result<(), ParseError> {
-    let mut cursor = state
-        .source
-        .cursor(state.source.offset(state.position)?, state.budget)?;
+    let mut cursor = state.source.cursor(
+        state.source.offset(state.position)?,
+        &mut state.output.budget,
+    )?;
 
     cursor.advance(end - state.position)?;
     state.position = cursor.position().get();
@@ -110,13 +97,7 @@ fn apply_node(
     inhibit_brackets: bool,
     syntax: Option<crate::syntax::SourceSyntax>,
 ) -> Result<(), ParseError> {
-    children_budget(&children, state.budget)?;
-
-    let children = crate::engine::syntax::ParsedNodes::from_nodes(
-        children,
-        state.source.captures_syntax(),
-        state.budget,
-    )?;
+    let children = state.output.supplied(children)?;
 
     state.push(start, end, TokenKind::Atom(payload, children, syntax))?;
 
@@ -139,21 +120,22 @@ fn apply_trimmed_node(
 
     if trim > 0 {
         let Some(Token {
-            end: previous_end,
-            kind: TokenKind::Literal(value),
-            ..
+            start: literal_start,
+            end: literal_end,
+            kind: TokenKind::Literal,
         }) = state.tokens.last_mut()
         else {
             return Err(ParseError::InternalError);
         };
 
-        if trim > value.len() || trim > start || !value.is_char_boundary(value.len() - trim) {
+        if trim > *literal_end - *literal_start
+            || !state.source.text().is_char_boundary(start - trim)
+        {
             return Err(ParseError::InternalError);
         }
 
-        value.truncate(value.len() - trim);
-        *previous_end -= trim;
         node_start -= trim;
+        *literal_end = node_start;
     }
 
     state.push(
@@ -161,7 +143,7 @@ fn apply_trimmed_node(
         end,
         TokenKind::Atom(
             payload,
-            crate::engine::syntax::ParsedNodes::new(state.source.captures_syntax()),
+            crate::engine::output::ParsedNodes::default(),
             syntax,
         ),
     )
@@ -180,20 +162,18 @@ fn apply_delimiter(
     for offset in (0..end - start).step_by(width) {
         let token = state.tokens.len();
 
-        state.push(
-            start + offset,
-            start + offset + width,
-            TokenKind::Marker(state.source.text()[start + offset..start + offset + width].into()),
-        )?;
+        state.push(start + offset, start + offset + width, TokenKind::Marker)?;
 
         state.delimiters.push(Delimiter {
             key: (rule_index, pairing.marker),
-            length: pairing.run_length,
             token,
-            open: pairing.open,
-            close: pairing.close,
-            end: None,
-            pairing,
+            run: DelimiterRun {
+                length: pairing.run_length,
+                open: pairing.open,
+                close: pairing.close,
+            },
+            policy: pairing.policy,
+            closer: None,
         });
     }
 
@@ -224,7 +204,7 @@ fn open_bracket(
     tag: &'static str,
     inhibit_on_inner: bool,
 ) -> Result<(), ParseError> {
-    state.budget.nesting(state.brackets.len() + 1)?;
+    state.output.budget.nesting(state.brackets.len() + 1)?;
 
     state.brackets.push(Bracket {
         token: state.tokens.len(),
@@ -237,9 +217,5 @@ fn open_bracket(
         inhibit_on_inner,
     });
 
-    state.push(
-        start,
-        end,
-        TokenKind::Marker(state.source.text()[start..end].into()),
-    )
+    state.push(start, end, TokenKind::Marker)
 }

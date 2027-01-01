@@ -1,18 +1,34 @@
-use crate::{AnyPayload, NodeData, NodeInput, NodeRole, Span};
+use crate::{
+    AnyPayload, NodeData, NodeInput, NodeRole, Span, ValidationError, ValidationLimits,
+    ValidationStats, validation::Validator,
+};
+use std::num::NonZeroUsize;
 
 /// A preorder position local to a single immutable document.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct NodeId(usize);
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NodeId(NonZeroUsize);
+
+impl std::fmt::Debug for NodeId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("NodeId").field(&self.index()).finish()
+    }
+}
 
 impl NodeId {
+    // Keep optional parent IDs one word wide while exposing zero-based positions.
+    fn new(index: usize) -> Self {
+        Self(NonZeroUsize::new(index + 1).expect("vector index fits in usize"))
+    }
+
     pub fn index(self) -> usize {
-        self.0
+        self.0.get() - 1
     }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 struct Record {
     parent: Option<NodeId>,
+    sibling_index: usize,
     end: usize,
     span: Span,
 }
@@ -23,67 +39,114 @@ pub(crate) struct Tree {
     payloads: Vec<AnyPayload>,
 }
 
+struct Siblings {
+    parent: Option<NodeId>,
+    previous_end: usize,
+    nodes: std::iter::Enumerate<std::vec::IntoIter<NodeInput>>,
+}
+
 impl Tree {
-    pub(crate) fn build(roots: Vec<NodeInput>, count: usize, depth: usize) -> Self {
-        let mut records = Vec::with_capacity(count);
-        let mut payloads = Vec::with_capacity(count);
-        let mut stack = Vec::with_capacity(depth);
+    pub(crate) fn build(
+        source: &str,
+        roots: Vec<NodeInput>,
+        limits: ValidationLimits,
+    ) -> Result<(Self, ValidationStats), ValidationError> {
+        let mut validator = Validator::new(source, roots.len(), limits)?;
+        let count = roots.iter().map(NodeInput::subtree_len).sum::<usize>();
+        // Preserve the offending node's path for oversized input without reserving the full tree.
+        let capacity = if count <= limits.nodes {
+            count
+        } else {
+            roots.len()
+        };
 
-        stack.push((None::<NodeId>, roots.into_iter()));
+        let mut tree = Self {
+            records: Vec::with_capacity(capacity),
+            payloads: Vec::with_capacity(capacity),
+        };
+        let mut stack = vec![Siblings {
+            parent: None,
+            previous_end: 0,
+            nodes: roots.into_iter().enumerate(),
+        }];
 
-        while let Some((parent, nodes)) = stack.last_mut() {
-            if let Some(NodeInput {
-                span,
-                payload,
-                children,
-            }) = nodes.next()
-            {
-                let id = NodeId(records.len());
-                records.push(Record {
-                    parent: *parent,
-                    end: id.0 + 1,
-                    span,
-                });
-
-                payloads.push(payload);
-
-                if !children.is_empty() {
-                    stack.push((Some(id), children.into_iter()));
-                }
-            } else {
-                if let Some(id) = parent {
-                    records[id.0].end = records.len();
-                }
-
+        while let Some(siblings) = stack.last_mut() {
+            let Some((index, node)) = siblings.nodes.next() else {
                 stack.pop();
+                continue;
+            };
+
+            let parent = siblings.parent;
+            let previous_end = siblings.previous_end;
+            siblings.previous_end = node.span().end;
+            validator.check(
+                &node,
+                parent.map(|id| Node { tree: &tree, id }),
+                previous_end,
+                stack.len(),
+                index,
+            )?;
+
+            let position = tree.records.len();
+            let end = position + node.subtree_len();
+            let (span, payload, children) = node.into_parts();
+
+            tree.records.push(Record {
+                parent,
+                sibling_index: index,
+                end,
+                span,
+            });
+
+            tree.payloads.push(payload);
+
+            if !children.is_empty() {
+                stack.push(Siblings {
+                    parent: Some(NodeId::new(position)),
+                    previous_end: span.start,
+                    nodes: children.into_iter().enumerate(),
+                });
             }
         }
 
-        Self { records, payloads }
+        let stats = validator.finish();
+        debug_assert_eq!(tree.records.len(), stats.nodes);
+        Ok((tree, stats))
     }
 
     pub(crate) fn nodes(&self) -> impl ExactSizeIterator<Item = Node<'_>> {
         (0..self.records.len()).map(|i| Node {
             tree: self,
-            id: NodeId(i),
+            id: NodeId::new(i),
         })
     }
 
     pub(crate) fn roots(&self) -> Children<'_> {
-        Children(self.get(NodeId(0)))
+        Children(self.get(NodeId::new(0)))
     }
 
     pub(crate) fn get(&self, id: NodeId) -> Option<Node<'_>> {
-        self.records.get(id.0)?;
+        self.records.get(id.index())?;
 
         Some(Node { tree: self, id })
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Node<'a> {
     tree: &'a Tree,
     id: NodeId,
+}
+
+impl std::fmt::Debug for Node<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Node")
+            .field("id", &self.id)
+            .field("span", &self.span())
+            .field("payload", self.data())
+            .field("subtree_end", &self.subtree_end())
+            .finish()
+    }
 }
 
 impl<'a> Node<'a> {
@@ -96,7 +159,7 @@ impl<'a> Node<'a> {
     }
 
     fn record(self) -> &'a Record {
-        &self.tree.records[self.id.0]
+        &self.tree.records[self.id.index()]
     }
 
     pub fn span(self) -> Span {
@@ -104,7 +167,7 @@ impl<'a> Node<'a> {
     }
 
     pub fn data(self) -> &'a AnyPayload {
-        &self.tree.payloads[self.id.0]
+        &self.tree.payloads[self.id.index()]
     }
 
     pub fn payload<T: NodeData>(self) -> Option<&'a T> {
@@ -116,7 +179,7 @@ impl<'a> Node<'a> {
     }
 
     pub fn next_sibling(self) -> Option<Self> {
-        let next = self.tree.get(NodeId(self.record().end))?;
+        let next = self.tree.get(NodeId::new(self.record().end))?;
         (next.record().parent == self.record().parent).then_some(next)
     }
 
@@ -133,19 +196,16 @@ impl<'a> Node<'a> {
         let mut path = Vec::new();
 
         for node in std::iter::once(self).chain(self.ancestors()) {
-            let siblings = node
-                .parent()
-                .map_or_else(|| self.tree.roots(), |parent| parent.children());
-
-            path.push(
-                siblings
-                    .take_while(|sibling| sibling.id() != node.id())
-                    .count(),
-            );
+            path.push(node.sibling_index());
         }
 
         path.reverse();
         path
+    }
+
+    /// Zero-based position among children of the same parent or among document roots.
+    pub fn sibling_index(self) -> usize {
+        self.record().sibling_index
     }
 
     pub fn subtree_end(self) -> usize {
@@ -165,8 +225,8 @@ impl<'a> Node<'a> {
     }
 
     pub fn descendants(self) -> impl ExactSizeIterator<Item = Self> {
-        (self.id.0 + 1..self.record().end).map(move |i| Self {
-            id: NodeId(i),
+        (self.id.index() + 1..self.record().end).map(move |i| Self {
+            id: NodeId::new(i),
             ..self
         })
     }

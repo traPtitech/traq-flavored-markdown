@@ -1,12 +1,11 @@
 import path from 'node:path'
 
-import { allowsOwner, owners, workspaceOwners } from './descriptor.ts'
 import {
   jsonArray,
   jsonObject,
   jsonString,
   parseJson
-} from './infrastructure/json.ts'
+} from '../infrastructure/json.ts'
 import { captureProcess } from './infrastructure/process.ts'
 import { repositoryRoot } from './paths.ts'
 
@@ -98,47 +97,3 @@ export async function readGoWorkspace(root = repositoryRoot) {
 }
 
 export type GoModule = Awaited<ReturnType<typeof readGoWorkspace>>[number]
-
-function goOwner(pkg: string) {
-  return workspaceOwners.find(owner => {
-    const prefix = `${publishedGoModule.path}/${owners[owner].directory}/go`
-    return pkg === prefix || pkg.startsWith(prefix + '/')
-  })
-}
-
-// The workspace has one distribution module. Production imports define the architectural boundaries.
-export async function validateGoOwnership(root = repositoryRoot) {
-  const imports = await captureProcess(
-    'go',
-    [
-      'list',
-      '-f',
-      '{{.ImportPath}} {{join .Imports " "}}',
-      './packages/...',
-      '.'
-    ],
-    root,
-    { env: { ...process.env, GOWORK: 'off' } }
-  )
-
-  for (const line of imports.trim().split(/\r?\n/)) {
-    const [pkg, ...dependencies] = line.trim().split(' ')
-    const owner = goOwner(pkg)
-    if (pkg !== publishedGoModule.path && !owner) {
-      throw new Error(`Unknown Go package: ${pkg}`)
-    }
-
-    for (const dependency of dependencies) {
-      if (
-        dependency !== publishedGoModule.path &&
-        !dependency.startsWith(publishedGoModule.path + '/')
-      ) {
-        continue
-      }
-      const other = goOwner(dependency)
-      if (!other || (owner && !allowsOwner(owner, other))) {
-        throw new Error(`${pkg}: upward Go dependency ${dependency}`)
-      }
-    }
-  }
-}

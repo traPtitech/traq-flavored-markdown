@@ -33,6 +33,16 @@ pub fn payload(arguments: TokenStream, input: TokenStream) -> TokenStream {
         .into()
 }
 
+/// Define a wire-transparent newtype whose constructor and deserializer enforce its constraint.
+#[proc_macro_attribute]
+pub fn constrained(arguments: TokenStream, input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+
+    payload::constrained(input, arguments.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
 #[proc_macro_derive(WireTypeKey, attributes(wire_type))]
 pub fn wire_type(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

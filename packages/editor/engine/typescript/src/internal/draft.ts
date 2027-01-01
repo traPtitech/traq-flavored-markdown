@@ -1,14 +1,13 @@
 import { type EditorState, TextSelection } from '@tiptap/pm/state'
-
-import { selection } from '../selection.js'
 import type {
-  EditorContentValue,
-  EditorEdit,
-  EditorSnapshot,
-  InputPart,
+  InsertionPart,
   ProjectedRange,
   ReferenceCodec
-} from '../types.js'
+} from '@traq-flavored-markdown/editor-core'
+
+import type { EditorContentValue, EditorEdit } from '../commands.js'
+import { selection } from '../selection.js'
+import type { EditorSnapshot } from '../state.js'
 import { replaceInput } from './input/commands.js'
 import {
   type DocumentRange,
@@ -100,7 +99,7 @@ export function createDraft<R>({
 
   return {
     edit: Object.freeze(edit),
-    paste(parts: readonly InputPart<R>[], range: DocumentRange) {
+    paste(parts: readonly InsertionPart<R>[], range: DocumentRange) {
       replaceInput(transaction, range, parts, codec, singleLine, 'paste')
     },
     result() {

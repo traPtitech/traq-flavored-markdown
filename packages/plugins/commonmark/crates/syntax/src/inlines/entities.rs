@@ -1,8 +1,14 @@
 #[path = "entities_table.rs"]
 mod table;
 
-pub fn unescape(source: &str) -> String {
-    let mut value = String::new();
+use std::borrow::Cow;
+
+pub fn unescape(source: &str) -> Cow<'_, str> {
+    if !source.contains(['\\', '&']) {
+        return Cow::Borrowed(source);
+    }
+
+    let mut value = String::with_capacity(source.len());
     let mut i = 0;
 
     while let Some(ch) = source[i..].chars().next() {
@@ -26,7 +32,7 @@ pub fn unescape(source: &str) -> String {
         i += ch.len_utf8();
     }
 
-    value
+    Cow::Owned(value)
 }
 
 pub(super) fn decode_entity(

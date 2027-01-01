@@ -1,4 +1,5 @@
 import { DocumentValidationError } from '../errors.js'
+import type { Span } from '../tree.js'
 import { documentField, plainRecord } from './input.js'
 
 export interface DocumentLimits {
@@ -41,4 +42,30 @@ export function readDocumentLimits(
     nodes: limit('nodes'),
     depth: limit('depth')
   }
+}
+
+const limitMessages = {
+  source_bytes: 'Document source byte limit',
+  payload_bytes: 'Document payload byte limit exceeded',
+  nodes: 'Document node limit',
+  depth: 'Document depth limit'
+}
+
+export function limitExceeded(
+  resource: keyof typeof limitMessages,
+  limit: number,
+  actual: number | undefined,
+  location?: {
+    path: string
+    span?: Readonly<Span> | undefined
+    cause?: unknown
+  }
+): never {
+  throw new DocumentValidationError(limitMessages[resource], {
+    path: resource === 'source_bytes' ? '$.source' : '$',
+    ...location,
+    resource,
+    limit,
+    actual
+  })
 }

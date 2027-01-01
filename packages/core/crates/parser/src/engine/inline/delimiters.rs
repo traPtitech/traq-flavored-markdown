@@ -27,12 +27,12 @@ fn pair_delimiters(delimiters: &mut [Delimiter], budget: &mut Budget) -> Result<
 
         previous_token = Some(delimiters[closer_index].token);
 
-        if !delimiters[closer_index].close {
+        if !delimiters[closer_index].run.close {
             continue;
         }
 
         let closing = delimiters[closer_index];
-        let class = (closing.pairing.policy.cache_class)(closing.run());
+        let class = (closing.policy.cache_class)(closing.run);
         let bottom = lower_bounds.entry((closing.key, class)).or_insert(-1);
         let minimum = *bottom;
         let mut opener = run_start as isize - jumps[run_start] as isize - 1;
@@ -45,11 +45,11 @@ fn pair_delimiters(delimiters: &mut [Delimiter], budget: &mut Budget) -> Result<
             let opening = delimiters[opener_index];
 
             if opening.key == closing.key
-                && opening.open
-                && opening.end.is_none()
-                && (closing.pairing.policy.accepts)(opening.run(), closing.run())
+                && opening.run.open
+                && opening.closer.is_none()
+                && (closing.policy.accepts)(opening.run, closing.run)
             {
-                let jump = if opener_index > 0 && !delimiters[opener_index - 1].open {
+                let jump = if opener_index > 0 && !delimiters[opener_index - 1].run.open {
                     jumps[opener_index - 1] + 1
                 } else {
                     0
@@ -58,9 +58,9 @@ fn pair_delimiters(delimiters: &mut [Delimiter], budget: &mut Budget) -> Result<
                 jumps[closer_index] = closer_index - opener_index + jump;
                 jumps[opener_index] = jump;
 
-                delimiters[closer_index].open = false;
-                delimiters[opener_index].end = Some(closer_index);
-                delimiters[opener_index].close = false;
+                delimiters[closer_index].run.open = false;
+                delimiters[opener_index].closer = Some(closer_index);
+                delimiters[opener_index].run.close = false;
 
                 new_min = -1;
                 previous_token = None;
@@ -81,31 +81,31 @@ fn pair_delimiters(delimiters: &mut [Delimiter], budget: &mut Budget) -> Result<
 
 fn mark_pairs(
     tokens: &mut [Token],
-    delimiters: &mut [Delimiter],
+    delimiters: &[Delimiter],
     budget: &mut Budget,
 ) -> Result<(), ParseError> {
-    let mut i = delimiters.len();
+    let mut opener = delimiters.len();
 
-    while i > 0 {
+    while opener > 0 {
         budget.spend(1)?;
-        i -= 1;
+        opener -= 1;
 
-        let Some(end) = delimiters[i].end else {
+        let Some(closer) = delimiters[opener].closer else {
             continue;
         };
 
-        let policy = delimiters[i].pairing.policy;
+        let policy = delimiters[opener].policy;
         let combined = policy.combined.filter(|_| {
-            i > 0
-                && end + 1 < delimiters.len()
-                && delimiters[i - 1].end == Some(end + 1)
-                && delimiters[i - 1].key == delimiters[i].key
-                && delimiters[i - 1].token + 1 == delimiters[i].token
-                && delimiters[end].token + 1 == delimiters[end + 1].token
+            opener > 0
+                && closer + 1 < delimiters.len()
+                && delimiters[opener - 1].closer == Some(closer + 1)
+                && delimiters[opener - 1].key == delimiters[opener].key
+                && delimiters[opener - 1].token + 1 == delimiters[opener].token
+                && delimiters[closer].token + 1 == delimiters[closer + 1].token
         });
 
-        let open_token = delimiters[i].token;
-        let close_token = delimiters[end].token;
+        let open_token = delimiters[opener].token;
+        let close_token = delimiters[closer].token;
 
         let make = combined.unwrap_or(policy.single);
 
@@ -113,11 +113,11 @@ fn mark_pairs(
         tokens[close_token].kind = TokenKind::Close;
 
         if combined.is_some() {
-            tokens[open_token].start = tokens[delimiters[i - 1].token].start;
-            tokens[close_token].end = tokens[delimiters[end + 1].token].end;
-            tokens[delimiters[i - 1].token].kind = TokenKind::Empty;
-            tokens[delimiters[end + 1].token].kind = TokenKind::Empty;
-            i -= 1;
+            tokens[open_token].start = tokens[delimiters[opener - 1].token].start;
+            tokens[close_token].end = tokens[delimiters[closer + 1].token].end;
+            tokens[delimiters[opener - 1].token].kind = TokenKind::Empty;
+            tokens[delimiters[closer + 1].token].kind = TokenKind::Empty;
+            opener -= 1;
         }
     }
 

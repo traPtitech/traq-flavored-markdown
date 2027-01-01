@@ -19,11 +19,15 @@ type Output[T any] struct {
 func (o Output[T]) request() Output[T] { return o }
 
 type definition[T any] struct {
-	prepare func(*outputPlan) (slot[T], error)
+	dependencies []step
+	prepare      func(*outputPlan) slot[T]
 }
 
-func output[T any](prepare func(*outputPlan) (slot[T], error)) Output[T] {
-	return Output[T]{definition: &definition[T]{prepare: prepare}}
+func (d *definition[T]) inputs() []step            { return d.dependencies }
+func (d *definition[T]) emit(plan *outputPlan) int { return int(d.prepare(plan)) }
+
+func output[T any](inputs []step, prepare func(*outputPlan) slot[T]) Output[T] {
+	return Output[T]{definition: &definition[T]{dependencies: inputs, prepare: prepare}}
 }
 
 func request[T any](source OutputSource[T]) Output[T] {
@@ -34,71 +38,17 @@ func request[T any](source OutputSource[T]) Output[T] {
 	return source.request()
 }
 
-func (o Output[T]) prepare(plan *outputPlan) (slot[T], error) {
-	if o.definition == nil {
-		return 0, &Error{Code: ErrorCodeInvalidRequest, Message: "an output is required"}
-	}
-
-	if index, ok := plan.slots[o.definition]; ok {
-		return slot[T](index), nil
-	}
-
-	index, err := o.definition.prepare(plan)
-	if err == nil {
-		plan.slots[o.definition] = int(index)
-	}
-
-	return index, err
-}
-
-// Each slot has one writer. Boxing keeps a nil interface of type T readable.
-type slot[T any] int
-type value[T any] struct{ result T }
-
-func (s slot[T]) read(values []any) T { return values[s].(value[T]).result }
-
-type evaluation struct {
-	document Document
-	values   []any
-}
-
-type outputPlan struct {
-	slots    map[any]int
-	document documentOutput
-	native   []projection
-	host     []func(*evaluation) error
-}
-
-func host[T any](plan *outputPlan, compute func(*evaluation) (T, error)) slot[T] {
-	index := slot[T](len(plan.slots))
-	plan.host = append(plan.host, func(call *evaluation) error {
-		result, err := compute(call)
-		if err != nil {
-			return err
-		}
-
-		call.values[index] = value[T]{result}
-		return nil
-	})
-
-	return index
-}
-
 // Map transforms a result once per call, after releasing any Wasm session lock.
 func (o Output[T]) Map[R any](transform func(T) (R, error)) Output[R] {
-	if transform == nil {
+	if transform == nil || o.definition == nil {
 		return Output[R]{}
 	}
 
-	return output(func(plan *outputPlan) (slot[R], error) {
-		input, err := o.prepare(plan)
-		if err != nil {
-			return 0, err
-		}
-
+	return output([]step{o.definition}, func(plan *outputPlan) slot[R] {
+		input := plan.input(o)
 		return host(plan, func(call *evaluation) (R, error) {
 			return transform(input.read(call.values))
-		}), nil
+		})
 	})
 }
 
@@ -109,20 +59,16 @@ func Combine[A, B, R any](left OutputSource[A], right OutputSource[B], combine f
 	}
 
 	a, b := request(left), request(right)
-	return output(func(plan *outputPlan) (slot[R], error) {
-		first, err := a.prepare(plan)
-		if err != nil {
-			return 0, err
-		}
+	if a.definition == nil || b.definition == nil {
+		return Output[R]{}
+	}
 
-		second, err := b.prepare(plan)
-		if err != nil {
-			return 0, err
-		}
-
+	return output([]step{a.definition, b.definition}, func(plan *outputPlan) slot[R] {
+		first := plan.input(a)
+		second := plan.input(b)
 		return host(plan, func(call *evaluation) (R, error) {
 			return combine(first.read(call.values), second.read(call.values))
-		}), nil
+		})
 	})
 }
 
@@ -130,17 +76,17 @@ func Combine[A, B, R any](left OutputSource[A], right OutputSource[B], combine f
 type ASTOutput struct{ Output[Document] }
 
 func AST() ASTOutput {
-	return ASTOutput{output(func(plan *outputPlan) (slot[Document], error) {
+	return ASTOutput{output(nil, func(plan *outputPlan) slot[Document] {
 		plan.document = max(plan.document, documentOnly)
-		return host(plan, func(call *evaluation) (Document, error) { return call.document, nil }), nil
+		return host(plan, func(call *evaluation) (Document, error) { return call.document, nil })
 	})}
 }
 
 // WithSyntax retains the markers for the same tree.
 func (ASTOutput) WithSyntax() Output[SyntaxDocument] {
-	return output(func(plan *outputPlan) (slot[SyntaxDocument], error) {
+	return output(nil, func(plan *outputPlan) slot[SyntaxDocument] {
 		plan.document = documentWithSyntax
-		return host(plan, func(call *evaluation) (SyntaxDocument, error) { return call.document.(SyntaxDocument), nil }), nil
+		return host(plan, func(call *evaluation) (SyntaxDocument, error) { return call.document.(SyntaxDocument), nil })
 	})
 }
 
@@ -159,8 +105,8 @@ func NativeOutput[T any](extension spi.WasmExtension, operations spi.OutputOpera
 		return Output[T]{}
 	}
 
-	return output(func(plan *outputPlan) (slot[T], error) {
-		index := slot[T](len(plan.slots))
+	return output(nil, func(plan *outputPlan) slot[T] {
+		index := slot[T](plan.newSlot())
 		plan.native = append(plan.native, projection{
 			extension: extension, operations: operations, request: request,
 			decode: func(source string, raw []byte, values []any) error {
@@ -174,6 +120,6 @@ func NativeOutput[T any](extension spi.WasmExtension, operations spi.OutputOpera
 			},
 		})
 
-		return index, nil
+		return index
 	})
 }

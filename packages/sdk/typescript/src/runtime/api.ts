@@ -1,11 +1,9 @@
 /// <reference lib="esnext.disposable" preserve="true" />
 import type {
-  SyntaxDocument as CoreSyntaxDocument,
   Document,
   DocumentLimits,
   NodeVariant,
-  SourceSyntax,
-  SyntaxMarker
+  SyntaxDocument
 } from '@traq-flavored-markdown/core'
 import type { Synchronous } from '@traq-flavored-markdown/core/validation'
 
@@ -56,5 +54,4 @@ export interface AstOutput<V extends NodeVariant> extends Output<Document<V>> {
   withSyntax(): Output<SyntaxDocument<V>>
 }
 
-export type SyntaxDocument<V extends NodeVariant = NodeVariant> =
-  CoreSyntaxDocument<V, SourceSyntax, SyntaxMarker>
+export type { SyntaxDocument } from '@traq-flavored-markdown/core'

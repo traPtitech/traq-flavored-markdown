@@ -1,78 +1,55 @@
 import {
   goOperations,
-  goSignatures
-} from '../../../../tools/contracts/emitters/go-abi.ts'
-import { enumName } from '../../../../tools/contracts/emitters/go-names.ts'
-import {
-  emitGoDeclarations,
-  goFile,
-  goFragment,
-  mergeGo
-} from '../../../../tools/contracts/emitters/go.ts'
+  goSignatureMap
+} from '../../../../tools/contracts/emitters/go/abi.ts'
+import { goContracts } from '../../../../tools/contracts/emitters/go/declarations.ts'
 import {
   block,
   lines,
-  sections,
   sourceFile
 } from '../../../../tools/contracts/emitters/source.ts'
-import { emitContractValidators } from '../../../../tools/contracts/emitters/typescript-validators.ts'
-import { emitTypeScriptDeclarations } from '../../../../tools/contracts/emitters/typescript.ts'
-import { contractModule } from '../../../../tools/contracts/model/ir.ts'
+import {
+  frozenConstant,
+  typescriptOperations
+} from '../../../../tools/contracts/emitters/typescript/abi.ts'
+import { typescriptContracts } from '../../../../tools/contracts/emitters/typescript/declarations.ts'
+import { parserProtocolId } from '../../../../tools/contracts/model/identity.ts'
 import {
   type ParserManifest,
   wasmPageBytes
 } from '../../../../tools/contracts/model/manifest.ts'
-import { parserProtocolId } from '../contract-identity.ts'
+import { contractModule } from '../../../../tools/contracts/model/module.ts'
+import type { OutputManifest } from '../../../../tools/workspace/generation/output-manifest.ts'
 
 const hostLimits = {
   maxMessageBytes: 1_048_576,
   maxWasmMemoryPages: 512
 }
 
-export function abiFiles(manifest: ParserManifest) {
+export function addAbiBindings(plan: OutputManifest, manifest: ParserManifest) {
   const protocolId = parserProtocolId(manifest)
-  const operations = Object.fromEntries(
-    Object.entries(manifest.abi.operations).map(([name, operation]) => [
-      name,
-      { name, ...operation }
-    ])
-  )
-  const { exports, parseModes } = manifest.abi
+  const { operations, exports, parseModes } = manifest.abi
   const error = { ...manifest.abi.error, name: 'WireError' }
   const contracts = contractModule([error])
-  const codes = contracts.definitions.get('ErrorCode')?.shape
-  if (codes?.kind !== 'enum') {
-    throw new Error('ABI must define ErrorCode as a string enum')
-  }
 
-  const phases = contracts.definitions.get('ParsePhase')?.shape
-  if (phases?.kind !== 'enum') {
-    throw new Error('ABI must define ParsePhase as a string enum')
-  }
-
-  const files = new Map<string, string>()
-
-  files.set(
+  plan.addPackageFile(
+    'sdk',
     'typescript/src/generated/abi.ts',
     sourceFile(
-      lines(
-        '// Generated from the Rust ABI contract. Do not edit.',
-        sections([...emitTypeScriptDeclarations(contracts).values()])
-      ),
-      emitContractValidators(
+      typescriptContracts(
         contracts,
-        '@traq-flavored-markdown/core/validation'
+        '// Generated from the Rust ABI contract. Do not edit.'
       ),
-      'export const isWireError = (value: unknown): value is WireError => validateWireError(value)',
-      `export const parseModes = Object.freeze(${JSON.stringify(parseModes)} as const)`,
-      `export const operations = Object.freeze(${JSON.stringify(operations)} as const)`,
-      `export const abiExports = Object.freeze(${JSON.stringify(exports)} as const)`
+      frozenConstant('parseModes', parseModes),
+      typescriptOperations(operations),
+      frozenConstant('abiExports', exports)
     )
   )
 
   const hostConstants = Object.entries({ ...hostLimits, wasmPageBytes })
 
-  files.set(
+  plan.addPackageFile(
+    'sdk',
     'typescript/src/generated/artifact.ts',
     sourceFile(
       '// Generated from the Rust ABI contract and SDK host limits. Do not edit.',
@@ -83,7 +60,8 @@ export function abiFiles(manifest: ParserManifest) {
     )
   )
 
-  files.set(
+  plan.addPackageFile(
+    'sdk',
     'go/generated_artifact.go',
     sourceFile(
       '// Code generated from the Rust ABI contract and SDK host limits. DO NOT EDIT.',
@@ -102,96 +80,17 @@ export function abiFiles(manifest: ParserManifest) {
         ),
         goOperations(operations)
       ),
-      block(
-        'var abiExports = map[string]binding.Signature{',
-        goSignatures(exports)
-      )
+      `var abiExports = ${goSignatureMap(exports)}`
     )
   )
 
-  files.set(
+  plan.addPackageFile(
+    'sdk',
     'go/generated_errors.go',
-    goFile(
-      'markdown',
-      mergeGo(
-        emitGoDeclarations(contracts, [], {
-          privateNames: new Set(contracts.definitions.keys()),
-          collapseNullable: true
-        }),
-        goFragment(errorAliases(codes.values, phases.values), ['binding']),
-        goFragment(wireErrorDecoder(), ['json', 'binding', 'ast', 'fmt'])
-      )
-    )
-  )
-
-  return files
-}
-
-function errorAliases(codes: string[], phases: string[]) {
-  return sections(
-    lines(
-      '// ErrorCode identifies a native or host-side Markdown failure.',
-      'type ErrorCode = binding.ErrorCode'
-    ),
-    lines(
-      '// ParsePhase identifies the parser stage that raised an error.',
-      'type ParsePhase = binding.ParsePhase'
-    ),
-    block(
-      'const (',
-      [
-        ...codes.map(
-          code =>
-            `ErrorCode${enumName(code)} = ErrorCode(${JSON.stringify(code)})`
-        ),
-        ...[
-          'Disposed',
-          'TransportError',
-          'ContractMismatch',
-          'Canceled',
-          'DeadlineExceeded'
-        ].map(name => `ErrorCode${name} = binding.ErrorCode${name}`),
-        ...phases.map(
-          phase =>
-            `ParsePhase${enumName(phase)} = ParsePhase(${JSON.stringify(phase)})`
-        )
-      ],
-      ')'
-    )
-  )
-}
-
-function wireErrorDecoder() {
-  const strings = ['Resource', 'Path', 'Rule', 'PayloadType'] as const
-
-  return block(
-    'func decodeWireError(raw json.RawMessage) (*binding.Error, error) {',
-    sections(
-      lines(
-        'var value wireError',
-        block(
-          'if err := json.Unmarshal(raw, &value); err != nil {',
-          'return nil, err'
-        )
-      ),
-      'result := &binding.Error{Code:ErrorCode(value.Code), Message:value.Message, Offset:value.Offset, Limit:value.Limit, Actual:value.Actual}',
-      strings.map(name =>
-        block(`if value.${name} != nil {`, `result.${name} = *value.${name}`)
-      ),
-      block(
-        'if result.Code == ErrorCodeResourceLimit && (result.Resource == "" || result.Limit == nil) {',
-        'return nil, fmt.Errorf("resource_limit requires resource and limit")'
-      ),
-      block('if value.NodePath != nil {', 'result.NodePath = *value.NodePath'),
-      block(
-        'if value.Phase != nil {',
-        'result.Phase = ParsePhase(*value.Phase)'
-      ),
-      block(
-        'if value.Span != nil {',
-        'result.Span = &ast.Span{Start:value.Span.Start, End:value.Span.End}'
-      ),
-      'return result, nil'
-    )
+    goContracts('markdown', contracts, {
+      privateTypes: true,
+      publicEnumConstants: ['ErrorCode', 'ParsePhase'],
+      collapseNullable: true
+    })
   )
 }

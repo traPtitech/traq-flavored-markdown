@@ -66,7 +66,7 @@ enum class StampAnimation {
 }
 
 data class StampEffects(
-    val animations: kotlin.collections.List<StampAnimation>,
+    val animations: SnapshotList<StampAnimation>,
     val size: StampSize,
 ) {
     init {
@@ -106,8 +106,8 @@ sealed interface StampKind {
     ) : StampKind {
         init {
             require(hue >= 0 && hue <= 359)
-            require(lightness >= 0 && lightness <= 100)
-            require(saturation >= 0 && saturation <= 100)
+            require(lightness >= 0.0 && lightness <= 100.0)
+            require(saturation >= 0.0 && saturation <= 100.0)
         }
     }
 }
@@ -168,7 +168,7 @@ val schema = DocumentSchema(mapOf(
     "traq.stamp" to nodeDefinition<Stamp>("inline", Children.Leaf,
         payload = record<Stamp>(immutable = true) {
             val effectsField = field("effects", Stamp::effects, record<StampEffects>(immutable = true) {
-                val animationsField = field("animations", StampEffects::animations, ListShape(Enumeration(
+                val animationsField = field("animations", StampEffects::animations, SnapshotListShape(Enumeration(
                     "rotate" to StampAnimation.ROTATE,
                     "rotate-inv" to StampAnimation.ROTATE_INV,
                     "wiggle" to StampAnimation.WIGGLE,

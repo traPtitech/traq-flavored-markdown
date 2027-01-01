@@ -3,7 +3,9 @@ import {
   type Html,
   type RenderContext,
   type RenderPlugin,
+  RenderSession,
   createRenderer,
+  defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-commonmark/nodes'
@@ -46,7 +48,27 @@ void length
 wrap(async markup => markup)
 
 const view = rendering.createHtmlRenderer()
-const result: string = view.render(parser.parse('text'))
+const parsedDocument = parser.parse('text')
+const result: string = view.render(parsedDocument)
+const session = new RenderSession(parsedDocument)
+const prepared = session.view({
+  changes: [
+    { kind: 'replaceChildren', node: parsedDocument.nodeAt(0), text: 'hello' }
+  ]
+})
+view.render(prepared)
+// @ts-expect-error Prepared views own their presentation choices.
+view.render(prepared, { roots: [] })
+session.view({
+  changes: [
+    {
+      kind: 'replaceChildren',
+      node: parsedDocument.nodeAt(0),
+      // @ts-expect-error Child replacements are plain text.
+      text: html.raw('trusted')
+    }
+  ]
+})
 
 rendering.createHtmlRenderer({
   labels: { image: undefined },
@@ -68,14 +90,16 @@ const messageOptions: rendering.MessageViewOptions = {
   renderers: rendering.createMessageRenderers({
     plugins: {
       standard: [
-        handlers =>
+        defineRenderPlugin(handlers =>
           handlers.wrap(definitions.Strong, (_node, _context, next) => next())
+        )
       ],
       condensed: [
-        handlers =>
+        defineRenderPlugin(handlers =>
           handlers.replace(definitions.Strong, (_node, context) =>
             context.renderChildren()
           )
+        )
       ]
     }
   })
@@ -84,12 +108,10 @@ const messageOptions: rendering.MessageViewOptions = {
 const messageView: rendering.MessageView =
   rendering.createMessageView(messageOptions)
 
-const rich = rendering.createMessageRenderers(
-  rendering.withDefaultAdapters({
-    serialize: dom(),
-    plugins: { shared: [rendering.defineRenderPlugin(() => {})] }
-  })
-)
+const rich = rendering.createMessageRenderers({
+  ...rendering.adapters.dom(dom()),
+  plugins: { shared: [rendering.defineRenderPlugin(() => {})] }
+})
 rich.standard.render(parser.parse('text')).mount(document.body)
 
 const message = messageView.prepare(parser.parse('text'))
@@ -102,15 +124,23 @@ const trailing: boolean = message.endsWithStandaloneLink
 type Trusted = { readonly trusted: string }
 const policy = { createHTML: (trusted: string): Trusted => ({ trusted }) }
 const trustedOptions: rendering.HtmlRendererOptions<Trusted> = {
+  ...rendering.adapters.html,
   serialize: trustedHTML(policy)
 }
 const trusted: Trusted = grammar
   .withOutput(rendering.createHtmlRenderer(trustedOptions).output)
   .parse('test')
 
+// @ts-expect-error Direct HTML policies cannot install DOM mount hooks.
+rendering.adapters.dom(trustedHTML(policy))
+// @ts-expect-error Policy results must be synchronous even inside mounted content.
+dom({ policy: { createHTML: () => Promise.resolve('later') } })
+
 const domOptions: rendering.MessageViewOptions<RenderedContent<Trusted>> = {
   origin: messageOptions.origin,
-  renderers: rendering.createMessageRenderers({ serialize: dom({ policy }) })
+  renderers: rendering.createMessageRenderers(
+    rendering.adapters.dom(dom({ policy }))
+  )
 }
 const domView = rendering.createMessageView(domOptions)
 const mounted: RenderedContent<Trusted> = grammar
@@ -126,8 +156,7 @@ declare const openDocument: Document
 const openResult: string = view.render(openDocument)
 
 const annotation = defineNode({ kind: 'custom::annotation', data: () => true })
-const custom: RenderPlugin = handlers => {
-  createHtmlPlugin()(handlers)
+const custom: RenderPlugin = defineRenderPlugin(handlers => {
   handlers.add(annotation, (_node, context) => context.renderChildren())
   handlers.replace(definitions.Link, (node, context) => {
     const destination: string = node.data.destination.url
@@ -140,9 +169,11 @@ const custom: RenderPlugin = handlers => {
   handlers.add(annotation, () => [])
   // @ts-expect-error Registration requires a node definition.
   handlers.add('custom::annotation', () => '')
-}
+})
 
-createRenderer(custom)
+createRenderer([createHtmlPlugin(), custom])
+// @ts-expect-error Lists compose captured plugins.
+createRenderer([() => {}])
 
 const resolve: ReferenceResolver = ({ id }) => ({
   href: '#' + id,
@@ -154,9 +185,9 @@ rendering.createHtmlRenderer({
   math: { render: tex => tex },
   code: { highlight: code => ({ content: code }) },
   plugins: [
-    handlers => {
+    defineRenderPlugin(handlers => {
       handlers.wrap(definitions.Link, (_node, _context, next) => next())
-    }
+    })
   ]
 })
 

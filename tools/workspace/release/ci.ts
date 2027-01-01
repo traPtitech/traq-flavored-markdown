@@ -1,4 +1,4 @@
-import { isRecord } from '../infrastructure/json.ts'
+import { isRecord } from '../../infrastructure/json.ts'
 
 type ReleaseSource = {
   repository: string

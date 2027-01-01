@@ -1,3 +1,4 @@
+import { createDocumentSchema } from '@traq-flavored-markdown/core'
 import {
   type PreviewHandlers,
   analyzeForEditing,
@@ -316,6 +317,106 @@ test('preview plugins are captured once and later registrations win', () => {
       '**x**'
     )
   ).toThrow(/block node/)
+})
+
+test('fixed previews are checked and captured during configuration', () => {
+  const { standard: renderer } = createMessageRenderers({ serialize: dom() })
+  const style = { kind: 'style' as const, className: 'custom' }
+  const plugin = definePreviewPlugin(handlers =>
+    handlers.replace(definitions.Strong, style)
+  )
+  style.className = 'changed'
+
+  const services = createMarkdownServices({
+    parser,
+    renderer,
+    plugins: [plugin]
+  })
+  expect(services.analyze('**x**').nodes).toMatchObject([
+    { kind: 'style', className: 'custom' }
+  ])
+
+  expect(() =>
+    definePreviewPlugin(handlers =>
+      handlers.replace(definitions.Heading, preview.inline())
+    )
+  ).toThrow(/inline node/)
+  expect(() => definePreviewPlugin(() => Promise.resolve())).toThrow(
+    /synchronous/
+  )
+  expect(() => preview.inline({ revealOnArrow: 'other' as never })).toThrow(
+    /revealOnArrow/
+  )
+  expect(() => preview.inline({ deleteBackward: 'other' as never })).toThrow(
+    /deleteBackward/
+  )
+})
+
+test('dynamic previews cannot change the node or source ranges', () => {
+  const { standard: renderer } = createMessageRenderers({ serialize: dom() })
+  const source = '**x**'
+  const document = parser.parse(source)
+  const options = { parser: { parse: () => document }, renderer }
+  const [original] = createMarkdownServices(options).analyze(source).nodes
+  const plugin = definePreviewPlugin(handlers => {
+    handlers.replace(definitions.Strong, () => ({
+      kind: 'style',
+      className: 'custom',
+      range: { from: 0, to: 999 },
+      node: null,
+      markers: [],
+      extra: true
+    }))
+  })
+
+  const [custom] = createMarkdownServices({
+    ...options,
+    plugins: [plugin]
+  }).analyze(source).nodes
+
+  if (original?.kind !== 'style') throw new Error('Expected a style preview')
+
+  expect(custom).toEqual({ ...original, className: 'custom' })
+  expect(custom?.node).toBe(original.node)
+})
+
+test('preview rules require the registered definition in the parsed document', () => {
+  const { standard: renderer } = createMessageRenderers({ serialize: dom() })
+  const otherStrong: typeof definitions.Strong = { ...definitions.Strong }
+  const schema = createDocumentSchema({
+    definitions: [definitions.Paragraph, otherStrong, definitions.Text]
+  })
+  const document = parser.parse('**x**').withSchema(schema)
+  const plugin = definePreviewPlugin(handlers =>
+    handlers.replace(definitions.Strong, preview.source())
+  )
+  const services = createMarkdownServices({
+    parser: { parse: () => document },
+    renderer,
+    plugins: [plugin]
+  })
+
+  expect(() => services.analyze('**x**')).toThrow(/document schema/)
+})
+
+test('dynamic previews validate each selected result', () => {
+  const { standard: renderer } = createMessageRenderers({ serialize: dom() })
+
+  for (const value of [
+    { kind: 'unknown' },
+    { kind: 'style', className: 'bad name' },
+    Promise.resolve(preview.source())
+  ]) {
+    const plugin = definePreviewPlugin(handlers =>
+      handlers.replace(definitions.Strong, () => value as never)
+    )
+    const services = createMarkdownServices({
+      parser,
+      renderer,
+      plugins: [plugin]
+    })
+    expect(() => services.analyze('**x**')).toThrow(/preview|synchronous/i)
+  }
 })
 
 test('inline preview editing options are frozen when selected', () => {

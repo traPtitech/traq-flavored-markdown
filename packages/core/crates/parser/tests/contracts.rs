@@ -12,7 +12,6 @@ use markdown_parser::ValidationLimits;
 use markdown_parser::rules::block::BlockRule;
 use markdown_parser::rules::block::BlockStart;
 use markdown_parser::rules::block::CompletedBlock;
-use markdown_parser::rules::block::DraftContent;
 use markdown_parser::rules::block::DraftNode;
 use markdown_parser::rules::inline::InlineAction;
 use markdown_parser::rules::inline::InlineMatch;
@@ -173,12 +172,12 @@ fn one_block_start_can_choose_an_immediate_match_leaf_or_container() {
             ">" => BlockStart::container(move |body, budget| {
                 body.prefixed(
                     Text("container".into()).into(),
-                    |input, line| {
-                        if input.line(line).starts_with('>') {
+                    |input, line, _| {
+                        Ok(if input.line(line).starts_with('>') {
                             LinePrefix::Strip(1)
                         } else {
                             LinePrefix::Continuation
-                        }
+                        })
                     },
                     budget,
                 )
@@ -426,6 +425,56 @@ fn unmatched_scalars_charge_their_utf8_bytes_and_share_one_literal_token() {
 }
 
 #[test]
+fn unpaired_markers_rejoin_literals_before_text_rules_and_trimming_preserves_spans() {
+    use markdown_parser::rules::inline::TextRule;
+
+    let mut syntax = plugin();
+
+    syntax.add(InlineRule::new(b"[", |input, _| {
+        Ok(Some(InlineMatch {
+            end: input.position + 1,
+            action: InlineAction::OpenBracket {
+                tag: "test",
+                inhibit_on_inner: false,
+            },
+        }))
+    }));
+
+    syntax.add(InlineRule::new(b"!", |input, _| {
+        assert_eq!(input.trailing_text, "本  ");
+
+        Ok(Some(InlineMatch {
+            end: input.position + 1,
+            action: InlineAction::TrimmedNode {
+                trim: 2,
+                payload: Text("!".into()).into(),
+                syntax: None,
+            },
+        }))
+    }));
+
+    syntax.add(TextRule::new(|input, _| {
+        assert_eq!(input.text(), "日[本");
+        Ok(())
+    }));
+
+    let parsed = parser(&syntax)
+        .parse_inline_with_syntax("日[本  !")
+        .unwrap();
+    let mut nodes = parsed.document().children();
+    let text = nodes.next().unwrap();
+    let trimmed = nodes.next().unwrap();
+
+    assert_eq!(text.payload::<Text>().unwrap().0, "日[本");
+    assert_eq!(text.span(), Span { start: 0, end: 7 });
+    assert_eq!(trimmed.span(), Span { start: 7, end: 10 });
+    assert_eq!(
+        parsed.syntax_for(trimmed).unwrap().content,
+        [trimmed.span()]
+    );
+}
+
+#[test]
 fn invalid_actions_after_unmatched_text_report_the_rule_that_accepted() {
     let mut implementation = plugin();
     implementation.add(InlineRule::new(b"", |_, _| Ok(None)).named("declined"));
@@ -570,13 +619,14 @@ fn accepted_block_matches_share_parse_scoped_state_with_inline_rules() {
             return Ok(Some(BlockStart::Complete(definition)));
         }
 
-        let completed = input.matched(
-            input.start + 1,
+        let end = input.start + 1;
+        let node = DraftNode::inline(
+            input.span_until(end)?,
             Text("container".into()).into(),
-            DraftContent::Inline(input.body(input.start..input.start + 1)?),
-        )?;
+            input.body(input.start..end)?,
+        );
 
-        Ok(Some(BlockStart::Complete(completed)))
+        Ok(Some(BlockStart::node(end, node)))
     }));
 
     plugin.add(InlineRule::new(b"x", |input, _| {
@@ -720,37 +770,45 @@ fn projected_blocks_cannot_commit_definitions_outside_their_parent() {
     ) -> Result<CompletedBlock, ParseError> {
         let end = input.start + 1;
         let following = end..end + 1;
-        let body = match projection {
-            Parsed | NestedParsed => input
-                .children(&input.lines[following], &[], budget)?
-                .into_content(),
+        let nested = matches!(projection, NestedBlocks | NestedParsed);
+        let span = input.span_until(if matches!(projection, WidenedParent) {
+            end + 1
+        } else {
+            end
+        })?;
+        let payload = Text(if nested { "inner" } else { "outer" }.into()).into();
+
+        let node = match projection {
+            Parsed | NestedParsed => DraftNode::projected(
+                span,
+                payload,
+                input.children(&input.lines[following], &[], budget)?,
+            ),
             Reordered => {
                 // The endpoints are inside the parent, but the middle fragment is not.
                 let line = input.lines[input.start].clone();
                 let split = line.start + 1;
-                DraftContent::Blocks(input.source.join(&[
+                let body = input.source.join(&[
                     line.start..split,
                     input.lines[end].clone(),
                     split..line.end,
-                ])?)
+                ])?;
+
+                DraftNode::blocks(span, payload, body)
             }
-            _ => DraftContent::Blocks(input.body(following)?),
+            _ => DraftNode::blocks(span, payload, input.body(following)?),
         };
 
-        let payload = Text("outer".into()).into();
-
-        match projection {
-            NestedBlocks | NestedParsed => {
-                let inner =
-                    DraftNode::new(input.span_until(end)?, Text("inner".into()).into(), body);
-                input.matched(end + 1, payload, DraftContent::Nodes(vec![inner]))
-            }
-            WidenedParent => Ok(CompletedBlock::node(
-                end,
-                DraftNode::new(input.span_until(end + 1)?, payload, body),
-            )),
-            _ => input.matched(end, payload, body),
+        if nested {
+            let outer = DraftNode::nodes(
+                input.span_until(end + 1)?,
+                Text("outer".into()).into(),
+                vec![node],
+            );
+            return Ok(CompletedBlock::node(end + 1, outer));
         }
+
+        Ok(CompletedBlock::node(end, node))
     }
 
     for projection in [
@@ -830,6 +888,31 @@ fn deferred_block_errors_identify_the_accepting_rule() {
             position: 5,
             ..
         } if name == "definition"
+    ));
+}
+
+#[test]
+fn rejected_deep_drafts_release_the_entire_unvalidated_tail() {
+    let mut syntax = plugin();
+
+    syntax.add(BlockRule::new(|input, _| {
+        let end = input.start + 1;
+        let span = input.span_until(end)?;
+        let mut draft = DraftNode::leaf(span, Text(String::new()).into());
+
+        for _ in 0..32_768 {
+            draft = DraftNode::nodes(span, Text(String::new()).into(), vec![draft]);
+        }
+
+        Ok(Some(BlockStart::node(end, draft)))
+    }));
+
+    assert!(matches!(
+        parser(&syntax).parse("x"),
+        Err(ParseError::ResourceLimit {
+            resource: markdown_parser::ParseResource::Nesting,
+            ..
+        })
     ));
 }
 
@@ -1165,4 +1248,94 @@ mod text_rules {
 
         assert_eq!(values, ["X", "left", "first", "right"]);
     }
+}
+
+fn probe_parser(probes: impl IntoIterator<Item = BlockRule>) -> Parser {
+    let mut implementation = plugin();
+
+    // Ignore the inspected lines so later parsing cannot mask a missing charge.
+    implementation.add(
+        BlockRule::new(|input, budget| {
+            input.interrupts(input.start + 1, "paragraph", budget)?;
+            Ok(Some(BlockStart::ignore(input.lines.end())))
+        })
+        .named("caller"),
+    );
+
+    for rule in probes {
+        implementation.add(rule);
+    }
+
+    parser(&implementation)
+}
+
+#[test]
+fn probes_charge_rejected_candidates_and_only_requested_lookahead() {
+    let long = "猫".repeat(1_000);
+    let candidate = format!("first\n{long}\nlast");
+    let successor = format!("first\nsecond\n{long}");
+
+    let parse = |source: &str, rule| {
+        probe_parser([rule])
+            .with_limits(ParseLimits {
+                work: source.len() + 100,
+                ..ParseLimits::default()
+            })
+            .parse(source)
+    };
+
+    let simple = BlockRule::new(|_, _| Ok(None)).interrupts_line(|_| false);
+    parse(&successor, simple.clone()).unwrap();
+    assert_eq!(
+        parse(&candidate, simple).unwrap_err().resource(),
+        Some("work")
+    );
+
+    let reading = BlockRule::new(|_, _| Ok(None)).interrupts(|probe| {
+        assert_eq!(probe.context::<&str>(), Some(&"paragraph"));
+        assert_eq!(probe.line(), "second");
+        Ok(probe.next_line()? == Some("end"))
+    });
+
+    assert_eq!(
+        parse(&successor, reading).unwrap_err().resource(),
+        Some("work")
+    );
+
+    let expensive = BlockRule::new(|_, _| Ok(None)).interrupts(|probe| {
+        probe.spend(1_000)?;
+        Ok(false)
+    });
+
+    assert_eq!(
+        parse(&successor, expensive).unwrap_err().resource(),
+        Some("work")
+    );
+}
+
+#[test]
+fn probes_stop_at_the_first_match_and_report_the_failing_rule_at_the_probed_line() {
+    let source = "猫\r\nsecond\r\nthird";
+    let failed = BlockRule::new(|_, _| Ok(None))
+        .named("failed-probe")
+        .interrupts(|_| Err(ParseError::InternalError));
+
+    let accepted = BlockRule::new(|_, _| Ok(None)).interrupts(|probe| {
+        assert_eq!(probe.next_line()?, Some("third"));
+        Ok(probe.line() == "second")
+    });
+
+    probe_parser([accepted, failed.clone()])
+        .parse(source)
+        .unwrap();
+
+    assert!(matches!(
+        probe_parser([failed]).parse(source),
+        Err(ParseError::InvalidRuleOutput {
+            phase: markdown_parser::ParsePhase::Block,
+            rule: Some(name),
+            position: 5,
+            ..
+        }) if name == "failed-probe"
+    ));
 }

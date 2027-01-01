@@ -169,6 +169,35 @@ fn block_fallback_is_unique_and_cannot_precede_an_ordinary_rule() {
 }
 
 #[test]
+fn precedence_errors_show_the_cycle_without_unrelated_predecessors() {
+    let leading = InlineRule::new(b"x", |_, _| Ok(None)).named("leading");
+    let a = InlineRule::new(b"x", |_, _| Ok(None)).identified_by(RuleId::new("ext/a", "parse"));
+    let b = InlineRule::new(b"x", |_, _| Ok(None)).named("local");
+    let c = InlineRule::new(b"x", |_, _| Ok(None))
+        .identified_by(RuleId::new("ext/c", "parse"))
+        .named("different label");
+
+    let mut builder = GrammarBuilder::new();
+    builder.add(&plugin()).unwrap();
+    let mut extension = SyntaxPlugin::new(&Declaration::new("extra"));
+    extension.add(&leading).add(&a).add(&b).add(&c);
+    builder.add(&extension).unwrap();
+
+    builder.before(&leading, &a).unwrap();
+    builder.before(&a, &b).unwrap();
+    builder.before(&b, &c).unwrap();
+    builder.before(&c, &a).unwrap();
+
+    let error = builder.build().unwrap_err();
+
+    assert_eq!(error.code(), "cyclic_precedence");
+    assert_eq!(
+        error.to_string(),
+        "cyclic inline rule precedence: ext/a/parse -> extra/local -> ext/c/parse -> ext/a/parse"
+    );
+}
+
+#[test]
 fn rejecting_an_exact_order_preserves_the_registered_rules_and_constraints() {
     let mut syntax = text_plugin();
     let first = BlockRule::new(|_, _| Ok(None)).named("first");
@@ -192,7 +221,8 @@ fn rejecting_an_exact_order_preserves_the_registered_rules_and_constraints() {
     assert!(matches!(
         builder.reorder(&invalid),
         Err(BuildError::PrecedenceCycle {
-            phase: ParsePhase::Block
+            phase: ParsePhase::Block,
+            ..
         })
     ));
 
@@ -212,7 +242,8 @@ fn rejecting_an_exact_order_preserves_the_registered_rules_and_constraints() {
     assert!(matches!(
         builder.build(),
         Err(BuildError::PrecedenceCycle {
-            phase: ParsePhase::Block
+            phase: ParsePhase::Block,
+            ..
         })
     ));
 }
@@ -236,7 +267,8 @@ fn exact_orders_preserve_explicit_constraints_in_every_phase() {
         assert!(matches!(
             builder.reorder(&invalid),
             Err(BuildError::PrecedenceCycle {
-                phase: ParsePhase::Inline
+                phase: ParsePhase::Inline,
+                ..
             })
         ));
 
@@ -331,6 +363,46 @@ fn mutation_and_rejected_changes_preserve_existing_snapshots() {
 }
 
 #[test]
+fn removing_a_provider_chain_preserves_reordered_constraints_and_snapshot_identity() {
+    let first = InlineRule::new(b"x", |_, _| Ok(None)).named("first");
+    let last = InlineRule::new(b"x", |_, _| Ok(None)).named("last");
+    let extra = InlineRule::new(b"!", |_, _| Ok(None)).named("extra");
+    let provider = SyntaxPlugin::from_rule(&Declaration::new("provider"), &extra);
+    let mut feature = SyntaxPlugin::new(&Declaration::new("feature"));
+    feature.require(&provider);
+
+    let mut builder = GrammarBuilder::new();
+    let handle = builder.add(&feature).unwrap();
+    let fallback = line_fallback();
+    let mut base = text_plugin();
+    base.add(&last).add(&first).add(&fallback);
+    builder.add(&base).unwrap();
+    builder.before(&first, &last).unwrap();
+    builder.before(&first, &extra).unwrap();
+
+    builder
+        .reorder(&[
+            (&first).into(),
+            (&extra).into(),
+            (&last).into(),
+            (&fallback).into(),
+        ])
+        .unwrap();
+
+    let snapshot = builder.clone();
+    builder.remove(&handle).unwrap();
+
+    assert_eq!(snapshot.resolve().unwrap().rules().len(), 4);
+    assert_eq!(builder.resolve().unwrap().rules().len(), 3);
+    assert!(builder.before(&extra, &last).is_err());
+    builder.before(&last, &first).unwrap();
+    assert!(matches!(
+        builder.resolve(),
+        Err(BuildError::PrecedenceCycle { .. })
+    ));
+}
+
+#[test]
 fn providers_live_until_their_last_consumer_or_explicit_registration_is_removed() {
     let mut builder = GrammarBuilder::new();
     builder.add(&plugin()).unwrap();
@@ -421,6 +493,65 @@ fn duplicate_rule_ids_across_plugins_reject_the_entire_registration() {
     assert_eq!(builder.registration(&original), Some(handle));
     assert_eq!(builder.rule_count(), count);
     assert_eq!(builder.resolve().unwrap().describe(), before);
+}
+
+#[test]
+fn profile_order_selects_active_rules_and_rejects_partial_or_duplicate_keys_atomically() {
+    let mut syntax = text_plugin();
+    let fallback = RuleId::<Block>::new("example", "fallback");
+    let first = RuleId::<Inline>::new("example", "first");
+    let second = RuleId::<Inline>::new("example", "second");
+    let optional = RuleId::<Inline>::new("example", "optional");
+
+    syntax.add(line_fallback().identified_by(fallback));
+    syntax.add(InlineRule::new(b"x", |_, _| Ok(None)).identified_by(first));
+    syntax.add(InlineRule::new(b"x", |_, _| Ok(None)).identified_by(second));
+
+    let mut builder = GrammarBuilder::new();
+    builder.add(&syntax).unwrap();
+    builder
+        .apply_order(&[second.key(), optional.key(), first.key(), fallback.key()])
+        .unwrap();
+
+    let keys: Vec<_> = builder
+        .rules()
+        .unwrap()
+        .map(|rule| rule.key().unwrap())
+        .collect();
+    assert_eq!(keys, [second.key(), first.key(), fallback.key()]);
+
+    assert!(builder.apply_order(&[first.key(), fallback.key()]).is_err());
+    assert!(
+        builder
+            .apply_order(&[first.key(), first.key(), fallback.key()])
+            .is_err()
+    );
+    assert!(
+        builder
+            .rules()
+            .unwrap()
+            .filter_map(|rule| rule.key())
+            .eq(keys)
+    );
+}
+
+#[test]
+fn plugin_registration_checks_rule_paths_before_installing_providers() {
+    let invalid = RuleId::<Inline>::new("example", "nested/name");
+    let provider = SyntaxPlugin::from_rule(
+        &Declaration::new("provider"),
+        InlineRule::new(b"x", |_, _| Ok(None)).identified_by(invalid),
+    );
+    let mut syntax = plugin();
+    syntax.require(&provider);
+
+    let mut builder = GrammarBuilder::new();
+    assert!(matches!(
+        builder.add(&syntax),
+        Err(BuildError::Missing { .. })
+    ));
+    assert_eq!(builder.plugins().len(), 0);
+    assert_eq!(builder.rule_count(), 0);
 }
 
 #[test]

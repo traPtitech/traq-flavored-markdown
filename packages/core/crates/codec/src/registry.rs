@@ -11,7 +11,6 @@ use std::{any::TypeId, collections::HashMap};
 struct Entry {
     name: String,
     borrow: fn(&AnyPayload) -> Option<&dyn erased_serde::Serialize>,
-    from_value: fn(serde_json::Value) -> serde_json::Result<AnyPayload>,
     decode: fn(Fields<'_>) -> serde_json::Result<AnyPayload>,
 }
 
@@ -31,14 +30,11 @@ impl Codec {
         self.entries.contains_key(&id)
     }
 
-    pub fn decode_payload(&self, name: &str, value: serde_json::Value) -> Result<AnyPayload> {
-        let entry = self
-            .names
+    fn contract(&self, name: &str) -> Result<&Entry> {
+        self.names
             .get(name)
             .and_then(|id| self.entries.get(id))
-            .ok_or_else(|| Error::new(ErrorKind::UnknownContract { name: name.into() }))?;
-
-        Ok((entry.from_value)(value)?)
+            .ok_or_else(|| Error::new(ErrorKind::UnknownContract { name: name.into() }))
     }
 
     pub fn payload_for_encoding<'a>(
@@ -76,7 +72,6 @@ impl Codec {
             Entry {
                 name,
                 borrow: |kind| kind.downcast_ref::<T>().map(|value| value as _),
-                from_value: |data| serde_json::from_value::<T>(data).map(AnyPayload::new),
                 decode: |fields| fields.deserialize_into::<T>().map(AnyPayload::new),
             },
         );
@@ -122,12 +117,7 @@ impl Codec {
 
     pub fn decode_with_limits(&self, json: &[u8], limits: CodecLimits) -> Result<Document> {
         crate::receive::decode(json, limits, &|name, mut fields| {
-            let entry = self
-                .names
-                .get(name)
-                .and_then(|id| self.entries.get(id))
-                .ok_or_else(|| Error::new(ErrorKind::UnknownContract { name: name.into() }))?;
-
+            let entry = self.contract(name)?;
             let raw = fields.take("data")?;
             fields.end()?;
             Ok((entry.decode)(Deserialize::deserialize(raw)?)?)

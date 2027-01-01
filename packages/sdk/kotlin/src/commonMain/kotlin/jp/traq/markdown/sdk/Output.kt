@@ -4,7 +4,6 @@ import jp.traq.markdown.core.Document
 import jp.traq.markdown.sdk.spi.DocumentConsumer
 import jp.traq.markdown.sdk.spi.DocumentMode
 import jp.traq.markdown.sdk.spi.RuntimeBinding
-import jp.traq.markdown.sdk.spi.RuntimeSession
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -15,8 +14,8 @@ open class Output<T> internal constructor(
     protected constructor(output: Output<T>) : this(output.definition)
 
     fun <R> map(transform: (T) -> R): Output<R> =
-        output { plan ->
-            val input = plan.prepare(this)
+        output(definition) { plan ->
+            val input = plan.input(this)
             plan.host { values -> transform(input.read(values)) }
         }
 }
@@ -42,66 +41,21 @@ fun <A, B, T> combine(
     second: Output<B>,
     assemble: (A, B) -> T,
 ): Output<T> =
-    output { plan ->
-        val a = plan.prepare(first)
-        val b = plan.prepare(second)
+    output(first.definition, second.definition) { plan ->
+        val a = plan.input(first)
+        val b = plan.input(second)
         plan.host { values -> assemble(a.read(values), b.read(values)) }
     }
 
 internal class Definition<T>(
-    val prepare: (OutputPlan) -> Slot<T>,
+    val inputs: Array<out Definition<*>>,
+    val prepare: (OutputPlan<*>) -> Slot<T>,
 )
 
-private fun <T> output(prepare: (OutputPlan) -> Slot<T>) = Output(Definition(prepare))
-
-internal class Evaluation(
-    size: Int,
-) {
-    var document: Document? = null
-    val values = arrayOfNulls<Any?>(size)
-}
-
-internal class Slot<T>(
-    private val index: Int,
-) {
-    // The plan assigns one writer with the same T to each slot.
-    @Suppress("UNCHECKED_CAST")
-    fun read(call: Evaluation): T = call.values[index] as T
-}
-
-internal class OutputPlan(
-    val owner: RuntimeSession,
-) {
-    private val slots = mutableMapOf<Definition<*>, Int>()
-    val size: Int get() = slots.size
-    var document = DocumentMode.OMIT
-        private set
-
-    val syntax get() = document == DocumentMode.WITH_SYNTAX
-
-    val jobs = mutableListOf<JsonObject>()
-    val decoders = mutableListOf<(Evaluation, JsonElement, String) -> Unit>()
-    val steps = mutableListOf<(Evaluation) -> Unit>()
-
-    fun requireDocument(output: DocumentMode) {
-        document = maxOf(document, output)
-    }
-
-    fun <T> prepare(output: Output<T>): Slot<T> {
-        val key = output.definition
-        slots[key]?.let { return Slot(it) }
-
-        val slot = key.prepare(this)
-        slots[key] = slots.size
-        return slot
-    }
-
-    fun <T> host(compute: (Evaluation) -> T): Slot<T> {
-        val index = size
-        steps.add { it.values[index] = compute(it) }
-        return Slot(index)
-    }
-}
+private fun <T> output(
+    vararg inputs: Definition<*>,
+    prepare: (OutputPlan<*>) -> Slot<T>,
+) = Output(Definition(inputs, prepare))
 
 internal fun <T> nativeOutput(
     binding: RuntimeBinding,
@@ -117,8 +71,5 @@ internal fun <T> nativeOutput(
             consumer.handle.checkOpen()
         }
 
-        val index = plan.size
-        plan.jobs.add(request)
-        plan.decoders.add { call, value, source -> call.values[index] = decode(value, source) }
-        Slot(index)
+        plan.native(request, decode)
     }

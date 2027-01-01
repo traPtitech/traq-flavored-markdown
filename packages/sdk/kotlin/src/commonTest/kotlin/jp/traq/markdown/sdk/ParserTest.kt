@@ -51,7 +51,7 @@ class ParserTest {
             assertEquals(ErrorCode.INVALID_RULE_OUTPUT, inline.error.code)
             assertEquals(ParsePhase.INLINE, inline.error.phase)
             assertEquals("custom", inline.error.rule)
-            assertEquals(listOf(0L, 2L), inline.error.nodePath)
+            assertContentEquals(listOf(0L, 2L), inline.error.nodePath)
 
             val document = assertFailsWith<MarkdownException> { prepared.parse("a") }
             val cause = assertIs<MarkdownException>(document.cause)

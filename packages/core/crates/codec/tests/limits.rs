@@ -328,6 +328,18 @@ fn decode_failures_keep_field_contract_span_and_nested_path() {
     );
 
     assert_eq!(error.path, [0, 0]);
+    json["children"][0]["children"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("kind");
+
+    let error = codec
+        .decode(&serde_json::to_vec(&json).unwrap())
+        .unwrap_err();
+    assert!(matches!(error.kind, ErrorKind::MissingField { ref name } if name == "kind"));
+    assert_eq!(error.path, [0, 0]);
+    assert_eq!(error.span, Some(Span { start: 0, end: 2 }));
+
     json["children"][0]["children"][0]["kind"] = Text::wire_key().into();
 
     json["children"][0]["children"][0]
@@ -342,4 +354,73 @@ fn decode_failures_keep_field_contract_span_and_nested_path() {
     assert!(matches!(error.kind, ErrorKind::MissingField { ref name } if name == "data"));
     assert_eq!(error.path, [0, 0]);
     assert_eq!(error.span, Some(Span { start: 0, end: 2 }));
+}
+
+#[test]
+fn escaped_keys_and_contracts_match_their_unescaped_spelling() {
+    let json = r#"{"sour\u0063e":"x","children":[{"ki\u006ed":"test.te\u0078t","span":{"start":0,"end":1},"data":{"v\u0061lue":"x"}}]}"#;
+    let codec = codec();
+    let document = codec.decode(json.as_bytes()).unwrap();
+
+    assert_eq!(
+        document
+            .first_child()
+            .unwrap()
+            .payload::<Text>()
+            .unwrap()
+            .value,
+        "x"
+    );
+
+    for duplicate in [
+        json.replace(r#""ki\u006ed":"#, r#""kind":"test.text","ki\u006ed":"#),
+        json.replace(r#""v\u0061lue":"#, r#""value":"x","v\u0061lue":"#),
+    ] {
+        let error = codec.decode(duplicate.as_bytes()).unwrap_err();
+        assert_eq!(error.path, [0]);
+        assert!(matches!(error.kind, markdown_codec::ErrorKind::Json(_)));
+    }
+}
+
+#[test]
+fn node_limits_apply_before_reading_the_next_element() {
+    let codec = codec();
+    let limits = CodecLimits {
+        document: ValidationLimits {
+            nodes: 1,
+            depth: 1,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let json = r#"{"source":"","children":[{"kind":"test.paragraph","span":{"start":0,"end":0},"data":{},"children":[]}]}"#;
+    assert!(codec.decode_with_limits(json.as_bytes(), limits).is_ok());
+
+    for (input, path) in [
+        (json.replace("[]", "[null]"), vec![0, 0]),
+        (json.replace("}]}", "},null]}"), vec![1]),
+    ] {
+        let error = codec
+            .decode_with_limits(input.as_bytes(), limits)
+            .unwrap_err();
+        assert_eq!(error.path, path);
+        assert_eq!(error.resource(), Some("nodes"));
+    }
+
+    let error = codec
+        .decode_with_limits(
+            deep_json(2).as_bytes(),
+            CodecLimits {
+                document: ValidationLimits {
+                    nodes: 2,
+                    ..limits.document
+                },
+                ..limits
+            },
+        )
+        .unwrap_err();
+
+    assert_eq!(error.path, [0, 0]);
+    assert_eq!(error.resource(), Some("depth"));
 }

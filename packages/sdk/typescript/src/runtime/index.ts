@@ -9,10 +9,11 @@ import { operations } from '../generated/abi.js'
 import { compileSession } from './compiled.js'
 import { inspectRuntime } from './contract.js'
 import { MarkdownError, runOperation } from './errors.js'
+import { ExecutionScope } from './execution.js'
 import type { Grammar } from './grammar.js'
 import { snapshotConfiguration as snapshotRequest } from './json.js'
 import { checkConfiguration, createRequestCodecs } from './operation-codecs.js'
-import { prepareProcessor } from './processor.js'
+import { type OpenExtensionTransport, prepareProcessor } from './processor.js'
 import { createTransport, extensionSession } from './transport.js'
 import type {
   RuntimeImplementation,
@@ -22,6 +23,10 @@ import type {
   WasmSession
 } from './types.js'
 
+type RuntimeResources = ReturnType<typeof createRequestCodecs> & {
+  module: WebAssembly.Module
+}
+
 /** Compile once; each configured session owns an independent Wasm instance. */
 export async function createRuntime<V extends NodeVariant>(
   bytes: Uint8Array | WebAssembly.Module,
@@ -30,8 +35,8 @@ export async function createRuntime<V extends NodeVariant>(
 ): Promise<RuntimeImplementation<V>> {
   const compiled =
     bytes instanceof WebAssembly.Module ? bytes : await compileRuntime(bytes)
-  let module: WebAssembly.Module | undefined = compiled
 
+  const hostProcessors = new ExecutionScope()
   const instances = new Set<WasmSession>()
   const {
     metadata,
@@ -43,7 +48,7 @@ export async function createRuntime<V extends NodeVariant>(
 
   const { sourceBytes, nodes, depth } = metadata.limits
 
-  // Only the TFMB layout distinguishes dynamic strings from fixed tags and enum names.
+  // Host schemas may preserve unknown nodes. The TFMB codec enforces the negotiated payload limit.
   const snapshotLimits = {
     sourceBytes,
     nodes,
@@ -51,20 +56,20 @@ export async function createRuntime<V extends NodeVariant>(
     payloadBytes: documentLimits.payloadBytes
   }
 
-  const { encode, validateDocument } = createRequestCodecs(
-    schema,
-    metadata,
-    snapshotLimits
-  )
+  let resources: RuntimeResources | undefined = {
+    module: compiled,
+    ...createRequestCodecs(schema, metadata, snapshotLimits)
+  }
+
   const decodeConfiguration = (value: unknown) =>
     checkConfiguration(value, metadata.contractId)
 
-  const openExtensionTransport: RuntimeImplementation<V>['openExtension'] = (
+  const openExtensionTransport: OpenExtensionTransport = (
     extension,
     configure,
     options
   ) => {
-    assertOpen(configure.name)
+    requireResources(configure.name)
 
     return instantiate(
       configure,
@@ -106,10 +111,12 @@ export async function createRuntime<V extends NodeVariant>(
     },
 
     prepare(output) {
+      const { validateDocument } = requireResources('prepare')
+
       return prepareProcessor(
         {
           schema,
-          checkRuntimeOpen: assertOpen,
+          hostProcessors,
           validateDocument,
           requireExtensionExport,
           openExtensionTransport
@@ -119,7 +126,8 @@ export async function createRuntime<V extends NodeVariant>(
     },
 
     dispose() {
-      module = undefined
+      resources = undefined
+      hostProcessors.dispose()
 
       for (const instance of instances) instance.dispose()
     }
@@ -132,7 +140,7 @@ export async function createRuntime<V extends NodeVariant>(
       throw new TypeError('Expected a Grammar')
     }
 
-    assertOpen('compile')
+    requireResources('compile')
     const configuration = grammar.configuration()
 
     return runOperation('compile', () =>
@@ -145,15 +153,15 @@ export async function createRuntime<V extends NodeVariant>(
     return createDocument({ schema, input: value, limits: snapshotLimits })
   }
 
-  function assertOpen(operation: string): WebAssembly.Module {
-    if (!module) {
+  function requireResources(operation: string): RuntimeResources {
+    if (!resources) {
       throw new MarkdownError(
         { code: 'disposed', message: 'Runtime is disposed' },
         operation
       )
     }
 
-    return module
+    return resources
   }
 
   function snapshotConfiguration(options: unknown): unknown {
@@ -168,14 +176,15 @@ export async function createRuntime<V extends NodeVariant>(
     const snapshot = snapshotConfiguration(options)
 
     // Reading caller-owned settings can dispose the runtime.
-    const instance = createTransport(
-      assertOpen(operation.name),
+    const { module, encode } = requireResources(operation.name)
+    const instance = createTransport({
+      module,
       encode,
       metadata,
       exports,
-      closed => instances.delete(closed),
-      session => session.call(operation, snapshot, decodeConfiguration)
-    )
+      onDispose: closed => instances.delete(closed),
+      restore: session => session.call(operation, snapshot, decodeConfiguration)
+    })
 
     instances.add(instance)
 

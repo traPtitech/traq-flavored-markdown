@@ -1,3 +1,7 @@
+import {
+  payloadRecordReader,
+  readPayloadArray
+} from '@traq-flavored-markdown/core/spi'
 import { object } from '@traq-flavored-markdown/core/validation'
 
 import { maxLayoutDepth } from '../../generated/frame.js'
@@ -66,10 +70,15 @@ function compileField(shape: unknown, depth: number): Field {
       }
   }
 
-  if (!object(shape) || Object.keys(shape).length !== 1) return invalid()
+  if (!object(shape)) return invalid()
+  const keys = Object.keys(shape)
+  if (keys.length !== 1) return invalid()
 
-  if (typeof shape.literal === 'string') {
-    const literal = shape.literal
+  const kind = keys[0]!
+  const value = shape[kind]
+
+  if (kind === 'literal' && typeof value === 'string') {
+    const literal = value
 
     return {
       literal,
@@ -80,25 +89,27 @@ function compileField(shape: unknown, depth: number): Field {
     }
   }
 
-  if (Array.isArray(shape.variants)) {
-    const values: unknown[] = [...shape.variants]
-    if (
-      !values.length ||
-      !values.every(value => typeof value === 'string') ||
-      new Set(values).size !== values.length
-    ) {
-      return invalid()
+  if (kind === 'variants' && Array.isArray(value)) {
+    const values: unknown[] = [...value]
+    if (!values.length) return invalid()
+
+    const indices = new Map<string, number>()
+    for (const [index, tag] of values.entries()) {
+      if (typeof tag !== 'string' || indices.has(tag)) return invalid()
+      indices.set(tag, index)
     }
 
     return {
       read: r => values[r.uint()] ?? invalid(),
-      write: (w, v) =>
-        w.uint(values.indexOf(typeof v === 'string' ? v : invalid()))
+      write(w, tag) {
+        if (typeof tag !== 'string') return invalid()
+        w.uint(indices.get(tag) ?? invalid())
+      }
     }
   }
 
-  if ('nullable' in shape) {
-    const inner = nested(shape.nullable)
+  if (kind === 'nullable') {
+    const inner = nested(value)
 
     return {
       read: r => (r.boolean() ? inner.read(r) : null),
@@ -109,11 +120,11 @@ function compileField(shape: unknown, depth: number): Field {
     }
   }
 
-  if ('array' in shape) {
-    const inner = nested(shape.array)
+  if (kind === 'array') {
+    const inner = nested(value)
 
     return {
-      read: r => r.array(() => inner.read(r)),
+      read: r => readPayloadArray(r.arrayLength(), () => inner.read(r)),
       write(w, v) {
         if (!Array.isArray(v)) return invalid()
         w.payload.reserve(v.length)
@@ -123,8 +134,8 @@ function compileField(shape: unknown, depth: number): Field {
     }
   }
 
-  if (Array.isArray(shape.object)) {
-    const { fields } = compileNamedFields(shape.object, depth + 1)
+  if (kind === 'object' && Array.isArray(value)) {
+    const { fields } = compileNamedFields(value, depth + 1)
     const sourceTextField =
       fields.length === 1 && fields[0]!.codec === stringField
         ? fields[0]!.name
@@ -136,10 +147,9 @@ function compileField(shape: unknown, depth: number): Field {
     return {
       ...(sourceTextField && { sourceTextField }),
       ...(tags.length === 1 && { tag: tags[0]! }),
-      read: r =>
-        Object.fromEntries(
-          fields.map(({ name, codec }) => [name, codec.read(r)])
-        ),
+      read: payloadRecordReader<Reader>(
+        fields.map(({ name, codec }) => ({ name, read: codec.read }))
+      ),
       write(w, v) {
         if (!object(v) || Object.keys(v).length !== fields.length) {
           return invalid()
@@ -153,8 +163,8 @@ function compileField(shape: unknown, depth: number): Field {
     }
   }
 
-  if (Array.isArray(shape.choice)) {
-    const items = Array.from(shape.choice, nested)
+  if (kind === 'choice' && Array.isArray(value)) {
+    const items = Array.from(value, nested)
     const discriminator = items[0]?.tag?.name
     if (!discriminator) return invalid()
 

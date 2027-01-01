@@ -3,9 +3,11 @@ package ast
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
+	"errors"
 	"os"
 	"testing"
+
+	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
 
 func TestSharedSourceFixtures(t *testing.T) {
@@ -51,8 +53,15 @@ func TestSharedSourceFixtures(t *testing.T) {
 			}
 
 			for _, span := range fixture.InvalidSpans {
-				if _, err := source.Slice(span); err == nil {
-					t.Fatalf("accepted invalid span %+v", span)
+				_, err := source.Slice(span)
+				var detail *ValidationError
+				if !errors.As(err, &detail) || detail.Path != "$.span" || detail.Span == nil || *detail.Span != span {
+					t.Fatalf("slice %+v: missing span diagnostics: %v", span, err)
+				}
+
+				_, err = source.Replace([]SourceEdit{{Text: "prefix"}, {Span: span}})
+				if !errors.As(err, &detail) || detail.Path != "$.edits[1].span" || detail.Span == nil || *detail.Span != span {
+					t.Fatalf("replace %+v: missing edit diagnostics: %v", span, err)
 				}
 			}
 

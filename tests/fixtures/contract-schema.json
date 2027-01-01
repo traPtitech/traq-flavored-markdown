@@ -1,0 +1,352 @@
+{
+  "document": {
+    "nodes": {
+      "example.settings": {
+        "group": "example",
+        "schema": {
+          "definitions": [
+            {
+              "name": "Action",
+              "shape": {
+                "discriminator": "kind",
+                "kind": "union",
+                "variants": [
+                  {
+                    "fields": [
+                      {
+                        "name": "id",
+                        "required": true,
+                        "shape": {
+                          "format": "uint32",
+                          "kind": "integer",
+                          "max": 4294967295,
+                          "min": 0
+                        }
+                      },
+                      {
+                        "name": "kind",
+                        "required": true,
+                        "shape": {
+                          "kind": "literal",
+                          "value": "select"
+                        }
+                      }
+                    ],
+                    "kind": "object"
+                  },
+                  {
+                    "fields": [
+                      {
+                        "name": "kind",
+                        "required": true,
+                        "shape": {
+                          "kind": "literal",
+                          "value": "rename"
+                        }
+                      },
+                      {
+                        "name": "title",
+                        "required": true,
+                        "shape": {
+                          "kind": "string",
+                          "maxLength": 2,
+                          "minLength": 1
+                        }
+                      }
+                    ],
+                    "kind": "object"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Mode",
+              "shape": {
+                "kind": "enum",
+                "values": [
+                  "constructor",
+                  "toString"
+                ]
+              }
+            },
+            {
+              "name": "Samples",
+              "shape": {
+                "items": {
+                  "format": "uint8",
+                  "kind": "integer",
+                  "max": 200,
+                  "min": 0
+                },
+                "kind": "array",
+                "maxItems": 2
+              }
+            }
+          ],
+          "name": "Settings",
+          "shape": {
+            "fields": [
+              {
+                "name": "action",
+                "required": true,
+                "shape": {
+                  "kind": "reference",
+                  "name": "Action"
+                }
+              },
+              {
+                "default": true,
+                "name": "enabled",
+                "required": true,
+                "shape": {
+                  "kind": "boolean"
+                }
+              },
+              {
+                "default": "auto",
+                "name": "label",
+                "required": true,
+                "shape": {
+                  "inner": {
+                    "kind": "string"
+                  },
+                  "kind": "nullable"
+                }
+              },
+              {
+                "default": "constructor",
+                "name": "mode",
+                "required": true,
+                "shape": {
+                  "kind": "reference",
+                  "name": "Mode"
+                }
+              },
+              {
+                "default": [
+                  7
+                ],
+                "name": "samples",
+                "required": true,
+                "shape": {
+                  "kind": "reference",
+                  "name": "Samples"
+                }
+              }
+            ],
+            "kind": "object"
+          }
+        },
+        "structure": {
+          "children": {
+            "kind": "leaf"
+          },
+          "role": "opaque"
+        }
+      }
+    },
+    "payloadLayout": [
+      [
+        "example.settings",
+        {
+          "object": [
+            [
+              "action",
+              {
+                "choice": [
+                  {
+                    "object": [
+                      [
+                        "kind",
+                        {
+                          "literal": "rename"
+                        }
+                      ],
+                      [
+                        "title",
+                        "string"
+                      ]
+                    ]
+                  },
+                  {
+                    "object": [
+                      [
+                        "id",
+                        "uint"
+                      ],
+                      [
+                        "kind",
+                        {
+                          "literal": "select"
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              }
+            ],
+            [
+              "enabled",
+              "boolean"
+            ],
+            [
+              "label",
+              {
+                "nullable": "string"
+              }
+            ],
+            [
+              "mode",
+              {
+                "variants": [
+                  "constructor",
+                  "toString"
+                ]
+              }
+            ],
+            [
+              "samples",
+              {
+                "array": "uint"
+              }
+            ]
+          ]
+        }
+      ]
+    ]
+  },
+  "request": {
+    "definitions": [
+      {
+        "name": "Action",
+        "shape": {
+          "discriminator": "kind",
+          "kind": "union",
+          "variants": [
+            {
+              "fields": [
+                {
+                  "name": "id",
+                  "required": true,
+                  "shape": {
+                    "format": "uint32",
+                    "kind": "integer",
+                    "max": 4294967295,
+                    "min": 0
+                  }
+                },
+                {
+                  "name": "kind",
+                  "required": true,
+                  "shape": {
+                    "kind": "literal",
+                    "value": "select"
+                  }
+                }
+              ],
+              "kind": "object"
+            },
+            {
+              "fields": [
+                {
+                  "name": "kind",
+                  "required": true,
+                  "shape": {
+                    "kind": "literal",
+                    "value": "rename"
+                  }
+                },
+                {
+                  "name": "title",
+                  "required": true,
+                  "shape": {
+                    "kind": "string",
+                    "maxLength": 2,
+                    "minLength": 1
+                  }
+                }
+              ],
+              "kind": "object"
+            }
+          ]
+        }
+      },
+      {
+        "name": "Mode",
+        "shape": {
+          "kind": "enum",
+          "values": [
+            "constructor",
+            "toString"
+          ]
+        }
+      },
+      {
+        "name": "Samples",
+        "shape": {
+          "items": {
+            "format": "uint8",
+            "kind": "integer",
+            "max": 200,
+            "min": 0
+          },
+          "kind": "array",
+          "maxItems": 2
+        }
+      }
+    ],
+    "name": "Settings",
+    "shape": {
+      "fields": [
+        {
+          "name": "action",
+          "required": true,
+          "shape": {
+            "kind": "reference",
+            "name": "Action"
+          }
+        },
+        {
+          "default": true,
+          "name": "enabled",
+          "required": false,
+          "shape": {
+            "kind": "boolean"
+          }
+        },
+        {
+          "default": "auto",
+          "name": "label",
+          "required": false,
+          "shape": {
+            "inner": {
+              "kind": "string"
+            },
+            "kind": "nullable"
+          }
+        },
+        {
+          "default": "constructor",
+          "name": "mode",
+          "required": false,
+          "shape": {
+            "kind": "reference",
+            "name": "Mode"
+          }
+        },
+        {
+          "default": [
+            7
+          ],
+          "name": "samples",
+          "required": false,
+          "shape": {
+            "kind": "reference",
+            "name": "Samples"
+          }
+        }
+      ],
+      "kind": "object"
+    }
+  }
+}

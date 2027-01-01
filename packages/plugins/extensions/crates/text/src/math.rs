@@ -1,7 +1,5 @@
-use markdown_extensions_contracts::*;
-use markdown_renderer::RenderPlugin;
-use markdown_renderer::Result;
-
+use markdown_extensions_contracts::{BlockMath, InlineMath};
+use markdown_renderer::{Output, RenderPlugin, Result};
 use std::sync::LazyLock;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -9,6 +7,19 @@ pub enum Style {
     #[default]
     Tex,
     DelimitedTex,
+}
+
+impl Style {
+    fn render(self, tex: &str, delimiter: &str, output: &mut Output<'_>) -> Result<()> {
+        match self {
+            Self::Tex => output.push(tex),
+            Self::DelimitedTex => {
+                output.push(delimiter)?;
+                output.push(tex)?;
+                output.push(delimiter)
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -30,31 +41,12 @@ pub fn plugin_with_options(options: Options) -> RenderPlugin {
 fn build(options: Options) -> Result<RenderPlugin> {
     let mut math = RenderPlugin::new(&markdown_extensions_contracts::declarations().math);
 
-    math.on::<InlineMath>(move |v, _, _, output| {
-        if options.style == Style::DelimitedTex {
-            output.push("$")?;
-        }
-
-        output.push(&v.tex)?;
-
-        if options.style == Style::DelimitedTex {
-            output.push("$")?;
-        }
-
-        Ok(())
+    math.on::<InlineMath>(move |formula, _, _, output| {
+        options.style.render(&formula.tex, "$", output)
     })?;
 
-    math.on::<BlockMath>(move |v, _, _, output| {
-        if options.style == Style::DelimitedTex {
-            output.push("$$")?;
-        }
-
-        output.push(&v.tex)?;
-
-        if options.style == Style::DelimitedTex {
-            output.push("$$")?;
-        }
-
+    math.on::<BlockMath>(move |formula, _, _, output| {
+        options.style.render(&formula.tex, "$$", output)?;
         output.push("\n")
     })?;
 

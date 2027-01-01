@@ -1,77 +1,47 @@
 use markdown_parser::AnyPayload;
 use markdown_parser::grammar::SyntaxPlugin;
-use markdown_parser::rules::inline::{DelimiterPolicy, InlineAction, InlineRule};
-use markdown_syntax::delimiters::paired;
+use markdown_parser::rules::inline::{DelimiterPolicy, InlineRule};
+use markdown_syntax::delimiters::MarkerRun;
 pub use markdown_traq_contracts::{Spoiler, SpoilerDelimiter};
 use std::num::NonZeroUsize;
 use std::sync::{LazyLock, OnceLock};
 
 const DEFAULT: SpoilerDelimiter = SpoilerDelimiter::Bang;
 
-struct Syntax {
-    plugin: SyntaxPlugin,
-    inline_rule: InlineRule,
-}
+fn make_plugin(marker: &'static str) -> SyntaxPlugin {
+    let bytes = marker.as_bytes();
+    let width = NonZeroUsize::new(bytes.len()).expect("nonempty spoiler marker");
 
-impl Syntax {
-    fn new(marker: &'static str) -> Self {
-        let bytes = marker.as_bytes();
-        let width = NonZeroUsize::new(bytes.len()).expect("nonempty spoiler marker");
+    assert!(
+        marker.is_ascii() && bytes.iter().all(|&byte| byte == bytes[0]),
+        "paired rules require one repeated ASCII character"
+    );
 
-        assert!(
-            marker.is_ascii() && bytes.iter().all(|&byte| byte == bytes[0]),
-            "paired rules require one repeated ASCII character"
-        );
+    let inline_rule = InlineRule::new(&bytes[..1], move |input, budget| {
+        let Some(mut run) = MarkerRun::scan(input, width, budget)? else {
+            return Ok(None);
+        };
 
-        let inline_rule = InlineRule::new(&bytes[..1], move |input, budget| {
-            let policy = DelimiterPolicy::simple(|| AnyPayload::new(Spoiler {}));
-            let Some(mut matched) = paired(input, budget, width, policy)? else {
-                return Ok(None);
-            };
+        // An even run can consume the bang that starts an embedded reference.
+        let end = run.matched_end();
 
-            // An even run can consume the bang that starts an embedded reference.
-            if marker == SpoilerDelimiter::Bang.marker()
-                && input.source.text().as_bytes().get(matched.end.get()) == Some(&b'{')
-                && input.has_rule(crate::rules::JSON_REFERENCE)
-                && crate::references::parse_at(input, matched.end - 1, budget)?.is_some()
-            {
-                if matched.end - input.position == width.get() {
-                    return Ok(None);
-                }
-
-                matched.end = matched.end - width.get();
-                if let InlineAction::Delimiter(pairing) = &mut matched.action {
-                    pairing.run_length -= 1;
-                }
-            }
-
-            Ok(Some(matched))
-        })
-        .identified_by(crate::rules::SPOILER);
-
-        let plugin = SyntaxPlugin::from_rule(
-            &markdown_traq_contracts::declarations().spoiler,
-            &inline_rule,
-        );
-
-        Self {
-            plugin,
-            inline_rule,
+        if marker == SpoilerDelimiter::Bang.marker()
+            && input.source.text().as_bytes().get(end.get()) == Some(&b'{')
+            && input.has_rule(crate::rules::JSON_REFERENCE)
+            && crate::references::starts_at(input, end - 1, budget)?
+        {
+            run.reserve_last();
         }
-    }
-}
 
-fn syntax(delimiter: SpoilerDelimiter) -> &'static Syntax {
-    static BANG: OnceLock<Syntax> = OnceLock::new();
-    let cache = match delimiter {
-        SpoilerDelimiter::Bang => &BANG,
-    };
+        let policy = DelimiterPolicy::simple(|| AnyPayload::new(Spoiler {}));
+        Ok(run.pair(policy))
+    })
+    .identified_by(crate::rules::SPOILER);
 
-    cache.get_or_init(|| Syntax::new(delimiter.marker()))
-}
-
-pub fn inline_rule() -> &'static InlineRule {
-    &syntax(DEFAULT).inline_rule
+    SyntaxPlugin::from_rule(
+        &markdown_traq_contracts::declarations().spoiler,
+        inline_rule,
+    )
 }
 
 pub fn plugin() -> &'static SyntaxPlugin {
@@ -79,7 +49,12 @@ pub fn plugin() -> &'static SyntaxPlugin {
 }
 
 pub fn plugin_for(delimiter: SpoilerDelimiter) -> &'static SyntaxPlugin {
-    &syntax(delimiter).plugin
+    static BANG: OnceLock<SyntaxPlugin> = OnceLock::new();
+    let cache = match delimiter {
+        SpoilerDelimiter::Bang => &BANG,
+    };
+
+    cache.get_or_init(|| make_plugin(delimiter.marker()))
 }
 
 pub(super) fn variants() -> &'static [(&'static str, &'static SyntaxPlugin)] {
@@ -95,19 +70,45 @@ pub(super) fn variants() -> &'static [(&'static str, &'static SyntaxPlugin)] {
 mod tests {
     use super::*;
     use markdown_parser::GrammarBuilder;
-    use markdown_parser::rules::SyntaxRule;
 
     #[test]
-    fn default_plugin_and_precedence_anchor_share_the_bang_rule() {
+    fn variants_share_the_default_plugin_and_rule_id() {
         assert!(plugin().same(plugin_for(SpoilerDelimiter::Bang)));
-        assert!(std::ptr::eq(
-            inline_rule(),
-            &syntax(SpoilerDelimiter::Bang).inline_rule
-        ));
 
         for delimiter in SpoilerDelimiter::ALL {
-            let rule = SyntaxRule::from(&syntax(delimiter).inline_rule);
-            assert!(plugin_for(delimiter).rules()[0].same(&rule));
+            let [rule] = plugin_for(delimiter).rules() else {
+                panic!("expected a single spoiler rule");
+            };
+
+            assert_eq!(rule.key(), Some(crate::rules::SPOILER.key()));
+        }
+    }
+
+    #[test]
+    fn trailing_bang_belongs_to_the_embedding_across_run_lengths() {
+        let mut builder = GrammarBuilder::new();
+        markdown_commonmark_syntax::Syntax::default()
+            .register(&mut builder)
+            .unwrap();
+        builder.add(plugin()).unwrap();
+        builder.add(crate::references::plugin()).unwrap();
+
+        let parser = builder.build_parser().unwrap();
+        let literal = r#"!{"type":"file", "id":"00000000-0000-0000-0000-000000000001","raw":"猫"}"#;
+
+        for prefix in ["", "!", "!!", "!!!", "!!!!"] {
+            let source = format!("{prefix}{literal}!!");
+            let document = parser.parse_inline(&source).unwrap();
+
+            let node = document
+                .nodes()
+                .find(|node| node.payload::<crate::references::Embedding>().is_some())
+                .unwrap();
+            let embedding = node.payload::<crate::references::Embedding>().unwrap();
+
+            assert_eq!(node.span().start, prefix.len());
+            assert_eq!(embedding.literal, literal);
+            assert_eq!(embedding.label, "猫");
         }
     }
 
@@ -134,9 +135,9 @@ mod tests {
     fn each_grammar_recognizes_only_its_selected_delimiter() {
         let commonmark = markdown_commonmark_syntax::Syntax::default();
         let source = "!!bang!! ||pipe||";
-        let pipe = Syntax::new("||");
+        let pipe = make_plugin("||");
 
-        for (selected, expected) in [(plugin(), "!!bang!!"), (&pipe.plugin, "||pipe||")] {
+        for (selected, expected) in [(plugin(), "!!bang!!"), (&pipe, "||pipe||")] {
             let mut builder = GrammarBuilder::new();
             commonmark.register(&mut builder).unwrap();
             builder.add(selected).unwrap();

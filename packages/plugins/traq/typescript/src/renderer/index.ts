@@ -1,5 +1,6 @@
 import {
-  type RenderHandlers,
+  type RenderPlugin,
+  defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
 import { definitions } from '@traq-flavored-markdown/plugin-traq/nodes'
@@ -17,12 +18,12 @@ export type {
   NamedStamp
 } from './types.js'
 
-export function createHtmlPlugin(options: TraqHtmlOptions = {}) {
+export function createHtmlPlugin(options: TraqHtmlOptions = {}): RenderPlugin {
   const { xhtmlOut = false } = options
   const reference = referenceRenderer(options)
   const stamp = stampRenderer(options)
 
-  return (handlers: RenderHandlers) => {
+  return defineRenderPlugin(handlers => {
     handlers.add(definitions.Reference, (node, ctx) =>
       reference(node.data, ctx)
     )
@@ -37,5 +38,5 @@ export function createHtmlPlugin(options: TraqHtmlOptions = {}) {
 
     handlers.add(definitions.Embedding, node => node.data.literal)
     handlers.add(definitions.Stamp, (node, ctx) => stamp(node.data, ctx))
-  }
+  })
 }

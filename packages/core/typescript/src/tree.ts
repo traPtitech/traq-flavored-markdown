@@ -15,9 +15,12 @@ export type DeepReadonly<T> = T extends (...args: never[]) => unknown
     ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
     : T
 
-/** A read-only node with its original source range. */
+declare const snapshotNode: unique symbol
+
+/** A read-only node owned by a document snapshot. */
 export type Node<Kind extends NodeVariant = NodeVariant> =
   DeepReadonly<Kind> & {
+    readonly [snapshotNode]: true
     readonly span: Readonly<Span>
     readonly children: readonly Node<Kind>[]
   }

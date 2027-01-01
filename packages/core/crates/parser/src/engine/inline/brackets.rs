@@ -22,14 +22,18 @@ pub(super) fn close(
         return Err(ParseError::InternalError);
     }
 
-    let mut delimiters = state.delimiters.split_off(bracket.bottom);
-    delimiters::balance(&mut state.tokens, &mut delimiters, state.budget)?;
+    delimiters::balance(
+        &mut state.tokens,
+        &mut state.delimiters[bracket.bottom..],
+        &mut state.output.budget,
+    )?;
+    state.delimiters.truncate(bracket.bottom);
 
     let children = tree::build(
-        state.tokens.split_off(bracket.token + 1),
+        state.tokens.drain(bracket.token + 1..),
         state.source,
         state.text_factory,
-        state.budget,
+        state.output,
     )?;
 
     let opening = state.tokens.pop().ok_or(ParseError::InternalError)?;
@@ -37,19 +41,10 @@ pub(super) fn close(
     let syntax = match syntax {
         Some(syntax) => Some(syntax),
 
-        None => state.source.syntax(
-            &[state.source.range(opening.end..state.position)?],
-            &[
-                (
-                    crate::syntax::MarkerKind::Open,
-                    state.source.range(opening.start..opening.end)?,
-                ),
-                (
-                    crate::syntax::MarkerKind::Close,
-                    state.source.range(state.position..end)?,
-                ),
-            ],
-            state.budget,
+        None => state.source.delimited_syntax(
+            opening.start..opening.end,
+            state.position..end,
+            &mut state.output.budget,
         )?,
     };
 

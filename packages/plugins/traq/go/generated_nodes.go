@@ -15,19 +15,22 @@ type BlankLine struct {
 }
 
 func (value *BlankLine) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *BlankLine) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire BlankLine
-	var decoded wire
+	var decoded BlankLine
 
 	if err := contract.Fields(object); err != nil {
 		return err
 	}
 
-	*value = BlankLine(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -40,19 +43,22 @@ type Embedding struct {
 }
 
 func (value *Embedding) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *Embedding) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire Embedding
-	var decoded wire
+	var decoded Embedding
 
 	if err := contract.Fields(object, "id", "label", "literal", "type"); err != nil {
 		return err
 	}
 
-	if raw, present := object["id"]; present {
+	if raw, present := object.Lookup("id"); present {
 		if err := (contract.Decode[ReferenceIdentity])(raw, &decoded.ID); err != nil {
 			return fmt.Errorf("field %q: %w", "id", err)
 		}
@@ -60,7 +66,7 @@ func (value *Embedding) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "id")
 	}
 
-	if raw, present := object["label"]; present {
+	if raw, present := object.Lookup("label"); present {
 		if err := (contract.Decode[string])(raw, &decoded.Label); err != nil {
 			return fmt.Errorf("field %q: %w", "label", err)
 		}
@@ -68,7 +74,7 @@ func (value *Embedding) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "label")
 	}
 
-	if raw, present := object["literal"]; present {
+	if raw, present := object.Lookup("literal"); present {
 		if err := (contract.Decode[string])(raw, &decoded.Literal); err != nil {
 			return fmt.Errorf("field %q: %w", "literal", err)
 		}
@@ -76,7 +82,7 @@ func (value *Embedding) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "literal")
 	}
 
-	if raw, present := object["type"]; present {
+	if raw, present := object.Lookup("type"); present {
 		if err := (contract.Decode[EmbeddingKind])(raw, &decoded.Type); err != nil {
 			return fmt.Errorf("field %q: %w", "type", err)
 		}
@@ -84,7 +90,7 @@ func (value *Embedding) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "type")
 	}
 
-	*value = Embedding(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -97,6 +103,10 @@ const (
 )
 
 func (value *EmbeddingKind) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *EmbeddingKind) DecodeContract(raw contract.Value) error {
 	var decoded string
 	if err := contract.Decode(raw, &decoded); err != nil {
 		return err
@@ -122,6 +132,10 @@ func (value EmbeddingKind) MarshalJSON() ([]byte, error) {
 type ReferenceIdentity string
 
 func (value *ReferenceIdentity) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *ReferenceIdentity) DecodeContract(raw contract.Value) error {
 	var decoded string
 	if err := (contract.Decode[string])(raw, &decoded); err != nil {
 		return err
@@ -157,19 +171,22 @@ type Reference struct {
 }
 
 func (value *Reference) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *Reference) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire Reference
-	var decoded wire
+	var decoded Reference
 
 	if err := contract.Fields(object, "id", "label", "type"); err != nil {
 		return err
 	}
 
-	if raw, present := object["id"]; present {
+	if raw, present := object.Lookup("id"); present {
 		if err := (contract.Decode[ReferenceIdentity])(raw, &decoded.ID); err != nil {
 			return fmt.Errorf("field %q: %w", "id", err)
 		}
@@ -177,7 +194,7 @@ func (value *Reference) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "id")
 	}
 
-	if raw, present := object["label"]; present {
+	if raw, present := object.Lookup("label"); present {
 		if err := (contract.Decode[string])(raw, &decoded.Label); err != nil {
 			return fmt.Errorf("field %q: %w", "label", err)
 		}
@@ -185,7 +202,7 @@ func (value *Reference) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "label")
 	}
 
-	if raw, present := object["type"]; present {
+	if raw, present := object.Lookup("type"); present {
 		if err := (contract.Decode[ReferenceKind])(raw, &decoded.Type); err != nil {
 			return fmt.Errorf("field %q: %w", "type", err)
 		}
@@ -193,7 +210,7 @@ func (value *Reference) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "type")
 	}
 
-	*value = Reference(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -207,6 +224,10 @@ const (
 )
 
 func (value *ReferenceKind) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *ReferenceKind) DecodeContract(raw contract.Value) error {
 	var decoded string
 	if err := contract.Decode(raw, &decoded); err != nil {
 		return err
@@ -233,19 +254,22 @@ type Spoiler struct {
 }
 
 func (value *Spoiler) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *Spoiler) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire Spoiler
-	var decoded wire
+	var decoded Spoiler
 
 	if err := contract.Fields(object); err != nil {
 		return err
 	}
 
-	*value = Spoiler(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -257,19 +281,22 @@ type Stamp struct {
 }
 
 func (value *Stamp) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *Stamp) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire Stamp
-	var decoded wire
+	var decoded Stamp
 
 	if err := contract.Fields(object, "effects", "kind", "literal"); err != nil {
 		return err
 	}
 
-	if raw, present := object["effects"]; present {
+	if raw, present := object.Lookup("effects"); present {
 		if err := (contract.Decode[StampEffects])(raw, &decoded.Effects); err != nil {
 			return fmt.Errorf("field %q: %w", "effects", err)
 		}
@@ -277,7 +304,7 @@ func (value *Stamp) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "effects")
 	}
 
-	if raw, present := object["kind"]; present {
+	if raw, present := object.Lookup("kind"); present {
 		if err := (contract.Decode[StampKind])(raw, &decoded.Kind); err != nil {
 			return fmt.Errorf("field %q: %w", "kind", err)
 		}
@@ -285,7 +312,7 @@ func (value *Stamp) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "kind")
 	}
 
-	if raw, present := object["literal"]; present {
+	if raw, present := object.Lookup("literal"); present {
 		if err := (contract.Decode[string])(raw, &decoded.Literal); err != nil {
 			return fmt.Errorf("field %q: %w", "literal", err)
 		}
@@ -293,7 +320,7 @@ func (value *Stamp) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "literal")
 	}
 
-	*value = Stamp(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -326,6 +353,10 @@ const (
 )
 
 func (value *StampAnimation) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *StampAnimation) DecodeContract(raw contract.Value) error {
 	var decoded string
 	if err := contract.Decode(raw, &decoded); err != nil {
 		return err
@@ -354,20 +385,23 @@ type StampEffects struct {
 }
 
 func (value *StampEffects) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *StampEffects) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire StampEffects
-	var decoded wire
+	var decoded StampEffects
 
 	if err := contract.Fields(object, "animations", "size"); err != nil {
 		return err
 	}
 
-	if raw, present := object["animations"]; present {
-		if err := (func(raw json.RawMessage, value *[]StampAnimation) error {
+	if raw, present := object.Lookup("animations"); present {
+		if err := (func(raw contract.Value, value *[]StampAnimation) error {
 			if err := contract.Array(raw, value, contract.Decode[StampAnimation]); err != nil {
 				return err
 			}
@@ -384,7 +418,7 @@ func (value *StampEffects) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "animations")
 	}
 
-	if raw, present := object["size"]; present {
+	if raw, present := object.Lookup("size"); present {
 		if err := (contract.Decode[StampSize])(raw, &decoded.Size); err != nil {
 			return fmt.Errorf("field %q: %w", "size", err)
 		}
@@ -392,7 +426,7 @@ func (value *StampEffects) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "size")
 	}
 
-	*value = StampEffects(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -428,13 +462,18 @@ type StampKindHSLColor struct {
 }
 
 func (value *StampKind) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *StampKind) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
 	var tag string
-	if err := contract.Decode(object["type"], &tag); err != nil {
+	tagValue, _ := object.Lookup("type")
+	if err := contract.Decode(tagValue, &tag); err != nil {
 		return err
 	}
 
@@ -446,7 +485,7 @@ func (value *StampKind) UnmarshalJSON(raw []byte) error {
 			return err
 		}
 
-		if raw, present := object["name"]; present {
+		if raw, present := object.Lookup("name"); present {
 			if err := (contract.Decode[string])(raw, &decoded.Name); err != nil {
 				return fmt.Errorf("field %q: %w", "name", err)
 			}
@@ -464,7 +503,7 @@ func (value *StampKind) UnmarshalJSON(raw []byte) error {
 			return err
 		}
 
-		if raw, present := object["name"]; present {
+		if raw, present := object.Lookup("name"); present {
 			if err := (contract.Decode[string])(raw, &decoded.Name); err != nil {
 				return fmt.Errorf("field %q: %w", "name", err)
 			}
@@ -482,8 +521,8 @@ func (value *StampKind) UnmarshalJSON(raw []byte) error {
 			return err
 		}
 
-		if raw, present := object["rgb"]; present {
-			if err := (func(raw json.RawMessage, value *uint32) error {
+		if raw, present := object.Lookup("rgb"); present {
+			if err := (func(raw contract.Value, value *uint32) error {
 				if err := contract.Decode(raw, value); err != nil {
 					return err
 				}
@@ -510,8 +549,8 @@ func (value *StampKind) UnmarshalJSON(raw []byte) error {
 			return err
 		}
 
-		if raw, present := object["rgba"]; present {
-			if err := (func(raw json.RawMessage, value *uint32) error {
+		if raw, present := object.Lookup("rgba"); present {
+			if err := (func(raw contract.Value, value *uint32) error {
 				if err := contract.Decode(raw, value); err != nil {
 					return err
 				}
@@ -538,8 +577,8 @@ func (value *StampKind) UnmarshalJSON(raw []byte) error {
 			return err
 		}
 
-		if raw, present := object["hue"]; present {
-			if err := (func(raw json.RawMessage, value *uint16) error {
+		if raw, present := object.Lookup("hue"); present {
+			if err := (func(raw contract.Value, value *uint16) error {
 				if err := contract.Decode(raw, value); err != nil {
 					return err
 				}
@@ -556,8 +595,8 @@ func (value *StampKind) UnmarshalJSON(raw []byte) error {
 			return fmt.Errorf("missing required field %q", "hue")
 		}
 
-		if raw, present := object["lightness"]; present {
-			if err := (func(raw json.RawMessage, value *float64) error {
+		if raw, present := object.Lookup("lightness"); present {
+			if err := (func(raw contract.Value, value *float64) error {
 				if err := contract.Decode(raw, value); err != nil {
 					return err
 				}
@@ -574,8 +613,8 @@ func (value *StampKind) UnmarshalJSON(raw []byte) error {
 			return fmt.Errorf("missing required field %q", "lightness")
 		}
 
-		if raw, present := object["saturation"]; present {
-			if err := (func(raw json.RawMessage, value *float64) error {
+		if raw, present := object.Lookup("saturation"); present {
+			if err := (func(raw contract.Value, value *float64) error {
 				if err := contract.Decode(raw, value); err != nil {
 					return err
 				}
@@ -687,6 +726,10 @@ const (
 )
 
 func (value *StampSize) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *StampSize) DecodeContract(raw contract.Value) error {
 	var decoded string
 	if err := contract.Decode(raw, &decoded); err != nil {
 		return err

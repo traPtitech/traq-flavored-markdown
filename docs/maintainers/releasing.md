@@ -147,12 +147,15 @@ bun run release -- v0.1.8 --inspect
 bun run release -- v0.1.8 --resume
 ```
 
+`--dry-run`, `--inspect`, `--publish` and `--resume` verify every local npm
+archive against the consumer entry points before publication. This includes
+packages still pending after an interrupted release.
+
 `--resume` checks every npm version and release tag, skips completed actions,
 and publishes only missing packages and tags. A remote tag pointing to a
-different commit fails before any publishing begins. A local tag left by a
-failed push is reused only when it already points to the release commit.
-`--publish` performs the npm portion alone.
-The CLI prints or performs the computed plan; it never moves an existing tag.
+different commit stops publication. Before publishing pending packages,
+`--resume` checks that any local tag awaiting a push points to the release
+commit. `--publish` performs the npm portion alone.
 
 The workflow creates the GitHub Release after publication. For a local
 recovery, create the GitHub Release if needed. To verify that a fresh Go

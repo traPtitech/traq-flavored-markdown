@@ -1,4 +1,5 @@
-import type { ProjectedRange } from '../../types.js'
+import type { ProjectedRange } from '@traq-flavored-markdown/editor-core'
+
 import type {
   MarkdownFormat,
   MarkdownLayout,

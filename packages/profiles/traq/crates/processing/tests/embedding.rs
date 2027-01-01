@@ -188,6 +188,9 @@ fn email_protection_spans_formatting_but_requires_local_part_text() {
             "連絡先：foo#a@team.**dev**。",
             "foo@**team**.dev",
             "foo@team._dev_",
+            "foo@team.**example.com**",
+            "foo@team.**example.com** ",
+            "foo@team.**example.com**!",
         ] {
             let document = parser.parse_inline(source).unwrap();
             assert!(

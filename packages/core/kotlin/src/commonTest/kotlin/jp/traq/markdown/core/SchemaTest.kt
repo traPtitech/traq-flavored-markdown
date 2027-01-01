@@ -25,6 +25,33 @@ class SchemaTest {
         }
 
     @Test
+    fun schemaRejectsEmptyNamesAndAmbiguousFieldsAtDeclaration() {
+        val shape = record(Example::label, StringShape, ::Example)
+        val definition = nodeDefinition("inline", Children.Leaf, shape)
+
+        assertFailsWith<IllegalArgumentException> { DocumentSchema(mapOf("" to definition)) }
+        assertFailsWith<IllegalArgumentException> { DocumentSchema(mapOf("example" to definition), mapOf("" to "example")) }
+        assertFailsWith<IllegalArgumentException> { immutableRecord("", Example::label, StringShape, ::Example) }
+        assertFailsWith<IllegalArgumentException> { Choice("example" to shape, discriminator = "") }
+        assertFailsWith<IllegalArgumentException> { Choice("" to shape) }
+        assertFailsWith<IllegalArgumentException> { Choice("example" to shape, "example" to shape) }
+        assertFailsWith<IllegalArgumentException> { Choice("example" to shape, discriminator = "label") }
+    }
+
+    @Test
+    fun rejectsImpossiblePlacementRulesBeforeBuildingDocuments() {
+        val shape = record(Example::label, StringShape, ::Example)
+
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("", Children.Leaf, shape) }
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("inline", Children.Leaf, shape, parents = emptyList()) }
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("inline", Children.Leaf, shape, parents = listOf("")) }
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("block", Children.Roles(emptyList(), true), shape) }
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("block", Children.Types(listOf(""), false), shape) }
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("block", Children.Sequence(listOf(""), "row"), shape) }
+        assertFailsWith<IllegalArgumentException> { nodeDefinition("block", Children.Any, shape, arity = { 1 }) }
+    }
+
+    @Test
     fun composedSchemasOwnTheirChildPoliciesAndResolveAliases() {
         val roles = mutableListOf("inline")
         val container = nodeDefinition<Example>("block", Children.Roles(roles, true), record(Example::label, StringShape, ::Example))
@@ -149,8 +176,9 @@ class SchemaTest {
         assertEquals("payload_bytes", error.resource)
         assertEquals(documentLimits.payloadBytes.toLong(), error.limit)
         assertNull(error.actual)
-        assertEquals(listOf(0L), error.nodePath)
+        assertContentEquals(listOf(0L), error.nodePath)
         assertEquals("$.children[0].data", error.path)
+        assertEquals(Span(0, 0), error.span)
     }
 
     @Test
@@ -204,6 +232,69 @@ class SchemaTest {
     }
 
     @Test
+    fun mutablePropertiesOverrideTheRecordSharingHint() {
+        data class Label(
+            var text: String,
+        ) : Payload
+
+        val shape = immutableRecord("text", Label::text, StringShape, ::Label)
+        val schema = DocumentSchema(mapOf("label" to nodeDefinition("inline", Children.Leaf, shape)))
+        val input = Label("before")
+        val document = schema.buildDocument(SourceText("")) { node("label", Span(0, 0), input) }
+        val node = document.children.single()
+
+        input.text = "after"
+        assertEquals(Label("before"), node.payload)
+
+        node.requirePayload<Label>().text = "changed"
+        assertEquals(Label("before"), node.payload)
+    }
+
+    @Test
+    fun sharedPayloadShapesReuseValidationAndStillChargeTheReceiverBudget() {
+        var copies = 0
+        val shared =
+            record(Example::label, StringShape) {
+                copies++
+                Example(it)
+            }
+        val definition = nodeDefinition("inline", Children.Leaf, shared)
+        val original = DocumentSchema(mapOf("a" to definition, "b" to definition))
+        val document =
+            original.buildDocument(SourceText("")) {
+                node("a", Span(0, 0), Example("日"))
+                node("b", Span(0, 0), Example("x"))
+            }
+
+        copies = 0
+        document.validateFor(original + DocumentSchema(emptyMap()))
+        assertEquals(0, copies)
+
+        val other = record(Example::label, StringShape, ::Example)
+        val receiver = DocumentSchema(mapOf("a" to definition, "b" to nodeDefinition("inline", Children.Leaf, other)))
+        val limits = documentLimits.copy(payloadBytes = 3)
+        val error =
+            assertFailsWith<ValidationError> {
+                Snapshot(receiver, document.sourceText, limits).validate(document.children)
+            }
+
+        assertEquals("$.records[1].data", error.path)
+        assertContentEquals(listOf(1L), error.nodePath)
+        assertEquals("payload_bytes", error.resource)
+    }
+
+    @Test
+    fun childSequenceRequiresPositiveArityEvenWithoutRows() {
+        val shape = record(Example::label, StringShape, ::Example)
+        val grid = nodeDefinition("block", Children.Sequence(emptyList(), "row"), shape, arity = { -1 })
+        val schema = DocumentSchema(mapOf("grid" to grid))
+
+        assertFailsWith<ValidationError> {
+            schema.buildDocument(SourceText("")) { node("grid", Span(0, 0), Example("grid")) }
+        }
+    }
+
+    @Test
     fun arityCannotRetainTheStoredPayload() {
         data class Grid(
             var width: Int,
@@ -222,11 +313,17 @@ class SchemaTest {
                 },
             )
 
+        val schema = DocumentSchema(mapOf("grid" to grid))
         val document =
-            DocumentSchema(mapOf("grid" to grid)).buildDocument(SourceText("")) {
+            schema.buildDocument(SourceText("")) {
                 node("grid", Span(0, 0), Grid(1))
             }
 
+        captured.width = -1
+        assertEquals(Grid(1), document.children.single().payload)
+
+        document.validateFor(schema + DocumentSchema(emptyMap()))
+        assertEquals(1, captured.width)
         captured.width = -1
         assertEquals(Grid(1), document.children.single().payload)
     }

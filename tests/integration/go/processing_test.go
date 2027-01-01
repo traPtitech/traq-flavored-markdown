@@ -145,7 +145,7 @@ func TestASTConsumers(t *testing.T) {
 		compiled.Close()
 	}
 
-	for _, invalid := range []markdown.Document{nil, &ast.Document{}} {
+	for _, invalid := range []markdown.Document{nil, ast.Document{}, &ast.Document{}} {
 		if _, err := render.Process(ctx, invalid); err == nil {
 			t.Fatal("rendered invalid AST")
 		}

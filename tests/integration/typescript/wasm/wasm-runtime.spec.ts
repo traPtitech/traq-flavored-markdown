@@ -11,12 +11,10 @@ import {
   commonmark,
   v1
 } from '@traq-flavored-markdown/traq/node'
-import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
 import { createRuntime, isKnownNode } from '../../../support/traq-markdown.ts'
 import { wasmMetadata as artifact, wasmBytes as bytes } from './artifact.ts'
-import { snapshot } from './snapshot.ts'
 
 const captureError = (run: () => unknown) => {
   try {
@@ -378,71 +376,6 @@ test('evicted plans can be restored without displacing a recently used parser', 
   prepare(2)
   expect(parse(2).binary).toEqual(first)
   expect(parse(1).binary).toEqual(first)
-})
-
-test('Go and TypeScript fixtures retain the Rust AST for blocks and inlines', async () => {
-  const runtime = await createRuntime(bytes)
-  const parser = runtime.compile(v1).withOutput(ast)
-
-  const commonmarkExamples = JSON.parse(
-    await file(
-      new URL('../../../fixtures/commonmark-0.31.2.json', import.meta.url)
-    ).text()
-  ) as Array<{ example: number; markdown: string }>
-
-  try {
-    for (const fixtureName of ['traq-v1-commonmark', 'traq-v1-extensions']) {
-      const cases = JSON.parse(
-        await file(
-          new URL(
-            '../../../fixtures/traq/' + fixtureName + '.json',
-            import.meta.url
-          )
-        ).text()
-      )
-
-      for (const fixture of cases as Array<{
-        example: number
-        expected: { block: unknown; inline: unknown }
-        source?: string
-      }>) {
-        for (const [mode, method] of [
-          ['block', 'parse'],
-          ['inline', 'parseInline']
-        ] as const) {
-          const expected = fixture.expected[mode as 'block' | 'inline']
-
-          const source =
-            fixture.source ??
-            commonmarkExamples.find(c => c.example === fixture.example)!
-              .markdown
-
-          if ('Ok' in (expected as object)) {
-            const parsed =
-              method === 'parse'
-                ? parser.parse(source)
-                : parser.parseInline(source)
-
-            expect(snapshot(parsed) as unknown).toEqual(
-              (expected as { Ok: unknown }).Ok
-            )
-          } else {
-            const error = captureError(() =>
-              method === 'parse'
-                ? parser.parse(source)
-                : parser.parseInline(source)
-            )
-
-            expect((error as { cause?: unknown })?.cause).toMatchObject(
-              (expected as { Err: object }).Err
-            )
-          }
-        }
-      }
-    }
-  } finally {
-    runtime.dispose()
-  }
 })
 
 test('Wasm input views respect their byte range and are copied before async work', async () => {

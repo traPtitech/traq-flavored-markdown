@@ -1,5 +1,8 @@
 import * as common from '@traq-flavored-markdown/plugin-commonmark/renderer'
-import type { Node } from '@traq-flavored-markdown/core/renderer'
+import {
+  type Node,
+  defineRenderPlugin
+} from '@traq-flavored-markdown/core/renderer'
 import { createHighlighter } from '@traq-flavored-markdown/plugin-commonmark/highlight'
 import {
   definitions,
@@ -12,7 +15,7 @@ import { expect, test } from 'bun:test'
 import * as traq from '../../../../support/traq-markdown.ts'
 import { commonParser, grammar, parser } from './setup.js'
 
-const math = createMathRenderer({ output: 'html' })
+const math = createMathRenderer().html
 
 test('direct rendering and outputs reject thenables from untyped serializers', () => {
   const serialize = (): unknown => Promise.resolve('html')
@@ -162,11 +165,11 @@ test('empty quote visibility belongs to traQ presentation without synthetic AST 
     traq
       .createHtmlRenderer({
         plugins: [
-          handlers => {
+          defineRenderPlugin(handlers => {
             handlers.replace(definitions.Blockquote, (_node, ctx) =>
               ctx.element('aside', {})
             )
-          }
+          })
         ]
       })
       .render(document)
@@ -431,4 +434,17 @@ test('highlighting preserves complete captions and omits absent classes', () => 
   expect(view.render(document)).toBe(
     '<pre><cite>line:column</cite><code>&lt;x&gt;\n</code></pre>\n'
   )
+})
+
+test('highlighters capture auto detection languages independently', () => {
+  const languages = ['javascript']
+  const javascript = createHighlighter({ autoLanguages: languages })
+  languages.length = 0
+  const disabled = createHighlighter({ autoLanguages: languages })
+  languages.push('javascript')
+
+  const code = 'function increment(value) { return value + 1 }'
+  expect(javascript(code, 'unknown').language).toBe('javascript')
+  expect(disabled(code, 'unknown').language).toBeUndefined()
+  expect(disabled(code, 'javascript').language).toBe('javascript')
 })

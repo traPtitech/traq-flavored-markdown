@@ -582,6 +582,10 @@ export function classificationMemberships(value: Classification) {
 }
 
 export function encodeClassification(value: Classification) {
+  if (value.complete && !value.tags.length) {
+    throw new Error('A complete classification requires at least one tag')
+  }
+
   let mask = value.complete ? completeBit : 0n
 
   for (const tag of value.tags) {

@@ -1,4 +1,4 @@
-import { isRecord } from '../../workspace/infrastructure/json.ts'
+import { isRecord } from '../../infrastructure/json.ts'
 
 export function invalid(path: string): never {
   throw new TypeError('Invalid contract manifest: ' + path)
@@ -9,9 +9,23 @@ export function record(value: unknown, path: string): Record<string, unknown> {
   return value
 }
 
+export function checkKeys(
+  input: Record<string, unknown>,
+  path: string,
+  allowed: string[]
+) {
+  for (const key of Object.keys(input)) {
+    if (!allowed.includes(key)) invalid(path + '.' + key)
+  }
+}
+
 export function string(value: unknown, path: string): string {
   if (typeof value !== 'string') invalid(path)
   return value
+}
+
+export function nonemptyString(value: unknown, path: string): string {
+  return string(value, path) || invalid(path)
 }
 
 export function integer(value: unknown, path: string): number {

@@ -18,20 +18,23 @@ type GrammarCatalog struct {
 }
 
 func (value *GrammarCatalog) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *GrammarCatalog) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire GrammarCatalog
-	var decoded wire
+	var decoded GrammarCatalog
 
 	if err := contract.Fields(object, "groups", "orders", "pluginExports", "plugins", "rules"); err != nil {
 		return err
 	}
 
-	if raw, present := object["groups"]; present {
-		if err := (func(raw json.RawMessage, value *[]GroupSpec) error {
+	if raw, present := object.Lookup("groups"); present {
+		if err := (func(raw contract.Value, value *[]GroupSpec) error {
 			if err := contract.Array(raw, value, contract.Decode[GroupSpec]); err != nil {
 				return err
 			}
@@ -44,8 +47,8 @@ func (value *GrammarCatalog) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "groups")
 	}
 
-	if raw, present := object["orders"]; present {
-		if err := (func(raw json.RawMessage, value *[]string) error {
+	if raw, present := object.Lookup("orders"); present {
+		if err := (func(raw contract.Value, value *[]string) error {
 			if err := contract.Array(raw, value, contract.Decode[string]); err != nil {
 				return err
 			}
@@ -58,8 +61,8 @@ func (value *GrammarCatalog) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "orders")
 	}
 
-	if raw, present := object["pluginExports"]; present {
-		if err := (func(raw json.RawMessage, value *[]PluginExport) error {
+	if raw, present := object.Lookup("pluginExports"); present {
+		if err := (func(raw contract.Value, value *[]PluginExport) error {
 			if err := contract.Array(raw, value, contract.Decode[PluginExport]); err != nil {
 				return err
 			}
@@ -72,8 +75,8 @@ func (value *GrammarCatalog) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "pluginExports")
 	}
 
-	if raw, present := object["plugins"]; present {
-		if err := (func(raw json.RawMessage, value *[]PluginSpec) error {
+	if raw, present := object.Lookup("plugins"); present {
+		if err := (func(raw contract.Value, value *[]PluginSpec) error {
 			if err := contract.Array(raw, value, contract.Decode[PluginSpec]); err != nil {
 				return err
 			}
@@ -86,8 +89,8 @@ func (value *GrammarCatalog) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "plugins")
 	}
 
-	if raw, present := object["rules"]; present {
-		if err := (func(raw json.RawMessage, value *[]RuleSpec) error {
+	if raw, present := object.Lookup("rules"); present {
+		if err := (func(raw contract.Value, value *[]RuleSpec) error {
 			if err := contract.Array(raw, value, contract.Decode[RuleSpec]); err != nil {
 				return err
 			}
@@ -100,7 +103,7 @@ func (value *GrammarCatalog) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "rules")
 	}
 
-	*value = GrammarCatalog(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -108,8 +111,12 @@ func (value *GrammarCatalog) UnmarshalJSON(raw []byte) error {
 type CatalogGroupIndex uint32
 
 func (value *CatalogGroupIndex) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *CatalogGroupIndex) DecodeContract(raw contract.Value) error {
 	var decoded uint32
-	if err := (func(raw json.RawMessage, value *uint32) error {
+	if err := (func(raw contract.Value, value *uint32) error {
 		if err := contract.Decode(raw, value); err != nil {
 			return err
 		}
@@ -145,8 +152,12 @@ func (value CatalogGroupIndex) MarshalJSON() ([]byte, error) {
 type CatalogPluginIndex uint32
 
 func (value *CatalogPluginIndex) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *CatalogPluginIndex) DecodeContract(raw contract.Value) error {
 	var decoded uint32
-	if err := (func(raw json.RawMessage, value *uint32) error {
+	if err := (func(raw contract.Value, value *uint32) error {
 		if err := contract.Decode(raw, value); err != nil {
 			return err
 		}
@@ -182,8 +193,12 @@ func (value CatalogPluginIndex) MarshalJSON() ([]byte, error) {
 type CatalogRuleIndex uint32
 
 func (value *CatalogRuleIndex) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *CatalogRuleIndex) DecodeContract(raw contract.Value) error {
 	var decoded uint32
-	if err := (func(raw json.RawMessage, value *uint32) error {
+	if err := (func(raw contract.Value, value *uint32) error {
 		if err := contract.Decode(raw, value); err != nil {
 			return err
 		}
@@ -222,19 +237,22 @@ type GroupSpec struct {
 }
 
 func (value *GroupSpec) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *GroupSpec) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire GroupSpec
-	var decoded wire
+	var decoded GroupSpec
 
 	if err := contract.Fields(object, "name", "parent"); err != nil {
 		return err
 	}
 
-	if raw, present := object["name"]; present {
+	if raw, present := object.Lookup("name"); present {
 		if err := (contract.Decode[string])(raw, &decoded.Name); err != nil {
 			return fmt.Errorf("field %q: %w", "name", err)
 		}
@@ -242,8 +260,8 @@ func (value *GroupSpec) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "name")
 	}
 
-	if raw, present := object["parent"]; present {
-		if err := (func(raw json.RawMessage, value **CatalogGroupIndex) error {
+	if raw, present := object.Lookup("parent"); present {
+		if err := (func(raw contract.Value, value **CatalogGroupIndex) error {
 			return contract.Nullable(raw, value, contract.Decode[CatalogGroupIndex])
 		})(raw, &decoded.Parent.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "parent", err)
@@ -252,7 +270,7 @@ func (value *GroupSpec) UnmarshalJSON(raw []byte) error {
 		decoded.Parent.Present = true
 	}
 
-	*value = GroupSpec(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -265,19 +283,22 @@ type PluginExport struct {
 }
 
 func (value *PluginExport) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *PluginExport) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire PluginExport
-	var decoded wire
+	var decoded PluginExport
 
 	if err := contract.Fields(object, "group", "id", "member", "variants"); err != nil {
 		return err
 	}
 
-	if raw, present := object["group"]; present {
+	if raw, present := object.Lookup("group"); present {
 		if err := (contract.Decode[string])(raw, &decoded.Group); err != nil {
 			return fmt.Errorf("field %q: %w", "group", err)
 		}
@@ -285,7 +306,7 @@ func (value *PluginExport) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "group")
 	}
 
-	if raw, present := object["id"]; present {
+	if raw, present := object.Lookup("id"); present {
 		if err := (contract.Decode[CatalogPluginIndex])(raw, &decoded.ID); err != nil {
 			return fmt.Errorf("field %q: %w", "id", err)
 		}
@@ -293,7 +314,7 @@ func (value *PluginExport) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "id")
 	}
 
-	if raw, present := object["member"]; present {
+	if raw, present := object.Lookup("member"); present {
 		if err := (contract.Decode[string])(raw, &decoded.Member); err != nil {
 			return fmt.Errorf("field %q: %w", "member", err)
 		}
@@ -301,8 +322,8 @@ func (value *PluginExport) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "member")
 	}
 
-	if raw, present := object["variants"]; present {
-		if err := (func(raw json.RawMessage, value *[]string) error {
+	if raw, present := object.Lookup("variants"); present {
+		if err := (func(raw contract.Value, value *[]string) error {
 			if err := contract.Array(raw, value, contract.Decode[string]); err != nil {
 				return err
 			}
@@ -315,7 +336,7 @@ func (value *PluginExport) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "variants")
 	}
 
-	*value = PluginExport(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -329,20 +350,23 @@ type PluginSpec struct {
 }
 
 func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *PluginSpec) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire PluginSpec
-	var decoded wire
+	var decoded PluginSpec
 
 	if err := contract.Fields(object, "blockPolicy", "group", "name", "rules", "textProvider"); err != nil {
 		return err
 	}
 
-	if raw, present := object["blockPolicy"]; present {
-		if err := (func(raw json.RawMessage, value **CatalogPluginIndex) error {
+	if raw, present := object.Lookup("blockPolicy"); present {
+		if err := (func(raw contract.Value, value **CatalogPluginIndex) error {
 			return contract.Nullable(raw, value, contract.Decode[CatalogPluginIndex])
 		})(raw, &decoded.BlockPolicy.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "blockPolicy", err)
@@ -351,8 +375,8 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 		decoded.BlockPolicy.Present = true
 	}
 
-	if raw, present := object["group"]; present {
-		if err := (func(raw json.RawMessage, value **CatalogGroupIndex) error {
+	if raw, present := object.Lookup("group"); present {
+		if err := (func(raw contract.Value, value **CatalogGroupIndex) error {
 			return contract.Nullable(raw, value, contract.Decode[CatalogGroupIndex])
 		})(raw, &decoded.Group.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "group", err)
@@ -361,7 +385,7 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 		decoded.Group.Present = true
 	}
 
-	if raw, present := object["name"]; present {
+	if raw, present := object.Lookup("name"); present {
 		if err := (contract.Decode[string])(raw, &decoded.Name); err != nil {
 			return fmt.Errorf("field %q: %w", "name", err)
 		}
@@ -369,8 +393,8 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "name")
 	}
 
-	if raw, present := object["rules"]; present {
-		if err := (func(raw json.RawMessage, value *[]CatalogRuleIndex) error {
+	if raw, present := object.Lookup("rules"); present {
+		if err := (func(raw contract.Value, value *[]CatalogRuleIndex) error {
 			if err := contract.Array(raw, value, contract.Decode[CatalogRuleIndex]); err != nil {
 				return err
 			}
@@ -383,8 +407,8 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "rules")
 	}
 
-	if raw, present := object["textProvider"]; present {
-		if err := (func(raw json.RawMessage, value **CatalogPluginIndex) error {
+	if raw, present := object.Lookup("textProvider"); present {
+		if err := (func(raw contract.Value, value **CatalogPluginIndex) error {
 			return contract.Nullable(raw, value, contract.Decode[CatalogPluginIndex])
 		})(raw, &decoded.TextProvider.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "textProvider", err)
@@ -393,7 +417,7 @@ func (value *PluginSpec) UnmarshalJSON(raw []byte) error {
 		decoded.TextProvider.Present = true
 	}
 
-	*value = PluginSpec(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -404,20 +428,23 @@ type RuleSpec struct {
 }
 
 func (value *RuleSpec) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *RuleSpec) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire RuleSpec
-	var decoded wire
+	var decoded RuleSpec
 
 	if err := contract.Fields(object, "name", "phase"); err != nil {
 		return err
 	}
 
-	if raw, present := object["name"]; present {
-		if err := (func(raw json.RawMessage, value **string) error {
+	if raw, present := object.Lookup("name"); present {
+		if err := (func(raw contract.Value, value **string) error {
 			return contract.Nullable(raw, value, contract.Decode[string])
 		})(raw, &decoded.Name); err != nil {
 			return fmt.Errorf("field %q: %w", "name", err)
@@ -426,7 +453,7 @@ func (value *RuleSpec) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "name")
 	}
 
-	if raw, present := object["phase"]; present {
+	if raw, present := object.Lookup("phase"); present {
 		if err := (contract.Decode[ParsePhase])(raw, &decoded.Phase); err != nil {
 			return fmt.Errorf("field %q: %w", "phase", err)
 		}
@@ -434,7 +461,7 @@ func (value *RuleSpec) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "phase")
 	}
 
-	*value = RuleSpec(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -445,19 +472,22 @@ type GrammarConfiguration struct {
 }
 
 func (value *GrammarConfiguration) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *GrammarConfiguration) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire GrammarConfiguration
-	var decoded wire
+	var decoded GrammarConfiguration
 
 	if err := contract.Fields(object, "order", "plugins"); err != nil {
 		return err
 	}
 
-	if raw, present := object["order"]; present {
+	if raw, present := object.Lookup("order"); present {
 		if err := (contract.Decode[string])(raw, &decoded.Order); err != nil {
 			return fmt.Errorf("field %q: %w", "order", err)
 		}
@@ -465,8 +495,8 @@ func (value *GrammarConfiguration) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "order")
 	}
 
-	if raw, present := object["plugins"]; present {
-		if err := (func(raw json.RawMessage, value *[]PluginSelection) error {
+	if raw, present := object.Lookup("plugins"); present {
+		if err := (func(raw contract.Value, value *[]PluginSelection) error {
 			if err := contract.Array(raw, value, contract.Decode[PluginSelection]); err != nil {
 				return err
 			}
@@ -479,7 +509,7 @@ func (value *GrammarConfiguration) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "plugins")
 	}
 
-	*value = GrammarConfiguration(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -490,19 +520,22 @@ type PluginSelection struct {
 }
 
 func (value *PluginSelection) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *PluginSelection) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire PluginSelection
-	var decoded wire
+	var decoded PluginSelection
 
 	if err := contract.Fields(object, "plugin", "variant"); err != nil {
 		return err
 	}
 
-	if raw, present := object["plugin"]; present {
+	if raw, present := object.Lookup("plugin"); present {
 		if err := (contract.Decode[string])(raw, &decoded.Plugin); err != nil {
 			return fmt.Errorf("field %q: %w", "plugin", err)
 		}
@@ -510,8 +543,8 @@ func (value *PluginSelection) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "plugin")
 	}
 
-	if raw, present := object["variant"]; present {
-		if err := (func(raw json.RawMessage, value **string) error {
+	if raw, present := object.Lookup("variant"); present {
+		if err := (func(raw contract.Value, value **string) error {
 			return contract.Nullable(raw, value, contract.Decode[string])
 		})(raw, &decoded.Variant.Value); err != nil {
 			return fmt.Errorf("field %q: %w", "variant", err)
@@ -520,7 +553,7 @@ func (value *PluginSelection) UnmarshalJSON(raw []byte) error {
 		decoded.Variant.Present = true
 	}
 
-	*value = PluginSelection(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -531,20 +564,23 @@ type SyntaxRecords struct {
 }
 
 func (value *SyntaxRecords) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *SyntaxRecords) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire SyntaxRecords
-	var decoded wire
+	var decoded SyntaxRecords
 
 	if err := contract.Fields(object, "detached", "nodes"); err != nil {
 		return err
 	}
 
-	if raw, present := object["detached"]; present {
-		if err := (func(raw json.RawMessage, value *[]SyntaxMarker) error {
+	if raw, present := object.Lookup("detached"); present {
+		if err := (func(raw contract.Value, value *[]SyntaxMarker) error {
 			if err := contract.Array(raw, value, contract.Decode[SyntaxMarker]); err != nil {
 				return err
 			}
@@ -557,9 +593,9 @@ func (value *SyntaxRecords) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "detached")
 	}
 
-	if raw, present := object["nodes"]; present {
-		if err := (func(raw json.RawMessage, value *[]*SourceSyntax) error {
-			if err := contract.Array(raw, value, func(raw json.RawMessage, value **SourceSyntax) error {
+	if raw, present := object.Lookup("nodes"); present {
+		if err := (func(raw contract.Value, value *[]*SourceSyntax) error {
+			if err := contract.Array(raw, value, func(raw contract.Value, value **SourceSyntax) error {
 				return contract.Nullable(raw, value, contract.Decode[SourceSyntax])
 			}); err != nil {
 				return err
@@ -573,7 +609,7 @@ func (value *SyntaxRecords) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "nodes")
 	}
 
-	*value = SyntaxRecords(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -584,20 +620,23 @@ type SourceSyntax struct {
 }
 
 func (value *SourceSyntax) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *SourceSyntax) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire SourceSyntax
-	var decoded wire
+	var decoded SourceSyntax
 
 	if err := contract.Fields(object, "content", "markers"); err != nil {
 		return err
 	}
 
-	if raw, present := object["content"]; present {
-		if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+	if raw, present := object.Lookup("content"); present {
+		if err := (func(raw contract.Value, value *[]SyntaxSpan) error {
 			if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
 				return err
 			}
@@ -610,8 +649,8 @@ func (value *SourceSyntax) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "content")
 	}
 
-	if raw, present := object["markers"]; present {
-		if err := (func(raw json.RawMessage, value *[]SyntaxMarker) error {
+	if raw, present := object.Lookup("markers"); present {
+		if err := (func(raw contract.Value, value *[]SyntaxMarker) error {
 			if err := contract.Array(raw, value, contract.Decode[SyntaxMarker]); err != nil {
 				return err
 			}
@@ -624,7 +663,7 @@ func (value *SourceSyntax) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "markers")
 	}
 
-	*value = SourceSyntax(decoded)
+	*value = decoded
 	return nil
 }
 
@@ -665,13 +704,18 @@ type SyntaxMarkerDefinition struct {
 }
 
 func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *SyntaxMarker) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
 	var tag string
-	if err := contract.Decode(object["kind"], &tag); err != nil {
+	tagValue, _ := object.Lookup("kind")
+	if err := contract.Decode(tagValue, &tag); err != nil {
 		return err
 	}
 
@@ -683,8 +727,8 @@ func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
 			return err
 		}
 
-		if raw, present := object["spans"]; present {
-			if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+		if raw, present := object.Lookup("spans"); present {
+			if err := (func(raw contract.Value, value *[]SyntaxSpan) error {
 				if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
 					return err
 				}
@@ -707,8 +751,8 @@ func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
 			return err
 		}
 
-		if raw, present := object["spans"]; present {
-			if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+		if raw, present := object.Lookup("spans"); present {
+			if err := (func(raw contract.Value, value *[]SyntaxSpan) error {
 				if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
 					return err
 				}
@@ -731,8 +775,8 @@ func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
 			return err
 		}
 
-		if raw, present := object["columns"]; present {
-			if err := (func(raw json.RawMessage, value *uint32) error {
+		if raw, present := object.Lookup("columns"); present {
+			if err := (func(raw contract.Value, value *uint32) error {
 				if err := contract.Decode(raw, value); err != nil {
 					return err
 				}
@@ -749,8 +793,8 @@ func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
 			return fmt.Errorf("missing required field %q", "columns")
 		}
 
-		if raw, present := object["spans"]; present {
-			if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+		if raw, present := object.Lookup("spans"); present {
+			if err := (func(raw contract.Value, value *[]SyntaxSpan) error {
 				if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
 					return err
 				}
@@ -763,7 +807,7 @@ func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
 			return fmt.Errorf("missing required field %q", "spans")
 		}
 
-		if raw, present := object["text"]; present {
+		if raw, present := object.Lookup("text"); present {
 			if err := (contract.Decode[string])(raw, &decoded.Text); err != nil {
 				return fmt.Errorf("field %q: %w", "text", err)
 			}
@@ -781,8 +825,8 @@ func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
 			return err
 		}
 
-		if raw, present := object["spans"]; present {
-			if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+		if raw, present := object.Lookup("spans"); present {
+			if err := (func(raw contract.Value, value *[]SyntaxSpan) error {
 				if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
 					return err
 				}
@@ -805,8 +849,8 @@ func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
 			return err
 		}
 
-		if raw, present := object["spans"]; present {
-			if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+		if raw, present := object.Lookup("spans"); present {
+			if err := (func(raw contract.Value, value *[]SyntaxSpan) error {
 				if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
 					return err
 				}
@@ -829,8 +873,8 @@ func (value *SyntaxMarker) UnmarshalJSON(raw []byte) error {
 			return err
 		}
 
-		if raw, present := object["spans"]; present {
-			if err := (func(raw json.RawMessage, value *[]SyntaxSpan) error {
+		if raw, present := object.Lookup("spans"); present {
+			if err := (func(raw contract.Value, value *[]SyntaxSpan) error {
 				if err := contract.Array(raw, value, contract.Decode[SyntaxSpan]); err != nil {
 					return err
 				}
@@ -945,20 +989,23 @@ type SyntaxSpan struct {
 }
 
 func (value *SyntaxSpan) UnmarshalJSON(raw []byte) error {
+	return value.DecodeContract(contract.JSON(raw))
+}
+
+func (value *SyntaxSpan) DecodeContract(raw contract.Value) error {
 	object, err := contract.Object(raw)
 	if err != nil {
 		return err
 	}
 
-	type wire SyntaxSpan
-	var decoded wire
+	var decoded SyntaxSpan
 
 	if err := contract.Fields(object, "end", "start"); err != nil {
 		return err
 	}
 
-	if raw, present := object["end"]; present {
-		if err := (func(raw json.RawMessage, value *uint32) error {
+	if raw, present := object.Lookup("end"); present {
+		if err := (func(raw contract.Value, value *uint32) error {
 			if err := contract.Decode(raw, value); err != nil {
 				return err
 			}
@@ -975,8 +1022,8 @@ func (value *SyntaxSpan) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "end")
 	}
 
-	if raw, present := object["start"]; present {
-		if err := (func(raw json.RawMessage, value *uint32) error {
+	if raw, present := object.Lookup("start"); present {
+		if err := (func(raw contract.Value, value *uint32) error {
 			if err := contract.Decode(raw, value); err != nil {
 				return err
 			}
@@ -993,6 +1040,6 @@ func (value *SyntaxSpan) UnmarshalJSON(raw []byte) error {
 		return fmt.Errorf("missing required field %q", "start")
 	}
 
-	*value = SyntaxSpan(decoded)
+	*value = decoded
 	return nil
 }

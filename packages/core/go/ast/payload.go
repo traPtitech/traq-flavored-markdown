@@ -3,7 +3,6 @@ package ast
 import (
 	"encoding/binary"
 	"math"
-	"slices"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 )
@@ -18,7 +17,7 @@ type payloadBudget struct {
 
 func (b *payloadBudget) charge(n int) error {
 	if n > b.maximum-b.used {
-		return limit("$", "payload_bytes", b.maximum, uint64(b.used)+uint64(n))
+		return limit(".data", "payload_bytes", b.maximum, uint64(b.used)+uint64(n))
 	}
 
 	b.used += n
@@ -42,7 +41,7 @@ func (f field) read(r *contract.BinaryReader, budget *payloadBudget) any {
 
 	switch f.kind {
 	case "uint":
-		return r.Uint()
+		return float64(r.Uint())
 	case "boolean":
 		return r.Bool()
 	case "string":
@@ -53,7 +52,12 @@ func (f field) read(r *contract.BinaryReader, budget *payloadBudget) any {
 		return s
 	case "float":
 		if b := r.Take(8); b != nil {
-			return math.Float64frombits(binary.LittleEndian.Uint64(b))
+			number := math.Float64frombits(binary.LittleEndian.Uint64(b))
+			if math.IsNaN(number) || math.IsInf(number, 0) {
+				break
+			}
+
+			return number
 		}
 	case "literal":
 		budget.expand(r, len(f.literal))
@@ -63,16 +67,16 @@ func (f field) read(r *contract.BinaryReader, budget *payloadBudget) any {
 			r.Err = malformed
 			return nil
 		}
-		data := make(map[string]any, len(f.members))
+		values := make([]any, len(f.members))
 
-		for _, m := range f.members {
-			data[m.name] = m.read(r, budget)
+		for i, member := range f.members {
+			values[i] = member.read(r, budget)
 			if r.Err != nil {
 				return nil
 			}
 		}
 
-		return data
+		return &contract.ObjectFields{Index: f.index, Values: values}
 	case "nullable":
 		if r.Bool() {
 			return f.members[0].read(r, budget)
@@ -101,7 +105,7 @@ func (f field) read(r *contract.BinaryReader, budget *payloadBudget) any {
 		return items
 	case "variants", "choice":
 		id := r.Uint()
-		if uint64(id) >= uint64(len(f.variants)) {
+		if uint64(id) >= uint64(len(f.index)) {
 			break
 		}
 
@@ -175,13 +179,13 @@ func (f field) write(out []byte, v any, budget *payloadBudget) ([]byte, error) {
 
 		return out, nil
 	case "object":
-		obj, ok := v.(map[string]any)
-		if !ok || len(obj) != len(f.members) {
+		object, ok := v.(*contract.ObjectFields)
+		if !ok || len(object.Values) != len(f.members) {
 			break
 		}
 
 		for _, m := range f.members {
-			value, ok := obj[m.name]
+			value, ok := object.Lookup(m.name)
 			if !ok {
 				return nil, malformed
 			}
@@ -197,12 +201,17 @@ func (f field) write(out []byte, v any, budget *payloadBudget) ([]byte, error) {
 	case "variants", "choice":
 		tag, ok := v.(string)
 		if f.kind == "choice" {
-			obj, _ := v.(map[string]any)
-			tag, ok = obj[f.discriminator].(string)
+			object, isObject := v.(*contract.ObjectFields)
+			if !isObject {
+				return nil, malformed
+			}
+
+			value, _ := object.Lookup(f.discriminator)
+			tag, ok = value.(string)
 		}
 
-		index := slices.Index(f.variants, tag)
-		if !ok || index < 0 {
+		index, found := f.index[tag]
+		if !ok || !found {
 			break
 		}
 

@@ -1,5 +1,10 @@
-import { documentLimits } from '@traq-flavored-markdown/core'
-import { ByteBudget } from '@traq-flavored-markdown/core/validation'
+import { type SourceText, documentLimits } from '@traq-flavored-markdown/core'
+import {
+  ByteBudget,
+  utf8ByteLength
+} from '@traq-flavored-markdown/core/validation'
+
+import { MarkdownError } from '../errors.js'
 
 export function invalid(): never {
   throw new TypeError('Invalid TFMB document')
@@ -11,25 +16,40 @@ export const decoder = new TextDecoder('utf-8', {
 })
 const encoder = new TextEncoder()
 
+function writeUtf8(value: string, destination: Uint8Array<ArrayBuffer>) {
+  const { read, written } = encoder.encodeInto(value, destination)
+  if (read !== value.length || written !== destination.length) invalid()
+}
+
 export class Reader {
-  offset = 0
+  private offset = 0
+  private end: number
+  private view?: DataView
+
   constructor(
-    readonly bytes: Uint8Array,
+    private readonly bytes: Uint8Array,
     private readonly budget = new ByteBudget(
       documentLimits.payloadBytes,
       invalid
     )
-  ) {}
+  ) {
+    this.end = bytes.length
+  }
 
-  take(n: number) {
+  limitTo(end: number) {
+    if (end < this.offset || end > this.bytes.length) return invalid()
+    this.end = end
+  }
+
+  private advance(length: number) {
     const start = this.offset
-    if (n < 0 || n > this.bytes.length - start) return invalid()
-    this.offset += n
-    return this.bytes.subarray(start, start + n)
+    if (length > this.end - start) return invalid()
+    this.offset += length
+    return start
   }
 
   byte() {
-    return this.bytes[this.offset++] ?? invalid()
+    return this.bytes[this.advance(1)]!
   }
 
   boolean() {
@@ -52,18 +72,22 @@ export class Reader {
   }
 
   float() {
-    const data = this.take(8)
-    const value = new DataView(data.buffer, data.byteOffset, 8).getFloat64(
-      0,
-      true
-    )
+    const start = this.advance(8)
+    const { buffer, byteOffset, byteLength } = this.bytes
+    this.view ??= new DataView(buffer, byteOffset, byteLength)
+    const value = this.view.getFloat64(start, true)
 
     return Number.isFinite(value) ? value : invalid()
   }
 
-  array<T>(item: () => T) {
+  arrayLength() {
     const count = this.uint()
     this.budget.reserve(count)
+    return count
+  }
+
+  array<T>(item: () => T) {
+    const count = this.arrayLength()
     const items: T[] = []
 
     for (let i = 0; i < count; i++) items.push(item())
@@ -74,29 +98,44 @@ export class Reader {
   string() {
     const length = this.uint()
     this.budget.reserve(length)
-    return decoder.decode(this.take(length))
+    const start = this.advance(length)
+    return decoder.decode(this.bytes.subarray(start, this.offset))
   }
 
   finish() {
-    if (this.offset !== this.bytes.length) invalid()
+    if (this.offset !== this.end) invalid()
   }
 }
 
 export class Writer {
-  bytes: Uint8Array
+  bytes: Uint8Array<ArrayBuffer>
+  view: DataView<ArrayBuffer>
+
   constructor(
     public offset: number,
     readonly limit: number,
     readonly payload: ByteBudget
   ) {
-    if (offset > limit) throw new RangeError('input_bytes')
+    this.checkCapacity(offset)
     this.bytes = new Uint8Array(Math.min(limit, offset + 256))
+    this.view = new DataView(this.bytes.buffer)
+  }
+
+  private checkCapacity(required: number) {
+    if (required > this.limit) {
+      throw new MarkdownError({
+        code: 'resource_limit',
+        resource: 'input_bytes',
+        limit: this.limit,
+        message: 'input_bytes limit exceeded'
+      })
+    }
   }
 
   reserve(n: number) {
     const start = this.offset
     const end = start + n
-    if (end > this.limit) throw new RangeError('input_bytes')
+    this.checkCapacity(end)
 
     if (end > this.bytes.length) {
       const next = new Uint8Array(
@@ -105,6 +144,7 @@ export class Writer {
 
       next.set(this.bytes)
       this.bytes = next
+      this.view = new DataView(next.buffer)
     }
 
     this.offset = end
@@ -130,18 +170,27 @@ export class Writer {
   float(value: number) {
     if (!Number.isFinite(value)) invalid()
     const at = this.reserve(8)
-    new DataView(this.bytes.buffer).setFloat64(at, value, true)
-  }
-
-  append(data: Uint8Array) {
-    const at = this.reserve(data.length)
-    this.bytes.set(data, at)
+    this.view.setFloat64(at, value, true)
   }
 
   string(value: string) {
-    const data = encoder.encode(value)
-    this.payload.reserve(data.length)
-    this.uint(data.length)
-    this.append(data)
+    const length = utf8ByteLength(value)
+    this.payload.reserve(length)
+    this.uint(length)
+    const start = this.reserve(length)
+    writeUtf8(value, this.bytes.subarray(start, this.offset))
+  }
+
+  // The request cache retains the frame, so keep exactly its encoded length.
+  finishWithSource(source: SourceText): Uint8Array<ArrayBuffer> {
+    const length = this.offset + source.byteLength
+    this.checkCapacity(length)
+
+    const frame =
+      length === this.bytes.length ? this.bytes : new Uint8Array(length)
+    if (frame !== this.bytes) frame.set(this.bytes.subarray(0, this.offset))
+
+    writeUtf8(source.text, frame.subarray(this.offset))
+    return frame
   }
 }

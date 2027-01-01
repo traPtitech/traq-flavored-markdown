@@ -68,7 +68,7 @@ fn rejects_empty_binary_field_names() {
             "type": "object", "additionalProperties": false,
             "required": [""], "properties": {"": {"type": "string"}}
         }),
-        "empty binary field name",
+        "empty field name",
     );
 }
 

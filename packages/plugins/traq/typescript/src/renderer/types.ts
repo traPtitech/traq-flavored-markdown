@@ -1,3 +1,4 @@
+import type { UrlPolicy } from '@traq-flavored-markdown/core/html'
 import type { Attributes } from '@traq-flavored-markdown/core/renderer'
 import type {
   Reference,
@@ -27,10 +28,10 @@ export type StampResolver = (
 
 /** Ports supply display data; application state and routing stay with the caller. */
 export interface TraqHtmlOptions {
-  resolveReference?: ReferenceResolver
-  resolveStamp?: StampResolver
-  validateLink?(destination: string): boolean
+  resolveReference?: ReferenceResolver | undefined
+  resolveStamp?: StampResolver | undefined
+  validateLink?: UrlPolicy | undefined
   linkAttributes?: Attributes
-  validateStampImage?(destination: string): boolean
+  validateStampImage?: UrlPolicy | undefined
   xhtmlOut?: boolean
 }

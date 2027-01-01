@@ -93,7 +93,7 @@ managed source files, so generation and stale-output checks use the same plan.
 
 TypeScript codecs use `createDocument({ input, schema, limits })` from the core
 SPI to validate spans, payloads and tree structure and own an immutable snapshot.
-Parsing and processing return a typed view. Calling `schema.validate(document)`
+Parsing and processing return a typed view. Calling `document.withSchema(schema)`
 checks that snapshot against another set of definitions and preserves node
 identity and syntax records. Each view retains its own validation result.
 Custom node declarations supply roles for parent constraints. A node with
@@ -149,6 +149,10 @@ Return engine errors in the shared JSON envelope. Release native resources
 in `close()` and clean up partially opened handles if the factory fails.
 If a factory closes its parent before returning a backend, the SDK closes
 the returned backend and fails the operation with `IllegalStateException`.
+During shutdown, the owner detaches its child list before closing backends.
+A backend can close a sibling while the owner continues releasing the
+remaining children. The first release failure retains later failures as
+suppressed exceptions.
 
 - For native outputs, implement `GrammarBackend.prepare(options)`. The SDK
   supplies the selected document and syntax flags and ordered jobs once.
@@ -198,6 +202,14 @@ concrete functions when binding these roles. The SDK generator reads the
 roles and document mode names from `projection.json`. Wasm assembly checks
 the runtime's declared processing operations against the SDK roles.
 
+The [ABI model](../../../tools/contracts/model/abi.ts) selects the exports
+and schemas for each protocol. The parser includes memory and metadata
+exports. The processing extension uses the exports named by its operations.
+The [traQ processing contract](../../runtimes/traq/scripts/processing-contract.ts)
+checks the `jobs` fields and projection results during binding generation and
+Wasm assembly. Text projections contribute to the extension ID and use the
+host's built-in string type.
+
 TypeScript and Go check extension descriptors against those roles when
 preparing outputs. The native Kotlin backend manages its own handles and
 uses the shared document modes when serializing projection requests.
@@ -211,6 +223,14 @@ Go binding use the generated descriptors. Each reply contains either `ok` or
 `nodePath` is a sequence of zero-based child indices, independent of payload
 fields. The public operation identifies the caller's entry point, with the
 underlying runtime operation preserved in the cause when it differs.
+
+For an outgoing document with an unsupported kind or an incompatible payload,
+use `nodePath` to locate the node across SDKs and `span` for the original UTF-8
+byte range. The local `path` identifies the field in the host representation.
+For example, a second child of the second root may have `nodePath = [1, 1]`
+and a payload path of `$.children[1].children[1].data` in TypeScript.
+Go and Kotlin identify the corresponding flat record by its preorder index.
+The processor remains available after the caller corrects the document.
 
 Every `resource_limit` reports a nonempty `resource` and a numeric `limit`.
 A measured `actual` is optional because a reader can stop before scanning an
@@ -233,7 +253,7 @@ artifact exporters include the same `documentFormat` for host code generation
 and contract identity.
 
 The [shared document codec](../../protocol/crates/wire/src/document.rs) checks
-record offsets, flags, tree shape and byte limits. The [traQ payload codec](../../runtimes/traq/crates/wire/src/binary/payload.rs)
+record offsets, flags, tree shape and byte limits. The [traQ payload codec](../../runtimes/traq/crates/processing-service/src/binary/payload.rs)
 maps the kind index to a concrete node and selects source-backed text.
 
 The parser contract carries the numeric values for document and inline parsing.
@@ -280,8 +300,14 @@ and extraction retain a snapshot of their options. A standalone instance
 is allocated on the first direct call. The Go binding serializes calls to a
 session and runs host callbacks after releasing its lock.
 
-Disposal closes all owned sessions and can be repeated. Host documents and
-results outlive the runtime. Domain errors leave the session reusable. A trap
+Disposal closes all owned sessions and can be repeated. Closing a grammar
+invalidates its parsers. Closing the runtime also invalidates standalone
+processors. In TypeScript, disposing an individual parser or processor
+detaches its output plan and callbacks before releasing its native resources.
+A host transform that has already started can finish with its owned data.
+Host documents and results outlive the runtime.
+
+Domain errors leave the session reusable. A trap
 is reported to the caller. The next request creates a fresh instance and
 restores the configuration. An invalid envelope, frame, or projection count
 closes the affected session. Extension decoders run on owned results after
@@ -326,13 +352,39 @@ For TFMB frames, the runtime's `sourceText` metadata identifies a node kind
 and string field that may borrow the original text. SDKs validate this
 mapping against the advertised layout and read flagged values using the
 node's byte span.
-Reference embedding checks all candidate spans and original text before any
-lookup callback runs, then applies disjoint source edits.
 
-Transport limits and document limits are distinct: the Wasm input buffer accepts
-1 MiB of request JSON, while source text is limited to 64 KiB. Documents also
-bound payload bytes, nodes, and nesting. Output and parser work are bounded
-independently. Generated artifact metadata records the applicable limits.
+Reference embedding validates the source and all
+[prefix entries](../../runtimes/traq/binary.md#reference-embedding)
+before invoking the resolver. It tries each target's lookups in order
+until one succeeds, then applies the disjoint edits to the original source.
+
+The Wasm input buffer accepts 1 MiB of request JSON. Output and parser work
+have independent budgets. The [document fixtures](../../../tests/fixtures/document-limits.json)
+exercise the inclusive boundaries of the four document resources.
+
+| Resource        | Default maximum | Measurement                                                              |
+| --------------- | --------------: | ------------------------------------------------------------------------ |
+| `source_bytes`  |          65,536 | UTF-8 bytes in the entire source                                         |
+| `payload_bytes` |       8,388,608 | Cumulative UTF-8 bytes in dynamic strings plus one unit per list element |
+| `nodes`         |          16,384 | All roots and descendants                                                |
+| `depth`         |              64 | Root depth is one, empty document depth is zero                          |
+
+A string borrowed from the source counts towards the payload budget too.
+Typed payloads and binary layouts distinguish dynamic strings from fixed
+enum values and tags. Generated TypeScript validators preserve this distinction
+through nested records, arrays, nullable fields and tagged unions. Unknown
+nodes and arbitrary predicates use the generic JSON budget, which counts
+every string. Switching schemas updates the byte count for the new view
+while preserving the underlying nodes.
+
+A limit error reports the resource and limit. Its `actual` value, when
+available, measures usage at the point of failure. A node-specific failure
+includes zero-based child indices and the source byte range. Header checks
+and checks against cached totals apply to the whole document. A tree that
+reserves a sibling list attributes excess nodes to the parent, while an
+incremental builder identifies the node that exceeded the limit.
+
+Generated artifact metadata records the applicable limits.
 TypeScript request encoding checks plain data properties, Unicode, nesting, and
 the encoded byte budget before allocating the Wasm input. It does not invoke
 application getters or serialization hooks. Rejected requests retain their typed

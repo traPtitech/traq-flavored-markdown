@@ -1,3 +1,4 @@
+import type { UrlPolicy } from '@traq-flavored-markdown/core/html'
 import type {
   Attributes,
   HtmlContent,
@@ -16,15 +17,17 @@ export type ResolvedOptions<K extends keyof CommonMarkHtmlOptions> = {
 }
 
 export interface CommonMarkHtmlOptions {
-  validateLink?: ((destination: string) => boolean) | undefined
-  validateImage?: ((destination: string) => boolean) | undefined
+  validateLink?: UrlPolicy | undefined
+  validateImage?: UrlPolicy | undefined
   imageLinkLabel?: string
   breaks?: boolean | undefined
   rawHtml?: 'passthrough' | 'escape' | undefined
   xhtmlOut?: boolean | undefined
 
   /** The handler owns the block and escapes plain strings. */
-  highlight?(code: string, language: string): HighlightResult | undefined
+  highlight?:
+    | ((code: string, language: string) => HighlightResult | undefined)
+    | undefined
 
   linkAttributes?: Attributes
 

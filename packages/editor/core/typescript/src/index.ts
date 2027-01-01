@@ -1,9 +1,6 @@
 export * from './analysis.js'
-export {
-  createTextProjection,
-  type StoredPart,
-  type TextProjection
-} from './projection.js'
+export type * from './analysis/model.js'
+export { createTextProjection, type TextProjection } from './projection.js'
 export {
   assertEditorRange,
   isEditorRange,
@@ -41,6 +38,8 @@ export {
   partsToProjectedText,
   partsToDisplayText,
   type InputPart,
+  type InsertionPart,
+  type StoredPart,
   type EditorReferences,
   type ReferenceCodec,
   type ReferenceMatch,

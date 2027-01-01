@@ -1,5 +1,5 @@
 use markdown_commonmark_contracts::{Link, LinkDestinationKind, LinkForm, Text};
-use markdown_extensions_syntax::linkify::Syntax;
+use markdown_extensions_syntax::linkify::{self, TldPattern};
 use markdown_parser::{GrammarBuilder, ParseError, ParseLimits, ParseResource, Parser};
 
 fn commonmark() -> GrammarBuilder {
@@ -11,8 +11,8 @@ fn commonmark() -> GrammarBuilder {
 
 fn parser() -> Parser {
     let mut builder = commonmark();
-    let linkify = Syntax::with_bare_domains(&["co", "com"]);
-    builder.add(&linkify.plugin).unwrap();
+    let linkify = linkify::with_tld_pattern(TldPattern::from_tlds(["co", "com"]));
+    builder.add(&linkify).unwrap();
     builder.build_parser().unwrap()
 }
 
@@ -21,7 +21,11 @@ fn assert_literal(parser: &Parser, source: &str) {
     let mut nodes = parsed.document().children();
     let node = nodes.next().unwrap();
 
-    assert_eq!(node.payload::<Text>().unwrap().value, source);
+    assert_eq!(
+        node.payload::<Text>().map(|text| text.value.as_str()),
+        Some(source),
+        "{source:?}"
+    );
     assert_eq!(&source[node.span().start..node.span().end], source);
     assert!(nodes.next().is_none());
     assert!(
@@ -162,4 +166,52 @@ fn linkify_preserves_source_spans_and_prefers_the_complete_tld() {
     assert_example_link(&parser, "https://example.com", Linkify, Absolute);
     assert_example_link(&parser, "//Example.COM", Autolink, SchemeRelative);
     assert_example_link(&parser, "Example.COM", Linkify, BareDomain);
+}
+
+#[test]
+fn scheme_and_port_boundaries_agree_across_linkify_paths() {
+    let parser = parser();
+
+    for source in [
+        "xhttps://example.com",
+        "+http://example.com",
+        "a//example.com",
+        "https://example.com:65536",
+        "//example.com:65536",
+        "<//example.com:65536>",
+    ] {
+        assert_literal(&parser, source);
+    }
+
+    for source in [
+        "https://example.com:65535",
+        "//example.com:65535",
+        "example.com:65535",
+        "<//example.com:65535>",
+    ] {
+        let document = parser.parse_inline(source).unwrap();
+        let node = document.children().next().unwrap();
+        let link = node.payload::<Link>().unwrap();
+
+        assert_eq!(
+            link.destination.url, "https://example.com:65535",
+            "{source}"
+        );
+        assert_eq!(node.span().end, source.len());
+    }
+}
+
+#[test]
+fn commonmark_schemes_take_precedence_over_angle_domain_ports() {
+    let commonmark = commonmark().build_parser().unwrap();
+
+    for parser in [commonmark, parser()] {
+        let source = "<example.com:65536>";
+        let document = parser.parse_inline(source).unwrap();
+        let node = document.children().next().unwrap();
+        let link = node.payload::<Link>().unwrap();
+
+        assert_eq!(link.destination.kind, LinkDestinationKind::Absolute);
+        assert_eq!(link.destination.url, "example.com:65536");
+    }
 }

@@ -6,17 +6,20 @@ import (
 	"slices"
 )
 
-func (table recordTable) nodeError(id int, err error) error {
-	return atNode(err, id, func(i int) int { return table[i].end })
-}
-
-// Node binding reports field suffixes; format the flat index only on failure.
-func (table recordTable) bindingError(id int, err error) error {
-	if detail, ok := err.(*ValidationError); ok {
-		detail.Path = fmt.Sprintf("$.nodes[%d]%s", id, detail.Path)
+// A decoder can fail before the current record has been appended.
+func (table recordTable) nodeError(id int, span Span, err error) error {
+	detail, ok := err.(*ValidationError)
+	if !ok {
+		return err
 	}
 
-	return table.nodeError(id, err)
+	detail.Path = fmt.Sprintf("$.nodes[%d]%s", id, detail.Path)
+
+	if detail.Span == nil {
+		detail.Span = &span
+	}
+
+	return atNode(detail, id, func(i int) int { return table[i].end })
 }
 
 // Bindings are per host. The checked preorder table can be shared by multiple
@@ -42,7 +45,7 @@ func (table recordTable) bindChildren(factory func(string) Payload, types []refl
 		node := table[id]
 		payload, err := table.bindNode(factory, node, "")
 		if err != nil {
-			return nil, table.bindingError(id, err)
+			return nil, table.nodeError(id, node.span, err)
 		}
 
 		types[id] = reflect.TypeOf(payload.data)
@@ -53,7 +56,7 @@ func (table recordTable) bindChildren(factory func(string) Payload, types []refl
 
 		shape, err := node.shape(payload, children, "")
 		if err != nil {
-			return nil, table.bindingError(id, err)
+			return nil, table.nodeError(id, node.span, err)
 		}
 
 		if node.parent >= 0 {
@@ -76,7 +79,7 @@ func (table recordTable) bindNode(factory func(string) Payload, node record, pat
 	}
 
 	if err := node.data.decode(payload); err != nil {
-		return boundPayload{}, invalid(path+".data", err.Error())
+		return boundPayload{}, &ValidationError{Path: path + ".data", Message: err.Error(), cause: err}
 	}
 
 	if named, ok := payload.(interface{ NodeKind() string }); ok && named.NodeKind() != kind {

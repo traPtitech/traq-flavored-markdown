@@ -1,7 +1,9 @@
 import type { Node } from '@tiptap/pm/model'
-import { assertEditorRange } from '@traq-flavored-markdown/editor-core'
-
-import type { EditorRange, ProjectedRange } from '../../types.js'
+import {
+  type EditorRange,
+  type ProjectedRange,
+  assertEditorRange
+} from '@traq-flavored-markdown/editor-core'
 
 declare const documentPosition: unique symbol
 export type DocumentPosition = number & { readonly [documentPosition]: true }

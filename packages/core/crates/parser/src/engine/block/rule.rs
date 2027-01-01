@@ -5,7 +5,7 @@ use std::sync::Arc;
 type ParseRule =
     dyn Fn(&BlockInput<'_>, &mut Budget) -> Result<Option<BlockStart>, ParseError> + Send + Sync;
 
-type ProbeRule = dyn Fn(&BlockProbe<'_>) -> bool + Send + Sync;
+pub(super) type ProbeRule = dyn Fn(&mut BlockProbe<'_>) -> Result<bool, ParseError> + Send + Sync;
 
 #[derive(Clone)]
 pub struct BlockDefinition {
@@ -55,10 +55,20 @@ impl BlockRule {
         self.implementation().fallback
     }
 
+    /// Register a predicate that only needs the candidate line.
+    #[must_use]
+    pub fn interrupts_line<F>(self, predicate: F) -> Self
+    where
+        F: Fn(&str) -> bool + Send + Sync + 'static,
+    {
+        self.interrupts(move |probe| Ok(predicate(probe.line())))
+    }
+
+    /// Inspect the caller's context or look ahead to the next confirmed line.
     #[must_use]
     pub fn interrupts<F>(mut self, probe: F) -> Self
     where
-        F: Fn(&BlockProbe<'_>) -> bool + Send + Sync + 'static,
+        F: Fn(&mut BlockProbe<'_>) -> Result<bool, ParseError> + Send + Sync + 'static,
     {
         self.implementation_mut().interrupt = Some(Arc::new(probe));
         self
@@ -72,11 +82,8 @@ impl BlockRule {
         (self.implementation().parse)(input, budget)
     }
 
-    pub(super) fn can_interrupt(&self, probe: &BlockProbe<'_>) -> bool {
-        self.implementation()
-            .interrupt
-            .as_ref()
-            .is_some_and(|interrupt| interrupt(probe))
+    pub(super) fn probe(&self) -> Option<&ProbeRule> {
+        self.implementation().interrupt.as_deref()
     }
 }
 
@@ -87,15 +94,10 @@ mod tests {
     #[test]
     fn changing_the_probe_preserves_the_shared_rule_snapshot() {
         let original = BlockRule::new(|_, _| Ok(None));
-        let modified = original.clone().interrupts(|_| true);
-        let probe = BlockProbe {
-            line: "x",
-            next: None,
-            context: &(),
-        };
+        let modified = original.clone().interrupts_line(|_| true);
 
-        assert!(!original.can_interrupt(&probe));
-        assert!(modified.can_interrupt(&probe));
+        assert!(original.probe().is_none());
+        assert!(modified.probe().is_some());
         assert!(!original.same(&modified));
     }
 }

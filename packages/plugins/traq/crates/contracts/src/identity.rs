@@ -13,30 +13,29 @@ impl ReferenceId {
             41 | 45 => value.strip_prefix("urn:uuid:")?,
             _ => return None,
         };
-        if value.len() != 32 && !Self::is_hyphenated(value) {
-            return None;
-        }
 
-        let mut digits = value.bytes().filter(|byte| *byte != b'-');
+        let hyphenated = value.len() == 36;
+        let mut digits = value.bytes();
         let mut bytes = [0; 16];
 
-        for byte in &mut bytes {
+        for (index, byte) in bytes.iter_mut().enumerate() {
+            if hyphenated && [4, 6, 8, 10].contains(&index) && digits.next()? != b'-' {
+                return None;
+            }
+
             *byte = hex(digits.next()?)? << 4 | hex(digits.next()?)?;
         }
 
-        digits.next().is_none().then_some(Self(bytes))
+        Some(Self(bytes))
     }
 
     /// URL paths accept the exact hyphenated shape, including uppercase hex.
-    pub fn is_hyphenated(value: &str) -> bool {
-        value.len() == 36
-            && value.bytes().enumerate().all(|(index, byte)| {
-                if [8, 13, 18, 23].contains(&index) {
-                    byte == b'-'
-                } else {
-                    byte.is_ascii_hexdigit()
-                }
-            })
+    pub fn parse_hyphenated(value: &str) -> Option<Self> {
+        if value.len() != 36 {
+            return None;
+        }
+
+        Self::parse(value)
     }
 }
 

@@ -1,22 +1,11 @@
-import {
-  type RenderHandlers,
-  type RenderPlugin,
-  createRenderer
-} from '@traq-flavored-markdown/core/renderer'
-import { createHtmlPlugin as createCommonmark } from '@traq-flavored-markdown/plugin-commonmark/renderer'
-import { createHtmlPlugin as createExtensions } from '@traq-flavored-markdown/plugin-extensions/renderer'
-import { createHtmlPlugin as createTraq } from '@traq-flavored-markdown/plugin-traq/renderer'
+import { createRenderer } from '@traq-flavored-markdown/core/renderer'
 
-import { definitions } from '../nodes.js'
-import {
-  type HtmlRendererOptions,
-  type MessageRendererOptions,
-  type ResolvedOptions,
-  type SynchronousSerializer,
-  resolveOptions
+import type {
+  HtmlRendererOptions,
+  MessageRendererOptions,
+  SynchronousSerializer
 } from '../profile/options.js'
-import { configureCondensed } from '../views/condensed.js'
-import { configureSpacing } from '../views/spacing.js'
+import { createProfile } from '../profile/plugins.js'
 import { MessageRenderers, htmlRenderer, renderInput } from './message.js'
 import type { HtmlRenderer } from './types.js'
 
@@ -25,7 +14,11 @@ export type {
   MessageRendererOptions,
   SynchronousSerializer
 } from '../profile/options.js'
-export { html, defineRenderPlugin } from '@traq-flavored-markdown/core/renderer'
+export {
+  html,
+  defineRenderPlugin,
+  RenderSession
+} from '@traq-flavored-markdown/core/renderer'
 export type {
   Attributes,
   Html,
@@ -35,51 +28,24 @@ export type {
   RenderHandlers,
   RenderContext,
   RenderPlan,
+  RenderView,
+  RenderInput,
+  RenderChange,
   Handler
 } from '@traq-flavored-markdown/core/renderer'
 export type {
   HtmlRenderer,
   MessageRenderOptions,
   MessageView,
-  MessageViewOptions,
   PreparedMessage
 } from './types.js'
 export type { MessageResourceLink } from '../messages/analysis.js'
 
-export type { MessageRenderers }
+export type { MessageRenderers, MessageViewOptions } from './message.js'
 export const createMessageView = MessageRenderers.createView
-
-function install(
-  handlers: RenderHandlers,
-  options: ResolvedOptions,
-  condensed = false
-) {
-  createCommonmark({
-    ...options,
-    ...options.links.standard,
-    imageLinkLabel: options.labels.image
-  })(handlers)
-  configureSpacing(handlers, definitions.Blockquote, options.xhtmlOut)
-  const math = condensed ? options.condensedMath : options.math
-  createExtensions(math ? { math } : {})(handlers)
-  createTraq({ ...options, ...options.links.reference })(handlers)
-  if (condensed) configureCondensed(handlers, options)
-}
 
 type Serialized<T> = { serialize: SynchronousSerializer<T> }
 const identity = (markup: string) => markup
-
-function buildRenderer(
-  options: ResolvedOptions,
-  plugins: readonly RenderPlugin[],
-  condensed = false
-) {
-  return createRenderer(handlers => {
-    install(handlers, options, condensed)
-
-    for (const plugin of plugins) plugin(handlers)
-  })
-}
 
 export function createHtmlRenderer(options?: HtmlRendererOptions): HtmlRenderer
 export function createHtmlRenderer<T>(
@@ -88,7 +54,11 @@ export function createHtmlRenderer<T>(
 export function createHtmlRenderer(
   options: HtmlRendererOptions<unknown> = {}
 ): HtmlRenderer<unknown> {
-  const renderer = buildRenderer(resolveOptions(options), options.plugins ?? [])
+  const profile = createProfile(options)
+  const renderer = createRenderer([
+    ...profile.standard,
+    ...(options.plugins ?? [])
+  ])
   return htmlRenderer(renderer, options.serialize ?? identity, renderInput())
 }
 
@@ -101,17 +71,21 @@ export function createMessageRenderers<T>(
 export function createMessageRenderers(
   options: MessageRendererOptions<unknown> = {}
 ): MessageRenderers<unknown> {
-  const resolved = resolveOptions(options)
+  const profile = createProfile(options).forMessages()
   const { shared = [], standard = [], condensed = [] } = options.plugins ?? {}
   const serialize = options.serialize ?? identity
   const input = renderInput()
-  const full = buildRenderer(resolved, [...shared, ...standard])
-  const compact = buildRenderer(resolved, [...shared, ...condensed], true)
+  const full = createRenderer([...profile.standard, ...shared, ...standard])
+  const compact = createRenderer([
+    ...profile.condensed,
+    ...shared,
+    ...condensed
+  ])
 
   return new MessageRenderers(
     htmlRenderer(full, serialize, input),
     htmlRenderer(compact, serialize, input),
-    resolved,
+    profile.policy,
     input
   )
 }

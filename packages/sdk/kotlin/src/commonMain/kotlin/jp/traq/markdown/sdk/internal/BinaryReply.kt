@@ -1,8 +1,10 @@
 package jp.traq.markdown.sdk.internal
 
 import jp.traq.markdown.core.Document
+import jp.traq.markdown.core.SnapshotList
 import jp.traq.markdown.core.Span
 import jp.traq.markdown.sdk.*
+import jp.traq.markdown.sdk.spi.DocumentMode
 import jp.traq.markdown.sdk.spi.ProjectionReply
 import jp.traq.markdown.sdk.spi.checkedSpan
 import jp.traq.markdown.sdk.spi.decodeProtocol
@@ -29,8 +31,7 @@ internal fun BinaryLayout.checkResponse(
 internal fun BinaryLayout.readReply(
     bytes: ByteArray,
     original: String,
-    includeDocument: Boolean,
-    includeSyntax: Boolean,
+    mode: DocumentMode,
     resultCount: Int?,
 ): ProjectionReply =
     decodeProtocol("TFMR reply") {
@@ -40,20 +41,27 @@ internal fun BinaryLayout.readReply(
         val syntaxSize = Reply.syntax.read(bytes)
         val resultsSize = Reply.results.read(bytes)
 
-        check(documentSize >= 0 && (documentSize > 0) == includeDocument) { "Unexpected document section" }
-        check(syntaxSize >= 0 && (syntaxSize > 0) == includeSyntax) { "Unexpected syntax section" }
+        check(documentSize >= 0 && (documentSize > 0) == (mode != DocumentMode.OMIT)) { "Unexpected document section" }
+        check(syntaxSize >= 0 && (syntaxSize > 0) == (mode == DocumentMode.WITH_SYNTAX)) { "Unexpected syntax section" }
         check(resultsSize >= 0 && (resultsSize > 0) == (resultCount != null)) { "Unexpected results section" }
         check(Reply.SIZE.toLong() + documentSize + syntaxSize + resultsSize == bytes.size.toLong()) { "Invalid section sizes" }
 
         val syntaxAt = Reply.SIZE + documentSize
         val resultsAt = syntaxAt + syntaxSize
-        val document = if (includeDocument) readDocumentSection(bytes, original, Reply.SIZE, syntaxAt) else null
-        val syntax =
-            if (includeSyntax) {
-                val owner = checkNotNull(document)
-                SyntaxDocument(owner, FrameReader(bytes, syntaxAt, resultsAt).syntax(owner))
-            } else {
-                null
+        val document =
+            when (mode) {
+                DocumentMode.OMIT -> {
+                    null
+                }
+
+                DocumentMode.PLAIN -> {
+                    readDocumentSection(bytes, original, Reply.SIZE, syntaxAt)
+                }
+
+                DocumentMode.WITH_SYNTAX -> {
+                    val owner = readDocumentSection(bytes, original, Reply.SIZE, syntaxAt)
+                    SyntaxDocument(owner, FrameReader(bytes, syntaxAt, resultsAt).syntax(owner))
+                }
             }
 
         val results =
@@ -65,7 +73,7 @@ internal fun BinaryLayout.readReply(
                 }
             }
 
-        ProjectionReply(syntax ?: document, syntax, results)
+        ProjectionReply(document, results)
     }
 
 private fun FrameReader.syntax(document: Document): SyntaxRecords {
@@ -79,7 +87,7 @@ private fun FrameReader.syntax(document: Document): SyntaxRecords {
             span
         }
 
-    fun prefix(ranges: List<Span>): SyntaxMarker.Prefix {
+    fun prefix(ranges: SnapshotList<Span>): SyntaxMarker.Prefix {
         val columns = uint()
         check(columns <= maxBytes + 4) { "Invalid marker width" }
 
@@ -101,6 +109,6 @@ private fun FrameReader.syntax(document: Document): SyntaxRecords {
             }
         }
 
-    val nodes = List(document.nodeCount) { if (boolean()) SourceSyntax(spans(), readMarkers()) else null }
+    val nodes = SnapshotList(document.nodeCount) { if (boolean()) SourceSyntax(spans(), readMarkers()) else null }
     return SyntaxRecords(detached = readMarkers(), nodes = nodes).also { finish() }
 }

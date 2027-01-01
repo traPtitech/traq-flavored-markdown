@@ -1,34 +1,39 @@
 import {
   type RenderHandlers,
+  defineRenderPlugin,
   html
 } from '@traq-flavored-markdown/core/renderer'
+import {
+  type ImageLinkOptions,
+  renderImageLink
+} from '@traq-flavored-markdown/plugin-commonmark/renderer'
 
 import { definitions } from '../nodes.js'
-import type { ResolvedOptions } from '../profile/options.js'
 
-function configureCommonCondensed(
-  common: RenderHandlers,
-  options: Pick<ResolvedOptions, 'labels' | 'links'>
-) {
-  const defaultImageLabel = options.labels.image
-
-  for (const definition of [definitions.Softbreak, definitions.Hardbreak]) {
-    common.replace(definition, () => ' ')
+function registerLineBreaks(handlers: RenderHandlers) {
+  for (const definition of [
+    definitions.Softbreak,
+    definitions.Hardbreak,
+    definitions.BlankLine
+  ]) {
+    handlers.replace(definition, () => ' ')
   }
+}
 
-  common.replace(definitions.Paragraph, (n, ctx) => ctx.renderChildren())
+function registerBlocks(handlers: RenderHandlers) {
+  handlers.replace(definitions.Paragraph, (_node, ctx) => ctx.renderChildren())
 
-  common.replace(definitions.Heading, (n, ctx) =>
-    html.fragment('#'.repeat(n.data.level), ' ', ctx.renderChildren())
+  handlers.replace(definitions.Heading, (node, ctx) =>
+    html.fragment('#'.repeat(node.data.level), ' ', ctx.renderChildren())
   )
 
-  common.replace(definitions.Blockquote, (_n, ctx) =>
+  handlers.replace(definitions.Blockquote, (_node, ctx) =>
     html.fragment('> ', ctx.renderChildren(' '))
   )
 
-  common.replace(definitions.List, (_n, ctx) => ctx.renderChildren(' '))
+  handlers.replace(definitions.List, (_node, ctx) => ctx.renderChildren(' '))
 
-  common.replace(definitions.ListItem, (n, ctx) => {
+  handlers.replace(definitions.ListItem, (_node, ctx) => {
     const list = ctx.parent(definitions.List)
     if (!list) throw new TypeError('Expected list parent')
 
@@ -43,67 +48,43 @@ function configureCommonCondensed(
     return html.fragment(marker, ' ', ctx.renderChildren(' '))
   })
 
-  common.replace(definitions.ThematicBreak, n => ' ' + n.data.marker + ' ')
-
-  common.replace(definitions.CodeBlock, (n, ctx) =>
-    ctx.element('code', {}, n.data.literal)
+  handlers.replace(
+    definitions.ThematicBreak,
+    node => ' ' + node.data.marker + ' '
   )
 
-  common.replace(definitions.HtmlBlock, n => n.data.literal)
+  handlers.replace(definitions.CodeBlock, (node, ctx) =>
+    ctx.element('code', {}, node.data.literal)
+  )
 
-  common.replace(definitions.Image, (n, ctx) => {
-    if (
-      !n.data.destination ||
-      (!ctx.insideLink &&
-        !ctx.resolve(
-          options.links.condensedImage.validateLink,
-          n.data.destination
-        ))
-    ) {
-      return ctx.renderChildren()
-    }
-
-    const label = ctx.renderChildren('', { insideLink: true })
-    const content = html.isBlank(label) ? defaultImageLabel : label
-
-    if (ctx.insideLink) return content
-
-    return ctx.element(
-      'a',
-      {
-        href: n.data.destination,
-        ...options.links.condensedImage.linkAttributes,
-        title: n.data.title,
-        'data-is-image': true
-      },
-      content
-    )
-  })
+  handlers.replace(definitions.HtmlBlock, node => node.data.literal)
 }
 
-function configureExtensionsCondensed(extensions: RenderHandlers) {
-  extensions.replace(definitions.Table, (_n, ctx) => ctx.renderChildren(' '))
+function registerImage(handlers: RenderHandlers, imageLink: ImageLinkOptions) {
+  handlers.replace(definitions.Image, (node, ctx) =>
+    renderImageLink(node.data, ctx, imageLink)
+  )
+}
+
+function registerTable(handlers: RenderHandlers) {
+  handlers.replace(definitions.Table, (_node, ctx) => ctx.renderChildren(' '))
 
   for (const definition of [definitions.Row, definitions.HeaderRow]) {
-    extensions.replace(definition, (_n, ctx) =>
+    handlers.replace(definition, (_node, ctx) =>
       html.fragment(ctx.renderChildren(' '), ' |')
     )
   }
 
-  extensions.replace(definitions.Cell, (_n, ctx) =>
+  handlers.replace(definitions.Cell, (_node, ctx) =>
     html.fragment('| ', ctx.renderChildren())
   )
 }
 
-function configureTraqCondensed(traq: RenderHandlers) {
-  traq.replace(definitions.BlankLine, () => ' ')
-}
-
-export function configureCondensed(
-  handlers: RenderHandlers,
-  options: Pick<ResolvedOptions, 'labels' | 'links'>
-) {
-  configureCommonCondensed(handlers, options)
-  configureExtensionsCondensed(handlers)
-  configureTraqCondensed(handlers)
+export function createCondensedPlugin(imageLink: ImageLinkOptions) {
+  return defineRenderPlugin(handlers => {
+    registerLineBreaks(handlers)
+    registerBlocks(handlers)
+    registerImage(handlers, imageLink)
+    registerTable(handlers)
+  })
 }

@@ -19,13 +19,30 @@ sealed interface DocumentBuilder {
 internal class Snapshot(
     private val schema: DocumentSchema,
     private val source: SourceText,
+    private val limits: DocumentLimits = documentLimits,
 ) {
-    private val budget = PayloadBudget()
-    private val indices = LongArray(documentLimits.depth + 1)
+    private val budget = PayloadBudget(limits.payloadBytes)
+    private val indices = LongArray(limits.depth + 1)
     private var size = 0
 
+    private inline fun atNode(
+        depth: Int,
+        index: Int,
+        span: Span,
+        action: () -> Unit,
+    ) {
+        indices[depth - 1] = index.toLong()
+
+        try {
+            action()
+        } catch (error: ValidationError) {
+            if (error.nodePath != null) throw error
+            throw error.atNode(SnapshotList(depth) { indices[it] }, span)
+        }
+    }
+
     fun build(roots: DocumentBuilder.() -> Unit): Document {
-        val maxBytes = documentLimits.sourceBytes
+        val maxBytes = limits.sourceBytes
 
         if (source.byteLength > maxBytes) {
             limit("$.source", "source_bytes", maxBytes, source.byteLength.toLong())
@@ -41,21 +58,27 @@ internal class Snapshot(
             node: Node,
             parentKind: String?,
         ) {
-            indices[node.depth - 1] = node.index.toLong()
-            val at = "$.records[${node.id}]"
-
-            try {
+            atNode(node.depth, node.index, node.span) {
+                val at = "$.records[${node.id}]"
                 val definition = requirePlacement(node.kind, parentKind, at, node.span)
-                val stored = budget.snapshot(definition.payload, node.payload, "$at.data")
+                val revalidated =
+                    if (definition.payload === node.definition.payload) {
+                        budget.reuse(node.payloadBytes, "$at.data")
+                        null
+                    } else {
+                        budget.snapshot(definition.payload, node.payload, "$at.data")
+                    }
 
                 for (child in node.children) visit(child, node.kind)
 
-                definition.requireChildren(stored, node.children, node.kind, at, node.span) {
-                    schema.requireDefinition(it.kind, at, it.span).role
-                }
-            } catch (error: ValidationError) {
-                if (error.nodePath != null) throw error
-                throw error.atNode(indices.take(node.depth), node.span)
+                definition.requireChildren(
+                    node.children,
+                    node.kind,
+                    at,
+                    node.span,
+                    roleOf = { schema.requireDefinition(it.kind, at, it.span).role },
+                    payload = { revalidated ?: node.payload },
+                )
             }
         }
 
@@ -126,13 +149,9 @@ internal class Snapshot(
         ) {
             check(active) { "Document builder is closed or building a child" }
             active = false
-            indices[depth - 1] = nodes.size.toLong()
 
-            try {
+            atNode(depth, nodes.size, span) {
                 appendNode(kind, span, payload, children)
-            } catch (error: ValidationError) {
-                if (error.nodePath != null) throw error
-                throw error.atNode(indices.take(depth))
             }
 
             active = true
@@ -144,10 +163,10 @@ internal class Snapshot(
             payload: Payload,
             children: (DocumentBuilder.() -> Unit)?,
         ) {
-            if (depth > documentLimits.depth) limit(path, "depth", documentLimits.depth, depth.toLong())
-            if (size >= documentLimits.nodes) limit(path, "nodes", documentLimits.nodes, size.toLong() + 1)
-
             val at = "$path[${nodes.size}]"
+            if (depth > limits.depth) limit(at, "depth", limits.depth, depth.toLong())
+            if (size >= limits.nodes) limit(at, "nodes", limits.nodes, size.toLong() + 1)
+
             val canonical = schema.canonicalKind(kind)
             val definition = requirePlacement(canonical, parentKind, at, span)
 
@@ -155,7 +174,11 @@ internal class Snapshot(
                 throw ValidationError("$at.span", "Invalid, overlapping or out-of-bounds UTF-8 span", span = span)
             }
             previous = span.end
+
+            val before = budget.remaining
             val stored = budget.snapshot(definition.payload, payload, "$at.data")
+            val payloadBytes = before - budget.remaining
+
             val id = size++
             val nested =
                 if (children == null) {
@@ -164,19 +187,19 @@ internal class Snapshot(
                     siblings(id, canonical, span, depth + 1, "$at.children", children)
                 }
 
-            definition.requireChildren(stored, nested, kind, at, span)
-            nodes.add(Node(canonical, span, definition, stored, nested, id, size, parent, nodes.size, depth))
+            definition.requireChildren(nested, kind, at, span) { definition.detachedPayload(stored) }
+            nodes.add(Node(canonical, span, definition, stored, payloadBytes, nested, id, size, parent, nodes.size, depth))
         }
     }
 }
 
-private fun NodeDefinition.requireChildren(
-    payload: Payload,
+private inline fun NodeDefinition.requireChildren(
     nodes: List<Node>,
     kind: String,
     at: String,
     span: Span,
     roleOf: (Node) -> String = { it.definition.role },
+    payload: () -> Payload,
 ) {
     val accepted =
         when (val rule = children) {
@@ -197,8 +220,8 @@ private fun NodeDefinition.requireChildren(
             }
 
             is Children.Sequence -> {
-                val width = arity?.invoke(detachedPayload(payload))
-                nodes.size >= rule.prefix.size && width != 0 &&
+                val width = arity?.invoke(payload())
+                nodes.size >= rule.prefix.size && (width == null || width > 0) &&
                     nodes.indices.all { index ->
                         val node = nodes[index]
                         node.kind == rule.prefix.getOrElse(index) { rule.rest } && (width == null || node.children.size == width)

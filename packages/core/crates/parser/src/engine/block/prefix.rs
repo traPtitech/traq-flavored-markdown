@@ -12,7 +12,7 @@ pub enum LinePrefix {
     End,
 }
 
-type Classify = fn(&BlockInput<'_>, LineIndex) -> LinePrefix;
+type Classify = fn(&BlockInput<'_>, LineIndex, &mut Budget) -> Result<LinePrefix, ParseError>;
 
 pub(super) type PrefixCache = Cell<Option<Box<Projection>>>;
 
@@ -42,7 +42,7 @@ impl Projection {
             let prefix = if input.is_continuation(index) {
                 LinePrefix::Continuation
             } else {
-                classify(input, index)
+                classify(input, index, budget)?
             };
 
             match prefix {
@@ -136,8 +136,8 @@ impl ContainerInput<'_> {
             self.prefixes.set(Some(projection));
         }
 
-        let node = DraftNode::new(self.span_until(end)?, payload, children.into_content())
-            .with_syntax(syntax);
+        let node =
+            DraftNode::projected(self.span_until(end)?, payload, children).with_syntax(syntax);
         Ok(CompletedBlock::node(end, node))
     }
 }

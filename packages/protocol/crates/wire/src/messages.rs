@@ -100,6 +100,26 @@ impl std::ops::DerefMut for Error {
     }
 }
 
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl serde::ser::Error for Error {
+    fn custom<T: std::fmt::Display>(message: T) -> Self {
+        Self::new(ErrorCode::InvalidDocument, message)
+    }
+}
+
+impl serde::de::Error for Error {
+    fn custom<T: std::fmt::Display>(message: T) -> Self {
+        Self::new(ErrorCode::InvalidDocument, message)
+    }
+}
+
 impl Error {
     pub fn new(code: ErrorCode, message: impl ToString) -> Self {
         Self(Box::new(Diagnostic {

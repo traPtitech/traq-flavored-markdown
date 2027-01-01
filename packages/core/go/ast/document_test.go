@@ -153,3 +153,41 @@ func TestBuildDocumentCapturesChildrenAndValidatesTheirStructure(t *testing.T) {
 		t.Fatalf("expected a structural error: %v", err)
 	}
 }
+
+type configuredPayload struct{ ready bool }
+
+func (*configuredPayload) NodePayload() {}
+
+func (p *configuredPayload) UnmarshalJSON([]byte) error {
+	if !p.ready {
+		return errUnconfigured
+	}
+
+	return nil
+}
+
+var errUnconfigured = errors.New("payload requires configuration")
+
+func TestPayloadAsDistinguishesMismatchFromDecoderFailure(t *testing.T) {
+	factory := func(string) Payload { return &configuredPayload{ready: true} }
+	doc, err := DecodeDocument([]byte(`{"source":"","children":[{"kind":"custom","span":{"start":0,"end":0},"data":{}}]}`), factory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	node, _ := doc.NodeAt(0)
+
+	for _, other := range []Node{node, {}} {
+		if payload, err := other.PayloadAs[nestedPayload](); payload != nil || err != nil {
+			t.Fatalf("unrelated type: %v %v", payload, err)
+		}
+	}
+
+	if payload, err := node.PayloadAs[configuredPayload](); payload != nil || !errors.Is(err, errUnconfigured) {
+		t.Fatalf("decoder failure: %v %v", payload, err)
+	}
+
+	if err := node.DecodePayload(&configuredPayload{ready: true}); err != nil {
+		t.Fatal(err)
+	}
+}

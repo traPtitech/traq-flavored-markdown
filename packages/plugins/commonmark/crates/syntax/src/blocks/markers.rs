@@ -1,3 +1,4 @@
+use markdown_commonmark_contracts::HeadingLevel;
 use markdown_parser::ParseError;
 use markdown_parser::rules::Budget;
 use markdown_parser::rules::block::{BlockInput, LineIndex};
@@ -13,10 +14,7 @@ pub(super) fn next_nonblank(
     budget: &mut Budget,
 ) -> Result<Option<LineIndex>, ParseError> {
     while index < input.lines.end() {
-        let range = &input.lines[index];
-        budget.spend(range.end - range.start)?;
-
-        if !blank(input.line(index)) {
+        if !blank(input.lookahead(index, budget)?) {
             return Ok(Some(index));
         }
 
@@ -30,14 +28,7 @@ pub(super) fn ascii_space(ch: char) -> bool {
     matches!(ch, ' ' | '\t' | '\n' | '\r')
 }
 
-pub(super) fn content<'a>(
-    source: &'a markdown_parser::source::SourceView,
-    line: &markdown_parser::source::ViewRange,
-) -> &'a str {
-    source[line.clone()].trim_end_matches('\n')
-}
-
-pub(super) fn underline(line: &str) -> Option<u8> {
+pub(super) fn underline(line: &str) -> Option<HeadingLevel> {
     if line.starts_with("    ") || line.starts_with('\t') {
         return None;
     }
@@ -45,30 +36,20 @@ pub(super) fn underline(line: &str) -> Option<u8> {
     let line = line.trim_matches(ascii_space);
     let marker = *line.as_bytes().first()?;
 
-    (matches!(marker, b'=' | b'-') && line.bytes().all(|b| b == marker))
-        .then_some(if marker == b'=' { 1 } else { 2 })
-}
+    let level = match marker {
+        b'=' => 1,
+        b'-' => 2,
+        _ => return None,
+    };
 
-pub(super) fn fence(line: &str) -> Option<(u8, usize, &str)> {
-    let text = line.trim_start_matches(' ');
-
-    if line.len() - text.len() > 3 {
+    if !line.bytes().all(|b| b == marker) {
         return None;
     }
 
-    let marker = *text.as_bytes().first()?;
-
-    if !b"`~".contains(&marker) {
-        return None;
-    }
-
-    let count = text.bytes().take_while(|b| *b == marker).count();
-    let info = text[count..].trim_matches([' ', '\t']);
-
-    (count >= 3 && (marker != b'`' || !info.contains('`'))).then_some((marker, count, info))
+    HeadingLevel::try_from(level).ok()
 }
 
-pub(super) fn heading(line: &str) -> Option<(u8, usize)> {
+pub(super) fn heading(line: &str) -> Option<(HeadingLevel, usize)> {
     let indent = line.len() - line.trim_start_matches(' ').len();
 
     if indent > 3 {
@@ -76,17 +57,21 @@ pub(super) fn heading(line: &str) -> Option<(u8, usize)> {
     }
 
     let line = &line[indent..];
-    let level = line.bytes().take_while(|b| *b == b'#').count();
-    let valid_level = (1..=6).contains(&level);
-    let has_separator = line.len() == level || line[level..].starts_with([' ', '\t']);
+    if !line.starts_with('#') {
+        return None;
+    }
 
-    if !valid_level || !has_separator {
+    let width = line.bytes().take_while(|b| *b == b'#').count();
+    let level = HeadingLevel::try_from(u8::try_from(width).ok()?).ok()?;
+    let rest = &line[width..];
+
+    if !rest.is_empty() && !rest.starts_with([' ', '\t']) {
         return None;
     }
 
     Some((
-        level as u8,
-        indent + level + line[level..].len() - line[level..].trim_start_matches([' ', '\t']).len(),
+        level,
+        indent + line.len() - rest.trim_start_matches([' ', '\t']).len(),
     ))
 }
 
@@ -97,62 +82,10 @@ pub(super) fn thematic(line: &str) -> bool {
         return false;
     };
 
-    b"-*_".contains(&marker) && chars.clone().count() >= 2 && chars.all(|b| b == marker)
-}
-
-// Prefix width, ordered, starting number. Indentation is handled by the caller.
-pub(super) struct Marker {
-    pub marker: std::ops::Range<usize>,
-    pub content: usize,
-    pub width: usize,
-    pub ordered: bool,
-    pub start: u32,
-    pub delimiter: u8,
-}
-
-pub(super) fn item(line: &str) -> Option<Marker> {
-    let indent = line.len() - line.trim_start_matches(' ').len();
-
-    if indent > 3 {
-        return None;
-    }
-
-    let line = &line[indent..];
-    let bytes = line.as_bytes();
-    let count = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
-
-    let (end, ordered, start) =
-        if count > 0 && count <= 9 && matches!(bytes.get(count), Some(b'.' | b')')) {
-            (count + 1, true, line[..count].parse().ok()?)
-        } else if matches!(bytes.first(), Some(b'-' | b'+' | b'*')) {
-            (1, false, 1)
-        } else {
-            return None;
-        };
-
-    if !matches!(bytes.get(end), None | Some(b' ' | b'\t')) {
-        return None;
-    }
-
-    let spaces = line[end..]
-        .bytes()
-        .take_while(|b| *b == b' ' || *b == b'\t')
-        .count();
-
-    let after = if spaces > 4 || end + spaces == line.len() {
-        1
-    } else {
-        spaces.max(1)
-    };
-
-    Some(Marker {
-        marker: indent..indent + end,
-        content: indent + end + spaces.min(after),
-        width: indent + end + after,
-        ordered,
-        start,
-        delimiter: bytes[end - 1],
-    })
+    b"-*_".contains(&marker)
+        && chars.next() == Some(marker)
+        && chars.next() == Some(marker)
+        && chars.all(|b| b == marker)
 }
 
 pub(super) fn quote(line: &str) -> Option<usize> {

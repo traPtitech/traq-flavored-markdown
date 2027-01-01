@@ -1,57 +1,51 @@
-use super::labels::Labels;
+use super::labels::{DEFAULT, Labels};
 use crate::Result;
-use crate::links::TraqUrlClassifier;
-use crate::rendering::{PlainTextRendererOptions, SpoilerPolicy};
+use crate::links::{Target, TraqUrlClassifier};
+use crate::rendering::SpoilerPolicy;
 use markdown_commonmark_contracts::{Link, LinkForm};
-use markdown_renderer::RenderPreset;
-use markdown_renderer::RenderPresetBuilder;
+use markdown_renderer::{RenderPreset, RenderPresetBuilder};
 use markdown_traq_contracts::{Embedding, Spoiler};
 use std::sync::Arc;
 
 /// Build editable plain-text rules. An empty origin leaves URLs as text.
 /// Block separators are retained; single-line formatting belongs to the caller.
 pub fn builder(origin: &str) -> Result<RenderPresetBuilder> {
-    configured_builder(PlainTextRendererOptions {
-        origin: origin.into(),
-        ..Default::default()
-    })
+    configured_builder(origin, DEFAULT, SpoilerPolicy::default())
 }
 
-pub(crate) fn configured_builder(config: PlainTextRendererOptions) -> Result<RenderPresetBuilder> {
-    let labels = Arc::new(Labels {
-        attachment: config.attachment_label,
-        citation: config.citation_label,
-    });
-
-    let links = TraqUrlClassifier::new(&config.origin)?;
-    let explicit_links = markdown_commonmark_text::ExplicitLinkStyle::LabelAndDestination;
+pub(crate) fn configured_builder(
+    origin: &str,
+    labels: Labels,
+    spoilers: SpoilerPolicy,
+) -> Result<RenderPresetBuilder> {
+    let links = TraqUrlClassifier::new(origin)?;
+    let labels = Arc::new(labels);
     let mut core =
         markdown_commonmark_text::plugin_with_options(markdown_commonmark_text::Options {
-            explicit_links,
+            explicit_links: markdown_commonmark_text::ExplicitLinkStyle::LabelAndDestination,
         });
 
     let link_labels = Arc::clone(&labels);
-    core.replace::<Link>(move |link, nodes, ctx, output| {
+    core.wrap::<Link>(move |link, output, next| {
         if link.form != LinkForm::Explicit
             && let Some(target) = links.classify_link(link)
         {
-            return output.push(link_labels.for_target(&target));
+            return output.push(link_labels.for_kind(target.kind));
         }
 
-        explicit_links.render(link, nodes, ctx, output)
+        next(output)
     })?;
 
     let mut references = markdown_traq_text::references::plugin();
-    references.replace::<Embedding>(move |embedding, _, _, output| {
-        if embedding.id.canonical().is_none() {
-            return output.push(&embedding.literal);
+    references.wrap::<Embedding>(move |embedding, output, next| {
+        match Target::from_embedding(embedding) {
+            Some(target) => output.push(labels.for_kind(target.kind)),
+            None => next(output),
         }
-
-        output.push(labels.for_embedding(embedding.kind))
     })?;
 
     let mut spoiler = markdown_traq_text::spoiler::plugin();
-    if config.spoilers == SpoilerPolicy::Reveal {
+    if spoilers == SpoilerPolicy::Reveal {
         spoiler.replace::<Spoiler>(|_, nodes, ctx, output| ctx.children(nodes, output))?;
     }
 

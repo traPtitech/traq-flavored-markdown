@@ -7,10 +7,11 @@ import {
 import {
   arrayOf,
   boolean,
-  fields,
   nullable,
   oneOf,
-  string
+  recordOf,
+  string,
+  taggedUnion
 } from '@traq-flavored-markdown/core/validation'
 
 // Generated from Rust contracts. Do not edit.
@@ -137,157 +138,106 @@ export type NodeVariant =
   | { kind: 'commonmark.text'; data: Text }
   | { kind: 'commonmark.thematic_break'; data: ThematicBreak }
 
-function validateBlockquote(value: unknown): value is Blockquote {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateBlockquote = recordOf({}) as (
+  value: unknown
+) => value is Blockquote
 
-function validateCodeBlock(value: unknown): value is CodeBlock {
-  return ((value: unknown) =>
-    fields(value, { fenced: boolean, info: string, literal: string }, {}))(
-    value
-  )
-}
+const validateCodeBlock = recordOf({
+  fenced: boolean,
+  info: string,
+  literal: string
+}) as (value: unknown) => value is CodeBlock
 
-function validateEmphasis(value: unknown): value is Emphasis {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateEmphasis = recordOf({}) as (value: unknown) => value is Emphasis
 
-function validateHardbreak(value: unknown): value is Hardbreak {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateHardbreak = recordOf({}) as (value: unknown) => value is Hardbreak
 
-function validateHeading(value: unknown): value is Heading {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        level: (value: unknown) =>
-          typeof value === 'number' &&
-          Number.isInteger(value) &&
-          value >= 1 &&
-          value <= 6
-      },
-      {}
-    ))(value)
-}
+const validateHeading = recordOf({
+  level: (value: unknown) =>
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= 6
+}) as (value: unknown) => value is Heading
 
-function validateHtmlBlock(value: unknown): value is HtmlBlock {
-  return ((value: unknown) => fields(value, { literal: string }, {}))(value)
-}
+const validateHtmlBlock = recordOf({ literal: string }) as (
+  value: unknown
+) => value is HtmlBlock
 
-function validateHtmlInline(value: unknown): value is HtmlInline {
-  return ((value: unknown) => fields(value, { literal: string }, {}))(value)
-}
+const validateHtmlInline = recordOf({ literal: string }) as (
+  value: unknown
+) => value is HtmlInline
 
-function validateImage(value: unknown): value is Image {
-  return ((value: unknown) =>
-    fields(
-      value,
-      { destination: string, labelSource: string, title: nullable(string) },
-      {}
-    ))(value)
-}
+const validateImage = recordOf({
+  destination: string,
+  labelSource: string,
+  title: nullable(string)
+}) as (value: unknown) => value is Image
 
-function validateInlineCode(value: unknown): value is InlineCode {
-  return ((value: unknown) => fields(value, { literal: string }, {}))(value)
-}
+const validateInlineCode = recordOf({ literal: string }) as (
+  value: unknown
+) => value is InlineCode
 
-function validateLink(value: unknown): value is Link {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        destination: validateLinkDestination,
-        form: validateLinkForm,
-        title: nullable(string)
-      },
-      {}
-    ))(value)
-}
+const validateLinkDestinationKind = oneOf(
+  'absolute',
+  'relative',
+  'schemeRelative',
+  'bareDomain',
+  'email'
+)
 
-function validateLinkDestination(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(value, { kind: validateLinkDestinationKind, url: string }, {}))(
-    value
-  )
-}
+const validateLinkDestination = recordOf({
+  kind: validateLinkDestinationKind,
+  url: string
+})
 
-function validateLinkDestinationKind(value: unknown): boolean {
-  return oneOf(
-    'absolute',
-    'relative',
-    'schemeRelative',
-    'bareDomain',
-    'email'
-  )(value)
-}
+const validateLinkForm = oneOf('explicit', 'autolink', 'linkify')
 
-function validateLinkForm(value: unknown): boolean {
-  return oneOf('explicit', 'autolink', 'linkify')(value)
-}
+const validateLink = recordOf({
+  destination: validateLinkDestination,
+  form: validateLinkForm,
+  title: nullable(string)
+}) as (value: unknown) => value is Link
 
-function validateList(value: unknown): value is List {
-  return ((value: unknown) =>
-    fields(value, { kind: validateListKind, tight: boolean }, {}))(value)
-}
+const validateOrderedDelimiter = oneOf('period', 'parenthesis')
 
-function validateBulletMarker(value: unknown): boolean {
-  return oneOf('-', '+', '*')(value)
-}
+const validateBulletMarker = oneOf('-', '+', '*')
 
-function validateListKind(value: unknown): boolean {
-  return ((value: unknown) =>
-    [
-      (value: unknown) =>
-        fields(
-          value,
-          {
-            delimiter: validateOrderedDelimiter,
-            start: (value: unknown) =>
-              typeof value === 'number' &&
-              Number.isInteger(value) &&
-              value >= 0 &&
-              value <= 999999999,
-            type: oneOf('ordered')
-          },
-          {}
-        ),
-      (value: unknown) =>
-        fields(
-          value,
-          { marker: validateBulletMarker, type: oneOf('bullet') },
-          {}
-        )
-    ].filter(check => check(value)).length === 1)(value)
-}
+const validateListKind = taggedUnion('type', [
+  [
+    'ordered',
+    recordOf({
+      delimiter: validateOrderedDelimiter,
+      start: (value: unknown) =>
+        typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value >= 0 &&
+        value <= 999999999,
+      type: oneOf('ordered')
+    })
+  ],
+  ['bullet', recordOf({ marker: validateBulletMarker, type: oneOf('bullet') })]
+])
 
-function validateOrderedDelimiter(value: unknown): boolean {
-  return oneOf('period', 'parenthesis')(value)
-}
+const validateList = recordOf({ kind: validateListKind, tight: boolean }) as (
+  value: unknown
+) => value is List
 
-function validateListItem(value: unknown): value is ListItem {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateListItem = recordOf({}) as (value: unknown) => value is ListItem
 
-function validateParagraph(value: unknown): value is Paragraph {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateParagraph = recordOf({}) as (value: unknown) => value is Paragraph
 
-function validateSoftbreak(value: unknown): value is Softbreak {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateSoftbreak = recordOf({}) as (value: unknown) => value is Softbreak
 
-function validateStrong(value: unknown): value is Strong {
-  return ((value: unknown) => fields(value, {}, {}))(value)
-}
+const validateStrong = recordOf({}) as (value: unknown) => value is Strong
 
-function validateText(value: unknown): value is Text {
-  return ((value: unknown) => fields(value, { value: string }, {}))(value)
-}
+const validateText = recordOf({ value: string }) as (
+  value: unknown
+) => value is Text
 
-function validateThematicBreak(value: unknown): value is ThematicBreak {
-  return ((value: unknown) => fields(value, { marker: string }, {}))(value)
-}
+const validateThematicBreak = recordOf({ marker: string }) as (
+  value: unknown
+) => value is ThematicBreak
 
 export const names = Object.freeze({
   Blockquote: 'commonmark.blockquote',

@@ -1,17 +1,17 @@
 import type {
+  Document,
   DocumentLimits,
   DocumentSchema,
-  Node,
   NodeVariant,
   SourceSyntax,
+  SourceText,
   Span,
   SyntaxMarker
 } from '@traq-flavored-markdown/core'
 import {
-  Document,
   type FlatInput,
-  hasSyntax,
-  syntaxOwner
+  createSyntaxProvider,
+  hasSyntax
 } from '@traq-flavored-markdown/core/spi'
 import { assertSyntaxMarker } from '@traq-flavored-markdown/core/validation'
 
@@ -24,39 +24,7 @@ import {
 import type { SyntaxDocument } from './api.js'
 import { MarkdownError } from './errors.js'
 
-interface SyntaxRecords {
-  readonly nodes: readonly (SourceSyntax | null)[]
-  readonly detached: readonly SyntaxMarker[]
-}
-
-class OwnedSyntaxDocument<V extends NodeVariant>
-  extends Document<V>
-  implements SyntaxDocument<V>
-{
-  readonly #syntax: SyntaxRecords
-
-  static owns(document: Document) {
-    return #syntax in document
-  }
-
-  constructor(
-    input: FlatInput,
-    schema: DocumentSchema<V>,
-    limits: Readonly<DocumentLimits>,
-    syntax: unknown
-  ) {
-    super(input, { schema, limits })
-    this.#syntax = snapshotSyntax(this, syntax)
-  }
-
-  get detachedMarkers() {
-    return this.#syntax.detached
-  }
-
-  syntaxFor(node: Node) {
-    return this.#syntax.nodes[this.indexOf(node)] ?? undefined
-  }
-}
+const provider = createSyntaxProvider()
 
 export function requireSyntax(document: Document) {
   if (!hasSyntax(document)) {
@@ -66,7 +34,7 @@ export function requireSyntax(document: Document) {
     })
   }
 
-  if (!OwnedSyntaxDocument.owns(syntaxOwner(document))) {
+  if (!provider.owns(document)) {
     throw new MarkdownError({
       code: 'invalid_document',
       message: 'Output requires syntax validated by this SDK'
@@ -80,19 +48,23 @@ export function createSyntaxDocument<V extends NodeVariant>(
   limits: Readonly<DocumentLimits>,
   syntax: unknown
 ): SyntaxDocument<V> {
-  return new OwnedSyntaxDocument(flat, schema, limits, syntax)
+  return provider.create({ input: flat, schema, limits }, (source, count) =>
+    snapshotSyntax(source, count, syntax)
+  )
 }
 
-function snapshotSyntax(document: Document, input: unknown): SyntaxRecords {
+function* decodeEntries<T, U>(items: readonly T[], decode: (item: T) => U) {
+  for (const item of items) yield decode(item)
+}
+
+function snapshotSyntax(source: SourceText, count: number, input: unknown) {
   const fail = (): never => {
     throw new TypeError('Invalid syntax response')
   }
 
-  if (!isSyntaxRecords(input) || input.nodes.length !== document.nodeCount) {
+  if (!isSyntaxRecords(input) || input.nodes.length !== count) {
     return fail()
   }
-
-  const source = document.source
 
   const span = (input: SyntaxSpan): Readonly<Span> => {
     source.assertSpan(input)
@@ -126,8 +98,8 @@ function snapshotSyntax(document: Document, input: unknown): SyntaxRecords {
     })
   }
 
-  return Object.freeze({
-    nodes: Object.freeze(Array.from(input.nodes, facts)),
-    detached: Object.freeze(Array.from(input.detached, marker))
-  })
+  return {
+    nodes: decodeEntries(input.nodes, facts),
+    detached: decodeEntries(input.detached, marker)
+  }
 }

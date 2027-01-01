@@ -41,27 +41,24 @@ class DocumentCodec internal constructor(
         bytes: ByteArray,
         source: String,
     ): SyntaxDocument {
-        val reply = binary.readReply(bytes, source, includeDocument = true, includeSyntax = true, resultCount = null)
-        return checkNotNull(reply.syntax)
+        val reply = binary.readReply(bytes, source, DocumentMode.WITH_SYNTAX, resultCount = null)
+        return reply.document as SyntaxDocument
     }
 
     /** Decode TFMR sections against the outputs selected in the projection request. */
     fun decodeProjection(
         bytes: ByteArray,
         source: String,
-        includeDocument: Boolean,
+        mode: DocumentMode,
         resultCount: Int,
-        includeSyntax: Boolean = false,
     ): ProjectionReply {
-        require(!includeSyntax || includeDocument) { "Syntax requires a document" }
         require(resultCount >= 0) { "Negative result count" }
-        return binary.readReply(bytes, source, includeDocument, includeSyntax, resultCount)
+        return binary.readReply(bytes, source, mode, resultCount)
     }
 }
 
 @RuntimeImplementationApi
 class ProjectionReply internal constructor(
     val document: Document?,
-    val syntax: SyntaxDocument?,
     val results: JsonArray,
 )

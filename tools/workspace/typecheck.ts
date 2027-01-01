@@ -1,5 +1,4 @@
-import { $ } from 'bun'
-
+import { runScript } from './infrastructure/scripts.ts'
 import { readNpmPackageGraph } from './package-graph.ts'
 import {
   corpusRoot,
@@ -8,23 +7,19 @@ import {
   traqExamplesRoot
 } from './paths.ts'
 
-await $.cwd(
-  repositoryRoot
-)`${Bun.argv[0]} run tools/workspace/tsc.ts -p tsconfig.json`
-
-await $.cwd(
-  repositoryRoot
-)`${Bun.argv[0]} run tools/workspace/tsc.ts -p tests/browser/tsconfig.json`
-
-await $.cwd(
-  repositoryRoot
-)`${Bun.argv[0]} run tools/workspace/tsc.ts -p tests/integration/typescript/tsconfig.json`
+for (const project of [
+  'tsconfig.json',
+  'tests/browser/tsconfig.json',
+  'tests/integration/typescript/tsconfig.json'
+]) {
+  await runScript(repositoryRoot, 'tools/workspace/tsc.ts', '-p', project)
+}
 
 const { graph } = await readNpmPackageGraph()
 
 for (const name of graph.order) {
-  await $.cwd(packageRoot(name))`${Bun.argv[0]} run typecheck`
+  await runScript(packageRoot(name), 'typecheck')
 }
 
-await $.cwd(traqExamplesRoot)`${Bun.argv[0]} run typecheck`
-await $.cwd(corpusRoot)`${Bun.argv[0]} run typecheck`
+await runScript(traqExamplesRoot, 'typecheck')
+await runScript(corpusRoot, 'typecheck')

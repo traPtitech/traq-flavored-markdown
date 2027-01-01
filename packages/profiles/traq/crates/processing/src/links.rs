@@ -1,7 +1,7 @@
 //! traQ resource link policy shared by the message and plain-text projections.
 //! Exact lexical matching shared with TypeScript through traq-links.json.
 use markdown_commonmark_contracts::{Link, LinkDestinationKind, LinkForm};
-use markdown_traq_contracts::ReferenceId;
+use markdown_traq_contracts::{Embedding, EmbeddingKind, ReferenceId};
 
 pub const MAX_ORIGIN_BYTES: usize = 2048;
 
@@ -22,10 +22,19 @@ pub(crate) fn canonicalize_origin(origin: &mut String) -> crate::Result<()> {
     Ok(())
 }
 
-#[derive(Debug, PartialEq)]
-pub enum Target {
-    File { id: String },
-    Message { id: String },
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Target {
+    pub kind: EmbeddingKind,
+    pub id: ReferenceId,
+}
+
+impl Target {
+    pub fn from_embedding(embedding: &Embedding) -> Option<Self> {
+        Some(Self {
+            kind: embedding.kind,
+            id: embedding.id.canonical()?,
+        })
+    }
 }
 
 /// Classifies absolute traQ resource URLs using an exact configured prefix.
@@ -55,26 +64,21 @@ impl TraqUrlClassifier {
         self.classify(&link.destination.url)
     }
 
-    pub fn classify(&self, url: &str) -> Option<Target> {
+    fn classify(&self, url: &str) -> Option<Target> {
         let origin = self.origin.as_deref()?;
         let path = url.strip_prefix(origin)?.split(['?', '#']).next()?;
 
-        if let Some(id) = path
-            .strip_prefix("/files/")
-            .filter(|id| ReferenceId::is_hyphenated(id))
-        {
-            Some(Target::File {
-                id: id.to_ascii_lowercase(),
-            })
-        } else {
-            let id = path
-                .strip_prefix("/messages/")
-                .filter(|id| ReferenceId::is_hyphenated(id))?;
+        let (route, id) = path.strip_prefix('/')?.split_once('/')?;
+        let kind = match route {
+            "files" => EmbeddingKind::File,
+            "messages" => EmbeddingKind::Message,
+            _ => return None,
+        };
 
-            Some(Target::Message {
-                id: id.to_ascii_lowercase(),
-            })
-        }
+        Some(Target {
+            kind,
+            id: ReferenceId::parse_hyphenated(id)?,
+        })
     }
 }
 
@@ -98,14 +102,11 @@ mod tests {
         .unwrap();
 
         for fixture in fixtures {
-            let target = match TraqUrlClassifier::new(&fixture.origin)
+            let target = TraqUrlClassifier::new(&fixture.origin)
                 .unwrap()
                 .classify(&fixture.url)
-            {
-                Some(Target::File { id }) => serde_json::json!({"type": "file", "id": id}),
-                Some(Target::Message { id }) => serde_json::json!({"type": "message", "id": id}),
-                None => serde_json::Value::Null,
-            };
+                .map(|target| serde_json::json!({"type": target.kind, "id": target.id.to_string()}))
+                .unwrap_or(serde_json::Value::Null);
 
             assert_eq!(target, fixture.target, "{}", fixture.name);
         }

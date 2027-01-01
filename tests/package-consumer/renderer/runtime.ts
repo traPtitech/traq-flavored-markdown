@@ -1,16 +1,14 @@
 import { readFile } from 'node:fs/promises'
 
 import { createRenderer } from '@traq-flavored-markdown/core/renderer'
+import '@traq-flavored-markdown/plugin-commonmark/highlight'
 import { createHtmlPlugin } from '@traq-flavored-markdown/plugin-commonmark/renderer'
+import '@traq-flavored-markdown/plugin-extensions/math'
 import { v1 } from '@traq-flavored-markdown/profile-traq'
 import { createAst } from '@traq-flavored-markdown/sdk/spi'
 
 import * as rendering from '../../support/traq-markdown.ts'
-import {
-  createRuntime,
-  schema,
-  withDefaultAdapters
-} from '../../support/traq-markdown.ts'
+import { adapters, createRuntime, schema } from '../../support/traq-markdown.ts'
 
 const check = (condition: unknown, message: string) => {
   if (!condition) throw new Error(message)
@@ -54,9 +52,7 @@ try {
   using parser = grammar.withOutput(createAst(schema))
   const document = parser.parse('**package** $x$ !!hidden!! :0xff0000:')
 
-  const output = rendering
-    .createHtmlRenderer(withDefaultAdapters())
-    .render(document)
+  const output = rendering.createHtmlRenderer(adapters.html).render(document)
 
   for (const text of [
     '<strong>package</strong>',

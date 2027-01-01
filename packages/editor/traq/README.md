@@ -71,11 +71,12 @@ import { createMessageRenderers } from '@traq-flavored-markdown/traq/renderer'
 
 const renderers = createMessageRenderers({ serialize: dom() })
 const customPreview = definePreviewPlugin(handlers => {
-  handlers.replace(definitions.Strong, () =>
+  handlers.replace(
+    definitions.Strong,
     preview.mark({ className: 'important', revealWhenActive: true })
   )
-  handlers.replace(definitions.Image, preview.source)
-  handlers.replace(definitions.Heading, preview.block)
+  handlers.replace(definitions.Image, preview.source())
+  handlers.replace(definitions.Heading, preview.block())
 })
 
 const markdown = createMarkdownServices({
@@ -90,8 +91,13 @@ const editor = createEditor({ config, document: { source: '**hello**' } })
 const mount = editor.mount(document.querySelector<HTMLElement>('#input')!)
 ```
 
-The plugin records its registrations once. Services apply plugins in array
-order, so the last replacement for a node kind wins. The example adds
+Pass a fixed preview to validate and capture it during plugin setup. To choose
+a preview from the node payload, pass a synchronous function instead. The
+editor validates its result when analyzing that node and takes all source
+ranges from the parser.
+
+Services apply plugins in array order. The last replacement for a node kind
+wins. The example adds
 `markdown-input-important` to strong text and `markdown-input-active` when
 the selection enters it. Images keep their source notation. Headings use
 the block renderer until the user edits them. Use `preview.inline()` for

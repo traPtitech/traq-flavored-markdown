@@ -7,42 +7,35 @@ import { dependencyGraph } from '../dependency-graph.ts'
 import type { NpmOwner } from '../descriptor.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { repositoryRoot } from '../paths.ts'
+import { workspaceTasks } from './plan.ts'
 import { runTasks } from './tasks.ts'
-import { readBuildGraph, workspaceTasks } from './workspace.ts'
+import { readBuildGraph } from './workspace.ts'
 
 test('selective builds generate only artifacts reachable from the requested package', async () => {
-  const { graph, styles } = await readBuildGraph()
+  const graph = await readBuildGraph()
   const calls: string[] = []
 
-  const tasks = workspaceTasks(
-    graph,
-    {
-      contracts: async name => {
-        calls.push(`contracts:${name}`)
-      },
-
-      prepare: async name => {
-        calls.push(`prepare:${name}`)
-      },
-
-      typescript: async name => {
-        calls.push(`typescript:${name}`)
-      },
-
-      styles: async name => {
-        calls.push(`styles:${name}`)
-      },
-
-      wasm: async () => {
-        calls.push('wasm:runtime-traq')
-      },
-
-      metadata: async () => {
-        calls.push('metadata:runtime-traq')
-      }
+  const tasks = workspaceTasks(graph, {
+    contracts: async name => {
+      calls.push(`contracts:${name}`)
     },
-    styles
-  )
+
+    prepare: async name => {
+      calls.push(`prepare:${name}`)
+    },
+
+    typescript: async name => {
+      calls.push(`typescript:${name}`)
+    },
+
+    styles: async name => {
+      calls.push(`styles:${name}`)
+    },
+
+    wasm: async () => {
+      calls.push('wasm:runtime-traq')
+    }
+  })
 
   await runTasks(tasks, ['build:core'])
   expect(calls).toEqual(['contracts:core', 'prepare:core', 'typescript:core'])
@@ -108,13 +101,19 @@ test('selective builds generate only artifacts reachable from the requested pack
   calls.length = 0
   await runTasks(tasks, ['build:runtime-traq'])
 
-  expect(calls.indexOf('wasm:runtime-traq')).toBeGreaterThan(
-    calls.indexOf('typescript:core')
-  )
+  expect(calls.filter(name => name === 'wasm:runtime-traq')).toHaveLength(1)
 
-  expect(calls.indexOf('metadata:runtime-traq')).toBeGreaterThan(
-    calls.indexOf('wasm:runtime-traq')
-  )
+  for (const prerequisite of [
+    'contracts:sdk',
+    'contracts:runtime-traq',
+    'prepare:runtime-traq',
+    'typescript:core'
+  ]) {
+    expect(calls).toContain(prerequisite)
+    expect(calls.indexOf('wasm:runtime-traq')).toBeGreaterThan(
+      calls.indexOf(prerequisite)
+    )
+  }
 
   expect(calls).toContain('styles:profile-traq')
   expect(calls).toContain('styles:runtime-traq')
@@ -134,16 +133,18 @@ test('TypeScript builds follow package dependencies using committed bindings', a
     throw new Error('Unexpected artifact task')
   }
   const tasks = workspaceTasks(
-    graph,
+    {
+      ...graph,
+      styles: new Set(['editor-engine']),
+      bindings: new Set(['core', 'sdk'])
+    },
     {
       prepare: async () => {},
       typescript: async name => compiled.push(name),
       contracts: unexpected,
       styles: unexpected,
-      wasm: unexpected,
-      metadata: unexpected
+      wasm: unexpected
     },
-    new Set(['editor-engine']),
     'typescript'
   )
 
@@ -156,6 +157,7 @@ test('SDK bootstrap and profile planning work without runtime sources or built p
     for (const directory of [
       'tools/workspace',
       'tools/contracts',
+      'tools/infrastructure',
       'packages/profiles/traq/scripts',
       'packages/sdk/scripts',
       'packages/sdk/typescript/src/generated'
@@ -177,18 +179,21 @@ test('SDK bootstrap and profile planning work without runtime sources or built p
           import { mock } from 'bun:test'
 
           const recipe = { order: 'test', plugins: [] }
-          mock.module('./tools/contracts/io/io.ts', () => ({
-            runCommand(args) {
+          mock.module('./tools/workspace/infrastructure/cargo.ts', () => ({
+            cargo(action,args) {
+              assert.equal(action, 'run')
               assert.ok(args.includes('traq-markdown-grammar'))
+
               return {
-                env() { return this },
                 json() { return { minimal: recipe, commonmark: recipe, v1: recipe } }
               }
-            },
+            }
+          }))
+          mock.module('./tools/contracts/io/io.ts', () => ({
             readManifest() { throw new Error('Unexpected runtime manifest') }
           }))
 
-          const { createBindingGeneration } = await import('./tools/workspace/generate.ts')
+          const { createBindingGeneration } = await import('./tools/workspace/generation/bindings.ts')
           const { buildWorkspace } = await import('./tools/workspace/build/workspace.ts')
           const { planSdkBindings } = await import('./packages/sdk/scripts/generate-bindings.ts')
           assert.equal(typeof buildWorkspace, 'function')

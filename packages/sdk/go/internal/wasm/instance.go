@@ -16,6 +16,8 @@ type Instance struct {
 	gate         chan struct{}
 	closed       bool
 	lastParserID uint32
+	parent       *registration
+	Scope        Scope
 }
 
 // NewInstance creates and configures an execution session.
@@ -26,14 +28,14 @@ func (r *Runtime) NewInstance(ctx context.Context, operation Operation, config s
 func (r *Runtime) newInstance(ctx context.Context, operation Operation, config string, eager bool) (result *Instance, err error) {
 	defer func() { err = WithOperation(err, operation.OperationName()) }()
 
-	if r == nil || r.runtime == nil {
+	if r == nil {
 		return nil, failure(ErrorCodeDisposed, "Wasm runtime is closed")
 	}
 
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	if r.closed {
+	if r.runtime == nil {
 		return nil, failure(ErrorCodeDisposed, "Wasm runtime is closed")
 	}
 
@@ -50,12 +52,15 @@ func (r *Runtime) newInstance(ctx context.Context, operation Operation, config s
 	}
 
 	instance := &Instance{runtime: r, configure: operation, config: config, gate: make(chan struct{}, 1)}
-	if !eager {
-		return instance, nil
+	if eager {
+		if err := instance.open(ctx); err != nil {
+			return nil, err
+		}
 	}
 
-	if err := instance.open(ctx); err != nil {
-		return nil, err
+	instance.parent, err = r.Scope.attach(instance.detach)
+	if err != nil {
+		return nil, withCloseError(err, instance.closeModule())
 	}
 
 	return instance, nil
@@ -95,8 +100,23 @@ func (i *Instance) Close() error {
 		defer i.runtime.mu.RUnlock()
 	}
 
+	if i.closed {
+		return nil
+	}
+
+	err := i.closeModule()
+	i.detach()
+	return err
+}
+
+// The caller owns the instance gate and runtime read lock, or the runtime write lock.
+func (i *Instance) detach() {
 	i.closed = true
-	return i.closeModule()
+	i.module = nil
+	i.config = ""
+	i.Scope.close()
+	i.parent.unlink()
+	i.parent = nil
 }
 
 func (i *Instance) closeModule() error {
@@ -108,8 +128,6 @@ func (i *Instance) closeModule() error {
 	i.module = nil
 	return module.Close(context.Background())
 }
-
-func (i *Instance) Owner() *Runtime { return i.runtime }
 
 // CheckOpen reports whether the session can accept another call.
 func (i *Instance) CheckOpen(ctx context.Context) error {

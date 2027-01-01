@@ -1,18 +1,110 @@
 import { isBuiltin } from 'node:module'
 import path from 'node:path'
 
-import { type NpmOwner, allowsOwner } from '../descriptor.ts'
+import { dependencyOrder } from '../dependency-graph.ts'
+import type { NpmOwner } from '../descriptor.ts'
 import type { NpmManifest } from '../package-graph.ts'
+import { isWithin } from '../paths.ts'
 
-export function validateTypescriptDependency(options: {
-  owner: NpmOwner
+/** Resolve local sources from the same scan used for ownership checks. */
+export function checkModuleCycles(
+  owner: string,
+  modules: ReadonlyMap<string, readonly string[]>
+) {
+  const dependencies = new Map<string, Set<string>>()
+
+  for (const [file, specifiers] of modules) {
+    const imports = new Set<string>()
+
+    for (const specifier of specifiers) {
+      if (!specifier.startsWith('.')) continue
+
+      const target = path.posix.join(
+        path.posix.dirname(file),
+        withoutQuery(specifier)
+      )
+      const base = target.replace(/\.jsx?$/, '')
+      const candidates = target.endsWith('.jsx')
+        ? [base + '.tsx']
+        : [
+            target,
+            base + '.ts',
+            base + '.tsx',
+            target + '/index.ts',
+            target + '/index.tsx'
+          ]
+      const resolved = candidates.find(candidate => modules.has(candidate))
+
+      if (resolved) imports.add(owner + '/' + resolved)
+    }
+
+    dependencies.set(owner + '/' + file, imports)
+  }
+
+  dependencyOrder(dependencies, 'module dependency')
+}
+
+export type WorkspaceExports = ReadonlyMap<string, readonly string[]>
+
+type ImportSite = {
   root: string
   file: string
   specifier: string
   manifest: NpmManifest
-  owners: ReadonlyMap<string, NpmOwner>
-}): void {
-  const { owner, root, file, specifier, manifest, owners } = options
+  workspaceExports: WorkspaceExports
+}
+
+const withoutQuery = (specifier: string) => specifier.split('?')[0]!
+
+function isHostDependency(specifier: string) {
+  return (
+    isBuiltin(specifier) ||
+    specifier.startsWith('node:') ||
+    specifier === 'bun' ||
+    specifier.startsWith('bun:')
+  )
+}
+
+function validatePackageEntry(
+  site: ImportSite,
+  specifier: string,
+  mode: 'public' | 'development'
+) {
+  const { file, manifest, workspaceExports } = site
+  const name = dependencyName(specifier)
+
+  const declarations = [manifest.dependencies, manifest.peerDependencies]
+  if (mode === 'development') declarations.push(manifest.devDependencies)
+
+  if (
+    name !== manifest.name &&
+    !declarations.some(section => section && Object.hasOwn(section, name))
+  ) {
+    throw new Error(`${file}: undeclared ${mode} dependency ${name}`)
+  }
+
+  const entries = workspaceExports.get(name)
+  const subpath = '.' + specifier.slice(name.length)
+
+  if (
+    entries &&
+    !entries.some(entry =>
+      entry.includes('*')
+        ? new Bun.Glob(entry).match(subpath)
+        : entry === subpath
+    )
+  ) {
+    throw new Error(file + ': private package entry ' + specifier)
+  }
+
+  return name
+}
+
+export function validateTypescriptDependency(
+  site: ImportSite & { owner: NpmOwner }
+) {
+  const { owner, root, file } = site
+  const specifier = withoutQuery(site.specifier)
 
   const fail = (message: string): never => {
     throw new Error(file + ': ' + message)
@@ -30,15 +122,11 @@ export function validateTypescriptDependency(options: {
     return
   }
 
-  if (
-    specifier.startsWith('node:') ||
-    specifier === 'bun' ||
-    specifier.startsWith('bun:')
-  ) {
+  if (isHostDependency(specifier)) {
     if (
       owner === 'runtime-traq' &&
       file === path.join(root, 'typescript', 'src', 'node.ts') &&
-      specifier === 'node:fs/promises'
+      site.specifier === 'node:fs/promises'
     ) {
       return
     }
@@ -46,7 +134,7 @@ export function validateTypescriptDependency(options: {
     fail('host runtime dependency in a public package: ' + specifier)
   }
 
-  const name = dependencyName(specifier)
+  const name = validatePackageEntry(site, specifier, 'public')
 
   if (
     owner !== 'editor-vue' &&
@@ -61,23 +149,6 @@ export function validateTypescriptDependency(options: {
   ) {
     fail('Editor implementation dependency outside the editor engine')
   }
-
-  const dependency = owners.get(name)
-
-  if (
-    name.startsWith('@traq-flavored-markdown/') &&
-    (!dependency || !allowsOwner(owner, dependency))
-  ) {
-    fail('upward dependency ' + name)
-  }
-
-  if (
-    name !== manifest.name &&
-    !Object.hasOwn(manifest.dependencies ?? {}, name) &&
-    !Object.hasOwn(manifest.peerDependencies ?? {}, name)
-  ) {
-    fail('undeclared public dependency ' + name)
-  }
 }
 
 const dependencyName = (specifier: string) =>
@@ -86,34 +157,14 @@ const dependencyName = (specifier: string) =>
     .slice(0, specifier.startsWith('@') ? 2 : 1)
     .join('/')
 
-function isWithin(root: string, file: string) {
-  const relative = path.relative(root, file)
-
-  return (
-    relative !== '..' &&
-    !relative.startsWith('..' + path.sep) &&
-    !path.isAbsolute(relative)
-  )
-}
-
-export function validateDevelopmentDependency({
-  root,
-  file,
-  specifier,
-  manifest,
-  workspaceExports,
-  sharedHelpers,
-  fixturesRoot
-}: {
-  root: string
-  file: string
-  specifier: string
-  manifest: NpmManifest
-  workspaceExports: ReadonlyMap<string, readonly string[]>
-  sharedHelpers?: string | undefined
-  fixturesRoot: string
-}): void {
-  const clean = specifier.split('?')[0]!
+export function validateDevelopmentDependency(
+  site: ImportSite & {
+    sharedHelpers?: string | undefined
+    fixturesRoot: string
+  }
+) {
+  const { root, file, specifier, sharedHelpers, fixturesRoot } = site
+  const clean = withoutQuery(specifier)
 
   if (clean.startsWith('.')) {
     const resolved = path.resolve(path.dirname(file), clean)
@@ -130,28 +181,7 @@ export function validateDevelopmentDependency({
     return
   }
 
-  if (isBuiltin(clean) || clean === 'bun' || clean.startsWith('bun:')) return
+  if (isHostDependency(clean)) return
 
-  const name = dependencyName(clean)
-  if (
-    name !== manifest.name &&
-    !Object.hasOwn(manifest.dependencies ?? {}, name) &&
-    !Object.hasOwn(manifest.peerDependencies ?? {}, name) &&
-    !Object.hasOwn(manifest.devDependencies ?? {}, name)
-  ) {
-    throw new Error(file + ': undeclared development dependency ' + name)
-  }
-
-  const entries = workspaceExports.get(name)
-  const subpath = '.' + clean.slice(name.length)
-  if (
-    entries &&
-    !entries.some(entry =>
-      entry.includes('*')
-        ? new Bun.Glob(entry).match(subpath)
-        : entry === subpath
-    )
-  ) {
-    throw new Error(file + ': private package entry ' + clean)
-  }
+  validatePackageEntry(site, clean, 'development')
 }

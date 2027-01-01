@@ -1,6 +1,6 @@
 use markdown_ast::{DocumentBuilder, NodeData, NodeInput, NodeRole, Span, ValidationErrorKind};
 use markdown_extensions_contracts::{
-    Alignment, BlockMath, Cell, HeaderRow, InlineMath, Row, Table,
+    Alignment, BlockMath, Cell, HeaderRow, InlineMath, Row, Table, TableAlignments,
 };
 
 fn span() -> Span {
@@ -29,7 +29,7 @@ fn table(rows: Vec<NodeInput>) -> DocumentBuilder {
         vec![NodeInput::new(
             span(),
             Table {
-                alignments: vec![None, Some(Alignment::Right)],
+                alignments: vec![None, Some(Alignment::Right)].try_into().unwrap(),
             },
             rows,
         )],
@@ -80,7 +80,12 @@ fn tables_have_one_header_and_columns_are_defined_once() {
                 false,
                 vec![
                     cell(),
-                    NodeInput::leaf(span(), Table { alignments: vec![] }),
+                    NodeInput::leaf(
+                        span(),
+                        Table {
+                            alignments: vec![None].try_into().unwrap(),
+                        },
+                    ),
                 ],
             ),
         ],
@@ -90,17 +95,17 @@ fn tables_have_one_header_and_columns_are_defined_once() {
             Err(ValidationErrorKind::InvalidNode)
         );
     }
+}
 
-    let empty_columns = DocumentBuilder::from_nodes(
-        String::new(),
-        vec![NodeInput::new(
-            span(),
-            Table { alignments: vec![] },
-            vec![header()],
-        )],
-    );
+#[test]
+fn table_columns_are_nonempty_before_tree_validation() {
+    assert!(TableAlignments::try_from(Vec::new()).is_err());
+    assert!(serde_json::from_str::<Table>(r#"{"alignments":[]}"#).is_err());
 
-    assert!(empty_columns.finish().is_err());
+    let wire = serde_json::json!({"alignments": [null, "right"]});
+    let table = serde_json::from_value::<Table>(wire.clone()).unwrap();
+    assert_eq!(table.alignments.as_inner(), &[None, Some(Alignment::Right)]);
+    assert_eq!(serde_json::to_value(table).unwrap(), wire);
 }
 
 #[test]

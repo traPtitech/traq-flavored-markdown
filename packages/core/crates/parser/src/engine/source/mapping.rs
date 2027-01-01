@@ -1,12 +1,37 @@
 use crate::{ParseError, Span, engine::Budget};
 use std::ops::Range;
 
-/// Exact origins, independently of the boundary offsets used for AST envelopes.
-/// Ordinary source is one linear segment; normalization and selection split it
-/// only where necessary. A replacement character or expanded tab is atomic.
+/// Source intervals in view order. At a join, the following interval owns the boundary.
+/// Normalization and selection split linear runs. A replacement character or expanded tab is atomic.
 #[derive(Default)]
 pub(super) struct SourceMap {
     segments: Vec<Segment>,
+}
+
+/// Derived from the finished origin segments, excluding the final boundary.
+pub(super) enum Boundaries {
+    Linear(usize),
+    Compact(Box<[u16]>),
+    Wide(Box<[usize]>),
+}
+
+impl Boundaries {
+    pub fn offset(&self, position: usize) -> usize {
+        match self {
+            Self::Linear(start) => start + position,
+            Self::Compact(offsets) => usize::from(offsets[position]),
+            Self::Wide(offsets) => offsets[position],
+        }
+    }
+
+    #[cfg(test)]
+    pub fn storage_bytes(&self) -> usize {
+        match self {
+            Self::Linear(_) => 0,
+            Self::Compact(offsets) => std::mem::size_of_val(&**offsets),
+            Self::Wide(offsets) => std::mem::size_of_val(&**offsets),
+        }
+    }
 }
 
 struct Segment {
@@ -15,7 +40,61 @@ struct Segment {
     linear: bool,
 }
 
+impl Segment {
+    fn origin(&self, range: Range<usize>) -> Span {
+        if !self.linear {
+            return self.source;
+        }
+
+        Span {
+            start: self.source.start + (range.start - self.view.start),
+            end: self.source.start + (range.end - self.view.start),
+        }
+    }
+}
+
 impl SourceMap {
+    #[cfg(test)]
+    pub fn storage_bytes(&self) -> usize {
+        self.segments.capacity() * size_of::<Segment>()
+    }
+
+    pub fn boundaries(&self) -> Boundaries {
+        let Some(last) = self.segments.last() else {
+            return Boundaries::Linear(0);
+        };
+
+        if self.segments.len() == 1 && last.linear {
+            return Boundaries::Linear(last.source.start);
+        }
+
+        // Interior offsets for a source up to 64 KiB fit in 16 bits.
+        if self
+            .segments
+            .iter()
+            .all(|segment| segment.source.end <= usize::from(u16::MAX) + 1)
+        {
+            Boundaries::Compact(self.build_index(last.view.end, |offset| offset as u16))
+        } else {
+            Boundaries::Wide(self.build_index(last.view.end, |offset| offset))
+        }
+    }
+
+    fn build_index<T>(&self, len: usize, encode: impl Fn(usize) -> T) -> Box<[T]> {
+        let mut index = Vec::with_capacity(len);
+
+        for segment in &self.segments {
+            if segment.linear {
+                index.extend((segment.source.start..segment.source.end).map(&encode));
+            } else {
+                index.extend((0..segment.view.len()).map(|_| encode(segment.source.start)));
+            }
+        }
+
+        debug_assert_eq!(index.len(), len);
+        index.into_boxed_slice()
+    }
+
     pub fn append(&mut self, view: Range<usize>, source: Span) {
         let linear = view.len() == source.end - source.start;
 
@@ -43,23 +122,13 @@ impl SourceMap {
         }
     }
 
-    /// Copy a selected interval, retaining each transformation's atomic origin.
-    pub fn append_from(&mut self, source: &Self, range: Range<usize>, at: usize) {
-        for mut segment in source.selected(range.clone()) {
-            segment.view =
-                at + segment.view.start - range.start..at + segment.view.end - range.start;
-
-            self.push(segment);
+    pub fn project(&self, base: usize) -> Projection<'_> {
+        Projection {
+            source: self,
+            base,
+            next: 0,
+            origins: Self::default(),
         }
-    }
-
-    /// Transformations of a tab always originate in one source character,
-    /// including when that tab was previously expanded and restored.
-    pub fn character_span(&self, range: Range<usize>) -> Option<Span> {
-        let mut segments = self.selected(range);
-        let span = segments.next().map(|segment| segment.source);
-        debug_assert!(span.is_some() && segments.next().is_none());
-        span
     }
 
     pub fn spans(
@@ -114,10 +183,19 @@ impl SourceMap {
     }
 
     fn selected(&self, range: Range<usize>) -> impl Iterator<Item = Segment> + '_ {
-        let first = self
-            .segments
-            .partition_point(|segment| segment.view.end <= range.start);
+        self.selected_from(self.first(range.start), range)
+    }
 
+    fn first(&self, start: usize) -> usize {
+        self.segments
+            .partition_point(|segment| segment.view.end <= start)
+    }
+
+    fn selected_from(
+        &self,
+        first: usize,
+        range: Range<usize>,
+    ) -> impl Iterator<Item = Segment> + '_ {
         self.segments[first..]
             .iter()
             .take_while(move |segment| segment.view.start < range.end)
@@ -127,17 +205,71 @@ impl SourceMap {
 
                 (start < end).then(|| Segment {
                     view: start..end,
-                    source: if segment.linear {
-                        Span {
-                            start: segment.source.start + start - segment.view.start,
-                            end: segment.source.start + end - segment.view.start,
-                        }
-                    } else {
-                        segment.source
-                    },
+                    source: segment.origin(start..end),
                     linear: segment.linear,
                 })
             })
+    }
+}
+
+/// Adjacent copies and tab replacements normally continue in the same or next segment.
+/// Arbitrary joins can also skip or revisit segments.
+pub(super) struct Projection<'a> {
+    source: &'a SourceMap,
+    base: usize,
+    next: usize,
+    origins: SourceMap,
+}
+
+impl Projection<'_> {
+    fn seek(&mut self, position: usize) {
+        if !self
+            .source
+            .segments
+            .get(self.next)
+            .is_some_and(|segment| segment.view.contains(&position))
+        {
+            self.next = self.source.first(position);
+        }
+    }
+
+    pub fn copy(&mut self, range: Range<usize>, at: usize) {
+        if range.is_empty() {
+            return;
+        }
+
+        let start = self.base + range.start;
+        self.seek(start);
+
+        for mut segment in self
+            .source
+            .selected_from(self.next, start..self.base + range.end)
+        {
+            if segment.view.end == self.source.segments[self.next].view.end {
+                self.next += 1;
+            }
+
+            segment.view = at + (segment.view.start - start)..at + (segment.view.end - start);
+            self.origins.push(segment);
+        }
+    }
+
+    pub fn replace_tab(&mut self, range: Range<usize>, replacement: Range<usize>) {
+        let start = self.base + range.start;
+        self.seek(start);
+        let end = self.base + range.end;
+        let segment = &self.source.segments[self.next];
+        debug_assert!(end <= segment.view.end);
+
+        if end == segment.view.end {
+            self.next += 1;
+        }
+
+        self.origins.append(replacement, segment.origin(start..end));
+    }
+
+    pub fn finish(self) -> SourceMap {
+        self.origins
     }
 }
 

@@ -2,13 +2,15 @@ import type { Editor, JSONContent } from '@tiptap/core'
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
 import {
+  type InputPart,
+  type ReferenceCodec,
+  type ReferenceMatch,
   type StoredPart,
   type TextProjection,
   assertEditorRange,
   createTextProjection
 } from '@traq-flavored-markdown/editor-core'
 
-import type { InputPart, ReferenceCodec, ReferenceMatch } from '../../types.js'
 import { refreshMarkdown } from '../markdown/services.js'
 import { dispatchEdit } from './history.js'
 import { inputLifecycleKey, inputLifecycleMetadata } from './lifecycle.js'
@@ -92,7 +94,7 @@ export function sourceToContent<R>(source: string, codec: ReferenceCodec<R>) {
     )
   }
 
-  const parts: InputPart<R>[] = []
+  const parts: StoredPart<R>[] = []
   let offset = 0
 
   for (const { from, to, reference } of matches) {

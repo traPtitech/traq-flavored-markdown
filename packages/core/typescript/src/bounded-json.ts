@@ -4,6 +4,8 @@ import {
   jsonStringByteLength,
   utf8ByteLength
 } from './boundary.js'
+import { type FixedStrings, fixedByteLength } from './checks.js'
+import { payloadSize } from './document/codec-payload.js'
 
 export type JsonFailure = 'data' | 'unicode' | 'bytes' | 'depth' | 'values'
 
@@ -58,13 +60,19 @@ export function encodeJson(
 }
 
 /** Both representations share data, Unicode, cycle, depth and work checks. */
-class JsonTraversal {
+export class JsonTraversal {
   readonly #budget: ByteBudget
   readonly #active = new Set<object>()
   readonly #limits: JsonLimits
+  readonly #maxValues: number
   readonly #chunks: string[] = []
   #values = 0
+  #fixedBytes = 0
   #path = '$'
+
+  get fixedBytes() {
+    return this.#fixedBytes
+  }
 
   get byteLength(): number {
     return this.#limits.bytes - this.#budget.remaining
@@ -89,6 +97,7 @@ class JsonTraversal {
     }
 
     this.#limits = { ...options }
+    this.#maxValues = options.values ?? options.bytes + 1
 
     this.#budget = new ByteBudget(
       options.bytes,
@@ -124,8 +133,27 @@ class JsonTraversal {
     return value
   }
 
-  read(value: unknown, path = '$'): unknown {
-    return this.#visit(value, path, 0)
+  read(value: unknown, path = '$', rule?: FixedStrings): unknown {
+    const size =
+      this.representation === 'payload' ? payloadSize(value) : undefined
+
+    // A failed aggregate check falls through to locate the precise offending field.
+    if (
+      size &&
+      size.depth <= this.#limits.depth &&
+      this.#values + size.values <= this.#maxValues
+    ) {
+      const fixed = rule ? fixedByteLength(value, rule) : 0
+      const bytes = size.bytes - fixed
+      if (bytes <= this.#budget.remaining) {
+        this.#budget.reserve(bytes)
+        this.#fixedBytes += fixed
+        this.#values += size.values
+        return value
+      }
+    }
+
+    return this.#visit(value, path, 0, rule)
   }
 
   encoded(): string {
@@ -137,7 +165,7 @@ class JsonTraversal {
   }
 
   #work(path: string): void {
-    if (++this.#values > (this.#limits.values ?? this.#limits.bytes + 1)) {
+    if (++this.#values > this.#maxValues) {
       this.#fail('JSON value limit exceeded', 'values', path)
     }
   }
@@ -161,7 +189,12 @@ class JsonTraversal {
     this.#chunks.push(text)
   }
 
-  #visit(value: unknown, path: string, depth: number): unknown {
+  #visit(
+    value: unknown,
+    path: string,
+    depth: number,
+    rule?: FixedStrings
+  ): unknown {
     this.#path = path
     this.#work(path)
     const wire = this.representation === 'wire'
@@ -173,6 +206,12 @@ class JsonTraversal {
     }
 
     if (typeof value === 'string') {
+      const fixed = rule?.values?.get(value)
+      if (fixed !== undefined) {
+        this.#fixedBytes += fixed
+        return value
+      }
+
       this.string(value, path)
       if (wire) this.#chunks.push(JSON.stringify(value))
 
@@ -239,7 +278,8 @@ class JsonTraversal {
           const item = this.#visit(
             this.#field(value, String(index), itemPath),
             itemPath,
-            depth + 1
+            depth + 1,
+            rule?.items
           )
 
           if (!wire) copy.push(item)
@@ -252,6 +292,20 @@ class JsonTraversal {
 
       if (wire) this.#token('{')
 
+      // Use the same descriptor value for dispatch and copying, even for a proxy.
+      const discriminator = rule?.discriminator
+      const tag =
+        discriminator !== undefined && Object.hasOwn(value, discriminator)
+          ? this.#field(
+              value,
+              discriminator,
+              path + '[' + JSON.stringify(discriminator) + ']'
+            )
+          : undefined
+      const fields =
+        typeof tag === 'string'
+          ? rule?.variants?.get(tag)?.fields
+          : rule?.fields
       const copy: Record<string, unknown> = {}
       let first = true
 
@@ -261,7 +315,8 @@ class JsonTraversal {
         const label = key.length > 80 ? key.slice(0, 80) + '…' : key
         const fieldPath = `${path}[${JSON.stringify(label)}]`
         this.#work(fieldPath)
-        const field = this.#field(value, key, fieldPath)
+        const field =
+          key === discriminator ? tag : this.#field(value, key, fieldPath)
         if (wire && field === undefined) continue
         if (wire && !first) this.#token(',')
 
@@ -280,7 +335,7 @@ class JsonTraversal {
           this.#token(':')
         }
 
-        const item = this.#visit(field, fieldPath, depth + 1)
+        const item = this.#visit(field, fieldPath, depth + 1, fields?.get(key))
 
         if (!wire) {
           Object.defineProperty(copy, key, { value: item, enumerable: true })

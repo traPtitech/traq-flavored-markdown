@@ -15,71 +15,100 @@ data class SourceEdit(
 class SourceText(
     val text: String,
 ) {
-    private val bytes: ByteArray = text.utf8("$.source")
-    val byteLength: Int get() = bytes.size
+    private val utf8: ByteArray? = if (text.all { it.code < 0x80 }) null else text.utf8("$.source")
+    val byteLength: Int = utf8?.size ?: text.length
 
     override fun toString(): String = text
 
-    fun bytes(): ByteArray = bytes.copyOf()
+    fun bytes(): ByteArray = utf8?.copyOf() ?: text.encodeToByteArray()
 
-    fun isBoundary(offset: Int): Boolean = offset == byteLength || (offset in bytes.indices && bytes[offset].toInt() and 0xc0 != 0x80)
+    fun isBoundary(offset: Int): Boolean {
+        if (offset !in 0..byteLength) return false
+
+        return utf8 == null || offset == byteLength || utf8[offset].toInt() and 0xc0 != 0x80
+    }
 
     operator fun contains(span: Span): Boolean = span.start <= span.end && isBoundary(span.start) && isBoundary(span.end)
 
-    private fun checkSpan(
-        span: Span,
-        code: ValidationError.Code = ValidationError.Code.INVALID_DOCUMENT,
-    ) {
-        if (span !in this) throw ValidationError("$.span", "Span is outside source or splits UTF-8", code, span = span)
-    }
-
     fun slice(span: Span): String {
-        checkSpan(span)
-        return bytes.decodeToString(span.start, span.end, throwOnInvalidSequence = true)
+        if (span !in this) throw ValidationError("$.span", INVALID_SPAN, span = span)
+
+        return utf8?.decodeToString(span.start, span.end, throwOnInvalidSequence = true)
+            ?: text.substring(span.start, span.end)
     }
 
-    /** Only editors that translate offsets need this index. A surrogate pair has no middle boundary. */
+    private class Offsets(
+        val utf8ToUtf16: IntArray,
+        val utf16ToUtf8: IntArray,
+    )
+
     private val offsets by lazy {
-        val units = IntArray(byteLength + 1) { -1 }
-        val positions = IntArray(text.length + 1) { -1 }
+        val utf8ToUtf16 = IntArray(byteLength)
+        val utf16ToUtf8 = IntArray(text.length)
         var unit = 0
-        for (byte in 0..byteLength) {
+
+        for (byte in 0 until byteLength) {
             if (!isBoundary(byte)) continue
-            units[byte] = unit
-            positions[unit] = byte
-            unit += if (text.getOrNull(unit)?.isHighSurrogate() == true) 2 else 1
+
+            utf8ToUtf16[byte] = unit
+            utf16ToUtf8[unit] = byte
+            unit += if (text[unit].isHighSurrogate()) 2 else 1
         }
-        units to positions
+
+        Offsets(utf8ToUtf16, utf16ToUtf8)
     }
 
-    fun utf16Offset(byteOffset: Int): Int =
-        offsets.first.getOrNull(byteOffset)?.takeIf { it >= 0 }
-            ?: throw ValidationError("$.offset", "Invalid UTF-8 boundary")
+    fun utf16Offset(byteOffset: Int): Int {
+        if (!isBoundary(byteOffset)) throw ValidationError("$.offset", "Invalid UTF-8 boundary")
+        if (utf8 == null || byteOffset == 0) return byteOffset
+        if (byteOffset == byteLength) return text.length
 
-    fun byteOffset(utf16Offset: Int): Int =
-        offsets.second.getOrNull(utf16Offset)?.takeIf { it >= 0 }
-            ?: throw ValidationError("$.offset", "Invalid UTF-16 boundary")
+        return offsets.utf8ToUtf16[byteOffset]
+    }
+
+    fun byteOffset(utf16Offset: Int): Int {
+        if (utf16Offset !in 0..text.length || text.getOrNull(utf16Offset)?.isLowSurrogate() == true) {
+            throw ValidationError("$.offset", "Invalid UTF-16 boundary")
+        }
+
+        if (utf8 == null || utf16Offset == 0) return utf16Offset
+        if (utf16Offset == text.length) return byteLength
+
+        return offsets.utf16ToUtf8[utf16Offset]
+    }
 
     /** Apply ordered, disjoint edits without rebasing later offsets or modifying the document. */
     fun replace(edits: Iterable<SourceEdit>): String =
         buildString {
             var position = 0
-            for ([span, replacement] in edits) {
+
+            for ((index, edit) in edits.withIndex()) {
+                val [span, replacement] = edit
+
+                if (span !in this@SourceText) {
+                    throw ValidationError("$.edits[$index].span", INVALID_SPAN, ValidationError.Code.INVALID_EDIT, span = span)
+                }
+
                 if (span.start < position) {
                     throw ValidationError(
-                        "$.edits",
+                        "$.edits[$index].span",
                         "Source edits must be ordered and disjoint",
                         ValidationError.Code.INVALID_EDIT,
                         span = span,
                     )
                 }
 
-                checkSpan(span, ValidationError.Code.INVALID_EDIT)
-                replacement.utf8("$.edits")
+                if (!replacement.isWellFormed()) {
+                    throw ValidationError("$.edits[$index].text", "Invalid Unicode", ValidationError.Code.INVALID_UTF8, span = span)
+                }
+
                 append(slice(Span(position, span.start)))
                 append(replacement)
                 position = span.end
             }
+
             append(slice(Span(position, byteLength)))
         }
 }
+
+private const val INVALID_SPAN = "Span is outside source or splits UTF-8"

@@ -1,7 +1,8 @@
 use super::{apply, delimiters, text, token::*, tree};
 
 use crate::engine::{
-    Budget, CompiledRules, ParseError, ParsePhase, ParseState,
+    CompiledRules, ParseError, ParsePhase, ParseState,
+    output::{Output, ParsedNodes},
     source::{SourceView, ViewOffset},
 };
 
@@ -34,8 +35,8 @@ impl InlineInput<'_> {
 
 pub(super) struct State<'a, 'b> {
     pub source: &'a SourceView,
-    pub text_factory: &'a crate::engine::plugin::TextFactory,
-    pub budget: &'b mut Budget,
+    pub text_factory: &'a crate::grammar::TextFactory,
+    pub output: &'b mut Output,
     pub position: usize,
     pub tokens: Vec<Token>,
     pub delimiters: Vec<Delimiter>,
@@ -44,24 +45,21 @@ pub(super) struct State<'a, 'b> {
 
 impl State<'_, '_> {
     pub fn push(&mut self, start: usize, end: usize, kind: TokenKind) -> Result<(), ParseError> {
-        self.budget.token()?;
+        self.output.budget.token()?;
         self.tokens.push(Token { start, end, kind });
         Ok(())
     }
 
     pub fn literal(&mut self, end: usize) -> Result<(), ParseError> {
-        let value = &self.source.text()[self.position..end];
-
         if let Some(Token {
             end: previous_end,
-            kind: TokenKind::Literal(previous),
+            kind: TokenKind::Literal,
             ..
         }) = self.tokens.last_mut()
         {
-            previous.push_str(value);
             *previous_end = end;
         } else {
-            self.push(self.position, end, TokenKind::Literal(value.into()))?;
+            self.push(self.position, end, TokenKind::Literal)?;
         }
 
         Ok(())
@@ -71,13 +69,13 @@ impl State<'_, '_> {
 pub(in crate::engine) fn parse(
     source: &SourceView,
     rules: &CompiledRules,
-    budget: &mut Budget,
+    output: &mut Output,
     parse_state: &ParseState,
-) -> Result<crate::engine::syntax::ParsedNodes, ParseError> {
+) -> Result<ParsedNodes, ParseError> {
     let mut state = State {
         source,
         text_factory: rules.text_factory(),
-        budget,
+        output,
         position: 0,
         tokens: vec![],
         delimiters: vec![],
@@ -85,7 +83,7 @@ pub(in crate::engine) fn parse(
     };
 
     while state.position < source.text().len() {
-        state.budget.spend(1)?;
+        state.output.budget.spend(1)?;
 
         let Some((rule_index, result)) = find_match(&mut state, rules, parse_state)? else {
             apply::unmatched(&mut state)?;
@@ -103,10 +101,14 @@ pub(in crate::engine) fn parse(
             .map_err(|error| error.at_rule(ParsePhase::Inline, rule_name, position))?;
     }
 
-    delimiters::balance(&mut state.tokens, &mut state.delimiters, state.budget)?;
+    delimiters::balance(
+        &mut state.tokens,
+        &mut state.delimiters,
+        &mut state.output.budget,
+    )?;
 
-    let tokens = text::process(state.tokens, source, rules, state.budget)?;
-    tree::build(tokens, source, state.text_factory, state.budget)
+    let tokens = text::process(state.tokens, source, rules, state.output)?;
+    tree::build(tokens, source, state.text_factory, state.output)
 }
 
 fn find_match(
@@ -116,31 +118,34 @@ fn find_match(
 ) -> Result<Option<(usize, InlineMatch)>, ParseError> {
     let candidates = rules.inline_candidates(state.source.text().as_bytes()[state.position]);
 
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+
+    let input = InlineInput {
+        source: state.source,
+        position: state.source.offset(state.position)?,
+        state: parse_state,
+        rules,
+        bracket: state.brackets.last().map(|bracket| bracket.info),
+        inside_brackets: !state.brackets.is_empty(),
+        trailing_text: match state.tokens.last() {
+            Some(Token {
+                start,
+                end,
+                kind: TokenKind::Literal,
+            }) => &state.source.text()[*start..*end],
+            _ => "",
+        },
+    };
+    let position = state.source.source_offset(input.position)?.get();
+
     for &rule_index in candidates {
-        state.budget.spend(1)?;
+        state.output.budget.spend(1)?;
         let rule = &rules.inline_rules()[rule_index];
 
-        let input = InlineInput {
-            source: state.source,
-            position: state.source.offset(state.position)?,
-            state: parse_state,
-            rules,
-            bracket: state.brackets.last().map(|b| b.info),
-            inside_brackets: !state.brackets.is_empty(),
-            trailing_text: match state.tokens.last() {
-                Some(Token {
-                    kind: TokenKind::Literal(value),
-                    ..
-                }) => value,
-
-                _ => "",
-            },
-        };
-
-        let position = state.source.source_offset(input.position)?.get();
-
         if let Some(result) = rule
-            .parse(&input, state.budget)
+            .parse(&input, &mut state.output.budget)
             .map_err(|error| error.at_rule(ParsePhase::Inline, rule.name(), position))?
         {
             return Ok(Some((rule_index, result)));

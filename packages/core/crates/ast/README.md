@@ -38,15 +38,17 @@ Adding a node type never requires a core enum change.
 
 `SourceText::new(&source)` borrows the original UTF-8 text. Its `slice(span)`
 and `replace(&edits)` methods use checked byte offsets and preserve BOM, CRLF,
-NUL, and all other untouched bytes. `SourceEdit` ranges must be ordered and
-disjoint; processors that prefer outer edits select those ranges before calling
-this helper. `replace_with_limit(&edits, bytes)` checks every range and the
+NUL, and all other untouched bytes. `SourceEdit::new(span, text)` accepts a
+borrowed string or an owned replacement. Supply ordered, disjoint ranges.
+Processors that prefer outer edits select those ranges before calling this
+helper. `replace_with_limit(&edits, bytes)` checks every range and the
 complete output size before allocating the result.
 
 ## Immutable traversal
 
 A finished document owns preorder records and typed payloads in parallel vectors.
-Each record stores its parent, exclusive subtree end and UTF-8 span. Use
+Each record stores its parent, sibling index, exclusive subtree end and UTF-8 span.
+Use
 `document.nodes()` for a linear scan of all `Node` values and
 `document.first_child()` to start navigating by parent, child or sibling.
 A `NodeId` is an index local to that snapshot. Resolve it on the same document
@@ -86,9 +88,10 @@ payload and child shape. The builder checks placement in the complete tree.
 
 Use `DocumentBuilder::new(source)` and `push` to append roots in source order.
 If the roots are already available, `DocumentBuilder::from_nodes(source, roots)`
-takes ownership of the vector. `finish()` or `finish_with_limits(limits)`
-returns an immutable `Document`. Parsers and codecs return the same checked
-owner. Consumers borrow `&Document` and reuse its validation facts.
+takes ownership of the vector. Each input retains its subtree size.
+`finish()` and `finish_with_limits(limits)` validate the inputs in preorder,
+moving payloads directly into the document as each node passes its checks.
+Parsers and codecs return the same immutable `Document`. Consumers borrow `&Document` and reuse its validation facts.
 
 `NodeInput` and `Document` implement `Clone`, `PartialEq`, `Send`, and `Sync`.
 A payload may contain values such as `NaN`, so equality is partial. The

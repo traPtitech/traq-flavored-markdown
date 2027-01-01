@@ -1,4 +1,4 @@
-use crate::{NodeData, NodeInput, NodeRole, PayloadError};
+use crate::{AnyPayload, NodeData, NodeInput, NodeRole, PayloadError};
 use std::{
     any::{Any, TypeId},
     borrow::Cow,
@@ -173,17 +173,21 @@ impl NodeStructure {
         Ok(Some(parents))
     }
 
-    pub(crate) fn validate_parent(&self, parent: Option<&NodeInput>) -> Result<(), PayloadError> {
+    pub(crate) fn validate_parent(&self, parent: Option<&AnyPayload>) -> Result<(), PayloadError> {
         let Some(allowed) = self.parent_types()? else {
             return Ok(());
         };
 
-        if parent.is_some_and(|node| allowed.iter().any(|kind| kind.matches(node))) {
+        if let Some(payload) = parent
+            && allowed
+                .iter()
+                .any(|kind| kind.id() == payload.payload_type_id())
+        {
             return Ok(());
         }
 
         Err(PayloadError::new("an allowed direct parent")
-            .actual(parent.map_or("document root", NodeInput::payload_type_name)))
+            .actual(parent.map_or("document root", AnyPayload::payload_type_name)))
     }
 
     /// Validate immediate children. An arity accessor for a different payload
@@ -263,13 +267,13 @@ impl NodeStructure {
                     }
 
                     if let Some(arity) = arity
-                        && child.children.len() != arity
+                        && child.children().len() != arity
                     {
                         return Err(
                             PayloadError::new("child arity equal to payload field length").actual(
                                 format!(
                                     "child {index}: {} children; expected {arity}",
-                                    child.children.len()
+                                    child.children().len()
                                 ),
                             ),
                         );

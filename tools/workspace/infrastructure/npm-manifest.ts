@@ -4,7 +4,7 @@ import {
   optionalField,
   readJson,
   stringRecord
-} from './json.ts'
+} from '../../infrastructure/json.ts'
 
 export async function readPackageManifest(file: string) {
   const value = jsonObject(await readJson(file), file)

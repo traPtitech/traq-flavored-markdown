@@ -1,5 +1,5 @@
 import { createDocumentSchema } from '@traq-flavored-markdown/core'
-import { html } from '@traq-flavored-markdown/core/renderer'
+import { defineRenderPlugin, html } from '@traq-flavored-markdown/core/renderer'
 import {
   definitions as commonDefinitions,
   names as commonNames
@@ -29,7 +29,7 @@ test('table rows and cells participate in ancestry, handler replacement and rend
 
   const view = createHtmlRenderer({
     plugins: [
-      handlers => {
+      defineRenderPlugin(handlers => {
         handlers.wrap(commonDefinitions.Text, (_node, context, next) => {
           ancestry.push(context.ancestors.map(parent => parent.kind))
           return next()
@@ -41,7 +41,7 @@ test('table rows and cells participate in ancestry, handler replacement and rend
             '\n'
           )
         )
-      }
+      })
     ]
   })
 
@@ -49,11 +49,13 @@ test('table rows and cells participate in ancestry, handler replacement and rend
   expect(ancestry[0]).toEqual([names.Table, header.kind, names.Cell])
 
   expect(
-    view.render(document, { omittedNodes: new Set([body]) })
+    view.render(document, { changes: [{ kind: 'omit', node: body }] })
   ).not.toContain('>body<')
 
   expect(
-    view.render(document, { childText: new Map([[cell, '<replacement>']]) })
+    view.render(document, {
+      changes: [{ kind: 'replaceChildren', node: cell, text: '<replacement>' }]
+    })
   ).toContain('<th>&lt;replacement&gt;</th>')
 
   expect(cell.children?.[0]?.kind).toBe(commonNames.Text)
@@ -64,7 +66,7 @@ test('both message views use the canonical table with a custom schema', () => {
   const schema = createDocumentSchema<NodeVariant>({
     definitions: Object.values(sdkDefinitions)
   })
-  const input = schema.validate(document)
+  const input = document.withSchema(schema)
   const view = createMessageView({
     origin: 'https://q.example.test',
     renderers: createMessageRenderers()

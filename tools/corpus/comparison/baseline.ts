@@ -1,11 +1,7 @@
 import { mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
 
-import {
-  isRecord,
-  parseJson,
-  readJson
-} from '../../workspace/infrastructure/json.ts'
+import { isRecord, parseJson, readJson } from '../../infrastructure/json.ts'
 import {
   captureProcess,
   runProcess

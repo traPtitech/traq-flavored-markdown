@@ -1,6 +1,6 @@
 use crate::{
     Children, Node, NodeId, NodeInput, ValidationError, ValidationLimits, ValidationStats,
-    flat::Tree, validation::validate,
+    flat::Tree,
 };
 use std::sync::Arc;
 
@@ -29,11 +29,11 @@ impl Document {
         roots: Vec<NodeInput>,
         limits: ValidationLimits,
     ) -> Result<Self, ValidationError> {
-        let stats = validate(&source, &roots, limits)?;
+        let (tree, stats) = Tree::build(&source, roots, limits)?;
 
         let snapshot = Snapshot {
             source,
-            tree: Tree::build(roots, stats.nodes, stats.depth),
+            tree,
             stats,
         };
 

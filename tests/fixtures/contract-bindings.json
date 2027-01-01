@@ -1,0 +1,311 @@
+[
+  {
+    "name": "omitted defaults",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 0
+      }
+    },
+    "expected": {
+      "action": {
+        "kind": "select",
+        "id": 0
+      },
+      "enabled": true,
+      "mode": "constructor",
+      "label": "auto",
+      "samples": [
+        7
+      ]
+    },
+    "tfmb": [84, 70, 77, 66, 1, 0, 0, 0, 12, 0, 0, 0, 1, 0, 0, 0, 0, 0, 255, 255, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 4, 97, 117, 116, 111, 0, 1, 7, 120]
+  },
+  {
+    "name": "null, false and empty override defaults",
+    "input": {
+      "action": {
+        "kind": "rename",
+        "title": "日😀"
+      },
+      "label": null,
+      "enabled": false,
+      "samples": []
+    },
+    "expected": {
+      "action": {
+        "kind": "rename",
+        "title": "日😀"
+      },
+      "enabled": false,
+      "mode": "constructor",
+      "label": null,
+      "samples": []
+    },
+    "tfmb": [84, 70, 77, 66, 1, 0, 0, 0, 13, 0, 0, 0, 1, 0, 0, 0, 0, 0, 255, 255, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 7, 230, 151, 165, 240, 159, 152, 128, 0, 0, 0, 0, 120]
+  },
+  {
+    "name": "explicit lower and upper bounds",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 4294967295
+      },
+      "samples": [
+        0,
+        200
+      ],
+      "mode": "toString",
+      "label": "",
+      "enabled": true
+    },
+    "expected": {
+      "action": {
+        "kind": "select",
+        "id": 4294967295
+      },
+      "samples": [
+        0,
+        200
+      ],
+      "mode": "toString",
+      "label": "",
+      "enabled": true
+    },
+    "tfmb": [84, 70, 77, 66, 1, 0, 0, 0, 14, 0, 0, 0, 1, 0, 0, 0, 0, 0, 255, 255, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 255, 255, 255, 255, 15, 1, 1, 0, 1, 2, 0, 200, 1, 120]
+  },
+  {
+    "name": "single supplementary scalar",
+    "input": {
+      "action": {
+        "kind": "rename",
+        "title": "😀"
+      },
+      "label": "custom"
+    },
+    "expected": {
+      "action": {
+        "kind": "rename",
+        "title": "😀"
+      },
+      "label": "custom",
+      "enabled": true,
+      "mode": "constructor",
+      "samples": [
+        7
+      ]
+    },
+    "tfmb": [84, 70, 77, 66, 1, 0, 0, 0, 18, 0, 0, 0, 1, 0, 0, 0, 0, 0, 255, 255, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 4, 240, 159, 152, 128, 1, 1, 6, 99, 117, 115, 116, 111, 109, 0, 1, 7, 120]
+  },
+  {
+    "name": "missing action",
+    "input": {},
+    "expected": null
+  },
+  {
+    "name": "unknown tag",
+    "input": {
+      "action": {
+        "kind": "change"
+      }
+    },
+    "expected": null
+  },
+  {
+    "name": "missing tag",
+    "input": {
+      "action": {
+        "id": 1
+      }
+    },
+    "expected": null
+  },
+  {
+    "name": "unknown variant member",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 0,
+        "title": "x"
+      }
+    },
+    "expected": null
+  },
+  {
+    "name": "missing payload field",
+    "input": {
+      "action": {
+        "kind": "select"
+      }
+    },
+    "expected": null
+  },
+  {
+    "name": "negative id",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": -1
+      }
+    },
+    "expected": null
+  },
+  {
+    "name": "fractional id",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 0.5
+      }
+    },
+    "expected": null
+  },
+  {
+    "name": "uint32 overflow",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 4294967296
+      }
+    },
+    "expected": null
+  },
+  {
+    "name": "empty title",
+    "input": {
+      "action": {
+        "kind": "rename",
+        "title": ""
+      },
+      "enabled": true,
+      "mode": "constructor",
+      "label": "auto",
+      "samples": [
+        7
+      ]
+    },
+    "expected": null,
+    "tfmb": [84, 70, 77, 66, 1, 0, 0, 0, 12, 0, 0, 0, 1, 0, 0, 0, 0, 0, 255, 255, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 97, 117, 116, 111, 0, 1, 7, 120]
+  },
+  {
+    "name": "long title",
+    "input": {
+      "action": {
+        "kind": "rename",
+        "title": "abc"
+      },
+      "enabled": true,
+      "mode": "constructor",
+      "label": "auto",
+      "samples": [
+        7
+      ]
+    },
+    "expected": null,
+    "tfmb": [84, 70, 77, 66, 1, 0, 0, 0, 15, 0, 0, 0, 1, 0, 0, 0, 0, 0, 255, 255, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 3, 97, 98, 99, 1, 1, 4, 97, 117, 116, 111, 0, 1, 7, 120]
+  },
+  {
+    "name": "unknown member",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 0
+      },
+      "extra": 2
+    },
+    "expected": null
+  },
+  {
+    "name": "unexpected null",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 0
+      },
+      "enabled": null
+    },
+    "expected": null
+  },
+  {
+    "name": "unknown enum value",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 0
+      },
+      "mode": "custom"
+    },
+    "expected": null
+  },
+  {
+    "name": "non-string label",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 0
+      },
+      "label": 9
+    },
+    "expected": null
+  },
+  {
+    "name": "array overflow",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 0
+      },
+      "enabled": true,
+      "mode": "constructor",
+      "label": "auto",
+      "samples": [
+        201
+      ]
+    },
+    "expected": null,
+    "tfmb": [84, 70, 77, 66, 1, 0, 0, 0, 13, 0, 0, 0, 1, 0, 0, 0, 0, 0, 255, 255, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 4, 97, 117, 116, 111, 0, 1, 201, 1, 120]
+  },
+  {
+    "name": "null item",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 0
+      },
+      "samples": [
+        null
+      ]
+    },
+    "expected": null
+  },
+  {
+    "name": "too many items",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 0
+      },
+      "enabled": true,
+      "mode": "constructor",
+      "label": "auto",
+      "samples": [
+        0,
+        1,
+        2
+      ]
+    },
+    "expected": null,
+    "tfmb": [84, 70, 77, 66, 1, 0, 0, 0, 14, 0, 0, 0, 1, 0, 0, 0, 0, 0, 255, 255, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 4, 97, 117, 116, 111, 0, 3, 0, 1, 2, 120]
+  },
+  {
+    "name": "base64 string",
+    "input": {
+      "action": {
+        "kind": "select",
+        "id": 0
+      },
+      "samples": "AA=="
+    },
+    "expected": null
+  }
+]

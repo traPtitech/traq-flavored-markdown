@@ -119,9 +119,6 @@ func WithoutPlugin(plugin Plugin) GrammarOption { return markdown.WithoutPlugin(
 
 func NewSourceText(source string) (SourceText, error) { return markdown.NewSourceText(source) }
 
-// PayloadAs decodes a detached T. An unrelated node returns false and no error.
-func PayloadAs[T any](node Node) (T, bool, error) { return markdown.PayloadAs[T](node) }
-
 // AST selects the parsed document.
 func AST() ASTOutput { return markdown.AST() }
 

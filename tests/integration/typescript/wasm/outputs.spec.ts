@@ -1,11 +1,8 @@
 import { runInNewContext } from 'node:vm'
 
 import { createDocumentSchema } from '@traq-flavored-markdown/core'
-import { Document } from '@traq-flavored-markdown/core/spi'
-import {
-  type NodeVariant,
-  schema
-} from '@traq-flavored-markdown/profile-traq/nodes'
+import { createSyntaxProvider } from '@traq-flavored-markdown/core/spi'
+import { schema } from '@traq-flavored-markdown/profile-traq/nodes'
 import {
   MarkdownError,
   type PlainTextRendererOptions,
@@ -20,6 +17,60 @@ import {
 import { expect, test } from 'bun:test'
 
 import { expectCode, thrown } from './markdown-error.ts'
+
+test('deep output plans preserve evaluation order and shared slots', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  let calls = 0
+  let output = ast.map(() => ++calls)
+
+  for (let i = 0; i < 10000; i++) {
+    output = output.map(value => value + 1)
+  }
+
+  using parser = grammar.withOutput(combine({ a: output, b: output }))
+  expect(parser.parse('text')).toEqual({ a: 10001, b: 10001 })
+  expect(calls).toBe(1)
+
+  using processor = runtime.prepare(combine({ a: output, b: output }))
+  using read = grammar.withOutput(ast)
+  expect(processor.process(read.parse('text'))).toEqual({ a: 10002, b: 10002 })
+  expect(calls).toBe(2)
+})
+
+test('shared values survive both branches and later native outputs', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  const events: string[] = []
+  const shared = ast.map(doc => {
+    events.push('shared')
+    return doc.source.text
+  })
+
+  const first = shared.map(value => {
+    events.push('first')
+    return value.length
+  })
+
+  const second = shared.map(value => {
+    events.push('second')
+    return value.toUpperCase()
+  })
+
+  using parser = grammar.withOutput(
+    combine({
+      left: combine({ first, second }),
+      right: shared,
+      text: plainText()
+    })
+  )
+  expect(parser.parse('**abc**')).toEqual({
+    left: { first: 7, second: '**ABC**' },
+    right: '**abc**',
+    text: 'abc'
+  })
+  expect(events).toEqual(['shared', 'first', 'second'])
+})
 
 test('standalone outputs snapshot their settings and outlive the runtimes using them', async () => {
   const origin = 'https://q.example.test'
@@ -203,16 +254,6 @@ test('missing syntax fails before any transform and leaves the processor reusabl
 })
 
 test('syntax outputs require SDK records and preserve them across schema views and runtimes', async () => {
-  class CustomSyntax extends Document<NodeVariant> {
-    get detachedMarkers() {
-      return ['definition']
-    }
-
-    syntaxFor() {
-      return this.source.text
-    }
-  }
-
   using first = await createRuntime()
   using grammar = first.compile(v1)
   using parser = grammar.withOutput(ast.withSyntax())
@@ -229,11 +270,20 @@ test('syntax outputs require SDK records and preserve them across schema views a
     })
   )
 
-  const custom = new CustomSyntax(document, { schema })
+  const custom = createSyntaxProvider<string, string>().create(
+    {
+      input: { source: document.source.text, children: document.children },
+      schema
+    },
+    (source, count) => ({
+      nodes: Array<string>(count).fill(source.text),
+      detached: ['definition']
+    })
+  )
   const alternate = createDocumentSchema().withUnknownNodes()
   expect(tree.process(custom)).toBe(custom)
 
-  for (const input of [custom, alternate.validate(custom)]) {
+  for (const input of [custom, custom.withSchema(alternate)]) {
     expect(thrown(() => syntax.process(input))).toMatchObject({
       code: 'invalid_document',
       operation: 'process'
@@ -242,7 +292,7 @@ test('syntax outputs require SDK records and preserve them across schema views a
 
   expect(calls).toEqual([])
   expect(syntax.process(document)).toBe(document)
-  const view = syntax.process(alternate.validate(document))
+  const view = syntax.process(document.withSchema(alternate))
   const node = document.nodeAt(0)
   expect(view.syntaxFor(node)).toBe(document.syntaxFor(node))
   expect(view.detachedMarkers).toBe(document.detachedMarkers)
@@ -416,6 +466,23 @@ test('a map can reenter its grammar and close its parser while later maps finish
   expect(parser.parse('outer')).toBe('OUTER/INNER')
   expectCode(() => parser.parse('closed'), 'disposed')
   expect(sibling.parse('still open')).toBe('still open')
+})
+
+test('closing the runtime in a transform preserves the current evaluation', async () => {
+  using runtime = await createRuntime()
+  using grammar = runtime.compile(v1)
+  using sibling = grammar.withOutput(ast)
+  const output = plainText()
+    .map(text => {
+      runtime.dispose()
+      return text
+    })
+    .map(text => text + '!')
+
+  using parser = grammar.withOutput(output)
+  expect(parser.parse('ok')).toBe('ok!')
+  expectCode(() => parser.parse('again'), 'disposed')
+  expectCode(() => sibling.parse('again'), 'disposed')
 })
 
 test('only prepared instances belong to their runtime and returned documents stay usable', async () => {

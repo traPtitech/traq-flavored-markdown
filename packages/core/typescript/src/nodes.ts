@@ -1,5 +1,5 @@
 import type { DeepReadonly, Node, NodeVariant } from './tree.js'
-import { type Check, type Shape, fields, object } from './validation.js'
+import { type Check, type Shape, object, recordOf } from './validation.js'
 
 export type NodeRole = 'block' | 'inline' | 'structural' | 'opaque'
 
@@ -125,6 +125,7 @@ function snapshotStructure(value: StructureInput): NodeStructure {
       const values = Array.isArray(input) ? [...input] : undefined
       if (
         !values ||
+        (nonempty && !values.length) ||
         values.some(role => !roles.has(role)) ||
         typeof nonempty !== 'boolean'
       ) {
@@ -144,7 +145,8 @@ function snapshotStructure(value: StructureInput): NodeStructure {
       const values = Array.isArray(input) ? [...input] : undefined
       if (
         !values ||
-        values.some(type => typeof type !== 'string') ||
+        (nonempty && !values.length) ||
+        values.some(type => typeof type !== 'string' || !type) ||
         typeof nonempty !== 'boolean'
       ) {
         throw new TypeError('Invalid node type constraint')
@@ -163,9 +165,11 @@ function snapshotStructure(value: StructureInput): NodeStructure {
       const values = Array.isArray(prefix) ? [...prefix] : undefined
       if (
         !values ||
-        values.some(type => typeof type !== 'string') ||
+        values.some(type => typeof type !== 'string' || !type) ||
         typeof rest !== 'string' ||
-        (arityField !== undefined && typeof arityField !== 'string')
+        !rest ||
+        (arityField !== undefined &&
+          (typeof arityField !== 'string' || !arityField))
       ) {
         throw new TypeError('Invalid child sequence constraint')
       }
@@ -208,34 +212,6 @@ interface NodeOptions<Kind extends string, Data> {
   readonly structure?: StructureInput
 }
 
-function payloadValidator(data: Check | Record<string, Check>): Check {
-  if (typeof data === 'function') return data
-  if (!object(data)) throw new TypeError('Expected a node data validator')
-
-  const prototype = Object.getPrototypeOf(data)
-  if (prototype !== Object.prototype && prototype !== null) {
-    throw new TypeError('Expected a plain record of node data validators')
-  }
-
-  const required: Record<string, Check> = Object.create(null)
-
-  for (const key of Reflect.ownKeys(data)) {
-    const field = Object.getOwnPropertyDescriptor(data, key)
-    if (
-      typeof key !== 'string' ||
-      !field?.enumerable ||
-      !('value' in field) ||
-      typeof field.value !== 'function'
-    ) {
-      throw new TypeError('Expected a validator for each node data field')
-    }
-
-    required[key] = field.value
-  }
-
-  return value => fields(value, required)
-}
-
 export function defineNode<Kind extends string, Data>(
   options: NodeOptions<Kind, (data: unknown) => data is Data>
 ): NodeDefinition<{ kind: Kind; data: Data }>
@@ -257,14 +233,14 @@ export function defineNode({
     throw new TypeError('Expected node kind and payload validator')
   }
 
-  const validateData = payloadValidator(data)
+  const validateData = typeof data === 'function' ? data : recordOf(data)
   const definition = Object.freeze({
     kind,
     validateData,
     structure: snapshotStructure(structure),
 
     is<T extends NodeVariant>(node: T): node is T & DeepReadonly<NodeVariant> {
-      return node.kind === kind && validateData(node.data)
+      return node.kind === kind && definition.validateData(node.data)
     }
   })
 

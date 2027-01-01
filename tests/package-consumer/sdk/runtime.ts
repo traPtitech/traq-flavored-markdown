@@ -68,6 +68,18 @@ const hash = [...digest]
   .map(byte => byte.toString(16).padStart(2, '0'))
   .join('')
 
+const contract = JSON.parse(
+  await readFile(
+    new URL(import.meta.resolve('@traq-flavored-markdown/traq/contract.json')),
+    'utf8'
+  )
+) as { sha256: string }
+
+check(
+  hash === contract.sha256,
+  'Packed Wasm hash does not match the installed contract'
+)
+
 const expectedHash = argv[2]
 check(hash === expectedHash, 'Packed Wasm hash does not match the contract')
 

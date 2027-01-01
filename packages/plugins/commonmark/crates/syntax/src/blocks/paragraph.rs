@@ -21,7 +21,7 @@ pub(super) fn finish(
                 level = underline(input.line(end));
             }
 
-            if level.is_some() || input.interrupts(end, Interrupt::Paragraph) {
+            if level.is_some() || input.interrupts(end, Interrupt::Paragraph, budget)? {
                 break;
             }
         }

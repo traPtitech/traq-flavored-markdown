@@ -71,6 +71,24 @@ fn message_extraction_and_rendering_share_resource_labels() {
     }
 }
 
+#[test]
+fn explicit_links_and_embeddings_record_the_same_canonical_identity() {
+    let origin = "https://q.example.test";
+    let id = "ABCDEF00-0000-0000-0000-000000000001";
+    let link = format!("[資料]({origin}/files/{id})");
+    let embedding = format!(r#"!{{"type":"message","id":"urn:uuid:{id}"}}"#);
+    let source = format!("{link} {embedding}");
+    let document = Preset::TraqV1.parser().parse(&source).unwrap();
+    let message = message::Extractor::new(origin)
+        .unwrap()
+        .extract(&document)
+        .unwrap();
+
+    assert_eq!(message.attachments, [id.to_ascii_lowercase()]);
+    assert_eq!(message.citations, [id.to_ascii_lowercase()]);
+    assert_eq!(message.source_text, format!("{link} [引用メッセージ]"));
+}
+
 fn flatten(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }

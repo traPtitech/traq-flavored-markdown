@@ -6,6 +6,20 @@ import {
 } from '../src/messages.js'
 import { bindReferenceEmbedding } from '../src/spi.js'
 
+function bindCandidates(
+  source: string,
+  candidates: readonly ReferenceEmbeddingCandidate[]
+) {
+  return bindReferenceEmbedding(
+    source,
+    candidates.map(({ start, raw, end, name, kind }) => ({
+      start,
+      raw,
+      prefixes: [{ end, count: 1, name, kinds: [kind] }]
+    }))
+  )
+}
+
 const id = '00000000-0000-0000-0000-000000000001'
 
 const candidate: ReferenceEmbeddingCandidate = {
@@ -28,7 +42,7 @@ test('editing and resolution encode the same escaped reference', () => {
     raw: label
   }
 
-  expect(bindReferenceEmbedding(label, [input]).apply(() => id)).toBe(encoded)
+  expect(bindCandidates(label, [input]).apply(() => id)).toBe(encoded)
   expect(JSON.parse(encoded.slice(1))).toEqual({ type: 'user', raw: label, id })
   expect(() => encodeReference({ type: 'user', label: '\ud800', id })).toThrow(
     /surrogate/
@@ -36,18 +50,18 @@ test('editing and resolution encode the same escaped reference', () => {
 })
 
 test('reference edits preserve all original bytes outside validated candidates', () => {
-  expect(bindReferenceEmbedding(source, []).apply(() => undefined)).toBe(source)
+  expect(bindCandidates(source, []).apply(() => undefined)).toBe(source)
 
-  expect(bindReferenceEmbedding(source, [candidate]).apply(() => id)).toBe(
+  expect(bindCandidates(source, [candidate]).apply(() => id)).toBe(
     '\uFEFF😀 !{"type":"user","raw":"@a","id":"00000000-0000-0000-0000-000000000001"}\r\n\0'
   )
 
-  expect(
-    bindReferenceEmbedding(source, [candidate]).apply(() => undefined)
-  ).toBe(source)
+  expect(bindCandidates(source, [candidate]).apply(() => undefined)).toBe(
+    source
+  )
 
   expect(() =>
-    bindReferenceEmbedding(source, [candidate]).apply(() => '\ud800')
+    bindCandidates(source, [candidate]).apply(() => '\ud800')
   ).toThrow(/surrogate/)
 })
 
@@ -66,7 +80,7 @@ test('all candidates are validated before any resolver, including overlapping al
     { ...candidate, kind: 'other' as never }
   ]) {
     expect(() =>
-      bindReferenceEmbedding(source, [candidate, bad]).apply(resolve)
+      bindCandidates(source, [candidate, bad]).apply(resolve)
     ).toThrow(/does not match source/)
   }
 
@@ -75,7 +89,7 @@ test('all candidates are validated before any resolver, including overlapping al
   const alternatives = [candidate, { ...candidate, kind: 'group' as const }]
 
   expect(
-    bindReferenceEmbedding(source, alternatives).apply(kind => {
+    bindCandidates(source, alternatives).apply(kind => {
       tried.push(kind)
       return kind === 'group' ? id : undefined
     })
@@ -84,7 +98,7 @@ test('all candidates are validated before any resolver, including overlapping al
   expect(tried).toEqual(['user', 'group'])
   tried.length = 0
 
-  bindReferenceEmbedding(source, alternatives).apply(kind => {
+  bindCandidates(source, alternatives).apply(kind => {
     tried.push(kind)
     return id
   })
@@ -93,7 +107,7 @@ test('all candidates are validated before any resolver, including overlapping al
 
   tried.length = 0
   expect(() =>
-    bindReferenceEmbedding(source, alternatives).apply(kind => {
+    bindCandidates(source, alternatives).apply(kind => {
       tried.push(kind)
       return 'invalid'
     })
@@ -108,7 +122,7 @@ test('out-of-order candidates fail before any lookup', () => {
   let calls = 0
 
   expect(() =>
-    bindReferenceEmbedding('@a @b', [second, first]).apply(() => {
+    bindCandidates('@a @b', [second, first]).apply(() => {
       calls++
       return id
     })
@@ -134,7 +148,7 @@ test('resolvers operate on the validated plan even if they mutate the caller cop
 
   const seen: string[] = []
 
-  const output = bindReferenceEmbedding(source, input.candidates).apply(
+  const output = bindCandidates(source, input.candidates).apply(
     (_kind, name) => {
       seen.push(name)
       second.name = 'changed'

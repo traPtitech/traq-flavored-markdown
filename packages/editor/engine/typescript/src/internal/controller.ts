@@ -1,13 +1,12 @@
 import type { Editor as TiptapEditor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
-
-import { selection } from '../selection.js'
 import type {
-  EditorCommands,
-  EditorEdit,
-  InputPart,
+  InsertionPart,
   ReferenceCodec
-} from '../types.js'
+} from '@traq-flavored-markdown/editor-core'
+
+import type { EditorCommands, EditorEdit } from '../commands.js'
+import { selection } from '../selection.js'
 import type { DocumentLifetime } from './documentLifetime.js'
 import { createDraft } from './draft.js'
 import {
@@ -185,7 +184,7 @@ export function createController<R>(access: ControllerOptions<R>) {
     },
     confirm: (callback: (edit: EditorEdit<R>) => unknown) =>
       applyEdit(draft => callback(draft.edit), 'suggestion'),
-    paste(parts: readonly InputPart<R>[], range: DocumentRange) {
+    paste(parts: readonly InsertionPart<R>[], range: DocumentRange) {
       // Only the synchronous insertion belongs to this draft. The queue tracks the target until then.
       applyEdit(draft => draft.paste(parts, range), 'paste')
     },

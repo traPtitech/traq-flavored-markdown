@@ -5,6 +5,7 @@ import { operations, parseModes } from '../generated/abi.js'
 import { documentModes } from '../generated/projection.js'
 import type { CompiledGrammar, Output, Parser } from './api.js'
 import { MarkdownError, runOperation } from './errors.js'
+import { grammarHandle, parserHandle } from './execution.js'
 import type { OutputSession, ProjectionReply } from './native.js'
 import { planOutput } from './output-plan.js'
 import { createSyntaxDocument } from './syntax.js'
@@ -26,12 +27,10 @@ export function compileSession(session: Session): CompiledGrammar {
   let lastParserId = 0
 
   function withOutput<T>(output: Output<T>): Parser<T> {
-    transport.checkOpen('withOutput')
     const plan = planOutput(output, schema)
     const { document } = plan
     const ast = document !== 'omit'
     const syntax = document === 'withSyntax'
-    let closed = false
 
     const requested = ast
       ? {
@@ -117,41 +116,18 @@ export function compileSession(session: Session): CompiledGrammar {
       }
     }
 
-    function parse(source: string, mode: ParseMode) {
-      const operation = mode === parseModes.document ? 'parse' : 'parseInline'
+    return parserHandle(
+      transport.executions,
+      (source, operation) => {
+        const mode =
+          operation === 'parse' ? parseModes.document : parseModes.inline
+        const result = runOperation(operation, () => read(source, mode))
 
-      if (closed) {
-        throw new MarkdownError(
-          {
-            code: 'disposed',
-            message: 'Parser is disposed'
-          },
-          operation
-        )
-      }
-
-      const result = runOperation(operation, () => read(source, mode))
-
-      return plan.finish(operation, source, result)
-    }
-
-    function dispose() {
-      if (closed) return
-      closed = true
-      prepared?.dispose()
-    }
-
-    return Object.freeze({
-      parse: (source: string) => parse(source, parseModes.document),
-      parseInline: (source: string) => parse(source, parseModes.inline),
-      dispose,
-      [Symbol.dispose]: dispose
-    })
+        return plan.finish(operation, source, result)
+      },
+      prepared?.dispose
+    )
   }
 
-  return Object.freeze({
-    withOutput,
-    dispose: transport.dispose,
-    [Symbol.dispose]: transport.dispose
-  })
+  return grammarHandle(transport.executions, withOutput, transport.dispose)
 }

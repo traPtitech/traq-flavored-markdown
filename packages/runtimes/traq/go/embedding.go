@@ -1,8 +1,6 @@
 package traqruntime
 
 import (
-	"fmt"
-
 	"github.com/traPtitech/traq-flavored-markdown/packages/profiles/traq/go"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go"
 )
@@ -29,37 +27,25 @@ func decodeEmbeddingPlan(source string, raw []byte) (ReferenceEmbeddingPlan, err
 		return ReferenceEmbeddingPlan{}, invalidEmbeddingPlan(err)
 	}
 
-	var candidates []ReferenceEmbeddingCandidate
+	targets := make([]traqprofile.ReferenceEmbeddingTarget, len(wire.Targets))
 
-	for _, target := range wire.Targets {
-		if len(target.Prefixes) == 0 {
-			return ReferenceEmbeddingPlan{}, invalidEmbeddingPlan(fmt.Errorf("missing reference prefixes"))
+	for i, target := range wire.Targets {
+		prefixes := make([]traqprofile.ReferenceEmbeddingPrefix, len(target.Prefixes))
+
+		for j, prefix := range target.Prefixes {
+			kinds := make([]ReferenceKind, len(prefix.Kinds))
+
+			for k, kind := range prefix.Kinds {
+				kinds[k] = ReferenceKind(kind)
+			}
+
+			prefixes[j] = traqprofile.ReferenceEmbeddingPrefix{End: prefix.End, Count: prefix.Count, Name: prefix.Name, Kinds: kinds}
 		}
 
-		previousEnd := uint32(0)
-
-		for index, prefix := range target.Prefixes {
-			if prefix.End <= target.Start || len(prefix.Kinds) == 0 || (index > 0 && prefix.End >= previousEnd) {
-				return ReferenceEmbeddingPlan{}, invalidEmbeddingPlan(fmt.Errorf("invalid reference prefix"))
-			}
-
-			length := prefix.End - target.Start
-			if index == 0 && uint64(length) != uint64(len(target.Raw)) {
-				return ReferenceEmbeddingPlan{}, invalidEmbeddingPlan(fmt.Errorf("invalid reference length"))
-			}
-
-			for _, kind := range prefix.Kinds {
-				candidates = append(candidates, ReferenceEmbeddingCandidate{
-					Start: target.Start, End: prefix.End, Kind: ReferenceKind(kind),
-					Name: prefix.Name, Raw: target.Raw[:length],
-				})
-			}
-
-			previousEnd = prefix.End
-		}
+		targets[i] = traqprofile.ReferenceEmbeddingTarget{Start: target.Start, Raw: target.Raw, Prefixes: prefixes}
 	}
 
-	plan, err := traqprofile.BindReferenceEmbedding(source, candidates)
+	plan, err := traqprofile.BindReferenceEmbedding(source, targets)
 	if err != nil {
 		return ReferenceEmbeddingPlan{}, invalidEmbeddingPlan(err)
 	}

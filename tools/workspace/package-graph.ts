@@ -1,13 +1,8 @@
 import path from 'node:path'
 
-import { dependencyGraph } from './dependency-graph.ts'
-import {
-  type NpmOwner,
-  allowsOwner,
-  npmOwners,
-  npmPackageName
-} from './descriptor.ts'
+import { type NpmOwner, npmOwners, npmPackageName } from './descriptor.ts'
 import { readPackageManifest } from './infrastructure/npm-manifest.ts'
+import { workspaceModuleGraph } from './module-graph.ts'
 import { packagePath, repositoryRoot } from './paths.ts'
 
 export type NpmManifest = {
@@ -72,29 +67,29 @@ export function npmPackageGraph(manifests: Record<NpmOwner, NpmManifest>) {
   const workspaceDependencies = (owner: NpmOwner) =>
     declarations.get(owner) ?? []
 
-  const graph = dependencyGraph(
-    npmOwners.map(
-      owner =>
-        [
-          owner,
-          workspaceDependencies(owner).map(dependency => dependency.target)
-        ] as const
-    )
+  const graph = workspaceModuleGraph(
+    npmOwners.map(owner => ({
+      name: owner,
+      owner,
+      dependencies: workspaceDependencies(owner).map(
+        dependency => dependency.target
+      )
+    }))
   )
 
   for (const owner of npmOwners) {
-    for (const { target, section } of workspaceDependencies(owner)) {
-      if (target === owner || !allowsOwner(owner, target)) {
-        throw new Error(`${owner}: upward npm dependency ${target}`)
-      }
-
+    for (const { section } of workspaceDependencies(owner)) {
       if (owner !== 'runtime-traq' && section === 'dependencies') {
         throw new Error(`${owner}: internal packages must be peer dependencies`)
       }
     }
   }
 
-  return { ...graph, workspaceDependencies, ownerByName }
+  if (Object.keys(manifests.sdk.dependencies ?? {}).length) {
+    throw new Error('sdk: runtime dependencies are not allowed')
+  }
+
+  return { ...graph, workspaceDependencies }
 }
 
 export async function readPackageManifests(root = repositoryRoot) {
@@ -117,3 +112,5 @@ export async function readNpmPackageGraph(root = repositoryRoot) {
   const manifests = await readPackageManifests(root)
   return { manifests, graph: npmPackageGraph(manifests) }
 }
+
+export type NpmWorkspace = Awaited<ReturnType<typeof readNpmPackageGraph>>

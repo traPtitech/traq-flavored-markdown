@@ -1,11 +1,6 @@
 package ast
 
-import (
-	"encoding/json"
-	"fmt"
-
-	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
-)
+import "github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
 
 var malformed = contract.ErrBinary
 
@@ -13,27 +8,26 @@ const headerSize = contract.HeaderSize
 const recordSize = contract.RecordSize
 
 // Frame holds structurally validated data before applying host payload factories.
-type Frame struct {
-	source   string
-	records  recordTable
-	transfer encodedFrame
-}
+type Frame frameData
 
 func (f *Frame) NodeCount() int { return len(f.records) }
 func (f *Frame) Source() string { return f.source }
 
 // Bind runs the host's payload and child policies without holding a Wasm session.
-func (f *Frame) Bind(factory func(string) Payload) (*Document, error) {
+func (f *Frame) Bind(factory func(string) Payload) (Document, error) {
 	if f == nil || f.transfer.owner == nil {
-		return nil, malformed
+		return Document{}, malformed
 	}
 
-	types, err := f.records.bind(factory)
+	// Host callbacks may replace the caller's frame while binding its records.
+	state := &snapshot{frameData: frameData(*f)}
+	types, err := state.records.bind(factory)
 	if err != nil {
-		return nil, err
+		return Document{}, err
 	}
 
-	return &Document{records: f.records, source: f.source, payloadTypes: types, transfer: f.transfer}, nil
+	state.payloadTypes = types
+	return Document{state}, nil
 }
 
 type frameDecoder struct {
@@ -45,10 +39,10 @@ type frameDecoder struct {
 }
 
 // Decode validates the preorder table and reconstructs the source omitted by parse replies.
-func (l *Layout) Decode(raw []byte, original string, factory func(string) Payload) (*Document, error) {
+func (l *Layout) Decode(raw []byte, original string, factory func(string) Payload) (Document, error) {
 	frame, err := l.ReadFrame(raw, original)
 	if err != nil {
-		return nil, err
+		return Document{}, err
 	}
 
 	return frame.Bind(factory)
@@ -84,7 +78,7 @@ func (l *Layout) readFrame(raw []byte, original string) (*Frame, error) {
 
 	if sourceLen != contract.ExternalSource {
 		if sourceLen > uint32(l.limits.SourceBytes) {
-			return nil, limit("$", "source_bytes", l.limits.SourceBytes, uint64(sourceLen))
+			return nil, limit("$.source", "source_bytes", l.limits.SourceBytes, uint64(sourceLen))
 		}
 
 		source = string(r.Take(int(sourceLen)))
@@ -95,7 +89,7 @@ func (l *Layout) readFrame(raw []byte, original string) (*Frame, error) {
 	}
 
 	if len(source) > l.limits.SourceBytes {
-		return nil, limit("$", "source_bytes", l.limits.SourceBytes, uint64(len(source)))
+		return nil, limit("$.source", "source_bytes", l.limits.SourceBytes, uint64(len(source)))
 	}
 
 	if err := ValidateSource(source); err != nil {
@@ -120,10 +114,6 @@ func (l *Layout) readFrame(raw []byte, original string) (*Frame, error) {
 }
 
 func (d *frameDecoder) children(parent, end int, bounds Span, depth int) error {
-	if depth > d.layout.limits.Depth && len(d.records) < end {
-		return d.records.nodeError(len(d.records), limit("$", "depth", d.layout.limits.Depth, uint64(depth)))
-	}
-
 	previous := bounds.Start
 
 	for len(d.records) < end {
@@ -138,12 +128,16 @@ func (d *frameDecoder) children(parent, end int, bounds Span, depth int) error {
 		stop := int(entry.End())
 		flags := entry.Flags()
 		span := Span{Start: entry.StartByte(), End: entry.EndByte()}
+		if depth > d.layout.limits.Depth {
+			return d.records.nodeError(id, span, limit("", "depth", d.layout.limits.Depth, uint64(depth)))
+		}
+
 		if index >= len(d.layout.kinds) || parentID != parent || stop <= id || stop > end || entry.Offset() != uint32(d.offset) {
 			return malformed
 		}
 
 		if !validSpan(d.source, span, bounds, previous) {
-			return d.records.nodeError(id, invalidSpan(span, fmt.Sprintf("$.nodes[%d]", id)))
+			return d.records.nodeError(id, span, invalidSpan(span, ""))
 		}
 
 		previous = span.End
@@ -159,7 +153,7 @@ func (d *frameDecoder) children(parent, end int, bounds Span, depth int) error {
 		kind := d.layout.kinds[index]
 		raw, err := d.data(kind, flags, span, d.payload[d.offset:next])
 		if err != nil {
-			return d.records.nodeError(id, err)
+			return d.records.nodeError(id, span, err)
 		}
 
 		d.offset = next
@@ -185,7 +179,7 @@ func (d *frameDecoder) data(kind field, flags uint16, span Span, raw []byte) (pa
 
 	r := contract.BinaryReader{Data: raw}
 	if kind.kind == "object" && len(kind.members) == 0 {
-		return payloadData{simple: &scalar{}}, r.Finish()
+		return payloadData{value: scalar{}}, r.Finish()
 	}
 
 	if name := kind.singleStringField(); name != "" {
@@ -198,20 +192,12 @@ func (d *frameDecoder) data(kind field, flags uint16, span Span, raw []byte) (pa
 	}
 
 	value := kind.read(&r, &d.budget)
-	if r.Err != nil {
-		return payloadData{}, r.Err
-	}
-	if err := r.Finish(); err != nil {
-		return payloadData{}, err
-	}
-
-	encoded, err := json.Marshal(value)
-	return payloadData{raw: encoded}, err
+	return payloadData{value: value}, r.Finish()
 }
 
 func (d *frameDecoder) scalar(key, value string) (payloadData, error) {
 	if err := d.budget.charge(len(value)); err != nil {
 		return payloadData{}, err
 	}
-	return payloadData{simple: &scalar{key, value}}, nil
+	return payloadData{value: scalar{key, value}}, nil
 }

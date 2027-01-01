@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { assertNodeGroup } from '../model/groups.ts'
+import { assertNodeGroup } from '../model/nodes.ts'
 
 test('contract groups use their plugin-owned wire namespaces', () => {
   expect(() =>

@@ -57,8 +57,7 @@ fn note_block() -> BlockRule {
 
         let mut end = input.start + 1;
 
-        while end < input.lines.end() && input.line(end) != ":::" {
-            budget.spend(input.line(end).len() + 1)?;
+        while end < input.lines.end() && input.lookahead(end, budget)? != ":::" {
             end += 1;
         }
 
@@ -77,7 +76,7 @@ fn note_block() -> BlockRule {
 
         Ok(Some(BlockStart::Complete(block)))
     })
-    .interrupts(|probe| probe.line.starts_with(":::note "))
+    .interrupts_line(|line| line.starts_with(":::note "))
 }
 
 fn note_inline() -> InlineRule {

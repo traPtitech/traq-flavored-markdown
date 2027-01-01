@@ -1,7 +1,7 @@
 use super::CatalogPluginIndex;
 use markdown_parser::{
-    BuildError, GrammarBuilder, ParsePhase, SyntaxPlugin,
-    grammar::{Block, Inline, RuleId, Text},
+    BuildError, GrammarBuilder, SyntaxPlugin,
+    grammar::{Block, Inline, RuleId, RuleKey, RulePhase, Text},
     rules::SyntaxRule,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -16,79 +16,75 @@ pub struct RuleOrder {
 
 impl RuleOrder {
     pub fn block(&mut self) -> PhaseOrder<'_, Block> {
-        PhaseOrder::new(ParsePhase::Block, &mut self.block)
+        PhaseOrder::new(&mut self.block)
     }
 
     pub fn inline(&mut self) -> PhaseOrder<'_, Inline> {
-        PhaseOrder::new(ParsePhase::Inline, &mut self.inline)
+        PhaseOrder::new(&mut self.inline)
     }
 
     pub fn text(&mut self) -> PhaseOrder<'_, Text> {
-        PhaseOrder::new(ParsePhase::Text, &mut self.text)
+        PhaseOrder::new(&mut self.text)
     }
 
     fn keys(&self) -> impl Iterator<Item = RuleKey> {
-        fn phase_keys<P>(phase: ParsePhase, rules: &[RuleId<P>]) -> impl Iterator<Item = RuleKey> {
-            rules.iter().map(move |id| (phase, (id.plugin, id.name)))
-        }
-
-        phase_keys(ParsePhase::Block, &self.block)
-            .chain(phase_keys(ParsePhase::Inline, &self.inline))
-            .chain(phase_keys(ParsePhase::Text, &self.text))
+        self.block
+            .iter()
+            .copied()
+            .map(RuleId::key)
+            .chain(self.inline.iter().copied().map(RuleId::key))
+            .chain(self.text.iter().copied().map(RuleId::key))
     }
 
     pub(super) fn resolve(
         self,
-        registered: &GrammarBuilder,
-        requirements: &[Vec<RuleKey>],
+        available: &HashSet<RuleKey>,
+        requirements: &[(CatalogPluginIndex, Vec<RuleKey>)],
     ) -> Result<ResolvedOrder, BuildError> {
-        let available = indexed_rules(registered);
+        let order: Vec<_> = self.keys().collect();
 
-        for key @ (phase, (plugin, name)) in self.keys() {
-            if !available.contains_key(&key) {
+        for key in &order {
+            if !available.contains(key) {
                 return Err(BuildError::Missing {
-                    element: format!("{phase} rule {plugin}/{name}"),
+                    element: key.to_string(),
                 });
             }
         }
 
-        let positions: HashSet<_> = self.keys().collect();
+        let positions: HashSet<_> = order.iter().copied().collect();
         let missing = requirements
             .iter()
-            .enumerate()
-            .filter_map(|(index, rules)| {
+            .filter_map(|(id, rules)| {
                 let rule = rules.iter().find(|key| !positions.contains(*key))?;
-                Some((CatalogPluginIndex(index), *rule))
+                Some((*id, *rule))
             })
             .collect();
 
-        Ok(ResolvedOrder {
-            order: self,
-            missing,
-        })
+        Ok(ResolvedOrder { order, missing })
     }
 }
 
-/// Each export and its variants share the default implementation's providers.
-pub(super) fn required_rules<'a>(
-    plugins: impl Iterator<Item = &'a SyntaxPlugin>,
-) -> Result<Vec<Vec<RuleKey>>, BuildError> {
-    plugins
-        .map(|plugin| {
-            let mut builder = GrammarBuilder::new();
-            builder.add(plugin)?;
+/// Export validation has already checked every shared provider and variant.
+pub(super) fn required_rules(root: &SyntaxPlugin) -> Vec<RuleKey> {
+    let mut pending = vec![root];
+    let mut visited: Vec<&SyntaxPlugin> = Vec::new();
+    let mut keys = Vec::new();
 
-            Ok(builder
-                .plugins()
-                .flat_map(SyntaxPlugin::rules)
-                .filter_map(rule_key)
-                .collect())
-        })
-        .collect()
+    while let Some(plugin) = pending.pop() {
+        if visited.iter().any(|previous| previous.same(plugin)) {
+            continue;
+        }
+
+        visited.push(plugin);
+        keys.extend(plugin.rules().iter().filter_map(SyntaxRule::key));
+        pending.extend(plugin.requirements().iter().rev());
+    }
+
+    keys
 }
 
 pub(super) struct ResolvedOrder {
-    order: RuleOrder,
+    order: Vec<RuleKey>,
     missing: HashMap<CatalogPluginIndex, RuleKey>,
 }
 
@@ -99,11 +95,9 @@ impl ResolvedOrder {
         plugin: &str,
         order: &str,
     ) -> Result<(), BuildError> {
-        if let Some((phase, (owner, name))) = self.missing.get(&id) {
+        if let Some(key) = self.missing.get(&id) {
             return Err(BuildError::Missing {
-                element: format!(
-                    "{phase} rule {owner}/{name} required by {plugin} in order {order}"
-                ),
+                element: format!("{key} required by {plugin} in order {order}"),
             });
         }
 
@@ -120,15 +114,7 @@ impl ResolvedOrder {
             builder.add(plugin)?;
         }
 
-        let active = indexed_rules(&builder);
-        let order: Vec<_> = self
-            .order
-            .keys()
-            .filter_map(|key| active.get(&key).copied())
-            .cloned()
-            .collect();
-
-        builder.reorder(&order)?;
+        builder.apply_order(&self.order)?;
         Ok(builder)
     }
 }
@@ -142,13 +128,12 @@ impl ResolvedOrder {
 /// RuleOrder::default().inline().append([fence]).unwrap();
 /// ```
 pub struct PhaseOrder<'a, P> {
-    phase: ParsePhase,
     rules: &'a mut Vec<RuleId<P>>,
 }
 
-impl<'a, P> PhaseOrder<'a, P> {
-    fn new(phase: ParsePhase, rules: &'a mut Vec<RuleId<P>>) -> Self {
-        Self { phase, rules }
+impl<'a, P: RulePhase> PhaseOrder<'a, P> {
+    fn new(rules: &'a mut Vec<RuleId<P>>) -> Self {
+        Self { rules }
     }
 
     pub fn append(&mut self, rules: impl IntoIterator<Item = RuleId<P>>) -> Result<(), BuildError> {
@@ -175,7 +160,11 @@ impl<'a, P> PhaseOrder<'a, P> {
 
         for &rule in &rules {
             if rule == anchor {
-                return Err(BuildError::PrecedenceCycle { phase: self.phase });
+                let label = format!("{}/{}", rule.plugin, rule.name);
+                return Err(BuildError::PrecedenceCycle {
+                    phase: P::PHASE,
+                    path: vec![label.clone(), label],
+                });
             }
 
             self.position(rule)?;
@@ -197,7 +186,7 @@ impl<'a, P> PhaseOrder<'a, P> {
             .iter()
             .position(|candidate| *candidate == rule)
             .ok_or_else(|| BuildError::Missing {
-                element: format!("{} rule {}/{}", self.phase, rule.plugin, rule.name),
+                element: rule.key().to_string(),
             })
     }
 
@@ -209,9 +198,9 @@ impl<'a, P> PhaseOrder<'a, P> {
         let mut batch = Vec::new();
 
         for rule in rules {
-            if rule.plugin.is_empty() || rule.name.is_empty() || rule.name.contains('/') {
+            if !rule.key().is_valid() {
                 return Err(BuildError::Missing {
-                    element: format!("valid {} rule ID for {rule:?}", self.phase),
+                    element: format!("valid {} rule ID for {rule:?}", P::PHASE),
                 });
             }
 
@@ -242,23 +231,9 @@ impl<'a, P> PhaseOrder<'a, P> {
 
     fn duplicate(&self, rule: RuleId<P>) -> BuildError {
         BuildError::Duplicate {
-            element: format!("{} rule {}/{}", self.phase, rule.plugin, rule.name),
+            element: rule.key().to_string(),
         }
     }
-}
-
-pub(super) type RuleKey = (ParsePhase, (&'static str, &'static str));
-
-fn rule_key(rule: &SyntaxRule) -> Option<RuleKey> {
-    rule.key().map(|key| (rule.phase(), key))
-}
-
-fn indexed_rules(builder: &GrammarBuilder) -> HashMap<RuleKey, &SyntaxRule> {
-    builder
-        .plugins()
-        .flat_map(SyntaxPlugin::rules)
-        .filter_map(|rule| rule_key(rule).map(|key| (key, rule)))
-        .collect()
 }
 
 #[cfg(test)]

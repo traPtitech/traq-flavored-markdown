@@ -2,6 +2,7 @@ import { DocumentValidationError } from '@traq-flavored-markdown/core'
 import { utf8ByteLength } from '@traq-flavored-markdown/core/validation'
 
 import { MarkdownError, decodeOwned } from './errors.js'
+import { ExecutionScope } from './execution.js'
 import { type createRequestCodecs, decodeReply } from './operation-codecs.js'
 import type {
   WasmArguments,
@@ -12,7 +13,10 @@ import type {
 } from './types.js'
 import { type RuntimeMetadata, WasmInstance } from './wasm-instance.js'
 
-export type Transport = WasmSession & { readonly active: boolean }
+export type Transport = WasmSession & {
+  readonly active: boolean
+  readonly executions: ExecutionScope
+}
 
 export function extensionSession(transport: WasmSession): WasmSession {
   const session: WasmSession = {
@@ -27,20 +31,22 @@ export function extensionSession(transport: WasmSession): WasmSession {
   return Object.freeze(session)
 }
 
+interface TransportOptions {
+  module: WebAssembly.Module
+  encode: ReturnType<typeof createRequestCodecs>['encode']
+  metadata: RuntimeMetadata
+  exports: WasmExports
+  onDispose(transport: WasmSession): void
+  restore(transport: WasmSession): void
+}
+
 /** Request failures preserve the instance. Traps discard its Wasm state. */
-export function createTransport(
-  module: WebAssembly.Module,
-  encode: ReturnType<typeof createRequestCodecs>['encode'],
-  metadata: RuntimeMetadata,
-  exports: WasmExports,
-  onDispose: (transport: WasmSession) => void,
-  restore?: (transport: WasmSession) => void
-): Transport {
+export function createTransport(options: TransportOptions): Transport {
+  let session: TransportOptions | undefined = options
   let wasm: WasmInstance | undefined
-  let disposed = false
 
   try {
-    wasm = new WasmInstance(module, metadata, exports)
+    wasm = new WasmInstance(options.module, options.metadata, options.exports)
   } catch (cause) {
     if (cause instanceof MarkdownError) throw cause
 
@@ -55,7 +61,10 @@ export function createTransport(
   }
 
   const transport: Transport = Object.freeze({
-    checkOpen,
+    executions: new ExecutionScope(),
+    checkOpen(operation: string) {
+      requireSession(operation)
+    },
     call,
     dispose,
     get active() {
@@ -65,20 +74,23 @@ export function createTransport(
   return transport
 
   function dispose() {
-    if (disposed) return
-    disposed = true
+    if (!session) return
+
+    const { onDispose } = session
+    session = undefined
+    transport.executions.dispose()
     wasm = undefined
     onDispose(transport)
   }
 
   function requireInstance(operation: string): WasmInstance {
-    checkOpen(operation)
+    const { module, metadata, exports, restore } = requireSession(operation)
 
     if (!wasm) {
       wasm = new WasmInstance(module, metadata, exports)
 
       try {
-        restore?.(transport)
+        restore(transport)
       } catch (cause) {
         wasm = undefined
         throw cause
@@ -88,13 +100,15 @@ export function createTransport(
     return wasm
   }
 
-  function checkOpen(operation: string): void {
-    if (disposed) {
+  function requireSession(operation: string): TransportOptions {
+    if (!session) {
       throw new MarkdownError(
         { code: 'disposed', message: 'Instance is disposed' },
         operation
       )
     }
+
+    return session
   }
 
   function call<Op extends WasmOperation, Result>(
@@ -104,7 +118,7 @@ export function createTransport(
     ...params: WasmArguments<Op['params']>
   ): Result {
     const operation = descriptor.name
-    checkOpen(operation)
+    const { encode, metadata, exports } = requireSession(operation)
 
     const signature = Object.hasOwn(exports, descriptor.export)
       ? exports[descriptor.export]

@@ -10,13 +10,13 @@ import (
 )
 
 // decodeOwnedDocument validates payloads while constructing their immutable wire views.
-func decodeOwnedDocument(raw []byte, factory func(string) Payload) (*Document, error) {
+func decodeOwnedDocument(raw []byte, factory func(string) Payload) (Document, error) {
 	if len(raw) > maxPayloadBytes {
-		return nil, limit("$", "json_bytes", maxPayloadBytes, uint64(len(raw)))
+		return Document{}, limit("$", "json_bytes", maxPayloadBytes, uint64(len(raw)))
 	}
 
 	if err := contract.ValidateJSON(raw); err != nil {
-		return nil, invalid("$", err.Error())
+		return Document{}, invalid("$", err.Error())
 	}
 
 	var wire struct {
@@ -25,24 +25,24 @@ func decodeOwnedDocument(raw []byte, factory func(string) Payload) (*Document, e
 	}
 
 	if err := strict(raw, &wire); err != nil {
-		return nil, invalid("$", err.Error())
+		return Document{}, invalid("$", err.Error())
 	}
 
 	if wire.Source == nil || len(wire.Children) == 0 || bytes.Equal(wire.Children, []byte("null")) {
-		return nil, invalid("$", "source and children are required")
+		return Document{}, invalid("$", "source and children are required")
 	}
 
 	if err := ValidateSource(*wire.Source); err != nil {
-		return nil, err
+		return Document{}, err
 	}
 
 	state := decoder{records: []record{}, source: *wire.Source, factory: factory}
 	_, err := state.decodeNodes(wire.Children, -1, Span{End: uint32(len(*wire.Source))}, 1, "$.children")
 	if err != nil {
-		return nil, err
+		return Document{}, err
 	}
 
-	return &Document{source: *wire.Source, records: state.records, payloadTypes: state.payloadTypes}, nil
+	return Document{&snapshot{frameData: frameData{source: *wire.Source, records: state.records}, payloadTypes: state.payloadTypes}}, nil
 }
 
 func (s *decoder) decodeNodes(raw json.RawMessage, parentID int, parent Span, depth int, path string) ([]nodeShape, error) {
@@ -67,7 +67,7 @@ func (s *decoder) decodeNodes(raw json.RawMessage, parentID int, parent Span, de
 				Start *uint32 `json:"start"`
 				End   *uint32 `json:"end"`
 			} `json:"span"`
-			Data     json.RawMessage `json:"data"`
+			Data     any             `json:"data"`
 			Children json.RawMessage `json:"children"`
 		}
 
@@ -75,7 +75,7 @@ func (s *decoder) decodeNodes(raw json.RawMessage, parentID int, parent Span, de
 			return nil, invalid(at, err.Error())
 		}
 
-		if wire.Kind == nil || wire.Span == nil || wire.Span.Start == nil || wire.Span.End == nil || len(wire.Data) == 0 || bytes.Equal(wire.Data, []byte("null")) {
+		if wire.Kind == nil || wire.Span == nil || wire.Span.Start == nil || wire.Span.End == nil || wire.Data == nil {
 			return nil, invalid(at, "kind, span.start, span.end and data are required")
 		}
 
@@ -87,7 +87,7 @@ func (s *decoder) decodeNodes(raw json.RawMessage, parentID int, parent Span, de
 		end = span.End
 
 		id := len(s.records)
-		payload, err := s.push(parentID, *wire.Kind, span, payloadData{raw: wire.Data}, at)
+		payload, err := s.push(parentID, *wire.Kind, span, payloadData{value: fixtureValue(wire.Data)}, at)
 		if err != nil {
 			return nil, err
 		}
@@ -157,4 +157,24 @@ func (s *decoder) span(span, parent Span, end uint32, path string) error {
 	}
 
 	return nil
+}
+
+func fixtureValue(v any) any {
+	switch data := v.(type) {
+	case map[string]any:
+		fields := &contract.ObjectFields{Index: make(map[string]int, len(data)), Values: make([]any, 0, len(data))}
+
+		for name, item := range data {
+			fields.Index[name] = len(fields.Values)
+			fields.Values = append(fields.Values, fixtureValue(item))
+		}
+
+		return fields
+	case []any:
+		for i, item := range data {
+			data[i] = fixtureValue(item)
+		}
+	}
+
+	return v
 }

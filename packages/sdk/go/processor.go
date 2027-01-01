@@ -2,7 +2,6 @@ package markdown
 
 import (
 	"context"
-	"sync/atomic"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/ast"
 	"github.com/traPtitech/traq-flavored-markdown/packages/sdk/go/internal/wasm"
@@ -10,11 +9,12 @@ import (
 
 // Processor applies a reusable output to existing documents independently of any grammar.
 type Processor[T any] struct {
-	plan atomic.Pointer[processorPlan[T]]
+	plan *wasm.Handle[processorPlan[T]]
 }
 
 type processorPlan[T any] struct {
-	runtime   *Runtime
+	runtime *wasm.Runtime
+	*documentCodec
 	native    *wasm.Instance
 	operation wasm.Operation
 	preparedOutput[T]
@@ -33,7 +33,14 @@ func (r *Runtime) Prepare[T any](ctx context.Context, source OutputSource[T]) (p
 		return nil, err
 	}
 
-	plan := &processorPlan[T]{runtime: r, preparedOutput: output}
+	codec, err := r.documentCodec()
+	if err != nil {
+		return nil, err
+	}
+
+	plan := &processorPlan[T]{runtime: r.runtime, documentCodec: codec, preparedOutput: output}
+	owner := &r.runtime.Scope
+
 	if len(jobs) > 0 {
 		ops := jobs[0].operations.Processor
 		snapshot, err := jobs.snapshot(r.extensions, nil, ops.Configure, ops.Process)
@@ -46,12 +53,16 @@ func (r *Runtime) Prepare[T any](ctx context.Context, source OutputSource[T]) (p
 			return nil, wasm.WithOperation(err, ops.Configure.OperationName())
 		}
 
+		owner = &plan.native.Scope
 		plan.operation = ops.Process
 	}
 
-	processor = &Processor[T]{}
-	processor.plan.Store(plan)
-	return processor, nil
+	handle, err := wasm.Bind(owner, plan)
+	if err != nil {
+		return nil, err
+	}
+
+	return &Processor[T]{plan: handle}, nil
 }
 
 // Close releases the output plan and its optional Wasm session.
@@ -60,7 +71,7 @@ func (p *Processor[T]) Close() error {
 		return nil
 	}
 
-	plan := p.plan.Swap(nil)
+	plan := p.plan.Take()
 	if plan == nil {
 		return nil
 	}
@@ -82,7 +93,7 @@ func (p *Processor[T]) openPlan(ctx context.Context) (*processorPlan[T], error) 
 		return plan, plan.native.CheckOpen(ctx)
 	}
 
-	return plan, plan.runtime.runtime.CheckOpen(ctx)
+	return plan, plan.runtime.CheckOpen(ctx)
 }
 
 // Process preserves the input document and its syntax records for host computations.
@@ -102,7 +113,7 @@ func (p *Processor[T]) Process(ctx context.Context, document Document) (T, error
 	if plan.native != nil {
 		source := document.Source()
 		reply, err := wasm.CallDecoded(ctx, plan.native, plan.operation, frame, func(raw []byte) (parseReply, error) {
-			return plan.readReply(plan.runtime.layout, raw, source, noDocument)
+			return plan.readReply(plan.layout, raw, source, noDocument)
 		})
 		if err != nil {
 			return zero, wasm.WithOperation(err, "process")
@@ -122,7 +133,7 @@ func (p *Processor[T]) Process(ctx context.Context, document Document) (T, error
 func (p *processorPlan[T]) validate(document Document) (string, error) {
 	// An embedded View can override Source or supply markers for a different tree.
 	switch d := document.(type) {
-	case *ast.Document:
+	case ast.Document:
 		if !d.IsValid() {
 			return "", &Error{Code: ErrorCodeInvalidDocument, Message: "invalid document"}
 		}
@@ -139,17 +150,17 @@ func (p *processorPlan[T]) validate(document Document) (string, error) {
 	}
 
 	// Each SDK runtime has a private layout paired with one payload factory.
-	if p.runtime.layout.Owns(document) {
+	if p.layout.Owns(document) {
 		if p.native == nil {
 			return "", nil
 		}
-		return p.runtime.layout.Encode(document)
+		return p.layout.Encode(document)
 	}
 
 	if p.native == nil {
-		return "", wasm.DocumentError(p.runtime.layout.ValidateFor(document, p.runtime.payloads))
+		return "", wasm.DocumentError(p.layout.ValidateFor(document, p.payloads))
 	}
 
-	frame, err := p.runtime.layout.EncodeFor(document, p.runtime.payloads)
+	frame, err := p.layout.EncodeFor(document, p.payloads)
 	return frame, wasm.DocumentError(err)
 }

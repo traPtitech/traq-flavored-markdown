@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test'
 
+import { parseRelease } from './release.ts'
+import { publishArguments } from './release/services.ts'
+import { goVersion } from './release/version.ts'
 import {
   type Manifest,
-  parseRelease,
   readWorkspace,
   validateWorkspace
-} from './release.ts'
+} from './release/workspace.ts'
 
 const names = {
   core: '@traq-flavored-markdown/core',
@@ -66,18 +68,22 @@ const workspace = () => ({
 
 test('release labels are strict and choose the dist-tag', () => {
   expect(parseRelease(['v1.2.3'])).toEqual({
-    version: '1.2.3',
-    tag: 'latest',
+    version: goVersion('v1.2.3'),
     mode: 'dry-run'
   })
 
   expect(parseRelease(['v1.2.3-rc.1', '--publish'])).toEqual({
-    version: '1.2.3-rc.1',
-    tag: 'next',
+    version: goVersion('v1.2.3-rc.1'),
     mode: 'publish'
   })
 
-  for (const label of ['1.2.3', 'core@1.2.3', 'v01.2.3', 'v1.2.3+build.1']) {
+  for (const label of [
+    'v2.0.0',
+    '1.2.3',
+    'core@1.2.3',
+    'v01.2.3',
+    'v1.2.3+build.1'
+  ]) {
     expect(() => parseRelease([label])).toThrow('usage:')
   }
 
@@ -91,11 +97,14 @@ test('release labels are strict and choose the dist-tag', () => {
 })
 
 test('workspace validation identifies mismatched versions and dependency sections', () => {
-  expect(() => validateWorkspace(workspace(), '0.1.0')).not.toThrow()
+  expect(() =>
+    validateWorkspace(workspace(), goVersion('v0.1.0'))
+  ).not.toThrow()
+
   const versionMismatch = workspace()
   versionMismatch.packages.sdk.version = '0.1.1'
 
-  expect(() => validateWorkspace(versionMismatch, '0.1.0')).toThrow(
+  expect(() => validateWorkspace(versionMismatch, goVersion('v0.1.0'))).toThrow(
     'sdk manifest does not match'
   )
 
@@ -103,7 +112,7 @@ test('workspace validation identifies mismatched versions and dependency section
 
   peerMismatch.packages['profile-traq'].peerDependencies![names.sdk] = '0.1.1'
 
-  expect(() => validateWorkspace(peerMismatch, '0.1.0')).toThrow(
+  expect(() => validateWorkspace(peerMismatch, goVersion('v0.1.0'))).toThrow(
     'profile-traq peerDependencies.@traq-flavored-markdown/sdk is 0.1.1, expected 0.1.0'
   )
 
@@ -114,20 +123,49 @@ test('workspace validation identifies mismatched versions and dependency section
     [names.core]: '0.1.2'
   }
 
-  expect(() => validateWorkspace(runtimeMismatch, '0.1.0')).toThrow(
+  expect(() => validateWorkspace(runtimeMismatch, goVersion('v0.1.0'))).toThrow(
     'runtime-traq dependencies.@traq-flavored-markdown/core is 0.1.2, expected 0.1.0'
   )
 
   const extraPeer = workspace()
   extraPeer.packages['plugin-commonmark'].peerDependencies![names.sdk] = '0.1.0'
 
-  expect(() => validateWorkspace(extraPeer, '0.1.0')).toThrow(
-    'upward npm dependency sdk'
+  expect(() => validateWorkspace(extraPeer, goVersion('v0.1.0'))).toThrow(
+    'disallowed owner dependency sdk'
   )
 })
 
 test('repository root keeps package and workspace dependency versions synchronized', async () => {
   const current = await readWorkspace()
 
-  expect(() => validateWorkspace(current, current.root.version)).not.toThrow()
+  expect(() =>
+    validateWorkspace(current, goVersion('v' + current.root.version))
+  ).not.toThrow()
+})
+
+test('dry runs and publication share explicit npm scopes and dist tags', () => {
+  const version = goVersion('v0.8.0-rc.1')
+  const names = ['core', 'sdk']
+  const args = publishArguments(names, version, 'publish')
+
+  expect(args).toEqual([
+    'publish',
+    '--workspace=core',
+    '--workspace=sdk',
+    '--ignore-scripts',
+    '--access',
+    'public',
+    '--registry=https://registry.npmjs.org',
+    '--tag',
+    'next'
+  ])
+
+  expect(publishArguments(names, version, 'dry-run')).toEqual([
+    ...args,
+    '--dry-run'
+  ])
+
+  expect(() => publishArguments([], version, 'publish')).toThrow(
+    'at least one npm package'
+  )
 })

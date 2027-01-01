@@ -15,9 +15,9 @@ import { schema } from '../src/nodes.js'
 import {
   createHtmlRenderer,
   createMessageRenderers,
-  createMessageView
+  createMessageView,
+  defineRenderPlugin
 } from '../src/renderer/index.js'
-import { messageRenderPlan } from '../src/views/plan.js'
 
 const permissiveSchema = schema.withUnknownNodes()
 const messageContext = (input: DocumentTree) =>
@@ -35,11 +35,18 @@ test('empty quote presentation still honors a node-bound child replacement', () 
     children: []
   }
 
+  const document = messageContext({ source: '>', children: [quote] })
+
   expect(
-    createHtmlRenderer().render(
-      messageContext({ source: '>', children: [quote] }),
-      { childText: new Map([[quote, '<replacement>']]) }
-    )
+    createHtmlRenderer().render(document, {
+      changes: [
+        {
+          kind: 'replaceChildren',
+          node: document.resolveNode(quote),
+          text: '<replacement>'
+        }
+      ]
+    })
   ).toBe('<blockquote>\n&lt;replacement&gt;</blockquote>\n')
 })
 
@@ -54,7 +61,7 @@ test('configure adds application handlers and replaces builtins', () => {
   })
   const customized = createHtmlRenderer({
     plugins: [
-      handlers => {
+      defineRenderPlugin(handlers => {
         handlers.add(annotation, (_, ctx) =>
           ctx.element('mark', {}, 'original')
         )
@@ -64,7 +71,7 @@ test('configure adds application handlers and replaces builtins', () => {
         handlers.replace(definitions.Text, (_, ctx) =>
           ctx.element('b', {}, 'text')
         )
-      }
+      })
     ]
   })
   expect(customized.render(document)).toBe('<mark>updated</mark>')
@@ -110,11 +117,11 @@ test('message preparation includes custom inline roles before validating builtin
     renderers: createMessageRenderers({
       plugins: {
         shared: [
-          handlers => {
+          defineRenderPlugin(handlers => {
             handlers.add(annotation, (_, ctx) =>
               ctx.element('mark', {}, 'custom')
             )
-          }
+          })
         ]
       }
     })
@@ -152,6 +159,18 @@ function link(
   }
 }
 
+test('analysis rejects asynchronous link policies before preparing resource cards', () => {
+  const document = messageContext({
+    source: file,
+    children: [link('linkify', file, 0)]
+  })
+
+  expect(() =>
+    // @ts-expect-error A JavaScript caller may return a promise.
+    analyzeMessage(document, origin, async () => false)
+  ).toThrow(/URL policy/)
+})
+
 test('nested rendering restores the outer link decisions', () => {
   const document = messageContext({
     source: file,
@@ -164,7 +183,7 @@ test('nested rendering restores the outer link decisions', () => {
     links: { validate: () => allowed },
     plugins: {
       standard: [
-        standard => {
+        defineRenderPlugin(standard => {
           standard.wrap(definitions.Link, (_node, _ctx, next) => {
             if (!nested) {
               nested = true
@@ -173,7 +192,7 @@ test('nested rendering restores the outer link decisions', () => {
 
             return next()
           })
-        }
+        })
       ]
     }
   })
@@ -209,7 +228,13 @@ test('resource identity includes its kind when file and message UUIDs coincide',
     ]
   })
 
-  expect(analyzeMessage(document, origin).resourceLinks).toEqual([
+  const analysis = analyzeMessage(document, origin)
+  expect(Object.isFrozen(analysis.links)).toBe(true)
+  expect(Object.isFrozen(analysis.trailingLinks)).toBe(true)
+  expect(analysis.trailingLinks).toEqual(analysis.links)
+  expect(analysis.links[0]!.node).toBe(document.nodeAt(1))
+
+  expect(analysis.resourceLinks).toEqual([
     { type: 'file', id },
     { type: 'message', id }
   ])
@@ -299,15 +324,12 @@ test('condensed labels come from an overlay while explicit links retain markup',
   expect(condensed).toContain('>[[添付ファイル]]</a>')
   expect(condensed).not.toContain('>file</a>')
 
-  const context = permissiveSchema.validate(document)
-  const analysis = messageRenderPlan(analyzeMessage(context, origin))
+  const custom = createMessageView({
+    origin,
+    renderers: createMessageRenderers({ labels: { file: '<img src=x>' } })
+  })
 
-  analysis.childText.set(
-    context.node(document.children[0]!.children![0]!),
-    '<img src=x>'
-  )
-
-  expect(createHtmlRenderer().render(context, analysis)).toContain(
+  expect(custom.prepare(document).renderCondensed()).toContain(
     '>&lt;img src=x&gt;</a>'
   )
 })

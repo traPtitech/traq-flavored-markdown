@@ -11,13 +11,13 @@ crate-type = ["cdylib"]
 
 [features]
 default = ["runtime"]
-runtime = ["traq-markdown-wire/runtime"]
+runtime = ["traq-markdown-processing-service/runtime"]
 contracts = [
     "dep:markdown-contract-export",
     "markdown-runtime-abi-wasm/contracts",
     "traq-markdown-grammar/contracts",
     "traq-markdown-processing/contracts",
-    "traq-markdown-wire/contracts",
+    "traq-markdown-processing-service/contracts",
 ]
 
 [[bin]]
@@ -25,7 +25,7 @@ name = "export-node-contracts"
 required-features = ["contracts"]
 
 [dependencies]
-traq-markdown-wire = { path = "../wire", default-features = false }
+traq-markdown-processing-service = { path = "../processing-service", default-features = false }
 traq-markdown-processing.workspace = true
 traq-markdown-grammar.workspace = true
 markdown-runtime-abi-wasm.workspace = true

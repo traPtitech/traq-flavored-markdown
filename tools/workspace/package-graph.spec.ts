@@ -1,7 +1,25 @@
 import { expect, test } from 'bun:test'
 
 import { dependencyGraph } from './dependency-graph.ts'
+import { owners, pluginOwners, workspaceOwners } from './descriptor.ts'
 import { npmPackageGraph, readNpmPackageGraph } from './package-graph.ts'
+
+test('workspace ownership and plugin groups resolve unambiguously', () => {
+  const directories = new Set<string>()
+
+  for (const owner of workspaceOwners) {
+    const { directory, allows } = owners[owner]
+    expect(directories.has(directory)).toBe(false)
+    directories.add(directory)
+
+    for (const dependency of allows) {
+      expect(Object.hasOwn(owners, dependency)).toBe(true)
+    }
+  }
+
+  const groups = pluginOwners.map(owner => owners[owner].nodeGroup)
+  expect(new Set(groups).size).toBe(groups.length)
+})
 
 test('dependency order and ownership follow the manifest graph', async () => {
   const { graph } = await readNpmPackageGraph()
@@ -69,8 +87,17 @@ test('only the traQ editor adapter connects editing and profile policy', async (
       [changed[dependency].name]: '0.1.7'
     }
 
-    expect(() => npmPackageGraph(changed)).toThrow('upward npm dependency')
+    expect(() => npmPackageGraph(changed)).toThrow(
+      'disallowed owner dependency'
+    )
   }
+})
+
+test('the portable SDK has no runtime dependencies', async () => {
+  const { manifests } = await readNpmPackageGraph()
+  manifests.sdk.dependencies = { external: '*' }
+
+  expect(() => npmPackageGraph(manifests)).toThrow('sdk: runtime dependencies')
 })
 
 test('workspace graph catches cycles and runtime coupling', async () => {
@@ -102,7 +129,7 @@ test('workspace graph catches cycles and runtime coupling', async () => {
     '@traq-flavored-markdown/plugin-commonmark': '0.1.7'
   }
 
-  expect(() => npmPackageGraph(upward)).toThrow('upward npm dependency')
+  expect(() => npmPackageGraph(upward)).toThrow('disallowed owner dependency')
 
   expect(() =>
     dependencyGraph<string>([

@@ -1,12 +1,12 @@
 import path from 'node:path'
 
-import { jsonObject, jsonString, readJson } from '../infrastructure/json.ts'
-import { readNpmPack } from '../infrastructure/npm-pack.ts'
+import { jsonObject, jsonString, readJson } from '../../infrastructure/json.ts'
 import { captureProcess } from '../infrastructure/process.ts'
 import { withTempDirectory } from '../infrastructure/temp-directory.ts'
 import { readNpmPackageGraph } from '../package-graph.ts'
 import { packageRoot, repositoryRoot, runtimeTraqRoot } from '../paths.ts'
 import { checkIsolatedPackages, installPacked } from './isolated-packages.ts'
+import { packWorkspace } from './package-archives.ts'
 
 const capture = (command: string, args: string[], cwd: string) =>
   captureProcess(command, args, cwd, {
@@ -23,64 +23,12 @@ const npmOwners = workspace.graph.order
 await withTempDirectory('markdown-packages-', async temporaryDirectory => {
   const archives: Record<string, string> = {}
 
-  for (const owner of npmOwners) {
-    const manifest = manifests[owner]
-    const cwd = packageRoot(owner)
-
-    const packed = readNpmPack(
-      await capture(
-        npm,
-        [
-          'pack',
-          '--json',
-          '--ignore-scripts',
-          '--pack-destination',
-          temporaryDirectory
-        ],
-        cwd
-      ),
-      manifest.name
-    )
-
-    const archive = path.join(temporaryDirectory, packed.filename)
-    archives[manifest.name] = `file:${archive.replaceAll('\\', '/')}`
-    const files = new Set(packed.files.map(file => file.path))
-
-    const exported = (value: unknown): string[] =>
-      typeof value === 'string'
-        ? value.includes('*')
-          ? []
-          : [value.replace(/^\.\//, '')]
-        : value && typeof value === 'object'
-          ? Object.values(value).flatMap(exported)
-          : []
-
-    const required = ['LICENSE', ...exported(manifest.exports)]
-
-    if (owner === 'sdk') {
-      required.push('dist/runtime/index.js', 'dist/runtime/index.d.ts')
-    }
-
-    for (const name of required) {
-      if (!files.has(name)) throw new Error(`${owner}: missing ${name}`)
-    }
-
-    for (const name of files) {
-      if (owner !== 'runtime-traq' && name.endsWith('.wasm')) {
-        throw new Error(`${owner}: unexpected Wasm file ${name}`)
-      }
-
-      if (/^(?:typescript|crates|go|tests|node_modules)\//.test(name)) {
-        throw new Error(`${owner}: shipped source ${name}`)
-      }
-
-      if (
-        (owner === 'profile-traq' || owner === 'runtime-traq') &&
-        /^dist\/editor[./]/.test(name)
-      ) {
-        throw new Error(`${owner}: shipped editor code ${name}`)
-      }
-    }
+  for (const { name, filename } of await packWorkspace(
+    workspace,
+    temporaryDirectory
+  )) {
+    const archive = path.join(temporaryDirectory, filename)
+    archives[name] = `file:${archive.replaceAll('\\', '/')}`
   }
 
   const tsc = path.join(

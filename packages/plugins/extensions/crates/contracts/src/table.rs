@@ -11,13 +11,16 @@ pub enum Alignment {
     Right,
 }
 
+#[markdown_definitions::constrained(length(min = 1))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableAlignments(Vec<Option<Alignment>>);
+
 #[markdown_definitions::node(structure = table_structure)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contracts", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Table {
-    #[constraint(length(min = 1))]
-    pub alignments: Vec<Option<Alignment>>,
+    pub alignments: TableAlignments,
 }
 
 #[markdown_definitions::node(role = Structural, parents(Table), child_type = Cell, nonempty)]
@@ -48,7 +51,7 @@ fn table_structure() -> &'static markdown_ast::NodeStructure {
                 rest: markdown_ast::PayloadType::of::<Row>(),
                 child_arity: Some(markdown_ast::ChildArity::new::<Table>(
                     "alignments",
-                    |table| table.alignments.len(),
+                    |table| table.alignments.as_inner().len(),
                 )),
             },
         });

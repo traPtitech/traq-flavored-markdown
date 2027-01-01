@@ -1,6 +1,6 @@
 import type { EditorState } from '@tiptap/pm/state'
 
-import type { EditorChange, EditorSnapshot } from '../types.js'
+import type { EditorChange, EditorSnapshot } from '../state.js'
 import type { DocumentLifetime } from './documentLifetime.js'
 import { createSnapshots } from './snapshot.js'
 

@@ -1,7 +1,7 @@
 use markdown_ast::{DocumentBuilder, NodeData, NodeInput, NodeRole, Span, ValidationErrorKind};
 use markdown_commonmark_contracts::{
-    Blockquote, Heading, Link, LinkDestination, LinkDestinationKind, LinkForm, List, ListItem,
-    ListKind, OrderedDelimiter, Paragraph, Text,
+    Blockquote, Heading, HeadingLevel, Link, LinkDestination, LinkDestinationKind, LinkForm, List,
+    ListItem, ListKind, OrderedDelimiter, OrderedListStart, Paragraph, Text,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,7 +88,7 @@ fn lists_store_one_semantic_kind_and_validate_item_shape() {
                 span(),
                 List {
                     kind: ListKind::Ordered {
-                        start,
+                        start: OrderedListStart::try_from(start).unwrap(),
                         delimiter: OrderedDelimiter::Period,
                     },
                     tight: true,
@@ -101,12 +101,9 @@ fn lists_store_one_semantic_kind_and_validate_item_shape() {
     assert!(list(3, vec![item(), item()]).finish().is_ok());
 
     assert!(list(999_999_999, vec![item()]).finish().is_ok());
+    assert!(OrderedListStart::try_from(1_000_000_000).is_err());
 
-    for document in [
-        list(3, vec![]),
-        list(3, vec![item(), paragraph()]),
-        list(1_000_000_000, vec![item()]),
-    ] {
+    for document in [list(3, vec![]), list(3, vec![item(), paragraph()])] {
         assert_eq!(
             document.finish().map_err(|error| error.kind),
             Err(ValidationErrorKind::InvalidNode)
@@ -133,9 +130,15 @@ fn known_block_nodes_cannot_be_children_of_inline_containers() {
     );
 
     assert!(
-        NodeInput::new(span(), Heading { level: 1 }, vec![paragraph()],)
-            .validate()
-            .is_err()
+        NodeInput::new(
+            span(),
+            Heading {
+                level: HeadingLevel::try_from(1).unwrap()
+            },
+            vec![paragraph()],
+        )
+        .validate()
+        .is_err()
     );
 
     assert!(
@@ -217,4 +220,37 @@ fn parent_contracts_use_external_plugin_roles() {
         .validate()
         .is_err()
     );
+}
+
+#[test]
+fn serde_checks_numeric_payload_bounds_before_document_construction() {
+    for level in [0, 1, 6, 7] {
+        let value = serde_json::json!({"level": level});
+        let heading = serde_json::from_value::<Heading>(value.clone());
+        assert_eq!(heading.is_ok(), (1..=6).contains(&level), "{value}");
+
+        if let Ok(heading) = heading {
+            assert_eq!(serde_json::to_value(heading).unwrap(), value);
+        }
+    }
+
+    for start in [0, 999_999_999, 1_000_000_000] {
+        let value = serde_json::json!({"type": "ordered", "start": start, "delimiter": "period"});
+        let kind = serde_json::from_value::<ListKind>(value.clone());
+        assert_eq!(kind.is_ok(), start <= 999_999_999, "{value}");
+
+        if let Ok(kind) = kind {
+            assert_eq!(serde_json::to_value(kind).unwrap(), value);
+        }
+    }
+}
+
+#[cfg(feature = "contracts")]
+#[test]
+fn constrained_levels_export_inline_integer_bounds() {
+    let schema = schemars::schema_for!(Heading);
+    let level = &schema.as_value()["properties"]["level"];
+    assert_eq!(level["type"], "integer");
+    assert_eq!(level["minimum"], 1);
+    assert_eq!(level["maximum"], 6);
 }

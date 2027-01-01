@@ -1,14 +1,17 @@
 import type { StoredRange } from './coordinates.js'
 import type { SourceAnalysis } from './source.js'
 
-export type InputPart<R = never> =
+type Part<R, Spelling> =
   | { readonly type: 'text'; readonly text: string }
-  | {
-      readonly type: 'reference'
-      readonly reference: R
-      /** The spelling of a reference loaded from the original document. */
-      readonly originalSource?: string
-    }
+  | ({ readonly type: 'reference'; readonly reference: R } & Spelling)
+
+/** Newly inserted references always use the receiving document's codec. */
+export type InsertionPart<R = never> = Part<
+  R,
+  { readonly originalSource?: never }
+>
+export type StoredPart<R = never> = Part<R, { readonly originalSource: string }>
+export type InputPart<R = never> = InsertionPart<R> | StoredPart<R>
 
 export interface ReferenceMatch<R> extends StoredRange {
   readonly reference: R

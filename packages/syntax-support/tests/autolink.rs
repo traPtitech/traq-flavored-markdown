@@ -3,7 +3,7 @@ use markdown_parser::nodes::{WireTypeKey, node, payload};
 use markdown_parser::rules::block::{BlockRule, BlockStart};
 use markdown_parser::rules::inline::InlineRule;
 use markdown_parser::{GrammarBuilder, NodeInput, SyntaxPlugin};
-use markdown_syntax::delimiters::angle_autolink;
+use markdown_syntax::inline::angle_autolink;
 
 #[node(role = Inline)]
 #[derive(Debug, Clone, PartialEq)]

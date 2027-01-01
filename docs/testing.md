@@ -43,16 +43,20 @@ reasoned `allow` when a shared file legitimately differs across build targets.
 
 [kotlin-tests]: ../packages/runtimes/traq/kotlin/README.md#build-and-test
 
-`check:package` packs each public npm package and checks its exports in
-isolation. It verifies declarations, AST parsing, HTML, CSS and the Wasm
-digest. The [standalone application](../tests/package-consumer/runtime-traq.ts)
+`check:package` installs each npm archive in isolation. The expected public
+paths live in [package-exports.ts](../tools/workspace/checks/package-exports.ts).
+Update these expectations alongside deliberate changes to package entry points.
+The consumers exercise declarations, AST parsing, HTML and CSS, and compare
+the Wasm digest with both the installed contract and the original build.
+The [standalone application](../tests/package-consumer/runtime-traq.ts)
 checks the bundled runtime members, output sharing and processor reuse. Its
 TypeScript file list must stay independent of the SPI entry points. Update the
 consumer alongside deliberate changes to the public runtime interface.
 See [Public API and runtime integration](public-api.md) for the API boundaries.
 
 A separate Vue consumer installs only `vue`,
-`@traq-flavored-markdown/traq` and `@traq-flavored-markdown/editor-vue` as
+`@traq-flavored-markdown/traq`, `@traq-flavored-markdown/editor-traq`
+and `@traq-flavored-markdown/editor-vue` as
 direct dependencies. It type-checks the component props and runs the editor
 with the bundled parser in Bun and Node.js.
 
@@ -73,6 +77,11 @@ remote check.
 
 ## Generated sources
 
+When generation stops after adding a new output, repeat the same generation
+command. The workspace checks the previous index, planned ownership and new
+file contents against `.generated-outputs.pending.json` before resuming.
+A modified addition requires resolving the local edit first.
+
 `bun run check:generated` generates into an isolated directory and compares all
 managed output paths and contents with the checkout. The full check performs
 the same check and compares the tracked Go Wasm's source fingerprint, semantic
@@ -91,11 +100,14 @@ private state next to the implementation.
 ## Resource-specific suites
 
 `bun run test:typescript` runs the unit, assembly, codegen, workspace and Wasm
-suites, followed by the editor engine and Vue tests. The suite classifier
-in `tools/workspace/testing/suites.ts` uses include and exclude globs to declare
-the resources each suite needs. The runner checks that each discovered
-`.spec.ts` and `.test.ts` file belongs to exactly one suite, even for a
-single-suite run. Playwright owns the Vue demo's browser tests. Keep package-level
+suites, followed by the editor engine and Vue tests. The [suite definitions](../tools/workspace/testing/suites.ts)
+declare the resources each suite needs. The workspace and corpus runners
+classify every `.spec.ts`, `.test.ts`, `.spec.tsx` and `.test.tsx` file under
+`packages`, `tools`, `tests` and `examples` before running the selected suites.
+Each file must belong to exactly one group. Both Playwright projects share
+their file patterns with this inventory.
+
+Keep package-level
 tests next to the package implementation. Put tests that assemble public packages in `tests/integration/typescript` or
 `tests/integration/go`, and package installation probes in
 `tests/package-consumer`. Choose the TypeScript suite according to the
@@ -160,11 +172,22 @@ belongs in ignored `.private` directories. The [corpus tool](../tools/corpus/REA
 documents collection, comparison, synthetic samples, and its self-contained
 report. Native Rust, Go/Wasm, TypeScript/Wasm and Kotlin/JVM run the frozen plain-text corpus.
 TypeScript/Wasm covers extraction, and TypeScript covers HTML rendering.
+
+Run `cargo test -p markdown-contract-export --test conformance` to check
+[the shared wire cases](../tests/fixtures/contract-bindings.json) against
+Rust's serde implementation and verify the [exported fixture](../tests/fixtures/README.md).
+Run `bun run test:codegen` and `./gradlew :sdk:jvmTest` to exercise the same cases
+with TypeScript, Go and Kotlin bindings generated from that fixture. Run
+`bun run test:unit` for the TypeScript TFMB codec and wire identity checks.
+
 The [Kotlin integration tests](../tests/integration/kotlin/src/jvmTest/kotlin/CompatibilityTest.kt)
 check source spans, block and inline tree shapes and plain text with
 `./gradlew :integration:jvmTest`. Run `./gradlew :core:jvmTest` for standalone document validation without
 Rust. Run `./gradlew :sdk:jvmTest` to exercise the runtime SPI with an
-in-memory backend and a custom schema. The `:runtime-traq:jvmTest` suite
+in-memory backend and a custom schema. The SDK test build also runs Node on
+[synthetic contracts](../tools/contracts/tests/kotlin-fixtures.ts) and compiles the
+generated Kotlin with its JVM tests to exercise serialization and plugin bindings.
+The `:runtime-traq:jvmTest` suite
 compares TFMB frames from Kotlin with
 the Rust parser output for both parse modes.
 
@@ -186,7 +209,7 @@ TypeScript packages before running the renderer benchmark.
 
 ```sh
 cargo test -p traq-markdown-wasm --release benchmark_pipeline_stages -- --ignored --nocapture
-cargo test --release -p traq-markdown-wire --lib benchmark_projection_slots -- --ignored --nocapture
+cargo test --release -p traq-markdown-processing-service --lib benchmark_projection_slots -- --ignored --nocapture
 bun packages/runtimes/traq/scripts/benchmark-sdk.ts
 node packages/runtimes/traq/scripts/benchmark-source.ts
 node packages/runtimes/traq/scripts/benchmark-renderer.ts

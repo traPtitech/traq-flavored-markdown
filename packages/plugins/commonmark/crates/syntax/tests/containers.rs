@@ -370,3 +370,63 @@ fn four_columns_leave_the_greater_than_sign_in_the_content() {
         }
     }
 }
+
+#[test]
+fn list_delimiters_group_siblings_independently_of_their_numbers() {
+    use markdown_commonmark_contracts::{ListKind, OrderedDelimiter};
+
+    let parser = parser();
+    let source = "2. two\n999999999. last\n3) three\n- dash\n+ plus\n* star";
+    let parsed = parser.parse_with_syntax(source).unwrap();
+    let document = parsed.document();
+
+    assert_eq!(document, &parser.parse(source).unwrap());
+    let lists: Vec<_> = document.children().collect();
+    assert_eq!(lists.len(), 5);
+
+    for (index, start, delimiter, count) in [
+        (0, 2, OrderedDelimiter::Period, 2),
+        (1, 3, OrderedDelimiter::Parenthesis, 1),
+    ] {
+        let list = lists[index].payload::<List>().unwrap();
+        assert_eq!(
+            list.kind,
+            ListKind::Ordered {
+                start: start.try_into().unwrap(),
+                delimiter
+            }
+        );
+
+        assert_eq!(lists[index].children().count(), count);
+    }
+
+    for source in ["1000000000. too long", "paragraph\n2. continuation"] {
+        let document = parser.parse(source).unwrap();
+        assert_eq!(document.children().count(), 1);
+        assert!(
+            document
+                .first_child()
+                .unwrap()
+                .payload::<Paragraph>()
+                .is_some()
+        );
+    }
+}
+
+#[test]
+fn blank_lines_in_fenced_list_items_keep_spaces_beyond_the_prefix() {
+    let parser = parser();
+
+    for (prefix, indent) in [("- ", "  "), ("10. ", "    ")] {
+        let source = format!("{prefix}~~~\n{indent}x\n{indent}   \n\n{indent}y\n{indent}~~~\n");
+        let parsed = parser.parse_with_syntax(&source).unwrap();
+        assert_eq!(parsed.document(), &parser.parse(&source).unwrap());
+
+        let code = parsed
+            .document()
+            .nodes()
+            .find_map(|node| node.payload::<CodeBlock>())
+            .unwrap();
+        assert_eq!(code.literal, "x\n   \n\ny\n");
+    }
+}

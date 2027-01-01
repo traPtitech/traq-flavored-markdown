@@ -49,13 +49,19 @@ grammar used to create the tree. If an output needs syntax markers, capture
 them during parsing and pass the resulting syntax document to the processor.
 Supplying a plain document then reports `missing_syntax` before callbacks run.
 
-Reusing the same output within a combination evaluates it once per call.
-Transforms share that result. Treat it as read-only and copy any collection
-that needs sorting or mutation. TypeScript freezes the entire extraction
-result, including embedded references and their arrays.
-In Rust, use [`.shared()`](../core/crates/output/README.md) to opt in.
-Host transformations run after the native results have been validated.
+In TypeScript, Go and Kotlin, reuse the same output definition to evaluate
+it once per call. For example, two maps over the same plain-text output share
+one native result. The SDK decodes native results first, then runs host
+transformations in input order, evaluating each dependency before its consumers.
 A failed transformation stops the remaining steps. The next call starts fresh.
+
+Treat shared results as read-only and copy any collection that needs sorting
+or mutation. TypeScript freezes the entire extraction result, including
+embedded references and their arrays.
+
+In Rust, use [`.shared()`](../core/crates/output/README.md) to share a
+computation across tuple members. Ordinary outputs can borrow state and
+return values that cannot be cloned.
 
 ## Parse Markdown
 
@@ -126,12 +132,12 @@ func printStamps(ctx context.Context, source string) error {
     }
 
     for node := range document.Nodes() {
-        stamp, ok, err := tfm.PayloadAs[traq.Stamp](node)
+        stamp, err := node.PayloadAs[traq.Stamp]()
         if err != nil {
             return err
         }
 
-        if ok {
+        if stamp != nil {
             fmt.Println(stamp.Literal)
         }
     }
@@ -140,10 +146,16 @@ func printStamps(ctx context.Context, source string) error {
 }
 ```
 
-Go 1.27 supports the type parameters on `WithOutput` and `Map`.
+Go 1.27 supports the type parameters on `WithOutput`, `Map` and `PayloadAs`.
+`node.PayloadAs[T]()` returns a detached `*T` for a matching node and
+`nil, nil` for another payload type. A decoding failure returns an error.
 `tfm.AST()` selects a read-only document. Navigate in preorder with
-`Nodes` or use `Children`, `Parent`, and `NextSibling`. Spans use UTF-8 byte
-offsets in the original source, including a leading BOM, CRLF, and NUL.
+`Nodes()` for the whole document or `node.Descendants()` for a subtree.
+`node.Ancestors()` starts at the parent. Use `FirstChild()` and `NextSibling()`
+to step between siblings, or `Children()` to collect a slice.
+
+Spans use UTF-8 byte offsets in the original source, including a leading BOM,
+CRLF, and NUL.
 `tfm.AST().WithSyntax()` selects a `SyntaxDocument` that also provides
 `SyntaxFor(node)` and `DetachedMarkers()`.
 

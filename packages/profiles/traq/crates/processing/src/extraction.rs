@@ -1,5 +1,6 @@
 //! Message meaning is collected independently of rendering and source editing.
 use crate::{References, Result, presets::traq};
+use markdown_extractor::Collector;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
@@ -42,20 +43,32 @@ impl MessageExtractor {
     }
 
     pub fn extract(&self, document: &markdown_ast::Document) -> Result<MessageExtraction> {
-        let mut collectors = (
+        let (references, message) = markdown_extractor::collect(document, self.collectors())?;
+        Ok(MessageExtraction::new(references, message))
+    }
+
+    pub(crate) fn collectors<'a>(
+        &self,
+    ) -> impl Collector<
+        'a,
+        Scope = ((), ()),
+        Output = (References, traq::message::Message),
+        Error = crate::Error,
+    > {
+        (
             self.references.collector::<crate::Error>(),
             traq::message::Collector::new(&self.message),
-        );
+        )
+    }
+}
 
-        markdown_extractor::collect(document, &mut collectors)?;
-        let (references, message) = collectors;
-        let message = message.finish(document.source())?;
-
-        Ok(MessageExtraction {
-            references: references.finish(),
+impl MessageExtraction {
+    pub(crate) fn new(references: References, message: traq::message::Message) -> Self {
+        Self {
+            references,
             message_markdown: message.source_text,
             attachments: message.attachments,
             citations: message.citations,
-        })
+        }
     }
 }

@@ -46,6 +46,12 @@ impl PartialEq for PluginDeclaration {
 
 impl Eq for PluginDeclaration {}
 
+impl std::hash::Hash for PluginDeclaration {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        Arc::as_ptr(&self.0).hash(state);
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PluginGroup(Arc<Declaration>);
 

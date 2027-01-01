@@ -1,10 +1,27 @@
 import { expect, test } from 'bun:test'
 
+import {
+  extensionProtocol,
+  runtimeParserProtocol
+} from '../../../tools/contracts/model/abi.ts'
+import { parsePayloadLayout } from '../../../tools/contracts/model/binary.ts'
+import {
+  parserProtocolId,
+  semanticContractId
+} from '../../../tools/contracts/model/identity.ts'
 import type {
   ContractField,
   OperationSchema
 } from '../../../tools/contracts/model/ir.ts'
-import type { ParserManifest } from '../../../tools/contracts/model/manifest.ts'
+import {
+  type ParserManifest,
+  resolveOperationSchemas
+} from '../../../tools/contracts/model/manifest.ts'
+import {
+  nodes,
+  payloadLayout,
+  settings
+} from '../../../tools/contracts/tests/conformance.ts'
 import { documentFormat } from '../../../tools/contracts/tests/document-format.ts'
 import {
   object,
@@ -13,12 +30,6 @@ import {
   schema,
   uint
 } from '../../../tools/contracts/tests/fixtures.ts'
-import {
-  extensionProtocol,
-  operationSchemas,
-  parserProtocolId,
-  semanticContractId
-} from './contract-identity.ts'
 
 const text = { kind: 'string' } as const
 const flag = { kind: 'boolean' } as const
@@ -50,9 +61,20 @@ test('the parser and extension fingerprints track their own operation schemas', 
       ...parser.abi,
       operations: {
         ...parser.abi.operations,
-        extract: { requestSchema: 'Extractor' }
+        extract: {
+          export: 'run_extraction',
+          input: 'json',
+          params: [],
+          result: 'extraction',
+          configuration: false,
+          requestSchema: 'Extractor'
+        }
+      },
+      exports: {
+        ...parser.abi.exports,
+        run_extraction: { params: [], results: ['i32'] }
       }
-    },
+    } satisfies ParserManifest['abi'],
     nodes: { text: { schema: schema('Text', text) } },
     payloadLayout: [['text', 'string']] as const,
     grammarCatalog: { value: { plugins: ['text'] } },
@@ -98,6 +120,40 @@ test('the parser and extension fingerprints track their own operation schemas', 
   )
   expect(Object.keys(operations)).toEqual(['configureGrammar'])
   expect(exports).toEqual(parser.abi.exports)
+
+  const extension = extensionProtocol(reference, extraction)
+  expect(Object.keys(extension.exports)).toEqual(['run_extraction'])
+  expect(extension.bindings.map(schema => schema.name)).toEqual(['Extractor'])
+  expect(() => extensionProtocol(reference, new Set(['missing']))).toThrow(
+    'Missing Wasm operation: missing'
+  )
+  expect(() =>
+    extensionProtocol(
+      { ...reference, abi: { ...reference.abi, exports: {} } },
+      extraction
+    )
+  ).toThrow('Missing Wasm export: run_extraction')
+
+  const memory: ParserManifest['abi']['exports'][string] = {
+    params: [],
+    results: ['i32']
+  }
+  const parserAbi = {
+    ...parser.abi,
+    exports: { ...parser.abi.exports, input_ptr: memory }
+  }
+  const runtime = runtimeParserProtocol(
+    {
+      ...reference,
+      abi: {
+        ...reference.abi,
+        exports: { ...reference.abi.exports, input_ptr: memory }
+      }
+    },
+    parserAbi
+  )
+  expect(runtime.abi).toEqual(parserAbi)
+  expect(runtime.schemas).toEqual(parser.schemas)
 
   const changedCatalog = {
     ...reference,
@@ -173,15 +229,27 @@ test('the parser and extension fingerprints track their own operation schemas', 
       operations: {
         ...reference.abi.operations,
         project: {
+          export: 'project',
+          input: 'document',
+          params: [],
+          result: 'processing',
+          configuration: false,
           projections: { plan: { options: 'Extractor', result: 'Plan' } }
         }
+      },
+      exports: {
+        ...reference.abi.exports,
+        project: { params: [], results: ['i32'] }
       }
-    },
+    } satisfies ParserManifest['abi'],
     processing: {
       ...reference.processing,
       Plan: operationSchema('Plan', text, 'response')
     }
   }
+  const projected = extensionProtocol(withProjection, new Set(['project']))
+  expect(projected.bindings.map(schema => schema.name)).toEqual(['Extractor'])
+
   const changedProjection = {
     ...withProjection,
     processing: {
@@ -280,6 +348,55 @@ test('wire identity ignores schema documentation and unordered declarations', ()
 
   edited.shape = flag
   expect(semanticContractId(first)).not.toBe(semanticContractId(second))
+})
+
+function settingsContract() {
+  const request: OperationSchema = { ...settings, directions: ['request'] }
+
+  return structuredClone({
+    documentFormat,
+    abi: { operations: { configure: { requestSchema: request.name } } },
+    payloadLayout,
+    nodes,
+    processing: { [request.name]: request }
+  })
+}
+
+test('wire identity counts serde defaults only where omission is allowed', () => {
+  const contract = settingsContract()
+  const original = semanticContractId(contract)
+  const payload = contract.nodes['example.settings']!.schema.shape
+  const input = contract.processing[settings.name]!.shape
+
+  if (payload.kind !== 'object' || input.kind !== 'object') {
+    throw new Error('Expected Settings records')
+  }
+
+  const enabled = (fields: ContractField[]) =>
+    fields.find(field => field.name === 'enabled')!
+  expect(enabled(payload.fields).required).toBe(true)
+  expect(enabled(input.fields).required).toBe(false)
+
+  enabled(payload.fields).default = false
+  expect(semanticContractId(contract)).toBe(original)
+
+  enabled(input.fields).default = false
+  expect(semanticContractId(contract)).not.toBe(original)
+})
+
+test('limits on serialized fields affect identity even with identical TFMB layouts', () => {
+  const contract = settingsContract()
+  const original = semanticContractId(contract)
+  const { definitions } = contract.nodes['example.settings']!.schema
+  const samples = definitions.find(def => def.name === 'Samples')?.shape
+  if (samples?.kind !== 'array') throw new Error('Expected Samples array')
+
+  samples.maxItems = 3
+  expect(
+    parsePayloadLayout(payloadLayout, contract.nodes, documentFormat)
+  ).toEqual(payloadLayout)
+
+  expect(semanticContractId(contract)).not.toBe(original)
 })
 
 test('wire identity retains defaults, structural constraints, bounds and ABI parameter order', () => {
@@ -507,21 +624,25 @@ test('operation subsets keep only the selected directions of shared types and th
   }
 
   expect(() => semanticContractId(manifest)).not.toThrow()
-  expect(operationSchemas(manifest, { send }).processing).toEqual({
+  expect(
+    resolveOperationSchemas({ send }, manifest.processing).schemas
+  ).toEqual({
     Shared: { ...shared, directions: ['request'] },
     Helper: { ...helper, directions: ['request'] }
   })
 
   for (const read of [receive, project]) {
-    expect(operationSchemas(manifest, { read }).processing).toEqual({
+    expect(
+      resolveOperationSchemas({ read }, manifest.processing).schemas
+    ).toEqual({
       Shared: { ...shared, directions: ['response'] },
       Helper: { ...helper, directions: ['response'] }
     })
   }
 
-  expect(operationSchemas(manifest, { send, receive }).processing).toEqual(
-    manifest.processing
-  )
+  expect(
+    resolveOperationSchemas({ send, receive }, manifest.processing).schemas
+  ).toEqual(manifest.processing)
   expect(shared.directions).toEqual(['request', 'response'])
   expect(helper.directions).toEqual(['request', 'response'])
 

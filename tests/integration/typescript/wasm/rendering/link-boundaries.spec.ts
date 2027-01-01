@@ -124,6 +124,94 @@ test('bare URL boundaries preserve surrounding prose and explicit links retain t
   }
 })
 
+test('each URL policy is shared across views and applies only to its own use', () => {
+  const url = 'https://assets.example.test/shared'
+  const reference =
+    '!{"type":"channel","raw":"#general","id":"00000000-0000-0000-0000-000000000001"}'
+  const links: string[] = []
+  const images: string[] = []
+  const stamps: string[] = []
+  const attributes = { target: 'frame' }
+  const labels = { image: '<photo>' }
+  const renderers = createMessageRenderers({
+    labels,
+    links: {
+      validate(destination) {
+        links.push(destination)
+        return true
+      },
+      attributes
+    },
+    images: {
+      validate(destination) {
+        images.push(destination)
+        return false
+      }
+    },
+    references: { resolve: () => ({ href: url, label: 'channel' }) },
+    stamps: {
+      resolve: () => ({ url }),
+      validateUrl(destination) {
+        stamps.push(destination)
+        return true
+      }
+    }
+  })
+  const view = createMessageView({
+    origin: 'https://q.example.test',
+    renderers
+  })
+  attributes.target = 'changed'
+  labels.image = 'changed'
+
+  const source =
+    '[page](' + url + ') ![](' + url + ' "title") ' + reference + ' :wave:'
+  const message = view.prepare(parser.parse(source))
+  const condensed = message.renderCondensed()
+  expect(images).toEqual([])
+
+  const standard = message.renderStandard()
+
+  for (const markup of [standard, condensed]) {
+    expect(markup).toContain('<a href="' + url + '" target="frame">page</a>')
+    expect(markup).toContain(
+      '<a href="' + url + '" class="message-channel-link">channel</a>'
+    )
+    expect(markup).toContain('src="' + url + '"')
+  }
+
+  expect(standard).toContain('title="title" target="frame">&lt;photo&gt;</a>')
+  expect(condensed).toContain('title="title" data-is-image>&lt;photo&gt;</a>')
+  expect(links).toEqual([url])
+  expect(images).toEqual([url])
+  expect(stamps).toEqual([url])
+})
+
+test('image policy choices are exclusive at runtime', () => {
+  expect(() =>
+    createHtmlRenderer({
+      // @ts-expect-error A JavaScript host can supply conflicting choices.
+      images: { validate: () => true, domains: [] }
+    })
+  ).toThrow(/images.validate.*images.domains/)
+})
+
+test('custom image domains are captured and apply only to HTTPS image sources', () => {
+  const domains = ['assets.example.test']
+  const renderer = createHtmlRenderer({ images: { domains } })
+  domains[0] = 'trap.jp'
+
+  for (const [url, allowed] of [
+    ['https://assets.example.test/x', true],
+    ['http://assets.example.test/x', false],
+    ['https://trap.jp/x', false],
+    ['https://sub.assets.example.test/x', false]
+  ] as const) {
+    const markup = renderer.render(parser.parseInline('![label](' + url + ')'))
+    expect(markup.startsWith('<img '), url).toBe(allowed)
+  }
+})
+
 test('fallback image labels retain formatting and resolved references without nested links', () => {
   const image = 'https://example.test/image.png'
   const page = 'https://example.test/page'

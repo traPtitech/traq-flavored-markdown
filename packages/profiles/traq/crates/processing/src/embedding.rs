@@ -7,7 +7,9 @@ use markdown_ast::{Document, SourceEdit, SourceText, Span};
 use markdown_traq_contracts::{Embedding, Reference, ReferenceId, ReferenceKind};
 use serde::Serialize;
 
+pub(crate) use candidates::EmbeddingSpans;
 pub use candidates::{ReferenceEmbeddingCandidate, ReferencePrefix, ReferenceTarget, candidates};
+pub use mentions::MAX_PREFIXES_PER_TARGET;
 
 /// A source snapshot with one byte range per unresolved marker.
 #[derive(Debug, Clone, PartialEq)]
@@ -17,13 +19,20 @@ pub struct ReferenceEmbeddingPlan {
 }
 
 pub fn plan(document: &Document) -> crate::Result<ReferenceEmbeddingPlan> {
-    Ok(ReferenceEmbeddingPlan {
-        targets: candidates::target_spans(document)?,
-        source: document.source().to_owned(),
-    })
+    Ok(ReferenceEmbeddingPlan::new(
+        document.source(),
+        candidates::target_spans(document)?,
+    ))
 }
 
 impl ReferenceEmbeddingPlan {
+    pub(crate) fn new(source: &str, targets: Vec<Span>) -> Self {
+        Self {
+            source: source.to_owned(),
+            targets,
+        }
+    }
+
     pub fn targets(&self) -> impl Iterator<Item = ReferenceTarget<'_>> {
         self.targets.iter().map(|span| ReferenceTarget {
             start: span.start,
@@ -49,8 +58,7 @@ impl ReferenceEmbeddingPlan {
             id: String,
         }
 
-        let mut replacements = Vec::new();
-
+        let mut edits = Vec::new();
         let mut position = 0;
 
         for target in self.targets() {
@@ -80,18 +88,13 @@ impl ReferenceEmbeddingPlan {
                     id,
                 };
                 let json = serde_json::to_string(&reference)
-                    .map_err(|_| crate::Error::InvalidEdit { span })?;
+                    .map_err(|_| crate::Error::ReferenceEncoding { span })?;
 
-                replacements.push((span, format!("!{json}")));
+                edits.push(SourceEdit::new(span, format!("!{json}")));
                 position = span.end;
                 break;
             }
         }
-
-        let edits: Vec<_> = replacements
-            .iter()
-            .map(|(span, text)| SourceEdit { span: *span, text })
-            .collect();
 
         SourceText::new(&self.source)
             .replace(&edits)
@@ -101,18 +104,16 @@ impl ReferenceEmbeddingPlan {
 
 /// Restore embedded references to their labels in the original Markdown.
 pub fn unembed(document: &Document) -> crate::Result<String> {
-    let mut collector = UnembedCollector::default();
-    markdown_extractor::collect(document, &mut collector)?;
-
-    crate::edits::apply(document.source(), collector.edits)
+    markdown_extractor::collect(document, UnembedCollector::default())
 }
 
 #[derive(Default)]
-struct UnembedCollector<'a> {
-    edits: Vec<(Span, &'a str)>,
+pub(crate) struct UnembedCollector<'a> {
+    edits: Vec<SourceEdit<'a>>,
 }
 
 impl<'a> markdown_extractor::Collector<'a> for UnembedCollector<'a> {
+    type Output = String;
     type Scope = ();
     type Error = crate::Error;
 
@@ -125,11 +126,17 @@ impl<'a> markdown_extractor::Collector<'a> for UnembedCollector<'a> {
     ) -> crate::Result<()> {
         let node = context.visit.node;
         if let Some(reference) = node.payload::<Reference>() {
-            self.edits.push((node.span(), reference.label.as_str()));
+            self.edits
+                .push(SourceEdit::new(node.span(), reference.label.as_str()));
         } else if let Some(embedding) = node.payload::<Embedding>() {
-            self.edits.push((node.span(), embedding.label.as_str()));
+            self.edits
+                .push(SourceEdit::new(node.span(), embedding.label.as_str()));
         }
 
         Ok(())
+    }
+
+    fn finish(self, source: &'a str) -> crate::Result<String> {
+        crate::edits::apply(source, self.edits)
     }
 }

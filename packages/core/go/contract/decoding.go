@@ -1,4 +1,4 @@
-// Package contract supplies strict JSON primitives for generated wire contracts.
+// Package contract supplies strict decoding primitives for generated wire contracts.
 package contract
 
 import (
@@ -11,7 +11,44 @@ import (
 
 func isNull(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
 
-func Object(raw json.RawMessage) (map[string]json.RawMessage, error) {
+// ObjectFields stores values in field order. Binary records share their layout index.
+type ObjectFields struct {
+	Index  map[string]int
+	Values []any
+}
+
+func (o *ObjectFields) Lookup(name string) (any, bool) {
+	index, ok := o.Index[name]
+	if !ok || index < 0 || index >= len(o.Values) {
+		return nil, false
+	}
+
+	return o.Values[index], true
+}
+
+// ObjectValue keeps the backing storage private to the decoder.
+type ObjectValue struct{ fields *ObjectFields }
+
+func (o ObjectValue) Lookup(name string) (Value, bool) {
+	field, ok := o.fields.Lookup(name)
+	return Value{field}, ok
+}
+
+func Object(v Value) (ObjectValue, error) {
+	switch data := v.data.(type) {
+	case json.RawMessage:
+		fields, err := jsonObject(data)
+		return ObjectValue{fields}, err
+	case *ObjectFields:
+		if data != nil && len(data.Index) == len(data.Values) {
+			return ObjectValue{data}, nil
+		}
+	}
+
+	return ObjectValue{}, fmt.Errorf("expected object")
+}
+
+func jsonObject(raw json.RawMessage) (*ObjectFields, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	token, err := decoder.Token()
 	if err != nil {
@@ -22,7 +59,7 @@ func Object(raw json.RawMessage) (map[string]json.RawMessage, error) {
 		return nil, fmt.Errorf("expected object")
 	}
 
-	object := make(map[string]json.RawMessage)
+	object := &ObjectFields{Index: make(map[string]int)}
 
 	for decoder.More() {
 		token, err := decoder.Token()
@@ -35,7 +72,7 @@ func Object(raw json.RawMessage) (map[string]json.RawMessage, error) {
 			return nil, fmt.Errorf("expected field name")
 		}
 
-		if _, exists := object[name]; exists {
+		if _, exists := object.Index[name]; exists {
 			return nil, fmt.Errorf("duplicate field %q", name)
 		}
 
@@ -44,7 +81,8 @@ func Object(raw json.RawMessage) (map[string]json.RawMessage, error) {
 			return nil, err
 		}
 
-		object[name] = field
+		object.Index[name] = len(object.Values)
+		object.Values = append(object.Values, field)
 	}
 
 	if _, err := decoder.Token(); err != nil {
@@ -58,8 +96,8 @@ func Object(raw json.RawMessage) (map[string]json.RawMessage, error) {
 	return object, nil
 }
 
-func Fields(object map[string]json.RawMessage, names ...string) error {
-	for name := range object {
+func Fields(object ObjectValue, names ...string) error {
+	for name := range object.fields.Index {
 		if !slices.Contains(names, name) {
 			return fmt.Errorf("unknown field %q", name)
 		}
@@ -68,7 +106,7 @@ func Fields(object map[string]json.RawMessage, names ...string) error {
 	return nil
 }
 
-func Decode[T any](raw json.RawMessage, value *T) error {
+func decodeJSON[T any](raw json.RawMessage, value *T) error {
 	if isNull(raw) {
 		return fmt.Errorf("unexpected null")
 	}
@@ -91,43 +129,6 @@ func decodeString(raw json.RawMessage, value *string) error {
 	}
 
 	return validateUnicode(raw)
-}
-
-func Nullable[T any](raw json.RawMessage, value **T, decode func(json.RawMessage, *T) error) error {
-	if isNull(raw) {
-		*value = nil
-		return nil
-	}
-
-	var decoded T
-	if err := decode(raw, &decoded); err != nil {
-		return err
-	}
-
-	*value = &decoded
-	return nil
-}
-
-func Array[T any](raw json.RawMessage, value *[]T, decode func(json.RawMessage, *T) error) error {
-	var items []json.RawMessage
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return err
-	}
-
-	if items == nil {
-		return fmt.Errorf("expected array")
-	}
-
-	decoded := make([]T, len(items))
-
-	for index, item := range items {
-		if err := decode(item, &decoded[index]); err != nil {
-			return fmt.Errorf("item %d: %w", index, err)
-		}
-	}
-
-	*value = decoded
-	return nil
 }
 
 func Enum(value string, choices ...string) error {

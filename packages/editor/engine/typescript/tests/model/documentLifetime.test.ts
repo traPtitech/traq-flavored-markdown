@@ -28,6 +28,20 @@ it('retires old notifications before cancellation and publishes the installed ke
   })
 })
 
+it('only resumes the old document when cancellation fails before installation', () => {
+  const lifetime = createDocumentLifetime('old')
+  const fail = () => {
+    throw new Error('failed')
+  }
+
+  expect(() => lifetime.rotate(fail)).toThrow('failed')
+  expect(lifetime.active()).toBe(true)
+  expect(lifetime.key).toBe('old')
+
+  expect(() => lifetime.rotate(vi.fn(), fail)).toThrow('failed')
+  expect(lifetime.active()).toBe(false)
+})
+
 it('honors a nested handoff even when all keys match', () => {
   const lifetime = createDocumentLifetime('same')
   const stale = vi.fn(() => 'same')

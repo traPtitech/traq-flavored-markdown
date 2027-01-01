@@ -174,7 +174,7 @@ class GrammarTest {
         val spoiler = catalog.pluginExports.single { "${it.group}/${it.member}" == Syntax.spoiler().name }
         assertEquals(listOf("bang"), spoiler.variants)
 
-        val lists =
+        val lists: List<List<*>> =
             listOf(
                 catalog.rules,
                 catalog.plugins,
@@ -186,10 +186,8 @@ class GrammarTest {
             )
 
         for (list in lists) {
-            val before = list.toList()
-            assertTrue(before.isNotEmpty())
-            if (list is MutableList<*>) assertFails { list.clear() }
-            assertEquals(before, list)
+            assertTrue(list.isNotEmpty())
+            assertFalse(list is MutableList<*>)
         }
     }
 }

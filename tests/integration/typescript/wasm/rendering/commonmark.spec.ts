@@ -2,17 +2,11 @@ import {
   createHtmlRenderer,
   createSpecHtmlRenderer
 } from '@traq-flavored-markdown/plugin-commonmark/renderer'
-import { file } from 'bun'
 import { expect, test } from 'bun:test'
 import MarkdownIt from 'markdown-it'
 
+import fixtures from '../../../../fixtures/commonmark-0.31.2.json' with { type: 'json' }
 import { commonParser } from './setup.js'
-
-const fixtures = JSON.parse(
-  await file(
-    new URL('../../../../fixtures/commonmark-0.31.2.json', import.meta.url)
-  ).text()
-)
 
 test('CommonMark specification examples render with the specification HTML renderer', () => {
   const parser = commonParser()

@@ -1,7 +1,6 @@
 package ast
 
 import (
-	"encoding/json"
 	"strings"
 
 	"github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
@@ -35,17 +34,17 @@ func (l *Layout) retain(raw []byte, source string) encodedFrame {
 
 // Owns reports whether this layout decoded the document's frame.
 func (l *Layout) Owns(view View) bool {
-	if l == nil || l.identity == nil || view == nil {
+	if l == nil || l.identity == nil {
 		return false
 	}
 
-	d := view.tree()
-	return d != nil && d.transfer.owner == l.identity
+	d := documentOf(view)
+	return d.IsValid() && d.transfer.owner == l.identity
 }
 
-func documentOf(view View) *Document {
-	if view == nil {
-		return nil
+func documentOf(view View) Document {
+	if view == nil || view == (*Document)(nil) {
+		return Document{}
 	}
 
 	return view.tree()
@@ -68,7 +67,7 @@ func (l *Layout) EncodeFor(view View, factory func(string) Payload) (string, err
 	return l.completeFrame(document, raw), nil
 }
 
-func (l *Layout) prepareTransfer(d *Document, factory func(string) Payload) ([]byte, error) {
+func (l *Layout) prepareTransfer(d Document, factory func(string) Payload) ([]byte, error) {
 	raw, err := l.encodeRecords(d)
 	if err != nil {
 		return nil, err
@@ -92,7 +91,7 @@ func (l *Layout) prepareTransfer(d *Document, factory func(string) Payload) ([]b
 
 	for id, node := range d.records {
 		if types[id] != d.payloadTypes[id] {
-			return nil, d.records.nodeError(id, invalid("$.data", "payload type does not match "+node.kind))
+			return nil, d.records.nodeError(id, node.span, invalid(".data", "payload type does not match "+node.kind))
 		}
 	}
 
@@ -110,7 +109,7 @@ func (l *Layout) Encode(view View) (string, error) {
 	return l.completeFrame(document, raw), nil
 }
 
-func (l *Layout) completeFrame(d *Document, raw []byte) string {
+func (l *Layout) completeFrame(d Document, raw []byte) string {
 	if raw == nil {
 		return d.transfer.data
 	}
@@ -119,7 +118,7 @@ func (l *Layout) completeFrame(d *Document, raw []byte) string {
 }
 
 // A nil result reuses the immutable frame retained by the original layout.
-func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
+func (l *Layout) encodeRecords(d Document) ([]byte, error) {
 	if !d.IsValid() || l == nil || l.identity == nil {
 		return nil, malformed
 	}
@@ -129,7 +128,7 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 	}
 
 	if len(d.source) > l.limits.SourceBytes {
-		return nil, limit("$", "source_bytes", l.limits.SourceBytes, uint64(len(d.source)))
+		return nil, limit("$.source", "source_bytes", l.limits.SourceBytes, uint64(len(d.source)))
 	}
 	if len(d.records) > l.limits.Nodes {
 		return nil, limit("$", "nodes", l.limits.Nodes, uint64(len(d.records)))
@@ -149,7 +148,7 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 			ancestors = ancestors[:len(ancestors)-1]
 		}
 		if len(ancestors) >= l.limits.Depth {
-			return nil, d.records.nodeError(id, limit("$", "depth", l.limits.Depth, uint64(len(ancestors)+1)))
+			return nil, d.records.nodeError(id, node.span, limit("", "depth", l.limits.Depth, uint64(len(ancestors)+1)))
 		}
 		if node.end > id+1 {
 			ancestors = append(ancestors, node.end)
@@ -157,11 +156,11 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 
 		index, ok := l.ids[node.kind]
 		if !ok {
-			return nil, d.records.nodeError(id, invalid("$.kind", "unsupported node: "+node.kind))
+			return nil, d.records.nodeError(id, node.span, invalid(".kind", "unsupported node: "+node.kind))
 		}
 
 		entry := contract.Record(out[headerSize+id*recordSize:])
-		entry.SetKind(index)
+		entry.SetKind(uint16(index))
 		entry.SetParent(uint16(node.parent))
 		entry.SetEnd(uint16(node.end))
 		entry.SetStartByte(node.span.Start)
@@ -171,7 +170,11 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 		var err error
 		out, err = l.writePayload(out, l.kinds[index], node.data, d.source[node.span.Start:node.span.End], entry, &budget)
 		if err != nil {
-			return nil, d.records.nodeError(id, err)
+			if _, ok := err.(*ValidationError); !ok {
+				err = &ValidationError{Path: ".data", Message: err.Error(), cause: err}
+			}
+
+			return nil, d.records.nodeError(id, node.span, err)
 		}
 	}
 
@@ -182,7 +185,7 @@ func (l *Layout) encodeRecords(d *Document) ([]byte, error) {
 // A scalar already has the shape of an object with zero or one field. The
 // receiver still decides how that field is encoded and charged.
 func (l *Layout) writePayload(out []byte, kind field, data payloadData, source string, entry contract.Record, budget *payloadBudget) ([]byte, error) {
-	if scalar := data.simple; scalar != nil && kind.kind == "object" {
+	if scalar, ok := data.value.(scalar); ok && kind.kind == "object" {
 		if len(kind.members) == 0 && scalar.key == "" {
 			return out, nil
 		}
@@ -195,16 +198,14 @@ func (l *Layout) writePayload(out []byte, kind field, data payloadData, source s
 			return kind.members[0].write(out, scalar.value, budget)
 		}
 	} else {
-		var fields map[string]any
-		if scalar != nil {
-			// A tagged choice can also accept a single literal discriminator.
-			fields = map[string]any{scalar.key: scalar.value}
-		} else if err := json.Unmarshal(data.raw, &fields); err != nil {
-			return nil, err
+		value := data.expanded()
+		object, ok := value.(*contract.ObjectFields)
+		if kind.name != l.sourceText.Kind || !ok || len(object.Values) != 1 {
+			return kind.write(out, value, budget)
 		}
 
-		if kind.name != l.sourceText.Kind || len(fields) != 1 || fields[l.sourceText.Field] != source {
-			return kind.write(out, fields, budget)
+		if text, _ := object.Lookup(l.sourceText.Field); text != source {
+			return kind.write(out, value, budget)
 		}
 	}
 

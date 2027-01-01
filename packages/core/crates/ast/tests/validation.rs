@@ -136,6 +136,46 @@ fn empty_trees_allow_zero_limits_and_deep_trees_do_not_recurse() {
 }
 
 #[test]
+fn deep_inputs_are_stack_safe_before_validation_and_on_rejection() {
+    fn deep_input() -> NodeInput {
+        let span = Span { start: 0, end: 0 };
+        let mut node = leaf(0, 0);
+
+        for _ in 0..32_768 {
+            node = NodeInput::new(span, Data(true), vec![node]);
+        }
+
+        node
+    }
+
+    let input = deep_input();
+    let copy = input.clone();
+
+    assert_eq!(input, copy);
+    assert!(format!("{input:?}").contains("32769"));
+    drop(input);
+
+    let document = DocumentBuilder::from_nodes(String::new(), vec![copy]);
+    let error = document.finish().unwrap_err();
+
+    assert_eq!(error.kind, Error::Depth);
+    assert_eq!(error.actual, Some(ValidationLimits::default().depth + 1));
+}
+
+#[test]
+fn input_equality_preserves_branching_and_sibling_order() {
+    let span = Span { start: 0, end: 0 };
+    let branch = |nodes| NodeInput::new(span, Data(true), nodes);
+    let first = || leaf(0, 0);
+    let last = || NodeInput::leaf(span, Data(false));
+    let tree = branch(vec![branch(vec![first(), last()]), first()]);
+
+    assert_eq!(tree, tree.clone());
+    assert_ne!(tree, branch(vec![branch(vec![last(), first()]), first()]));
+    assert_ne!(tree, branch(vec![first(), branch(vec![last()]), first()]));
+}
+
+#[test]
 fn siblings_must_follow_source_order_without_overlapping() {
     let build = |nodes| DocumentBuilder::from_nodes("abcdef".into(), nodes).finish();
 
@@ -190,6 +230,85 @@ impl NodeData for Owned {
 
     fn payload_bytes(&self) -> usize {
         self.0.len()
+    }
+}
+
+#[test]
+fn shared_document_limits() {
+    use serde_json::{Value, json};
+
+    fn number(value: &Value) -> usize {
+        usize::try_from(value.as_u64().unwrap()).unwrap()
+    }
+
+    fn node(input: &Value) -> NodeInput {
+        let span = &input["span"];
+        let children = input["children"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(node)
+            .collect();
+        NodeInput::new(
+            Span {
+                start: number(&span["start"]),
+                end: number(&span["end"]),
+            },
+            Owned(input["data"]["value"].as_str().unwrap().to_owned()),
+            children,
+        )
+    }
+
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../../tests/fixtures/document-limits.json"
+    ))
+    .unwrap();
+    let document = &fixture["document"];
+    let usage = &fixture["usage"];
+    let limits = ValidationLimits {
+        source_bytes: number(&usage["sourceBytes"]),
+        payload_bytes: number(&usage["payloadBytes"]),
+        nodes: number(&usage["nodes"]),
+        depth: number(&usage["depth"]),
+    };
+    let build = |limits| {
+        let source = document["source"].as_str().unwrap().to_owned();
+        let roots = document["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(node)
+            .collect();
+        DocumentBuilder::from_nodes(source, roots).finish_with_limits(limits)
+    };
+    build(limits).unwrap();
+
+    for failure in fixture["failures"].as_array().unwrap() {
+        let mut reduced = limits;
+        let bound = match failure["resource"].as_str().unwrap() {
+            "source_bytes" => &mut reduced.source_bytes,
+            "payload_bytes" => &mut reduced.payload_bytes,
+            "nodes" => &mut reduced.nodes,
+            "depth" => &mut reduced.depth,
+            name => panic!("unknown resource {name}"),
+        };
+        *bound = number(&failure["limit"]);
+
+        let error = build(reduced).unwrap_err();
+        assert_eq!(error.code(), "resource_limit");
+        assert_eq!(json!(error.resource()), failure["resource"]);
+        assert_eq!(json!(error.limit), failure["limit"]);
+        assert_eq!(json!(error.actual), failure["actual"]);
+
+        let location = failure.get("tree").unwrap_or(&failure["location"]);
+        let span = error
+            .span
+            .map(|span| json!({"start":span.start,"end":span.end}));
+        assert_eq!(json!(span), location["span"]);
+        assert_eq!(
+            json!(error.path),
+            location.get("nodePath").cloned().unwrap_or(json!([]))
+        );
     }
 }
 
@@ -268,7 +387,11 @@ fn diagnostics_and_scoped_walk_share_tree_coordinates() {
 
     validated
         .try_visit(0, |visit, inherited| {
-            locations.push((visit.index, visit.depth, visit.node.parent().is_some()));
+            locations.push((
+                visit.node.sibling_index(),
+                visit.depth,
+                visit.node.parent().is_some(),
+            ));
             seen.push((visit.node.span().start, *inherited));
             Ok::<_, ()>(*inherited + 1)
         })
@@ -382,6 +505,52 @@ fn flat_nodes_preserve_subtrees() {
         document.node(leaf.id()).unwrap().payload::<Data>(),
         Some(&Data(true))
     );
+}
+
+#[test]
+fn subtree_sizes_and_sibling_positions_survive_flattening() {
+    let span = Span { start: 0, end: 0 };
+    let branch = |children| NodeInput::new(span, Data(true), children);
+    let nested = branch(vec![leaf(0, 0), leaf(0, 0)]);
+    let root = branch(vec![leaf(0, 0), nested, leaf(0, 0)]);
+
+    assert_eq!(root.subtree_len(), 6);
+    assert_eq!(root.children()[1].subtree_len(), 3);
+
+    let build = || DocumentBuilder::from_nodes(String::new(), vec![leaf(0, 0), root.clone()]);
+    let document = build().finish().unwrap();
+    let paths: Vec<_> = document.nodes().map(|node| node.path()).collect();
+
+    assert_eq!(
+        paths,
+        [
+            vec![0],
+            vec![1],
+            vec![1, 0],
+            vec![1, 1],
+            vec![1, 1, 0],
+            vec![1, 1, 1],
+            vec![1, 2]
+        ]
+    );
+    assert_eq!(
+        document
+            .nodes()
+            .map(|node| node.subtree_end())
+            .collect::<Vec<_>>(),
+        [1, 7, 3, 6, 5, 6, 7]
+    );
+
+    let error = build()
+        .finish_with_limits(ValidationLimits {
+            nodes: 6,
+            ..ValidationLimits::default()
+        })
+        .unwrap_err();
+
+    assert_eq!(error.kind, Error::Nodes);
+    assert_eq!(error.path, [1, 1]);
+    assert_eq!(error.actual, Some(7));
 }
 
 #[test]

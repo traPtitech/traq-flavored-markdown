@@ -32,7 +32,7 @@ with the core `createRenderer()` function. A profile renderer passes
 its display policy explicitly to `createHtmlPlugin(options)`. The Go
 package `github.com/traPtitech/traq-flavored-markdown/packages/plugins/commonmark/go`
 provides payloads and node factories generated from these Rust contracts.
-Use `tfm.PayloadAs[T](node)` to read a payload of type `T`.
+Use `node.PayloadAs[T]()` to read a detached `*T`. A different payload type returns `nil, nil`.
 
 `Link.form` describes the Markdown notation. `Link.destination.kind` describes
 the destination before URL completion, and `Link.destination.url` is the
@@ -57,17 +57,23 @@ Direct and reference images follow the same rules. Fallback labels retain inline
 formatting and display descendant link labels as text. Displayed images use
 plain text in their `alt` attribute.
 
+A custom image handler can delegate to `renderImageLink(node.data, ctx, options)`
+to use the same link and label rules. Supply `validateLink`, `imageLinkLabel`
+and `linkAttributes` for that view.
+
 A custom `highlight` callback returns `{ content, language?, caption?, preClass? }`
 or `undefined` to use escaped source. The handler escapes string content and
 composes `Html` content directly. It owns the surrounding `pre` and `code`.
 Register a replacement for `definitions.CodeBlock` to change the block structure.
 An empty `content` string is an explicit result. The optional
 `@traq-flavored-markdown/plugin-commonmark/highlight` adapter exposes
-`createHighlighter({ preClass, caption, autoLanguages })`; importing node
-contracts does not load that adapter. `highlight.js` is an optional peer dependency:
-install it only when using `/highlight`. The generic URL helpers are exported from
+`createHighlighter({ preClass, caption, autoLanguages })`. It snapshots
+`autoLanguages` at creation. Use `null` to consider all registered languages or
+`[]` to disable automatic detection. Explicit language names take precedence.
+Install the optional `highlight.js` peer dependency when using `/highlight`.
+The generic URL helpers are exported from
 `@traq-flavored-markdown/core/html`. Generated `/nodes` exports a standalone
-`schema`. Use `schema.validate(document)` to obtain a checked view before rendering.
+`schema`. Use `document.withSchema(schema)` to obtain a checked view before rendering.
 
 Attribution and licensing for the 652 CommonMark examples are in the
 [shared fixtures](../../../tests/fixtures/README.md).

@@ -51,6 +51,20 @@ impl NodeData for Container {
 }
 
 #[test]
+fn erased_payload_dispatch_uses_the_concrete_type() {
+    let mut payload = AnyPayload::new(Score(1.5));
+    let copy = payload.clone();
+
+    assert_eq!(payload.payload_type_id(), std::any::TypeId::of::<Score>());
+    assert!(payload.downcast_mut::<Container>().is_none());
+    payload.downcast_mut::<Score>().unwrap().0 = 2.5;
+
+    assert_eq!(payload.downcast_ref::<Score>(), Some(&Score(2.5)));
+    assert_ne!(payload, copy);
+    assert_ne!(payload, AnyPayload::new(Container));
+}
+
+#[test]
 fn native_borrow_clone_validation_and_partial_equality() {
     fn send_sync<T: Send + Sync>() {}
     send_sync::<DocumentBuilder>();

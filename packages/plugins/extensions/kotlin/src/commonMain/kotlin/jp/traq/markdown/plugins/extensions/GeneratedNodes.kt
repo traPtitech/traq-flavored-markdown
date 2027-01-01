@@ -23,7 +23,7 @@ data object Row : Payload
 data object Strikethrough : Payload
 
 data class Table(
-    val alignments: kotlin.collections.List<Alignment?>,
+    val alignments: SnapshotList<Alignment?>,
 ) : Payload {
     init {
         require(alignments.size >= 1)
@@ -86,7 +86,7 @@ val schema = DocumentSchema(mapOf(
         payload = singleton(Strikethrough),
     ),
     "extensions.table" to nodeDefinition<Table>("block", Children.Sequence(listOf("extensions.header_row"), "extensions.row"),
-        payload = immutableRecord("alignments", Table::alignments, ListShape(NullableShape(Enumeration(
+        payload = immutableRecord("alignments", Table::alignments, SnapshotListShape(NullableShape(Enumeration(
             "left" to Alignment.LEFT,
             "center" to Alignment.CENTER,
             "right" to Alignment.RIGHT,

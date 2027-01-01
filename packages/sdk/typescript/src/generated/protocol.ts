@@ -1,10 +1,11 @@
 import {
   arrayOf,
   boolean,
-  fields,
   nullable,
   oneOf,
-  string
+  recordOf,
+  string,
+  taggedUnion
 } from '@traq-flavored-markdown/core/validation'
 
 // Generated from Rust wire contracts. Do not edit.
@@ -117,200 +118,128 @@ export type SyntaxSpan = {
   start: number
 }
 
-function validateGrammarCatalog(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        groups: arrayOf(validateGroupSpec),
-        orders: arrayOf(string),
-        pluginExports: arrayOf(validatePluginExport),
-        plugins: arrayOf(validatePluginSpec),
-        rules: arrayOf(validateRuleSpec)
-      },
-      {}
-    ))(value)
-}
+const validateCatalogGroupIndex = (value: unknown) =>
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= 0 &&
+  value <= 4294967295
 
-function validateCatalogGroupIndex(value: unknown): boolean {
-  return ((value: unknown) =>
+const validateGroupSpec = recordOf(
+  { name: string },
+  { parent: nullable(validateCatalogGroupIndex) }
+)
+
+const validateCatalogPluginIndex = (value: unknown) =>
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= 0 &&
+  value <= 4294967295
+
+const validatePluginExport = recordOf({
+  group: string,
+  id: validateCatalogPluginIndex,
+  member: string,
+  variants: arrayOf(string)
+})
+
+const validateCatalogRuleIndex = (value: unknown) =>
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= 0 &&
+  value <= 4294967295
+
+const validatePluginSpec = recordOf(
+  { name: string, rules: arrayOf(validateCatalogRuleIndex) },
+  {
+    blockPolicy: nullable(validateCatalogPluginIndex),
+    group: nullable(validateCatalogGroupIndex),
+    textProvider: nullable(validateCatalogPluginIndex)
+  }
+)
+
+const validateParsePhase = oneOf('block', 'inline', 'text')
+
+const validateRuleSpec = recordOf({
+  name: nullable(string),
+  phase: validateParsePhase
+})
+
+const validateGrammarCatalog = recordOf({
+  groups: arrayOf(validateGroupSpec),
+  orders: arrayOf(string),
+  pluginExports: arrayOf(validatePluginExport),
+  plugins: arrayOf(validatePluginSpec),
+  rules: arrayOf(validateRuleSpec)
+})
+
+const validatePluginSelection = recordOf(
+  { plugin: string },
+  { variant: nullable(string) }
+)
+
+const validateGrammarConfiguration = recordOf({
+  order: string,
+  plugins: arrayOf(validatePluginSelection)
+})
+
+const validateSyntaxSpan = recordOf({
+  end: (value: unknown) =>
     typeof value === 'number' &&
     Number.isInteger(value) &&
     value >= 0 &&
-    value <= 4294967295)(value)
-}
-
-function validateCatalogPluginIndex(value: unknown): boolean {
-  return ((value: unknown) =>
+    value <= 4294967295,
+  start: (value: unknown) =>
     typeof value === 'number' &&
     Number.isInteger(value) &&
     value >= 0 &&
-    value <= 4294967295)(value)
-}
+    value <= 4294967295
+})
 
-function validateCatalogRuleIndex(value: unknown): boolean {
-  return ((value: unknown) =>
-    typeof value === 'number' &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= 4294967295)(value)
-}
+const validateSyntaxMarker = taggedUnion('kind', [
+  [
+    'open',
+    recordOf({ kind: oneOf('open'), spans: arrayOf(validateSyntaxSpan) })
+  ],
+  [
+    'close',
+    recordOf({ kind: oneOf('close'), spans: arrayOf(validateSyntaxSpan) })
+  ],
+  [
+    'prefix',
+    recordOf({
+      columns: (value: unknown) =>
+        typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value >= 0 &&
+        value <= 4294967295,
+      kind: oneOf('prefix'),
+      spans: arrayOf(validateSyntaxSpan),
+      text: string
+    })
+  ],
+  [
+    'info',
+    recordOf({ kind: oneOf('info'), spans: arrayOf(validateSyntaxSpan) })
+  ],
+  [
+    'separator',
+    recordOf({ kind: oneOf('separator'), spans: arrayOf(validateSyntaxSpan) })
+  ],
+  [
+    'definition',
+    recordOf({ kind: oneOf('definition'), spans: arrayOf(validateSyntaxSpan) })
+  ]
+])
 
-function validateGroupSpec(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      { name: string },
-      { parent: nullable(validateCatalogGroupIndex) }
-    ))(value)
-}
+const validateSourceSyntax = recordOf({
+  content: arrayOf(validateSyntaxSpan),
+  markers: arrayOf(validateSyntaxMarker)
+})
 
-function validateParsePhase(value: unknown): boolean {
-  return oneOf('block', 'inline', 'text')(value)
-}
-
-function validatePluginExport(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        group: string,
-        id: validateCatalogPluginIndex,
-        member: string,
-        variants: arrayOf(string)
-      },
-      {}
-    ))(value)
-}
-
-function validatePluginSpec(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      { name: string, rules: arrayOf(validateCatalogRuleIndex) },
-      {
-        blockPolicy: nullable(validateCatalogPluginIndex),
-        group: nullable(validateCatalogGroupIndex),
-        textProvider: nullable(validateCatalogPluginIndex)
-      }
-    ))(value)
-}
-
-function validateRuleSpec(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(value, { name: nullable(string), phase: validateParsePhase }, {}))(
-    value
-  )
-}
-
-function validateGrammarConfiguration(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      { order: string, plugins: arrayOf(validatePluginSelection) },
-      {}
-    ))(value)
-}
-
-function validatePluginSelection(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(value, { plugin: string }, { variant: nullable(string) }))(value)
-}
-
-function validateSyntaxRecords(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        detached: arrayOf(validateSyntaxMarker),
-        nodes: arrayOf(nullable(validateSourceSyntax))
-      },
-      {}
-    ))(value)
-}
-
-function validateSourceSyntax(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        content: arrayOf(validateSyntaxSpan),
-        markers: arrayOf(validateSyntaxMarker)
-      },
-      {}
-    ))(value)
-}
-
-function validateSyntaxMarker(value: unknown): boolean {
-  return ((value: unknown) =>
-    [
-      (value: unknown) =>
-        fields(
-          value,
-          { kind: oneOf('open'), spans: arrayOf(validateSyntaxSpan) },
-          {}
-        ),
-      (value: unknown) =>
-        fields(
-          value,
-          { kind: oneOf('close'), spans: arrayOf(validateSyntaxSpan) },
-          {}
-        ),
-      (value: unknown) =>
-        fields(
-          value,
-          {
-            columns: (value: unknown) =>
-              typeof value === 'number' &&
-              Number.isInteger(value) &&
-              value >= 0 &&
-              value <= 4294967295,
-            kind: oneOf('prefix'),
-            spans: arrayOf(validateSyntaxSpan),
-            text: string
-          },
-          {}
-        ),
-      (value: unknown) =>
-        fields(
-          value,
-          { kind: oneOf('info'), spans: arrayOf(validateSyntaxSpan) },
-          {}
-        ),
-      (value: unknown) =>
-        fields(
-          value,
-          { kind: oneOf('separator'), spans: arrayOf(validateSyntaxSpan) },
-          {}
-        ),
-      (value: unknown) =>
-        fields(
-          value,
-          { kind: oneOf('definition'), spans: arrayOf(validateSyntaxSpan) },
-          {}
-        )
-    ].filter(check => check(value)).length === 1)(value)
-}
-
-function validateSyntaxSpan(value: unknown): boolean {
-  return ((value: unknown) =>
-    fields(
-      value,
-      {
-        end: (value: unknown) =>
-          typeof value === 'number' &&
-          Number.isInteger(value) &&
-          value >= 0 &&
-          value <= 4294967295,
-        start: (value: unknown) =>
-          typeof value === 'number' &&
-          Number.isInteger(value) &&
-          value >= 0 &&
-          value <= 4294967295
-      },
-      {}
-    ))(value)
-}
+const validateSyntaxRecords = recordOf({
+  detached: arrayOf(validateSyntaxMarker),
+  nodes: arrayOf(nullable(validateSourceSyntax))
+})
 
 export const isGrammarCatalog = (value: unknown): value is GrammarCatalog =>
   validateGrammarCatalog(value)

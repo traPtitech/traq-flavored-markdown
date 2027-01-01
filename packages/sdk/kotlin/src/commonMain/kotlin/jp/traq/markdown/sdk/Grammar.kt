@@ -1,5 +1,7 @@
 package jp.traq.markdown.sdk
 
+import jp.traq.markdown.core.utf8ByteLength
+
 typealias Plugin = jp.traq.markdown.core.grammar.Plugin
 
 /** An immutable plugin selection under a named rule order. */
@@ -9,6 +11,7 @@ class Grammar private constructor(
 ) {
     init {
         require(order.isNotEmpty()) { "Expected a rule order" }
+        order.utf8ByteLength("$.order")
     }
 
     val plugins: List<Plugin> =

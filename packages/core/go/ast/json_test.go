@@ -3,10 +3,17 @@ package ast
 import "encoding/json"
 
 // PayloadJSON returns a copy of the wire payload.
-func (n Node) PayloadJSON() []byte { return n.record().data.json() }
+func (n Node) PayloadJSON() []byte {
+	raw, err := json.Marshal(jsonValue(n.record().data.expanded()))
+	if err != nil {
+		panic(err)
+	}
 
-func (d *Document) JSON() []byte {
-	if d == nil {
+	return raw
+}
+
+func (d Document) JSON() []byte {
+	if !d.IsValid() {
 		return nil
 	}
 
@@ -17,7 +24,7 @@ func (d *Document) JSON() []byte {
 	return raw
 }
 
-func (d *Document) MarshalJSON() ([]byte, error) {
+func (d Document) MarshalJSON() ([]byte, error) {
 	if !d.IsValid() {
 		return nil, invalid("$", "document is required")
 	}
@@ -26,7 +33,7 @@ func (d *Document) MarshalJSON() ([]byte, error) {
 }
 
 // DecodeDocument imports a JSON document into preorder storage.
-func DecodeDocument(raw []byte, factory func(string) Payload) (*Document, error) {
+func DecodeDocument(raw []byte, factory func(string) Payload) (Document, error) {
 	return decodeOwnedDocument(raw, factory)
 }
 

@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import { isRecord } from '../../workspace/infrastructure/json.ts'
+import { isRecord } from '../../infrastructure/json.ts'
 import { embeddingKey } from '../comparison/embeddings.ts'
 import {
   authorIndexFile,

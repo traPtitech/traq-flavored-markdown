@@ -1,19 +1,7 @@
 package jp.traq.markdown.sdk
 
-import jp.traq.markdown.core.Document
-import jp.traq.markdown.core.Node
 import jp.traq.markdown.sdk.internal.Handle
 import jp.traq.markdown.sdk.spi.*
-
-class SyntaxDocument internal constructor(
-    document: Document,
-    syntax: SyntaxRecords,
-) : Document(document) {
-    val detachedMarkers: List<SyntaxMarker> = syntax.detached
-    private val records = syntax.nodes
-
-    fun syntaxFor(node: Node): SourceSyntax? = records[indexOf(node)]
-}
 
 /** Each grammar serializes backend operations and owns its prepared parsers. */
 class CompiledGrammar internal constructor(
@@ -24,8 +12,7 @@ class CompiledGrammar internal constructor(
 
     private fun <T> prepare(output: Output<T>): Parser<T> {
         handle.checkOpen()
-        val plan = OutputPlan(owner)
-        val result = plan.prepare(output)
+        val plan = OutputPlan(owner, output)
         val syntax = plan.syntax
         val options =
             if (plan.jobs.isEmpty()) {
@@ -37,7 +24,7 @@ class CompiledGrammar internal constructor(
         val parser =
             handle.child { grammar ->
                 val backend = if (options == null) DocumentParser(grammar, syntax) else grammar.prepare(options)
-                ParserExecution(backend, PreparedOutput(plan, result))
+                ParserExecution(backend, plan.prepared)
             }
 
         return Parser(handle, parser)

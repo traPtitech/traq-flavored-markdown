@@ -3,8 +3,11 @@ package jp.traq.markdown.core.schema
 import jp.traq.markdown.core.*
 
 /** Charge dynamic storage without serializing the document or allocating UTF-8 copies. */
-internal class PayloadBudget {
-    private var remaining = documentLimits.payloadBytes
+internal class PayloadBudget(
+    private val maximum: Int,
+) {
+    var remaining = maximum
+        private set
     private var path = "$"
 
     fun <T : Any> snapshot(
@@ -16,8 +19,16 @@ internal class PayloadBudget {
         return validateAt(at) { shape.snapshotChecked(payload, this) }
     }
 
+    fun reuse(
+        bytes: Int,
+        at: String,
+    ) {
+        path = at
+        charge(bytes)
+    }
+
     private fun charge(bytes: Int) {
-        if (bytes > remaining) limit(path, "payload_bytes", documentLimits.payloadBytes)
+        if (bytes > remaining) limit(path, "payload_bytes", maximum)
         remaining -= bytes
     }
 

@@ -30,7 +30,7 @@ test('missing or misidentified Kotlin projects fail the architecture check', () 
     'No production Kotlin modules'
   )
   expect(() => validateKotlinModules([sdk])).toThrow(
-    'unknown Kotlin dependency core'
+    'Unknown package dependency: core required by sdk'
   )
   expect(() =>
     validateKotlinModules([{ ...core, directory: sdk.directory }])

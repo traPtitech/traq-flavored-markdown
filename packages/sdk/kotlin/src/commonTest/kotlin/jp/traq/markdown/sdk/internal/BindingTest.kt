@@ -28,7 +28,7 @@ class BindingTest {
         assertEquals(0L, failure.error.limit)
         assertEquals(4L, failure.error.actual)
         assertEquals("$.records[3].data", failure.error.path)
-        assertEquals(listOf(1L, 0L), failure.error.nodePath)
+        assertContentEquals(listOf(1L, 0L), failure.error.nodePath)
         assertEquals(Span(1, 3), failure.error.span)
         assertEquals("too large", failure.message)
     }
@@ -75,7 +75,7 @@ class BindingTest {
                 }.error
 
             assertEquals(code, error.code)
-            assertEquals(listOf(0L, 2L), error.nodePath)
+            assertContentEquals(listOf(0L, 2L), error.nodePath)
             assertNull(error.path)
         }
     }

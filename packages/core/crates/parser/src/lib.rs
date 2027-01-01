@@ -3,6 +3,7 @@
 #![doc = include_str!("../README.md")]
 
 mod engine;
+pub mod grammar;
 pub use engine::{ParseError, ParseLimits, ParsePhase, ParseResource, Parser};
 pub use grammar::{BuildError, CompiledRules, GrammarBuilder, SyntaxPlugin};
 
@@ -22,24 +23,14 @@ pub mod nodes {
         ChildArity, ChildStructure, NodeData, NodeInput, NodeRole, NodeStructure, PayloadError,
         PayloadFields, PayloadLength, PayloadType,
     };
-    pub use markdown_definitions::{WireTypeKey, node, payload};
-}
-
-/// Rule composition and shared implementation snapshots.
-pub mod grammar {
-    pub use crate::engine::RuleId;
-    pub use crate::engine::block::BlockDefinition as Block;
-    pub use crate::engine::inline::{InlineDefinition as Inline, TextDefinition as Text};
-    pub use crate::engine::{
-        BuildError, CompiledRules, GrammarBuilder, ResolvedRules, SyntaxPlugin,
-    };
-    pub use markdown_definitions::{PluginDeclaration, PluginGroup};
+    pub use markdown_definitions::{WireTypeKey, constrained, node, payload};
 }
 
 /// Extension-facing rule inputs, matches, and per-parse state.
 pub mod rules {
-    pub use crate::engine::{Budget, ParseState, Rule, SyntaxRule};
+    pub use crate::engine::{Budget, ParseState};
     pub use crate::engine::{block, inline};
+    pub use crate::grammar::{rule::Rule, syntax_rule::SyntaxRule};
 }
 
 /// Checked coordinates and source views supplied to syntax rules.

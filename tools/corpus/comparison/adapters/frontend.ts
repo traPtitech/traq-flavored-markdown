@@ -80,30 +80,28 @@ export async function frontendAdapters({
   try {
     const parser = runtime.compile(v1).withOutput(createAst(schema))
 
-    const withDefaultAdapters = createPresentationAdapters({
+    const adapters = createPresentationAdapters({
       createHighlighter,
-      createMathRenderer,
-      mathOutput: 'html'
+      createMathRenderer
     })
     const views = createMessageView({
       origin,
-      renderers: createMessageRenderers(
-        withDefaultAdapters({
-          images: { validate: () => false },
-          references: {
-            resolve: (reference: { type: string; id: string }) => ({
-              href: href(reference.type, reference.id),
-              highlight: reference.type === 'user' && reference.id === 'viewer'
-            })
-          },
-          stamps: {
-            resolve: (stamp: { type: 'normal' | 'user'; name: string }) => ({
-              url: stampUrl(stamp.type === 'normal' ? 'stamp' : 'icon'),
-              title: stamp.type === 'user' ? '@' + stamp.name : stamp.name
-            })
-          }
-        })
-      )
+      renderers: createMessageRenderers({
+        ...adapters.html,
+        images: { validate: () => false },
+        references: {
+          resolve: (reference: { type: string; id: string }) => ({
+            href: href(reference.type, reference.id),
+            highlight: reference.type === 'user' && reference.id === 'viewer'
+          })
+        },
+        stamps: {
+          resolve: (stamp: { type: 'normal' | 'user'; name: string }) => ({
+            url: stampUrl(stamp.type === 'normal' ? 'stamp' : 'icon'),
+            title: stamp.type === 'user' ? '@' + stamp.name : stamp.name
+          })
+        }
+      })
     })
 
     const afterInitializationMs = performance.now() - started

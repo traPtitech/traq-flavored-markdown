@@ -120,6 +120,13 @@ impl<'source, 'budget> Cursor<'source, 'budget> {
         &self.source[self.position.0..]
     }
 
+    /// Borrow the text between a saved position and the current cursor.
+    pub fn consumed_since(&self, start: ViewOffset) -> Result<&'source str, ParseError> {
+        self.source
+            .get(start.get()..self.position.get())
+            .ok_or(ParseError::InternalError)
+    }
+
     pub fn peek(&self) -> Option<char> {
         self.tail().chars().next()
     }

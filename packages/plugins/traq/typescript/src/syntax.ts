@@ -15,7 +15,7 @@ type SpoilerPlugin = typeof spoilerBase & {
   readonly variant?: (typeof spoilerDelimiters)[keyof typeof spoilerDelimiters]
 }
 
-function spoiler({ delimiter }: SpoilerOptions = {}): SpoilerPlugin {
+function spoilerFactory({ delimiter }: SpoilerOptions = {}): SpoilerPlugin {
   if (delimiter === undefined) return spoilerBase
 
   if (
@@ -31,6 +31,6 @@ function spoiler({ delimiter }: SpoilerOptions = {}): SpoilerPlugin {
 export const syntax = Object.freeze({
   stamp: definePlugin('traq/stamp'),
   references: definePlugin('traq/references'),
-  spoiler,
+  spoiler: spoilerFactory,
   spacing: definePlugin('traq/spacing')
 })

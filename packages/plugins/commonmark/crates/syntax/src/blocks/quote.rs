@@ -15,14 +15,18 @@ pub fn parse(
     }))
 }
 
-fn prefix(input: &BlockInput<'_>, index: LineIndex) -> LinePrefix {
+fn prefix(
+    input: &BlockInput<'_>,
+    index: LineIndex,
+    budget: &mut Budget,
+) -> Result<LinePrefix, ParseError> {
     let line = input.line(index);
 
-    if let Some(width) = quote(line) {
+    Ok(if let Some(width) = quote(line) {
         LinePrefix::Strip(width)
-    } else if !blank(line) && !input.interrupts(index, Interrupt::QuoteContinuation) {
+    } else if !blank(line) && !input.interrupts(index, Interrupt::QuoteContinuation, budget)? {
         LinePrefix::Continuation
     } else {
         LinePrefix::End
-    }
+    })
 }

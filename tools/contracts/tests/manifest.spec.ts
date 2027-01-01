@@ -79,6 +79,41 @@ test('parent constraints are nonempty, unique and independent of declaration ord
   }
 })
 
+test('node placement rejects invalid local rules before generating bindings', () => {
+  const parse = (children: unknown) =>
+    parseNodeManifest({
+      nodes: {
+        row: {
+          group: 'table',
+          schema: schema('Row', object({})),
+          structure: { role: 'block', children }
+        }
+      }
+    }).nodes.row!.structure.children
+
+  const sequence = {
+    kind: 'sequence' as const,
+    prefix: ['cell', 'cell'],
+    rest: 'other'
+  }
+
+  expect(parse(sequence)).toEqual(sequence)
+
+  for (const [children, field] of [
+    [{ kind: 'roles', roles: [], nonempty: true }, 'roles'],
+    [{ kind: 'types', types: [], nonempty: true }, 'types'],
+    [{ kind: 'types', types: [''], nonempty: false }, 'types[0]'],
+    [{ ...sequence, prefix: ['cell', ''] }, 'prefix[1]'],
+    [{ ...sequence, rest: '' }, 'rest'],
+    [{ ...sequence, arityField: '' }, 'arityField'],
+    [{ kind: 'leaf', arityField: 'cells' }, 'arityField']
+  ] as const) {
+    expect(() => parse(children)).toThrow(
+      '$.nodes.row.structure.children.' + field
+    )
+  }
+})
+
 test('manifest loading validates contracts before generators observe them', () => {
   const source = {
     nodes: {

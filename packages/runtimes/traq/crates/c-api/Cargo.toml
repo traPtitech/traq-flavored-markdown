@@ -11,7 +11,7 @@ name = "traq_markdown"
 crate-type = ["staticlib", "cdylib"]
 
 [dependencies]
-traq-markdown-wire = { path = "../wire" }
+traq-markdown-processing-service = { path = "../processing-service" }
 traq-markdown-grammar.workspace = true
 markdown-runtime-abi-c.workspace = true
 markdown-runtime-wire.workspace = true

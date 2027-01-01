@@ -40,12 +40,12 @@ func parse(ctx context.Context, runtime *tfm.Runtime) error {
 	}
 
 	for _, node := range inline.Children() {
-		math, ok, err := tfm.PayloadAs[extensions.InlineMath](node)
+		math, err := node.PayloadAs[extensions.InlineMath]()
 		if err != nil {
 			return err
 		}
 
-		if ok {
+		if math != nil {
 			fmt.Printf("Inline math TeX: %s\n", math.Tex)
 		}
 	}

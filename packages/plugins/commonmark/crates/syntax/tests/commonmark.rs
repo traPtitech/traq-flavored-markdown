@@ -1,7 +1,7 @@
 #[path = "../../../../../../tests/support/commonmark_html.rs"]
 mod html;
 
-use markdown_commonmark_syntax::{Syntax, html as syntax_html};
+use markdown_commonmark_syntax::{Syntax, html as syntax_html, rules};
 use markdown_parser::GrammarBuilder;
 use markdown_parser::Parser;
 
@@ -95,7 +95,10 @@ fn heading_selection_controls_both_atx_and_setext_but_not_thematic_breaks() {
             let document = parser.parse(source).unwrap();
             assert_eq!(document.children().count(), 1);
             let node = document.children().next().unwrap();
-            assert_eq!(node.payload::<Heading>().unwrap().level, expected);
+            assert_eq!(
+                node.payload::<Heading>().unwrap().level.into_inner(),
+                expected
+            );
         }
 
         builder.remove(&registered).unwrap();
@@ -119,11 +122,11 @@ fn parser() -> Parser {
     builder.add(syntax_html::plugin()).unwrap();
 
     builder
-        .before(syntax_html::inline_rule(), &syntax.inline.entity)
+        .before_id(rules::HTML_INLINE, rules::ENTITY)
         .unwrap();
 
     builder
-        .before(syntax_html::block_rule(), &syntax.block.heading)
+        .before_id(rules::HTML_BLOCK, rules::HEADING)
         .unwrap();
 
     Parser::new(&builder.build().unwrap())
@@ -233,4 +236,106 @@ fn code_info_is_decoded_once_before_rendering() {
         html::render(document.children()),
         "<pre><code class=\"language-a+b&amp;amp;\">body\n</code></pre>\n"
     );
+}
+
+#[test]
+fn code_padding_is_normalized_only_in_the_payload() {
+    let parser = parser();
+
+    for (raw, expected) in [
+        ("\n猫\n犬 ", "猫 犬"),
+        (" \n ", "   "),
+        ("\n", " "),
+        (" \t ", "\t"),
+        ("  猫  ", " 猫 "),
+    ] {
+        let source = format!("``{raw}``");
+        let parsed = parser.parse_inline_with_syntax(&source).unwrap();
+        let node = parsed.document().children().next().unwrap();
+        let code = node
+            .payload::<markdown_commonmark_contracts::InlineCode>()
+            .unwrap();
+
+        assert_eq!(code.literal, expected);
+        let syntax = parsed.syntax_for(node).unwrap();
+        let [content] = syntax.content.as_slice() else {
+            panic!("expected one content span");
+        };
+
+        assert_eq!(&source[content.start..content.end], raw);
+        assert_eq!(syntax.markers.len(), 2);
+    }
+}
+
+#[test]
+fn inline_and_reference_links_share_destination_decoding() {
+    use markdown_commonmark_contracts::{Link, LinkDestinationKind};
+
+    let parser = parser();
+    let target = r#"<https://example.org/a\>b?x=1&amp;y=2> "猫\"&amp;犬""#;
+    let source = format!(
+        "[Straße   猫]: {target}\n[strasse 猫]: /ignored\n\n[a]({target}) [b][STRASSE 猫] [straße 猫][] [Straße 猫]"
+    );
+    let document = parser.parse(&source).unwrap();
+    let links: Vec<_> = document
+        .nodes()
+        .filter_map(|node| node.payload::<Link>())
+        .collect();
+
+    assert_eq!(links.len(), 4);
+
+    for link in links {
+        assert_eq!(link.destination.kind, LinkDestinationKind::Absolute);
+        assert_eq!(link.destination.url, "https://example.org/a%3Eb?x=1&y=2");
+        assert_eq!(link.title.as_deref(), Some("猫\"&犬"));
+    }
+}
+
+#[test]
+fn a_rejected_title_only_preserves_a_complete_definition_line() {
+    use markdown_commonmark_contracts::Link;
+
+    let parser = parser();
+
+    for (definition, title) in [
+        ("[a]: /猫\n  'first\n  second'", Some("first\nsecond")),
+        ("[a]: /猫\n  'unfinished", None),
+        ("[a]: /猫\n  'extra' text", None),
+        ("[a]: /猫\n  'first\tsecond'", Some("first\tsecond")),
+    ] {
+        let document = parser.parse(&format!("{definition}\n\n[a]")).unwrap();
+        let link = document
+            .nodes()
+            .find_map(|node| node.payload::<Link>())
+            .unwrap();
+
+        assert_eq!(link.title.as_deref(), title, "{definition:?}");
+        assert_eq!(link.destination.url, "/%E7%8C%AB");
+    }
+
+    let document = parser.parse("[a]: /x 'unfinished\n\n[a]").unwrap();
+    assert!(
+        document
+            .nodes()
+            .all(|node| node.payload::<Link>().is_none())
+    );
+}
+
+#[test]
+fn escaped_brackets_and_incomplete_labels_keep_the_right_link_boundaries() {
+    use markdown_commonmark_contracts::Link;
+
+    let source = "[r]: /short\n[foo\\]bar]: /long\n\n[猫][foo\\]bar] [r][unfinished";
+    let document = parser().parse(source).unwrap();
+
+    let links: Vec<_> = document
+        .nodes()
+        .filter_map(|node| {
+            let link = node.payload::<Link>()?;
+            let span = node.span();
+            Some((&source[span.start..span.end], link.destination.url.as_str()))
+        })
+        .collect();
+
+    assert_eq!(links, [(r"[猫][foo\]bar]", "/long"), ("[r]", "/short")]);
 }

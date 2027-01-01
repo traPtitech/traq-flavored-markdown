@@ -1,8 +1,8 @@
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
+import type { ReferenceCodec } from '@traq-flavored-markdown/editor-core'
 
-import type { EditorDocumentInput } from '../lifecycle.js'
-import type { ReferenceCodec } from '../types.js'
+import type { EditorDocumentInput } from '../state.js'
 import type { DocumentLifetime } from './documentLifetime.js'
 import {
   prepareInputDocument,
@@ -28,13 +28,14 @@ export function createDocumentSession<R>(options: {
   createPastes: () => ReturnType<typeof createPasteQueue<R>>
   resetInput: () => void
   publish: () => void
+  disposeEditor: () => void
 }) {
   const { mountSession, codec, lifetime } = options
   const { generation } = lifetime
   let pastes: ReturnType<typeof createPasteQueue<R>> | undefined
   let pending: PendingDocument | undefined
 
-  function cancelPending() {
+  function cancelInteractions() {
     const previous = generation()
     const previousPastes = pastes
     pastes = undefined
@@ -49,7 +50,7 @@ export function createDocumentSession<R>(options: {
 
   function unmount() {
     options.resetInput()
-    lifetime.rotate(cancelPending)
+    lifetime.rotate(cancelInteractions)
   }
 
   function openDocument({ key, source }: EditorDocumentInput) {
@@ -69,8 +70,17 @@ export function createDocumentSession<R>(options: {
     if (previous !== generation()) return
 
     pending = undefined
-    const installed = lifetime.rotate(cancelPending, () => {
-      mountSession.installDocument(state)
+    const installed = lifetime.rotate(cancelInteractions, () => {
+      const installing = generation()
+
+      try {
+        mountSession.installDocument(state)
+      } catch (error) {
+        // A failed view update can already have replaced the document and history.
+        if (generation() === installing) options.disposeEditor()
+        throw error
+      }
+
       return key
     })
     if (!installed) return
@@ -114,7 +124,7 @@ export function createDocumentSession<R>(options: {
     if (previous === generation()) mountSession.events?.onLayoutChange?.()
   }
 
-  function flush() {
+  function flushPendingDocument() {
     if (!pending) return false
 
     const previous = generation()
@@ -142,7 +152,7 @@ export function createDocumentSession<R>(options: {
     const report = lifetime.captureError('replaceSource')
 
     try {
-      flush()
+      flushPendingDocument()
     } catch (cause) {
       report(cause)
     }
@@ -157,9 +167,9 @@ export function createDocumentSession<R>(options: {
     settleComposition,
     openDocument,
     replaceSource,
-    flush,
+    flushPendingDocument,
     unmount,
-    cancelPending,
+    cancelInteractions,
     undoPending: () => pastes?.undoPending() ?? false,
     mapPastes(transaction: Transaction, appended: readonly Transaction[]) {
       return pastes?.map(transaction, appended)

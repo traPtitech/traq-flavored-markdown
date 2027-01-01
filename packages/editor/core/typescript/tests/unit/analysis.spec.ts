@@ -3,8 +3,11 @@ import {
   defineNode,
   documentLimits
 } from '@traq-flavored-markdown/core'
-import type { DocumentSchema, Node } from '@traq-flavored-markdown/core'
-import { Document, FlatInput } from '@traq-flavored-markdown/core/spi'
+import type { DocumentSchema } from '@traq-flavored-markdown/core'
+import {
+  FlatInput,
+  createSyntaxProvider
+} from '@traq-flavored-markdown/core/spi'
 import { expect, test } from 'bun:test'
 
 import {
@@ -19,16 +22,10 @@ function fixture(
   schema: DocumentSchema,
   syntax: { nodes: (SourceSyntax | null)[]; detached: SyntaxMarker[] }
 ) {
-  class FixtureDocument extends Document {
-    get detachedMarkers() {
-      return syntax.detached
-    }
-    syntaxFor(node: Node) {
-      return syntax.nodes[this.indexOf(node)] ?? undefined
-    }
-  }
-
-  return new FixtureDocument(flat, { schema, limits: documentLimits })
+  return createSyntaxProvider().create(
+    { input: flat, schema, limits: documentLimits },
+    () => syntax
+  )
 }
 
 const schema = createDocumentSchema().withUnknownNodes()

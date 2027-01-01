@@ -1,5 +1,8 @@
 //! Bounded document framing; the caller supplies payload decoding.
-use crate::{CodecLimits, Error as CodecError, ErrorKind, Result as CodecResult, fields::Fields};
+use crate::{
+    CodecLimits, Error as CodecError, ErrorKind, Result as CodecResult,
+    fields::{Fields, Key},
+};
 use markdown_ast::{AnyPayload, Document, DocumentBuilder, NodeInput, Span};
 
 use serde::{
@@ -45,7 +48,7 @@ pub(crate) fn decode(
         error: None,
     };
 
-    let children = state.children(Some(children), parent, 1)?;
+    let children = state.children(Some(children), parent)?;
 
     Ok(DocumentBuilder::from_nodes(source, children).finish_with_limits(limits.document)?)
 }
@@ -59,7 +62,7 @@ fn check_json_limit(json: &[u8], limits: CodecLimits) -> CodecResult<()> {
 }
 
 fn decode_source(fields: &mut Fields<'_>, limits: CodecLimits) -> CodecResult<String> {
-    let source: String = Deserialize::deserialize(fields.take("source")?)?;
+    let source: String = fields.take_as("source")?;
 
     if source.len() > limits.document.source_bytes {
         return Err(limit(
@@ -85,21 +88,16 @@ struct State<'a> {
 impl State<'_> {
     fn node(
         &mut self,
-        raw: &RawValue,
+        mut fields: Fields<'_>,
         parent: Span,
         previous_end: usize,
-        depth: usize,
     ) -> CodecResult<NodeInput> {
-        self.check_limits(depth)?;
-        self.count += 1;
-
-        let mut fields: Fields<'_> = Deserialize::deserialize(raw)?;
         let span = self.span(&mut fields, parent, previous_end)?;
 
-        let kind_key: String = Deserialize::deserialize(fields.take("kind")?)?;
         let raw_children = fields.remove("children");
-
-        let payload = (self.decode_payload)(&kind_key, fields)
+        let payload = fields
+            .take_as("kind")
+            .and_then(|Key(kind)| (self.decode_payload)(&kind, fields))
             .map_err(|error| error.at(&self.path, Some(span)))?;
 
         let total = self.payload_bytes.checked_add(payload.payload_bytes());
@@ -110,26 +108,31 @@ impl State<'_> {
                     .at(&self.path, Some(span))
             })?;
 
-        let children = self.children(raw_children, span, depth + 1)?;
+        let children = self.children(raw_children, span)?;
         Ok(NodeInput::new(span, payload, children))
     }
 
-    fn check_limits(&self, depth: usize) -> CodecResult<()> {
+    // Preserve the typed failure across serde's visitor boundary.
+    fn reject<E: Error>(&mut self, error: CodecError) -> E {
+        self.error = Some(error.at(&self.path, None));
+        E::custom("invalid document node")
+    }
+
+    fn reserve_node(&mut self) -> CodecResult<()> {
         if self.count >= self.limits.document.nodes {
             return Err(limit(
                 "nodes",
                 self.limits.document.nodes,
                 self.count.checked_add(1),
-            )
-            .at(&self.path, None));
+            ));
         }
 
+        let depth = self.path.len();
         if depth > self.limits.document.depth {
-            return Err(
-                limit("depth", self.limits.document.depth, Some(depth)).at(&self.path, None)
-            );
+            return Err(limit("depth", self.limits.document.depth, Some(depth)));
         }
 
+        self.count += 1;
         Ok(())
     }
 
@@ -139,7 +142,7 @@ impl State<'_> {
         parent: Span,
         previous_end: usize,
     ) -> CodecResult<Span> {
-        let position: Position = Deserialize::deserialize(fields.take("span")?)?;
+        let position: Position = fields.take_as("span")?;
 
         let span = Span {
             start: position.start,
@@ -157,24 +160,18 @@ impl State<'_> {
         Ok(span)
     }
 
-    fn children(
-        &mut self,
-        raw: Option<&RawValue>,
-        parent: Span,
-        depth: usize,
-    ) -> CodecResult<Vec<NodeInput>> {
+    fn children(&mut self, raw: Option<&RawValue>, parent: Span) -> CodecResult<Vec<NodeInput>> {
         match raw {
-            Some(raw) => Children {
-                state: self,
-                parent,
-                depth,
-            }
-            .deserialize(raw)
-            .map_err(|error| {
-                self.error
-                    .take()
-                    .unwrap_or_else(|| CodecError::from(error).at(&self.path, None))
-            }),
+            Some(raw) => raw
+                .deserialize_seq(Children {
+                    state: self,
+                    parent,
+                })
+                .map_err(|error| {
+                    self.error
+                        .take()
+                        .unwrap_or_else(|| CodecError::from(error).at(&self.path, None))
+                }),
 
             None => Ok(vec![]),
         }
@@ -186,17 +183,24 @@ impl State<'_> {
 struct Children<'a, 'b> {
     state: &'a mut State<'b>,
     parent: Span,
-    depth: usize,
 }
 
-impl<'de> DeserializeSeed<'de> for Children<'_, '_> {
-    type Value = Vec<NodeInput>;
+// SeqAccess invokes the seed only for an existing element. Charge it before
+// allocating fields, including when the previous node exhausted the budget.
+struct NodeFields<'a, 'b> {
+    state: &'a mut State<'b>,
+    index: usize,
+}
 
-    fn deserialize<D: Deserializer<'de>>(
-        self,
-        deserializer: D,
-    ) -> Result<Vec<NodeInput>, D::Error> {
-        deserializer.deserialize_seq(self)
+impl<'de> DeserializeSeed<'de> for NodeFields<'_, '_> {
+    type Value = Fields<'de>;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        self.state.path.push(self.index);
+        self.state
+            .reserve_node()
+            .map_err(|error| self.state.reject(error))?;
+        Fields::deserialize(deserializer)
     }
 }
 
@@ -211,19 +215,14 @@ impl<'de> Visitor<'de> for Children<'_, '_> {
         let mut nodes = Vec::new();
         let mut previous_end = self.parent.start;
 
-        while let Some(raw) = sequence.next_element::<&RawValue>()? {
-            self.state.path.push(nodes.len());
-
-            let node = match self.state.node(raw, self.parent, previous_end, self.depth) {
-                Ok(node) => node,
-
-                Err(error) => {
-                    let error = error.at(&self.state.path, None);
-                    let message = error.to_string();
-                    self.state.error = Some(error);
-                    return Err(S::Error::custom(message));
-                }
-            };
+        while let Some(fields) = sequence.next_element_seed(NodeFields {
+            state: self.state,
+            index: nodes.len(),
+        })? {
+            let node = self
+                .state
+                .node(fields, self.parent, previous_end)
+                .map_err(|error| self.state.reject(error))?;
 
             self.state.path.pop();
             previous_end = node.span().end;

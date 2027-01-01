@@ -9,7 +9,8 @@ import {
   names
 } from '@traq-flavored-markdown/profile-traq/nodes'
 
-import { type PreviewPlugin, configurePreviews } from './preview.js'
+import { createPresentationSelector } from './presentation.js'
+import type { PreviewPlugin } from './preview.js'
 
 export const isLiteralSource = (node: SourceNode) => isLiteralNode(node.node)
 
@@ -65,63 +66,17 @@ function appendContainers(nodes: SourceNode[], lines: EditorAnalysis['lines']) {
 
 function describe(
   editing: EditorAnalysis<NodeVariant>,
-  select: ReturnType<typeof configurePreviews>
+  select: ReturnType<typeof createPresentationSelector>
 ): SourceAnalysis {
   const { lines } = editing
   const source = editing.document.source.text
   const nodes: SourceNode[] = []
 
-  for (const { node: native, display } of editing.nodes) {
-    const base = { ...display, node: native }
-    const presentation = select(native)
+  for (const { node, display } of editing.nodes) {
+    const presentation = select(editing.document, node)
+    if (!presentation || presentation.kind === 'source') continue
 
-    if (presentation) {
-      if (presentation.kind !== 'source') {
-        nodes.push({ ...base, ...presentation })
-      }
-    } else {
-      switch (native.kind) {
-        case names.Heading:
-          nodes.push({ ...base, kind: 'heading', level: native.data.level })
-          break
-        case names.Link:
-          nodes.push({
-            ...base,
-            kind: 'link',
-            href: native.data.destination.url
-          })
-          break
-        case names.InlineCode:
-          nodes.push({ ...base, kind: 'literal', className: 'code' })
-          break
-        case names.CodeBlock:
-          nodes.push({ ...base, kind: 'literal', className: 'code-block' })
-          break
-        case names.InlineMath:
-          nodes.push({ ...base, kind: 'source-only', className: 'math' })
-          break
-        case names.BlockMath:
-          nodes.push({
-            ...base,
-            kind: 'source-only',
-            className: 'math-block'
-          })
-
-          break
-        case names.Table:
-          nodes.push({
-            ...base,
-            kind: 'source-only',
-            className: 'table',
-            allowChildStyles: true
-          })
-
-          break
-        case names.ThematicBreak:
-          nodes.push({ ...base, kind: 'rule' })
-          break
-      }
-    }
+    nodes.push({ ...presentation, ...display, node })
   }
 
   // Inner styles precede their enclosing styles, in source order.
@@ -138,7 +93,7 @@ function describe(
 }
 
 export function createSourceDescription(plugins?: readonly PreviewPlugin[]) {
-  const select = configurePreviews(plugins)
+  const select = createPresentationSelector(plugins)
   const descriptions = new WeakMap<
     EditorAnalysis<NodeVariant>,
     SourceAnalysis

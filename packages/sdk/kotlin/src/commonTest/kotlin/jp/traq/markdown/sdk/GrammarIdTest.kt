@@ -1,6 +1,7 @@
 package jp.traq.markdown.sdk
 
 import jp.traq.markdown.core.DocumentSchema
+import jp.traq.markdown.core.SnapshotList
 import jp.traq.markdown.sdk.spi.*
 import kotlinx.serialization.json.*
 import kotlin.test.*
@@ -24,11 +25,11 @@ class GrammarIdTest {
         val rules = mutableListOf(RuleSpec("same", ParsePhase.BLOCK), RuleSpec("same", ParsePhase.INLINE))
         val catalog =
             GrammarCatalog(
-                groups = emptyList(),
-                orders = orders,
-                pluginExports = listOf(PluginExport("app", CatalogPluginIndex(0), "export", variants)),
-                plugins = listOf(PluginSpec(name = "internal", rules = ids)),
-                rules = rules,
+                groups = SnapshotList.of(),
+                orders = SnapshotList.copyOf(orders),
+                pluginExports = SnapshotList.of(PluginExport("app", CatalogPluginIndex(0), "export", SnapshotList.copyOf(variants))),
+                plugins = SnapshotList.of(PluginSpec(name = "internal", rules = SnapshotList.copyOf(ids))),
+                rules = SnapshotList.copyOf(rules),
             )
         val binding =
             RuntimeBinding(
@@ -44,6 +45,7 @@ class GrammarIdTest {
         variants.clear()
 
         val snapshot = assertNotNull(binding.catalog)
+        assertSame(catalog, snapshot)
         assertEquals(listOf("app/v1"), snapshot.orders)
         assertEquals(listOf("example"), snapshot.pluginExports.single().variants)
         assertEquals(listOf(CatalogRuleIndex(1), CatalogRuleIndex(0)), snapshot.plugins.single().rules)

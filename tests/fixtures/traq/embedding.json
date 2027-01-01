@@ -247,6 +247,10 @@
       "expected": "foo+_test_@a.jp foo+*test*@team.dev"
     },
     {
+      "source": "foo@team.**example.com**",
+      "expected": "foo@team.**example.com**"
+    },
+    {
       "source": "foo@team.**dev** user@a._jp_ foo@team.~~dev~~",
       "expected": "foo@team.**dev** user@a._jp_ foo@team.~~dev~~"
     },

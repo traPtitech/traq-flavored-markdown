@@ -4,6 +4,7 @@
     "eslint.config.ts",
     "prettier.config.ts",
     "tools/workspace/**/*.ts",
+    "tools/infrastructure/**/*.ts",
     "tools/contracts/**/*.ts",
     "packages/**/scripts/**/*.ts"
   ]

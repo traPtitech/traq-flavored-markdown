@@ -89,46 +89,18 @@ pub fn candidates(
 }
 
 pub(super) fn target_spans(document: &markdown_ast::Document) -> crate::Result<Vec<Span>> {
-    let mut spans = EmbeddingSpans::default();
-    markdown_extractor::collect(document, &mut spans)?;
-
-    let source = document.source();
-    let mut targets = Vec::new();
-
-    if !spans
-        .text
-        .iter()
-        .any(|span| source[span.start..span.end].contains(['@', '＠', '#', '＃']))
-    {
-        return Ok(targets);
-    }
-
-    let mut protected = protected::ranges(source, &spans.boundaries, &spans.text)
-        .into_iter()
-        .peekable();
-
-    for span in spans.text {
-        collect(source, span, &mut targets, |position| {
-            while protected.peek().is_some_and(|range| range.end <= position) {
-                protected.next();
-            }
-
-            protected
-                .peek()
-                .is_some_and(|range| range.contains(&position))
-        });
-    }
-
-    Ok(targets)
+    markdown_extractor::collect(document, EmbeddingSpans::default())
 }
 
 #[derive(Default)]
-struct EmbeddingSpans {
-    text: Vec<Span>,
+pub(crate) struct EmbeddingSpans {
+    candidates: Vec<Span>,
+    visible: Vec<Span>,
     boundaries: Vec<Span>,
 }
 
 impl<'a> markdown_extractor::Collector<'a> for EmbeddingSpans {
+    type Output = Vec<Span>;
     type Scope = bool;
     type Error = crate::Error;
 
@@ -152,6 +124,9 @@ impl<'a> markdown_extractor::Collector<'a> for EmbeddingSpans {
             if link.form != LinkForm::Linkify || context.source[node.span().end..].starts_with(')')
             {
                 self.boundaries.push(node.span());
+            } else {
+                // A linkified domain can complete an email without contributing candidates.
+                self.visible.push(node.span());
             }
 
             return Ok(false);
@@ -166,10 +141,41 @@ impl<'a> markdown_extractor::Collector<'a> for EmbeddingSpans {
         }
 
         if node.payload::<Text>().is_some() {
-            self.text.push(node.span());
+            let span = node.span();
+            self.visible.push(span);
+
+            if context.text().contains(['@', '＠', '#', '＃']) {
+                self.candidates.push(span);
+            }
         }
 
         Ok(true)
+    }
+
+    fn finish(self, source: &'a str) -> crate::Result<Vec<Span>> {
+        let mut targets = Vec::new();
+
+        if self.candidates.is_empty() {
+            return Ok(targets);
+        }
+
+        let mut protected = protected::ranges(source, &self.boundaries, &self.visible)
+            .into_iter()
+            .peekable();
+
+        for span in self.candidates {
+            collect(source, span, &mut targets, |position| {
+                while protected.peek().is_some_and(|range| range.end <= position) {
+                    protected.next();
+                }
+
+                protected
+                    .peek()
+                    .is_some_and(|range| range.contains(&position))
+            });
+        }
+
+        Ok(targets)
     }
 }
 

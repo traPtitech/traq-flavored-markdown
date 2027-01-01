@@ -22,11 +22,10 @@ class RuntimeBinding(
     inputLimit: Int,
     outputLimit: Int,
     sourceText: SourceTextLayout? = null,
-    catalog: GrammarCatalog? = null,
+    val catalog: GrammarCatalog? = null,
 ) {
     private val limits = TransferLimits(inputLimit, outputLimit)
     val codec = DocumentCodec(schema, layout, limits, sourceText)
-    val catalog = catalog?.snapshot()
 
     fun checkedInput(bytes: ByteArray): ByteArray = limits.checkedInput(bytes)
 
@@ -59,20 +58,18 @@ class RuntimeSession internal constructor(
     ): Processor<T> =
         withOperation("prepare") {
             owner.checkOpen()
-            val plan = OutputPlan(this)
-            val result = plan.prepare(output)
-            val prepared = PreparedOutput(plan, result)
+            val plan = OutputPlan(this, output)
 
             val execution =
                 owner.child {
                     val backend =
-                        if (prepared.hasJobs) {
+                        if (plan.prepared.hasJobs) {
                             open(binding.checkedInput(projectionOptions(plan.jobs)))
                         } else {
                             null
                         }
 
-                    DocumentExecution(backend, prepared)
+                    DocumentExecution(backend, plan.prepared)
                 }
 
             Processor(execution)

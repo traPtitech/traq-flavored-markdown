@@ -1,13 +1,15 @@
 // Generated from Rust contracts. Do not edit.
+@file:kotlinx.serialization.UseSerializers(jp.traq.markdown.sdk.SnapshotListSerializer::class)
 package jp.traq.markdown.runtime.traq
 
+import jp.traq.markdown.core.SnapshotList
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
 data class MessageExtraction(
-    val attachments: kotlin.collections.List<String>,
-    val citations: kotlin.collections.List<String>,
+    val attachments: SnapshotList<String>,
+    val citations: SnapshotList<String>,
     val messageMarkdown: String,
     val references: References,
 )
@@ -30,10 +32,10 @@ enum class EmbeddedKind {
 
 @Serializable
 data class References(
-    val channelLinks: kotlin.collections.List<String>,
-    val embeddings: kotlin.collections.List<EmbeddedInfo>,
-    val groupMentions: kotlin.collections.List<String>,
-    val mentions: kotlin.collections.List<String>,
+    val channelLinks: SnapshotList<String>,
+    val embeddings: SnapshotList<EmbeddedInfo>,
+    val groupMentions: SnapshotList<String>,
+    val mentions: SnapshotList<String>,
 )
 
 @Serializable
@@ -44,7 +46,7 @@ internal data class MessageExtractorOptions(
 @Serializable
 internal data class ParserOptions(
     val document: DocumentOutput,
-    val jobs: kotlin.collections.List<DocumentProjection>,
+    val jobs: SnapshotList<DocumentProjection>,
 )
 
 @Serializable
@@ -103,32 +105,38 @@ enum class WhitespacePolicy {
 
 @Serializable
 internal data class ProcessorOptions(
-    val jobs: kotlin.collections.List<DocumentProjection>,
+    val jobs: SnapshotList<DocumentProjection>,
 )
 
 @Serializable
 internal data class WireReferenceEmbeddingPlan(
-    val targets: kotlin.collections.List<WireReferenceEmbeddingTarget>,
+    val targets: SnapshotList<WireReferenceEmbeddingTarget>,
 )
 
 @Serializable
 internal data class WireReferenceEmbeddingPrefix(
+    val count: Int,
     val end: Long,
-    val kinds: kotlin.collections.List<WireReferenceKind>,
+    val kinds: SnapshotList<WireReferenceKind>,
     val name: String,
 ) {
     init {
+        require(count >= 1 && count <= 32)
         require(end >= 0 && end <= 4294967295)
+        require(kinds.size >= 1)
+        require(kinds.size <= 2)
     }
 }
 
 @Serializable
 internal data class WireReferenceEmbeddingTarget(
-    val prefixes: kotlin.collections.List<WireReferenceEmbeddingPrefix>,
+    val prefixes: SnapshotList<WireReferenceEmbeddingPrefix>,
     val raw: String,
     val start: Long,
 ) {
     init {
+        require(prefixes.size >= 1)
+        require(prefixes.size <= 32)
         require(start >= 0 && start <= 4294967295)
     }
 }

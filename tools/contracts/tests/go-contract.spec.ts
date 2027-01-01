@@ -3,20 +3,27 @@ import path from 'node:path'
 import { write } from 'bun'
 import { expect, test } from 'bun:test'
 
+import {
+  OutputManifest,
+  applyOutputManifest
+} from '../../workspace/generation/output-manifest.ts'
 import { withTempDirectory } from '../../workspace/infrastructure/temp-directory.ts'
-import { repositoryRoot } from '../../workspace/paths.ts'
-import { goOperations } from '../emitters/go-abi.ts'
-import { emitGoDeclarations, goFile, goNodes } from '../emitters/go.ts'
+import { goOperations } from '../emitters/go/abi.ts'
+import { emitGoDeclarations } from '../emitters/go/declarations.ts'
+import { goNodes } from '../emitters/go/nodes.ts'
+import { planGo } from '../emitters/go/plan.ts'
+import { goFile } from '../emitters/go/source.ts'
 import { runCommand } from '../io/io.ts'
-import { OutputManifest, applyOutputManifest } from '../io/output-manifest.ts'
 import {
   type ContractField,
   type ContractShape,
-  type ResolvedSchema,
-  contractModule
+  type ResolvedSchema
 } from '../model/ir.ts'
 import type { Operation } from '../model/manifest.ts'
+import { contractModule } from '../model/module.ts'
+import { nodeModule } from '../model/nodes.ts'
 import { object, ref, schema, uint } from './fixtures.ts'
+import { writeModule } from './go-module.ts'
 
 test('Go operation names must stay distinct after capitalization', () => {
   const operation: Operation = {
@@ -33,24 +40,7 @@ test('Go operation names must stay distinct after capitalization', () => {
 })
 
 function declarations(...schemas: ResolvedSchema[]) {
-  return emitGoDeclarations(contractModule(schemas))
-}
-
-async function writeModule(directory: string) {
-  const root = repositoryRoot.replaceAll('\\', '/')
-
-  const manifest = await Bun.file(path.join(root, 'go.mod')).text()
-  const version = /^go (.+)$/m.exec(manifest)?.[1]
-  if (!version) throw new Error('Missing Go version')
-
-  await write(
-    path.join(directory, 'go.mod'),
-    'module example.com/contract\ngo ' +
-      version +
-      '\nrequire github.com/traPtitech/traq-flavored-markdown v0.0.0\nreplace github.com/traPtitech/traq-flavored-markdown => ' +
-      JSON.stringify(root) +
-      '\n'
-  )
+  return emitGoDeclarations(planGo(contractModule(schemas)))
 }
 
 test('the output writer supports generic methods from the workspace Go toolchain', async () => {
@@ -149,6 +139,39 @@ test('Go emission carries imports and rejects colliding generated names', () => 
   ).toThrow('Conflicting Go identifier ModeValue')
 })
 
+test('private Go types share their namespace with imports in use', () => {
+  const module = contractModule([schema('Contract', object({}))])
+  expect(() =>
+    emitGoDeclarations(planGo(module, { privateTypes: true }))
+  ).toThrow('Conflicting Go identifier contract')
+})
+
+test('Go node receivers reserve their methods on the concrete type', () => {
+  const structure = { role: 'inline', children: { kind: 'leaf' } } as const
+  const payload = {
+    name: 'Message',
+    shape: object({ nodeKind: { kind: 'string' } })
+  }
+  const entry = (name: string) => ({
+    schema: schema(name, ref('Message'), [payload]),
+    structure
+  })
+  expect(() => goNodes(nodeModule({ message: entry('Notice') }))).toThrow(
+    'Conflicting Go identifier NodeKind'
+  )
+})
+
+test('Go unions reserve JSON methods alongside their variant names', () => {
+  for (const tag of ['marshal_json', 'unmarshal_json']) {
+    const event = schema('Event', {
+      kind: 'union',
+      discriminator: 'kind',
+      variants: [object({ kind: { kind: 'literal', value: tag } })]
+    })
+    expect(() => declarations(event)).toThrow('Conflicting Go identifier')
+  }
+})
+
 test('generated Go contracts enforce object and enum schemas while decoding', async () => {
   const envelope = schema(
     'Envelope',
@@ -157,14 +180,18 @@ test('generated Go contracts enforce object and enum schemas while decoding', as
         kind: ref('LookupKind'),
         nested: ref('Nested'),
         entries: { kind: 'array', items: { kind: 'string' } },
+        constructor: ref('LookupKind'),
         optional: { kind: 'boolean' }
       },
-      ['optional']
+      ['optional', 'constructor']
     ),
     [
       {
         name: 'LookupKind',
-        shape: { kind: 'enum', values: ['user', 'group'] }
+        shape: {
+          kind: 'enum',
+          values: ['user', 'group', 'constructor', 'toString']
+        }
       },
       { name: 'Nested', shape: object({ count: uint('uint8') }) }
     ]
@@ -173,6 +200,14 @@ test('generated Go contracts enforce object and enum schemas while decoding', as
   const source = goFile('contract', declarations(envelope))
 
   const cases = [
+    [
+      '{"kind":"constructor","nested":{"count":0},"entries":[],"constructor":"toString"}',
+      true
+    ],
+    [
+      '{"kind":"user","nested":{"count":0},"entries":[],"constructor":"unknown"}',
+      false
+    ],
     ['{"kind":"user","nested":{"count":255},"entries":[]}', true],
     [
       '{"kind":"user","nested":{"count":255},"entries":[],"optional":false}',
@@ -199,7 +234,7 @@ test('generated Go contracts enforce object and enum schemas while decoding', as
       .join('\n') +
     '\n}\n' +
     `func TestEnumMarshal(t *testing.T) {
-      for _, value := range []LookupKind{LookupKindUser, LookupKindGroup} {
+      for _, value := range []LookupKind{LookupKindUser, LookupKindGroup, LookupKindConstructor, LookupKindToString} {
         if _, err := json.Marshal(value); err != nil { t.Fatalf("valid enum %q: %v", value, err) }
       }
       if _, err := json.Marshal(LookupKind("other")); err == nil { t.Fatal("accepted invalid enum") }
@@ -249,9 +284,13 @@ for (const tag of ['type', 'kind']) {
     expect(source).toContain('type ColorAlias = ColorVariant')
     expect(source).toContain('type TagAlias = HexColorTag')
 
-    expect(goNodes([['example::StampData', stamp]], 'traq')).toContain(
-      'type StampKindHexColor struct'
-    )
+    const nodes = nodeModule({
+      'example::StampData': {
+        schema: stamp,
+        structure: { role: 'inline', children: { kind: 'leaf' } }
+      }
+    })
+    expect(goNodes(nodes, 'traq')).toContain('type StampKindHexColor struct')
 
     const color = JSON.stringify({ [tag]: 'hex_color', name: 'x', rgb: 7 })
     const testSource = `package contract
@@ -289,7 +328,187 @@ func TestStampKind(t *testing.T) {
   }, 60_000)
 }
 
-test('request defaults omit invalid enum zeros and preserve valid explicit zero values', async () => {
+test('Go rejects nullable root aliases without a decoder receiver', () => {
+  expect(() =>
+    declarations(
+      schema('Choice', ref('Optional'), [
+        {
+          name: 'Optional',
+          shape: { kind: 'nullable', inner: { kind: 'string' } }
+        }
+      ])
+    )
+  ).toThrow('Unsupported nullable Go root: Choice')
+})
+
+test('Go aliases preserve nullable presence and array constraints in JSON and binary', async () => {
+  const request = schema(
+    'Request',
+    object(
+      {
+        selected: ref('Selection'),
+        scores: ref('Scores'),
+        history: ref('History')
+      },
+      ['selected']
+    ),
+    [
+      { name: 'Selection', shape: ref('MaybeScore') },
+      {
+        name: 'MaybeScore',
+        shape: { kind: 'nullable', inner: uint('uint8', 0, 10) }
+      },
+      {
+        name: 'Scores',
+        shape: { kind: 'array', items: uint('uint8', 0, 10), maxItems: 2 }
+      },
+      { name: 'History', shape: { kind: 'array', items: ref('Selection') } }
+    ]
+  )
+
+  const nodes = nodeModule({
+    row: {
+      schema: schema('Row', ref('RowData'), [
+        { name: 'RowData', shape: object({ cells: ref('Cells') }) },
+        { name: 'Cells', shape: { kind: 'array', items: { kind: 'string' } } }
+      ]),
+      structure: {
+        role: 'block',
+        children: {
+          kind: 'sequence',
+          prefix: [],
+          rest: 'item',
+          arityField: 'cells'
+        }
+      }
+    }
+  })
+
+  const module = contractModule([request])
+  const source = goFile('example', emitGoDeclarations(planGo(module)))
+  const collapsed = emitGoDeclarations(
+    planGo(module, { collapseNullable: true })
+  )
+
+  expect(collapsed.source).toContain('Selected Selection ')
+  expect(collapsed.source).not.toContain('NullableField')
+
+  await withTempDirectory('go-aliases-', async directory => {
+    await writeModule(directory)
+    await write(path.join(directory, 'contract.go'), source)
+    await write(path.join(directory, 'nodes.go'), goNodes(nodes, 'example'))
+    await write(
+      path.join(directory, 'contract_test.go'),
+      String.raw`package example
+
+import (
+    "encoding/json"
+    "testing"
+
+    "github.com/traPtitech/traq-flavored-markdown/packages/core/go/contract"
+)
+
+func TestNodeAlias(t *testing.T) {
+    row, ok := NewPayload("row").(*Row)
+    if !ok || row.NodeKind() != "row" { t.Fatal("wrong node receiver") }
+
+    if err := json.Unmarshal([]byte("{\"cells\":[\"a\",\"b\"]}"), row); err != nil { t.Fatal(err) }
+    if row.ChildArity() != 2 { t.Fatal("wrong arity") }
+}
+
+func TestAliases(t *testing.T) {
+    for _, input := range []string{
+        "{\"scores\":[1],\"history\":[null,0]}",
+        "{\"selected\":null,\"scores\":[],\"history\":[]}",
+        "{\"selected\":0,\"scores\":[0,10],\"history\":[0]}",
+    } {
+        var request Request
+        if err := json.Unmarshal([]byte(input), &request); err != nil { t.Fatal(err) }
+
+        raw, err := json.Marshal(request)
+        if err != nil || string(raw) != input { t.Errorf("%s became %s: %v", input, raw, err) }
+    }
+
+    for _, input := range []string{"[11]", "[0,1,2]", "null", "\"AA==\""} {
+        if json.Unmarshal([]byte(input), new(Scores)) == nil { t.Errorf("accepted %s", input) }
+    }
+
+    if _, err := json.Marshal(Scores{12}); err == nil { t.Error("encoded invalid score") }
+    if json.Unmarshal([]byte("[null,11]"), new(History)) == nil { t.Error("lost nested bound") }
+
+    data := &contract.ObjectFields{
+        Index: map[string]int{"selected":0, "scores":1, "history":2},
+        Values: []any{nil, []any{float64(2)}, []any{nil, float64(1)}},
+    }
+
+    var request Request
+    if err := request.DecodeContract(contract.Binary(data)); err != nil { t.Fatal(err) }
+    if !request.Selected.Present || request.Selected.Value != nil || request.Scores[0] != 2 || request.History[0] != nil || *request.History[1] != 1 {
+        t.Fatalf("bad binary decode: %#v", request)
+    }
+
+    data.Values[0] = float64(11)
+    if request.DecodeContract(contract.Binary(data)) == nil { t.Error("accepted out-of-range selection") }
+}
+`
+    )
+    await runCommand(['go', 'test', './...'], directory)
+  })
+}, 60_000)
+
+test('array defaults distinguish nil from empty and uint8 lists stay numeric', async () => {
+  const input = schema('Samples', {
+    kind: 'object',
+    fields: [
+      {
+        name: 'levels',
+        required: false,
+        shape: { kind: 'array', items: uint('uint8', 0, 200) },
+        default: [7]
+      },
+      {
+        name: 'labels',
+        required: false,
+        shape: { kind: 'array', items: { kind: 'string' } },
+        default: ['test']
+      }
+    ]
+  })
+
+  await withTempDirectory('go-arrays-', async directory => {
+    await writeModule(directory)
+    await write(
+      path.join(directory, 'contract.go'),
+      goFile('contract', declarations(input))
+    )
+
+    await write(
+      path.join(directory, 'contract_test.go'),
+      String.raw`package contract
+import ("encoding/json";"testing")
+func TestArrayDefaults(t *testing.T) {
+ raw,err:=json.Marshal(Samples{})
+ if err!=nil || string(raw)!="{}" {t.Errorf("nil lists must select defaults: %s %v",raw,err)}
+ for _,input:= range []string{"{\"levels\":[],\"labels\":[]}","{\"levels\":[0,200],\"labels\":[\"x\"]}"} {
+   var sample Samples
+   if err:=json.Unmarshal([]byte(input),&sample);err!=nil {t.Fatal(err)}
+   raw,err:=json.Marshal(sample)
+   if err!=nil || string(raw)!=input {t.Errorf("round trip %s: %s %v",input,raw,err)}
+ }
+ var sample Samples
+ if err:=json.Unmarshal([]byte("{}"),&sample);err!=nil || len(sample.Levels)!=1 || sample.Levels[0]!=7 || len(sample.Labels)!=1 || sample.Labels[0]!="test" {t.Fatalf("missing defaults: %#v %v",sample,err)}
+ for _,input:= range []string{"{\"levels\":[201]}","{\"levels\":\"AA==\"}","{\"labels\":null}"}{
+   if json.Unmarshal([]byte(input),new(Samples))==nil { t.Errorf("accepted %s",input) }
+ }
+}
+`
+    )
+
+    await runCommand(['go', 'test', './...'], directory)
+  })
+}, 60_000)
+
+test('request defaults preserve explicit null and valid zero values', async () => {
   const withDefault = (
     name: string,
     shape: ContractShape,
@@ -308,11 +527,18 @@ test('request defaults omit invalid enum zeros and preserve valid explicit zero 
         withDefault('origin', { kind: 'string' }, ''),
         withDefault('label', { kind: 'string' }, 'fallback'),
         withDefault('enabled', { kind: 'boolean' }, true),
+        withDefault(
+          'notify',
+          { kind: 'nullable', inner: { kind: 'boolean' } },
+          false
+        ),
         withDefault('whitespace', ref('Whitespace'), 'collapse'),
         withDefault('emptyChoice', ref('EmptyChoice'), 'fallback'),
         withDefault('inline', whitespace, 'collapse'),
         withDefault('literal', { kind: 'literal', value: 'fixed' }, 'fixed'),
         withDefault('count', uint('uint16', 0, 10), 2),
+        withDefault('attempts', uint('uint8', 1, 10), 3),
+        withDefault('title', { kind: 'string', minLength: 1 }, 'default'),
         {
           name: 'percentage',
           required: true,
@@ -346,6 +572,18 @@ import ("bytes"; "encoding/json"; "testing")
 func TestRequest(t *testing.T) {
  var value Request
  if err := json.Unmarshal([]byte("{\\"percentage\\":12.5}"), &value); err != nil { t.Fatal(err) }
+ if value.Notify == nil || *value.Notify { t.Fatalf("missing nullable default: %#v", value.Notify) }
+ for _, literal := range []string{"null", "false", "true"} {
+  input := []byte("{\\"percentage\\":0,\\"notify\\":" + literal + "}")
+  var request Request
+  if err := json.Unmarshal(input, &request); err != nil { t.Fatal(err) }
+  encoded, err := json.Marshal(request)
+  if err != nil { t.Fatal(err) }
+  var result Request
+  if err := json.Unmarshal(encoded, &result); err != nil { t.Fatal(err) }
+  got, err := json.Marshal(result.Notify)
+  if err != nil || string(got) != literal { t.Fatalf("notify: %s became %s after %s", literal, got, encoded) }
+ }
  if value.Count != 2 || value.Percentage != 12.5 || value.Nullable.Present || !value.Enabled || value.Label != "fallback" || value.Whitespace != WhitespaceCollapse || value.EmptyChoice != EmptyChoiceFallback || value.Inline != "collapse" || value.Literal != "fixed" { t.Fatalf("wrong defaults: %#v", value) }
  if err := json.Unmarshal([]byte("{\\"percentage\\":0,\\"count\\":0,\\"nullable\\":null,\\"enabled\\":false,\\"label\\":\\"\\",\\"emptyChoice\\":\\"\\",\\"whitespace\\":\\"preserve\\"}"), &value); err != nil { t.Fatal(err) }
  if value.Count != 0 || !value.Nullable.Present || value.Nullable.Value != nil || value.Enabled || value.Label != "" || value.EmptyChoice != EmptyChoiceEmpty || value.Whitespace != WhitespacePreserve { t.Fatalf("lost zero or null: %#v", value) }
@@ -364,6 +602,7 @@ func TestRequest(t *testing.T) {
  raw, err = json.Marshal(Request{Percentage:12.5}); if err != nil { t.Fatal(err) }
  if bytes.Contains(raw, []byte("\\"whitespace\\"")) || bytes.Contains(raw, []byte("\\"inline\\"")) || bytes.Contains(raw, []byte("\\"literal\\"")) { t.Fatalf("serialized invalid enum or literal zero: %s", raw) }
  if err := json.Unmarshal(raw, &roundTrip); err != nil { t.Fatal(err) }
+ if roundTrip.Attempts != 3 || roundTrip.Title != "default" { t.Fatalf("serialized invalid zero values: %s", raw) }
  if roundTrip.Whitespace != WhitespaceCollapse || roundTrip.Inline != "collapse" || roundTrip.Literal != "fixed" || roundTrip.EmptyChoice != EmptyChoiceEmpty || roundTrip.Enabled || roundTrip.Label != "" || roundTrip.Count != 0 { t.Fatalf("wrong omitted defaults: %#v", roundTrip) }
  for _, raw := range []string{"{\\"percentage\\":100.1}", "{\\"percentage\\":-1}", "{\\"percentage\\":5,\\"count\\":11}", "{\\"percentage\\":null}"} {
   if json.Unmarshal([]byte(raw), new(Request)) == nil { t.Fatalf("accepted %s", raw) }

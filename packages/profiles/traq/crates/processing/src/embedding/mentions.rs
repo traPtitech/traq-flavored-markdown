@@ -3,6 +3,13 @@ use markdown_traq_contracts::ReferenceKind;
 const MAX_USER_CHARS: usize = 32;
 const MAX_GROUP_CHARS: usize = 30;
 
+/// Each successive prefix removes at least one character of the longest match.
+pub const MAX_PREFIXES_PER_TARGET: usize = if MAX_USER_CHARS > MAX_GROUP_CHARS {
+    MAX_USER_CHARS
+} else {
+    MAX_GROUP_CHARS
+};
+
 fn user_byte(byte: &u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')
 }

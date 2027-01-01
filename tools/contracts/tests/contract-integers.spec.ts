@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { goPayload } from '../emitters/go.ts'
+import { goContracts } from '../emitters/go/declarations.ts'
+import { contractModule } from '../model/module.ts'
 import { parseSchema } from '../model/read-schema.ts'
 import { object, schema, uint } from './fixtures.ts'
 import { loadValidator } from './validator.ts'
@@ -52,7 +53,7 @@ test('generated numeric payload validators retain Rust integer bounds', async ()
     expect(validate({})).toBe(false)
     expect(validate({ value: 1, extra: 1 })).toBe(false)
 
-    expect(goPayload('example::Numeric', numeric).source).toMatch(
+    expect(goContracts('example', contractModule([numeric]))).toMatch(
       new RegExp('Value ' + format)
     )
 

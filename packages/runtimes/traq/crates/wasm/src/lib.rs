@@ -10,7 +10,7 @@ mod processing_exports;
 mod projections;
 
 use buffers::IO;
-use traq_markdown_wire as wire;
+use traq_markdown_processing_service as wire;
 
 /// mode: 0=document, 1=inline. Configure the instance before parsing.
 fn parse(mode: u32) -> u32 {

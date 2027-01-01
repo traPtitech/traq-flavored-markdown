@@ -1,8 +1,8 @@
-import type { ArtifactManifest } from '../../../../tools/contracts/model/manifest.ts'
+import { semanticContractId } from '../../../../tools/contracts/model/identity.ts'
 import {
-  operationSchemas,
-  semanticContractId
-} from '../../../sdk/scripts/contract-identity.ts'
+  type ArtifactManifest,
+  resolveOperationSchemas
+} from '../../../../tools/contracts/model/manifest.ts'
 
 export function nativeContractId(manifest: ArtifactManifest): string {
   const { inputBytes, outputBytes, document } = manifest.limits
@@ -31,7 +31,8 @@ export function nativeContractId(manifest: ArtifactManifest): string {
     },
     nodes: manifest.nodes,
     sourceText: manifest.sourceText,
-    ...operationSchemas(manifest, operations),
+    processing: resolveOperationSchemas(operations, manifest.processing)
+      .schemas,
     grammarCatalog: manifest.grammarCatalog,
     processingLimits: manifest.processingLimits,
     limits: { inputBytes, outputBytes, document }

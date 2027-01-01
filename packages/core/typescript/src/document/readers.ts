@@ -3,12 +3,48 @@ import {
   type DecodedDocument,
   FlatInput,
   documentField,
+  isCodecTable,
   plainRecord
 } from './input.js'
 
+export interface InputSpan {
+  readonly start: unknown
+  readonly end: unknown
+}
+
 interface InputNode {
-  readonly node: Record<string, unknown>
+  readonly identity: object
+  readonly kind: unknown
+  readonly span: InputSpan
+  readonly data: unknown
   readonly children: SiblingReader | undefined
+}
+
+function externalNode(
+  node: Record<string, unknown>,
+  path: string,
+  children: SiblingReader | undefined
+): InputNode {
+  const kind = documentField(node, 'kind', path)
+  const span = documentField(node, 'span', path)
+
+  if (!Object.hasOwn(node, 'data') || !span) {
+    throw new DocumentValidationError('Invalid document node', { path })
+  }
+
+  const spanPath = path + '.span'
+  plainRecord(span, spanPath, ['start', 'end'])
+
+  return {
+    identity: node,
+    kind,
+    span: {
+      start: documentField(span, 'start', spanPath),
+      end: documentField(span, 'end', spanPath)
+    },
+    data: documentField(node, 'data', path),
+    children
+  }
 }
 
 export interface SiblingReader {
@@ -47,12 +83,32 @@ function treeReader(
       plainRecord(node, path, ['kind', 'span', 'data', 'children'])
 
       const children = documentField(node, 'children', path)
-      return {
+      return externalNode(
         node,
-        children:
-          children === undefined ? undefined : treeReader(children, path)
-      }
+        path,
+        children === undefined ? undefined : treeReader(children, path)
+      )
     }
+  }
+}
+
+function readFlatRow(records: readonly unknown[], id: number, path: string) {
+  if (isCodecTable(records)) {
+    const { parent, end, node } = records[id]!
+    return { parent, end, node, owned: true as const }
+  }
+
+  const row = documentField(records, String(id), '$.records')
+  plainRecord(row, path, ['parent', 'end', 'node'])
+
+  const node = documentField(row, 'node', path)
+  plainRecord(node, path, ['kind', 'span', 'data'])
+
+  return {
+    parent: documentField(row, 'parent', path),
+    end: documentField(row, 'end', path),
+    node,
+    owned: false as const
   }
 }
 
@@ -67,12 +123,11 @@ function flatReader(
     read(path, _index, id, parent) {
       if (id === end) return undefined
 
-      const row = documentField(records, String(id), '$.records')
-      plainRecord(row, path, ['parent', 'end', 'node'])
-      const subtreeEnd = documentField(row, 'end', path)
+      const row = readFlatRow(records, id, path)
+      const subtreeEnd = row.end
 
       if (
-        documentField(row, 'parent', path) !== parent ||
+        row.parent !== parent ||
         typeof subtreeEnd !== 'number' ||
         !Number.isSafeInteger(subtreeEnd) ||
         subtreeEnd <= id ||
@@ -81,14 +136,12 @@ function flatReader(
         throw new DocumentValidationError('Invalid flat subtree', { path })
       }
 
-      const node = documentField(row, 'node', path)
-      plainRecord(node, path, ['kind', 'span', 'data'])
+      const children =
+        subtreeEnd > id + 1 ? flatReader(records, subtreeEnd, 0) : undefined
+      if (!row.owned) return externalNode(row.node, path, children)
 
-      return {
-        node,
-        children:
-          subtreeEnd > id + 1 ? flatReader(records, subtreeEnd, 0) : undefined
-      }
+      const { kind, span, data } = row.node
+      return { identity: row.node, kind, span, data, children }
     }
   }
 }

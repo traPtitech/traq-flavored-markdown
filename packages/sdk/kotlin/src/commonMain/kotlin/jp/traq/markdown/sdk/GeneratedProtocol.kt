@@ -1,7 +1,8 @@
 // Generated from Rust contracts. Do not edit.
-@file:kotlinx.serialization.UseSerializers(SpanSerializer::class)
+@file:kotlinx.serialization.UseSerializers(SpanSerializer::class, jp.traq.markdown.sdk.SnapshotListSerializer::class)
 package jp.traq.markdown.sdk
 
+import jp.traq.markdown.core.SnapshotList
 import jp.traq.markdown.core.Span
 import kotlin.jvm.JvmInline
 import kotlinx.serialization.SerialName
@@ -9,11 +10,11 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class GrammarCatalog(
-    val groups: kotlin.collections.List<GroupSpec>,
-    val orders: kotlin.collections.List<String>,
-    val pluginExports: kotlin.collections.List<PluginExport>,
-    val plugins: kotlin.collections.List<PluginSpec>,
-    val rules: kotlin.collections.List<RuleSpec>,
+    val groups: SnapshotList<GroupSpec>,
+    val orders: SnapshotList<String>,
+    val pluginExports: SnapshotList<PluginExport>,
+    val plugins: SnapshotList<PluginSpec>,
+    val rules: SnapshotList<RuleSpec>,
 )
 
 @Serializable
@@ -58,7 +59,7 @@ data class PluginExport(
     val group: String,
     val id: CatalogPluginIndex,
     val member: String,
-    val variants: kotlin.collections.List<String>,
+    val variants: SnapshotList<String>,
 )
 
 @Serializable
@@ -66,7 +67,7 @@ data class PluginSpec(
     val blockPolicy: CatalogPluginIndex? = null,
     val group: CatalogGroupIndex? = null,
     val name: String,
-    val rules: kotlin.collections.List<CatalogRuleIndex>,
+    val rules: SnapshotList<CatalogRuleIndex>,
     val textProvider: CatalogPluginIndex? = null,
 )
 
@@ -79,7 +80,7 @@ data class RuleSpec(
 @Serializable
 internal data class GrammarConfiguration(
     val order: String,
-    val plugins: kotlin.collections.List<PluginSelection>,
+    val plugins: SnapshotList<PluginSelection>,
 )
 
 @Serializable
@@ -90,39 +91,39 @@ internal data class PluginSelection(
 
 @Serializable
 internal data class SyntaxRecords(
-    val detached: kotlin.collections.List<SyntaxMarker>,
-    val nodes: kotlin.collections.List<SourceSyntax?>,
+    val detached: SnapshotList<SyntaxMarker>,
+    val nodes: SnapshotList<SourceSyntax?>,
 )
 
 @Serializable
 data class SourceSyntax(
-    val content: kotlin.collections.List<Span>,
-    val markers: kotlin.collections.List<SyntaxMarker>,
+    val content: SnapshotList<Span>,
+    val markers: SnapshotList<SyntaxMarker>,
 )
 
 @Serializable
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @kotlinx.serialization.json.JsonClassDiscriminator("kind")
 sealed interface SyntaxMarker {
-    val spans: kotlin.collections.List<Span>
+    val spans: SnapshotList<Span>
 
     @Serializable
     @SerialName("open")
     data class Open(
-        override val spans: kotlin.collections.List<Span>,
+        override val spans: SnapshotList<Span>,
     ) : SyntaxMarker
 
     @Serializable
     @SerialName("close")
     data class Close(
-        override val spans: kotlin.collections.List<Span>,
+        override val spans: SnapshotList<Span>,
     ) : SyntaxMarker
 
     @Serializable
     @SerialName("prefix")
     data class Prefix(
         val columns: Long,
-        override val spans: kotlin.collections.List<Span>,
+        override val spans: SnapshotList<Span>,
         val text: String,
     ) : SyntaxMarker {
         init {
@@ -133,19 +134,19 @@ sealed interface SyntaxMarker {
     @Serializable
     @SerialName("info")
     data class Info(
-        override val spans: kotlin.collections.List<Span>,
+        override val spans: SnapshotList<Span>,
     ) : SyntaxMarker
 
     @Serializable
     @SerialName("separator")
     data class Separator(
-        override val spans: kotlin.collections.List<Span>,
+        override val spans: SnapshotList<Span>,
     ) : SyntaxMarker
 
     @Serializable
     @SerialName("definition")
     data class Definition(
-        override val spans: kotlin.collections.List<Span>,
+        override val spans: SnapshotList<Span>,
     ) : SyntaxMarker
 }
 
@@ -155,7 +156,7 @@ data class MarkdownError(
     val code: ErrorCode,
     val limit: Long? = null,
     val message: String,
-    val nodePath: kotlin.collections.List<Long>? = null,
+    val nodePath: SnapshotList<Long>? = null,
     val offset: Long? = null,
     val path: String? = null,
     val payloadType: String? = null,

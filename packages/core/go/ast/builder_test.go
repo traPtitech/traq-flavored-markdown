@@ -24,9 +24,9 @@ func NewNode(kind string, span Span, data Payload, children ...NodeInput) NodeIn
 }
 
 // BuildDocument validates the roots and stores an independent preorder table.
-func BuildDocument(source string, factory func(string) Payload, roots ...NodeInput) (*Document, error) {
+func BuildDocument(source string, factory func(string) Payload, roots ...NodeInput) (Document, error) {
 	if err := ValidateSource(source); err != nil {
-		return nil, err
+		return Document{}, err
 	}
 
 	builder := documentBuilder{
@@ -37,10 +37,10 @@ func BuildDocument(source string, factory func(string) Payload, roots ...NodeInp
 
 	bounds := Span{End: uint32(len(source))}
 	if _, err := builder.appendNodes(roots, -1, bounds, 1, "$.children"); err != nil {
-		return nil, err
+		return Document{}, err
 	}
 
-	return &Document{source: source, records: builder.records, payloadTypes: builder.payloadTypes}, nil
+	return Document{&snapshot{frameData: frameData{source: source, records: builder.records}, payloadTypes: builder.payloadTypes}}, nil
 }
 
 type documentBuilder struct {
@@ -126,5 +126,10 @@ func (b *documentBuilder) snapshotPayload(data Payload, path string) (payloadDat
 		return payloadData{}, invalid(path, "invalid payload")
 	}
 
-	return payloadData{raw: raw}, nil
+	var snapshot any
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
+		return payloadData{}, invalid(path, err.Error())
+	}
+
+	return payloadData{value: fixtureValue(snapshot)}, nil
 }

@@ -8,19 +8,19 @@ import {
 import { file } from 'bun'
 import { expect, test } from 'bun:test'
 
-import { validateProjectionContracts } from '../../../packages/runtimes/traq/scripts/generate-bindings.js'
 import { nativeContractId } from '../../../packages/runtimes/traq/scripts/native-contract.js'
 import { nodeContractsDirectory } from '../../../packages/runtimes/traq/scripts/node-contracts.js'
+import { processingContract } from '../../../packages/runtimes/traq/scripts/processing-contract.js'
 import { parserContractDirectory } from '../../../packages/sdk/scripts/parser-contract.js'
 import {
   parseProjectionContract,
   readProjectionContract,
   validateProjectionRoles
 } from '../../../packages/sdk/scripts/projection-contract.js'
-import { goPayload } from '../../contracts/emitters/go.js'
-import { emitTypeScriptValidators } from '../../contracts/emitters/typescript-validators.js'
+import { goNodes } from '../../contracts/emitters/go/nodes.js'
 import type { ResolvedSchema } from '../../contracts/model/ir.js'
 import { parseArtifactManifest } from '../../contracts/model/manifest.js'
+import { nodeModule } from '../../contracts/model/nodes.js'
 import { parseSchema } from '../../contracts/model/read-schema.js'
 import { type Shape, expandSchema } from '../../contracts/model/schema.js'
 import { documentFormat } from '../../contracts/tests/document-format.js'
@@ -120,16 +120,39 @@ test('the native contract identifies node schemas across Wasm builds', () => {
 })
 
 test('parser and processor jobs agree with each other and the request union', () => {
-  validateProjectionContracts(manifest)
+  processingContract(manifest)
   const changed = structuredClone(manifest)
   const job = changed.abi.operations.process!.projections!.plainText!
   job.result = 'MessageExtraction'
-  expect(() => validateProjectionContracts(changed)).toThrow('plainText')
+  expect(() => processingContract(changed)).toThrow('plainText')
   job.result = 'Text'
   job.options = 'MessageExtractorOptions'
   changed.abi.operations.parsePrepared!.projections!.plainText!.options =
     job.options
-  expect(() => validateProjectionContracts(changed)).toThrow('plainText')
+  expect(() => processingContract(changed)).toThrow('plainText')
+})
+
+test('processing binds only declared operations and checks both job fields', () => {
+  const { contracts, operations, extension } = processingContract(manifest)
+  expect(Object.keys(operations).sort()).toEqual(
+    [...manifest.processingOperations].sort()
+  )
+  expect(Object.keys(extension.exports).sort()).toEqual(
+    [...new Set(Object.values(operations).map(op => op.export))].sort()
+  )
+  expect(contracts.definitions.has('Text')).toBe(false)
+  expect(contracts.definitions.has('MessageExtraction')).toBe(true)
+
+  for (const name of ['ParserOptions', 'ProcessorOptions']) {
+    const changed = structuredClone(manifest)
+    fieldOf(changed.processing[name]!, 'jobs').shape = {
+      kind: 'array',
+      items: { kind: 'string' }
+    }
+    expect(() => processingContract(changed)).toThrow(
+      'Expected DocumentProjection jobs in ' + name
+    )
+  }
 })
 
 test('the native contract covers preparation and prepared execution', () => {
@@ -165,7 +188,7 @@ function example(shape: Shape): unknown {
     const [variant] = shape.variants
     if (!variant) throw new Error('Empty example union')
 
-    return example(variant)
+    return example(variant.object)
   }
 
   return exampleObject(shape)
@@ -189,7 +212,7 @@ test('generated optional TypeScript guards enforce every exported payload shape'
     expect(check(null)).toBeFalsy()
 
     for (const field of payload.fields) {
-      if (!field.required) continue
+      if (field.presence.kind !== 'required') continue
 
       const missing = { ...valid }
       delete missing[field.name]
@@ -258,24 +281,30 @@ test('the contract reader rejects unsupported constraints and invalid references
   )
 })
 
-test('payload generators accept parsed definitions and reject duplicate TypeScript names', () => {
+test('plugin groups accept parsed definitions and reject duplicate payload names', () => {
   const plain = parseSchema(
     schema('Example', object({ value: { kind: 'string' } })),
     'example'
   )
-  expect(() => goPayload('test/example@1', plain)).not.toThrow()
+
+  const entry = {
+    schema: plain,
+    structure: { role: 'inline', children: { kind: 'leaf' } }
+  } as const
+
+  expect(() => goNodes(nodeModule({ 'test/example@1': entry }))).not.toThrow()
 
   expect(() =>
-    emitTypeScriptValidators([
-      ['test/example@1', plain],
-      ['other/example@1', { ...plain, name: 'ExampleData' }]
-    ])
+    nodeModule({
+      'test/example@1': entry,
+      'other/example@1': { ...entry, schema: { ...plain, name: 'ExampleData' } }
+    })
   ).not.toThrow()
 
   expect(() =>
-    emitTypeScriptValidators([
-      ['test/example@1', plain],
-      ['other/example@1', plain]
-    ])
+    nodeModule({
+      'test/example@1': entry,
+      'other/example@1': entry
+    })
   ).toThrow(/Duplicate generated payload type/)
 })

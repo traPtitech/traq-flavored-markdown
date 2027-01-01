@@ -4,13 +4,13 @@ import { ast, combine } from '@traq-flavored-markdown/traq'
 import { expect, test } from 'bun:test'
 
 import {
+  adapters,
   createHtmlRenderer,
   createMessageRenderers,
   createMessageView,
   defineRenderPlugin,
   definitions,
-  schema,
-  withDefaultAdapters
+  schema
 } from '../../../../support/traq-markdown.ts'
 import { commonParser, grammar, parser } from './setup.js'
 
@@ -21,16 +21,46 @@ const origin = 'https://q.example.test',
 const file = origin + '/files/' + fileId,
   quote = origin + '/messages/' + messageId
 
-const renderers = createMessageRenderers(withDefaultAdapters())
+const renderers = createMessageRenderers(adapters.html)
 const view = createMessageView({ origin, renderers })
+
+test('message renderers capture labels and adapt block math to the selected view', () => {
+  const math = {
+    render: (tex: string, display: boolean) =>
+      (display ? 'block-' : 'inline-') + tex
+  }
+  const labels = { file: 'my-file', message: 'my-quote' }
+  const pair = createMessageRenderers({ labels, math })
+  const custom = createMessageRenderers({
+    math: { ...math, renderCondensed: tex => 'compact-' + tex }
+  })
+
+  labels.file = 'changed'
+  labels.message = 'changed'
+  math.render = () => 'changed'
+
+  const equation = parser.parse('$$x$$')
+  expect(pair.standard.render(equation)).toContain('block-x')
+  expect(pair.condensed.render(equation)).toContain('inline-x')
+  expect(custom.condensed.render(equation)).toContain('compact-x')
+
+  const message = createMessageView({ origin, renderers: pair }).prepare(
+    parser.parse(file + '\n' + quote)
+  )
+  const markup = message.renderCondensed({ omitTrailingLinks: [] })
+  expect(markup).toContain('>my-file</a>')
+  expect(markup).toContain('>my-quote</a>')
+})
 
 test('image alt projects the same child replacements and omissions as a link label', () => {
   const document = parser.parseInline('![a **b** c](https://trap.jp/)')
   const image = document.children[0]!
   const [first, strong] = image.children
   const plan = {
-    childText: new Map([[strong!, '<&>']]),
-    omittedNodes: new Set([first!])
+    changes: [
+      { kind: 'replaceChildren', node: strong!, text: '<&>' },
+      { kind: 'omit', node: first! }
+    ] as const
   }
 
   const allowed = createHtmlRenderer({ images: { validate: () => true } })
@@ -41,7 +71,9 @@ test('image alt projects the same child replacements and omissions as a link lab
     '<strong>&lt;&amp;&gt;</strong> c'
   )
   expect(
-    allowed.render(document, { childText: new Map([[image, 'a&b']]) })
+    allowed.render(document, {
+      changes: [{ kind: 'replaceChildren', node: image, text: 'a&b' }]
+    })
   ).toContain('alt="a&amp;b"')
   expect(allowed.render(document)).toContain('alt="a b c"')
 })
@@ -458,6 +490,36 @@ test('the prepared view chooses a trailing suffix without changing its resources
   )
 })
 
+test('trailing choices stop at another card type or an ordinary URL', () => {
+  const external = 'https://example.org/page'
+  const source = [file, external, quote, file, file].join('\n')
+  const prepared = view.prepare(parser.parse(source))
+
+  for (const render of [prepared.renderStandard, prepared.renderCondensed]) {
+    const links = (markup: string) =>
+      Array.from(markup.matchAll(/href="([^"]+)"/g), match => match[1])
+
+    expect(links(render())).toEqual([file, external])
+    expect(links(render({ omitTrailingLinks: ['file'] }))).toEqual([
+      file,
+      external,
+      quote
+    ])
+    expect(links(render({ omitTrailingLinks: ['message'] }))).toEqual([
+      file,
+      external,
+      quote,
+      file,
+      file
+    ])
+    expect(render({ omitTrailingLinks: ['message', 'file', 'file'] })).toBe(
+      render()
+    )
+  }
+
+  expect(prepared.resourceLinks).toHaveLength(5)
+})
+
 test('only standalone trailing card links and their preceding breaks are omitted', () => {
   for (const [url, card] of [
     [file, { type: 'file', id: fileId }],
@@ -564,6 +626,32 @@ test('message outputs share each decision for one parse, including nested compos
   expect(calls).toEqual([file, file])
 })
 
+test('shared decorators survive view replacements and configure once', () => {
+  let calls = 0
+  const shared = defineRenderPlugin(handlers => {
+    calls++
+    handlers.wrap(definitions.Strong, (_, ctx, next) =>
+      ctx.element('b', {}, next())
+    )
+    handlers.replace(definitions.Strong, () => 'shared')
+  })
+  const pair = createMessageRenderers({
+    plugins: {
+      shared: [shared],
+      condensed: [
+        defineRenderPlugin(handlers =>
+          handlers.replace(definitions.Strong, () => 'compact')
+        )
+      ]
+    }
+  })
+
+  const document = parser.parseInline('**x**')
+  expect(pair.standard.render(document)).toBe('<b>shared</b>')
+  expect(pair.condensed.render(document)).toBe('<b>compact</b>')
+  expect(calls).toBe(1)
+})
+
 test('one renderer pair can serve several origins with independent message analysis', () => {
   const shared = defineRenderPlugin(handlers => {
     handlers.replace(definitions.Strong, (_, ctx) => ctx.renderChildren())
@@ -572,16 +660,18 @@ test('one renderer pair can serve several origins with independent message analy
     plugins: {
       shared: [shared],
       standard: [
-        handlers =>
+        defineRenderPlugin(handlers =>
           handlers.wrap(definitions.Strong, (_, ctx, next) =>
             ctx.element('b', {}, next())
           )
+        )
       ],
       condensed: [
-        handlers =>
+        defineRenderPlugin(handlers =>
           handlers.wrap(definitions.Strong, (_, ctx, next) =>
             ctx.element('i', {}, next())
           )
+        )
       ]
     }
   })

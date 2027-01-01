@@ -2,18 +2,28 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{Data, DeriveInput, Fields, Ident, parse_quote};
 
+mod constrained;
 mod constraints;
 mod options;
 
+pub use constrained::constrained;
 use constraints::field_constraints;
 pub use options::NodeOptions;
 
-pub fn expand(mut item: DeriveInput, options: Option<NodeOptions>) -> syn::Result<TokenStream> {
+pub fn expand(item: DeriveInput, options: Option<NodeOptions>) -> syn::Result<TokenStream> {
+    let ast = super::node_api("markdown-ast", &item.ident)?;
+    expand_with_api(item, options, &ast)
+}
+
+fn expand_with_api(
+    mut item: DeriveInput,
+    options: Option<NodeOptions>,
+    ast: &TokenStream,
+) -> syn::Result<TokenStream> {
     let name = &item.ident;
-    let ast = super::node_api("markdown-ast", name)?;
 
     let (heap, validation) = match &mut item.data {
-        Data::Struct(data) => field_operations(&mut data.fields, &ast, None)?,
+        Data::Struct(data) => field_operations(&mut data.fields, ast, None)?,
 
         Data::Enum(data) => {
             let mut heaps = vec![];
@@ -21,7 +31,7 @@ pub fn expand(mut item: DeriveInput, options: Option<NodeOptions>) -> syn::Resul
 
             for variant in &mut data.variants {
                 let name = &variant.ident;
-                let (heap, validation) = field_operations(&mut variant.fields, &ast, Some(name))?;
+                let (heap, validation) = field_operations(&mut variant.fields, ast, Some(name))?;
                 heaps.push(heap);
                 validations.push(validation);
             }
@@ -79,7 +89,7 @@ pub fn expand(mut item: DeriveInput, options: Option<NodeOptions>) -> syn::Resul
 
         let (node_implementation, node_arguments, node_clause) = node_generics.split_for_impl();
 
-        let structure = options.structure(&ast);
+        let structure = options.structure(ast);
 
         quote! {
             impl #node_implementation #ast::NodeData for #name #node_arguments #node_clause {

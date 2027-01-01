@@ -1,3 +1,4 @@
+import { assertSynchronous } from '../validation.js'
 import { escapeHtml } from './html.js'
 
 declare const brand: unique symbol
@@ -16,6 +17,7 @@ class Fragment implements Html {
   static serialize(value: HtmlContent) {
     if (typeof value === 'string') return escapeHtml(value)
     if (!(value instanceof Fragment)) {
+      assertSynchronous(value, 'HTML content must be synchronous')
       throw new TypeError('Expected Html or a string')
     }
 
@@ -62,6 +64,12 @@ function attributes(groups: readonly Attributes[]) {
   const values = new Map<string, { name: string; value: string | true }>()
 
   for (const group of groups) {
+    assertSynchronous(group, 'HTML attributes must be synchronous')
+
+    if (!group || typeof group !== 'object' || Array.isArray(group)) {
+      throw new TypeError('Expected HTML attributes')
+    }
+
     for (const [name, input] of Object.entries(group)) {
       if (input === undefined || input === null || input === false) continue
 

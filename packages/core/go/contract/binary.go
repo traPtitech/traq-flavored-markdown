@@ -75,9 +75,13 @@ func (r *BinaryReader) String() string {
 }
 
 func (r *BinaryReader) Finish() error {
+	if r.Err != nil {
+		return r.Err
+	}
+
 	if len(r.Data) != 0 {
 		return ErrBinary
 	}
 
-	return r.Err
+	return nil
 }

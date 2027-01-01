@@ -2,6 +2,8 @@ package jp.traq.markdown.runtime.traq.internal
 
 import jp.traq.markdown.core.SourceText
 import jp.traq.markdown.plugins.traq.ReferenceKind
+import jp.traq.markdown.profile.traq.ReferenceEmbeddingPrefix
+import jp.traq.markdown.profile.traq.ReferenceEmbeddingTarget
 import jp.traq.markdown.profile.traq.bindReferenceEmbedding
 import jp.traq.markdown.runtime.traq.*
 import jp.traq.markdown.sdk.spi.checkedSpan
@@ -15,30 +17,19 @@ internal fun decodeReferenceEmbedding(
 ): ReferenceEmbeddingPlan {
     val wire = Json.decodeFromJsonElement<WireReferenceEmbeddingPlan>(value)
 
-    val text = SourceText(source)
-    val candidates =
-        buildList {
-            for (target in wire.targets) {
-                check(target.prefixes.isNotEmpty()) { "Missing reference prefixes" }
-                var previousEnd: Int? = null
-
-                for (prefix in target.prefixes) {
+    val targets =
+        wire.targets.map { target ->
+            val prefixes =
+                target.prefixes.map { prefix ->
                     val span = checkedSpan(target.start, prefix.end)
-                    val limit = previousEnd
-                    check(prefix.kinds.isNotEmpty() && (limit == null || span.end < limit)) { "Invalid reference prefix" }
 
-                    val raw = if (limit == null) target.raw else text.slice(span)
-
-                    for (kind in prefix.kinds) {
-                        add(ReferenceEmbeddingCandidate(span, kind.toReferenceKind(), prefix.name, raw))
-                    }
-
-                    previousEnd = span.end
+                    ReferenceEmbeddingPrefix(span.end, prefix.count, prefix.name, prefix.kinds.map { it.toReferenceKind() })
                 }
-            }
+
+            ReferenceEmbeddingTarget(target.start.toInt(), target.raw, prefixes)
         }
 
-    return bindReferenceEmbedding(text, candidates)
+    return bindReferenceEmbedding(SourceText(source), targets)
 }
 
 private fun WireReferenceKind.toReferenceKind(): ReferenceKind =

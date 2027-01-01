@@ -1,7 +1,10 @@
 import { Extension, Node, extensions } from '@tiptap/core'
+import type {
+  EditorReferences,
+  ReferenceCodec
+} from '@traq-flavored-markdown/editor-core'
 
 import type { EditorMountOptions } from '../lifecycle.js'
-import type { EditorReferences, ReferenceCodec } from '../types.js'
 import { compositionSafeShortcuts } from './input/composition.js'
 import { inputHistoryExtension } from './input/history.js'
 import { inputLifecycleExtension } from './input/lifecycle.js'

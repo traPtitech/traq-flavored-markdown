@@ -85,12 +85,18 @@ func replyGrammar(t *testing.T, reply []byte) *CompiledGrammar {
 		t.Fatal(err)
 	}
 
-	return &CompiledGrammar{
-		instance:   instance,
-		layout:     layout,
-		payloads:   CombinePayloadFactories(),
-		extensions: negotiatedExtensions{"test": {id: "test", exports: operations}},
+	owner := &Runtime{runtime: rt, extensions: negotiatedExtensions{"test": {id: "test", exports: operations}}}
+	owner.codec, err = wasm.Bind(&rt.Scope, &documentCodec{layout: layout, payloads: CombinePayloadFactories()})
+	if err != nil {
+		t.Fatal(err)
 	}
+
+	grammar, err := owner.bindGrammar(instance)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return grammar
 }
 
 func emptyFrame() contract.Header {
@@ -229,19 +235,103 @@ func TestCloseDetachesPlanWhileHostStepsFinish(t *testing.T) {
 	}
 }
 
-func TestParserCloseDetachesPlanAfterGrammarShutdown(t *testing.T) {
+func TestGrammarShutdownDetachesParserBeforeExplicitClose(t *testing.T) {
 	g := replyGrammar(t, nil)
 	parser := parserFor(t, g, textProjection())
 	if err := g.Close(); err != nil {
 		t.Fatal(err)
 	}
 
+	if parser.plan.Load() != nil {
+		t.Fatal("parser retained the closed grammar")
+	}
+
 	if err := parser.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
 
-	if parser.plan.Load() != nil {
-		t.Fatal("parser retained the closed grammar")
+func TestOwnerCloseDetachesOnlyItsDescendants(t *testing.T) {
+	g := replyGrammar(t, nil)
+	rt := g.session.Load().owner
+	parser := parserFor(t, g, AST())
+	host, err := rt.Prepare(t.Context(), AST())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	native, err := rt.Prepare(t.Context(), textProjection())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := g.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if g.session.Load() != nil || parser.plan.Load() != nil || host.plan.Load() == nil || native.plan.Load() == nil {
+		t.Fatal("grammar shutdown must affect only its parsers")
+	}
+
+	if err := rt.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if rt.codec.Load() != nil || host.plan.Load() != nil || native.plan.Load() != nil {
+		t.Fatal("runtime shutdown retained processor callbacks")
+	}
+
+	for _, closeChild := range []func() error{parser.Close, host.Close, native.Close} {
+		if err := closeChild(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestCopiedHandlesShareShutdown(t *testing.T) {
+	g := replyGrammar(t, nil)
+	parser := parserFor(t, g, textProjection())
+	grammarCopy, parserCopy := *g, *parser
+	if err := parserCopy.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if parser.plan.Load() != nil || g.session.Load() == nil {
+		t.Fatal("parser close must detach all aliases and preserve the grammar")
+	}
+
+	sibling := parserFor(t, g, AST())
+	if err := grammarCopy.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if g.session.Load() != nil || sibling.plan.Load() != nil {
+		t.Fatal("grammar close must detach all aliases and descendants")
+	}
+}
+
+func TestRuntimeCloseDuringHostStepKeepsCurrentEvaluation(t *testing.T) {
+	g := replyGrammar(t, replyFrame(nil, nil, `["ok"]`))
+	rt := g.session.Load().owner
+	sibling := parserFor(t, g, AST())
+	out := textProjection().Map(func(value string) (string, error) {
+		return value, rt.Close()
+	})
+	parser := parserFor(t, g, out.Map(func(value string) (string, error) {
+		return value + "!", nil
+	}))
+
+	if got, err := parser.Parse(t.Context(), "source"); err != nil || got != "ok!" {
+		t.Fatalf("in-flight parse: %q, %v", got, err)
+	}
+
+	if g.session.Load() != nil || rt.codec.Load() != nil || parser.plan.Load() != nil || sibling.plan.Load() != nil {
+		t.Fatal("runtime shutdown retained parser callbacks")
+	}
+
+	var detail *Error
+	if _, err := parser.Parse(t.Context(), "again"); !errors.As(err, &detail) || detail.Code != ErrorCodeDisposed || detail.Operation != "parse" {
+		t.Fatalf("parse after runtime shutdown: %v", err)
 	}
 }
 
@@ -271,7 +361,7 @@ func TestSyntaxReplyWithAndWithoutProjections(t *testing.T) {
 	syntax := []byte{1, 1, 0, 3, 0, 0}
 	for _, results := range []string{"", `["text"]`} {
 		g := replyGrammar(t, replyFrame(singleNodeFrame(), syntax, results))
-		g.payloads = func(string) Payload { return &replyPayload{} }
+		g.session.Load().payloads = func(string) Payload { return &replyPayload{} }
 
 		out := AST().WithSyntax()
 		if results != "" {
@@ -294,7 +384,7 @@ func TestSyntaxReplyWithAndWithoutProjections(t *testing.T) {
 			t.Fatalf("missing syntax: %+v", record)
 		}
 
-		encoded, err := g.layout.Encode(document)
+		encoded, err := g.session.Load().layout.Encode(document)
 		want := singleNodeFrame()
 		want.SetSource(3)
 		if err != nil || encoded != string(want)+"日" {
@@ -308,12 +398,12 @@ func TestEmptyProjectionResultsAreDistinctFromSyntaxOnly(t *testing.T) {
 	doc, syntax := emptyFrame(), []byte{0}
 	syntaxOnly := replyFrame(doc, syntax, "")
 
-	reply, err := readParseReply(parser.layout, syntaxOnly, "", documentWithSyntax, nil)
+	reply, err := readParseReply(parser.session.Load().layout, syntaxOnly, "", documentWithSyntax, nil)
 	if err != nil || reply.parts != nil {
 		t.Fatalf("syntax-only reply: %v, %v", reply.parts, err)
 	}
 
-	if _, err := readParseReply(parser.layout, replyFrame(doc, syntax, "[]"), "", documentWithSyntax, nil); err == nil {
+	if _, err := readParseReply(parser.session.Load().layout, replyFrame(doc, syntax, "[]"), "", documentWithSyntax, nil); err == nil {
 		t.Fatal("accepted a results array in a syntax-only reply")
 	}
 
@@ -328,7 +418,7 @@ func TestEmptyProjectionResultsAreDistinctFromSyntaxOnly(t *testing.T) {
 	} {
 		read := func(results string) (parseReply, error) {
 			frame := replyFrame(tc.doc, tc.syntax, results)
-			return readParseReply(parser.layout, frame, "", tc.output, new(0))
+			return readParseReply(parser.session.Load().layout, frame, "", tc.output, new(0))
 		}
 
 		reply, err := read("[]")
@@ -347,7 +437,7 @@ func TestEmptyProjectionResultsAreDistinctFromSyntaxOnly(t *testing.T) {
 func TestParseReplyBoundaries(t *testing.T) {
 	parser := replyGrammar(t, nil)
 	read := func(raw []byte) error {
-		_, err := readParseReply(parser.layout, raw, "日", documentWithSyntax, new(1))
+		_, err := readParseReply(parser.session.Load().layout, raw, "日", documentWithSyntax, new(1))
 		return err
 	}
 
@@ -392,7 +482,7 @@ func TestParseReplyBoundaries(t *testing.T) {
 		}
 	}
 
-	if _, err := readParseReply(parser.layout, frame, "月", documentWithSyntax, new(1)); err == nil {
+	if _, err := readParseReply(parser.session.Load().layout, frame, "月", documentWithSyntax, new(1)); err == nil {
 		t.Fatal("accepted another document's source")
 	}
 }
@@ -431,7 +521,7 @@ func TestHostPayloadFailureDoesNotCloseParser(t *testing.T) {
 		t.Fatalf("missing payload factory: %v", err)
 	}
 
-	parser.payloads = func(string) Payload { return &replyPayload{} }
+	parser.session.Load().payloads = func(string) Payload { return &replyPayload{} }
 	if _, err := parserFor(t, parser, AST()).Parse(t.Context(), ""); err != nil {
 		t.Fatalf("parse after host failure: %v", err)
 	}
@@ -441,7 +531,7 @@ func TestCanceledPayloadBindingDoesNotPublishDocument(t *testing.T) {
 	parser := replyGrammar(t, singleNodeFrame())
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	parser.payloads = func(string) Payload {
+	parser.session.Load().payloads = func(string) Payload {
 		cancel()
 		return &replyPayload{}
 	}
@@ -459,7 +549,7 @@ func TestCanceledPayloadBindingDoesNotPublishDocument(t *testing.T) {
 
 func TestMalformedFrameDoesNotInvokePayloadFactory(t *testing.T) {
 	parser := replyGrammar(t, replyFrame(singleNodeFrame(), []byte{0, 1}, ""))
-	parser.payloads = func(string) Payload {
+	parser.session.Load().payloads = func(string) Payload {
 		t.Fatal("malformed syntax reached the payload factory")
 		return nil
 	}
@@ -473,7 +563,7 @@ func TestMalformedFrameDoesNotInvokePayloadFactory(t *testing.T) {
 func TestUnexpectedProcessorDocumentClosesOnlyThatSession(t *testing.T) {
 	ctx := t.Context()
 	g := replyGrammar(t, replyFrame(emptyFrame(), nil, `["ok"]`))
-	runtime := &Runtime{runtime: g.instance.Owner(), layout: g.layout, payloads: g.payloads, extensions: g.extensions}
+	runtime := g.session.Load().owner
 	output := Combine(textProjection(), AST(), func(_ string, doc Document) (Document, error) { return doc, nil })
 	parser := parserFor(t, g, output)
 	doc, err := parser.Parse(ctx, "source")
@@ -493,6 +583,10 @@ func TestUnexpectedProcessorDocumentClosesOnlyThatSession(t *testing.T) {
 		if got, err := processor.Process(ctx, doc); got != nil || !errors.As(err, &detail) || detail.Code != expected || detail.Operation != "process" {
 			t.Fatalf("expected %s processing an unexpected document, got %v, %v", expected, got, err)
 		}
+	}
+
+	if processor.plan.Load() != nil {
+		t.Fatal("permanently failed processor retained its plan")
 	}
 
 	if got, err := parser.Parse(ctx, "again"); err != nil || got.Source() != "again" {
@@ -532,7 +626,7 @@ func TestProjectionDecoderCanReenterAfterFailure(t *testing.T) {
 
 				run = func(ctx context.Context) (string, error) { return parser.Parse(ctx, "source") }
 			} else {
-				runtime := &Runtime{runtime: g.instance.Owner(), layout: g.layout, payloads: g.payloads, extensions: g.extensions}
+				runtime := g.session.Load().owner
 				processor, err := runtime.Prepare(t.Context(), out)
 				if err != nil {
 					t.Fatal(err)
@@ -540,12 +634,12 @@ func TestProjectionDecoderCanReenterAfterFailure(t *testing.T) {
 
 				defer processor.Close()
 
-				frame, err := readDocument(g.layout, emptyFrame(), "source")
+				frame, err := readDocument(g.session.Load().layout, emptyFrame(), "source")
 				if err != nil {
 					t.Fatal(err)
 				}
 
-				doc, err := frame.Bind(g.payloads)
+				doc, err := frame.Bind(g.session.Load().payloads)
 				if err != nil {
 					t.Fatal(err)
 				}

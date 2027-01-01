@@ -1,14 +1,14 @@
 import type { Node, NodeVariant } from '@traq-flavored-markdown/core'
 
+import type { EditorRange } from '../coordinates.js'
+import type { SyntaxDocument } from '../syntax.js'
+import { type MutableLine, lineIndexAt } from './lines.js'
 import type {
   EditingSyntax,
   EditorContainer,
   EditorMarker,
   EditorPrefix
-} from '../analysis.js'
-import type { EditorRange } from '../coordinates.js'
-import type { SyntaxDocument } from '../syntax.js'
-import { type MutableLine, lineIndexAt } from './lines.js'
+} from './model.js'
 
 export function recordContainers<V extends NodeVariant>(
   document: SyntaxDocument<V>,

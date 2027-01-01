@@ -54,7 +54,7 @@ class ProfileTest {
 
     @Test
     fun combinesCommonMarkAndTraqDefinitions() {
-        val stamp = Stamp(StampEffects(emptyList(), StampSize.NONE), StampKind.Normal("x"), ":x:")
+        val stamp = Stamp(StampEffects(SnapshotList.of(), StampSize.NONE), StampKind.Normal("x"), ":x:")
         val inline = node("traq.stamp", stamp)
         val paragraph = node("commonmark.paragraph", Paragraph, inline)
         val original = document(paragraph)
@@ -75,7 +75,7 @@ class ProfileTest {
 
     @Test
     fun validatesStringsInGeneratedStampVariants() {
-        val effects = StampEffects(emptyList(), StampSize.NONE)
+        val effects = StampEffects(SnapshotList.of(), StampSize.NONE)
         for (kind in listOf(StampKind.Normal("\uD800"), StampKind.User("\uD800"))) {
             val stamp = Stamp(effects, kind, ":x:")
             val error = assertFailsWith<ValidationError> { document(node("traq.stamp", stamp)) }
@@ -102,12 +102,12 @@ class ProfileTest {
 
         fun row() = node("extensions.row", Row, cell())
 
-        fun table(vararg children: DocumentBuilder.() -> Unit) = node("extensions.table", Table(listOf(null)), *children)
+        fun table(vararg children: DocumentBuilder.() -> Unit) = node("extensions.table", Table(SnapshotList.of(null)), *children)
         val original = document(table(header(), row()))
         assertEquals(5, original.nodeCount)
         val error =
             assertFailsWith<ValidationError> {
-                document(node("extensions.table", Table(listOf(null, null)), header(), row()))
+                document(node("extensions.table", Table(SnapshotList.of(null, null)), header(), row()))
             }
         assertEquals("$.children[0].children", error.path)
         assertEquals(Span(0, 0), error.span)
