@@ -51,12 +51,12 @@
   },
   "peerDependencies": {
     "@traq-flavored-markdown/core": "0.5.1",
-    "katex": "0.19.1"
+    "katex": "0.19.2"
   },
   "devDependencies": {
     "@traq-flavored-markdown/core": "workspace:*",
     "@types/katex": "0.16.8",
-    "katex": "0.19.1"
+    "katex": "0.19.2"
   },
   "peerDependenciesMeta": {
     "katex": {
