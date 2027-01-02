@@ -15,11 +15,11 @@ traq-markdown-wire = { path = "../wire" }
 traq-markdown-grammar.workspace = true
 markdown-runtime-abi-c.workspace = true
 markdown-runtime-wire.workspace = true
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 
 [dev-dependencies]
 markdown-runtime-frame.workspace = true
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 [lints]
 workspace = true

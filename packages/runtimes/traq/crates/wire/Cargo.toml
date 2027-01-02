@@ -29,12 +29,12 @@ markdown-ast.workspace = true
 markdown-commonmark-contracts.workspace = true
 markdown-traq-contracts.workspace = true
 schemars = { version = "=1.2.3", optional = true }
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
 
 [build-dependencies]
 traq-markdown-nodes = { path = "../nodes", default-features = false, features = ["contracts"] }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 [dev-dependencies]
 markdown-renderer.workspace = true
