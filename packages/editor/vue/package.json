@@ -45,7 +45,7 @@
     "vue": "^3.5.44"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.1",
     "@tiptap/core": "3.35.3",
     "@tiptap/pm": "3.35.3",
     "@traq-flavored-markdown/editor": "workspace:*",
