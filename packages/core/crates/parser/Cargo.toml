@@ -11,7 +11,7 @@ serde = ["dep:serde"]
 contracts = ["serde", "dep:schemars"]
 
 [dependencies]
-serde = { version = "=1.0.229", features = ["derive"], optional = true }
+serde = { version = "=1.0.230", features = ["derive"], optional = true }
 schemars = { version = "=1.2.3", optional = true }
 markdown-ast = { path = "../ast" }
 markdown-definitions = { path = "../definitions" }

@@ -12,11 +12,11 @@ contracts = ["dep:schemars"]
 [dependencies]
 markdown-ast.workspace = true
 markdown-definitions.workspace = true
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 schemars = { version = "=1.2.3", optional = true }
 
 [dev-dependencies]
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 
 [lints]

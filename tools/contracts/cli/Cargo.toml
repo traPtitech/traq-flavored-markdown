@@ -11,7 +11,7 @@ markdown-contract-export.workspace = true
 markdown-commonmark-contracts = { workspace = true, features = ["contracts"] }
 markdown-extensions-contracts = { workspace = true, features = ["contracts"] }
 markdown-traq-contracts = { workspace = true, features = ["contracts"] }
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 
 [lints]
 workspace = true
