@@ -72,7 +72,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
-    "@stylistic/eslint-plugin": "5.10.0",
+    "@stylistic/eslint-plugin": "6.0.1",
     "@traq-flavored-markdown/core": "workspace:*",
     "@traq-flavored-markdown/editor-core": "workspace:*",
     "@traq-flavored-markdown/editor-traq": "workspace:*",
