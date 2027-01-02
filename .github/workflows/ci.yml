@@ -16,7 +16,7 @@ concurrency:
 jobs:
   install:
     name: Validate Bun lockfile
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -26,7 +26,7 @@ jobs:
 
   format:
     name: Check formatting
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -55,7 +55,7 @@ jobs:
 
   eslint:
     name: ESLint
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -75,7 +75,7 @@ jobs:
 
   unit:
     name: Pure TypeScript and corpus units
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -131,7 +131,7 @@ jobs:
 
   generated:
     name: Validate generated bindings
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       playwright-version: ${{ steps.playwright.outputs.version }}
     steps:
@@ -177,7 +177,7 @@ jobs:
     name: TypeScript (ubuntu-24.04)
     needs: generated
     timeout-minutes: 20
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -214,7 +214,7 @@ jobs:
     name: Browser tests
     needs: generated
     timeout-minutes: 20
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container:
       image: mcr.microsoft.com/playwright:v${{ needs.generated.outputs.playwright-version }}-noble
       options: --ipc=host
@@ -247,7 +247,7 @@ jobs:
 
   rust:
     name: Rust and Kotlin JVM
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -281,7 +281,7 @@ jobs:
   go:
     name: Go workspace and Wasm
     needs: generated
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

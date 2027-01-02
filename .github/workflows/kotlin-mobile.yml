@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   android:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
       SYSTEM_IMAGE: 'system-images;android-35;google_apis;x86_64'
